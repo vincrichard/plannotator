@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+
 import {
   appendCommandFeedback,
   createCommandTurnClient,
@@ -42,7 +43,9 @@ describe("createCommandTurnClient", () => {
     const { client, transport } = makeClient();
     const turn = createCommandTurnClient(client, "ses_1");
 
-    await turn.client.session.prompt(prompt("ses_1", "Fix the header.", { agent: "build" }));
+    await turn.client.session.prompt(
+      prompt("ses_1", "Fix the header.", { agent: "build" })
+    );
 
     expect(transport.sent).toHaveLength(0);
     expect(turn.take()).toEqual({ text: "Fix the header.", agent: "build" });
@@ -54,7 +57,9 @@ describe("createCommandTurnClient", () => {
     const turn = createCommandTurnClient(client, "ses_1");
 
     await turn.client.session.prompt(prompt("ses_other", "elsewhere"));
-    await turn.client.session.prompt(prompt("ses_1", "handoff", { noReply: true }));
+    await turn.client.session.prompt(
+      prompt("ses_1", "handoff", { noReply: true })
+    );
     await turn.client.session.prompt(prompt("ses_1", "   "));
     // Unrelated members keep working, bound to the real object.
     expect((await turn.client.session.messages()).data).toHaveLength(3);
@@ -107,23 +112,37 @@ function oldPromptMessage(host: Host, agentName: string | undefined) {
       ? host.agents.find((a) => a.name === host.defaultAgent)!
       : host.agents.find((a) => a.mode !== "subagent" && a.hidden !== true)!;
   const model = ag.model ?? host.sessionModel!;
-  const same = ag.model && model.providerID === ag.model.providerID && model.modelID === ag.model.modelID;
+  const same =
+    ag.model &&
+    model.providerID === ag.model.providerID &&
+    model.modelID === ag.model.modelID;
   const offered = host.variants[`${model.providerID}/${model.modelID}`];
-  const variant = ag.variant && same && offered?.includes(ag.variant) ? ag.variant : undefined;
-  return { agent: ag.name, model: { providerID: model.providerID, modelID: model.modelID, ...(variant && { variant }) } };
+  const variant =
+    ag.variant && same && offered?.includes(ag.variant)
+      ? ag.variant
+      : undefined;
+  return {
+    agent: ag.name,
+    model: {
+      providerID: model.providerID,
+      modelID: model.modelID,
+      ...(variant && { variant }),
+    },
+  };
 }
 
 function newCommandMessage(
   host: Host,
   namedAgent: string | undefined,
-  commandMessage: Record<string, unknown>,
+  commandMessage: Record<string, unknown>
 ) {
   const target = resolveFeedbackTarget({
     namedAgent,
     agents: host.agents,
     defaultAgent: host.defaultAgent,
     sessionModel: host.sessionModel,
-    modelVariants: (model) => host.variants[`${model.providerID}/${model.modelID}`] ?? [],
+    modelVariants: (model) =>
+      host.variants[`${model.providerID}/${model.modelID}`] ?? [],
     hostVersion: host.hostVersion,
   });
   expect(target).toBeDefined();
@@ -142,65 +161,140 @@ function newCommandMessage(
 const HOST: Host = {
   agents: [
     { name: "build", mode: "primary" },
-    { name: "plan", mode: "primary", model: { providerID: "acme", modelID: "think-2" }, variant: "high" },
-    { name: "reviewer", mode: "primary", model: { providerID: "acme", modelID: "careful-1" }, variant: "max" },
+    {
+      name: "plan",
+      mode: "primary",
+      model: { providerID: "acme", modelID: "think-2" },
+      variant: "high",
+    },
+    {
+      name: "reviewer",
+      mode: "primary",
+      model: { providerID: "acme", modelID: "careful-1" },
+      variant: "max",
+    },
     { name: "writer", mode: "primary", variant: "high" },
     { name: "explore", mode: "subagent" },
     { name: "title", mode: "primary", hidden: true },
   ],
   sessionModel: { providerID: "acme", modelID: "everyday-1" },
-  variants: { "acme/think-2": ["low", "high"], "acme/careful-1": ["low"], "acme/everyday-1": ["high"] },
+  variants: {
+    "acme/think-2": ["low", "high"],
+    "acme/careful-1": ["low"],
+    "acme/everyday-1": ["high"],
+  },
 };
 
 // The command's own message as OpenCode builds it: the TUI's agent, and the
 // model + variant the user picked in the TUI.
-const TUI_MESSAGE = { agent: "build", model: { providerID: "acme", modelID: "tui-pick", variant: "high" } };
+const TUI_MESSAGE = {
+  agent: "build",
+  model: { providerID: "acme", modelID: "tui-pick", variant: "high" },
+};
 
 describe("feedback answered by the same agent/model/variant as the old separate prompt", () => {
   const cases: Array<[string, Host, string | undefined, typeof TUI_MESSAGE]> = [
     // Review UI agent switch to an agent with a model and an offered variant.
-    ["review agent switch: model and variant carried", HOST, "plan", TUI_MESSAGE],
+    [
+      "review agent switch: model and variant carried",
+      HOST,
+      "plan",
+      TUI_MESSAGE,
+    ],
     // #1612: the annotated message's writer; its variant is not offered by its
     // model, so the old prompt dropped it.
-    ["annotated-message writer: unoffered variant dropped", HOST, "reviewer", TUI_MESSAGE],
+    [
+      "annotated-message writer: unoffered variant dropped",
+      HOST,
+      "reviewer",
+      TUI_MESSAGE,
+    ],
     // A named agent with no model answers on the session's model, no variant.
-    ["named agent without a model: session model, no variant", HOST, "writer", TUI_MESSAGE],
+    [
+      "named agent without a model: session model, no variant",
+      HOST,
+      "writer",
+      TUI_MESSAGE,
+    ],
     // No agent named (review feedback without a switch, or an unresolvable /
     // subagent writer): OpenCode's default agent answered.
-    ["no agent: default agent on the session model", HOST, undefined, { ...TUI_MESSAGE, agent: "plan" }],
-    ["no agent: configured default_agent", { ...HOST, defaultAgent: "plan" }, undefined, TUI_MESSAGE],
+    [
+      "no agent: default agent on the session model",
+      HOST,
+      undefined,
+      { ...TUI_MESSAGE, agent: "plan" },
+    ],
+    [
+      "no agent: configured default_agent",
+      { ...HOST, defaultAgent: "plan" },
+      undefined,
+      TUI_MESSAGE,
+    ],
     // Routed agent == the command's agent: the agent's configured model, not
     // the TUI pick.
-    ["routed agent equals the current agent", HOST, "plan", { ...TUI_MESSAGE, agent: "plan" }],
+    [
+      "routed agent equals the current agent",
+      HOST,
+      "plan",
+      { ...TUI_MESSAGE, agent: "plan" },
+    ],
   ];
 
   for (const [name, host, named, command] of cases) {
     test(name, () => {
-      expect(newCommandMessage(host, named, command)).toEqual(oldPromptMessage(host, named));
+      expect(newCommandMessage(host, named, command)).toEqual(
+        oldPromptMessage(host, named)
+      );
     });
   }
 
   test("an unreadable model listing keeps the agent's own configured variant", () => {
-    const target = resolveFeedbackTarget({ namedAgent: "plan", agents: HOST.agents, modelVariants: () => undefined });
+    const target = resolveFeedbackTarget({
+      namedAgent: "plan",
+      agents: HOST.agents,
+      modelVariants: () => undefined,
+    });
     expect(target?.variant).toBe("high");
   });
 
   test("an unknown agent leaves the command's message as OpenCode built it", () => {
-    expect(resolveFeedbackTarget({ namedAgent: "gone", agents: HOST.agents })).toBeUndefined();
+    expect(
+      resolveFeedbackTarget({ namedAgent: "gone", agents: HOST.agents })
+    ).toBeUndefined();
   });
 });
 
 describe("retargetCommandMessage", () => {
-  const pending = { text: "Feedback body", target: { agent: "plan", model: { providerID: "acme", modelID: "think-2" } } };
+  const pending = {
+    text: "Feedback body",
+    target: {
+      agent: "plan",
+      model: { providerID: "acme", modelID: "think-2" },
+    },
+  };
 
   test("never touches another message or another session", () => {
     const cases = [
-      { hook: { sessionID: "ses_1" }, parts: [{ type: "text", text: "something the user typed" }] },
-      { hook: { sessionID: "ses_2" }, parts: [{ type: "text", text: "Feedback body" }] },
+      {
+        hook: { sessionID: "ses_1" },
+        parts: [{ type: "text", text: "something the user typed" }],
+      },
+      {
+        hook: { sessionID: "ses_2" },
+        parts: [{ type: "text", text: "Feedback body" }],
+      },
     ];
     for (const { hook, parts } of cases) {
       const message = structuredClone(TUI_MESSAGE);
-      expect(retargetCommandMessage({ sessionID: "ses_1", pending, hook, message, parts })).toBe(false);
+      expect(
+        retargetCommandMessage({
+          sessionID: "ses_1",
+          pending,
+          hook,
+          message,
+          parts,
+        })
+      ).toBe(false);
       expect(message).toEqual(TUI_MESSAGE);
     }
   });
@@ -214,7 +308,10 @@ describe("retargetCommandMessage", () => {
       message,
       parts: [{ type: "text", text: "Feedback body" }],
     });
-    expect(message).toEqual({ agent: "build", model: { providerID: "acme", modelID: "tui-pick" } });
+    expect(message).toEqual({
+      agent: "build",
+      model: { providerID: "acme", modelID: "tui-pick" },
+    });
   });
 });
 
@@ -225,7 +322,10 @@ describe("retargetCommandMessage", () => {
 // model, unchecked), v1.2.0 (agent variant when the message's model offers
 // it) and v1.3.14+ (offered AND on the agent's own model, `&& same`); the
 // version boundaries come from scanning every v1.x tag.
-function olderEraPromptMessage(host: Host & { hostVersion: string }, agentName: string | undefined) {
+function olderEraPromptMessage(
+  host: Host & { hostVersion: string },
+  agentName: string | undefined
+) {
   const [, minor, patch] = host.hostVersion.split(".").map(Number);
   const ag = agentName
     ? host.agents.find((a) => a.name === agentName)!
@@ -236,16 +336,27 @@ function olderEraPromptMessage(host: Host & { hostVersion: string }, agentName: 
   const at = (m: number, p: number) => minor > m || (minor === m && patch >= p);
   let variant: string | undefined;
   if (at(1, 54)) {
-    variant = ag.variant && (!at(3, 14) || same) && offered?.includes(ag.variant) ? ag.variant : undefined;
+    variant =
+      ag.variant && (!at(3, 14) || same) && offered?.includes(ag.variant)
+        ? ag.variant
+        : undefined;
   } else if (at(1, 49)) {
     // 1.1.49-1.1.53: `agent.variant && agent.model && model === agent.model`.
     variant = ag.variant && same ? ag.variant : undefined;
   }
-  return { agent: ag.name, model: { providerID: model.providerID, modelID: model.modelID }, variant };
+  return {
+    agent: ag.name,
+    model: { providerID: model.providerID, modelID: model.modelID },
+    variant,
+  };
 }
 
 describe("older OpenCode 1 versions keep the variant top-level", () => {
-  const TUI_OLD = { agent: "build", model: { providerID: "acme", modelID: "tui-pick" }, variant: "high" };
+  const TUI_OLD = {
+    agent: "build",
+    model: { providerID: "acme", modelID: "tui-pick" },
+    variant: "high",
+  };
   const cases: Array<[string, string | undefined]> = [
     ["review agent switch (agent model + offered variant)", "plan"],
     // `reviewer`'s variant is not offered by its model: only 1.1.49-1.1.53
@@ -254,7 +365,17 @@ describe("older OpenCode 1 versions keep the variant top-level", () => {
     ["named agent without a model", "writer"],
     ["no agent named", undefined],
   ];
-  for (const hostVersion of ["1.1.31", "1.1.48", "1.1.49", "1.1.53", "1.1.54", "1.2.10", "1.3.13", "1.3.14", "1.3.17"]) {
+  for (const hostVersion of [
+    "1.1.31",
+    "1.1.48",
+    "1.1.49",
+    "1.1.53",
+    "1.1.54",
+    "1.2.10",
+    "1.3.13",
+    "1.3.14",
+    "1.3.17",
+  ]) {
     for (const [name, named] of cases) {
       test(`${hostVersion}: ${name}`, () => {
         const host = {
@@ -267,13 +388,19 @@ describe("older OpenCode 1 versions keep the variant top-level", () => {
         const message = newCommandMessage(host, named, TUI_OLD);
         expect(message).toEqual(olderEraPromptMessage(host, named));
         // Never the TUI's pick, and never a second copy inside the model.
-        expect((message.model as Record<string, unknown>).variant).toBeUndefined();
+        expect(
+          (message.model as Record<string, unknown>).variant
+        ).toBeUndefined();
       });
     }
   }
 
   test("a top-level variant the old prompt would not have had is removed, not left as the TUI pick", () => {
-    const message = newCommandMessage({ ...HOST, hostVersion: "1.1.31" }, "plan", TUI_OLD);
+    const message = newCommandMessage(
+      { ...HOST, hostVersion: "1.1.31" },
+      "plan",
+      TUI_OLD
+    );
     expect("variant" in message).toBe(false);
   });
 });
@@ -288,7 +415,9 @@ describe("default agent when no default_agent is set", () => {
       { name: "build", mode: "primary", hidden: true },
       { name: "plan", mode: "primary" },
     ];
-    expect(resolveFeedbackTarget({ agents, sessionModel: HOST.sessionModel })?.agent).toBe("plan");
+    expect(
+      resolveFeedbackTarget({ agents, sessionModel: HOST.sessionModel })?.agent
+    ).toBe("plan");
   });
 
   test("falls back to the listing's order when no built-in is a visible primary", () => {
@@ -297,7 +426,9 @@ describe("default agent when no default_agent is set", () => {
       { name: "plan", mode: "subagent" },
       { name: "zeta", mode: "primary" },
     ];
-    expect(resolveFeedbackTarget({ agents, sessionModel: HOST.sessionModel })?.agent).toBe("alpha");
+    expect(
+      resolveFeedbackTarget({ agents, sessionModel: HOST.sessionModel })?.agent
+    ).toBe("alpha");
   });
 });
 
@@ -335,7 +466,12 @@ describe("CommandMessageAgents", () => {
       ],
     };
     const restored = agents.restore(response) as typeof response;
-    expect(restored.data.map((entry) => entry.info.agent)).toEqual(["build", "plan", "build", "build"]);
+    expect(restored.data.map((entry) => entry.info.agent)).toEqual([
+      "build",
+      "plan",
+      "build",
+      "build",
+    ]);
     expect(response.data[1].info.agent).toBe("build"); // the host's response is not mutated
   });
 
@@ -344,6 +480,10 @@ describe("CommandMessageAgents", () => {
     agents.record("a", "plan", "build");
     agents.record("b", "plan", "build");
     agents.record("c", "plan", "build");
-    expect([agents.originalOf("a"), agents.originalOf("b"), agents.originalOf("c")]).toEqual([undefined, "plan", "plan"]);
+    expect([
+      agents.originalOf("a"),
+      agents.originalOf("b"),
+      agents.originalOf("c"),
+    ]).toEqual([undefined, "plan", "plan"]);
   });
 });

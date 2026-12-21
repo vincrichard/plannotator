@@ -1,8 +1,13 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import type { Block } from '../../types';
-import { copyTextToClipboard } from '../../utils/clipboard';
-import { applyHighlight, codeBlockClassName, codeBlockKeepsLayout } from '../../utils/codeHighlight';
-import { useFenceTheme } from '../../hooks/useFenceTheme';
+import React, { useState, useRef, useEffect, useCallback } from "react";
+
+import { useFenceTheme } from "../../hooks/useFenceTheme";
+import type { Block } from "../../types";
+import { copyTextToClipboard } from "../../utils/clipboard";
+import {
+  applyHighlight,
+  codeBlockClassName,
+  codeBlockKeepsLayout,
+} from "../../utils/codeHighlight";
 
 interface CodeBlockProps {
   block: Block;
@@ -11,7 +16,11 @@ interface CodeBlockProps {
   isHovered: boolean;
 }
 
-export const CodeBlock: React.FC<CodeBlockProps> = ({ block, onHover, onLeave }) => {
+export const CodeBlock: React.FC<CodeBlockProps> = ({
+  block,
+  onHover,
+  onLeave,
+}) => {
   const [copied, setCopied] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLElement>(null);
@@ -22,7 +31,12 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ block, onHover, onLeave })
   useEffect(() => {
     if (codeRef.current) {
       codeRef.current.className = codeBlockClassName(block.language);
-      applyHighlight(codeRef.current, block.content, block.language, fenceTheme);
+      applyHighlight(
+        codeRef.current,
+        block.content,
+        block.language,
+        fenceTheme
+      );
     }
   }, [block.content, block.language, fenceTheme]);
 
@@ -31,7 +45,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ block, onHover, onLeave })
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } else {
-      console.error('Failed to copy');
+      console.error("Failed to copy");
     }
   }, [block.content]);
 
@@ -47,32 +61,56 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ block, onHover, onLeave })
   return (
     <div
       ref={containerRef}
-      className="relative group my-5"
+      className="group relative my-5"
       data-block-id={block.id}
       onMouseEnter={onHover ? handleMouseEnter : undefined}
       onMouseLeave={onLeave}
     >
       <button
         onClick={handleCopy}
-        className="absolute top-2 right-2 p-1.5 rounded-md bg-muted/80 hover:bg-muted text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity z-10"
-        title={copied ? 'Copied!' : 'Copy code'}
+        className="bg-muted/80 hover:bg-muted text-muted-foreground hover:text-foreground absolute top-2 right-2 z-10 rounded-md p-1.5 opacity-0 transition-opacity group-hover:opacity-100"
+        title={copied ? "Copied!" : "Copy code"}
       >
         {copied ? (
-          <svg className="w-4 h-4 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+          <svg
+            className="text-success h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M5 13l4 4L19 7"
+            />
           </svg>
         ) : (
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+            />
           </svg>
         )}
       </button>
-      <pre className="rounded-lg text-[13px] overflow-x-auto bg-muted/50 border border-border/30">
+      <pre className="bg-muted/50 border-border/30 overflow-x-auto rounded-lg border text-[13px]">
         <code
           ref={codeRef}
           className={codeClassName}
-          data-keep-layout={codeBlockKeepsLayout(block.content) ? '' : undefined}
-        >{block.content}</code>
+          data-keep-layout={
+            codeBlockKeepsLayout(block.content) ? "" : undefined
+          }
+        >
+          {block.content}
+        </code>
       </pre>
     </div>
   );

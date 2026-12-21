@@ -31,7 +31,9 @@ export type DiffType =
   | "p4-default"
   | `p4-changelist:${string}`;
 
-export function parseRemoteBookmark(target: string): { name: string; remote: string } | null {
+export function parseRemoteBookmark(
+  target: string
+): { name: string; remote: string } | null {
   const at = target.lastIndexOf("@");
   if (at <= 0 || at === target.length - 1) return null;
   return { name: target.slice(0, at), remote: target.slice(at + 1) };
@@ -55,7 +57,9 @@ export function jjCompareTargetRevset(target: string): string {
   if (JJ_FULL_COMMIT_ID.test(target)) return target;
 
   const localBookmark = parseJjBookmarkName(target);
-  return localBookmark ? `bookmarks(exact:${quoteJjString(localBookmark)})` : target;
+  return localBookmark
+    ? `bookmarks(exact:${quoteJjString(localBookmark)})`
+    : target;
 }
 
 export function jjLineBaseRevset(target: string): string {
@@ -118,7 +122,9 @@ export function parseCommitDiffType(diffType: string): { sha: string } | null {
  * `commit_id(...)` (jjCommitRevset), so a bookmark whose name happens to be
  * hex can never shadow the revision.
  */
-export function parseJjCommitDiffType(diffType: string): { commitId: string } | null {
+export function parseJjCommitDiffType(
+  diffType: string
+): { commitId: string } | null {
   if (!diffType.startsWith("jj-commit:")) return null;
   const commitId = diffType.slice("jj-commit:".length);
   return BARE_HEX_SHA_RE.test(commitId) ? { commitId } : null;
@@ -136,11 +142,15 @@ export function jjCommitRevset(commitId: string): string {
  */
 export function commitFamilyId(diffType: string): string | null {
   const effective = parseWorktreeDiffType(diffType)?.subType ?? diffType;
-  return parseCommitDiffType(effective)?.sha ?? parseJjCommitDiffType(effective)?.commitId ?? null;
+  return (
+    parseCommitDiffType(effective)?.sha ??
+    parseJjCommitDiffType(effective)?.commitId ??
+    null
+  );
 }
 
 export function parseWorktreeDiffType(
-  diffType: string,
+  diffType: string
 ): { path: string; subType: string } | null {
   if (!diffType.startsWith("worktree:")) return null;
 

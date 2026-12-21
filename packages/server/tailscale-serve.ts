@@ -36,7 +36,11 @@ import {
   TAILSCALE_SERVE_TIMEOUT_MS,
   type TailscaleRunner,
 } from "@plannotator/shared/tailscale";
-import { allowServedHostname, resetServedHostnamesForTests } from "./request-host-guard";
+
+import {
+  allowServedHostname,
+  resetServedHostnamesForTests,
+} from "./request-host-guard";
 
 const activePorts = new Set<number>();
 let exitCleanupInstalled = false;
@@ -58,7 +62,7 @@ function runServeOff(port: number, run: TailscaleRunner): boolean {
 function warnLeakedMapping(port: number): void {
   process.stderr.write(
     `[plannotator] Warning: could not remove the tailscale serve mapping for port ${port}. ` +
-      `Remove it manually with: tailscale serve --https=${port} off\n`,
+      `Remove it manually with: tailscale serve --https=${port} off\n`
   );
 }
 
@@ -85,8 +89,13 @@ function onSigHup(): void {
 /** Why publishing failed, for a caller that words it for its own screen (the Inbox's Settings). */
 export class TailscaleServeError extends Error {
   constructor(
-    readonly code: "unavailable" | "malformed" | "conflict" | "serve_failed" | "no_url",
-    message: string,
+    readonly code:
+      | "unavailable"
+      | "malformed"
+      | "conflict"
+      | "serve_failed"
+      | "no_url",
+    message: string
   ) {
     super(message);
     this.name = "TailscaleServeError";
@@ -121,41 +130,56 @@ export interface TailscaleServeOptions {
 export function enableTailscaleServe(
   port: number,
   run: TailscaleRunner = runTailscale,
-  options: TailscaleServeOptions = {},
+  options: TailscaleServeOptions = {}
 ): { url: string } {
   const httpsPort = options.httpsPort ?? port;
   const status = run(["serve", "status", "--json"], TAILSCALE_SERVE_TIMEOUT_MS);
   if (status.error || status.status !== 0) {
-    throw new TailscaleServeError("unavailable", `--tailscale: ${describeTailscaleFailure(status)}`);
+    throw new TailscaleServeError(
+      "unavailable",
+      `--tailscale: ${describeTailscaleFailure(status)}`
+    );
   }
   const existing = serveStatusProxy(status.stdout, httpsPort);
   if (existing.state === "malformed") {
     throw new TailscaleServeError(
       "malformed",
       "--tailscale: could not parse `tailscale serve status --json` output; " +
-        "refusing to modify the serve config. Inspect it with `tailscale serve status`.",
+        "refusing to modify the serve config. Inspect it with `tailscale serve status`."
     );
   }
-  if (existing.state === "mapped" && !(options.ownTargets ?? []).includes(existing.proxy)) {
+  if (
+    existing.state === "mapped" &&
+    !(options.ownTargets ?? []).includes(existing.proxy)
+  ) {
     throw new TailscaleServeError(
       "conflict",
       `--tailscale: tailscale serve already routes port ${httpsPort} (background or foreground session). ` +
         `Clear it with \`tailscale serve --https=${httpsPort} off\` if it is stale, ` +
-        `or set PLANNOTATOR_PORT to a free port.`,
+        `or set PLANNOTATOR_PORT to a free port.`
     );
   }
-  const serve = run(buildServeArgs(port, httpsPort), TAILSCALE_SERVE_TIMEOUT_MS);
+  const serve = run(
+    buildServeArgs(port, httpsPort),
+    TAILSCALE_SERVE_TIMEOUT_MS
+  );
   if (serve.error || serve.status !== 0) {
-    throw new TailscaleServeError("serve_failed", `--tailscale: could not start tailscale serve. ${describeTailscaleFailure(serve)}`);
+    throw new TailscaleServeError(
+      "serve_failed",
+      `--tailscale: could not start tailscale serve. ${describeTailscaleFailure(serve)}`
+    );
   }
-  const url = extractServeHttpsUrl(`${serve.stdout}\n${serve.stderr}`, httpsPort);
+  const url = extractServeHttpsUrl(
+    `${serve.stdout}\n${serve.stderr}`,
+    httpsPort
+  );
   if (!url) {
     // The mapping may exist even though we could not read a URL for our
     // port; take our own port back down rather than leak it.
     if (!runServeOff(httpsPort, run)) warnLeakedMapping(httpsPort);
     throw new TailscaleServeError(
       "no_url",
-      `--tailscale: could not find an https:// URL for port ${httpsPort} in \`tailscale serve\` output.`,
+      `--tailscale: could not find an https:// URL for port ${httpsPort} in \`tailscale serve\` output.`
     );
   }
   // The Inbox (persist) publishes its own tailnet-only listeners (Phones'
@@ -186,7 +210,10 @@ export function enableTailscaleServe(
  * Take down a mapping a caller kept with `persist` (the Inbox's switch going
  * off). True when the CLI reported success.
  */
-export function removeTailscaleServe(httpsPort: number, run: TailscaleRunner = runTailscale): boolean {
+export function removeTailscaleServe(
+  httpsPort: number,
+  run: TailscaleRunner = runTailscale
+): boolean {
   return runServeOff(httpsPort, run);
 }
 
@@ -199,14 +226,15 @@ export function removeTailscaleServe(httpsPort: number, run: TailscaleRunner = r
 export function takeDownOwnServeMapping(
   run: TailscaleRunner,
   httpsPort: number,
-  targets: readonly string[],
+  targets: readonly string[]
 ): "removed" | "none" | "failed" {
   if (targets.length === 0) return "none";
   const status = run(["serve", "status", "--json"], TAILSCALE_SERVE_TIMEOUT_MS);
   if (status.error || status.status !== 0) return "failed";
   const existing = serveStatusProxy(status.stdout, httpsPort);
   if (existing.state === "malformed") return "failed";
-  if (existing.state !== "mapped" || !targets.includes(existing.proxy)) return "none";
+  if (existing.state !== "mapped" || !targets.includes(existing.proxy))
+    return "none";
   return runServeOff(httpsPort, run) ? "removed" : "failed";
 }
 
@@ -216,7 +244,10 @@ export function takeDownOwnServeMapping(
  * with the manual command and leaves the port registered so the exit-time
  * cleanup retries it.
  */
-export function disableTailscaleServe(port: number, run: TailscaleRunner = runTailscale): void {
+export function disableTailscaleServe(
+  port: number,
+  run: TailscaleRunner = runTailscale
+): void {
   if (!activePorts.has(port)) return;
   if (runServeOff(port, run)) {
     activePorts.delete(port);

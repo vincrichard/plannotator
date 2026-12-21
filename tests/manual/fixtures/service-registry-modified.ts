@@ -18,7 +18,7 @@ export interface ServiceConfig {
 }
 
 export interface ServiceHealth {
-  status: 'healthy' | 'degraded' | 'unhealthy';
+  status: "healthy" | "degraded" | "unhealthy";
   latency: number;
   lastCheck: Date;
   uptime: number;
@@ -78,7 +78,7 @@ export class ServiceRegistry {
     const defaults = DEFAULT_CONFIGS[name] || {};
     const config: ServiceConfig = {
       name,
-      version: '1.0.0',
+      version: "1.0.0",
       timeout: defaults.timeout ?? 5000,
       retries: defaults.retries ?? 3,
       enabled: true,
@@ -96,8 +96,9 @@ export class ServiceRegistry {
    * Lower priority numbers start first (database before cache before app).
    */
   async startAll(): Promise<void> {
-    const sorted = Array.from(this.services.entries())
-      .sort(([, a], [, b]) => a.config.priority - b.config.priority);
+    const sorted = Array.from(this.services.entries()).sort(
+      ([, a], [, b]) => a.config.priority - b.config.priority
+    );
 
     console.log(`Starting ${sorted.length} services in priority order...`);
 
@@ -112,7 +113,9 @@ export class ServiceRegistry {
         await service.start();
         const elapsed = Math.round(performance.now() - startTime);
         this.startOrder.push(name);
-        console.log(`Started: ${name} (v${service.config.version}) [${elapsed}ms]`);
+        console.log(
+          `Started: ${name} (v${service.config.version}) [${elapsed}ms]`
+        );
       } catch (err) {
         console.error(`Failed to start ${name}:`, err);
         // Stop already-started services before re-throwing
@@ -130,7 +133,7 @@ export class ServiceRegistry {
     if (this.isShuttingDown) return;
     this.isShuttingDown = true;
 
-    console.log('Shutting down services...');
+    console.log("Shutting down services...");
     const reversed = [...this.startOrder].reverse();
 
     for (const name of reversed) {
@@ -162,23 +165,26 @@ export class ServiceRegistry {
       entries.map(async ([name, service]) => {
         const health = await service.healthCheck();
         return { name, health };
-      }),
+      })
     );
 
     for (const result of checks) {
-      if (result.status === 'fulfilled') {
+      if (result.status === "fulfilled") {
         results.set(result.value.name, result.value.health);
       } else {
         // Find which service failed by matching the error
-        const failedName = entries.find(
-          ([, s]) => !results.has(s.config.name),
-        )?.[0] ?? 'unknown';
+        const failedName =
+          entries.find(([, s]) => !results.has(s.config.name))?.[0] ??
+          "unknown";
         results.set(failedName, {
-          status: 'unhealthy',
+          status: "unhealthy",
           latency: -1,
           lastCheck: new Date(),
           uptime: 0,
-          details: result.reason instanceof Error ? result.reason.message : 'Unknown error',
+          details:
+            result.reason instanceof Error
+              ? result.reason.message
+              : "Unknown error",
         });
       }
     }
@@ -189,8 +195,12 @@ export class ServiceRegistry {
   /**
    * List all registered service names and their current status.
    */
-  listServices(): Array<{ name: string; running: boolean; health?: ServiceHealth }> {
-    return Array.from(this.factories.keys()).map(name => {
+  listServices(): Array<{
+    name: string;
+    running: boolean;
+    health?: ServiceHealth;
+  }> {
+    return Array.from(this.factories.keys()).map((name) => {
       const service = this.services.get(name);
       return {
         name,

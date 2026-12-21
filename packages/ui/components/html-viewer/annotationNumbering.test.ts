@@ -7,12 +7,20 @@
  * `## 3.` in the feedback — the exact confusion this suite guards against.
  */
 import { describe, expect, test } from "bun:test";
+
 import type { Annotation } from "../../types";
 import { AnnotationType } from "../../types";
 import { exportAnnotations } from "../../utils/parser";
-import { MAX_SYNC_ANNOTATIONS, buildSyncNumbering } from "./annotationNumbering";
+import {
+  MAX_SYNC_ANNOTATIONS,
+  buildSyncNumbering,
+} from "./annotationNumbering";
 
-function htmlComment(id: string, createdA: number, originalText: string): Annotation {
+function htmlComment(
+  id: string,
+  createdA: number,
+  originalText: string
+): Annotation {
   return {
     id,
     blockId: "",
@@ -62,7 +70,13 @@ describe("buildSyncNumbering", () => {
       { id: "ann-b", number: 3 },
     ]);
 
-    const output = exportAnnotations([], annotations, [], "Plan Feedback", "plan");
+    const output = exportAnnotations(
+      [],
+      annotations,
+      [],
+      "Plan Feedback",
+      "plan"
+    );
     expect(exportNumberOf(output, "alpha passage")).toBe(1);
     expect(exportNumberOf(output, "overall global note")).toBe(2);
     expect(exportNumberOf(output, "beta passage")).toBe(3);
@@ -101,7 +115,13 @@ describe("buildSyncNumbering", () => {
       { id: "ext", number: 3 },
     ]);
 
-    const output = exportAnnotations([], annotations, [], "Plan Feedback", "plan");
+    const output = exportAnnotations(
+      [],
+      annotations,
+      [],
+      "Plan Feedback",
+      "plan"
+    );
     expect(exportNumberOf(output, "alpha passage")).toBe(1);
     expect(exportNumberOf(output, "beta passage")).toBe(2);
     expect(exportNumberOf(output, "external passage")).toBe(3);
@@ -123,7 +143,7 @@ describe("buildSyncNumbering", () => {
     const annotations: Annotation[] = [
       globalComment("glob", 0, "leading global"),
       ...Array.from({ length: MAX_SYNC_ANNOTATIONS + 1 }, (_, i) =>
-        htmlComment(`bulk-${i}`, i + 1, `passage ${i}`),
+        htmlComment(`bulk-${i}`, i + 1, `passage ${i}`)
       ),
     ];
     const payload = buildSyncNumbering(annotations);

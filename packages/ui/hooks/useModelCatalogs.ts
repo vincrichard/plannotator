@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CLAUDE_FALLBACK_MODELS,
   CODEX_FALLBACK_MODELS,
   type CatalogModel,
   type ModelsSource,
-} from '@plannotator/core/model-catalog';
-import type { AgentCapabilities } from '../types';
+} from "@plannotator/core/model-catalog";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type { AgentCapabilities } from "../types";
 
 // Picker helpers, re-exported for launch surfaces outside @plannotator/ui.
-export { effortSelectOptions, modelSelectOptions } from '@plannotator/core/model-catalog';
+export {
+  effortSelectOptions,
+  modelSelectOptions,
+} from "@plannotator/core/model-catalog";
 
 /**
  * Claude / Codex model catalogs for the agent launchers (review, Code Tour,
@@ -25,7 +29,7 @@ export { effortSelectOptions, modelSelectOptions } from '@plannotator/core/model
  * is merely loading; a failed fetch settles on the fallback and is retried the
  * next time a surface asks.
  */
-export type CatalogEngine = 'claude' | 'codex';
+export type CatalogEngine = "claude" | "codex";
 
 export interface ModelCatalog {
   models: CatalogModel[];
@@ -36,7 +40,10 @@ export interface ModelCatalog {
   toolVersion?: string;
 }
 
-type LoadedCatalog = Pick<ModelCatalog, 'models' | 'modelsSource' | 'toolVersion'>;
+type LoadedCatalog = Pick<
+  ModelCatalog,
+  "models" | "modelsSource" | "toolVersion"
+>;
 
 export interface ModelCatalogs extends Record<CatalogEngine, ModelCatalog> {
   /** Fetch one engine's catalog (no-op for other engines or when not installed). */
@@ -44,8 +51,8 @@ export interface ModelCatalogs extends Record<CatalogEngine, ModelCatalog> {
 }
 
 const AI_PROVIDER_ID: Record<CatalogEngine, string> = {
-  claude: 'claude-agent-sdk',
-  codex: 'codex-sdk',
+  claude: "claude-agent-sdk",
+  codex: "codex-sdk",
 };
 
 export const FALLBACK_MODELS: Record<CatalogEngine, CatalogModel[]> = {
@@ -53,7 +60,8 @@ export const FALLBACK_MODELS: Record<CatalogEngine, CatalogModel[]> = {
   codex: CODEX_FALLBACK_MODELS,
 };
 
-const isCatalogEngine = (engine: unknown): engine is CatalogEngine => engine === 'claude' || engine === 'codex';
+const isCatalogEngine = (engine: unknown): engine is CatalogEngine =>
+  engine === "claude" || engine === "codex";
 
 // One request per engine per page: every launcher surface shares the answer.
 // A failed request is forgotten so the next load retries it.
@@ -73,20 +81,26 @@ function loadCatalogEntry(engine: CatalogEngine): Promise<LoadedCatalog> {
         // A server whose Ask AI is a session bridge lists the SDK providers
         // only under `catalogProviders` (never under `providers`, which Ask AI
         // reads), so the launchers look in both.
-        const matches = (p: { id?: string; name?: string }) => p.id === id || p.name === id;
-        const provider = data?.providers?.find(matches) ?? data?.catalogProviders?.find(matches);
+        const matches = (p: { id?: string; name?: string }) =>
+          p.id === id || p.name === id;
+        const provider =
+          data?.providers?.find(matches) ??
+          data?.catalogProviders?.find(matches);
         const models = provider?.models;
         if (!Array.isArray(models) || models.length === 0) return failed();
         // The server answers 200 with its static fallback when discovery
         // failed; show it, but forget it so the next load retries (the
         // server's own cooldown bounds how often that spawns the CLI).
-        if (provider.modelsSource === 'fallback') loads.delete(engine);
+        if (provider.modelsSource === "fallback") loads.delete(engine);
         return {
           models: models as CatalogModel[],
-          ...(provider.modelsSource === 'fallback' || provider.modelsSource === 'discovered'
+          ...(provider.modelsSource === "fallback" ||
+          provider.modelsSource === "discovered"
             ? { modelsSource: provider.modelsSource as ModelsSource }
             : {}),
-          ...(typeof provider.toolVersion === 'string' && provider.toolVersion ? { toolVersion: provider.toolVersion } : {}),
+          ...(typeof provider.toolVersion === "string" && provider.toolVersion
+            ? { toolVersion: provider.toolVersion }
+            : {}),
         };
       })
       .catch(failed);
@@ -95,7 +109,9 @@ function loadCatalogEntry(engine: CatalogEngine): Promise<LoadedCatalog> {
   return load;
 }
 
-export function loadModelCatalog(engine: CatalogEngine): Promise<CatalogModel[]> {
+export function loadModelCatalog(
+  engine: CatalogEngine
+): Promise<CatalogModel[]> {
   return loadCatalogEntry(engine).then((entry) => entry.models);
 }
 
@@ -104,12 +120,16 @@ export function __resetModelCatalogsForTests(): void {
   loads.clear();
 }
 
-export function useModelCatalogs(capabilities: AgentCapabilities | null): ModelCatalogs {
+export function useModelCatalogs(
+  capabilities: AgentCapabilities | null
+): ModelCatalogs {
   const available = (id: CatalogEngine) =>
     capabilities?.providers.some((p) => p.id === id && p.available) ?? false;
-  const claudeOn = available('claude');
-  const codexOn = available('codex');
-  const [loaded, setLoaded] = useState<Partial<Record<CatalogEngine, LoadedCatalog>>>({});
+  const claudeOn = available("claude");
+  const codexOn = available("codex");
+  const [loaded, setLoaded] = useState<
+    Partial<Record<CatalogEngine, LoadedCatalog>>
+  >({});
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -121,20 +141,27 @@ export function useModelCatalogs(capabilities: AgentCapabilities | null): ModelC
   const load = useCallback(
     (engine: string | null | undefined) => {
       if (!isCatalogEngine(engine)) return;
-      if (!(engine === 'claude' ? claudeOn : codexOn)) return;
+      if (!(engine === "claude" ? claudeOn : codexOn)) return;
       void loadCatalogEntry(engine).then((entry) => {
-        if (mounted.current) setLoaded((prev) => (prev[engine] === entry ? prev : { ...prev, [engine]: entry }));
+        if (mounted.current)
+          setLoaded((prev) =>
+            prev[engine] === entry ? prev : { ...prev, [engine]: entry }
+          );
       });
     },
-    [claudeOn, codexOn],
+    [claudeOn, codexOn]
   );
 
   return useMemo(
     () => ({
-      claude: loaded.claude ? { ...loaded.claude, settled: true } : { models: FALLBACK_MODELS.claude, settled: false },
-      codex: loaded.codex ? { ...loaded.codex, settled: true } : { models: FALLBACK_MODELS.codex, settled: false },
+      claude: loaded.claude
+        ? { ...loaded.claude, settled: true }
+        : { models: FALLBACK_MODELS.claude, settled: false },
+      codex: loaded.codex
+        ? { ...loaded.codex, settled: true }
+        : { models: FALLBACK_MODELS.codex, settled: false },
       load,
     }),
-    [loaded, load],
+    [loaded, load]
   );
 }

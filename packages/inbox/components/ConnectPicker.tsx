@@ -1,7 +1,14 @@
-import { useState } from 'react';
-import { copyTextToClipboard } from '@plannotator/ui/utils/clipboard';
-import { harnessPanel, type Artefact, type ConnectContext, type Harness, type HarnessId } from '../harnesses';
-import { Icon, TabGlyph } from '../icons';
+import { copyTextToClipboard } from "@plannotator/ui/utils/clipboard";
+import { useState } from "react";
+
+import {
+  harnessPanel,
+  type Artefact,
+  type ConnectContext,
+  type Harness,
+  type HarnessId,
+} from "../harnesses";
+import { Icon, TabGlyph } from "../icons";
 
 export function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -16,7 +23,7 @@ export function CopyButton({ text }: { text: string }) {
         }
       }}
     >
-      {copied ? 'Copied' : 'Copy'}
+      {copied ? "Copied" : "Copy"}
     </button>
   );
 }
@@ -35,10 +42,14 @@ export function CodeBox({ text, label }: { text: string; label?: string }) {
 }
 
 function ArtefactView({ artefact }: { artefact: Artefact }) {
-  if (artefact.kind === 'link') {
+  if (artefact.kind === "link") {
     return (
       <div>
-        <a className="ib-btn ib-pri" href={artefact.href} style={{ textDecoration: 'none' }}>
+        <a
+          className="ib-btn ib-pri"
+          href={artefact.href}
+          style={{ textDecoration: "none" }}
+        >
           <Icon name="external" size={15} />
           {artefact.label}
         </a>
@@ -60,8 +71,13 @@ function Another({ summary, body }: { summary: string; body?: Artefact }) {
   }
   return (
     <div>
-      <button type="button" className="ib-another" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <Icon name={open ? 'chevD' : 'chevR'} size={13} />
+      <button
+        type="button"
+        className="ib-another"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        <Icon name={open ? "chevD" : "chevR"} size={13} />
         Another way<span className="ib-mut">{summary}</span>
       </button>
       {open && (
@@ -82,12 +98,18 @@ export interface ConnectPickerProps {
 }
 
 /** Tabs per harness, then the one verified way to add the Inbox there and one note (Workspaces' ConnectAgentSheet shape). */
-export function ConnectPicker({ harnesses, initial, context, compact, icons }: ConnectPickerProps) {
+export function ConnectPicker({
+  harnesses,
+  initial,
+  context,
+  compact,
+  icons,
+}: ConnectPickerProps) {
   const [selected, setSelected] = useState<HarnessId>(initial);
   const harness = harnesses.find((h) => h.id === selected) ?? harnesses[0]!;
   const panel = harnessPanel(harness.id, context);
   return (
-    <div className={`ib-connect${compact ? ' ib-compact' : ''}`}>
+    <div className={`ib-connect${compact ? " ib-compact" : ""}`}>
       <div className="ib-ctabs" role="tablist" aria-label="Agent harness">
         {harnesses.map((h) => (
           <button
@@ -108,7 +130,9 @@ export function ConnectPicker({ harnesses, initial, context, compact, icons }: C
           <ArtefactView key={i} artefact={artefact} />
         ))}
         {panel.note && <p className="ib-cnote">{panel.note}</p>}
-        {panel.another && <Another summary={panel.another.summary} body={panel.another.body} />}
+        {panel.another && (
+          <Another summary={panel.another.summary} body={panel.another.body} />
+        )}
       </div>
     </div>
   );

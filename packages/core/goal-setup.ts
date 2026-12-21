@@ -124,7 +124,10 @@ function normalizeAnswerMode(value: unknown): GoalSetupAnswerMode {
   }
 }
 
-function normalizeOption(value: unknown, index: number): GoalSetupQuestionOption {
+function normalizeOption(
+  value: unknown,
+  index: number
+): GoalSetupQuestionOption {
   const item = asRecord(value, `questions[].options[${index}]`);
   const label = asString(item.label).trim();
   if (!label) {
@@ -150,7 +153,9 @@ function normalizeQuestion(value: unknown, index: number): GoalSetupQuestion {
     : undefined;
 
   const recommendedOptionIds = Array.isArray(item.recommendedOptionIds)
-    ? (item.recommendedOptionIds as unknown[]).filter((id): id is string => typeof id === 'string')
+    ? (item.recommendedOptionIds as unknown[]).filter(
+        (id): id is string => typeof id === "string"
+      )
     : undefined;
 
   return {
@@ -194,14 +199,18 @@ function normalizeFact(value: unknown, index: number): GoalSetupFact {
   };
 }
 
-export function normalizeInterviewBundle(value: unknown): GoalSetupInterviewBundle {
+export function normalizeInterviewBundle(
+  value: unknown
+): GoalSetupInterviewBundle {
   const raw = asRecord(value, "goal setup interview bundle");
   if (!Array.isArray(raw.questions) || raw.questions.length === 0) {
     throw new Error("interview bundle requires at least one question");
   }
   return {
     stage: "interview",
-    ...(asString(raw.title).trim() ? { title: asString(raw.title).trim() } : {}),
+    ...(asString(raw.title).trim()
+      ? { title: asString(raw.title).trim() }
+      : {}),
     ...(asString(raw.goalSlug).trim()
       ? { goalSlug: asString(raw.goalSlug).trim() }
       : {}),
@@ -216,7 +225,9 @@ export function normalizeFactsBundle(value: unknown): GoalSetupFactsBundle {
   }
   return {
     stage: "facts",
-    ...(asString(raw.title).trim() ? { title: asString(raw.title).trim() } : {}),
+    ...(asString(raw.title).trim()
+      ? { title: asString(raw.title).trim() }
+      : {}),
     ...(asString(raw.goalSlug).trim()
       ? { goalSlug: asString(raw.goalSlug).trim() }
       : {}),
@@ -278,7 +289,9 @@ export function createInterviewResult(
   };
 }
 
-export function filterReviewableFacts(bundle: GoalSetupFactsBundle): GoalSetupFact[] {
+export function filterReviewableFacts(
+  bundle: GoalSetupFactsBundle
+): GoalSetupFact[] {
   if (bundle.showAccepted) return bundle.facts;
   return bundle.facts.filter((fact) => !fact.accepted);
 }
@@ -293,11 +306,14 @@ export function createFactsResult(
     const removed = asBoolean(next?.removed, fact.removed);
     const text = asString(next?.text, fact.text).trim();
     if (!removed && !text) {
-      throw new Error(`Fact "${fact.id}" text cannot be empty; edit it or remove the fact.`);
+      throw new Error(
+        `Fact "${fact.id}" text cannot be empty; edit it or remove the fact.`
+      );
     }
-    const comment = (next && Object.prototype.hasOwnProperty.call(next, "comment")
-      ? asString(next.comment)
-      : asString(fact.comment)
+    const comment = (
+      next && Object.prototype.hasOwnProperty.call(next, "comment")
+        ? asString(next.comment)
+        : asString(fact.comment)
     ).trim();
     return {
       id: fact.id,

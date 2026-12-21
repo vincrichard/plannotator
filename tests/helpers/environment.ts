@@ -8,7 +8,7 @@ import { join } from "node:path";
  */
 export function createTestEnvironment(
   envKeys: readonly string[],
-  tempPrefix: string,
+  tempPrefix: string
 ): {
   reset(): void;
   makeTempDir(): string;

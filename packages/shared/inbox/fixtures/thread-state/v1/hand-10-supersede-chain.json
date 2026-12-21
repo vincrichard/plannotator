@@ -20,17 +20,13 @@
         "body": ":::question\nShip it today?\n\n- [ ] Yes\n- [ ] No\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m1"
-      ],
+      "created": ["m1"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -38,9 +34,7 @@
         "sections_exclude_archived": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -82,9 +76,7 @@
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -92,9 +84,7 @@
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -126,21 +116,15 @@
         "type": "agent_message",
         "project": "repo0",
         "reply_to": "m1",
-        "supersedes": [
-          "m1/q-c0f244f5"
-        ],
+        "supersedes": ["m1/q-c0f244f5"],
         "body": ":::question\nWhich layout should the list use?\n\nStopped: the list cannot be built without this.\n\n- [ ] Cards\n- [ ] Table\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m2"
-      ],
+      "created": ["m2"],
       "lands_in": "t1",
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -148,9 +132,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -186,22 +168,16 @@
         "type": "agent_message",
         "project": "repo0",
         "reply_to": "m2",
-        "supersedes": [
-          "m2/q-eeceb667"
-        ],
+        "supersedes": ["m2/q-eeceb667"],
         "body": ":::question\nShould overdue invoices sort first?\n\nHolds up: invoice list; export\n\n- [ ] Yes\n- [ ] No\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m3"
-      ],
+      "created": ["m3"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
-          "holding": [
-            "t1"
-          ],
+          "holding": ["t1"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -209,9 +185,7 @@
         },
         "sections_exclude_archived": {
           "stopped": [],
-          "holding": [
-            "t1"
-          ],
+          "holding": ["t1"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -247,24 +221,18 @@
         "type": "agent_message",
         "project": "repo0",
         "reply_to": "m3",
-        "supersedes": [
-          "m3"
-        ],
+        "supersedes": ["m3"],
         "body": "The nightly build is green."
       },
       "outcome": "ok",
-      "created": [
-        "m4"
-      ],
+      "created": ["m4"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -272,9 +240,7 @@
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -317,9 +283,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -327,9 +291,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "archived": [],
         "counts": {
@@ -361,9 +323,7 @@
         "type": "agent_message",
         "project": "repo0",
         "reply_to": "m1",
-        "supersedes": [
-          "m1"
-        ],
+        "supersedes": ["m1"],
         "body": ":::question\nShip it today?\n\n- [ ] Yes\n- [ ] No\n:::"
       },
       "outcome": "refused:invalid_supersedes",
@@ -375,9 +335,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -385,9 +343,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "archived": [],
         "counts": {

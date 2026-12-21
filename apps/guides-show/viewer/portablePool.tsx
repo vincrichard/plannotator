@@ -1,11 +1,14 @@
-import React, { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { WorkerPoolContextProvider, useWorkerPool } from '@pierre/diffs/react';
-import type { WorkerInitializationRenderOptions, WorkerPoolOptions } from '@pierre/diffs/react';
+import { WorkerPoolContextProvider, useWorkerPool } from "@pierre/diffs/react";
+import type {
+  WorkerInitializationRenderOptions,
+  WorkerPoolOptions,
+} from "@pierre/diffs/react";
 // The URL of the emitted worker chunk (relative to this module under the
 // relative-base CDN build). NOT `?worker&inline`: inlining would put ~200 KB
 // of base64 back into the entry, and NOT a bare `?worker`: Vite would emit
 // `new Worker("<absolute cdn url>")`, which browsers reject cross-origin.
-import workerUrl from '@pierre/diffs/worker/worker.js?worker&url';
+import workerUrl from "@pierre/diffs/worker/worker.js?worker&url";
+import React, { useCallback, useEffect, useState, type ReactNode } from "react";
 
 /**
  * Worker-pool highlighting for the portable viewer, mirroring
@@ -28,7 +31,7 @@ import workerUrl from '@pierre/diffs/worker/worker.js?worker&url';
  * (`inlineDynamicImports`; enforced by check-budgets), so it runs unchanged as
  * a classic worker.
  */
-type WorkerStrategy = { kind: 'blob' | 'data'; type: 'module' | 'classic' };
+type WorkerStrategy = { kind: "blob" | "data"; type: "module" | "classic" };
 
 // Preference order (probes run concurrently, the first success in this order
 // wins): classic first because the bundle needs no module semantics
@@ -36,28 +39,33 @@ type WorkerStrategy = { kind: 'blob' | 'data'; type: 'module' | 'classic' };
 // the most widely permitted; blob before data because a data: URL carries the
 // whole bundle as base64.
 const STRATEGIES: readonly WorkerStrategy[] = [
-  { kind: 'blob', type: 'classic' },
-  { kind: 'blob', type: 'module' },
-  { kind: 'data', type: 'classic' },
-  { kind: 'data', type: 'module' },
+  { kind: "blob", type: "classic" },
+  { kind: "blob", type: "module" },
+  { kind: "data", type: "classic" },
+  { kind: "data", type: "module" },
 ];
 
 const PROBE_TIMEOUT_MS = 1_500;
 
-function toWorkerUrl(source: string, kind: WorkerStrategy['kind']): string {
-  if (kind === 'blob') return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+function toWorkerUrl(source: string, kind: WorkerStrategy["kind"]): string {
+  if (kind === "blob")
+    return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   const bytes = new TextEncoder().encode(source);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return `data:text/javascript;base64,${btoa(binary)}`;
 }
 
 function workerOptions(strategy: WorkerStrategy): WorkerOptions | undefined {
-  return strategy.type === 'module' ? { type: 'module' } : undefined;
+  return strategy.type === "module" ? { type: "module" } : undefined;
 }
 
 /** A trivial worker built this way; `done` is true when it starts and answers. `cancel` settles it as false and terminates it. */
-function probeStrategy(strategy: WorkerStrategy): { done: Promise<boolean>; cancel(): void } {
+function probeStrategy(strategy: WorkerStrategy): {
+  done: Promise<boolean>;
+  cancel(): void;
+} {
   let cancel = () => {};
   const done = new Promise<boolean>((resolve) => {
     let worker: Worker | undefined;
@@ -72,7 +80,10 @@ function probeStrategy(strategy: WorkerStrategy): { done: Promise<boolean>; canc
     const timer = setTimeout(() => finish(false), PROBE_TIMEOUT_MS);
     cancel = () => finish(false);
     try {
-      worker = new Worker(toWorkerUrl('self.postMessage(1)', strategy.kind), workerOptions(strategy));
+      worker = new Worker(
+        toWorkerUrl("self.postMessage(1)", strategy.kind),
+        workerOptions(strategy)
+      );
       worker.onmessage = () => finish(true);
       worker.onerror = () => finish(false);
     } catch {
@@ -82,11 +93,14 @@ function probeStrategy(strategy: WorkerStrategy): { done: Promise<boolean>; canc
   return { done, cancel };
 }
 
-export async function preparePortableWorkerFactory(): Promise<(() => Worker) | null> {
+export async function preparePortableWorkerFactory(): Promise<
+  (() => Worker) | null
+> {
   try {
-    if (typeof Worker === 'undefined' || typeof fetch === 'undefined') return null;
+    if (typeof Worker === "undefined" || typeof fetch === "undefined")
+      return null;
     const resolved = new URL(workerUrl, import.meta.url).href;
-    const response = await fetch(resolved, { mode: 'cors' });
+    const response = await fetch(resolved, { mode: "cors" });
     if (!response.ok) return null;
     const source = await response.text();
     // The probes are independent, so they all start at once; the first that
@@ -95,7 +109,10 @@ export async function preparePortableWorkerFactory(): Promise<(() => Worker) | n
     const probes = STRATEGIES.map(probeStrategy);
     let strategy: WorkerStrategy | undefined;
     for (const [i, probe] of probes.entries()) {
-      if (await probe.done) { strategy = STRATEGIES[i]; break; }
+      if (await probe.done) {
+        strategy = STRATEGIES[i];
+        break;
+      }
     }
     for (const probe of probes) probe.cancel();
     if (!strategy) return null;
@@ -109,9 +126,22 @@ export async function preparePortableWorkerFactory(): Promise<(() => Worker) | n
 }
 
 const highlighterOptions: WorkerInitializationRenderOptions = {
-  preferredHighlighter: 'shiki-js',
+  preferredHighlighter: "shiki-js",
   useTokenTransformer: true,
-  langs: ['typescript', 'tsx', 'javascript', 'json', 'css', 'html', 'python', 'go', 'rust', 'sh', 'yaml', 'markdown'],
+  langs: [
+    "typescript",
+    "tsx",
+    "javascript",
+    "json",
+    "css",
+    "html",
+    "python",
+    "go",
+    "rust",
+    "sh",
+    "yaml",
+    "markdown",
+  ],
 };
 
 // A pool whose workers die after construction never reports failure — the
@@ -130,7 +160,7 @@ function PoolWatchdog({ onDead }: { onDead: () => void }) {
       if (!ready) onDead();
     }, POOL_READY_TIMEOUT_MS);
     const unsubscribe = pool.subscribeToStatChanges((stats) => {
-      if (stats.managerState === 'initialized') ready = true;
+      if (stats.managerState === "initialized") ready = true;
       if (stats.workersFailed) onDead();
     });
     return () => {
@@ -141,21 +171,35 @@ function PoolWatchdog({ onDead }: { onDead: () => void }) {
   return null;
 }
 
-export function PortableWorkerPool({ workerFactory, children }: { workerFactory: () => Worker; children: ReactNode }) {
+export function PortableWorkerPool({
+  workerFactory,
+  children,
+}: {
+  workerFactory: () => Worker;
+  children: ReactNode;
+}) {
   const [dead, setDead] = useState(false);
   const onDead = useCallback(() => {
-    console.warn('Plannotator: highlight worker pool never initialized — rendering on the main thread.');
-    document.documentElement.dataset.pgrHighlighter = 'main-thread';
+    console.warn(
+      "Plannotator: highlight worker pool never initialized — rendering on the main thread."
+    );
+    document.documentElement.dataset.pgrHighlighter = "main-thread";
     setDead(true);
   }, []);
   const poolOptions: WorkerPoolOptions = {
-    poolSize: Math.min(Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1), 3),
+    poolSize: Math.min(
+      Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1),
+      3
+    ),
     totalASTLRUCacheSize: 100,
     workerFactory,
   };
   if (dead) return <>{children}</>;
   return (
-    <WorkerPoolContextProvider poolOptions={poolOptions} highlighterOptions={highlighterOptions}>
+    <WorkerPoolContextProvider
+      poolOptions={poolOptions}
+      highlighterOptions={highlighterOptions}
+    >
       <PoolWatchdog onDead={onDead} />
       {children}
     </WorkerPoolContextProvider>

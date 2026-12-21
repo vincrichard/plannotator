@@ -10,11 +10,24 @@
  * real ~/.plannotator.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
 import { ANNOTATE_BUNDLE_HINT } from "@plannotator/shared/annotate-target";
-import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
+
+import {
+  removeStubbedHtml,
+  stubHookDistHtml,
+} from "../../../tests/helpers/hook-dist-stub";
 
 const entry = resolve(import.meta.dir, "index.ts");
 let stubs: string[] = [];
@@ -23,10 +36,15 @@ let root = "";
 beforeAll(() => {
   // The CLI imports the built HTML; API-only tests need just a stub.
   stubs = stubHookDistHtml();
-  root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-annotate-bundle-cli-")));
+  root = realpathSync(
+    mkdtempSync(join(tmpdir(), "plannotator-annotate-bundle-cli-"))
+  );
   mkdirSync(join(root, "docs"));
   writeFileSync(join(root, "spec.md"), "# Spec\n\nBody\n");
-  writeFileSync(join(root, "docs", "mock.html"), "<!doctype html><h1>Mock</h1>");
+  writeFileSync(
+    join(root, "docs", "mock.html"),
+    "<!doctype html><h1>Mock</h1>"
+  );
   writeFileSync(join(root, "notes.md"), "# Notes\n");
   writeFileSync(join(root, "image.png"), "not really a png");
 });
@@ -52,17 +70,27 @@ function env(extra: Record<string, string> = {}): Record<string, string> {
 }
 
 function runSync(args: string[]) {
-  const result = Bun.spawnSync([process.execPath, "run", entry, "annotate", ...args], {
-    cwd: root,
-    env: env(),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 30_000,
-  });
-  return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+  const result = Bun.spawnSync(
+    [process.execPath, "run", entry, "annotate", ...args],
+    {
+      cwd: root,
+      env: env(),
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 30_000,
+    }
+  );
+  return {
+    exitCode: result.exitCode,
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+  };
 }
 
-async function waitFor<T>(read: () => T | null | undefined, ms = 20_000): Promise<T> {
+async function waitFor<T>(
+  read: () => T | null | undefined,
+  ms = 20_000
+): Promise<T> {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -78,14 +106,22 @@ function start(args: string[], launch: string) {
   mkdirSync(dir, { recursive: true });
   const ready = join(dir, "ready");
   const resultPath = join(dir, "result.json");
-  const proc = Bun.spawn([process.execPath, "run", entry, "annotate", ...args], {
-    cwd: root,
-    env: env({ PLANNOTATOR_READY_FILE: ready, PLANNOTATOR_HOST_RESULT_FILE: resultPath }),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const proc = Bun.spawn(
+    [process.execPath, "run", entry, "annotate", ...args],
+    {
+      cwd: root,
+      env: env({
+        PLANNOTATOR_READY_FILE: ready,
+        PLANNOTATOR_HOST_RESULT_FILE: resultPath,
+      }),
+      stdout: "pipe",
+      stderr: "pipe",
+    }
+  );
   const base = async () => {
-    const line = await waitFor(() => (existsSync(ready) ? readFileSync(ready, "utf8").split("\n")[0] : null));
+    const line = await waitFor(() =>
+      existsSync(ready) ? readFileSync(ready, "utf8").split("\n")[0] : null
+    );
     return `http://localhost:${(JSON.parse(line) as { port: number }).port}`;
   };
   return { proc, base, resultPath };
@@ -107,7 +143,10 @@ describe("annotate with several file paths", () => {
   test("opens one review in the typed order and settles it with one decision naming every file", async () => {
     const spec = join(root, "spec.md");
     const mock = join(root, "docs", "mock.html");
-    const { proc, base, resultPath } = start(["docs/mock.html", "spec.md", "./docs/mock.html"], "bundle-1");
+    const { proc, base, resultPath } = start(
+      ["docs/mock.html", "spec.md", "./docs/mock.html"],
+      "bundle-1"
+    );
     const url = await base();
 
     const plan = await (await fetch(`${url}/api/plan`)).json();
@@ -122,11 +161,16 @@ describe("annotate with several file paths", () => {
     const sent = await fetch(`${url}/api/feedback`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ feedback, annotations: [comment("a", spec), comment("b", spec)] }),
+      body: JSON.stringify({
+        feedback,
+        annotations: [comment("a", spec), comment("b", spec)],
+      }),
     });
     expect(sent.ok).toBe(true);
     expect(await proc.exited).toBe(0);
-    expect(await new Response(proc.stdout).text()).toContain("Tighten the intro.");
+    expect(await new Response(proc.stdout).text()).toContain(
+      "Tighten the intro."
+    );
 
     const record = JSON.parse(readFileSync(resultPath, "utf8"));
     expect(record.decision).toBe("annotated");
@@ -141,9 +185,14 @@ describe("annotate with several file paths", () => {
   }, 30_000);
 
   test("a strict gate opens several files as one review and approves them all", async () => {
-    const { proc, base } = start(["spec.md", "notes.md", "--gate", "--json", "--require-approval"], "bundle-2");
+    const { proc, base } = start(
+      ["spec.md", "notes.md", "--gate", "--json", "--require-approval"],
+      "bundle-2"
+    );
     const url = await base();
-    expect((await (await fetch(`${url}/api/plan`)).json()).mode).toBe("annotate-bundle");
+    expect((await (await fetch(`${url}/api/plan`)).json()).mode).toBe(
+      "annotate-bundle"
+    );
     const approved = await fetch(`${url}/api/approve`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -151,7 +200,9 @@ describe("annotate with several file paths", () => {
     });
     expect(approved.ok).toBe(true);
     expect(await proc.exited).toBe(0);
-    expect(JSON.parse((await new Response(proc.stdout).text()).trim()).decision).toBe("approved");
+    expect(
+      JSON.parse((await new Response(proc.stdout).text()).trim()).decision
+    ).toBe("approved");
   }, 30_000);
 
   test("an unsupported file among them is a startup error naming it", () => {
@@ -159,7 +210,15 @@ describe("annotate with several file paths", () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(join(root, "image.png"));
     // Under a strict gate the same misconfiguration is exit 2, never a rejection.
-    expect(runSync(["spec.md", "image.png", "--gate", "--json", "--require-approval"]).exitCode).toBe(2);
+    expect(
+      runSync([
+        "spec.md",
+        "image.png",
+        "--gate",
+        "--json",
+        "--require-approval",
+      ]).exitCode
+    ).toBe(2);
   });
 
   test("a folder among the paths keeps the ambiguity error, now with the hint", () => {
@@ -170,7 +229,14 @@ describe("annotate with several file paths", () => {
   });
 
   test("a strict gate refuses extra words instead of ignoring them, without resolving the first", () => {
-    const result = runSync(["spec.md", "please", "--gate", "--json", "--result-file", "out.json"]);
+    const result = runSync([
+      "spec.md",
+      "please",
+      "--gate",
+      "--json",
+      "--result-file",
+      "out.json",
+    ]);
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain("A strict annotate gate takes one target");
     // Refused by probe alone: the first argument is not opened or reported.
@@ -184,19 +250,29 @@ describe("annotate with several file paths", () => {
     const result = runSync(["spec.md", "typo.md"]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("File not found: typo.md");
-    expect(runSync(["spec.md", "typo.md", "--gate", "--json", "--require-approval"]).exitCode).toBe(2);
+    expect(
+      runSync(["spec.md", "typo.md", "--gate", "--json", "--require-approval"])
+        .exitCode
+    ).toBe(2);
   });
 
   // The failure (#1718 re-review): an existing directory beside a file read
   // as "File not found: ."; a stray `.` / `..` must keep opening the file.
   test("a stray . or .. beside a file opens the file, never 'not found'", async () => {
-    for (const [args, launch] of [[[".", "spec.md"], "dot"], [["spec.md", ".."], "dotdot"]] as const) {
+    for (const [args, launch] of [
+      [[".", "spec.md"], "dot"],
+      [["spec.md", ".."], "dotdot"],
+    ] as const) {
       const { proc, base } = start([...args], `bundle-${launch}`);
       const url = await base();
       const plan = await (await fetch(`${url}/api/plan`)).json();
       expect(plan.mode).toBe("annotate");
       expect(plan.filePath).toBe(join(root, "spec.md"));
-      await fetch(`${url}/api/exit`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      await fetch(`${url}/api/exit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
       await proc.exited;
       expect(await new Response(proc.stderr).text()).not.toContain("not found");
     }
@@ -208,7 +284,11 @@ describe("annotate with several file paths", () => {
     const plan = await (await fetch(`${url}/api/plan`)).json();
     expect(plan.mode).toBe("annotate");
     expect(plan.filePath).toBe(join(root, "spec.md"));
-    await fetch(`${url}/api/exit`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    await fetch(`${url}/api/exit`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
     await proc.exited;
   }, 30_000);
 });

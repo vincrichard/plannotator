@@ -6,11 +6,11 @@
  * anywhere retires it everywhere.
  */
 
-import { storage } from './storage';
+import { storage } from "./storage";
 
-const STORAGE_KEY = 'plannotator-announce-tui-herdr-seen';
+const STORAGE_KEY = "plannotator-announce-tui-herdr-seen";
 // Bump to re-announce after a meaningful revision.
-const CURRENT_VERSION = '1';
+const CURRENT_VERSION = "1";
 
 export function needsTerminalToolsAnnouncement(): boolean {
   return storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
@@ -64,7 +64,7 @@ export interface TerminalToolsAnnouncementGateState {
  * already answered every setup question, and they see it on their next load.
  */
 export function terminalToolsAnnouncementCanShow(
-  state: TerminalToolsAnnouncementGateState,
+  state: TerminalToolsAnnouncementGateState
 ): boolean {
   return (
     state.announcementPending &&

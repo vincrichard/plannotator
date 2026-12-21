@@ -66,7 +66,7 @@ export function hasHostThemeOptIn(rawHtml: string): boolean {
   return metas.some(
     (tag) =>
       /\bname\s*=\s*["']?plannotator-theme["']?/i.test(tag) &&
-      /\bcontent\s*=\s*["']?host["']?/i.test(tag),
+      /\bcontent\s*=\s*["']?host["']?/i.test(tag)
   );
 }
 
@@ -77,7 +77,7 @@ export function hasHostThemeOptIn(rawHtml: string): boolean {
  */
 export function buildThemeTokenPayload(
   tokens: Record<string, string>,
-  hostTheme: boolean,
+  hostTheme: boolean
 ): Record<string, string> {
   const payload: Record<string, string> = {};
   for (const [key, val] of Object.entries(tokens)) {
@@ -121,7 +121,10 @@ export interface SrcdocInjectionOptions {
  * An unparsable input is returned unchanged (nothing loads, the ready timeout
  * reports it) rather than throwing during render.
  */
-export function resolveBridgeScriptUrl(bridgeScriptUrl: string, parentBaseUrl: string): string {
+export function resolveBridgeScriptUrl(
+  bridgeScriptUrl: string,
+  parentBaseUrl: string
+): string {
   try {
     return new URL(bridgeScriptUrl, parentBaseUrl).href;
   } catch {
@@ -153,8 +156,8 @@ export function buildBridgeScriptTag(bridgeScriptUrl?: string): string {
     // rendered an HtmlViewer without `bridgeScriptUrl`: an empty inline
     // script would be a silently dead surface, so fail loudly instead.
     throw new Error(
-      "@plannotator/ui HtmlViewer: the inline bridge script is stubbed out "
-        + "(bridge-script.lite alias) but no bridgeScriptUrl was passed.",
+      "@plannotator/ui HtmlViewer: the inline bridge script is stubbed out " +
+        "(bridge-script.lite alias) but no bridgeScriptUrl was passed."
     );
   }
   return `<script>${BRIDGE_SCRIPT}</script>`;
@@ -200,7 +203,10 @@ const META_CSP_RE =
   /<meta\s[^>]*http-equiv\s*=\s*["']?\s*content-security-policy\s*["']?[^>]*\/?>/gi;
 
 export function neutralizeMetaCsp(rawHtml: string): string {
-  return rawHtml.replace(META_CSP_RE, "<!-- plannotator: meta CSP removed for annotation -->");
+  return rawHtml.replace(
+    META_CSP_RE,
+    "<!-- plannotator: meta CSP removed for annotation -->"
+  );
 }
 
 /** Splice the injection just before `</head>`, or prepend when there is none. */

@@ -24,7 +24,8 @@ class CdpClient {
       if (message.id && this.pending.has(message.id)) {
         const pending = this.pending.get(message.id);
         this.pending.delete(message.id);
-        if (message.error) pending.reject(new Error(JSON.stringify(message.error)));
+        if (message.error)
+          pending.reject(new Error(JSON.stringify(message.error)));
         else pending.resolve(message.result);
         return;
       }
@@ -46,7 +47,10 @@ class CdpClient {
 
   waitEvent(method, timeoutMs = 10000) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${method}`)), timeoutMs);
+      const timer = setTimeout(
+        () => reject(new Error(`Timed out waiting for ${method}`)),
+        timeoutMs
+      );
       const waiters = this.events.get(method) ?? [];
       waiters.push((params) => {
         clearTimeout(timer);
@@ -75,7 +79,10 @@ const DEFAULT_THEMES = [
 
 const args = parseArgs(process.argv.slice(2));
 const repoRoot = path.resolve(new URL("../../..", import.meta.url).pathname);
-const themeRegistryPath = path.join(repoRoot, "packages/ui/utils/themeRegistry.ts");
+const themeRegistryPath = path.join(
+  repoRoot,
+  "packages/ui/utils/themeRegistry.ts"
+);
 const themeRegistry = readThemeRegistry(themeRegistryPath);
 const url = args.url ?? DEFAULT_URL;
 const requestedMode = args.mode ?? "light";
@@ -90,17 +97,23 @@ if (!chromePath) {
 }
 
 const port = await getFreePort();
-const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "plannotator-terminal-theme-smoke-"));
-const chrome = spawn(chromePath, [
-  "--headless=new",
-  "--disable-gpu",
-  "--no-first-run",
-  "--no-default-browser-check",
-  "--window-size=2200,1300",
-  `--remote-debugging-port=${port}`,
-  `--user-data-dir=${profileDir}`,
-  "about:blank",
-], { stdio: "ignore" });
+const profileDir = fs.mkdtempSync(
+  path.join(os.tmpdir(), "plannotator-terminal-theme-smoke-")
+);
+const chrome = spawn(
+  chromePath,
+  [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--window-size=2200,1300",
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${profileDir}`,
+    "about:blank",
+  ],
+  { stdio: "ignore" }
+);
 
 let browser;
 let page;
@@ -109,10 +122,13 @@ try {
   browser = new CdpClient(version.webSocketDebuggerUrl);
   await browser.connect();
 
-  const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
+  const { targetId } = await browser.send("Target.createTarget", {
+    url: "about:blank",
+  });
   const targets = await fetchJson(`http://127.0.0.1:${port}/json/list`);
   const target = targets.find((item) => item.id === targetId);
-  if (!target?.webSocketDebuggerUrl) throw new Error("Could not find Chrome target websocket.");
+  if (!target?.webSocketDebuggerUrl)
+    throw new Error("Could not find Chrome target websocket.");
 
   page = new CdpClient(target.webSocketDebuggerUrl);
   await page.connect();
@@ -169,24 +185,30 @@ async function measureTheme({ page, themeId, mode, modeSupport }) {
   await reload(page);
   await delay(900);
 
-  const openResult = await evaluate(page, `(() => {
+  const openResult = await evaluate(
+    page,
+    `(() => {
     if (document.querySelector('[data-annotate-agent-terminal="true"]')) return 'already-open';
     const button = [...document.querySelectorAll('button')]
       .find((candidate) => candidate.title === 'Agent' || candidate.textContent.trim() === 'Agent');
     if (!button) return 'missing-agent-button';
     button.click();
     return 'opened';
-  })()`);
+  })()`
+  );
 
   await delay(300);
-  const startResult = await evaluate(page, `(() => {
+  const startResult = await evaluate(
+    page,
+    `(() => {
     const button = [...document.querySelectorAll('button')]
       .find((candidate) => candidate.textContent.trim().includes('Start'));
     if (!button) return 'missing-start-button';
     if (button.disabled) return 'start-disabled';
     button.click();
     return 'started';
-  })()`);
+  })()`
+  );
 
   const snapshot = await waitForSnapshot(page);
   await stopAgent(page);
@@ -207,7 +229,8 @@ async function measureTheme({ page, themeId, mode, modeSupport }) {
   const actualMode = snapshot.htmlClass.includes(" light") ? "light" : "dark";
   const expected = expectedMode(mode, modeSupport);
   const luminance = relativeLuminance(parseRgb(snapshot.shellBg));
-  const bgMatchesMode = expected === "light" ? luminance >= 0.5 : luminance < 0.5;
+  const bgMatchesMode =
+    expected === "light" ? luminance >= 0.5 : luminance < 0.5;
   const classMatchesMode = actualMode === expected;
 
   return {
@@ -221,14 +244,18 @@ async function measureTheme({ page, themeId, mode, modeSupport }) {
     luminance: Number(luminance.toFixed(3)),
     ok: classMatchesMode && bgMatchesMode,
     reason: classMatchesMode
-      ? (bgMatchesMode ? "" : `terminal background is ${luminance < 0.5 ? "dark" : "light"}`)
+      ? bgMatchesMode
+        ? ""
+        : `terminal background is ${luminance < 0.5 ? "dark" : "light"}`
       : `html class resolved to ${actualMode}`,
   };
 }
 
 async function waitForSnapshot(page) {
   for (let index = 0; index < 30; index += 1) {
-    const snapshot = await evaluate(page, `(() => {
+    const snapshot = await evaluate(
+      page,
+      `(() => {
       const root = document.documentElement;
       const aside = document.querySelector('[data-annotate-agent-terminal="true"]');
       const shell = aside?.querySelector('.webtui-shell');
@@ -243,7 +270,8 @@ async function waitForSnapshot(page) {
         shellVar: shellStyle.getPropertyValue('--webtui-background').trim(),
         shellBg: shellStyle.backgroundColor,
       };
-    })()`);
+    })()`
+    );
     if (snapshot) return snapshot;
     await delay(300);
   }
@@ -251,18 +279,24 @@ async function waitForSnapshot(page) {
 }
 
 async function setThemeCookies(page, themeId, mode) {
-  await evaluate(page, `(() => {
+  await evaluate(
+    page,
+    `(() => {
     document.cookie = 'plannotator-theme=${mode}; path=/; max-age=31536000; SameSite=Lax';
     document.cookie = 'plannotator-color-theme=${themeId}; path=/; max-age=31536000; SameSite=Lax';
-  })()`);
+  })()`
+  );
 }
 
 async function stopAgent(page) {
-  await evaluate(page, `(() => {
+  await evaluate(
+    page,
+    `(() => {
     const button = [...document.querySelectorAll('button')]
       .find((candidate) => candidate.textContent.trim().includes('Stop'));
     button?.click();
-  })()`).catch(() => null);
+  })()`
+  ).catch(() => null);
   await delay(700);
 }
 
@@ -279,20 +313,26 @@ function printResults({ url, requestedMode, results }) {
   console.log("");
   for (const result of results) {
     const status = result.ok ? "PASS" : "FAIL";
-    console.log([
-      status.padEnd(4),
-      result.theme.padEnd(18),
-      `support=${result.support}`.padEnd(18),
-      `expected=${result.expected}`.padEnd(15),
-      `actual=${result.actual}`.padEnd(13),
-      `terminal=${result.terminalBg}`.padEnd(28),
-      `lum=${result.luminance ?? "n/a"}`,
-      result.reason ? `- ${result.reason}` : "",
-    ].filter(Boolean).join("  "));
+    console.log(
+      [
+        status.padEnd(4),
+        result.theme.padEnd(18),
+        `support=${result.support}`.padEnd(18),
+        `expected=${result.expected}`.padEnd(15),
+        `actual=${result.actual}`.padEnd(13),
+        `terminal=${result.terminalBg}`.padEnd(28),
+        `lum=${result.luminance ?? "n/a"}`,
+        result.reason ? `- ${result.reason}` : "",
+      ]
+        .filter(Boolean)
+        .join("  ")
+    );
   }
   const failures = results.filter((result) => !result.ok);
   console.log("");
-  console.log(`${results.length - failures.length} passed, ${failures.length} failed`);
+  console.log(
+    `${results.length - failures.length} passed, ${failures.length} failed`
+  );
 }
 
 async function navigate(page, targetUrl) {
@@ -324,8 +364,10 @@ function parseArgs(argv) {
   for (const arg of argv) {
     if (arg === "--all") parsed.all = true;
     else if (arg.startsWith("--url=")) parsed.url = arg.slice("--url=".length);
-    else if (arg.startsWith("--mode=")) parsed.mode = arg.slice("--mode=".length);
-    else if (arg.startsWith("--themes=")) parsed.themes = arg.slice("--themes=".length).split(",");
+    else if (arg.startsWith("--mode="))
+      parsed.mode = arg.slice("--mode=".length);
+    else if (arg.startsWith("--themes="))
+      parsed.themes = arg.slice("--themes=".length).split(",");
   }
   if (parsed.mode && parsed.mode !== "dark" && parsed.mode !== "light") {
     throw new Error("--mode must be dark or light");
@@ -371,7 +413,8 @@ function getFreePort() {
 
 async function fetchJson(url) {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}: ${url}`);
+  if (!response.ok)
+    throw new Error(`${response.status} ${response.statusText}: ${url}`);
   return response.json();
 }
 
@@ -393,7 +436,9 @@ function delay(ms) {
 }
 
 function parseRgb(value) {
-  const match = String(value).match(/rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/i);
+  const match = String(value).match(
+    /rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/i
+  );
   if (!match) return [0, 0, 0];
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }

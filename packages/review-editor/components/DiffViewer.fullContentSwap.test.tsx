@@ -26,72 +26,75 @@
  * process on purpose: a file in the shared DOM step mocks '@pierre/diffs'
  * process-wide, and this test is only meaningful against the real renderer.
  */
-import { afterEach, describe, expect, mock, test } from 'bun:test';
-import React from 'react';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { getSingularPatch, processFile } from '@pierre/diffs';
+import { afterEach, describe, expect, mock, test } from "bun:test";
 
-const realResolveSyntaxTheme = (await import('@plannotator/ui/utils/syntaxTheme')).resolveSyntaxTheme;
+import { getSingularPatch, processFile } from "@pierre/diffs";
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
-mock.module('../workerPool', () => ({
+const realResolveSyntaxTheme = (
+  await import("@plannotator/ui/utils/syntaxTheme")
+).resolveSyntaxTheme;
+
+mock.module("../workerPool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module('../hooks/usePierreTheme', () => ({
-  buildLineBgOverrides: () => '',
+mock.module("../hooks/usePierreTheme", () => ({
+  buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
-  usePierreTheme: () => ({ type: 'light', css: '' }),
+  usePierreTheme: () => ({ type: "light", css: "" }),
 }));
 
-mock.module('./ToolbarHost', () => ({
+mock.module("./ToolbarHost", () => ({
   ToolbarHost: React.forwardRef(function MockToolbarHost() {
     return null;
   }),
 }));
 
-const { DiffViewer } = await import('./DiffViewer');
+const { DiffViewer } = await import("./DiffViewer");
 
-const hasDom = typeof document !== 'undefined';
+const hasDom = typeof document !== "undefined";
 
 // A realistically sized file so there is genuine collapsed context above and
 // below the hunk — the gaps whose chevrons are the user-visible symptom.
 const filler = (n: number, name: string) =>
-  Array.from({ length: n }, (_, i) => `const ${name}${i} = ${i};`).join('\n');
-const HEAD = filler(60, 'head');
-const TAIL = filler(50, 'tail');
+  Array.from({ length: n }, (_, i) => `const ${name}${i} = ${i};`).join("\n");
+const HEAD = filler(60, "head");
+const TAIL = filler(50, "tail");
 const NEW_CONTENTS = `${HEAD}\nexport function add(a: number, b: number) {\n  return a + b;\n}\n${TAIL}\n`;
 const OLD_CONTENTS = `${HEAD}\nexport function add(a: number, b: number) {\n  return a + b; // old\n}\n${TAIL}\n`;
 
 const PATCH = [
-  'diff --git a/calc.ts b/calc.ts',
-  'index 0000000..1111111 100644',
-  '--- a/calc.ts',
-  '+++ b/calc.ts',
+  "diff --git a/calc.ts b/calc.ts",
+  "index 0000000..1111111 100644",
+  "--- a/calc.ts",
+  "+++ b/calc.ts",
   // `const head58 = 58;` really is line 59 of both contents, so the header,
   // the context lines and the files agree. Pierre realigns a misaligned header
   // rather than rejecting it, which makes a wrong one a silent trap.
-  '@@ -59,7 +59,7 @@',
-  ' const head58 = 58;',
-  ' const head59 = 59;',
-  ' export function add(a: number, b: number) {',
-  '-  return a + b; // old',
-  '+  return a + b;',
-  ' }',
-  ' const tail0 = 0;',
-  ' const tail1 = 1;',
-  '',
-].join('\n');
+  "@@ -59,7 +59,7 @@",
+  " const head58 = 58;",
+  " const head59 = 59;",
+  " export function add(a: number, b: number) {",
+  "-  return a + b; // old",
+  "+  return a + b;",
+  " }",
+  " const tail0 = 0;",
+  " const tail1 = 1;",
+  "",
+].join("\n");
 
 /** All markup including shadow roots (Pierre renders into shadow DOM). */
 function shadowHTML(host: HTMLElement): string {
-  let out = host.innerHTML ?? '';
+  let out = host.innerHTML ?? "";
   const visit = (root: ParentNode) => {
-    for (const el of root.querySelectorAll('*')) {
+    for (const el of root.querySelectorAll("*")) {
       const shadow = (el as { shadowRoot?: ShadowRoot | null }).shadowRoot;
       if (shadow) {
-        out += shadow.innerHTML ?? '';
+        out += shadow.innerHTML ?? "";
         visit(shadow);
       }
     }
@@ -114,15 +117,16 @@ function countExpandButtons(host: HTMLElement): number {
 function renderDiagnostics(host: HTMLElement | null, label: string): string {
   if (host == null) return `${label}: no host`;
   const html = shadowHTML(host);
-  const count = (needle: string) => (html.match(new RegExp(needle, 'g')) ?? []).length;
+  const count = (needle: string) =>
+    (html.match(new RegExp(needle, "g")) ?? []).length;
   return [
     `${label}: shadowHTML ${html.length} chars`,
-    `  diffs-container=${count('diffs-container')}`,
-    `  data-separator=${count('data-separator')}`,
-    `  data-expand-button=${count('data-expand-button')}`,
-    `  data-line-number=${count('data-line-number')}`,
-    `  head-fragment: ${html.slice(0, 600).replace(/\s+/g, ' ')}`,
-  ].join('\n');
+    `  diffs-container=${count("diffs-container")}`,
+    `  data-separator=${count("data-separator")}`,
+    `  data-expand-button=${count("data-expand-button")}`,
+    `  data-line-number=${count("data-line-number")}`,
+    `  head-fragment: ${html.slice(0, 600).replace(/\s+/g, " ")}`,
+  ].join("\n");
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -146,7 +150,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 const WAIT_TURNS = 400;
 
-async function waitUntil(predicate: () => boolean, turns = WAIT_TURNS): Promise<boolean> {
+async function waitUntil(
+  predicate: () => boolean,
+  turns = WAIT_TURNS
+): Promise<boolean> {
   for (let i = 0; i < turns; i += 1) {
     if (predicate()) return true;
     await act(async () => {
@@ -156,7 +163,9 @@ async function waitUntil(predicate: () => boolean, turns = WAIT_TURNS): Promise<
   return predicate();
 }
 
-function view(overrides: Partial<React.ComponentProps<typeof DiffViewer>> = {}) {
+function view(
+  overrides: Partial<React.ComponentProps<typeof DiffViewer>> = {}
+) {
   return (
     <DiffViewer
       patch={PATCH}
@@ -177,7 +186,7 @@ function view(overrides: Partial<React.ComponentProps<typeof DiffViewer>> = {}) 
   );
 }
 
-describe.if(hasDom)('DiffViewer full-content swap (DOM)', () => {
+describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
   let root: Root | null = null;
   let host: HTMLDivElement | null = null;
   const originalFetch = globalThis.fetch;
@@ -193,7 +202,7 @@ describe.if(hasDom)('DiffViewer full-content swap (DOM)', () => {
   });
 
   test(
-    'expansion affordances appear once /api/file-content lands',
+    "expansion affordances appear once /api/file-content lands",
     async () => {
       // The full-content response is held until the partial baseline has been
       // asserted — with the fix the swap lands within a frame, so an
@@ -209,15 +218,20 @@ describe.if(hasDom)('DiffViewer full-content swap (DOM)', () => {
 
       globalThis.fetch = (async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.startsWith('/api/file-content')) {
+        if (url.startsWith("/api/file-content")) {
           markRequested?.();
           await fileContentGate;
           return new Response(
-            JSON.stringify({ oldContent: OLD_CONTENTS, newContent: NEW_CONTENTS }),
-            { headers: { 'content-type': 'application/json' } },
+            JSON.stringify({
+              oldContent: OLD_CONTENTS,
+              newContent: NEW_CONTENTS,
+            }),
+            { headers: { "content-type": "application/json" } }
           );
         }
-        return new Response('{}', { headers: { 'content-type': 'application/json' } });
+        return new Response("{}", {
+          headers: { "content-type": "application/json" },
+        });
       }) as typeof fetch;
 
       // Precondition, asserted rather than assumed: the REAL parser and the
@@ -228,12 +242,12 @@ describe.if(hasDom)('DiffViewer full-content swap (DOM)', () => {
       // presenting as an inexplicable render that never arrives.
       expect(getSingularPatch(PATCH).isPartial).toBe(true);
       const expected = processFile(PATCH, {
-        oldFile: { name: 'calc.ts', contents: OLD_CONTENTS },
-        newFile: { name: 'calc.ts', contents: NEW_CONTENTS },
+        oldFile: { name: "calc.ts", contents: OLD_CONTENTS },
+        newFile: { name: "calc.ts", contents: NEW_CONTENTS },
       });
       expect(expected?.isPartial).toBe(false);
 
-      host = document.createElement('div');
+      host = document.createElement("div");
       document.body.appendChild(host);
       root = createRoot(host);
       await act(async () => {
@@ -249,8 +263,11 @@ describe.if(hasDom)('DiffViewer full-content swap (DOM)', () => {
       // would let a slow or absent FIRST paint mask the result we actually
       // came for. A tree without the fix still fails, because it never paints
       // chevrons at any point.
-      const painted = await waitUntil(() => shadowHTML(host!).includes('data-separator'));
-      if (!painted) console.error(renderDiagnostics(host, 'partial diff never painted'));
+      const painted = await waitUntil(() =>
+        shadowHTML(host!).includes("data-separator")
+      );
+      if (!painted)
+        console.error(renderDiagnostics(host, "partial diff never painted"));
       // A partial diff is not expandable, so Pierre draws its gap bars without
       // chevrons. This is the state the stale render cache freezes forever.
       expect(countExpandButtons(host!)).toBe(0);
@@ -264,15 +281,16 @@ describe.if(hasDom)('DiffViewer full-content swap (DOM)', () => {
       // React tree: expansion chevrons in the gap bars. With the fix these
       // arrive in the first turn or two; without it they never arrive at all.
       const swapped = await waitUntil(() => countExpandButtons(host!) > 0);
-      if (!swapped) console.error(renderDiagnostics(host, 'augmented diff never painted'));
+      if (!swapped)
+        console.error(renderDiagnostics(host, "augmented diff never painted"));
       expect(swapped).toBe(true);
 
       // And the separator now advertises a real expand target, which is what
       // makes the click live rather than dead.
-      expect(shadowHTML(host!)).toContain('data-expand-index');
+      expect(shadowHTML(host!)).toContain("data-expand-index");
     },
     // The only wall-clock bound in this test, and only a backstop: the
     // assertions themselves are budgeted in scheduler turns.
-    180_000,
+    180_000
   );
 });

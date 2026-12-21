@@ -59,10 +59,31 @@ The stream emits JSON events. Suggested event shapes:
 
 ```ts
 type PRContextStreamEvent =
-  | { type: "snapshot"; url: string; version: number; context: PRContext | null; loading: boolean; error: string | null; stale: boolean }
-  | { type: "updated"; url: string; version: number; context: PRContext; stale: false }
+  | {
+      type: "snapshot";
+      url: string;
+      version: number;
+      context: PRContext | null;
+      loading: boolean;
+      error: string | null;
+      stale: boolean;
+    }
+  | {
+      type: "updated";
+      url: string;
+      version: number;
+      context: PRContext;
+      stale: false;
+    }
   | { type: "loading"; url: string; version: number }
-  | { type: "error"; url: string; version: number; error: string; stale: boolean; retryAt?: number };
+  | {
+      type: "error";
+      url: string;
+      version: number;
+      error: string;
+      stale: boolean;
+      retryAt?: number;
+    };
 ```
 
 The exact TypeScript type can live in shared code if both client and server need it.
@@ -126,10 +147,7 @@ The hook should keep returning:
 
 ```ts
 {
-  prContext,
-  isLoading,
-  error,
-  fetchContext
+  (prContext, isLoading, error, fetchContext);
 }
 ```
 

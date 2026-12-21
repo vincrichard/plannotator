@@ -12,18 +12,24 @@
  * The failure this catches: a DOM-gated test file that exists, passes locally,
  * and is dead weight in CI.
  */
-import { describe, expect, test } from 'bun:test';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 
-const repoRoot = resolve(import.meta.dir, '..');
-const WORKFLOW = '.github/workflows/test.yml';
+const repoRoot = resolve(import.meta.dir, "..");
+const WORKFLOW = ".github/workflows/test.yml";
 /** Where test files live. `legacy/` is reference-only and is not run. */
-const SEARCH_ROOTS = ['packages', 'apps', 'tests', 'scripts'];
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.git', 'coverage']);
+const SEARCH_ROOTS = ["packages", "apps", "tests", "scripts"];
+const SKIP_DIRS = new Set([
+  "node_modules",
+  "dist",
+  "build",
+  ".git",
+  "coverage",
+]);
 /** This file names every DOM_TESTS token it reasons about, so it would
  *  otherwise flag itself. It needs no DOM and runs in the default sweep. */
-const SELF = 'scripts/dom-test-allowlist.test.ts';
+const SELF = "scripts/dom-test-allowlist.test.ts";
 
 function testFiles(dir: string, out: string[] = []): string[] {
   let entries: string[];
@@ -58,15 +64,16 @@ function isDomGated(source: string): boolean {
   return /DOM_TESTS/.test(source);
 }
 
-describe('DOM test allowlist', () => {
-  test('every DOM-gated test file is named in a DOM_TESTS step of the CI workflow', () => {
-    const workflow = readFileSync(join(repoRoot, WORKFLOW), 'utf8');
+describe("DOM test allowlist", () => {
+  test("every DOM-gated test file is named in a DOM_TESTS step of the CI workflow", () => {
+    const workflow = readFileSync(join(repoRoot, WORKFLOW), "utf8");
     const listed = new Set(workflow.match(/[\w./-]+\.test\.tsx?/g) ?? []);
 
-    const gated = SEARCH_ROOTS
-      .flatMap((root) => testFiles(join(repoRoot, root)))
+    const gated = SEARCH_ROOTS.flatMap((root) =>
+      testFiles(join(repoRoot, root))
+    )
       .filter((file) => file !== SELF)
-      .filter((file) => isDomGated(readFileSync(join(repoRoot, file), 'utf8')));
+      .filter((file) => isDomGated(readFileSync(join(repoRoot, file), "utf8")));
 
     // Sanity: a matcher that silently stopped matching would make this test
     // pass forever. The repo has well over a hundred DOM-gated files.

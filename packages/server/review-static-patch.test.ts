@@ -25,8 +25,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startReviewServer as startBunReviewServer } from "./review";
+
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
+import { startReviewServer as startBunReviewServer } from "./review";
 import { getVcsContext } from "./vcs";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
@@ -88,7 +89,8 @@ afterEach(() => {
     else process.env[key] = value;
     delete savedEnv[key];
   }
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 for (const [runtime, startServer] of [
@@ -107,7 +109,9 @@ for (const [runtime, startServer] of [
         htmlContent: MINIMAL_HTML,
       });
       try {
-        const diff = (await fetch(`${server.url}/api/diff`).then((r) => r.json())) as {
+        const diff = (await fetch(`${server.url}/api/diff`).then((r) =>
+          r.json()
+        )) as {
           sourceKind?: string;
           diffType?: string;
           gitContext?: unknown;
@@ -130,7 +134,7 @@ for (const [runtime, startServer] of [
         expect(gitAdd.status).toBe(400);
 
         const fileContent = await fetch(
-          `${server.url}/api/file-content?path=src/parse.ts`,
+          `${server.url}/api/file-content?path=src/parse.ts`
         );
         expect(fileContent.status).toBe(400);
 
@@ -139,12 +143,16 @@ for (const [runtime, startServer] of [
         const openIn = await fetch(`${server.url}/api/open-in`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ filePath: "src/parse.ts", base: null, appId: "reveal" }),
+          body: JSON.stringify({
+            filePath: "src/parse.ts",
+            base: null,
+            appId: "reveal",
+          }),
         });
         expect(openIn.status).toBe(400);
 
         const apps = (await fetch(`${server.url}/api/open-in/apps`).then((r) =>
-          r.json(),
+          r.json()
         )) as { available?: boolean; apps?: unknown[] };
         expect(apps.available).toBe(false);
         expect(apps.apps).toEqual([]);
@@ -167,7 +175,9 @@ for (const [runtime, startServer] of [
         htmlContent: MINIMAL_HTML,
       });
       try {
-        const diff = (await fetch(`${server.url}/api/diff`).then((r) => r.json())) as {
+        const diff = (await fetch(`${server.url}/api/diff`).then((r) =>
+          r.json()
+        )) as {
           sourceKind?: string;
         };
         // Absent, not "vcs": the advert is add-only, so an old client that
@@ -176,7 +186,9 @@ for (const [runtime, startServer] of [
 
         // The guards above must be keyed on patch mode, not merely present:
         // a real repo still resolves file content (README.md is committed).
-        const fileContent = await fetch(`${server.url}/api/file-content?path=README.md`);
+        const fileContent = await fetch(
+          `${server.url}/api/file-content?path=README.md`
+        );
         expect(fileContent.status).toBe(200);
       } finally {
         server.stop();

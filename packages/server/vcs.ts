@@ -9,15 +9,16 @@ import {
   resolveAvailableDiffType,
   resolveInitialDiffType,
 } from "@plannotator/shared/vcs-core";
+
+import { runtime as gitRuntime } from "./git";
+import { runtime as gitButlerRuntime } from "./gitbutler";
+import { runtime as jjRuntime } from "./jj";
 import {
   detectP4Workspace,
   getP4Context,
   getP4FileContentsForDiff,
   runP4Diff,
 } from "./p4";
-import { runtime as gitRuntime } from "./git";
-import { runtime as gitButlerRuntime } from "./gitbutler";
-import { runtime as jjRuntime } from "./jj";
 
 const p4Provider: VcsProvider = {
   id: "p4",
@@ -32,7 +33,12 @@ const p4Provider: VcsProvider = {
 
   getContext: getP4Context,
 
-  runDiff(diffType: DiffType, _defaultBranch: string, cwd?: string, _options?: GitDiffOptions) {
+  runDiff(
+    diffType: DiffType,
+    _defaultBranch: string,
+    cwd?: string,
+    _options?: GitDiffOptions
+  ) {
     return runP4Diff(diffType, cwd);
   },
 

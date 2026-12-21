@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+
 import {
   type DiffResult,
   type DiffType,
@@ -35,17 +36,20 @@ export {
  * `ui.color` / `ui.paginate` say (#1661). `ui.color = "always"` colors
  * `jj diff --git` even through a pipe; `--color=never` overrides it.
  */
-export const JJ_COLOR_FREE_ARGS: readonly string[] = Object.freeze(["--color=never", "--no-pager"]);
+export const JJ_COLOR_FREE_ARGS: readonly string[] = Object.freeze([
+  "--color=never",
+  "--no-pager",
+]);
 
 export interface ReviewJjRuntime {
   runJj: (
     args: string[],
-    options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number },
+    options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number }
   ) => Promise<GitCommandResult>;
   /** `runJj` with undecoded stdout (image previews). Optional: absent means unavailable. */
   runJjBytes?: (
     args: string[],
-    options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number },
+    options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number }
   ) => Promise<GitBytesCommandResult>;
 }
 
@@ -53,9 +57,11 @@ export interface ReviewJjRuntime {
 // Its root parents are where that line diverged from immutable history. A
 // criss-cross history can have several equally valid fork points; requiring
 // exactly one prevents timestamp order from silently choosing review content.
-const JJ_LINE_BASE_CANDIDATES_REVSET = "fork_point(roots(reachable(@, mutable()))-)";
+const JJ_LINE_BASE_CANDIDATES_REVSET =
+  "fork_point(roots(reachable(@, mutable()))-)";
 const JJ_LINE_BASE_REVSET = `exactly(${JJ_LINE_BASE_CANDIDATES_REVSET}, 1)`;
-const JJ_LINE_BASE_TEMPLATE = 'json(bookmarks) ++ "\\t" ++ commit_id ++ "\\t" ++ json(description.first_line()) ++ "\\n"';
+const JJ_LINE_BASE_TEMPLATE =
+  'json(bookmarks) ++ "\\t" ++ commit_id ++ "\\t" ++ json(description.first_line()) ++ "\\n"';
 
 // `jj git push --change` mints bookmarks under `git.push-bookmark-prefix`
 // (default `push-`). They name one change, not a line of work, so they are
@@ -72,7 +78,7 @@ const JJ_ROOT_COMMIT_ID = /^0+$/;
 
 export async function detectJjWorkspace(
   runtime: ReviewJjRuntime,
-  cwd?: string,
+  cwd?: string
 ): Promise<string | null> {
   const result = await runtime.runJj(["workspace", "root"], { cwd });
   return result.exitCode === 0 ? result.stdout.trim() || null : null;
@@ -80,32 +86,35 @@ export async function detectJjWorkspace(
 
 export async function getJjContext(
   runtime: ReviewJjRuntime,
-  cwd?: string,
+  cwd?: string
 ): Promise<GitContext> {
   const root = await detectJjWorkspace(runtime, cwd);
   const targets = await listJjCompareTargets(runtime, root ?? cwd);
   const jjLineBase = await resolveJjLineBase(runtime, root ?? cwd);
-  const defaultTarget = jjLineBase.kind === "resolved"
-    ? jjLineBase.revision.commitId
-    : JJ_TRUNK_REVSET;
+  const defaultTarget =
+    jjLineBase.kind === "resolved"
+      ? jjLineBase.revision.commitId
+      : JJ_TRUNK_REVSET;
   const contextCwd = root ?? cwd;
-  const diffAvailability = jjLineBase.kind === "resolved"
-    ? undefined
-    : {
-        "jj-line": {
-          fallbackDiffType: "jj-current",
-          message: jjLineBase.kind === "ambiguous"
-            ? "Jujutsu found multiple possible line-of-work bases. Showing Current change instead."
-            : `${jjLineBase.reason} Showing Current change instead.`,
-          ...(jjLineBase.kind === "ambiguous" && {
-            candidates: jjLineBase.candidates.map((candidate) => ({
-              revision: candidate.commitId,
-              labels: candidate.bookmarks,
-              subject: candidate.subject,
-            })),
-          }),
-        },
-      };
+  const diffAvailability =
+    jjLineBase.kind === "resolved"
+      ? undefined
+      : {
+          "jj-line": {
+            fallbackDiffType: "jj-current",
+            message:
+              jjLineBase.kind === "ambiguous"
+                ? "Jujutsu found multiple possible line-of-work bases. Showing Current change instead."
+                : `${jjLineBase.reason} Showing Current change instead.`,
+            ...(jjLineBase.kind === "ambiguous" && {
+              candidates: jjLineBase.candidates.map((candidate) => ({
+                revision: candidate.commitId,
+                labels: candidate.bookmarks,
+                subject: candidate.subject,
+              })),
+            }),
+          },
+        };
 
   const evologs = await getJjEvoLogEntries(runtime, root ?? cwd);
 
@@ -116,7 +125,9 @@ export async function getJjContext(
       { id: "jj-current", label: "Current change" },
       { id: "jj-last", label: "Last change" },
       { id: "jj-line", label: "Line of work" },
-      ...(evologs.length >= 2 ? [{ id: "jj-evolog", label: "Evolution diff" }] : []),
+      ...(evologs.length >= 2
+        ? [{ id: "jj-evolog", label: "Evolution diff" }]
+        : []),
       { id: "jj-all", label: "All files" },
     ],
     worktrees: [],
@@ -134,7 +145,9 @@ export async function getJjContext(
         remoteGroupLabel: "Remote bookmarks",
       },
     },
-    repository: contextCwd ? { displayFallback: basename(contextCwd) } : undefined,
+    repository: contextCwd
+      ? { displayFallback: basename(contextCwd) }
+      : undefined,
     diffAvailability,
     cwd: contextCwd,
     vcsType: "jj",
@@ -144,11 +157,13 @@ export async function getJjContext(
 }
 
 export function isJjSnapshotDiffType(diffType: string): boolean {
-  return diffType === "jj-current"
-    || diffType === "jj-last"
-    || diffType === "jj-line"
-    || diffType === "jj-evolog"
-    || parseJjCommitDiffType(diffType) !== null;
+  return (
+    diffType === "jj-current" ||
+    diffType === "jj-last" ||
+    diffType === "jj-line" ||
+    diffType === "jj-evolog" ||
+    parseJjCommitDiffType(diffType) !== null
+  );
 }
 
 /**
@@ -172,30 +187,44 @@ export interface JjSnapshotEndpoint {
 
 export function getJjSnapshotRevsets(
   diffType: DiffType,
-  compareTarget: string,
+  compareTarget: string
 ): { from: JjSnapshotEndpoint; to: JjSnapshotEndpoint } | null {
   switch (diffType) {
     case "jj-current":
-      return { from: { revset: "@", firstParentSteps: 1 }, to: { revset: "@", firstParentSteps: 0 } };
+      return {
+        from: { revset: "@", firstParentSteps: 1 },
+        to: { revset: "@", firstParentSteps: 0 },
+      };
     case "jj-last":
-      return { from: { revset: "@", firstParentSteps: 2 }, to: { revset: "@", firstParentSteps: 1 } };
+      return {
+        from: { revset: "@", firstParentSteps: 2 },
+        to: { revset: "@", firstParentSteps: 1 },
+      };
     case "jj-line":
       return {
         from: {
-          revset: jjLineBaseRevset(compareTarget.length > 0 ? compareTarget : JJ_TRUNK_REVSET),
+          revset: jjLineBaseRevset(
+            compareTarget.length > 0 ? compareTarget : JJ_TRUNK_REVSET
+          ),
           firstParentSteps: 0,
         },
         to: { revset: "@", firstParentSteps: 0 },
       };
     case "jj-evolog":
       return compareTarget.length > 0
-        ? { from: { revset: compareTarget, firstParentSteps: 0 }, to: { revset: "@", firstParentSteps: 0 } }
+        ? {
+            from: { revset: compareTarget, firstParentSteps: 0 },
+            to: { revset: "@", firstParentSteps: 0 },
+          }
         : null;
     default: {
       const commit = parseJjCommitDiffType(diffType);
       if (!commit) return null;
       const revset = jjCommitRevset(commit.commitId);
-      return { from: { revset, firstParentSteps: 1 }, to: { revset, firstParentSteps: 0 } };
+      return {
+        from: { revset, firstParentSteps: 1 },
+        to: { revset, firstParentSteps: 0 },
+      };
     }
   }
 }
@@ -204,13 +233,15 @@ export function getJjSnapshotRevsets(
 export async function resolveJjSnapshotEndpoint(
   runtime: ReviewJjRuntime,
   endpoint: JjSnapshotEndpoint,
-  cwd?: string,
+  cwd?: string
 ): Promise<string> {
   let revision = endpoint.revset;
   for (let step = 0; step < endpoint.firstParentSteps; step += 1) {
     const parent = await resolveJjFirstParentCommitId(runtime, revision, cwd);
     if (!parent) {
-      throw new Error("This Jujutsu revision has no parent revision to compare against.");
+      throw new Error(
+        "This Jujutsu revision has no parent revision to compare against."
+      );
     }
     revision = parent;
   }
@@ -225,11 +256,18 @@ export async function resolveJjSnapshotEndpoint(
 async function getJjCommitVisibility(
   runtime: ReviewJjRuntime,
   commitId: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<"visible" | "hidden" | "gone"> {
   const result = await runtime.runJj(
-    ["log", "--no-graph", "-r", `${jjCommitRevset(commitId)} & ::visible_heads()`, "-T", 'commit_id ++ "\n"'],
-    { cwd },
+    [
+      "log",
+      "--no-graph",
+      "-r",
+      `${jjCommitRevset(commitId)} & ::visible_heads()`,
+      "-T",
+      'commit_id ++ "\n"',
+    ],
+    { cwd }
   );
   if (result.exitCode !== 0) return "gone";
   return result.stdout.trim() ? "visible" : "hidden";
@@ -246,23 +284,46 @@ async function getJjCommitVisibility(
 export async function canonicalizeJjCommitDiffType(
   runtime: ReviewJjRuntime,
   diffType: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<string> {
   const commit = parseJjCommitDiffType(diffType);
   if (!commit) return diffType;
-  if (await getJjCommitVisibility(runtime, commit.commitId, cwd) !== "hidden") return diffType;
+  if ((await getJjCommitVisibility(runtime, commit.commitId, cwd)) !== "hidden")
+    return diffType;
   const change = await runtime.runJj(
-    ["log", "--no-graph", "-r", jjCommitRevset(commit.commitId), "-T", "change_id"],
-    { cwd },
+    [
+      "log",
+      "--no-graph",
+      "-r",
+      jjCommitRevset(commit.commitId),
+      "-T",
+      "change_id",
+    ],
+    { cwd }
   );
   const changeId = change.exitCode === 0 ? change.stdout.trim() : "";
   if (!/^[k-z]+$/.test(changeId)) return diffType;
   const current = await runtime.runJj(
-    ["log", "--no-graph", "-r", `change_id(${changeId})`, "-T", 'commit_id ++ "\n"'],
-    { cwd },
+    [
+      "log",
+      "--no-graph",
+      "-r",
+      `change_id(${changeId})`,
+      "-T",
+      'commit_id ++ "\n"',
+    ],
+    { cwd }
   );
-  const ids = current.exitCode === 0 ? current.stdout.split("\n").map((id) => id.trim()).filter(Boolean) : [];
-  return ids.length === 1 && /^[0-9a-f]+$/.test(ids[0]) ? `jj-commit:${ids[0]}` : diffType;
+  const ids =
+    current.exitCode === 0
+      ? current.stdout
+          .split("\n")
+          .map((id) => id.trim())
+          .filter(Boolean)
+      : [];
+  return ids.length === 1 && /^[0-9a-f]+$/.test(ids[0])
+    ? `jj-commit:${ids[0]}`
+    : diffType;
 }
 
 /**
@@ -273,21 +334,32 @@ export async function canonicalizeJjCommitDiffType(
 async function resolveJjFirstParentCommitId(
   runtime: ReviewJjRuntime,
   revision: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<string | null> {
-  const result = await runtime.runJj([
-    "--ignore-working-copy",
-    "log",
-    "--no-graph",
-    "-r",
-    revision,
-    "-T",
-    'parents.map(|p| p.commit_id()).join("\n")',
-  ], { cwd });
+  const result = await runtime.runJj(
+    [
+      "--ignore-working-copy",
+      "log",
+      "--no-graph",
+      "-r",
+      revision,
+      "-T",
+      'parents.map(|p| p.commit_id()).join("\n")',
+    ],
+    { cwd }
+  );
   if (result.exitCode !== 0) {
-    throw new Error(firstErrorLine(result.stderr) ?? "Jujutsu could not resolve the snapshot revision.");
+    throw new Error(
+      firstErrorLine(result.stderr) ??
+        "Jujutsu could not resolve the snapshot revision."
+    );
   }
-  return result.stdout.split("\n").map((line) => line.trim()).find(Boolean) ?? null;
+  return (
+    result.stdout
+      .split("\n")
+      .map((line) => line.trim())
+      .find(Boolean) ?? null
+  );
 }
 
 export async function runJjDiff(
@@ -295,19 +367,24 @@ export async function runJjDiff(
   diffType: DiffType,
   defaultBranch: string,
   cwd?: string,
-  options?: GitDiffOptions,
+  options?: GitDiffOptions
 ): Promise<DiffResult> {
   const commit = parseJjCommitDiffType(diffType);
   if (commit) return runJjCommitDiff(runtime, commit.commitId, cwd, options);
 
-  let compareTarget = defaultBranch.length > 0 ? defaultBranch : JJ_TRUNK_REVSET;
+  let compareTarget =
+    defaultBranch.length > 0 ? defaultBranch : JJ_TRUNK_REVSET;
 
   // For evolog diffs, when no explicit base is provided, default to the
   // second evolog entry (the previous state of the current change).
   if (diffType === "jj-evolog" && defaultBranch.length === 0) {
     const evologs = await getJjEvoLogEntries(runtime, cwd);
     if (evologs.length < 2) {
-      return { patch: "", label: "Evolution diff", error: "No previous evolution found" };
+      return {
+        patch: "",
+        label: "Evolution diff",
+        error: "No previous evolution found",
+      };
     }
     compareTarget = evologs[1].commitId;
   }
@@ -317,10 +394,16 @@ export async function runJjDiff(
 
   const result = await runtime.runJj(args.args, { cwd });
   if (result.exitCode !== 0) {
-    return { patch: "", label: args.label, error: firstErrorLine(result.stderr) };
+    return {
+      patch: "",
+      label: args.label,
+      error: firstErrorLine(result.stderr),
+    };
   }
 
-  const patch = options?.hideWhitespace ? dropHunklessGitDiffChunks(result.stdout) : result.stdout;
+  const patch = options?.hideWhitespace
+    ? dropHunklessGitDiffChunks(result.stdout)
+    : result.stdout;
   return { patch, label: args.label };
 }
 
@@ -335,40 +418,56 @@ async function runJjCommitDiff(
   runtime: ReviewJjRuntime,
   commitId: string,
   cwd?: string,
-  options?: GitDiffOptions,
+  options?: GitDiffOptions
 ): Promise<DiffResult> {
   const revset = jjCommitRevset(commitId);
-  const header = await runtime.runJj([
-    "log",
-    "--no-graph",
-    "-r",
-    revset,
-    "-T",
-    'change_id.short(8) ++ "\t" ++ json(description.first_line()) ++ "\t" ++ parents.map(|p| p.commit_id()).join(",") ++ "\n"',
-  ], { cwd });
-  const fields = header.exitCode === 0 ? header.stdout.trim().split("\t") : null;
+  const header = await runtime.runJj(
+    [
+      "log",
+      "--no-graph",
+      "-r",
+      revset,
+      "-T",
+      'change_id.short(8) ++ "\t" ++ json(description.first_line()) ++ "\t" ++ parents.map(|p| p.commit_id()).join(",") ++ "\n"',
+    ],
+    { cwd }
+  );
+  const fields =
+    header.exitCode === 0 ? header.stdout.trim().split("\t") : null;
   if (!fields || fields.length < 3) {
     return {
       patch: "",
       label: `Commit ${commitId.slice(0, 12)}`,
-      error: firstErrorLine(header.stderr) ?? "Jujutsu could not resolve this revision.",
+      error:
+        firstErrorLine(header.stderr) ??
+        "Jujutsu could not resolve this revision.",
     };
   }
   const [changeId, subjectField, parentIds] = fields;
   const subject = parseSerializedJjString(subjectField) ?? "";
-  const label = subject ? `Commit ${changeId} — ${subject}` : `Commit ${changeId}`;
-  const parent = parentIds.split(",").map((id) => id.trim()).find(Boolean);
-  const from = parent && !JJ_ROOT_COMMIT_ID.test(parent) ? jjCommitRevset(parent) : "root()";
+  const label = subject
+    ? `Commit ${changeId} — ${subject}`
+    : `Commit ${changeId}`;
+  const parent = parentIds
+    .split(",")
+    .map((id) => id.trim())
+    .find(Boolean);
+  const from =
+    parent && !JJ_ROOT_COMMIT_ID.test(parent)
+      ? jjCommitRevset(parent)
+      : "root()";
 
   const whitespaceArgs = options?.hideWhitespace ? ["-w"] : [];
   const result = await runtime.runJj(
     ["diff", "--git", ...whitespaceArgs, "--from", from, "--to", revset],
-    { cwd },
+    { cwd }
   );
   if (result.exitCode !== 0) {
     return { patch: "", label, error: firstErrorLine(result.stderr) };
   }
-  const patch = options?.hideWhitespace ? dropHunklessGitDiffChunks(result.stdout) : result.stdout;
+  const patch = options?.hideWhitespace
+    ? dropHunklessGitDiffChunks(result.stdout)
+    : result.stdout;
   return { patch, label };
 }
 
@@ -381,12 +480,12 @@ export async function getJjDiffFingerprint(
   runtime: ReviewJjRuntime,
   diffType: DiffType,
   defaultBranch: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<string | null> {
   const idOf = async (rev: string): Promise<string | null> => {
     const result = await runtime.runJj(
       ["log", "-r", rev, "--no-graph", "-T", "commit_id"],
-      { cwd },
+      { cwd }
     );
     return result.exitCode === 0 ? result.stdout.trim() || null : null;
   };
@@ -403,7 +502,8 @@ export async function getJjDiffFingerprint(
         return id ? `jj:${diffType}:${id}` : null;
       }
       case "jj-line": {
-        const compareTarget = defaultBranch.length > 0 ? defaultBranch : JJ_TRUNK_REVSET;
+        const compareTarget =
+          defaultBranch.length > 0 ? defaultBranch : JJ_TRUNK_REVSET;
         const current = await idOf("@");
         const base = await idOf(jjLineBaseRevset(compareTarget));
         return current && base ? `jj:${diffType}:${base}:${current}` : null;
@@ -414,7 +514,8 @@ export async function getJjDiffFingerprint(
         // edit moves it and changes the patch. Fingerprint BOTH ends.
         const current = await idOf("@");
         if (!current) return null;
-        if (defaultBranch.length > 0) return `jj:${diffType}:${defaultBranch}:${current}`;
+        if (defaultBranch.length > 0)
+          return `jj:${diffType}:${defaultBranch}:${current}`;
         const evologs = await getJjEvoLogEntries(runtime, cwd);
         return evologs.length >= 2
           ? `jj:${diffType}:auto:${evologs[1].commitId}:${current}`
@@ -429,7 +530,11 @@ export async function getJjDiffFingerprint(
         // (canonicalizeJjCommitDiffType).
         const commit = parseJjCommitDiffType(diffType);
         if (!commit) return null;
-        const state = await getJjCommitVisibility(runtime, commit.commitId, cwd);
+        const state = await getJjCommitVisibility(
+          runtime,
+          commit.commitId,
+          cwd
+        );
         return `jj:jj-commit:${commit.commitId}:${state}`;
       }
     }
@@ -453,7 +558,9 @@ function dropHunklessGitDiffChunks(patch: string): string {
 
 function hasReviewableGitDiffChunk(chunk: string): boolean {
   if (/^@@@? /m.test(chunk)) return true;
-  return /^(new file mode|deleted file mode|old mode|new mode|rename from|rename to|copy from|copy to|GIT binary patch|Binary files |similarity index|dissimilarity index)/m.test(chunk);
+  return /^(new file mode|deleted file mode|old mode|new mode|rename from|rename to|copy from|copy to|GIT binary patch|Binary files |similarity index|dissimilarity index)/m.test(
+    chunk
+  );
 }
 
 interface JjSideRevs {
@@ -473,19 +580,24 @@ async function resolveJjSideRevs(
   defaultBranch: string,
   filePath: string,
   oldPath?: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<JjSideRevs | null> {
   validateFilePath(filePath);
   if (oldPath) validateFilePath(oldPath);
 
-  const oldFilePath = oldPath === undefined || oldPath.length === 0 ? filePath : oldPath;
+  const oldFilePath =
+    oldPath === undefined || oldPath.length === 0 ? filePath : oldPath;
   const root = await detectJjWorkspace(runtime, cwd);
   const fileCwd = root ?? cwd;
   const side = (rev: string, path: string) => ({ rev, path });
 
   switch (diffType) {
     case "jj-current":
-      return { cwd: fileCwd, old: side("@-", oldFilePath), new: side("@", filePath) };
+      return {
+        cwd: fileCwd,
+        old: side("@-", oldFilePath),
+        new: side("@", filePath),
+      };
     case "jj-last": {
       const parentRev = await resolveJjParent(runtime, "@-", fileCwd);
       return {
@@ -495,13 +607,22 @@ async function resolveJjSideRevs(
       };
     }
     case "jj-line": {
-      const compareTarget = defaultBranch.length > 0 ? defaultBranch : JJ_TRUNK_REVSET;
-      return { cwd: fileCwd, old: side(jjLineBaseRevset(compareTarget), oldFilePath), new: side("@", filePath) };
+      const compareTarget =
+        defaultBranch.length > 0 ? defaultBranch : JJ_TRUNK_REVSET;
+      return {
+        cwd: fileCwd,
+        old: side(jjLineBaseRevset(compareTarget), oldFilePath),
+        new: side("@", filePath),
+      };
     }
     case "jj-evolog": {
       // defaultBranch carries the evolog commit ID of the historical state.
       const evologRev = defaultBranch.length > 0 ? defaultBranch : "@-";
-      return { cwd: fileCwd, old: side(evologRev, oldFilePath), new: side("@", filePath) };
+      return {
+        cwd: fileCwd,
+        old: side(evologRev, oldFilePath),
+        new: side("@", filePath),
+      };
     }
     case "jj-all":
       return { cwd: fileCwd, old: null, new: side("@", filePath) };
@@ -511,10 +632,17 @@ async function resolveJjSideRevs(
       const revset = jjCommitRevset(commit.commitId);
       // First parent, matching runJjCommitDiff. The virtual root's empty tree
       // (a revision with no real parent) reads as an absent old side.
-      const parent = await resolveJjFirstParentCommitId(runtime, revset, fileCwd).catch(() => null);
+      const parent = await resolveJjFirstParentCommitId(
+        runtime,
+        revset,
+        fileCwd
+      ).catch(() => null);
       return {
         cwd: fileCwd,
-        old: parent && !JJ_ROOT_COMMIT_ID.test(parent) ? side(jjCommitRevset(parent), oldFilePath) : null,
+        old:
+          parent && !JJ_ROOT_COMMIT_ID.test(parent)
+            ? side(jjCommitRevset(parent), oldFilePath)
+            : null,
         new: side(revset, filePath),
       };
     }
@@ -527,13 +655,24 @@ export async function getJjFileContentsForDiff(
   defaultBranch: string,
   filePath: string,
   oldPath?: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<{ oldContent: string | null; newContent: string | null }> {
-  const revs = await resolveJjSideRevs(runtime, diffType, defaultBranch, filePath, oldPath, cwd);
+  const revs = await resolveJjSideRevs(
+    runtime,
+    diffType,
+    defaultBranch,
+    filePath,
+    oldPath,
+    cwd
+  );
   if (!revs) return { oldContent: null, newContent: null };
   return {
-    oldContent: revs.old ? await jjFileContent(runtime, revs.old.rev, revs.old.path, revs.cwd) : null,
-    newContent: revs.new ? await jjFileContent(runtime, revs.new.rev, revs.new.path, revs.cwd) : null,
+    oldContent: revs.old
+      ? await jjFileContent(runtime, revs.old.rev, revs.old.path, revs.cwd)
+      : null,
+    newContent: revs.new
+      ? await jjFileContent(runtime, revs.new.rev, revs.new.path, revs.cwd)
+      : null,
   };
 }
 
@@ -563,10 +702,17 @@ export async function getJjFileBytesForDiff(
   oldPath: string | undefined,
   side: DiffSide,
   maxBytes: number,
-  cwd?: string,
+  cwd?: string
 ): Promise<FileBytesRead> {
   if (!runtime.runJjBytes) return { kind: "unavailable" };
-  const revs = await resolveJjSideRevs(runtime, diffType, defaultBranch, filePath, oldPath, cwd);
+  const revs = await resolveJjSideRevs(
+    runtime,
+    diffType,
+    defaultBranch,
+    filePath,
+    oldPath,
+    cwd
+  );
   if (!revs) return { kind: "unavailable" };
   const source = side === "old" ? revs.old : revs.new;
   if (!source) return { kind: "missing" };
@@ -574,29 +720,44 @@ export async function getJjFileBytesForDiff(
   // the limit truncates the read and reports it as too large.
   const result = await runtime.runJjBytes(
     ["file", "show", "-r", source.rev, "--", jjRootFileFileset(source.path)],
-    { cwd: revs.cwd, maxOutputBytes: maxBytes },
+    { cwd: revs.cwd, maxOutputBytes: maxBytes }
   );
   if (result.truncated) return { kind: "too-large", size: maxBytes + 1 };
   // `jj file show` exits 0 with no output when the fileset matches nothing.
-  if (result.exitCode !== 0 || result.stdout.byteLength === 0) return { kind: "missing" };
+  if (result.exitCode !== 0 || result.stdout.byteLength === 0)
+    return { kind: "missing" };
   return { kind: "ok", bytes: result.stdout };
 }
 
 export function getJjDiffArgs(
   diffType: DiffType,
   compareTarget: string,
-  options?: GitDiffOptions,
+  options?: GitDiffOptions
 ): { args: string[]; label: string } | null {
   const whitespaceArgs = options?.hideWhitespace ? ["-w"] : [];
 
   switch (diffType) {
     case "jj-current":
-      return { args: ["diff", "--git", ...whitespaceArgs, "-r", "@"], label: "Current change" };
+      return {
+        args: ["diff", "--git", ...whitespaceArgs, "-r", "@"],
+        label: "Current change",
+      };
     case "jj-last":
-      return { args: ["diff", "--git", ...whitespaceArgs, "-r", "@-"], label: "Last change" };
+      return {
+        args: ["diff", "--git", ...whitespaceArgs, "-r", "@-"],
+        label: "Last change",
+      };
     case "jj-line":
       return {
-        args: ["diff", "--git", ...whitespaceArgs, "--from", jjLineBaseRevset(compareTarget), "--to", "@"],
+        args: [
+          "diff",
+          "--git",
+          ...whitespaceArgs,
+          "--from",
+          jjLineBaseRevset(compareTarget),
+          "--to",
+          "@",
+        ],
         // A frozen full commit id would render as 40+ hex chars in the
         // header label; show the short form like jj itself does.
         label: `Line of work vs ${/^[0-9a-f]{40,64}$/.test(compareTarget) ? compareTarget.slice(0, 12) : compareTarget}`,
@@ -605,11 +766,30 @@ export function getJjDiffArgs(
       // compareTarget is the short commit ID of an older evolog entry.
       // Diff from that historical state to the current working copy.
       return {
-        args: ["diff", "--git", ...whitespaceArgs, "--from", compareTarget, "--to", "@"],
+        args: [
+          "diff",
+          "--git",
+          ...whitespaceArgs,
+          "--from",
+          compareTarget,
+          "--to",
+          "@",
+        ],
         label: `Evolution diff from ${compareTarget.slice(0, 8)}`,
       };
     case "jj-all":
-      return { args: ["diff", "--git", ...whitespaceArgs, "--from", "root()", "--to", "@"], label: "All files" };
+      return {
+        args: [
+          "diff",
+          "--git",
+          ...whitespaceArgs,
+          "--from",
+          "root()",
+          "--to",
+          "@",
+        ],
+        label: "All files",
+      };
     default:
       return null;
   }
@@ -617,13 +797,16 @@ export function getJjDiffArgs(
 
 export async function resolveJjLineBase(
   runtime: ReviewJjRuntime,
-  cwd?: string,
+  cwd?: string
 ): Promise<JjLineBaseResolution> {
   const result = await queryJjLineBases(runtime, JJ_LINE_BASE_REVSET, cwd);
   if (result.exitCode === 0) {
     const [revision] = parseJjLineBaseRecords(result.stdout);
     if (!revision || JJ_ROOT_COMMIT_ID.test(revision.commitId)) {
-      return { kind: "unavailable", reason: "The line of work starts at the repository root." };
+      return {
+        kind: "unavailable",
+        reason: "The line of work starts at the repository root.",
+      };
     }
     return { kind: "resolved", revision };
   }
@@ -631,38 +814,51 @@ export async function resolveJjLineBase(
   // `exactly(..., 1)` deliberately rejects both an empty set and a set with
   // several fork points. Query the candidates only after that rejection so
   // the normal path remains one repository lookup.
-  const candidatesResult = await queryJjLineBases(runtime, JJ_LINE_BASE_CANDIDATES_REVSET, cwd);
+  const candidatesResult = await queryJjLineBases(
+    runtime,
+    JJ_LINE_BASE_CANDIDATES_REVSET,
+    cwd
+  );
   if (candidatesResult.exitCode !== 0) {
     return {
       kind: "unavailable",
-      reason: firstErrorLine(result.stderr) ?? "Jujutsu could not resolve a line-of-work base.",
+      reason:
+        firstErrorLine(result.stderr) ??
+        "Jujutsu could not resolve a line-of-work base.",
     };
   }
 
-  const candidates = parseJjLineBaseRecords(candidatesResult.stdout)
-    .filter((revision) => !JJ_ROOT_COMMIT_ID.test(revision.commitId));
+  const candidates = parseJjLineBaseRecords(candidatesResult.stdout).filter(
+    (revision) => !JJ_ROOT_COMMIT_ID.test(revision.commitId)
+  );
   if (candidates.length > 1) return { kind: "ambiguous", candidates };
-  if (candidates.length === 1) return { kind: "resolved", revision: candidates[0] };
-  return { kind: "unavailable", reason: "Jujutsu could not find a line-of-work base." };
+  if (candidates.length === 1)
+    return { kind: "resolved", revision: candidates[0] };
+  return {
+    kind: "unavailable",
+    reason: "Jujutsu could not find a line-of-work base.",
+  };
 }
 
 export async function selectDefaultJjCompareTarget(
   runtime: ReviewJjRuntime,
-  cwd?: string,
+  cwd?: string
 ): Promise<string> {
   const resolution = await resolveJjLineBase(runtime, cwd);
-  return resolution.kind === "resolved" ? resolution.revision.commitId : JJ_TRUNK_REVSET;
+  return resolution.kind === "resolved"
+    ? resolution.revision.commitId
+    : JJ_TRUNK_REVSET;
 }
 
-function queryJjLineBases(runtime: ReviewJjRuntime, revset: string, cwd?: string) {
-  return runtime.runJj([
-    "log",
-    "--no-graph",
-    "-r",
-    revset,
-    "-T",
-    JJ_LINE_BASE_TEMPLATE,
-  ], { cwd });
+function queryJjLineBases(
+  runtime: ReviewJjRuntime,
+  revset: string,
+  cwd?: string
+) {
+  return runtime.runJj(
+    ["log", "--no-graph", "-r", revset, "-T", JJ_LINE_BASE_TEMPLATE],
+    { cwd }
+  );
 }
 
 function parseJjLineBaseRecords(stdout: string): JjRevisionInfo[] {
@@ -673,8 +869,9 @@ function parseJjLineBaseRecords(stdout: string): JjRevisionInfo[] {
     if (!fields) continue;
     const commitId = fields[1]?.trim();
     if (!commitId) continue;
-    const bookmarks = parseJjResolvedBookmarks(fields[0])
-      .filter((name) => !isGeneratedPushBookmark(name));
+    const bookmarks = parseJjResolvedBookmarks(fields[0]).filter(
+      (name) => !isGeneratedPushBookmark(name)
+    );
     revisions.push({
       commitId,
       bookmarks,
@@ -708,7 +905,8 @@ function parseJjResolvedBookmarks(value: string): string[] {
       const name = typeof bookmark.name === "string" ? bookmark.name : null;
       if (!name) continue;
 
-      const remoteName = typeof bookmark.remote === "string" ? bookmark.remote : null;
+      const remoteName =
+        typeof bookmark.remote === "string" ? bookmark.remote : null;
       if (remoteName) {
         remote.push(`${name}@${remoteName}`);
         continue;
@@ -725,34 +923,44 @@ function parseJjResolvedBookmarks(value: string): string[] {
 
 async function listJjCompareTargets(
   runtime: ReviewJjRuntime,
-  cwd?: string,
+  cwd?: string
 ): Promise<{ local: string[]; remote: string[] }> {
   const [localResult, remoteResult] = await Promise.all([
-    runtime.runJj([
-      "bookmark",
-      "list",
-      "--sort",
-      "committer-date-",
-      "--sort",
-      "name",
-      "-T",
-      "if(remote, '', if(present, json(name) ++ '\\n', ''))",
-    ], { cwd }),
-    runtime.runJj([
-      "bookmark",
-      "list",
-      "--all-remotes",
-      "--sort",
-      "committer-date-",
-      "--sort",
-      "name",
-      "-T",
-      "if(remote, if(present, json(name) ++ '\\t' ++ json(remote) ++ '\\n', ''), '')",
-    ], { cwd }),
+    runtime.runJj(
+      [
+        "bookmark",
+        "list",
+        "--sort",
+        "committer-date-",
+        "--sort",
+        "name",
+        "-T",
+        "if(remote, '', if(present, json(name) ++ '\\n', ''))",
+      ],
+      { cwd }
+    ),
+    runtime.runJj(
+      [
+        "bookmark",
+        "list",
+        "--all-remotes",
+        "--sort",
+        "committer-date-",
+        "--sort",
+        "name",
+        "-T",
+        "if(remote, if(present, json(name) ++ '\\t' ++ json(remote) ++ '\\n', ''), '')",
+      ],
+      { cwd }
+    ),
   ]);
 
-  const local = localResult.exitCode === 0 ? parseJjBookmarkList(localResult.stdout) : [];
-  const remote = remoteResult.exitCode === 0 ? parseJjRemoteBookmarkList(remoteResult.stdout) : [];
+  const local =
+    localResult.exitCode === 0 ? parseJjBookmarkList(localResult.stdout) : [];
+  const remote =
+    remoteResult.exitCode === 0
+      ? parseJjRemoteBookmarkList(remoteResult.stdout)
+      : [];
 
   return {
     local,
@@ -829,7 +1037,7 @@ function parseSerializedJjString(value: string): string | null {
  */
 export async function getJjEvoLogEntries(
   runtime: ReviewJjRuntime,
-  cwd?: string,
+  cwd?: string
 ): Promise<JjEvoLogEntry[]> {
   // Template uses CommitEvolutionEntry type: each field is accessed via `commit.*`.
   const result = await runtime.runJj(
@@ -841,7 +1049,7 @@ export async function getJjEvoLogEntries(
       "-T",
       'commit.commit_id().short(12) ++ "\t" ++ commit.description().first_line() ++ "\t" ++ commit.author().timestamp().ago() ++ "\n"',
     ],
-    { cwd },
+    { cwd }
   );
 
   if (result.exitCode !== 0) return [];
@@ -867,24 +1075,42 @@ async function jjFileContent(
   runtime: ReviewJjRuntime,
   rev: string,
   filePath: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<string | null> {
-  const result = await runtime.runJj(["file", "show", "-r", rev, "--", jjRootFileFileset(filePath)], { cwd });
+  const result = await runtime.runJj(
+    ["file", "show", "-r", rev, "--", jjRootFileFileset(filePath)],
+    { cwd }
+  );
   return result.exitCode === 0 ? result.stdout : null;
 }
 
 async function resolveJjParent(
   runtime: ReviewJjRuntime,
   rev: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<string | null> {
-  const result = await runtime.runJj(["log", "-r", rev, "--no-graph", "-T", "parents.map(|p| p.change_id()).join(' ')", "--limit", "1"], { cwd });
+  const result = await runtime.runJj(
+    [
+      "log",
+      "-r",
+      rev,
+      "--no-graph",
+      "-T",
+      "parents.map(|p| p.change_id()).join(' ')",
+      "--limit",
+      "1",
+    ],
+    { cwd }
+  );
   const parent = result.stdout.trim().split(/\s+/).find(Boolean);
   return result.exitCode === 0 && parent ? parent : null;
 }
 
 function firstErrorLine(stderr: string): string | undefined {
-  const line = stderr.split("\n").find((value) => value.trim().length > 0)?.trim();
+  const line = stderr
+    .split("\n")
+    .find((value) => value.trim().length > 0)
+    ?.trim();
   if (!line) return undefined;
   return line.length > 200 ? line.slice(0, 200) + "..." : line;
 }

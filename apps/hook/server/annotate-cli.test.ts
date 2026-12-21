@@ -11,16 +11,14 @@
  */
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
+
+import {
+  removeStubbedHtml,
+  stubHookDistHtml,
+} from "../../../tests/helpers/hook-dist-stub";
 
 const serverDir = import.meta.dir;
 const cliEntry = join(serverDir, "index.ts");
@@ -29,7 +27,10 @@ let fixtureDir: string;
 let dataDir: string;
 let stubs: string[] = [];
 
-function runAnnotate(args: string[], envOverrides: Record<string, string> = {}): {
+function runAnnotate(
+  args: string[],
+  envOverrides: Record<string, string> = {}
+): {
   exitCode: number;
   stdout: string;
   stderr: string;
@@ -47,7 +48,7 @@ function runAnnotate(args: string[], envOverrides: Record<string, string> = {}):
       stdout: "pipe",
       stderr: "pipe",
       timeout: 30_000,
-    },
+    }
   );
   return {
     exitCode: result.exitCode,
@@ -71,7 +72,7 @@ beforeAll(() => {
   writeFileSync(
     join(fixtureDir, "bin", "tailscale"),
     "#!/bin/sh\necho 'Log in to Tailscale first' >&2\nexit 1\n",
-    { mode: 0o755 },
+    { mode: 0o755 }
   );
 });
 
@@ -143,8 +144,15 @@ describe("annotate CLI --tailscale publish failure exit codes", () => {
   testUnix("strict gate: exits 2 with no result file", () => {
     const resultFile = join("out", "ts-result.json");
     const result = runAnnotate(
-      ["notes.md", "--tailscale", "--gate", "--json", "--result-file", resultFile],
-      tailscaleEnv(),
+      [
+        "notes.md",
+        "--tailscale",
+        "--gate",
+        "--json",
+        "--result-file",
+        resultFile,
+      ],
+      tailscaleEnv()
     );
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain("--tailscale");
@@ -212,7 +220,12 @@ describe("plannotator annotate: live app remote hard-off (CLI layer)", () => {
     });
     try {
       const child = Bun.spawn(
-        [process.execPath, cliEntry, "annotate", `http://127.0.0.1:${app.port}/`],
+        [
+          process.execPath,
+          cliEntry,
+          "annotate",
+          `http://127.0.0.1:${app.port}/`,
+        ],
         {
           cwd: fixtureDir,
           env: {
@@ -223,12 +236,14 @@ describe("plannotator annotate: live app remote hard-off (CLI layer)", () => {
           },
           stdout: "pipe",
           stderr: "pipe",
-        },
+        }
       );
       const exitCode = await child.exited;
       const stderr = await new Response(child.stderr).text();
       expect(exitCode).toBe(1);
-      expect(stderr).toContain("Live app annotation is unavailable in remote mode");
+      expect(stderr).toContain(
+        "Live app annotation is unavailable in remote mode"
+      );
       expect(stderr).toContain("--static");
     } finally {
       app.stop(true);
@@ -240,21 +255,28 @@ describe("annotate CLI on an occupied fixed port", () => {
   // Remote mode binds one fixed port, so a second concurrent session finds it
   // taken. That is a startup failure with one clean line, never a stack trace.
   async function runOnOccupiedPort(extraArgs: string[]) {
-    const blocker = Bun.serve({ hostname: "0.0.0.0", port: 0, fetch: () => new Response("busy") });
+    const blocker = Bun.serve({
+      hostname: "0.0.0.0",
+      port: 0,
+      fetch: () => new Response("busy"),
+    });
     try {
-      const child = Bun.spawn([process.execPath, cliEntry, "annotate", "notes.md", ...extraArgs], {
-        cwd: fixtureDir,
-        env: {
-          ...process.env,
-          PLANNOTATOR_CWD: fixtureDir,
-          PLANNOTATOR_DATA_DIR: dataDir,
-          PLANNOTATOR_REMOTE: "1",
-          PLANNOTATOR_PORT: String(blocker.port),
-          PLANNOTATOR_BROWSER: "none",
-        },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
+      const child = Bun.spawn(
+        [process.execPath, cliEntry, "annotate", "notes.md", ...extraArgs],
+        {
+          cwd: fixtureDir,
+          env: {
+            ...process.env,
+            PLANNOTATOR_CWD: fixtureDir,
+            PLANNOTATOR_DATA_DIR: dataDir,
+            PLANNOTATOR_REMOTE: "1",
+            PLANNOTATOR_PORT: String(blocker.port),
+            PLANNOTATOR_BROWSER: "none",
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        }
+      );
       const exitCode = await child.exited;
       return {
         port: blocker.port,
@@ -270,15 +292,26 @@ describe("annotate CLI on an occupied fixed port", () => {
   test("exits 1 with one line naming the port and PLANNOTATOR_PORT, no stack", async () => {
     const result = await runOnOccupiedPort([]);
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain(`port ${result.port} (PLANNOTATOR_PORT) is already in use`);
+    expect(result.stderr).toContain(
+      `port ${result.port} (PLANNOTATOR_PORT) is already in use`
+    );
     // Only the usual "Resolved:" note precedes it; the failure itself is one line.
-    expect(result.stderr.trim().split("\n").filter((line) => !line.startsWith("Resolved:"))).toHaveLength(1);
+    expect(
+      result.stderr
+        .trim()
+        .split("\n")
+        .filter((line) => !line.startsWith("Resolved:"))
+    ).toHaveLength(1);
     expect(result.stderr).not.toMatch(/\n\s+at /);
     expect(result.stdout).toBe("");
   }, 20_000);
 
   test("is a gate startup failure (exit 2) under a strict annotate gate", async () => {
-    const result = await runOnOccupiedPort(["--gate", "--json", "--require-approval"]);
+    const result = await runOnOccupiedPort([
+      "--gate",
+      "--json",
+      "--require-approval",
+    ]);
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain("is already in use");
     expect(result.stdout).toBe("");

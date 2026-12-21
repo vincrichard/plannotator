@@ -10,12 +10,20 @@
 import type { SessionInfo } from "@plannotator/server/sessions";
 
 function ageText(startedAt: string, now: number): string {
-  const minutes = Math.max(0, Math.round((now - new Date(startedAt).getTime()) / 60000));
-  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  const minutes = Math.max(
+    0,
+    Math.round((now - new Date(startedAt).getTime()) / 60000)
+  );
+  return minutes < 60
+    ? `${minutes}m`
+    : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 /** The human table, one line per session, newest first (the registry's order). */
-export function formatSessionsTable(sessions: readonly SessionInfo[], now: number = Date.now()): string {
+export function formatSessionsTable(
+  sessions: readonly SessionInfo[],
+  now: number = Date.now()
+): string {
   const lines = ["Active Plannotator sessions:", ""];
   sessions.forEach((session, index) => {
     const cells = [
@@ -48,6 +56,6 @@ export function formatSessionsJson(sessions: readonly SessionInfo[]): string {
       label: session.label,
       startedAt: session.startedAt,
       ...(session.hostSession ? { hostSession: session.hostSession } : {}),
-    })),
+    }))
   );
 }

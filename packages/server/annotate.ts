@@ -11,41 +11,28 @@
  *   PLANNOTATOR_PORT   - Fixed port or inclusive range (default: random locally, 19432 for remote)
  */
 
-import { isSameOriginOrNoOrigin } from "@plannotator/shared/request-origin";
-import { appHtmlResponse, likelyAppHtmlEncoding, prewarmAppHtml } from "@plannotator/shared/app-html";
-import { isRemoteSession, getServerHostname, startBunServerOnAvailablePort, buildAdvertisedUrl } from "./remote";
-import { createRequestHostGuard } from "./request-host-guard";
-import { getRepoInfo } from "./repo";
+import { existsSync } from "fs";
+import { readFileSync } from "fs";
+import { randomBytes } from "node:crypto";
+import { dirname, resolve as resolvePath } from "path";
+
+import {
+  isAIEndpointPath,
+  isLongLivedAIEndpointPath,
+  type AIEndpoints,
+  type SessionBridge,
+} from "@plannotator/ai";
+import {
+  isAgentTerminalWsRoute,
+  supportsAnnotateAgentTerminalMode,
+} from "@plannotator/shared/agent-terminal";
 import type { Origin } from "@plannotator/shared/agents";
-import { handleImage, handleUpload, handleServerReady, handleApiNotFound, handleFavicon, handleReferenceSkills, handleReferenceSkillContent, handleSaveNotes, readDraftGenerationFromBody, readDraftGenerationFromUrl } from "./shared-handlers";
-import { handleDoc, handleDocExists, handleFileBrowserFiles, handleObsidianVaults, handleObsidianFiles, handleObsidianDoc, resolveAllowedDocPath, type FolderAnnotateHistory } from "./reference-handlers";
-import { closeAllFileBrowserWatchers, handleFileBrowserFilesStream } from "./reference-watch";
-import { getExtraMarkdownExtensions, isAnnotatableTextPath, MAX_ANNOTATABLE_FILE_BYTES, resolveUserPath, warmFileListCache } from "@plannotator/shared/resolve-file";
-import { contentHash } from "./draft";
-import { annotateDraftFilePath, createAnnotateDraftSession } from "@plannotator/shared/annotate-draft";
-import { isPathAllowed } from "@plannotator/shared/doc-resolve";
-import { getPlanVersion, getVersionCount, listVersions } from "@plannotator/shared/storage";
-import { computeAnnotateHistory, deriveAnnotateHistorySlug, persistAnnotateSubmission, type AnnotateHistoryResult } from "@plannotator/shared/annotate-history";
-import { htmlDiff } from "@plannotator/shared/html-diff";
+import { annotateDiagramRenderKind } from "@plannotator/shared/annotatable";
 import {
-  disabledSourceSave,
-  sourceSaveCrossOriginResponse,
-  sourceSaveDecidedResponse,
-  type SourceSaveRequest,
-} from "@plannotator/shared/source-save";
-import { getAnnotateReferenceRootPaths } from "@plannotator/shared/annotate-reference-roots-node";
-import { getAnnotateFileFeedbackTemplate, getAnnotateMessageFeedbackTemplate } from "@plannotator/shared/prompts";
-import {
-	createSourceSaveCapability,
-	createSourceSaveCapabilityFromText,
-	readSourceFileSnapshot,
-	resolveBundleSourceSavePaths,
-	resolveBundleSourceSaveTarget,
-	resolveFolderSourceFile,
-	resolveFolderSourceFileForSave,
-	saveSourceFileAtomic,
-} from "@plannotator/shared/source-save-node";
-import { createExternalAnnotationHandler } from "./external-annotations";
+  annotateBundleDocumentCounts,
+  annotateBundleRoot,
+  type AnnotateBundleFile,
+} from "@plannotator/shared/annotate-bundle";
 import {
   ANNOTATE_CLIENT_LEASE_GRACE_MS,
   ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS,
@@ -54,39 +41,147 @@ import {
   createAnnotateClientLeaseTracker,
   type AnnotateClientLeaseStreamSession,
 } from "@plannotator/shared/annotate-client-lease";
-import { createAnnotateDecisionSettler, isNothingToSendFeedbackBody } from "@plannotator/shared/annotate-decision";
-import { agentToolSaveFailed, saveConfig, detectGitUser, getServerConfig, isAgentTerminalSide, loadConfig, resolveAIEnabled, resolveAnnotateHistory, resolveFeedbackHistory } from "./config";
-import { getAutoUpdateAdvert, getUpdateAdvert, handleUpdateRoute } from "./auto-update";
-import { appendFeedbackRecord, type FeedbackDecision, type FeedbackSurface } from "@plannotator/shared/feedback-archive";
+import {
+  createAnnotateDecisionSettler,
+  isNothingToSendFeedbackBody,
+} from "@plannotator/shared/annotate-decision";
+import {
+  annotateDraftFilePath,
+  createAnnotateDraftSession,
+} from "@plannotator/shared/annotate-draft";
+import {
+  computeAnnotateHistory,
+  deriveAnnotateHistorySlug,
+  persistAnnotateSubmission,
+  type AnnotateHistoryResult,
+} from "@plannotator/shared/annotate-history";
+import { getAnnotateReferenceRootPaths } from "@plannotator/shared/annotate-reference-roots-node";
+import {
+  appHtmlResponse,
+  likelyAppHtmlEncoding,
+  prewarmAppHtml,
+} from "@plannotator/shared/app-html";
+import { isPathAllowed } from "@plannotator/shared/doc-resolve";
 import { isFaviconStyle, type FaviconStyle } from "@plannotator/shared/favicon";
-import { existsSync } from "fs";
-import { dirname, resolve as resolvePath } from "path";
+import {
+  appendFeedbackRecord,
+  type FeedbackDecision,
+  type FeedbackSurface,
+} from "@plannotator/shared/feedback-archive";
+import {
+  countUnsentDraftComments,
+  hostSessionClosedEvent,
+} from "@plannotator/shared/host-control";
 import { isWithinDirectory } from "@plannotator/shared/html-assets-node";
-import { isWSL } from "./browser";
-import { handleOpenInApps, handleOpenIn } from "./open-in";
-import { agentToolHostForServer, createAIRuntime } from "./ai-runtime";
-import { handleHostControl, resolveHostControlToken, type HostControl } from "./host-control";
-import { countUnsentDraftComments, hostSessionClosedEvent } from "@plannotator/shared/host-control";
-import { checkServerSession, createServerSessionNonce, serverSessionMismatchBody } from "@plannotator/shared/server-session";
-import { isAIEndpointPath, isLongLivedAIEndpointPath, type AIEndpoints, type SessionBridge } from "@plannotator/ai";
-import { createHtmlAssetRegistry, framedDocumentNotFound } from "./html-assets";
-import { createBunAgentTerminalBridge } from "./agent-terminal";
-import { startLiveAppProxy, type LiveAppProxy } from "./live-proxy";
+import { htmlDiff } from "@plannotator/shared/html-diff";
 import {
   buildLiveAppUrl,
   buildLiveEditorOrigins,
   composeLiveBridgeJs,
   liveAppDraftIdentity,
 } from "@plannotator/shared/live-proxy-core";
-import { randomBytes } from "node:crypto";
-import { isAgentTerminalWsRoute, supportsAnnotateAgentTerminalMode } from "@plannotator/shared/agent-terminal";
-import { annotateDiagramRenderKind } from "@plannotator/shared/annotatable";
 import {
-  annotateBundleDocumentCounts,
-  annotateBundleRoot,
-  type AnnotateBundleFile,
-} from "@plannotator/shared/annotate-bundle";
-import { readFileSync } from "fs";
+  getAnnotateFileFeedbackTemplate,
+  getAnnotateMessageFeedbackTemplate,
+} from "@plannotator/shared/prompts";
+import { isSameOriginOrNoOrigin } from "@plannotator/shared/request-origin";
+import {
+  getExtraMarkdownExtensions,
+  isAnnotatableTextPath,
+  MAX_ANNOTATABLE_FILE_BYTES,
+  resolveUserPath,
+  warmFileListCache,
+} from "@plannotator/shared/resolve-file";
+import {
+  checkServerSession,
+  createServerSessionNonce,
+  serverSessionMismatchBody,
+} from "@plannotator/shared/server-session";
+import {
+  disabledSourceSave,
+  sourceSaveCrossOriginResponse,
+  sourceSaveDecidedResponse,
+  type SourceSaveRequest,
+} from "@plannotator/shared/source-save";
+import {
+  createSourceSaveCapability,
+  createSourceSaveCapabilityFromText,
+  readSourceFileSnapshot,
+  resolveBundleSourceSavePaths,
+  resolveBundleSourceSaveTarget,
+  resolveFolderSourceFile,
+  resolveFolderSourceFileForSave,
+  saveSourceFileAtomic,
+} from "@plannotator/shared/source-save-node";
+import {
+  getPlanVersion,
+  getVersionCount,
+  listVersions,
+} from "@plannotator/shared/storage";
+
+import { createBunAgentTerminalBridge } from "./agent-terminal";
+import { agentToolHostForServer, createAIRuntime } from "./ai-runtime";
+import {
+  getAutoUpdateAdvert,
+  getUpdateAdvert,
+  handleUpdateRoute,
+} from "./auto-update";
+import { isWSL } from "./browser";
+import {
+  agentToolSaveFailed,
+  saveConfig,
+  detectGitUser,
+  getServerConfig,
+  isAgentTerminalSide,
+  loadConfig,
+  resolveAIEnabled,
+  resolveAnnotateHistory,
+  resolveFeedbackHistory,
+} from "./config";
+import { contentHash } from "./draft";
+import { createExternalAnnotationHandler } from "./external-annotations";
+import {
+  handleHostControl,
+  resolveHostControlToken,
+  type HostControl,
+} from "./host-control";
+import { createHtmlAssetRegistry, framedDocumentNotFound } from "./html-assets";
+import { startLiveAppProxy, type LiveAppProxy } from "./live-proxy";
+import { handleOpenInApps, handleOpenIn } from "./open-in";
+import {
+  handleDoc,
+  handleDocExists,
+  handleFileBrowserFiles,
+  handleObsidianVaults,
+  handleObsidianFiles,
+  handleObsidianDoc,
+  resolveAllowedDocPath,
+  type FolderAnnotateHistory,
+} from "./reference-handlers";
+import {
+  closeAllFileBrowserWatchers,
+  handleFileBrowserFilesStream,
+} from "./reference-watch";
+import {
+  isRemoteSession,
+  getServerHostname,
+  startBunServerOnAvailablePort,
+  buildAdvertisedUrl,
+} from "./remote";
+import { getRepoInfo } from "./repo";
+import { createRequestHostGuard } from "./request-host-guard";
+import {
+  handleImage,
+  handleUpload,
+  handleServerReady,
+  handleApiNotFound,
+  handleFavicon,
+  handleReferenceSkills,
+  handleReferenceSkillContent,
+  handleSaveNotes,
+  readDraftGenerationFromBody,
+  readDraftGenerationFromUrl,
+} from "./shared-handlers";
 
 // Re-export utilities
 export { isRemoteSession, getServerPort } from "./remote";
@@ -115,7 +210,12 @@ export interface AnnotateServerOptions {
   /** UI mode: "annotate" for files, "annotate-last" for last agent message,
    *  "annotate-folder" for folders, "annotate-app" for live local apps,
    *  "annotate-bundle" for several files reviewed as one (`bundleFiles`) */
-  mode?: "annotate" | "annotate-last" | "annotate-folder" | "annotate-app" | "annotate-bundle";
+  mode?:
+    | "annotate"
+    | "annotate-last"
+    | "annotate-folder"
+    | "annotate-app"
+    | "annotate-bundle";
   /**
    * `annotate-bundle`: the files, in the order they should be read (two or
    * more, absolute paths; resolveAnnotateBundleFiles builds this). The
@@ -199,7 +299,11 @@ export interface AnnotateServerOptions {
   /** Project name for keying per-file version history (powers the annotate version diff). */
   project?: string;
   /** Called when server starts with the URL, remote status, and port */
-  onReady?: (url: string, isRemote: boolean, port: number) => void | Promise<void>;
+  onReady?: (
+    url: string,
+    isRemote: boolean,
+    port: number
+  ) => void | Promise<void>;
 }
 
 export interface AnnotateServerResult {
@@ -246,7 +350,7 @@ export function runGuardedShutdown(
   steps: ReadonlyArray<readonly [name: string, dispose: () => void]>,
   closeListener: () => void,
   log: (message: string, error: unknown) => void = (message, error) =>
-    console.error(message, error),
+    console.error(message, error)
 ): void {
   try {
     for (const [name, dispose] of steps) {
@@ -305,7 +409,8 @@ export async function startAnnotateServer(
   // Several files reviewed as one (`annotate-bundle`): the explicit, ordered
   // list, and the deepest directory containing them all (labels and the
   // `base` for /api/doc). Every other mode has no bundle.
-  const bundleFiles = mode === "annotate-bundle" ? [...(options.bundleFiles ?? [])] : null;
+  const bundleFiles =
+    mode === "annotate-bundle" ? [...(options.bundleFiles ?? [])] : null;
   if (bundleFiles && bundleFiles.length < 2) {
     throw new Error("An annotate bundle needs at least two files");
   }
@@ -320,7 +425,8 @@ export async function startAnnotateServer(
   // for remote/shared sessions; this is the single decision point both the
   // /api/plan advert and the SSE endpoint below read.
   const clientLeaseSupported =
-    (options.clientLeaseSupported ?? false) && options.tailnetPublished !== true;
+    (options.clientLeaseSupported ?? false) &&
+    options.tailnetPublished !== true;
 
   // Remote hard-off, defense in depth behind the CLI check: a live proxy
   // relays the user's authenticated dev app, so it must never coexist with a
@@ -332,7 +438,7 @@ export async function startAnnotateServer(
     throw new Error(
       options.tailnetPublished === true && !isRemoteSession()
         ? "Live app annotation is unavailable in tailnet-published sessions"
-        : "Live app annotation is unavailable in remote mode",
+        : "Live app annotation is unavailable in remote mode"
     );
   }
 
@@ -370,7 +476,8 @@ export async function startAnnotateServer(
   // mode === "annotate" check is deliberate and explicit: "annotate-app"
   // (whose filePath is URL-shaped anyway) must never become history-eligible
   // by accident.
-  const singleFileLocalAnnotate = mode === "annotate" && !/^https?:\/\//i.test(filePath);
+  const singleFileLocalAnnotate =
+    mode === "annotate" && !/^https?:\/\//i.test(filePath);
   let annotateHistory: AnnotateHistoryResult | null = null;
   {
     const historyContent = renderHtml && rawHtml ? rawHtml : markdown;
@@ -383,7 +490,11 @@ export async function startAnnotateServer(
     // fail the whole session before the UI ever opens. (computeAnnotateHistory
     // never throws — it logs and returns null on any storage error.)
     if (eligible) {
-      annotateHistory = computeAnnotateHistory(annotateProjectName, resolvePath(filePath), historyContent);
+      annotateHistory = computeAnnotateHistory(
+        annotateProjectName,
+        resolvePath(filePath),
+        historyContent
+      );
     }
   }
 
@@ -394,13 +505,27 @@ export async function startAnnotateServer(
   // The memo drops `diffCurrent` (it always equals the request's own content
   // and the client never reads it off /api/doc) — only slug/previousPlan/
   // versionInfo are retained.
-  const folderAnnotateHistoryCache = new Map<string, FolderAnnotateHistory | null>();
-  function computeFolderAnnotateHistory(resolvedFilePath: string, content: string): FolderAnnotateHistory | null {
+  const folderAnnotateHistoryCache = new Map<
+    string,
+    FolderAnnotateHistory | null
+  >();
+  function computeFolderAnnotateHistory(
+    resolvedFilePath: string,
+    content: string
+  ): FolderAnnotateHistory | null {
     const cached = folderAnnotateHistoryCache.get(resolvedFilePath);
     if (cached !== undefined) return cached;
-    const full = computeAnnotateHistory(annotateProjectName, resolvedFilePath, content);
+    const full = computeAnnotateHistory(
+      annotateProjectName,
+      resolvedFilePath,
+      content
+    );
     const result: FolderAnnotateHistory | null = full
-      ? { slug: full.slug, previousPlan: full.previousPlan, versionInfo: full.versionInfo }
+      ? {
+          slug: full.slug,
+          previousPlan: full.previousPlan,
+          versionInfo: full.versionInfo,
+        }
       : null;
     folderAnnotateHistoryCache.set(resolvedFilePath, result);
     return result;
@@ -411,9 +536,13 @@ export async function startAnnotateServer(
   // as in folder sessions: raw HTML and converted HTML keep no history here.
   if (bundleFiles && annotateHistoryEnabled) {
     for (const file of bundleFiles) {
-      if (file.renderAs === "html" || !isAnnotatableTextPath(file.path)) continue;
+      if (file.renderAs === "html" || !isAnnotatableTextPath(file.path))
+        continue;
       try {
-        computeFolderAnnotateHistory(file.path, readFileSync(file.path, "utf-8"));
+        computeFolderAnnotateHistory(
+          file.path,
+          readFileSync(file.path, "utf-8")
+        );
       } catch {
         // Unreadable now: /api/doc reports the problem when it is opened.
       }
@@ -436,11 +565,13 @@ export async function startAnnotateServer(
       : mode === "annotate-folder" && folderPath
         ? `folder:${resolvePath(folderPath)}`
         : bundleFiles
-          // A bundle is its ordered list: the same files in the same order
-          // reopen the same session draft (bundle-level notes), and each
-          // file's comments also follow the file through its path copy.
-          ? `bundle:\0${bundlePaths.join("\0")}`
-          : renderHtml && rawHtml ? rawHtml : markdown;
+          ? // A bundle is its ordered list: the same files in the same order
+            // reopen the same session draft (bundle-level notes), and each
+            // file's comments also follow the file through its path copy.
+            `bundle:\0${bundlePaths.join("\0")}`
+          : renderHtml && rawHtml
+            ? rawHtml
+            : markdown;
   const draftKey = contentHash(draftSource);
   // Drafts follow the file as well as its text (annotate-draft.ts): a single
   // local file is also saved under its path, and the documents a local-file
@@ -454,7 +585,9 @@ export async function startAnnotateServer(
     contentKey: draftKey,
     filePath: draftFilePath,
     documents:
-      draftFilePath !== null || (mode === "annotate-folder" && folderPath) || bundleFiles
+      draftFilePath !== null ||
+      (mode === "annotate-folder" && folderPath) ||
+      bundleFiles
         ? {
             isAllowed: (path) => isPathAllowed(path, getReferenceRootPaths()),
           }
@@ -509,13 +642,13 @@ export async function startAnnotateServer(
           : bundleFiles
             ? "annotate-bundle"
             : singleFileLocalAnnotate
-            ? "annotate"
-            : "annotate-url";
+              ? "annotate"
+              : "annotate-url";
 
   const archiveAnnotateDecision = (
     feedbackText: string,
     annotationList: unknown[],
-    decision: FeedbackDecision,
+    decision: FeedbackDecision
   ): boolean => {
     if (!resolveFeedbackHistory(loadConfig())) return true;
     if (!annotateHistoryEnabled) return true;
@@ -530,12 +663,17 @@ export async function startAnnotateServer(
           mode === "annotate-app" && liveApp
             ? { url: liveApp.targetUrl }
             : bundleFiles
-              ? { documents: annotateBundleDocumentCounts(bundlePaths, annotationList) }
+              ? {
+                  documents: annotateBundleDocumentCounts(
+                    bundlePaths,
+                    annotationList
+                  ),
+                }
               : isUrlTarget
-              ? { url: filePath }
-              : mode === "annotate-last"
-                ? { filePath }
-                : { filePath: resolvePath(filePath) },
+                ? { url: filePath }
+                : mode === "annotate-last"
+                  ? { filePath }
+                  : { filePath: resolvePath(filePath) },
         feedback: feedbackText,
         annotations: annotationList,
       }) !== null
@@ -545,18 +683,19 @@ export async function startAnnotateServer(
   const persistSubmittedDecision = (
     feedback: unknown,
     annotations: unknown,
-    approved: boolean,
+    approved: boolean
   ): boolean => {
     // Defensive: /api/feedback does not type-validate its body (unlike
     // /api/approve), and a malformed value must degrade to the legacy
     // behavior (settle + delete draft + 200), never throw into a 500.
     const feedbackText = typeof feedback === "string" ? feedback : "";
     const annotationList = Array.isArray(annotations) ? annotations : [];
-    const hasContent = feedbackText.trim().length > 0 || annotationList.length > 0;
+    const hasContent =
+      feedbackText.trim().length > 0 || annotationList.length > 0;
     const archived = archiveAnnotateDecision(
       feedbackText,
       annotationList,
-      approved ? (hasContent ? "approved-with-notes" : "approved") : "feedback",
+      approved ? (hasContent ? "approved-with-notes" : "approved") : "feedback"
     );
     // Legacy #678 record: unchanged scope (single local files with content).
     let legacyDurable = true;
@@ -576,8 +715,15 @@ export async function startAnnotateServer(
   const externalAnnotations = createExternalAnnotationHandler("plan");
   // Set once bound: "Ask this session" answers only a loopback Host with this port.
   let boundPort: number | undefined;
-  const aiRuntime = resolveAIEnabled() ? await createAIRuntime({ sessionBridge: options.sessionBridge, getServerPort: () => boundPort }) : null;
-  const htmlAssets = createHtmlAssetRegistry({ folderPath: mode === "annotate-folder" ? folderPath : undefined });
+  const aiRuntime = resolveAIEnabled()
+    ? await createAIRuntime({
+        sessionBridge: options.sessionBridge,
+        getServerPort: () => boundPort,
+      })
+    : null;
+  const htmlAssets = createHtmlAssetRegistry({
+    folderPath: mode === "annotate-folder" ? folderPath : undefined,
+  });
   const agentTerminal = await createBunAgentTerminalBridge({
     enabled: supportsAnnotateAgentTerminalMode(mode),
     cwd: agentCwd ?? process.cwd(),
@@ -591,7 +737,9 @@ export async function startAnnotateServer(
     if (rootHtmlUnreadableWarned) return;
     rootHtmlUnreadableWarned = true;
     const message = err instanceof Error ? err.message : String(err);
-    console.warn(`[plannotator] could not read the HTML root ${path}; serving the startup snapshot instead: ${message}`);
+    console.warn(
+      `[plannotator] could not read the HTML root ${path}; serving the startup snapshot instead: ${message}`
+    );
   };
 
   // A local rendered-HTML root is served from its CURRENT bytes, not the
@@ -600,7 +748,9 @@ export async function startAnnotateServer(
   // describe the page the annotations were placed on. The snapshot is only
   // the fallback when the file is gone or has grown past the annotate cap.
   const rootHtmlSourcePath =
-    renderHtml && rawHtml && !/^https?:\/\//i.test(filePath) ? resolvePath(filePath) : null;
+    renderHtml && rawHtml && !/^https?:\/\//i.test(filePath)
+      ? resolvePath(filePath)
+      : null;
   type RootHtmlRead =
     | { kind: "current"; html: string }
     | { kind: "snapshot"; reason: "missing" | "too-large" | "unreadable" };
@@ -612,8 +762,10 @@ export async function startAnnotateServer(
     // request handler, which would turn a tab reload into a 500.
     try {
       const file = Bun.file(rootHtmlSourcePath);
-      if (!(await file.exists())) return { kind: "snapshot", reason: "missing" };
-      if (file.size > MAX_ANNOTATABLE_FILE_BYTES) return { kind: "snapshot", reason: "too-large" };
+      if (!(await file.exists()))
+        return { kind: "snapshot", reason: "missing" };
+      if (file.size > MAX_ANNOTATABLE_FILE_BYTES)
+        return { kind: "snapshot", reason: "too-large" };
       return { kind: "current", html: await file.text() };
     } catch (err) {
       warnRootHtmlUnreadable(rootHtmlSourcePath, err);
@@ -634,7 +786,12 @@ export async function startAnnotateServer(
             previousPlan: rootHistory.previousPlan,
             versionInfo: rootHistory.versionInfo,
             ...(rootHistory.previousPlan
-              ? { diffHtml: htmlAssets.rewriteHtml(htmlDiff(rootHistory.previousPlan, currentHtml), filePath) }
+              ? {
+                  diffHtml: htmlAssets.rewriteHtml(
+                    htmlDiff(rootHistory.previousPlan, currentHtml),
+                    filePath
+                  ),
+                }
               : {}),
           }),
         }
@@ -642,13 +799,19 @@ export async function startAnnotateServer(
 
   async function loadShareHtml(pathParam: string | null): Promise<Response> {
     if (/^https?:\/\//i.test(filePath)) {
-      return Response.json({ error: "Raw HTML sharing is unavailable for URL annotations" }, { status: 400 });
+      return Response.json(
+        { error: "Raw HTML sharing is unavailable for URL annotations" },
+        { status: 400 }
+      );
     }
 
     const sourcePath = resolvePath(filePath);
     const requestedPath = pathParam ? resolvePath(pathParam) : sourcePath;
     if (!/\.html?$/i.test(requestedPath)) {
-      return Response.json({ error: "Share HTML is only available for HTML documents" }, { status: 400 });
+      return Response.json(
+        { error: "Share HTML is only available for HTML documents" },
+        { status: 400 }
+      );
     }
     if (!isAllowedHtmlSharePath(requestedPath)) {
       return Response.json({ error: "Access denied" }, { status: 403 });
@@ -659,15 +822,23 @@ export async function startAnnotateServer(
       if (rootHtmlSourcePath && requestedPath === rootHtmlSourcePath) {
         const read = await readRootHtml();
         if (read?.kind === "snapshot" && read.reason === "too-large") {
-          return Response.json({ error: "File too large to share (max 2MB)" }, { status: 413 });
+          return Response.json(
+            { error: "File too large to share (max 2MB)" },
+            { status: 413 }
+          );
         }
         html = read?.kind === "current" ? read.html : rawHtml!;
       } else {
         html = await Bun.file(requestedPath).text();
       }
-      return Response.json({ shareHtml: htmlAssets.inlineHtml(html, requestedPath) });
+      return Response.json({
+        shareHtml: htmlAssets.inlineHtml(html, requestedPath),
+      });
     } catch {
-      return Response.json({ error: "Failed to prepare share HTML" }, { status: 500 });
+      return Response.json(
+        { error: "Failed to prepare share HTML" },
+        { status: 500 }
+      );
     }
   }
 
@@ -675,14 +846,19 @@ export async function startAnnotateServer(
     const roots = new Set<string>([process.cwd()]);
     if (folderPath) roots.add(folderPath);
     for (const path of bundlePaths) roots.add(dirname(path));
-    if (!bundleFiles && !/^https?:\/\//i.test(filePath)) roots.add(dirname(filePath));
+    if (!bundleFiles && !/^https?:\/\//i.test(filePath))
+      roots.add(dirname(filePath));
     for (const root of roots) {
       if (isWithinDirectory(targetPath, root)) return true;
     }
     return false;
   }
 
-  const singleFileSourceSaveEligible = mode === "annotate" && !sourceConverted && !(renderHtml && rawHtml) && !/^https?:\/\//i.test(filePath);
+  const singleFileSourceSaveEligible =
+    mode === "annotate" &&
+    !sourceConverted &&
+    !(renderHtml && rawHtml) &&
+    !/^https?:\/\//i.test(filePath);
   const initialSingleFileSourceSave = singleFileSourceSaveEligible
     ? createSourceSaveCapability("single-file", filePath)
     : null;
@@ -694,9 +870,12 @@ export async function startAnnotateServer(
   // A review of several files: Edit Mode may write exactly the bundle's own
   // files (real paths, captured now, as a single-file session captures its
   // one file), never a document they link to.
-  const bundleSourceSavePaths = bundleFiles ? resolveBundleSourceSavePaths(bundlePaths) : null;
+  const bundleSourceSavePaths = bundleFiles
+    ? resolveBundleSourceSavePaths(bundlePaths)
+    : null;
   const openedSourceFilePaths = new Set<string>();
-  if (initialSingleFileSourcePath) openedSourceFilePaths.add(initialSingleFileSourcePath);
+  if (initialSingleFileSourcePath)
+    openedSourceFilePaths.add(initialSingleFileSourcePath);
   const getPrimarySource = () => {
     if (mode === "annotate-last") {
       return { plan: markdown, sourceSave: disabledSourceSave("message-mode") };
@@ -708,16 +887,29 @@ export async function startAnnotateServer(
       return { plan: markdown, sourceSave: disabledSourceSave("html-render") };
     }
     if (sourceConverted) {
-      return { plan: markdown, sourceSave: disabledSourceSave("converted-source") };
+      return {
+        plan: markdown,
+        sourceSave: disabledSourceSave("converted-source"),
+      };
     }
     if (/^https?:\/\//i.test(filePath)) {
-      return { plan: markdown, sourceSave: disabledSourceSave("not-local-file") };
+      return {
+        plan: markdown,
+        sourceSave: disabledSourceSave("not-local-file"),
+      };
     }
 
-    const sourceSave = createSourceSaveCapability("single-file", initialSingleFileSourcePath ?? filePath);
+    const sourceSave = createSourceSaveCapability(
+      "single-file",
+      initialSingleFileSourcePath ?? filePath
+    );
     if (!sourceSave.enabled) {
       if (sourceSave.reason === "missing-file" && initialSingleFileSourcePath) {
-        const missingSourceSave = createSourceSaveCapabilityFromText("single-file", initialSingleFileSourcePath, markdown);
+        const missingSourceSave = createSourceSaveCapabilityFromText(
+          "single-file",
+          initialSingleFileSourcePath,
+          markdown
+        );
         if (missingSourceSave.enabled) {
           return { plan: markdown, sourceSave: missingSourceSave };
         }
@@ -738,17 +930,21 @@ export async function startAnnotateServer(
         },
       };
     } catch {
-      return { plan: markdown, sourceSave: disabledSourceSave("unreadable-file") };
+      return {
+        plan: markdown,
+        sourceSave: disabledSourceSave("unreadable-file"),
+      };
     }
   };
 
-  const getReferenceRootPaths = () => getAnnotateReferenceRootPaths({
-    mode,
-    filePath,
-    folderPath,
-    initialSingleFileSourcePath,
-    bundlePaths,
-  });
+  const getReferenceRootPaths = () =>
+    getAnnotateReferenceRootPaths({
+      mode,
+      filePath,
+      folderPath,
+      initialSingleFileSourcePath,
+      bundlePaths,
+    });
 
   // Detect repo info (cached for this session)
   const repoInfo = await getRepoInfo();
@@ -795,9 +991,13 @@ export async function startAnnotateServer(
   // /api/plan and echoed by every decision; a different nonce is refused with
   // 409 session_mismatch before anything settles. Missing is accepted.
   const serverSession = createServerSessionNonce();
-  const sessionMismatch = () => Response.json(serverSessionMismatchBody(), { status: 409 });
+  const sessionMismatch = () =>
+    Response.json(serverSessionMismatchBody(), { status: 409 });
   const alreadyDecided = () =>
-    Response.json({ error: "This review session has already been decided." }, { status: 409 });
+    Response.json(
+      { error: "This review session has already been decided." },
+      { status: 409 }
+    );
 
   // Last-client abandonment lease: once the tab's client-lease stream
   // disconnects (as reported by the transport) and stays disconnected for the
@@ -808,11 +1008,13 @@ export async function startAnnotateServer(
   // best-effort basis by the transport (e.g. a failing heartbeat write) and
   // can take longer than graceMs to be noticed at all — see
   // packages/shared/annotate-client-lease.ts.
-  const clientLeaseGraceMs = clientLeaseTestOverrides?.graceMs ?? ANNOTATE_CLIENT_LEASE_GRACE_MS;
-  const clientLeaseHeartbeatMs = clientLeaseTestOverrides?.heartbeatMs ?? ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS;
+  const clientLeaseGraceMs =
+    clientLeaseTestOverrides?.graceMs ?? ANNOTATE_CLIENT_LEASE_GRACE_MS;
+  const clientLeaseHeartbeatMs =
+    clientLeaseTestOverrides?.heartbeatMs ?? ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS;
   const clientLease = createAnnotateClientLeaseTracker(
     () => decision.settle({ feedback: "", annotations: [], exit: true }),
-    { graceMs: clientLeaseGraceMs },
+    { graceMs: clientLeaseGraceMs }
   );
 
   // Host-only session control (packages/shared/host-control.ts): the agent
@@ -828,8 +1030,10 @@ export async function startAnnotateServer(
         : bundleFiles
           ? [...bundlePaths]
           : mode === "annotate-app" && liveApp
-          ? [liveApp.targetUrl]
-          : filePath ? [filePath] : [];
+            ? [liveApp.targetUrl]
+            : filePath
+              ? [filePath]
+              : [];
   const hostControl: HostControl = {
     status: () => ({
       kind: mode === "annotate-last" ? "annotate-last" : "annotate",
@@ -838,8 +1042,18 @@ export async function startAnnotateServer(
       decided: decision.isSettled(),
     }),
     close: () => {
-      const unsentAnnotations = annotateDrafts.countUnsent(countUnsentDraftComments);
-      if (!decision.settle({ feedback: "", annotations: [], exit: true, closedBy: "agent", unsentAnnotations })) {
+      const unsentAnnotations = annotateDrafts.countUnsent(
+        countUnsentDraftComments
+      );
+      if (
+        !decision.settle({
+          feedback: "",
+          annotations: [],
+          exit: true,
+          closedBy: "agent",
+          unsentAnnotations,
+        })
+      ) {
         return { closed: false, reason: "decided" };
       }
       // Nothing is deleted, and a save still in flight from the tab lands:
@@ -860,710 +1074,917 @@ export async function startAnnotateServer(
   const requestHostGuard = createRequestHostGuard();
   const server = await startBunServerOnAvailablePort((port) =>
     Bun.serve({
-        hostname: getServerHostname(),
-        port,
-        // Bun's default 10s idleTimeout kills AI SSE streams that stall
-        // between bytes (e.g. while a permission prompt waits on the user).
-        idleTimeout: 0,
+      hostname: getServerHostname(),
+      port,
+      // Bun's default 10s idleTimeout kills AI SSE streams that stall
+      // between bytes (e.g. while a permission prompt waits on the user).
+      idleTimeout: 0,
 
-        async fetch(req, server) {
-          // Host allowlist first, before any route (request-host-guard.ts).
-          const hostRefusal = requestHostGuard.check(req);
-          if (hostRefusal) return hostRefusal;
+      async fetch(req, server) {
+        // Host allowlist first, before any route (request-host-guard.ts).
+        const hostRefusal = requestHostGuard.check(req);
+        if (hostRefusal) return hostRefusal;
 
-          const url = new URL(req.url);
+        const url = new URL(req.url);
 
-          const hostControlResponse = handleHostControl(req, url, {
-            token: hostControlToken,
-            getServerPort: () => boundPort,
-            control: hostControl,
+        const hostControlResponse = handleHostControl(req, url, {
+          token: hostControlToken,
+          getServerPort: () => boundPort,
+          control: hostControl,
+        });
+        if (hostControlResponse) return hostControlResponse;
+
+        if (agentTerminal.matches(url.pathname)) {
+          if (
+            agentTerminal.capability.enabled &&
+            agentTerminal.upgrade(req, server)
+          ) {
+            return;
+          }
+          return new Response("Agent terminal is unavailable", { status: 404 });
+        }
+        if (isAgentTerminalWsRoute(url.pathname)) {
+          return new Response("Agent terminal is unavailable", { status: 404 });
+        }
+
+        // API: Get plan content (reuse /api/plan so the plan editor UI works)
+        if (
+          url.pathname === "/api/plan" &&
+          req.method === "GET" &&
+          mode === "annotate-app" &&
+          liveApp
+        ) {
+          // Live app session: no rawHtml, no renderAs, no version fields,
+          // sharing off. The client frames appUrl (the loopback proxy) and
+          // authenticates the bridge with liveToken.
+          return Response.json({
+            plan: "",
+            origin,
+            mode,
+            filePath,
+            sourceInfo: sourceInfo ?? liveApp.targetUrl,
+            appUrl: liveAppUrl,
+            targetUrl: liveApp.targetUrl,
+            liveToken: liveSessionToken,
+            serverSession,
+            gate,
+            approvalNotesSupported,
+            clientLease: clientLeaseSupported
+              ? { enabled: true as const, reconnectGraceMs: clientLeaseGraceMs }
+              : { enabled: false as const },
+            sharingEnabled: false,
+            convertHtml: false,
+            repoInfo,
+            projectRoot: process.cwd(),
+            isWSL: wslFlag,
+            serverConfig: getServerConfig(
+              gitUser,
+              agentToolHostForServer(options.sessionBridge)
+            ),
+            ...getAutoUpdateAdvert(),
+            ...getUpdateAdvert(origin, {
+              exposed: isRemote || options.tailnetPublished === true,
+            }),
+            agentTerminal: agentTerminal.capability,
+            feedbackTemplates: {
+              fileFeedback: getAnnotateFileFeedbackTemplate(origin),
+              messageFeedback: getAnnotateMessageFeedbackTemplate(origin),
+            },
           });
-          if (hostControlResponse) return hostControlResponse;
+        }
 
-          if (agentTerminal.matches(url.pathname)) {
-            if (agentTerminal.capability.enabled && agentTerminal.upgrade(req, server)) {
-              return;
-            }
-            return new Response("Agent terminal is unavailable", { status: 404 });
-          }
-          if (isAgentTerminalWsRoute(url.pathname)) {
-            return new Response("Agent terminal is unavailable", { status: 404 });
-          }
+        if (url.pathname === "/api/plan" && req.method === "GET") {
+          // Local rendered-HTML roots serve their current bytes (see
+          // readRootHtml); every other session serves what it started with.
+          const rootRead = await readRootHtml();
+          const servedHtml =
+            rootRead?.kind === "current" ? rootRead.html : rawHtml;
+          // The version-diff fields describe the SAVED baseline: previousPlan
+          // and versionInfo name the version history saved at startup, which
+          // stays the correct "previous version" however often the file is
+          // edited afterwards. When the served bytes differ from the startup
+          // snapshot the diff is RECOMPUTED against them (htmlDiff is pure,
+          // and a GET never writes history), so a tab reload after an agent
+          // edit keeps the "Show changes" toggle instead of losing it for
+          // the rest of the session. The in-app Refresh reads the same
+          // fields off /api/doc (rootHtmlVersionDiff), so refresh and
+          // reload converge on the same state.
+          const servedIsSnapshot = servedHtml === rawHtml;
+          const displayRawHtml =
+            renderHtml && servedHtml
+              ? htmlAssets.rewriteHtml(servedHtml, filePath)
+              : undefined;
+          // For HTML, render the version diff as the real page with inline
+          // <ins>/<del> highlights (tag-aware htmlDiff), asset-rewritten the
+          // same way as the live page so it renders identically.
+          const diffHtml =
+            renderHtml && servedHtml && annotateHistory?.previousPlan
+              ? htmlAssets.rewriteHtml(
+                  htmlDiff(annotateHistory.previousPlan, servedHtml),
+                  filePath
+                )
+              : undefined;
+          const primarySource = getPrimarySource();
+          return Response.json({
+            plan: primarySource.plan,
+            origin,
+            mode,
+            filePath,
+            sourceInfo,
+            sourceConverted: sourceConverted ?? false,
+            sourceSave: primarySource.sourceSave,
+            serverSession,
+            gate,
+            approvalNotesSupported,
+            clientLease: clientLeaseSupported
+              ? { enabled: true as const, reconnectGraceMs: clientLeaseGraceMs }
+              : { enabled: false as const },
+            renderAs: displayRawHtml
+              ? ("html" as const)
+              : (diagramRenderKind ?? ("markdown" as const)),
+            ...(displayRawHtml ? { rawHtml: displayRawHtml } : {}),
+            ...(diffHtml ? { diffHtml } : {}),
+            convertHtml,
+            ...(annotateHistory
+              ? {
+                  previousPlan: annotateHistory.previousPlan,
+                  versionInfo: annotateHistory.versionInfo,
+                  diffCurrent:
+                    servedIsSnapshot || !servedHtml
+                      ? annotateHistory.diffCurrent
+                      : servedHtml,
+                }
+              : {}),
+            sharingEnabled,
+            shareBaseUrl,
+            pasteApiUrl,
+            repoInfo,
+            projectRoot: folderPath || bundleRoot || process.cwd(),
+            // The bundle's files in review order (annotate-bundle only).
+            ...(bundleFiles ? { bundle: bundleFiles } : {}),
+            isWSL: wslFlag,
+            // Extra extensions the user registered as markdown (#1307).
+            // The renderer needs them to linkify relative/wiki links to
+            // sibling docs the same way it linkifies .md ones.
+            markdownExtensions: getExtraMarkdownExtensions(),
+            // Per-document draft copies (/api/draft/document): absent means
+            // the client keeps every comment in the session draft only.
+            ...(annotateDrafts.documentsEnabled
+              ? { documentDrafts: true }
+              : {}),
+            serverConfig: getServerConfig(
+              gitUser,
+              agentToolHostForServer(options.sessionBridge)
+            ),
+            ...getAutoUpdateAdvert(),
+            ...getUpdateAdvert(origin, {
+              exposed: isRemote || options.tailnetPublished === true,
+            }),
+            agentTerminal: agentTerminal.capability,
+            ...(recentMessages ? { recentMessages } : {}),
+            // Resolved copy-wrapper templates (config-aware, placeholders
+            // intact) so clipboard Copy matches what Send Feedback produces
+            // instead of the plan-deny wrap (#1107). Resolved per request so
+            // config edits mid-session behave like Send Feedback (which
+            // resolves at submit time).
+            feedbackTemplates: {
+              fileFeedback: getAnnotateFileFeedbackTemplate(origin),
+              messageFeedback: getAnnotateMessageFeedbackTemplate(origin),
+            },
+          });
+        }
 
-          // API: Get plan content (reuse /api/plan so the plan editor UI works)
-          if (url.pathname === "/api/plan" && req.method === "GET" && mode === "annotate-app" && liveApp) {
-            // Live app session: no rawHtml, no renderAs, no version fields,
-            // sharing off. The client frames appUrl (the loopback proxy) and
-            // authenticates the bridge with liveToken.
-            return Response.json({
-              plan: "",
-              origin,
-              mode,
-              filePath,
-              sourceInfo: sourceInfo ?? liveApp.targetUrl,
-              appUrl: liveAppUrl,
-              targetUrl: liveApp.targetUrl,
-              liveToken: liveSessionToken,
-              serverSession,
-              gate,
-              approvalNotesSupported,
-              clientLease: clientLeaseSupported
-                ? { enabled: true as const, reconnectGraceMs: clientLeaseGraceMs }
-                : { enabled: false as const },
-              sharingEnabled: false,
-              convertHtml: false,
-              repoInfo,
-              projectRoot: process.cwd(),
-              isWSL: wslFlag,
-              serverConfig: getServerConfig(gitUser, agentToolHostForServer(options.sessionBridge)),
-              ...getAutoUpdateAdvert(),
-              ...getUpdateAdvert(origin, { exposed: isRemote || options.tailnetPublished === true }),
-              agentTerminal: agentTerminal.capability,
-              feedbackTemplates: {
-                fileFeedback: getAnnotateFileFeedbackTemplate(origin),
-                messageFeedback: getAnnotateMessageFeedbackTemplate(origin),
-              },
-            });
-          }
-
-          if (url.pathname === "/api/plan" && req.method === "GET") {
-            // Local rendered-HTML roots serve their current bytes (see
-            // readRootHtml); every other session serves what it started with.
-            const rootRead = await readRootHtml();
-            const servedHtml = rootRead?.kind === "current" ? rootRead.html : rawHtml;
-            // The version-diff fields describe the SAVED baseline: previousPlan
-            // and versionInfo name the version history saved at startup, which
-            // stays the correct "previous version" however often the file is
-            // edited afterwards. When the served bytes differ from the startup
-            // snapshot the diff is RECOMPUTED against them (htmlDiff is pure,
-            // and a GET never writes history), so a tab reload after an agent
-            // edit keeps the "Show changes" toggle instead of losing it for
-            // the rest of the session. The in-app Refresh reads the same
-            // fields off /api/doc (rootHtmlVersionDiff), so refresh and
-            // reload converge on the same state.
-            const servedIsSnapshot = servedHtml === rawHtml;
-            const displayRawHtml = renderHtml && servedHtml ? htmlAssets.rewriteHtml(servedHtml, filePath) : undefined;
-            // For HTML, render the version diff as the real page with inline
-            // <ins>/<del> highlights (tag-aware htmlDiff), asset-rewritten the
-            // same way as the live page so it renders identically.
-            const diffHtml =
-              renderHtml && servedHtml && annotateHistory?.previousPlan
-                ? htmlAssets.rewriteHtml(htmlDiff(annotateHistory.previousPlan, servedHtml), filePath)
-                : undefined;
-            const primarySource = getPrimarySource();
-            return Response.json({
-              plan: primarySource.plan,
-              origin,
-              mode,
-              filePath,
-              sourceInfo,
-              sourceConverted: sourceConverted ?? false,
-              sourceSave: primarySource.sourceSave,
-              serverSession,
-              gate,
-              approvalNotesSupported,
-              clientLease: clientLeaseSupported
-                ? { enabled: true as const, reconnectGraceMs: clientLeaseGraceMs }
-                : { enabled: false as const },
-              renderAs: displayRawHtml ? 'html' as const : diagramRenderKind ?? ('markdown' as const),
-              ...(displayRawHtml ? { rawHtml: displayRawHtml } : {}),
-              ...(diffHtml ? { diffHtml } : {}),
-              convertHtml,
-              ...(annotateHistory
-                ? {
-                    previousPlan: annotateHistory.previousPlan,
-                    versionInfo: annotateHistory.versionInfo,
-                    diffCurrent: servedIsSnapshot || !servedHtml ? annotateHistory.diffCurrent : servedHtml,
-                  }
-                : {}),
-              sharingEnabled,
-              shareBaseUrl,
-              pasteApiUrl,
-              repoInfo,
-              projectRoot: folderPath || bundleRoot || process.cwd(),
-              // The bundle's files in review order (annotate-bundle only).
-              ...(bundleFiles ? { bundle: bundleFiles } : {}),
-              isWSL: wslFlag,
-              // Extra extensions the user registered as markdown (#1307).
-              // The renderer needs them to linkify relative/wiki links to
-              // sibling docs the same way it linkifies .md ones.
-              markdownExtensions: getExtraMarkdownExtensions(),
-              // Per-document draft copies (/api/draft/document): absent means
-              // the client keeps every comment in the session draft only.
-              ...(annotateDrafts.documentsEnabled ? { documentDrafts: true } : {}),
-              serverConfig: getServerConfig(gitUser, agentToolHostForServer(options.sessionBridge)),
-              ...getAutoUpdateAdvert(),
-              ...getUpdateAdvert(origin, { exposed: isRemote || options.tailnetPublished === true }),
-              agentTerminal: agentTerminal.capability,
-              ...(recentMessages ? { recentMessages } : {}),
-              // Resolved copy-wrapper templates (config-aware, placeholders
-              // intact) so clipboard Copy matches what Send Feedback produces
-              // instead of the plan-deny wrap (#1107). Resolved per request so
-              // config edits mid-session behave like Send Feedback (which
-              // resolves at submit time).
-              feedbackTemplates: {
-                fileFeedback: getAnnotateFileFeedbackTemplate(origin),
-                messageFeedback: getAnnotateMessageFeedbackTemplate(origin),
-              },
-            });
-          }
-
-          // API: fetch a specific version of the annotated file (version diff base picker)
-          //
-          // Folder sessions pass `?path=` (optionally `&base=`) to identify which
-          // file's history to read, resolved and containment-checked exactly like
-          // /api/doc; the slug is always derived server-side from that resolved
-          // path — a client-supplied slug is never accepted, since getHistoryDir
-          // joins it into a filesystem path unsanitized. Without `path`, behavior
-          // is unchanged: the single session's own history is used.
-          if (url.pathname === "/api/plan/version" && req.method === "GET") {
-            const pathParam = url.searchParams.get("path");
-            let slug: string;
-            if (pathParam !== null) {
-              const resolved = resolveAllowedDocPath(pathParam, url.searchParams.get("base"), {
+        // API: fetch a specific version of the annotated file (version diff base picker)
+        //
+        // Folder sessions pass `?path=` (optionally `&base=`) to identify which
+        // file's history to read, resolved and containment-checked exactly like
+        // /api/doc; the slug is always derived server-side from that resolved
+        // path — a client-supplied slug is never accepted, since getHistoryDir
+        // joins it into a filesystem path unsanitized. Without `path`, behavior
+        // is unchanged: the single session's own history is used.
+        if (url.pathname === "/api/plan/version" && req.method === "GET") {
+          const pathParam = url.searchParams.get("path");
+          let slug: string;
+          if (pathParam !== null) {
+            const resolved = resolveAllowedDocPath(
+              pathParam,
+              url.searchParams.get("base"),
+              {
                 rootPaths: getReferenceRootPaths(),
-              });
-              if (resolved.kind === "denied") {
-                return Response.json({ error: "Access denied: path is outside project root" }, { status: 403 });
               }
-              slug = deriveAnnotateHistorySlug(resolved.path);
-              if (getVersionCount(annotateProjectName, slug) === 0) {
-                return Response.json({ error: "No version history" }, { status: 404 });
-              }
-            } else {
-              if (!annotateHistory) {
-                return Response.json({ error: "No version history" }, { status: 404 });
-              }
-              slug = annotateHistory.slug;
+            );
+            if (resolved.kind === "denied") {
+              return Response.json(
+                { error: "Access denied: path is outside project root" },
+                { status: 403 }
+              );
             }
-            const vParam = url.searchParams.get("v");
-            const v = vParam ? parseInt(vParam, 10) : NaN;
-            if (isNaN(v) || v < 1) {
-              return new Response("Invalid version number", { status: 400 });
+            slug = deriveAnnotateHistorySlug(resolved.path);
+            if (getVersionCount(annotateProjectName, slug) === 0) {
+              return Response.json(
+                { error: "No version history" },
+                { status: 404 }
+              );
             }
-            const content = getPlanVersion(annotateProjectName, slug, v);
-            if (content === null) {
-              return Response.json({ error: "Version not found" }, { status: 404 });
-            }
-            return Response.json({ plan: content, version: v });
-          }
-
-          // API: list all stored versions of the annotated file (Version Browser)
-          // Same `?path=`/`&base=` parameterization as /api/plan/version above.
-          if (url.pathname === "/api/plan/versions" && req.method === "GET") {
-            const pathParam = url.searchParams.get("path");
-            if (pathParam !== null) {
-              const resolved = resolveAllowedDocPath(pathParam, url.searchParams.get("base"), {
-                rootPaths: getReferenceRootPaths(),
-              });
-              if (resolved.kind === "denied") {
-                return Response.json({ error: "Access denied: path is outside project root" }, { status: 403 });
-              }
-              const slug = deriveAnnotateHistorySlug(resolved.path);
-              const versions = listVersions(annotateProjectName, slug);
-              return Response.json({
-                project: annotateProjectName,
-                slug: versions.length > 0 ? slug : null,
-                versions,
-              });
-            }
+          } else {
             if (!annotateHistory) {
-              return Response.json({ project: annotateProjectName, slug: null, versions: [] });
+              return Response.json(
+                { error: "No version history" },
+                { status: 404 }
+              );
             }
+            slug = annotateHistory.slug;
+          }
+          const vParam = url.searchParams.get("v");
+          const v = vParam ? parseInt(vParam, 10) : NaN;
+          if (isNaN(v) || v < 1) {
+            return new Response("Invalid version number", { status: 400 });
+          }
+          const content = getPlanVersion(annotateProjectName, slug, v);
+          if (content === null) {
+            return Response.json(
+              { error: "Version not found" },
+              { status: 404 }
+            );
+          }
+          return Response.json({ plan: content, version: v });
+        }
+
+        // API: list all stored versions of the annotated file (Version Browser)
+        // Same `?path=`/`&base=` parameterization as /api/plan/version above.
+        if (url.pathname === "/api/plan/versions" && req.method === "GET") {
+          const pathParam = url.searchParams.get("path");
+          if (pathParam !== null) {
+            const resolved = resolveAllowedDocPath(
+              pathParam,
+              url.searchParams.get("base"),
+              {
+                rootPaths: getReferenceRootPaths(),
+              }
+            );
+            if (resolved.kind === "denied") {
+              return Response.json(
+                { error: "Access denied: path is outside project root" },
+                { status: 403 }
+              );
+            }
+            const slug = deriveAnnotateHistorySlug(resolved.path);
+            const versions = listVersions(annotateProjectName, slug);
             return Response.json({
               project: annotateProjectName,
-              slug: annotateHistory.slug,
-              versions: listVersions(annotateProjectName, annotateHistory.slug),
+              slug: versions.length > 0 ? slug : null,
+              versions,
             });
           }
-
-          if (url.pathname === "/api/share-html" && req.method === "GET") {
-            return loadShareHtml(url.searchParams.get("path"));
+          if (!annotateHistory) {
+            return Response.json({
+              project: annotateProjectName,
+              slug: null,
+              versions: [],
+            });
           }
+          return Response.json({
+            project: annotateProjectName,
+            slug: annotateHistory.slug,
+            versions: listVersions(annotateProjectName, annotateHistory.slug),
+          });
+        }
 
-          // API: List apps the host can open a file in (Open in App control).
-          if (url.pathname === "/api/open-in/apps" && req.method === "GET") {
-            // A URL annotation source has no local file to open — mirror Pi and
-            // report unavailable so the UI hides the control entirely.
-            if (/^https?:\/\//i.test(filePath)) {
-              return Response.json({ available: false, apps: [] });
-            }
-            return handleOpenInApps();
+        if (url.pathname === "/api/share-html" && req.method === "GET") {
+          return loadShareHtml(url.searchParams.get("path"));
+        }
+
+        // API: List apps the host can open a file in (Open in App control).
+        if (url.pathname === "/api/open-in/apps" && req.method === "GET") {
+          // A URL annotation source has no local file to open — mirror Pi and
+          // report unavailable so the UI hides the control entirely.
+          if (/^https?:\/\//i.test(filePath)) {
+            return Response.json({ available: false, apps: [] });
           }
+          return handleOpenInApps();
+        }
 
-          // API: Open the annotated file in an app. A URL source has no local
-          // file; any other open is confined to the same reference roots
-          // /api/doc serves from, so any linked doc the user can view can also
-          // be opened — and nothing outside the session can.
-          if (url.pathname === "/api/open-in" && req.method === "POST") {
-            if (/^https?:\/\//i.test(filePath)) {
+        // API: Open the annotated file in an app. A URL source has no local
+        // file; any other open is confined to the same reference roots
+        // /api/doc serves from, so any linked doc the user can view can also
+        // be opened — and nothing outside the session can.
+        if (url.pathname === "/api/open-in" && req.method === "POST") {
+          if (/^https?:\/\//i.test(filePath)) {
+            return Response.json(
+              {
+                ok: false,
+                error: "Open in app is unavailable for this source",
+              },
+              { status: 400 }
+            );
+          }
+          return handleOpenIn(req, { resolveRoot: getReferenceRootPaths });
+        }
+
+        // API: Update now (the update toast and the Options menu): the install script, once.
+
+        const updateRoute = handleUpdateRoute(req, url, {
+          port: boundPort,
+          exposed: isRemote || options.tailnetPublished === true,
+          serverSession,
+        });
+
+        if (updateRoute) return updateRoute;
+
+        // API: Update user config (write-back to ~/.plannotator/config.json)
+        if (url.pathname === "/api/config" && req.method === "POST") {
+          if (
+            !isSameOriginOrNoOrigin(
+              req.headers.get("origin"),
+              url.host,
+              req.headers.get("sec-fetch-site")
+            )
+          ) {
+            return Response.json(
+              { error: "Cross-origin config writes are not allowed" },
+              { status: 403 }
+            );
+          }
+          try {
+            const body = (await req.json()) as {
+              displayName?: string;
+              diffOptions?: Record<string, unknown>;
+              theme?: Record<string, unknown>;
+              favicon?: FaviconStyle;
+              autoUpdate?: unknown;
+              updateCheck?: unknown;
+              agentTool?: unknown;
+              conventionalComments?: boolean;
+              conventionalLabels?: unknown[] | null;
+              agentTerminalSide?: unknown;
+              agentTerminalDefaultAgent?: unknown;
+            };
+            const toSave: Record<string, unknown> = {};
+            if (body.displayName !== undefined)
+              toSave.displayName = body.displayName;
+            if (body.diffOptions !== undefined)
+              toSave.diffOptions = body.diffOptions;
+            if (body.theme !== undefined) toSave.theme = body.theme;
+            if (isFaviconStyle(body.favicon)) toSave.favicon = body.favicon;
+            if (typeof body.autoUpdate === "boolean")
+              toSave.autoUpdate = body.autoUpdate;
+            if (typeof body.updateCheck === "boolean")
+              toSave.updateCheck = body.updateCheck;
+            // The agent tool switch: boolean only; it applies to the next session.
+            if (typeof body.agentTool === "boolean")
+              toSave.agentTool = body.agentTool;
+            if (body.conventionalComments !== undefined)
+              toSave.conventionalComments = body.conventionalComments;
+            if (body.conventionalLabels !== undefined)
+              toSave.conventionalLabels = body.conventionalLabels;
+            if (isAgentTerminalSide(body.agentTerminalSide))
+              toSave.agentTerminalSide = body.agentTerminalSide;
+            if (typeof body.agentTerminalDefaultAgent === "string")
+              toSave.agentTerminalDefaultAgent = body.agentTerminalDefaultAgent;
+            if (Object.keys(toSave).length > 0)
+              saveConfig(toSave as Parameters<typeof saveConfig>[0]);
+            if (agentToolSaveFailed(toSave))
               return Response.json(
-                { ok: false, error: "Open in app is unavailable for this source" },
-                { status: 400 },
+                { error: "Could not save the setting to config.json." },
+                { status: 500 }
               );
-            }
-            return handleOpenIn(req, { resolveRoot: getReferenceRootPaths });
+            return Response.json({ ok: true });
+          } catch {
+            return Response.json({ error: "Invalid request" }, { status: 400 });
           }
+        }
 
-          // API: Update now (the update toast and the Options menu): the install script, once.
+        // API: Serve images (local paths or temp uploads)
+        if (url.pathname === "/api/image") {
+          return handleImage(req);
+        }
 
-          const updateRoute = handleUpdateRoute(req, url, { port: boundPort, exposed: isRemote || options.tailnetPublished === true, serverSession });
+        const htmlAssetResponse = await htmlAssets.handle(req, url);
+        if (htmlAssetResponse) {
+          return htmlAssetResponse;
+        }
 
-          if (updateRoute) return updateRoute;
-
-
-          // API: Update user config (write-back to ~/.plannotator/config.json)
-          if (url.pathname === "/api/config" && req.method === "POST") {
-            if (!isSameOriginOrNoOrigin(req.headers.get("origin"), url.host, req.headers.get("sec-fetch-site"))) {
-              return Response.json({ error: "Cross-origin config writes are not allowed" }, { status: 403 });
-            }
-            try {
-              const body = (await req.json()) as { displayName?: string; diffOptions?: Record<string, unknown>; theme?: Record<string, unknown>; favicon?: FaviconStyle; autoUpdate?: unknown; updateCheck?: unknown; agentTool?: unknown; conventionalComments?: boolean; conventionalLabels?: unknown[] | null; agentTerminalSide?: unknown; agentTerminalDefaultAgent?: unknown };
-              const toSave: Record<string, unknown> = {};
-              if (body.displayName !== undefined) toSave.displayName = body.displayName;
-              if (body.diffOptions !== undefined) toSave.diffOptions = body.diffOptions;
-              if (body.theme !== undefined) toSave.theme = body.theme;
-              if (isFaviconStyle(body.favicon)) toSave.favicon = body.favicon;
-              if (typeof body.autoUpdate === "boolean") toSave.autoUpdate = body.autoUpdate;
-              if (typeof body.updateCheck === "boolean") toSave.updateCheck = body.updateCheck;
-              // The agent tool switch: boolean only; it applies to the next session.
-              if (typeof body.agentTool === "boolean") toSave.agentTool = body.agentTool;
-              if (body.conventionalComments !== undefined) toSave.conventionalComments = body.conventionalComments;
-              if (body.conventionalLabels !== undefined) toSave.conventionalLabels = body.conventionalLabels;
-              if (isAgentTerminalSide(body.agentTerminalSide)) toSave.agentTerminalSide = body.agentTerminalSide;
-              if (typeof body.agentTerminalDefaultAgent === "string") toSave.agentTerminalDefaultAgent = body.agentTerminalDefaultAgent;
-              if (Object.keys(toSave).length > 0) saveConfig(toSave as Parameters<typeof saveConfig>[0]);
-              if (agentToolSaveFailed(toSave)) return Response.json({ error: "Could not save the setting to config.json." }, { status: 500 });
-              return Response.json({ ok: true });
-            } catch {
-              return Response.json({ error: "Invalid request" }, { status: 400 });
-            }
+        // API: Serve a linked markdown document. The annotate session owns the
+        // source-file base and --markdown preference, so enforce both here.
+        if (url.pathname === "/api/doc" && req.method === "GET") {
+          const docUrl = new URL(req.url);
+          let changed = false;
+          if (
+            !docUrl.searchParams.has("base") &&
+            !/^https?:\/\//i.test(filePath)
+          ) {
+            docUrl.searchParams.set(
+              "base",
+              mode === "annotate-folder" && folderPath
+                ? folderPath
+                : (bundleRoot ?? dirname(filePath))
+            );
+            changed = true;
           }
-
-          // API: Serve images (local paths or temp uploads)
-          if (url.pathname === "/api/image") {
-            return handleImage(req);
+          if (convertHtml && !docUrl.searchParams.has("convert")) {
+            docUrl.searchParams.set("convert", "1");
+            changed = true;
           }
-
-          const htmlAssetResponse = await htmlAssets.handle(req, url);
-          if (htmlAssetResponse) {
-            return htmlAssetResponse;
-          }
-
-          // API: Serve a linked markdown document. The annotate session owns the
-          // source-file base and --markdown preference, so enforce both here.
-          if (url.pathname === "/api/doc" && req.method === "GET") {
-            const docUrl = new URL(req.url);
-            let changed = false;
-            if (!docUrl.searchParams.has("base") && !/^https?:\/\//i.test(filePath)) {
-              docUrl.searchParams.set(
-                "base",
-                mode === "annotate-folder" && folderPath ? folderPath : bundleRoot ?? dirname(filePath),
-              );
-              changed = true;
-            }
-            if (convertHtml && !docUrl.searchParams.has("convert")) {
-              docUrl.searchParams.set("convert", "1");
-              changed = true;
-            }
-            const docReq = changed ? new Request(docUrl.toString()) : req;
-            return handleDoc(docReq, {
-              rewriteHtml: htmlAssets.rewriteHtml,
-              sourceSaveFilePath: singleFileSourceSaveEligible
-                ? initialSingleFileSourcePath ?? filePath
+          const docReq = changed ? new Request(docUrl.toString()) : req;
+          return handleDoc(docReq, {
+            rewriteHtml: htmlAssets.rewriteHtml,
+            sourceSaveFilePath: singleFileSourceSaveEligible
+              ? (initialSingleFileSourcePath ?? filePath)
+              : undefined,
+            sourceSaveFolderPath:
+              mode === "annotate-folder" ? folderPath : undefined,
+            sourceSaveBundlePaths: bundleSourceSavePaths ?? undefined,
+            onSourceDocumentServed: (path) => openedSourceFilePaths.add(path),
+            rootPaths: getReferenceRootPaths(),
+            annotateHistory:
+              (mode === "annotate-folder" || bundleFiles) &&
+              annotateHistoryEnabled
+                ? { compute: computeFolderAnnotateHistory }
                 : undefined,
-              sourceSaveFolderPath: mode === "annotate-folder" ? folderPath : undefined,
-              sourceSaveBundlePaths: bundleSourceSavePaths ?? undefined,
-              onSourceDocumentServed: (path) => openedSourceFilePaths.add(path),
-              rootPaths: getReferenceRootPaths(),
-              annotateHistory:
-                (mode === "annotate-folder" || bundleFiles) && annotateHistoryEnabled
-                  ? { compute: computeFolderAnnotateHistory }
-                  : undefined,
-              rootHtmlVersionDiff,
+            rootHtmlVersionDiff,
+          });
+        }
+
+        if (url.pathname === "/api/source/save" && req.method === "POST") {
+          // Edit Mode writes the reviewer's files, so a page on another site
+          // must never reach this (a preflight-free text/plain POST would).
+          if (
+            !isSameOriginOrNoOrigin(
+              req.headers.get("origin"),
+              url.host,
+              req.headers.get("sec-fetch-site")
+            )
+          ) {
+            return Response.json(sourceSaveCrossOriginResponse(), {
+              status: 403,
             });
           }
+          let body: SourceSaveRequest;
+          try {
+            body = (await req.json()) as SourceSaveRequest;
+          } catch {
+            return Response.json(
+              {
+                ok: false,
+                code: "invalid-request",
+                message: "Invalid JSON body.",
+              },
+              { status: 400 }
+            );
+          }
+          // Stale-tab guard: a tab left open on a reused port must not write
+          // files for a session it never showed. Missing is accepted.
+          if (checkServerSession(body, serverSession) === "mismatch")
+            return sessionMismatch();
+          // Once the review is decided (feedback, approve, Close, or the
+          // agent's close) a tab left open can no longer write the files:
+          // the agent may already be editing them itself.
+          if (decision.isSettled()) {
+            return Response.json(sourceSaveDecidedResponse(), { status: 409 });
+          }
 
-          if (url.pathname === "/api/source/save" && req.method === "POST") {
-            // Edit Mode writes the reviewer's files, so a page on another site
-            // must never reach this (a preflight-free text/plain POST would).
-            if (!isSameOriginOrNoOrigin(req.headers.get("origin"), url.host, req.headers.get("sec-fetch-site"))) {
-              return Response.json(sourceSaveCrossOriginResponse(), { status: 403 });
-            }
-            let body: SourceSaveRequest;
-            try {
-              body = (await req.json()) as SourceSaveRequest;
-            } catch {
-              return Response.json(
-                { ok: false, code: "invalid-request", message: "Invalid JSON body." },
-                { status: 400 },
-              );
-            }
-            // Stale-tab guard: a tab left open on a reused port must not write
-            // files for a session it never showed. Missing is accepted.
-            if (checkServerSession(body, serverSession) === "mismatch") return sessionMismatch();
-            // Once the review is decided (feedback, approve, Close, or the
-            // agent's close) a tab left open can no longer write the files:
-            // the agent may already be editing them itself.
-            if (decision.isSettled()) {
-              return Response.json(sourceSaveDecidedResponse(), { status: 409 });
-            }
+          if (
+            typeof body.text !== "string" ||
+            typeof body.baseHash !== "string"
+          ) {
+            return Response.json(
+              {
+                ok: false,
+                code: "invalid-request",
+                message: "Expected text and baseHash.",
+              },
+              { status: 400 }
+            );
+          }
 
-            if (typeof body.text !== "string" || typeof body.baseHash !== "string") {
-              return Response.json(
-                { ok: false, code: "invalid-request", message: "Expected text and baseHash." },
-                { status: 400 },
-              );
+          let targetPath: string | null = null;
+          if (singleFileSourceSaveEligible) {
+            const capability = createSourceSaveCapability(
+              "single-file",
+              initialSingleFileSourcePath ?? filePath
+            );
+            targetPath = capability.enabled
+              ? capability.path
+              : initialSingleFileSourcePath;
+          } else if (
+            mode === "annotate-folder" &&
+            folderPath &&
+            typeof body.path === "string"
+          ) {
+            targetPath = body.allowMissingBase
+              ? resolveFolderSourceFileForSave(body.path, folderPath)
+              : resolveFolderSourceFile(body.path, folderPath);
+            if (
+              body.allowMissingBase &&
+              targetPath &&
+              !existsSync(targetPath) &&
+              !openedSourceFilePaths.has(targetPath)
+            ) {
+              targetPath = null;
             }
+          } else if (bundleSourceSavePaths && typeof body.path === "string") {
+            targetPath = resolveBundleSourceSaveTarget(
+              body.path,
+              bundleSourceSavePaths
+            );
+          }
 
-            let targetPath: string | null = null;
-            if (singleFileSourceSaveEligible) {
-              const capability = createSourceSaveCapability("single-file", initialSingleFileSourcePath ?? filePath);
-              targetPath = capability.enabled ? capability.path : initialSingleFileSourcePath;
-            } else if (mode === "annotate-folder" && folderPath && typeof body.path === "string") {
-              targetPath = body.allowMissingBase
-                ? resolveFolderSourceFileForSave(body.path, folderPath)
-                : resolveFolderSourceFile(body.path, folderPath);
-              if (
-                body.allowMissingBase &&
-                targetPath &&
-                !existsSync(targetPath) &&
-                !openedSourceFilePaths.has(targetPath)
-              ) {
-                targetPath = null;
-              }
-            } else if (bundleSourceSavePaths && typeof body.path === "string") {
-              targetPath = resolveBundleSourceSaveTarget(body.path, bundleSourceSavePaths);
-            }
+          if (!targetPath) {
+            return Response.json(
+              {
+                ok: false,
+                code: "not-writable",
+                message: "This document cannot be saved to a file.",
+              },
+              { status: 403 }
+            );
+          }
 
-            if (!targetPath) {
-              return Response.json(
-                { ok: false, code: "not-writable", message: "This document cannot be saved to a file." },
-                { status: 403 },
-              );
-            }
-
-            const result = saveSourceFileAtomic(targetPath, body.text, body.baseHash, {
+          const result = saveSourceFileAtomic(
+            targetPath,
+            body.text,
+            body.baseHash,
+            {
               allowMissingBase: body.allowMissingBase === true,
               missingBaseEol: body.baseEol,
               allowedRoot: mode === "annotate-folder" ? folderPath : undefined,
               allowedFiles: bundleSourceSavePaths ?? undefined,
-            });
-            const status = result.ok
-              ? 200
-              : result.code === "conflict"
-                ? 409
-                : result.code === "invalid-request"
-                  ? 400
-                  : result.code === "not-writable"
-                    ? 403
-                    : 500;
-            return Response.json(result, { status });
-          }
-
-          // API: Batch existence check for code-file paths the renderer detected
-          if (url.pathname === "/api/doc/exists" && req.method === "POST") {
-            return handleDocExists(req, { rootPaths: getReferenceRootPaths() });
-          }
-
-          // API: Detect Obsidian vaults
-          if (url.pathname === "/api/obsidian/vaults") {
-            return handleObsidianVaults();
-          }
-
-          // API: Global skill catalog for comment skill references
-          if (url.pathname === "/api/skills" && req.method === "GET") {
-            return handleReferenceSkills();
-          }
-
-          // API: SKILL.md contents for a referenced human-only skill
-          if (url.pathname === "/api/skills/content" && req.method === "GET") {
-            return handleReferenceSkillContent(req);
-          }
-
-          // API: List Obsidian vault files as a tree
-          if (url.pathname === "/api/reference/obsidian/files" && req.method === "GET") {
-            return handleObsidianFiles(req);
-          }
-
-          // API: Read an Obsidian vault document
-          if (url.pathname === "/api/reference/obsidian/doc" && req.method === "GET") {
-            return handleObsidianDoc(req);
-          }
-
-          // API: List markdown files in a directory as a tree
-          if (url.pathname === "/api/reference/files" && req.method === "GET") {
-            return handleFileBrowserFiles(req);
-          }
-
-          // API: Watch file browser roots and refresh the tree/status snapshot on changes
-          if (url.pathname === "/api/reference/files/stream" && req.method === "GET") {
-            return handleFileBrowserFilesStream(req, {
-              disableIdleTimeout: () => server.timeout(req, 0),
-            });
-          }
-
-          // API: Upload image -> save to temp -> return path
-          if (url.pathname === "/api/upload" && req.method === "POST") {
-            return handleUpload(req);
-          }
-
-          // API: Annotation draft persistence
-          if (url.pathname === "/api/draft") {
-            if (req.method === "POST") {
-              try {
-                // Refusals (decided, or stale with a path copy) are shaped by
-                // annotate-draft.ts; see saveRequest.
-                const result = annotateDrafts.saveRequest(await req.json());
-                return Response.json(result.body, { status: result.status });
-              } catch (err) {
-                const message = err instanceof Error ? err.message : "Failed to save draft";
-                console.error(`[draft] save failed: ${message}`);
-                return Response.json({ error: message }, { status: 500 });
-              }
             }
-            if (req.method === "DELETE") {
-              annotateDrafts.remove(readDraftGenerationFromUrl(req));
-              return Response.json({ ok: true });
-            }
-            const loaded = annotateDrafts.load();
-            if (loaded.found) return Response.json(loaded.draft);
-            return Response.json(
-              { found: false, ...(loaded.draftGeneration !== null ? { draftGeneration: loaded.draftGeneration } : {}) },
-              { status: 404 },
-            );
-          }
+          );
+          const status = result.ok
+            ? 200
+            : result.code === "conflict"
+              ? 409
+              : result.code === "invalid-request"
+                ? 400
+                : result.code === "not-writable"
+                  ? 403
+                  : 500;
+          return Response.json(result, { status });
+        }
 
-          // API: per-document draft copies (annotate-draft.ts). GET one
-          // document's saved comments; POST the session's documents.
-          if (url.pathname === "/api/draft/document") {
-            if (req.method === "GET") {
-              const result = annotateDrafts.loadDocument(url.searchParams.get("path"));
-              return Response.json(result.body, { status: result.status });
-            }
-            if (req.method === "POST") {
-              let body: unknown;
-              try {
-                body = await req.json();
-              } catch {
-                return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
-              }
-              const result = annotateDrafts.saveDocuments(body);
-              return Response.json(result.body, { status: result.status });
-            }
-            return Response.json({ error: "Method not allowed" }, { status: 405 });
-          }
+        // API: Batch existence check for code-file paths the renderer detected
+        if (url.pathname === "/api/doc/exists" && req.method === "POST") {
+          return handleDocExists(req, { rootPaths: getReferenceRootPaths() });
+        }
 
-          // API: Client-lease SSE — see packages/shared/annotate-client-lease.ts.
-          // Only local direct structured annotate gates (--gate --json) advertise
-          // and serve this; other transports get a 404 (idleTimeout is already 0
-          // for the whole server above, so no per-connection opt-out is needed).
-          if (url.pathname === ANNOTATE_CLIENT_LEASE_STREAM_PATH && req.method === "GET") {
-            if (!clientLeaseSupported) {
-              return new Response("Client lease unavailable", { status: 404 });
-            }
+        // API: Detect Obsidian vaults
+        if (url.pathname === "/api/obsidian/vaults") {
+          return handleObsidianVaults();
+        }
 
-            const encoder = new TextEncoder();
-            let session: AnnotateClientLeaseStreamSession | null = null;
+        // API: Global skill catalog for comment skill references
+        if (url.pathname === "/api/skills" && req.method === "GET") {
+          return handleReferenceSkills();
+        }
 
-            const stream = new ReadableStream({
-              start(controller) {
-                session = createAnnotateClientLeaseStreamSession({
-                  tracker: clientLease,
-                  heartbeatMs: clientLeaseHeartbeatMs,
-                  write: (chunk) => controller.enqueue(encoder.encode(chunk)),
-                  endStream: () => controller.close(),
-                });
-              },
-              cancel() {
-                session?.close();
-              },
-            });
+        // API: SKILL.md contents for a referenced human-only skill
+        if (url.pathname === "/api/skills/content" && req.method === "GET") {
+          return handleReferenceSkillContent(req);
+        }
 
-            return new Response(stream, {
-              headers: {
-                "Content-Type": "text/event-stream",
-                "Cache-Control": "no-cache",
-                Connection: "keep-alive",
-              },
-            });
-          }
+        // API: List Obsidian vault files as a tree
+        if (
+          url.pathname === "/api/reference/obsidian/files" &&
+          req.method === "GET"
+        ) {
+          return handleObsidianFiles(req);
+        }
 
-          // API: External annotations (SSE-based, for any external tool)
-          const externalResponse = await externalAnnotations.handle(req, url, {
+        // API: Read an Obsidian vault document
+        if (
+          url.pathname === "/api/reference/obsidian/doc" &&
+          req.method === "GET"
+        ) {
+          return handleObsidianDoc(req);
+        }
+
+        // API: List markdown files in a directory as a tree
+        if (url.pathname === "/api/reference/files" && req.method === "GET") {
+          return handleFileBrowserFiles(req);
+        }
+
+        // API: Watch file browser roots and refresh the tree/status snapshot on changes
+        if (
+          url.pathname === "/api/reference/files/stream" &&
+          req.method === "GET"
+        ) {
+          return handleFileBrowserFilesStream(req, {
             disableIdleTimeout: () => server.timeout(req, 0),
           });
-          if (externalResponse) return externalResponse;
+        }
 
-          if (url.pathname.startsWith("/api/ai/")) {
-            if (!aiRuntime) {
-              if (!isAIEndpointPath(url.pathname)) {
-                return handleApiNotFound(url.pathname);
-              }
-              if (url.pathname.slice("/api/ai/".length) === "capabilities" && req.method === "GET") {
-                return Response.json({ available: false, providers: [] });
-              }
-              return Response.json({ error: "AI backend not available" }, { status: 503 });
-            }
-            const handler = aiRuntime.endpoints[url.pathname as keyof AIEndpoints];
-            if (handler) {
-              if (isLongLivedAIEndpointPath(url.pathname)) {
-                server.timeout(req, 0);
-              }
-              return handler(req);
-            }
-            return handleApiNotFound(url.pathname);
-          }
+        // API: Upload image -> save to temp -> return path
+        if (url.pathname === "/api/upload" && req.method === "POST") {
+          return handleUpload(req);
+        }
 
-          // API: Exit annotation session without feedback
-          if (url.pathname === "/api/exit" && req.method === "POST") {
-            // Exit posts carry no body: the nonce rides the query string.
-            if (checkServerSession({ serverSession: url.searchParams.get("serverSession") ?? undefined }, serverSession) === "mismatch") {
-              return sessionMismatch();
-            }
-            if (!decision.settle({ feedback: "", annotations: [], exit: true })) {
-              return alreadyDecided();
-            }
-            // Decision-only line — a dismissal has no content, so a failed
-            // write must not change the legacy draft behavior.
-            archiveAnnotateDecision("", [], "dismissed");
-            annotateDrafts.settle(readDraftGenerationFromUrl(req));
-            clientLease.cancel();
-            return Response.json({ ok: true });
-          }
-
-          // API: Approve the annotation session (review-gate UX)
-          if (url.pathname === "/api/approve" && req.method === "POST") {
-            const rawBody = await req.text();
-            let body: Record<string, unknown> = {};
-            if (rawBody.trim()) {
-              try {
-                const parsed = JSON.parse(rawBody);
-                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-                  throw new Error("Expected a JSON object.");
-                }
-                body = parsed as Record<string, unknown>;
-              } catch (err) {
-                return Response.json(
-                  { error: err instanceof Error ? err.message : "Invalid JSON body." },
-                  { status: 400 },
-                );
-              }
-            }
-            if (
-              (body.feedback !== undefined && typeof body.feedback !== "string") ||
-              (body.annotations !== undefined && !Array.isArray(body.annotations)) ||
-              (body.codeAnnotations !== undefined && !Array.isArray(body.codeAnnotations)) ||
-              (body.draftGeneration !== undefined && typeof body.draftGeneration !== "number")
-            ) {
-              return Response.json({ error: "Invalid approval body." }, { status: 400 });
-            }
-            if (checkServerSession(body, serverSession) === "mismatch") return sessionMismatch();
-
-            const approvalWon = decision.settle({
-              feedback: (body.feedback as string | undefined) || "",
-              annotations: (body.annotations as unknown[] | undefined) || [],
-              approved: true,
-              // Approval notes carry the same message scoping as /api/feedback —
-              // without it, approve-with-notes in a multi-message annotate-last
-              // session anchors to the last message instead of the one the
-              // reviewer picked.
-              selectedMessageId:
-                typeof body.selectedMessageId === "string" ? body.selectedMessageId : undefined,
-              feedbackScope:
-                body.feedbackScope === "messages"
-                  ? "messages"
-                  : body.feedbackScope === "message"
-                    ? "message"
-                    : undefined,
-            });
-            if (!approvalWon) return alreadyDecided();
-            // Approve-with-notes carries user content — make it durable before
-            // the draft (the reviewer's only other copy) is deleted (#678).
-            const approvalDurable = persistSubmittedDecision(
-              (body.feedback as string | undefined) || "",
-              (body.annotations as unknown[] | undefined) || [],
-              true,
-            );
-            if (approvalDurable) annotateDrafts.settle(readDraftGenerationFromBody(body));
-            clientLease.cancel();
-            return Response.json({ ok: true });
-          }
-
-          // API: Submit annotation feedback
-          if (url.pathname === "/api/feedback" && req.method === "POST") {
+        // API: Annotation draft persistence
+        if (url.pathname === "/api/draft") {
+          if (req.method === "POST") {
             try {
-              const body = (await req.json()) as {
-                feedback: string;
-                annotations: unknown[];
-                selectedMessageId?: string;
-                feedbackScope?: "message" | "messages";
-                draftGeneration?: number;
-              };
-              if (checkServerSession(body, serverSession) === "mismatch") return sessionMismatch();
-
-              const feedbackWon = decision.settle({
-                feedback: body.feedback || "",
-                annotations: body.annotations || [],
-                selectedMessageId: body.selectedMessageId,
-                feedbackScope: body.feedbackScope,
-                ...(isNothingToSendFeedbackBody(body) && { nothingToSend: true }),
-              });
-              if (!feedbackWon) return alreadyDecided();
-              // Make the submitted feedback durable BEFORE deleting the draft:
-              // the decision promise's consumer may have timed out, and this
-              // record is then the only surviving copy (#678).
-              const feedbackDurable = persistSubmittedDecision(
-                body.feedback || "",
-                body.annotations || [],
-                false,
-              );
-              if (feedbackDurable) annotateDrafts.settle(readDraftGenerationFromBody(body));
-              clientLease.cancel();
-
-              return Response.json({ ok: true });
+              // Refusals (decided, or stale with a path copy) are shaped by
+              // annotate-draft.ts; see saveRequest.
+              const result = annotateDrafts.saveRequest(await req.json());
+              return Response.json(result.body, { status: result.status });
             } catch (err) {
               const message =
-                err instanceof Error
-                  ? err.message
-                  : "Failed to process feedback";
+                err instanceof Error ? err.message : "Failed to save draft";
+              console.error(`[draft] save failed: ${message}`);
               return Response.json({ error: message }, { status: 500 });
             }
           }
-
-          // API: Save notes to external integrations (Obsidian, Bear, Octarine)
-          if (url.pathname === "/api/save-notes" && req.method === "POST") {
-            return handleSaveNotes(req);
+          if (req.method === "DELETE") {
+            annotateDrafts.remove(readDraftGenerationFromUrl(req));
+            return Response.json({ ok: true });
           }
-
-          // Favicon
-          if (url.pathname === "/favicon.png") return handleFavicon();
-
-          // API 404 guard: unknown /api/* routes should return JSON, not HTML
-          if (url.pathname.startsWith("/api/")) {
-            return handleApiNotFound(url.pathname);
-          }
-
-          // Nested-document guard: a request the browser will render inside a
-          // frame must never receive the editor app. Relative embeds are
-          // anchored at their own directory by the asset-route <base href>, so
-          // anything reaching here names a file that genuinely is not there.
-          const framedMiss = framedDocumentNotFound(req, url);
-          if (framedMiss) return framedMiss;
-
-          // Serve embedded HTML for all other routes (SPA)
-          return appHtmlResponse(req, htmlContent, compressAppHtml);
-        },
-        websocket: agentTerminal.websocket,
-
-        error(err) {
-          console.error("[plannotator] Server error:", err);
-          return new Response(
-            `Internal Server Error: ${err instanceof Error ? err.message : String(err)}`,
-            { status: 500, headers: { "Content-Type": "text/plain" } },
+          const loaded = annotateDrafts.load();
+          if (loaded.found) return Response.json(loaded.draft);
+          return Response.json(
+            {
+              found: false,
+              ...(loaded.draftGeneration !== null
+                ? { draftGeneration: loaded.draftGeneration }
+                : {}),
+            },
+            { status: 404 }
           );
-        },
-    }),
+        }
+
+        // API: per-document draft copies (annotate-draft.ts). GET one
+        // document's saved comments; POST the session's documents.
+        if (url.pathname === "/api/draft/document") {
+          if (req.method === "GET") {
+            const result = annotateDrafts.loadDocument(
+              url.searchParams.get("path")
+            );
+            return Response.json(result.body, { status: result.status });
+          }
+          if (req.method === "POST") {
+            let body: unknown;
+            try {
+              body = await req.json();
+            } catch {
+              return Response.json(
+                { ok: false, error: "Invalid JSON" },
+                { status: 400 }
+              );
+            }
+            const result = annotateDrafts.saveDocuments(body);
+            return Response.json(result.body, { status: result.status });
+          }
+          return Response.json(
+            { error: "Method not allowed" },
+            { status: 405 }
+          );
+        }
+
+        // API: Client-lease SSE — see packages/shared/annotate-client-lease.ts.
+        // Only local direct structured annotate gates (--gate --json) advertise
+        // and serve this; other transports get a 404 (idleTimeout is already 0
+        // for the whole server above, so no per-connection opt-out is needed).
+        if (
+          url.pathname === ANNOTATE_CLIENT_LEASE_STREAM_PATH &&
+          req.method === "GET"
+        ) {
+          if (!clientLeaseSupported) {
+            return new Response("Client lease unavailable", { status: 404 });
+          }
+
+          const encoder = new TextEncoder();
+          let session: AnnotateClientLeaseStreamSession | null = null;
+
+          const stream = new ReadableStream({
+            start(controller) {
+              session = createAnnotateClientLeaseStreamSession({
+                tracker: clientLease,
+                heartbeatMs: clientLeaseHeartbeatMs,
+                write: (chunk) => controller.enqueue(encoder.encode(chunk)),
+                endStream: () => controller.close(),
+              });
+            },
+            cancel() {
+              session?.close();
+            },
+          });
+
+          return new Response(stream, {
+            headers: {
+              "Content-Type": "text/event-stream",
+              "Cache-Control": "no-cache",
+              Connection: "keep-alive",
+            },
+          });
+        }
+
+        // API: External annotations (SSE-based, for any external tool)
+        const externalResponse = await externalAnnotations.handle(req, url, {
+          disableIdleTimeout: () => server.timeout(req, 0),
+        });
+        if (externalResponse) return externalResponse;
+
+        if (url.pathname.startsWith("/api/ai/")) {
+          if (!aiRuntime) {
+            if (!isAIEndpointPath(url.pathname)) {
+              return handleApiNotFound(url.pathname);
+            }
+            if (
+              url.pathname.slice("/api/ai/".length) === "capabilities" &&
+              req.method === "GET"
+            ) {
+              return Response.json({ available: false, providers: [] });
+            }
+            return Response.json(
+              { error: "AI backend not available" },
+              { status: 503 }
+            );
+          }
+          const handler =
+            aiRuntime.endpoints[url.pathname as keyof AIEndpoints];
+          if (handler) {
+            if (isLongLivedAIEndpointPath(url.pathname)) {
+              server.timeout(req, 0);
+            }
+            return handler(req);
+          }
+          return handleApiNotFound(url.pathname);
+        }
+
+        // API: Exit annotation session without feedback
+        if (url.pathname === "/api/exit" && req.method === "POST") {
+          // Exit posts carry no body: the nonce rides the query string.
+          if (
+            checkServerSession(
+              {
+                serverSession:
+                  url.searchParams.get("serverSession") ?? undefined,
+              },
+              serverSession
+            ) === "mismatch"
+          ) {
+            return sessionMismatch();
+          }
+          if (!decision.settle({ feedback: "", annotations: [], exit: true })) {
+            return alreadyDecided();
+          }
+          // Decision-only line — a dismissal has no content, so a failed
+          // write must not change the legacy draft behavior.
+          archiveAnnotateDecision("", [], "dismissed");
+          annotateDrafts.settle(readDraftGenerationFromUrl(req));
+          clientLease.cancel();
+          return Response.json({ ok: true });
+        }
+
+        // API: Approve the annotation session (review-gate UX)
+        if (url.pathname === "/api/approve" && req.method === "POST") {
+          const rawBody = await req.text();
+          let body: Record<string, unknown> = {};
+          if (rawBody.trim()) {
+            try {
+              const parsed = JSON.parse(rawBody);
+              if (
+                !parsed ||
+                typeof parsed !== "object" ||
+                Array.isArray(parsed)
+              ) {
+                throw new Error("Expected a JSON object.");
+              }
+              body = parsed as Record<string, unknown>;
+            } catch (err) {
+              return Response.json(
+                {
+                  error:
+                    err instanceof Error ? err.message : "Invalid JSON body.",
+                },
+                { status: 400 }
+              );
+            }
+          }
+          if (
+            (body.feedback !== undefined &&
+              typeof body.feedback !== "string") ||
+            (body.annotations !== undefined &&
+              !Array.isArray(body.annotations)) ||
+            (body.codeAnnotations !== undefined &&
+              !Array.isArray(body.codeAnnotations)) ||
+            (body.draftGeneration !== undefined &&
+              typeof body.draftGeneration !== "number")
+          ) {
+            return Response.json(
+              { error: "Invalid approval body." },
+              { status: 400 }
+            );
+          }
+          if (checkServerSession(body, serverSession) === "mismatch")
+            return sessionMismatch();
+
+          const approvalWon = decision.settle({
+            feedback: (body.feedback as string | undefined) || "",
+            annotations: (body.annotations as unknown[] | undefined) || [],
+            approved: true,
+            // Approval notes carry the same message scoping as /api/feedback —
+            // without it, approve-with-notes in a multi-message annotate-last
+            // session anchors to the last message instead of the one the
+            // reviewer picked.
+            selectedMessageId:
+              typeof body.selectedMessageId === "string"
+                ? body.selectedMessageId
+                : undefined,
+            feedbackScope:
+              body.feedbackScope === "messages"
+                ? "messages"
+                : body.feedbackScope === "message"
+                  ? "message"
+                  : undefined,
+          });
+          if (!approvalWon) return alreadyDecided();
+          // Approve-with-notes carries user content — make it durable before
+          // the draft (the reviewer's only other copy) is deleted (#678).
+          const approvalDurable = persistSubmittedDecision(
+            (body.feedback as string | undefined) || "",
+            (body.annotations as unknown[] | undefined) || [],
+            true
+          );
+          if (approvalDurable)
+            annotateDrafts.settle(readDraftGenerationFromBody(body));
+          clientLease.cancel();
+          return Response.json({ ok: true });
+        }
+
+        // API: Submit annotation feedback
+        if (url.pathname === "/api/feedback" && req.method === "POST") {
+          try {
+            const body = (await req.json()) as {
+              feedback: string;
+              annotations: unknown[];
+              selectedMessageId?: string;
+              feedbackScope?: "message" | "messages";
+              draftGeneration?: number;
+            };
+            if (checkServerSession(body, serverSession) === "mismatch")
+              return sessionMismatch();
+
+            const feedbackWon = decision.settle({
+              feedback: body.feedback || "",
+              annotations: body.annotations || [],
+              selectedMessageId: body.selectedMessageId,
+              feedbackScope: body.feedbackScope,
+              ...(isNothingToSendFeedbackBody(body) && { nothingToSend: true }),
+            });
+            if (!feedbackWon) return alreadyDecided();
+            // Make the submitted feedback durable BEFORE deleting the draft:
+            // the decision promise's consumer may have timed out, and this
+            // record is then the only surviving copy (#678).
+            const feedbackDurable = persistSubmittedDecision(
+              body.feedback || "",
+              body.annotations || [],
+              false
+            );
+            if (feedbackDurable)
+              annotateDrafts.settle(readDraftGenerationFromBody(body));
+            clientLease.cancel();
+
+            return Response.json({ ok: true });
+          } catch (err) {
+            const message =
+              err instanceof Error ? err.message : "Failed to process feedback";
+            return Response.json({ error: message }, { status: 500 });
+          }
+        }
+
+        // API: Save notes to external integrations (Obsidian, Bear, Octarine)
+        if (url.pathname === "/api/save-notes" && req.method === "POST") {
+          return handleSaveNotes(req);
+        }
+
+        // Favicon
+        if (url.pathname === "/favicon.png") return handleFavicon();
+
+        // API 404 guard: unknown /api/* routes should return JSON, not HTML
+        if (url.pathname.startsWith("/api/")) {
+          return handleApiNotFound(url.pathname);
+        }
+
+        // Nested-document guard: a request the browser will render inside a
+        // frame must never receive the editor app. Relative embeds are
+        // anchored at their own directory by the asset-route <base href>, so
+        // anything reaching here names a file that genuinely is not there.
+        const framedMiss = framedDocumentNotFound(req, url);
+        if (framedMiss) return framedMiss;
+
+        // Serve embedded HTML for all other routes (SPA)
+        return appHtmlResponse(req, htmlContent, compressAppHtml);
+      },
+      websocket: agentTerminal.websocket,
+
+      error(err) {
+        console.error("[plannotator] Server error:", err);
+        return new Response(
+          `Internal Server Error: ${err instanceof Error ? err.message : String(err)}`,
+          { status: 500, headers: { "Content-Type": "text/plain" } }
+        );
+      },
+    })
   );
 
   const port = server.port!;
@@ -1609,22 +2030,28 @@ export async function startAnnotateServer(
     runGuardedShutdown(
       [
         ["file browser watchers", () => closeAllFileBrowserWatchers()],
-        ["client lease", () => {
-          clientLease.cancel();
-          clientLease.closeSessions();
-        }],
+        [
+          "client lease",
+          () => {
+            clientLease.cancel();
+            clientLease.closeSessions();
+          },
+        ],
         ["AI runtime", () => aiRuntime?.dispose()],
         ["agent terminal", () => agentTerminal.dispose()],
         ["live proxy", () => liveProxy?.stop()],
       ],
-      () => server.stop(),
+      () => server.stop()
     );
   };
 
   // Start the likely encoding now (gzip for plain-http remote mode, brotli
   // behind tailscale serve) so the first load does not wait for it.
   if (compressAppHtml) {
-    prewarmAppHtml(htmlContent, likelyAppHtmlEncoding(options.tailnetPublished === true));
+    prewarmAppHtml(
+      htmlContent,
+      likelyAppHtmlEncoding(options.tailnetPublished === true)
+    );
   }
 
   // Notify caller that server is ready. An async ready handler that rejects

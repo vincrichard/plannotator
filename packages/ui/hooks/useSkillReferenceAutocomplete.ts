@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type React from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type React from "react";
+
+import {
+  fetchSkillCatalog,
+  getCachedSkillCatalog,
+} from "../utils/skillCatalog";
 import {
   extractSkillReferences,
   filterSkillCatalog,
@@ -9,8 +14,7 @@ import {
   type SkillCatalogEntry,
   type SkillReferenceToken,
   type SkillTriggerContext,
-} from '../utils/skillReferences';
-import { fetchSkillCatalog, getCachedSkillCatalog } from '../utils/skillCatalog';
+} from "../utils/skillReferences";
 
 export interface SkillReferenceMenuState {
   items: SkillCatalogEntry[];
@@ -70,7 +74,7 @@ export function useSkillReferenceAutocomplete(options: {
   // Seed from the memory cache only when the surface opted in — a disabled
   // composer must stay inert even after another surface warmed the catalog.
   const [catalog, setCatalog] = useState<SkillCatalogEntry[]>(() =>
-    enabled ? getCachedSkillCatalog() : [],
+    enabled ? getCachedSkillCatalog() : []
   );
   const [caret, setCaret] = useState<number | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
@@ -96,10 +100,11 @@ export function useSkillReferenceAutocomplete(options: {
 
   const items = useMemo(
     () => (trigger ? filterSkillCatalog(catalog, trigger.query) : []),
-    [catalog, trigger],
+    [catalog, trigger]
   );
 
-  const open = trigger !== null && items.length > 0 && trigger.start !== dismissedStart;
+  const open =
+    trigger !== null && items.length > 0 && trigger.start !== dismissedStart;
 
   // A new trigger start clears the dismissal memory.
   const lastTriggerStart = useRef<number | null>(null);
@@ -123,7 +128,9 @@ export function useSkillReferenceAutocomplete(options: {
   // Never let a stale activation point past the list (catalog refreshes can
   // shrink it without a query change). Out of range reads as "nothing active".
   const boundedActive =
-    activeIndex !== null && activeIndex >= 0 && activeIndex < items.length ? activeIndex : null;
+    activeIndex !== null && activeIndex >= 0 && activeIndex < items.length
+      ? activeIndex
+      : null;
 
   const readCaret = useCallback(() => {
     const el = textareaRef.current;
@@ -136,7 +143,12 @@ export function useSkillReferenceAutocomplete(options: {
       if (!trigger || !el) return;
       const item = items[index];
       if (!item) return;
-      const result = insertSkillReference(text, el.selectionStart, trigger, item);
+      const result = insertSkillReference(
+        text,
+        el.selectionStart,
+        trigger,
+        item
+      );
       setText(result.text);
       setCaret(result.caret);
       setActiveIndex(null);
@@ -154,7 +166,7 @@ export function useSkillReferenceAutocomplete(options: {
         el.setSelectionRange(result.caret, result.caret);
       }, 0);
     },
-    [items, setText, text, textareaRef, trigger],
+    [items, setText, text, textareaRef, trigger]
   );
 
   const onKeyDown = useCallback(
@@ -169,8 +181,8 @@ export function useSkillReferenceAutocomplete(options: {
       if (e.nativeEvent.isComposing) return false;
       if (e.metaKey || e.ctrlKey || e.altKey) return false;
       switch (e.key) {
-        case 'ArrowDown':
-        case 'ArrowUp':
+        case "ArrowDown":
+        case "ArrowUp":
           // BARE trigger, zero query, nothing active: the arrows were aimed
           // at the textarea (proven regression: "first line\ncost: $" +
           // ArrowUp must move the caret up, not arm the menu's last row so
@@ -182,18 +194,20 @@ export function useSkillReferenceAutocomplete(options: {
             return false;
           }
           e.preventDefault();
-          if (e.key === 'ArrowDown') {
-            setActiveIndex(boundedActive === null ? 0 : (boundedActive + 1) % items.length);
+          if (e.key === "ArrowDown") {
+            setActiveIndex(
+              boundedActive === null ? 0 : (boundedActive + 1) % items.length
+            );
           } else {
             setActiveIndex(
               boundedActive === null
                 ? items.length - 1
-                : (boundedActive - 1 + items.length) % items.length,
+                : (boundedActive - 1 + items.length) % items.length
             );
           }
           return true;
-        case 'Enter':
-        case 'Tab':
+        case "Enter":
+        case "Tab":
           // NO row active means these keys were NOT aimed at the menu:
           // Enter stays a newline, Tab still leaves the field. This is the
           // proven regression ("This costs $" + Enter); never consume here.
@@ -201,11 +215,12 @@ export function useSkillReferenceAutocomplete(options: {
           e.preventDefault();
           select(boundedActive);
           return true;
-        case 'Escape':
+        case "Escape":
           // Only consume Escape when the user engaged with the menu (typed a
           // query or activated a row). A bare-trigger menu the user ignored
           // must not cost an extra Escape on the way to closing the composer.
-          if (boundedActive === null && trigger.query.length === 0) return false;
+          if (boundedActive === null && trigger.query.length === 0)
+            return false;
           e.preventDefault();
           e.stopPropagation();
           setActiveIndex(null);
@@ -215,21 +230,26 @@ export function useSkillReferenceAutocomplete(options: {
           return false;
       }
     },
-    [boundedActive, items.length, open, select, trigger],
+    [boundedActive, items.length, open, select, trigger]
   );
 
   const humanOnlyReferences = useMemo(
-    () => (enabled ? extractSkillReferences(text, catalog).filter((s) => s.humanOnly) : []),
-    [enabled, text, catalog],
+    () =>
+      enabled
+        ? extractSkillReferences(text, catalog).filter((s) => s.humanOnly)
+        : [],
+    [enabled, text, catalog]
   );
 
   const referenceTokens = useMemo(
     () => (enabled ? findSkillReferenceTokens(text, catalog) : []),
-    [enabled, text, catalog],
+    [enabled, text, catalog]
   );
 
   return {
-    menu: open ? { items, activeIndex: boundedActive, query: trigger.query } : null,
+    menu: open
+      ? { items, activeIndex: boundedActive, query: trigger.query }
+      : null,
     onKeyDown,
     onSelect: readCaret,
     select,

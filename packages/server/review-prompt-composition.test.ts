@@ -1,16 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { composeClaudeReviewPrompt, CLAUDE_REVIEW_PROMPT } from "./claude-review";
-import { composeCodexReviewPrompt, CODEX_REVIEW_SYSTEM_PROMPT } from "./codex-review";
-import { buildAgentReviewUserMessage } from "./agent-review-message";
+
 import {
   BUILTIN_DEFAULT_PROFILE,
   BUILTIN_DEFAULT_ID,
   type ResolvedReviewProfile,
 } from "@plannotator/shared/review-profiles";
 
+import { buildAgentReviewUserMessage } from "./agent-review-message";
+import {
+  composeClaudeReviewPrompt,
+  CLAUDE_REVIEW_PROMPT,
+} from "./claude-review";
+import {
+  composeCodexReviewPrompt,
+  CODEX_REVIEW_SYSTEM_PROMPT,
+} from "./codex-review";
+
 // Stand-in for buildAgentReviewUserMessage(...) output. The composer treats it
 // as opaque text, so a literal is enough to pin placement and byte-equality.
-const userMessage = "Review of the current code changes.\n\n```diff\n+const x = 1;\n```";
+const userMessage =
+  "Review of the current code changes.\n\n```diff\n+const x = 1;\n```";
 
 const security: ResolvedReviewProfile = {
   id: "user:security",
@@ -29,7 +38,9 @@ describe("review prompt composition — default is byte-identical", () => {
   });
 
   test("Claude: builtin:default matches today's prompt exactly", () => {
-    expect(composeClaudeReviewPrompt(userMessage, BUILTIN_DEFAULT_PROFILE)).toBe(claudeDefault);
+    expect(
+      composeClaudeReviewPrompt(userMessage, BUILTIN_DEFAULT_PROFILE)
+    ).toBe(claudeDefault);
   });
 
   test("Codex: absent profile matches today's prompt exactly", () => {
@@ -37,7 +48,9 @@ describe("review prompt composition — default is byte-identical", () => {
   });
 
   test("Codex: builtin:default matches today's prompt exactly", () => {
-    expect(composeCodexReviewPrompt(userMessage, BUILTIN_DEFAULT_PROFILE)).toBe(codexDefault);
+    expect(composeCodexReviewPrompt(userMessage, BUILTIN_DEFAULT_PROFILE)).toBe(
+      codexDefault
+    );
   });
 
   test("a custom profile with empty instructions still yields the default prompt", () => {
@@ -55,7 +68,9 @@ describe("review prompt composition — default is byte-identical", () => {
       instructions: "Custom instructions that must not be used.",
       source: "user",
     };
-    expect(composeClaudeReviewPrompt(userMessage, reserved)).toBe(claudeDefault);
+    expect(composeClaudeReviewPrompt(userMessage, reserved)).toBe(
+      claudeDefault
+    );
     expect(composeCodexReviewPrompt(userMessage, reserved)).toBe(codexDefault);
   });
 });
@@ -75,7 +90,7 @@ describe("custom review end to end — skill replaces, message is context-only",
       "last-commit",
       { defaultBranch: "origin/main" },
       undefined,
-      true,
+      true
     );
     const prompt = composeClaudeReviewPrompt(contextMessage, skill);
 
@@ -100,8 +115,12 @@ describe("review prompt composition — custom skill replaces the provider promp
     expect(prompt).not.toContain(CLAUDE_REVIEW_PROMPT);
     expect(prompt).not.toContain("## Custom Review Profile");
     // Order: skill body → reporting reminder → user message.
-    expect(prompt.indexOf("## Returning your findings")).toBeGreaterThan(prompt.indexOf("Focus only"));
-    expect(prompt.indexOf(userMessage)).toBeGreaterThan(prompt.indexOf("## Returning your findings"));
+    expect(prompt.indexOf("## Returning your findings")).toBeGreaterThan(
+      prompt.indexOf("Focus only")
+    );
+    expect(prompt.indexOf(userMessage)).toBeGreaterThan(
+      prompt.indexOf("## Returning your findings")
+    );
   });
 
   test("Codex: skill body, then the reporting reminder, then the user message", () => {
@@ -122,7 +141,9 @@ describe("review prompt composition — custom skill replaces the provider promp
       source: "user",
     };
     const prompt = composeClaudeReviewPrompt(userMessage, profile);
-    expect(prompt).toStartWith("Flag N+1 queries.\n\n## Returning your findings");
+    expect(prompt).toStartWith(
+      "Flag N+1 queries.\n\n## Returning your findings"
+    );
     expect(prompt).toEndWith(userMessage);
     expect(prompt).not.toContain("Profile:");
     expect(prompt).not.toContain("Source:");

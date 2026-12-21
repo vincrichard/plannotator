@@ -2,13 +2,19 @@
 // load. The parent Bun server spawns this sidecar (see agent-terminal-runtime.ts).
 import { createServer } from "node:http";
 
-const webtuiCoreUrl = process.env.PLANNOTATOR_AGENT_WEBTUI_CORE_URL || "@plannotator/webtui/core";
-const webtuiServerUrl = process.env.PLANNOTATOR_AGENT_WEBTUI_SERVER_URL || "@plannotator/webtui/server";
+const webtuiCoreUrl =
+  process.env.PLANNOTATOR_AGENT_WEBTUI_CORE_URL || "@plannotator/webtui/core";
+const webtuiServerUrl =
+  process.env.PLANNOTATOR_AGENT_WEBTUI_SERVER_URL ||
+  "@plannotator/webtui/server";
 const { buildAgentLaunchPlan, listBuiltInAgents } = await import(webtuiCoreUrl);
-const { createNodePtyWebSocketServer, NodePtyBackend } = await import(webtuiServerUrl);
+const { createNodePtyWebSocketServer, NodePtyBackend } = await import(
+  webtuiServerUrl
+);
 
 const cwd = process.env.PLANNOTATOR_AGENT_CWD || process.cwd();
-const wsPath = process.env.PLANNOTATOR_AGENT_WS_PATH || "/api/agent-terminal/pty";
+const wsPath =
+  process.env.PLANNOTATOR_AGENT_WS_PATH || "/api/agent-terminal/pty";
 const allowedAgents = new Set(listBuiltInAgents());
 const sessions = new Set();
 let spawnInFlight = false;
@@ -36,19 +42,29 @@ const server = createServer((_, res) => {
   res.writeHead(404, { "Content-Type": "text/plain" });
   res.end("Not found");
 });
-const ptyServer = createNodePtyWebSocketServer({ server, path: wsPath, backend });
+const ptyServer = createNodePtyWebSocketServer({
+  server,
+  path: wsPath,
+  backend,
+});
 
 server.listen(0, "127.0.0.1", () => {
   const address = server.address();
   if (!address || typeof address === "string") {
-    writeReady({ ok: false, error: "Agent terminal sidecar did not bind a TCP port." });
+    writeReady({
+      ok: false,
+      error: "Agent terminal sidecar did not bind a TCP port.",
+    });
     return;
   }
   writeReady({ ok: true, wsUrl: `ws://127.0.0.1:${address.port}${wsPath}` });
 });
 
 server.on("error", (err) => {
-  writeReady({ ok: false, error: err instanceof Error ? err.message : String(err) });
+  writeReady({
+    ok: false,
+    error: err instanceof Error ? err.message : String(err),
+  });
 });
 
 process.on("SIGTERM", shutdown);

@@ -1,20 +1,30 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { AnnotationType } from "../types";
 import { createPortal } from "react-dom";
+
 import { useDismissOnOutsideAndEscape } from "../hooks/useDismissOnOutsideAndEscape";
-import { type QuickLabel, getQuickLabels, quickLabelIndexForDigit, THUMBS_UP_LABEL } from "../utils/quickLabels";
-import { copyTextToClipboard } from "../utils/clipboard";
 import { acquireTypeToCommentCapture } from "../shortcuts/plan-review/annotationMode.shortcuts";
+import { AnnotationType } from "../types";
+import { copyTextToClipboard } from "../utils/clipboard";
+import {
+  type QuickLabel,
+  getQuickLabels,
+  quickLabelIndexForDigit,
+  THUMBS_UP_LABEL,
+} from "../utils/quickLabels";
+import {
+  buildSelectionActionContext,
+  type SelectionAction,
+} from "../utils/selectionActions";
 import { FloatingQuickLabelPicker } from "./FloatingQuickLabelPicker";
 import { FloatingSelectionActionsPicker } from "./SelectionActionsDropdown";
-import { buildSelectionActionContext, type SelectionAction } from "../utils/selectionActions";
 
-type PositionMode = 'center-above' | 'top-right';
+type PositionMode = "center-above" | "top-right";
 
 const isEditableElement = (node: EventTarget | Element | null): boolean => {
   if (!(node instanceof Element)) return false;
   if (node.matches('input, textarea, select, [role="textbox"]')) return true;
-  if (node.closest('[contenteditable]:not([contenteditable="false"])')) return true;
+  if (node.closest('[contenteditable]:not([contenteditable="false"])'))
+    return true;
   return (node as HTMLElement).isContentEditable;
 };
 
@@ -85,7 +95,11 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
   onMouseEnter,
   onMouseLeave,
 }) => {
-  const [position, setPosition] = useState<{ top: number; left?: number; right?: number } | null>(null);
+  const [position, setPosition] = useState<{
+    top: number;
+    left?: number;
+    right?: number;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
   const [showQuickLabels, setShowQuickLabels] = useState(false);
   const [showSelectionActions, setShowSelectionActions] = useState(false);
@@ -106,13 +120,15 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
   const selectionActionsOpen = showSelectionActions && hasSelectionActions;
   const quickLabelsOpen = showQuickLabels && !commentOnly && quickLabelsEnabled;
 
-  useEffect(() => { setCopied(false); }, [element]);
+  useEffect(() => {
+    setCopied(false);
+  }, [element]);
 
   const handleCopy = async () => {
     let textToCopy = copyText;
     if (!textToCopy) {
-      const codeEl = element.querySelector('code');
-      textToCopy = codeEl?.textContent || element.textContent || '';
+      const codeEl = element.querySelector("code");
+      textToCopy = codeEl?.textContent || element.textContent || "";
     }
     if (await copyTextToClipboard(textToCopy)) {
       setCopied(true);
@@ -125,12 +141,15 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     const updatePosition = () => {
       const rect = element.getBoundingClientRect();
 
-      if (closeOnScrollOut && (rect.bottom < 0 || rect.top > window.innerHeight)) {
+      if (
+        closeOnScrollOut &&
+        (rect.bottom < 0 || rect.top > window.innerHeight)
+      ) {
         onClose();
         return;
       }
 
-      if (positionMode === 'center-above') {
+      if (positionMode === "center-above") {
         setPosition({
           top: rect.top - 48,
           left: rect.left + rect.width / 2,
@@ -157,7 +176,11 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
-      if (isEditableElement(e.target) || isEditableElement(document.activeElement)) return;
+      if (
+        isEditableElement(e.target) ||
+        isEditableElement(document.activeElement)
+      )
+        return;
 
       // When a picker is open, let it own all keyboard input
       if (quickLabelsOpen || selectionActionsOpen) return;
@@ -169,7 +192,8 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
 
       // Alt+N applies quick label (picker closed). Comment-only surfaces
       // suppress this path: their only label affordance is the 👍 button.
-      const isDigit = (e.code >= 'Digit1' && e.code <= 'Digit9') || e.code === 'Digit0';
+      const isDigit =
+        (e.code >= "Digit1" && e.code <= "Digit9") || e.code === "Digit0";
       if (isDigit && !e.ctrlKey && !e.metaKey && e.altKey) {
         e.preventDefault();
         if (!commentOnly && quickLabelsEnabled) {
@@ -198,7 +222,16 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
       window.removeEventListener("keydown", handleKeyDown);
       releaseCapture();
     };
-  }, [onClose, onRequestComment, onQuickLabel, quickLabels, quickLabelsOpen, selectionActionsOpen, commentOnly, quickLabelsEnabled]);
+  }, [
+    onClose,
+    onRequestComment,
+    onQuickLabel,
+    quickLabels,
+    quickLabelsOpen,
+    selectionActionsOpen,
+    commentOnly,
+    quickLabelsEnabled,
+  ]);
 
   useDismissOnOutsideAndEscape({
     enabled: !quickLabelsOpen && !selectionActionsOpen,
@@ -217,24 +250,28 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
   };
 
   const isCentered = position.left !== undefined;
-  const translateX = isCentered ? ' translateX(-50%)' : '';
+  const translateX = isCentered ? " translateX(-50%)" : "";
 
-  const style: React.CSSProperties & { '--pn-annotation-toolbar-anchor-x'?: string } = {
+  const style: React.CSSProperties & {
+    "--pn-annotation-toolbar-anchor-x"?: string;
+  } = {
     top: position.top,
-    '--pn-annotation-toolbar-anchor-x': isCentered ? `${position.left}px` : undefined,
+    "--pn-annotation-toolbar-anchor-x": isCentered
+      ? `${position.left}px`
+      : undefined,
     ...(isCentered
-      ? { left: position.left, transform: 'translateX(-50%)' }
+      ? { left: position.left, transform: "translateX(-50%)" }
       : { right: position.right }),
     animation: isExiting
-      ? 'annotation-toolbar-out 0.15s ease-in forwards'
-      : 'annotation-toolbar-in 0.15s ease-out',
+      ? "annotation-toolbar-out 0.15s ease-in forwards"
+      : "annotation-toolbar-in 0.15s ease-out",
   };
 
   return createPortal(
     <div
       ref={toolbarRef}
-      data-pn-annotation-toolbar-centered={isCentered ? 'true' : undefined}
-      className="annotation-toolbar fixed z-[100] bg-popover border border-border rounded-lg shadow-2xl"
+      data-pn-annotation-toolbar-centered={isCentered ? "true" : undefined}
+      className="annotation-toolbar bg-popover border-border fixed z-[100] rounded-lg border shadow-2xl"
       style={style}
       onMouseDown={(e) => e.stopPropagation()}
       onMouseEnter={onMouseEnter}
@@ -250,16 +287,23 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
           to { opacity: 0; transform: translateY(8px)${translateX}; }
         }
       `}</style>
-      <div data-pn-annotation-toolbar-row="true" className="flex items-center p-1 gap-0.5">
+      <div
+        data-pn-annotation-toolbar-row="true"
+        className="flex items-center gap-0.5 p-1"
+      >
         {!hideCopyButton && (
           <>
             <ToolbarButton
               onClick={handleCopy}
               icon={copied ? <CheckIcon /> : <CopyIcon />}
               label={copied ? "Copied!" : "Copy"}
-              className={copied ? "text-success" : "text-muted-foreground hover:bg-muted hover:text-foreground"}
+              className={
+                copied
+                  ? "text-success"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }
             />
-            <div className="w-px h-5 bg-border mx-0.5" />
+            <div className="bg-border mx-0.5 h-5 w-px" />
           </>
         )}
         {!commentOnly && (
@@ -279,11 +323,15 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
         {hasSelectionActions && (
           <ToolbarButton
             ref={actionsButtonRef}
-            onClick={() => setShowSelectionActions(prev => !prev)}
+            onClick={() => setShowSelectionActions((prev) => !prev)}
             icon={selectionActionsIcon ?? <WandIcon />}
             label="Actions"
-            className={selectionActionsOpen ? "text-primary bg-primary/10" : "text-primary hover:bg-primary/10"}
-            dataAttributes={{ 'data-selection-actions': 'true' }}
+            className={
+              selectionActionsOpen
+                ? "text-primary bg-primary/10"
+                : "text-primary hover:bg-primary/10"
+            }
+            dataAttributes={{ "data-selection-actions": "true" }}
           />
         )}
         {selectionActionsOpen && actionsButtonRef.current && (
@@ -294,10 +342,11 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
               setShowSelectionActions(false);
               // Read at invoke time, not on every render: a toolbar with no
               // host actions must not walk the element's text at all.
-              const actionText = copyText
-                ?? element.querySelector('code')?.textContent
-                ?? element.textContent
-                ?? '';
+              const actionText =
+                copyText ??
+                element.querySelector("code")?.textContent ??
+                element.textContent ??
+                "";
               action.onSelect(buildSelectionActionContext(element, actionText));
               onClose();
             }}
@@ -309,15 +358,23 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
             {!commentOnly && quickLabelsEnabled && (
               <ToolbarButton
                 ref={zapButtonRef}
-                onClick={() => setShowQuickLabels(prev => !prev)}
+                onClick={() => setShowQuickLabels((prev) => !prev)}
                 icon={<ZapIcon />}
                 label="Quick label"
-                className={showQuickLabels ? "text-amber-500 bg-amber-500/10" : "text-amber-500 hover:bg-amber-500/10"}
+                className={
+                  showQuickLabels
+                    ? "bg-amber-500/10 text-amber-500"
+                    : "text-amber-500 hover:bg-amber-500/10"
+                }
               />
             )}
             <ToolbarButton
               onClick={() => onQuickLabel(THUMBS_UP_LABEL)}
-              icon={<span className="block w-4 h-4 text-sm leading-4 text-center">👍</span>}
+              icon={
+                <span className="block h-4 w-4 text-center text-sm leading-4">
+                  👍
+                </span>
+              }
               label="Looks good"
               className="hover:bg-green-500/10"
             />
@@ -333,7 +390,7 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
             )}
           </>
         )}
-        <div className="w-px h-5 bg-border mx-0.5" />
+        <div className="bg-border mx-0.5 h-5 w-px" />
         <ToolbarButton
           onClick={onClose}
           icon={<CloseIcon />}
@@ -348,57 +405,126 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
 
 // Icons
 const CopyIcon = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+  <svg
+    className="h-4 w-4"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2}
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+    />
   </svg>
 );
 
 const CheckIcon = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+  <svg
+    className="h-4 w-4"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2.5}
+  >
     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
   </svg>
 );
 
 const TrashIcon = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+  <svg
+    className="h-4 w-4"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2}
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+    />
   </svg>
 );
 
 const CommentIcon = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+  <svg
+    className="h-4 w-4"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2}
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"
+    />
   </svg>
 );
 
 const ZapIcon = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+  <svg
+    className="h-4 w-4"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2}
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M13 10V3L4 14h7v7l9-11h-7z"
+    />
   </svg>
 );
 
 // One thick diagonal wand with a single four-point star at its tip: the
 // earlier glyph carried six sparks and read as noise at 16px.
 const WandIcon = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M3 21L13.5 10.5M17 3v7M13.5 6.5h7" />
+  <svg
+    className="h-4 w-4"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2.5}
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M3 21L13.5 10.5M17 3v7M13.5 6.5h7"
+    />
   </svg>
 );
 
 const CloseIcon = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+  <svg
+    className="h-4 w-4"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2}
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M6 18L18 6M6 6l12 12"
+    />
   </svg>
 );
 
-const ToolbarButton = React.forwardRef<HTMLButtonElement, {
-  onClick: () => void;
-  icon: React.ReactNode;
-  label: string;
-  className: string;
-  /** Extra DOM attributes (e.g. data-selection-actions). Absent adds nothing. */
-  dataAttributes?: Record<string, string>;
-}>(({ onClick, icon, label, className, dataAttributes }, ref) => (
+const ToolbarButton = React.forwardRef<
+  HTMLButtonElement,
+  {
+    onClick: () => void;
+    icon: React.ReactNode;
+    label: string;
+    className: string;
+    /** Extra DOM attributes (e.g. data-selection-actions). Absent adds nothing. */
+    dataAttributes?: Record<string, string>;
+  }
+>(({ onClick, icon, label, className, dataAttributes }, ref) => (
   <button
     ref={ref}
     // Icon-only controls: the markers are inert outside the compact touch
@@ -408,7 +534,7 @@ const ToolbarButton = React.forwardRef<HTMLButtonElement, {
     data-pn-touch-target-icon="true"
     onClick={onClick}
     title={label}
-    className={`p-1.5 rounded-md transition-colors ${className}`}
+    className={`rounded-md p-1.5 transition-colors ${className}`}
     {...dataAttributes}
   >
     {icon}

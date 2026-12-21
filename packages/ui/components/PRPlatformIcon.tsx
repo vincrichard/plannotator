@@ -1,9 +1,12 @@
 import React from "react";
+
 import { GitHubIcon } from "./GitHubIcon";
 import { GitLabIcon } from "./GitLabIcon";
 
 /** Bitbucket bucket mark (simple-icons, CC0). Uses currentColor. */
-export const BitbucketIcon: React.FC<{ className?: string }> = ({ className }) => (
+export const BitbucketIcon: React.FC<{ className?: string }> = ({
+  className,
+}) => (
   <svg
     className={className}
     viewBox="0 0 24 24"
@@ -15,7 +18,10 @@ export const BitbucketIcon: React.FC<{ className?: string }> = ({ className }) =
 );
 
 /** The mark of the platform a PR/MR lives on. Unknown platforms get GitHub's. */
-export const PRPlatformIcon: React.FC<{ platform: string; className?: string }> = ({ platform, className }) => {
+export const PRPlatformIcon: React.FC<{
+  platform: string;
+  className?: string;
+}> = ({ platform, className }) => {
   if (platform === "gitlab") return <GitLabIcon className={className} />;
   if (platform === "bitbucket") return <BitbucketIcon className={className} />;
   return <GitHubIcon className={className} />;

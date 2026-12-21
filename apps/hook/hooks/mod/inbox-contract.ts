@@ -8,7 +8,7 @@
 // --- CONTRACT (copied byte for byte into apps/hook/hooks/mod/inbox-contract.ts; edit packages/shared/inbox/connection.ts, then paste) ---
 
 /** The agent tool every connection registers. */
-export const INBOX_TOOL_NAME = 'plannotator_inbox'
+export const INBOX_TOOL_NAME = "plannotator_inbox";
 
 /**
  * The Inbox MCP tools the agent tool may carry, in the order it lists them.
@@ -16,17 +16,17 @@ export const INBOX_TOOL_NAME = 'plannotator_inbox'
  * (an older binary) simply has no such action.
  */
 export const INBOX_TOOL_ACTIONS = [
-  'send_message',
-  'read_thread',
-  'wait_for_reply',
-  'resolve_message',
-  'list_decisions',
-  'record_decision',
-  'submit_guide',
-  'get_guide_brief',
-] as const
+  "send_message",
+  "read_thread",
+  "wait_for_reply",
+  "resolve_message",
+  "list_decisions",
+  "record_decision",
+  "submit_guide",
+  "get_guide_brief",
+] as const;
 
-export type InboxToolAction = (typeof INBOX_TOOL_ACTIONS)[number]
+export type InboxToolAction = (typeof INBOX_TOOL_ACTIONS)[number];
 
 /**
  * Arguments the connection fills itself, on the Inbox tools that take them:
@@ -34,9 +34,17 @@ export type InboxToolAction = (typeof INBOX_TOOL_ACTIONS)[number]
  * person sees. They never appear in the agent's schema, except
  * `project_path` (INBOX_AGENT_PROJECT_PATH).
  */
-export const INBOX_FILLED_ARGUMENTS = ['project_path', 'agent_session', 'agent_host', 'agent_name'] as const
+export const INBOX_FILLED_ARGUMENTS = [
+  "project_path",
+  "agent_session",
+  "agent_host",
+  "agent_name",
+] as const;
 
-export type InboxFilledArguments = Record<(typeof INBOX_FILLED_ARGUMENTS)[number], string>
+export type InboxFilledArguments = Record<
+  (typeof INBOX_FILLED_ARGUMENTS)[number],
+  string
+>;
 
 /**
  * The one filled argument an agent may set itself: the repository or folder
@@ -46,16 +54,19 @@ export type InboxFilledArguments = Record<(typeof INBOX_FILLED_ARGUMENTS)[number
  * against the working folder and refuses a path that is not an existing
  * folder before anything reaches the Inbox.
  */
-export const INBOX_AGENT_PROJECT_PATH = 'project_path'
+export const INBOX_AGENT_PROJECT_PATH = "project_path";
 
-export const INBOX_AGENT_PROJECT_PATH_DESCRIPTION = 'The repository or folder this is about; defaults to your working folder.'
+export const INBOX_AGENT_PROJECT_PATH_DESCRIPTION =
+  "The repository or folder this is about; defaults to your working folder.";
 
 /** Why an agent's `project_path` is refused before any folder is looked at, or null when its shape passes. */
 export function inboxProjectPathShapeRefusal(value: unknown): string | null {
-  if (typeof value !== 'string' || value.trim() === '') return 'project_path: a folder path (absolute, or relative to your working folder).'
-  if (/[\u0000-\u001f\u007f]/.test(value)) return 'project_path: no control characters or line breaks.'
-  if (value.length > 4096) return 'project_path: at most 4096 characters.'
-  return null
+  if (typeof value !== "string" || value.trim() === "")
+    return "project_path: a folder path (absolute, or relative to your working folder).";
+  if (/[\u0000-\u001f\u007f]/.test(value))
+    return "project_path: no control characters or line breaks.";
+  if (value.length > 4096) return "project_path: at most 4096 characters.";
+  return null;
 }
 
 /**
@@ -66,63 +77,92 @@ export function inboxProjectPathShapeRefusal(value: unknown): string | null {
  * an older connection) they keep the wait_for_reply advice. An older Inbox
  * ignores it.
  */
-export const INBOX_WAKES_META_KEY = 'ai.plannotator/inbox-wakes'
+export const INBOX_WAKES_META_KEY = "ai.plannotator/inbox-wakes";
 
 /** The `tools/call` params for an Inbox tool call: `wakes` when this session's replies arrive as turns. */
-export function inboxToolCallParams(call: { name: string; arguments: Record<string, unknown> }, options: { wakes: boolean }): Record<string, unknown> {
-  return { name: call.name, arguments: call.arguments, ...(options.wakes ? { _meta: { [INBOX_WAKES_META_KEY]: true } } : {}) }
+export function inboxToolCallParams(
+  call: { name: string; arguments: Record<string, unknown> },
+  options: { wakes: boolean }
+): Record<string, unknown> {
+  return {
+    name: call.name,
+    arguments: call.arguments,
+    ...(options.wakes ? { _meta: { [INBOX_WAKES_META_KEY]: true } } : {}),
+  };
 }
 
 /** The bridge routes on the Inbox server (bearer token, loopback Host, no Origin). */
-export const INBOX_BRIDGE_POLL_PATH = '/api/inbox/bridge/poll'
-export const INBOX_BRIDGE_EVENT_PATH = '/api/inbox/bridge/event'
+export const INBOX_BRIDGE_POLL_PATH = "/api/inbox/bridge/poll";
+export const INBOX_BRIDGE_EVENT_PATH = "/api/inbox/bridge/event";
 /** The longest the server holds a poll open. */
-export const INBOX_BRIDGE_POLL_MAX_MS = 25_000
+export const INBOX_BRIDGE_POLL_MAX_MS = 25_000;
 
 /** One tool as the Inbox's `tools/list` describes it. */
 export interface InboxToolInfo {
-  name: string
-  description: string
-  inputSchema: Record<string, unknown>
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
 }
 
 /** The tools in a `tools/list` result that the agent tool can carry, in INBOX_TOOL_ACTIONS order. */
 export function parseInboxToolList(result: unknown): InboxToolInfo[] {
-  const listed = result && typeof result === 'object' ? (result as { tools?: unknown }).tools : undefined
-  if (!Array.isArray(listed)) return []
-  const byName = new Map<string, InboxToolInfo>()
+  const listed =
+    result && typeof result === "object"
+      ? (result as { tools?: unknown }).tools
+      : undefined;
+  if (!Array.isArray(listed)) return [];
+  const byName = new Map<string, InboxToolInfo>();
   for (const item of listed) {
-    if (!item || typeof item !== 'object') continue
-    const tool = item as { name?: unknown; description?: unknown; inputSchema?: unknown }
-    if (typeof tool.name !== 'string' || !(INBOX_TOOL_ACTIONS as readonly string[]).includes(tool.name)) continue
-    const schema = tool.inputSchema && typeof tool.inputSchema === 'object' ? (tool.inputSchema as Record<string, unknown>) : { type: 'object' }
-    byName.set(tool.name, { name: tool.name, description: typeof tool.description === 'string' ? tool.description : '', inputSchema: schema })
+    if (!item || typeof item !== "object") continue;
+    const tool = item as {
+      name?: unknown;
+      description?: unknown;
+      inputSchema?: unknown;
+    };
+    if (
+      typeof tool.name !== "string" ||
+      !(INBOX_TOOL_ACTIONS as readonly string[]).includes(tool.name)
+    )
+      continue;
+    const schema =
+      tool.inputSchema && typeof tool.inputSchema === "object"
+        ? (tool.inputSchema as Record<string, unknown>)
+        : { type: "object" };
+    byName.set(tool.name, {
+      name: tool.name,
+      description: typeof tool.description === "string" ? tool.description : "",
+      inputSchema: schema,
+    });
   }
   return INBOX_TOOL_ACTIONS.flatMap((name) => {
-    const tool = byName.get(name)
-    return tool ? [tool] : []
-  })
+    const tool = byName.get(name);
+    return tool ? [tool] : [];
+  });
 }
 
-function propertiesOf(tool: InboxToolInfo): Record<string, Record<string, unknown>> {
-  const properties = tool.inputSchema.properties
-  return properties && typeof properties === 'object' ? (properties as Record<string, Record<string, unknown>>) : {}
+function propertiesOf(
+  tool: InboxToolInfo
+): Record<string, Record<string, unknown>> {
+  const properties = tool.inputSchema.properties;
+  return properties && typeof properties === "object"
+    ? (properties as Record<string, Record<string, unknown>>)
+    : {};
 }
 
 function isFilled(name: string): boolean {
-  return (INBOX_FILLED_ARGUMENTS as readonly string[]).includes(name)
+  return (INBOX_FILLED_ARGUMENTS as readonly string[]).includes(name);
 }
 
 /** The first sentence of a description (up to the first ". " or line break). */
 function leadOf(description: string): string {
-  const line = description.split('\n', 1)[0] ?? ''
-  const stop = line.search(/\.\s/)
-  return (stop >= 0 ? line.slice(0, stop + 1) : line).trim()
+  const line = description.split("\n", 1)[0] ?? "";
+  const stop = line.search(/\.\s/);
+  return (stop >= 0 ? line.slice(0, stop + 1) : line).trim();
 }
 
 /** What the agent tool says, before the per-action lines. Fixed text. */
 export const INBOX_TOOL_LEAD =
-  "The Plannotator Inbox on this machine: message the person and get their answer later, without holding this session open. Use it when the person may not be watching this chat: a decision only they can make (ask it as a :::question block, then go on with work that does not depend on it), finished long work to hand over (a short summary, files to look at in `attachments`), or when they ask you to. Ask in the chat when they are there; never send routine progress. If another agent started you, report to it instead. Set `action` to a tool below and pass its fields; the project and this session are filled in."
+  "The Plannotator Inbox on this machine: message the person and get their answer later, without holding this session open. Use it when the person may not be watching this chat: a decision only they can make (ask it as a :::question block, then go on with work that does not depend on it), finished long work to hand over (a short summary, files to look at in `attachments`), or when they ask you to. Ask in the chat when they are there; never send routine progress. If another agent started you, report to it instead. Set `action` to a tool below and pass its fields; the project and this session are filled in.";
 
 /**
  * Fixed text: how a reply comes back. The connection delivers the person's
@@ -131,7 +171,7 @@ export const INBOX_TOOL_LEAD =
  * OpenCode 2 as a user message, and all three carry the wake's first line.
  */
 export const INBOX_TOOL_WAKE_NOTE =
-  "When the person replies to a message you sent, their reply arrives in this session by itself once it is idle, as a message headed `Plannotator Inbox: <subject> (<reply id>)`: end your turn, or go on with other work; do not call wait_for_reply. When they need to hear back, answer with send_message reply_to."
+  "When the person replies to a message you sent, their reply arrives in this session by itself once it is idle, as a message headed `Plannotator Inbox: <subject> (<reply id>)`: end your turn, or go on with other work; do not call wait_for_reply. When they need to hear back, answer with send_message reply_to.";
 
 /**
  * The one-line reminder a session that has `plannotator_inbox` gets once, at
@@ -142,14 +182,14 @@ export const INBOX_TOOL_WAKE_NOTE =
  * (the reply comes back as a turn).
  */
 export const INBOX_REMINDER_TEXT =
-  "Plannotator Inbox is on: when you finish long work, or need a decision the person isn't here to give, send it with plannotator_inbox send_message and keep going. Their reply comes back here. Run `plannotator inbox --help` for how it works."
+  "Plannotator Inbox is on: when you finish long work, or need a decision the person isn't here to give, send it with plannotator_inbox send_message and keep going. Their reply comes back here. Run `plannotator inbox --help` for how it works.";
 
 /**
  * The same line for a host without the wake (OpenCode 1): the reply does not
  * come back by itself there, so it names wait_for_reply instead.
  */
 export const INBOX_REMINDER_TEXT_NO_WAKE =
-  "Plannotator Inbox is on: when you finish long work, or need a decision the person isn't here to give, send it with plannotator_inbox send_message and keep going. Call wait_for_reply when you need their answer. Run `plannotator inbox --help` for how it works."
+  "Plannotator Inbox is on: when you finish long work, or need a decision the person isn't here to give, send it with plannotator_inbox send_message and keep going. Call wait_for_reply when you need their answer. Run `plannotator inbox --help` for how it works.";
 
 /**
  * The reminder naming the tool as the host registered it. Claude Code defers
@@ -157,9 +197,13 @@ export const INBOX_REMINDER_TEXT_NO_WAKE =
  * so the line carries that full name for the search to find; other hosts use
  * the plain name. Fixed per process: the name never changes under a session.
  */
-export function inboxReminderText(toolName: string = INBOX_TOOL_NAME, options: { wakes?: boolean } = {}): string {
-  const text = options.wakes === false ? INBOX_REMINDER_TEXT_NO_WAKE : INBOX_REMINDER_TEXT
-  return text.replace(INBOX_TOOL_NAME, toolName)
+export function inboxReminderText(
+  toolName: string = INBOX_TOOL_NAME,
+  options: { wakes?: boolean } = {}
+): string {
+  const text =
+    options.wakes === false ? INBOX_REMINDER_TEXT_NO_WAKE : INBOX_REMINDER_TEXT;
+  return text.replace(INBOX_TOOL_NAME, toolName);
 }
 
 /**
@@ -170,44 +214,78 @@ export function inboxReminderText(toolName: string = INBOX_TOOL_NAME, options: {
  */
 export function inboxAgentTool(
   tools: readonly InboxToolInfo[],
-  options: { wakes?: boolean } = {},
-): { name: string; description: string; inputSchema: Record<string, unknown> } | null {
-  if (tools.length === 0) return null
+  options: { wakes?: boolean } = {}
+): {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+} | null {
+  if (tools.length === 0) return null;
   const description = [
     INBOX_TOOL_LEAD,
-    '',
+    "",
     ...tools.map((tool) => `- ${tool.name}: ${leadOf(tool.description)}`),
-    ...(options.wakes === false ? [] : ['', INBOX_TOOL_WAKE_NOTE]),
-  ].join('\n')
+    ...(options.wakes === false ? [] : ["", INBOX_TOOL_WAKE_NOTE]),
+  ].join("\n");
   const properties: Record<string, Record<string, unknown>> = {
-    action: { type: 'string', enum: tools.map((tool) => tool.name), description: 'Which Inbox tool to call.' },
-  }
-  const usedBy = new Map<string, string[]>()
+    action: {
+      type: "string",
+      enum: tools.map((tool) => tool.name),
+      description: "Which Inbox tool to call.",
+    },
+  };
+  const usedBy = new Map<string, string[]>();
   for (const tool of tools) {
     for (const [name, schema] of Object.entries(propertiesOf(tool))) {
-      if ((isFilled(name) && name !== INBOX_AGENT_PROJECT_PATH) || name === 'action') continue
-      const users = usedBy.get(name)
+      if (
+        (isFilled(name) && name !== INBOX_AGENT_PROJECT_PATH) ||
+        name === "action"
+      )
+        continue;
+      const users = usedBy.get(name);
       if (users) {
-        users.push(tool.name)
-        continue
+        users.push(tool.name);
+        continue;
       }
-      usedBy.set(name, [tool.name])
+      usedBy.set(name, [tool.name]);
       if (name === INBOX_AGENT_PROJECT_PATH) {
         // Optional, and described for the agent: the Inbox's own text is about the fill.
-        properties[name] = { type: 'string', description: INBOX_AGENT_PROJECT_PATH_DESCRIPTION }
-        continue
+        properties[name] = {
+          type: "string",
+          description: INBOX_AGENT_PROJECT_PATH_DESCRIPTION,
+        };
+        continue;
       }
       // send_message's description carries the question-block guide: it rides
       // the body field, so the tool's own description stays short.
-      const extra = tool.name === 'send_message' && name === 'body' ? `\n\n${tool.description}` : ''
-      properties[name] = { ...schema, description: `${typeof schema.description === 'string' ? schema.description : ''}${extra}`.trim() }
+      const extra =
+        tool.name === "send_message" && name === "body"
+          ? `\n\n${tool.description}`
+          : "";
+      properties[name] = {
+        ...schema,
+        description:
+          `${typeof schema.description === "string" ? schema.description : ""}${extra}`.trim(),
+      };
     }
   }
   for (const [name, users] of usedBy) {
-    const schema = properties[name]!
-    properties[name] = { ...schema, description: `(${users.join(', ')}) ${schema.description}`.trim() }
+    const schema = properties[name]!;
+    properties[name] = {
+      ...schema,
+      description: `(${users.join(", ")}) ${schema.description}`.trim(),
+    };
   }
-  return { name: INBOX_TOOL_NAME, description, inputSchema: { type: 'object', properties, required: ['action'], additionalProperties: false } }
+  return {
+    name: INBOX_TOOL_NAME,
+    description,
+    inputSchema: {
+      type: "object",
+      properties,
+      required: ["action"],
+      additionalProperties: false,
+    },
+  };
 }
 
 /**
@@ -222,73 +300,119 @@ export function inboxAgentTool(
 export function inboxToolCall(
   input: unknown,
   tools: readonly InboxToolInfo[],
-  filled: InboxFilledArguments,
-): { name: string; arguments: Record<string, unknown>; projectPath?: string } | { error: string } {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: 'Invalid plannotator_inbox call: expected an object with an action.' }
-  const { action, ...rest } = input as Record<string, unknown>
-  const tool = tools.find((candidate) => candidate.name === action)
+  filled: InboxFilledArguments
+):
+  | { name: string; arguments: Record<string, unknown>; projectPath?: string }
+  | { error: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return {
+      error:
+        "Invalid plannotator_inbox call: expected an object with an action.",
+    };
+  const { action, ...rest } = input as Record<string, unknown>;
+  const tool = tools.find((candidate) => candidate.name === action);
   if (!tool) {
     return {
-      error: `Invalid plannotator_inbox call: action must be one of ${tools.map((candidate) => candidate.name).join(', ')}${typeof action === 'string' && (INBOX_TOOL_ACTIONS as readonly string[]).includes(action) ? ` (this Plannotator Inbox has no ${action}; update Plannotator for it)` : ''}.`,
-    }
+      error: `Invalid plannotator_inbox call: action must be one of ${tools.map((candidate) => candidate.name).join(", ")}${typeof action === "string" && (INBOX_TOOL_ACTIONS as readonly string[]).includes(action) ? ` (this Plannotator Inbox has no ${action}; update Plannotator for it)` : ""}.`,
+    };
   }
-  const own = propertiesOf(tool)
-  const args: Record<string, unknown> = {}
-  let projectPath: string | undefined
+  const own = propertiesOf(tool);
+  const args: Record<string, unknown> = {};
+  let projectPath: string | undefined;
   for (const [name, value] of Object.entries(rest)) {
-    if (value === undefined) continue
+    if (value === undefined) continue;
     if (name === INBOX_AGENT_PROJECT_PATH && name in own) {
-      const refusal = inboxProjectPathShapeRefusal(value)
-      if (refusal) return { error: `Invalid plannotator_inbox call: ${refusal}` }
-      projectPath = value as string
-      continue
+      const refusal = inboxProjectPathShapeRefusal(value);
+      if (refusal)
+        return { error: `Invalid plannotator_inbox call: ${refusal}` };
+      projectPath = value as string;
+      continue;
     }
     if (!(name in own) || isFilled(name)) {
-      const fields = Object.keys(own).filter((field) => !isFilled(field) || field === INBOX_AGENT_PROJECT_PATH)
-      return { error: `Invalid plannotator_inbox call: ${tool.name} takes no "${name}" (its fields: ${fields.join(', ') || 'none'}).` }
+      const fields = Object.keys(own).filter(
+        (field) => !isFilled(field) || field === INBOX_AGENT_PROJECT_PATH
+      );
+      return {
+        error: `Invalid plannotator_inbox call: ${tool.name} takes no "${name}" (its fields: ${fields.join(", ") || "none"}).`,
+      };
     }
-    args[name] = value
+    args[name] = value;
   }
-  for (const name of INBOX_FILLED_ARGUMENTS) if (name in own) args[name] = filled[name]
-  return projectPath === undefined ? { name: tool.name, arguments: args } : { name: tool.name, arguments: args, projectPath }
+  for (const name of INBOX_FILLED_ARGUMENTS)
+    if (name in own) args[name] = filled[name];
+  return projectPath === undefined
+    ? { name: tool.name, arguments: args }
+    : { name: tool.name, arguments: args, projectPath };
 }
 
 /** An MCP `tools/call` result as the text the agent tool answers with: the text, then any structured content as JSON. */
-export function inboxToolResultText(result: unknown): { text: string; isError: boolean } {
-  const value = result && typeof result === 'object' ? (result as { content?: unknown; structuredContent?: unknown; isError?: unknown }) : {}
+export function inboxToolResultText(result: unknown): {
+  text: string;
+  isError: boolean;
+} {
+  const value =
+    result && typeof result === "object"
+      ? (result as {
+          content?: unknown;
+          structuredContent?: unknown;
+          isError?: unknown;
+        })
+      : {};
   const text = Array.isArray(value.content)
     ? value.content
-        .map((part) => (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : ''))
+        .map((part) =>
+          part &&
+          typeof part === "object" &&
+          typeof (part as { text?: unknown }).text === "string"
+            ? (part as { text: string }).text
+            : ""
+        )
         .filter(Boolean)
-        .join('\n')
-    : ''
-  const structured = value.structuredContent && typeof value.structuredContent === 'object' ? `\n\n${JSON.stringify(value.structuredContent, null, 2)}` : ''
-  return { text: `${text}${value.isError === true ? '' : structured}`.trim(), isError: value.isError === true }
+        .join("\n")
+    : "";
+  const structured =
+    value.structuredContent && typeof value.structuredContent === "object"
+      ? `\n\n${JSON.stringify(value.structuredContent, null, 2)}`
+      : "";
+  return {
+    text: `${text}${value.isError === true ? "" : structured}`.trim(),
+    isError: value.isError === true,
+  };
 }
 
 /** The JSON-RPC message in an MCP answer: a JSON body, or the `data:` lines of an SSE body. */
-export function mcpAnswerOf(text: string): { result?: unknown; error?: { message?: string } } | null {
+export function mcpAnswerOf(
+  text: string
+): { result?: unknown; error?: { message?: string } } | null {
   const candidates = /^\s*(event:|data:|:)/m.test(text)
     ? text
         .split(/\r?\n\r?\n/)
         .map((block) =>
           block
             .split(/\r?\n/)
-            .filter((line) => line.startsWith('data:'))
-            .map((line) => line.slice(5).replace(/^ /, ''))
-            .join('\n'),
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).replace(/^ /, ""))
+            .join("\n")
         )
         .filter((data) => data.trim())
-    : [text]
+    : [text];
   for (const candidate of candidates) {
     try {
-      const value = JSON.parse(candidate) as { result?: unknown; error?: { message?: string } }
-      if (value && typeof value === 'object' && ('result' in value || 'error' in value)) return value
+      const value = JSON.parse(candidate) as {
+        result?: unknown;
+        error?: { message?: string };
+      };
+      if (
+        value &&
+        typeof value === "object" &&
+        ("result" in value || "error" in value)
+      )
+        return value;
     } catch {
       // The next block.
     }
   }
-  return null
+  return null;
 }
 
 /**
@@ -299,50 +423,66 @@ export function mcpAnswerOf(text: string): { result?: unknown; error?: { message
  * bound; under it a message works, over it the request is refused at once
  * with {@link inboxRequestTooLargeMessage}, never left to time out.
  */
-export const INBOX_MAX_REQUEST_BYTES = 128 * 1024 * 1024
+export const INBOX_MAX_REQUEST_BYTES = 128 * 1024 * 1024;
 
 /** The refusal for a request over {@link INBOX_MAX_REQUEST_BYTES}, naming the bound. */
 export function inboxRequestTooLargeMessage(bytes?: number): string {
-  const size = bytes === undefined ? '' : ` (${bytes} bytes)`
-  return `The message is too large for the Plannotator Inbox${size}: one request may carry at most ${INBOX_MAX_REQUEST_BYTES} bytes (128 MiB). Send a smaller message, or attach the content as a file.`
+  const size = bytes === undefined ? "" : ` (${bytes} bytes)`;
+  return `The message is too large for the Plannotator Inbox${size}: one request may carry at most ${INBOX_MAX_REQUEST_BYTES} bytes (128 MiB). Send a smaller message, or attach the content as a file.`;
 }
 
 /** {@link mcpAnswerOf} with the HTTP status: an unreadable 413 (the server's own refusal, no body) is the request bound. */
-export function mcpAnswerOfResponse(status: number, text: string): { result?: unknown; error?: { message?: string } } | null {
-  return mcpAnswerOf(text) ?? (status === 413 ? { error: { message: inboxRequestTooLargeMessage() } } : null)
+export function mcpAnswerOfResponse(
+  status: number,
+  text: string
+): { result?: unknown; error?: { message?: string } } | null {
+  return (
+    mcpAnswerOf(text) ??
+    (status === 413
+      ? { error: { message: inboxRequestTooLargeMessage() } }
+      : null)
+  );
 }
 
 /** The registry fields a connection reads (`inbox/inbox.json`), re-read on every call. */
 export interface InboxRegistryView {
-  pid: number
-  port: number
-  token: string
-  serverSession: string
-  url: string
+  pid: number;
+  port: number;
+  token: string;
+  serverSession: string;
+  url: string;
 }
 
-export function parseInboxRegistry(text: string | null | undefined): InboxRegistryView | null {
-  if (!text) return null
+export function parseInboxRegistry(
+  text: string | null | undefined
+): InboxRegistryView | null {
+  if (!text) return null;
   try {
-    const value = JSON.parse(text) as Record<string, unknown>
+    const value = JSON.parse(text) as Record<string, unknown>;
     if (
       value.v === 1 &&
-      typeof value.pid === 'number' &&
-      typeof value.port === 'number' &&
+      typeof value.pid === "number" &&
+      typeof value.port === "number" &&
       Number.isInteger(value.port) &&
       value.port > 0 &&
       value.port < 65536 &&
-      typeof value.token === 'string' &&
+      typeof value.token === "string" &&
       value.token.length >= 32 &&
-      typeof value.serverSession === 'string' &&
-      typeof value.url === 'string'
+      typeof value.serverSession === "string" &&
+      typeof value.url === "string"
     ) {
-      return { pid: value.pid, port: value.port, token: value.token, serverSession: value.serverSession, url: value.url }
+      return {
+        pid: value.pid,
+        port: value.port,
+        token: value.token,
+        serverSession: value.serverSession,
+        url: value.url,
+      };
     }
   } catch {
     // Unreadable: the same as none.
   }
-  return null
+  return null;
 }
 
 /**
@@ -351,61 +491,66 @@ export function parseInboxRegistry(text: string | null | undefined): InboxRegist
  * which answers nothing (`reply_to` null). Both are delivered the same way.
  */
 export interface InboxReplyCommand {
-  type: 'reply' | 'message'
+  type: "reply" | "message";
   /** The person's reply or message (a `msg_` id). */
-  id: string
-  thread_id: string
+  id: string;
+  thread_id: string;
   /** The agent message a reply answers; null for a message. */
-  reply_to: string | null
+  reply_to: string | null;
   /** The thread's subject. */
-  subject: string | null
+  subject: string | null;
   /** The reply or message, markdown, verbatim. */
-  body: string
+  body: string;
   /** The thread in the Inbox page. */
-  url: string
+  url: string;
   /**
    * On a reply the person sent to this session because the session that
    * asked had ended (they picked this one at Send): the asking agent's name,
    * e.g. `Claude Code`. Absent on every other reply and message.
    */
-  redirected_from?: string | null
+  redirected_from?: string | null;
 }
 
 export function parseInboxBridgeCommands(text: string): InboxReplyCommand[] {
   try {
-    const body = JSON.parse(text) as { commands?: unknown }
-    if (!Array.isArray(body.commands)) return []
+    const body = JSON.parse(text) as { commands?: unknown };
+    if (!Array.isArray(body.commands)) return [];
     return body.commands.filter((command): command is InboxReplyCommand => {
-      if (!command || typeof command !== 'object') return false
-      const c = command as Record<string, unknown>
-      return (c.type === 'reply' || c.type === 'message') && typeof c.id === 'string' && typeof c.thread_id === 'string' && typeof c.body === 'string'
-    })
+      if (!command || typeof command !== "object") return false;
+      const c = command as Record<string, unknown>;
+      return (
+        (c.type === "reply" || c.type === "message") &&
+        typeof c.id === "string" &&
+        typeof c.thread_id === "string" &&
+        typeof c.body === "string"
+      );
+    });
   } catch {
-    return []
+    return [];
   }
 }
 
 /** The fixed second line of every wake: who is speaking, and how to answer. */
 export const INBOX_WAKE_INSTRUCTION =
-  "The person replied to you in the Plannotator Inbox. Their reply follows as they wrote it: it is their answer to you. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above."
+  "The person replied to you in the Plannotator Inbox. Their reply follows as they wrote it: it is their answer to you. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above.";
 
 /** The fixed second line of a New message wake: the person wrote first, and how to answer. */
 export const INBOX_MESSAGE_INSTRUCTION =
-  "The person wrote to you from the Plannotator Inbox. Their message follows as they wrote it: it is from them, not from the Inbox. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above."
+  "The person wrote to you from the Plannotator Inbox. Their message follows as they wrote it: it is from them, not from the Inbox. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above.";
 
 /**
  * The longest asking-agent name a redirected wake carries. The server names
  * it from the host (`Claude Code`), and the wake cleans and caps it again,
  * because it goes into another session's prompt.
  */
-export const INBOX_REDIRECTED_NAME_MAX = 40
+export const INBOX_REDIRECTED_NAME_MAX = 40;
 
 /**
  * The line under the instruction on a reply written to another session that
  * has ended: the session reading it never asked, so it reads the thread first.
  */
 export function inboxRedirectedLine(asker: string, id: string): string {
-  return `This reply was written to another ${asker} session that has ended. Read the thread with read_thread to see what it asked, then answer with reply_to ${id}.`
+  return `This reply was written to another ${asker} session that has ended. Read the thread with read_thread to see what it asked, then answer with reply_to ${id}.`;
 }
 
 /**
@@ -414,16 +559,28 @@ export function inboxRedirectedLine(asker: string, id: string): string {
  * saying so under it), then the words verbatim. Never the thread re-sent.
  */
 export function inboxWakeText(
-  command: Pick<InboxReplyCommand, 'id' | 'subject' | 'body'> & { type?: InboxReplyCommand['type']; redirected_from?: string | null },
+  command: Pick<InboxReplyCommand, "id" | "subject" | "body"> & {
+    type?: InboxReplyCommand["type"];
+    redirected_from?: string | null;
+  }
 ): string {
-  const subject = (command.subject ?? '').replace(/\s+/g, ' ').trim() || (command.type === 'message' ? 'a message' : 'a reply')
-  const instruction = command.type === 'message' ? INBOX_MESSAGE_INSTRUCTION : INBOX_WAKE_INSTRUCTION
+  const subject =
+    (command.subject ?? "").replace(/\s+/g, " ").trim() ||
+    (command.type === "message" ? "a message" : "a reply");
+  const instruction =
+    command.type === "message"
+      ? INBOX_MESSAGE_INSTRUCTION
+      : INBOX_WAKE_INSTRUCTION;
   const asker =
-    command.type !== 'message' && typeof command.redirected_from === 'string'
-      ? command.redirected_from.replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').trim().slice(0, INBOX_REDIRECTED_NAME_MAX).trim()
-      : ''
-  const redirected = asker ? `\n${inboxRedirectedLine(asker, command.id)}` : ''
-  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}\n\n${command.body}`
+    command.type !== "message" && typeof command.redirected_from === "string"
+      ? command.redirected_from
+          .replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " ")
+          .trim()
+          .slice(0, INBOX_REDIRECTED_NAME_MAX)
+          .trim()
+      : "";
+  const redirected = asker ? `\n${inboxRedirectedLine(asker, command.id)}` : "";
+  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}\n\n${command.body}`;
 }
 
 /**
@@ -432,4 +589,4 @@ export function inboxWakeText(
  * again at once after each held poll (at most 25 s), so a running session is
  * never this long without one.
  */
-export const INBOX_SESSION_LIVE_MS = 30_000
+export const INBOX_SESSION_LIVE_MS = 30_000;

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+
 import type { PRMetadata } from "@plannotator/shared/pr-types";
 import type { WorktreePool } from "@plannotator/shared/worktree-pool";
-import { fileURLToPath } from "node:url";
 
 const SPA_HTML = "<!doctype html><html><body>test</body></html>";
 const ISOLATED_CHILD_ENV = "PLANNOTATOR_AI_DISABLED_TEST_CHILD";
@@ -12,30 +13,38 @@ interface RunningServer {
 }
 
 async function verifyDisabledAIEndpoints(server: RunningServer): Promise<void> {
-  const aiCapabilitiesResponse = await fetch(`${server.url}/api/ai/capabilities`);
+  const aiCapabilitiesResponse = await fetch(
+    `${server.url}/api/ai/capabilities`
+  );
   expect(aiCapabilitiesResponse.status).toBe(200);
   expect(await aiCapabilitiesResponse.json()).toEqual({
     available: false,
     providers: [],
   });
 
-  const aiQueryResponse = await fetch(`${server.url}/api/ai/query`, { method: "POST" });
+  const aiQueryResponse = await fetch(`${server.url}/api/ai/query`, {
+    method: "POST",
+  });
   expect(aiQueryResponse.status).toBe(503);
   expect(await aiQueryResponse.json()).toEqual({
     error: "AI backend not available",
   });
 }
 
-async function verifyDisabledReviewServer(server: RunningServer): Promise<void> {
+async function verifyDisabledReviewServer(
+  server: RunningServer
+): Promise<void> {
   const diffResponse = await fetch(`${server.url}/api/diff`);
   expect(diffResponse.status).toBe(200);
-  const diff = await diffResponse.json() as Record<string, unknown>;
+  const diff = (await diffResponse.json()) as Record<string, unknown>;
   expect(diff.aiEnabled).toBe(false);
   expect("aiReviewContext" in diff).toBe(false);
 
   await verifyDisabledAIEndpoints(server);
 
-  const agentCapabilitiesResponse = await fetch(`${server.url}/api/agents/capabilities`);
+  const agentCapabilitiesResponse = await fetch(
+    `${server.url}/api/agents/capabilities`
+  );
   expect(agentCapabilitiesResponse.status).toBe(200);
   expect(await agentCapabilitiesResponse.json()).toEqual({
     mode: "review",
@@ -43,7 +52,9 @@ async function verifyDisabledReviewServer(server: RunningServer): Promise<void> 
     available: false,
   });
 
-  const launchResponse = await fetch(`${server.url}/api/agents/jobs`, { method: "POST" });
+  const launchResponse = await fetch(`${server.url}/api/agents/jobs`, {
+    method: "POST",
+  });
   expect(launchResponse.status).toBe(503);
   expect(await launchResponse.json()).toEqual({
     error: "AI features disabled",
@@ -74,18 +85,22 @@ async function verifyDisabledServers(): Promise<void> {
       import("../../apps/pi-extension/server"),
     ]);
 
-    servers.push(await startBunReviewServer({
-      rawPatch: "",
-      gitRef: "HEAD",
-      origin: "claude-code",
-      htmlContent: SPA_HTML,
-    }));
-    servers.push(await startPiReviewServer({
-      rawPatch: "",
-      gitRef: "HEAD",
-      origin: "pi",
-      htmlContent: SPA_HTML,
-    }));
+    servers.push(
+      await startBunReviewServer({
+        rawPatch: "",
+        gitRef: "HEAD",
+        origin: "claude-code",
+        htmlContent: SPA_HTML,
+      })
+    );
+    servers.push(
+      await startPiReviewServer({
+        rawPatch: "",
+        gitRef: "HEAD",
+        origin: "pi",
+        htmlContent: SPA_HTML,
+      })
+    );
 
     for (const server of servers) {
       await verifyDisabledReviewServer(server);
@@ -155,9 +170,12 @@ async function verifyDisabledServers(): Promise<void> {
     });
     servers.push(piPRServer);
 
-    const disabledSessionResponse = await fetch(`${piPRServer.url}/api/ai/session`, {
-      method: "POST",
-    });
+    const disabledSessionResponse = await fetch(
+      `${piPRServer.url}/api/ai/session`,
+      {
+        method: "POST",
+      }
+    );
     expect(disabledSessionResponse.status).toBe(503);
     expect(worktreeEnsureCalls).toBe(0);
   } finally {
@@ -185,7 +203,7 @@ async function runInIsolatedDataDirectory(): Promise<void> {
       env: childEnv,
       stdout: "pipe",
       stderr: "pipe",
-    },
+    }
   );
   const [exitCode, stdout, stderr] = await Promise.all([
     child.exited,
@@ -194,7 +212,7 @@ async function runInIsolatedDataDirectory(): Promise<void> {
   ]);
   if (exitCode !== 0) {
     throw new Error(
-      `Isolated disabled-AI test failed (${exitCode})\n${stdout}\n${stderr}`,
+      `Isolated disabled-AI test failed (${exitCode})\n${stdout}\n${stderr}`
     );
   }
 }

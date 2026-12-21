@@ -10,10 +10,14 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+
 // Relative on purpose: @plannotator/ui is not a dependency of shared; only the
 // CLI and Pi import the bridge module, and this test reads the same file.
 import { normalizeSource } from "../../tests/helpers/source-text";
-import { BRIDGE_SCRIPT, LIVE_BRIDGE_BOOTSTRAP } from "../ui/components/html-viewer/bridge-script";
+import {
+  BRIDGE_SCRIPT,
+  LIVE_BRIDGE_BOOTSTRAP,
+} from "../ui/components/html-viewer/bridge-script";
 import {
   LIVE_PROXY_BRIDGE_PATH,
   LIVE_PROXY_BRIDGE_TAG,
@@ -35,7 +39,9 @@ describe("live proxy bridge delivery", () => {
     expect(body.endsWith(BRIDGE_SCRIPT)).toBe(true);
     expect(body).toContain(LIVE_BRIDGE_BOOTSTRAP);
     // The injected tag names the proxy's own route, never a host asset.
-    expect(LIVE_PROXY_BRIDGE_TAG).toBe(`<script src="${LIVE_PROXY_BRIDGE_PATH}"></script>`);
+    expect(LIVE_PROXY_BRIDGE_TAG).toBe(
+      `<script src="${LIVE_PROXY_BRIDGE_PATH}"></script>`
+    );
     expect(LIVE_PROXY_BRIDGE_PATH).toBe("/__plannotator__/bridge.js");
   });
 
@@ -47,16 +53,25 @@ describe("live proxy bridge delivery", () => {
     "apps/hook/server/index.ts",
     "apps/pi-extension/plannotator-browser.ts",
     "apps/pi-extension/server/serverAnnotate.ts",
-  ])("%s never references the srcdoc URL seam or the generated asset", (path) => {
-    const source = read(path);
-    expect(source).not.toContain("bridgeScriptUrl");
-    expect(source).not.toContain("bridge-script.asset");
-    expect(source).not.toContain("bridge-script.lite");
-  });
+  ])(
+    "%s never references the srcdoc URL seam or the generated asset",
+    (path) => {
+      const source = read(path);
+      expect(source).not.toContain("bridgeScriptUrl");
+      expect(source).not.toContain("bridge-script.asset");
+      expect(source).not.toContain("bridge-script.lite");
+    }
+  );
 
   test("both runtimes still hand the inline string exports to the composer", () => {
-    expect(normalizeSource(read("apps/hook/server/index.ts"))).toContain("bridgeScript:BRIDGE_SCRIPT");
-    expect(normalizeSource(read("apps/pi-extension/plannotator-browser.ts"))).toContain("bridgeScript:bridge.BRIDGE_SCRIPT");
-    expect(normalizeSource(read("packages/shared/live-proxy-core.ts"))).toContain("+sources.bridgeScript");
+    expect(normalizeSource(read("apps/hook/server/index.ts"))).toContain(
+      "bridgeScript:BRIDGE_SCRIPT"
+    );
+    expect(
+      normalizeSource(read("apps/pi-extension/plannotator-browser.ts"))
+    ).toContain("bridgeScript:bridge.BRIDGE_SCRIPT");
+    expect(
+      normalizeSource(read("packages/shared/live-proxy-core.ts"))
+    ).toContain("+sources.bridgeScript");
   });
 });

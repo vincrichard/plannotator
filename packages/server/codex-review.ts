@@ -5,17 +5,25 @@
  * The review server (review.ts) calls into this module via the agent-jobs callbacks.
  */
 
-import { dirname, join } from "node:path";
-import { tmpdir } from "node:os";
-import { appendFile, mkdir, unlink, writeFile, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { toRelativePath } from "./path-utils";
+import {
+  appendFile,
+  mkdir,
+  unlink,
+  writeFile,
+  readFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
+import { classifyFindingPlacement } from "@plannotator/shared/external-annotation";
 import {
   composeReviewPrompt,
   type ResolvedReviewProfile,
 } from "@plannotator/shared/review-profiles";
-import { classifyFindingPlacement } from "@plannotator/shared/external-annotation";
+
+import { toRelativePath } from "./path-utils";
 
 // ---------------------------------------------------------------------------
 // Debug log — only active when PLANNOTATOR_DEBUG is set
@@ -30,11 +38,14 @@ async function debugLog(label: string, data?: unknown): Promise<void> {
     const dataDir = getPlannotatorDataDir();
     await mkdir(dataDir, { recursive: true });
     const timestamp = new Date().toISOString();
-    const line = data !== undefined
-      ? `[${timestamp}] ${label}: ${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`
-      : `[${timestamp}] ${label}\n`;
+    const line =
+      data !== undefined
+        ? `[${timestamp}] ${label}: ${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`
+        : `[${timestamp}] ${label}\n`;
     await appendFile(join(dataDir, "codex-review-debug.log"), line);
-  } catch { /* never fail the main flow */ }
+  } catch {
+    /* never fail the main flow */
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -76,7 +87,13 @@ export const CODEX_REVIEW_SCHEMA = JSON.stringify({
             additionalProperties: false,
           },
         },
-        required: ["title", "body", "confidence_score", "priority", "code_location"],
+        required: [
+          "title",
+          "body",
+          "confidence_score",
+          "priority",
+          "code_location",
+        ],
         additionalProperties: false,
       },
     },
@@ -84,7 +101,12 @@ export const CODEX_REVIEW_SCHEMA = JSON.stringify({
     overall_explanation: { type: "string" },
     overall_confidence_score: { type: "number" },
   },
-  required: ["findings", "overall_correctness", "overall_explanation", "overall_confidence_score"],
+  required: [
+    "findings",
+    "overall_correctness",
+    "overall_explanation",
+    "overall_confidence_score",
+  ],
   additionalProperties: false,
 });
 
@@ -188,9 +210,13 @@ The finding description should be one paragraph.`;
  */
 export function composeCodexReviewPrompt(
   userMessage: string,
-  reviewProfile?: ResolvedReviewProfile,
+  reviewProfile?: ResolvedReviewProfile
 ): string {
-  return composeReviewPrompt(CODEX_REVIEW_SYSTEM_PROMPT, reviewProfile, userMessage);
+  return composeReviewPrompt(
+    CODEX_REVIEW_SYSTEM_PROMPT,
+    reviewProfile,
+    userMessage
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -207,21 +233,28 @@ export interface CodexCommandOptions {
 }
 
 /** Build the `codex exec` argv array. Materializes the schema file on first call. */
-export async function buildCodexCommand(options: CodexCommandOptions): Promise<string[]> {
+export async function buildCodexCommand(
+  options: CodexCommandOptions
+): Promise<string[]> {
   const { cwd, outputPath, prompt, model, reasoningEffort, fastMode } = options;
   const schemaPath = await ensureSchemaFile();
 
   const command = [
     "codex",
     ...(model ? ["-m", model] : []),
-    ...(reasoningEffort ? ["-c", `model_reasoning_effort=${reasoningEffort}`] : []),
+    ...(reasoningEffort
+      ? ["-c", `model_reasoning_effort=${reasoningEffort}`]
+      : []),
     ...(fastMode ? ["-c", "service_tier=fast"] : []),
     "exec",
-    "--output-schema", schemaPath,
-    "-o", outputPath,
+    "--output-schema",
+    schemaPath,
+    "-o",
+    outputPath,
     "--approve-for-me",
     "--ephemeral",
-    "-C", cwd,
+    "-C",
+    cwd,
     prompt,
   ];
 
@@ -230,7 +263,9 @@ export async function buildCodexCommand(options: CodexCommandOptions): Promise<s
     outputPath,
     schemaPath,
     promptLength: prompt.length,
-    command: command.map((c, i) => i === command.length - 1 ? `<prompt: ${c.length} chars>` : c),
+    command: command.map((c, i) =>
+      i === command.length - 1 ? `<prompt: ${c.length} chars>` : c
+    ),
   });
 
   return command;
@@ -266,7 +301,9 @@ export interface CodexReviewOutput {
 }
 
 /** Read and parse the Codex -o output file. Returns null on any failure. */
-export async function parseCodexOutput(outputPath: string): Promise<CodexReviewOutput | null> {
+export async function parseCodexOutput(
+  outputPath: string
+): Promise<CodexReviewOutput | null> {
   await debugLog("PARSE_OUTPUT_START", { outputPath });
 
   try {
@@ -278,7 +315,11 @@ export async function parseCodexOutput(outputPath: string): Promise<CodexReviewO
     const text = await readFile(outputPath, "utf-8");
 
     // Clean up temp file
-    try { await unlink(outputPath); } catch { /* ignore */ }
+    try {
+      await unlink(outputPath);
+    } catch {
+      /* ignore */
+    }
 
     if (!text.trim()) {
       await debugLog("PARSE_OUTPUT_EMPTY");
@@ -287,7 +328,9 @@ export async function parseCodexOutput(outputPath: string): Promise<CodexReviewO
 
     const parsed = JSON.parse(text);
     if (!parsed || !Array.isArray(parsed.findings)) {
-      await debugLog("PARSE_OUTPUT_INVALID_SHAPE", { hasFindings: !!parsed?.findings });
+      await debugLog("PARSE_OUTPUT_INVALID_SHAPE", {
+        hasFindings: !!parsed?.findings,
+      });
       return null;
     }
 
@@ -299,9 +342,16 @@ export async function parseCodexOutput(outputPath: string): Promise<CodexReviewO
 
     return parsed as CodexReviewOutput;
   } catch (err) {
-    await debugLog("PARSE_OUTPUT_ERROR", err instanceof Error ? err.message : String(err));
+    await debugLog(
+      "PARSE_OUTPUT_ERROR",
+      err instanceof Error ? err.message : String(err)
+    );
     // Clean up on error too
-    try { await unlink(outputPath); } catch { /* ignore */ }
+    try {
+      await unlink(outputPath);
+    } catch {
+      /* ignore */
+    }
     return null;
   }
 }
@@ -328,17 +378,26 @@ export function transformReviewFindings(
   source: string,
   cwd?: string,
   author?: string,
-  pathTransform?: (path: string) => string,
+  pathTransform?: (path: string) => string
 ): ReviewAnnotationInput[] {
   // Route every finding by what it carries — nothing is dropped. No usable file
   // becomes a general comment; a file without a line range, a whole-file comment.
   const annotations = findings.map((f) => {
     const loc = f.code_location;
-    const rawFile = loc && typeof loc.absolute_file_path === "string" ? loc.absolute_file_path : "";
+    const rawFile =
+      loc && typeof loc.absolute_file_path === "string"
+        ? loc.absolute_file_path
+        : "";
     const filePath = rawFile
-      ? (pathTransform ? pathTransform(toRelativePath(rawFile, cwd)) : toRelativePath(rawFile, cwd))
+      ? pathTransform
+        ? pathTransform(toRelativePath(rawFile, cwd))
+        : toRelativePath(rawFile, cwd)
       : "";
-    const placement = classifyFindingPlacement(filePath, loc?.line_range?.start, loc?.line_range?.end);
+    const placement = classifyFindingPlacement(
+      filePath,
+      loc?.line_range?.start,
+      loc?.line_range?.end
+    );
     return {
       source,
       filePath: placement.filePath,

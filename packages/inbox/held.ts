@@ -6,7 +6,10 @@
  * closes (`settleOwn`; when that happens and how it moves: settle.ts). Pure.
  */
 
-import type { InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
+import type {
+  InboxListRow,
+  InboxListSection,
+} from "@plannotator/core/inbox-types";
 
 export interface HeldNotice {
   count: number;
@@ -14,9 +17,12 @@ export interface HeldNotice {
   text: string | null;
 }
 
-function rowsById(sections: readonly InboxListSection[]): Map<string, InboxListRow> {
+function rowsById(
+  sections: readonly InboxListSection[]
+): Map<string, InboxListRow> {
   const out = new Map<string, InboxListRow>();
-  for (const section of sections) for (const row of section.threads) out.set(row.thread_id, row);
+  for (const section of sections)
+    for (const row of section.threads) out.set(row.thread_id, row);
   return out;
 }
 
@@ -29,7 +35,7 @@ function rowsById(sections: readonly InboxListSection[]): Map<string, InboxListR
  */
 function lastAgentAt(row: InboxListRow): string | null {
   if (row.last_agent_at !== undefined) return row.last_agent_at;
-  return row.last_author === 'agent' ? row.last_at : null;
+  return row.last_author === "agent" ? row.last_at : null;
 }
 
 /**
@@ -46,15 +52,21 @@ function lastAgentAt(row: InboxListRow): string | null {
  * unarchived it). A thread read somewhere else (a phone, another tab) is not
  * exempt: this tab has not shown it, so it stays news here.
  */
-function hasNewAgentActivity(old: InboxListRow | undefined, row: InboxListRow, openedHere?: ReadonlySet<string>): boolean {
+function hasNewAgentActivity(
+  old: InboxListRow | undefined,
+  row: InboxListRow,
+  openedHere?: ReadonlySet<string>
+): boolean {
   const at = lastAgentAt(row);
   // The person's own reply came after the agent's last message (`sent` reads
   // past the notes): whatever the agent wrote before it, they answered, on
   // screen or not. Without notes this is the old `last_author === 'agent'` rule.
   if (at === null || (row.sent ?? null) !== null) return false;
-  if (old === undefined) return !(openedHere?.has(row.thread_id) && row.unseen === 0);
+  if (old === undefined)
+    return !(openedHere?.has(row.thread_id) && row.unseen === 0);
   // An older row on screen without the field: compare with its last_at, as before.
-  const before = old.last_agent_at !== undefined ? (old.last_agent_at ?? '') : old.last_at;
+  const before =
+    old.last_agent_at !== undefined ? (old.last_agent_at ?? "") : old.last_at;
   return at > before;
 }
 
@@ -73,7 +85,10 @@ export interface OpenThread {
 }
 
 /** `row` is the open thread's, and nothing an agent wrote after the close is in it. */
-function isOpenRow(row: InboxListRow, open: OpenThread | null | undefined): boolean {
+function isOpenRow(
+  row: InboxListRow,
+  open: OpenThread | null | undefined
+): boolean {
   if (!open || row.thread_id !== open.threadId) return false;
   if (open.asOf === undefined) return true;
   return open.asOf !== null && !hasNewAgentActivity(open.asOf, row);
@@ -91,7 +106,7 @@ export function heldNotice(
   shown: readonly InboxListSection[],
   latest: readonly InboxListSection[],
   openedHere?: ReadonlySet<string>,
-  open?: OpenThread | null,
+  open?: OpenThread | null
 ): HeldNotice {
   const before = rowsById(shown);
   // By id: two projects can share a name ("api" at work and at home), and two
@@ -102,12 +117,19 @@ export function heldNotice(
     // The thread the person has open (or just closed, until the list settles)
     // is never news here: its own row and its pill say what arrived there.
     if (isOpenRow(row, open)) continue;
-    if (!hasNewAgentActivity(before.get(row.thread_id), row, openedHere)) continue;
+    if (!hasNewAgentActivity(before.get(row.thread_id), row, openedHere))
+      continue;
     count += 1;
     projects.set(row.project.id, row.project.name);
   }
   if (count === 0) return { count, text: null };
-  return { count, text: projects.size === 1 ? `${count} new in ${[...projects.values()][0]}` : `${count} new` };
+  return {
+    count,
+    text:
+      projects.size === 1
+        ? `${count} new in ${[...projects.values()][0]}`
+        : `${count} new`,
+  };
 }
 
 /**
@@ -119,7 +141,11 @@ export function heldNotice(
  * reply. A row with new agent activity keeps what was on screen: that change
  * waits behind "N new". A row whose thread is gone stays as it was.
  */
-export function refreshHeldRows(shown: readonly InboxListSection[], latest: readonly InboxListSection[], open?: OpenThread | null): InboxListSection[] {
+export function refreshHeldRows(
+  shown: readonly InboxListSection[],
+  latest: readonly InboxListSection[],
+  open?: OpenThread | null
+): InboxListSection[] {
   const fresh = rowsById(latest);
   return shown.map((section) => ({
     ...section,
@@ -127,14 +153,19 @@ export function refreshHeldRows(shown: readonly InboxListSection[], latest: read
       const next = fresh.get(row.thread_id);
       // The open thread's row always tells its state, in place: bold when an
       // agent message arrives, not bold once it is seen (it never moves).
-      return next && (isOpenRow(next, open) || !hasNewAgentActivity(row, next)) ? next : row;
+      return next && (isOpenRow(next, open) || !hasNewAgentActivity(row, next))
+        ? next
+        : row;
     }),
   }));
 }
 
 /** The list's own order within a section (packages/shared/inbox/list.ts): newest first, ties on the thread id. */
 function newestFirst(left: InboxListRow, right: InboxListRow): number {
-  return right.last_at.localeCompare(left.last_at) || left.thread_id.localeCompare(right.thread_id);
+  return (
+    right.last_at.localeCompare(left.last_at) ||
+    left.thread_id.localeCompare(right.thread_id)
+  );
 }
 
 /**
@@ -154,7 +185,7 @@ export function settleOwn(
   shown: readonly InboxListSection[],
   latest: readonly InboxListSection[],
   openedHere?: ReadonlySet<string>,
-  open?: OpenThread | null,
+  open?: OpenThread | null
 ): InboxListSection[] {
   const before = rowsById(shown);
   const known = new Set(latest.map((section) => section.id));
@@ -170,17 +201,26 @@ export function settleOwn(
       // The thread just closed settles where its state puts it, an agent
       // message that arrived while it was open included: seen, by its state
       // (often Quiet); not yet seen, back as unread (New, or Waiting when it asks).
-      if (isOpenRow(row, open) || !hasNewAgentActivity(old, row, openedHere)) put(section.id, row);
+      if (isOpenRow(row, open) || !hasNewAgentActivity(old, row, openedHere))
+        put(section.id, row);
       // Archived by the person while it was open (markHeldRowArchived), and an agent wrote in it after
       // the close (an agent message before the close made it the open row, settled above by its state:
       // back unread when not seen): the archive settles (the row leaves) and that message waits behind
       // "N new", like any agent activity.
-      else if (old && (old.resolved_at ?? null) !== null && old.back_from_archive !== true) continue;
+      else if (
+        old &&
+        (old.resolved_at ?? null) !== null &&
+        old.back_from_archive !== true
+      )
+        continue;
       // Held: the state on screen, in the section that state sits in.
       else if (old) put(known.has(old.section) ? old.section : section.id, old);
     }
   }
-  return latest.map((section) => ({ ...section, threads: (buckets.get(section.id) ?? []).sort(newestFirst) }));
+  return latest.map((section) => ({
+    ...section,
+    threads: (buckets.get(section.id) ?? []).sort(newestFirst),
+  }));
 }
 
 /**
@@ -192,7 +232,11 @@ export function settleOwn(
  * place there, instead of staying where it was (folded Quiet, say). Nothing
  * else moves. Without a row for it in `latest` the list stays as it is.
  */
-export function settleThread(shown: readonly InboxListSection[], latest: readonly InboxListSection[], threadId: string): InboxListSection[] {
+export function settleThread(
+  shown: readonly InboxListSection[],
+  latest: readonly InboxListSection[],
+  threadId: string
+): InboxListSection[] {
   const next = rowsById(latest).get(threadId);
   if (!next) return shown.map((section) => ({ ...section }));
   return shown.map((section) => {
@@ -211,27 +255,53 @@ export function settleThread(shown: readonly InboxListSection[], latest: readonl
  * place instead ("Archived", not bold), where it stays until the person
  * leaves the thread and the list catches up without it.
  */
-export function markHeldRowArchived(shown: readonly InboxListSection[], threadId: string, at: string): InboxListSection[] {
+export function markHeldRowArchived(
+  shown: readonly InboxListSection[],
+  threadId: string,
+  at: string
+): InboxListSection[] {
   return shown.map((section) => ({
     ...section,
     threads: section.threads.map((row) =>
-      row.thread_id === threadId ? { ...row, resolved_at: row.resolved_at ?? at, section: 'quiet' as const, unread: false } : row,
+      row.thread_id === threadId
+        ? {
+            ...row,
+            resolved_at: row.resolved_at ?? at,
+            section: "quiet" as const,
+            unread: false,
+          }
+        : row
     ),
   }));
 }
 
 /** One project's rows only; the sections stay, empty ones included. */
-export function filterSections(sections: readonly InboxListSection[], projectId: string | null): InboxListSection[] {
+export function filterSections(
+  sections: readonly InboxListSection[],
+  projectId: string | null
+): InboxListSection[] {
   if (!projectId) return sections.map((s) => ({ ...s }));
-  return sections.map((s) => ({ ...s, threads: s.threads.filter((row) => row.project.id === projectId) }));
+  return sections.map((s) => ({
+    ...s,
+    threads: s.threads.filter((row) => row.project.id === projectId),
+  }));
 }
 
 /** The rows that wait on the person (Stopped, Holding, Waiting): the sidebar counts. */
-export function waitingCount(sections: readonly InboxListSection[], projectId?: string): number {
+export function waitingCount(
+  sections: readonly InboxListSection[],
+  projectId?: string
+): number {
   let n = 0;
   for (const section of sections) {
-    if (section.id !== 'stopped' && section.id !== 'holding' && section.id !== 'waiting') continue;
-    for (const row of section.threads) if (!projectId || row.project.id === projectId) n += 1;
+    if (
+      section.id !== "stopped" &&
+      section.id !== "holding" &&
+      section.id !== "waiting"
+    )
+      continue;
+    for (const row of section.threads)
+      if (!projectId || row.project.id === projectId) n += 1;
   }
   return n;
 }

@@ -1,12 +1,12 @@
-import { REVIEW_PANEL_TYPES } from './reviewPanelTypes';
-import { ReviewDiffPanel } from './panels/ReviewDiffPanel';
-import { ReviewAgentJobDetailPanel } from './panels/ReviewAgentJobDetailPanel';
-import { ReviewPROverviewPanel } from './panels/ReviewPROverviewPanel';
-import { ReviewPRArtifactsPanel } from './panels/ReviewPRArtifactsPanel';
-import { ReviewAllFilesDiffPanel } from './panels/ReviewAllFilesDiffPanel';
-import { ReviewCodeNavPanel } from './panels/ReviewCodeNavPanel';
-import { ReviewSemanticDiffPanel } from './panels/ReviewSemanticDiffPanel';
-import { ReviewCallFlowPanel } from './panels/ReviewCallFlowPanel';
+import { ReviewAgentJobDetailPanel } from "./panels/ReviewAgentJobDetailPanel";
+import { ReviewAllFilesDiffPanel } from "./panels/ReviewAllFilesDiffPanel";
+import { ReviewCallFlowPanel } from "./panels/ReviewCallFlowPanel";
+import { ReviewCodeNavPanel } from "./panels/ReviewCodeNavPanel";
+import { ReviewDiffPanel } from "./panels/ReviewDiffPanel";
+import { ReviewPRArtifactsPanel } from "./panels/ReviewPRArtifactsPanel";
+import { ReviewPROverviewPanel } from "./panels/ReviewPROverviewPanel";
+import { ReviewSemanticDiffPanel } from "./panels/ReviewSemanticDiffPanel";
+import { REVIEW_PANEL_TYPES } from "./reviewPanelTypes";
 
 /**
  * Component registry for dockview — maps panel type strings to React components.

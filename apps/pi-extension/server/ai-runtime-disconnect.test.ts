@@ -7,20 +7,27 @@ import { pathToFileURL } from "node:url";
 const tempDirs: string[] = [];
 
 afterEach(() => {
-	for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 describe("handlePiAIRequest client disconnect", () => {
-	// Pi runs this server under Node, and Bun's node:http shim does not report
-	// a client disconnect on the response, so the check runs in a real Node.
-	const node = Bun.which("node");
+  // Pi runs this server under Node, and Bun's node:http shim does not report
+  // a client disconnect on the response, so the check runs in a real Node.
+  const node = Bun.which("node");
 
-	test.skipIf(!node)("cancels the endpoint's stream when the browser goes away mid-answer", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-ai-disconnect-"));
-		tempDirs.push(dir);
-		const runner = join(dir, "runner.mjs");
-		const runtimeUrl = pathToFileURL(join(import.meta.dir, "ai-runtime.ts")).href;
-		writeFileSync(runner, `
+  test.skipIf(!node)(
+    "cancels the endpoint's stream when the browser goes away mid-answer",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-ai-disconnect-"));
+      tempDirs.push(dir);
+      const runner = join(dir, "runner.mjs");
+      const runtimeUrl = pathToFileURL(
+        join(import.meta.dir, "ai-runtime.ts")
+      ).href;
+      writeFileSync(
+        runner,
+        `
 			import { createServer } from "node:http";
 			import { handlePiAIRequest } from ${JSON.stringify(runtimeUrl)};
 			let cancelled = false;
@@ -47,14 +54,22 @@ describe("handlePiAIRequest client disconnect", () => {
 			console.log(JSON.stringify({ cancelled }));
 			server.close();
 			process.exit(0);
-		`);
-		const proc = Bun.spawn([node!, runner], { stdout: "pipe", stderr: "pipe" });
-		const [stdout, stderr, exitCode] = await Promise.all([
-			new Response(proc.stdout).text(),
-			new Response(proc.stderr).text(),
-			proc.exited,
-		]);
-		expect(exitCode, stderr).toBe(0);
-		expect(JSON.parse(stdout.trim().split("\n").at(-1)!)).toEqual({ cancelled: true });
-	}, 20_000);
+		`
+      );
+      const proc = Bun.spawn([node!, runner], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+      expect(exitCode, stderr).toBe(0);
+      expect(JSON.parse(stdout.trim().split("\n").at(-1)!)).toEqual({
+        cancelled: true,
+      });
+    },
+    20_000
+  );
 });

@@ -25,24 +25,24 @@ export interface RgbColor {
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 const NAMED_COLORS: Record<string, string> = {
-  white: '#ffffff',
-  black: '#000000',
-  red: '#ff0000',
-  green: '#008000',
-  blue: '#0000ff',
-  yellow: '#ffff00',
-  navy: '#000080',
-  grey: '#808080',
-  gray: '#808080',
-  lightgrey: '#d3d3d3',
-  lightgray: '#d3d3d3',
-  darkgrey: '#a9a9a9',
-  darkgray: '#a9a9a9',
-  silver: '#c0c0c0',
-  orange: '#ffa500',
-  purple: '#800080',
-  teal: '#008080',
-  transparent: '#00000000',
+  white: "#ffffff",
+  black: "#000000",
+  red: "#ff0000",
+  green: "#008000",
+  blue: "#0000ff",
+  yellow: "#ffff00",
+  navy: "#000080",
+  grey: "#808080",
+  gray: "#808080",
+  lightgrey: "#d3d3d3",
+  lightgray: "#d3d3d3",
+  darkgrey: "#a9a9a9",
+  darkgray: "#a9a9a9",
+  silver: "#c0c0c0",
+  orange: "#ffa500",
+  purple: "#800080",
+  teal: "#008080",
+  transparent: "#00000000",
 };
 
 /**
@@ -55,12 +55,14 @@ const NAMED_COLORS: Record<string, string> = {
  * `lab()`, `lch()`, `color(srgb|srgb-linear|display-p3 ...)`, and a handful of
  * named colours. Wide-gamut input is clipped to sRGB per channel.
  */
-export function parseCssColor(input: string | null | undefined): RgbColor | undefined {
-  if (typeof input !== 'string') return undefined;
+export function parseCssColor(
+  input: string | null | undefined
+): RgbColor | undefined {
+  if (typeof input !== "string") return undefined;
   const value = input.trim().toLowerCase();
   if (!value) return undefined;
 
-  if (value.startsWith('#')) return parseHex(value);
+  if (value.startsWith("#")) return parseHex(value);
   if (value in NAMED_COLORS) return parseHex(NAMED_COLORS[value]);
 
   const fn = value.match(/^([a-z-]+)\((.*)\)$/s);
@@ -69,21 +71,21 @@ export function parseCssColor(input: string | null | undefined): RgbColor | unde
   const body = fn[2].trim();
 
   switch (name) {
-    case 'rgb':
-    case 'rgba':
+    case "rgb":
+    case "rgba":
       return parseRgbFunction(body);
-    case 'hsl':
-    case 'hsla':
+    case "hsl":
+    case "hsla":
       return parseHslFunction(body);
-    case 'oklch':
+    case "oklch":
       return parseOklchFunction(body);
-    case 'oklab':
+    case "oklab":
       return parseOklabFunction(body);
-    case 'lab':
+    case "lab":
       return parseLabFunction(body);
-    case 'lch':
+    case "lch":
       return parseLchFunction(body);
-    case 'color':
+    case "color":
       return parseColorFunction(body);
     default:
       return undefined;
@@ -114,10 +116,12 @@ function parseHex(value: string): RgbColor | undefined {
 }
 
 /** Split a function body into channel tokens and an optional `/ alpha`. */
-function splitChannels(body: string): { parts: string[]; alpha: string | undefined } | undefined {
+function splitChannels(
+  body: string
+): { parts: string[]; alpha: string | undefined } | undefined {
   let main = body;
   let alpha: string | undefined;
-  const slash = body.indexOf('/');
+  const slash = body.indexOf("/");
   if (slash >= 0) {
     main = body.slice(0, slash);
     alpha = body.slice(slash + 1).trim();
@@ -135,19 +139,19 @@ function splitChannels(body: string): { parts: string[]; alpha: string | undefin
 }
 
 function parseNumber(token: string, scale = 1): number | undefined {
-  if (token === 'none') return 0;
+  if (token === "none") return 0;
   const m = token.match(/^(-?\d*\.?\d+(?:e[-+]?\d+)?)(%|deg|rad|grad|turn)?$/);
   if (!m) return undefined;
   const n = Number.parseFloat(m[1]);
   if (!Number.isFinite(n)) return undefined;
   switch (m[2]) {
-    case '%':
+    case "%":
       return (n / 100) * scale;
-    case 'rad':
+    case "rad":
       return (n * 180) / Math.PI;
-    case 'grad':
+    case "grad":
       return n * 0.9;
-    case 'turn':
+    case "turn":
       return n * 360;
     default:
       return n;
@@ -163,10 +167,18 @@ function parseAlpha(token: string | undefined): number | undefined {
 function parseRgbFunction(body: string): RgbColor | undefined {
   const split = splitChannels(body);
   if (!split) return undefined;
-  const ch = split.parts.map((p) => (p.endsWith('%') ? parseNumber(p, 1) : (parseNumber(p) ?? NaN) / 255));
+  const ch = split.parts.map((p) =>
+    p.endsWith("%") ? parseNumber(p, 1) : (parseNumber(p) ?? NaN) / 255
+  );
   const a = parseAlpha(split.alpha);
-  if (ch.some((v) => v === undefined || Number.isNaN(v)) || a === undefined) return undefined;
-  return { r: clamp01(ch[0] as number), g: clamp01(ch[1] as number), b: clamp01(ch[2] as number), a };
+  if (ch.some((v) => v === undefined || Number.isNaN(v)) || a === undefined)
+    return undefined;
+  return {
+    r: clamp01(ch[0] as number),
+    g: clamp01(ch[1] as number),
+    b: clamp01(ch[2] as number),
+    a,
+  };
 }
 
 function parseHslFunction(body: string): RgbColor | undefined {
@@ -176,12 +188,17 @@ function parseHslFunction(body: string): RgbColor | undefined {
   const s = parseNumber(split.parts[1], 1);
   const l = parseNumber(split.parts[2], 1);
   const a = parseAlpha(split.alpha);
-  if (h === undefined || s === undefined || l === undefined || a === undefined) return undefined;
+  if (h === undefined || s === undefined || l === undefined || a === undefined)
+    return undefined;
   const { r, g, b } = hslToRgb(((h % 360) + 360) % 360, clamp01(s), clamp01(l));
   return { r, g, b, a };
 }
 
-function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
+function hslToRgb(
+  h: number,
+  s: number,
+  l: number
+): { r: number; g: number; b: number } {
   const c = (1 - Math.abs(2 * l - 1)) * s;
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
   const m = l - c / 2;
@@ -202,7 +219,8 @@ function parseOklchFunction(body: string): RgbColor | undefined {
   const C = parseNumber(split.parts[1], 0.4);
   const H = parseNumber(split.parts[2]);
   const a = parseAlpha(split.alpha);
-  if (L === undefined || C === undefined || H === undefined || a === undefined) return undefined;
+  if (L === undefined || C === undefined || H === undefined || a === undefined)
+    return undefined;
   return { ...oklchToRgb({ L, C, H }), a };
 }
 
@@ -213,7 +231,13 @@ function parseOklabFunction(body: string): RgbColor | undefined {
   const aa = parseNumber(split.parts[1], 0.4);
   const bb = parseNumber(split.parts[2], 0.4);
   const a = parseAlpha(split.alpha);
-  if (L === undefined || aa === undefined || bb === undefined || a === undefined) return undefined;
+  if (
+    L === undefined ||
+    aa === undefined ||
+    bb === undefined ||
+    a === undefined
+  )
+    return undefined;
   return { ...oklabToRgb({ L, a: aa, b: bb }), a };
 }
 
@@ -224,7 +248,13 @@ function parseLabFunction(body: string): RgbColor | undefined {
   const aa = parseNumber(split.parts[1], 125);
   const bb = parseNumber(split.parts[2], 125);
   const a = parseAlpha(split.alpha);
-  if (L === undefined || aa === undefined || bb === undefined || a === undefined) return undefined;
+  if (
+    L === undefined ||
+    aa === undefined ||
+    bb === undefined ||
+    a === undefined
+  )
+    return undefined;
   return { ...xyzToRgb(labToXyz(L, aa, bb)), a };
 }
 
@@ -235,7 +265,8 @@ function parseLchFunction(body: string): RgbColor | undefined {
   const C = parseNumber(split.parts[1], 150);
   const H = parseNumber(split.parts[2]);
   const a = parseAlpha(split.alpha);
-  if (L === undefined || C === undefined || H === undefined || a === undefined) return undefined;
+  if (L === undefined || C === undefined || H === undefined || a === undefined)
+    return undefined;
   const rad = (H * Math.PI) / 180;
   return { ...xyzToRgb(labToXyz(L, C * Math.cos(rad), C * Math.sin(rad))), a };
 }
@@ -251,11 +282,16 @@ function parseColorFunction(body: string): RgbColor | undefined {
   if (ch.some((v) => v === undefined) || a === undefined) return undefined;
   const [x, y, z] = ch as [number, number, number];
   switch (space) {
-    case 'srgb':
+    case "srgb":
       return { r: clamp01(x), g: clamp01(y), b: clamp01(z), a };
-    case 'srgb-linear':
-      return { r: clamp01(linearToSrgb(x)), g: clamp01(linearToSrgb(y)), b: clamp01(linearToSrgb(z)), a };
-    case 'display-p3': {
+    case "srgb-linear":
+      return {
+        r: clamp01(linearToSrgb(x)),
+        g: clamp01(linearToSrgb(y)),
+        b: clamp01(linearToSrgb(z)),
+        a,
+      };
+    case "display-p3": {
       const lin = [srgbToLinear(x), srgbToLinear(y), srgbToLinear(z)];
       // display-p3 (linear) -> XYZ D65
       const X = 0.4865709 * lin[0] + 0.2656677 * lin[1] + 0.1982173 * lin[2];
@@ -290,7 +326,11 @@ function xyzToRgb({ X, Y, Z }: Xyz): { r: number; g: number; b: number } {
   const rl = 3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z;
   const gl = -0.969266 * X + 1.8760108 * Y + 0.041556 * Z;
   const bl = 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z;
-  return { r: clamp01(linearToSrgb(rl)), g: clamp01(linearToSrgb(gl)), b: clamp01(linearToSrgb(bl)) };
+  return {
+    r: clamp01(linearToSrgb(rl)),
+    g: clamp01(linearToSrgb(gl)),
+    b: clamp01(linearToSrgb(bl)),
+  };
 }
 
 /** CIE Lab (D50 white as CSS specifies) -> XYZ D65 via Bradford. */
@@ -304,14 +344,14 @@ function labToXyz(L: number, a: number, b: number): Xyz {
   const yr = L > k * e ? Math.pow((L + 16) / 116, 3) : L / k;
   const zr = Math.pow(fz, 3) > e ? Math.pow(fz, 3) : (116 * fz - 16) / k;
   // D50 reference white
-  const X50 = xr * 0.3457 / 0.3585;
+  const X50 = (xr * 0.3457) / 0.3585;
   const Y50 = yr;
-  const Z50 = zr * (1 - 0.3457 - 0.3585) / 0.3585;
+  const Z50 = (zr * (1 - 0.3457 - 0.3585)) / 0.3585;
   // Bradford D50 -> D65
   return {
     X: 0.9554734 * X50 - 0.0230985 * Y50 + 0.0632593 * Z50,
     Y: -0.0283697 * X50 + 1.0099954 * Y50 + 0.0210413 * Z50,
-    Z: 0.0123141 * X50 - 0.0205050 * Y50 + 1.3299098 * Z50,
+    Z: 0.0123141 * X50 - 0.020505 * Y50 + 1.3299098 * Z50,
   };
 }
 
@@ -328,13 +368,27 @@ export interface Oklch {
   H: number;
 }
 
-export function rgbToOklab({ r, g, b }: { r: number; g: number; b: number }): Oklab {
+export function rgbToOklab({
+  r,
+  g,
+  b,
+}: {
+  r: number;
+  g: number;
+  b: number;
+}): Oklab {
   const lr = srgbToLinear(r);
   const lg = srgbToLinear(g);
   const lb = srgbToLinear(b);
-  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
-  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
-  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+  const l = Math.cbrt(
+    0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb
+  );
+  const m = Math.cbrt(
+    0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb
+  );
+  const s = Math.cbrt(
+    0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb
+  );
   return {
     L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
     a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
@@ -342,7 +396,11 @@ export function rgbToOklab({ r, g, b }: { r: number; g: number; b: number }): Ok
   };
 }
 
-export function oklabToRgb({ L, a, b }: Oklab): { r: number; g: number; b: number } {
+export function oklabToRgb({ L, a, b }: Oklab): {
+  r: number;
+  g: number;
+  b: number;
+} {
   const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
   const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
   const s_ = L - 0.0894841775 * a - 1.291485548 * b;
@@ -352,7 +410,11 @@ export function oklabToRgb({ L, a, b }: Oklab): { r: number; g: number; b: numbe
   const lr = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
   const lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
   const lb = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
-  return { r: clamp01(linearToSrgb(lr)), g: clamp01(linearToSrgb(lg)), b: clamp01(linearToSrgb(lb)) };
+  return {
+    r: clamp01(linearToSrgb(lr)),
+    g: clamp01(linearToSrgb(lg)),
+    b: clamp01(linearToSrgb(lb)),
+  };
 }
 
 export function oklabToOklch({ L, a, b }: Oklab): Oklch {
@@ -396,17 +458,36 @@ export function mixOklab(from: RgbColor, to: RgbColor, t: number): RgbColor {
   const k = clamp01(t);
   const a = rgbToOklab(from);
   const b = rgbToOklab(to);
-  const rgb = oklabToRgb({ L: a.L + (b.L - a.L) * k, a: a.a + (b.a - a.a) * k, b: a.b + (b.b - a.b) * k });
+  const rgb = oklabToRgb({
+    L: a.L + (b.L - a.L) * k,
+    a: a.a + (b.a - a.a) * k,
+    b: a.b + (b.b - a.b) * k,
+  });
   return { ...rgb, a: 1 };
 }
 
 /** WCAG relative luminance of an opaque sRGB colour. */
-export function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }): number {
-  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
+export function relativeLuminance({
+  r,
+  g,
+  b,
+}: {
+  r: number;
+  g: number;
+  b: number;
+}): number {
+  return (
+    0.2126 * srgbToLinear(r) +
+    0.7152 * srgbToLinear(g) +
+    0.0722 * srgbToLinear(b)
+  );
 }
 
 /** WCAG 2.x contrast ratio between two opaque colours (1..21). */
-export function contrastRatio(a: { r: number; g: number; b: number }, b: { r: number; g: number; b: number }): number {
+export function contrastRatio(
+  a: { r: number; g: number; b: number },
+  b: { r: number; g: number; b: number }
+): number {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
   const light = Math.max(la, lb);
@@ -422,16 +503,27 @@ export function quantize(color: RgbColor): RgbColor {
 }
 
 /** `#rrggbb` (alpha dropped; callers composite first when it matters). */
-export function toHex({ r, g, b }: { r: number; g: number; b: number }): string {
+export function toHex({
+  r,
+  g,
+  b,
+}: {
+  r: number;
+  g: number;
+  b: number;
+}): string {
   const h = (v: number) =>
     Math.round(clamp01(v) * 255)
       .toString(16)
-      .padStart(2, '0');
+      .padStart(2, "0");
   return `#${h(r)}${h(g)}${h(b)}`;
 }
 
 /** Parse, then composite any alpha over `backdrop` so the result is opaque. */
-export function parseOpaqueColor(value: string | null | undefined, backdrop: RgbColor): RgbColor | undefined {
+export function parseOpaqueColor(
+  value: string | null | undefined,
+  backdrop: RgbColor
+): RgbColor | undefined {
   const parsed = parseCssColor(value);
   if (!parsed) return undefined;
   return compositeOver(parsed, backdrop);
@@ -453,7 +545,10 @@ export function withMaxChroma(color: RgbColor, maxC: number): RgbColor {
 /** Rotate hue by `deg` in OKLCH. */
 export function rotateHue(color: RgbColor, deg: number): RgbColor {
   const lch = rgbToOklch(color);
-  return { ...oklchToRgb({ ...lch, H: (((lch.H + deg) % 360) + 360) % 360 }), a: 1 };
+  return {
+    ...oklchToRgb({ ...lch, H: (((lch.H + deg) % 360) + 360) % 360 }),
+    a: 1,
+  };
 }
 
 /** Smallest angular distance between two hues (degrees, 0..180). */

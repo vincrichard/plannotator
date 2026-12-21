@@ -43,7 +43,7 @@ export function stripAtPrefix(input: string): string {
  */
 export function resolveAtReference(
   input: string,
-  exists: (candidate: string) => boolean,
+  exists: (candidate: string) => boolean
 ): string | null {
   const stripped = stripAtPrefix(input);
   if (exists(stripped)) return stripped;

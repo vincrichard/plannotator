@@ -3,12 +3,17 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { FAKE_CODEX_MODEL, fakeAgentClis } from "../../tests/test-fixtures/fake-agent-clis.ts";
+
+import {
+  FAKE_CODEX_MODEL,
+  fakeAgentClis,
+} from "../../tests/test-fixtures/fake-agent-clis.ts";
 
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 describe("createAIRuntime (Bun) with a session bridge", () => {
@@ -25,8 +30,12 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
     tempDirs.push(dir);
     const marker = fakeCodex(dir);
     const runner = join(dir, "runner.ts");
-    const runtimeUrl = pathToFileURL(join(import.meta.dir, "ai-runtime.ts")).href;
-    writeFileSync(runner, `
+    const runtimeUrl = pathToFileURL(
+      join(import.meta.dir, "ai-runtime.ts")
+    ).href;
+    writeFileSync(
+      runner,
+      `
       import { createAIRuntime } from ${JSON.stringify(runtimeUrl)};
       const asks = [];
       const bridge = {
@@ -93,7 +102,8 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
         reboundStatus,
         asksFromRebound: asks.length,
       }));
-    `);
+    `
+    );
     const proc = Bun.spawn([process.execPath, runner], {
       cwd: import.meta.dir,
       env: { ...process.env, PATH: `${dir}:/usr/bin:/bin` },
@@ -146,8 +156,12 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
     tempDirs.push(dir);
     fakeAgentClis(dir);
     const runner = join(dir, "runner.ts");
-    const runtimeUrl = pathToFileURL(join(import.meta.dir, "ai-runtime.ts")).href;
-    writeFileSync(runner, `
+    const runtimeUrl = pathToFileURL(
+      join(import.meta.dir, "ai-runtime.ts")
+    ).href;
+    writeFileSync(
+      runner,
+      `
       import { createAIRuntime } from ${JSON.stringify(runtimeUrl)};
       const bridge = { host: "claude-code", modes: { turn: true, transient: false }, status: () => "ready", ask: () => {} };
       const runtime = await createAIRuntime({ cwd: ${JSON.stringify(dir)}, sessionBridge: bridge, getServerPort: () => 4321 });
@@ -175,7 +189,8 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
       }
       runtime.dispose();
       console.log(JSON.stringify({ codex, claude: { providerIds: claude.providerIds, ids: claude.catalog.map((p) => p.id), toolVersion: claude.catalog[0]?.toolVersion ?? null }, sessionStatus }));
-    `);
+    `
+    );
     const proc = Bun.spawn([process.execPath, runner], {
       cwd: import.meta.dir,
       env: { ...process.env, PATH: `${dir}:/usr/bin:/bin` },
@@ -193,10 +208,21 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
       // static fallback, with the version the "From your installed" hint shows.
       codex: {
         providerIds: ["session-bridge"],
-        catalog: [{ id: "codex-sdk", modelIds: [FAKE_CODEX_MODEL], modelsSource: "discovered", toolVersion: "0.999.0" }],
+        catalog: [
+          {
+            id: "codex-sdk",
+            modelIds: [FAKE_CODEX_MODEL],
+            modelsSource: "discovered",
+            toolVersion: "0.999.0",
+          },
+        ],
       },
       // Claude: the request reaches the installed CLI (its version is read).
-      claude: { providerIds: ["session-bridge"], ids: ["claude-agent-sdk"], toolVersion: "2.1.999" },
+      claude: {
+        providerIds: ["session-bridge"],
+        ids: ["claude-agent-sdk"],
+        toolVersion: "2.1.999",
+      },
       sessionStatus: { "codex-sdk": 503, "claude-agent-sdk": 503 },
     });
   }, 30_000);
@@ -207,14 +233,19 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
     tempDirs.push(dir);
     fakeCodex(dir);
     const runner = join(dir, "runner.ts");
-    const runtimeUrl = pathToFileURL(join(import.meta.dir, "ai-runtime.ts")).href;
-    writeFileSync(runner, `
+    const runtimeUrl = pathToFileURL(
+      join(import.meta.dir, "ai-runtime.ts")
+    ).href;
+    writeFileSync(
+      runner,
+      `
       import { createAIRuntime } from ${JSON.stringify(runtimeUrl)};
       const runtime = await createAIRuntime({ cwd: ${JSON.stringify(dir)}, pullSessionBridge: null, getServerPort: () => 4321 });
       const caps = await (await runtime.endpoints["/api/ai/capabilities"](new Request("http://localhost/api/ai/capabilities"))).json();
       runtime.dispose();
       console.log(JSON.stringify({ providerIds: caps.providers.map((p) => p.id), defaultProvider: caps.defaultProvider }));
-    `);
+    `
+    );
     const proc = Bun.spawn([process.execPath, runner], {
       cwd: import.meta.dir,
       env: { ...process.env, PATH: `${dir}:/usr/bin:/bin` },
@@ -235,12 +266,19 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
 
   // A host that launched this server as a separate process (OpenCode plugin,
   // Claude Code mod) hands it a bridge token through the environment.
-  async function runPullRunner(extraEnv: Record<string, string>, options: { discardFirst?: boolean } = {}) {
+  async function runPullRunner(
+    extraEnv: Record<string, string>,
+    options: { discardFirst?: boolean } = {}
+  ) {
     const dir = mkdtempSync(join(tmpdir(), "plannotator-pull-runtime-"));
     tempDirs.push(dir);
     const runner = join(dir, "runner.ts");
-    const runtimeUrl = pathToFileURL(join(import.meta.dir, "ai-runtime.ts")).href;
-    writeFileSync(runner, `
+    const runtimeUrl = pathToFileURL(
+      join(import.meta.dir, "ai-runtime.ts")
+    ).href;
+    writeFileSync(
+      runner,
+      `
       import { createAIRuntime, discardEnvPullSessionBridgeConfig } from ${JSON.stringify(runtimeUrl)};
       ${options.discardFirst ? "discardEnvPullSessionBridgeConfig();" : ""}
       const runtime = await createAIRuntime({ cwd: ${JSON.stringify(dir)}, getServerPort: () => 4321 });
@@ -266,7 +304,8 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
         statuses,
         tokenLeftInEnv: process.env.PLANNOTATOR_SESSION_BRIDGE_TOKEN ?? null,
       }));
-    `);
+    `
+    );
     const proc = Bun.spawn([process.execPath, runner], {
       cwd: import.meta.dir,
       env: {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { htmlToMarkdown } from "./html-to-markdown";
 
 describe("htmlToMarkdown", () => {
@@ -9,7 +10,8 @@ describe("htmlToMarkdown", () => {
   });
 
   test("converts tables with explicit thead", () => {
-    const html = "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>";
+    const html =
+      "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>";
     const md = htmlToMarkdown(html);
     expect(md).toContain("| A");
     expect(md).toContain("| ---");
@@ -17,7 +19,8 @@ describe("htmlToMarkdown", () => {
   });
 
   test("converts tables WITHOUT thead (common HTML pattern)", () => {
-    const html = "<table><tr><th>Name</th><th>Value</th></tr><tr><td>foo</td><td>bar</td></tr></table>";
+    const html =
+      "<table><tr><th>Name</th><th>Value</th></tr><tr><td>foo</td><td>bar</td></tr></table>";
     const md = htmlToMarkdown(html);
     expect(md).toContain("| Name");
     expect(md).toContain("| ---");
@@ -25,7 +28,8 @@ describe("htmlToMarkdown", () => {
   });
 
   test("strips script, style, and noscript tags", () => {
-    const html = '<p>Visible</p><script>alert("xss")</script><style>.x{}</style><noscript>Hidden</noscript>';
+    const html =
+      '<p>Visible</p><script>alert("xss")</script><style>.x{}</style><noscript>Hidden</noscript>';
     const md = htmlToMarkdown(html);
     expect(md).toContain("Visible");
     expect(md).not.toContain("alert");
@@ -39,7 +43,7 @@ describe("htmlToMarkdown", () => {
   });
 
   test("preserves code blocks as fenced markdown", () => {
-    const md = htmlToMarkdown('<pre><code>const x = 1;</code></pre>');
+    const md = htmlToMarkdown("<pre><code>const x = 1;</code></pre>");
     expect(md).toContain("```");
     expect(md).toContain("const x = 1;");
   });

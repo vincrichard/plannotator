@@ -1,8 +1,15 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { DEMO_TOUR, DEMO_TOUR_ID } from '../../demoTour';
-import type { CodeTourData } from '@plannotator/shared/tour';
+import type { CodeTourData } from "@plannotator/shared/tour";
+import { useState, useEffect, useCallback, useRef } from "react";
 
-export type { TourDiffAnchor, TourKeyTakeaway, TourStop, TourQAItem, CodeTourData } from '@plannotator/shared/tour';
+import { DEMO_TOUR, DEMO_TOUR_ID } from "../../demoTour";
+
+export type {
+  TourDiffAnchor,
+  TourKeyTakeaway,
+  TourStop,
+  TourQAItem,
+  CodeTourData,
+} from "@plannotator/shared/tour";
 
 export interface UseTourDataReturn {
   tour: CodeTourData | null;
@@ -62,14 +69,21 @@ export function useTourData(jobId: string): UseTourDataReturn {
 
     fetch(`/api/tour/${jobId}`)
       .then((res) => {
-        if (!res.ok) throw new Error(res.status === 404 ? 'Tour not found' : `HTTP ${res.status}`);
+        if (!res.ok)
+          throw new Error(
+            res.status === 404 ? "Tour not found" : `HTTP ${res.status}`
+          );
         return res.json();
       })
       .then((data: CodeTourData) => {
         if (cancelled) return;
         setTour(data);
         skipNextSaveRef.current = true;
-        setChecked(data.checklist?.length > 0 ? data.checklist : new Array(data.qa_checklist.length).fill(false));
+        setChecked(
+          data.checklist?.length > 0
+            ? data.checklist
+            : new Array(data.qa_checklist.length).fill(false)
+        );
         setLoading(false);
       })
       .catch((err) => {
@@ -102,13 +116,13 @@ export function useTourData(jobId: string): UseTourDataReturn {
         saveTimerRef.current = null;
         if (!payload) return;
         fetch(`/api/tour/${jobId}/checklist`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ checked: payload }),
         }).catch(() => {});
       }, 500);
     },
-    [jobId],
+    [jobId]
   );
 
   // Pure functional updater — safe under React StrictMode's dev-only
@@ -142,8 +156,8 @@ export function useTourData(jobId: string): UseTourDataReturn {
       if (!payload || jobId === DEMO_TOUR_ID) return;
       // keepalive lets the request survive if this unmount is part of a tab close.
       fetch(`/api/tour/${jobId}/checklist`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ checked: payload }),
         keepalive: true,
       }).catch(() => {});

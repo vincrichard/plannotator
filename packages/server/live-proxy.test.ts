@@ -10,9 +10,10 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { connect } from "node:net";
 import { readFileSync } from "node:fs";
+import { connect } from "node:net";
 import { join } from "node:path";
+
 import {
   LIVE_PROXY_BRIDGE_PATH,
   createHtmlInjector,
@@ -26,12 +27,15 @@ import {
 } from "./live-proxy";
 
 const INJECT_TAG = `<script src="${LIVE_PROXY_BRIDGE_PATH}"></script>`;
-const BRIDGE_BODY = "window.__plannotatorLiveConfig = {\"token\":\"tok-abc123\",\"editorOrigins\":[\"http://localhost:4100\",\"http://127.0.0.1:4100\"]}; /* bridge */";
+const BRIDGE_BODY =
+  'window.__plannotatorLiveConfig = {"token":"tok-abc123","editorOrigins":["http://localhost:4100","http://127.0.0.1:4100"]}; /* bridge */';
 const EDITOR_ORIGINS = ["http://localhost:4100", "http://127.0.0.1:4100"];
 
-const HTML_PAGE = "<!doctype html><html><head><title>Fake App</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><div id=\"root\">hi</div><script src=\"/asset.js\"></script></body></html>";
+const HTML_PAGE =
+  '<!doctype html><html><head><title>Fake App</title><link rel="stylesheet" href="/style.css"></head><body><div id="root">hi</div><script src="/asset.js"></script></body></html>';
 const NO_HEAD_PAGE = "<html><body><p>bare</p></body></html>";
-const BANNER_COMMENT_PAGE = "<!doctype html><!-- @generated: do not edit <head> manually --><html><head><title>Gen</title></head><body>ok</body></html>";
+const BANNER_COMMENT_PAGE =
+  "<!doctype html><!-- @generated: do not edit <head> manually --><html><head><title>Gen</title></head><body>ok</body></html>";
 const BINARY_BYTES = new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253, 254, 255]);
 
 let upstreamHits: string[] = [];
@@ -68,7 +72,10 @@ beforeAll(() => {
           });
         case "/chunked-head-open": {
           // Splits the stream inside the <head ...> open tag.
-          const parts = ["<html><hea", "d data-x=\"1\"><title>c</title></head><body>ok</body></html>"];
+          const parts = [
+            "<html><hea",
+            'd data-x="1"><title>c</title></head><body>ok</body></html>',
+          ];
           const stream = new ReadableStream<Uint8Array>({
             async start(controller) {
               for (const part of parts) {
@@ -78,7 +85,9 @@ beforeAll(() => {
               controller.close();
             },
           });
-          return new Response(stream, { headers: { "Content-Type": "text/html" } });
+          return new Response(stream, {
+            headers: { "Content-Type": "text/html" },
+          });
         }
         case "/chunked-head-close": {
           // No head open tag; splits the stream inside the </head> marker.
@@ -92,7 +101,9 @@ beforeAll(() => {
               controller.close();
             },
           });
-          return new Response(stream, { headers: { "Content-Type": "text/html" } });
+          return new Response(stream, {
+            headers: { "Content-Type": "text/html" },
+          });
         }
         case "/banner-comment":
           // Codegen banner naming <head> inside a comment BEFORE the real
@@ -103,7 +114,10 @@ beforeAll(() => {
           });
         case "/chunked-banner-comment": {
           // The same banner, with the stream split inside the comment.
-          const parts = ["<!-- do not edit <he", "ad> by hand --><html><head><title>c</title></head><body>ok</body></html>"];
+          const parts = [
+            "<!-- do not edit <he",
+            "ad> by hand --><html><head><title>c</title></head><body>ok</body></html>",
+          ];
           const stream = new ReadableStream<Uint8Array>({
             async start(controller) {
               for (const part of parts) {
@@ -113,24 +127,36 @@ beforeAll(() => {
               controller.close();
             },
           });
-          return new Response(stream, { headers: { "Content-Type": "text/html" } });
+          return new Response(stream, {
+            headers: { "Content-Type": "text/html" },
+          });
         }
         case "/uppercase-content-type":
           // Media types are case-insensitive: this is HTML.
           return new Response(HTML_PAGE, {
-            headers: { "Content-Type": "TEXT/HTML; charset=UTF-8", "X-Frame-Options": "DENY" },
+            headers: {
+              "Content-Type": "TEXT/HTML; charset=UTF-8",
+              "X-Frame-Options": "DENY",
+            },
           });
         case "/asset.js":
-          recordedHeaders["asset-accept-encoding"] = req.headers.get("accept-encoding");
+          recordedHeaders["asset-accept-encoding"] =
+            req.headers.get("accept-encoding");
           return new Response("console.log('asset');", {
-            headers: { "Content-Type": "text/javascript", "X-Asset-Header": "kept" },
+            headers: {
+              "Content-Type": "text/javascript",
+              "X-Asset-Header": "kept",
+            },
           });
         case "/xfo-asset":
           // Non-HTML response that relies on X-Frame-Options: the proxy only
           // strips anti-framing where it replaces it (HTML), so this must
           // pass through with the app's protection intact.
-          return new Response("{\"ok\":true}", {
-            headers: { "Content-Type": "application/json", "X-Frame-Options": "DENY" },
+          return new Response('{"ok":true}', {
+            headers: {
+              "Content-Type": "application/json",
+              "X-Frame-Options": "DENY",
+            },
           });
         case "/binary":
           return new Response(BINARY_BYTES, {
@@ -165,21 +191,29 @@ beforeAll(() => {
             },
           });
           return new Response(stream, {
-            headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
+            headers: {
+              "Content-Type": "text/event-stream",
+              "Cache-Control": "no-cache",
+            },
           });
         }
         case "/headers":
           recordedHeaders["doc-host"] = req.headers.get("host");
-          recordedHeaders["doc-accept-encoding"] = req.headers.get("accept-encoding");
-          recordedHeaders["doc-x-forwarded-host"] = req.headers.get("x-forwarded-host");
-          recordedHeaders["doc-x-forwarded-proto"] = req.headers.get("x-forwarded-proto");
+          recordedHeaders["doc-accept-encoding"] =
+            req.headers.get("accept-encoding");
+          recordedHeaders["doc-x-forwarded-host"] =
+            req.headers.get("x-forwarded-host");
+          recordedHeaders["doc-x-forwarded-proto"] =
+            req.headers.get("x-forwarded-proto");
           return new Response("<html><head></head><body>h</body></html>", {
             headers: { "Content-Type": "text/html" },
           });
         case "/redirect":
           return new Response(null, {
             status: 302,
-            headers: { Location: `http://127.0.0.1:${srv.port}/after-redirect` },
+            headers: {
+              Location: `http://127.0.0.1:${srv.port}/after-redirect`,
+            },
           });
         case "/relative-redirect":
           return new Response(null, {
@@ -191,7 +225,9 @@ beforeAll(() => {
           // (target is 127.0.0.1:<port>, Location says localhost:<port>).
           return new Response(null, {
             status: 302,
-            headers: { Location: `http://localhost:${srv.port}/after-redirect?x=1` },
+            headers: {
+              Location: `http://localhost:${srv.port}/after-redirect?x=1`,
+            },
           });
         case "/redirect-lookalike":
           // Another local service whose port merely EXTENDS the target port
@@ -263,7 +299,9 @@ describe("live proxy: HTML injection", () => {
   });
 
   test("a comment split across chunks is still skipped whole", async () => {
-    const html = await (await fetch(proxyUrl("/chunked-banner-comment"))).text();
+    const html = await (
+      await fetch(proxyUrl("/chunked-banner-comment"))
+    ).text();
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     expect(html).toContain(`<head>${INJECT_TAG}`);
     expect(html.indexOf(INJECT_TAG)).toBeGreaterThan(html.indexOf("-->"));
@@ -275,7 +313,9 @@ describe("live proxy: HTML injection", () => {
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     // The framing rewrites ride on the same content-type test.
     expect(res.headers.get("x-frame-options")).toBeNull();
-    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors");
+    expect(res.headers.get("content-security-policy")).toContain(
+      "frame-ancestors"
+    );
   });
 
   test("content-length is not present (or correct) on injected responses", async () => {
@@ -283,7 +323,9 @@ describe("live proxy: HTML injection", () => {
     const body = await res.text();
     const contentLength = res.headers.get("content-length");
     if (contentLength !== null) {
-      expect(Number(contentLength)).toBe(new TextEncoder().encode(body).byteLength);
+      expect(Number(contentLength)).toBe(
+        new TextEncoder().encode(body).byteLength
+      );
     }
     expect(body).toContain(INJECT_TAG);
   });
@@ -292,29 +334,37 @@ describe("live proxy: HTML injection", () => {
 describe("live proxy: header hygiene", () => {
   test("upstream sees its own Host, forwarded headers, and no Accept-Encoding on documents", async () => {
     recordedHeaders = {};
-    await (await fetch(proxyUrl("/headers"), {
-      headers: { Accept: "text/html", "Accept-Encoding": "gzip, br" },
-    })).text();
+    await (
+      await fetch(proxyUrl("/headers"), {
+        headers: { Accept: "text/html", "Accept-Encoding": "gzip, br" },
+      })
+    ).text();
     expect(recordedHeaders["doc-host"]).toBe(`127.0.0.1:${upstream.port}`);
     expect(recordedHeaders["doc-accept-encoding"]).toBe("identity");
-    expect(recordedHeaders["doc-x-forwarded-host"]).toBe(`127.0.0.1:${proxy.port}`);
+    expect(recordedHeaders["doc-x-forwarded-host"]).toBe(
+      `127.0.0.1:${proxy.port}`
+    );
     expect(recordedHeaders["doc-x-forwarded-proto"]).toBe("http");
   });
 
   test("asset requests keep their Accept-Encoding", async () => {
     recordedHeaders = {};
-    await (await fetch(proxyUrl("/asset.js"), {
-      headers: { Accept: "*/*", "Accept-Encoding": "gzip" },
-    })).text();
+    await (
+      await fetch(proxyUrl("/asset.js"), {
+        headers: { Accept: "*/*", "Accept-Encoding": "gzip" },
+      })
+    ).text();
     expect(recordedHeaders["asset-accept-encoding"]).toBe("gzip");
   });
 
   test("HTML responses lose app CSP and X-Frame-Options and gain our frame-ancestors", async () => {
-    const res = await fetch(proxyUrl("/csp"), { headers: { Accept: "text/html" } });
+    const res = await fetch(proxyUrl("/csp"), {
+      headers: { Accept: "text/html" },
+    });
     expect(res.headers.get("x-frame-options")).toBeNull();
     expect(res.headers.get("content-security-policy-report-only")).toBeNull();
     expect(res.headers.get("content-security-policy")).toBe(
-      `frame-ancestors ${EDITOR_ORIGINS.join(" ")}`,
+      `frame-ancestors ${EDITOR_ORIGINS.join(" ")}`
     );
     expect(await res.text()).toContain(INJECT_TAG);
   });
@@ -386,21 +436,31 @@ describe("live proxy: passthrough fidelity", () => {
   });
 
   test("relative redirect Locations pass through untouched", async () => {
-    const res = await fetch(proxyUrl("/relative-redirect"), { redirect: "manual" });
+    const res = await fetch(proxyUrl("/relative-redirect"), {
+      redirect: "manual",
+    });
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/after-redirect");
   });
 
   test("a Location naming the upstream under its other loopback spelling is rewritten", async () => {
-    const res = await fetch(proxyUrl("/redirect-alt-spelling"), { redirect: "manual" });
+    const res = await fetch(proxyUrl("/redirect-alt-spelling"), {
+      redirect: "manual",
+    });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe(`${proxy.origin}/after-redirect?x=1`);
+    expect(res.headers.get("location")).toBe(
+      `${proxy.origin}/after-redirect?x=1`
+    );
   });
 
   test("a Location whose port merely extends the target port passes through untouched", async () => {
-    const res = await fetch(proxyUrl("/redirect-lookalike"), { redirect: "manual" });
+    const res = await fetch(proxyUrl("/redirect-lookalike"), {
+      redirect: "manual",
+    });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe(`http://127.0.0.1:${upstream.port}0/auth`);
+    expect(res.headers.get("location")).toBe(
+      `http://127.0.0.1:${upstream.port}0/auth`
+    );
   });
 });
 
@@ -409,7 +469,10 @@ describe("live proxy: WebSocket passthrough", () => {
     const ws = new WebSocket(`ws://127.0.0.1:${proxy.port}/ws-echo`);
     const received: (string | Uint8Array)[] = [];
     const gotBoth = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("ws echo timed out")), 5000);
+      const timer = setTimeout(
+        () => reject(new Error("ws echo timed out")),
+        5000
+      );
       ws.addEventListener("message", async (event) => {
         if (typeof event.data === "string") {
           received.push(event.data);
@@ -436,8 +499,12 @@ describe("live proxy: WebSocket passthrough", () => {
     });
     await gotBoth;
     expect(received[0]).toBe("hello-through-proxy");
-    expect(Buffer.from(received[1] as Uint8Array).equals(Buffer.from([9, 8, 7]))).toBe(true);
-    const closed = new Promise<void>((resolve) => ws.addEventListener("close", () => resolve()));
+    expect(
+      Buffer.from(received[1] as Uint8Array).equals(Buffer.from([9, 8, 7]))
+    ).toBe(true);
+    const closed = new Promise<void>((resolve) =>
+      ws.addEventListener("close", () => resolve())
+    );
     ws.close();
     await closed;
   });
@@ -464,7 +531,10 @@ describe("live proxy: WebSocket passthrough", () => {
       headers: { origin: `http://127.0.0.1:${proxy.port}` },
     } as unknown as string[]);
     const echoed = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("ws echo timed out")), 5000);
+      const timer = setTimeout(
+        () => reject(new Error("ws echo timed out")),
+        5000
+      );
       ws.addEventListener("message", (event) => {
         clearTimeout(timer);
         resolve(String(event.data));
@@ -476,7 +546,9 @@ describe("live proxy: WebSocket passthrough", () => {
       ws.addEventListener("open", () => ws.send("origin-ok"));
     });
     expect(echoed).toBe("origin-ok");
-    const closed = new Promise<void>((resolve) => ws.addEventListener("close", () => resolve()));
+    const closed = new Promise<void>((resolve) =>
+      ws.addEventListener("close", () => resolve())
+    );
     ws.close();
     await closed;
   });
@@ -501,7 +573,9 @@ describe("live proxy: security posture", () => {
     // is refusing requests that do not name it.
     upstreamHits = [];
     const raw = await rawHttpRequest(proxy.port, ["GET / HTTP/1.0"]);
-    expect(raw.head.startsWith("http/1.0 403") || raw.head.startsWith("http/1.1 403")).toBe(true);
+    expect(
+      raw.head.startsWith("http/1.0 403") || raw.head.startsWith("http/1.1 403")
+    ).toBe(true);
     const body = Buffer.from(raw.body).toString("utf-8");
     expect(body).toBe("Forbidden");
     expect(raw.head).toContain("text/plain");
@@ -512,17 +586,26 @@ describe("live proxy: security posture", () => {
     expect(proxy.origin).toBe(`http://127.0.0.1:${proxy.port}`);
     // The bind is a source-level contract: the literal loopback constant,
     // never getServerHostname() or any env-dependent interface.
-    const source = readFileSync(join(import.meta.dir, "live-proxy.ts"), "utf-8");
+    const source = readFileSync(
+      join(import.meta.dir, "live-proxy.ts"),
+      "utf-8"
+    );
     expect(source).toContain('const LOOPBACK_HOST = "127.0.0.1";');
     expect(source).toContain("hostname: LOOPBACK_HOST");
     expect(source).not.toContain("getServerHostname");
   });
 
   test("host validation accepts only this proxy's loopback names", () => {
-    expect(isAllowedProxyHost(`127.0.0.1:${proxy.port}`, proxy.port)).toBe(true);
-    expect(isAllowedProxyHost(`localhost:${proxy.port}`, proxy.port)).toBe(true);
+    expect(isAllowedProxyHost(`127.0.0.1:${proxy.port}`, proxy.port)).toBe(
+      true
+    );
+    expect(isAllowedProxyHost(`localhost:${proxy.port}`, proxy.port)).toBe(
+      true
+    );
     expect(isAllowedProxyHost(`[::1]:${proxy.port}`, proxy.port)).toBe(true);
-    expect(isAllowedProxyHost(`127.0.0.1:${proxy.port + 1}`, proxy.port)).toBe(false);
+    expect(isAllowedProxyHost(`127.0.0.1:${proxy.port + 1}`, proxy.port)).toBe(
+      false
+    );
     expect(isAllowedProxyHost("evil.example", proxy.port)).toBe(false);
     expect(isAllowedProxyHost(null, proxy.port)).toBe(false);
   });
@@ -571,11 +654,23 @@ describe("live proxy: security posture", () => {
 
 describe("live proxy: unit helpers", () => {
   test("isDocumentIntentRequest keys on Sec-Fetch-Dest or an HTML Accept", () => {
-    expect(isDocumentIntentRequest(new Headers({ "sec-fetch-dest": "document" }))).toBe(true);
-    expect(isDocumentIntentRequest(new Headers({ "sec-fetch-dest": "iframe" }))).toBe(true);
-    expect(isDocumentIntentRequest(new Headers({ "sec-fetch-dest": "frame" }))).toBe(true);
-    expect(isDocumentIntentRequest(new Headers({ accept: "text/html,*/*" }))).toBe(true);
-    expect(isDocumentIntentRequest(new Headers({ "sec-fetch-dest": "script", accept: "*/*" }))).toBe(false);
+    expect(
+      isDocumentIntentRequest(new Headers({ "sec-fetch-dest": "document" }))
+    ).toBe(true);
+    expect(
+      isDocumentIntentRequest(new Headers({ "sec-fetch-dest": "iframe" }))
+    ).toBe(true);
+    expect(
+      isDocumentIntentRequest(new Headers({ "sec-fetch-dest": "frame" }))
+    ).toBe(true);
+    expect(
+      isDocumentIntentRequest(new Headers({ accept: "text/html,*/*" }))
+    ).toBe(true);
+    expect(
+      isDocumentIntentRequest(
+        new Headers({ "sec-fetch-dest": "script", accept: "*/*" })
+      )
+    ).toBe(false);
     expect(isDocumentIntentRequest(new Headers())).toBe(false);
   });
 
@@ -583,7 +678,10 @@ describe("live proxy: unit helpers", () => {
     const injector = createHtmlInjector("<INJ>");
     const out: string[] = [];
     const decoder = new TextDecoder();
-    for (const chunk of ["<html><head>", "<title>t</title></head><body></body></html>"]) {
+    for (const chunk of [
+      "<html><head>",
+      "<title>t</title></head><body></body></html>",
+    ]) {
       for (const part of injector.push(new TextEncoder().encode(chunk))) {
         out.push(decoder.decode(part));
       }
@@ -622,18 +720,39 @@ describe("live proxy: unit helpers", () => {
     const target = new URL("http://localhost:5173");
     const proxyOrigin = "http://127.0.0.1:9000";
     // Same server, either spelling, boundary respected.
-    expect(rewriteLoopbackLocation("http://localhost:5173/a?b#c", target, proxyOrigin))
-      .toBe("http://127.0.0.1:9000/a?b#c");
-    expect(rewriteLoopbackLocation("http://127.0.0.1:5173/x", target, proxyOrigin))
-      .toBe("http://127.0.0.1:9000/x");
-    expect(rewriteLoopbackLocation("http://localhost:5173", target, proxyOrigin))
-      .toBe("http://127.0.0.1:9000/");
+    expect(
+      rewriteLoopbackLocation(
+        "http://localhost:5173/a?b#c",
+        target,
+        proxyOrigin
+      )
+    ).toBe("http://127.0.0.1:9000/a?b#c");
+    expect(
+      rewriteLoopbackLocation("http://127.0.0.1:5173/x", target, proxyOrigin)
+    ).toBe("http://127.0.0.1:9000/x");
+    expect(
+      rewriteLoopbackLocation("http://localhost:5173", target, proxyOrigin)
+    ).toBe("http://127.0.0.1:9000/");
     // Prefix look-alike port, other ports, other hosts, https, relative: untouched.
-    expect(rewriteLoopbackLocation("http://localhost:51730/auth", target, proxyOrigin)).toBeNull();
-    expect(rewriteLoopbackLocation("http://localhost:3000/", target, proxyOrigin)).toBeNull();
-    expect(rewriteLoopbackLocation("http://evil.example:5173/", target, proxyOrigin)).toBeNull();
-    expect(rewriteLoopbackLocation("https://localhost:5173/", target, proxyOrigin)).toBeNull();
-    expect(rewriteLoopbackLocation("/relative", target, proxyOrigin)).toBeNull();
+    expect(
+      rewriteLoopbackLocation(
+        "http://localhost:51730/auth",
+        target,
+        proxyOrigin
+      )
+    ).toBeNull();
+    expect(
+      rewriteLoopbackLocation("http://localhost:3000/", target, proxyOrigin)
+    ).toBeNull();
+    expect(
+      rewriteLoopbackLocation("http://evil.example:5173/", target, proxyOrigin)
+    ).toBeNull();
+    expect(
+      rewriteLoopbackLocation("https://localhost:5173/", target, proxyOrigin)
+    ).toBeNull();
+    expect(
+      rewriteLoopbackLocation("/relative", target, proxyOrigin)
+    ).toBeNull();
   });
 
   test("createHtmlInjector ignores head markers inside comments and declarations", () => {
@@ -643,7 +762,8 @@ describe("live proxy: unit helpers", () => {
       // Comment before the real head open tag (the reported codegen banner).
       {
         html: "<!-- do not edit <head> --><html><head><title>t</title></head></html>",
-        expected: "<!-- do not edit <head> --><html><head><INJ><title>t</title></head></html>",
+        expected:
+          "<!-- do not edit <head> --><html><head><INJ><title>t</title></head></html>",
       },
       // Decoy </head> in a comment, real </head> with no head open tag.
       {
@@ -677,13 +797,19 @@ describe("live proxy: unit helpers", () => {
     // The scanner holds back a fixed tail across chunks, so every split point
     // through a comment open, its body, its terminator and the head marker
     // after it must produce the identical single injection.
-    const html = "<!doctype html><!-- gen: keep <head> as is --><html><head lang=\"en\"><title>t</title></head><body>b</body></html>";
-    const expected = html.replace("<head lang=\"en\">", "<head lang=\"en\"><INJ>");
+    const html =
+      '<!doctype html><!-- gen: keep <head> as is --><html><head lang="en"><title>t</title></head><body>b</body></html>';
+    const expected = html.replace('<head lang="en">', '<head lang="en"><INJ>');
     for (let split = 0; split <= html.length; split++) {
       expect(runInjector(html, [split, html.length])).toBe(expected);
     }
     // And byte-at-a-time, the worst case for a holdback-based scanner.
-    expect(runInjector(html, html.split("").map((_, i) => i + 1))).toBe(expected);
+    expect(
+      runInjector(
+        html,
+        html.split("").map((_, i) => i + 1)
+      )
+    ).toBe(expected);
   });
 
   test("createHtmlInjector falls back to appending when a comment never closes", () => {
@@ -698,7 +824,9 @@ describe("live proxy: unit helpers", () => {
     const injector = createHtmlInjector("<INJ>");
     const out: string[] = [];
     const decoder = new TextDecoder();
-    for (const part of injector.push(new TextEncoder().encode("<html><body><header>x</header></body></html>"))) {
+    for (const part of injector.push(
+      new TextEncoder().encode("<html><body><header>x</header></body></html>")
+    )) {
       out.push(decoder.decode(part));
     }
     for (const part of injector.flush()) out.push(decoder.decode(part));
@@ -737,7 +865,7 @@ function runInjector(html: string, cuts: number[]): string {
  * observe exact relayed bytes without fetch's transparent decompression. */
 function rawHttpRequest(
   port: number,
-  requestLines: string[],
+  requestLines: string[]
 ): Promise<{ head: string; body: Uint8Array }> {
   return new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1", () => {
@@ -754,7 +882,11 @@ function rawHttpRequest(
       const head = all.subarray(0, split).toString("utf-8").toLowerCase();
       const match = head.match(/content-length: (\d+)/);
       if (match && all.length >= split + 4 + Number(match[1])) socket.destroy();
-      if (head.includes("transfer-encoding: chunked") && all.includes("\r\n0\r\n")) socket.destroy();
+      if (
+        head.includes("transfer-encoding: chunked") &&
+        all.includes("\r\n0\r\n")
+      )
+        socket.destroy();
     });
     socket.on("error", reject);
     socket.on("close", () => {
@@ -786,7 +918,10 @@ function decodeChunked(body: Uint8Array): Uint8Array {
   for (;;) {
     const lineEnd = buffer.indexOf("\r\n", offset);
     if (lineEnd === -1) break;
-    const size = parseInt(buffer.subarray(offset, lineEnd).toString("ascii"), 16);
+    const size = parseInt(
+      buffer.subarray(offset, lineEnd).toString("ascii"),
+      16
+    );
     if (!Number.isFinite(size) || size === 0) break;
     const start = lineEnd + 2;
     parts.push(new Uint8Array(buffer.subarray(start, start + size)));

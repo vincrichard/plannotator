@@ -32,7 +32,14 @@
 
 import { realpathSync, statSync } from "fs";
 import { isAbsolute, resolve as resolvePath } from "path";
-import { contentHash, deleteDraft, getDraftGeneration, loadDraft, saveDraft } from "./draft";
+
+import {
+  contentHash,
+  deleteDraft,
+  getDraftGeneration,
+  loadDraft,
+  saveDraft,
+} from "./draft";
 import {
   deleteReviewDraft,
   loadReviewDraft,
@@ -67,9 +74,19 @@ export interface AnnotateDraftSessionOptions {
 }
 
 export type DocumentDraftResult =
-  | { status: 200; body: { found: true; annotations: unknown[]; globalAttachments: unknown[] } }
+  | {
+      status: 200;
+      body: {
+        found: true;
+        annotations: unknown[];
+        globalAttachments: unknown[];
+      };
+    }
   | { status: 200; body: { ok: true; written: number; rejected?: string[] } }
-  | { status: 400 | 403 | 404 | 409; body: { found?: false; ok?: false; error: string } };
+  | {
+      status: 400 | 403 | 404 | 409;
+      body: { found?: false; ok?: false; error: string };
+    };
 
 interface DocumentWrite {
   path: string;
@@ -83,28 +100,48 @@ function generationOf(value: unknown): number | null {
 }
 
 /** Fields a document write owns; everything else on a stored copy is kept. */
-const DOCUMENT_OWNED_FIELDS = new Set(["annotations", "globalAttachments", "draftGeneration", "ts", "patchKey"]);
+const DOCUMENT_OWNED_FIELDS = new Set([
+  "annotations",
+  "globalAttachments",
+  "draftGeneration",
+  "ts",
+  "patchKey",
+]);
 /** Fields that are bookkeeping, not reviewer content. */
 const BOOKKEEPING_FIELDS = new Set(["patchKeys"]);
 
 function hasOtherContent(stored: Record<string, unknown>): boolean {
-  return Object.keys(stored).some((k) => !DOCUMENT_OWNED_FIELDS.has(k) && !BOOKKEEPING_FIELDS.has(k));
+  return Object.keys(stored).some(
+    (k) => !DOCUMENT_OWNED_FIELDS.has(k) && !BOOKKEEPING_FIELDS.has(k)
+  );
 }
 
 function parseDocumentWrites(body: unknown): DocumentWrite[] | string {
   const list = (body as { documents?: unknown } | null)?.documents;
   if (!Array.isArray(list)) return "documents must be an array";
-  if (list.length > MAX_DRAFT_DOCUMENTS_PER_WRITE) return `at most ${MAX_DRAFT_DOCUMENTS_PER_WRITE} documents per write`;
+  if (list.length > MAX_DRAFT_DOCUMENTS_PER_WRITE)
+    return `at most ${MAX_DRAFT_DOCUMENTS_PER_WRITE} documents per write`;
   const writes: DocumentWrite[] = [];
   for (const entry of list) {
-    const e = entry as { path?: unknown; annotations?: unknown; globalAttachments?: unknown } | null;
+    const e = entry as {
+      path?: unknown;
+      annotations?: unknown;
+      globalAttachments?: unknown;
+    } | null;
     if (!e || typeof e.path !== "string" || !Array.isArray(e.annotations)) {
       return "each document needs a string path and an annotations array";
     }
-    if (e.globalAttachments !== undefined && !Array.isArray(e.globalAttachments)) {
+    if (
+      e.globalAttachments !== undefined &&
+      !Array.isArray(e.globalAttachments)
+    ) {
       return "globalAttachments must be an array";
     }
-    writes.push({ path: e.path, annotations: e.annotations, globalAttachments: (e.globalAttachments as unknown[] | undefined) ?? [] });
+    writes.push({
+      path: e.path,
+      annotations: e.annotations,
+      globalAttachments: (e.globalAttachments as unknown[] | undefined) ?? [],
+    });
   }
   return writes;
 }
@@ -113,7 +150,9 @@ function parseDocumentWrites(body: unknown): DocumentWrite[] | string {
  * One annotate server's draft bookkeeping. Every call is synchronous file
  * I/O through draft.ts; HTTP shaping is left to the two runtimes.
  */
-export function createAnnotateDraftSession(options: AnnotateDraftSessionOptions) {
+export function createAnnotateDraftSession(
+  options: AnnotateDraftSessionOptions
+) {
   const keys: ReviewDraftKeys = {
     patchKey: options.contentKey,
     targetKey: options.filePath ? annotateFileDraftKey(options.filePath) : null,
@@ -127,13 +166,21 @@ export function createAnnotateDraftSession(options: AnnotateDraftSessionOptions)
   /** The agent closed the session: the draft is kept and may still grow. */
   let agentClosed = false;
 
-  const resolveDocumentPath = (raw: unknown): { path: string } | { status: 400 | 403; error: string } => {
-    if (typeof raw !== "string" || raw.length === 0) return { status: 400, error: "Missing path" };
+  const resolveDocumentPath = (
+    raw: unknown
+  ): { path: string } | { status: 400 | 403; error: string } => {
+    if (typeof raw !== "string" || raw.length === 0)
+      return { status: 400, error: "Missing path" };
     const path = canonicalDocumentPath(raw);
     if (!path) return { status: 400, error: "Not an existing file" };
     // The root file's own path key is the session draft itself (one writer).
-    if (rootPath && path === rootPath) return { status: 403, error: "The session's own file is saved with the session draft" };
-    if (!documents?.isAllowed(path)) return { status: 403, error: "Path not allowed" };
+    if (rootPath && path === rootPath)
+      return {
+        status: 403,
+        error: "The session's own file is saved with the session draft",
+      };
+    if (!documents?.isAllowed(path))
+      return { status: 403, error: "Path not allowed" };
     return { path };
   };
 
@@ -172,13 +219,31 @@ export function createAnnotateDraftSession(options: AnnotateDraftSessionOptions)
      *    client saves again above `draftGeneration`.
      *  - Otherwise the historical always-ok answer.
      */
-    saveRequest(body: object): { status: 200 | 409; body: Record<string, unknown> } {
+    saveRequest(body: object): {
+      status: 200 | 409;
+      body: Record<string, unknown>;
+    } {
       if (settled) {
-        return { status: 409, body: { ok: false, decided: true, error: "The review is already decided", ...reviewDraftState(keys) } };
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            decided: true,
+            error: "The review is already decided",
+            ...reviewDraftState(keys),
+          },
+        };
       }
       const saved = saveReviewDraft(keys, body);
       if (!saved && keys.targetKey !== null) {
-        return { status: 409, body: { ok: false, error: "stale draft generation", ...reviewDraftState(keys) } };
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            error: "stale draft generation",
+            ...reviewDraftState(keys),
+          },
+        };
       }
       return { status: 200, body: { ok: true } };
     },
@@ -231,7 +296,8 @@ export function createAnnotateDraftSession(options: AnnotateDraftSessionOptions)
     countUnsent(count: (draft: unknown) => number): number {
       const loaded = loadReviewDraft(keys);
       let total = loaded.found ? count(loaded.draft) : 0;
-      for (const path of coveredDocuments) total += count(loadDraft(annotateFileDraftKey(path)));
+      for (const path of coveredDocuments)
+        total += count(loadDraft(annotateFileDraftKey(path)));
       return total;
     },
 
@@ -239,23 +305,39 @@ export function createAnnotateDraftSession(options: AnnotateDraftSessionOptions)
     loadDocument(rawPath: unknown): DocumentDraftResult {
       if (!documents) return { status: 404, body: { error: "Not available" } };
       const resolved = resolveDocumentPath(rawPath);
-      if ("error" in resolved) return { status: resolved.status, body: { error: resolved.error } };
-      const stored = loadDraft(annotateFileDraftKey(resolved.path)) as Record<string, unknown> | null;
-      const annotations = Array.isArray(stored?.annotations) ? stored.annotations : [];
-      const globalAttachments = Array.isArray(stored?.globalAttachments) ? stored.globalAttachments : [];
+      if ("error" in resolved)
+        return { status: resolved.status, body: { error: resolved.error } };
+      const stored = loadDraft(annotateFileDraftKey(resolved.path)) as Record<
+        string,
+        unknown
+      > | null;
+      const annotations = Array.isArray(stored?.annotations)
+        ? stored.annotations
+        : [];
+      const globalAttachments = Array.isArray(stored?.globalAttachments)
+        ? stored.globalAttachments
+        : [];
       if (annotations.length === 0 && globalAttachments.length === 0) {
         return { status: 404, body: { found: false, error: "No draft" } };
       }
       if (!settled) coveredDocuments.add(resolved.path);
-      return { status: 200, body: { found: true, annotations, globalAttachments } };
+      return {
+        status: 200,
+        body: { found: true, annotations, globalAttachments },
+      };
     },
 
     /** POST `{ documents: [{ path, annotations, globalAttachments? }] }`. */
     saveDocuments(body: unknown): DocumentDraftResult {
       if (!documents) return { status: 404, body: { error: "Not available" } };
-      if (settled) return { status: 409, body: { ok: false, error: "The review is already decided" } };
+      if (settled)
+        return {
+          status: 409,
+          body: { ok: false, error: "The review is already decided" },
+        };
       const writes = parseDocumentWrites(body);
-      if (typeof writes === "string") return { status: 400, body: { ok: false, error: writes } };
+      if (typeof writes === "string")
+        return { status: 400, body: { ok: false, error: writes } };
       // A path this session may not write is skipped and reported; the
       // others are still written, so one odd document never costs the rest.
       const resolvedWrites: DocumentWrite[] = [];
@@ -271,11 +353,15 @@ export function createAnnotateDraftSession(options: AnnotateDraftSessionOptions)
         coveredDocuments.add(write.path);
         const key = annotateFileDraftKey(write.path);
         const stored = loadDraft(key) as Record<string, unknown> | null;
-        const empty = write.annotations.length === 0 && write.globalAttachments.length === 0;
+        const empty =
+          write.annotations.length === 0 &&
+          write.globalAttachments.length === 0;
         if (
           stored &&
-          JSON.stringify(stored.annotations ?? []) === JSON.stringify(write.annotations) &&
-          JSON.stringify(stored.globalAttachments ?? []) === JSON.stringify(write.globalAttachments)
+          JSON.stringify(stored.annotations ?? []) ===
+            JSON.stringify(write.annotations) &&
+          JSON.stringify(stored.globalAttachments ?? []) ===
+            JSON.stringify(write.globalAttachments)
         ) {
           continue;
         }
@@ -298,22 +384,33 @@ export function createAnnotateDraftSession(options: AnnotateDraftSessionOptions)
             if (!DOCUMENT_OWNED_FIELDS.has(field)) kept[field] = value;
           }
         }
-        if (saveDraft(key, {
-          ...kept,
-          annotations: write.annotations,
-          globalAttachments: write.globalAttachments,
-          draftGeneration,
-          ts: Date.now(),
-        })) {
+        if (
+          saveDraft(key, {
+            ...kept,
+            annotations: write.annotations,
+            globalAttachments: write.globalAttachments,
+            draftGeneration,
+            ts: Date.now(),
+          })
+        ) {
           written++;
         }
       }
-      return { status: 200, body: { ok: true, written, ...(rejected.length > 0 ? { rejected } : {}) } };
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          written,
+          ...(rejected.length > 0 ? { rejected } : {}),
+        },
+      };
     },
   };
 }
 
-export type AnnotateDraftSession = ReturnType<typeof createAnnotateDraftSession>;
+export type AnnotateDraftSession = ReturnType<
+  typeof createAnnotateDraftSession
+>;
 
 /**
  * The one spelling a document's path key is derived from: absolute, resolved,
@@ -339,7 +436,10 @@ export function canonicalDocumentPath(path: string): string | null {
  * resolved spelling when the file cannot be canonicalized (gone since the
  * CLI read it).
  */
-export function annotateDraftFilePath(input: { mode: string; filePath: string }): string | null {
+export function annotateDraftFilePath(input: {
+  mode: string;
+  filePath: string;
+}): string | null {
   if (input.mode !== "annotate") return null;
   if (!input.filePath || /^https?:\/\//i.test(input.filePath)) return null;
   const resolved = resolvePath(input.filePath);

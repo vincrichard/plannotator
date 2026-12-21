@@ -11,10 +11,14 @@ if (!fs.existsSync(sourceEntry)) {
   process.exit(1);
 }
 
-const result = childProcess.spawnSync("bun", [sourceEntry, ...process.argv.slice(2)], {
-  cwd: process.cwd(),
-  stdio: "inherit",
-});
+const result = childProcess.spawnSync(
+  "bun",
+  [sourceEntry, ...process.argv.slice(2)],
+  {
+    cwd: process.cwd(),
+    stdio: "inherit",
+  }
+);
 
 if (result.error) {
   console.error(result.error.message);

@@ -1,6 +1,7 @@
-import React from 'react';
-import type { DiagramKind } from '@plannotator/core/diagram-anchor';
-import type { Block } from '../../types';
+import type { DiagramKind } from "@plannotator/core/diagram-anchor";
+import React from "react";
+
+import type { Block } from "../../types";
 
 /**
  * The diagram fence before there is a diagram: the source under a quiet
@@ -20,24 +21,37 @@ import type { Block } from '../../types';
  */
 
 /** The fence's own text, as the document would show it unrendered. */
-export const DiagramInlineSource: React.FC<{ block: Block; kind: DiagramKind }> = ({ block, kind }) => (
-  <pre className="rounded-lg text-[13px] overflow-x-auto bg-muted/50 border border-border/30 p-4">
-    <code className={`pn-code font-mono language-${block.language?.trim().split(/\s+/, 1)[0] ?? kind}`}>{block.content}</code>
+export const DiagramInlineSource: React.FC<{
+  block: Block;
+  kind: DiagramKind;
+}> = ({ block, kind }) => (
+  <pre className="bg-muted/50 border-border/30 overflow-x-auto rounded-lg border p-4 text-[13px]">
+    <code
+      className={`pn-code font-mono language-${block.language?.trim().split(/\s+/, 1)[0] ?? kind}`}
+    >
+      {block.content}
+    </code>
   </pre>
 );
 
 /** The status line plus the source. `data-mermaid-pending` is the hook the
  * Mermaid tests wait on and is kept exactly as it was. */
-export const DiagramPending: React.FC<{ block: Block; kind: DiagramKind }> = ({ block, kind }) => (
+export const DiagramPending: React.FC<{ block: Block; kind: DiagramKind }> = ({
+  block,
+  kind,
+}) => (
   <>
     <div
       role="status"
       aria-live="polite"
       data-diagram-pending=""
-      {...(kind === 'mermaid' ? { 'data-mermaid-pending': '' } : {})}
-      className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"
+      {...(kind === "mermaid" ? { "data-mermaid-pending": "" } : {})}
+      className="text-muted-foreground mb-1.5 flex items-center gap-1.5 text-xs"
     >
-      <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-muted-foreground/70" aria-hidden="true" />
+      <span
+        className="bg-muted-foreground/70 inline-block h-1.5 w-1.5 animate-pulse rounded-full"
+        aria-hidden="true"
+      />
       Rendering diagram…
     </div>
     <DiagramInlineSource block={block} kind={kind} />
@@ -49,8 +63,16 @@ export const DiagramPending: React.FC<{ block: Block; kind: DiagramKind }> = ({ 
  * (the block wrapper, the inline host, the viewer's fallback slot), so the
  * Suspense fallback occupies the same space the block will.
  */
-export const DiagramBlockPending: React.FC<{ block: Block; kind: DiagramKind }> = ({ block, kind }) => (
-  <div className="annotation-exclude my-5 group relative" data-block-id={block.id} data-pinpoint-ignore="" data-diagram-block={kind}>
+export const DiagramBlockPending: React.FC<{
+  block: Block;
+  kind: DiagramKind;
+}> = ({ block, kind }) => (
+  <div
+    className="annotation-exclude group relative my-5"
+    data-block-id={block.id}
+    data-pinpoint-ignore=""
+    data-diagram-block={kind}
+  >
     <div data-diagram-inline="">
       <div data-diagram-fallback="" className="h-full min-h-0 w-full">
         <DiagramPending block={block} kind={kind} />

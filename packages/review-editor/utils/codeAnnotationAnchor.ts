@@ -17,9 +17,10 @@
  * Pure; reads only the per-file patch text.
  */
 
-import { parsePatchHunks } from '@plannotator/shared/patch-hunks';
-import type { DiffFile } from '../types';
-import type { CodeAnnotation } from '@plannotator/ui/types';
+import { parsePatchHunks } from "@plannotator/shared/patch-hunks";
+import type { CodeAnnotation } from "@plannotator/ui/types";
+
+import type { DiffFile } from "../types";
 
 /** Upper bound on recorded anchor text; larger selections record nothing. */
 export const MAX_ANCHOR_TEXT_CHARS = 20_000;
@@ -31,13 +32,18 @@ const HUNK_CONTEXT = /^@@ [^@]* @@ ?(.*)$/;
 /** Every line of one side of a single file's patch, keyed by line number,
  *  plus the function-context text of the hunk header each line sits under
  *  (`@@ ... @@ function f() {` → `function f() {`). */
-function patchSideLines(filePatch: string, side: 'old' | 'new'): Map<number, string> & { hunkContext: Map<number, string> } {
-  const lines = new Map<number, string>() as Map<number, string> & { hunkContext: Map<number, string> };
+function patchSideLines(
+  filePatch: string,
+  side: "old" | "new"
+): Map<number, string> & { hunkContext: Map<number, string> } {
+  const lines = new Map<number, string>() as Map<number, string> & {
+    hunkContext: Map<number, string>;
+  };
   lines.hunkContext = new Map<number, string>();
-  const source = filePatch.split('\n');
+  const source = filePatch.split("\n");
   for (const hunk of parsePatchHunks(filePatch)) {
-    const context = HUNK_CONTEXT.exec(source[hunk.header])?.[1] ?? '';
-    const start = side === 'old' ? hunk.oldStart : hunk.newStart;
+    const context = HUNK_CONTEXT.exec(source[hunk.header])?.[1] ?? "";
+    const start = side === "old" ? hunk.oldStart : hunk.newStart;
     for (const [i, body] of hunk[side].entries()) {
       lines.set(start + i, body);
       lines.hunkContext.set(start + i, context);
@@ -47,7 +53,12 @@ function patchSideLines(filePatch: string, side: 'old' | 'new'): Map<number, str
 }
 
 function validRange(start: number, end: number): boolean {
-  return Number.isInteger(start) && Number.isInteger(end) && start >= 1 && end >= start;
+  return (
+    Number.isInteger(start) &&
+    Number.isInteger(end) &&
+    start >= 1 &&
+    end >= start
+  );
 }
 
 /**
@@ -57,9 +68,9 @@ function validRange(start: number, end: number): boolean {
  */
 export function readPatchLines(
   filePatch: string,
-  side: 'old' | 'new',
+  side: "old" | "new",
   start: number,
-  end: number,
+  end: number
 ): string | null {
   if (!validRange(start, end)) return null;
   const all = patchSideLines(filePatch, side);
@@ -69,15 +80,22 @@ export function readPatchLines(
     if (line === undefined) return null;
     lines.push(line);
   }
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 interface AnchorReading {
   text: string;
-  context: { before: (string | null)[]; after: (string | null)[]; hunk?: string };
+  context: {
+    before: (string | null)[];
+    after: (string | null)[];
+    hunk?: string;
+  };
 }
 
-function readAnchor(file: DiffFile, annotation: CodeAnnotation): AnchorReading | null {
+function readAnchor(
+  file: DiffFile,
+  annotation: CodeAnnotation
+): AnchorReading | null {
   const { side, lineStart: start, lineEnd: end } = annotation;
   if (!validRange(start, end)) return null;
   const all = patchSideLines(file.patch, side);
@@ -88,25 +106,38 @@ function readAnchor(file: DiffFile, annotation: CodeAnnotation): AnchorReading |
     lines.push(line);
   }
   const before: (string | null)[] = [];
-  for (let n = start - ANCHOR_CONTEXT_LINES; n < start; n += 1) before.push(n >= 1 ? all.get(n) ?? null : null);
+  for (let n = start - ANCHOR_CONTEXT_LINES; n < start; n += 1)
+    before.push(n >= 1 ? (all.get(n) ?? null) : null);
   const after: (string | null)[] = [];
-  for (let n = end + 1; n <= end + ANCHOR_CONTEXT_LINES; n += 1) after.push(all.get(n) ?? null);
+  for (let n = end + 1; n <= end + ANCHOR_CONTEXT_LINES; n += 1)
+    after.push(all.get(n) ?? null);
   const hunk = all.hunkContext.get(start);
-  return { text: lines.join('\n'), context: { before, after, ...(hunk ? { hunk } : {}) } };
+  return {
+    text: lines.join("\n"),
+    context: { before, after, ...(hunk ? { hunk } : {}) },
+  };
 }
 
-function sameContext(a: AnchorReading['context'], b: CodeAnnotation['anchorContext']): boolean {
+function sameContext(
+  a: AnchorReading["context"],
+  b: CodeAnnotation["anchorContext"]
+): boolean {
   if (!b || !Array.isArray(b.before) || !Array.isArray(b.after)) return false;
-  const eq = (x: (string | null)[], y: (string | null)[]) => x.length === y.length && x.every((v, i) => v === y[i]);
+  const eq = (x: (string | null)[], y: (string | null)[]) =>
+    x.length === y.length && x.every((v, i) => v === y[i]);
   // The hunk's function-context header (when git printed one) must match
   // too: it separates repeated blocks (`}` / `return null;` in two
   // functions). A missing header on either side only matches a missing one,
   // so the comparison can make a comment outdated, never "valid".
-  return eq(a.before, b.before) && eq(a.after, b.after) && (a.hunk ?? '') === (b.hunk ?? '');
+  return (
+    eq(a.before, b.before) &&
+    eq(a.after, b.after) &&
+    (a.hunk ?? "") === (b.hunk ?? "")
+  );
 }
 
 function isLineScoped(annotation: CodeAnnotation): boolean {
-  return (annotation.scope ?? 'line') === 'line';
+  return (annotation.scope ?? "line") === "line";
 }
 
 /**
@@ -116,8 +147,8 @@ function isLineScoped(annotation: CodeAnnotation): boolean {
  */
 export function captureAnchor(
   annotation: CodeAnnotation,
-  files: readonly DiffFile[],
-): Pick<CodeAnnotation, 'anchorText' | 'anchorContext'> {
+  files: readonly DiffFile[]
+): Pick<CodeAnnotation, "anchorText" | "anchorContext"> {
   if (!isLineScoped(annotation)) return {};
   const file = files.find((f) => f.path === annotation.filePath);
   if (!file) return {};
@@ -127,17 +158,27 @@ export function captureAnchor(
 }
 
 /** Back-compat helper: just the anchor text. */
-export function captureAnchorText(annotation: CodeAnnotation, files: readonly DiffFile[]): string | undefined {
+export function captureAnchorText(
+  annotation: CodeAnnotation,
+  files: readonly DiffFile[]
+): string | undefined {
   return captureAnchor(annotation, files).anchorText;
 }
 
 /** True when the recorded anchor text AND context still read the same. */
-export function anchorStillMatches(annotation: CodeAnnotation, files: readonly DiffFile[]): boolean {
+export function anchorStillMatches(
+  annotation: CodeAnnotation,
+  files: readonly DiffFile[]
+): boolean {
   if (annotation.anchorText === undefined) return false;
   const file = files.find((f) => f.path === annotation.filePath);
   if (!file) return false;
   const reading = readAnchor(file, annotation);
-  return reading !== null && reading.text === annotation.anchorText && sameContext(reading.context, annotation.anchorContext);
+  return (
+    reading !== null &&
+    reading.text === annotation.anchorText &&
+    sameContext(reading.context, annotation.anchorContext)
+  );
 }
 
 export interface ReanchorOptions {
@@ -166,17 +207,33 @@ export interface ReanchorOptions {
 export function reanchorCodeAnnotations(
   annotations: readonly CodeAnnotation[],
   files: readonly DiffFile[],
-  options: ReanchorOptions = {},
+  options: ReanchorOptions = {}
 ): CodeAnnotation[] {
-  const { currentSnapshot, belongsToCurrentDiff = () => true, patchChanged = false } = options;
+  const {
+    currentSnapshot,
+    belongsToCurrentDiff = () => true,
+    patchChanged = false,
+  } = options;
   let changed = false;
   const next = annotations.map((annotation) => {
-    if (!isLineScoped(annotation) || annotation.outdated || !belongsToCurrentDiff(annotation)) return annotation;
-    if (annotation.anchorSnapshot !== undefined && annotation.anchorSnapshot === currentSnapshot) return annotation;
-    if (annotation.anchorSnapshot === undefined && !patchChanged) return annotation;
+    if (
+      !isLineScoped(annotation) ||
+      annotation.outdated ||
+      !belongsToCurrentDiff(annotation)
+    )
+      return annotation;
+    if (
+      annotation.anchorSnapshot !== undefined &&
+      annotation.anchorSnapshot === currentSnapshot
+    )
+      return annotation;
+    if (annotation.anchorSnapshot === undefined && !patchChanged)
+      return annotation;
     changed = true;
     if (anchorStillMatches(annotation, files)) {
-      return currentSnapshot === undefined ? annotation : { ...annotation, anchorSnapshot: currentSnapshot };
+      return currentSnapshot === undefined
+        ? annotation
+        : { ...annotation, anchorSnapshot: currentSnapshot };
     }
     return { ...annotation, outdated: true };
   });
@@ -191,9 +248,13 @@ export function markOutdatedCodeAnnotations(
   annotations: readonly CodeAnnotation[],
   files: readonly DiffFile[],
   belongsToCurrentDiff: (annotation: CodeAnnotation) => boolean = () => true,
-  currentSnapshot?: string,
+  currentSnapshot?: string
 ): CodeAnnotation[] {
-  return reanchorCodeAnnotations(annotations, files, { currentSnapshot, belongsToCurrentDiff, patchChanged: true });
+  return reanchorCodeAnnotations(annotations, files, {
+    currentSnapshot,
+    belongsToCurrentDiff,
+    patchChanged: true,
+  });
 }
 
 /**
@@ -205,7 +266,7 @@ export function markOutdatedCodeAnnotations(
 export function restorableViewedFiles(
   viewedFiles: readonly string[],
   patchChanged: boolean,
-  files: readonly DiffFile[],
+  files: readonly DiffFile[]
 ): string[] {
   if (!patchChanged) return [...viewedFiles];
   const inDiff = new Set(files.map((f) => f.path));
@@ -224,7 +285,7 @@ export function restorableViewedFiles(
 export function canPostInline(
   annotation: CodeAnnotation,
   knownSnapshots: ReadonlyMap<string, string> | undefined,
-  currentPrUrl: string | undefined,
+  currentPrUrl: string | undefined
 ): boolean {
   if (annotation.outdated) return false;
   if (!knownSnapshots || annotation.anchorSnapshot === undefined) return true;
@@ -239,8 +300,14 @@ export function canPostInline(
  * diff (#1590), so it opens its file and is selected without a scroll request
  * that could never resolve; everything else scrolls to its inline card.
  */
-export function annotationNavigation(annotation: CodeAnnotation): 'call-flow' | 'select-file' | 'scroll' {
-  if (annotation.callFlowTargets?.length && (annotation.scope ?? 'line') !== 'line') return 'call-flow';
-  if (annotation.outdated) return 'select-file';
-  return 'scroll';
+export function annotationNavigation(
+  annotation: CodeAnnotation
+): "call-flow" | "select-file" | "scroll" {
+  if (
+    annotation.callFlowTargets?.length &&
+    (annotation.scope ?? "line") !== "line"
+  )
+    return "call-flow";
+  if (annotation.outdated) return "select-file";
+  return "scroll";
 }

@@ -23,7 +23,7 @@
 export function isSameOriginOrNoOrigin(
   originHeader: string | null | undefined,
   requestHost: string,
-  fetchSite?: string | string[] | null,
+  fetchSite?: string | string[] | null
 ): boolean {
   if (!originHeader) return true;
   if (originHeader.trim() === "null") return false;

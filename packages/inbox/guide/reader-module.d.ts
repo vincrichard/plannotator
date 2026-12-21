@@ -5,8 +5,9 @@
  * window's strict settings, so it is checked under their settings instead
  * (tsconfig.guide.json), where GuideReader.tsx is held to this shape.
  */
-import type { ComponentType } from 'react';
-import type { GuideReaderProps } from './types';
+import type { ComponentType } from "react";
+
+import type { GuideReaderProps } from "./types";
 
 declare const GuideReader: ComponentType<GuideReaderProps>;
 export default GuideReader;

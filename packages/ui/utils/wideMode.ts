@@ -1,6 +1,6 @@
-import type { SidebarTab } from '@plannotator/ui/hooks/useSidebar';
-import type { WideModeType } from '@plannotator/ui/types';
-export type { WideModeType } from '@plannotator/ui/types';
+import type { SidebarTab } from "@plannotator/ui/hooks/useSidebar";
+import type { WideModeType } from "@plannotator/ui/types";
+export type { WideModeType } from "@plannotator/ui/types";
 
 export type WideModeLayoutSnapshot = {
   sidebarIsOpen: boolean;
@@ -28,7 +28,7 @@ export function canUseAnnotateWideMode(options: {
 }
 
 /** What the focus-mode keyboard shortcut should do on this press. */
-export type FocusShortcutAction = 'enter-focus' | 'exit' | 'none';
+export type FocusShortcutAction = "enter-focus" | "exit" | "none";
 
 /**
  * Decide the next step for the focus-mode keyboard shortcut.
@@ -42,13 +42,13 @@ export function resolveFocusShortcutAction(state: {
   canUseWideMode: boolean;
   wideModeType: WideModeType | null;
 }): FocusShortcutAction {
-  if (state.wideModeType !== null) return 'exit';
-  return state.canUseWideMode ? 'enter-focus' : 'none';
+  if (state.wideModeType !== null) return "exit";
+  return state.canUseWideMode ? "enter-focus" : "none";
 }
 
 export function resolveWideModeExitLayout(
   snapshot: WideModeLayoutSnapshot | null,
-  options?: WideModeExitOptions,
+  options?: WideModeExitOptions
 ): WideModeExitLayout {
   const restore = options?.restore !== false;
 
@@ -63,6 +63,8 @@ export function resolveWideModeExitLayout(
   return {
     sidebarOpen: restore ? (snapshot?.sidebarIsOpen ?? false) : false,
     sidebarTab: restore && snapshot?.sidebarIsOpen ? snapshot.sidebarTab : null,
-    panelOpen: options?.panelOpen ?? (restore ? (snapshot?.panelOpen ?? false) : undefined),
+    panelOpen:
+      options?.panelOpen ??
+      (restore ? (snapshot?.panelOpen ?? false) : undefined),
   };
 }

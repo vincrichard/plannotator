@@ -20,17 +20,13 @@
         "body": ":::question\nShip it today?\n\n- [ ] Yes\n- [ ] No\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m1"
-      ],
+      "created": ["m1"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -38,9 +34,7 @@
         "sections_exclude_archived": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -79,9 +73,7 @@
         "sections": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -89,9 +81,7 @@
         "sections_exclude_archived": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -127,16 +117,12 @@
         "body": ":::question\nShould overdue invoices sort first?\n\nHolds up: invoice list; export\n\n- [ ] Yes\n- [ ] No\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m2"
-      ],
+      "created": ["m2"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
-          "holding": [
-            "t1"
-          ],
+          "holding": ["t1"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -144,9 +130,7 @@
         },
         "sections_exclude_archived": {
           "stopped": [],
-          "holding": [
-            "t1"
-          ],
+          "holding": ["t1"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -185,15 +169,11 @@
         "body": ":::question\nWhich layout should the list use?\n\nStopped: the list cannot be built without this.\n\n- [ ] Cards\n- [ ] Table\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m3"
-      ],
+      "created": ["m3"],
       "lands_in": "t1",
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -201,9 +181,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -244,9 +222,7 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -254,9 +230,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -296,15 +270,11 @@
         "skip_unanswered": true
       },
       "outcome": "ok",
-      "created": [
-        "m4"
-      ],
+      "created": ["m4"],
       "expect": {
         "sections": {
           "stopped": [],
-          "holding": [
-            "t1"
-          ],
+          "holding": ["t1"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -312,9 +282,7 @@
         },
         "sections_exclude_archived": {
           "stopped": [],
-          "holding": [
-            "t1"
-          ],
+          "holding": ["t1"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -353,16 +321,12 @@
         "skip_unanswered": true
       },
       "outcome": "ok",
-      "created": [
-        "m5"
-      ],
+      "created": ["m5"],
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -370,9 +334,7 @@
         "sections_exclude_archived": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -415,9 +377,7 @@
         "sections": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -425,9 +385,7 @@
         "sections_exclude_archived": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -465,17 +423,13 @@
         "skip_unanswered": true
       },
       "outcome": "ok",
-      "created": [
-        "m6"
-      ],
+      "created": ["m6"],
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -483,9 +437,7 @@
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -528,9 +480,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -540,9 +490,7 @@
           "sent": [],
           "quiet": []
         },
-        "archived": [
-          "t1"
-        ],
+        "archived": ["t1"],
         "counts": {
           "waiting": 0,
           "unread": 0,
@@ -575,18 +523,14 @@
         "body": "The nightly build is green."
       },
       "outcome": "ok",
-      "created": [
-        "m7"
-      ],
+      "created": ["m7"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -594,9 +538,7 @@
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -637,9 +579,7 @@
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -647,9 +587,7 @@
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -687,32 +625,22 @@
         "body": ":::question\nShould overdue invoices sort first?\n\nHolds up: invoice list; export\n\n- [ ] Yes\n- [ ] No\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m8"
-      ],
+      "created": ["m8"],
       "lands_in": "t2",
       "expect": {
         "sections": {
           "stopped": [],
-          "holding": [
-            "t2"
-          ],
+          "holding": ["t2"],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
           "stopped": [],
-          "holding": [
-            "t2"
-          ],
+          "holding": ["t2"],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -766,25 +694,17 @@
       "expect": {
         "sections": {
           "stopped": [],
-          "holding": [
-            "t2"
-          ],
+          "holding": ["t2"],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
           "stopped": [],
-          "holding": [
-            "t2"
-          ],
+          "holding": ["t2"],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -835,30 +755,20 @@
         "body": ":::question\nWhich layout should the list use?\n\nStopped: the list cannot be built without this.\n\n- [ ] Cards\n- [ ] Table\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m9"
-      ],
+      "created": ["m9"],
       "lands_in": "t1",
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
-          "holding": [
-            "t2"
-          ],
+          "stopped": ["t1"],
+          "holding": ["t2"],
           "waiting": [],
           "new": [],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
-          "holding": [
-            "t2"
-          ],
+          "stopped": ["t1"],
+          "holding": ["t2"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -912,24 +822,16 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
-          "holding": [
-            "t2"
-          ],
+          "stopped": ["t1"],
+          "holding": ["t2"],
           "waiting": [],
           "new": [],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
-          "holding": [
-            "t2"
-          ],
+          "stopped": ["t1"],
+          "holding": ["t2"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -982,16 +884,11 @@
         "body": ":::question\nWhich layout should the list use?\n\nStopped: the list cannot be built without this.\n\n- [ ] Cards\n- [ ] Table\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m10"
-      ],
+      "created": ["m10"],
       "lands_in": "t2",
       "expect": {
         "sections": {
-          "stopped": [
-            "t2",
-            "t1"
-          ],
+          "stopped": ["t2", "t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -999,10 +896,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t2",
-            "t1"
-          ],
+          "stopped": ["t2", "t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -1058,32 +952,20 @@
         "body": ":::question\nShould overdue invoices sort first?\n\nHolds up: invoice list; export\n\n- [ ] Yes\n- [ ] No\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m11"
-      ],
+      "created": ["m11"],
       "lands_in": "t3",
       "expect": {
         "sections": {
-          "stopped": [
-            "t2",
-            "t1"
-          ],
-          "holding": [
-            "t3"
-          ],
+          "stopped": ["t2", "t1"],
+          "holding": ["t3"],
           "waiting": [],
           "new": [],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t2",
-            "t1"
-          ],
-          "holding": [
-            "t3"
-          ],
+          "stopped": ["t2", "t1"],
+          "holding": ["t3"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -1151,34 +1033,20 @@
         "body": "Two calls.\n\n:::question\nKeep the old route?\n\n- [ ] Yes\n- [ ] No\n:::\n\n:::question\nWhich region first?\n\nStopped: the deploy waits on this.\n\n- [ ] East\n- [ ] West\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m12"
-      ],
+      "created": ["m12"],
       "lands_in": "t4",
       "expect": {
         "sections": {
-          "stopped": [
-            "t4",
-            "t2",
-            "t1"
-          ],
-          "holding": [
-            "t3"
-          ],
+          "stopped": ["t4", "t2", "t1"],
+          "holding": ["t3"],
           "waiting": [],
           "new": [],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t4",
-            "t2",
-            "t1"
-          ],
-          "holding": [
-            "t3"
-          ],
+          "stopped": ["t4", "t2", "t1"],
+          "holding": ["t3"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -1260,28 +1128,16 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t4",
-            "t2",
-            "t1"
-          ],
-          "holding": [
-            "t3"
-          ],
+          "stopped": ["t4", "t2", "t1"],
+          "holding": ["t3"],
           "waiting": [],
           "new": [],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t4",
-            "t2",
-            "t1"
-          ],
-          "holding": [
-            "t3"
-          ],
+          "stopped": ["t4", "t2", "t1"],
+          "holding": ["t3"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -1363,28 +1219,16 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t4",
-            "t2",
-            "t1"
-          ],
-          "holding": [
-            "t3"
-          ],
+          "stopped": ["t4", "t2", "t1"],
+          "holding": ["t3"],
           "waiting": [],
           "new": [],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t4",
-            "t2",
-            "t1"
-          ],
-          "holding": [
-            "t3"
-          ],
+          "stopped": ["t4", "t2", "t1"],
+          "holding": ["t3"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -1468,28 +1312,16 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t4",
-            "t1"
-          ],
-          "holding": [
-            "t3",
-            "t2"
-          ],
+          "stopped": ["t4", "t1"],
+          "holding": ["t3", "t2"],
           "waiting": [],
           "new": [],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t4",
-            "t1"
-          ],
-          "holding": [
-            "t3",
-            "t2"
-          ],
+          "stopped": ["t4", "t1"],
+          "holding": ["t3", "t2"],
           "waiting": [],
           "new": [],
           "sent": [],
@@ -1570,34 +1402,20 @@
         "body": ":::question-text\nAnything the empty state should say?\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m13"
-      ],
+      "created": ["m13"],
       "lands_in": "t4",
       "expect": {
         "sections": {
-          "stopped": [
-            "t4",
-            "t1"
-          ],
-          "holding": [
-            "t3",
-            "t2"
-          ],
+          "stopped": ["t4", "t1"],
+          "holding": ["t3", "t2"],
           "waiting": [],
           "new": [],
           "sent": [],
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t4",
-            "t1"
-          ],
-          "holding": [
-            "t3",
-            "t2"
-          ],
+          "stopped": ["t4", "t1"],
+          "holding": ["t3", "t2"],
           "waiting": [],
           "new": [],
           "sent": [],

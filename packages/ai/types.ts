@@ -10,9 +10,24 @@
 // Context — what the AI session knows about
 // ---------------------------------------------------------------------------
 
-import type { AIContext, AIContextMode, PlanContext, CodeReviewContext, AnnotateContext, ParentSession } from '@plannotator/core/ai-context';
-import type { CatalogModel } from '@plannotator/core/model-catalog';
-export type { AIContext, AIContextMode, PlanContext, CodeReviewContext, AnnotateContext, ParentSession, CatalogModel };
+import type {
+  AIContext,
+  AIContextMode,
+  PlanContext,
+  CodeReviewContext,
+  AnnotateContext,
+  ParentSession,
+} from "@plannotator/core/ai-context";
+import type { CatalogModel } from "@plannotator/core/model-catalog";
+export type {
+  AIContext,
+  AIContextMode,
+  PlanContext,
+  CodeReviewContext,
+  AnnotateContext,
+  ParentSession,
+  CatalogModel,
+};
 
 // ---------------------------------------------------------------------------
 // Messages — what streams back from the AI
@@ -150,7 +165,11 @@ export interface AISession {
    * Respond to a permission request from the provider.
    * Called when the user approves or denies a tool use in the UI.
    */
-  respondToPermission?(requestId: string, allow: boolean, message?: string): void;
+  respondToPermission?(
+    requestId: string,
+    allow: boolean,
+    message?: string
+  ): void;
 
   /**
    * Release any long-lived resources held by this session (e.g. a spawned
@@ -236,7 +255,7 @@ export interface AIProvider {
    * `fallback` until discovery succeeds, then `discovered`. Clients use it to
    * retry a fallback answer on a later load instead of caching it.
    */
-  readonly modelsSource?: 'fallback' | 'discovered';
+  readonly modelsSource?: "fallback" | "discovered";
 
   /**
    * The installed CLI's version, captured once during model discovery (never

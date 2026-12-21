@@ -1,10 +1,11 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from "react";
+
 import {
   getMathRenderer,
   loadMathRenderer,
   subscribeMathRenderer,
   type MathRenderer,
-} from '../utils/math';
+} from "../utils/math";
 
 /**
  * The registered math renderer, read synchronously during render.
@@ -17,7 +18,11 @@ import {
  * the loader's retry contract; the caller keeps showing the TeX placeholder.
  */
 export function useMathRenderer(): MathRenderer | null {
-  const renderer = useSyncExternalStore(subscribeMathRenderer, getMathRenderer, getMathRenderer);
+  const renderer = useSyncExternalStore(
+    subscribeMathRenderer,
+    getMathRenderer,
+    getMathRenderer
+  );
 
   useEffect(() => {
     if (renderer) return;

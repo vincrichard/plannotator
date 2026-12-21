@@ -1,4 +1,8 @@
-import type { InitializeWorkerRequest, WorkerRequest, WorkerResponse } from '@pierre/diffs/worker';
+import type {
+  InitializeWorkerRequest,
+  WorkerRequest,
+  WorkerResponse,
+} from "@pierre/diffs/worker";
 
 // The library defaults to 100,000 lines. A full AST has a node per token on
 // both sides, including folded context. Above this, Pierre paints plain rows
@@ -8,7 +12,10 @@ export const MAX_HIGHLIGHT_LINES = 4096;
 function parked() {
   // Herdr keeps some off-screen Chromium windows "visible". Its existing
   // pause marker is present only while it has parked this review's polls.
-  return document.hidden || Boolean(Reflect.get(window, Symbol.for('herdr.webtab.reviewPolls')));
+  return (
+    document.hidden ||
+    Boolean(Reflect.get(window, Symbol.for("herdr.webtab.reviewPolls")))
+  );
 }
 
 /**
@@ -28,7 +35,7 @@ export class ReviewHighlightWorker extends EventTarget {
     private readonly create: () => Worker,
     private readonly paused = parked,
     private readonly budgetMs = 1800,
-    private readonly idleMs = 30_000,
+    private readonly idleMs = 30_000
   ) {
     super();
   }
@@ -59,7 +66,7 @@ export class ReviewHighlightWorker extends EventTarget {
       this.timer = setTimeout(() => this.stop(), this.idleMs);
       return;
     }
-    const render = request.type === 'diff' || request.type === 'file';
+    const render = request.type === "diff" || request.type === "file";
     if (render && this.paused()) {
       this.stop();
       // Only an outstanding render needs a wakeup. The host may resume
@@ -79,13 +86,13 @@ export class ReviewHighlightWorker extends EventTarget {
         if (worker !== this.worker) return;
         if (this.restoring) {
           this.restoring = false;
-          if (data.type === 'error') this.fail(data.error);
+          if (data.type === "error") this.fail(data.error);
           else this.run();
         } else if (data.id === this.queue[0]?.id) {
           this.finish(data);
         }
       };
-      worker.onerror = event => {
+      worker.onerror = (event) => {
         if (this.worker === worker) this.fail(event.message);
       };
       if (this.setup) {
@@ -97,14 +104,18 @@ export class ReviewHighlightWorker extends EventTarget {
 
     // The pool tracks which grammars it has already sent. Remember just
     // those and the current settings, never a completed file or diff.
-    if (request.type === 'initialize') {
+    if (request.type === "initialize") {
       this.setup = { ...request };
-    } else if (this.setup && request.type === 'set-render-options') {
+    } else if (this.setup && request.type === "set-render-options") {
       this.setup.renderOptions = request.renderOptions;
-      if (request.resolvedThemes.length) this.setup.resolvedThemes = request.resolvedThemes;
+      if (request.resolvedThemes.length)
+        this.setup.resolvedThemes = request.resolvedThemes;
     } else if (this.setup && render) {
       if (!this.plain && request.resolvedLanguages?.length) {
-        this.setup.resolvedLanguages = [...(this.setup.resolvedLanguages ?? []), ...request.resolvedLanguages];
+        this.setup.resolvedLanguages = [
+          ...(this.setup.resolvedLanguages ?? []),
+          ...request.resolvedLanguages,
+        ];
       }
       if (request.customExtensionsVersion != null) {
         this.setup.customExtensionsVersion = request.customExtensionsVersion;
@@ -114,9 +125,11 @@ export class ReviewHighlightWorker extends EventTarget {
         // Reuse Pierre's renderer and result cache, preserving line numbers
         // and diff decorations. Don't change the original snapshot or retry
         // the same grammar every time this file scrolls back into view.
-        this.send(request.type === 'diff'
-          ? { ...request, diff: { ...request.diff, lang: 'text' } }
-          : { ...request, file: { ...request.file, lang: 'text' } });
+        this.send(
+          request.type === "diff"
+            ? { ...request, diff: { ...request.diff, lang: "text" } }
+            : { ...request, file: { ...request.file, lang: "text" } }
+        );
         return;
       }
     }
@@ -124,13 +137,17 @@ export class ReviewHighlightWorker extends EventTarget {
   }
 
   private send(request: WorkerRequest) {
-    const canRetry = !this.plain && (request.type === 'diff' || request.type === 'file');
-    this.timer = setTimeout(() => {
-      if (!canRetry) return this.fail('Highlight worker did not respond');
-      this.stop();
-      this.plain = true;
-      this.run();
-    }, canRetry ? this.budgetMs : 5000);
+    const canRetry =
+      !this.plain && (request.type === "diff" || request.type === "file");
+    this.timer = setTimeout(
+      () => {
+        if (!canRetry) return this.fail("Highlight worker did not respond");
+        this.stop();
+        this.plain = true;
+        this.run();
+      },
+      canRetry ? this.budgetMs : 5000
+    );
     try {
       this.worker!.postMessage(request);
     } catch (error) {
@@ -140,14 +157,14 @@ export class ReviewHighlightWorker extends EventTarget {
 
   private fail(error: string) {
     this.stop();
-    this.finish({ type: 'error', id: this.queue[0].id, error });
+    this.finish({ type: "error", id: this.queue[0].id, error });
   }
 
   private finish(data: WorkerResponse) {
     clearTimeout(this.timer);
     this.plain = false;
     // A listener may synchronously enqueue work or terminate the pool.
-    this.dispatchEvent(new MessageEvent('message', { data }));
+    this.dispatchEvent(new MessageEvent("message", { data }));
     this.queue.shift();
     if (this.setup || this.queue.length) this.run();
   }

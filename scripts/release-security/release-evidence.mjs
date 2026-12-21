@@ -97,12 +97,15 @@ export function buildApplicability(lock) {
 
   const workspaceByName = new Map();
   for (const [workspacePath, workspace] of Object.entries(lock.workspaces)) {
-    if (workspace?.name) workspaceByName.set(workspace.name, { path: workspacePath, workspace });
+    if (workspace?.name)
+      workspaceByName.set(workspace.name, { path: workspacePath, workspace });
   }
 
   for (const workspacePath of RELEASE_WORKSPACES) {
     if (!lock.workspaces[workspacePath]) {
-      fail(`Release workspace is absent from bun.lock: ${workspacePath || "<root>"}`);
+      fail(
+        `Release workspace is absent from bun.lock: ${workspacePath || "<root>"}`
+      );
     }
   }
 
@@ -113,7 +116,8 @@ export function buildApplicability(lock) {
 
   const enqueueDependencies = (manifest) => {
     for (const field of ["dependencies", "optionalDependencies"]) {
-      for (const name of Object.keys(manifest?.[field] ?? {})) pending.push(name);
+      for (const name of Object.keys(manifest?.[field] ?? {}))
+        pending.push(name);
     }
   };
 
@@ -150,11 +154,14 @@ export function buildApplicability(lock) {
   }
 
   const allNames = new Set(entriesByName.keys());
-  const developmentOnlyNames = [...allNames].filter((name) => !runtimeNames.has(name)).sort();
+  const developmentOnlyNames = [...allNames]
+    .filter((name) => !runtimeNames.has(name))
+    .sort();
 
   return {
     schemaVersion: 1,
-    classificationMethod: "conservative package-name closure over production and optional dependencies",
+    classificationMethod:
+      "conservative package-name closure over production and optional dependencies",
     confidence: "conservative-name-match",
     releaseWorkspaces: RELEASE_WORKSPACES,
     runtimePackageNames: [...runtimeNames].sort(),
@@ -175,14 +182,19 @@ async function sha256(filePath) {
 async function validateSubject(subjectsRoot, relativePath) {
   const filePath = path.join(subjectsRoot, relativePath);
   const details = await stat(filePath).catch(() => null);
-  if (!details?.isFile() || details.size === 0) fail(`Release subject is missing or empty: ${relativePath}`);
+  if (!details?.isFile() || details.size === 0)
+    fail(`Release subject is missing or empty: ${relativePath}`);
 
   const digest = await sha256(filePath);
   if (NATIVE_SUBJECTS.includes(relativePath)) {
     const sidecarPath = `${filePath}.sha256`;
     const sidecar = await readFile(sidecarPath, "utf8").catch(() => "");
     const match = sidecar.trim().match(/^([0-9a-f]{64})\s+\*?(.+)$/i);
-    if (!match || match[1].toLowerCase() !== digest || path.basename(match[2]) !== relativePath) {
+    if (
+      !match ||
+      match[1].toLowerCase() !== digest ||
+      path.basename(match[2]) !== relativePath
+    ) {
       fail(`SHA256 sidecar does not match ${relativePath}`);
     }
   }
@@ -195,13 +207,24 @@ export async function prepareReleaseEvidence(options) {
   const subjectsRoot = path.resolve(options.subjectsRoot);
   const sbomInput = path.resolve(options.sbomInput);
   const evidenceDirectory = path.resolve(options.evidenceDirectory);
-  const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, "package.json"), "utf8"));
+  const packageJson = JSON.parse(
+    await readFile(path.join(repositoryRoot, "package.json"), "utf8")
+  );
   if (packageJson.version !== options.version) {
-    fail(`Release version ${options.version} does not match package.json ${packageJson.version}`);
+    fail(
+      `Release version ${options.version} does not match package.json ${packageJson.version}`
+    );
   }
-  if (!/^[0-9a-f]{40}$/.test(options.commit)) fail("Commit must be a full 40-character SHA");
-  if (!/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(options.repository)) {
-    fail(`Repository must be a canonical GitHub HTTPS URL: ${options.repository}`);
+  if (!/^[0-9a-f]{40}$/.test(options.commit))
+    fail("Commit must be a full 40-character SHA");
+  if (
+    !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(
+      options.repository
+    )
+  ) {
+    fail(
+      `Repository must be a canonical GitHub HTTPS URL: ${options.repository}`
+    );
   }
 
   const subjects = [];
@@ -211,17 +234,26 @@ export async function prepareReleaseEvidence(options) {
 
   await mkdir(sbomInput, { recursive: true });
   await mkdir(evidenceDirectory, { recursive: true });
-  const lockText = await readFile(path.join(repositoryRoot, "bun.lock"), "utf8");
+  const lockText = await readFile(
+    path.join(repositoryRoot, "bun.lock"),
+    "utf8"
+  );
   const lock = globalThis.Bun?.JSONC?.parse(lockText);
-  if (!lock) fail("This command must run with Bun so bun.lock JSONC can be parsed safely");
+  if (!lock)
+    fail(
+      "This command must run with Bun so bun.lock JSONC can be parsed safely"
+    );
 
-  await writeFile(path.join(sbomInput, "package.json"), `${JSON.stringify(packageJson, null, 2)}\n`);
+  await writeFile(
+    path.join(sbomInput, "package.json"),
+    `${JSON.stringify(packageJson, null, 2)}\n`
+  );
   await writeFile(path.join(sbomInput, "bun.lock"), lockText);
 
   const applicability = buildApplicability(lock);
   await writeFile(
     path.join(evidenceDirectory, "release-applicability.json"),
-    `${JSON.stringify(applicability, null, 2)}\n`,
+    `${JSON.stringify(applicability, null, 2)}\n`
   );
 
   const subjectEvidence = {
@@ -233,18 +265,21 @@ export async function prepareReleaseEvidence(options) {
   };
   await writeFile(
     path.join(evidenceDirectory, "release-subjects.json"),
-    `${JSON.stringify(subjectEvidence, null, 2)}\n`,
+    `${JSON.stringify(subjectEvidence, null, 2)}\n`
   );
   await writeFile(
     path.join(evidenceDirectory, "subject-checksums.sha256"),
-    `${subjects.map((subject) => `${subject.sha256}  ${subject.path}`).join("\n")}\n`,
+    `${subjects.map((subject) => `${subject.sha256}  ${subject.path}`).join("\n")}\n`
   );
 
   return { applicability, subjectEvidence };
 }
 
 export async function verifyReleaseSubjects(options) {
-  const evidence = requireObject(JSON.parse(await readFile(options.subjectsPath, "utf8")), "subject evidence");
+  const evidence = requireObject(
+    JSON.parse(await readFile(options.subjectsPath, "utf8")),
+    "subject evidence"
+  );
   if (
     evidence.version !== options.version ||
     evidence.repository !== options.repository ||
@@ -253,15 +288,26 @@ export async function verifyReleaseSubjects(options) {
     fail("Validated subject evidence does not match this release invocation");
   }
   const expectedPaths = [...NATIVE_SUBJECTS, ...NPM_SUBJECTS];
-  if (!Array.isArray(evidence.subjects) || evidence.subjects.length !== expectedPaths.length) {
-    fail(`Subject evidence must contain exactly ${expectedPaths.length} release subjects`);
+  if (
+    !Array.isArray(evidence.subjects) ||
+    evidence.subjects.length !== expectedPaths.length
+  ) {
+    fail(
+      `Subject evidence must contain exactly ${expectedPaths.length} release subjects`
+    );
   }
-  const byPath = new Map(evidence.subjects.map((subject) => [subject?.path, subject]));
-  if (byPath.size !== expectedPaths.length) fail("Subject evidence contains duplicate paths");
+  const byPath = new Map(
+    evidence.subjects.map((subject) => [subject?.path, subject])
+  );
+  if (byPath.size !== expectedPaths.length)
+    fail("Subject evidence contains duplicate paths");
   for (const relativePath of expectedPaths) {
     const expected = byPath.get(relativePath);
     if (!expected) fail(`Subject evidence is missing ${relativePath}`);
-    const actual = await validateSubject(path.resolve(options.subjectsRoot), relativePath);
+    const actual = await validateSubject(
+      path.resolve(options.subjectsRoot),
+      relativePath
+    );
     if (actual.sha256 !== expected.sha256 || actual.size !== expected.size) {
       fail(`Release subject changed after the security gate: ${relativePath}`);
     }
@@ -270,33 +316,61 @@ export async function verifyReleaseSubjects(options) {
 }
 
 function requireObject(value, label) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) fail(`${label} must be an object`);
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    fail(`${label} must be an object`);
   return value;
 }
 
 export async function finalizeSbom(options) {
   const cyclonedxFile = await stat(options.cyclonedxPath).catch(() => null);
-  if (!cyclonedxFile?.isFile() || cyclonedxFile.size === 0) fail("CycloneDX SBOM is missing or empty");
+  if (!cyclonedxFile?.isFile() || cyclonedxFile.size === 0)
+    fail("CycloneDX SBOM is missing or empty");
   if (cyclonedxFile.size > 16 * 1024 * 1024) {
-    fail("CycloneDX SBOM exceeds the 16 MiB GitHub attestation predicate limit");
+    fail(
+      "CycloneDX SBOM exceeds the 16 MiB GitHub attestation predicate limit"
+    );
   }
-  const cyclonedx = requireObject(JSON.parse(await readFile(options.cyclonedxPath, "utf8")), "CycloneDX SBOM");
-  const syft = requireObject(JSON.parse(await readFile(options.syftPath, "utf8")), "Syft SBOM");
-  const subjects = requireObject(JSON.parse(await readFile(options.subjectsPath, "utf8")), "subject evidence");
+  const cyclonedx = requireObject(
+    JSON.parse(await readFile(options.cyclonedxPath, "utf8")),
+    "CycloneDX SBOM"
+  );
+  const syft = requireObject(
+    JSON.parse(await readFile(options.syftPath, "utf8")),
+    "Syft SBOM"
+  );
+  const subjects = requireObject(
+    JSON.parse(await readFile(options.subjectsPath, "utf8")),
+    "subject evidence"
+  );
 
-  if (cyclonedx.bomFormat !== "CycloneDX" || cyclonedx.specVersion !== "1.6" || cyclonedx.version !== 1) {
+  if (
+    cyclonedx.bomFormat !== "CycloneDX" ||
+    cyclonedx.specVersion !== "1.6" ||
+    cyclonedx.version !== 1
+  ) {
     fail("Public SBOM must be CycloneDX JSON 1.6 with document version 1");
   }
-  if (!/^urn:uuid:[0-9a-f-]{36}$/i.test(cyclonedx.serialNumber ?? "")) fail("CycloneDX serialNumber is invalid");
-  if (!Array.isArray(cyclonedx.components) || cyclonedx.components.length === 0) {
+  if (!/^urn:uuid:[0-9a-f-]{36}$/i.test(cyclonedx.serialNumber ?? ""))
+    fail("CycloneDX serialNumber is invalid");
+  if (
+    !Array.isArray(cyclonedx.components) ||
+    cyclonedx.components.length === 0
+  ) {
     fail("CycloneDX SBOM contains zero components");
   }
-  if (!Array.isArray(syft.artifacts) || syft.artifacts.length === 0) fail("Syft scan contains zero packages");
-  if (subjects.version !== options.version || subjects.repository !== options.repository || subjects.commit !== options.commit) {
+  if (!Array.isArray(syft.artifacts) || syft.artifacts.length === 0)
+    fail("Syft scan contains zero packages");
+  if (
+    subjects.version !== options.version ||
+    subjects.repository !== options.repository ||
+    subjects.commit !== options.commit
+  ) {
     fail("SBOM metadata does not match the validated release subjects");
   }
 
-  const componentNames = new Set(cyclonedx.components.map((component) => component?.name));
+  const componentNames = new Set(
+    cyclonedx.components.map((component) => component?.name)
+  );
   const syftNames = new Set(syft.artifacts.map((artifact) => artifact?.name));
   for (const sentinel of SBOM_SENTINELS) {
     if (!componentNames.has(sentinel) || !syftNames.has(sentinel)) {
@@ -305,9 +379,12 @@ export async function finalizeSbom(options) {
   }
 
   const metadata = requireObject(cyclonedx.metadata, "CycloneDX metadata");
-  if (Number.isNaN(Date.parse(metadata.timestamp ?? ""))) fail("CycloneDX generation timestamp is invalid");
+  if (Number.isNaN(Date.parse(metadata.timestamp ?? "")))
+    fail("CycloneDX generation timestamp is invalid");
   const tools = metadata.tools?.components;
-  const syftTool = Array.isArray(tools) ? tools.find((tool) => tool?.name === "syft") : null;
+  const syftTool = Array.isArray(tools)
+    ? tools.find((tool) => tool?.name === "syft")
+    : null;
   if (!syftTool?.version || syftTool.version !== options.syftVersion) {
     fail(`CycloneDX metadata must identify Syft ${options.syftVersion}`);
   }
@@ -324,14 +401,18 @@ export async function finalizeSbom(options) {
       { name: "plannotator:source:repository", value: options.repository },
       {
         name: "plannotator:sbom:scope",
-        value: "release-wide Syft-detected monorepo locked build-input and dependency inventory",
+        value:
+          "release-wide Syft-detected monorepo locked build-input and dependency inventory",
       },
       {
         name: "plannotator:sbom:limitations",
         value:
           "Not an exact per-binary runtime inventory: Bun standalone executables hide JavaScript package metadata from Syft; host-provided peers and dependencies Syft cannot parse may be absent.",
       },
-      { name: "plannotator:sbom:subject-count", value: String(subjects.subjects?.length ?? 0) },
+      {
+        name: "plannotator:sbom:subject-count",
+        value: String(subjects.subjects?.length ?? 0),
+      },
     ],
   };
 
@@ -339,14 +420,25 @@ export async function finalizeSbom(options) {
   // directory in that component name. Keep the evidence while removing the
   // runner-specific prefix from the public document.
   for (const component of cyclonedx.components) {
-    if (component?.type === "file" && path.basename(component.name ?? "") === "bun.lock") {
+    if (
+      component?.type === "file" &&
+      path.basename(component.name ?? "") === "bun.lock"
+    ) {
       component.name = "/bun.lock";
     }
   }
 
   const serialized = `${JSON.stringify(cyclonedx, null, 2)}\n`;
-  for (const forbidden of ["DO_NOT_COMMIT", "/Users/", "/home/runner/", "/private/var/"]) {
-    if (serialized.includes(forbidden)) fail(`Public SBOM contains forbidden runner or private path marker: ${forbidden}`);
+  for (const forbidden of [
+    "DO_NOT_COMMIT",
+    "/Users/",
+    "/home/runner/",
+    "/private/var/",
+  ]) {
+    if (serialized.includes(forbidden))
+      fail(
+        `Public SBOM contains forbidden runner or private path marker: ${forbidden}`
+      );
   }
   await writeFile(options.cyclonedxPath, serialized);
 
@@ -371,7 +463,7 @@ async function main() {
       commit: requireArg(args, "commit"),
     });
     console.log(
-      `Validated ${result.subjectEvidence.subjects.length} release subjects; classified ${result.applicability.counts.runtimePackageNames} runtime package names.`,
+      `Validated ${result.subjectEvidence.subjects.length} release subjects; classified ${result.applicability.counts.runtimePackageNames} runtime package names.`
     );
     return;
   }
@@ -386,7 +478,7 @@ async function main() {
       syftVersion: requireArg(args, "syft-version"),
     });
     console.log(
-      `Validated CycloneDX 1.6 SBOM with ${result.components} components and sentinels: ${result.sentinels.join(", ")}`,
+      `Validated CycloneDX 1.6 SBOM with ${result.components} components and sentinels: ${result.sentinels.join(", ")}`
     );
     return;
   }
@@ -398,7 +490,9 @@ async function main() {
       repository: requireArg(args, "repository"),
       commit: requireArg(args, "commit"),
     });
-    console.log(`Revalidated ${count} release subjects against the security gate evidence.`);
+    console.log(
+      `Revalidated ${count} release subjects against the security gate evidence.`
+    );
     return;
   }
   fail(`Unknown command: ${command ?? "<missing>"}`);

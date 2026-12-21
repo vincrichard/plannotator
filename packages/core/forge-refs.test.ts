@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { classifyForgeHost, forgeRefLinks, normalizeForgeHost } from "./forge-refs";
+
+import {
+  classifyForgeHost,
+  forgeRefLinks,
+  normalizeForgeHost,
+} from "./forge-refs";
 
 describe("forgeRefLinks", () => {
   const cases: Array<{
@@ -91,7 +96,7 @@ describe("normalizeForgeHost", () => {
 
   test("an implausible host falls back to the legacy github.com link", () => {
     expect(forgeRefLinks({ display: "o/r", host: "work-gh" })?.issue(1)).toBe(
-      "https://github.com/o/r/issues/1",
+      "https://github.com/o/r/issues/1"
     );
   });
 });

@@ -6,6 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "fs";
+
 import {
   extractTitle,
   extractTags,
@@ -21,11 +22,15 @@ describe("extractTitle", () => {
   });
 
   test("strips Implementation Plan: prefix", () => {
-    expect(extractTitle("# Implementation Plan: Auth Flow\n\nContent")).toBe("Auth Flow");
+    expect(extractTitle("# Implementation Plan: Auth Flow\n\nContent")).toBe(
+      "Auth Flow"
+    );
   });
 
   test("strips Plan: prefix", () => {
-    expect(extractTitle("# Plan: Database Migration\n\nContent")).toBe("Database Migration");
+    expect(extractTitle("# Plan: Database Migration\n\nContent")).toBe(
+      "Database Migration"
+    );
   });
 
   test("falls back to 'Plan' when no H1", () => {
@@ -44,7 +49,9 @@ describe("extractTitle", () => {
 
 describe("stripH1", () => {
   test("strips first H1 line", () => {
-    expect(stripH1("# My Plan\n\n## Section\nContent")).toBe("## Section\nContent");
+    expect(stripH1("# My Plan\n\n## Section\nContent")).toBe(
+      "## Section\nContent"
+    );
   });
 
   test("strips H1 with any wording", () => {
@@ -71,7 +78,9 @@ describe("buildHashtags", () => {
   });
 
   test("falls back to auto tags when custom is empty", () => {
-    expect(buildHashtags("", ["plannotator", "myproject"])).toBe("#plannotator #myproject");
+    expect(buildHashtags("", ["plannotator", "myproject"])).toBe(
+      "#plannotator #myproject"
+    );
   });
 
   test("falls back to auto tags when custom is undefined", () => {
@@ -87,11 +96,15 @@ describe("buildHashtags", () => {
   });
 
   test("preserves slashes in nested Bear tags", () => {
-    expect(buildHashtags("plannotator/plans, work/code", [])).toBe("#plannotator/plans #work/code");
+    expect(buildHashtags("plannotator/plans, work/code", [])).toBe(
+      "#plannotator/plans #work/code"
+    );
   });
 
   test("preserves slashes in auto tags with nested paths", () => {
-    expect(buildHashtags(undefined, ["plannotator/plans", "work"])).toBe("#plannotator/plans #work");
+    expect(buildHashtags(undefined, ["plannotator/plans", "work"])).toBe(
+      "#plannotator/plans #work"
+    );
   });
 });
 
@@ -108,7 +121,8 @@ describe("buildBearContent", () => {
 });
 
 describe("full Bear content pipeline", () => {
-  const plan = "# Add user authentication flow\n\n## Context\nSome content here";
+  const plan =
+    "# Add user authentication flow\n\n## Context\nSome content here";
 
   test("no double title — H1 stripped from body", () => {
     const body = stripH1(plan);
@@ -141,14 +155,18 @@ describe("extractTags", () => {
   });
 
   test("extracts words from title", async () => {
-    const tags = await extractTags("# Authentication Service Refactor\n\nContent");
+    const tags = await extractTags(
+      "# Authentication Service Refactor\n\nContent"
+    );
     expect(tags).toContain("authentication");
     expect(tags).toContain("service");
     expect(tags).toContain("refactor");
   });
 
   test("filters stop words from title", async () => {
-    const tags = await extractTags("# Implementation Plan for the System\n\nContent");
+    const tags = await extractTags(
+      "# Implementation Plan for the System\n\nContent"
+    );
     expect(tags).not.toContain("implementation");
     expect(tags).not.toContain("plan");
     expect(tags).not.toContain("the");
@@ -156,19 +174,25 @@ describe("extractTags", () => {
   });
 
   test("extracts code fence languages", async () => {
-    const tags = await extractTags("# Plan\n\n```typescript\ncode\n```\n\n```rust\ncode\n```");
+    const tags = await extractTags(
+      "# Plan\n\n```typescript\ncode\n```\n\n```rust\ncode\n```"
+    );
     expect(tags).toContain("typescript");
     expect(tags).toContain("rust");
   });
 
   test("skips generic languages", async () => {
-    const tags = await extractTags("# Plan\n\n```json\n{}\n```\n\n```yaml\nfoo\n```");
+    const tags = await extractTags(
+      "# Plan\n\n```json\n{}\n```\n\n```yaml\nfoo\n```"
+    );
     expect(tags).not.toContain("json");
     expect(tags).not.toContain("yaml");
   });
 
   test("limits to 7 tags", async () => {
-    const tags = await extractTags("# One Two Three Four\n\n```go\n```\n```python\n```\n```ruby\n```\n```swift\n```");
+    const tags = await extractTags(
+      "# One Two Three Four\n\n```go\n```\n```python\n```\n```ruby\n```\n```swift\n```"
+    );
     expect(tags.length).toBeLessThanOrEqual(7);
   });
 });

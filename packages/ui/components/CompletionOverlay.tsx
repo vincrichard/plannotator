@@ -1,17 +1,29 @@
-import { useAutoClose } from '../hooks/useAutoClose';
+import { useAutoClose } from "../hooks/useAutoClose";
 
 // ---------------------------------------------------------------------------
 // Icons
 // ---------------------------------------------------------------------------
 
 const CheckIcon = () => (
-  <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+  <svg
+    className="h-8 w-8"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2.5}
+  >
     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
   </svg>
 );
 
 const ChatBubbleIcon = () => (
-  <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+  <svg
+    className="h-8 w-8"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2.5}
+  >
     <path
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -28,7 +40,14 @@ interface CompletionOverlayProps {
   /** `done`: the session finished with nothing sent (an annotate Done with
    *  no feedback). Neutral styling. `done` and `exited` (Close) send nothing,
    *  so neither shows the "response has been sent" line. */
-  submitted: 'approved' | 'denied' | 'feedback' | 'done' | 'exited' | null | false;
+  submitted:
+    | "approved"
+    | "denied"
+    | "feedback"
+    | "done"
+    | "exited"
+    | null
+    | false;
   title: string;
   subtitle: string;
   agentLabel: string;
@@ -40,30 +59,41 @@ interface CompletionOverlayProps {
   links?: ReadonlyArray<{ href: string; label: string }>;
 }
 
-export function CompletionOverlay({ submitted, title, subtitle, agentLabel, links }: CompletionOverlayProps) {
+export function CompletionOverlay({
+  submitted,
+  title,
+  subtitle,
+  agentLabel,
+  links,
+}: CompletionOverlayProps) {
   const { state, enableAndStart } = useAutoClose(!!submitted);
 
   if (!submitted) return null;
 
-  const isApproved = submitted === 'approved';
-  const isDone = submitted === 'done';
-  const sentNothing = isDone || submitted === 'exited';
+  const isApproved = submitted === "approved";
+  const isDone = submitted === "done";
+  const sentNothing = isDone || submitted === "exited";
 
   return (
-    <div className="fixed inset-0 z-[100] bg-background flex items-center justify-center" data-completion-state={submitted}>
-      <div className="text-center space-y-6 max-w-md px-8">
+    <div
+      className="bg-background fixed inset-0 z-[100] flex items-center justify-center"
+      data-completion-state={submitted}
+    >
+      <div className="max-w-md space-y-6 px-8 text-center">
         <div
-          className={`mx-auto w-16 h-16 rounded-full flex items-center justify-center ${
-            isApproved ? 'bg-success/20 text-success'
-            : isDone ? 'bg-muted text-muted-foreground'
-            : 'bg-accent/20 text-accent'
+          className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${
+            isApproved
+              ? "bg-success/20 text-success"
+              : isDone
+                ? "bg-muted text-muted-foreground"
+                : "bg-accent/20 text-accent"
           }`}
         >
           {isApproved || isDone ? <CheckIcon /> : <ChatBubbleIcon />}
         </div>
 
         <div className="space-y-2">
-          <h2 className="text-xl font-semibold text-foreground">{title}</h2>
+          <h2 className="text-foreground text-xl font-semibold">{title}</h2>
           <p className="text-muted-foreground">{subtitle}</p>
           {links && links.length > 0 && (
             <div className="flex flex-col items-center gap-1 pt-1">
@@ -74,7 +104,7 @@ export function CompletionOverlay({ submitted, title, subtitle, agentLabel, link
                   target="_blank"
                   rel="noopener noreferrer"
                   data-completion-link
-                  className="text-sm font-medium text-primary underline-offset-4 hover:underline break-all"
+                  className="text-primary text-sm font-medium break-all underline-offset-4 hover:underline"
                 >
                   {link.label}
                 </a>
@@ -83,41 +113,61 @@ export function CompletionOverlay({ submitted, title, subtitle, agentLabel, link
           )}
         </div>
 
-        <div className="pt-4 border-t border-border space-y-2">
-          {state.phase === 'counting' ? (
+        <div className="border-border space-y-2 border-t pt-4">
+          {state.phase === "counting" ? (
             <>
-              <p className="text-sm text-muted-foreground">
-                This tab will close in <span className="text-foreground font-medium">{state.remaining}</span> second
-                {state.remaining !== 1 ? 's' : ''}...
+              <p className="text-muted-foreground text-sm">
+                This tab will close in{" "}
+                <span className="text-foreground font-medium">
+                  {state.remaining}
+                </span>{" "}
+                second
+                {state.remaining !== 1 ? "s" : ""}...
               </p>
-              <p className="text-xs text-muted-foreground/60">You can change this in Settings.</p>
+              <p className="text-muted-foreground/60 text-xs">
+                You can change this in Settings.
+              </p>
             </>
-          ) : state.phase === 'closeFailed' ? (
+          ) : state.phase === "closeFailed" ? (
             <>
-              <p className="text-sm text-muted-foreground">
-                Could not close this tab automatically. Please close it manually.
+              <p className="text-muted-foreground text-sm">
+                Could not close this tab automatically. Please close it
+                manually.
               </p>
-              <p className="text-xs text-muted-foreground/60">
+              <p className="text-muted-foreground/60 text-xs">
                 Auto-close works when the tab is opened by {agentLabel}.
               </p>
             </>
           ) : (
             <>
-              <p className="text-sm text-muted-foreground">
-                You can close this tab and return to <span className="text-foreground font-medium">{agentLabel}</span>.
+              <p className="text-muted-foreground text-sm">
+                You can close this tab and return to{" "}
+                <span className="text-foreground font-medium">
+                  {agentLabel}
+                </span>
+                .
               </p>
-              {state.phase === 'prompt' ? (
+              {state.phase === "prompt" ? (
                 <>
-                  <label className="flex items-center justify-center gap-2 cursor-pointer group">
-                    <input type="checkbox" checked={false} onChange={enableAndStart} className="accent-primary" />
-                    <span className="text-xs text-muted-foreground group-hover:text-foreground transition-colors">
+                  <label className="group flex cursor-pointer items-center justify-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={false}
+                      onChange={enableAndStart}
+                      className="accent-primary"
+                    />
+                    <span className="text-muted-foreground group-hover:text-foreground text-xs transition-colors">
                       Auto-close this tab after 3 seconds
                     </span>
                   </label>
-                  <p className="text-xs text-muted-foreground/60">You can change the delay in Settings.</p>
+                  <p className="text-muted-foreground/60 text-xs">
+                    You can change the delay in Settings.
+                  </p>
                 </>
               ) : sentNothing ? null : (
-                <p className="text-xs text-muted-foreground/60">Your response has been sent.</p>
+                <p className="text-muted-foreground/60 text-xs">
+                  Your response has been sent.
+                </p>
               )}
             </>
           )}

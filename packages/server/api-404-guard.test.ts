@@ -1,15 +1,16 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLASSIC_FAVICON_SVG, FAVICON_PNG_BYTES } from "../core/favicon";
-import { saveConfig } from "./config";
-// Use a distinct module key so unrelated mock.module() tests cannot replace
-// the real server.
-import { startAnnotateServer as startBunAnnotateServer } from "./annotate.ts?api-404-guard";
-import { startPlannotatorServer as startBunPlanServer } from "./index";
-import { startReviewServer as startBunReviewServer } from "./review";
+
 import {
   startAnnotateServer as startPiAnnotateServer,
   startPlanReviewServer as startPiPlanServer,
@@ -19,6 +20,13 @@ import {
   handlePiAIRequest,
   type PiAIRuntime,
 } from "../../apps/pi-extension/server/ai-runtime";
+import { CLASSIC_FAVICON_SVG, FAVICON_PNG_BYTES } from "../core/favicon";
+// Use a distinct module key so unrelated mock.module() tests cannot replace
+// the real server.
+import { startAnnotateServer as startBunAnnotateServer } from "./annotate.ts?api-404-guard";
+import { saveConfig } from "./config";
+import { startPlannotatorServer as startBunPlanServer } from "./index";
+import { startReviewServer as startBunReviewServer } from "./review";
 
 const SPA_HTML = "<!doctype html><html><body>SPA fallback</body></html>";
 const AI_ENDPOINTS_REQUIRING_BACKEND = [
@@ -153,7 +161,7 @@ const archiveMutationRequests = [
 
 async function expectJsonNotFound(
   server: RunningServer,
-  requestPath: string,
+  requestPath: string
 ): Promise<void> {
   const response = await fetch(`${server.url}${requestPath}`);
   expect(response.status).toBe(404);
@@ -169,7 +177,7 @@ async function expectKnownAICapabilities(server: RunningServer): Promise<void> {
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toContain("application/json");
 
-  const body = await response.json() as {
+  const body = (await response.json()) as {
     available?: unknown;
     providers?: unknown;
   };
@@ -177,17 +185,21 @@ async function expectKnownAICapabilities(server: RunningServer): Promise<void> {
   expect(Array.isArray(body.providers)).toBe(true);
 }
 
-async function expectKnownAIBackendUnavailable(server: RunningServer): Promise<void> {
+async function expectKnownAIBackendUnavailable(
+  server: RunningServer
+): Promise<void> {
   for (const endpoint of AI_ENDPOINTS_REQUIRING_BACKEND) {
     const response = await fetch(`${server.url}${endpoint}`);
     expect(response.status).toBe(503);
     expect(response.headers.get("content-type")).toContain("application/json");
-    expect(await response.json()).toEqual({ error: "AI backend not available" });
+    expect(await response.json()).toEqual({
+      error: "AI backend not available",
+    });
   }
 }
 
 async function startOnRandomLocalPort(
-  start: () => Promise<RunningServer>,
+  start: () => Promise<RunningServer>
 ): Promise<RunningServer> {
   const previousPort = process.env.PLANNOTATOR_PORT;
   const previousRemote = process.env.PLANNOTATOR_REMOTE;
@@ -240,16 +252,16 @@ describe("API route 404 guards", () => {
         expect(server.url).toMatch(/^http:\/\/localhost:\d+$/);
         await expectJsonNotFound(
           server,
-          "/api/nonexistent-route?ignored=query",
+          "/api/nonexistent-route?ignored=query"
         );
         await expectJsonNotFound(server, "/api/ai/nonexistent-route");
 
         const knownApiResponse = await fetch(
-          `${server.url}${serverCase.knownApiPath}`,
+          `${server.url}${serverCase.knownApiPath}`
         );
         expect(knownApiResponse.status).toBe(200);
         expect(knownApiResponse.headers.get("content-type")).toContain(
-          "application/json",
+          "application/json"
         );
 
         await expectKnownAICapabilities(server);
@@ -265,7 +277,7 @@ describe("API route 404 guards", () => {
         // the previous icon on the next session after a switch.
         expect(faviconResponse.headers.get("cache-control")).toBe("no-cache");
         expect(new Uint8Array(await faviconResponse.arrayBuffer())).toEqual(
-          FAVICON_PNG_BYTES,
+          FAVICON_PNG_BYTES
         );
 
         // Cross-runtime parity for the classic style: Bun and Pi must agree on
@@ -274,7 +286,9 @@ describe("API route 404 guards", () => {
         saveConfig({ favicon: "classic" });
         const classicResponse = await fetch(`${server.url}/favicon.png`);
         expect(classicResponse.status).toBe(200);
-        expect(classicResponse.headers.get("content-type")).toBe("image/svg+xml");
+        expect(classicResponse.headers.get("content-type")).toBe(
+          "image/svg+xml"
+        );
         expect(await classicResponse.text()).toBe(CLASSIC_FAVICON_SVG);
 
         const spaResponse = await fetch(`${server.url}/some/random/path`);
@@ -297,7 +311,9 @@ describe("API route 404 guards", () => {
             method: request.method,
           });
           expect(response.status).toBe(403);
-          expect(await response.json()).toEqual({ error: "Archive is read-only" });
+          expect(await response.json()).toEqual({
+            error: "Archive is read-only",
+          });
         }
       } finally {
         server.stop();
@@ -328,12 +344,14 @@ describe("API route 404 guards", () => {
       if (!address || typeof address === "string") {
         throw new Error("Expected an ephemeral TCP address");
       }
-      const response = await fetch(`http://127.0.0.1:${address.port}${futurePath}`);
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}${futurePath}`
+      );
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ served: futurePath });
     } finally {
       await new Promise<void>((resolve, reject) => {
-        nodeServer.close(error => error ? reject(error) : resolve());
+        nodeServer.close((error) => (error ? reject(error) : resolve()));
       });
     }
   });

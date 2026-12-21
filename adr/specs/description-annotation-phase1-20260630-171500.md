@@ -1,7 +1,6 @@
 # Spec: Phase 1 — comment on the PR description
 
-Date: 2026-06-30 (rev. 3 — final, code-verified)
-Status: FINAL — every part verified as reuse against the code (see `adr/research/synthesis-description-annotation-20260630-174500.md`). Ready to build.
+Date: 2026-06-30 (rev. 3 — final, code-verified) Status: FINAL — every part verified as reuse against the code (see `adr/research/synthesis-description-annotation-20260630-174500.md`). Ready to build.
 
 Implements the description slice of ADR 004. The renderer prerequisite is done: the description renders through `RenderedMarkdown` with `data-block-id` on every block, so the DOM is annotation-ready.
 
@@ -13,33 +12,34 @@ Comment-only. No toolbar, no quick-labels, no delete/redline picker. Deliberatel
 
 ## The flow
 
-`select text in description`
-→ web-highlighter fires → hook is in **`comment` mode** → opens `CommentPopover` directly (no toolbar)
-→ user types a comment (or clicks **Ask AI**) → submit
-→ builds an `Annotation` (`originalText` + `startMeta`/`endMeta`), highlights the text, adds to the `descriptionAnnotations` store
-→ card appears in the Annotations sidebar under **"PR description"**; `totalAnnotationCount` ticks up → "Send Feedback" shows
-→ Send Feedback → `feedbackMarkdown` includes a "PR Description Feedback" section → existing `/api/feedback` POST
+`select text in description` → web-highlighter fires → hook is in **`comment` mode** → opens `CommentPopover` directly (no toolbar) → user types a comment (or clicks **Ask AI**) → submit → builds an `Annotation` (`originalText` + `startMeta`/`endMeta`), highlights the text, adds to the `descriptionAnnotations` store → card appears in the Annotations sidebar under **"PR description"**; `totalAnnotationCount` ticks up → "Send Feedback" shows → Send Feedback → `feedbackMarkdown` includes a "PR Description Feedback" section → existing `/api/feedback` POST
 
 ## The build
 
 ### 1. Annotation engine on the description — comment-only
+
 The description is a direct DOM container, so mount `useAnnotationHighlighter` **directly** (no iframe). In a new `AnnotatableDescription` wrapper (PRSummaryTab renders it in place of `RenderedMarkdown`; PRSummaryTab stays props-based, the wrapper pulls the store from `useReviewState`):
+
 - `containerRef` around **only** the description `RenderedMarkdown` (not the `ChecksDisclosure`).
 - `useAnnotationHighlighter({ containerRef, annotations: descriptionAnnotations, onAddAnnotation, onSelectAnnotation, selectedAnnotationId, mode: 'comment' })`.
 - Render **only** `<CommentPopover>` (driven by `hook.commentPopover` + `hook.handleCommentSubmit`/`handleCommentClose`). Do **not** render `AnnotationToolbar` or `FloatingQuickLabelPicker` — comment mode skips the toolbar.
 - Re-apply on change: `useEffect(() => hook.applyAnnotations(descriptionAnnotations), [descriptionAnnotations, <content key>])` so marks survive re-render (see Risks).
 
 ### 2. Store (App.tsx)
+
 - `const [descriptionAnnotations, setDescriptionAnnotations] = useState<Annotation[]>([])`
 - `const [selectedDescriptionAnnotationId, setSelectedDescriptionAnnotationId] = useState<string|null>(null)`
 - Handlers: `onAddDescriptionAnnotation(ann)` (append + select), `onSelectDescriptionAnnotation(id)`, `onDeleteDescriptionAnnotation(id)`.
 - Mirrors the plan editor's tiny surface (`packages/editor/App.tsx:2857-2868, 2912`).
 
 ### 3. Thread through `ReviewStateContext`
+
 Add the store + handlers to the `ReviewState` interface, the provider value object, **and its deps array** (it's a big `useMemo` — a missed dep = stale). Import the `Annotation` type. `AnnotatableDescription` reads them via `useReviewState()`.
 
 ### 4. Sidebar — "PR description" group
+
 `ReviewSidebar` already renders a second annotation type (`editorAnnotations`, with `onDeleteEditorAnnotation`) — **mirror that pattern**:
+
 - Add props `descriptionAnnotations?: Annotation[]`, `onSelectDescriptionAnnotation`, `onDeleteDescriptionAnnotation`.
 - Render a **"PR description"** group of cards (author, comment text, quoted `originalText`). Fold into `totalCount`.
 - Card click → `onSelectDescriptionAnnotation(id)` → sets `selectedDescriptionAnnotationId` → the hook scrolls to + `.focused` the highlight in the description.
@@ -47,14 +47,18 @@ Add the store + handlers to the `ReviewState` interface, the provider value obje
 - Cross-panel note: selecting a description card focuses the highlight only if the **PR Overview panel is open**. If it's closed, either open it first or no-op. (v1: open/focus the overview panel — small, or accept no-op.)
 
 ### 5. Count + export (App.tsx)
+
 - `totalAnnotationCount` (`:1712`) `+= descriptionAnnotations.length`.
 - `feedbackMarkdown` (`:1704`) append `exportAnnotations(parseMarkdownToBlocks(prContext.body), descriptionAnnotations, [], 'PR Description Feedback', 'PR description')`. `App` already holds `prContext` (`:302`). No server change.
 
 ### 6. Highlight CSS
+
 `.annotation-highlight` + `.deletion`/`.comment`/`.focused`/`:hover` live only in `packages/editor/index.css:118-161`. Bring into `packages/ui/theme.css` (shared; ~40 lines) so both editors use them. `--focus-highlight` is already defined in the theme files the review editor loads (it works in the plan editor), so `.focused` is safe.
 
 ### 7. Ask AI from the comment box — reuse (already supported)
+
 Not new work after all. `AskAIParams` has a first-class **`scope`** field, and `buildDefaultPrompt` (`useAIChat.ts:78-82`) already builds a **labeled, file-less "selection" ask** — `Re: {label}` + `Source:` + `Selected text: …` + the question. It's stored on the `AIQuestion` and is exactly what the HTML viewer feeds through `CommentPopover`'s `askAIContext`. So:
+
 - Add `handleAskAIForDescription(question)` in App: `askAI({ prompt: question, scope: { kind: 'selection', label: 'PR description', text: selectedText } })` — **no filePath**.
 - Wire the description `CommentPopover` with `onAskAI={handleAskAIForDescription}` and `askAIContext={{ kind: 'selection', label: 'PR description', text: selectedText }}`, mirroring `HtmlViewer.tsx:313-325`.
 - The answer lands in the AI sidebar. Because `scope` is stored on the question, the card carries its "PR description" context. Currently file-less asks bucket under "general" (`AITab.tsx:75`); an optional one-branch tweak groups by `question.scope?.label` so PR-description asks cluster under their own heading. Nice-to-have, not required for it to work.
@@ -64,7 +68,7 @@ No new AI plumbing — same mechanism the HTML viewer already uses.
 ## Reuse map
 
 | Need | Reuse (no change) |
-|---|---|
+| --- | --- |
 | select → comment box | `useAnnotationHighlighter` in `mode: 'comment'` |
 | comment entry + Ask AI | `CommentPopover` (`onAskAI`/`askAIContext`) |
 | consumer template | `HtmlViewer.tsx:295-328` (the `CommentPopover` portal only) |

@@ -3,9 +3,7 @@
   "error": {
     "message": "Your credentials lack one or more required privilege scopes.",
     "detail": {
-      "required": [
-        "read:project:bitbucket"
-      ],
+      "required": ["read:project:bitbucket"],
       "granted": [
         "admin:repository:bitbucket",
         "delete:repository:bitbucket",

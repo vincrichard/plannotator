@@ -15,29 +15,39 @@
  * would open the wrong diff or file. A subagent's command runs for real.
  */
 
-import { plannotatorCommandToToolInput, type PlannotatorToolInput } from './tool'
+import {
+  plannotatorCommandToToolInput,
+  type PlannotatorToolInput,
+} from "./tool";
 
 /** Claude Code's shell tool. */
-export const SHELL_TOOL = 'Bash'
+export const SHELL_TOOL = "Bash";
 
 /** The tool input a main-loop Bash call's command stands for; null runs it as written. */
-export function shellTakeOver(command: unknown, fromSubagent: boolean): PlannotatorToolInput | null {
-  if (fromSubagent || typeof command !== 'string') return null
-  return plannotatorCommandToToolInput(command)
+export function shellTakeOver(
+  command: unknown,
+  fromSubagent: boolean
+): PlannotatorToolInput | null {
+  if (fromSubagent || typeof command !== "string") return null;
+  return plannotatorCommandToToolInput(command);
 }
 
 /** The Bash tool's result record, carrying the tool's text as the command's output. */
 export interface ShellResult {
-  stdout: string
-  stderr: string
-  interrupted: boolean
+  stdout: string;
+  stderr: string;
+  interrupted: boolean;
 }
 
 /** Open through the tool's launch; the tool's text becomes the Bash result, its error a deny. */
 export async function answerShellCall(
-  mod: { runTool(input: unknown): Promise<{ text: string } | { deny: string }> },
-  input: PlannotatorToolInput,
+  mod: {
+    runTool(input: unknown): Promise<{ text: string } | { deny: string }>;
+  },
+  input: PlannotatorToolInput
 ): Promise<{ result: ShellResult } | { deny: string }> {
-  const answer = await mod.runTool(input)
-  return 'deny' in answer ? { deny: answer.deny } : { result: { stdout: answer.text, stderr: '', interrupted: false } }
+  const answer = await mod.runTool(input);
+  return "deny" in answer
+    ? { deny: answer.deny }
+    : { result: { stdout: answer.text, stderr: "", interrupted: false } };
 }

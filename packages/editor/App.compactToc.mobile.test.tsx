@@ -10,25 +10,27 @@
  */
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+
 import {
   resetStorageBackend,
   setStorageBackend,
   type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 const originalMatchMedia = hasDom ? window.matchMedia : undefined;
 const originalScrollTo = hasDom ? window.scrollTo : undefined;
 
-const PLAN = "# Alpha section\n\nFirst body paragraph.\n\n## Beta section\n\nSecond body paragraph.\n";
+const PLAN =
+  "# Alpha section\n\nFirst body paragraph.\n\n## Beta section\n\nSecond body paragraph.\n";
 
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
@@ -80,19 +82,29 @@ class SilentEventSource {
 
   addEventListener(): void {}
   close(): void {}
-  dispatchEvent(): boolean { return true; }
+  dispatchEvent(): boolean {
+    return true;
+  }
   removeEventListener(): void {}
 }
 
 const planFetch: typeof fetch = async (input) => {
   const rawUrl = input instanceof Request ? input.url : String(input);
-  if (rawUrl.startsWith("https://api.github.com/")) return new Response(null, { status: 404 });
+  if (rawUrl.startsWith("https://api.github.com/"))
+    return new Response(null, { status: 404 });
   const url = new URL(rawUrl, "http://localhost");
   if (url.pathname === "/api/plan") {
-    return Response.json({ plan: PLAN, origin: "codex", sharingEnabled: false, serverConfig: {} });
+    return Response.json({
+      plan: PLAN,
+      origin: "codex",
+      sharingEnabled: false,
+      serverConfig: {},
+    });
   }
-  if (url.pathname === "/api/ai/capabilities") return Response.json({ available: false, providers: [] });
-  if (url.pathname === "/api/draft") return Response.json({ error: "Not found" }, { status: 404 });
+  if (url.pathname === "/api/ai/capabilities")
+    return Response.json({ available: false, providers: [] });
+  if (url.pathname === "/api/draft")
+    return Response.json({ error: "Not found" }, { status: 404 });
   return Response.json({});
 };
 
@@ -137,7 +149,9 @@ describe.if(hasDom)("compact navigator table of contents", () => {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
-    await act(async () => { root?.render(<App />); });
+    await act(async () => {
+      root?.render(<App />);
+    });
 
     let trigger: HTMLElement | null = null;
     for (let attempt = 0; attempt < 20 && !trigger; attempt += 1) {
@@ -150,16 +164,21 @@ describe.if(hasDom)("compact navigator table of contents", () => {
     await settle();
 
     const tocButton = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('nav[aria-label="Table of contents"] button'),
+      document.querySelectorAll<HTMLButtonElement>(
+        'nav[aria-label="Table of contents"] button'
+      )
     ).find((button) => button.textContent?.includes("Beta section"));
-    if (!tocButton) throw new Error("compact navigator did not render the plan's headings");
+    if (!tocButton)
+      throw new Error("compact navigator did not render the plan's headings");
 
     // The heading has to exist in the document under the overlay, otherwise the
     // no-op being guarded against would be indistinguishable from a miss.
     expect(document.querySelector("[data-block-id]")).not.toBeNull();
 
     const scrollCalls: unknown[] = [];
-    window.scrollTo = ((...args: unknown[]) => { scrollCalls.push(args); }) as typeof window.scrollTo;
+    window.scrollTo = ((...args: unknown[]) => {
+      scrollCalls.push(args);
+    }) as typeof window.scrollTo;
 
     await act(async () => tocButton.click());
 

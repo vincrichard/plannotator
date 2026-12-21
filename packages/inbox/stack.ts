@@ -18,7 +18,12 @@
  * exactly as before.
  */
 
-import { useLayoutEffect, useState, type DependencyList, type RefObject } from 'react';
+import {
+  useLayoutEffect,
+  useState,
+  type DependencyList,
+  type RefObject,
+} from "react";
 
 /** The list column's narrowest width beside a thread (inbox.css `.ib-listcol.ib-resizable`). */
 export const LIST_MIN_WIDTH = 380;
@@ -51,14 +56,20 @@ export const NO_STACK: Stack = { thread: false, file: false, decision: false };
  */
 export function stackFor(mainWidth: number, windowWidth: number): Stack {
   return {
-    thread: mainWidth > 0 && mainWidth < LIST_MIN_WIDTH + THREAD_BESIDE_FILE_WIDTH,
-    file: windowWidth > 0 && windowWidth < THREAD_BESIDE_FILE_WIDTH + FILE_MIN_WIDTH,
-    decision: mainWidth > 0 && mainWidth < DECISIONS_LIST_WIDTH + DECISION_MIN_WIDTH,
+    thread:
+      mainWidth > 0 && mainWidth < LIST_MIN_WIDTH + THREAD_BESIDE_FILE_WIDTH,
+    file:
+      windowWidth > 0 &&
+      windowWidth < THREAD_BESIDE_FILE_WIDTH + FILE_MIN_WIDTH,
+    decision:
+      mainWidth > 0 && mainWidth < DECISIONS_LIST_WIDTH + DECISION_MIN_WIDTH,
   };
 }
 
 function same(a: Stack, b: Stack): boolean {
-  return a.thread === b.thread && a.file === b.file && a.decision === b.decision;
+  return (
+    a.thread === b.thread && a.file === b.file && a.decision === b.decision
+  );
 }
 
 /**
@@ -70,10 +81,15 @@ function same(a: Stack, b: Stack): boolean {
  * instead of drawing the thread squeezed beside the list for the spring.
  */
 function mainWidthOf(root: HTMLElement): number {
-  const sidebar = root.querySelector<HTMLElement>('.ib-sb');
-  const open = sidebar?.dataset.state === 'expanded';
-  const inner = open ? sidebar!.querySelector<HTMLElement>('.ib-sb-inner') : null;
-  return root.getBoundingClientRect().width - (inner ? inner.getBoundingClientRect().width : 0);
+  const sidebar = root.querySelector<HTMLElement>(".ib-sb");
+  const open = sidebar?.dataset.state === "expanded";
+  const inner = open
+    ? sidebar!.querySelector<HTMLElement>(".ib-sb-inner")
+    : null;
+  return (
+    root.getBoundingClientRect().width -
+    (inner ? inner.getBoundingClientRect().width : 0)
+  );
 }
 
 /**
@@ -84,11 +100,18 @@ function mainWidthOf(root: HTMLElement): number {
  * (the window, the sidebar's resize edge) handles everything else. Off on a
  * phone, which shows one screen at a time already (phone.ts).
  */
-export function useStack(ref: RefObject<HTMLElement | null>, phone: boolean, deps: DependencyList): Stack {
+export function useStack(
+  ref: RefObject<HTMLElement | null>,
+  phone: boolean,
+  deps: DependencyList
+): Stack {
   const [stack, setStack] = useState<Stack>(NO_STACK);
   const measure = () => {
     const root = ref.current;
-    const next = phone || !root ? NO_STACK : stackFor(mainWidthOf(root), root.getBoundingClientRect().width);
+    const next =
+      phone || !root
+        ? NO_STACK
+        : stackFor(mainWidthOf(root), root.getBoundingClientRect().width);
     setStack((current) => (same(current, next) ? current : next));
   };
   // The caller's deps are what change the sidebar's target in the same commit.
@@ -97,15 +120,16 @@ export function useStack(ref: RefObject<HTMLElement | null>, phone: boolean, dep
   useLayoutEffect(() => {
     const root = ref.current;
     if (phone || !root) return;
-    window.addEventListener('resize', measure);
-    if (typeof ResizeObserver === 'undefined') return () => window.removeEventListener('resize', measure);
+    window.addEventListener("resize", measure);
+    if (typeof ResizeObserver === "undefined")
+      return () => window.removeEventListener("resize", measure);
     const observer = new ResizeObserver(measure);
     observer.observe(root);
-    const inner = root.querySelector('.ib-sb-inner');
+    const inner = root.querySelector(".ib-sb-inner");
     if (inner) observer.observe(inner);
     return () => {
       observer.disconnect();
-      window.removeEventListener('resize', measure);
+      window.removeEventListener("resize", measure);
     };
     // `measure` reads the ref at call time; re-subscribing on every render is not needed.
     // eslint-disable-next-line react-hooks/exhaustive-deps

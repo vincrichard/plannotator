@@ -1,6 +1,7 @@
 /// <reference path="../globals.d.ts" />
-import React from 'react';
-import spriteSheet from '../sprite_package_pulluphang/sprite.png';
+import React from "react";
+
+import spriteSheet from "../sprite_package_pulluphang/sprite.png";
 
 // Sprite specs: 96x96 native, 24 frames, 3 seconds
 const NATIVE_SIZE = 96;
@@ -12,7 +13,7 @@ const TOTAL_WIDTH = NATIVE_SIZE * FRAMES * SCALE;
 export const TaterSpritePullup: React.FC = () => {
   return (
     <div
-      className="absolute pointer-events-none hidden md:block -z-10"
+      className="pointer-events-none absolute -z-10 hidden md:block"
       style={{
         bottom: -49, // Hangs off bottom of dialog
         left: 12,
@@ -20,8 +21,8 @@ export const TaterSpritePullup: React.FC = () => {
         height: DISPLAY_SIZE,
         backgroundImage: `url(${spriteSheet})`,
         backgroundSize: `${TOTAL_WIDTH}px ${DISPLAY_SIZE}px`,
-        animation: 'tater-pullup 3.5s steps(24) infinite',
-        imageRendering: 'pixelated',
+        animation: "tater-pullup 3.5s steps(24) infinite",
+        imageRendering: "pixelated",
       }}
     >
       <style>{`

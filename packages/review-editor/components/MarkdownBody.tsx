@@ -1,30 +1,42 @@
+import {
+  MAX_QUOTE_DEPTH,
+  isProseQuote,
+  parseQuoteBody,
+} from "@plannotator/ui/components/blocks/BlockquoteBlock";
+import { parseTableContent } from "@plannotator/ui/components/blocks/TableBlock";
+import type { Block } from "@plannotator/ui/types";
+import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
+import { sanitizeInlineHtml } from "@plannotator/ui/utils/sanitizeHtml";
 /**
  * Lightweight block-level markdown renderer for GitHub-sourced text
  * (PR descriptions, PR comments, commit messages). No annotation
  * infrastructure — the full document surface is Viewer/BlockRenderer.
  */
-import React, { useMemo, useRef, useEffect } from 'react';
-import { parseMarkdownToBlocks } from '@plannotator/ui/utils/parser';
-import type { Block } from '@plannotator/ui/types';
-import { MAX_QUOTE_DEPTH, isProseQuote, parseQuoteBody } from '@plannotator/ui/components/blocks/BlockquoteBlock';
-import { parseTableContent } from '@plannotator/ui/components/blocks/TableBlock';
-import { sanitizeInlineHtml } from '@plannotator/ui/utils/sanitizeHtml';
-import { renderInlineMarkdown } from '../utils/renderInlineMarkdown';
+import React, { useMemo, useRef, useEffect } from "react";
 
-
+import { renderInlineMarkdown } from "../utils/renderInlineMarkdown";
 
 /** Check if content contains HTML tags that should be rendered natively. */
 const HTML_TAG_RE = /<[a-z][a-z0-9]*[\s/>]/i;
 const containsHtml = (text: string) => HTML_TAG_RE.test(text);
 
 /** Renders sanitized HTML and hides broken images via ref (no inline event handlers). */
-function SafeHtml({ html, as: Tag = 'div' }: { html: string; as?: 'div' | 'span' }) {
+function SafeHtml({
+  html,
+  as: Tag = "div",
+}: {
+  html: string;
+  as?: "div" | "span";
+}) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!ref.current) return;
-    const imgs = ref.current.querySelectorAll('img');
+    const imgs = ref.current.querySelectorAll("img");
     imgs.forEach((img) => {
-      img.onerror = () => { img.style.display = 'none'; img.onerror = null; };
+      img.onerror = () => {
+        img.style.display = "none";
+        img.onerror = null;
+      };
     });
   }, [html]);
   return <Tag ref={ref as any} dangerouslySetInnerHTML={{ __html: html }} />;
@@ -45,20 +57,32 @@ function renderContent(content: string): React.ReactNode {
 const VIDEO_EXT_RE = /\.(webm|mp4|mov|m4v|ogg)(\?[^\s)]*)?$/i;
 
 /** A paragraph that is exactly one markdown link (or bare URL) to a video file. */
-function parseLoneVideoLink(content: string): { url: string; label: string } | null {
+function parseLoneVideoLink(
+  content: string
+): { url: string; label: string } | null {
   const t = content.trim();
   const md = t.match(/^\[([^\]]*)\]\(([^)\s]+)\)$/);
-  if (md && VIDEO_EXT_RE.test(md[2])) return { url: md[2], label: md[1] || md[2] };
-  if (/^https?:\/\/\S+$/.test(t) && VIDEO_EXT_RE.test(t)) return { url: t, label: t };
+  if (md && VIDEO_EXT_RE.test(md[2]))
+    return { url: md[2], label: md[1] || md[2] };
+  if (/^https?:\/\/\S+$/.test(t) && VIDEO_EXT_RE.test(t))
+    return { url: t, label: t };
   return null;
 }
 
 /** Render a simplified block-level markdown view (no annotation infrastructure). */
-export function MarkdownBody({ markdown, textClassName = 'text-xs' }: { markdown: string; textClassName?: string }) {
+export function MarkdownBody({
+  markdown,
+  textClassName = "text-xs",
+}: {
+  markdown: string;
+  textClassName?: string;
+}) {
   const blocks = useMemo(() => parseMarkdownToBlocks(markdown), [markdown]);
 
   return (
-    <div className={`space-y-2.5 ${textClassName} text-foreground/90 leading-relaxed`}>
+    <div
+      className={`space-y-2.5 ${textClassName} text-foreground/90 leading-relaxed`}
+    >
       {renderBlocks(blocks)}
     </div>
   );
@@ -78,52 +102,79 @@ function quoteBlocks(content: string, depth: number): Block[] | null {
 function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
   return blocks.map((block) => {
     switch (block.type) {
-      case 'heading': {
-        const Tag = `h${Math.min(block.level ?? 1, 6)}` as keyof JSX.IntrinsicElements;
+      case "heading": {
+        const Tag =
+          `h${Math.min(block.level ?? 1, 6)}` as keyof JSX.IntrinsicElements;
         const sizes: Record<number, string> = {
-          1: 'text-base font-bold',
-          2: 'text-sm font-semibold',
-          3: 'text-xs font-semibold',
+          1: "text-base font-bold",
+          2: "text-sm font-semibold",
+          3: "text-xs font-semibold",
         };
         return (
-          <Tag key={block.id} className={`${sizes[block.level ?? 1] ?? 'text-xs font-medium'} text-foreground`}>
+          <Tag
+            key={block.id}
+            className={`${sizes[block.level ?? 1] ?? "text-xs font-medium"} text-foreground`}
+          >
             {renderContent(block.content)}
           </Tag>
         );
       }
-      case 'code':
+      case "code":
         return (
-          <pre key={block.id} className="bg-muted/50 rounded-md p-2 text-[11px] font-mono overflow-x-auto whitespace-pre-wrap">
+          <pre
+            key={block.id}
+            className="bg-muted/50 overflow-x-auto rounded-md p-2 font-mono text-[11px] whitespace-pre-wrap"
+          >
             <code>{block.content}</code>
           </pre>
         );
-      case 'list-item':
+      case "list-item":
         return (
-          <div key={block.id} className="flex gap-1.5" style={{ paddingLeft: (block.level ?? 0) * 12 }}>
-            <span className="text-muted-foreground shrink-0">{block.checked !== undefined ? (block.checked ? '☑' : '☐') : '•'}</span>
+          <div
+            key={block.id}
+            className="flex gap-1.5"
+            style={{ paddingLeft: (block.level ?? 0) * 12 }}
+          >
+            <span className="text-muted-foreground shrink-0">
+              {block.checked !== undefined ? (block.checked ? "☑" : "☐") : "•"}
+            </span>
             <span>{renderContent(block.content)}</span>
           </div>
         );
-      case 'blockquote': {
-        const inner = block.alertKind ? null : quoteBlocks(block.content, depth);
+      case "blockquote": {
+        const inner = block.alertKind
+          ? null
+          : quoteBlocks(block.content, depth);
         return (
-          <blockquote key={block.id} className="border-l-2 border-border pl-2 text-muted-foreground italic">
-            {inner ? <div className="space-y-2.5">{renderBlocks(inner, depth + 1)}</div> : renderContent(block.content)}
+          <blockquote
+            key={block.id}
+            className="border-border text-muted-foreground border-l-2 pl-2 italic"
+          >
+            {inner ? (
+              <div className="space-y-2.5">
+                {renderBlocks(inner, depth + 1)}
+              </div>
+            ) : (
+              renderContent(block.content)
+            )}
           </blockquote>
         );
       }
-      case 'hr':
+      case "hr":
         return <hr key={block.id} className="border-border/50" />;
-      case 'table': {
+      case "table": {
         const { headers, rows } = parseTableContent(block.content);
         if (!headers.length) return null;
         return (
           <div key={block.id} className="overflow-x-auto">
             <table className="min-w-full border-collapse">
               <thead>
-                <tr className="border-b border-border">
+                <tr className="border-border border-b">
                   {headers.map((header, i) => (
-                    <th key={i} className="px-2 py-1 text-left font-semibold text-foreground/90 bg-muted/30">
+                    <th
+                      key={i}
+                      className="text-foreground/90 bg-muted/30 px-2 py-1 text-left font-semibold"
+                    >
                       {renderContent(header)}
                     </th>
                   ))}
@@ -131,7 +182,7 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
               </thead>
               <tbody>
                 {rows.map((row, ri) => (
-                  <tr key={ri} className="border-b border-border/50">
+                  <tr key={ri} className="border-border/50 border-b">
                     {row.map((cell, ci) => (
                       <td key={ci} className="px-2 py-1 align-top">
                         {renderContent(cell)}
@@ -155,13 +206,13 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
                 controls
                 preload="metadata"
                 src={video.url}
-                className="max-w-full rounded-md border border-border bg-black"
+                className="border-border max-w-full rounded-md border bg-black"
               />
               <a
                 href={video.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-1 block text-[11px] text-muted-foreground hover:text-foreground truncate"
+                className="text-muted-foreground hover:text-foreground mt-1 block truncate text-[11px]"
               >
                 {video.label}
               </a>
@@ -170,7 +221,9 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
         }
         // If the entire paragraph is HTML, sanitize and render
         if (containsHtml(block.content)) {
-          return <SafeHtml key={block.id} html={sanitizeInlineHtml(block.content)} />;
+          return (
+            <SafeHtml key={block.id} html={sanitizeInlineHtml(block.content)} />
+          );
         }
         return <p key={block.id}>{renderInlineMarkdown(block.content)}</p>;
       }

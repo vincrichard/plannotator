@@ -20,7 +20,8 @@ function readPreload(bunfigPath: string): string[] {
 
 function hasTestFiles(dir: string): boolean {
   for (const entry of readdirSync(dir)) {
-    if (entry === "node_modules" || entry === "dist" || entry.startsWith(".")) continue;
+    if (entry === "node_modules" || entry === "dist" || entry.startsWith("."))
+      continue;
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) {
       if (hasTestFiles(full)) return true;
@@ -31,7 +32,9 @@ function hasTestFiles(dir: string): boolean {
   return false;
 }
 
-const rootPreload = readPreload(join(repoRoot, "bunfig.toml")).map((p) => resolve(repoRoot, p));
+const rootPreload = readPreload(join(repoRoot, "bunfig.toml")).map((p) =>
+  resolve(repoRoot, p)
+);
 
 /**
  * Other folders people run `bun test` from: the CLI's tests (apps/hook/server,
@@ -39,20 +42,24 @@ const rootPreload = readPreload(join(repoRoot, "bunfig.toml")).map((p) => resolv
  * The Inbox test helpers also sandbox on import (tests/setup/sandbox-data-dir.ts),
  * so a folder missing from here is not a hole, only a slower failure.
  */
-const extraDirs = ["apps/hook/server", "tests", "scripts"].map((dir) => join(repoRoot, dir));
+const extraDirs = ["apps/hook/server", "tests", "scripts"].map((dir) =>
+  join(repoRoot, dir)
+);
 
 const packageDirs = [
   ...["apps", "packages"].flatMap((group) =>
     readdirSync(join(repoRoot, group))
       .map((name) => join(repoRoot, group, name))
-      .filter((dir) => statSync(dir).isDirectory() && hasTestFiles(dir)),
+      .filter((dir) => statSync(dir).isDirectory() && hasTestFiles(dir))
   ),
   ...extraDirs,
 ];
 
 describe("package-directory bunfig.toml", () => {
   test("root preload sandboxes the data dir", () => {
-    expect(rootPreload).toContain(resolve(repoRoot, "tests/setup/feedback-archive-off.ts"));
+    expect(rootPreload).toContain(
+      resolve(repoRoot, "tests/setup/feedback-archive-off.ts")
+    );
   });
 
   for (const dir of packageDirs) {
@@ -60,7 +67,9 @@ describe("package-directory bunfig.toml", () => {
     test(`${label} mirrors the root test preloads`, () => {
       const bunfig = join(dir, "bunfig.toml");
       expect(existsSync(bunfig)).toBe(true);
-      expect(readPreload(bunfig).map((p) => resolve(dir, p))).toEqual(rootPreload);
+      expect(readPreload(bunfig).map((p) => resolve(dir, p))).toEqual(
+        rootPreload
+      );
     });
   }
 });

@@ -1,6 +1,6 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, type RefObject } from "react";
 
-export type CallFlowFindShortcutSurface = 'dock' | 'lens';
+export type CallFlowFindShortcutSurface = "dock" | "lens";
 
 /**
  * Gives Cmd/Ctrl+F to exactly one visible Call Flow search surface.
@@ -27,13 +27,18 @@ export function useCallFlowFindShortcut({
     if (!active) return;
     const onFind = (event: KeyboardEvent) => {
       if (
-        !(event.metaKey || event.ctrlKey)
-        || event.shiftKey
-        || event.altKey
-        || event.key.toLocaleLowerCase() !== 'f'
-      ) return;
-      if (document.visibilityState === 'hidden') return;
-      if (surface === 'dock' && document.querySelector('[data-call-flow-lens="true"]')) return;
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.altKey ||
+        event.key.toLocaleLowerCase() !== "f"
+      )
+        return;
+      if (document.visibilityState === "hidden") return;
+      if (
+        surface === "dock" &&
+        document.querySelector('[data-call-flow-lens="true"]')
+      )
+        return;
 
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -44,7 +49,8 @@ export function useCallFlowFindShortcut({
       }
       openSearch();
     };
-    window.addEventListener('keydown', onFind, { capture: true });
-    return () => window.removeEventListener('keydown', onFind, { capture: true });
+    window.addEventListener("keydown", onFind, { capture: true });
+    return () =>
+      window.removeEventListener("keydown", onFind, { capture: true });
   }, [active, inputRef, openSearch, searchOpen, surface]);
 }

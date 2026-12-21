@@ -10,9 +10,7 @@ Plannotator runs as a plugin for your coding agent. Install the CLI first, then 
 
 ## Prerequisites
 
-Install the `plannotator` command so your agent can use it. The installer
-requires `git` (it fetches the skills and command files from a sparse checkout
-of the release tag) and fails with a clear message if git is missing.
+Install the `plannotator` command so your agent can use it. The installer requires `git` (it fetches the skills and command files from a sparse checkout of the release tag) and fails with a clear message if git is missing.
 
 **macOS / Linux / WSL:**
 
@@ -31,7 +29,7 @@ irm https://plannotator.ai/install.ps1 | iex
 When run in a terminal for the first time, the installer asks two questions:
 
 1. **Install the extra skills?** (compound planning, setup-goal, visual explainer) — answering yes launches `npx skills add` so you pick which agents get them in its UI. Skipped automatically if the extras are already installed.
-2. **Make any skills callable by the model?** — answering yes opens a picker (space toggles on macOS/Linux/PowerShell; numbered toggles in the cmd installer). Chosen skills have `disable-model-invocation` removed from their *installed* copies (and the Codex sidecar flipped to match); everything else stays user-invoked only.
+2. **Make any skills callable by the model?** — answering yes opens a picker (space toggles on macOS/Linux/PowerShell; numbered toggles in the cmd installer). Chosen skills have `disable-model-invocation` removed from their _installed_ copies (and the Codex sidecar flipped to match); everything else stays user-invoked only.
 
 Answers are saved to `<data dir>/install-prefs` and reused silently on re-runs — pass `--reconfigure` to change them. **Automated installs are unaffected**: runs without a terminal (CI, scripts) never prompt and keep the defaults (no extras, nothing model-invocable). Automation can opt in explicitly with `--extras` / `--no-extras` / `--model-invocable <list>` / `--non-interactive`.
 
@@ -171,54 +169,23 @@ Auto-update only applies to the binary the install script manages (`~/.local/bin
 
 ## Uninstall
 
-`plannotator uninstall` removes recognized installed components while
-preserving local Plannotator data by default:
+`plannotator uninstall` removes recognized installed components while preserving local Plannotator data by default:
 
 ```bash
 plannotator uninstall
 ```
 
-This removes the conventional binary, the managed `sem` and agent-terminal
-runtimes, installer-provided skills and commands, managed hook/config entries,
-recognizable global integrations, and detected host plugins. Shared settings
-are changed only when their Plannotator entries can be identified safely;
-custom files and separately installed optional skills are preserved.
+This removes the conventional binary, the managed `sem` and agent-terminal runtimes, installer-provided skills and commands, managed hook/config entries, recognizable global integrations, and detected host plugins. Shared settings are changed only when their Plannotator entries can be identified safely; custom files and separately installed optional skills are preserved.
 
-To remove known local plans, history, drafts, guides, settings, and other
-Plannotator data too, use:
+To remove known local plans, history, drafts, guides, settings, and other Plannotator data too, use:
 
 ```bash
 plannotator uninstall --purge
 ```
 
-Purge also stops a running [Inbox](/docs/reference/inbox/) before it removes
-the Inbox's data. Purge requires typing `purge` at the prompt. The CLI warns that this data is
-local-only: it is not stored on a Plannotator server and cannot be recovered
-after purge. `--yes` (or `-y`) skips confirmation for automation, and is
-required when no interactive terminal is available. `--dry-run` previews the
-recognized removal set without changing anything.
-Host integrations are always part of uninstall. If a broken or unavailable
-host prevents safe cleanup, the command names the blocking plugin manager or
-configuration, gives exact manual cleanup instructions, and stops before
-deleting the binary. Complete that cleanup and rerun uninstall.
+Purge also stops a running [Inbox](/docs/reference/inbox/) before it removes the Inbox's data. Purge requires typing `purge` at the prompt. The CLI warns that this data is local-only: it is not stored on a Plannotator server and cannot be recovered after purge. `--yes` (or `-y`) skips confirmation for automation, and is required when no interactive terminal is available. `--dry-run` previews the recognized removal set without changing anything. Host integrations are always part of uninstall. If a broken or unavailable host prevents safe cleanup, the command names the blocking plugin manager or configuration, gives exact manual cleanup instructions, and stops before deleting the binary. Complete that cleanup and rerun uninstall.
 
-The purge removes only known Plannotator entries from the configured data
-directory. Unknown top-level files are preserved rather than guessed at, and
-custom external plan-save paths or project-local integrations are never
-deleted. Malformed host config is treated as a fail-safe error. If a host
-plugin manager is unavailable or a shared config cannot be edited safely, the
-command reports the exact manual follow-up and preserves
-the CLI and its Windows PATH entry so you can fix the problem and retry. If
-Windows PATH restoration itself fails, the CLI remains on disk and the output
-gives its full path for retry and manual PATH repair.
-Purge also refuses broad targets (filesystem roots, the home directory, or the
-shared temporary directory), symlinked data directories, and non-directory
-paths. Existing targets are compared by filesystem identity, so case aliases,
-symlinks, hardlinks, and bind mounts cannot bypass the root/home/ancestor
-checks. The identity and containment guards are revalidated after awaited host
-commands, immediately before data removal, so a swapped directory is refused.
-For a symlinked dedicated directory, set `PLANNOTATOR_DATA_DIR` to its
-resolved target and retry.
+The purge removes only known Plannotator entries from the configured data directory. Unknown top-level files are preserved rather than guessed at, and custom external plan-save paths or project-local integrations are never deleted. Malformed host config is treated as a fail-safe error. If a host plugin manager is unavailable or a shared config cannot be edited safely, the command reports the exact manual follow-up and preserves the CLI and its Windows PATH entry so you can fix the problem and retry. If Windows PATH restoration itself fails, the CLI remains on disk and the output gives its full path for retry and manual PATH repair. Purge also refuses broad targets (filesystem roots, the home directory, or the shared temporary directory), symlinked data directories, and non-directory paths. Existing targets are compared by filesystem identity, so case aliases, symlinks, hardlinks, and bind mounts cannot bypass the root/home/ancestor checks. The identity and containment guards are revalidated after awaited host commands, immediately before data removal, so a swapped directory is refused. For a symlinked dedicated directory, set `PLANNOTATOR_DATA_DIR` to its resolved target and retry.
 
 Pi-only installations that do not include the `plannotator` CLI should use:
 
@@ -345,7 +312,7 @@ irm https://plannotator.ai/install.ps1 | iex
 curl -fsSL https://plannotator.ai/install.cmd -o install.cmd && install.cmd && del install.cmd
 ```
 
-On Windows the installer checks for `%USERPROFILE%\.kiro` (or `kiro-cli` on your PATH). This installs the Kiro skills to `~/.kiro/skills` and the Plannotator agent to `~/.kiro/agents/plannotator.json` (an existing agent file is never overwritten). If you install Kiro *after* Plannotator, just re-run the installer.
+On Windows the installer checks for `%USERPROFILE%\.kiro` (or `kiro-cli` on your PATH). This installs the Kiro skills to `~/.kiro/skills` and the Plannotator agent to `~/.kiro/agents/plannotator.json` (an existing agent file is never overwritten). If you install Kiro _after_ Plannotator, just re-run the installer.
 
 See the [Kiro guide](/docs/guides/kiro-cli/) for the skill list and the Plannotator agent.
 

@@ -39,7 +39,10 @@ export function createServerSessionNonce(): string {
  * Missing (or a non-string value, which no client of ours sends) passes for
  * compatibility; a string that differs is a mismatch.
  */
-export function checkServerSession(body: unknown, expected: string): "ok" | "mismatch" {
+export function checkServerSession(
+  body: unknown,
+  expected: string
+): "ok" | "mismatch" {
   if (!body || typeof body !== "object") return "ok";
   const value = (body as Record<string, unknown>)[SERVER_SESSION_FIELD];
   if (typeof value !== "string") return "ok";
@@ -57,6 +60,8 @@ export const INBOX_SERVER_SESSION_MISMATCH_ERROR =
  * The JSON body a server answers a mismatch with (status 409). `error`
  * defaults to the review wording; the Inbox passes its own.
  */
-export function serverSessionMismatchBody(error: string = SERVER_SESSION_MISMATCH_ERROR): { error: string; code: string } {
+export function serverSessionMismatchBody(
+  error: string = SERVER_SESSION_MISMATCH_ERROR
+): { error: string; code: string } {
   return { error, code: SERVER_SESSION_MISMATCH_CODE };
 }

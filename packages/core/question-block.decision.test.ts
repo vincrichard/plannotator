@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { findQuestionBlocks, parseQuestionBlock, questionKey } from "./question-block";
 
-const BODY = (decisionLine: string | null, where: "under" | "end" = "under") => {
+import {
+  findQuestionBlocks,
+  parseQuestionBlock,
+  questionKey,
+} from "./question-block";
+
+const BODY = (
+  decisionLine: string | null,
+  where: "under" | "end" = "under"
+) => {
   const lines = ["Where should losing conflict versions be kept?", ""];
   if (decisionLine && where === "under") lines.push(decisionLine, "");
   lines.push(
@@ -10,7 +18,7 @@ const BODY = (decisionLine: string | null, where: "under" | "end" = "under") => 
     "- [ ] Local only — cheap",
     "- [ ] Server-side per user",
     "",
-    "Recommended: Local only",
+    "Recommended: Local only"
   );
   if (decisionLine && where === "end") lines.push("", decisionLine);
   return lines.join("\n");
@@ -25,7 +33,10 @@ describe("Decision: when answered", () => {
   });
 
   test("is accepted anywhere after the prompt, case-insensitive, with a trailing period", () => {
-    for (const line of ["decision: When Answered.", "DECISION:   when answered"]) {
+    for (const line of [
+      "decision: When Answered.",
+      "DECISION:   when answered",
+    ]) {
       const q = parseQuestionBlock("question", BODY(line, "end"))!;
       expect(q.decisionOnAnswer).toBe(true);
       expect(q.context).not.toMatch(/when answered/i);
@@ -34,20 +45,29 @@ describe("Decision: when answered", () => {
 
   test("adding or removing the flag never changes the key", () => {
     const plain = parseQuestionBlock("question", BODY(null))!;
-    const flagged = parseQuestionBlock("question", BODY("Decision: when answered"))!;
+    const flagged = parseQuestionBlock(
+      "question",
+      BODY("Decision: when answered")
+    )!;
     expect(flagged.key).toBe(plain.key);
     expect(plain.decisionOnAnswer).toBeUndefined();
   });
 
   test("a Decision line before the prompt is the prompt", () => {
-    const q = parseQuestionBlock("question", `Decision: when answered\n\nWhich store?\n\n- [ ] A\n- [ ] B`)!;
+    const q = parseQuestionBlock(
+      "question",
+      `Decision: when answered\n\nWhich store?\n\n- [ ] A\n- [ ] B`
+    )!;
     expect(q.prompt).toBe("Decision: when answered");
     expect(q.decisionOnAnswer).toBeUndefined();
     expect(q.context).toContain("Which store?");
   });
 
   test("only the first flag line is read; a repeat stays prose", () => {
-    const q = parseQuestionBlock("question", BODY("Decision: when answered") + "\n\nDecision: when answered")!;
+    const q = parseQuestionBlock(
+      "question",
+      BODY("Decision: when answered") + "\n\nDecision: when answered"
+    )!;
     expect(q.decisionOnAnswer).toBe(true);
     expect(q.context).toContain("Decision: when answered");
   });
@@ -67,14 +87,18 @@ describe("Decision: when answered", () => {
   });
 
   test("an indented Decision line under a choice continues that choice", () => {
-    const q = parseQuestionBlock("question", "Which?\n\n- [ ] A\n  Decision: when answered\n- [ ] B")!;
+    const q = parseQuestionBlock(
+      "question",
+      "Which?\n\n- [ ] A\n  Decision: when answered\n- [ ] B"
+    )!;
     expect(q.decisionOnAnswer).toBeUndefined();
     expect(q.choices[0].description).toBe("Decision: when answered");
   });
 });
 
 describe("Decision: [statement](url)", () => {
-  const LINK = "Decision: [Keep losing versions locally for 30 days](https://ws.example/w/1/decisions/dec_1)";
+  const LINK =
+    "Decision: [Keep losing versions locally for 30 days](https://ws.example/w/1/decisions/dec_1)";
 
   test("parses the link and keeps it out of the context and the key", () => {
     const q = parseQuestionBlock("question", BODY(LINK, "end"))!;
@@ -129,11 +153,13 @@ describe("findQuestionBlocks", () => {
 
   test("locates each block by its opening and closing lines with its exact text", () => {
     const found = findQuestionBlocks(DOC);
-    expect(found.map((b) => [b.directiveKind, b.startLine, b.endLine])).toEqual([
-      ["question", 3, 8],
-      ["question-text", 16, 18],
-      ["question", 20, 24],
-    ]);
+    expect(found.map((b) => [b.directiveKind, b.startLine, b.endLine])).toEqual(
+      [
+        ["question", 3, 8],
+        ["question-text", 16, 18],
+        ["question", 20, 24],
+      ]
+    );
     expect(found[0].text).toBe(DOC.split("\n").slice(2, 8).join("\n"));
   });
 
@@ -141,12 +167,16 @@ describe("findQuestionBlocks", () => {
     const [first, text, third] = findQuestionBlocks(DOC);
     const base = questionKey("single", "Where should losing versions be kept?");
     expect(first.key).toBe(base);
-    expect(text.key).toBe(questionKey("text", "Where should losing versions be kept?"));
+    expect(text.key).toBe(
+      questionKey("text", "Where should losing versions be kept?")
+    );
     expect(third.key).toBe(`${base}-2`);
   });
 
   test("an unclosed block runs to the last line", () => {
-    const found = findQuestionBlocks("intro\n\n:::question\nWhich?\n\n- [ ] A\n");
+    const found = findQuestionBlocks(
+      "intro\n\n:::question\nWhich?\n\n- [ ] A\n"
+    );
     expect(found).toHaveLength(1);
     expect(found[0].startLine).toBe(3);
     expect(found[0].endLine).toBe(7);
@@ -154,7 +184,9 @@ describe("findQuestionBlocks", () => {
   });
 
   test("lines count from the top of the file when frontmatter is stripped", () => {
-    const found = findQuestionBlocks("---\ntitle: x\n---\n\n:::question\nWhich?\n:::\n");
+    const found = findQuestionBlocks(
+      "---\ntitle: x\n---\n\n:::question\nWhich?\n:::\n"
+    );
     expect(found[0].startLine).toBe(5);
     expect(found[0].text).toBe(":::question\nWhich?\n:::");
   });

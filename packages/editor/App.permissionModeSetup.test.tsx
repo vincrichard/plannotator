@@ -8,18 +8,19 @@
  */
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+
 import {
   resetStorageBackend,
   setStorageBackend,
   type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -62,19 +63,25 @@ class SilentEventSource {
 
   addEventListener(): void {}
   close(): void {}
-  dispatchEvent(): boolean { return true; }
+  dispatchEvent(): boolean {
+    return true;
+  }
   removeEventListener(): void {}
 }
 
 function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
   return async (input) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/")) return new Response(null, { status: 404 });
+    if (rawUrl.startsWith("https://api.github.com/"))
+      return new Response(null, { status: 404 });
     const url = new URL(rawUrl, "http://localhost");
     if (url.pathname === "/api/plan") return Response.json(plan);
-    if (url.pathname === "/api/archive/plans") return Response.json({ plans: [] });
-    if (url.pathname === "/api/ai/capabilities") return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft") return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/archive/plans")
+      return Response.json({ plans: [] });
+    if (url.pathname === "/api/ai/capabilities")
+      return Response.json({ available: false, providers: [] });
+    if (url.pathname === "/api/draft")
+      return Response.json({ error: "Not found" }, { status: 404 });
     return Response.json({});
   };
 }
@@ -97,7 +104,9 @@ async function mount(plan: Record<string, unknown>): Promise<void> {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => { root?.render(<App />); });
+  await act(async () => {
+    root?.render(<App />);
+  });
   for (let attempt = 0; attempt < 10; attempt += 1) await settle();
 }
 
@@ -119,7 +128,12 @@ afterAll(() => {
 
 describe.if(hasDom)("permission mode first-run chooser", () => {
   test("an unconfigured Claude Code plan review still offers it", async () => {
-    await mount({ plan: "# Plan\n\nBody.\n", origin: "claude-code", sharingEnabled: false, serverConfig: {} });
+    await mount({
+      plan: "# Plan\n\nBody.\n",
+      origin: "claude-code",
+      sharingEnabled: false,
+      serverConfig: {},
+    });
 
     expect(document.body.textContent).toContain(DIALOG_HEADING);
   });

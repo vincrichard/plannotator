@@ -18,18 +18,18 @@ export const PlanDiffModeSwitcher: React.FC<PlanDiffModeSwitcherProps> = ({
   onChange,
 }) => {
   return (
-    <div className="inline-flex items-center bg-muted/50 rounded-lg p-0.5 border border-border/30">
+    <div className="bg-muted/50 border-border/30 inline-flex items-center rounded-lg border p-0.5">
       <button
         onClick={() => onChange("clean")}
         title="Word-level inline diff (experimental)"
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
+        className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-all ${
           mode === "clean"
             ? "bg-background text-foreground shadow-sm"
             : "text-muted-foreground hover:text-foreground"
         }`}
       >
         <svg
-          className="w-3.5 h-3.5"
+          className="h-3.5 w-3.5"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -47,21 +47,21 @@ export const PlanDiffModeSwitcher: React.FC<PlanDiffModeSwitcherProps> = ({
           />
         </svg>
         Rendered
-        <span className="text-[9px] uppercase tracking-wider opacity-60 ml-0.5">
+        <span className="ml-0.5 text-[9px] tracking-wider uppercase opacity-60">
           exp
         </span>
       </button>
       <button
         onClick={() => onChange("classic")}
         title="Block-level stacked diff (old above new)"
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
+        className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-all ${
           mode === "classic"
             ? "bg-background text-foreground shadow-sm"
             : "text-muted-foreground hover:text-foreground"
         }`}
       >
         <svg
-          className="w-3.5 h-3.5"
+          className="h-3.5 w-3.5"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -77,14 +77,14 @@ export const PlanDiffModeSwitcher: React.FC<PlanDiffModeSwitcherProps> = ({
       </button>
       <button
         onClick={() => onChange("raw")}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
+        className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-all ${
           mode === "raw"
             ? "bg-background text-foreground shadow-sm"
             : "text-muted-foreground hover:text-foreground"
         }`}
       >
         <svg
-          className="w-3.5 h-3.5"
+          className="h-3.5 w-3.5"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"

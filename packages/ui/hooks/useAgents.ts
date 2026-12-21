@@ -2,9 +2,13 @@
  * Hook for fetching and validating OpenCode agents
  */
 
-import { useState, useEffect, useCallback } from 'react';
-import type { Origin } from '@plannotator/core/agents';
-import { getAgentSwitchSettings, type AgentSwitchSurface } from '../utils/agentSwitch';
+import type { Origin } from "@plannotator/core/agents";
+import { useState, useEffect, useCallback } from "react";
+
+import {
+  getAgentSwitchSettings,
+  type AgentSwitchSurface,
+} from "../utils/agentSwitch";
 
 export interface Agent {
   id: string;
@@ -25,16 +29,19 @@ export interface UseAgentsResult {
  * Fetch available agents from OpenCode API
  * Only fetches when origin is 'opencode'
  */
-export function useAgents(origin: Origin | null, surface: AgentSwitchSurface = 'plan'): UseAgentsResult {
+export function useAgents(
+  origin: Origin | null,
+  surface: AgentSwitchSurface = "plan"
+): UseAgentsResult {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (origin !== 'opencode') return;
+    if (origin !== "opencode") return;
 
     setIsLoading(true);
-    fetch('/api/agents')
-      .then(res => res.json())
+    fetch("/api/agents")
+      .then((res) => res.json())
       .then((data: { agents?: Agent[] }) => {
         if (data.agents?.length) {
           setAgents(data.agents);
@@ -48,21 +55,24 @@ export function useAgents(origin: Origin | null, surface: AgentSwitchSurface = '
       });
   }, [origin]);
 
-  const validateAgent = useCallback((agentName: string): boolean => {
-    if (agents.length === 0) return true; // No agents = can't validate, assume ok
-    return agents.some(a => a.id.toLowerCase() === agentName.toLowerCase());
-  }, [agents]);
+  const validateAgent = useCallback(
+    (agentName: string): boolean => {
+      if (agents.length === 0) return true; // No agents = can't validate, assume ok
+      return agents.some((a) => a.id.toLowerCase() === agentName.toLowerCase());
+    },
+    [agents]
+  );
 
   const getAgentWarning = useCallback((): string | null => {
     if (agents.length === 0) return null; // Can't validate without agents
 
     const settings = getAgentSwitchSettings(surface);
 
-    if (settings.switchTo === 'disabled') {
+    if (settings.switchTo === "disabled") {
       return null;
     }
 
-    if (settings.switchTo === 'custom') {
+    if (settings.switchTo === "custom") {
       if (settings.customName) {
         const exists = validateAgent(settings.customName);
         if (!exists) {

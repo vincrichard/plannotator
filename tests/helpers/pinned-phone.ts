@@ -14,7 +14,9 @@ import tls from "node:tls";
 
 export class PinMismatchError extends Error {
   constructor(readonly presented: string) {
-    super(`The server's certificate does not match the pinned fingerprint (it presented ${presented}).`);
+    super(
+      `The server's certificate does not match the pinned fingerprint (it presented ${presented}).`
+    );
   }
 }
 
@@ -27,22 +29,30 @@ export interface PinnedAnswer {
 }
 
 /** Connect, check the pin, then hand back the open socket. Rejects with PinMismatchError on a wrong certificate. */
-export function pinnedSocket(address: string, fingerprint: string): Promise<tls.TLSSocket> {
+export function pinnedSocket(
+  address: string,
+  fingerprint: string
+): Promise<tls.TLSSocket> {
   const at = address.lastIndexOf(":");
   const host = address.slice(0, at);
   const port = Number(address.slice(at + 1));
   return new Promise((resolve, reject) => {
     // The phone holds a fingerprint, not a CA: the pin below replaces the chain check (contract section 3).
     // nosemgrep: plannotator.network.tls-verification-disabled
-    const socket = tls.connect({ host, port, rejectUnauthorized: false }, () => {
-      const presented = createHash("sha256").update(socket.getPeerCertificate().raw).digest("hex");
-      if (presented !== fingerprint) {
-        socket.destroy();
-        reject(new PinMismatchError(presented));
-        return;
+    const socket = tls.connect(
+      { host, port, rejectUnauthorized: false },
+      () => {
+        const presented = createHash("sha256")
+          .update(socket.getPeerCertificate().raw)
+          .digest("hex");
+        if (presented !== fingerprint) {
+          socket.destroy();
+          reject(new PinMismatchError(presented));
+          return;
+        }
+        resolve(socket);
       }
-      resolve(socket);
-    });
+    );
     socket.once("error", reject);
   });
 }
@@ -68,27 +78,58 @@ function decodeChunked(body: Buffer): Buffer {
 export async function pinnedRequest(
   address: string,
   fingerprint: string,
-  init: { method?: string; path: string; headers?: Record<string, string>; body?: string },
+  init: {
+    method?: string;
+    path: string;
+    headers?: Record<string, string>;
+    body?: string;
+  }
 ): Promise<PinnedAnswer> {
   const socket = await pinnedSocket(address, fingerprint);
-  const presented = createHash("sha256").update(socket.getPeerCertificate().raw).digest("hex");
+  const presented = createHash("sha256")
+    .update(socket.getPeerCertificate().raw)
+    .digest("hex");
   // Connection: close unless the caller sends its own (a WebSocket upgrade's `Connection: Upgrade`).
-  const headers: Record<string, string> = { Host: address, Connection: "close", ...init.headers };
-  if (init.body !== undefined) headers["Content-Length"] = String(Buffer.byteLength(init.body));
-  const head = [`${init.method ?? "GET"} ${init.path} HTTP/1.1`, ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`), "", ""].join("\r\n");
+  const headers: Record<string, string> = {
+    Host: address,
+    Connection: "close",
+    ...init.headers,
+  };
+  if (init.body !== undefined)
+    headers["Content-Length"] = String(Buffer.byteLength(init.body));
+  const head = [
+    `${init.method ?? "GET"} ${init.path} HTTP/1.1`,
+    ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`),
+    "",
+    "",
+  ].join("\r\n");
   const parse = (raw: Buffer) => {
     const split = raw.indexOf("\r\n\r\n");
     if (split < 0) return null;
-    const [statusLine, ...lines] = raw.subarray(0, split).toString("latin1").split("\r\n");
+    const [statusLine, ...lines] = raw
+      .subarray(0, split)
+      .toString("latin1")
+      .split("\r\n");
     const answerHeaders: Record<string, string> = {};
     for (const line of lines) {
       const colon = line.indexOf(":");
-      answerHeaders[line.slice(0, colon).trim().toLowerCase()] = line.slice(colon + 1).trim();
+      answerHeaders[line.slice(0, colon).trim().toLowerCase()] = line
+        .slice(colon + 1)
+        .trim();
     }
     let body = raw.subarray(split + 4);
-    if (answerHeaders["transfer-encoding"]?.toLowerCase() === "chunked") body = decodeChunked(body);
+    if (answerHeaders["transfer-encoding"]?.toLowerCase() === "chunked")
+      body = decodeChunked(body);
     const length = answerHeaders["content-length"];
-    return { complete: length !== undefined && body.length >= Number(length), answer: { status: Number(statusLine!.split(" ")[1]), headers: answerHeaders, text: body.toString("utf8"), presented } };
+    return {
+      complete: length !== undefined && body.length >= Number(length),
+      answer: {
+        status: Number(statusLine!.split(" ")[1]),
+        headers: answerHeaders,
+        text: body.toString("utf8"),
+        presented,
+      },
+    };
   };
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -101,7 +142,10 @@ export async function pinnedRequest(
     socket.once("close", () => {
       const raw = Buffer.concat(chunks);
       const parsed = parse(raw);
-      if (!parsed) return reject(new Error(`No HTTP answer: ${raw.toString("latin1").slice(0, 200)}`));
+      if (!parsed)
+        return reject(
+          new Error(`No HTTP answer: ${raw.toString("latin1").slice(0, 200)}`)
+        );
       resolve(parsed.answer);
     });
     socket.write(init.body === undefined ? head : head + init.body);

@@ -12,12 +12,13 @@
  * to avoid SSE/polling in static or demo contexts where there is no server.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
-import type { ExternalAnnotationEvent } from '../types';
+import { useState, useEffect, useCallback, useRef } from "react";
+
+import type { ExternalAnnotationEvent } from "../types";
 
 const POLL_INTERVAL_MS = 500;
-const STREAM_URL = '/api/external-annotations/stream';
-const SNAPSHOT_URL = '/api/external-annotations';
+const STREAM_URL = "/api/external-annotations/stream";
+const SNAPSHOT_URL = "/api/external-annotations";
 
 /**
  * Wire transport for external annotations. The hook owns the state machine
@@ -27,14 +28,18 @@ const SNAPSHOT_URL = '/api/external-annotations';
  * Default = Plannotator's SSE→polling behavior, verbatim. A host (Workspaces)
  * can implement the same contract over its own backend (e.g. Durable Objects).
  */
-export interface ExternalAnnotationTransport<T extends { id: string; source?: string }> {
+export interface ExternalAnnotationTransport<
+  T extends { id: string; source?: string },
+> {
   /** Open the live event stream. Returns an unsubscribe fn that tears it down. */
   subscribe(
     onEvent: (event: ExternalAnnotationEvent<T>) => void,
-    onError: () => void,
+    onError: () => void
   ): () => void;
   /** Fetch a version-gated snapshot (-1 for the initial read). Null means unchanged (304). */
-  getSnapshot(since: number): Promise<{ annotations: T[]; version: number } | null>;
+  getSnapshot(
+    since: number
+  ): Promise<{ annotations: T[]; version: number } | null>;
   add(items: T[]): Promise<void>;
   remove(id: string): Promise<void>;
   update(id: string, fields: Partial<T>): Promise<void>;
@@ -46,7 +51,9 @@ export interface ExternalAnnotationTransport<T extends { id: string; source?: st
  * EventSource on /api/external-annotations/stream; GET snapshot honoring 304→null;
  * CRUD via DELETE/PATCH fetches (optimistic local mutation stays in the hook).
  */
-function createDefaultTransport<T extends { id: string; source?: string }>(): ExternalAnnotationTransport<T> {
+function createDefaultTransport<
+  T extends { id: string; source?: string },
+>(): ExternalAnnotationTransport<T> {
   return {
     subscribe(onEvent, onError) {
       const es = new EventSource(STREAM_URL);
@@ -72,39 +79,43 @@ function createDefaultTransport<T extends { id: string; source?: string }>(): Ex
       // Skip (don't apply) on a malformed 200 — preserves existing annotations
       // and the version cursor instead of clearing them, matching the
       // pre-seam fetchSnapshot which only updated on well-formed payloads.
-      if (!Array.isArray(data.annotations) || typeof data.version !== 'number') return null;
+      if (!Array.isArray(data.annotations) || typeof data.version !== "number")
+        return null;
       return { annotations: data.annotations, version: data.version };
     },
     async add(items) {
       await fetch(SNAPSHOT_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ annotations: items }),
       });
     },
     async remove(id) {
-      await fetch(`${SNAPSHOT_URL}?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await fetch(`${SNAPSHOT_URL}?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
     },
     async update(id, fields) {
       await fetch(`${SNAPSHOT_URL}?id=${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(fields),
       });
     },
     async clear(source) {
-      const qs = source ? `?source=${encodeURIComponent(source)}` : '';
-      await fetch(`${SNAPSHOT_URL}${qs}`, { method: 'DELETE' });
+      const qs = source ? `?source=${encodeURIComponent(source)}` : "";
+      await fetch(`${SNAPSHOT_URL}${qs}`, { method: "DELETE" });
     },
   };
 }
 
-let externalAnnotationTransport: ExternalAnnotationTransport<any> = createDefaultTransport();
+let externalAnnotationTransport: ExternalAnnotationTransport<any> =
+  createDefaultTransport();
 
 /** Override the external-annotation wire transport. Call once at app startup. */
-export function setExternalAnnotationTransport<T extends { id: string; source?: string }>(
-  transport: ExternalAnnotationTransport<T>,
-): void {
+export function setExternalAnnotationTransport<
+  T extends { id: string; source?: string },
+>(transport: ExternalAnnotationTransport<T>): void {
   externalAnnotationTransport = transport;
 }
 
@@ -127,20 +138,20 @@ export interface ExternalSessionClosed {
    * Who closed it: the agent (`POST /api/host/close`), or `"session"` when plan
    * mode or the agent session itself ended. Anything else reads as `"agent"`.
    */
-  by?: 'agent' | 'session';
+  by?: "agent" | "session";
 }
 
-export function useExternalAnnotations<T extends { id: string; source?: string }>(
-  options?: {
-    enabled?: boolean;
-    /**
-     * The stream reported that the agent closed this review
-     * (`POST /api/host/close`). Only the SSE stream carries it; the polling
-     * fallback does not.
-     */
-    onSessionClosed?: (event: ExternalSessionClosed) => void;
-  },
-): UseExternalAnnotationsReturn<T> {
+export function useExternalAnnotations<
+  T extends { id: string; source?: string },
+>(options?: {
+  enabled?: boolean;
+  /**
+   * The stream reported that the agent closed this review
+   * (`POST /api/host/close`). Only the SSE stream carries it; the polling
+   * fallback does not.
+   */
+  onSessionClosed?: (event: ExternalSessionClosed) => void;
+}): UseExternalAnnotationsReturn<T> {
   const enabled = options?.enabled ?? true;
   const onSessionClosedRef = useRef(options?.onSessionClosed);
   onSessionClosedRef.current = options?.onSessionClosed;
@@ -154,7 +165,9 @@ export function useExternalAnnotations<T extends { id: string; source?: string }
   // reads and writes never split across backends. (Re-)captured from the module
   // global when the effect runs on enable (below), so a host that installs a
   // transport before enabling annotations is honored, not the stale default.
-  const transportRef = useRef(externalAnnotationTransport as ExternalAnnotationTransport<T>);
+  const transportRef = useRef(
+    externalAnnotationTransport as ExternalAnnotationTransport<T>
+  );
 
   useEffect(() => {
     if (!enabled) return;
@@ -167,40 +180,42 @@ export function useExternalAnnotations<T extends { id: string; source?: string }
     receivedSnapshotRef.current = false;
 
     // Capture the active transport at (re-)enable so a late host override is used.
-    transportRef.current = externalAnnotationTransport as ExternalAnnotationTransport<T>;
+    transportRef.current =
+      externalAnnotationTransport as ExternalAnnotationTransport<T>;
     const transport = transportRef.current;
 
     // --- Reducer (applies snapshot|add|remove|clear|update), verbatim ---
     function applyEvent(parsed: ExternalAnnotationEvent<T>) {
       switch (parsed.type) {
-        case 'snapshot':
+        case "snapshot":
           receivedSnapshotRef.current = true;
           setAnnotations(parsed.annotations);
           break;
-        case 'add':
+        case "add":
           setAnnotations((prev) => [...prev, ...parsed.annotations]);
           break;
-        case 'remove':
+        case "remove":
           setAnnotations((prev) =>
-            prev.filter((a) => !parsed.ids.includes(a.id)),
+            prev.filter((a) => !parsed.ids.includes(a.id))
           );
           break;
-        case 'clear':
+        case "clear":
           setAnnotations((prev) =>
-            parsed.source
-              ? prev.filter((a) => a.source !== parsed.source)
-              : [],
+            parsed.source ? prev.filter((a) => a.source !== parsed.source) : []
           );
           break;
-        case 'update':
+        case "update":
           setAnnotations((prev) =>
-            prev.map((a) => a.id === parsed.id ? (parsed.annotation as T) : a),
+            prev.map((a) => (a.id === parsed.id ? (parsed.annotation as T) : a))
           );
           break;
-        case 'session-closed':
+        case "session-closed":
           onSessionClosedRef.current?.({
-            unsentAnnotations: typeof parsed.unsentAnnotations === 'number' ? parsed.unsentAnnotations : 0,
-            by: parsed.by === 'session' ? 'session' : 'agent',
+            unsentAnnotations:
+              typeof parsed.unsentAnnotations === "number"
+                ? parsed.unsentAnnotations
+                : 0,
+            by: parsed.by === "session" ? "session" : "agent",
           });
           break;
       }
@@ -224,7 +239,7 @@ export function useExternalAnnotations<T extends { id: string; source?: string }
           startPolling();
         }
         // Otherwise, EventSource will auto-reconnect and we'll get a fresh snapshot
-      },
+      }
     );
 
     // --- Polling fallback ---
@@ -274,7 +289,7 @@ export function useExternalAnnotations<T extends { id: string; source?: string }
   const clearExternalAnnotations = useCallback(async (source?: string) => {
     // Optimistic update
     setAnnotations((prev) =>
-      source ? prev.filter((a) => a.source !== source) : [],
+      source ? prev.filter((a) => a.source !== source) : []
     );
     try {
       await transportRef.current.clear(source);
@@ -283,14 +298,24 @@ export function useExternalAnnotations<T extends { id: string; source?: string }
     }
   }, []);
 
-  const updateExternalAnnotation = useCallback(async (id: string, updates: Partial<T>) => {
-    setAnnotations((prev) => prev.map((a) => (a.id === id ? { ...a, ...updates } : a)));
-    try {
-      await transportRef.current.update(id, updates);
-    } catch {
-      // SSE will reconcile on next event
-    }
-  }, []);
+  const updateExternalAnnotation = useCallback(
+    async (id: string, updates: Partial<T>) => {
+      setAnnotations((prev) =>
+        prev.map((a) => (a.id === id ? { ...a, ...updates } : a))
+      );
+      try {
+        await transportRef.current.update(id, updates);
+      } catch {
+        // SSE will reconcile on next event
+      }
+    },
+    []
+  );
 
-  return { externalAnnotations: annotations, updateExternalAnnotation, deleteExternalAnnotation, clearExternalAnnotations };
+  return {
+    externalAnnotations: annotations,
+    updateExternalAnnotation,
+    deleteExternalAnnotation,
+    clearExternalAnnotations,
+  };
 }

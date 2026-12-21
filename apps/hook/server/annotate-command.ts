@@ -12,10 +12,7 @@ export interface CompleteAnnotateCommandOptions {
   stopServer: () => void;
   requireApproval: boolean;
   resultFile?: string;
-  writeResultFile?: (
-    resultFile: string,
-    serialized: string,
-  ) => Promise<void>;
+  writeResultFile?: (resultFile: string, serialized: string) => Promise<void>;
   writeStdout?: (output: string) => Promise<void>;
   emitLegacyOutcome: (result: AnnotateOutcome) => void;
   exit?: (code: number) => void;

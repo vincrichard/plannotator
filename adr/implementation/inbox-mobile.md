@@ -15,7 +15,7 @@ Two limits exist because pairing cannot work without them: an offer lives 10 min
 `POST /api/inbox/pairing` is a window route with the window's guards (the Host allowlist, `isSameOriginOrNoOrigin`, the `serverSession` stale-tab check). Body `{ serverSession? }`. It answers `201` with the offer and the link the window draws as a QR code (`uqr`, already a dependency of `packages/server`):
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | `offer.code` | Six decimal digits, uniform over `000000` to `999999`, shown beside the QR code for typing (1.2, 1.3) |
 | `offer.expires_at` | ISO time, 10 minutes after the offer was made |
 | `link` | The `plannotator://pair` link below |
@@ -51,7 +51,7 @@ plannotator://pair?v=1&name=MacBook%20Pro&tailnet=macbook-pro.tail0000.ts.net%3A
 ```
 
 | Parameter | Value | Present |
-|---|---|---|
+| --- | --- | --- |
 | `v` | `1` | always |
 | `name` | `computer.name`, percent-encoded | always |
 | `tailnet` | `host:port`, HTTPS | when the tailnet publication is on |
@@ -70,14 +70,14 @@ The phone reads a link with an unknown `v` as "update the app". Both addresses a
 
 ```ts
 interface InboxDevice {
-  id: string;              // `dev_<ULID>` (inboxId gains the "dev" prefix)
-  name: string;            // as the phone sent it; checked like a thread name (checkInboxThreadName)
-  platform: string;        // "ios"
-  token_sha256: string;    // hex SHA-256 of the whole token string; the token itself is never stored
+  id: string; // `dev_<ULID>` (inboxId gains the "dev" prefix)
+  name: string; // as the phone sent it; checked like a thread name (checkInboxThreadName)
+  platform: string; // "ios"
+  token_sha256: string; // hex SHA-256 of the whole token string; the token itself is never stored
   created_at: string;
-  last_seen_at: string;    // kept in memory on every request; a line is written when its UTC day changes
+  last_seen_at: string; // kept in memory on every request; a line is written when its UTC day changes
   revoked_at: string | null;
-  carriage: boolean;       // the relay carries this phone's items and pushes; true at pairing, set by the phone's relay switch (9.2, section 4)
+  carriage: boolean; // the relay carries this phone's items and pushes; true at pairing, set by the phone's relay switch (9.2, section 4)
 }
 ```
 
@@ -103,6 +103,7 @@ The first redemption makes the mailbox when there is none yet (section 4).
 - `POST /api/inbox/devices/:id/revoke` (window route, window guards) `{ serverSession? }`: `{ device }`. Deletes the device's secret file and its relay registration, and ends the device's open event streams. An unknown id is `404 device_not_found`.
 
 Every `device` a route answers (7.2, 7.25, 7.36, 7.37) is the record without `token_sha256`, `carriage` included; 7.2 and 7.25 below leave `carriage` out of their examples for brevity.
+
 - `POST /api/inbox/device/revoke` (door route, the phone's own token): revokes the calling device, for "Remove this source" (9.2), with the same effects as the window's revoke. `{ device }`. Revoking twice changes nothing.
 
 ### The door
@@ -123,29 +124,29 @@ Corrected in P1 (from the review of PR 1776): the first draft kept tailnet reque
 The allowlist. Each row is the window's handler as it is today, with the request and answer the window uses (`CLAUDE.md`, "Inbox Server"). Exchange numbers point at section 7.
 
 | Door route | Window route | Request | Answer | Exchange |
-|---|---|---|---|---|
-| `GET health` | `GET /api/inbox/health` | | `{ ok, app, version, serverSession, pid, update }`; the cheapest read, the phone's reachability probe for 9.2 | 7.4 |
-| `GET threads[?project=prj_...][&archived=include\|exclude]` | `GET /api/inbox/threads` | | the list model: `{ serverSession, version, cursor, update, notice, projects, project, sections, decisions_waiting }`. Archived threads stay in the Quiet section unless the phone asks `archived=exclude` (added 2026-10-12, when the window moved them out of its list into Settings; the default keeps this exchange as it was, so a phone that draws the sections loses no thread). "Archived" means resolved and not come back: an agent's `reply_to` reply after the archive line brings the thread back into the sections while something there waits (as news, Waiting when it asks, Sent after the reply), with the additive row fields `agent_after_archive` and `back_from_archive`, in both modes; once handled it is archived again by itself. Its later messages are answerable without unarchiving (picks, reply, decision switch, annotations, the lock-screen answer), its earlier ones stay closed, and the thread stays resolved | 7.5 |
-| `GET threads/archived[?project=prj_...&offset=n&limit=n]` | `GET /api/inbox/threads/archived` | | `{ serverSession, cursor, project, projects: [{ id, name, archived }], total, offset, limit, threads: [row] }`: the archived threads, newest archived first, a page at a time (`limit` 1 to 200, default 50). An explicit allowlist row (GET, read only), before `threads/:id`; added 2026-10-12, no exchange of its own | |
-| `GET projects` | `GET /api/inbox/projects` | | `{ serverSession, cursor, projects: [{ id, key, name, root, created_at, threads, unread }] }` | 7.6 |
-| `GET threads/:id` | `GET /api/inbox/threads/:id` | | `{ serverSession, cursor, thread, decisions, row }` (`row`, the thread's list row, and `thread.archive_seq`, the archive line's seq or null, additive since 2026-10-12) | 7.7 |
+| --- | --- | --- | --- | --- |
+| `GET health` | `GET /api/inbox/health` |  | `{ ok, app, version, serverSession, pid, update }`; the cheapest read, the phone's reachability probe for 9.2 | 7.4 |
+| `GET threads[?project=prj_...][&archived=include\|exclude]` | `GET /api/inbox/threads` |  | the list model: `{ serverSession, version, cursor, update, notice, projects, project, sections, decisions_waiting }`. Archived threads stay in the Quiet section unless the phone asks `archived=exclude` (added 2026-10-12, when the window moved them out of its list into Settings; the default keeps this exchange as it was, so a phone that draws the sections loses no thread). "Archived" means resolved and not come back: an agent's `reply_to` reply after the archive line brings the thread back into the sections while something there waits (as news, Waiting when it asks, Sent after the reply), with the additive row fields `agent_after_archive` and `back_from_archive`, in both modes; once handled it is archived again by itself. Its later messages are answerable without unarchiving (picks, reply, decision switch, annotations, the lock-screen answer), its earlier ones stay closed, and the thread stays resolved | 7.5 |
+| `GET threads/archived[?project=prj_...&offset=n&limit=n]` | `GET /api/inbox/threads/archived` |  | `{ serverSession, cursor, project, projects: [{ id, name, archived }], total, offset, limit, threads: [row] }`: the archived threads, newest archived first, a page at a time (`limit` 1 to 200, default 50). An explicit allowlist row (GET, read only), before `threads/:id`; added 2026-10-12, no exchange of its own |  |
+| `GET projects` | `GET /api/inbox/projects` |  | `{ serverSession, cursor, projects: [{ id, key, name, root, created_at, threads, unread }] }` | 7.6 |
+| `GET threads/:id` | `GET /api/inbox/threads/:id` |  | `{ serverSession, cursor, thread, decisions, row }` (`row`, the thread's list row, and `thread.archive_seq`, the archive line's seq or null, additive since 2026-10-12) | 7.7 |
 | `POST threads/:id/seen` | same | `{ idempotency_key, through_seq? }` | `{ thread: row }`. `through_seq` (optional, added 2026-10-12 with seen on sight, design record "inbox-new-in-open-thread"; additive, the door forwards it unchanged): an integer, the seq (`thread.messages[].seq`) of the newest message the phone actually showed. The look then covers only the agent messages at or below it, so a message that landed after the phone read the thread stays new. Behind the recorded look (at or below it): no-op, nothing written, the look is never lowered; ahead of the thread's newest message: capped to the newest (the same as no `through_seq`). Absent or `null`: every agent message so far, as before. Anything but a whole number of 0 or more: `422 { "code": "validation_error", "field": "through_seq" }`, nothing written. An Inbox older than the field ignores it and marks everything | 7.8 |
-| `POST threads/:id/read`, `POST threads/:id/unread` | same | `{ idempotency_key }` | `{ thread: row }`: Mark read (the row goes to Quiet, its waiting questions close unanswered; on a thread that came back from the archive it goes back to Archived at once, even while the person's earlier reply there waits on the agent) and its Undo (it reopens only the questions that Mark read closed; one an earlier Mark read closed stays closed); added after section 7, no exchange of its own. Row semantics since 2026-10-12, the wire unchanged: the Inbox's own notes to the agent (person messages carrying `set_aside` or `reopened`) are neither the person's reply nor a look, so a row's `sent`, `unseen`, `waiting_on_person` and `back_from_archive` read past them (and `waiting_on_person` is false while a Mark read stands), and the row gains the additive `last_agent_at` (the latest agent message's time; `last_at` and `last_author` still count the notes). The thread-state model (`adr/implementation/inbox-thread-state.md`) and its trace fixtures say the same | |
+| `POST threads/:id/read`, `POST threads/:id/unread` | same | `{ idempotency_key }` | `{ thread: row }`: Mark read (the row goes to Quiet, its waiting questions close unanswered; on a thread that came back from the archive it goes back to Archived at once, even while the person's earlier reply there waits on the agent) and its Undo (it reopens only the questions that Mark read closed; one an earlier Mark read closed stays closed); added after section 7, no exchange of its own. Row semantics since 2026-10-12, the wire unchanged: the Inbox's own notes to the agent (person messages carrying `set_aside` or `reopened`) are neither the person's reply nor a look, so a row's `sent`, `unseen`, `waiting_on_person` and `back_from_archive` read past them (and `waiting_on_person` is false while a Mark read stands), and the row gains the additive `last_agent_at` (the latest agent message's time; `last_at` and `last_author` still count the notes). The thread-state model (`adr/implementation/inbox-thread-state.md`) and its trace fixtures say the same |  |
 | `GET events[?cursor=n]` | `GET /api/inbox/events` | `Last-Event-ID` or `?cursor=` | SSE: `hello`, `record` per store line (`id:` = seq), `status`, a heartbeat every 15 s | 7.9 |
 | `POST messages/:id/picks` | same | `{ idempotency_key, questions: [{ key, revision, answer or null }] }` | `{ message_id, questions, reply: null }` | 7.10 |
 | `POST messages/:id/reply` | same | `{ idempotency_key, words?, questions?, feedback?, annotation_ids?, skip_unanswered? }` (`skip_unanswered: true` skips the message's questions left without a pick) | `{ message_id, questions, reply, replayed, decisions, decisions_refused }` | 7.11 |
 | `POST messages/:id/resolve` | same | `{ idempotency_key, resolved? }` | `{ thread: summary }` | 7.12 |
 | `POST threads/:id/delete` | same | `{ idempotency_key }` | `{ ok, store }` | 7.13 |
-| `GET threads/:id/attachments` | same | | `{ serverSession, attachments: [state], annotations }` | 7.14 |
-| `GET attachments/:id/view[?version=sent]` | same | | `{ serverSession, attachment, version, text, html }`; also Share (the "..." menu of section 4 of the record), which writes `text` to a file named `attachment.name` | 7.15 |
-| `GET html-assets/<token>/<path>` | `GET /api/html-assets/<token>/<path>` | | the asset's bytes, as annotate serves them | 7.16 |
+| `GET threads/:id/attachments` | same |  | `{ serverSession, attachments: [state], annotations }` | 7.14 |
+| `GET attachments/:id/view[?version=sent]` | same |  | `{ serverSession, attachment, version, text, html }`; also Share (the "..." menu of section 4 of the record), which writes `text` to a file named `attachment.name` | 7.15 |
+| `GET html-assets/<token>/<path>` | `GET /api/html-assets/<token>/<path>` |  | the asset's bytes, as annotate serves them | 7.16 |
 | `POST annotations` | same | `{ idempotency_key, attachment_id, version, annotation }` | `{ annotation }` | 7.17 |
 | `POST annotations/:id/remove` | same | `{ idempotency_key }` | `{ annotation }` | 7.18 |
-| `GET messages/:id/guide` | same | | `{ message_id, guide, snapshot }` | 7.19 |
+| `GET messages/:id/guide` | same |  | `{ message_id, guide, snapshot }` | 7.19 |
 | `POST messages/:id/guide/reviewed` | same | `{ idempotency_key, reviewed: boolean[] }` | `{ message_id, reviewed }` | 7.20 |
 | `POST messages/:id/decision` | same | `{ idempotency_key, key, recording?, draft? }` | `{ question }` | 7.21 |
-| `GET decisions?project=prj_...` | same | | `{ serverSession, cursor, project_id, waiting, decisions, project_counts }` (`project_counts`, added later, is every project's `{ project_id, waiting, settled }`; a phone may ignore it) | 7.22 |
-| `GET threads/:id/sessions` | same | | `{ serverSession, home, project, sessions }` | 7.23 |
+| `GET decisions?project=prj_...` | same |  | `{ serverSession, cursor, project_id, waiting, decisions, project_counts }` (`project_counts`, added later, is every project's `{ project_id, waiting, settled }`; a phone may ignore it) | 7.22 |
+| `GET threads/:id/sessions` | same |  | `{ serverSession, home, project, sessions }` | 7.23 |
 | `POST threads/:id/message` | same | `{ idempotency_key, session, body }` | `{ message, replayed }` | 7.24 |
 | `POST revoke` | (the door's own) | `{}` | `{ device }` | 7.25 |
 | `POST pair` | (the door's own) | `{ secret or code, name, platform }` | see above | 7.2, 7.3 |
@@ -159,7 +160,7 @@ What the door never answers, by construction (none is in the allowlist, and the 
 The door answers in the window's shape, `{ error, code, ...details }`, with these codes of its own; every code a window handler answers today passes through unchanged (`validation_error`, `thread_not_found`, `question_revision_conflict`, `session_not_live` and the rest of `ERROR_STATUS` in `packages/server/inbox.ts`).
 
 | Status | Code | When |
-|---|---|---|
+| --- | --- | --- |
 | 401 | `device_token_missing` | no `Authorization: Bearer` |
 | 401 | `device_token_invalid` | no device has that token |
 | 401 | `device_revoked` | the device was removed; the phone shows its source as removed |
@@ -227,15 +228,15 @@ Exactly the format `packages/core/crypto.ts` writes: `base64url(IV || ciphertext
 Every route answers JSON. Errors are `{ error, code }`: `400 bad_request`, `401 unauthorized` (a bearer whose SHA-256 does not match), `404 mailbox_not_found`, `404 device_not_found`, `404 not_found` (a path the relay does not serve), `429 too_many_requests` with `Retry-After` from the creation brake, and on a push `502 apns_failed` when Apple cannot be reached or refuses for another reason than 410, with `apns_status` and `apns_reason` (Apple's `reason`, or null) beside `error` and `code` (written in by R1: the first draft named no answer for Apple's other refusals). `POST /v1/mailboxes` goes through the same Cloudflare rate limiting rule guides.show puts on `POST /api/g` (the `[[ratelimits]]` block of `apps/guides-show/wrangler.toml`, keyed on `CF-Connecting-IP`, failing open where it cannot resolve); the relay adds no number of its own. Nothing else is braked: `POST .../push` has no rate limit, because a push needs the phone's push token, which only the app and the relay hold (R3 briefly added a per-mailbox push brake; the owner removed it). "Inbox bearer" is `Authorization: Bearer <M>`; "device bearer" is `Authorization: Bearer <R>` of the device in the path.
 
 | Route | Who | Request | Answer | Exchange |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `POST /v1/mailboxes` | the Inbox, at its first pairing | `{ secret_sha256 }` | `201 { mailbox_id }`; `mbx_` plus 16 random bytes as base64url | 7.26 |
 | `PUT /v1/mailboxes/:mbx/devices/:dev` | Inbox bearer | `{ secret_sha256, cursor }`: `SHA-256(R)` and the store cursor at pairing (the phone read everything before it directly) | `200 { device_id }`; repeating it with the same hash is a no-op; another hash starts the device over (carriage on, the given cursor, no APNs token) | 7.27 |
-| `DELETE /v1/mailboxes/:mbx/devices/:dev` | Inbox bearer | | `204`; the device's revoke on the computer | 7.28 |
+| `DELETE /v1/mailboxes/:mbx/devices/:dev` | Inbox bearer |  | `204`; the device's revoke on the computer | 7.28 |
 | `PUT /v1/mailboxes/:mbx/devices/:dev/carriage` | device bearer | `{ on: false }`, or `{ on: true, cursor }` with the store cursor the phone holds | `204`; the device stays registered either way, and the Inbox's socket gets a `carriage` frame | 7.35 |
 | `PUT /v1/mailboxes/:mbx/devices/:dev/apns` | device bearer | `{ token, environment: "sandbox" or "production" }`; `token: null` removes it | `204` | 7.29 |
 | `POST /v1/mailboxes/:mbx/push` | Inbox bearer | `{ device_id, collapse_id, ciphertext }` | `202 { sent: true }`, or `200 { sent: false, reason: "no_push_token", "apns_gone" or "no_apns_key" }` (`no_push_token`: the device holds no push token, renamed from `no_apns_token` by R3; `no_apns_key`: the relay holds no APNs key yet, written in by R1), or `502 apns_failed`; to a device holding an FCM token, section 10's answers | 7.30 |
-| `GET /v1/mailboxes/:mbx/socket` | Inbox bearer, WebSocket upgrade | frames below | | 7.31 |
-| `GET /v1/mailboxes/:mbx/devices/:dev/items?after=n` | device bearer | | `{ items: [{ n, ciphertext }], inbox_online }`, every held item after `n` in order | 7.32 |
+| `GET /v1/mailboxes/:mbx/socket` | Inbox bearer, WebSocket upgrade | frames below |  | 7.31 |
+| `GET /v1/mailboxes/:mbx/devices/:dev/items?after=n` | device bearer |  | `{ items: [{ n, ciphertext }], inbox_online }`, every held item after `n` in order | 7.32 |
 | `POST /v1/mailboxes/:mbx/devices/:dev/ack` | device bearer | `{ through: n }`, or `{ cursor }` when the phone read the store directly up to that seq | `204`; deletes items up to `n`, or record items whose cursor is at or below `cursor` | 7.33 |
 | `POST /v1/mailboxes/:mbx/devices/:dev/commands` | device bearer | `{ id, ciphertext }` | `202 { queued: true, inbox_online }`; an `id` it already holds answers `200 { queued: false, inbox_online }`; a command whose frame to the Inbox would pass Cloudflare's 32 MiB WebSocket message limit answers `413 { error, code: "command_too_large", limit_bytes }` and is not held (it could never be handed over, and would close the Inbox's socket at every `hello`) | 7.34 |
 
@@ -306,7 +307,14 @@ The push plaintext, encrypted under the device key:
 What the relay sends to APNs, with `apns-push-type: alert`, `apns-priority: 10`, `apns-topic: ai.plannotator.app` and `apns-collapse-id: <collapse_id>`:
 
 ```json
-{ "aps": { "alert": { "title": "Plannotator", "body": "New in your Inbox" }, "mutable-content": 1, "sound": "default" }, "e": "<envelope>" }
+{
+  "aps": {
+    "alert": { "title": "Plannotator", "body": "New in your Inbox" },
+    "mutable-content": 1,
+    "sound": "default"
+  },
+  "e": "<envelope>"
+}
 ```
 
 The relay signs Apple's provider token (ES256) with the APNs key it holds as Worker secrets (`APNS_KEY`, the .p8 text, `APNS_KEY_ID`, `APNS_TEAM_ID`) and reuses it for 50 minutes. It sends over HTTP/2 on a `connect()` TLS socket (`apps/relay/src/apns-h2.ts`), never `fetch`: a Worker's `fetch` reaches origins over HTTP/1.1 in workerd, which APNs refuses (the mobile spike, item 6). The host follows the token's environment: `api.sandbox.push.apple.com` or `api.push.apple.com`. A 410 deletes the token. Without `APNS_KEY` the relay answers `no_apns_key` and logs it once.
@@ -331,7 +339,7 @@ Annotations are Plannotator's `Annotation` (`packages/ui/types.ts`) inside the I
 ### Shell to surface
 
 | Type | Fields | When |
-|---|---|---|
+| --- | --- | --- |
 | `open_attachment` | `attachment: InboxAttachmentState`, `version` (`"current"` or the sent sha256), `text`, `html` (string with the rewritten base, or null), `annotations: InboxAnnotationRecord[]` (this file and version, waiting for a Send), `focus` (an annotation id to scroll to, or null) | the person opens a file (3.6, 4.1 to 4.4) |
 | `open_guide` | `message_id`, `guide: InboxGuideRef`, `snapshot`, `reviewed: boolean[] or null` | a guided review opens on its sections (6.1) |
 | `open_section` | `section` (an index, or null for the sections) | the shell's back button in 6.2 (S1, see below) |
@@ -341,13 +349,13 @@ Annotations are Plannotator's `Annotation` (`packages/ui/types.ts`) inside the I
 | `set_appearance` | `theme: "light" or "dark"`, `text_scale` (the Dynamic Type size as a multiple of the default, from `UIFontMetrics`) | at open and on every change |
 | `commit_annotation` | `annotation: InboxAnnotationRecord` | the door saved it; the surface draws it as saved |
 | `remove_annotation` | `id` | removed, or a draft cancelled (4.4 Cancel) |
-| `comment_selection` | | Comment in the edit menu of a markdown or text file (4.1): the selection becomes a draft now, answered by `selection` (both fields null with nothing selected) (M2, see below) |
+| `comment_selection` |  | Comment in the edit menu of a markdown or text file (4.1): the selection becomes a draft now, answered by `selection` (both fields null with nothing selected) (M2, see below) |
 | `export_feedback` | `id`, `annotations: InboxAnnotationRecord[]` (the ones riding the Send), `attachments: InboxAttachmentState[]` (7.14), `texts: [{ attachment_id, version, text }]` (each annotated version's text from `view`), `project_root` | Send carries annotations (3.6): the surface answers `feedback` (M2, see below) |
 
 ### Surface to shell
 
 | Type | Fields | When |
-|---|---|---|
+| --- | --- | --- |
 | `ready` | `bridge: 1`, `build` | the bundle loaded; the shell sends nothing before it |
 | `selection` | `quote` (string or null), `draft` (`Annotation` or null) | a text selection settled or cleared; on a touch screen, a markdown selection is answered to `comment_selection` instead; Comment in the edit menu uses `draft` (4.1, 4.2) |
 | `pin` | `target: { label, selector }`, `draft: Annotation` | an HTML pin landed, or Parent or Child moved it (4.3) |
@@ -378,7 +386,7 @@ A draft is an `Annotation` with an empty `text`. The shell fills the person's wo
 Every command a phone sends carries one key: `idempotency_key` in the request body, the field the window's Send and New message already take. The phone mints a random UUID per intent (one pick tap, one Send, one tick) and keeps it until it has a definite answer (any 2xx or 4xx), across retries, path changes and app restarts.
 
 | Command | Door route | Key |
-|---|---|---|
+| --- | --- | --- |
 | Pick | `POST messages/:id/picks` | body `idempotency_key` |
 | Send | `POST messages/:id/reply` | body `idempotency_key` (also the store's own key) |
 | Seen | `POST threads/:id/seen` | body `idempotency_key` (beside the optional `through_seq`) |
@@ -415,7 +423,11 @@ curl -sS -X POST http://127.0.0.1:52817/api/inbox/pairing -H 'Content-Type: appl
   "offer": { "code": "482913", "expires_at": "2026-10-08T10:12:00.000Z" },
   "link": "plannotator://pair?v=1&name=MacBook%20Pro&tailnet=macbook-pro.tail0000.ts.net%3A8443&secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&code=482913",
   "computer": { "name": "MacBook Pro" },
-  "addresses": { "tailnet": "macbook-pro.tail0000.ts.net:8443", "lan": null, "fingerprint": null }
+  "addresses": {
+    "tailnet": "macbook-pro.tail0000.ts.net:8443",
+    "lan": null,
+    "fingerprint": null
+  }
 }
 ```
 
@@ -430,12 +442,26 @@ curl -sS -X POST "$INBOX/api/inbox/device/pair" -H 'Content-Type: application/js
 
 ```json
 {
-  "device": { "id": "dev_01K70000000000000000000001", "name": "iPhone", "platform": "ios", "created_at": "2026-10-08T10:03:12.000Z", "last_seen_at": "2026-10-08T10:03:12.000Z", "revoked_at": null },
+  "device": {
+    "id": "dev_01K70000000000000000000001",
+    "name": "iPhone",
+    "platform": "ios",
+    "created_at": "2026-10-08T10:03:12.000Z",
+    "last_seen_at": "2026-10-08T10:03:12.000Z",
+    "revoked_at": null
+  },
   "token": "tok_exampleaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
   "computer": { "name": "MacBook Pro" },
-  "addresses": { "tailnet": "macbook-pro.tail0000.ts.net:8443", "lan": null, "fingerprint": null },
-  "relay": { "url": "https://relay.plannotator.ai", "mailbox_id": "mbx_AAAAAAAAAAAAAAAAAAAAAA" }
+  "addresses": {
+    "tailnet": "macbook-pro.tail0000.ts.net:8443",
+    "lan": null,
+    "fingerprint": null
+  },
+  "relay": {
+    "url": "https://relay.plannotator.ai",
+    "mailbox_id": "mbx_AAAAAAAAAAAAAAAAAAAAAA"
+  }
 }
 ```
 
@@ -457,7 +483,14 @@ curl -sS "$INBOX/api/inbox/device/health" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```json
-{ "ok": true, "app": "plannotator-inbox", "version": "0.28.8", "serverSession": "00000000000000000000000000000001", "pid": 4242, "update": null }
+{
+  "ok": true,
+  "app": "plannotator-inbox",
+  "version": "0.28.8",
+  "serverSession": "00000000000000000000000000000001",
+  "pid": 4242,
+  "update": null
+}
 ```
 
 Without the header: `401 { "error": "This request needs the phone's token.", "code": "device_token_missing" }`. With an Origin: `403 { "error": "Browser requests are not accepted here.", "code": "origin_not_allowed" }`. A revoked token: `401 { "error": "This phone was removed from the Inbox. Pair it again.", "code": "device_revoked" }`.
@@ -476,36 +509,62 @@ curl -sS "$INBOX/api/inbox/device/threads" -H "Authorization: Bearer $TOKEN"
   "update": null,
   "notice": null,
   "projects": [
-    { "id": "prj_01K70000000000000000000002", "key": "billing-svc-aaaaaa", "name": "billing-svc", "root": "/Users/me/code/billing-svc", "created_at": "2026-10-07T09:00:00.000Z", "threads": 1, "unread": 1 }
+    {
+      "id": "prj_01K70000000000000000000002",
+      "key": "billing-svc-aaaaaa",
+      "name": "billing-svc",
+      "root": "/Users/me/code/billing-svc",
+      "created_at": "2026-10-07T09:00:00.000Z",
+      "threads": 1,
+      "unread": 1
+    }
   ],
   "project": null,
   "sections": [
     { "id": "stopped", "label": "Stopped on you", "threads": [] },
     { "id": "holding", "label": "Holding up work", "threads": [] },
-    { "id": "waiting", "label": "Waiting on you", "threads": [
-      {
-        "thread_id": "msg_01K70000000000000000000010",
-        "project_id": "prj_01K70000000000000000000002",
-        "subject": "Run the retry tests against the Stripe test clock?",
-        "author": { "kind": "agent", "host": "claude-code", "session": "ses_01K70000000000000000000003", "name": null },
-        "created_at": "2026-10-08T10:42:00.000Z",
-        "last_at": "2026-10-08T10:42:00.000Z",
-        "last_author": "agent",
-        "message_count": 1,
-        "resolved_at": null,
-        "questions": { "open": 1, "picked": 0, "stopped": false, "holds_up": [], "prompt": "Run the retry tests against the Stripe test clock?" },
-        "waiting_on_person": true,
-        "project": { "id": "prj_01K70000000000000000000002", "name": "billing-svc" },
-        "thread_name": null,
-        "section": "waiting",
-        "unread": true,
-        "answered_not_sent": false,
-        "waiting_since": "2026-10-08T10:42:00.000Z",
-        "unseen": 1,
-        "sent": null,
-        "guide": false
-      }
-    ] },
+    {
+      "id": "waiting",
+      "label": "Waiting on you",
+      "threads": [
+        {
+          "thread_id": "msg_01K70000000000000000000010",
+          "project_id": "prj_01K70000000000000000000002",
+          "subject": "Run the retry tests against the Stripe test clock?",
+          "author": {
+            "kind": "agent",
+            "host": "claude-code",
+            "session": "ses_01K70000000000000000000003",
+            "name": null
+          },
+          "created_at": "2026-10-08T10:42:00.000Z",
+          "last_at": "2026-10-08T10:42:00.000Z",
+          "last_author": "agent",
+          "message_count": 1,
+          "resolved_at": null,
+          "questions": {
+            "open": 1,
+            "picked": 0,
+            "stopped": false,
+            "holds_up": [],
+            "prompt": "Run the retry tests against the Stripe test clock?"
+          },
+          "waiting_on_person": true,
+          "project": {
+            "id": "prj_01K70000000000000000000002",
+            "name": "billing-svc"
+          },
+          "thread_name": null,
+          "section": "waiting",
+          "unread": true,
+          "answered_not_sent": false,
+          "waiting_since": "2026-10-08T10:42:00.000Z",
+          "unseen": 1,
+          "sent": null,
+          "guide": false
+        }
+      ]
+    },
     { "id": "sent", "label": "Sent", "threads": [] },
     { "id": "new", "label": "New since you looked", "threads": [] },
     { "id": "quiet", "label": "Quiet", "threads": [] }
@@ -521,7 +580,21 @@ curl -sS "$INBOX/api/inbox/device/projects" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```json
-{ "serverSession": "00000000000000000000000000000001", "cursor": 1288, "projects": [ { "id": "prj_01K70000000000000000000002", "key": "billing-svc-aaaaaa", "name": "billing-svc", "root": "/Users/me/code/billing-svc", "created_at": "2026-10-07T09:00:00.000Z", "threads": 1, "unread": 1 } ] }
+{
+  "serverSession": "00000000000000000000000000000001",
+  "cursor": 1288,
+  "projects": [
+    {
+      "id": "prj_01K70000000000000000000002",
+      "key": "billing-svc-aaaaaa",
+      "name": "billing-svc",
+      "root": "/Users/me/code/billing-svc",
+      "created_at": "2026-10-07T09:00:00.000Z",
+      "threads": 1,
+      "unread": 1
+    }
+  ]
+}
 ```
 
 ### 7.7 A thread
@@ -536,7 +609,13 @@ curl -sS "$INBOX/api/inbox/device/threads/msg_01K70000000000000000000010" -H "Au
   "cursor": 1288,
   "thread": {
     "thread_id": "msg_01K70000000000000000000010",
-    "project": { "id": "prj_01K70000000000000000000002", "key": "billing-svc-aaaaaa", "name": "billing-svc", "root": "/Users/me/code/billing-svc", "created_at": "2026-10-07T09:00:00.000Z" },
+    "project": {
+      "id": "prj_01K70000000000000000000002",
+      "key": "billing-svc-aaaaaa",
+      "name": "billing-svc",
+      "root": "/Users/me/code/billing-svc",
+      "created_at": "2026-10-07T09:00:00.000Z"
+    },
     "subject": "Run the retry tests against the Stripe test clock?",
     "thread_name": null,
     "resolved_at": null,
@@ -546,7 +625,12 @@ curl -sS "$INBOX/api/inbox/device/threads/msg_01K70000000000000000000010" -H "Au
         "project_id": "prj_01K70000000000000000000002",
         "thread_id": "msg_01K70000000000000000000010",
         "reply_to": null,
-        "author": { "kind": "agent", "host": "claude-code", "session": "ses_01K70000000000000000000003", "name": null },
+        "author": {
+          "kind": "agent",
+          "host": "claude-code",
+          "session": "ses_01K70000000000000000000003",
+          "name": null
+        },
         "subject": "Run the retry tests against the Stripe test clock?",
         "body": "The retry worker is ready.\n\n:::question\nRun the retry tests against the Stripe test clock?\nThey take about four minutes against the test key.\n- Yes\n- No\nRecommended: Yes\n:::",
         "created_at": "2026-10-08T10:42:00.000Z",
@@ -556,19 +640,43 @@ curl -sS "$INBOX/api/inbox/device/threads/msg_01K70000000000000000000010" -H "Au
         "attachments": [],
         "questions": [
           {
-            "key": "q-1a2b3c4d", "position": 0, "kind": "single",
+            "key": "q-1a2b3c4d",
+            "position": 0,
+            "kind": "single",
             "prompt": "Run the retry tests against the Stripe test clock?",
             "context": "They take about four minutes against the test key.",
             "choices": [
-              { "label": "Yes", "description": null, "recommended": true, "settled": false },
-              { "label": "No", "description": null, "recommended": false, "settled": false }
+              {
+                "label": "Yes",
+                "description": null,
+                "recommended": true,
+                "settled": false
+              },
+              {
+                "label": "No",
+                "description": null,
+                "recommended": false,
+                "settled": false
+              }
             ],
-            "recommendation": "Yes", "suggested_text": null, "decision_on_answer": false,
-            "stopped": null, "holds_up": [], "asked_by_agent_id": null, "orphaned": false,
-            "state": "open", "answer": null, "revision": 0, "sent_revision": 0,
-            "picked_by": null, "picked_at": null, "sent_reply_id": null, "decision_id": null,
+            "recommendation": "Yes",
+            "suggested_text": null,
+            "decision_on_answer": false,
+            "stopped": null,
+            "holds_up": [],
+            "asked_by_agent_id": null,
+            "orphaned": false,
+            "state": "open",
+            "answer": null,
+            "revision": 0,
+            "sent_revision": 0,
+            "picked_by": null,
+            "picked_at": null,
+            "sent_reply_id": null,
+            "decision_id": null,
             "message_id": "msg_01K70000000000000000000010",
-            "decision_recording": false, "decision_draft": null
+            "decision_recording": false,
+            "decision_draft": null
           }
         ]
       }
@@ -637,7 +745,16 @@ curl -sS -X POST "$INBOX/api/inbox/device/messages/msg_01K7000000000000000000001
 ```json
 {
   "message_id": "msg_01K70000000000000000000010",
-  "questions": [ { "key": "q-1a2b3c4d", "state": "sent", "revision": 1, "sent_revision": 1, "sent_reply_id": "msg_01K70000000000000000000011", "...": "the rest of the question wire" } ],
+  "questions": [
+    {
+      "key": "q-1a2b3c4d",
+      "state": "sent",
+      "revision": 1,
+      "sent_revision": 1,
+      "sent_reply_id": "msg_01K70000000000000000000011",
+      "...": "the rest of the question wire"
+    }
+  ],
   "reply": {
     "id": "msg_01K70000000000000000000011",
     "project_id": "prj_01K70000000000000000000002",
@@ -699,7 +816,11 @@ curl -sS "$INBOX/api/inbox/device/threads/msg_01K70000000000000000000010/attachm
       "sent_at": "2026-10-08T10:42:00.000Z",
       "sent_mtime": "2026-10-08T10:41:30.000Z",
       "message_id": "msg_01K70000000000000000000010",
-      "current": { "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "size": 1902, "mtime": "2026-10-08T11:05:00.000Z" },
+      "current": {
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size": 1902,
+        "mtime": "2026-10-08T11:05:00.000Z"
+      },
       "changed_since_sent": true,
       "unavailable": null
     }
@@ -717,7 +838,12 @@ curl -sS "$INBOX/api/inbox/device/attachments/att_01K70000000000000000000021/vie
 ```json
 {
   "serverSession": "00000000000000000000000000000001",
-  "attachment": { "id": "att_01K70000000000000000000021", "name": "ticket-page.html", "kind": "html", "...": "the state of 7.14" },
+  "attachment": {
+    "id": "att_01K70000000000000000000021",
+    "name": "ticket-page.html",
+    "kind": "html",
+    "...": "the state of 7.14"
+  },
   "version": "current",
   "text": "<!doctype html><html>...</html>",
   "html": "<!doctype html><html><head><base href=\"/api/html-assets/0000000000000001/\">...</head>...</html>"
@@ -752,7 +878,16 @@ curl -sS -X POST "$INBOX/api/inbox/device/annotations" \
     "attachment_id": "att_01K70000000000000000000020",
     "path": "/Users/me/code/billing-svc/plans/retry-plan.md",
     "version": "current",
-    "annotation": { "id": "ann-1", "blockId": "block-7", "startOffset": 46, "endOffset": 88, "type": "COMMENT", "text": "Does Stripe say how long a key stays in flight?", "originalText": "at most three times, 2, 4 and 8 seconds apart", "createdA": 1791460320000 },
+    "annotation": {
+      "id": "ann-1",
+      "blockId": "block-7",
+      "startOffset": 46,
+      "endOffset": 88,
+      "type": "COMMENT",
+      "text": "Does Stripe say how long a key stays in flight?",
+      "originalText": "at most three times, 2, 4 and 8 seconds apart",
+      "createdA": 1791460320000
+    },
     "created_at": "2026-10-08T10:52:00.000Z",
     "updated_at": "2026-10-08T10:52:00.000Z",
     "removed_at": null,
@@ -817,7 +952,17 @@ curl -sS "$INBOX/api/inbox/device/decisions?project=prj_01K700000000000000000000
       "project_id": "prj_01K70000000000000000000002",
       "text": "Run the retry tests against the test clock before each release.",
       "reason": "Asked by Claude Code: Run the retry tests against the Stripe test clock?",
-      "source": { "kind": "answer", "question_id": "msg_01K70000000000000000000010/q-1a2b3c4d", "message_id": "msg_01K70000000000000000000010", "thread_id": "msg_01K70000000000000000000010", "agent": { "host": "claude-code", "session": "ses_01K70000000000000000000003", "name": null } },
+      "source": {
+        "kind": "answer",
+        "question_id": "msg_01K70000000000000000000010/q-1a2b3c4d",
+        "message_id": "msg_01K70000000000000000000010",
+        "thread_id": "msg_01K70000000000000000000010",
+        "agent": {
+          "host": "claude-code",
+          "session": "ses_01K70000000000000000000003",
+          "name": null
+        }
+      },
       "state": "current",
       "version": 1,
       "replaces_id": null,
@@ -840,9 +985,23 @@ curl -sS "$INBOX/api/inbox/device/threads/msg_01K70000000000000000000010/session
 {
   "serverSession": "00000000000000000000000000000001",
   "home": "/Users/me",
-  "project": { "id": "prj_01K70000000000000000000002", "key": "billing-svc-aaaaaa", "name": "billing-svc", "root": "/Users/me/code/billing-svc", "created_at": "2026-10-07T09:00:00.000Z" },
+  "project": {
+    "id": "prj_01K70000000000000000000002",
+    "key": "billing-svc-aaaaaa",
+    "name": "billing-svc",
+    "root": "/Users/me/code/billing-svc",
+    "created_at": "2026-10-07T09:00:00.000Z"
+  },
   "sessions": [
-    { "session": "ses_01K70000000000000000000003", "host": "claude-code", "started_at": "2026-10-08T09:30:00.000Z", "last_seen_at": "2026-10-08T10:55:01.000Z", "busy": false, "idle_since": "2026-10-08T10:43:00.000Z", "wrote_thread": true }
+    {
+      "session": "ses_01K70000000000000000000003",
+      "host": "claude-code",
+      "started_at": "2026-10-08T09:30:00.000Z",
+      "last_seen_at": "2026-10-08T10:55:01.000Z",
+      "busy": false,
+      "idle_since": "2026-10-08T10:43:00.000Z",
+      "wrote_thread": true
+    }
   ]
 }
 ```
@@ -1016,7 +1175,13 @@ The redemption body (section 2, exchanges 7.2 and 7.3) carries `platform: "andro
 - **What the relay sends:** FCM HTTP v1, `POST https://fcm.googleapis.com/v1/projects/<project>/messages:send`, with an OAuth token the relay mints from the service account it holds as a Worker secret and reuses for 50 minutes. The secret is `FCM_SERVICE_ACCOUNT`, the service account's JSON key file whole; its `project_id` is `<project>`. The OAuth token is a JWT (`RS256`, `kid` the key file's `private_key_id`, `iss` its `client_email`, `scope` `https://www.googleapis.com/auth/firebase.messaging`, `aud` `https://oauth2.googleapis.com/token`, an hour from `iat` to `exp`) signed with WebCrypto and exchanged at `https://oauth2.googleapis.com/token` for an access token (written in by R3). Plain `fetch`: FCM accepts HTTP/1.1, so the `connect()` path APNs needs is not used. The body is data only, so the app draws every notification itself from the decrypted summary:
 
   ```json
-  { "message": { "token": "<fcm token>", "data": { "e": "<envelope>" }, "android": { "priority": "high", "collapse_key": "<collapse_id>" } } }
+  {
+    "message": {
+      "token": "<fcm token>",
+      "data": { "e": "<envelope>" },
+      "android": { "priority": "high", "collapse_key": "<collapse_id>" }
+    }
+  }
   ```
 
 - **The summary and its sizes:** the push plaintext, `type: "push"`, the `collapse_id` and the size ladder are section 4's, byte for byte. The ladder stays measured against the APNs body: `{"e":"<envelope>"}` is smaller than the APNs body around the same envelope, so an envelope that fits Apple's 4096 bytes fits FCM's, and the last rung (`{ v, type, thread_id, message_id }`) is the push's form of the `too_large` placeholder: the phone reads the rest by `thread_id`. R3 tests that the two measures agree. `collapse_key` only replaces messages FCM still holds for an offline phone (FCM keeps four keys per device); on screen a thread's newer notification replaces its older one because the app posts it with the thread id as its tag.

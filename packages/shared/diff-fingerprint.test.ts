@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { lstatSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdtempSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
+
 import {
   getGitDiffFingerprint,
   MAX_REVIEW_FILE_CONTENT_BYTES,
@@ -16,9 +23,10 @@ const runtime: ReviewGitRuntime = {
       cwd: options?.cwd,
       stdout: "pipe",
       stderr: "pipe",
-      stdin: options?.stdin === undefined
-        ? "ignore"
-        : new TextEncoder().encode(options.stdin),
+      stdin:
+        options?.stdin === undefined
+          ? "ignore"
+          : new TextEncoder().encode(options.stdin),
     });
     const [stdout, stderr] = await Promise.all([
       new Response(proc.stdout).text(),
@@ -63,7 +71,8 @@ let repo: string;
 
 async function git(...args: string[]): Promise<void> {
   const result = await runtime.runGit(args, { cwd: repo });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+  if (result.exitCode !== 0)
+    throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
 }
 
 beforeAll(async () => {
@@ -89,24 +98,54 @@ describe("getGitDiffFingerprint", () => {
   });
 
   test("uncommitted: changes when a tracked file is edited — and again on a second edit", async () => {
-    const before = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
+    const before = await getGitDiffFingerprint(
+      runtime,
+      "uncommitted",
+      "main",
+      repo
+    );
     writeFileSync(join(repo, "a.txt"), "one\nTWO\nthree\n");
-    const afterFirstEdit = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
+    const afterFirstEdit = await getGitDiffFingerprint(
+      runtime,
+      "uncommitted",
+      "main",
+      repo
+    );
     expect(afterFirstEdit).not.toBe(before!);
     // The critical case `git status` alone cannot see: an ALREADY-modified
     // file modified again.
     writeFileSync(join(repo, "a.txt"), "one\nTWO!\nthree\n");
-    const afterSecondEdit = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
+    const afterSecondEdit = await getGitDiffFingerprint(
+      runtime,
+      "uncommitted",
+      "main",
+      repo
+    );
     expect(afterSecondEdit).not.toBe(afterFirstEdit!);
   });
 
   test("uncommitted: changes when an untracked file appears and when its CONTENT changes", async () => {
-    const before = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
+    const before = await getGitDiffFingerprint(
+      runtime,
+      "uncommitted",
+      "main",
+      repo
+    );
     writeFileSync(join(repo, "new.txt"), "hello\n");
-    const created = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
+    const created = await getGitDiffFingerprint(
+      runtime,
+      "uncommitted",
+      "main",
+      repo
+    );
     expect(created).not.toBe(before!);
     writeFileSync(join(repo, "new.txt"), "hello world\n");
-    const edited = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
+    const edited = await getGitDiffFingerprint(
+      runtime,
+      "uncommitted",
+      "main",
+      repo
+    );
     expect(edited).not.toBe(created!);
   });
 
@@ -122,43 +161,98 @@ describe("getGitDiffFingerprint", () => {
       },
     };
 
-    const before = await getGitDiffFingerprint(guardedRuntime, "uncommitted", "main", repo);
+    const before = await getGitDiffFingerprint(
+      guardedRuntime,
+      "uncommitted",
+      "main",
+      repo
+    );
     writeFileSync(path, Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 2, 1));
-    const after = await getGitDiffFingerprint(guardedRuntime, "uncommitted", "main", repo);
+    const after = await getGitDiffFingerprint(
+      guardedRuntime,
+      "uncommitted",
+      "main",
+      repo
+    );
 
     expect(largeFileReads).toBe(0);
     expect(after).not.toBe(before);
   });
 
   test("uncommitted: changes when a commit lands (HEAD moves)", async () => {
-    const before = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
+    const before = await getGitDiffFingerprint(
+      runtime,
+      "uncommitted",
+      "main",
+      repo
+    );
     await git("add", "-A");
     await git("commit", "-m", "snapshot");
-    const after = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
+    const after = await getGitDiffFingerprint(
+      runtime,
+      "uncommitted",
+      "main",
+      repo
+    );
     expect(after).not.toBe(before!);
   });
 
   test("since-base: tracks visible working-tree and untracked content", async () => {
-    const before = await getGitDiffFingerprint(runtime, "since-base", "main", repo);
+    const before = await getGitDiffFingerprint(
+      runtime,
+      "since-base",
+      "main",
+      repo
+    );
     writeFileSync(join(repo, "a.txt"), "since-base edit\n");
-    const trackedEdit = await getGitDiffFingerprint(runtime, "since-base", "main", repo);
+    const trackedEdit = await getGitDiffFingerprint(
+      runtime,
+      "since-base",
+      "main",
+      repo
+    );
     expect(trackedEdit).not.toBe(before!);
     writeFileSync(join(repo, "since-base-new.txt"), "new\n");
-    const untrackedCreated = await getGitDiffFingerprint(runtime, "since-base", "main", repo);
+    const untrackedCreated = await getGitDiffFingerprint(
+      runtime,
+      "since-base",
+      "main",
+      repo
+    );
     expect(untrackedCreated).not.toBe(trackedEdit!);
     writeFileSync(join(repo, "since-base-new.txt"), "newer\n");
-    const untrackedEdited = await getGitDiffFingerprint(runtime, "since-base", "main", repo);
+    const untrackedEdited = await getGitDiffFingerprint(
+      runtime,
+      "since-base",
+      "main",
+      repo
+    );
     expect(untrackedEdited).not.toBe(untrackedCreated!);
   });
 
   test("last-commit: stable across working-tree edits, changes on commit", async () => {
-    const before = await getGitDiffFingerprint(runtime, "last-commit", "main", repo);
+    const before = await getGitDiffFingerprint(
+      runtime,
+      "last-commit",
+      "main",
+      repo
+    );
     writeFileSync(join(repo, "a.txt"), "working tree noise\n");
-    const duringEdit = await getGitDiffFingerprint(runtime, "last-commit", "main", repo);
+    const duringEdit = await getGitDiffFingerprint(
+      runtime,
+      "last-commit",
+      "main",
+      repo
+    );
     expect(duringEdit).toBe(before!);
     await git("add", "-A");
     await git("commit", "-m", "another");
-    const afterCommit = await getGitDiffFingerprint(runtime, "last-commit", "main", repo);
+    const afterCommit = await getGitDiffFingerprint(
+      runtime,
+      "last-commit",
+      "main",
+      repo
+    );
     expect(afterCommit).not.toBe(before!);
   });
 
@@ -167,19 +261,34 @@ describe("getGitDiffFingerprint", () => {
     writeFileSync(join(repo, "b.txt"), "feature\n");
     await git("add", "-A");
     await git("commit", "-m", "feature work");
-    const before = await getGitDiffFingerprint(runtime, "merge-base", "main", repo);
+    const before = await getGitDiffFingerprint(
+      runtime,
+      "merge-base",
+      "main",
+      repo
+    );
     expect(before).not.toBeNull();
     writeFileSync(join(repo, "b.txt"), "feature 2\n");
     await git("add", "-A");
     await git("commit", "-m", "more feature work");
-    const after = await getGitDiffFingerprint(runtime, "merge-base", "main", repo);
+    const after = await getGitDiffFingerprint(
+      runtime,
+      "merge-base",
+      "main",
+      repo
+    );
     expect(after).not.toBe(before!);
   });
 
   test("staged: changes when the index changes, not on unstaged edits", async () => {
     const before = await getGitDiffFingerprint(runtime, "staged", "main", repo);
     writeFileSync(join(repo, "a.txt"), "unstaged edit only\n");
-    const unstagedOnly = await getGitDiffFingerprint(runtime, "staged", "main", repo);
+    const unstagedOnly = await getGitDiffFingerprint(
+      runtime,
+      "staged",
+      "main",
+      repo
+    );
     expect(unstagedOnly).toBe(before!);
     await git("add", "a.txt");
     const staged = await getGitDiffFingerprint(runtime, "staged", "main", repo);
@@ -187,7 +296,12 @@ describe("getGitDiffFingerprint", () => {
   });
 
   test("unknown diff type returns null (treated as always-fresh)", async () => {
-    const result = await getGitDiffFingerprint(runtime, "p4-default" as never, "main", repo);
+    const result = await getGitDiffFingerprint(
+      runtime,
+      "p4-default" as never,
+      "main",
+      repo
+    );
     expect(result).toBeNull();
   });
 });

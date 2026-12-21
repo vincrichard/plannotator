@@ -6,7 +6,7 @@ import * as http from "http";
  */
 export function createIpcServer(
   onUrl: (url: string) => void,
-  preferredPort?: number,
+  preferredPort?: number
 ): Promise<{ server: http.Server; port: number }> {
   const handler = (req: http.IncomingMessage, res: http.ServerResponse) => {
     const parsed = new globalThis.URL(req.url!, "http://localhost");
@@ -22,7 +22,9 @@ export function createIpcServer(
     }
   };
 
-  function listen(port: number): Promise<{ server: http.Server; port: number }> {
+  function listen(
+    port: number
+  ): Promise<{ server: http.Server; port: number }> {
     return new Promise((resolve, reject) => {
       const server = http.createServer(handler);
       server.listen(port, "127.0.0.1", () => {

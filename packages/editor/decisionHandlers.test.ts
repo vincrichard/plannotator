@@ -8,10 +8,12 @@
  * the compact row mapper) returns `undefined` and fails these sweeps.
  */
 import { describe, expect, test } from "bun:test";
+
 import {
   buildDecisionSpec,
   type DecisionSpecInput,
 } from "@plannotator/ui/utils/decisionSpec";
+
 import {
   compactPrimaryIdForDecision,
   compactRowIdForDecisionItem,
@@ -25,7 +27,13 @@ function annotateInputs(): DecisionSpecInput[] {
     for (const hasFeedback of [false, true])
       for (const approvalNotesSupported of [false, true])
         for (const count of [0, 1, 3])
-          inputs.push({ app: "annotate", gate, count, hasFeedback, approvalNotesSupported });
+          inputs.push({
+            app: "annotate",
+            gate,
+            count,
+            hasFeedback,
+            approvalNotesSupported,
+          });
   return inputs;
 }
 
@@ -35,9 +43,13 @@ describe("annotate decision handler exhaustiveness", () => {
   test("every id the spec can emit resolves to a route", () => {
     for (const input of annotateInputs()) {
       const spec = buildDecisionSpec(input);
-      expect(resolveAnnotateDecisionAction("primary", { gate: input.gate })).toBeDefined();
+      expect(
+        resolveAnnotateDecisionAction("primary", { gate: input.gate })
+      ).toBeDefined();
       for (const item of spec.items) {
-        const route = resolveAnnotateDecisionAction(item.id, { gate: input.gate });
+        const route = resolveAnnotateDecisionAction(item.id, {
+          gate: input.gate,
+        });
         expect(route).toBeDefined();
         // A composer item routed anywhere but the note flow would drop the
         // typed note on the floor; a confirm item must be the discard flow.
@@ -54,32 +66,44 @@ describe("annotate decision handler exhaustiveness", () => {
     const gated = { gate: true };
     const ungated = { gate: false };
 
-    expect(resolveAnnotateDecisionAction("note-with-approval", gated))
-      .toEqual({ kind: "note", route: "approve", approvalFraming: false });
+    expect(resolveAnnotateDecisionAction("note-with-approval", gated)).toEqual({
+      kind: "note",
+      route: "approve",
+      approvalFraming: false,
+    });
     // The non-gate arm is dead code by construction since the empty-menu
     // collapse. Assert the unreachability itself (so this pin cannot pass
     // vacuously over a route the spec quietly resurrects)…
     for (const input of annotateInputs()) {
       if (input.gate) continue;
-      expect(buildDecisionSpec(input).items.map((item) => item.id))
-        .not.toContain("note-with-approval");
+      expect(
+        buildDecisionSpec(input).items.map((item) => item.id)
+      ).not.toContain("note-with-approval");
     }
     // …and pin that even a stray dispatch cannot fabricate approval framing.
-    expect(resolveAnnotateDecisionAction("note-with-approval", ungated))
-      .toEqual({ kind: "note", route: "feedback", approvalFraming: false });
+    expect(
+      resolveAnnotateDecisionAction("note-with-approval", ungated)
+    ).toEqual({ kind: "note", route: "feedback", approvalFraming: false });
 
     for (const ctx of [gated, ungated]) {
       // The two differ only by state, never by transport or framing.
-      expect(resolveAnnotateDecisionAction("request-changes", ctx))
-        .toEqual({ kind: "note", route: "feedback", approvalFraming: false });
-      expect(resolveAnnotateDecisionAction("note-with-feedback", ctx))
-        .toEqual(resolveAnnotateDecisionAction("request-changes", ctx));
+      expect(resolveAnnotateDecisionAction("request-changes", ctx)).toEqual({
+        kind: "note",
+        route: "feedback",
+        approvalFraming: false,
+      });
+      expect(resolveAnnotateDecisionAction("note-with-feedback", ctx)).toEqual(
+        resolveAnnotateDecisionAction("request-changes", ctx)
+      );
     }
 
-    expect(resolveAnnotateDecisionAction("discard-and-finish", gated))
-      .toEqual({ kind: "discard", route: "approve" });
-    expect(resolveAnnotateDecisionAction("discard-and-finish", ungated))
-      .toEqual({ kind: "discard", route: "feedback" });
+    expect(resolveAnnotateDecisionAction("discard-and-finish", gated)).toEqual({
+      kind: "discard",
+      route: "approve",
+    });
+    expect(
+      resolveAnnotateDecisionAction("discard-and-finish", ungated)
+    ).toEqual({ kind: "discard", route: "feedback" });
   });
 
   // Guards the compact surface: row ids double as React keys and the

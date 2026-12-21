@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Per-file horizontal scrollbar for Pierre diffs (#1048).
@@ -34,13 +34,14 @@ const POLL_MS = 200;
  */
 function findDiffsHost(start: Node | null): HTMLElement | null {
   const isHost = (node: Node | null): node is HTMLElement =>
-    node instanceof HTMLElement && node.tagName.toLowerCase() === 'diffs-container';
+    node instanceof HTMLElement &&
+    node.tagName.toLowerCase() === "diffs-container";
 
   let node: Node | null = start;
   while (node) {
     if (isHost(node)) return node;
     if (node instanceof Element || node instanceof ShadowRoot) {
-      const nested = node.querySelectorAll('diffs-container');
+      const nested = node.querySelectorAll("diffs-container");
       // Only unambiguous when this subtree renders exactly one file; the
       // all-files surface resolves earlier, by ancestry.
       if (nested.length === 1) return nested[0] as HTMLElement;
@@ -58,7 +59,8 @@ function findDiffsHost(start: Node | null): HTMLElement | null {
  * in step, so driving the first is enough.
  */
 function findOverflowingCodeEl(host: HTMLElement): HTMLElement | null {
-  const candidates = host.shadowRoot?.querySelectorAll<HTMLElement>('[data-code]');
+  const candidates =
+    host.shadowRoot?.querySelectorAll<HTMLElement>("[data-code]");
   if (!candidates) return null;
   for (const el of Array.from(candidates)) {
     if (el.scrollWidth > el.clientWidth + 1) return el;
@@ -66,12 +68,21 @@ function findOverflowingCodeEl(host: HTMLElement): HTMLElement | null {
   return null;
 }
 
-export const DiffHScrollbar: React.FC<{ className?: string }> = ({ className = '' }) => {
+export const DiffHScrollbar: React.FC<{ className?: string }> = ({
+  className = "",
+}) => {
   const trackRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLElement | null>(null);
-  const [metrics, setMetrics] = useState<{ scrollWidth: number; clientWidth: number } | null>(null);
+  const [metrics, setMetrics] = useState<{
+    scrollWidth: number;
+    clientWidth: number;
+  } | null>(null);
   const [thumbLeft, setThumbLeft] = useState(0);
-  const dragStateRef = useRef<{ pointerId: number; grabOffset: number; maxLeft: number } | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    grabOffset: number;
+    maxLeft: number;
+  } | null>(null);
 
   useEffect(() => {
     let raf = 0;
@@ -87,20 +98,22 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({ className = '
         }
         const { scrollWidth, clientWidth } = scroller;
         setMetrics((prev) =>
-          prev && prev.scrollWidth === scrollWidth && prev.clientWidth === clientWidth
+          prev &&
+          prev.scrollWidth === scrollWidth &&
+          prev.clientWidth === clientWidth
             ? prev
-            : { scrollWidth, clientWidth },
+            : { scrollWidth, clientWidth }
         );
       });
     };
 
     measure();
     const interval = setInterval(measure, POLL_MS);
-    window.addEventListener('resize', measure);
+    window.addEventListener("resize", measure);
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(interval);
-      window.removeEventListener('resize', measure);
+      window.removeEventListener("resize", measure);
     };
   }, []);
 
@@ -114,17 +127,19 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({ className = '
     const sync = () => {
       const maxScroll = scroller.scrollWidth - scroller.clientWidth;
       const trackWidth = track.clientWidth;
-      const thumbWidth = (scroller.clientWidth / scroller.scrollWidth) * trackWidth;
+      const thumbWidth =
+        (scroller.clientWidth / scroller.scrollWidth) * trackWidth;
       const maxLeft = trackWidth - thumbWidth;
-      const next = maxScroll > 0 ? (scroller.scrollLeft / maxScroll) * maxLeft : 0;
+      const next =
+        maxScroll > 0 ? (scroller.scrollLeft / maxScroll) * maxLeft : 0;
       // Skip no-op writes — thumbLeft drives scrollLeft in the drag path,
       // and echoing an unchanged value back would create a feedback cycle.
       setThumbLeft((prev) => (Math.abs(prev - next) > 0.5 ? next : prev));
     };
 
     sync();
-    scroller.addEventListener('scroll', sync, { passive: true });
-    return () => scroller.removeEventListener('scroll', sync);
+    scroller.addEventListener("scroll", sync, { passive: true });
+    return () => scroller.removeEventListener("scroll", sync);
   }, [metrics]);
 
   const applyScroll = useCallback((nextThumbLeft: number, maxLeft: number) => {
@@ -157,7 +172,10 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({ className = '
     const drag = dragStateRef.current;
     const track = trackRef.current;
     if (!drag || drag.pointerId !== e.pointerId || !track) return;
-    applyScroll(e.clientX - track.getBoundingClientRect().left - drag.grabOffset, drag.maxLeft);
+    applyScroll(
+      e.clientX - track.getBoundingClientRect().left - drag.grabOffset,
+      drag.maxLeft
+    );
   };
 
   const onThumbPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -177,7 +195,9 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({ className = '
 
   // Always mounted (it has to be in the DOM to find its own target), but it
   // only paints once the file's content actually overflows.
-  const thumbWidthPct = metrics ? (metrics.clientWidth / metrics.scrollWidth) * 100 : 0;
+  const thumbWidthPct = metrics
+    ? (metrics.clientWidth / metrics.scrollWidth) * 100
+    : 0;
 
   return (
     <div
@@ -185,11 +205,11 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({ className = '
       data-diff-hscrollbar="true"
       aria-hidden="true"
       onPointerDown={onTrackPointerDown}
-      className={`h-1.5 ${metrics ? 'cursor-default' : 'pointer-events-none'} ${className}`}
+      className={`h-1.5 ${metrics ? "cursor-default" : "pointer-events-none"} ${className}`}
     >
       {metrics && (
         <div
-          className="absolute top-0 h-full rounded-full bg-muted-foreground/40 transition-[background-color] hover:bg-muted-foreground/70"
+          className="bg-muted-foreground/40 hover:bg-muted-foreground/70 absolute top-0 h-full rounded-full transition-[background-color]"
           style={{ left: thumbLeft, width: `${thumbWidthPct}%` }}
           onPointerDown={onThumbPointerDown}
           onPointerMove={onThumbPointerMove}

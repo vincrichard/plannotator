@@ -5,13 +5,24 @@
  * under itself, and the ingest accepting a write that would close a cycle.
  */
 import { describe, expect, test } from "bun:test";
-import { resolveReplyParents, resolveThreadRootTimestamps, validateReplyTarget } from "./annotation-threads";
+
+import {
+  resolveReplyParents,
+  resolveThreadRootTimestamps,
+  validateReplyTarget,
+} from "./annotation-threads";
 
 const a = (id: string, inReplyTo?: string) => ({ id, inReplyTo });
 
 describe("resolveReplyParents", () => {
   test("valid replies keep their parent; roots, orphans and self-references are roots", () => {
-    const parents = resolveReplyParents([a("p"), a("r", "p"), a("orphan", "gone"), a("self", "self"), a("deep", "r")]);
+    const parents = resolveReplyParents([
+      a("p"),
+      a("r", "p"),
+      a("orphan", "gone"),
+      a("self", "self"),
+      a("deep", "r"),
+    ]);
     expect(parents.get("p")).toBeNull();
     expect(parents.get("r")).toBe("p");
     expect(parents.get("orphan")).toBeNull();
@@ -20,7 +31,14 @@ describe("resolveReplyParents", () => {
   });
 
   test("every member of a cycle is a root, and a reply to a cycle member still threads under it", () => {
-    const parents = resolveReplyParents([a("x", "y"), a("y", "x"), a("c", "x"), a("l1", "l3"), a("l2", "l1"), a("l3", "l2")]);
+    const parents = resolveReplyParents([
+      a("x", "y"),
+      a("y", "x"),
+      a("c", "x"),
+      a("l1", "l3"),
+      a("l2", "l1"),
+      a("l3", "l2"),
+    ]);
     expect(parents.get("x")).toBeNull();
     expect(parents.get("y")).toBeNull();
     expect(parents.get("c")).toBe("x");
@@ -53,8 +71,11 @@ describe("resolveReplyParents", () => {
   // to its root without memoization made this quadratic (5,000 = 431 ms,
   // 20,000 = 9.8 s), and the panel re-ran it on every render.
   test("a 5,000-deep chain resolves parents and root timestamps in linear time", () => {
-    const items = [{ id: "0", inReplyTo: undefined as string | undefined, createdA: 0 }];
-    for (let i = 1; i < 5000; i++) items.push({ id: String(i), inReplyTo: String(i - 1), createdA: i });
+    const items = [
+      { id: "0", inReplyTo: undefined as string | undefined, createdA: 0 },
+    ];
+    for (let i = 1; i < 5000; i++)
+      items.push({ id: String(i), inReplyTo: String(i - 1), createdA: i });
     const start = performance.now();
     const parents = resolveReplyParents(items);
     const rootTs = resolveThreadRootTimestamps(items, parents);

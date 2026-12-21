@@ -18,18 +18,19 @@
  */
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+
 import {
   resetStorageBackend,
   setStorageBackend,
   type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -69,7 +70,9 @@ class SilentEventSource {
 
   addEventListener(): void {}
   close(): void {}
-  dispatchEvent(): boolean { return true; }
+  dispatchEvent(): boolean {
+    return true;
+  }
   removeEventListener(): void {}
 }
 
@@ -111,12 +114,17 @@ const DRAFT = {
 function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
   return async (input, init) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/")) return new Response(null, { status: 404 });
+    if (rawUrl.startsWith("https://api.github.com/"))
+      return new Response(null, { status: 404 });
     const url = new URL(rawUrl, "http://localhost");
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
     if (url.pathname === "/api/plan") return Response.json(plan);
-    if (url.pathname === "/api/archive/plans") return Response.json({ plans: [] });
-    if (url.pathname === "/api/ai/capabilities") return Response.json({ available: false, providers: [] });
+    if (url.pathname === "/api/archive/plans")
+      return Response.json({ plans: [] });
+    if (url.pathname === "/api/ai/capabilities")
+      return Response.json({ available: false, providers: [] });
     if (url.pathname === "/api/draft") {
       if (method === "GET") return Response.json(DRAFT);
       return Response.json({ ok: true });
@@ -149,40 +157,63 @@ async function mount(plan: Record<string, unknown>): Promise<void> {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => { root?.render(<App />); });
+  await act(async () => {
+    root?.render(<App />);
+  });
   for (let attempt = 0; attempt < 20; attempt += 1) await settle();
 }
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
-  Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent?.trim() === label);
+  Array.from(document.querySelectorAll("button")).find(
+    (button) => button.textContent?.trim() === label
+  );
 
 /** Everything painted for one annotation, in document order. */
 const paintedText = (id: string): string =>
-  Array.from(document.querySelectorAll<HTMLElement>(
-    `[data-bind-id="${id}"], [data-highlight-id="${id}"]`,
-  )).map((el) => el.textContent ?? "").join("");
+  Array.from(
+    document.querySelectorAll<HTMLElement>(
+      `[data-bind-id="${id}"], [data-highlight-id="${id}"]`
+    )
+  )
+    .map((el) => el.textContent ?? "")
+    .join("");
 
 function pressModE(target: EventTarget): void {
-  target.dispatchEvent(new KeyboardEvent("keydown", {
-    key: "e",
-    metaKey: true,
-    bubbles: true,
-    cancelable: true,
-  }));
+  target.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "e",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+  );
 }
 
 /** CodeMirror's EditorView, via the DOM back-reference EditorView.findFromDOM
  *  reads (@codemirror/view is not a dependency of this package). */
-function editorView(): { state: { doc: { toString(): string } }; dispatch(spec: unknown): void } {
+function editorView(): {
+  state: { doc: { toString(): string } };
+  dispatch(spec: unknown): void;
+} {
   const content = document.querySelector<HTMLElement>(".cm-editor .cm-content");
   if (!content) throw new Error("CodeMirror content DOM did not render");
   const backRef = content as unknown as {
-    cmTile?: { view?: { state: { doc: { toString(): string } }; dispatch(spec: unknown): void } };
-    cmView?: { view?: { state: { doc: { toString(): string } }; dispatch(spec: unknown): void } };
+    cmTile?: {
+      view?: {
+        state: { doc: { toString(): string } };
+        dispatch(spec: unknown): void;
+      };
+    };
+    cmView?: {
+      view?: {
+        state: { doc: { toString(): string } };
+        dispatch(spec: unknown): void;
+      };
+    };
   };
   const view = backRef.cmTile?.view ?? backRef.cmView?.view;
-  if (!view) throw new Error("EditorView not found from CodeMirror DOM back-reference");
+  if (!view)
+    throw new Error("EditorView not found from CodeMirror DOM back-reference");
   return view;
 }
 
@@ -214,26 +245,38 @@ describe.if(hasDom)("edit mode and cross-block highlights", () => {
     });
 
     const restore = findButton("Restore");
-    if (!restore) throw new Error("Draft recovery dialog did not offer Restore");
-    await act(async () => { restore.click(); });
+    if (!restore)
+      throw new Error("Draft recovery dialog did not offer Restore");
+    await act(async () => {
+      restore.click();
+    });
     await settleRepaint();
 
     expect(paintedText("annCrossBlock")).toContain("ALPHAEND");
     expect(paintedText("annCrossBlock")).toContain("BETASTART");
 
-    await act(async () => { pressModE(document.body); });
+    await act(async () => {
+      pressModE(document.body);
+    });
     const view = editorView();
     const source = view.state.doc.toString();
     const at = source.indexOf("logging");
     expect(at).toBeGreaterThan(-1);
     await act(async () => {
-      view.dispatch({ changes: { from: at, to: at + "logging".length, insert: "tracing" } });
+      view.dispatch({
+        changes: { from: at, to: at + "logging".length, insert: "tracing" },
+      });
     });
     for (let attempt = 0; attempt < 10; attempt += 1) await settle();
 
-    const content = document.querySelector<HTMLElement>(".cm-editor .cm-content");
-    if (!content) throw new Error("CodeMirror content DOM went away mid-session");
-    await act(async () => { pressModE(content); });
+    const content = document.querySelector<HTMLElement>(
+      ".cm-editor .cm-content"
+    );
+    if (!content)
+      throw new Error("CodeMirror content DOM went away mid-session");
+    await act(async () => {
+      pressModE(content);
+    });
     await settleRepaint();
 
     // The edit landed, and the untouched comment is still painted over both

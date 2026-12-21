@@ -5,14 +5,14 @@
  * Uses x-callback-url protocol - no vault detection needed.
  */
 
-import { storage } from './storage';
+import { storage } from "./storage";
 
-const STORAGE_KEY_ENABLED = 'plannotator-bear-enabled';
-const STORAGE_KEY_CUSTOM_TAGS = 'plannotator-bear-custom-tags';
-const STORAGE_KEY_TAG_POSITION = 'plannotator-bear-tag-position';
-const STORAGE_KEY_AUTOSAVE = 'plannotator-bear-autosave';
+const STORAGE_KEY_ENABLED = "plannotator-bear-enabled";
+const STORAGE_KEY_CUSTOM_TAGS = "plannotator-bear-custom-tags";
+const STORAGE_KEY_TAG_POSITION = "plannotator-bear-tag-position";
+const STORAGE_KEY_AUTOSAVE = "plannotator-bear-autosave";
 
-export type TagPosition = 'prepend' | 'append';
+export type TagPosition = "prepend" | "append";
 
 /**
  * Bear integration settings
@@ -29,10 +29,11 @@ export interface BearSettings {
  */
 export function getBearSettings(): BearSettings {
   return {
-    enabled: storage.getItem(STORAGE_KEY_ENABLED) === 'true',
-    customTags: storage.getItem(STORAGE_KEY_CUSTOM_TAGS) ?? '',
-    tagPosition: (storage.getItem(STORAGE_KEY_TAG_POSITION) as TagPosition) || 'append',
-    autoSave: storage.getItem(STORAGE_KEY_AUTOSAVE) === 'true',
+    enabled: storage.getItem(STORAGE_KEY_ENABLED) === "true",
+    customTags: storage.getItem(STORAGE_KEY_CUSTOM_TAGS) ?? "",
+    tagPosition:
+      (storage.getItem(STORAGE_KEY_TAG_POSITION) as TagPosition) || "append",
+    autoSave: storage.getItem(STORAGE_KEY_AUTOSAVE) === "true",
   };
 }
 
@@ -52,8 +53,17 @@ export function saveBearSettings(settings: BearSettings): void {
  */
 export function normalizeTags(raw: string): string {
   return raw
-    .split(',')
-    .map(t => t.trim().replace(/^#+/, '').toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9\-\/]/g, '').replace(/\/+/g, '/').replace(/^\/|\/$/g, ''))
+    .split(",")
+    .map((t) =>
+      t
+        .trim()
+        .replace(/^#+/, "")
+        .toLowerCase()
+        .replace(/\s+/g, "-")
+        .replace(/[^a-z0-9\-\/]/g, "")
+        .replace(/\/+/g, "/")
+        .replace(/^\/|\/$/g, "")
+    )
     .filter(Boolean)
-    .join(', ');
+    .join(", ");
 }

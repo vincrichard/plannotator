@@ -6,9 +6,9 @@
  * delegated handlers (editor annotations, AI endpoints).
  */
 
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "bun:test";
 
 const ROOT = join(import.meta.dir, "../..");
 

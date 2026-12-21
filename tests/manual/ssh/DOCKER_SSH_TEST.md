@@ -33,6 +33,7 @@ chmod +x test-ssh.sh
 ```
 
 You should see:
+
 - `[SSH Remote Session Detected]` message
 - Instructions for SSH port forwarding
 - Server running on port 19432
@@ -59,6 +60,7 @@ docker-compose exec plannotator-ssh bash -c 'cd /app && echo "{\"tool_input\":{\
 ```
 
 You should see:
+
 - NO `[SSH Remote Session Detected]` message
 - Random port assignment (since SSH_TTY and SSH_CONNECTION are not set)
 

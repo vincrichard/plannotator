@@ -26,8 +26,17 @@
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
+
+import {
+  CODEX_FALLBACK_MODELS,
+  cliVersionFrom,
+  effortList,
+  type CatalogModel,
+} from "@plannotator/core/model-catalog";
+
 import { BaseSession } from "../base-session.ts";
 import { buildEffectivePrompt, buildSystemPrompt } from "../context.ts";
+import { registerProviderFactory } from "../provider.ts";
 import type {
   AIMessage,
   AIPermissionRequestMessage,
@@ -37,14 +46,12 @@ import type {
   CodexSDKConfig,
   CreateSessionOptions,
 } from "../types.ts";
-import { registerProviderFactory } from "../provider.ts";
+import { guardChildStreams, writeChildLine } from "./child-io.ts";
 import {
   buildWindowsCommandScriptSpawnCommand,
   killWindowsProcessTree,
   resolveWindowsCommandShim,
 } from "./command-path.ts";
-import { guardChildStreams, writeChildLine } from "./child-io.ts";
-import { CODEX_FALLBACK_MODELS, cliVersionFrom, effortList, type CatalogModel } from "@plannotator/core/model-catalog";
 
 const PROVIDER_NAME = "codex-sdk";
 const CODEX_PROCESS_LABEL = "Codex app-server";
@@ -74,25 +81,36 @@ const PERMISSIONS_APPROVAL_METHOD = "item/permissions/requestApproval";
 export type RpcMessage = Record<string, unknown>;
 
 /** Map Codex `model/list` entries to the shared catalog shape. */
-export function codexCatalogFromModelList(data: readonly RpcMessage[]): CatalogModel[] {
+export function codexCatalogFromModelList(
+  data: readonly RpcMessage[]
+): CatalogModel[] {
   return data
     .filter((m) => !m.hidden && typeof m.id === "string" && m.id)
     .map((m) => {
-      const efforts = ((m.supportedReasoningEfforts as RpcMessage[] | undefined) ?? [])
+      const efforts = (
+        (m.supportedReasoningEfforts as RpcMessage[] | undefined) ?? []
+      )
         .map((e) => e.reasoningEffort)
         .filter((e): e is string => typeof e === "string" && !!e);
       // Codex's own ModelPreset::supports_fast_mode: a `serviceTiers` entry whose
       // id is the fast tier's request value ("priority"; "fast" is its alias),
       // or the deprecated `additionalSpeedTiers` containing "fast".
-      const serviceTiers = Array.isArray(m.serviceTiers) ? (m.serviceTiers as RpcMessage[]) : [];
-      const speedTiers = Array.isArray(m.additionalSpeedTiers) ? m.additionalSpeedTiers : [];
-      const fast = serviceTiers.some((t) => t?.id === "priority" || t?.id === "fast") || speedTiers.includes("fast");
+      const serviceTiers = Array.isArray(m.serviceTiers)
+        ? (m.serviceTiers as RpcMessage[])
+        : [];
+      const speedTiers = Array.isArray(m.additionalSpeedTiers)
+        ? m.additionalSpeedTiers
+        : [];
+      const fast =
+        serviceTiers.some((t) => t?.id === "priority" || t?.id === "fast") ||
+        speedTiers.includes("fast");
       return {
         id: m.id as string,
         label: (m.displayName as string) || (m.id as string),
         ...(m.isDefault ? { default: true } : {}),
         ...(efforts.length ? { reasoningEfforts: effortList(efforts) } : {}),
-        ...(typeof m.defaultReasoningEffort === "string" && m.defaultReasoningEffort
+        ...(typeof m.defaultReasoningEffort === "string" &&
+        m.defaultReasoningEffort
           ? { defaultReasoningEffort: m.defaultReasoningEffort }
           : {}),
         ...(fast ? { fastMode: true } : {}),
@@ -144,7 +162,7 @@ export function classifyRpcMessage(msg: RpcMessage): RpcClassification {
  */
 export function mapCodexAppServerEvent(
   notification: { method: string; params?: RpcMessage },
-  sessionId: string,
+  sessionId: string
 ): AIMessage[] {
   const method = notification.method;
   const params = notification.params ?? {};
@@ -158,12 +176,14 @@ export function mapCodexAppServerEvent(
     case "item/started": {
       const item = params.item as RpcMessage | undefined;
       if (item?.type === "commandExecution") {
-        return [{
-          type: "tool_use",
-          toolName: "Bash",
-          toolInput: { command: (item.command as string) ?? "" },
-          toolUseId: (item.id as string) ?? "",
-        }];
+        return [
+          {
+            type: "tool_use",
+            toolName: "Bash",
+            toolInput: { command: (item.command as string) ?? "" },
+            toolUseId: (item.id as string) ?? "",
+          },
+        ];
       }
       return [];
     }
@@ -173,11 +193,14 @@ export function mapCodexAppServerEvent(
       if (item?.type === "commandExecution") {
         const output = (item.aggregatedOutput as string) ?? "";
         const exitCode = item.exitCode as number | undefined;
-        return [{
-          type: "tool_result",
-          toolUseId: (item.id as string) ?? "",
-          result: exitCode != null ? `${output}\n[exit code: ${exitCode}]` : output,
-        }];
+        return [
+          {
+            type: "tool_result",
+            toolUseId: (item.id as string) ?? "",
+            result:
+              exitCode != null ? `${output}\n[exit code: ${exitCode}]` : output,
+          },
+        ];
       }
       if (item?.type === "error") {
         return [{ type: "error", error: (item.message as string) ?? "Error" }];
@@ -192,11 +215,13 @@ export function mapCodexAppServerEvent(
       const status = turn?.status as string | undefined;
       if (status === "failed") {
         const error = turn?.error as RpcMessage | undefined;
-        return [{
-          type: "error",
-          error: (error?.message as string) ?? "Turn failed",
-          code: "turn_failed",
-        }];
+        return [
+          {
+            type: "error",
+            error: (error?.message as string) ?? "Turn failed",
+            code: "turn_failed",
+          },
+        ];
       }
       return [{ type: "result", sessionId, success: true }];
     }
@@ -209,19 +234,24 @@ export function mapCodexAppServerEvent(
       // Codex's ErrorNotification nests the text under `error` (a TurnError with
       // a `message`); fall back to a top-level message for forward-compat.
       const errObj = params.error as { message?: string } | undefined;
-      return [{
-        type: "error",
-        error: errObj?.message ?? (params.message as string) ?? "Unknown error",
-        code: "codex_error",
-      }];
+      return [
+        {
+          type: "error",
+          error:
+            errObj?.message ?? (params.message as string) ?? "Unknown error",
+          code: "codex_error",
+        },
+      ];
     }
 
     case "process_exited":
-      return [{
-        type: "error",
-        error: "Codex app-server process exited unexpectedly.",
-        code: "provider_error",
-      }];
+      return [
+        {
+          type: "error",
+          error: "Codex app-server process exited unexpectedly.",
+          code: "provider_error",
+        },
+      ];
 
     // Streaming-only / informational notifications we intentionally ignore.
     case "thread/started":
@@ -246,7 +276,7 @@ export function mapCodexAppServerEvent(
 export function mapApprovalRequest(
   method: string,
   params: RpcMessage,
-  requestId: string,
+  requestId: string
 ): AIPermissionRequestMessage {
   const toolUseId = (params.itemId as string) ?? requestId;
   const reason = params.reason as string | undefined;
@@ -291,8 +321,15 @@ export function mapApprovalRequest(
 // JSON-RPC over stdio (bidirectional: responses, notifications, server requests)
 // ---------------------------------------------------------------------------
 
-type NotificationListener = (notification: { method: string; params: RpcMessage }) => void;
-type RequestHandler = (method: string, id: string | number, params: RpcMessage) => void;
+type NotificationListener = (notification: {
+  method: string;
+  params: RpcMessage;
+}) => void;
+type RequestHandler = (
+  method: string,
+  id: string | number,
+  params: RpcMessage
+) => void;
 
 export class CodexAppServerProcess {
   private proc: ChildProcess | null = null;
@@ -314,9 +351,19 @@ export class CodexAppServerProcess {
 
   /** Spawn + JSON-RPC initialize handshake, once. `initTimeoutMs` bounds the
    *  initialize wait (model discovery passes a short value so it can't hang). */
-  start(codexPath: string, cwd: string, initTimeoutMs?: number, args: string[] = []): Promise<void> {
+  start(
+    codexPath: string,
+    cwd: string,
+    initTimeoutMs?: number,
+    args: string[] = []
+  ): Promise<void> {
     if (!this.startPromise) {
-      this.startPromise = this.doStart(codexPath, cwd, initTimeoutMs, args).catch((err) => {
+      this.startPromise = this.doStart(
+        codexPath,
+        cwd,
+        initTimeoutMs,
+        args
+      ).catch((err) => {
         this.startPromise = null;
         throw err;
       });
@@ -324,14 +371,17 @@ export class CodexAppServerProcess {
     return this.startPromise;
   }
 
-  private async doStart(codexPath: string, cwd: string, initTimeoutMs?: number, extraArgs: string[] = []): Promise<void> {
+  private async doStart(
+    codexPath: string,
+    cwd: string,
+    initTimeoutMs?: number,
+    extraArgs: string[] = []
+  ): Promise<void> {
     const commandPath = resolveWindowsCommandShim(codexPath);
-    const command =
-      buildWindowsCommandScriptSpawnCommand(commandPath, ["app-server", ...extraArgs]) ?? [
-        commandPath,
-        "app-server",
-        ...extraArgs,
-      ];
+    const command = buildWindowsCommandScriptSpawnCommand(commandPath, [
+      "app-server",
+      ...extraArgs,
+    ]) ?? [commandPath, "app-server", ...extraArgs];
 
     let proc: ChildProcess;
     try {
@@ -349,7 +399,9 @@ export class CodexAppServerProcess {
     // Cover every pipe BEFORE the spawn handshake: an `error` event on a child
     // stream with no listener becomes an uncaughtException and kills the host
     // process, not just this provider (#1378).
-    guardChildStreams(proc, CODEX_PROCESS_LABEL, (error) => this.failProcess(error));
+    guardChildStreams(proc, CODEX_PROCESS_LABEL, (error) =>
+      this.failProcess(error)
+    );
     proc.once("exit", () => {
       this.handleProcessEnd(new Error("Codex app-server exited unexpectedly"));
     });
@@ -380,12 +432,19 @@ export class CodexAppServerProcess {
     // ensureThread() sees a live process, skips re-spawn, and every subsequent
     // query hangs on the uninitialized handshake until the idle timer fires.
     try {
-      const init = await this.sendAndWait({
-        method: "initialize",
-        params: {
-          clientInfo: { name: CLIENT_NAME, title: "Plannotator", version: "1.0.0" },
+      const init = await this.sendAndWait(
+        {
+          method: "initialize",
+          params: {
+            clientInfo: {
+              name: CLIENT_NAME,
+              title: "Plannotator",
+              version: "1.0.0",
+            },
+          },
         },
-      }, initTimeoutMs);
+        initTimeoutMs
+      );
       if (typeof init.userAgent === "string") this.userAgent = init.userAgent;
     } catch (err) {
       this.kill();
@@ -418,7 +477,10 @@ export class CodexAppServerProcess {
     for (const [, pending] of this.pendingRequests) pending.reject(error);
     this.pendingRequests.clear();
     for (const listener of this.listeners) {
-      listener({ method: "process_exited", params: { message: error.message } });
+      listener({
+        method: "process_exited",
+        params: { message: error.message },
+      });
     }
   }
 
@@ -485,12 +547,15 @@ export class CodexAppServerProcess {
       this.proc,
       `${JSON.stringify(message)}\n`,
       CODEX_PROCESS_LABEL,
-      (err) => this.failProcess(err),
+      (err) => this.failProcess(err)
     );
     if (error) this.failProcess(error);
   }
 
-  sendAndWait(message: RpcMessage, timeoutMs = RPC_TIMEOUT_MS): Promise<RpcMessage> {
+  sendAndWait(
+    message: RpcMessage,
+    timeoutMs = RPC_TIMEOUT_MS
+  ): Promise<RpcMessage> {
     const id = ++this.nextId;
     const key = String(id);
     return new Promise((resolve, reject) => {
@@ -499,13 +564,23 @@ export class CodexAppServerProcess {
       // the request would hang forever.
       const timer = setTimeout(() => {
         if (this.pendingRequests.delete(key)) {
-          reject(new Error(`Codex app-server did not respond to ${String(message.method)} in ${timeoutMs}ms`));
+          reject(
+            new Error(
+              `Codex app-server did not respond to ${String(message.method)} in ${timeoutMs}ms`
+            )
+          );
         }
       }, timeoutMs);
       (timer as { unref?: () => void }).unref?.();
       this.pendingRequests.set(key, {
-        resolve: (data) => { clearTimeout(timer); resolve(data); },
-        reject: (err) => { clearTimeout(timer); reject(err); },
+        resolve: (data) => {
+          clearTimeout(timer);
+          resolve(data);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
       });
       this.send({ ...message, id });
     });
@@ -601,7 +676,7 @@ export class CodexAppServerProvider implements AIProvider {
       await proc.start(
         this.config.codexExecutablePath ?? "codex",
         this.config.cwd ?? process.cwd(),
-        MODEL_DISCOVERY_TIMEOUT_MS,
+        MODEL_DISCOVERY_TIMEOUT_MS
       );
       // Kept even if model/list fails: the version explains a fallback list.
       version = cliVersionFrom(proc.userAgent);
@@ -611,10 +686,13 @@ export class CodexAppServerProvider implements AIProvider {
       const data: RpcMessage[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < 50; page++) {
-        const res = await proc.sendAndWait({
-          method: "model/list",
-          params: { includeHidden: false, ...(cursor ? { cursor } : {}) },
-        }, MODEL_DISCOVERY_TIMEOUT_MS);
+        const res = await proc.sendAndWait(
+          {
+            method: "model/list",
+            params: { includeHidden: false, ...(cursor ? { cursor } : {}) },
+          },
+          MODEL_DISCOVERY_TIMEOUT_MS
+        );
         data.push(...((res.data as RpcMessage[] | undefined) ?? []));
         cursor = (res.nextCursor as string | undefined) ?? undefined;
         if (!cursor) break;
@@ -646,7 +724,7 @@ export class CodexAppServerProvider implements AIProvider {
   async forkSession(): Promise<never> {
     throw new Error(
       "Codex does not support session forking. " +
-        "The endpoint layer should fall back to createSession().",
+        "The endpoint layer should fall back to createSession()."
     );
   }
 
@@ -738,7 +816,7 @@ class CodexAppServerSession extends BaseSession {
   private async *runTurn(
     prompt: string,
     gen: number,
-    signal: AbortSignal,
+    signal: AbortSignal
   ): AsyncIterable<AIMessage> {
     await this.ensureThread();
     // Stopped (or superseded by a newer query) during startup — bail before
@@ -759,7 +837,7 @@ class CodexAppServerSession extends BaseSession {
     const effectivePrompt = buildEffectivePrompt(
       prompt,
       this.config.systemPrompt,
-      this._firstQuerySent,
+      this._firstQuerySent
     );
 
     const queue: AIMessage[] = [];
@@ -783,9 +861,14 @@ class CodexAppServerSession extends BaseSession {
     // e.g. a just-aborted turn still flushing output on the same thread — are
     // then ignored, so an old turn can't pollute or end this one.
     let myTurnId: string | null = null;
-    const eventTurnId = (notif: { method: string; params: RpcMessage }): string | undefined =>
+    const eventTurnId = (notif: {
+      method: string;
+      params: RpcMessage;
+    }): string | undefined =>
       notif.method === "turn/completed"
-        ? ((notif.params.turn as RpcMessage | undefined)?.id as string | undefined)
+        ? ((notif.params.turn as RpcMessage | undefined)?.id as
+            | string
+            | undefined)
         : (notif.params.turnId as string | undefined);
 
     const unsubEvents = proc.onEvent((notif) => {
@@ -794,12 +877,18 @@ class CodexAppServerSession extends BaseSession {
         const evTurn = eventTurnId(notif);
         // Reject an aborted turn's stragglers, or — once our turn id is known —
         // any event from a different turn.
-        if (evTurn && (evTurn === this.abandonedTurnId || (myTurnId && evTurn !== myTurnId))) {
+        if (
+          evTurn &&
+          (evTurn === this.abandonedTurnId || (myTurnId && evTurn !== myTurnId))
+        ) {
           return;
         }
       }
       for (const msg of mapCodexAppServerEvent(notif, this.id)) push(msg);
-      if (notif.method === "turn/completed" || notif.method === "process_exited") {
+      if (
+        notif.method === "turn/completed" ||
+        notif.method === "process_exited"
+      ) {
         finish();
       }
     });
@@ -813,14 +902,16 @@ class CodexAppServerSession extends BaseSession {
         proc.respond(id, { permissions: {}, scope: "turn" });
         return;
       }
-      const isApproval = method === CMD_APPROVAL_METHOD || method === FILE_APPROVAL_METHOD;
+      const isApproval =
+        method === CMD_APPROVAL_METHOD || method === FILE_APPROVAL_METHOD;
       // Cancel approvals from a superseded generation or a different turn
       // (e.g. a just-aborted turn) instead of surfacing them to this UI.
       const evTurn = params.turnId as string | undefined;
       const staleTurn =
         isApproval &&
         !!evTurn &&
-        (evTurn === this.abandonedTurnId || (!!myTurnId && evTurn !== myTurnId));
+        (evTurn === this.abandonedTurnId ||
+          (!!myTurnId && evTurn !== myTurnId));
       if (!isCurrent() || staleTurn) {
         if (isApproval) proc.respond(id, { decision: "cancel" });
         else proc.respondError(id, `Unsupported request: ${method}`);
@@ -858,7 +949,9 @@ class CodexAppServerSession extends BaseSession {
         params: {
           threadId: this.liveThreadId ?? this.id,
           input: [{ type: "text", text: effectivePrompt, text_elements: [] }],
-          ...(this.config.reasoningEffort && { effort: this.config.reasoningEffort }),
+          ...(this.config.reasoningEffort && {
+            effort: this.config.reasoningEffort,
+          }),
         },
       });
       myTurnId = ((res.turn as RpcMessage | undefined)?.id as string) ?? null;
@@ -904,7 +997,11 @@ class CodexAppServerSession extends BaseSession {
   private threadStartParams(): RpcMessage {
     return {
       method: "thread/start",
-      params: { model: this.config.model, cwd: this.config.cwd, sandbox: "read-only" },
+      params: {
+        model: this.config.model,
+        cwd: this.config.cwd,
+        sandbox: "read-only",
+      },
     };
   }
 
@@ -914,7 +1011,10 @@ class CodexAppServerSession extends BaseSession {
 
     if (!this.process || !this.process.alive) {
       this.process = new CodexAppServerProcess();
-      await this.process.start(this.config.codexExecutablePath, this.config.cwd);
+      await this.process.start(
+        this.config.codexExecutablePath,
+        this.config.cwd
+      );
       this.threadStarted = false;
     }
     if (this.threadStarted) return;
@@ -933,11 +1033,14 @@ class CodexAppServerSession extends BaseSession {
         // the chat keeps working).
         const res = await this.process.sendAndWait(this.threadStartParams());
         this.liveThreadId =
-          ((res.thread as RpcMessage | undefined)?.id as string) ?? this._resolvedId;
+          ((res.thread as RpcMessage | undefined)?.id as string) ??
+          this._resolvedId;
       }
     } else {
       const res = await this.process.sendAndWait(this.threadStartParams());
-      const threadId = (res.thread as RpcMessage | undefined)?.id as string | undefined;
+      const threadId = (res.thread as RpcMessage | undefined)?.id as
+        | string
+        | undefined;
       if (threadId) {
         this.resolveId(threadId);
         this.liveThreadId = threadId;
@@ -1020,5 +1123,5 @@ class CodexAppServerSession extends BaseSession {
 
 registerProviderFactory(
   PROVIDER_NAME,
-  async (config) => new CodexAppServerProvider(config as CodexSDKConfig),
+  async (config) => new CodexAppServerProvider(config as CodexSDKConfig)
 );

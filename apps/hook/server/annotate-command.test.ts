@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { completeAnnotateCommand } from "./annotate-command";
 import type { AnnotateOutcome } from "./strict-annotate-result";
 
@@ -18,7 +19,7 @@ async function runCompletion(
     requireApproval?: boolean;
     resultFile?: string;
     resultWriter?: (path: string, serialized: string) => Promise<void>;
-  } = {},
+  } = {}
 ): Promise<RunResult> {
   const events: string[] = [];
   const stdout: string[] = [];
@@ -70,7 +71,7 @@ describe("completeAnnotateCommand", () => {
       {
         requireApproval: true,
         resultFile: "/result.json",
-      },
+      }
     );
 
     const expected =
@@ -90,31 +91,21 @@ describe("completeAnnotateCommand", () => {
   test("publishes annotated and dismissed decisions before nonzero exit", async () => {
     const annotated = await runCompletion(
       { approved: false, exit: false, feedback: "revise" },
-      { requireApproval: true, resultFile: "/annotated.json" },
+      { requireApproval: true, resultFile: "/annotated.json" }
     );
     const dismissed = await runCompletion(
       { exit: true, feedback: "" },
-      { requireApproval: true, resultFile: "/dismissed.json" },
+      { requireApproval: true, resultFile: "/dismissed.json" }
     );
 
     expect(annotated.stdout).toEqual([
       '{"decision":"annotated","feedback":"revise"}\n',
     ]);
     expect(annotated.resultBytes).toEqual(annotated.stdout);
-    expect(annotated.events.slice(-3)).toEqual([
-      "stdout",
-      "result",
-      "exit:1",
-    ]);
-    expect(dismissed.stdout).toEqual([
-      '{"decision":"dismissed"}\n',
-    ]);
+    expect(annotated.events.slice(-3)).toEqual(["stdout", "result", "exit:1"]);
+    expect(dismissed.stdout).toEqual(['{"decision":"dismissed"}\n']);
     expect(dismissed.resultBytes).toEqual(dismissed.stdout);
-    expect(dismissed.events.slice(-3)).toEqual([
-      "stdout",
-      "result",
-      "exit:1",
-    ]);
+    expect(dismissed.events.slice(-3)).toEqual(["stdout", "result", "exit:1"]);
   });
 
   test("delegates legacy output unchanged and exits zero", async () => {
@@ -130,11 +121,11 @@ describe("completeAnnotateCommand", () => {
   test("supports each strict option independently", async () => {
     const resultFileOnly = await runCompletion(
       { approved: false, feedback: "revise" },
-      { resultFile: "/result.json" },
+      { resultFile: "/result.json" }
     );
     const approvalOnly = await runCompletion(
       { exit: true, feedback: "" },
-      { requireApproval: true },
+      { requireApproval: true }
     );
 
     expect(resultFileOnly.events.slice(-3)).toEqual([

@@ -1,5 +1,6 @@
-import * as React from "react";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
+import * as React from "react";
+
 import { cn } from "../../lib/utils";
 
 const Tabs = TabsPrimitive.Root;
@@ -23,12 +24,12 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Tab
     ref={ref}
     className={cn(
-      "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[13px] font-medium text-foreground",
+      "text-foreground inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[13px] font-medium",
       "hover:bg-surface-1",
       "data-active:bg-primary/10 data-active:text-foreground",
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+      "focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none",
       "disabled:pointer-events-none disabled:opacity-50",
-      className,
+      className
     )}
     {...props}
   />
@@ -39,7 +40,11 @@ const TabsContent = React.forwardRef<
   React.ComponentRef<typeof TabsPrimitive.Panel>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Panel>
 >(({ className, ...props }, ref) => (
-  <TabsPrimitive.Panel ref={ref} className={cn("flex-1 outline-none", className)} {...props} />
+  <TabsPrimitive.Panel
+    ref={ref}
+    className={cn("flex-1 outline-none", className)}
+    {...props}
+  />
 ));
 TabsContent.displayName = "TabsContent";
 

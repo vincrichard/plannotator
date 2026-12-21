@@ -26,7 +26,9 @@ export type TailnetRefusalCode =
   | "forbidden_host"
   | "cross_site";
 
-export type TailnetCheck = { ok: true; login: string } | { ok: false; status: number; code: TailnetRefusalCode; message: string };
+export type TailnetCheck =
+  | { ok: true; login: string }
+  | { ok: false; status: number; code: TailnetRefusalCode; message: string };
 
 /** Logins compare case-insensitively (Tailscale logins are e-mail-like). */
 export function normalizeTailnetLogin(login: string): string {
@@ -40,9 +42,18 @@ export function normalizeTailnetLogin(login: string): string {
  * (or a request that did not come through serve): refused. A funnel request
  * is refused whatever it carries, since the Inbox never publishes publicly.
  */
-export function checkTailnetIdentity(headers: Headers, allowed: readonly string[]): TailnetCheck {
+export function checkTailnetIdentity(
+  headers: Headers,
+  allowed: readonly string[]
+): TailnetCheck {
   if (headers.has(TAILSCALE_FUNNEL_HEADER)) {
-    return { ok: false, status: 403, code: "tailnet_funnel_refused", message: "The Inbox is never published to the internet (tailscale funnel)." };
+    return {
+      ok: false,
+      status: 403,
+      code: "tailnet_funnel_refused",
+      message:
+        "The Inbox is never published to the internet (tailscale funnel).",
+    };
   }
   const raw = headers.get(TAILSCALE_LOGIN_HEADER);
   const decoded = raw === null ? null : decodeTailscaleHeaderValue(raw);
@@ -51,7 +62,8 @@ export function checkTailnetIdentity(headers: Headers, allowed: readonly string[
       ok: false,
       status: 403,
       code: "tailnet_identity_required",
-      message: "This Inbox answers only its owner's Tailscale login, and this request carries none (a tagged device, or not through tailscale serve).",
+      message:
+        "This Inbox answers only its owner's Tailscale login, and this request carries none (a tagged device, or not through tailscale serve).",
     };
   }
   const login = normalizeTailnetLogin(decoded);
@@ -71,14 +83,22 @@ export function checkTailnetIdentity(headers: Headers, allowed: readonly string[
  * HTTPS port (a browser omits only the default 443, which the Inbox never
  * uses, so the port must be there and must match).
  */
-export function isServedTailnetHost(hostHeader: string | null, servedHostname: string, httpsPort: number): boolean {
+export function isServedTailnetHost(
+  hostHeader: string | null,
+  servedHostname: string,
+  httpsPort: number
+): boolean {
   if (!hostHeader) return false;
   const value = hostHeader.trim().toLowerCase();
   const colon = value.lastIndexOf(":");
   if (colon < 0) return false;
   const name = value.slice(0, colon).replace(/\.$/, "");
   const port = value.slice(colon + 1);
-  return name === servedHostname.toLowerCase() && /^\d{1,5}$/.test(port) && Number(port) === httpsPort;
+  return (
+    name === servedHostname.toLowerCase() &&
+    /^\d{1,5}$/.test(port) &&
+    Number(port) === httpsPort
+  );
 }
 
 /**
@@ -95,11 +115,20 @@ export function isServedTailnetHost(hostHeader: string | null, servedHostname: s
  * Absent header (a non-browser client, or an older browser): allowed; the
  * state-changing routes still check Origin.
  */
-export function tailnetFetchSiteAllowed(method: string, path: string, headers: Headers): boolean {
+export function tailnetFetchSiteAllowed(
+  method: string,
+  path: string,
+  headers: Headers
+): boolean {
   const site = headers.get("sec-fetch-site")?.trim().toLowerCase();
   if (site !== "cross-site" && site !== "same-site") return true;
   const read = method === "GET" || method === "HEAD";
-  if (read && headers.get("sec-fetch-mode")?.trim().toLowerCase() === "navigate" && path === "/") return true;
+  if (
+    read &&
+    headers.get("sec-fetch-mode")?.trim().toLowerCase() === "navigate" &&
+    path === "/"
+  )
+    return true;
   if (read && path.startsWith("/api/html-assets/")) return true;
   return false;
 }

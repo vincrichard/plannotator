@@ -7,7 +7,11 @@
  * Browser-safe and dependency-free.
  */
 
-import { parseDiffFilePathLines, parseDiffGitHeader, parseDiffMetadataPathLines } from "./diff-paths";
+import {
+  parseDiffFilePathLines,
+  parseDiffGitHeader,
+  parseDiffMetadataPathLines,
+} from "./diff-paths";
 import { COMMIT_HEADER, displayPatch } from "./patch-hunks";
 
 /**
@@ -40,7 +44,11 @@ const COLORED_DIFF_HEADER = /^(?:\x1b\[[0-9;:?]*[A-Za-z])+diff --git /m;
  * content sit after a `+`/`-`/space prefix, never at the start of a header.
  */
 export function isColorizedPatch(rawPatch: string): boolean {
-  return rawPatch.includes("\x1b[") && !/^diff --git /m.test(rawPatch) && COLORED_DIFF_HEADER.test(rawPatch);
+  return (
+    rawPatch.includes("\x1b[") &&
+    !/^diff --git /m.test(rawPatch) &&
+    COLORED_DIFF_HEADER.test(rawPatch)
+  );
 }
 
 /**
@@ -66,12 +74,22 @@ function splitDiffChunks(rawPatch: string): string[] {
  * header (everything before the first hunk/--- line) so file content that
  * happens to contain "rename from" etc. can't misclassify.
  */
-function deriveStatus(lines: string[], oldPath: string, newPath: string): DiffFileStatus {
+function deriveStatus(
+  lines: string[],
+  oldPath: string,
+  newPath: string
+): DiffFileStatus {
   for (const line of lines) {
-    if (line.startsWith("@@") || line.startsWith("--- ") || line.startsWith("+++ ")) break;
+    if (
+      line.startsWith("@@") ||
+      line.startsWith("--- ") ||
+      line.startsWith("+++ ")
+    )
+      break;
     if (line.startsWith("new file mode")) return "added";
     if (line.startsWith("deleted file mode")) return "deleted";
-    if (line.startsWith("rename from ") || line.startsWith("copy from ")) return "renamed";
+    if (line.startsWith("rename from ") || line.startsWith("copy from "))
+      return "renamed";
   }
   // Reconstructed/odd patches may carry distinct paths without rename lines.
   return oldPath !== newPath ? "renamed" : "modified";
@@ -90,8 +108,16 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
     const fromFileLines = parseDiffFilePathLines(lines);
     const fromMetadata = parseDiffMetadataPathLines(lines);
     const fromHeader = parseDiffGitHeader(lines[0] ?? "");
-    const oldPath = fromFileLines.oldPath ?? fromFileLines.newPath ?? fromMetadata.oldPath ?? fromHeader.oldPath;
-    const newPath = fromFileLines.newPath ?? fromFileLines.oldPath ?? fromMetadata.newPath ?? fromHeader.newPath;
+    const oldPath =
+      fromFileLines.oldPath ??
+      fromFileLines.newPath ??
+      fromMetadata.oldPath ??
+      fromHeader.oldPath;
+    const newPath =
+      fromFileLines.newPath ??
+      fromFileLines.oldPath ??
+      fromMetadata.newPath ??
+      fromHeader.newPath;
     if (!oldPath || !newPath) continue;
 
     let additions = 0;
@@ -118,30 +144,49 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
 /** Git's lines between a file's `diff --git` line and its content; text after the hunks can look the same. */
 export function patchFileHeader(filePatch: string): string[] {
   const lines = filePatch.split("\n", 64).slice(1);
-  const end = lines.findIndex((line) =>
-    !/^(?:old mode|new mode|deleted file mode|new file mode|copy from|copy to|rename from|rename to|similarity index|dissimilarity index|index) /.test(line));
+  const end = lines.findIndex(
+    (line) =>
+      !/^(?:old mode|new mode|deleted file mode|new file mode|copy from|copy to|rename from|rename to|similarity index|dissimilarity index|index) /.test(
+        line
+      )
+  );
   return end === -1 ? lines : lines.slice(0, end);
 }
 
 /** A copy leaves its source alone, so `oldPath` still names an independent file. */
 export function isCopiedFile(file: DiffFile): boolean {
-  return patchFileHeader(file.patch).some((line) => line.startsWith("copy from "));
+  return patchFileHeader(file.patch).some((line) =>
+    line.startsWith("copy from ")
+  );
 }
 
 /** Whether two blob ids, each possibly abbreviated, can be the same one. */
-export const isSameBlobId = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+export const isSameBlobId = (a: string, b: string) =>
+  a.startsWith(b) || b.startsWith(a);
 
 /** The versions a file's diff runs between. Git writes zeros for a side where the file does not exist, which is no version. */
 function blobIds(file: DiffFile): { old?: string; new?: string } | undefined {
-  const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/m.exec(patchFileHeader(file.patch).join("\n"));
-  const version = (id: string) => /^0+$/.test(id) ? undefined : id;
-  return index ? { old: version(index[1]!), new: version(index[2]!) } : undefined;
+  const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/m.exec(
+    patchFileHeader(file.patch).join("\n")
+  );
+  const version = (id: string) => (/^0+$/.test(id) ? undefined : id);
+  return index
+    ? { old: version(index[1]!), new: version(index[2]!) }
+    : undefined;
 }
 
 /** Git shows a path that becomes another kind of file (a symlink, say) as deleted and then created, in one diff. */
 function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
-  const kind = (file: DiffFile) => /^(?:new|deleted) file mode (\d{3})/m.exec(patchFileHeader(file.patch).join("\n"))?.[1];
-  return before?.path === after.path && before.status === "deleted" && after.status === "added" && kind(before) !== kind(after);
+  const kind = (file: DiffFile) =>
+    /^(?:new|deleted) file mode (\d{3})/m.exec(
+      patchFileHeader(file.patch).join("\n")
+    )?.[1];
+  return (
+    before?.path === after.path &&
+    before.status === "deleted" &&
+    after.status === "added" &&
+    kind(before) !== kind(after)
+  );
 }
 
 /**
@@ -158,9 +203,14 @@ function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
 function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
   const startedFrom = new Map<string, string>();
   const ledTo = new Map<string, string>();
-  const keep = (versions: Map<string, string>, path: string, version: string | undefined) =>
+  const keep = (
+    versions: Map<string, string>,
+    path: string,
+    version: string | undefined
+  ) =>
     version === undefined ? versions.delete(path) : versions.set(path, version);
-  const connects = (a: string | undefined, b: string | undefined) => !!a && !!b && isSameBlobId(a, b);
+  const connects = (a: string | undefined, b: string | undefined) =>
+    !!a && !!b && isSameBlobId(a, b);
   let forward = 0;
   let backward = 0;
   for (const diff of diffs) {
@@ -184,10 +234,18 @@ function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
       if (!isCopiedFile(file)) ledTo.delete(from);
     }
     // Within one diff, a file that takes over a name speaks for it rather than the one that is created or deleted there.
-    for (const change of changes) if (change.file.status === "added") keep(startedFrom, change.from, change.old);
-    for (const change of changes) if (change.file.status === "deleted") keep(ledTo, change.file.path, change.new);
+    for (const change of changes)
+      if (change.file.status === "added")
+        keep(startedFrom, change.from, change.old);
+    for (const change of changes)
+      if (change.file.status === "deleted")
+        keep(ledTo, change.file.path, change.new);
     for (const { file, from, ...version } of changes) {
-      if (file.status !== "added" && (version.old !== undefined || !isCopiedFile(file))) keep(startedFrom, from, version.old);
+      if (
+        file.status !== "added" &&
+        (version.old !== undefined || !isCopiedFile(file))
+      )
+        keep(startedFrom, from, version.old);
       if (file.status !== "deleted") keep(ledTo, file.path, version.new);
     }
   }
@@ -207,7 +265,10 @@ export function splitPatchDiffs<T extends DiffFile>(files: T[]): T[][] {
   let previous: T | undefined;
   for (const file of files) {
     // One diff names each file once.
-    if (startsCommit || (paths.has(file.path) && !isTypeChange(previous, file))) {
+    if (
+      startsCommit ||
+      (paths.has(file.path) && !isTypeChange(previous, file))
+    ) {
       diffs.push([]);
       paths = new Set();
     }
@@ -219,7 +280,9 @@ export function splitPatchDiffs<T extends DiffFile>(files: T[]): T[][] {
     startsCommit = !!header;
     logged ||= !!header && header[1] !== "From";
   }
-  return diffs.length > 1 && isNewestFirst(diffs, logged) ? diffs.reverse() : diffs;
+  return diffs.length > 1 && isNewestFirst(diffs, logged)
+    ? diffs.reverse()
+    : diffs;
 }
 
 /**
@@ -228,15 +291,24 @@ export function splitPatchDiffs<T extends DiffFile>(files: T[]): T[][] {
  * a renamed file also owns its former names. A path not in the map is one the
  * patch leaves alone, a copy's source included.
  */
-export function patchFileOwners<T extends DiffFile>(files: T[], diffs: T[][] = splitPatchDiffs(files)): Map<string, T> {
+export function patchFileOwners<T extends DiffFile>(
+  files: T[],
+  diffs: T[][] = splitPatchDiffs(files)
+): Map<string, T> {
   // The names of one file share an entry, so its next change reaches them all at once.
   const owners = new Map<string, { file: T }>();
   for (const diff of diffs) {
     // All of a diff's files are named after the version before it.
     const changes = diff.map((file) => {
-      const former = isCopiedFile(file) ? undefined : owners.get(file.oldPath ?? file.path);
+      const former = isCopiedFile(file)
+        ? undefined
+        : owners.get(file.oldPath ?? file.path);
       // Only a file that still has the name passes its others on; one that gave it up, or was deleted, keeps them.
-      const continues = former && former.file.status !== "deleted" && file.status !== "added" && former.file.path === (file.oldPath ?? file.path);
+      const continues =
+        former &&
+        former.file.status !== "deleted" &&
+        file.status !== "added" &&
+        former.file.path === (file.oldPath ?? file.path);
       return { file, entry: continues ? former : { file } };
     });
     for (const { file, entry } of changes) {
@@ -254,9 +326,14 @@ export function isLineRangeInPatch(
   patch: string,
   lineStart: number,
   lineEnd: number,
-  side: "old" | "new",
+  side: "old" | "new"
 ): boolean {
-  if (!Number.isInteger(lineStart) || !Number.isInteger(lineEnd) || lineStart < 1 || lineEnd < lineStart) {
+  if (
+    !Number.isInteger(lineStart) ||
+    !Number.isInteger(lineEnd) ||
+    lineStart < 1 ||
+    lineEnd < lineStart
+  ) {
     return false;
   }
   for (const line of displayPatch(patch).split("\n")) {

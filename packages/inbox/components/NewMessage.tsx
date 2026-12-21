@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { INBOX_HOST_NAMES, type InboxThread } from '@plannotator/core/inbox-types';
-import { InboxApiError, inboxApi, type LiveSession, type LiveSessionsModel } from '../api';
-import { whenTime, tildePath } from '../format';
-import { HostMark, Icon } from '../icons';
+import {
+  INBOX_HOST_NAMES,
+  type InboxThread,
+} from "@plannotator/core/inbox-types";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import {
+  InboxApiError,
+  inboxApi,
+  type LiveSession,
+  type LiveSessionsModel,
+} from "../api";
+import { whenTime, tildePath } from "../format";
+import { HostMark, Icon } from "../icons";
 
 /**
  * New message (record 5.x, PLAN step 8; owner Q4: "just another button next
@@ -14,32 +23,55 @@ import { HostMark, Icon } from '../icons';
  */
 
 /** The hosts whose Plannotator connection can wake a session (the mod, the extension, the plugin). */
-const CONNECTED_HOSTS = new Set(['claude-code', 'claude', 'pi', 'opencode']);
+const CONNECTED_HOSTS = new Set(["claude-code", "claude", "pi", "opencode"]);
 /** How often the open thread re-reads its project's live sessions, so the button greys when none is left. */
 const REFRESH_MS = 10_000;
-const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+const COUNT_WORDS = [
+  "No",
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+  "Ten",
+];
 
-export const hostName = (host: string): string => INBOX_HOST_NAMES[host] ?? host;
+export const hostName = (host: string): string =>
+  INBOX_HOST_NAMES[host] ?? host;
 
 /** "Two Pi sessions are live in ledger", or "Three sessions are live in ledger" when the hosts differ. */
-function pickerHeading(sessions: readonly LiveSession[], project: string): string {
+function pickerHeading(
+  sessions: readonly LiveSession[],
+  project: string
+): string {
   const count = COUNT_WORDS[sessions.length] ?? String(sessions.length);
   const hosts = new Set(sessions.map((s) => hostName(s.host)));
-  const which = hosts.size === 1 ? `${[...hosts][0]} sessions` : 'sessions';
+  const which = hosts.size === 1 ? `${[...hosts][0]} sessions` : "sessions";
   return `${count} ${which} are live in ${project}`;
 }
 
 /** "Wrote this thread. Idle since 10:05 AM." / "Working now; takes it when the turn ends." */
 export function sessionWords(session: LiveSession): string {
   const parts: string[] = [];
-  if (session.wrote_thread) parts.push('Wrote this thread.');
-  if (session.busy === true) parts.push('Working now; takes it when the turn ends.');
-  else if (session.busy === false && session.idle_since) parts.push(`Idle since ${whenTime(session.idle_since)}.`);
-  else if (!session.wrote_thread) parts.push(`Seen ${whenTime(session.last_seen_at)}.`);
-  return parts.join(' ');
+  if (session.wrote_thread) parts.push("Wrote this thread.");
+  if (session.busy === true)
+    parts.push("Working now; takes it when the turn ends.");
+  else if (session.busy === false && session.idle_since)
+    parts.push(`Idle since ${whenTime(session.idle_since)}.`);
+  else if (!session.wrote_thread)
+    parts.push(`Seen ${whenTime(session.last_seen_at)}.`);
+  return parts.join(" ");
 }
 
-export type NewMessageMode = { kind: 'pick' } | { kind: 'none' } | { kind: 'compose'; target: LiveSession } | null;
+export type NewMessageMode =
+  | { kind: "pick" }
+  | { kind: "none" }
+  | { kind: "compose"; target: LiveSession }
+  | null;
 
 /**
  * The project's live sessions, read when the thread opens, every few seconds
@@ -66,15 +98,24 @@ export function useLiveSessions(threadId: string, asker: string | null = null) {
   return { model, load };
 }
 
-export function NewMessageButton({ live, mode, onClick }: { live: LiveSessionsModel | null; mode: NewMessageMode; onClick: () => void }) {
+export function NewMessageButton({
+  live,
+  mode,
+  onClick,
+}: {
+  live: LiveSessionsModel | null;
+  mode: NewMessageMode;
+  onClick: () => void;
+}) {
   // Greyed when no session is live, yet still pressable (not disabled): pressing it says why (5.3).
-  const none = mode?.kind === 'none' || (live !== null && live.sessions.length === 0);
+  const none =
+    mode?.kind === "none" || (live !== null && live.sessions.length === 0);
   return (
     <button
       type="button"
-      className={`ib-btn${mode?.kind === 'pick' ? ' ib-on' : ''}${none ? ' ib-dis' : ''}`}
-      data-live={none ? 'none' : live ? 'some' : undefined}
-      aria-expanded={mode?.kind === 'pick' || mode?.kind === 'none'}
+      className={`ib-btn${mode?.kind === "pick" ? " ib-on" : ""}${none ? " ib-dis" : ""}`}
+      data-live={none ? "none" : live ? "some" : undefined}
+      aria-expanded={mode?.kind === "pick" || mode?.kind === "none"}
       data-new-message=""
       aria-label="New message"
       onClick={onClick}
@@ -108,38 +149,53 @@ export function NewMessagePopover({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (mode?.kind !== 'pick' && mode?.kind !== 'none') return;
+    if (mode?.kind !== "pick" && mode?.kind !== "none") return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === "Escape") onClose();
     };
     const onDown = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && !ref.current?.contains(target) && !target.closest('[data-new-message]')) onClose();
+      if (
+        target &&
+        !ref.current?.contains(target) &&
+        !target.closest("[data-new-message]")
+      )
+        onClose();
     };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('mousedown', onDown);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown);
     return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onDown);
     };
   }, [mode, onClose]);
 
-  if (mode?.kind === 'pick' && live) {
+  if (mode?.kind === "pick" && live) {
     return (
-      <div className="ib-menu ib-nmpop" ref={ref} role="menu" aria-label={pickerHeading(live.sessions, thread.project.name)} data-session-picker="">
-        <div className="ib-mh">{pickerHeading(live.sessions, thread.project.name)}</div>
+      <div
+        className="ib-menu ib-nmpop"
+        ref={ref}
+        role="menu"
+        aria-label={pickerHeading(live.sessions, thread.project.name)}
+        data-session-picker=""
+      >
+        <div className="ib-mh">
+          {pickerHeading(live.sessions, thread.project.name)}
+        </div>
         {live.sessions.map((session, index) => (
           <button
             type="button"
             role="menuitem"
-            className={`ib-mi${index === 0 ? ' ib-on' : ''}`}
+            className={`ib-mi${index === 0 ? " ib-on" : ""}`}
             key={session.session}
             data-session={session.session}
             onClick={() => onPick(session)}
           >
             <HostMark host={session.host} />
             <span>
-              <span className="ib-t">Started {whenTime(session.started_at)}</span>
+              <span className="ib-t">
+                Started {whenTime(session.started_at)}
+              </span>
               <span className="ib-d">{sessionWords(session)}</span>
             </span>
           </button>
@@ -148,19 +204,33 @@ export function NewMessagePopover({
     );
   }
 
-  if (mode?.kind === 'none') {
+  if (mode?.kind === "none") {
     const path = tildePath(thread.project.root, live?.home);
     const connected = askerHost !== null && CONNECTED_HOSTS.has(askerHost);
     return (
-      <div className="ib-state ib-nmpop" ref={ref} role="dialog" aria-label="No live session" data-not-running="">
-        <h5>{connected ? `${asker} is not running in ${thread.project.name}` : `No agent is running in ${thread.project.name}`}</h5>
+      <div
+        className="ib-state ib-nmpop"
+        ref={ref}
+        role="dialog"
+        aria-label="No live session"
+        data-not-running=""
+      >
+        <h5>
+          {connected
+            ? `${asker} is not running in ${thread.project.name}`
+            : `No agent is running in ${thread.project.name}`}
+        </h5>
         <p>
           {connected
             ? `A new message goes to a live session. Start ${asker} in ${path} and press New message again, or reply here: ${asker} reads replies when it next checks the Inbox.`
             : `A new message goes to a live Claude Code, Pi or OpenCode session with Plannotator. Start one in ${path} and press New message again, or reply here: ${asker} reads replies when it next checks the Inbox.`}
         </p>
         <div className="ib-acts">
-          <button type="button" className="ib-btn ib-sm" onClick={onReplyInstead}>
+          <button
+            type="button"
+            className="ib-btn ib-sm"
+            onClick={onReplyInstead}
+          >
             <Icon name="reply" size={14} />
             Reply instead
           </button>
@@ -183,7 +253,7 @@ export function NewMessageComposer({
   onCancel: () => void;
   onSent: () => Promise<void>;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const key = useRef(crypto.randomUUID());
@@ -195,16 +265,24 @@ export function NewMessageComposer({
     if (sending) return;
     const body = text.trim();
     if (!body) {
-      setError('Write a message first.');
+      setError("Write a message first.");
       return;
     }
     setSending(true);
     setError(null);
     try {
-      await inboxApi.newMessage(thread.thread_id, { session: target.session, body, idempotency_key: key.current });
+      await inboxApi.newMessage(thread.thread_id, {
+        session: target.session,
+        body,
+        idempotency_key: key.current,
+      });
       await onSent();
     } catch (cause) {
-      setError(cause instanceof InboxApiError ? cause.message : 'The message was not sent. Send again to retry.');
+      setError(
+        cause instanceof InboxApiError
+          ? cause.message
+          : "The message was not sent. Send again to retry."
+      );
     } finally {
       setSending(false);
     }
@@ -213,8 +291,10 @@ export function NewMessageComposer({
   return (
     <>
       <div className="ib-reply-l" data-new-message-to={target.session}>
-        New message to {name} in {thread.project.name}{' '}
-        <span className="ib-mut">(live session, {target.busy ? 'working' : 'idle'})</span>
+        New message to {name} in {thread.project.name}{" "}
+        <span className="ib-mut">
+          (live session, {target.busy ? "working" : "idle"})
+        </span>
       </div>
       <div className="ib-rbox">
         <textarea
@@ -226,10 +306,10 @@ export function NewMessageComposer({
           rows={2}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
               void send();
-            } else if (event.key === 'Escape') {
+            } else if (event.key === "Escape") {
               event.stopPropagation();
               onCancel();
             }
@@ -237,7 +317,12 @@ export function NewMessageComposer({
         />
       </div>
       <div className="ib-acts">
-        <button type="button" className="ib-btn ib-pri" onClick={() => void send()} disabled={sending}>
+        <button
+          type="button"
+          className="ib-btn ib-pri"
+          onClick={() => void send()}
+          disabled={sending}
+        >
           <Icon name="send" size={15} />
           Send
         </button>
@@ -245,7 +330,11 @@ export function NewMessageComposer({
           Cancel
         </button>
         <span className="ib-sp" />
-        <span className="ib-st">{target.busy ? `${name} takes it when its turn ends.` : `${name} takes it as its next turn.`}</span>
+        <span className="ib-st">
+          {target.busy
+            ? `${name} takes it when its turn ends.`
+            : `${name} takes it as its next turn.`}
+        </span>
       </div>
       {error && (
         <div className="ib-error" role="alert">

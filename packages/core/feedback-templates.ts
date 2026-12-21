@@ -25,7 +25,7 @@ export interface AnnotateFileFeedbackOptions {
 export const planDenyFeedback = (
   feedback: string,
   toolName: string = "ExitPlanMode",
-  options?: PlanDenyFeedbackOptions,
+  options?: PlanDenyFeedbackOptions
 ): string => {
   const planFileRule = options?.planFilePath
     ? `- Your plan is saved at: ${options.planFilePath}\n  You can edit this file to make targeted changes, then pass its path to ${toolName}.\n`
@@ -36,7 +36,7 @@ export const planDenyFeedback = (
 
 export const annotateFileFeedback = (
   feedback: string,
-  options: AnnotateFileFeedbackOptions,
+  options: AnnotateFileFeedbackOptions
 ): string => {
   const fileHeader = options.fileHeader ?? "File";
   return `# Markdown Annotations\n\n${fileHeader}: ${options.filePath}\n\n${feedback}\n\nPlease address the annotation feedback above.`;
@@ -53,7 +53,7 @@ export const annotateMessageFeedback = (feedback: string): string =>
  */
 export const applyFeedbackTemplate = (
   template: string,
-  vars: Record<string, string | undefined>,
+  vars: Record<string, string | undefined>
 ): string =>
   template.replace(/\{\{(\w+)\}\}/g, (match, key) => {
     const val = vars[key];
@@ -73,7 +73,12 @@ export interface AnnotateFeedbackTemplates {
 
 export type ClipboardFeedbackContext =
   | { mode: "plan-review" }
-  | { mode: "annotate-file"; template?: string; filePath: string; fileHeader?: string }
+  | {
+      mode: "annotate-file";
+      template?: string;
+      filePath: string;
+      fileHeader?: string;
+    }
   | { mode: "annotate-message"; template?: string };
 
 /**
@@ -88,7 +93,7 @@ export type ClipboardFeedbackContext =
  */
 export const wrapFeedbackForClipboard = (
   feedback: string,
-  context: ClipboardFeedbackContext,
+  context: ClipboardFeedbackContext
 ): string => {
   if (context.mode === "annotate-file") {
     if (context.template) {

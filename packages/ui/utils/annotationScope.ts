@@ -10,19 +10,23 @@
  * shared storage backend (cookies by default) like the other panel prefs.
  */
 
-import { normalizeBrowserPath, pathIsInsideDir } from '@plannotator/core/browser-paths';
-import type { Annotation } from '../types';
-import { getItem, setItem } from './storage';
+import {
+  normalizeBrowserPath,
+  pathIsInsideDir,
+} from "@plannotator/core/browser-paths";
+
+import type { Annotation } from "../types";
+import { getItem, setItem } from "./storage";
 
 /** `current` = only the open document (the incumbent view). `all` = every document. */
-export type AnnotationScope = 'current' | 'all';
+export type AnnotationScope = "current" | "all";
 
-const ANNOTATION_SCOPE_KEY = 'plannotator-annotation-scope';
+const ANNOTATION_SCOPE_KEY = "plannotator-annotation-scope";
 
 /** The user's explicit last choice, or null when they have never chosen. */
 export function getAnnotationScopePreference(): AnnotationScope | null {
   const raw = getItem(ANNOTATION_SCOPE_KEY);
-  return raw === 'all' || raw === 'current' ? raw : null;
+  return raw === "all" || raw === "current" ? raw : null;
 }
 
 export function setAnnotationScopePreference(scope: AnnotationScope): void {
@@ -38,7 +42,7 @@ export function setAnnotationScopePreference(scope: AnnotationScope): void {
  * keep it from colliding with a real file path (illegal in Windows paths, and
  * absent from the absolute paths these groups carry).
  */
-export const ROOT_DOCUMENT_GROUP_KEY = '<plannotator-root-document>';
+export const ROOT_DOCUMENT_GROUP_KEY = "<plannotator-root-document>";
 
 export interface AnnotationDocumentInput {
   /** Absolute path of the document. */
@@ -62,9 +66,12 @@ export interface AnnotationDocumentGroup {
  * that contains it (the same `${dir}/${node.path}` shape the file browser
  * renders), falling back to the bare file name when no root matches.
  */
-export function documentLabel(path: string, roots: readonly string[] = []): string {
+export function documentLabel(
+  path: string,
+  roots: readonly string[] = []
+): string {
   const normalized = normalizeBrowserPath(path);
-  let best = '';
+  let best = "";
   for (const root of roots) {
     if (!root) continue;
     const normalizedRoot = normalizeBrowserPath(root);
@@ -72,9 +79,9 @@ export function documentLabel(path: string, roots: readonly string[] = []): stri
     if (normalizedRoot.length > best.length) best = normalizedRoot;
   }
   if (best && normalized.length > best.length) {
-    return normalized.slice(best.endsWith('/') ? best.length : best.length + 1);
+    return normalized.slice(best.endsWith("/") ? best.length : best.length + 1);
   }
-  const lastSlash = normalized.lastIndexOf('/');
+  const lastSlash = normalized.lastIndexOf("/");
   return lastSlash >= 0 ? normalized.slice(lastSlash + 1) : normalized;
 }
 
@@ -92,9 +99,11 @@ export function groupAnnotationsByDocument(
    * open document included, and documents outside it come after, by path.
    * Absent: the open document first, the rest by path.
    */
-  order?: readonly string[] | null,
+  order?: readonly string[] | null
 ): AnnotationDocumentGroup[] {
-  const normalizedCurrent = currentPath ? normalizeBrowserPath(currentPath) : null;
+  const normalizedCurrent = currentPath
+    ? normalizeBrowserPath(currentPath)
+    : null;
   const groups: AnnotationDocumentGroup[] = [];
   const seen = new Set<string>();
   for (const doc of documents) {
@@ -109,9 +118,13 @@ export function groupAnnotationsByDocument(
     });
   }
   if (order) {
-    const ranks = new Map(order.map((path, index) => [normalizeBrowserPath(path), index]));
+    const ranks = new Map(
+      order.map((path, index) => [normalizeBrowserPath(path), index])
+    );
     const rank = (path: string) => ranks.get(path) ?? order.length;
-    groups.sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path));
+    groups.sort(
+      (a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path)
+    );
     return groups;
   }
   groups.sort((a, b) => {
@@ -150,7 +163,7 @@ export function buildAnnotationDocumentGroups(input: {
     })),
     input.current.key,
     input.roots ?? [],
-    input.order,
+    input.order
   );
 }
 
@@ -168,7 +181,7 @@ export function resolveInitialAnnotationScope(input: {
   /** Annotations on every other document in the session. */
   otherCount: number;
 }): AnnotationScope {
-  if (input.saved === 'all') return 'all';
-  if (input.currentCount === 0 && input.otherCount > 0) return 'all';
-  return 'current';
+  if (input.saved === "all") return "all";
+  if (input.currentCount === 0 && input.otherCount > 0) return "all";
+  return "current";
 }

@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 
-const { emitAnnotateDecision, exitWithFailure, runPlannotator } = require("../lib/run-plannotator");
+const {
+  emitAnnotateDecision,
+  exitWithFailure,
+  runPlannotator,
+} = require("../lib/run-plannotator");
 
 const result = runPlannotator(["annotate", ...process.argv.slice(2), "--json"]);
 

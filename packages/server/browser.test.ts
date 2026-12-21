@@ -8,6 +8,8 @@ import {
 } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+
+import { createTestEnvironment } from "../../tests/helpers/environment";
 import {
   isNoOpBrowserSentinel,
   isPosixBrowserTarget,
@@ -16,8 +18,6 @@ import {
   shouldTryRemoteBrowserFallback,
   tryVscodeIpc,
 } from "./browser";
-
-import { createTestEnvironment } from "../../tests/helpers/environment";
 
 const savedEnv: Record<string, string | undefined> = {};
 const envKeys = ["PLANNOTATOR_BROWSER", "BROWSER"];
@@ -107,7 +107,9 @@ describe("isNoOpBrowserSentinel", () => {
 describe("isPosixBrowserTarget", () => {
   test("accepts POSIX paths and resolves bare names to their PATH location", () => {
     expect(isPosixBrowserTarget("/usr/bin/fake-browser")).toBe(true);
-    expect(resolvePosixBrowserTarget("/usr/bin/fake-browser")).toBe("/usr/bin/fake-browser");
+    expect(resolvePosixBrowserTarget("/usr/bin/fake-browser")).toBe(
+      "/usr/bin/fake-browser"
+    );
     expect(resolvePosixBrowserTarget("./browser")).toBe("./browser");
     expect(resolvePosixBrowserTarget("../browser")).toBe("../browser");
     // A bare name is resolved against the Linux PATH at call time.
@@ -116,9 +118,15 @@ describe("isPosixBrowserTarget", () => {
 
   test("rejects Windows targets that belong to cmd.exe", () => {
     expect(resolvePosixBrowserTarget("chrome.exe")).toBeNull();
-    expect(resolvePosixBrowserTarget("C:\\Program Files\\Chrome\\chrome.exe")).toBeNull();
-    expect(resolvePosixBrowserTarget("/mnt/c/Program Files/Chrome/chrome.exe")).toBeNull();
-    expect(resolvePosixBrowserTarget("/mnt/c/Windows/System32/cmd.exe")).toBeNull();
+    expect(
+      resolvePosixBrowserTarget("C:\\Program Files\\Chrome\\chrome.exe")
+    ).toBeNull();
+    expect(
+      resolvePosixBrowserTarget("/mnt/c/Program Files/Chrome/chrome.exe")
+    ).toBeNull();
+    expect(
+      resolvePosixBrowserTarget("/mnt/c/Windows/System32/cmd.exe")
+    ).toBeNull();
     expect(resolvePosixBrowserTarget("not-a-real-binary-1472")).toBeNull();
   });
 });
@@ -130,12 +138,18 @@ const realRelease = os.release;
 
 /** Pretend to run under WSL: isWSL() reads process.platform and os.release(). */
 function mockWsl() {
-  Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+  Object.defineProperty(process, "platform", {
+    value: "linux",
+    configurable: true,
+  });
   os.release = () => "5.15.90.1-microsoft-standard-WSL2";
 }
 
 function restoreHostPlatform() {
-  Object.defineProperty(process, "platform", { value: realPlatform, configurable: true });
+  Object.defineProperty(process, "platform", {
+    value: realPlatform,
+    configurable: true,
+  });
   os.release = realRelease;
 }
 
@@ -160,7 +174,11 @@ describe("WSL configured browser launch", () => {
   test("a POSIX path is executed directly with the URL", async () => {
     const dir = makeTempDir();
     const log = join(dir, "args.txt");
-    const script = writeExecutable(dir, "fake-browser", `printf '%s' "$1" > '${log}'`);
+    const script = writeExecutable(
+      dir,
+      "fake-browser",
+      `printf '%s' "$1" > '${log}'`
+    );
     try {
       clearEnv();
       mockWsl();
@@ -229,19 +247,25 @@ describe("WSL configured browser launch", () => {
 });
 
 describe("tryVscodeIpc, module imported before PLANNOTATOR_DATA_DIR is set (#1502)", () => {
-  const dataDirEnv = createTestEnvironment(["PLANNOTATOR_DATA_DIR"], "plannotator-browser-ipc-");
+  const dataDirEnv = createTestEnvironment(
+    ["PLANNOTATOR_DATA_DIR"],
+    "plannotator-browser-ipc-"
+  );
 
   type IpcServer = { port: number; openedUrls: string[] };
 
   /** Runs `run` against a stand-in for the VS Code extension's IPC listener. */
-  async function withIpcServer<T>(run: (ipc: IpcServer) => Promise<T>): Promise<T> {
+  async function withIpcServer<T>(
+    run: (ipc: IpcServer) => Promise<T>
+  ): Promise<T> {
     const openedUrls: string[] = [];
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       fetch(req) {
         const requestUrl = new globalThis.URL(req.url);
-        if (requestUrl.pathname !== "/open") return new Response("not found", { status: 404 });
+        if (requestUrl.pathname !== "/open")
+          return new Response("not found", { status: 404 });
         openedUrls.push(requestUrl.searchParams.get("url") ?? "");
         return new Response("ok");
       },
@@ -256,7 +280,10 @@ describe("tryVscodeIpc, module imported before PLANNOTATOR_DATA_DIR is set (#150
   /** A data dir whose registry routes the current workspace to `port`. */
   function makeDataDirWithRegistry(port: number): string {
     const dir = dataDirEnv.makeTempDir();
-    writeFileSync(join(dir, "vscode-ipc.json"), JSON.stringify({ [process.cwd()]: port }));
+    writeFileSync(
+      join(dir, "vscode-ipc.json"),
+      JSON.stringify({ [process.cwd()]: port })
+    );
     return dir;
   }
 

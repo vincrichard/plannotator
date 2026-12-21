@@ -1,9 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
 import type { PluginAPI, PluginCommandContext } from "@ampcode/plugin";
+
 import {
   buildEnv,
   buildPlannotatorEnv,
@@ -33,12 +41,10 @@ describe("Amp Plannotator plugin helpers", () => {
     expect(text).toBe("First paragraph.\n\nSecond paragraph.");
   });
 
-
   test("splits review target arguments without invoking a shell", () => {
-    expect(splitCommandArgs("--git https://github.com/org/repo/pull/1")).toEqual([
-      "--git",
-      "https://github.com/org/repo/pull/1",
-    ]);
+    expect(
+      splitCommandArgs("--git https://github.com/org/repo/pull/1")
+    ).toEqual(["--git", "https://github.com/org/repo/pull/1"]);
     expect(splitCommandArgs('"https://example.com/a path"')).toEqual([
       "https://example.com/a path",
     ]);
@@ -55,18 +61,23 @@ describe("Amp Plannotator plugin helpers", () => {
   });
 
   test("finds annotate target after flags", () => {
-    expect(findFirstPositionalArg(["--no-jina", "https://example.com"])).toBe("https://example.com");
-    expect(findFirstPositionalArg(["--markdown", "docs/page.html"])).toBe("docs/page.html");
-    expect(findFirstPositionalArg(["--browser", "Google Chrome", "docs/plan.md"])).toBe("docs/plan.md");
+    expect(findFirstPositionalArg(["--no-jina", "https://example.com"])).toBe(
+      "https://example.com"
+    );
+    expect(findFirstPositionalArg(["--markdown", "docs/page.html"])).toBe(
+      "docs/page.html"
+    );
+    expect(
+      findFirstPositionalArg(["--browser", "Google Chrome", "docs/plan.md"])
+    ).toBe("docs/plan.md");
   });
 
   test("distinguishes canceled review target prompts from blank local reviews", () => {
     expect(parseReviewTargetInput(undefined)).toBeNull();
     expect(parseReviewTargetInput("   ")).toEqual([]);
-    expect(parseReviewTargetInput("--git https://github.com/org/repo/pull/1")).toEqual([
-      "--git",
-      "https://github.com/org/repo/pull/1",
-    ]);
+    expect(
+      parseReviewTargetInput("--git https://github.com/org/repo/pull/1")
+    ).toEqual(["--git", "https://github.com/org/repo/pull/1"]);
   });
 
   test("prefers Amp command cwd over process PWD", async () => {
@@ -112,11 +123,15 @@ describe("Amp Plannotator plugin helpers", () => {
             workspaceRoot: pathToFileURL(currentWorkspace).href,
           }),
         ].join("\n"),
-        "utf8",
+        "utf8"
       );
 
-      expect(resolveAmpWorkspaceRoot({ logPath, parentPid: 456 })).toBe(currentWorkspace);
-      expect(resolveAmpWorkspaceRoot({ logPath, parentPid: 999 })).toBe(currentWorkspace);
+      expect(resolveAmpWorkspaceRoot({ logPath, parentPid: 456 })).toBe(
+        currentWorkspace
+      );
+      expect(resolveAmpWorkspaceRoot({ logPath, parentPid: 999 })).toBe(
+        currentWorkspace
+      );
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
@@ -139,7 +154,7 @@ describe("Amp Plannotator plugin helpers", () => {
           pid: process.ppid,
           workspaceRoot: pathToFileURL(workspace).href,
         }),
-        "utf8",
+        "utf8"
       );
 
       const cwd = await resolveCwd(commandContextWithCwd(pluginCwd));
@@ -153,7 +168,9 @@ describe("Amp Plannotator plugin helpers", () => {
   });
 
   test("lets PLANNOTATOR_CWD override Amp command cwd", async () => {
-    const explicitCwd = mkdtempSync(join(tmpdir(), "plannotator-amp-explicit-"));
+    const explicitCwd = mkdtempSync(
+      join(tmpdir(), "plannotator-amp-explicit-")
+    );
     const commandCwd = mkdtempSync(join(tmpdir(), "plannotator-amp-command-"));
     const originalOverride = process.env.PLANNOTATOR_CWD;
 
@@ -183,7 +200,9 @@ describe("Amp Plannotator plugin helpers", () => {
 
     try {
       process.env.BUN_BE_BUN = "1";
-      expect(buildEnv({ PLANNOTATOR_ORIGIN: "amp" }).BUN_BE_BUN).toBeUndefined();
+      expect(
+        buildEnv({ PLANNOTATOR_ORIGIN: "amp" }).BUN_BE_BUN
+      ).toBeUndefined();
     } finally {
       restoreEnv("BUN_BE_BUN", originalBeBun);
     }
@@ -197,7 +216,9 @@ describe("Amp Plannotator plugin helpers", () => {
       expect(getPlannotatorDataDir()).toBe(join(homedir(), "plannotator-data"));
 
       process.env.PLANNOTATOR_DATA_DIR = "relative-plannotator-data";
-      expect(getPlannotatorDataDir()).toBe(resolve("relative-plannotator-data"));
+      expect(getPlannotatorDataDir()).toBe(
+        resolve("relative-plannotator-data")
+      );
     } finally {
       restoreEnv("PLANNOTATOR_DATA_DIR", originalDataDir);
     }
@@ -210,11 +231,8 @@ describe("Amp Plannotator plugin helpers", () => {
         pluginDir: "/Users/alice/.config/amp/plugins",
         platform: "darwin",
         env: {},
-      }),
-    ).toEqual([
-      ["/Users/alice/.local/bin/plannotator"],
-      ["plannotator"],
-    ]);
+      })
+    ).toEqual([["/Users/alice/.local/bin/plannotator"], ["plannotator"]]);
 
     expect(
       getPlannotatorCommandCandidates({
@@ -225,7 +243,7 @@ describe("Amp Plannotator plugin helpers", () => {
           LOCALAPPDATA: String.raw`C:\Users\alice\AppData\Local`,
           USERPROFILE: String.raw`C:\Users\alice`,
         },
-      }),
+      })
     ).toEqual([
       [String.raw`C:\Users\alice\AppData\Local\plannotator\plannotator.exe`],
       [String.raw`C:\Users\alice\.local\bin\plannotator.exe`],
@@ -240,7 +258,7 @@ describe("Amp Plannotator plugin helpers", () => {
         pluginDir: "/Users/alice/.config/amp/plugins",
         platform: "darwin",
         env: { PLANNOTATOR_BIN: "/opt/plannotator/bin/plannotator" },
-      }),
+      })
     ).toEqual([
       ["/opt/plannotator/bin/plannotator"],
       ["/Users/alice/.local/bin/plannotator"],
@@ -257,22 +275,38 @@ describe("Amp Plannotator registered commands", () => {
         // #1456: this reviewer sentence used to be mistaken for a closed session.
         const feedback = "This path has no feedback loop, add one.";
         for (const result of [
-          { decision: "annotated", message: `  Review guidance:\n\n${feedback}\n  ` },
-          { decision: "approved", message: `Approved with non-blocking notes:\n\n${feedback}` },
-          { decision: "approved", message: "Code review completed — no changes requested." },
+          {
+            decision: "annotated",
+            message: `  Review guidance:\n\n${feedback}\n  `,
+          },
+          {
+            decision: "approved",
+            message: `Approved with non-blocking notes:\n\n${feedback}`,
+          },
+          {
+            decision: "approved",
+            message: "Code review completed — no changes requested.",
+          },
         ]) {
-          const delivered = await run(command, JSON.stringify(result), { input: "--git" });
-          expect(delivered.appended).toEqual([{ type: "user-message", content: result.message }]);
+          const delivered = await run(command, JSON.stringify(result), {
+            input: "--git",
+          });
+          expect(delivered.appended).toEqual([
+            { type: "user-message", content: result.message },
+          ]);
           expect(delivered.notifications).toEqual([]);
         }
 
         // Deliberately not a legacy close phrase: the decision must control delivery.
         const message = "The reviewer closed this session.";
-        const dismissed = await run(command, JSON.stringify({ decision: "dismissed", message }));
+        const dismissed = await run(
+          command,
+          JSON.stringify({ decision: "dismissed", message })
+        );
         expect(dismissed.appended).toEqual([]);
         expect(dismissed.notifications).toEqual([message]);
       });
-    },
+    }
   );
 
   test.each(["plannotator-annotate", "plannotator-last"])(
@@ -281,9 +315,15 @@ describe("Amp Plannotator registered commands", () => {
       await withCommandHarness(async ({ run }) => {
         const feedback = "This path has no feedback loop, add one.";
         for (const decision of ["annotated", "approved"]) {
-          const delivered = await run(command, JSON.stringify({ decision, feedback }));
+          const delivered = await run(
+            command,
+            JSON.stringify({ decision, feedback })
+          );
           expect(delivered.appended).toEqual([
-            { type: "user-message", content: expect.stringContaining(feedback) },
+            {
+              type: "user-message",
+              content: expect.stringContaining(feedback),
+            },
           ]);
           expect(delivered.notifications).toEqual([]);
           const content = delivered.appended[0].content;
@@ -300,104 +340,181 @@ describe("Amp Plannotator registered commands", () => {
         }
 
         for (const feedback of [undefined, "   "]) {
-          const approved = await run(command, JSON.stringify({ decision: "approved", feedback }));
+          const approved = await run(
+            command,
+            JSON.stringify({ decision: "approved", feedback })
+          );
           expect(approved.appended).toEqual([]);
-          expect(approved.notifications).toEqual([expect.stringMatching(/approved/i)]);
+          expect(approved.notifications).toEqual([
+            expect.stringMatching(/approved/i),
+          ]);
         }
 
-        const dismissed = await run(command, JSON.stringify({ decision: "dismissed", feedback }));
+        const dismissed = await run(
+          command,
+          JSON.stringify({ decision: "dismissed", feedback })
+        );
         expect(dismissed.appended).toEqual([]);
-        expect(dismissed.notifications).toEqual([expect.stringMatching(/closed/i)]);
+        expect(dismissed.notifications).toEqual([
+          expect.stringMatching(/closed/i),
+        ]);
 
-        const empty = await run(command, JSON.stringify({ decision: "annotated", feedback: "" }));
+        const empty = await run(
+          command,
+          JSON.stringify({ decision: "annotated", feedback: "" })
+        );
         expect(empty.appended).toEqual([]);
         expect(empty.notifications).toEqual([expect.stringMatching(/closed/i)]);
 
         // #1701: a bare Done keeps the zero-state sentence as feedback and
         // marks it; it must not become a "please address the feedback" turn.
-        const done = await run(command, JSON.stringify({
-          decision: "annotated",
-          feedback: "User reviewed the document and has no feedback.",
-          nothingToSend: true,
-        }));
+        const done = await run(
+          command,
+          JSON.stringify({
+            decision: "annotated",
+            feedback: "User reviewed the document and has no feedback.",
+            nothingToSend: true,
+          })
+        );
         expect(done.appended).toEqual([]);
         expect(done.notifications).toEqual([expect.stringMatching(/closed/i)]);
       });
-    },
+    }
   );
 
   test("retains configured annotation prompts and Amp approval-note precedence", async () => {
     await withCommandHarness(async ({ run, configPath }) => {
-      writeFileSync(configPath, JSON.stringify({
-        prompts: {
-          annotate: {
-            fileFeedback: "File guidance for {{filePath}}:\n{{feedback}}",
-            messageFeedback: "Generic message guidance:\n{{feedback}}",
-            approvedWithNotes: "Generic approval:\n{{feedback}}",
-            runtimes: {
-              amp: {
-                messageFeedback: "Amp message guidance:\n{{feedback}}",
-                approvedWithNotes: "Amp approval:\n{{contextBlock}}{{feedback}}",
+      writeFileSync(
+        configPath,
+        JSON.stringify({
+          prompts: {
+            annotate: {
+              fileFeedback: "File guidance for {{filePath}}:\n{{feedback}}",
+              messageFeedback: "Generic message guidance:\n{{feedback}}",
+              approvedWithNotes: "Generic approval:\n{{feedback}}",
+              runtimes: {
+                amp: {
+                  messageFeedback: "Amp message guidance:\n{{feedback}}",
+                  approvedWithNotes:
+                    "Amp approval:\n{{contextBlock}}{{feedback}}",
+                },
               },
             },
           },
-        },
-      }));
+        })
+      );
       const feedback = "This path has no feedback loop, add one.";
-      const file = await run("plannotator-annotate", JSON.stringify({ decision: "annotated", feedback }));
+      const file = await run(
+        "plannotator-annotate",
+        JSON.stringify({ decision: "annotated", feedback })
+      );
       expect(file.appended).toEqual([
-        { type: "user-message", content: `File guidance for docs/plan.md:\n${feedback}` },
+        {
+          type: "user-message",
+          content: `File guidance for docs/plan.md:\n${feedback}`,
+        },
       ]);
-      const message = await run("plannotator-last", JSON.stringify({ decision: "annotated", feedback }));
+      const message = await run(
+        "plannotator-last",
+        JSON.stringify({ decision: "annotated", feedback })
+      );
       expect(message.appended).toEqual([
         { type: "user-message", content: `Amp message guidance:\n${feedback}` },
       ]);
-      const approved = await run("plannotator-annotate", JSON.stringify({ decision: "approved", feedback }));
+      const approved = await run(
+        "plannotator-annotate",
+        JSON.stringify({ decision: "approved", feedback })
+      );
       expect(approved.appended).toEqual([
-        { type: "user-message", content: `Amp approval:\nFile: docs/plan.md\n\n${feedback}` },
+        {
+          type: "user-message",
+          content: `Amp approval:\nFile: docs/plan.md\n\n${feedback}`,
+        },
       ]);
     });
   });
 
   test.each([
-    ["plannotator-review", "legacy plaintext", "This path has no feedback loop, add one."],
+    [
+      "plannotator-review",
+      "legacy plaintext",
+      "This path has no feedback loop, add one.",
+    ],
     ["plannotator-review", "empty stdout", ""],
-    ["plannotator-review", "malformed JSON", '{"decision":"annotated","message":'],
+    [
+      "plannotator-review",
+      "malformed JSON",
+      '{"decision":"annotated","message":',
+    ],
     ["plannotator-review", "non-object JSON", "null"],
-    ["plannotator-review", "missing rendered message", '{"decision":"approved","feedback":"Keep these notes."}'],
-    ["plannotator-review", "invalid decision", '{"decision":"rejected","message":"Keep these notes."}'],
-    ["plannotator-review", "invalid message type", '{"decision":"approved","message":{"text":"Keep these notes."}}'],
-    ["plannotator-review", "multiple records", '{"decision":"approved","message":"First"}\n{"decision":"annotated","message":"Second"}'],
-    ["plannotator-annotate", "legacy plaintext", "This path has no feedback loop, add one."],
+    [
+      "plannotator-review",
+      "missing rendered message",
+      '{"decision":"approved","feedback":"Keep these notes."}',
+    ],
+    [
+      "plannotator-review",
+      "invalid decision",
+      '{"decision":"rejected","message":"Keep these notes."}',
+    ],
+    [
+      "plannotator-review",
+      "invalid message type",
+      '{"decision":"approved","message":{"text":"Keep these notes."}}',
+    ],
+    [
+      "plannotator-review",
+      "multiple records",
+      '{"decision":"approved","message":"First"}\n{"decision":"annotated","message":"Second"}',
+    ],
+    [
+      "plannotator-annotate",
+      "legacy plaintext",
+      "This path has no feedback loop, add one.",
+    ],
     ["plannotator-annotate", "empty stdout", ""],
-    ["plannotator-annotate", "invalid feedback type", '{"decision":"approved","feedback":{"text":"Keep these notes."}}'],
-  ])("%s rejects %s and preserves captured output for recovery", async (command, _label, stdout) => {
-    await withCommandHarness(async ({ run }) => {
-      const stderr = "Diagnostic from the CLI";
-      const delivered = await run(command, stdout, { stderr });
-      expect(delivered.appended).toEqual([]);
-      expect(delivered.notifications).toEqual([
-        expect.stringMatching(/invalid structured output/i),
-      ]);
-      const notice = delivered.notifications[0];
-      expect(notice).toMatch(/update.*CLI/i);
-      expect(notice).toContain("https://plannotator.ai/docs/getting-started/installation/");
-      expect(notice).toContain(stderr);
-      if (stdout) {
-        expect(notice).toContain(stdout);
-      } else {
-        expect(notice).toMatch(/empty stdout/i);
-      }
-    });
-  });
+    [
+      "plannotator-annotate",
+      "invalid feedback type",
+      '{"decision":"approved","feedback":{"text":"Keep these notes."}}',
+    ],
+  ])(
+    "%s rejects %s and preserves captured output for recovery",
+    async (command, _label, stdout) => {
+      await withCommandHarness(async ({ run }) => {
+        const stderr = "Diagnostic from the CLI";
+        const delivered = await run(command, stdout, { stderr });
+        expect(delivered.appended).toEqual([]);
+        expect(delivered.notifications).toEqual([
+          expect.stringMatching(/invalid structured output/i),
+        ]);
+        const notice = delivered.notifications[0];
+        expect(notice).toMatch(/update.*CLI/i);
+        expect(notice).toContain(
+          "https://plannotator.ai/docs/getting-started/installation/"
+        );
+        expect(notice).toContain(stderr);
+        if (stdout) {
+          expect(notice).toContain(stdout);
+        } else {
+          expect(notice).toMatch(/empty stdout/i);
+        }
+      });
+    }
+  );
 
   test("keeps process failures distinct from invalid successful output", async () => {
     await withCommandHarness(async ({ run }) => {
       const stdout = "Partial reviewer output";
       const stderr = "Unable to finish the review";
-      const delivered = await run("plannotator-review", stdout, { stderr, status: 7 });
+      const delivered = await run("plannotator-review", stdout, {
+        stderr,
+        status: 7,
+      });
       expect(delivered.appended).toEqual([]);
-      expect(delivered.notifications).toEqual([expect.stringMatching(/review failed/i)]);
+      expect(delivered.notifications).toEqual([
+        expect.stringMatching(/review failed/i),
+      ]);
       expect(delivered.notifications[0]).toContain(stdout);
       expect(delivered.notifications[0]).toContain(stderr);
     });
@@ -409,14 +526,16 @@ interface CommandHarness {
   run: (
     command: string,
     stdout: string,
-    options?: { input?: string; stderr?: string; status?: number },
+    options?: { input?: string; stderr?: string; status?: number }
   ) => Promise<{
     appended: Array<{ type: string; content: string }>;
     notifications: string[];
   }>;
 }
 
-async function withCommandHarness(run: (harness: CommandHarness) => Promise<void>): Promise<void> {
+async function withCommandHarness(
+  run: (harness: CommandHarness) => Promise<void>
+): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), "plannotator-amp-commands-"));
   const originalEnv = { ...process.env };
   try {
@@ -429,13 +548,16 @@ async function withCommandHarness(run: (harness: CommandHarness) => Promise<void
     const pluginPath = join(root, "plannotator.ts");
     // A separate module instance keeps the cached CLI runtime local to this test.
     copyFileSync(join(import.meta.dir, "plannotator.ts"), pluginPath);
-    writeFileSync(cliPath, `
+    writeFileSync(
+      cliPath,
+      `
 const result = await Bun.file(${JSON.stringify(resultPath)}).json();
 if (process.argv.includes("--stdin")) await Bun.stdin.text();
 process.stdout.write(process.argv.includes("--json") ? result.stdout : "CLI plaintext without --json");
 process.stderr.write(result.stderr ?? "");
 process.exit(result.status ?? 0);
-`);
+`
+    );
     Object.assign(process.env, {
       HOME: home,
       USERPROFILE: home,
@@ -452,10 +574,17 @@ process.exit(result.status ?? 0);
     delete process.env.PLANNOTATOR_BIN;
 
     const { default: plugin } = await import(pathToFileURL(pluginPath).href);
-    const commands = new Map<string, (ctx: PluginCommandContext) => Promise<void>>();
+    const commands = new Map<
+      string,
+      (ctx: PluginCommandContext) => Promise<void>
+    >();
     plugin({
       logger: { log() {} },
-      registerCommand(name: string, _options: unknown, handler: (ctx: PluginCommandContext) => Promise<void>) {
+      registerCommand(
+        name: string,
+        _options: unknown,
+        handler: (ctx: PluginCommandContext) => Promise<void>
+      ) {
         commands.set(name, handler);
       },
     } as unknown as PluginAPI);
@@ -463,21 +592,34 @@ process.exit(result.status ?? 0);
     await run({
       configPath: join(dataDir, "config.json"),
       async run(command, stdout, options = {}) {
-        writeFileSync(resultPath, JSON.stringify({ stdout, stderr: options.stderr, status: options.status }));
+        writeFileSync(
+          resultPath,
+          JSON.stringify({
+            stdout,
+            stderr: options.stderr,
+            status: options.status,
+          })
+        );
         const appended: Array<{ type: string; content: string }> = [];
         const notifications: string[] = [];
         const ctx = {
           ui: {
             input: async () => options.input ?? "docs/plan.md",
-            notify: async (message: string) => { notifications.push(message); },
+            notify: async (message: string) => {
+              notifications.push(message);
+            },
           },
           thread: {
-            append: async (messages: typeof appended) => { appended.push(...messages); },
-            messages: async () => [{
-              role: "assistant",
-              id: "message-1",
-              content: [{ type: "text", text: "The answer to annotate." }],
-            }],
+            append: async (messages: typeof appended) => {
+              appended.push(...messages);
+            },
+            messages: async () => [
+              {
+                role: "assistant",
+                id: "message-1",
+                content: [{ type: "text", text: "The answer to annotate." }],
+              },
+            ],
           },
         } as unknown as PluginCommandContext;
         const handler = commands.get(command);
@@ -490,7 +632,8 @@ process.exit(result.status ?? 0);
     for (const key of Object.keys(process.env)) {
       if (!(key in originalEnv)) delete process.env[key];
     }
-    for (const [key, value] of Object.entries(originalEnv)) restoreEnv(key, value);
+    for (const [key, value] of Object.entries(originalEnv))
+      restoreEnv(key, value);
     rmSync(root, { recursive: true, force: true });
   }
 }

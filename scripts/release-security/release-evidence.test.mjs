@@ -4,16 +4,27 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { buildApplicability, finalizeSbom, RELEASE_WORKSPACES, SBOM_SENTINELS } from "./release-evidence.mjs";
+import {
+  buildApplicability,
+  finalizeSbom,
+  RELEASE_WORKSPACES,
+  SBOM_SENTINELS,
+} from "./release-evidence.mjs";
 
 function workspaceLock() {
   const workspaces = Object.fromEntries(
     RELEASE_WORKSPACES.map((workspacePath, index) => [
       workspacePath,
-      { name: index === 0 ? "plannotator" : `workspace-${index}`, dependencies: {} },
-    ]),
+      {
+        name: index === 0 ? "plannotator" : `workspace-${index}`,
+        dependencies: {},
+      },
+    ])
   );
-  workspaces[""].dependencies = { runtime: "1.0.0", "workspace-1": "workspace:*" };
+  workspaces[""].dependencies = {
+    runtime: "1.0.0",
+    "workspace-1": "workspace:*",
+  };
   workspaces[""].devDependencies = { development: "1.0.0" };
   workspaces[RELEASE_WORKSPACES[1]].dependencies = { nested: "1.0.0" };
   return {
@@ -29,7 +40,11 @@ function workspaceLock() {
 
 test("classifies release production dependency closure conservatively", () => {
   const result = buildApplicability(workspaceLock());
-  assert.deepEqual(result.runtimePackageNames, ["nested", "runtime", "transitive"]);
+  assert.deepEqual(result.runtimePackageNames, [
+    "nested",
+    "runtime",
+    "transitive",
+  ]);
   assert.deepEqual(result.developmentOnlyPackageNames, ["development"]);
 });
 
@@ -40,11 +55,17 @@ test("rejects a lock missing a release workspace", () => {
 });
 
 async function sbomFixture() {
-  const directory = await mkdtemp(path.join(tmpdir(), "plannotator-sbom-test-"));
+  const directory = await mkdtemp(
+    path.join(tmpdir(), "plannotator-sbom-test-")
+  );
   const cyclonedxPath = path.join(directory, "release.cdx.json");
   const syftPath = path.join(directory, "release.syft.json");
   const subjectsPath = path.join(directory, "subjects.json");
-  const components = SBOM_SENTINELS.map((name) => ({ type: "library", name, version: "1.0.0" }));
+  const components = SBOM_SENTINELS.map((name) => ({
+    type: "library",
+    name,
+    version: "1.0.0",
+  }));
   await writeFile(
     cyclonedxPath,
     JSON.stringify({
@@ -57,7 +78,7 @@ async function sbomFixture() {
         tools: { components: [{ name: "syft", version: "1.51.0" }] },
       },
       components,
-    }),
+    })
   );
   await writeFile(syftPath, JSON.stringify({ artifacts: components }));
   await writeFile(
@@ -67,7 +88,7 @@ async function sbomFixture() {
       repository: "https://github.com/backnotprop/plannotator",
       commit: "a".repeat(40),
       subjects: [{ path: "plannotator-linux-x64" }],
-    }),
+    })
   );
   return { directory, cyclonedxPath, syftPath, subjectsPath };
 }
@@ -85,8 +106,10 @@ test("finalizes required release metadata and sentinel assertions", async () => 
   const output = JSON.parse(await readFile(fixture.cyclonedxPath, "utf8"));
   assert.equal(output.metadata.component.name, "plannotator-release");
   assert.equal(
-    output.metadata.component.properties.find((property) => property.name === "plannotator:source:commit").value,
-    "a".repeat(40),
+    output.metadata.component.properties.find(
+      (property) => property.name === "plannotator:source:commit"
+    ).value,
+    "a".repeat(40)
   );
 });
 
@@ -103,11 +126,13 @@ test("rejects empty and sentinel-incomplete SBOMs", async () => {
       commit: "a".repeat(40),
       syftVersion: "1.51.0",
     }),
-    /zero components/,
+    /zero components/
   );
 
   const incomplete = await sbomFixture();
-  const incompleteDocument = JSON.parse(await readFile(incomplete.cyclonedxPath, "utf8"));
+  const incompleteDocument = JSON.parse(
+    await readFile(incomplete.cyclonedxPath, "utf8")
+  );
   incompleteDocument.components.pop();
   await writeFile(incomplete.cyclonedxPath, JSON.stringify(incompleteDocument));
   await assert.rejects(
@@ -118,6 +143,6 @@ test("rejects empty and sentinel-incomplete SBOMs", async () => {
       commit: "a".repeat(40),
       syftVersion: "1.51.0",
     }),
-    /missing release dependency sentinel/,
+    /missing release dependency sentinel/
   );
 });

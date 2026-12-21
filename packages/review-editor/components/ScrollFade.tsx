@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback, useEffect } from 'react';
+import React, { useRef, useState, useCallback, useEffect } from "react";
 
 interface ScrollFadeProps {
   children: React.ReactNode;
@@ -11,7 +11,11 @@ interface ScrollFadeProps {
  * Wraps a scrollable container with gradient fade indicators at top/bottom.
  * Fades appear only when content overflows in that direction.
  */
-export const ScrollFade: React.FC<ScrollFadeProps> = ({ children, className, fadeHeight = 20 }) => {
+export const ScrollFade: React.FC<ScrollFadeProps> = ({
+  children,
+  className,
+  fadeHeight = 20,
+}) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showTop, setShowTop] = useState(false);
   const [showBottom, setShowBottom] = useState(false);
@@ -33,20 +37,16 @@ export const ScrollFade: React.FC<ScrollFadeProps> = ({ children, className, fad
   }, [update]);
 
   return (
-    <div className={`relative flex-1 min-h-0 ${className ?? ''}`}>
+    <div className={`relative min-h-0 flex-1 ${className ?? ""}`}>
       <div
-        className="absolute top-0 left-0 right-0 z-10 pointer-events-none bg-gradient-to-b from-background to-transparent transition-opacity duration-150"
+        className="from-background pointer-events-none absolute top-0 right-0 left-0 z-10 bg-gradient-to-b to-transparent transition-opacity duration-150"
         style={{ height: fadeHeight, opacity: showTop ? 1 : 0 }}
       />
-      <div
-        ref={scrollRef}
-        onScroll={update}
-        className="h-full overflow-y-auto"
-      >
+      <div ref={scrollRef} onScroll={update} className="h-full overflow-y-auto">
         {children}
       </div>
       <div
-        className="absolute bottom-0 left-0 right-0 z-10 pointer-events-none bg-gradient-to-t from-background to-transparent transition-opacity duration-150"
+        className="from-background pointer-events-none absolute right-0 bottom-0 left-0 z-10 bg-gradient-to-t to-transparent transition-opacity duration-150"
         style={{ height: fadeHeight, opacity: showBottom ? 1 : 0 }}
       />
     </div>

@@ -1,31 +1,24 @@
 {
   "name": "@plannotator/pi-extension",
   "version": "0.28.20",
-  "type": "module",
   "description": "Plannotator Pi extension - interactive plan review with annotations, annotate agent messages, and review code/PRs",
-  "author": "backnotprop",
-  "license": "MIT OR Apache-2.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/backnotprop/plannotator.git",
-    "directory": "apps/pi-extension"
-  },
+  "keywords": [
+    "ai-agent",
+    "coding-agent",
+    "pi-package",
+    "plan-review",
+    "plannotator"
+  ],
   "homepage": "https://github.com/backnotprop/plannotator",
   "bugs": {
     "url": "https://github.com/backnotprop/plannotator/issues"
   },
-  "keywords": [
-    "pi-package",
-    "plannotator",
-    "plan-review",
-    "ai-agent",
-    "coding-agent"
-  ],
-  "//pi": "skills/ is vendored by vendor.sh from apps/skills/core/plannotator and is gitignored. It is deliberately NOT listed under pi.skills: bundled-skill.ts offers it from resources_discover only when no other plannotator skill is loaded, so it cannot collide with the CLI installer's ~/.agents/skills copy (#1642).",
-  "pi": {
-    "extensions": [
-      "./"
-    ]
+  "license": "MIT OR Apache-2.0",
+  "author": "backnotprop",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/backnotprop/plannotator.git",
+    "directory": "apps/pi-extension"
   },
   "files": [
     "index.ts",
@@ -54,6 +47,7 @@
     "plannotator.html",
     "review-editor.html"
   ],
+  "type": "module",
   "scripts": {
     "build": "cp ../hook/dist/index.html plannotator.html && cp ../hook/dist/review.html review-editor.html && bash vendor.sh",
     "prepublishOnly": "cd ../.. && bun run build:pi"
@@ -67,14 +61,20 @@
     "parse5": "^7.3.0",
     "turndown": "^7.2.4"
   },
+  "devDependencies": {
+    "@earendil-works/pi-agent-core": ">=0.79.1",
+    "@earendil-works/pi-ai": ">=0.79.1",
+    "@earendil-works/pi-coding-agent": ">=0.79.1",
+    "@earendil-works/pi-tui": ">=0.79.1",
+    "glimpseui": "^0.8.0"
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=0.79.1"
   },
-  "devDependencies": {
-    "glimpseui": "^0.8.0",
-    "@earendil-works/pi-coding-agent": ">=0.79.1",
-    "@earendil-works/pi-agent-core": ">=0.79.1",
-    "@earendil-works/pi-ai": ">=0.79.1",
-    "@earendil-works/pi-tui": ">=0.79.1"
+  "//pi": "skills/ is vendored by vendor.sh from apps/skills/core/plannotator and is gitignored. It is deliberately NOT listed under pi.skills: bundled-skill.ts offers it from resources_discover only when no other plannotator skill is loaded, so it cannot collide with the CLI installer's ~/.agents/skills copy (#1642).",
+  "pi": {
+    "extensions": [
+      "./"
+    ]
   }
 }

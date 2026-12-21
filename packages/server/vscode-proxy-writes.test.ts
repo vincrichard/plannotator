@@ -11,17 +11,24 @@
  * apps/pi-extension/vscode-proxy-writes.test.ts.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import * as http from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
+import * as http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { createCookieProxy } from "../../apps/vscode-extension/src/cookie-proxy";
 import { loadConfig } from "./config";
 import { startReviewServer } from "./review";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
-const PATCH = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n";
-const KEYS = ["PLANNOTATOR_DATA_DIR", "PLANNOTATOR_PORT", "PLANNOTATOR_REMOTE", "PLANNOTATOR_AI"] as const;
+const PATCH =
+  "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n";
+const KEYS = [
+  "PLANNOTATOR_DATA_DIR",
+  "PLANNOTATOR_PORT",
+  "PLANNOTATOR_REMOTE",
+  "PLANNOTATOR_AI",
+] as const;
 const saved: Record<string, string | undefined> = {};
 let dataDir: string;
 
@@ -42,12 +49,21 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-function send(url: string, path: string, headers: Record<string, string>, body: string): Promise<number> {
+function send(
+  url: string,
+  path: string,
+  headers: Record<string, string>,
+  body: string
+): Promise<number> {
   return new Promise((resolve, reject) => {
-    const req = http.request(new URL(path, url), { method: "POST", headers: { "content-type": "text/plain", ...headers } }, (res) => {
-      res.resume();
-      res.on("end", () => resolve(res.statusCode ?? 0));
-    });
+    const req = http.request(
+      new URL(path, url),
+      { method: "POST", headers: { "content-type": "text/plain", ...headers } },
+      (res) => {
+        res.resume();
+        res.on("end", () => resolve(res.statusCode ?? 0));
+      }
+    );
     req.on("error", reject);
     req.end(body);
   });
@@ -63,11 +79,24 @@ const WRITES: Array<[string, string]> = [
 
 describe("write endpoints behind the VS Code cookie proxy (Bun review server)", () => {
   test("an older extension's proxy shape (Origin = proxy, Host = server, Sec-Fetch-Site: same-origin) is accepted", async () => {
-    const server = await startReviewServer({ rawPatch: PATCH, gitRef: "HEAD", htmlContent: MINIMAL_HTML });
+    const server = await startReviewServer({
+      rawPatch: PATCH,
+      gitRef: "HEAD",
+      htmlContent: MINIMAL_HTML,
+    });
     try {
       const host = new URL(server.url).host;
       for (const [path, body] of WRITES) {
-        const status = await send(server.url, path, { host, origin: "http://127.0.0.1:53111", "sec-fetch-site": "same-origin" }, body);
+        const status = await send(
+          server.url,
+          path,
+          {
+            host,
+            origin: "http://127.0.0.1:53111",
+            "sec-fetch-site": "same-origin",
+          },
+          body
+        );
         expect([path, status === 403]).toEqual([path, false]);
       }
       expect(loadConfig().agentTool).toBe(true);
@@ -77,7 +106,11 @@ describe("write endpoints behind the VS Code cookie proxy (Bun review server)", 
   });
 
   test("other sites stay refused: cross-site, same-site, Origin null", async () => {
-    const server = await startReviewServer({ rawPatch: PATCH, gitRef: "HEAD", htmlContent: MINIMAL_HTML });
+    const server = await startReviewServer({
+      rawPatch: PATCH,
+      gitRef: "HEAD",
+      htmlContent: MINIMAL_HTML,
+    });
     try {
       const host = new URL(server.url).host;
       const foreign: Array<Record<string, string>> = [
@@ -87,7 +120,11 @@ describe("write endpoints behind the VS Code cookie proxy (Bun review server)", 
       ];
       for (const headers of foreign) {
         for (const [path, body] of WRITES) {
-          expect([path, headers.origin, await send(server.url, path, { host, ...headers }, body)]).toEqual([path, headers.origin, 403]);
+          expect([
+            path,
+            headers.origin,
+            await send(server.url, path, { host, ...headers }, body),
+          ]).toEqual([path, headers.origin, 403]);
         }
       }
       expect(loadConfig()).toEqual({});
@@ -97,16 +134,37 @@ describe("write endpoints behind the VS Code cookie proxy (Bun review server)", 
   });
 
   test("through the real cookie proxy, a write from the panel's page is accepted (Origin re-anchored)", async () => {
-    const server = await startReviewServer({ rawPatch: PATCH, gitRef: "HEAD", htmlContent: MINIMAL_HTML });
-    const proxy = await createCookieProxy({ loadCookies: () => "", onSaveCookies: () => undefined });
+    const server = await startReviewServer({
+      rawPatch: PATCH,
+      gitRef: "HEAD",
+      htmlContent: MINIMAL_HTML,
+    });
+    const proxy = await createCookieProxy({
+      loadCookies: () => "",
+      onSaveCookies: () => undefined,
+    });
     try {
       const panelUrl = proxy.rewriteUrl(server.url);
       const panelOrigin = new URL(panelUrl).origin;
       // No Sec-Fetch-Site: the proxy's Origin rewrite alone must carry it.
-      expect(await send(panelUrl, "/api/config", { origin: panelOrigin }, JSON.stringify({ agentTool: true }))).toBe(200);
+      expect(
+        await send(
+          panelUrl,
+          "/api/config",
+          { origin: panelOrigin },
+          JSON.stringify({ agentTool: true })
+        )
+      ).toBe(200);
       expect(loadConfig().agentTool).toBe(true);
       // A foreign Origin is forwarded untouched and refused.
-      expect(await send(panelUrl, "/api/config", { origin: "https://evil.example" }, JSON.stringify({ agentTool: false }))).toBe(403);
+      expect(
+        await send(
+          panelUrl,
+          "/api/config",
+          { origin: "https://evil.example" },
+          JSON.stringify({ agentTool: false })
+        )
+      ).toBe(403);
       expect(loadConfig().agentTool).toBe(true);
     } finally {
       proxy.server.close();

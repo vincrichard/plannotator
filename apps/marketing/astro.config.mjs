@@ -1,31 +1,37 @@
-import { defineConfig } from 'astro/config';
-import react from '@astrojs/react';
-import sitemap from '@astrojs/sitemap';
-import tailwindcss from '@tailwindcss/vite';
-import { cp } from 'node:fs/promises';
-import { INBOX_LAUNCHED, INBOX_POST_ID } from './src/lib/inbox-launch.ts';
+import { cp } from "node:fs/promises";
+
+import react from "@astrojs/react";
+import sitemap from "@astrojs/sitemap";
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig } from "astro/config";
+
+import { INBOX_LAUNCHED, INBOX_POST_ID } from "./src/lib/inbox-launch.ts";
 
 const indexableBlogPages = new Set([
-  'https://plannotator.ai/blog/',
-  'https://plannotator.ai/blog/an-interactive-ui-for-the-grill-me-skill/',
+  "https://plannotator.ai/blog/",
+  "https://plannotator.ai/blog/an-interactive-ui-for-the-grill-me-skill/",
   ...(INBOX_LAUNCHED ? [`https://plannotator.ai/blog/${INBOX_POST_ID}/`] : []),
 ]);
 
 // The Inbox screens and OG image live outside public/ so the deployed site
 // ships none of them until launch (src/lib/inbox-launch.ts).
 const inboxAssets = {
-  name: 'inbox-assets',
+  name: "inbox-assets",
   hooks: {
-    'astro:build:done': async ({ dir }) => {
+    "astro:build:done": async ({ dir }) => {
       if (!INBOX_LAUNCHED) return;
-      await cp(new URL('./inbox-assets/', import.meta.url), new URL('assets/inbox/', dir), { recursive: true });
+      await cp(
+        new URL("./inbox-assets/", import.meta.url),
+        new URL("assets/inbox/", dir),
+        { recursive: true }
+      );
     },
   },
 };
 
 export default defineConfig({
-  site: 'https://plannotator.ai',
-  output: 'static',
+  site: "https://plannotator.ai",
+  output: "static",
   // Preserve Astro 5's HTML-aware whitespace handling. Astro 7 otherwise
   // defaults to JSX whitespace rules, which can remove spaces between inline
   // elements and cause subtle copy/layout regressions across the static site.
@@ -35,16 +41,16 @@ export default defineConfig({
     react(),
     sitemap({
       filter: (page) =>
-        !page.startsWith('https://plannotator.ai/docs/') &&
-        (!page.startsWith('https://plannotator.ai/blog/') ||
+        !page.startsWith("https://plannotator.ai/docs/") &&
+        (!page.startsWith("https://plannotator.ai/blog/") ||
           indexableBlogPages.has(page)),
     }),
   ],
   markdown: {
     shikiConfig: {
       themes: {
-        light: 'github-light',
-        dark: 'github-dark',
+        light: "github-light",
+        dark: "github-dark",
       },
     },
   },
@@ -52,7 +58,7 @@ export default defineConfig({
     plugins: [tailwindcss()],
   },
   build: {
-    format: 'directory',
+    format: "directory",
   },
-  trailingSlash: 'always',
+  trailingSlash: "always",
 });

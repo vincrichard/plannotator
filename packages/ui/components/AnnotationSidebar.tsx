@@ -1,5 +1,6 @@
-import React from 'react';
-import { Annotation, AnnotationType, Block } from '../types';
+import React from "react";
+
+import { Annotation, AnnotationType, Block } from "../types";
 
 interface SidebarProps {
   annotations: Annotation[];
@@ -14,66 +15,84 @@ export const AnnotationSidebar: React.FC<SidebarProps> = ({
   blocks,
   onSelect,
   onDelete,
-  selectedId
+  selectedId,
 }) => {
   const sortedAnnotations = [...annotations].sort((a, b) => {
-    const blockA = blocks.findIndex(blk => blk.id === a.blockId);
-    const blockB = blocks.findIndex(blk => blk.id === b.blockId);
+    const blockA = blocks.findIndex((blk) => blk.id === a.blockId);
+    const blockB = blocks.findIndex((blk) => blk.id === b.blockId);
     if (blockA !== blockB) return blockA - blockB;
     return a.startOffset - b.startOffset;
   });
 
   return (
-    <div className="w-[min(22rem,32vw)] min-w-[16rem] border-l border-border/50 bg-card/50 backdrop-blur-sm h-full flex flex-col transition-colors">
-      <div className="p-4 border-b border-border/50 flex items-center justify-between">
-        <h2 className="font-semibold text-foreground">Review Changes</h2>
-        <span className="text-xs bg-muted text-muted-foreground px-2 py-1 rounded-full">
+    <div className="border-border/50 bg-card/50 flex h-full w-[min(22rem,32vw)] min-w-[16rem] flex-col border-l backdrop-blur-sm transition-colors">
+      <div className="border-border/50 flex items-center justify-between border-b p-4">
+        <h2 className="text-foreground font-semibold">Review Changes</h2>
+        <span className="bg-muted text-muted-foreground rounded-full px-2 py-1 text-xs">
           {annotations.length}
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {sortedAnnotations.length === 0 ? (
-          <div className="text-center text-muted-foreground mt-10 text-sm">
+          <div className="text-muted-foreground mt-10 text-center text-sm">
             <p>No annotations yet.</p>
-            <p className="mt-2 text-xs">Select text in the document to add comments or suggest changes.</p>
+            <p className="mt-2 text-xs">
+              Select text in the document to add comments or suggest changes.
+            </p>
           </div>
         ) : (
-          sortedAnnotations.map(ann => (
+          sortedAnnotations.map((ann) => (
             <div
               key={ann.id}
               onClick={() => onSelect(ann.id)}
-              className={`
-                group relative p-3 rounded-lg border transition-all cursor-pointer
-                ${selectedId === ann.id
-                  ? 'bg-accent/20 border-accent shadow-sm'
-                  : 'bg-card border-border hover:border-accent hover:shadow-sm'
-                }
-              `}
+              className={`group relative cursor-pointer rounded-lg border p-3 transition-all ${
+                selectedId === ann.id
+                  ? "bg-accent/20 border-accent shadow-sm"
+                  : "bg-card border-border hover:border-accent hover:shadow-sm"
+              } `}
             >
-              <div className="flex justify-between items-start mb-1">
-                <span className={`
-                  text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded
-                  ${ann.type === AnnotationType.DELETION ? 'bg-destructive/20 text-destructive' :
-                    'bg-accent/20 text-accent'}
-                `}>
+              <div className="mb-1 flex items-start justify-between">
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
+                    ann.type === AnnotationType.DELETION
+                      ? "bg-destructive/20 text-destructive"
+                      : "bg-accent/20 text-accent"
+                  } `}
+                >
                   {ann.type}
                 </span>
                 <button
-                  onClick={(e) => { e.stopPropagation(); onDelete(ann.id); }}
-                  className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 rounded hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete(ann.id);
+                  }}
+                  className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 focus-visible:ring-ring rounded p-1 opacity-0 transition-all group-hover:opacity-100 focus-visible:ring-2 focus-visible:outline-none"
                   title="Remove Annotation"
                 >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
                 </button>
               </div>
 
-              <div className="text-sm text-muted-foreground mb-2 font-mono bg-muted p-2 rounded-lg text-xs truncate">
+              <div className="text-muted-foreground bg-muted mb-2 truncate rounded-lg p-2 font-mono text-sm text-xs">
                 "{ann.originalText}"
               </div>
 
-              {(ann.text && ann.type !== AnnotationType.DELETION) && (
-                <div className="text-sm text-foreground font-medium pl-3 border-l-2 border-primary">
+              {ann.text && ann.type !== AnnotationType.DELETION && (
+                <div className="text-foreground border-primary border-l-2 pl-3 text-sm font-medium">
                   {ann.text}
                 </div>
               )}

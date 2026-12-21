@@ -20,11 +20,13 @@ export type PiAgentToolHost = "pi" | "oh-my-pi";
 
 /** The host that built `api`, read from the ExtensionAPI object itself. */
 export function detectPiHost(api: unknown): PiAgentToolHost {
-	if (typeof api !== "object" || api === null) return "pi";
-	const candidate = api as { arktype?: unknown; pi?: unknown };
-	const hasArktype = typeof candidate.arktype === "function" || (typeof candidate.arktype === "object" && candidate.arktype !== null);
-	const hasSdk = typeof candidate.pi === "object" && candidate.pi !== null;
-	return hasArktype && hasSdk ? "oh-my-pi" : "pi";
+  if (typeof api !== "object" || api === null) return "pi";
+  const candidate = api as { arktype?: unknown; pi?: unknown };
+  const hasArktype =
+    typeof candidate.arktype === "function" ||
+    (typeof candidate.arktype === "object" && candidate.arktype !== null);
+  const hasSdk = typeof candidate.pi === "object" && candidate.pi !== null;
+  return hasArktype && hasSdk ? "oh-my-pi" : "pi";
 }
 
 let currentHost: PiAgentToolHost = "pi";
@@ -35,10 +37,10 @@ let currentHost: PiAgentToolHost = "pi";
  * it starts report the right tool host to the browser's Settings row.
  */
 export function setPiHost(host: PiAgentToolHost): void {
-	currentHost = host;
+  currentHost = host;
 }
 
 /** The host the extension recorded, `pi` until it loads. */
 export function currentPiHost(): PiAgentToolHost {
-	return currentHost;
+  return currentHost;
 }

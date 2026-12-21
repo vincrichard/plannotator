@@ -1,13 +1,26 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { resetStorageBackend, setStorageBackend, type StorageBackend } from "./storage";
-import { getAgentSwitchSettings, getEffectiveAgentName, saveAgentSwitchSettings } from "./agentSwitch";
+
+import {
+  getAgentSwitchSettings,
+  getEffectiveAgentName,
+  saveAgentSwitchSettings,
+} from "./agentSwitch";
+import {
+  resetStorageBackend,
+  setStorageBackend,
+  type StorageBackend,
+} from "./storage";
 
 function memoryStorage(initial: Record<string, string> = {}): StorageBackend {
   const values = new Map(Object.entries(initial));
   return {
     getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => { values.set(key, value); },
-    removeItem: (key) => { values.delete(key); },
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    },
   };
 }
 

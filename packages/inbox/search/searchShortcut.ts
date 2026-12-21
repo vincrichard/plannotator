@@ -6,25 +6,34 @@
  * is defined here as a registry scope, matched and spelled by the registry's
  * own functions. Nothing else in the Inbox binds a key.
  */
-import { defineShortcutScope, formatShortcutBindingTokens, getShortcutPlatform, matchesShortcutBinding } from '@plannotator/ui/shortcuts';
-import { isMac, isModKeyHeld } from '@plannotator/ui/utils/platform';
+import {
+  defineShortcutScope,
+  formatShortcutBindingTokens,
+  getShortcutPlatform,
+  matchesShortcutBinding,
+} from "@plannotator/ui/shortcuts";
+import { isMac, isModKeyHeld } from "@plannotator/ui/utils/platform";
 
 export const inboxSearchShortcuts = defineShortcutScope({
-  id: 'inbox-search',
-  title: 'Inbox',
+  id: "inbox-search",
+  title: "Inbox",
   shortcuts: {
     openSearch: {
-      description: 'Open search',
-      bindings: ['Mod+K'],
-      section: 'Search',
+      description: "Open search",
+      bindings: ["Mod+K"],
+      section: "Search",
       preventDefault: true,
     },
   },
 });
 
-export const OPEN_SEARCH_BINDING = inboxSearchShortcuts.shortcuts.openSearch.bindings[0]!;
+export const OPEN_SEARCH_BINDING =
+  inboxSearchShortcuts.shortcuts.openSearch.bindings[0]!;
 
-type KeyEventLike = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'isComposing'>;
+type KeyEventLike = Pick<
+  KeyboardEvent,
+  "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "isComposing"
+>;
 
 /**
  * Whether a keydown is the open-search chord. Only the platform's own
@@ -32,9 +41,13 @@ type KeyEventLike = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' |
  * delete-to-end-of-line, and Cmd+K elsewhere is left to the system. A chord
  * while an IME composes is the IME's. `mac` is for tests.
  */
-export function isOpenSearchKey(event: KeyEventLike, mac: boolean = isMac): boolean {
+export function isOpenSearchKey(
+  event: KeyEventLike,
+  mac: boolean = isMac
+): boolean {
   if (event.isComposing || event.altKey || event.shiftKey) return false;
-  const own = mac === isMac ? isModKeyHeld(event) : mac ? event.metaKey : event.ctrlKey;
+  const own =
+    mac === isMac ? isModKeyHeld(event) : mac ? event.metaKey : event.ctrlKey;
   const other = mac ? event.ctrlKey : event.metaKey;
   if (!own || other) return false;
   return matchesShortcutBinding(event, OPEN_SEARCH_BINDING);
@@ -48,9 +61,15 @@ export function isOpenSearchKey(event: KeyEventLike, mac: boolean = isMac): bool
  * modal dialog (the update, sound or agent-note dialog) keeps the keys. Keys
  * inside an attached HTML page's frame never reach the window.
  */
-export function onOpenSearchKey(event: KeyboardEvent, open: (opener: HTMLElement | null) => void, mac: boolean = isMac): void {
+export function onOpenSearchKey(
+  event: KeyboardEvent,
+  open: (opener: HTMLElement | null) => void,
+  mac: boolean = isMac
+): void {
   if (!isOpenSearchKey(event, mac)) return;
-  const palette = document.querySelector<HTMLDialogElement>('dialog[data-search-palette][open]');
+  const palette = document.querySelector<HTMLDialogElement>(
+    "dialog[data-search-palette][open]"
+  );
   if (palette) {
     event.preventDefault();
     const input = palette.querySelector<HTMLInputElement>('[role="combobox"]');
@@ -58,18 +77,29 @@ export function onOpenSearchKey(event: KeyboardEvent, open: (opener: HTMLElement
     input?.select();
     return;
   }
-  if (document.querySelector('dialog[open]:not([data-search-palette]), [aria-modal="true"]:not([data-search-palette])')) return;
+  if (
+    document.querySelector(
+      'dialog[open]:not([data-search-palette]), [aria-modal="true"]:not([data-search-palette])'
+    )
+  )
+    return;
   event.preventDefault();
-  open(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  open(
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+  );
 }
 
 /** The hint the Search entry shows: `⌘K` on macOS, `Ctrl K` elsewhere (the registry's keycaps). */
-export function openSearchHint(platform: 'mac' | 'non-mac' = getShortcutPlatform()): string {
+export function openSearchHint(
+  platform: "mac" | "non-mac" = getShortcutPlatform()
+): string {
   const tokens = formatShortcutBindingTokens(OPEN_SEARCH_BINDING, platform);
-  return tokens.join(platform === 'mac' ? '' : ' ');
+  return tokens.join(platform === "mac" ? "" : " ");
 }
 
 /** The same chord for `aria-keyshortcuts`. */
 export function openSearchAriaKeys(mac: boolean = isMac): string {
-  return mac ? 'Meta+K' : 'Control+K';
+  return mac ? "Meta+K" : "Control+K";
 }

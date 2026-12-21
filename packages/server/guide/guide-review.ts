@@ -1,14 +1,20 @@
-import { createReadOnlyFork, type ForkParent } from "../read-only-fork";
-import { loadGuidePrompt } from './prompt-files';
-import { parseDiffToFiles } from "@plannotator/core/diff-files";
-import { analyzeGuideCoverage, type GuideCoverage } from "@plannotator/core/guide-blocks";
-import { applyGuideBlockUpdates, captureGuideContext, hydrateGuideContext, guideBlockRepairPrompt, type GuideContextSnapshot } from "./guide-block-authoring";
-import { dirname, join } from "node:path";
-import { tmpdir } from "node:os";
 import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { parseDiffToFiles } from "@plannotator/core/diff-files";
+import {
+  analyzeGuideCoverage,
+  type GuideCoverage,
+} from "@plannotator/core/guide-blocks";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
-import { loadConfig, resolveClaudeSandbox, resolveCursorSandbox } from "../config";
-import { claudeJobIsolationArgs, claudeJobToolArgs, findClaudeStructuredOutput, type ClaudeJobCommandOptions } from "../claude-review";
+import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "@plannotator/shared/guide";
+import type {
+  CodeGuideOutput,
+  GuideDiffRef,
+  GuideSection,
+} from "@plannotator/shared/guide";
+import type { GuideLaunchReview } from "@plannotator/shared/guide-format";
 import {
   GUIDE_NO_SECTIONS_ERROR,
   GUIDE_REVIEW_PROMPT,
@@ -18,9 +24,19 @@ import {
   validateGuideOutput,
   type GuideChangedFile,
 } from "@plannotator/shared/guide-prompt";
-import type { DiffType } from "../vcs";
-import { getPRPlatformCapabilities, type PRMetadata } from "../pr";
+
 import type { WorkspaceReviewPromptContext } from "../agent-review-message";
+import {
+  claudeJobIsolationArgs,
+  claudeJobToolArgs,
+  findClaudeStructuredOutput,
+  type ClaudeJobCommandOptions,
+} from "../claude-review";
+import {
+  loadConfig,
+  resolveClaudeSandbox,
+  resolveCursorSandbox,
+} from "../config";
 import {
   MARKER_ENGINES,
   makeMarkerNonce,
@@ -33,23 +49,37 @@ import {
   type MarkerEngine,
   type MarkerEngineId,
 } from "../marker-review";
-import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "@plannotator/shared/guide";
-import type {
-  CodeGuideOutput,
-  GuideDiffRef,
-  GuideSection,
-} from "@plannotator/shared/guide";
-import type { GuideLaunchReview } from "@plannotator/shared/guide-format";
+import { getPRPlatformCapabilities, type PRMetadata } from "../pr";
+import { createReadOnlyFork, type ForkParent } from "../read-only-fork";
+import type { DiffType } from "../vcs";
+import {
+  applyGuideBlockUpdates,
+  captureGuideContext,
+  hydrateGuideContext,
+  guideBlockRepairPrompt,
+  type GuideContextSnapshot,
+} from "./guide-block-authoring";
+import { loadGuidePrompt } from "./prompt-files";
 
 export type { CodeGuideOutput, GuideDiffRef, GuideSection };
 
 // The prompt, schema, user message and validator moved to
 // @plannotator/core/guide-prompt (browser-safe); re-exported so every existing
 // importer of this module keeps working unchanged.
-export { GUIDE_NO_SECTIONS_ERROR, GUIDE_REVIEW_PROMPT, GUIDE_SCHEMA_JSON, buildGuideUserMessage, validateGuideOutput };
-export type { GuideChangedFile, GuidePromptPRMetadata } from "@plannotator/shared/guide-prompt";
+export {
+  GUIDE_NO_SECTIONS_ERROR,
+  GUIDE_REVIEW_PROMPT,
+  GUIDE_SCHEMA_JSON,
+  buildGuideUserMessage,
+  validateGuideOutput,
+};
+export type {
+  GuideChangedFile,
+  GuidePromptPRMetadata,
+} from "@plannotator/shared/guide-prompt";
 
-export const GUIDE_EMPTY_OUTPUT_ERROR = "Guide generation returned empty or malformed output";
+export const GUIDE_EMPTY_OUTPUT_ERROR =
+  "Guide generation returned empty or malformed output";
 
 /**
  * The guide methodology, optionally extended with reviewer-supplied extra
@@ -60,12 +90,13 @@ export const GUIDE_EMPTY_OUTPUT_ERROR = "Guide generation returned empty or malf
  * size; the launch UI caps input at the same limit).
  */
 export function composeGuideMethodology(extraInstructions?: string): string {
-  const methodology = loadGuidePrompt('guided-review', GUIDE_REVIEW_PROMPT);
+  const methodology = loadGuidePrompt("guided-review", GUIDE_REVIEW_PROMPT);
   const trimmed = extraInstructions?.trim();
   if (!trimmed) return methodology;
-  const bounded = trimmed.length > GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS
-    ? trimmed.slice(0, GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS)
-    : trimmed;
+  const bounded =
+    trimmed.length > GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS
+      ? trimmed.slice(0, GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS)
+      : trimmed;
   // This section precedes the marker output contract in composed prompts,
   // and marker nonce recovery takes the FIRST tag-shaped match in the prompt
   // (extractMarkerNonce). A pasted example tag in the instructions would
@@ -73,7 +104,7 @@ export function composeGuideMethodology(extraInstructions?: string): string {
   // sequences are defanged before composition.
   const defanged = bounded.replace(
     /<\/?plannotator-review-json:pn[0-9a-f]{12}>/g,
-    "[marker tag removed]",
+    "[marker tag removed]"
   );
   return [
     methodology,
@@ -97,17 +128,22 @@ export function buildGuideClaudeCommand(
   prompt: string,
   model: string = "sonnet",
   effort?: string,
-  opts?: ClaudeJobCommandOptions,
+  opts?: ClaudeJobCommandOptions
 ): GuideClaudeCommandResult {
   return {
     command: [
-      "claude", "-p",
-      "--permission-mode", "dontAsk",
-      "--output-format", "stream-json",
+      "claude",
+      "-p",
+      "--permission-mode",
+      "dontAsk",
+      "--output-format",
+      "stream-json",
       "--verbose",
-      "--json-schema", GUIDE_SCHEMA_JSON,
+      "--json-schema",
+      GUIDE_SCHEMA_JSON,
       "--no-session-persistence",
-      "--model", model,
+      "--model",
+      model,
       ...(effort ? ["--effort", effort] : []),
       ...claudeJobToolArgs(),
       ...claudeJobIsolationArgs(opts),
@@ -157,13 +193,19 @@ export async function buildGuideCodexCommand(options: {
     "codex",
     // Global flags must precede the "exec" subcommand for the Codex CLI.
     ...(model ? ["-m", model] : []),
-    ...(reasoningEffort ? ["-c", `model_reasoning_effort=${reasoningEffort}`] : []),
+    ...(reasoningEffort
+      ? ["-c", `model_reasoning_effort=${reasoningEffort}`]
+      : []),
     ...(fastMode ? ["-c", "service_tier=fast"] : []),
     "exec",
-    "--output-schema", schemaPath,
-    "-o", outputPath,
-    "--approve-for-me", "--ephemeral",
-    "-C", cwd,
+    "--output-schema",
+    schemaPath,
+    "-o",
+    outputPath,
+    "--approve-for-me",
+    "--ephemeral",
+    "-C",
+    cwd,
     prompt,
   ];
 
@@ -203,8 +245,18 @@ Use focused blocks with stable IDs and inclusive source-line ranges. A block may
  * + the user message. Mirrors composeMarkerReviewPrompt's shape; guide has no
  * custom-profile concept, so there is no "replace the methodology" branch.
  */
-export function composeGuideMarkerPrompt(userMessage: string, nonce: string, extraInstructions?: string): string {
-  return composeGuideMethodology(extraInstructions) + "\n\n" + buildGuideMarkerOutputContract(nonce) + "\n\n---\n\n" + userMessage;
+export function composeGuideMarkerPrompt(
+  userMessage: string,
+  nonce: string,
+  extraInstructions?: string
+): string {
+  return (
+    composeGuideMethodology(extraInstructions) +
+    "\n\n" +
+    buildGuideMarkerOutputContract(nonce) +
+    "\n\n---\n\n" +
+    userMessage
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -216,21 +268,37 @@ export function composeGuideMarkerPrompt(userMessage: string, nonce: string, ext
 
 /** System framing shared verbatim across all three repair engine paths. */
 function buildGuideRepairFraming(): string {
-  return loadGuidePrompt('json-repair', "The JSON below was produced for the schema that follows but is malformed or structurally invalid. Output ONLY the corrected JSON. Fix structure and syntax; NEVER change the content: titles, overviews, file paths, summaries stay exactly as written unless syntactically impossible. If a required field is missing from the payload (e.g. a diff entry's summary), fill it with an empty string; never invent content.");
+  return loadGuidePrompt(
+    "json-repair",
+    "The JSON below was produced for the schema that follows but is malformed or structurally invalid. Output ONLY the corrected JSON. Fix structure and syntax; NEVER change the content: titles, overviews, file paths, summaries stay exactly as written unless syntactically impossible. If a required field is missing from the payload (e.g. a diff entry's summary), fill it with an empty string; never invent content."
+  );
 }
 
 /** Repair prompt for the schema-enforced engines (Claude --json-schema,
  *  Codex --output-schema): framing + the schema + the malformed payload. */
 export function buildGuideRepairPrompt(payload: string): string {
-  return [buildGuideRepairFraming(), "", GUIDE_SCHEMA_JSON, "", payload].join("\n");
+  return [buildGuideRepairFraming(), "", GUIDE_SCHEMA_JSON, "", payload].join(
+    "\n"
+  );
 }
 
 /** Repair prompt for marker engines: same framing + schema, wrapped in the
  *  marker output contract (nonce-tagged) since they have no schema flag —
  *  mirrors composeGuideMarkerPrompt's shape, with the malformed payload as
  *  the trailing content instead of a user message describing a diff. */
-export function composeGuideMarkerRepairPrompt(payload: string, nonce: string): string {
-  return buildGuideRepairFraming() + "\n\n" + GUIDE_SCHEMA_JSON + "\n\n" + buildGuideMarkerOutputContract(nonce) + "\n\n---\n\n" + payload;
+export function composeGuideMarkerRepairPrompt(
+  payload: string,
+  nonce: string
+): string {
+  return (
+    buildGuideRepairFraming() +
+    "\n\n" +
+    GUIDE_SCHEMA_JSON +
+    "\n\n" +
+    buildGuideMarkerOutputContract(nonce) +
+    "\n\n---\n\n" +
+    payload
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -251,13 +319,23 @@ function closeUnbalancedGuideBrackets(text: string): string {
   let inString = false;
   let escaped = false;
   for (const ch of text) {
-    if (escaped) { escaped = false; continue; }
-    if (ch === "\\" && inString) { escaped = true; continue; }
-    if (ch === '"') { inString = !inString; continue; }
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
     if (inString) continue;
     if (ch === "{") stack.push("}");
     else if (ch === "[") stack.push("]");
-    else if ((ch === "}" || ch === "]") && stack[stack.length - 1] === ch) stack.pop();
+    else if ((ch === "}" || ch === "]") && stack[stack.length - 1] === ch)
+      stack.pop();
   }
   if (stack.length === 0 && !inString) return text;
   // Output truncated mid-string is the single most common truncation shape —
@@ -283,8 +361,14 @@ function stripTrailingCommasOutsideStrings(text: string): string {
       if (text[j] === "}" || text[j] === "]") continue; // drop the comma
     }
     out += ch;
-    if (escaped) { escaped = false; continue; }
-    if (ch === "\\" && inString) { escaped = true; continue; }
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escaped = true;
+      continue;
+    }
     if (ch === '"') inString = !inString;
   }
   return out;
@@ -309,21 +393,36 @@ export function repairGuideJsonText(text: string): CodeGuideOutput | null {
   let current = text.trim();
   attempts.push(current);
 
-  const defenced = current.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
-  if (defenced !== current) { current = defenced; attempts.push(current); }
+  const defenced = current
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/```\s*$/, "")
+    .trim();
+  if (defenced !== current) {
+    current = defenced;
+    attempts.push(current);
+  }
 
   const firstBrace = current.indexOf("{");
   const lastBrace = current.lastIndexOf("}");
   if (firstBrace !== -1 && lastBrace > firstBrace) {
     const sliced = current.slice(firstBrace, lastBrace + 1);
-    if (sliced !== current) { current = sliced; attempts.push(current); }
+    if (sliced !== current) {
+      current = sliced;
+      attempts.push(current);
+    }
   }
 
   const noTrailingCommas = stripTrailingCommasOutsideStrings(current);
-  if (noTrailingCommas !== current) { current = noTrailingCommas; attempts.push(current); }
+  if (noTrailingCommas !== current) {
+    current = noTrailingCommas;
+    attempts.push(current);
+  }
 
   const balanced = closeUnbalancedGuideBrackets(current);
-  if (balanced !== current) { current = balanced; attempts.push(current); }
+  if (balanced !== current) {
+    current = balanced;
+    attempts.push(current);
+  }
 
   // Closing brackets (step e, above) can itself create a NEW trailing comma
   // right before the closer it just appended — truncation cut off text
@@ -333,7 +432,10 @@ export function repairGuideJsonText(text: string): CodeGuideOutput | null {
   // the structure is closed, catches that pattern without re-opening any of
   // the earlier (already-tried) attempts.
   const recleaned = stripTrailingCommasOutsideStrings(current);
-  if (recleaned !== current) { current = recleaned; attempts.push(current); }
+  if (recleaned !== current) {
+    current = recleaned;
+    attempts.push(current);
+  }
 
   for (const attempt of attempts) {
     try {
@@ -363,14 +465,22 @@ export function repairGuideJsonText(text: string): CodeGuideOutput | null {
  * (sanitizeGuideSections et al., via validateGuideOutput) is what makes it
  * safe to render.
  */
-export function parseGuideMarkerOutput(stdout: string, engine: MarkerEngine, nonce: string): CodeGuideOutput | null {
+export function parseGuideMarkerOutput(
+  stdout: string,
+  engine: MarkerEngine,
+  nonce: string
+): CodeGuideOutput | null {
   if (!stdout || !stdout.trim()) return null;
   if (!nonce) return null; // no expected nonce → cannot trust any block
 
   const { canonicalText } = reduceMarkerStream(stdout, engine);
   if (!canonicalText) return null;
 
-  const block = extractLastMarkerBlock(canonicalText, markerOpen(nonce), markerClose(nonce));
+  const block = extractLastMarkerBlock(
+    canonicalText,
+    markerOpen(nonce),
+    markerClose(nonce)
+  );
   if (block === null) return null;
 
   let parsed: unknown;
@@ -401,8 +511,13 @@ export function parseGuideStreamOutput(stdout: string): CodeGuideOutput | null {
     (output) => {
       // A guide with no sections isn't a guide — treat as invalid so the UI
       // error state fires instead of rendering an empty screen.
-      const sections = output && typeof output === 'object' ? (output as { sections?: unknown }).sections : undefined;
-      return Array.isArray(sections) && sections.length > 0 ? (output as CodeGuideOutput) : null;
+      const sections =
+        output && typeof output === "object"
+          ? (output as { sections?: unknown }).sections
+          : undefined;
+      return Array.isArray(sections) && sections.length > 0
+        ? (output as CodeGuideOutput)
+        : null;
     },
     (line) => {
       // Not valid JSON as a whole line — this can happen when the final
@@ -411,8 +526,10 @@ export function parseGuideStreamOutput(stdout: string): CodeGuideOutput | null {
       // mechanically repairing just that embedded value before moving on.
       const marker = '"structured_output":';
       const idx = line.indexOf(marker);
-      return idx === -1 ? null : repairGuideJsonText(line.slice(idx + marker.length));
-    },
+      return idx === -1
+        ? null
+        : repairGuideJsonText(line.slice(idx + marker.length));
+    }
   );
 }
 
@@ -425,7 +542,11 @@ async function readGuideOutputFile(outputPath: string): Promise<string | null> {
   } catch {
     return null;
   } finally {
-    try { await unlink(outputPath); } catch { /* ignore */ }
+    try {
+      await unlink(outputPath);
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -440,7 +561,11 @@ function parseGuideOutputText(text: string): CodeGuideOutput | null {
     const parsed = JSON.parse(text);
     // A guide with no sections isn't a guide — treat as invalid so the UI
     // error state fires instead of rendering an empty screen.
-    if (parsed && Array.isArray(parsed.sections) && parsed.sections.length > 0) {
+    if (
+      parsed &&
+      Array.isArray(parsed.sections) &&
+      parsed.sections.length > 0
+    ) {
       return parsed as CodeGuideOutput;
     }
   } catch {
@@ -449,7 +574,9 @@ function parseGuideOutputText(text: string): CodeGuideOutput | null {
   return repairGuideJsonText(text);
 }
 
-export async function parseGuideFileOutput(outputPath: string): Promise<CodeGuideOutput | null> {
+export async function parseGuideFileOutput(
+  outputPath: string
+): Promise<CodeGuideOutput | null> {
   const text = await readGuideOutputFile(outputPath);
   if (text === null) return null;
   return parseGuideOutputText(text);
@@ -457,11 +584,18 @@ export async function parseGuideFileOutput(outputPath: string): Promise<CodeGuid
 
 export interface GuideSessionBuildCommandOptions {
   /** Guide forks run only on engines the guide picker offers. */
-  parent?: ForkParent & { provider: Exclude<ForkParent['provider'], 'antigravity'> };
+  parent?: ForkParent & {
+    provider: Exclude<ForkParent["provider"], "antigravity">;
+  };
   cwd: string;
   patch: string;
   diffType: DiffType;
-  options?: { defaultBranch?: string; hasLocalAccess?: boolean; prDiffScope?: string; workspace?: WorkspaceReviewPromptContext };
+  options?: {
+    defaultBranch?: string;
+    hasLocalAccess?: boolean;
+    prDiffScope?: string;
+    workspace?: WorkspaceReviewPromptContext;
+  };
   prMetadata?: PRMetadata;
   /** Currently-changed file paths + stats, appended to the user message so the
    * model plans section placement against the real file set. */
@@ -522,11 +656,19 @@ export interface GuideSessionOnJobCompleteOptions {
   launchReview?: GuideLaunchReview;
 }
 
-export interface GuideDraft { guide: CodeGuideOutput; revision: number; coverage: GuideCoverage }
+export interface GuideDraft {
+  guide: CodeGuideOutput;
+  revision: number;
+  coverage: GuideCoverage;
+}
 
 export interface GuideSession {
   getDraft(jobId: string): GuideDraft | null;
-  updateBlocks(jobId: string, revision: number, updates: unknown): { ok: true; draft: GuideDraft } | { error: string; status: number };
+  updateBlocks(
+    jobId: string,
+    revision: number,
+    updates: unknown
+  ): { ok: true; draft: GuideDraft } | { error: string; status: number };
   guideResults: Map<string, CodeGuideOutput>;
   guideReviewed: Map<string, boolean[]>;
   /** Best-effort raw-payload capture keyed by job id, for any guide job that
@@ -547,7 +689,9 @@ export interface GuideSession {
    *  Bounded to the most recent MAX_LAUNCH_REVIEWS jobs — each entry holds a
    *  full patch. */
   launchReviews: Map<string, GuideLaunchReview>;
-  buildCommand(opts: GuideSessionBuildCommandOptions): Promise<GuideSessionBuildCommandResult>;
+  buildCommand(
+    opts: GuideSessionBuildCommandOptions
+  ): Promise<GuideSessionBuildCommandResult>;
   onJobComplete(opts: GuideSessionOnJobCompleteOptions): Promise<{
     summary: GuideSessionJobSummary | null;
     /** Sanitized provider failure when transport succeeded but the Pi run did
@@ -575,7 +719,11 @@ export interface GuideSession {
    *  practice since onJobComplete always records it first). Returns the
    *  placed section/file counts so the caller can flip the job to "done"
    *  with an accurate summary (see review.ts's /submit route). */
-  submitManualOutput(jobId: string, payloadText: string, fallbackChangedFiles: string[]): { ok: true; sections: number; files: number } | { error: string };
+  submitManualOutput(
+    jobId: string,
+    payloadText: string,
+    fallbackChangedFiles: string[]
+  ): { ok: true; sections: number; files: number } | { error: string };
 }
 
 /** Cap on stored failed-payload size — keeps a looping/verbose engine from
@@ -589,10 +737,19 @@ const MAX_LAUNCH_REVIEWS = 20;
 /** Best-effort capture of a job's raw (unparseable/invalidated) output for
  *  later manual repair. Never throws — a capture failure must never mask the
  *  original parse/validation failure it's trying to preserve evidence of. */
-function stashFailedPayload(map: Map<string, string>, jobId: string, candidate: string | undefined): void {
+function stashFailedPayload(
+  map: Map<string, string>,
+  jobId: string,
+  candidate: string | undefined
+): void {
   try {
     if (!candidate) return;
-    map.set(jobId, candidate.length > MAX_FAILED_PAYLOAD_CHARS ? candidate.slice(-MAX_FAILED_PAYLOAD_CHARS) : candidate);
+    map.set(
+      jobId,
+      candidate.length > MAX_FAILED_PAYLOAD_CHARS
+        ? candidate.slice(-MAX_FAILED_PAYLOAD_CHARS)
+        : candidate
+    );
   } catch {
     // Best-effort — never let capture failure mask the original failure path.
   }
@@ -603,11 +760,19 @@ function stashFailedPayload(map: Map<string, string>, jobId: string, candidate: 
  *  the raw stdout tail. Deliberately loose — parseGuideMarkerOutput already
  *  tried the strict path; this just gives the manual-repair UI something to
  *  start from. */
-function extractMarkerFailedPayload(engine: MarkerEngine, stdout: string, nonce: string | null): string {
+function extractMarkerFailedPayload(
+  engine: MarkerEngine,
+  stdout: string,
+  nonce: string | null
+): string {
   if (nonce) {
     const { canonicalText } = reduceMarkerStream(stdout, engine);
     if (canonicalText) {
-      const block = extractLastMarkerBlock(canonicalText, markerOpen(nonce), markerClose(nonce));
+      const block = extractLastMarkerBlock(
+        canonicalText,
+        markerOpen(nonce),
+        markerClose(nonce)
+      );
       if (block !== null) return block;
     }
   }
@@ -620,16 +785,22 @@ function extractMarkerFailedPayload(engine: MarkerEngine, stdout: string, nonce:
  *  path. A run with background subagents emits several result events and the
  *  trailing ones often carry no output, so "the last result event" would
  *  usually hand the repair UI nothing. */
-function findLastClaudeResultWithOutput(stdout: string): Record<string, unknown> | null {
+function findLastClaudeResultWithOutput(
+  stdout: string
+): Record<string, unknown> | null {
   if (!stdout.trim()) return null;
-  const lines = stdout.trim().split('\n');
+  const lines = stdout.trim().split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i].trim();
     if (!line) continue;
     try {
       const event = JSON.parse(line);
-      if (event && typeof event === "object" && (event as Record<string, unknown>).type === "result"
-        && (event as Record<string, unknown>).structured_output !== undefined) {
+      if (
+        event &&
+        typeof event === "object" &&
+        (event as Record<string, unknown>).type === "result" &&
+        (event as Record<string, unknown>).structured_output !== undefined
+      ) {
         return event as Record<string, unknown>;
       }
     } catch {
@@ -665,16 +836,27 @@ export function createGuideSession(): GuideSession {
   const drafts = new Map<string, GuideDraft>();
   const focusedJobs = new Set<string>();
 
-  function validateFocused(jobId: string, output: CodeGuideOutput, patch: string, snapshot?: GuideContextSnapshot, commit = true) {
+  function validateFocused(
+    jobId: string,
+    output: CodeGuideOutput,
+    patch: string,
+    snapshot?: GuideContextSnapshot,
+    commit = true
+  ) {
     const hydrated = hydrateGuideContext(output, snapshot);
     const coverage = analyzeGuideCoverage(hydrated, parseDiffToFiles(patch));
-    const draft = { guide: hydrated, revision: (drafts.get(jobId)?.revision ?? 0) + 1, coverage };
+    const draft = {
+      guide: hydrated,
+      revision: (drafts.get(jobId)?.revision ?? 0) + 1,
+      coverage,
+    };
     if (commit) drafts.set(jobId, draft);
     return draft;
   }
   function rememberContext(prompt: string, snapshot?: GuideContextSnapshot) {
     contexts.set(prompt, snapshot);
-    while (contexts.size > MAX_LAUNCH_REVIEWS) contexts.delete(contexts.keys().next().value!);
+    while (contexts.size > MAX_LAUNCH_REVIEWS)
+      contexts.delete(contexts.keys().next().value!);
   }
 
   return {
@@ -683,74 +865,188 @@ export function createGuideSession(): GuideSession {
     failedPayloads,
     launchChangedFiles,
     launchReviews,
-    getDraft(jobId) { return drafts.get(jobId) ?? null; },
+    getDraft(jobId) {
+      return drafts.get(jobId) ?? null;
+    },
     updateBlocks(jobId, revision, updates) {
       const current = drafts.get(jobId);
-      if (!current) return { error: 'Focused guide draft not found', status: 404 };
-      if (current.revision !== revision) return { error: 'Guide changed; fetch its current coverage and revision before updating blocks', status: 409 };
+      if (!current)
+        return { error: "Focused guide draft not found", status: 404 };
+      if (current.revision !== revision)
+        return {
+          error:
+            "Guide changed; fetch its current coverage and revision before updating blocks",
+          status: 409,
+        };
       try {
         const output = applyGuideBlockUpdates(current.guide, updates);
-        const result = validateGuideOutput(output, launchChangedFiles.get(jobId) ?? []);
-        if ('error' in result) return { error: result.error, status: 400 };
-        const draft = validateFocused(jobId, result.guide, launchReviews.get(jobId)?.rawPatch ?? '', jobContexts.get(jobId), false);
-        if (guideResults.has(jobId) && !draft.coverage.complete) return { error: 'Update would make the guide incomplete: ' + draft.coverage.issues.map(issue => issue.message).join('; '), status: 422 };
+        const result = validateGuideOutput(
+          output,
+          launchChangedFiles.get(jobId) ?? []
+        );
+        if ("error" in result) return { error: result.error, status: 400 };
+        const draft = validateFocused(
+          jobId,
+          result.guide,
+          launchReviews.get(jobId)?.rawPatch ?? "",
+          jobContexts.get(jobId),
+          false
+        );
+        if (guideResults.has(jobId) && !draft.coverage.complete)
+          return {
+            error:
+              "Update would make the guide incomplete: " +
+              draft.coverage.issues.map((issue) => issue.message).join("; "),
+            status: 422,
+          };
         drafts.set(jobId, draft);
         const reviewed = [...(guideReviewed.get(jobId) ?? [])];
-        current.guide.sections.forEach((section, index) => { if (JSON.stringify(section) !== JSON.stringify(draft.guide.sections[index])) reviewed[index] = false; });
+        current.guide.sections.forEach((section, index) => {
+          if (
+            JSON.stringify(section) !==
+            JSON.stringify(draft.guide.sections[index])
+          )
+            reviewed[index] = false;
+        });
         guideReviewed.set(jobId, reviewed);
-        if (draft.coverage.complete) { guideResults.set(jobId, draft.guide); failedPayloads.delete(jobId); }
-        else { guideResults.delete(jobId); stashFailedPayload(failedPayloads, jobId, JSON.stringify(draft.guide)); }
+        if (draft.coverage.complete) {
+          guideResults.set(jobId, draft.guide);
+          failedPayloads.delete(jobId);
+        } else {
+          guideResults.delete(jobId);
+          stashFailedPayload(
+            failedPayloads,
+            jobId,
+            JSON.stringify(draft.guide)
+          );
+        }
         return { ok: true, draft };
-      } catch (error) { return { error: error instanceof Error ? error.message : 'Invalid block updates', status: 400 }; }
+      } catch (error) {
+        return {
+          error:
+            error instanceof Error ? error.message : "Invalid block updates",
+          status: 400,
+        };
+      }
     },
 
-    async buildCommand({ parent, cwd, patch, diffType, options, prMetadata, changedFiles, config, repair }) {
-      const contextSnapshot = options?.hasLocalAccess === false || options?.workspace ? undefined : captureGuideContext(cwd, prMetadata ? 'last-commit' : diffType);
-      const contextTag = contextSnapshot ? `\n\nRepository context snapshot: ${crypto.randomUUID()}` : "";
+    async buildCommand({
+      parent,
+      cwd,
+      patch,
+      diffType,
+      options,
+      prMetadata,
+      changedFiles,
+      config,
+      repair,
+    }) {
+      const contextSnapshot =
+        options?.hasLocalAccess === false || options?.workspace
+          ? undefined
+          : captureGuideContext(cwd, prMetadata ? "last-commit" : diffType);
+      const contextTag = contextSnapshot
+        ? `\n\nRepository context snapshot: ${crypto.randomUUID()}`
+        : "";
       if (parent) {
         // The launch snapshot remains authoritative even when the inherited conversation is older.
-        const prompt = repair ? buildGuideRepairPrompt(repair.payload) :
-          composeGuideMethodology(typeof config?.instructions === "string" ? config.instructions : undefined)
-          + "\n\n---\n\n" + buildGuideUserMessage(patch, "static-patch", { ...options, hasLocalAccess: false },
-            prMetadata ? { ...prMetadata, inlineDiff: true } : undefined, changedFiles) + contextTag;
+        const prompt = repair
+          ? buildGuideRepairPrompt(repair.payload)
+          : composeGuideMethodology(
+              typeof config?.instructions === "string"
+                ? config.instructions
+                : undefined
+            ) +
+            "\n\n---\n\n" +
+            buildGuideUserMessage(
+              patch,
+              "static-patch",
+              { ...options, hasLocalAccess: false },
+              prMetadata ? { ...prMetadata, inlineDiff: true } : undefined,
+              changedFiles
+            ) +
+            contextTag;
         rememberContext(prompt, contextSnapshot);
         return {
-          command: [], cwd, prompt, engine: parent.provider, model: "", label: repair ? "Guide Repair · session fork" : "Guided Review · session fork",
+          command: [],
+          cwd,
+          prompt,
+          engine: parent.provider,
+          model: "",
+          label: repair
+            ? "Guide Repair · session fork"
+            : "Guided Review · session fork",
           async run(signal) {
-            const agent = createReadOnlyFork({ ...parent, cwd }, {
-              instructions: 'Generate a Plannotator guided review in a fork of the original conversation. Use inherited context to explain intent, but describe only the supplied review snapshot. Do not implement changes, modify files, submit feedback, or contact external services. Only your final answer is published. Return only JSON without Markdown fences. Initial guide schema:\n' + GUIDE_SCHEMA_JSON + '\nWhen asked to repair specific blocks, return only the requested updates object instead.',
-            });
+            const agent = createReadOnlyFork(
+              { ...parent, cwd },
+              {
+                instructions:
+                  "Generate a Plannotator guided review in a fork of the original conversation. Use inherited context to explain intent, but describe only the supplied review snapshot. Do not implement changes, modify files, submit feedback, or contact external services. Only your final answer is published. Return only JSON without Markdown fences. Initial guide schema:\n" +
+                  GUIDE_SCHEMA_JSON +
+                  "\nWhen asked to repair specific blocks, return only the requested updates object instead.",
+              }
+            );
             try {
               let text = (await agent.answer(prompt, signal)).text;
               let output = parseGuideOutputText(text);
               for (let attempt = 0; output?.focused && attempt < 2; attempt++) {
-                const result = validateGuideOutput(output, changedFiles?.map(file => file.path) ?? parseDiffToFiles(patch).map(file => file.path));
-                if ('error' in result) break;
+                const result = validateGuideOutput(
+                  output,
+                  changedFiles?.map((file) => file.path) ??
+                    parseDiffToFiles(patch).map((file) => file.path)
+                );
+                if ("error" in result) break;
                 output = hydrateGuideContext(result.guide, contextSnapshot);
-                const coverage = analyzeGuideCoverage(output, parseDiffToFiles(patch));
+                const coverage = analyzeGuideCoverage(
+                  output,
+                  parseDiffToFiles(patch)
+                );
                 if (coverage.complete) break;
                 try {
-                  const reply = (await agent.answer(guideBlockRepairPrompt(output, coverage.issues), signal)).text;
-                  const updates = JSON.parse(reply.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim());
+                  const reply = (
+                    await agent.answer(
+                      guideBlockRepairPrompt(output, coverage.issues),
+                      signal
+                    )
+                  ).text;
+                  const updates = JSON.parse(
+                    reply
+                      .replace(/^```(?:json)?\s*/i, "")
+                      .replace(/```\s*$/, "")
+                      .trim()
+                  );
                   output = applyGuideBlockUpdates(output, updates.updates);
                   text = JSON.stringify(output);
-                } catch (error) { signal.throwIfAborted(); break; }
+                } catch (error) {
+                  signal.throwIfAborted();
+                  break;
+                }
               }
               return text;
+            } finally {
+              agent.dispose();
             }
-            finally { agent.dispose(); }
           },
         };
       }
 
-      const engine = (typeof config?.engine === "string" ? config.engine : "claude") as "claude" | "codex" | MarkerEngineId;
-      const explicitModel = typeof config?.model === "string" && config.model ? config.model : null;
+      const engine = (
+        typeof config?.engine === "string" ? config.engine : "claude"
+      ) as "claude" | "codex" | MarkerEngineId;
+      const explicitModel =
+        typeof config?.model === "string" && config.model ? config.model : null;
       // "sonnet" is a Claude model, so we must NOT pass it to Codex or the
       // marker engines (Cursor, OpenCode, Pi) when no model is explicitly
       // selected. Leave their model blank and let each CLI's own default pick.
       const model = explicitModel ?? (engine === "claude" ? "sonnet" : "");
-      const reasoningEffort = typeof config?.reasoningEffort === "string" && config.reasoningEffort ? config.reasoningEffort : undefined;
-      const effort = typeof config?.effort === "string" && config.effort ? config.effort : undefined;
+      const reasoningEffort =
+        typeof config?.reasoningEffort === "string" && config.reasoningEffort
+          ? config.reasoningEffort
+          : undefined;
+      const effort =
+        typeof config?.effort === "string" && config.effort
+          ? config.effort
+          : undefined;
       const fastMode = config?.fastMode === true;
 
       if (repair) {
@@ -763,9 +1059,27 @@ export function createGuideSession(): GuideSession {
         if (markerEngine) {
           const thinking = "minimal";
           const nonce = makeMarkerNonce();
-          const markerPrompt = composeGuideMarkerRepairPrompt(repair.payload, nonce);
-          const { command } = buildMarkerCommand(markerEngine, markerPrompt, model || undefined, cwd, { thinking, cursorSandbox: resolveCursorSandbox(loadConfig()) });
-          return { command, prompt: markerPrompt, cwd, label: "Guide Repair", captureStdout: true, engine: markerEngine.id, model, thinking };
+          const markerPrompt = composeGuideMarkerRepairPrompt(
+            repair.payload,
+            nonce
+          );
+          const { command } = buildMarkerCommand(
+            markerEngine,
+            markerPrompt,
+            model || undefined,
+            cwd,
+            { thinking, cursorSandbox: resolveCursorSandbox(loadConfig()) }
+          );
+          return {
+            command,
+            prompt: markerPrompt,
+            cwd,
+            label: "Guide Repair",
+            captureStdout: true,
+            engine: markerEngine.id,
+            model,
+            thinking,
+          };
         }
 
         const repairPrompt = buildGuideRepairPrompt(repair.payload);
@@ -773,12 +1087,42 @@ export function createGuideSession(): GuideSession {
         if (engine === "codex") {
           const outputPath = generateGuideOutputPath();
           // "low" not "minimal": no current Codex model supports minimal.
-          const command = await buildGuideCodexCommand({ cwd, outputPath, prompt: repairPrompt, model: model || undefined, reasoningEffort: "low", fastMode: false });
-          return { command, outputPath, prompt: repairPrompt, label: "Guide Repair", engine: "codex", model, reasoningEffort: "low" };
+          const command = await buildGuideCodexCommand({
+            cwd,
+            outputPath,
+            prompt: repairPrompt,
+            model: model || undefined,
+            reasoningEffort: "low",
+            fastMode: false,
+          });
+          return {
+            command,
+            outputPath,
+            prompt: repairPrompt,
+            label: "Guide Repair",
+            engine: "codex",
+            model,
+            reasoningEffort: "low",
+          };
         }
 
-        const { command, stdinPrompt } = buildGuideClaudeCommand(repairPrompt, model, "low", { sandbox: resolveClaudeSandbox(loadConfig()) });
-        return { command, stdinPrompt, prompt: repairPrompt, cwd, label: "Guide Repair", captureStdout: true, engine: "claude", model, effort: "low" };
+        const { command, stdinPrompt } = buildGuideClaudeCommand(
+          repairPrompt,
+          model,
+          "low",
+          { sandbox: resolveClaudeSandbox(loadConfig()) }
+        );
+        return {
+          command,
+          stdinPrompt,
+          prompt: repairPrompt,
+          cwd,
+          label: "Guide Repair",
+          captureStdout: true,
+          engine: "claude",
+          model,
+          effort: "low",
+        };
       }
 
       // Reviewer-supplied extra instructions (#1265) apply only to the normal
@@ -786,14 +1130,22 @@ export function createGuideSession(): GuideSession {
       // repair is a mechanical JSON-syntax fix of previously-captured output,
       // and content preferences have no business influencing it.
       const extraInstructions =
-        typeof config?.instructions === "string" && config.instructions.trim().length > 0
+        typeof config?.instructions === "string" &&
+        config.instructions.trim().length > 0
           ? config.instructions
           : undefined;
 
-      const promptPRMetadata = prMetadata && !getPRPlatformCapabilities(prMetadata).agentCliAccess
-        ? { ...prMetadata, inlineDiff: true }
-        : prMetadata;
-      const userMessage = buildGuideUserMessage(patch, diffType, options, promptPRMetadata, changedFiles);
+      const promptPRMetadata =
+        prMetadata && !getPRPlatformCapabilities(prMetadata).agentCliAccess
+          ? { ...prMetadata, inlineDiff: true }
+          : prMetadata;
+      const userMessage = buildGuideUserMessage(
+        patch,
+        diffType,
+        options,
+        promptPRMetadata,
+        changedFiles
+      );
 
       // Marker engines (Cursor, OpenCode, Pi) — none has a schema flag, so the
       // guide contract's marker-delimited JSON block (composeGuideMarkerPrompt)
@@ -803,25 +1155,80 @@ export function createGuideSession(): GuideSession {
       // required — the marker block comes back on stdout NDJSON.
       const markerEngine = MARKER_ENGINES[engine as MarkerEngineId];
       if (markerEngine) {
-        const thinking = typeof config?.thinking === "string" && config.thinking ? config.thinking : undefined;
+        const thinking =
+          typeof config?.thinking === "string" && config.thinking
+            ? config.thinking
+            : undefined;
         const nonce = makeMarkerNonce();
-        const markerPrompt = composeGuideMarkerPrompt(userMessage, nonce, extraInstructions) + contextTag;
+        const markerPrompt =
+          composeGuideMarkerPrompt(userMessage, nonce, extraInstructions) +
+          contextTag;
         rememberContext(markerPrompt, contextSnapshot);
-        const { command } = buildMarkerCommand(markerEngine, markerPrompt, model || undefined, cwd, { thinking, cursorSandbox: resolveCursorSandbox(loadConfig()) });
-        return { command, prompt: markerPrompt, cwd, label: "Guided Review", captureStdout: true, engine: markerEngine.id, model, thinking };
+        const { command } = buildMarkerCommand(
+          markerEngine,
+          markerPrompt,
+          model || undefined,
+          cwd,
+          { thinking, cursorSandbox: resolveCursorSandbox(loadConfig()) }
+        );
+        return {
+          command,
+          prompt: markerPrompt,
+          cwd,
+          label: "Guided Review",
+          captureStdout: true,
+          engine: markerEngine.id,
+          model,
+          thinking,
+        };
       }
 
-      const prompt = composeGuideMethodology(extraInstructions) + "\n\n---\n\n" + userMessage + contextTag;
+      const prompt =
+        composeGuideMethodology(extraInstructions) +
+        "\n\n---\n\n" +
+        userMessage +
+        contextTag;
       rememberContext(prompt, contextSnapshot);
 
       if (engine === "codex") {
         const outputPath = generateGuideOutputPath();
-        const command = await buildGuideCodexCommand({ cwd, outputPath, prompt, model: model || undefined, reasoningEffort, fastMode });
-        return { command, outputPath, prompt, label: "Guided Review", engine: "codex", model, reasoningEffort, fastMode: fastMode || undefined };
+        const command = await buildGuideCodexCommand({
+          cwd,
+          outputPath,
+          prompt,
+          model: model || undefined,
+          reasoningEffort,
+          fastMode,
+        });
+        return {
+          command,
+          outputPath,
+          prompt,
+          label: "Guided Review",
+          engine: "codex",
+          model,
+          reasoningEffort,
+          fastMode: fastMode || undefined,
+        };
       }
 
-      const { command, stdinPrompt } = buildGuideClaudeCommand(prompt, model, effort, { sandbox: resolveClaudeSandbox(loadConfig()) });
-      return { command, stdinPrompt, prompt, cwd, label: "Guided Review", captureStdout: true, engine: "claude", model, effort };
+      const { command, stdinPrompt } = buildGuideClaudeCommand(
+        prompt,
+        model,
+        effort,
+        { sandbox: resolveClaudeSandbox(loadConfig()) }
+      );
+      return {
+        command,
+        stdinPrompt,
+        prompt,
+        cwd,
+        label: "Guided Review",
+        captureStdout: true,
+        engine: "claude",
+        model,
+        effort,
+      };
     },
 
     async onJobComplete({ job, meta, changedFiles, launchReview }) {
@@ -863,19 +1270,31 @@ export function createGuideSession(): GuideSession {
         // block can be trusted, so parsing fails closed below (same
         // discipline as the review path's marker ingestion).
         const nonce = extractMarkerNonce(job.prompt ?? "");
-        output = nonce && meta.stdout ? parseGuideMarkerOutput(meta.stdout, markerEngine, nonce) : null;
+        output =
+          nonce && meta.stdout
+            ? parseGuideMarkerOutput(meta.stdout, markerEngine, nonce)
+            : null;
         if (meta.stdout) {
           // A valid guide always wins, even if the stream contains an earlier
           // transient error. Only classify the structured provider failure
           // after strict marker parsing has failed.
           if (!output) {
-            const { providerError } = reduceMarkerStream(meta.stdout, markerEngine);
+            const { providerError } = reduceMarkerStream(
+              meta.stdout,
+              markerEngine
+            );
             if (providerError) {
-              console.error(`[guide] ${markerEngine.author} provider error for job ${job.id}: ${providerError}`);
+              console.error(
+                `[guide] ${markerEngine.author} provider error for job ${job.id}: ${providerError}`
+              );
               return { summary: null, error: providerError };
             }
           }
-          rawCandidate = extractMarkerFailedPayload(markerEngine, meta.stdout, nonce);
+          rawCandidate = extractMarkerFailedPayload(
+            markerEngine,
+            meta.stdout,
+            nonce
+          );
         }
       } else if (job.engine === "codex" && meta.outputPath) {
         const rawText = await readGuideOutputFile(meta.outputPath);
@@ -908,20 +1327,41 @@ export function createGuideSession(): GuideSession {
 
       if (generatedHere && !result.guide.focused) {
         stashFailedPayload(failedPayloads, job.id, rawCandidate);
-        return { summary: null, error: "Guide incomplete: return focused blocks with stable ids and source ranges; every block must display at most 250 lines." };
+        return {
+          summary: null,
+          error:
+            "Guide incomplete: return focused blocks with stable ids and source ranges; every block must display at most 250 lines.",
+        };
       }
       if (result.guide.focused) {
-        const draft = validateFocused(job.id, result.guide, launchReview?.rawPatch ?? '', jobContexts.get(job.id));
+        const draft = validateFocused(
+          job.id,
+          result.guide,
+          launchReview?.rawPatch ?? "",
+          jobContexts.get(job.id)
+        );
         if (!draft.coverage.complete) {
-          stashFailedPayload(failedPayloads, job.id, JSON.stringify(draft.guide));
-          return { summary: null, error: 'Guide incomplete: ' + draft.coverage.issues.map(issue => issue.message).join('; ') };
+          stashFailedPayload(
+            failedPayloads,
+            job.id,
+            JSON.stringify(draft.guide)
+          );
+          return {
+            summary: null,
+            error:
+              "Guide incomplete: " +
+              draft.coverage.issues.map((issue) => issue.message).join("; "),
+          };
         }
         result.guide = draft.guide;
       }
       guideResults.set(job.id, result.guide);
       failedPayloads.delete(job.id);
 
-      const totalFiles = result.guide.sections.reduce((n, s) => n + s.diffs.length, 0);
+      const totalFiles = result.guide.sections.reduce(
+        (n, s) => n + s.diffs.length,
+        0
+      );
       const summary: GuideSessionJobSummary = {
         correctness: "Guide Generated",
         explanation: `${result.guide.sections.length} section${result.guide.sections.length !== 1 ? "s" : ""}, ${totalFiles} file${totalFiles !== 1 ? "s" : ""} placed`,
@@ -964,7 +1404,10 @@ export function createGuideSession(): GuideSession {
         parsed = undefined;
       }
 
-      const hasSections = !!parsed && typeof parsed === "object" && Array.isArray((parsed as Record<string, unknown>).sections);
+      const hasSections =
+        !!parsed &&
+        typeof parsed === "object" &&
+        Array.isArray((parsed as Record<string, unknown>).sections);
       if (!hasSections) {
         // Straight parse failed, or produced something not guide-shaped yet —
         // let mechanical repair take a pass at the raw text either way.
@@ -979,29 +1422,55 @@ export function createGuideSession(): GuideSession {
       // attempt(s) were validated against (recorded in onJobComplete), not
       // whatever patch happens to be on screen right now — falls back to the
       // caller-supplied set only if nothing was ever recorded for this job.
-      const changedFiles = launchChangedFiles.get(jobId) ?? fallbackChangedFiles;
+      const changedFiles =
+        launchChangedFiles.get(jobId) ?? fallbackChangedFiles;
       const result = validateGuideOutput(parsed, changedFiles);
       if ("error" in result) return { error: result.error };
 
-      if ((focusedJobs.has(jobId) || drafts.has(jobId)) && !result.guide.focused) {
-        return { error: "Guide incomplete: use focused blocks with stable ids and source ranges; whole-file legacy output cannot replace a focused guide." };
+      if (
+        (focusedJobs.has(jobId) || drafts.has(jobId)) &&
+        !result.guide.focused
+      ) {
+        return {
+          error:
+            "Guide incomplete: use focused blocks with stable ids and source ranges; whole-file legacy output cannot replace a focused guide.",
+        };
       }
       if (result.guide.focused) {
         const previous = drafts.get(jobId);
-        const draft = validateFocused(jobId, result.guide, launchReviews.get(jobId)?.rawPatch ?? '', jobContexts.get(jobId), false);
+        const draft = validateFocused(
+          jobId,
+          result.guide,
+          launchReviews.get(jobId)?.rawPatch ?? "",
+          jobContexts.get(jobId),
+          false
+        );
         if (!draft.coverage.complete) {
           if (!guideResults.has(jobId)) drafts.set(jobId, draft);
-          return { error: 'Guide incomplete: ' + draft.coverage.issues.map(issue => issue.message).join('; ') };
+          return {
+            error:
+              "Guide incomplete: " +
+              draft.coverage.issues.map((issue) => issue.message).join("; "),
+          };
         }
         drafts.set(jobId, draft);
         const reviewed = [...(guideReviewed.get(jobId) ?? [])];
-        previous?.guide.sections.forEach((section, index) => { if (JSON.stringify(section) !== JSON.stringify(draft.guide.sections[index])) reviewed[index] = false; });
+        previous?.guide.sections.forEach((section, index) => {
+          if (
+            JSON.stringify(section) !==
+            JSON.stringify(draft.guide.sections[index])
+          )
+            reviewed[index] = false;
+        });
         guideReviewed.set(jobId, reviewed);
         result.guide = draft.guide;
       }
       guideResults.set(jobId, result.guide);
       failedPayloads.delete(jobId);
-      const files = result.guide.sections.reduce((n, s) => n + s.diffs.length, 0);
+      const files = result.guide.sections.reduce(
+        (n, s) => n + s.diffs.length,
+        0
+      );
       return { ok: true, sections: result.guide.sections.length, files };
     },
   };

@@ -12,7 +12,12 @@
 // Types
 // ---------------------------------------------------------------------------
 
-export type AgentJobStatus = "starting" | "running" | "done" | "failed" | "killed";
+export type AgentJobStatus =
+  | "starting"
+  | "running"
+  | "done"
+  | "failed"
+  | "killed";
 
 /**
  * Snapshot of the diff the reviewer was looking at when this job was launched.
@@ -42,12 +47,14 @@ export interface AgentJobAnnotationContext {
 
 /** Stamp completed review findings with the diff snapshot the agent reviewed. */
 export function getAgentJobAnnotationContext(
-  diffContext?: AgentJobDiffContext,
+  diffContext?: AgentJobDiffContext
 ): AgentJobAnnotationContext {
   if (!diffContext) return {};
   // `commit:<sha>` (git) and `jj-commit:<commit id>` (jj) are the same
   // single-commit detour; findings anchor to that commit's diff either way.
-  const commitPrefix = ["commit:", "jj-commit:"].find((prefix) => diffContext.mode.startsWith(prefix));
+  const commitPrefix = ["commit:", "jj-commit:"].find((prefix) =>
+    diffContext.mode.startsWith(prefix)
+  );
   if (commitPrefix) {
     const commitSha = diffContext.mode.slice(commitPrefix.length);
     return commitSha ? { commitSha } : {};
@@ -57,7 +64,9 @@ export function getAgentJobAnnotationContext(
     gitButlerDiffType: diffContext.mode,
     ...(diffContext.label ? { gitButlerDiffLabel: diffContext.label } : {}),
     ...(diffContext.base ? { gitButlerBase: diffContext.base } : {}),
-    ...(diffContext.snapshotId ? { gitButlerSnapshotId: diffContext.snapshotId } : {}),
+    ...(diffContext.snapshotId
+      ? { gitButlerSnapshotId: diffContext.snapshotId }
+      : {}),
   };
 }
 
@@ -200,7 +209,8 @@ export function jobSource(id: string): string {
 // ---------------------------------------------------------------------------
 
 /** Calm, provider-neutral failure reason. Never leak schema/CLI internals. */
-export const REVIEW_OUTPUT_FAILED = "Review finished but produced no usable findings.";
+export const REVIEW_OUTPUT_FAILED =
+  "Review finished but produced no usable findings.";
 
 /** Flip a job to failed with a calm one-liner (Code Tour precedent). */
 export function markJobReviewFailed(job: AgentJobInfo, error: string): void {

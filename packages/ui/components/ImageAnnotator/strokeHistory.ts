@@ -1,4 +1,4 @@
-import { DEFAULT_STATE, type AnnotatorState, type Stroke } from './types';
+import { DEFAULT_STATE, type AnnotatorState, type Stroke } from "./types";
 
 /** Internal image-annotator state that adds redo without widening the published state contract. */
 export interface StrokeHistoryState extends AnnotatorState {
@@ -13,7 +13,10 @@ export const DEFAULT_STROKE_HISTORY_STATE: StrokeHistoryState = {
 };
 
 /** Commit a completed stroke and invalidate the abandoned redo branch. */
-export function recordStroke(state: StrokeHistoryState, stroke: Stroke): StrokeHistoryState {
+export function recordStroke(
+  state: StrokeHistoryState,
+  stroke: Stroke
+): StrokeHistoryState {
   return {
     ...state,
     strokes: [...state.strokes, stroke],
@@ -47,8 +50,15 @@ export function redoStroke(state: StrokeHistoryState): StrokeHistoryState {
 }
 
 /** Clear the canvas and invalidate both stroke branches. */
-export function clearStrokeHistory(state: StrokeHistoryState): StrokeHistoryState {
-  if (state.strokes.length === 0 && state.futureStrokes.length === 0 && state.currentStroke === null) return state;
+export function clearStrokeHistory(
+  state: StrokeHistoryState
+): StrokeHistoryState {
+  if (
+    state.strokes.length === 0 &&
+    state.futureStrokes.length === 0 &&
+    state.currentStroke === null
+  )
+    return state;
   return {
     ...state,
     strokes: [],

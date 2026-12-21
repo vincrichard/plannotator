@@ -8,9 +8,17 @@
  * Runtime-agnostic: uses only node:fs, node:path, node:os, node:crypto.
  */
 
-import { join } from "path";
-import { mkdirSync, writeFileSync, readFileSync, renameSync, unlinkSync, existsSync } from "fs";
 import { createHash } from "crypto";
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  existsSync,
+} from "fs";
+import { join } from "path";
+
 import { getPlannotatorDataDir } from "./data-dir";
 
 /**
@@ -49,7 +57,9 @@ function readTombstoneGeneration(key: string): number | null {
   try {
     if (!existsSync(filePath)) return null;
     const parsed = JSON.parse(readFileSync(filePath, "utf-8"));
-    return readGeneration((parsed as { draftGeneration?: unknown }).draftGeneration);
+    return readGeneration(
+      (parsed as { draftGeneration?: unknown }).draftGeneration
+    );
   } catch {
     return null;
   }
@@ -70,7 +80,9 @@ function readStoredDraftGeneration(key: string): number | null {
   try {
     if (!existsSync(filePath)) return null;
     const parsed = JSON.parse(readFileSync(filePath, "utf-8"));
-    return readGeneration((parsed as { draftGeneration?: unknown }).draftGeneration);
+    return readGeneration(
+      (parsed as { draftGeneration?: unknown }).draftGeneration
+    );
   } catch {
     return null;
   }
@@ -102,13 +114,23 @@ function clearTombstone(key: string): void {
  * Save a draft to disk.
  */
 export function saveDraft(key: string, data: object): boolean {
-  const draftGeneration = readGeneration((data as { draftGeneration?: unknown }).draftGeneration);
+  const draftGeneration = readGeneration(
+    (data as { draftGeneration?: unknown }).draftGeneration
+  );
   const deletedGeneration = readTombstoneGeneration(key);
-  if (draftGeneration !== null && deletedGeneration !== null && draftGeneration <= deletedGeneration) {
+  if (
+    draftGeneration !== null &&
+    deletedGeneration !== null &&
+    draftGeneration <= deletedGeneration
+  ) {
     return false;
   }
   const storedGeneration = readStoredDraftGeneration(key);
-  if (draftGeneration !== null && storedGeneration !== null && draftGeneration < storedGeneration) {
+  if (
+    draftGeneration !== null &&
+    storedGeneration !== null &&
+    draftGeneration < storedGeneration
+  ) {
     return false;
   }
 
@@ -133,9 +155,15 @@ export function loadDraft(key: string): object | null {
   try {
     if (!existsSync(filePath)) return null;
     const draft = JSON.parse(readFileSync(filePath, "utf-8"));
-    const draftGeneration = readGeneration((draft as { draftGeneration?: unknown }).draftGeneration);
+    const draftGeneration = readGeneration(
+      (draft as { draftGeneration?: unknown }).draftGeneration
+    );
     const deletedGeneration = readTombstoneGeneration(key);
-    if (draftGeneration !== null && deletedGeneration !== null && draftGeneration <= deletedGeneration) {
+    if (
+      draftGeneration !== null &&
+      deletedGeneration !== null &&
+      draftGeneration <= deletedGeneration
+    ) {
       return null;
     }
     return draft;

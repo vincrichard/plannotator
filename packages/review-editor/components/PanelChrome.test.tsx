@@ -1,7 +1,9 @@
 /** DOM-gated coverage for the file-panel utility row and compact controls. */
 import { afterEach, describe, expect, test } from "bun:test";
+
 import React, { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+
 import { PanelControlsRow } from "./PanelChrome";
 
 const hasDom = typeof document !== "undefined";
@@ -50,7 +52,7 @@ describe("PanelControlsRow", () => {
             onCopy={() => {
               copyCount += 1;
             }}
-          />,
+          />
         );
       });
 
@@ -59,17 +61,17 @@ describe("PanelControlsRow", () => {
       expect(viewedControls?.textContent).toContain("0/22");
       expect(host.firstElementChild?.firstElementChild).toBe(viewedControls);
       expect(
-        host.querySelector('[aria-label="Show viewed files"]'),
+        host.querySelector('[aria-label="Show viewed files"]')
       ).not.toBeNull();
       const copy = host.querySelector<HTMLButtonElement>(
-        '[aria-label="Copy all diffs"]',
+        '[aria-label="Copy all diffs"]'
       );
       expect(copy).not.toBeNull();
       await act(async () => copy?.click());
       expect(copyCount).toBe(1);
 
       const settings = host.querySelector<HTMLButtonElement>(
-        '[aria-label="Tree controls"]',
+        '[aria-label="Tree controls"]'
       );
       expect(settings).not.toBeNull();
       await act(async () => {
@@ -78,7 +80,7 @@ describe("PanelControlsRow", () => {
       });
 
       const popup = document.querySelector<HTMLElement>(
-        "[data-review-tree-settings]",
+        "[data-review-tree-settings]"
       );
       expect(popup).not.toBeNull();
       const switches =
@@ -92,11 +94,13 @@ describe("PanelControlsRow", () => {
       expect(host.querySelector('[aria-label="Hide viewed files"]')).toBeNull();
       expect(host.textContent).not.toContain("0/22");
       await act(async () => switches?.[0]?.click());
-      expect(host.querySelector('[aria-label="Hide viewed files"]')).not.toBeNull();
+      expect(
+        host.querySelector('[aria-label="Hide viewed files"]')
+      ).not.toBeNull();
       await act(async () => switches?.[1]?.click());
       expect(switches?.[0]?.getAttribute("aria-checked")).toBe("true");
       expect(switches?.[1]?.getAttribute("aria-checked")).toBe("false");
-    },
+    }
   );
 
   test.skipIf(!hasDom)(
@@ -121,20 +125,27 @@ describe("PanelControlsRow", () => {
               showStageControls
               onToggleShowStageControls={() => {}}
               autoViewed={autoViewed}
-              onToggleAutoViewed={() => { autoViewed = !autoViewed; void render(); }}
-            />,
+              onToggleAutoViewed={() => {
+                autoViewed = !autoViewed;
+                void render();
+              }}
+            />
           );
         });
       };
       await render();
 
       await act(async () => {
-        host?.querySelector<HTMLButtonElement>('[aria-label="Tree controls"]')?.click();
+        host
+          ?.querySelector<HTMLButtonElement>('[aria-label="Tree controls"]')
+          ?.click();
         await Promise.resolve();
       });
-      const popup = document.querySelector<HTMLElement>("[data-review-tree-settings]");
+      const popup = document.querySelector<HTMLElement>(
+        "[data-review-tree-settings]"
+      );
       const toggle = popup?.querySelector<HTMLButtonElement>(
-        "[data-review-auto-viewed-toggle]",
+        "[data-review-auto-viewed-toggle]"
       );
       expect(toggle).not.toBeNull();
       expect(toggle?.getAttribute("aria-checked")).toBe("true");
@@ -144,8 +155,8 @@ describe("PanelControlsRow", () => {
         document
           .querySelector<HTMLElement>("[data-review-tree-settings]")
           ?.querySelector("[data-review-auto-viewed-toggle]")
-          ?.getAttribute("aria-checked"),
+          ?.getAttribute("aria-checked")
       ).toBe("false");
-    },
+    }
   );
 });

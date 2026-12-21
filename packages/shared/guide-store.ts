@@ -20,19 +20,29 @@
  * skip-and-log discipline); writes are atomic (tmp + rename).
  */
 
-import { join, resolve, basename } from "path";
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, renameSync, unlinkSync, existsSync } from "fs";
 import { createHash } from "crypto";
-import { getPlannotatorDataDir } from "./data-dir";
-import { parseRemoteUrl, parseRemoteHost } from "./repo";
-import { getDisplayRepo, parsePRUrl } from "./pr-types";
-import type { CodeGuideOutput, SavedGuideListEntry } from "./guide";
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  unlinkSync,
+  existsSync,
+} from "fs";
+import { join, resolve, basename } from "path";
+
 import {
   buildGuideSnapshot,
   type GuideLaunchReview,
   type GuideSnapshot,
   type GuideSnapshotSource,
 } from "@plannotator/core/guide-format";
+
+import { getPlannotatorDataDir } from "./data-dir";
+import type { CodeGuideOutput, SavedGuideListEntry } from "./guide";
+import { getDisplayRepo, parsePRUrl } from "./pr-types";
+import { parseRemoteUrl, parseRemoteHost } from "./repo";
 
 export type { SavedGuideListEntry };
 
@@ -110,7 +120,9 @@ export interface SavedGuideReview {
 // ---------------------------------------------------------------------------
 
 function sanitizeKeySegment(segment: string): string {
-  const cleaned = segment.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^[.\-]+|[.\-]+$/g, "");
+  const cleaned = segment
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^[.\-]+|[.\-]+$/g, "");
   return cleaned || "x";
 }
 
@@ -142,7 +154,9 @@ export function deriveGuideRepoKeyFromPRUrl(prUrl: string): string | null {
   const ref = parsePRUrl(prUrl);
   if (!ref) return null;
   const path = getDisplayRepo(ref);
-  return [ref.host, ...path.split("/").filter(Boolean)].map(sanitizeKeySegment).join("__");
+  return [ref.host, ...path.split("/").filter(Boolean)]
+    .map(sanitizeKeySegment)
+    .join("__");
 }
 
 /**
@@ -204,8 +218,20 @@ function coerceReviewed(value: unknown, sectionCount: number): boolean[] {
 
 /** Top-level envelope keys this version reads. Anything else is carried through untouched (see `parseEnvelope`). */
 const KNOWN_ENVELOPE_KEYS = new Set<string>([
-  "version", "savedAt", "label", "title", "engine", "model", "headSha", "prUrl", "generatedAt",
-  "customInstructions", "review", "share", "guide", "reviewed",
+  "version",
+  "savedAt",
+  "label",
+  "title",
+  "engine",
+  "model",
+  "headSha",
+  "prUrl",
+  "generatedAt",
+  "customInstructions",
+  "review",
+  "share",
+  "guide",
+  "reviewed",
 ]);
 
 /**
@@ -229,7 +255,8 @@ function parseEnvelope(raw: string): SavedGuideEnvelope | null {
   const guide = obj.guide as Record<string, unknown> | undefined;
   if (!guide || typeof guide !== "object") return null;
   if (typeof guide.title !== "string") return null;
-  if (!Array.isArray(guide.sections) || guide.sections.length === 0) return null;
+  if (!Array.isArray(guide.sections) || guide.sections.length === 0)
+    return null;
   const sectionCount = guide.sections.length;
   const review = parseSavedReview(obj.review);
   const share = parseSavedShare(obj.share);
@@ -245,10 +272,16 @@ function parseEnvelope(raw: string): SavedGuideEnvelope | null {
     title: typeof obj.title === "string" ? obj.title : (guide.title as string),
     ...(typeof obj.engine === "string" ? { engine: obj.engine } : {}),
     ...(typeof obj.model === "string" ? { model: obj.model } : {}),
-    ...(typeof obj.headSha === "string" && obj.headSha ? { headSha: obj.headSha } : {}),
+    ...(typeof obj.headSha === "string" && obj.headSha
+      ? { headSha: obj.headSha }
+      : {}),
     ...(typeof obj.prUrl === "string" && obj.prUrl ? { prUrl: obj.prUrl } : {}),
-    ...(typeof obj.generatedAt === "number" ? { generatedAt: obj.generatedAt } : {}),
-    ...(typeof obj.customInstructions === "string" && obj.customInstructions ? { customInstructions: obj.customInstructions } : {}),
+    ...(typeof obj.generatedAt === "number"
+      ? { generatedAt: obj.generatedAt }
+      : {}),
+    ...(typeof obj.customInstructions === "string" && obj.customInstructions
+      ? { customInstructions: obj.customInstructions }
+      : {}),
     ...(review ? { review } : {}),
     ...(share ? { share } : {}),
     guide: guide as unknown as CodeGuideOutput,
@@ -262,10 +295,21 @@ function parseSavedReview(value: unknown): SavedGuideReview | null {
   if (!value || typeof value !== "object") return null;
   const r = value as Record<string, unknown>;
   const source = r.source as Record<string, unknown> | undefined;
-  if (typeof r.gitRef !== "string" || typeof r.patchFile !== "string") return null;
-  if (!source || typeof source !== "object" || typeof source.kind !== "string" || !SOURCE_KINDS.has(source.kind)) return null;
+  if (typeof r.gitRef !== "string" || typeof r.patchFile !== "string")
+    return null;
+  if (
+    !source ||
+    typeof source !== "object" ||
+    typeof source.kind !== "string" ||
+    !SOURCE_KINDS.has(source.kind)
+  )
+    return null;
   // Guard the sibling file reference: a plain file name in this directory, nothing else.
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.patch$/.test(r.patchFile) || r.patchFile.includes("..")) return null;
+  if (
+    !/^[A-Za-z0-9][A-Za-z0-9._-]*\.patch$/.test(r.patchFile) ||
+    r.patchFile.includes("..")
+  )
+    return null;
   return {
     gitRef: r.gitRef,
     ...(typeof r.diffType === "string" ? { diffType: r.diffType } : {}),
@@ -285,7 +329,8 @@ function parseSavedShare(value: unknown): SavedGuideShare | null {
   return {
     id: r.id,
     url: r.url,
-    createdAt: typeof r.createdAt === "string" ? r.createdAt : new Date(0).toISOString(),
+    createdAt:
+      typeof r.createdAt === "string" ? r.createdAt : new Date(0).toISOString(),
     deleteToken: r.deleteToken,
     serviceUrl: r.serviceUrl,
   };
@@ -295,7 +340,11 @@ function parseSavedShare(value: unknown): SavedGuideShare | null {
  * Atomically write a guide envelope. Returns false (never throws) on invalid
  * id or write failure — persistence must never break the review session.
  */
-export function saveGuide(repoKey: string, id: string, envelope: SavedGuideEnvelope): boolean {
+export function saveGuide(
+  repoKey: string,
+  id: string,
+  envelope: SavedGuideEnvelope
+): boolean {
   if (!isValidGuideId(id)) return false;
   try {
     mkdirSync(guidesDir(repoKey), { recursive: true });
@@ -315,7 +364,11 @@ export function saveGuide(repoKey: string, id: string, envelope: SavedGuideEnvel
  * false (never throws) on failure. Callers write the patch BEFORE the envelope
  * that references it, so an envelope never points at a missing file.
  */
-export function saveGuidePatch(repoKey: string, id: string, rawPatch: string): boolean {
+export function saveGuidePatch(
+  repoKey: string,
+  id: string,
+  rawPatch: string
+): boolean {
   if (!isValidGuideId(id)) return false;
   try {
     mkdirSync(guidesDir(repoKey), { recursive: true });
@@ -331,7 +384,10 @@ export function saveGuidePatch(repoKey: string, id: string, rawPatch: string): b
 }
 
 /** Read the patch referenced by an envelope. Missing → null. */
-export function loadGuidePatch(repoKey: string, envelope: SavedGuideEnvelope): string | null {
+export function loadGuidePatch(
+  repoKey: string,
+  envelope: SavedGuideEnvelope
+): string | null {
   if (!envelope.review) return null;
   try {
     const filePath = join(guidesDir(repoKey), envelope.review.patchFile);
@@ -346,7 +402,10 @@ export function loadGuidePatch(repoKey: string, envelope: SavedGuideEnvelope): s
  * Turn a saved guide (+ its patch) into a portable snapshot. Null when the
  * guide predates portable exports (no review block / no patch on disk).
  */
-export function buildSavedGuideSnapshot(repoKey: string, envelope: SavedGuideEnvelope): GuideSnapshot | null {
+export function buildSavedGuideSnapshot(
+  repoKey: string,
+  envelope: SavedGuideEnvelope
+): GuideSnapshot | null {
   const rawPatch = loadGuidePatch(repoKey, envelope);
   if (rawPatch === null || !envelope.review) return null;
   return buildGuideSnapshot({
@@ -362,7 +421,9 @@ export function buildSavedGuideSnapshot(repoKey: string, envelope: SavedGuideEnv
     generator: {
       engine: envelope.engine,
       model: envelope.model,
-      generatedAt: envelope.generatedAt ? new Date(envelope.generatedAt).toISOString() : undefined,
+      generatedAt: envelope.generatedAt
+        ? new Date(envelope.generatedAt).toISOString()
+        : undefined,
       customInstructions: envelope.customInstructions,
     },
   });
@@ -373,7 +434,9 @@ export function buildSavedGuideSnapshot(repoKey: string, envelope: SavedGuideEnv
  * no session and therefore no repo key. Ids embed a timestamp + slug, so
  * collisions across shelves are practically impossible; the first match wins.
  */
-export function findSavedGuideById(id: string): { repoKey: string; envelope: SavedGuideEnvelope } | null {
+export function findSavedGuideById(
+  id: string
+): { repoKey: string; envelope: SavedGuideEnvelope } | null {
   if (!isValidGuideId(id)) return null;
   let repoKeys: string[];
   try {
@@ -389,23 +452,35 @@ export function findSavedGuideById(id: string): { repoKey: string; envelope: Sav
 }
 
 /** Every saved guide across every repo shelf, newest first — for the CLI list. */
-export function listAllSavedGuides(): Array<{ repoKey: string; id: string; envelope: SavedGuideEnvelope }> {
+export function listAllSavedGuides(): Array<{
+  repoKey: string;
+  id: string;
+  envelope: SavedGuideEnvelope;
+}> {
   let repoKeys: string[];
   try {
     repoKeys = readdirSync(join(getPlannotatorDataDir(), "guides"));
   } catch {
     return [];
   }
-  const out: Array<{ repoKey: string; id: string; envelope: SavedGuideEnvelope }> = [];
+  const out: Array<{
+    repoKey: string;
+    id: string;
+    envelope: SavedGuideEnvelope;
+  }> = [];
   for (const repoKey of repoKeys) {
-    for (const { id, envelope } of listGuides(repoKey)) out.push({ repoKey, id, envelope });
+    for (const { id, envelope } of listGuides(repoKey))
+      out.push({ repoKey, id, envelope });
   }
   out.sort((a, b) => b.envelope.savedAt - a.envelope.savedAt);
   return out;
 }
 
 /** Load one saved guide. Missing/corrupt/invalid → null. */
-export function loadGuide(repoKey: string, id: string): SavedGuideEnvelope | null {
+export function loadGuide(
+  repoKey: string,
+  id: string
+): SavedGuideEnvelope | null {
   if (!isValidGuideId(id)) return null;
   try {
     const filePath = guidePath(repoKey, id);
@@ -417,7 +492,11 @@ export function loadGuide(repoKey: string, id: string): SavedGuideEnvelope | nul
 }
 
 /** Update the reviewed array of a saved guide in place (atomic rewrite). */
-export function updateGuideReviewed(repoKey: string, id: string, reviewed: boolean[]): boolean {
+export function updateGuideReviewed(
+  repoKey: string,
+  id: string,
+  reviewed: boolean[]
+): boolean {
   const envelope = loadGuide(repoKey, id);
   if (!envelope) return false;
   return saveGuide(repoKey, id, {
@@ -431,7 +510,11 @@ export function updateGuideReviewed(repoKey: string, id: string, reviewed: boole
  * rewrite of the whole envelope; false when the guide does not exist or the
  * write failed.
  */
-export function updateGuideShare(repoKey: string, id: string, share: SavedGuideShare | null): boolean {
+export function updateGuideShare(
+  repoKey: string,
+  id: string,
+  share: SavedGuideShare | null
+): boolean {
   const envelope = loadGuide(repoKey, id);
   if (!envelope) return false;
   const { share: _previous, ...rest } = envelope;
@@ -439,7 +522,9 @@ export function updateGuideShare(repoKey: string, id: string, share: SavedGuideS
 }
 
 /** List all saved guides for a repo, newest first. Corrupt files are skipped. */
-export function listGuides(repoKey: string): Array<{ id: string; envelope: SavedGuideEnvelope }> {
+export function listGuides(
+  repoKey: string
+): Array<{ id: string; envelope: SavedGuideEnvelope }> {
   let names: string[];
   try {
     names = readdirSync(guidesDir(repoKey));
@@ -466,7 +551,10 @@ export function deleteGuide(repoKey: string, id: string): boolean {
     if (!existsSync(filePath)) return false;
     unlinkSync(filePath);
     // Best-effort: the patch is worthless without its envelope.
-    try { const patchPath = guidePatchPath(repoKey, id); if (existsSync(patchPath)) unlinkSync(patchPath); } catch {}
+    try {
+      const patchPath = guidePatchPath(repoKey, id);
+      if (existsSync(patchPath)) unlinkSync(patchPath);
+    } catch {}
     return true;
   } catch {
     return false;
@@ -524,7 +612,7 @@ export interface GuideStoreSession {
     data: CodeGuideOutput & { reviewed?: boolean[] },
     launchContext?: GuideLaunchContext,
     /** The review the guide describes, captured at launch (decision record D6). Stored beside the envelope; enables export. */
-    launchReview?: GuideLaunchReview,
+    launchReview?: GuideLaunchReview
   ): Promise<void>;
   /** True when this live job id has already been autosaved this session. */
   isJobSaved(jobId: string): boolean;
@@ -532,8 +620,11 @@ export interface GuideStoreSession {
   writeThroughReviewed(jobId: string, reviewed: boolean[]): Promise<void>;
   /** Serve a saved guide as guide data (guide + reviewed + saved/moved flags). */
   getSavedGuideData(
-    id: string,
-  ): Promise<(CodeGuideOutput & { reviewed: boolean[]; saved: true; moved: boolean }) | null>;
+    id: string
+  ): Promise<
+    | (CodeGuideOutput & { reviewed: boolean[]; saved: true; moved: boolean })
+    | null
+  >;
   /** Persist reviewed state for a saved guide (`saved:{id}` PUT). */
   updateSavedReviewed(id: string, reviewed: boolean[]): Promise<boolean>;
   /** GET /api/guides rows, newest first. */
@@ -550,11 +641,24 @@ export interface GuideStoreSession {
    * when nothing is persisted. Backs the share-link bookkeeping
    * (`updateGuideShare`) so a saved guide remembers its link.
    */
-  locateEnvelope(jobId: string): Promise<{ repoKey: string; id: string; envelope: SavedGuideEnvelope } | null>;
+  locateEnvelope(jobId: string): Promise<{
+    repoKey: string;
+    id: string;
+    envelope: SavedGuideEnvelope;
+  } | null>;
 }
 
-export function createGuideStoreSession(options: GuideStoreSessionOptions): GuideStoreSession {
-  const { runGit, getGitCwd, getPRInfo, getBranchLabel, getFallbackDir, writesEnabled } = options;
+export function createGuideStoreSession(
+  options: GuideStoreSessionOptions
+): GuideStoreSession {
+  const {
+    runGit,
+    getGitCwd,
+    getPRInfo,
+    getBranchLabel,
+    getFallbackDir,
+    writesEnabled,
+  } = options;
 
   /** jobId → saved location, for reviewed write-through and the `saved` flag.
    *  Carries the repo key the save actually landed under (launch-time PR key
@@ -578,7 +682,8 @@ export function createGuideStoreSession(options: GuideStoreSessionOptions): Guid
             if (key) return key;
           }
           const toplevel = await runGit(["rev-parse", "--show-toplevel"], cwd);
-          if (toplevel?.trim()) return deriveGuideRepoKeyFallback(toplevel.trim());
+          if (toplevel?.trim())
+            return deriveGuideRepoKeyFallback(toplevel.trim());
         }
         return deriveGuideRepoKeyFallback(getFallbackDir());
       })().catch(() => deriveGuideRepoKeyFallback(getFallbackDir()));
@@ -600,8 +705,10 @@ export function createGuideStoreSession(options: GuideStoreSessionOptions): Guid
     return undefined;
   };
 
-  const isMoved = (stored: string | undefined, current: string | undefined): boolean =>
-    !!(stored && current && stored !== current);
+  const isMoved = (
+    stored: string | undefined,
+    current: string | undefined
+  ): boolean => !!(stored && current && stored !== current);
 
   return {
     async captureLaunchContext() {
@@ -609,7 +716,9 @@ export function createGuideStoreSession(options: GuideStoreSessionOptions): Guid
       return {
         ...(pr ? { pr } : {}),
         ...(getBranchLabel() ? { branchLabel: getBranchLabel() } : {}),
-        ...(await currentHeadSha().then((sha) => (sha ? { headSha: sha } : {}))),
+        ...(await currentHeadSha().then((sha) =>
+          sha ? { headSha: sha } : {}
+        )),
       };
     },
 
@@ -622,22 +731,31 @@ export function createGuideStoreSession(options: GuideStoreSessionOptions): Guid
         // describe the changeset the guide was GENERATED against, not the
         // PR/diff the reviewer switched to while the job ran. Live getters are
         // the defensive fallback for jobs launched without a snapshot.
-        const pr = launchContext ? launchContext.pr ?? null : getPRInfo();
-        const headSha = launchContext ? launchContext.headSha : await currentHeadSha();
-        const branchLabel = launchContext ? launchContext.branchLabel : getBranchLabel();
+        const pr = launchContext ? (launchContext.pr ?? null) : getPRInfo();
+        const headSha = launchContext
+          ? launchContext.headSha
+          : await currentHeadSha();
+        const branchLabel = launchContext
+          ? launchContext.branchLabel
+          : getBranchLabel();
         // Anchor the shelf to the launch-time PR too — a cross-project
         // pr-switch must not file PR A's guide under B's repository.
-        const repoKey = existingId?.repoKey
-          ?? (pr?.url ? deriveGuideRepoKeyFromPRUrl(pr.url) : null)
-          ?? (await resolveRepoKey());
+        const repoKey =
+          existingId?.repoKey ??
+          (pr?.url ? deriveGuideRepoKeyFromPRUrl(pr.url) : null) ??
+          (await resolveRepoKey());
         const id = existingId?.id ?? makeGuideId(guide.title);
         // A re-save rewrites the whole file: carry the stored share link (the
         // only copy of its delete token) and, absent a fresh launch review,
         // the stored review over.
-        const previous = existingId ? loadGuide(existingId.repoKey, existingId.id) : null;
+        const previous = existingId
+          ? loadGuide(existingId.repoKey, existingId.id)
+          : null;
         // Patch first, then the envelope that references it — never the reverse.
         const patchFile = `${id}.patch`;
-        const patchSaved = launchReview ? saveGuidePatch(repoKey, id, launchReview.rawPatch) : false;
+        const patchSaved = launchReview
+          ? saveGuidePatch(repoKey, id, launchReview.rawPatch)
+          : false;
         const envelope: SavedGuideEnvelope = {
           version: 1,
           savedAt: Date.now(),
@@ -645,26 +763,39 @@ export function createGuideStoreSession(options: GuideStoreSessionOptions): Guid
           title: guide.title,
           ...(job.engine ? { engine: job.engine } : {}),
           ...(job.model ? { model: job.model } : {}),
-          ...(pr?.headSha ? { headSha: pr.headSha } : headSha ? { headSha } : {}),
+          ...(pr?.headSha
+            ? { headSha: pr.headSha }
+            : headSha
+              ? { headSha }
+              : {}),
           ...(pr?.url ? { prUrl: pr.url } : {}),
           ...(job.generatedAt ? { generatedAt: job.generatedAt } : {}),
-          ...(launchReview?.customInstructions ? { customInstructions: launchReview.customInstructions } : {}),
+          ...(launchReview?.customInstructions
+            ? { customInstructions: launchReview.customInstructions }
+            : {}),
           ...(patchSaved && launchReview
             ? {
                 review: {
                   gitRef: launchReview.gitRef,
-                  ...(launchReview.diffType !== undefined ? { diffType: launchReview.diffType } : {}),
-                  ...(launchReview.base !== undefined ? { base: launchReview.base } : {}),
+                  ...(launchReview.diffType !== undefined
+                    ? { diffType: launchReview.diffType }
+                    : {}),
+                  ...(launchReview.base !== undefined
+                    ? { base: launchReview.base }
+                    : {}),
                   source: launchReview.source,
                   patchFile,
                 },
               }
-            : previous?.review ? { review: previous.review } : {}),
+            : previous?.review
+              ? { review: previous.review }
+              : {}),
           ...(previous?.share ? { share: previous.share } : {}),
           guide: guide as CodeGuideOutput,
           reviewed: coerceReviewed(reviewed, guide.sections.length),
         };
-        if (saveGuide(repoKey, id, envelope)) savedIdByJob.set(job.id, { repoKey, id });
+        if (saveGuide(repoKey, id, envelope))
+          savedIdByJob.set(job.id, { repoKey, id });
       } catch (e) {
         // Persistence must never break job completion.
         console.error(`[guide-store] Autosave failed for job ${job.id}: ${e}`);
@@ -691,7 +822,10 @@ export function createGuideStoreSession(options: GuideStoreSessionOptions): Guid
       const head = await currentHeadSha();
       return {
         ...envelope.guide,
-        reviewed: coerceReviewed(envelope.reviewed, envelope.guide.sections.length),
+        reviewed: coerceReviewed(
+          envelope.reviewed,
+          envelope.guide.sections.length
+        ),
         saved: true,
         moved: isMoved(envelope.headSha, head),
       };
@@ -736,7 +870,10 @@ export function createGuideStoreSession(options: GuideStoreSessionOptions): Guid
 
     async locateEnvelope(jobId) {
       const saved = jobId.startsWith(SAVED_GUIDE_ID_PREFIX)
-        ? { repoKey: await resolveRepoKey(), id: jobId.slice(SAVED_GUIDE_ID_PREFIX.length) }
+        ? {
+            repoKey: await resolveRepoKey(),
+            id: jobId.slice(SAVED_GUIDE_ID_PREFIX.length),
+          }
         : savedIdByJob.get(jobId);
       if (!saved) return null;
       const envelope = loadGuide(saved.repoKey, saved.id);

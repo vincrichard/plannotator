@@ -3,9 +3,7 @@ main = "worker/index.ts"
 compatibility_date = "2025-06-01"
 
 # Custom domain (top-level: must precede any [table] in TOML).
-routes = [
-  { pattern = "guides.show", custom_domain = true }
-]
+routes = [{ pattern = "guides.show", custom_domain = true }]
 
 # Immutable viewer files (v1/…) live in R2 — never deleted or overwritten
 # (decision record D8). Uploaded add-only by build/deploy-viewer.ts.
@@ -31,9 +29,9 @@ bucket_name = "guides-show-guides"
 name = "GUIDE_CREATE_LIMITER"
 namespace_id = "1001"
 
-  [ratelimits.simple]
-  limit = 20
-  period = 60
+[ratelimits.simple]
+limit = 20
+period = 60
 
 # Landing page only. Assets are a per-deploy snapshot, which is why the viewer
 # is NOT served from here.

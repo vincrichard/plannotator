@@ -9,15 +9,23 @@
  * once not to wait on them. It comes back when an agent writes again.
  */
 
-import type { InboxListRow } from '@plannotator/core/inbox-types';
-import { agentName, plural } from './format';
+import type { InboxListRow } from "@plannotator/core/inbox-types";
+
+import { agentName, plural } from "./format";
 
 /** How long the Undo toast stays (the server's set-aside note waits a little longer). */
 export const MARK_READ_UNDO_MS = 7_000;
 
 /** Something here waits on the person: a question, or news they have not looked at. */
-export function waitsOnPerson(row: Pick<InboxListRow, 'section' | 'unseen' | 'answered_not_sent'>): boolean {
-  return row.section === 'stopped' || row.section === 'holding' || row.section === 'waiting' || (row.section === 'new' && (row.unseen > 0 || row.answered_not_sent));
+export function waitsOnPerson(
+  row: Pick<InboxListRow, "section" | "unseen" | "answered_not_sent">
+): boolean {
+  return (
+    row.section === "stopped" ||
+    row.section === "holding" ||
+    row.section === "waiting" ||
+    (row.section === "new" && (row.unseen > 0 || row.answered_not_sent))
+  );
 }
 
 /**
@@ -26,14 +34,37 @@ export function waitsOnPerson(row: Pick<InboxListRow, 'section' | 'unseen' | 'an
  * after the archive (`agent_after_archive`): Mark read handles that, and the
  * thread goes back to the archive.
  */
-export function canToggleRead(row: Pick<InboxListRow, 'section' | 'unseen' | 'answered_not_sent' | 'resolved_at' | 'read_at' | 'agent_after_archive'>): boolean {
-  if (row.resolved_at !== null && row.agent_after_archive !== true) return false;
+export function canToggleRead(
+  row: Pick<
+    InboxListRow,
+    | "section"
+    | "unseen"
+    | "answered_not_sent"
+    | "resolved_at"
+    | "read_at"
+    | "agent_after_archive"
+  >
+): boolean {
+  if (row.resolved_at !== null && row.agent_after_archive !== true)
+    return false;
   return (row.read_at ?? null) !== null || waitsOnPerson(row);
 }
 
 /** The list row's quiet hover action: on rows that wait on the person, never on Sent or Quiet. */
-export function offersRowMarkRead(row: Pick<InboxListRow, 'section' | 'unseen' | 'answered_not_sent' | 'resolved_at' | 'back_from_archive'>): boolean {
-  return (row.resolved_at === null || row.back_from_archive === true) && waitsOnPerson(row);
+export function offersRowMarkRead(
+  row: Pick<
+    InboxListRow,
+    | "section"
+    | "unseen"
+    | "answered_not_sent"
+    | "resolved_at"
+    | "back_from_archive"
+  >
+): boolean {
+  return (
+    (row.resolved_at === null || row.back_from_archive === true) &&
+    waitsOnPerson(row)
+  );
 }
 
 export interface MarkReadToast {
@@ -52,30 +83,48 @@ export interface MarkReadToast {
  * (settle.ts); the toast must not say it already moved.
  */
 export function markReadToast(
-  before: Pick<InboxListRow, 'subject' | 'author' | 'questions'> & { resolved_at?: string | null },
+  before: Pick<InboxListRow, "subject" | "author" | "questions"> & {
+    resolved_at?: string | null;
+  },
   closed: number,
-  deferred = false,
+  deferred = false
 ): MarkReadToast {
   const agent = agentName(before.author);
-  const subject = `“${before.subject ?? '(no subject)'}”`;
+  const subject = `“${before.subject ?? "(no subject)"}”`;
   // A thread that came back from the archive goes back there; any other goes to Quiet. With a thread
   // open the row holds its place until the list settles (settle.ts), so the move is still to come.
   const archived = (before.resolved_at ?? null) !== null;
   const text = archived
-    ? `Read: ${subject} ${deferred ? 'will go' : 'went'} back to Archived.`
-    : `Read: ${subject} ${deferred ? 'will move' : 'moved'} to Quiet.`;
-  const what = closed === 1 ? 'the question' : plural(closed, 'question');
-  const told = closed > 0 ? `${agent} is told not to wait on ${what}.` : '';
+    ? `Read: ${subject} ${deferred ? "will go" : "went"} back to Archived.`
+    : `Read: ${subject} ${deferred ? "will move" : "moved"} to Quiet.`;
+  const what = closed === 1 ? "the question" : plural(closed, "question");
+  const told = closed > 0 ? `${agent} is told not to wait on ${what}.` : "";
   const short = archived
     ? deferred
-      ? 'Read. Will go back to Archived.'
-      : 'Read. Back in Archived.'
+      ? "Read. Will go back to Archived."
+      : "Read. Back in Archived."
     : deferred
-      ? 'Read. Will move to Quiet.'
-      : 'Read. Moved to Quiet.';
-  if (before.questions.stopped) return { text, short, sub: `${agent} was stopped on it. ${told}`.trim(), warn: true };
+      ? "Read. Will move to Quiet."
+      : "Read. Moved to Quiet.";
+  if (before.questions.stopped)
+    return {
+      text,
+      short,
+      sub: `${agent} was stopped on it. ${told}`.trim(),
+      warn: true,
+    };
   if (before.questions.holds_up.length > 0) {
-    return { text, short, sub: `It held up ${plural(before.questions.holds_up.length, 'thing')}. ${told}`.trim(), warn: true };
+    return {
+      text,
+      short,
+      sub: `It held up ${plural(before.questions.holds_up.length, "thing")}. ${told}`.trim(),
+      warn: true,
+    };
   }
-  return { text, short, sub: `It comes back when ${agent} writes again.${told ? ` ${told}` : ''}`, warn: false };
+  return {
+    text,
+    short,
+    sub: `It comes back when ${agent} writes again.${told ? ` ${told}` : ""}`,
+    warn: false,
+  };
 }

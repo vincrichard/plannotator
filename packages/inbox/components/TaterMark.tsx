@@ -4,16 +4,19 @@
  * mirrored, looping over 3.5 s. It pauses while offscreen, and under
  * prefers-reduced-motion it shows its first frame (inbox.css, `ib-tater`).
  */
-import { useEffect, useRef, useState } from 'react';
-import spriteSheet from '../assets/tater-sidebar.webp';
+import { useEffect, useRef, useState } from "react";
+
+import spriteSheet from "../assets/tater-sidebar.webp";
 
 export function TaterMark() {
   const ref = useRef<HTMLSpanElement>(null);
   const [offscreen, setOffscreen] = useState(false);
   useEffect(() => {
     const el = ref.current;
-    if (el === null || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([entry]) => setOffscreen(!(entry?.isIntersecting ?? true)));
+    if (el === null || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) =>
+      setOffscreen(!(entry?.isIntersecting ?? true))
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -23,7 +26,10 @@ export function TaterMark() {
       className="ib-tater"
       data-sprite="tater-sidebar"
       aria-hidden="true"
-      style={{ backgroundImage: `url(${spriteSheet})`, animationPlayState: offscreen ? 'paused' : 'running' }}
+      style={{
+        backgroundImage: `url(${spriteSheet})`,
+        animationPlayState: offscreen ? "paused" : "running",
+      }}
     />
   );
 }

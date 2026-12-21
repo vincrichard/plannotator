@@ -17,11 +17,15 @@ const server = Bun.serve({
 
 const readyFile = process.env.PLANNOTATOR_READY_FILE;
 if (readyFile) {
-  appendFileSync(readyFile, `${JSON.stringify({
-    url: `http://localhost:${port}`,
-    isRemote: false,
-    port,
-  })}\n`, "utf8");
+  appendFileSync(
+    readyFile,
+    `${JSON.stringify({
+      url: `http://localhost:${port}`,
+      isRemote: false,
+      port,
+    })}\n`,
+    "utf8"
+  );
 }
 
 if (process.env.PLANNOTATOR_TEST_CLI_MODE === "fail-after-ready") {

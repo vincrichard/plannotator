@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { createAIEndpoints, SESSION_BRIDGE_FORBIDDEN_HOST, type AIEndpointDeps } from "./endpoints.ts";
-import { ProviderRegistry } from "./provider.ts";
+
 import { BaseSession } from "./base-session.ts";
-import { SessionManager } from "./session-manager.ts";
+import {
+  createAIEndpoints,
+  SESSION_BRIDGE_FORBIDDEN_HOST,
+  type AIEndpointDeps,
+} from "./endpoints.ts";
+import { ProviderRegistry } from "./provider.ts";
 import {
   SESSION_ASK_HEADER,
   SESSION_ASK_TAKEN_OVER_TEXT,
@@ -15,6 +19,7 @@ import {
   type SessionBridgeSink,
   type SessionBridgeStatus,
 } from "./session-bridge.ts";
+import { SessionManager } from "./session-manager.ts";
 import type { AIContext, AIMessage } from "./types.ts";
 
 const CONTEXT: AIContext = {
@@ -29,7 +34,10 @@ interface PendingAsk {
 }
 
 /** A host bridge whose status and answers the test drives by hand. */
-function fakeBridge(initial: SessionBridgeStatus = "ready", options: { interrupt?: boolean; transient?: boolean } = {}) {
+function fakeBridge(
+  initial: SessionBridgeStatus = "ready",
+  options: { interrupt?: boolean; transient?: boolean } = {}
+) {
   let status = initial;
   const asks: PendingAsk[] = [];
   const interrupts: number[] = [];
@@ -56,7 +64,10 @@ function fakeBridge(initial: SessionBridgeStatus = "ready", options: { interrupt
   };
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs = 2000
+): Promise<void> {
   const start = Date.now();
   while (!predicate()) {
     if (Date.now() - start > timeoutMs) throw new Error("timed out waiting");
@@ -80,7 +91,9 @@ async function newSession(provider: SessionBridgeProvider) {
 describe("SessionBridgeProvider", () => {
   test("streams the session's answer and sends the question with the Plannotator header", async () => {
     const host = fakeBridge("ready");
-    const provider = new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 });
+    const provider = new SessionBridgeProvider(host.bridge, {
+      pollIntervalMs: 5,
+    });
     const session = await newSession(provider);
 
     const run = collect(session.query("Why is this list sorted?"));
@@ -97,7 +110,12 @@ describe("SessionBridgeProvider", () => {
     sink.done("Because it is.");
     await run.done;
 
-    expect(run.messages.map((m) => m.type)).toEqual(["text_delta", "tool_use", "text_delta", "result"]);
+    expect(run.messages.map((m) => m.type)).toEqual([
+      "text_delta",
+      "tool_use",
+      "text_delta",
+      "result",
+    ]);
     const result = run.messages.at(-1);
     expect(result?.type === "result" && result.result).toBe("Because it is.");
     expect(session.isActive).toBe(false);
@@ -105,7 +123,9 @@ describe("SessionBridgeProvider", () => {
 
   test("a busy session answers agent_busy and never sends the question without a choice", async () => {
     const host = fakeBridge("busy");
-    const provider = new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 });
+    const provider = new SessionBridgeProvider(host.bridge, {
+      pollIntervalMs: 5,
+    });
     const session = await newSession(provider);
 
     const run = collect(session.query("q"));
@@ -113,12 +133,19 @@ describe("SessionBridgeProvider", () => {
 
     expect(host.asks).toHaveLength(0);
     expect(host.interrupts).toHaveLength(0);
-    expect(run.messages).toEqual([expect.objectContaining({ type: "error", code: SESSION_BRIDGE_ERROR.agentBusy })]);
+    expect(run.messages).toEqual([
+      expect.objectContaining({
+        type: "error",
+        code: SESSION_BRIDGE_ERROR.agentBusy,
+      }),
+    ]);
   });
 
   test('"wait" holds the question until the session is idle, then sends it', async () => {
     const host = fakeBridge("busy");
-    const provider = new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 });
+    const provider = new SessionBridgeProvider(host.bridge, {
+      pollIntervalMs: 5,
+    });
     const session = await newSession(provider);
 
     const run = collect(session.query("q", { busyPolicy: "wait" }));
@@ -132,12 +159,18 @@ describe("SessionBridgeProvider", () => {
     expect(host.interrupts).toHaveLength(0);
     host.asks[0].sink.done("ok");
     await run.done;
-    expect(run.messages.map((m) => m.type)).toEqual(["status", "status", "result"]);
+    expect(run.messages.map((m) => m.type)).toEqual([
+      "status",
+      "status",
+      "result",
+    ]);
   });
 
   test('"interrupt" stops the session first, then asks once it is idle', async () => {
     const host = fakeBridge("busy");
-    const provider = new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 });
+    const provider = new SessionBridgeProvider(host.bridge, {
+      pollIntervalMs: 5,
+    });
     const session = await newSession(provider);
 
     const run = collect(session.query("q", { busyPolicy: "interrupt" }));
@@ -152,15 +185,23 @@ describe("SessionBridgeProvider", () => {
 
   test("a host that cannot interrupt keeps asking the reviewer to choose", async () => {
     const host = fakeBridge("busy", { interrupt: false });
-    const provider = new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 });
-    const run = collect((await newSession(provider)).query("q", { busyPolicy: "interrupt" }));
+    const provider = new SessionBridgeProvider(host.bridge, {
+      pollIntervalMs: 5,
+    });
+    const run = collect(
+      (await newSession(provider)).query("q", { busyPolicy: "interrupt" })
+    );
     await run.done;
-    expect(run.messages).toEqual([expect.objectContaining({ code: SESSION_BRIDGE_ERROR.agentBusy })]);
+    expect(run.messages).toEqual([
+      expect.objectContaining({ code: SESSION_BRIDGE_ERROR.agentBusy }),
+    ]);
   });
 
   test("stopping a waiting question drops it without touching the session", async () => {
     const host = fakeBridge("busy");
-    const provider = new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 });
+    const provider = new SessionBridgeProvider(host.bridge, {
+      pollIntervalMs: 5,
+    });
     const session = await newSession(provider);
 
     const run = collect(session.query("q", { busyPolicy: "wait" }));
@@ -175,7 +216,9 @@ describe("SessionBridgeProvider", () => {
 
   test("stopping a running question aborts only the signal handed to the host for it", async () => {
     const host = fakeBridge("ready");
-    const provider = new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 });
+    const provider = new SessionBridgeProvider(host.bridge, {
+      pollIntervalMs: 5,
+    });
     const session = await newSession(provider);
 
     const run = collect(session.query("q"));
@@ -192,7 +235,9 @@ describe("SessionBridgeProvider", () => {
 
   test("after detach (decision / shutdown) an abort no longer reaches a running turn", async () => {
     const host = fakeBridge("ready");
-    const provider = new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 });
+    const provider = new SessionBridgeProvider(host.bridge, {
+      pollIntervalMs: 5,
+    });
     const session = await newSession(provider);
 
     const run = collect(session.query("q"));
@@ -205,34 +250,50 @@ describe("SessionBridgeProvider", () => {
 
   test("a gone session answers session_gone, before and while waiting", async () => {
     const gone = fakeBridge("gone");
-    const goneRun = collect((await newSession(new SessionBridgeProvider(gone.bridge))).query("q"));
+    const goneRun = collect(
+      (await newSession(new SessionBridgeProvider(gone.bridge))).query("q")
+    );
     await goneRun.done;
-    expect(goneRun.messages).toEqual([expect.objectContaining({ code: SESSION_BRIDGE_ERROR.gone })]);
+    expect(goneRun.messages).toEqual([
+      expect.objectContaining({ code: SESSION_BRIDGE_ERROR.gone }),
+    ]);
     expect(gone.asks).toHaveLength(0);
 
     const busy = fakeBridge("busy");
     const run = collect(
-      (await newSession(new SessionBridgeProvider(busy.bridge, { pollIntervalMs: 5 }))).query("q", { busyPolicy: "wait" }),
+      (
+        await newSession(
+          new SessionBridgeProvider(busy.bridge, { pollIntervalMs: 5 })
+        )
+      ).query("q", { busyPolicy: "wait" })
     );
     await waitFor(() => run.messages.length === 1);
     busy.setStatus("gone");
     await run.done;
-    expect(run.messages.at(-1)).toEqual(expect.objectContaining({ code: SESSION_BRIDGE_ERROR.gone }));
+    expect(run.messages.at(-1)).toEqual(
+      expect.objectContaining({ code: SESSION_BRIDGE_ERROR.gone })
+    );
     expect(busy.asks).toHaveLength(0);
   });
 
   test("a session that ends mid-answer reports gone", async () => {
     const host = fakeBridge("ready");
-    const run = collect((await newSession(new SessionBridgeProvider(host.bridge))).query("q"));
+    const run = collect(
+      (await newSession(new SessionBridgeProvider(host.bridge))).query("q")
+    );
     await waitFor(() => host.asks.length === 1);
     host.asks[0].sink.error("gone");
     await run.done;
-    expect(run.messages).toEqual([expect.objectContaining({ code: SESSION_BRIDGE_ERROR.gone })]);
+    expect(run.messages).toEqual([
+      expect.objectContaining({ code: SESSION_BRIDGE_ERROR.gone }),
+    ]);
   });
 
   test("a taken-over answer keeps what streamed and ends with session_taken_over and the note", async () => {
     const host = fakeBridge("ready");
-    const run = collect((await newSession(new SessionBridgeProvider(host.bridge))).query("q"));
+    const run = collect(
+      (await newSession(new SessionBridgeProvider(host.bridge))).query("q")
+    );
     await waitFor(() => host.asks.length === 1);
     host.asks[0].sink.delta("Because ");
     host.asks[0].sink.error("taken_over");
@@ -240,18 +301,28 @@ describe("SessionBridgeProvider", () => {
     await run.done;
     expect(run.messages).toEqual([
       { type: "text_delta", delta: "Because " },
-      { type: "error", code: SESSION_BRIDGE_ERROR.takenOver, error: SESSION_ASK_TAKEN_OVER_TEXT },
+      {
+        type: "error",
+        code: SESSION_BRIDGE_ERROR.takenOver,
+        error: SESSION_ASK_TAKEN_OVER_TEXT,
+      },
     ]);
   });
 
   test("blocked: refuses without a transient mode, asks transiently with one", async () => {
     const turnOnly = fakeBridge("blocked");
-    const refused = collect((await newSession(new SessionBridgeProvider(turnOnly.bridge))).query("q"));
+    const refused = collect(
+      (await newSession(new SessionBridgeProvider(turnOnly.bridge))).query("q")
+    );
     await refused.done;
-    expect(refused.messages).toEqual([expect.objectContaining({ code: SESSION_BRIDGE_ERROR.blocked })]);
+    expect(refused.messages).toEqual([
+      expect.objectContaining({ code: SESSION_BRIDGE_ERROR.blocked }),
+    ]);
 
     const transient = fakeBridge("blocked", { transient: true });
-    const run = collect((await newSession(new SessionBridgeProvider(transient.bridge))).query("q"));
+    const run = collect(
+      (await newSession(new SessionBridgeProvider(transient.bridge))).query("q")
+    );
     await waitFor(() => transient.asks.length === 1);
     expect(transient.asks[0].req.mode).toBe("transient");
     transient.asks[0].sink.done("quick");
@@ -266,7 +337,9 @@ describe("SessionBridgeProvider", () => {
 
     const second = collect((await newSession(provider)).query("second"));
     await second.done;
-    expect(second.messages).toEqual([expect.objectContaining({ code: SESSION_BRIDGE_ERROR.inFlight })]);
+    expect(second.messages).toEqual([
+      expect.objectContaining({ code: SESSION_BRIDGE_ERROR.inFlight }),
+    ]);
     expect(host.asks).toHaveLength(1);
 
     host.asks[0].sink.done("a");
@@ -282,38 +355,73 @@ describe("Ask this session over the shared /api/ai endpoints", () => {
   function setup(
     host: ReturnType<typeof fakeBridge>,
     other = true,
-    authorizeSessionBridgeRequest: AIEndpointDeps["authorizeSessionBridgeRequest"] = () => true,
+    authorizeSessionBridgeRequest: AIEndpointDeps["authorizeSessionBridgeRequest"] = () =>
+      true
   ) {
     const registry = new ProviderRegistry();
     if (other) {
       registry.register({
         name: "claude-agent-sdk",
-        capabilities: { fork: false, resume: false, streaming: true, tools: true },
+        capabilities: {
+          fork: false,
+          resume: false,
+          streaming: true,
+          tools: true,
+        },
         models: [],
-        createSession: async () => new (class extends BaseSession {
-          async *query(): AsyncIterable<AIMessage> {
-            yield { type: "result", sessionId: this.id, success: true, result: "sdk" };
-          }
-        })({ parentSessionId: null }),
-        forkSession: async () => { throw new Error("unused"); },
-        resumeSession: async () => { throw new Error("unused"); },
+        createSession: async () =>
+          new (class extends BaseSession {
+            async *query(): AsyncIterable<AIMessage> {
+              yield {
+                type: "result",
+                sessionId: this.id,
+                success: true,
+                result: "sdk",
+              };
+            }
+          })({ parentSessionId: null }),
+        forkSession: async () => {
+          throw new Error("unused");
+        },
+        resumeSession: async () => {
+          throw new Error("unused");
+        },
         dispose() {},
       });
     }
-    registry.register(new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 }), SESSION_BRIDGE_PROVIDER_NAME);
-    return createAIEndpoints({ registry, sessionManager: new SessionManager(), authorizeSessionBridgeRequest });
+    registry.register(
+      new SessionBridgeProvider(host.bridge, { pollIntervalMs: 5 }),
+      SESSION_BRIDGE_PROVIDER_NAME
+    );
+    return createAIEndpoints({
+      registry,
+      sessionManager: new SessionManager(),
+      authorizeSessionBridgeRequest,
+    });
   }
 
   test("capabilities report the bridge's label and live status without changing the server default", async () => {
     const host = fakeBridge("busy");
     const endpoints = setup(host);
-    const body = await (await endpoints["/api/ai/capabilities"](new Request("http://x/api/ai/capabilities"))).json();
+    const body = await (
+      await endpoints["/api/ai/capabilities"](
+        new Request("http://x/api/ai/capabilities")
+      )
+    ).json();
     expect(body.defaultProvider).toBe("claude-agent-sdk");
-    const bridge = body.providers.find((p: { id: string }) => p.id === SESSION_BRIDGE_PROVIDER_NAME);
+    const bridge = body.providers.find(
+      (p: { id: string }) => p.id === SESSION_BRIDGE_PROVIDER_NAME
+    );
     expect(bridge.label).toBe("Ask this session · Pi");
     expect(bridge.models).toEqual([]);
-    expect(bridge.sessionBridge).toEqual({ host: "pi", status: "busy", modes: { turn: true, transient: false } });
-    const other = body.providers.find((p: { id: string }) => p.id === "claude-agent-sdk");
+    expect(bridge.sessionBridge).toEqual({
+      host: "pi",
+      status: "busy",
+      modes: { turn: true, transient: false },
+    });
+    const other = body.providers.find(
+      (p: { id: string }) => p.id === "claude-agent-sdk"
+    );
     expect("sessionBridge" in other).toBe(false);
     expect("label" in other).toBe(false);
   });
@@ -321,21 +429,40 @@ describe("Ask this session over the shared /api/ai endpoints", () => {
   test("busyPolicy rides /api/ai/query; anything else is ignored", async () => {
     const host = fakeBridge("busy");
     const endpoints = setup(host);
-    const created = await (await endpoints["/api/ai/session"](new Request("http://x/api/ai/session", {
-      method: "POST",
-      body: JSON.stringify({ context: CONTEXT, providerId: SESSION_BRIDGE_PROVIDER_NAME }),
-    }))).json();
+    const created = await (
+      await endpoints["/api/ai/session"](
+        new Request("http://x/api/ai/session", {
+          method: "POST",
+          body: JSON.stringify({
+            context: CONTEXT,
+            providerId: SESSION_BRIDGE_PROVIDER_NAME,
+          }),
+        })
+      )
+    ).json();
 
-    const bogus = await endpoints["/api/ai/query"](new Request("http://x/api/ai/query", {
-      method: "POST",
-      body: JSON.stringify({ sessionId: created.sessionId, prompt: "q", busyPolicy: "now!" }),
-    }));
+    const bogus = await endpoints["/api/ai/query"](
+      new Request("http://x/api/ai/query", {
+        method: "POST",
+        body: JSON.stringify({
+          sessionId: created.sessionId,
+          prompt: "q",
+          busyPolicy: "now!",
+        }),
+      })
+    );
     expect(await bogus.text()).toContain(SESSION_BRIDGE_ERROR.agentBusy);
 
-    const waiting = endpoints["/api/ai/query"](new Request("http://x/api/ai/query", {
-      method: "POST",
-      body: JSON.stringify({ sessionId: created.sessionId, prompt: "q", busyPolicy: "wait" }),
-    }));
+    const waiting = endpoints["/api/ai/query"](
+      new Request("http://x/api/ai/query", {
+        method: "POST",
+        body: JSON.stringify({
+          sessionId: created.sessionId,
+          prompt: "q",
+          busyPolicy: "wait",
+        }),
+      })
+    );
     const response = await waiting;
     host.setStatus("ready");
     await waitFor(() => host.asks.length === 1);
@@ -354,21 +481,30 @@ describe("Ask this session over the shared /api/ai endpoints", () => {
       consulted.push(new URL(req.url).pathname);
       return allow;
     });
-    const create = (providerId: string) => endpoints["/api/ai/session"](new Request("http://x/api/ai/session", {
-      method: "POST",
-      body: JSON.stringify({ context: CONTEXT, providerId }),
-    }));
+    const create = (providerId: string) =>
+      endpoints["/api/ai/session"](
+        new Request("http://x/api/ai/session", {
+          method: "POST",
+          body: JSON.stringify({ context: CONTEXT, providerId }),
+        })
+      );
 
     // A session created while allowed cannot be queried once the guard refuses
     // (a rebinding page that learned the id from /api/ai/sessions).
-    const { sessionId } = await (await create(SESSION_BRIDGE_PROVIDER_NAME)).json();
+    const { sessionId } = await (
+      await create(SESSION_BRIDGE_PROVIDER_NAME)
+    ).json();
     allow = false;
-    const refusedQuery = await endpoints["/api/ai/query"](new Request("http://x/api/ai/query", {
-      method: "POST",
-      body: JSON.stringify({ sessionId, prompt: "q" }),
-    }));
+    const refusedQuery = await endpoints["/api/ai/query"](
+      new Request("http://x/api/ai/query", {
+        method: "POST",
+        body: JSON.stringify({ sessionId, prompt: "q" }),
+      })
+    );
     expect(refusedQuery.status).toBe(403);
-    expect((await refusedQuery.json()).code).toBe(SESSION_BRIDGE_FORBIDDEN_HOST);
+    expect((await refusedQuery.json()).code).toBe(
+      SESSION_BRIDGE_FORBIDDEN_HOST
+    );
     const refusedCreate = await create(SESSION_BRIDGE_PROVIDER_NAME);
     expect(refusedCreate.status).toBe(403);
     expect(host.asks).toHaveLength(0);
@@ -376,10 +512,15 @@ describe("Ask this session over the shared /api/ai endpoints", () => {
     consulted.length = 0;
     const sdk = await create("claude-agent-sdk");
     expect(sdk.status).toBe(200);
-    const sdkQuery = await endpoints["/api/ai/query"](new Request("http://x/api/ai/query", {
-      method: "POST",
-      body: JSON.stringify({ sessionId: (await sdk.json()).sessionId, prompt: "q" }),
-    }));
+    const sdkQuery = await endpoints["/api/ai/query"](
+      new Request("http://x/api/ai/query", {
+        method: "POST",
+        body: JSON.stringify({
+          sessionId: (await sdk.json()).sessionId,
+          prompt: "q",
+        }),
+      })
+    );
     expect(await sdkQuery.text()).toContain('"result":"sdk"');
     expect(consulted).toEqual([]);
   });
@@ -387,12 +528,23 @@ describe("Ask this session over the shared /api/ai endpoints", () => {
   test("without a host guard the bridge never answers", async () => {
     const host = fakeBridge("ready");
     const registry = new ProviderRegistry();
-    registry.register(new SessionBridgeProvider(host.bridge), SESSION_BRIDGE_PROVIDER_NAME);
-    const endpoints = createAIEndpoints({ registry, sessionManager: new SessionManager() });
-    const res = await endpoints["/api/ai/session"](new Request("http://x/api/ai/session", {
-      method: "POST",
-      body: JSON.stringify({ context: CONTEXT, providerId: SESSION_BRIDGE_PROVIDER_NAME }),
-    }));
+    registry.register(
+      new SessionBridgeProvider(host.bridge),
+      SESSION_BRIDGE_PROVIDER_NAME
+    );
+    const endpoints = createAIEndpoints({
+      registry,
+      sessionManager: new SessionManager(),
+    });
+    const res = await endpoints["/api/ai/session"](
+      new Request("http://x/api/ai/session", {
+        method: "POST",
+        body: JSON.stringify({
+          context: CONTEXT,
+          providerId: SESSION_BRIDGE_PROVIDER_NAME,
+        }),
+      })
+    );
     expect(res.status).toBe(403);
   });
 });
@@ -402,10 +554,19 @@ describe("the question's surface line", () => {
   // is asking about and where it sits, or "this file" is ambiguous.
   test("names the open file's place in a review of several files", () => {
     const text = formatSessionAskText(
-      { mode: "annotate", annotate: { content: "<h1>Mock</h1>", filePath: "/repo/mock.html", bundlePosition: { index: 2, total: 3 } } },
-      "Why this layout?",
+      {
+        mode: "annotate",
+        annotate: {
+          content: "<h1>Mock</h1>",
+          filePath: "/repo/mock.html",
+          bundlePosition: { index: 2, total: 3 },
+        },
+      },
+      "Why this layout?"
     );
     expect(text).toContain("Surface: annotating /repo/mock.html, file 2 of 3");
-    expect(formatSessionAskText(CONTEXT, "Q")).toContain("Surface: annotating /repo/notes.md\n");
+    expect(formatSessionAskText(CONTEXT, "Q")).toContain(
+      "Surface: annotating /repo/notes.md\n"
+    );
   });
 });

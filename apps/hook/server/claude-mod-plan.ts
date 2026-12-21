@@ -29,7 +29,10 @@ export function parseModPlanInput(raw: string): ModPlanInput | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
   if (typeof record.plan !== "string" || !record.plan.trim()) return null;
-  const text = (key: string) => (typeof record[key] === "string" && record[key] ? (record[key] as string) : undefined);
+  const text = (key: string) =>
+    typeof record[key] === "string" && record[key]
+      ? (record[key] as string)
+      : undefined;
   return {
     plan: record.plan,
     planFilePath: text("planFilePath"),
@@ -47,13 +50,20 @@ export interface ModPlanRevision {
  * The newest revision in the file when it is newer than `afterSeq`. A file the
  * mod is still writing does not parse and reads as "nothing yet".
  */
-export function readModPlanRevision(path: string, afterSeq: number): ModPlanRevision | null {
+export function readModPlanRevision(
+  path: string,
+  afterSeq: number
+): ModPlanRevision | null {
   if (!existsSync(path)) return null;
   try {
-    const value = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+    const value = JSON.parse(readFileSync(path, "utf8")) as Record<
+      string,
+      unknown
+    >;
     const seq = value.seq;
     const plan = value.plan;
-    if (typeof seq !== "number" || !Number.isInteger(seq) || seq <= afterSeq) return null;
+    if (typeof seq !== "number" || !Number.isInteger(seq) || seq <= afterSeq)
+      return null;
     if (typeof plan !== "string" || !plan.trim()) return null;
     return { seq, plan };
   } catch {
@@ -70,7 +80,10 @@ export interface ModPlanRevisionAck {
   unchanged?: boolean;
 }
 
-export function writeModPlanRevisionAck(revisionFile: string, ack: ModPlanRevisionAck): void {
+export function writeModPlanRevisionAck(
+  revisionFile: string,
+  ack: ModPlanRevisionAck
+): void {
   const path = `${revisionFile}.ack`;
   const temp = `${path}.tmp`;
   try {

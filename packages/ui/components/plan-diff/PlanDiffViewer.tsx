@@ -7,15 +7,16 @@
  */
 
 import React, { useState } from "react";
-import type { PlanDiffBlock, PlanDiffStats } from "../../utils/planDiffEngine";
+
 import type { Annotation, EditorMode } from "../../types";
+import type { PlanDiffBlock, PlanDiffStats } from "../../utils/planDiffEngine";
+import { PlanCleanDiffView } from "./PlanCleanDiffView";
+import { PlanDiffBadge } from "./PlanDiffBadge";
 import {
   PlanDiffModeSwitcher,
   type PlanDiffMode,
 } from "./PlanDiffModeSwitcher";
-import { PlanCleanDiffView } from "./PlanCleanDiffView";
 import { PlanRawDiffView } from "./PlanRawDiffView";
-import { PlanDiffBadge } from "./PlanDiffBadge";
 import { VSCodeIcon } from "./VSCodeIcon";
 
 interface PlanDiffViewerProps {
@@ -34,7 +35,9 @@ interface PlanDiffViewerProps {
   onSelectAnnotation?: (id: string | null) => void;
   selectedAnnotationId?: string | null;
   mode?: EditorMode;
-  onOpenVscodeDiff?: (baseVersion: number) => Promise<{ ok?: boolean; error?: string }>;
+  onOpenVscodeDiff?: (
+    baseVersion: number
+  ) => Promise<{ ok?: boolean; error?: string }>;
 }
 
 const defaultOpenVscodeDiff = async (
@@ -83,7 +86,9 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
     setVscodeDiffLoading(true);
     setVscodeDiffError(null);
     try {
-      const result = await (onOpenVscodeDiff ?? defaultOpenVscodeDiff)(baseVersion);
+      const result = await (onOpenVscodeDiff ?? defaultOpenVscodeDiff)(
+        baseVersion
+      );
       if (result.error) {
         setVscodeDiffError(result.error);
       }
@@ -97,25 +102,28 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
   };
 
   return (
-    <div className="relative z-50 w-full" style={maxWidth ? { maxWidth } : { maxWidth: 832 }}>
-      <article className="w-full bg-card border border-border/50 rounded-xl shadow-xl p-5 md:p-8 lg:p-10 xl:p-12 relative">
+    <div
+      className="relative z-50 w-full"
+      style={maxWidth ? { maxWidth } : { maxWidth: 832 }}
+    >
+      <article className="bg-card border-border/50 relative w-full rounded-xl border p-5 shadow-xl md:p-8 lg:p-10 xl:p-12">
         {/* Top-left: repo info + diff badge — matches Viewer layout (flex-col) so badge doesn't jump position */}
-        <div className="absolute top-3 left-3 md:top-4 md:left-5 flex flex-col items-start gap-1 text-[9px] text-muted-foreground/50 font-mono">
+        <div className="text-muted-foreground/50 absolute top-3 left-3 flex flex-col items-start gap-1 font-mono text-[9px] md:top-4 md:left-5">
           {repoInfo && (
             <div className="flex items-center gap-1.5">
               <span
-                className="px-1.5 py-0.5 bg-muted/50 rounded truncate max-w-[140px]"
+                className="bg-muted/50 max-w-[140px] truncate rounded px-1.5 py-0.5"
                 title={repoInfo.display}
               >
                 {repoInfo.display}
               </span>
               {repoInfo.branch && (
                 <span
-                  className="px-1.5 py-0.5 bg-muted/30 rounded max-w-[120px] flex items-center gap-1 overflow-hidden"
+                  className="bg-muted/30 flex max-w-[120px] items-center gap-1 overflow-hidden rounded px-1.5 py-0.5"
                   title={repoInfo.branch}
                 >
                   <svg
-                    className="w-2.5 h-2.5 flex-shrink-0"
+                    className="h-2.5 w-2.5 flex-shrink-0"
                     viewBox="0 0 16 16"
                     fill="currentColor"
                   >
@@ -135,15 +143,17 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
         </div>
 
         {/* Top-right: back to plan view button */}
-        <div className="float-right -mr-4 -mt-4 md:-mr-5 md:-mt-5 lg:-mr-7 lg:-mt-7 xl:-mr-9 xl:-mt-9 p-2">
+        <div className="float-right -mt-4 -mr-4 p-2 md:-mt-5 md:-mr-5 lg:-mt-7 lg:-mr-7 xl:-mt-9 xl:-mr-9">
           <button
             onClick={onPlanDiffToggle}
-            className="flex items-center gap-1 px-2 py-1.5 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-1 rounded-md px-2 py-1.5 text-xs transition-colors"
             title="Back to plan view"
           >
-            <span className="hidden md:inline text-[10px] font-medium">Exit Diff</span>
+            <span className="hidden text-[10px] font-medium md:inline">
+              Exit Diff
+            </span>
             <svg
-              className="w-3.5 h-3.5"
+              className="h-3.5 w-3.5"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -162,7 +172,7 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
         <div className="mt-6 mb-6 flex items-center gap-3">
           <PlanDiffModeSwitcher mode={diffMode} onChange={onDiffModeChange} />
           {baseVersionLabel && (
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-muted-foreground text-[10px]">
               vs {baseVersionLabel}
             </span>
           )}
@@ -170,10 +180,10 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
             <button
               onClick={handleOpenVscodeDiff}
               disabled={vscodeDiffLoading}
-              className="ml-auto flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 border border-border/30 transition-colors disabled:opacity-50"
+              className="text-muted-foreground hover:text-foreground hover:bg-muted/50 border-border/30 ml-auto flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
               title="Open diff in VS Code"
             >
-              <VSCodeIcon className="w-3.5 h-3.5 flex-shrink-0" />
+              <VSCodeIcon className="h-3.5 w-3.5 flex-shrink-0" />
               <span className="hidden md:inline">
                 {vscodeDiffLoading ? "Opening..." : "VS Code"}
               </span>
@@ -183,11 +193,11 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
 
         {/* VS Code diff error message */}
         {vscodeDiffError && (
-          <div className="mb-4 px-3 py-2 rounded-md bg-destructive/10 border border-destructive/20 text-xs text-destructive">
+          <div className="bg-destructive/10 border-destructive/20 text-destructive mb-4 rounded-md border px-3 py-2 text-xs">
             {vscodeDiffError}
             <button
               onClick={() => setVscodeDiffError(null)}
-              className="ml-2 text-destructive/60 hover:text-destructive"
+              className="text-destructive/60 hover:text-destructive ml-2"
             >
               dismiss
             </button>

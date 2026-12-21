@@ -5,8 +5,15 @@ export interface DiffPathPair {
 
 /** Single-char C escapes git emits (see git's quote.c) mapped to their byte. */
 const C_ESCAPES: Record<string, number> = {
-  '"': 0x22, "\\": 0x5c, a: 0x07, b: 0x08, f: 0x0c,
-  n: 0x0a, r: 0x0d, t: 0x09, v: 0x0b,
+  '"': 0x22,
+  "\\": 0x5c,
+  a: 0x07,
+  b: 0x08,
+  f: 0x0c,
+  n: 0x0a,
+  r: 0x0d,
+  t: 0x09,
+  v: 0x0b,
 };
 
 /**
@@ -48,7 +55,12 @@ export function unquoteGitPath(value: string): string {
       // Octal escape: up to 3 digits, one raw byte of the UTF-8 path.
       let oct = "";
       let j = i + 1;
-      while (j < inner.length && oct.length < 3 && inner[j] >= "0" && inner[j] <= "7") {
+      while (
+        j < inner.length &&
+        oct.length < 3 &&
+        inner[j] >= "0" &&
+        inner[j] <= "7"
+      ) {
         oct += inner[j];
         j++;
       }
@@ -58,7 +70,10 @@ export function unquoteGitPath(value: string): string {
       flush();
       out += String.fromCharCode(C_ESCAPES[next]);
       i++;
-    } else if (next === "u" && /^[0-9a-fA-F]{4}$/.test(inner.slice(i + 2, i + 6))) {
+    } else if (
+      next === "u" &&
+      /^[0-9a-fA-F]{4}$/.test(inner.slice(i + 2, i + 6))
+    ) {
       // \uXXXX: never emitted by git, but our own quoteGitPath is
       // JSON.stringify, which uses it for control chars lacking a short
       // JSON escape (e.g. a vertical tab, \u000b) — synthesized workspace headers round-trip
@@ -88,7 +103,10 @@ function stripUnquotedPathMetadata(token: string): string {
   return tabIndex === -1 ? token : token.slice(0, tabIndex);
 }
 
-export function parsePatchPathToken(token: string, side: "a" | "b"): string | null {
+export function parsePatchPathToken(
+  token: string,
+  side: "a" | "b"
+): string | null {
   const pathToken = stripUnquotedPathMetadata(token);
   if (pathToken === "/dev/null") return "/dev/null";
   const unquoted = unquoteGitPath(pathToken);
@@ -96,7 +114,9 @@ export function parsePatchPathToken(token: string, side: "a" | "b"): string | nu
   return unquoted.startsWith(prefix) ? unquoted.slice(prefix.length) : null;
 }
 
-function scanHeaderToken(input: string): { token: string; rest: string } | null {
+function scanHeaderToken(
+  input: string
+): { token: string; rest: string } | null {
   const trimmed = input.trimStart();
   if (!trimmed) return null;
 
@@ -147,7 +167,10 @@ export function parseDiffGitHeader(header: string): DiffPathPair {
   return { oldPath: match[1], newPath: match[2] };
 }
 
-export function formatPatchPathToken(side: "a" | "b", filePath: string): string {
+export function formatPatchPathToken(
+  side: "a" | "b",
+  filePath: string
+): string {
   if (filePath === "/dev/null") return filePath;
   return quoteGitPath(`${side}/${filePath}`);
 }
@@ -207,7 +230,9 @@ export const OVERSIZED_REVIEW_STUB_LIMIT_LABEL = "5 MB";
 
 /** True when `patch` is one of our oversized-file stubs (see the marker above). */
 export function isOversizedReviewStubPatch(patch: string): boolean {
-  return patch.split("\n").some((line) => line === OVERSIZED_REVIEW_STUB_MARKER);
+  return patch
+    .split("\n")
+    .some((line) => line === OVERSIZED_REVIEW_STUB_MARKER);
 }
 
 /**
@@ -245,7 +270,16 @@ export function isContentlessBinaryPatch(patch: string): boolean {
  * Safari-only, so they keep the plain binary notice.
  */
 export const REVIEW_IMAGE_PREVIEW_EXTENSIONS: readonly string[] = [
-  "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "ico", "apng",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "svg",
+  "avif",
+  "bmp",
+  "ico",
+  "apng",
 ];
 
 /** Per-side byte cap for an image preview. Separate from the 5 MB text cap. */
@@ -261,7 +295,9 @@ export function isReviewImagePath(path: string | undefined | null): boolean {
   const name = path.slice(path.lastIndexOf("/") + 1);
   const dot = name.lastIndexOf(".");
   if (dot < 0) return false;
-  return REVIEW_IMAGE_PREVIEW_EXTENSIONS.includes(name.slice(dot + 1).toLowerCase());
+  return REVIEW_IMAGE_PREVIEW_EXTENSIONS.includes(
+    name.slice(dot + 1).toLowerCase()
+  );
 }
 
 /**
@@ -273,7 +309,7 @@ export function isReviewImagePath(path: string | undefined | null): boolean {
 export function isImagePreviewCandidate(
   patch: string,
   path: string,
-  oldPath?: string,
+  oldPath?: string
 ): boolean {
   if (!isReviewImagePath(path) && !isReviewImagePath(oldPath)) return false;
   return !patch.split("\n").some((line) => line.startsWith("@@ "));
@@ -285,10 +321,14 @@ export function parseDiffMetadataPathLines(lines: string[]): DiffPathPair {
 
   for (const line of lines) {
     if (line.startsWith("rename from ") || line.startsWith("copy from ")) {
-      const parsed = parseDiffMetadataPathToken(line.slice(line.indexOf(" from ") + " from ".length));
+      const parsed = parseDiffMetadataPathToken(
+        line.slice(line.indexOf(" from ") + " from ".length)
+      );
       if (parsed !== "/dev/null") oldPath = parsed;
     } else if (line.startsWith("rename to ") || line.startsWith("copy to ")) {
-      const parsed = parseDiffMetadataPathToken(line.slice(line.indexOf(" to ") + " to ".length));
+      const parsed = parseDiffMetadataPathToken(
+        line.slice(line.indexOf(" to ") + " to ".length)
+      );
       if (parsed !== "/dev/null") newPath = parsed;
     }
   }

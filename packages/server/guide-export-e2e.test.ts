@@ -7,13 +7,28 @@
  *
  * Uses a fake `claude` binary on PATH that returns a valid stream-json result.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GUIDE_SNAPSHOT_SCRIPT_ID, parseGuideSnapshotJson } from "@plannotator/shared/guide-format";
+
+import {
+  GUIDE_SNAPSHOT_SCRIPT_ID,
+  parseGuideSnapshotJson,
+} from "@plannotator/shared/guide-format";
 import { FIXTURE_PATCH_TS_JSON } from "@plannotator/shared/guide-format-fixtures";
-import { deriveGuideRepoKeyFallback, listGuides } from "@plannotator/shared/guide-store";
+import {
+  deriveGuideRepoKeyFallback,
+  listGuides,
+} from "@plannotator/shared/guide-store";
+
 import { startReviewServer } from "./review";
 
 const SPA_HTML = "<!doctype html><html><body>SPA fallback</body></html>";
@@ -21,7 +36,20 @@ const GUIDE_OUTPUT = {
   focused: true,
   title: "E2E guide",
   intent: "Exported end to end.",
-  sections: [{ title: "Auth", overview: "The guard.", diffs: [{ id: "auth", file: "src/auth.ts", summary: "Adds a guard." }, { id: "package", file: "package.json", summary: "Bumps the package version." }] }],
+  sections: [
+    {
+      title: "Auth",
+      overview: "The guard.",
+      diffs: [
+        { id: "auth", file: "src/auth.ts", summary: "Adds a guard." },
+        {
+          id: "package",
+          file: "package.json",
+          summary: "Bumps the package version.",
+        },
+      ],
+    },
+  ],
   unplacedFiles: [],
 };
 
@@ -54,7 +82,8 @@ printf '%s\\n' '{"type":"result","is_error":false,"structured_output":${JSON.str
 });
 
 afterAll(() => {
-  if (previousDiscussionProvider === undefined) delete process.env.PLANNOTATOR_DISCUSSION_PROVIDER;
+  if (previousDiscussionProvider === undefined)
+    delete process.env.PLANNOTATOR_DISCUSSION_PROVIDER;
   else process.env.PLANNOTATOR_DISCUSSION_PROVIDER = previousDiscussionProvider;
   if (previousPath === undefined) delete process.env.PATH;
   else process.env.PATH = previousPath;
@@ -72,21 +101,28 @@ afterEach(() => {
   dataDir = "";
 });
 
-async function waitForJob(url: string, id: string): Promise<Record<string, unknown>> {
+async function waitForJob(
+  url: string,
+  id: string
+): Promise<Record<string, unknown>> {
   for (let i = 0; i < 200; i++) {
     const res = await fetch(`${url}/api/agents/jobs`);
     const body = (await res.json()) as { jobs: Array<Record<string, unknown>> };
     const job = body.jobs.find((j) => j.id === id);
-    if (job && job.status !== "starting" && job.status !== "running") return job;
+    if (job && job.status !== "starting" && job.status !== "running")
+      return job;
     await Bun.sleep(25);
   }
   throw new Error("job did not finish");
 }
 
 function embeddedSnapshot(html: string) {
-  const m = new RegExp(`<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`).exec(html);
+  const m = new RegExp(
+    `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`
+  ).exec(html);
   const parsed = parseGuideSnapshotJson(m![1]);
-  if (!parsed.ok) throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
+  if (!parsed.ok)
+    throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
   return parsed.value;
 }
 
@@ -97,13 +133,22 @@ describe("guide export end to end (Bun review server)", () => {
     process.env.PLANNOTATOR_DATA_DIR = dataDir;
     const repoKey = deriveGuideRepoKeyFallback(process.cwd());
 
-    let server = await startReviewServer({ rawPatch: FIXTURE_PATCH_TS_JSON, gitRef: "test..HEAD", origin: "claude-code", htmlContent: SPA_HTML });
+    let server = await startReviewServer({
+      rawPatch: FIXTURE_PATCH_TS_JSON,
+      gitRef: "test..HEAD",
+      origin: "claude-code",
+      htmlContent: SPA_HTML,
+    });
     let jobId = "";
     try {
       const launch = await fetch(`${server.url}/api/agents/jobs`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ provider: "guide", engine: "claude", instructions: "Be brief." }),
+        body: JSON.stringify({
+          provider: "guide",
+          engine: "claude",
+          instructions: "Be brief.",
+        }),
       });
       expect(launch.status).toBe(201);
       const { job } = (await launch.json()) as { job: Record<string, unknown> };
@@ -116,7 +161,10 @@ describe("guide export end to end (Bun review server)", () => {
 
       const info = await fetch(`${server.url}/api/guide/${jobId}/export-info`);
       expect(info.status).toBe(200);
-      const infoBody = (await info.json()) as { languages: string[]; filename: string };
+      const infoBody = (await info.json()) as {
+        languages: string[];
+        filename: string;
+      };
       expect(infoBody.languages).toEqual(["json", "typescript"]);
       expect(infoBody.filename).toBe("guided-review-e2e-guide.html");
 
@@ -127,7 +175,9 @@ describe("guide export end to end (Bun review server)", () => {
       expect(snapshot.review.gitRef).toBe("test..HEAD");
       expect(snapshot.source.kind).toBe("local");
       expect(snapshot.guide.title).toBe("E2E guide");
-      expect(snapshot.guide.sections[0].diffs.map(block => block.file)).toEqual(["src/auth.ts", "package.json"]);
+      expect(
+        snapshot.guide.sections[0].diffs.map((block) => block.file)
+      ).toEqual(["src/auth.ts", "package.json"]);
       expect(snapshot.generator?.engine).toBe("claude");
       expect(snapshot.generator?.customInstructions).toBe("Be brief.");
 
@@ -140,13 +190,24 @@ describe("guide export end to end (Bun review server)", () => {
     }
 
     // Restart: the live id is gone, the saved id exports the identical diff.
-    server = await startReviewServer({ rawPatch: "", gitRef: "HEAD", origin: "claude-code", htmlContent: SPA_HTML });
+    server = await startReviewServer({
+      rawPatch: "",
+      gitRef: "HEAD",
+      origin: "claude-code",
+      htmlContent: SPA_HTML,
+    });
     try {
-      expect((await fetch(`${server.url}/api/guide/${jobId}/export`)).status).toBe(404);
+      expect(
+        (await fetch(`${server.url}/api/guide/${jobId}/export`)).status
+      ).toBe(404);
       const [saved] = listGuides(repoKey);
-      const res = await fetch(`${server.url}/api/guide/saved:${saved.id}/export`);
+      const res = await fetch(
+        `${server.url}/api/guide/saved:${saved.id}/export`
+      );
       expect(res.status).toBe(200);
-      expect(embeddedSnapshot(await res.text()).review.rawPatch).toBe(FIXTURE_PATCH_TS_JSON);
+      expect(embeddedSnapshot(await res.text()).review.rawPatch).toBe(
+        FIXTURE_PATCH_TS_JSON
+      );
     } finally {
       server.stop();
     }

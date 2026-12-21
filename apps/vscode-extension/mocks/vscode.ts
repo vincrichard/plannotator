@@ -6,7 +6,11 @@ export interface UriHandler {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type ProviderResult<T> = T | undefined | null | Thenable<T | undefined | null>;
+export type ProviderResult<T> =
+  | T
+  | undefined
+  | null
+  | Thenable<T | undefined | null>;
 
 export interface ExtensionContext {
   subscriptions: { dispose(): void }[];
@@ -35,7 +39,7 @@ export class Uri {
     authority: string,
     path: string,
     query: string,
-    fragment: string,
+    fragment: string
   ) {
     this.scheme = scheme;
     this.authority = authority;
@@ -55,7 +59,7 @@ export class Uri {
       parsed.host,
       parsed.pathname,
       parsed.search.replace("?", ""),
-      parsed.hash.replace("#", ""),
+      parsed.hash.replace("#", "")
     );
   }
 
@@ -76,7 +80,9 @@ export const commands = {
 
 export interface Webview {
   html: string;
-  onDidReceiveMessage(listener: (message: unknown) => void): { dispose(): void };
+  onDidReceiveMessage(listener: (message: unknown) => void): {
+    dispose(): void;
+  };
   postMessage(message: unknown): Thenable<boolean>;
 }
 
@@ -105,20 +111,31 @@ export const window = {
     return undefined;
   },
   createOutputChannel(_name: string, _options?: unknown) {
-    return { info() {}, warn() {}, error() {}, debug() {}, appendLine() {}, dispose() {} };
+    return {
+      info() {},
+      warn() {},
+      error() {},
+      debug() {},
+      appendLine() {},
+      dispose() {},
+    };
   },
   createWebviewPanel(
     _viewType: string,
     _title: string,
     _showOptions: number,
-    _options?: { enableScripts?: boolean; retainContextWhenHidden?: boolean },
+    _options?: { enableScripts?: boolean; retainContextWhenHidden?: boolean }
   ): WebviewPanel {
     let disposeListener: (() => void) | null = null;
     return {
       webview: {
         html: "",
-        onDidReceiveMessage() { return { dispose() {} }; },
-        postMessage() { return Promise.resolve(true); },
+        onDidReceiveMessage() {
+          return { dispose() {} };
+        },
+        postMessage() {
+          return Promise.resolve(true);
+        },
       },
       reveal() {},
       dispose() {
@@ -180,7 +197,11 @@ export const comments = {
 };
 
 export const languages = {
-  registerCodeActionsProvider(_selector: unknown, _provider: unknown, _metadata?: unknown) {
+  registerCodeActionsProvider(
+    _selector: unknown,
+    _provider: unknown,
+    _metadata?: unknown
+  ) {
     return { dispose() {} };
   },
 };
@@ -189,7 +210,12 @@ export class Range {
   start: { line: number; character: number };
   end: { line: number; character: number };
   isEmpty: boolean;
-  constructor(startLine: number | { line: number; character: number }, startChar?: number | { line: number; character: number }, endLine?: number, endChar?: number) {
+  constructor(
+    startLine: number | { line: number; character: number },
+    startChar?: number | { line: number; character: number },
+    endLine?: number,
+    endChar?: number
+  ) {
     if (typeof startLine === "object") {
       this.start = startLine;
       this.end = startChar as { line: number; character: number };
@@ -197,11 +223,17 @@ export class Range {
       this.start = { line: startLine, character: startChar as number };
       this.end = { line: endLine!, character: endChar! };
     }
-    this.isEmpty = this.start.line === this.end.line && this.start.character === this.end.character;
+    this.isEmpty =
+      this.start.line === this.end.line &&
+      this.start.character === this.end.character;
   }
   isEqual(other: Range) {
-    return this.start.line === other.start.line && this.start.character === other.start.character &&
-      this.end.line === other.end.line && this.end.character === other.end.character;
+    return (
+      this.start.line === other.start.line &&
+      this.start.character === other.start.character &&
+      this.end.line === other.end.line &&
+      this.end.character === other.end.character
+    );
   }
 }
 
@@ -259,7 +291,7 @@ class MockEnvironmentVariableCollection {
 
 // Factory to create a mock ExtensionContext
 export function createMockExtensionContext(
-  extensionPath = "/mock/extension/path",
+  extensionPath = "/mock/extension/path"
 ) {
   return {
     subscriptions: [] as { dispose: () => void }[],
@@ -269,7 +301,9 @@ export function createMockExtensionContext(
       const store = new Map<string, unknown>();
       return {
         get<T>(key: string, defaultValue?: T): T | undefined {
-          return (store.has(key) ? store.get(key) : defaultValue) as T | undefined;
+          return (store.has(key) ? store.get(key) : defaultValue) as
+            | T
+            | undefined;
         },
         update(key: string, value: unknown): Promise<void> {
           store.set(key, value);

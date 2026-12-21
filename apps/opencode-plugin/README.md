@@ -65,9 +65,11 @@ Add to your `opencode.json`:
 Restart OpenCode. By default, the `submit_plan` tool is available to OpenCode's `plan` agent, not to `build` or other primary agents.
 
 > **OpenCode 1 slash commands:** Run the install script to get `/plannotator-review`, `/plannotator-annotate`, and `/plannotator-last`:
+>
 > ```bash
 > curl -fsSL https://plannotator.ai/install.sh | bash
 > ```
+>
 > This also clears cached plugin versions for both OpenCode 1 and OpenCode 2. To update the plugin later, run the install script again and restart OpenCode.
 
 ## Workflow Modes
@@ -85,10 +87,13 @@ Default config:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "plan-agent",
-      "planningAgents": ["plan"]
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "plan-agent",
+        "planningAgents": ["plan"]
+      }
+    ]
   ]
 }
 ```
@@ -99,9 +104,12 @@ Runtime selection is automatic. In Bun-hosted OpenCode, Plannotator uses the emb
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "runtime": "cli"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "runtime": "cli"
+      }
+    ]
   ]
 }
 ```
@@ -112,10 +120,13 @@ If you use other OpenCode plugins, keep everything in one `plugin` array and att
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "plan-agent",
-      "planningAgents": ["plan", "sisyphus"]
-    }],
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "plan-agent",
+        "planningAgents": ["plan", "sisyphus"]
+      }
+    ],
     "@tarquinen/opencode-dcp@latest",
     "octto",
     "oh-my-opencode-slim"
@@ -131,9 +142,12 @@ Restore the old broad behavior:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "all-agents"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "all-agents"
+      }
+    ]
   ]
 }
 ```
@@ -144,9 +158,12 @@ Use commands only:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "manual"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "manual"
+      }
+    ]
   ]
 }
 ```
@@ -157,9 +174,12 @@ Register the tool but manage prompts and permissions yourself:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "user-managed"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "user-managed"
+      }
+    ]
   ]
 }
 ```
@@ -186,7 +206,7 @@ Register the tool but manage prompts and permissions yourself:
 ## Environment Variables
 
 | Variable | Description |
-|----------|-------------|
+| --- | --- |
 | `PLANNOTATOR_REMOTE` | Set to `1` / `true` for remote mode, `0` / `false` for local mode, or leave unset for SSH auto-detection. Uses a fixed port in remote mode; browser-opening behavior depends on the environment. |
 | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. |
 | `PLANNOTATOR_BROWSER` | Custom browser to open plans in. macOS: app name or path. Linux/Windows: executable path. |
@@ -225,9 +245,8 @@ Save approved plans directly to your Obsidian vault.
    - YAML frontmatter (`created`, `source`, `tags`)
    - Auto-extracted tags from plan title and code languages
    - Backlink to `[[Plannotator Plans]]` for graph view
-  
-<img width="1190" height="730" alt="image" src="https://github.com/user-attachments/assets/5036a3ea-e5e8-426c-882d-0a1d991c1625" />
 
+<img width="1190" height="730" alt="image" src="https://github.com/user-attachments/assets/5036a3ea-e5e8-426c-882d-0a1d991c1625" />
 
 ## Links
 

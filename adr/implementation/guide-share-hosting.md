@@ -9,7 +9,7 @@ This document is the contract every part codes against. Names below are final; c
 Two modes. Both store one text body per guide.
 
 | mode | body stored | how produced (uploader) | how consumed (viewer) |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `encrypted` (default) | `encrypt(await compress(snapshot))` — a base64url string (`@plannotator/core/crypto` `encrypt` over `@plannotator/core/compress` `compress`, exactly like plan share links) | uploader keeps `key`, puts it in the URL fragment `#key=<key>` (`GUIDE_SHARE_KEY_PARAM`) | viewer fetches body, `decrypt(body, key)` → `decompress(...)` → `parseGuideSnapshot(value)` |
 | `plain` | the snapshot JSON text (must pass `parseGuideSnapshotJson` server-side) | `--public` / "allow link previews" | server renders `createGuideHtml(snapshot, { viewer, hosted })`; the viewer reads the embedded snapshot as today |
 
@@ -27,25 +27,32 @@ Size cap on the stored body: `MAX_SHARED_GUIDE_BYTES = 25 * 1024 * 1024`. Over t
 
 ```ts
 export interface StoredGuideMeta {
-  readonly mode: 'encrypted' | 'plain';
-  readonly createdAt: string;            // ISO
-  readonly expiresAt?: string;           // ISO, absent = never
-  readonly deleteTokenHash: string;      // hex sha256
-  readonly viewer?: { js: string; css: string; jsIntegrity?: string; cssIntegrity?: string; langs?: Record<string, string> };
-  readonly bytes: number;                // body length
+  readonly mode: "encrypted" | "plain";
+  readonly createdAt: string; // ISO
+  readonly expiresAt?: string; // ISO, absent = never
+  readonly deleteTokenHash: string; // hex sha256
+  readonly viewer?: {
+    js: string;
+    css: string;
+    jsIntegrity?: string;
+    cssIntegrity?: string;
+    langs?: Record<string, string>;
+  };
+  readonly bytes: number; // body length
 }
 export interface GuideStore {
   put(id: string, body: string, meta: StoredGuideMeta): Promise<void>;
-  get(id: string): Promise<{ body: string; meta: StoredGuideMeta } | null>;   // null when missing OR expired (store may lazily delete)
+  get(id: string): Promise<{ body: string; meta: StoredGuideMeta } | null>; // null when missing OR expired (store may lazily delete)
   delete(id: string): Promise<void>;
 }
 ```
+
 Stores: `stores/r2.ts` (objects `g/<id>` body + `g/<id>.meta` JSON; the meta object is written first and deleted last so a half-written guide reads as absent), `stores/memory.ts` (tests).
 
 ## 4. HTTP API (Worker)
 
 | Route | Request | Response |
-|---|---|---|
+| --- | --- | --- |
 | `POST /api/g` | JSON `{ mode: 'encrypted'\|'plain', data: string, viewer?: {…}, ttlSeconds?: number }` | `201 { id, url, deleteToken, expiresAt? }` where `url = <origin>/g/<id>` (the uploader appends `#key=…` itself for encrypted). Errors: `400` bad shape / plain that fails `parseGuideSnapshotJson` (with `path`+`message`), `413` over cap, `429 { error: 'too many requests' }` + `Retry-After` over the per-IP create limit. |
 | `GET /g/<id>` | — | plain: `200 text/html` from `createGuideHtml(snapshot, { viewer, hosted: { url } })`; encrypted: `200 text/html` from `createGuideShellHtml({ viewer, hosted: { url }, payloadUrl: '/api/g/<id>' })`. `Cache-Control: public, max-age=300`. `404` unknown/expired: a small HTML "not found" page (same styling class as fallback). |
 | `GET /api/g/<id>` | — | the stored body: encrypted → `text/plain; charset=utf-8`; plain → `application/json`. `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`. `404 { error: 'not found' }`. |

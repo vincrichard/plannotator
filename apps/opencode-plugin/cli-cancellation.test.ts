@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+
 import { createTestEnvironment } from "../../tests/helpers/environment";
 import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import { runCliPlanReview } from "./cli-bridge";
@@ -11,8 +12,13 @@ const envKeys = [
   "PLANNOTATOR_SKIP_BROWSER_OPEN",
   "PLANNOTATOR_TEST_CLI_MODE",
 ] as const;
-const environment = createTestEnvironment(envKeys, "plannotator-opencode-cli-cancel-");
-const fixturePath = fileURLToPath(new URL("./fixtures/test-plan-cli.ts", import.meta.url));
+const environment = createTestEnvironment(
+  envKeys,
+  "plannotator-opencode-cli-cancel-"
+);
+const fixturePath = fileURLToPath(
+  new URL("./fixtures/test-plan-cli.ts", import.meta.url)
+);
 
 afterEach(() => environment.restore());
 
@@ -48,13 +54,19 @@ function readyClient(): {
   };
 }
 
-async function waitWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+async function waitWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       promise,
       new Promise<T>((_resolve, reject) => {
-        timeoutId = setTimeout(() => reject(new Error("Timed out waiting for CLI fixture")), timeoutMs);
+        timeoutId = setTimeout(
+          () => reject(new Error("Timed out waiting for CLI fixture")),
+          timeoutMs
+        );
       }),
     ]);
   } finally {
@@ -64,7 +76,7 @@ async function waitWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promi
 
 async function expectRejectedWith(
   promise: Promise<unknown>,
-  expected: unknown,
+  expected: unknown
 ): Promise<void> {
   try {
     await promise;
@@ -95,7 +107,9 @@ describe("OpenCode CLI plan-review lifetime", () => {
       abortSignal: controller.signal,
     });
 
-    expect(await waitWithTimeout(observed.ready, 3000)).toBe(`http://localhost:${port}`);
+    expect(await waitWithTimeout(observed.ready, 3000)).toBe(
+      `http://localhost:${port}`
+    );
     const abortReason = new DOMException("Cancelled by OpenCode", "AbortError");
     controller.abort(abortReason);
     await expectRejectedWith(review, abortReason);

@@ -5,10 +5,27 @@
  * person's edit), removal, and the uninstall scan.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { INBOX_AGENT_LABELS, type InboxNoteAgentId } from "@plannotator/core/inbox-types";
-import { createFakeAgents, type FakeAgents } from "../../tests/helpers/fake-agents";
+
+import {
+  INBOX_AGENT_LABELS,
+  type InboxNoteAgentId,
+} from "@plannotator/core/inbox-types";
+
+import {
+  createFakeAgents,
+  type FakeAgents,
+} from "../../tests/helpers/fake-agents";
 import {
   addInboxNote,
   INBOX_NOTE_BLOCK,
@@ -21,7 +38,10 @@ import {
   readInboxAgentNotes,
   removeInboxNote,
 } from "./inbox-agent-notes";
-import { createAgentEnvironmentFor, type AgentEnvironment } from "./inbox-agents";
+import {
+  createAgentEnvironmentFor,
+  type AgentEnvironment,
+} from "./inbox-agents";
 
 let fake: FakeAgents;
 let dataDir: string;
@@ -31,7 +51,11 @@ beforeEach(() => {
   fake = createFakeAgents("plannotator-notes-");
   dataDir = join(fake.root, "data");
   mkdirSync(dataDir, { recursive: true });
-  e = createAgentEnvironmentFor({ platform: "linux", homeDir: fake.home, env: fake.env });
+  e = createAgentEnvironmentFor({
+    platform: "linux",
+    homeDir: fake.home,
+    env: fake.env,
+  });
 });
 afterEach(() => fake.remove());
 
@@ -43,22 +67,39 @@ const write = (path: string, text: string) => {
 const read = (path: string) => readFileSync(path, "utf8");
 
 test("the block: markers on their own lines around the note", () => {
-  expect(INBOX_NOTE_BLOCK.startsWith(`${INBOX_NOTE_START}\n## Plannotator Inbox\n`)).toBe(true);
+  expect(
+    INBOX_NOTE_BLOCK.startsWith(`${INBOX_NOTE_START}\n## Plannotator Inbox\n`)
+  ).toBe(true);
   expect(INBOX_NOTE_BLOCK.endsWith(`\n${INBOX_NOTE_END}`)).toBe(true);
-  expect(INBOX_NOTE_START).toBe("<!-- plannotator-inbox:start v1 · added by Plannotator. Remove it in the Inbox's Settings or with `plannotator uninstall` -->");
+  expect(INBOX_NOTE_START).toBe(
+    "<!-- plannotator-inbox:start v1 · added by Plannotator. Remove it in the Inbox's Settings or with `plannotator uninstall` -->"
+  );
 });
 
 describe("where each agent's note goes", () => {
   test("Claude Code: its own rules file, created", () => {
-    expect(noteTarget("claude-code", e)).toEqual({ path: file(".claude", "rules", "plannotator-inbox.md"), create: true, reason: null });
-    expect(addInboxNote("claude-code", dataDir, e)).toMatchObject({ ok: true, action: "created" });
-    expect(read(file(".claude", "rules", "plannotator-inbox.md"))).toBe(`${INBOX_NOTE_BLOCK}\n`);
+    expect(noteTarget("claude-code", e)).toEqual({
+      path: file(".claude", "rules", "plannotator-inbox.md"),
+      create: true,
+      reason: null,
+    });
+    expect(addInboxNote("claude-code", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "created",
+    });
+    expect(read(file(".claude", "rules", "plannotator-inbox.md"))).toBe(
+      `${INBOX_NOTE_BLOCK}\n`
+    );
   });
 
   test("Codex: AGENTS.override.md when it exists, else AGENTS.md", () => {
     expect(noteTarget("codex", e).path).toBe(file(".codex", "AGENTS.md"));
     write(file(".codex", "AGENTS.override.md"), "# mine\n");
-    expect(noteTarget("codex", e)).toEqual({ path: file(".codex", "AGENTS.override.md"), create: false, reason: null });
+    expect(noteTarget("codex", e)).toEqual({
+      path: file(".codex", "AGENTS.override.md"),
+      create: false,
+      reason: null,
+    });
   });
 
   test("OpenCode: only an AGENTS.md that already exists; never created", () => {
@@ -69,21 +110,35 @@ describe("where each agent's note goes", () => {
     expect(refused.ok).toBe(false);
     expect(existsSync(file(".config", "opencode", "AGENTS.md"))).toBe(false);
     write(file(".config", "opencode", "AGENTS.md"), "Be brief.\n");
-    expect(addInboxNote("opencode", dataDir, e)).toMatchObject({ ok: true, action: "added" });
-    expect(read(file(".config", "opencode", "AGENTS.md"))).toBe(`Be brief.\n\n${INBOX_NOTE_BLOCK}\n`);
+    expect(addInboxNote("opencode", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "added",
+    });
+    expect(read(file(".config", "opencode", "AGENTS.md"))).toBe(
+      `Be brief.\n\n${INBOX_NOTE_BLOCK}\n`
+    );
   });
 
   test("Pi: the one file Pi reads (the first that exists), AGENTS.md only when none does", () => {
-    expect(noteTarget("pi", e)).toMatchObject({ path: file(".pi", "agent", "AGENTS.md"), create: true });
+    expect(noteTarget("pi", e)).toMatchObject({
+      path: file(".pi", "agent", "AGENTS.md"),
+      create: true,
+    });
     write(file(".pi", "agent", "CLAUDE.md"), "x\n");
-    expect(noteTarget("pi", e)).toMatchObject({ path: file(".pi", "agent", "CLAUDE.md"), create: false });
+    expect(noteTarget("pi", e)).toMatchObject({
+      path: file(".pi", "agent", "CLAUDE.md"),
+      create: false,
+    });
     write(file(".pi", "agent", "AGENTS.md"), "y\n");
     expect(noteTarget("pi", e).path).toBe(file(".pi", "agent", "AGENTS.md"));
   });
 
   test("Gemini: its context.fileName, GEMINI.md by default", () => {
     expect(noteTarget("gemini", e).path).toBe(file(".gemini", "GEMINI.md"));
-    write(file(".gemini", "settings.json"), '{ // mine\n "context": { "fileName": ["AGENTS.md", "GEMINI.md"] } }');
+    write(
+      file(".gemini", "settings.json"),
+      '{ // mine\n "context": { "fileName": ["AGENTS.md", "GEMINI.md"] } }'
+    );
     expect(noteTarget("gemini", e).path).toBe(file(".gemini", "AGENTS.md"));
   });
 });
@@ -92,12 +147,19 @@ describe("the marked section", () => {
   test("appended after one blank line; a second add changes nothing (the file is not touched)", () => {
     const path = file(".codex", "AGENTS.md");
     write(path, "# My rules\nBe brief.");
-    expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "added", path: "~/.codex/AGENTS.md" });
+    expect(addInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "added",
+      path: "~/.codex/AGENTS.md",
+    });
     // The file ended without a line break, so the block ends it the same way (removal reads that).
     expect(read(path)).toBe(`# My rules\nBe brief.\n\n${INBOX_NOTE_BLOCK}`);
     const mtime = statSync(path).mtimeMs;
     Bun.sleepSync(20);
-    expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "unchanged" });
+    expect(addInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "unchanged",
+    });
     expect(statSync(path).mtimeMs).toBe(mtime);
     expect(noteStatus("codex", dataDir, e).state).toBe("added");
   });
@@ -108,7 +170,10 @@ describe("the marked section", () => {
     addInboxNote("codex", dataDir, e);
     const text = read(path);
     expect(text.replace(/\r\n/g, "").includes("\n")).toBe(false);
-    expect(removeInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "removed" });
+    expect(removeInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "removed",
+    });
     expect(read(path)).toBe("# Rules\r\nBe brief.\r\n");
     expect(readInboxAgentNotes(dataDir).notes.codex).toBeUndefined();
   });
@@ -119,7 +184,10 @@ describe("the marked section", () => {
       write(path, before);
       expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true });
       expect(read(path)).toContain(INBOX_NOTE_START);
-      expect(removeInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "removed" });
+      expect(removeInboxNote("codex", dataDir, e)).toMatchObject({
+        ok: true,
+        action: "removed",
+      });
       expect(JSON.stringify(read(path))).toBe(JSON.stringify(before));
     }
   });
@@ -128,7 +196,10 @@ describe("the marked section", () => {
     const agents = file(".codex", "AGENTS.md");
     const override = file(".codex", "AGENTS.override.md");
     write(agents, "Mine.\n");
-    expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "added" });
+    expect(addInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "added",
+    });
     // The person adds an override later, and copies the section into it.
     write(override, `Override.\n\n${INBOX_NOTE_BLOCK}\n`);
     expect(noteStatus("codex", dataDir, e).state).toBe("added");
@@ -136,7 +207,10 @@ describe("the marked section", () => {
     const status = noteStatus("codex", dataDir, e);
     expect(status.state).toBe("added");
     expect(status.reason).toContain("~/.codex/AGENTS.md");
-    expect(removeInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "removed" });
+    expect(removeInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "removed",
+    });
     expect(read(agents)).toBe("Mine.\n");
     expect(read(override)).toBe("Override.\n");
     expect(noteStatus("codex", dataDir, e).state).toBe("absent");
@@ -150,7 +224,24 @@ describe("the marked section", () => {
   });
 
   test("no final newline and empty files (LF and CRLF) come back byte for byte, for every note file, with or without the record", () => {
-    const cases = ["abc", "a\r\nb", "a\nb\n\nc", "", "\n", "\r\n", "\r\n\r\n", "# Rules\r\nBe brief.\r\n", "x\n", " ", "\t", "  \n\t", "  \r\n\t", "\r\n ", " \n", "\t\r\n"];
+    const cases = [
+      "abc",
+      "a\r\nb",
+      "a\nb\n\nc",
+      "",
+      "\n",
+      "\r\n",
+      "\r\n\r\n",
+      "# Rules\r\nBe brief.\r\n",
+      "x\n",
+      " ",
+      "\t",
+      "  \n\t",
+      "  \r\n\t",
+      "\r\n ",
+      " \n",
+      "\t\r\n",
+    ];
     const targets: [InboxNoteAgentId, string][] = [
       ["codex", file(".codex", "AGENTS.md")],
       ["gemini", file(".gemini", "GEMINI.md")],
@@ -163,9 +254,15 @@ describe("the marked section", () => {
         expect(addInboxNote(agent, dataDir, e)).toMatchObject({ ok: true });
         expect(read(path)).toContain(INBOX_NOTE_START);
         // A second add changes nothing.
-        expect(addInboxNote(agent, dataDir, e)).toMatchObject({ ok: true, action: "unchanged" });
+        expect(addInboxNote(agent, dataDir, e)).toMatchObject({
+          ok: true,
+          action: "unchanged",
+        });
         expect(removeInboxNote(agent, dataDir, e)).toMatchObject({ ok: true });
-        expect([agent, JSON.stringify(read(path))]).toEqual([agent, JSON.stringify(before)]);
+        expect([agent, JSON.stringify(read(path))]).toEqual([
+          agent,
+          JSON.stringify(before),
+        ]);
       }
     }
     // Codex's override file too.
@@ -184,7 +281,9 @@ describe("the marked section", () => {
       write(agents, before);
       addInboxNote("codex", dataDir, e);
       rmSync(join(dataDir, "inbox", "agent-notes.json"), { force: true });
-      for (const item of planInboxNoteRemoval(dataDir, e, INBOX_AGENT_LABELS).items) expect(item.apply()).toMatchObject({ ok: true });
+      for (const item of planInboxNoteRemoval(dataDir, e, INBOX_AGENT_LABELS)
+        .items)
+        expect(item.apply()).toMatchObject({ ok: true });
       expect(JSON.stringify(read(agents))).toBe(JSON.stringify(before));
     }
   });
@@ -193,12 +292,21 @@ describe("the marked section", () => {
     const path = file(".codex", "AGENTS.md");
     for (const before of [" ", "\t", "  \n\t", "  \r\n\t", "\r\n\r\n "]) {
       write(path, before);
-      expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "added" });
+      expect(addInboxNote("codex", dataDir, e)).toMatchObject({
+        ok: true,
+        action: "added",
+      });
       // Never glued to the person's last line: the section reads as one, not damaged.
       expect(read(path).split(/\r?\n/)).toContain(INBOX_NOTE_START);
       expect(noteStatus("codex", dataDir, e).state).toBe("added");
-      expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "unchanged" });
-      expect(removeInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "removed" });
+      expect(addInboxNote("codex", dataDir, e)).toMatchObject({
+        ok: true,
+        action: "unchanged",
+      });
+      expect(removeInboxNote("codex", dataDir, e)).toMatchObject({
+        ok: true,
+        action: "removed",
+      });
       expect(JSON.stringify(read(path))).toBe(JSON.stringify(before));
       expect(noteStatus("codex", dataDir, e).state).toBe("absent");
     }
@@ -209,7 +317,10 @@ describe("the marked section", () => {
     write(real, "Mine.\n");
     mkdirSync(file(".gemini"), { recursive: true });
     symlinkSync(real, file(".gemini", "GEMINI.md"));
-    expect(addInboxNote("gemini", dataDir, e)).toMatchObject({ ok: true, action: "added" });
+    expect(addInboxNote("gemini", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "added",
+    });
     expect(lstatSync(file(".gemini", "GEMINI.md")).isSymbolicLink()).toBe(true);
     expect(read(real)).toContain(INBOX_NOTE_START);
     expect(noteStatus("gemini", dataDir, e).target).toBe(real);
@@ -217,7 +328,11 @@ describe("the marked section", () => {
 
   test("damaged markers (one, several, out of order): nothing is written", () => {
     const path = file(".codex", "AGENTS.md");
-    for (const broken of [`x\n${INBOX_NOTE_START}\n`, `${INBOX_NOTE_END}\n${INBOX_NOTE_START}\n`, `${INBOX_NOTE_BLOCK}\n${INBOX_NOTE_BLOCK}\n`]) {
+    for (const broken of [
+      `x\n${INBOX_NOTE_START}\n`,
+      `${INBOX_NOTE_END}\n${INBOX_NOTE_START}\n`,
+      `${INBOX_NOTE_BLOCK}\n${INBOX_NOTE_BLOCK}\n`,
+    ]) {
       write(path, broken);
       const result = addInboxNote("codex", dataDir, e);
       expect(result.ok).toBe(false);
@@ -231,10 +346,16 @@ describe("the marked section", () => {
     const path = file(".codex", "AGENTS.md");
     write(path, "Mine.\n");
     addInboxNote("codex", dataDir, e);
-    const edited = read(path).replace("Then keep working.", "Then keep working, and ping me twice.");
+    const edited = read(path).replace(
+      "Then keep working.",
+      "Then keep working, and ping me twice."
+    );
     writeFileSync(path, edited);
     expect(noteStatus("codex", dataDir, e).state).toBe("edited");
-    expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "kept-edited" });
+    expect(addInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "kept-edited",
+    });
     expect(read(path)).toBe(edited);
     removeInboxNote("codex", dataDir, e);
     expect(read(path)).toBe("Mine.\n");
@@ -244,18 +365,30 @@ describe("the marked section", () => {
     const path = file(".codex", "AGENTS.md");
     write(path, "Mine.\n");
     addInboxNote("codex", dataDir, e);
-    const old = "<!-- plannotator-inbox:start v0 -->\nold note\n<!-- plannotator-inbox:end -->";
+    const old =
+      "<!-- plannotator-inbox:start v0 -->\nold note\n<!-- plannotator-inbox:end -->";
     writeFileSync(path, `Mine.\n\n${old}\nAfter.\n`);
     const notes = readInboxAgentNotes(dataDir);
-    notes.notes.codex!.block_sha256 = new Bun.CryptoHasher("sha256").update(old).digest("hex");
-    writeFileSync(join(dataDir, "inbox", "agent-notes.json"), JSON.stringify(notes));
-    expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "updated" });
+    notes.notes.codex!.block_sha256 = new Bun.CryptoHasher("sha256")
+      .update(old)
+      .digest("hex");
+    writeFileSync(
+      join(dataDir, "inbox", "agent-notes.json"),
+      JSON.stringify(notes)
+    );
+    expect(addInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "updated",
+    });
     expect(read(path)).toBe(`Mine.\n\n${INBOX_NOTE_BLOCK}\nAfter.\n`);
   });
 
   test("a file Plannotator created is deleted when the note was all it held", () => {
     addInboxNote("gemini", dataDir, e);
-    expect(removeInboxNote("gemini", dataDir, e)).toMatchObject({ ok: true, action: "deleted" });
+    expect(removeInboxNote("gemini", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "deleted",
+    });
     expect(existsSync(file(".gemini", "GEMINI.md"))).toBe(false);
   });
 
@@ -271,8 +404,14 @@ describe("the marked section", () => {
     mkdirSync(file(".codex", "AGENTS.md"), { recursive: true });
     expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: false });
     write(file(".gemini", "GEMINI.md"), "");
-    writeFileSync(file(".gemini", "GEMINI.md"), Buffer.from([0xff, 0xfe, 0x00, 0x41]));
-    expect(noteStatus("gemini", dataDir, e)).toMatchObject({ state: "refused", reason: "it is not UTF-8 text" });
+    writeFileSync(
+      file(".gemini", "GEMINI.md"),
+      Buffer.from([0xff, 0xfe, 0x00, 0x41])
+    );
+    expect(noteStatus("gemini", dataDir, e)).toMatchObject({
+      state: "refused",
+      reason: "it is not UTF-8 text",
+    });
   });
 });
 
@@ -298,10 +437,20 @@ describe("review follow-ups", () => {
     const dotfiles = join(fake.root, "dotfiles", "claude");
     mkdirSync(dotfiles, { recursive: true });
     symlinkSync(dotfiles, file(".claude"));
-    expect(addInboxNote("claude-code", dataDir, e)).toMatchObject({ ok: true, action: "created" });
-    expect(readInboxAgentNotes(dataDir).notes["claude-code"]?.path).toBe(join(dotfiles, "rules", "plannotator-inbox.md"));
-    expect(removeInboxNote("claude-code", dataDir, e)).toMatchObject({ ok: true, action: "deleted" });
-    expect(existsSync(join(dotfiles, "rules", "plannotator-inbox.md"))).toBe(false);
+    expect(addInboxNote("claude-code", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "created",
+    });
+    expect(readInboxAgentNotes(dataDir).notes["claude-code"]?.path).toBe(
+      join(dotfiles, "rules", "plannotator-inbox.md")
+    );
+    expect(removeInboxNote("claude-code", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "deleted",
+    });
+    expect(existsSync(join(dotfiles, "rules", "plannotator-inbox.md"))).toBe(
+      false
+    );
   });
 
   test("mixed line endings: the dominant one for the new lines, every other byte kept, and a re-add does not touch the file", () => {
@@ -311,10 +460,15 @@ describe("review follow-ups", () => {
     addInboxNote("codex", dataDir, e);
     const after = read(path);
     expect(after.startsWith(before)).toBe(true);
-    expect(after.slice(before.length)).toBe(`\r\n${INBOX_NOTE_BLOCK.replace(/\n/g, "\r\n")}\r\n`);
+    expect(after.slice(before.length)).toBe(
+      `\r\n${INBOX_NOTE_BLOCK.replace(/\n/g, "\r\n")}\r\n`
+    );
     const mtime = statSync(path).mtimeMs;
     Bun.sleepSync(20);
-    expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "unchanged" });
+    expect(addInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "unchanged",
+    });
     expect(statSync(path).mtimeMs).toBe(mtime);
     removeInboxNote("codex", dataDir, e);
     expect(read(path)).toBe(before);
@@ -323,30 +477,52 @@ describe("review follow-ups", () => {
   test("a UTF-8 BOM is kept through add and remove", () => {
     const path = file(".codex", "AGENTS.md");
     mkdirSync(file(".codex"), { recursive: true });
-    writeFileSync(path, Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from("Mine.\n")]));
+    writeFileSync(
+      path,
+      Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from("Mine.\n")])
+    );
     addInboxNote("codex", dataDir, e);
     expect([...readFileSync(path).subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     removeInboxNote("codex", dataDir, e);
-    expect(readFileSync(path)).toEqual(Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from("Mine.\n")]));
+    expect(readFileSync(path)).toEqual(
+      Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from("Mine.\n")])
+    );
   });
 
   test("a file over 1 MiB is refused", () => {
     write(file(".codex", "AGENTS.md"), "x".repeat(1024 * 1024 + 1));
     expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: false });
-    expect(noteStatus("codex", dataDir, e)).toMatchObject({ state: "refused", reason: "it is larger than 1 MiB" });
+    expect(noteStatus("codex", dataDir, e)).toMatchObject({
+      state: "refused",
+      reason: "it is larger than 1 MiB",
+    });
   });
 
   test("one file shared by two agents (Pi's AGENTS.md is a link to Codex's): one section, kept while either has it on", () => {
     write(file(".codex", "AGENTS.md"), "Shared.\n");
     mkdirSync(file(".pi", "agent"), { recursive: true });
     symlinkSync(file(".codex", "AGENTS.md"), file(".pi", "agent", "AGENTS.md"));
-    expect(addInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "added" });
-    expect(addInboxNote("pi", dataDir, e)).toMatchObject({ ok: true, action: "shared" });
-    expect(read(file(".codex", "AGENTS.md")).split(INBOX_NOTE_START)).toHaveLength(2);
+    expect(addInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "added",
+    });
+    expect(addInboxNote("pi", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "shared",
+    });
+    expect(
+      read(file(".codex", "AGENTS.md")).split(INBOX_NOTE_START)
+    ).toHaveLength(2);
     expect(noteStatus("pi", dataDir, e).shared_with).toEqual(["codex"]);
-    expect(removeInboxNote("codex", dataDir, e)).toMatchObject({ ok: true, action: "kept-shared" });
+    expect(removeInboxNote("codex", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "kept-shared",
+    });
     expect(read(file(".codex", "AGENTS.md"))).toContain(INBOX_NOTE_START);
-    expect(removeInboxNote("pi", dataDir, e)).toMatchObject({ ok: true, action: "removed" });
+    expect(removeInboxNote("pi", dataDir, e)).toMatchObject({
+      ok: true,
+      action: "removed",
+    });
     expect(read(file(".codex", "AGENTS.md"))).toBe("Shared.\n");
   });
 
@@ -354,19 +530,31 @@ describe("review follow-ups", () => {
     write(file(".codex", "AGENTS.md"), `Mine.\n${INBOX_NOTE_START}\nno end\n`);
     const plan = planInboxNoteRemoval(dataDir, e, INBOX_AGENT_LABELS);
     expect(plan.items).toEqual([]);
-    expect(plan.skipped).toEqual(["the Plannotator section in ~/.codex/AGENTS.md is damaged, so uninstall left it; fix or delete it by hand"]);
+    expect(plan.skipped).toEqual([
+      "the Plannotator section in ~/.codex/AGENTS.md is damaged, so uninstall left it; fix or delete it by hand",
+    ]);
   });
 
   test("with agent-notes.json lost, uninstall still deletes Claude Code's own rules file when the note is all it holds", () => {
-    write(file(".claude", "rules", "plannotator-inbox.md"), `${INBOX_NOTE_BLOCK}\n`);
+    write(
+      file(".claude", "rules", "plannotator-inbox.md"),
+      `${INBOX_NOTE_BLOCK}\n`
+    );
     const plan = planInboxNoteRemoval(dataDir, e, INBOX_AGENT_LABELS);
-    expect(plan.items.map((item) => item.describe)).toEqual(["Note for Claude Code (~/.claude/rules/plannotator-inbox.md, created by Plannotator: file removed if empty)"]);
+    expect(plan.items.map((item) => item.describe)).toEqual([
+      "Note for Claude Code (~/.claude/rules/plannotator-inbox.md, created by Plannotator: file removed if empty)",
+    ]);
     plan.items[0]!.apply();
-    expect(existsSync(file(".claude", "rules", "plannotator-inbox.md"))).toBe(false);
+    expect(existsSync(file(".claude", "rules", "plannotator-inbox.md"))).toBe(
+      false
+    );
   });
 
   test("OpenCode never creates its AGENTS.md: the status is unavailable, not 'would create'", () => {
-    expect(noteStatus("opencode", dataDir, e)).toMatchObject({ state: "unavailable", create: false });
+    expect(noteStatus("opencode", dataDir, e)).toMatchObject({
+      state: "unavailable",
+      create: false,
+    });
   });
 
   test("PLANNOTATOR_INBOX_NOTES=0 turns notes off", () => {

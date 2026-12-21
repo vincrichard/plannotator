@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import React, { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { AnnotationToolbar } from './AnnotationToolbar';
-import { AnnotationType } from '../types';
+import { afterEach, describe, expect, test } from "bun:test";
+
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { AnnotationType } from "../types";
+import { AnnotationToolbar } from "./AnnotationToolbar";
 
 /**
  * The selection toolbar is the primary annotate control on a phone, but its
@@ -12,7 +14,7 @@ import { AnnotationType } from '../types';
  * so this pins the markup contract the stylesheet depends on.
  */
 
-const hasDom = typeof document !== 'undefined';
+const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let anchor: HTMLElement | null = null;
@@ -27,13 +29,13 @@ afterEach(async () => {
   if (hasDom) document.body.replaceChildren();
 });
 
-describe.if(hasDom)('AnnotationToolbar touch targets', () => {
-  test('every action carries the icon touch-target markers', async () => {
-    anchor = document.createElement('p');
-    anchor.textContent = 'annotated paragraph';
+describe.if(hasDom)("AnnotationToolbar touch targets", () => {
+  test("every action carries the icon touch-target markers", async () => {
+    anchor = document.createElement("p");
+    anchor.textContent = "annotated paragraph";
     document.body.appendChild(anchor);
 
-    host = document.createElement('div');
+    host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => {
@@ -45,32 +47,36 @@ describe.if(hasDom)('AnnotationToolbar touch targets', () => {
           onClose={() => {}}
           onRequestComment={() => {}}
           onQuickLabel={() => {}}
-        />,
+        />
       );
     });
 
-    const toolbar = document.querySelector<HTMLElement>('.annotation-toolbar');
-    if (!toolbar) throw new Error('annotation toolbar did not render');
+    const toolbar = document.querySelector<HTMLElement>(".annotation-toolbar");
+    if (!toolbar) throw new Error("annotation toolbar did not render");
 
-    const buttons = Array.from(toolbar.querySelectorAll<HTMLButtonElement>('button'));
+    const buttons = Array.from(
+      toolbar.querySelectorAll<HTMLButtonElement>("button")
+    );
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
-      expect(button.getAttribute('data-pn-touch-target')).toBe('true');
-      expect(button.getAttribute('data-pn-touch-target-icon')).toBe('true');
+      expect(button.getAttribute("data-pn-touch-target")).toBe("true");
+      expect(button.getAttribute("data-pn-touch-target-icon")).toBe("true");
     }
 
     // The row the compact-scoped gap rule keys on.
-    expect(toolbar.querySelector('[data-pn-annotation-toolbar-row]')).not.toBeNull();
+    expect(
+      toolbar.querySelector("[data-pn-annotation-toolbar-row]")
+    ).not.toBeNull();
   });
 
-  test('the actions still fire', async () => {
-    anchor = document.createElement('p');
-    anchor.textContent = 'annotated paragraph';
+  test("the actions still fire", async () => {
+    anchor = document.createElement("p");
+    anchor.textContent = "annotated paragraph";
     document.body.appendChild(anchor);
 
     const annotated: AnnotationType[] = [];
     let closes = 0;
-    host = document.createElement('div');
+    host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => {
@@ -78,17 +84,23 @@ describe.if(hasDom)('AnnotationToolbar touch targets', () => {
         <AnnotationToolbar
           element={anchor!}
           positionMode="center-above"
-          onAnnotate={(type) => { annotated.push(type); }}
-          onClose={() => { closes += 1; }}
-        />,
+          onAnnotate={(type) => {
+            annotated.push(type);
+          }}
+          onClose={() => {
+            closes += 1;
+          }}
+        />
       );
     });
 
     const find = (label: string) =>
-      document.querySelector<HTMLButtonElement>(`.annotation-toolbar button[title="${label}"]`);
+      document.querySelector<HTMLButtonElement>(
+        `.annotation-toolbar button[title="${label}"]`
+      );
 
-    await act(async () => find('Delete')?.click());
-    await act(async () => find('Cancel')?.click());
+    await act(async () => find("Delete")?.click());
+    await act(async () => find("Cancel")?.click());
     expect(annotated).toEqual([AnnotationType.DELETION]);
     expect(closes).toBe(1);
   });

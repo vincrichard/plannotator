@@ -7,9 +7,9 @@ import { defineAnnotateBundleScenarios } from "../../../packages/server/annotate
 import { startAnnotateServer } from "./serverAnnotate.ts";
 
 defineAnnotateBundleScenarios("pi", async (options) => {
-	const server = await startAnnotateServer({
-		...options,
-		htmlContent: "<html><body>Plannotator</body></html>",
-	});
-	return { url: server.url, stop: server.stop };
+  const server = await startAnnotateServer({
+    ...options,
+    htmlContent: "<html><body>Plannotator</body></html>",
+  });
+  return { url: server.url, stop: server.stop };
 });

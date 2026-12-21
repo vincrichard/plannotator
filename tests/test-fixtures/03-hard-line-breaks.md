@@ -12,8 +12,7 @@ and this should appear on a new line.
 
 ## Soft wrap (should NOT break)
 
-This line has no trailing spaces
-and should flow as a single line with a space between.
+This line has no trailing spaces and should flow as a single line with a space between.
 
 ## Multiple hard breaks in a row
 
@@ -38,6 +37,4 @@ and continues here.
 
 ## Paragraph with no breaks (control case)
 
-This is just a normal paragraph with no special line break handling.
-It should render as flowing text with spaces between lines.
-Nothing should change here at all.
+This is just a normal paragraph with no special line break handling. It should render as flowing text with spaces between lines. Nothing should change here at all.

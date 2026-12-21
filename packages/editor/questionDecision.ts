@@ -6,7 +6,7 @@ import {
   indexQuestionBlocks,
   QUESTION_ANSWER_ANNOTATION_PREFIX,
   type QuestionSourceBlock,
-} from '@plannotator/shared/question-block';
+} from "@plannotator/shared/question-block";
 
 interface AnnotationLike {
   questionAnswer?: unknown;
@@ -14,8 +14,12 @@ interface AnnotationLike {
 
 /** An answer to a `:::question` block: drawn by the question card from the
  *  annotation, never a text highlight (the `ann-checkbox-*` rule). */
-export const isQuestionAnswerRow = (annotation: { id: string; questionAnswer?: unknown }): boolean =>
-  annotation.questionAnswer != null || annotation.id.startsWith(QUESTION_ANSWER_ANNOTATION_PREFIX);
+export const isQuestionAnswerRow = (annotation: {
+  id: string;
+  questionAnswer?: unknown;
+}): boolean =>
+  annotation.questionAnswer != null ||
+  annotation.id.startsWith(QUESTION_ANSWER_ANNOTATION_PREFIX);
 
 /**
  * After the document text changes (Edit Mode, a draft restore of edits),
@@ -25,20 +29,32 @@ export const isQuestionAnswerRow = (annotation: { id: string; questionAnswer?: u
  * its answer gets blockId '' (listed Unanchored, still exported). Returns
  * the same object when nothing changes. Non-answers pass through untouched.
  */
-export const questionAnswerRemapper = (blocks: ReadonlyArray<QuestionSourceBlock>) => {
-  const blockByKey = new Map(indexQuestionBlocks(blocks).map((q) => [q.question.key, q.blockId]));
-  return <T extends { id: string; blockId: string; questionAnswer?: unknown }>(annotation: T): T => {
+export const questionAnswerRemapper = (
+  blocks: ReadonlyArray<QuestionSourceBlock>
+) => {
+  const blockByKey = new Map(
+    indexQuestionBlocks(blocks).map((q) => [q.question.key, q.blockId])
+  );
+  return <T extends { id: string; blockId: string; questionAnswer?: unknown }>(
+    annotation: T
+  ): T => {
     if (!isQuestionAnswerRow(annotation)) return annotation;
-    const key = (annotation.questionAnswer as { key?: unknown } | undefined)?.key;
-    const blockId = typeof key === 'string' ? blockByKey.get(key) ?? '' : '';
-    return blockId === annotation.blockId ? annotation : { ...annotation, blockId };
+    const key = (annotation.questionAnswer as { key?: unknown } | undefined)
+      ?.key;
+    const blockId = typeof key === "string" ? (blockByKey.get(key) ?? "") : "";
+    return blockId === annotation.blockId
+      ? annotation
+      : { ...annotation, blockId };
   };
 };
 
 /** How many of these annotations are question answers. */
-export const countQuestionAnswers = (lists: Iterable<ReadonlyArray<AnnotationLike>>): number => {
+export const countQuestionAnswers = (
+  lists: Iterable<ReadonlyArray<AnnotationLike>>
+): number => {
   let count = 0;
-  for (const list of lists) for (const a of list) if (a.questionAnswer != null) count++;
+  for (const list of lists)
+    for (const a of list) if (a.questionAnswer != null) count++;
   return count;
 };
 
@@ -55,14 +71,14 @@ export const isAnswersOnlyFeedback = (input: {
   hasDirectEdits: boolean;
   hasSavedFileChanges: boolean;
 }): boolean =>
-  input.answerCount > 0
-  && input.feedbackCount === input.answerCount
-  && !input.hasDirectEdits
-  && !input.hasSavedFileChanges;
+  input.answerCount > 0 &&
+  input.feedbackCount === input.answerCount &&
+  !input.hasDirectEdits &&
+  !input.hasSavedFileChanges;
 
 /** Frozen label (owner-approved mock): the plan-review primary when only
  *  answers are ready to send. */
-export const SEND_ANSWERS_LABEL = 'Send answers';
+export const SEND_ANSWERS_LABEL = "Send answers";
 
 /**
  * The feedback fields of a plan `/api/deny` body. An answers-only deny adds
@@ -75,9 +91,11 @@ export const SEND_ANSWERS_LABEL = 'Send answers';
  */
 export const planDenyFeedbackFields = (
   payload: string,
-  answersOnly: boolean,
+  answersOnly: boolean
 ): { feedback: string; answersOnly?: true } =>
-  answersOnly ? { feedback: payload, answersOnly: true } : { feedback: payload };
+  answersOnly
+    ? { feedback: payload, answersOnly: true }
+    : { feedback: payload };
 
 /**
  * What a decision that drops feedback would lose, for the "Feedback won't
@@ -85,15 +103,19 @@ export const planDenyFeedbackFields = (
  * or `feedback`. Answers are named separately from other annotations; with
  * no answers the wording is what it always was.
  */
-export const describeFeedbackLoss = (annotationCount: number, hasDirectEdits: boolean, answerCount = 0): string => {
+export const describeFeedbackLoss = (
+  annotationCount: number,
+  hasDirectEdits: boolean,
+  answerCount = 0
+): string => {
   const answers = Math.min(Math.max(answerCount, 0), annotationCount);
   const others = annotationCount - answers;
   const parts = [
-    answers > 0 ? `${answers} answer${answers !== 1 ? 's' : ''}` : '',
-    others > 0 ? `${others} annotation${others !== 1 ? 's' : ''}` : '',
-    hasDirectEdits ? 'direct edits' : '',
+    answers > 0 ? `${answers} answer${answers !== 1 ? "s" : ""}` : "",
+    others > 0 ? `${others} annotation${others !== 1 ? "s" : ""}` : "",
+    hasDirectEdits ? "direct edits" : "",
   ].filter(Boolean);
-  if (parts.length === 0) return 'feedback';
+  if (parts.length === 0) return "feedback";
   if (parts.length === 1) return parts[0];
-  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 };

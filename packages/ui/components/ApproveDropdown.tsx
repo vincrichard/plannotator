@@ -1,7 +1,12 @@
-import React, { useState, useRef, useCallback } from 'react';
-import type { Agent } from '../hooks/useAgents';
-import { useDismissablePopover } from '../hooks/useDismissablePopover';
-import { getAgentSwitchSettings, saveAgentSwitchSettings, type AgentSwitchSettings } from '../utils/agentSwitch';
+import React, { useState, useRef, useCallback } from "react";
+
+import type { Agent } from "../hooks/useAgents";
+import { useDismissablePopover } from "../hooks/useDismissablePopover";
+import {
+  getAgentSwitchSettings,
+  saveAgentSwitchSettings,
+  type AgentSwitchSettings,
+} from "../utils/agentSwitch";
 
 interface ApproveDropdownProps {
   onApprove: () => void;
@@ -10,23 +15,34 @@ interface ApproveDropdownProps {
   isLoading?: boolean;
 }
 
-function getSelectedLabel(setting: AgentSwitchSettings, agents: Agent[]): string | null {
-  if (setting.switchTo === 'disabled') return null;
-  if (setting.switchTo === 'custom' && setting.customName) {
+function getSelectedLabel(
+  setting: AgentSwitchSettings,
+  agents: Agent[]
+): string | null {
+  if (setting.switchTo === "disabled") return null;
+  if (setting.switchTo === "custom" && setting.customName) {
     return setting.customName;
   }
-  const match = agents.find(a => a.id.toLowerCase() === setting.switchTo.toLowerCase());
+  const match = agents.find(
+    (a) => a.id.toLowerCase() === setting.switchTo.toLowerCase()
+  );
   return match?.name ?? setting.switchTo;
 }
 
 function isSelected(agentId: string, setting: AgentSwitchSettings): boolean {
-  if (setting.switchTo === 'custom') return false;
-  if (setting.switchTo === 'disabled') return false;
+  if (setting.switchTo === "custom") return false;
+  if (setting.switchTo === "disabled") return false;
   return agentId.toLowerCase() === setting.switchTo.toLowerCase();
 }
 
 const Checkmark = () => (
-  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+  <svg
+    className="h-3.5 w-3.5"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2.5}
+  >
     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
   </svg>
 );
@@ -37,7 +53,9 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
   disabled = false,
   isLoading = false,
 }) => {
-  const [setting, setSetting] = useState<AgentSwitchSettings>(() => getAgentSwitchSettings('plan'));
+  const [setting, setSetting] = useState<AgentSwitchSettings>(() =>
+    getAgentSwitchSettings("plan")
+  );
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -58,14 +76,17 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
   };
 
   const agentLabel = getSelectedLabel(setting, agents);
-  const isNoSwitch = setting.switchTo === 'disabled';
-  const isCustom = setting.switchTo === 'custom';
-  const notFound = agentLabel && !isNoSwitch && !isCustom
-    && !agents.some(a => a.id.toLowerCase() === setting.switchTo.toLowerCase());
+  const isNoSwitch = setting.switchTo === "disabled";
+  const isCustom = setting.switchTo === "custom";
+  const notFound =
+    agentLabel &&
+    !isNoSwitch &&
+    !isCustom &&
+    !agents.some((a) => a.id.toLowerCase() === setting.switchTo.toLowerCase());
 
   const baseClasses = disabled
-    ? 'opacity-50 cursor-not-allowed bg-muted text-muted-foreground'
-    : 'bg-success text-success-foreground hover:opacity-90';
+    ? "opacity-50 cursor-not-allowed bg-muted text-muted-foreground"
+    : "bg-success text-success-foreground hover:opacity-90";
 
   const handleApproveClick = () => {
     setIsOpen(false);
@@ -78,36 +99,48 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
       <button
         onClick={handleApproveClick}
         disabled={disabled}
-        className={`md:hidden px-2 py-1 rounded-md text-xs font-medium transition-all ${baseClasses}`}
+        className={`rounded-md px-2 py-1 text-xs font-medium transition-all md:hidden ${baseClasses}`}
       >
-        {isLoading ? '...' : 'OK'}
+        {isLoading ? "..." : "OK"}
       </button>
 
       {/* Desktop: split button */}
-      <div className="hidden md:flex items-stretch">
+      <div className="hidden items-stretch md:flex">
         <button
           onClick={handleApproveClick}
           disabled={disabled}
-          className={`px-2.5 py-1 rounded-l-md text-xs font-medium transition-all ${baseClasses}`}
+          className={`rounded-l-md px-2.5 py-1 text-xs font-medium transition-all ${baseClasses}`}
         >
-          {isLoading ? 'Approving...' : (
-            agentLabel ? (
-              <span className="flex items-center gap-1">
-                Approve
-                <span className="opacity-60">&rarr;</span>
-                <span className="max-w-[120px] truncate">{agentLabel}</span>
-                {notFound && <span className="opacity-60 text-[10px]">(?)</span>}
-              </span>
-            ) : 'Approve'
+          {isLoading ? (
+            "Approving..."
+          ) : agentLabel ? (
+            <span className="flex items-center gap-1">
+              Approve
+              <span className="opacity-60">&rarr;</span>
+              <span className="max-w-[120px] truncate">{agentLabel}</span>
+              {notFound && <span className="text-[10px] opacity-60">(?)</span>}
+            </span>
+          ) : (
+            "Approve"
           )}
         </button>
         <button
           onClick={() => setIsOpen(!isOpen)}
           disabled={disabled}
-          className={`px-1.5 py-1 rounded-r-md border-l border-success-foreground/20 text-xs transition-all ${baseClasses}`}
+          className={`border-success-foreground/20 rounded-r-md border-l px-1.5 py-1 text-xs transition-all ${baseClasses}`}
         >
-          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+          <svg
+            className="h-3 w-3"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.5}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M19 9l-7 7-7-7"
+            />
           </svg>
         </button>
       </div>
@@ -116,9 +149,9 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
       {isOpen && (
         <div
           data-pn-dismissable-popover="true"
-          className="absolute right-0 top-full mt-1 w-52 rounded-lg border border-border bg-popover shadow-xl z-[70] overflow-hidden py-1"
+          className="border-border bg-popover absolute top-full right-0 z-[70] mt-1 w-52 overflow-hidden rounded-lg border py-1 shadow-xl"
         >
-          <div className="px-3 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground/70 font-medium">
+          <div className="text-muted-foreground/70 px-3 py-1.5 text-[10px] font-medium tracking-wider uppercase">
             Switch to agent
           </div>
           {agents.map((agent) => {
@@ -127,13 +160,15 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
               <button
                 key={agent.id}
                 onClick={() => handleSelect({ switchTo: agent.id })}
-                className={`w-full px-3 py-1.5 text-left text-xs transition-colors flex items-center gap-2 ${
+                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
                   selected
-                    ? 'text-primary bg-primary/10 font-medium'
-                    : 'text-popover-foreground hover:bg-muted'
+                    ? "text-primary bg-primary/10 font-medium"
+                    : "text-popover-foreground hover:bg-muted"
                 }`}
               >
-                <span className="w-4 flex-shrink-0">{selected && <Checkmark />}</span>
+                <span className="w-4 flex-shrink-0">
+                  {selected && <Checkmark />}
+                </span>
                 <span className="truncate">{agent.name}</span>
               </button>
             );
@@ -141,23 +176,29 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
           {isCustom && setting.customName && (
             <button
               onClick={() => setIsOpen(false)}
-              className="w-full px-3 py-1.5 text-left text-xs transition-colors flex items-center gap-2 text-primary bg-primary/10 font-medium"
+              className="text-primary bg-primary/10 flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs font-medium transition-colors"
             >
-              <span className="w-4 flex-shrink-0"><Checkmark /></span>
+              <span className="w-4 flex-shrink-0">
+                <Checkmark />
+              </span>
               <span className="truncate">{setting.customName}</span>
-              <span className="text-[10px] text-muted-foreground ml-auto">(custom)</span>
+              <span className="text-muted-foreground ml-auto text-[10px]">
+                (custom)
+              </span>
             </button>
           )}
-          <div className="border-t border-border my-1" />
+          <div className="border-border my-1 border-t" />
           <button
-            onClick={() => handleSelect({ switchTo: 'disabled' })}
-            className={`w-full px-3 py-1.5 text-left text-xs transition-colors flex items-center gap-2 ${
+            onClick={() => handleSelect({ switchTo: "disabled" })}
+            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
               isNoSwitch
-                ? 'text-primary bg-primary/10 font-medium'
-                : 'text-popover-foreground hover:bg-muted'
+                ? "text-primary bg-primary/10 font-medium"
+                : "text-popover-foreground hover:bg-muted"
             }`}
           >
-            <span className="w-4 flex-shrink-0">{isNoSwitch && <Checkmark />}</span>
+            <span className="w-4 flex-shrink-0">
+              {isNoSwitch && <Checkmark />}
+            </span>
             No switch
           </button>
         </div>

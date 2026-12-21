@@ -14,12 +14,20 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startReviewServer as startBunReviewServer } from "./review";
+
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
+import { startReviewServer as startBunReviewServer } from "./review";
 import { getVcsContext, runVcsDiff } from "./vcs";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
@@ -52,14 +60,23 @@ async function reservePiPort() {
 
 function git(cwd: string, args: string[]): string {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0) throw new Error(result.stderr || `git ${args.join(" ")} failed`);
+  if (result.status !== 0)
+    throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   return result.stdout;
 }
 
 /** A PNG header (real IHDR) followed by bytes a UTF-8 decode would mangle. */
-function png(width: number, height: number, seed: number, extra = 0): Uint8Array {
+function png(
+  width: number,
+  height: number,
+  seed: number,
+  extra = 0
+): Uint8Array {
   const out = new Uint8Array(33 + 64 + extra);
-  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  out.set([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48,
+    0x44, 0x52,
+  ]);
   const view = new DataView(out.buffer);
   view.setUint32(16, width);
   view.setUint32(20, height);
@@ -67,8 +84,10 @@ function png(width: number, height: number, seed: number, extra = 0): Uint8Array
   return out;
 }
 
-const SVG_OLD = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>';
-const SVG_NEW = '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><circle r="2"/></svg>';
+const SVG_OLD =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>';
+const SVG_NEW =
+  '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><circle r="2"/></svg>';
 
 interface Fixture {
   repo: string;
@@ -98,7 +117,10 @@ function buildRepo(): Fixture {
   writeFileSync(join(repo, "gone.png"), files.gone);
   writeFileSync(join(repo, "ren-old.png"), files.renamed);
   writeFileSync(join(repo, "logo.svg"), SVG_OLD);
-  writeFileSync(join(repo, "fake.png"), new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 1, 2]));
+  writeFileSync(
+    join(repo, "fake.png"),
+    new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 1, 2])
+  );
   writeFileSync(join(repo, "notes.txt"), "one\n");
   writeFileSync(join(repo, "logo..v2.png"), files["dots-before"]);
   mkdirSync(join(repo, "sub"));
@@ -111,7 +133,10 @@ function buildRepo(): Fixture {
   git(repo, ["mv", "ren-old.png", "ren-new.png"]);
   writeFileSync(join(repo, "added.png"), files.added);
   writeFileSync(join(repo, "logo.svg"), SVG_NEW);
-  writeFileSync(join(repo, "fake.png"), new Uint8Array([0x50, 0x4b, 0x03, 0x04, 9, 9, 9]));
+  writeFileSync(
+    join(repo, "fake.png"),
+    new Uint8Array([0x50, 0x4b, 0x03, 0x04, 9, 9, 9])
+  );
   writeFileSync(join(repo, "notes.txt"), "two\n");
   writeFileSync(join(repo, "logo..v2.png"), files["dots-after"]);
   writeFileSync(join(repo, "sub", "nested.png"), files.nested);
@@ -130,7 +155,8 @@ afterEach(() => {
     else process.env[key] = value;
     delete savedEnv[key];
   }
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 for (const [runtime, startServer] of [
@@ -140,7 +166,9 @@ for (const [runtime, startServer] of [
   describe(`/api/review-image (${runtime})`, () => {
     async function start(fixture: Fixture) {
       saveEnv("PLANNOTATOR_DATA_DIR");
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-review-image-data-");
+      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+        "plannotator-review-image-data-"
+      );
       if (runtime === "Pi") await reservePiPort();
       const gitContext = await getVcsContext(fixture.repo, "git");
       const diff = await runVcsDiff("uncommitted", "main", fixture.repo);
@@ -152,20 +180,24 @@ for (const [runtime, startServer] of [
         origin: runtime === "Pi" ? "pi" : "claude-code",
         htmlContent: MINIMAL_HTML,
       });
-      const payload = (await fetch(`${server.url}/api/diff`).then((r) => r.json())) as {
+      const payload = (await fetch(`${server.url}/api/diff`).then((r) =>
+        r.json()
+      )) as {
         snapshotId: string;
         imagePreviewSupported?: boolean;
       };
       const image = (path: string, side: "old" | "new", init?: RequestInit) =>
         fetch(
           `${server.url}/api/review-image?path=${encodeURIComponent(path)}&side=${side}&snapshot=${encodeURIComponent(payload.snapshotId)}`,
-          init,
+          init
         );
       return { server, payload, image };
     }
 
-    const bodyBytes = async (response: Response) => new Uint8Array(await response.arrayBuffer());
-    const reason = async (response: Response) => ((await response.json()) as { reason: string }).reason;
+    const bodyBytes = async (response: Response) =>
+      new Uint8Array(await response.arrayBuffer());
+    const reason = async (response: Response) =>
+      ((await response.json()) as { reason: string }).reason;
 
     test("serves both sides byte-for-byte, resolved from the chunk", async () => {
       const fixture = buildRepo();
@@ -183,9 +215,13 @@ for (const [runtime, startServer] of [
         expect(after.headers.get("x-image-height")).toBe("6");
 
         // Added: only the new side exists. Deleted: only the old side.
-        expect(await bodyBytes(await image("added.png", "new"))).toEqual(fixture.files.added);
+        expect(await bodyBytes(await image("added.png", "new"))).toEqual(
+          fixture.files.added
+        );
         expect(await reason(await image("added.png", "old"))).toBe("absent");
-        expect(await bodyBytes(await image("gone.png", "old"))).toEqual(fixture.files.gone);
+        expect(await bodyBytes(await image("gone.png", "old"))).toEqual(
+          fixture.files.gone
+        );
         expect(await reason(await image("gone.png", "new"))).toBe("absent");
 
         // Rename: the old side is read at its OLD path, which the client never sends.
@@ -201,11 +237,20 @@ for (const [runtime, startServer] of [
       const fixture = buildRepo();
       const { server, image } = await start(fixture);
       try {
-        for (const response of [await image("logo.svg", "new"), await image("mod.png", "new")]) {
+        for (const response of [
+          await image("logo.svg", "new"),
+          await image("mod.png", "new"),
+        ]) {
           expect(response.status).toBe(200);
-          expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-          expect(response.headers.get("content-security-policy")).toContain("sandbox");
-          expect(response.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+          expect(response.headers.get("x-content-type-options")).toBe(
+            "nosniff"
+          );
+          expect(response.headers.get("content-security-policy")).toContain(
+            "sandbox"
+          );
+          expect(response.headers.get("cross-origin-resource-policy")).toBe(
+            "same-origin"
+          );
         }
         const svg = await image("logo.svg", "new");
         expect(svg.headers.get("content-type")).toBe("image/svg+xml");
@@ -219,9 +264,15 @@ for (const [runtime, startServer] of [
       const fixture = buildRepo();
       const { server, image } = await start(fixture);
       try {
-        expect(await reason(await image("notes.txt", "new"))).toBe("not-in-diff");
-        expect(await reason(await image("README.png", "new"))).toBe("not-in-diff");
-        expect(await reason(await image("../mod.png", "new"))).toBe("not-in-diff");
+        expect(await reason(await image("notes.txt", "new"))).toBe(
+          "not-in-diff"
+        );
+        expect(await reason(await image("README.png", "new"))).toBe(
+          "not-in-diff"
+        );
+        expect(await reason(await image("../mod.png", "new"))).toBe(
+          "not-in-diff"
+        );
         const fake = await image("fake.png", "new");
         expect(fake.status).toBe(415);
         expect(await reason(fake)).toBe("not-image");
@@ -234,14 +285,24 @@ for (const [runtime, startServer] of [
       const fixture = buildRepo();
       const { server, image } = await start(fixture);
       try {
-        expect(await bodyBytes(await image("logo..v2.png", "old"))).toEqual(fixture.files["dots-before"]);
-        expect(await bodyBytes(await image("logo..v2.png", "new"))).toEqual(fixture.files["dots-after"]);
+        expect(await bodyBytes(await image("logo..v2.png", "old"))).toEqual(
+          fixture.files["dots-before"]
+        );
+        expect(await bodyBytes(await image("logo..v2.png", "new"))).toEqual(
+          fixture.files["dots-after"]
+        );
         // The validator is shared with hunk expansion: loosening it for
         // dotted names must not open traversal there.
-        const traversal = await fetch(`${server.url}/api/file-content?path=${encodeURIComponent("sub/../../outside.txt")}`);
+        const traversal = await fetch(
+          `${server.url}/api/file-content?path=${encodeURIComponent("sub/../../outside.txt")}`
+        );
         expect(traversal.status).toBe(400);
-        const dotted = await fetch(`${server.url}/api/file-content?path=${encodeURIComponent("notes.txt")}`);
-        expect(((await dotted.json()) as { newContent: string }).newContent).toBe("two\n");
+        const dotted = await fetch(
+          `${server.url}/api/file-content?path=${encodeURIComponent("notes.txt")}`
+        );
+        expect(
+          ((await dotted.json()) as { newContent: string }).newContent
+        ).toBe("two\n");
       } finally {
         server.stop();
       }
@@ -265,7 +326,9 @@ for (const [runtime, startServer] of [
       const fixture = buildRepo();
       const { server } = await start(fixture);
       try {
-        const response = await fetch(`${server.url}/api/review-image?path=mod.png&side=new&snapshot=stale`);
+        const response = await fetch(
+          `${server.url}/api/review-image?path=mod.png&side=new&snapshot=stale`
+        );
         expect(response.status).toBe(409);
       } finally {
         server.stop();
@@ -278,10 +341,16 @@ for (const [runtime, startServer] of [
       try {
         const big = await image("big.png", "new");
         expect(big.status).toBe(413);
-        expect(((await big.json()) as { bytes?: number }).bytes).toBeGreaterThan(10 * 1024 * 1024);
+        expect(
+          ((await big.json()) as { bytes?: number }).bytes
+        ).toBeGreaterThan(10 * 1024 * 1024);
         const bomb = await image("bomb.png", "new");
         expect(bomb.status).toBe(413);
-        expect(await bomb.json()).toMatchObject({ reason: "too-large", width: 20_000, height: 20_000 });
+        expect(await bomb.json()).toMatchObject({
+          reason: "too-large",
+          width: 20_000,
+          height: 20_000,
+        });
       } finally {
         server.stop();
       }
@@ -294,7 +363,9 @@ for (const [runtime, startServer] of [
         const first = await image("mod.png", "old");
         const etag = first.headers.get("etag");
         expect(etag).toBeTruthy();
-        const second = await image("mod.png", "old", { headers: { "If-None-Match": etag! } });
+        const second = await image("mod.png", "old", {
+          headers: { "If-None-Match": etag! },
+        });
         expect(second.status).toBe(304);
       } finally {
         server.stop();
@@ -312,12 +383,19 @@ for (const [runtime, startServer] of [
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ diffType: `commit:${sha}` }),
-        }).then((r) => r.json())) as { snapshotId: string; imagePreviewSupported?: boolean };
+        }).then((r) => r.json())) as {
+          snapshotId: string;
+          imagePreviewSupported?: boolean;
+        };
         expect(switched.imagePreviewSupported).toBe(true);
         const url = (side: string) =>
           `${server.url}/api/review-image?path=mod.png&side=${side}&snapshot=${encodeURIComponent(switched.snapshotId)}`;
-        expect(new Uint8Array(await (await fetch(url("old"))).arrayBuffer())).toEqual(fixture.files["mod-before"]);
-        expect(new Uint8Array(await (await fetch(url("new"))).arrayBuffer())).toEqual(fixture.files["mod-after"]);
+        expect(
+          new Uint8Array(await (await fetch(url("old"))).arrayBuffer())
+        ).toEqual(fixture.files["mod-before"]);
+        expect(
+          new Uint8Array(await (await fetch(url("new"))).arrayBuffer())
+        ).toEqual(fixture.files["mod-after"]);
       } finally {
         server.stop();
       }
@@ -325,23 +403,28 @@ for (const [runtime, startServer] of [
 
     test("a static patch session advertises nothing and reads nothing", async () => {
       saveEnv("PLANNOTATOR_DATA_DIR");
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-review-image-data-");
+      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+        "plannotator-review-image-data-"
+      );
       if (runtime === "Pi") await reservePiPort();
       const server = await startServer({
-        rawPatch: "diff --git a/a.png b/a.png\nBinary files a/a.png and b/a.png differ\n",
+        rawPatch:
+          "diff --git a/a.png b/a.png\nBinary files a/a.png and b/a.png differ\n",
         gitRef: "reading.diff",
         diffType: "static-patch",
         origin: runtime === "Pi" ? "pi" : "claude-code",
         htmlContent: MINIMAL_HTML,
       });
       try {
-        const payload = (await fetch(`${server.url}/api/diff`).then((r) => r.json())) as {
+        const payload = (await fetch(`${server.url}/api/diff`).then((r) =>
+          r.json()
+        )) as {
           snapshotId: string;
           imagePreviewSupported?: boolean;
         };
         expect(payload.imagePreviewSupported).toBe(false);
         const response = await fetch(
-          `${server.url}/api/review-image?path=a.png&side=new&snapshot=${encodeURIComponent(payload.snapshotId)}`,
+          `${server.url}/api/review-image?path=a.png&side=new&snapshot=${encodeURIComponent(payload.snapshotId)}`
         );
         expect(response.status).toBe(400);
       } finally {

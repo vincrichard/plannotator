@@ -1,10 +1,20 @@
 [install]
 linker = "isolated"
-minimumReleaseAge = 604800  # 7 days in seconds
-minimumReleaseAgeExcludes = ["@pierre/diffs", "@pierre/theme", "@pierre/theming", "@plannotator/atomic-editor", "@plannotator/markdown-editor", "@plannotator/webtui"]
+minimumReleaseAge = 604800 # 7 days in seconds
+minimumReleaseAgeExcludes = [
+  "@pierre/diffs",
+  "@pierre/theme",
+  "@pierre/theming",
+  "@plannotator/atomic-editor",
+  "@plannotator/markdown-editor",
+  "@plannotator/webtui",
+]
 
 [test]
-preload = ["./tests/setup/feedback-archive-off.ts", "./packages/ui/test-setup/happy-dom.ts"]
+preload = [
+  "./tests/setup/feedback-archive-off.ts",
+  "./packages/ui/test-setup/happy-dom.ts",
+]
 # The Claude Code mod's engine-harness tests run under `claude plugin test`
 # (scripts/test-claude-code-mod.sh), not bun: they import 'claude-code/testing'.
 # The Inbox's browser proofs run under Playwright (`bun run test:e2e:inbox`),

@@ -21,6 +21,7 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, resolve, sep } from "node:path";
+
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 
 export const HOST_MESSAGES_FILE_ENV = "PLANNOTATOR_HOST_MESSAGES_FILE";
@@ -44,21 +45,28 @@ let takenPath: string | undefined;
 let taken = false;
 
 /** Only a `messages.json` inside the mod's launch area of the data dir is read. */
-export function isAllowedHostMessagesPath(path: string, dataDir: string = getPlannotatorDataDir()): boolean {
+export function isAllowedHostMessagesPath(
+  path: string,
+  dataDir: string = getPlannotatorDataDir()
+): boolean {
   if (!isAbsolute(path) || basename(path) !== "messages.json") return false;
   const root = resolve(dataDir, "claude-code-mod") + sep;
   return resolve(path).startsWith(root);
 }
 
 /** Read the side-channel path once and scrub it from the environment. */
-export function takeHostMessagesPath(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function takeHostMessagesPath(
+  env: NodeJS.ProcessEnv = process.env
+): string | undefined {
   if (!taken) {
     taken = true;
     const value = env[HOST_MESSAGES_FILE_ENV];
     delete env[HOST_MESSAGES_FILE_ENV];
     const path = value && value.trim() ? value : undefined;
     if (path && !isAllowedHostMessagesPath(path)) {
-      console.error(`Plannotator: ignoring ${HOST_MESSAGES_FILE_ENV}: not a messages.json under the data dir's claude-code-mod/ folder.`);
+      console.error(
+        `Plannotator: ignoring ${HOST_MESSAGES_FILE_ENV}: not a messages.json under the data dir's claude-code-mod/ folder.`
+      );
       takenPath = undefined;
     } else {
       takenPath = path;
@@ -67,7 +75,9 @@ export function takeHostMessagesPath(env: NodeJS.ProcessEnv = process.env): stri
   return takenPath;
 }
 
-export type HostMessagesParse = { ok: true; messages: HostMessage[] } | { ok: false; error: string };
+export type HostMessagesParse =
+  | { ok: true; messages: HostMessage[] }
+  | { ok: false; error: string };
 
 function fail(error: string): HostMessagesParse {
   return { ok: false, error: `invalid host messages: ${error}` };
@@ -85,30 +95,46 @@ export function parseHostMessages(text: string): HostMessagesParse {
   } catch {
     return fail("not JSON");
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return fail("expected an object");
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return fail("expected an object");
   const record = value as Record<string, unknown>;
   if (record.v !== 1) return fail("unsupported version");
   const list = record.messages;
   if (!Array.isArray(list)) return fail("messages must be an array");
   if (list.length === 0) return fail("no messages");
-  if (list.length > MAX_HOST_MESSAGES) return fail(`more than ${MAX_HOST_MESSAGES} messages`);
+  if (list.length > MAX_HOST_MESSAGES)
+    return fail(`more than ${MAX_HOST_MESSAGES} messages`);
   const seen = new Set<string>();
   const messages: HostMessage[] = [];
   for (const [index, item] of list.entries()) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return fail(`message ${index} is not an object`);
+    if (!item || typeof item !== "object" || Array.isArray(item))
+      return fail(`message ${index} is not an object`);
     const entry = item as Record<string, unknown>;
     const { messageId, text: body, timestamp } = entry;
-    if (typeof messageId !== "string" || !messageId || messageId.length > MAX_ID_LENGTH) {
+    if (
+      typeof messageId !== "string" ||
+      !messageId ||
+      messageId.length > MAX_ID_LENGTH
+    ) {
       return fail(`message ${index} has no valid messageId`);
     }
     if (seen.has(messageId)) return fail(`duplicate messageId at ${index}`);
     seen.add(messageId);
-    if (typeof body !== "string" || !body.trim()) return fail(`message ${index} has no text`);
-    if (Buffer.byteLength(body, "utf8") > MAX_HOST_MESSAGE_BYTES) return fail(`message ${index} is too large`);
-    if (timestamp !== undefined && (typeof timestamp !== "string" || timestamp.length > MAX_TIMESTAMP_LENGTH)) {
+    if (typeof body !== "string" || !body.trim())
+      return fail(`message ${index} has no text`);
+    if (Buffer.byteLength(body, "utf8") > MAX_HOST_MESSAGE_BYTES)
+      return fail(`message ${index} is too large`);
+    if (
+      timestamp !== undefined &&
+      (typeof timestamp !== "string" || timestamp.length > MAX_TIMESTAMP_LENGTH)
+    ) {
       return fail(`message ${index} has an invalid timestamp`);
     }
-    messages.push({ messageId, text: body, ...(timestamp ? { timestamp } : {}) });
+    messages.push({
+      messageId,
+      text: body,
+      ...(timestamp ? { timestamp } : {}),
+    });
   }
   return { ok: true, messages };
 }

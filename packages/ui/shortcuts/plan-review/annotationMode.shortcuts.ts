@@ -1,47 +1,47 @@
-import { defineShortcutScope } from '../core';
+import { defineShortcutScope } from "../core";
 import {
   useShortcutScope,
   type ShortcutHandlers,
   type UseShortcutScopeOptions,
-} from '../runtime';
+} from "../runtime";
 
 // Shift+digit rather than mnemonic letters: bare letters are swallowed by
 // type-to-comment, bare digits by the label picker, Mod+digit by the browser's
 // tab switching, and Mod+Shift+3/4 by macOS screenshots. Follows the toolstrip
 // left to right.
 export const annotationModeShortcuts = defineShortcutScope({
-  id: 'annotation-mode',
-  title: 'Annotation Mode',
+  id: "annotation-mode",
+  title: "Annotation Mode",
   shortcuts: {
     selectMarkupMode: {
-      description: 'Markup mode',
-      bindings: ['Shift+1'],
-      section: 'Annotations',
-      hint: 'Selecting text opens the annotation toolbar.',
+      description: "Markup mode",
+      bindings: ["Shift+1"],
+      section: "Annotations",
+      hint: "Selecting text opens the annotation toolbar.",
       preventDefault: true,
       displayOrder: 1,
     },
     selectCommentMode: {
-      description: 'Comment mode',
-      bindings: ['Shift+2'],
-      section: 'Annotations',
-      hint: 'Selecting text opens the comment editor.',
+      description: "Comment mode",
+      bindings: ["Shift+2"],
+      section: "Annotations",
+      hint: "Selecting text opens the comment editor.",
       preventDefault: true,
       displayOrder: 2,
     },
     selectRedlineMode: {
-      description: 'Redline mode',
-      bindings: ['Shift+3'],
-      section: 'Annotations',
-      hint: 'Selecting text marks it for deletion.',
+      description: "Redline mode",
+      bindings: ["Shift+3"],
+      section: "Annotations",
+      hint: "Selecting text marks it for deletion.",
       preventDefault: true,
       displayOrder: 3,
     },
     selectQuickLabelMode: {
-      description: 'Label mode',
-      bindings: ['Shift+4'],
-      section: 'Annotations',
-      hint: 'Selecting text opens the quick label picker.',
+      description: "Label mode",
+      bindings: ["Shift+4"],
+      section: "Annotations",
+      hint: "Selecting text opens the quick label picker.",
       preventDefault: true,
       displayOrder: 4,
     },
@@ -73,19 +73,32 @@ export function acquireTypeToCommentCapture(): () => void {
 }
 
 type AnnotationModeScope = typeof annotationModeShortcuts;
-type AnnotationModeOptions = Omit<UseShortcutScopeOptions<AnnotationModeScope>, 'scope'>;
+type AnnotationModeOptions = Omit<
+  UseShortcutScopeOptions<AnnotationModeScope>,
+  "scope"
+>;
 
-export function useAnnotationModeShortcuts(options: AnnotationModeOptions): void {
+export function useAnnotationModeShortcuts(
+  options: AnnotationModeOptions
+): void {
   const guarded: ShortcutHandlers<AnnotationModeScope> = {};
-  for (const actionId of Object.keys(options.handlers) as Array<keyof typeof options.handlers>) {
+  for (const actionId of Object.keys(options.handlers) as Array<
+    keyof typeof options.handlers
+  >) {
     const handler = options.handlers[actionId];
     if (!handler) continue;
-    const config = typeof handler === 'function' ? { handle: handler } : handler;
+    const config =
+      typeof handler === "function" ? { handle: handler } : handler;
     guarded[actionId] = {
       ...config,
       when: (event: KeyboardEvent) =>
-        typeToCommentCaptures === 0 && (config.when ? config.when(event) : true),
+        typeToCommentCaptures === 0 &&
+        (config.when ? config.when(event) : true),
     };
   }
-  useShortcutScope({ scope: annotationModeShortcuts, ...options, handlers: guarded });
+  useShortcutScope({
+    scope: annotationModeShortcuts,
+    ...options,
+    handlers: guarded,
+  });
 }

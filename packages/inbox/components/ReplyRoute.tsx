@@ -1,9 +1,14 @@
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { InboxMessageWire } from '@plannotator/core/inbox-types';
-import type { LiveSession, LiveSessionsModel } from '../api';
-import { whenTime } from '../format';
-import { HostMark, Icon } from '../icons';
-import { hostName, sessionWords } from './NewMessage';
+import type { InboxMessageWire } from "@plannotator/core/inbox-types";
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+
+import type { LiveSession, LiveSessionsModel } from "../api";
+import { whenTime } from "../format";
+import { HostMark, Icon } from "../icons";
+import { hostName, sessionWords } from "./NewMessage";
 
 /**
  * Replying when the session that asked has ended (design record "replying
@@ -29,7 +34,7 @@ export interface AskingSession {
 }
 
 /** The value of the "Leave it for the next agent" option. */
-export const LEAVE = 'leave';
+export const LEAVE = "leave";
 
 /** One row of the choice: a live session, the asking session back again, or one that ended while the choice was open. */
 export interface RouteRow {
@@ -49,7 +54,14 @@ export interface RouteState {
   showAll: boolean;
 }
 
-export const CLOSED_ROUTE: RouteState = { open: false, selected: null, rows: [], error: null, focus: 0, showAll: false };
+export const CLOSED_ROUTE: RouteState = {
+  open: false,
+  selected: null,
+  rows: [],
+  error: null,
+  focus: 0,
+  showAll: false,
+};
 
 /** How many rows show before "Show N more". */
 const FIRST_ROWS = 5;
@@ -60,20 +72,33 @@ const FIRST_ROWS = 5;
  * Pi, OpenCode 2). An MCP-only agent or OpenCode 1 never polls, and may be
  * waiting in wait_for_reply right now, so it is never called ended.
  */
-export const askerCanEnd = (asking: AskingSession | null): boolean => asking?.message.wakes === true;
+export const askerCanEnd = (asking: AskingSession | null): boolean =>
+  asking?.message.wakes === true;
 
 /**
  * Whether the session that asked has ended, as the window can know it: its
  * message came through a waking connection, and the Inbox has not heard from
  * it since (no poll, no MCP call, no open wait; with the server's 60 s grace).
  */
-export function askerHasEnded(asking: AskingSession | null, live: LiveSessionsModel | null): boolean {
-  if (!asking || !askerCanEnd(asking) || !live?.asker || live.asker.session !== asking.session) return false;
+export function askerHasEnded(
+  asking: AskingSession | null,
+  live: LiveSessionsModel | null
+): boolean {
+  if (
+    !asking ||
+    !askerCanEnd(asking) ||
+    !live?.asker ||
+    live.asker.session !== asking.session
+  )
+    return false;
   return !live.asker.live;
 }
 
 /** The project's live sessions other than the one that asked. */
-export const othersLive = (asking: AskingSession, live: LiveSessionsModel | null): LiveSession[] =>
+export const othersLive = (
+  asking: AskingSession,
+  live: LiveSessionsModel | null
+): LiveSession[] =>
   (live?.sessions ?? []).filter((s) => s.session !== asking.session);
 
 /**
@@ -83,29 +108,43 @@ export const othersLive = (asking: AskingSession, live: LiveSessionsModel | null
  * the asking session when it came back, else the one kept, else the first
  * live row, else Leave.
  */
-export function mergeRouteRows(current: RouteState, asking: AskingSession, live: LiveSessionsModel | null): RouteState {
+export function mergeRouteRows(
+  current: RouteState,
+  asking: AskingSession,
+  live: LiveSessionsModel | null
+): RouteState {
   const sessions = live?.sessions ?? [];
   const byId = new Map(sessions.map((s) => [s.session, s]));
   const askerBack = byId.get(asking.session) ?? null;
   const rows: RouteRow[] = current.rows.map((row) => {
     const now = byId.get(row.live.session);
-    return now ? { live: now, ended: false, asker: row.asker } : { ...row, ended: true };
+    return now
+      ? { live: now, ended: false, asker: row.asker }
+      : { ...row, ended: true };
   });
   for (const session of sessions) {
     if (rows.some((row) => row.live.session === session.session)) continue;
-    rows.push({ live: session, ended: false, asker: session.session === asking.session });
+    rows.push({
+      live: session,
+      ended: false,
+      asker: session.session === asking.session,
+    });
   }
   let cameBack = false;
   if (askerBack) {
     const index = rows.findIndex((row) => row.live.session === asking.session);
     const [row] = rows.splice(index, 1);
     rows.unshift({ ...row!, asker: true });
-    cameBack = !current.rows.some((r) => r.live.session === asking.session && !r.ended);
+    cameBack = !current.rows.some(
+      (r) => r.live.session === asking.session && !r.ended
+    );
   }
-  const pickable = (id: string | null) => id === LEAVE || rows.some((row) => row.live.session === id && !row.ended);
+  const pickable = (id: string | null) =>
+    id === LEAVE || rows.some((row) => row.live.session === id && !row.ended);
   let selected = current.selected;
   if (cameBack && current.open) selected = asking.session;
-  if (!pickable(selected)) selected = rows.find((row) => !row.ended)?.live.session ?? LEAVE;
+  if (!pickable(selected))
+    selected = rows.find((row) => !row.ended)?.live.session ?? LEAVE;
   return { ...current, rows, selected };
 }
 
@@ -113,7 +152,7 @@ export function mergeRouteRows(current: RouteState, asking: AskingSession, live:
 export function SessionEndedMark() {
   return (
     <>
-      {' · '}
+      {" · "}
       <span className="ib-gone" data-session-ended="">
         session ended
       </span>
@@ -122,17 +161,31 @@ export function SessionEndedMark() {
 }
 
 /** The note at the top of the foot, before the person replies (two variants); the host's always-mounted status region holds it. */
-export function AskerEndedNote({ asking, project, anyLive }: { asking: AskingSession; project: string; anyLive: boolean }) {
+export function AskerEndedNote({
+  asking,
+  project,
+  anyLive,
+}: {
+  asking: AskingSession;
+  project: string;
+  anyLive: boolean;
+}) {
   return (
-    <p className="ib-sessnote" data-asker-ended={anyLive ? 'live' : 'none-live'}>
+    <p
+      className="ib-sessnote"
+      data-asker-ended={anyLive ? "live" : "none-live"}
+    >
       <Icon name="info" size={15} />
       {anyLive ? (
         <span>
-          <b>The {asking.name} session that asked has ended.</b> When you send, you can pick a live session in {project} to take your reply.
+          <b>The {asking.name} session that asked has ended.</b> When you send,
+          you can pick a live session in {project} to take your reply.
         </span>
       ) : (
         <span>
-          <b>The {asking.name} session that asked has ended</b>, and no agent is running in {project} now. Your reply will wait here until an agent reads this thread.
+          <b>The {asking.name} session that asked has ended</b>, and no agent is
+          running in {project} now. Your reply will wait here until an agent
+          reads this thread.
         </span>
       )}
     </p>
@@ -170,22 +223,31 @@ export function RouteChoice({
   // Send (or Cmd/Ctrl+Enter) puts focus on the selected radio; so does the race.
   useEffect(() => {
     if (!state.open) return;
-    formRef.current?.querySelector<HTMLInputElement>('input[type=radio]:checked')?.focus();
+    formRef.current
+      ?.querySelector<HTMLInputElement>("input[type=radio]:checked")
+      ?.focus();
   }, [state.open, state.focus]);
 
   // The first five rows, or up to the selected one when it is further down,
   // so it stays in view and in its place when "Show N more" opens the rest.
-  const selectedIndex = state.rows.findIndex((row) => row.live.session === state.selected);
-  const visible = state.showAll ? state.rows : state.rows.slice(0, Math.max(FIRST_ROWS, selectedIndex + 1));
-  const selectedRow = selectedIndex >= 0 ? state.rows[selectedIndex] : undefined;
+  const selectedIndex = state.rows.findIndex(
+    (row) => row.live.session === state.selected
+  );
+  const visible = state.showAll
+    ? state.rows
+    : state.rows.slice(0, Math.max(FIRST_ROWS, selectedIndex + 1));
+  const selectedRow =
+    selectedIndex >= 0 ? state.rows[selectedIndex] : undefined;
   const hidden = state.rows.length - visible.length;
   const target = state.selected === LEAVE ? null : (selectedRow?.live ?? null);
-  const primary = target ? `Send to ${hostName(target.host)}` : 'Leave it for the next agent';
+  const primary = target
+    ? `Send to ${hostName(target.host)}`
+    : "Leave it for the next agent";
   const whyId = `${name}-why`;
   const labelId = `${name}-gl`;
 
   const onRadioKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') {
+    if (event.key === "Enter") {
       event.preventDefault();
       onSubmit();
     }
@@ -200,7 +262,7 @@ export function RouteChoice({
       // Escape is marked used, so the window's own Esc (close the thread)
       // leaves it alone.
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
+        if (event.key !== "Escape") return;
         event.preventDefault();
         onBack();
       }}
@@ -212,7 +274,8 @@ export function RouteChoice({
       <fieldset className="ib-route" aria-describedby={whyId}>
         <legend>Where should this reply go?</legend>
         <p className="ib-why" id={whyId}>
-          The {asking.name} session that asked has ended. Your reply stays as you wrote it.
+          The {asking.name} session that asked has ended. Your reply stays as
+          you wrote it.
         </p>
         {state.rows.length > 0 && (
           <div className="ib-gl" id={labelId}>
@@ -220,7 +283,12 @@ export function RouteChoice({
           </div>
         )}
         {visible.map((row) => (
-          <label className="ib-opt" key={row.live.session} data-route-session={row.live.session} data-ended={row.ended ? '' : undefined}>
+          <label
+            className="ib-opt"
+            key={row.live.session}
+            data-route-session={row.live.session}
+            data-ended={row.ended ? "" : undefined}
+          >
             <input
               type="radio"
               name={name}
@@ -234,9 +302,14 @@ export function RouteChoice({
             <HostMark host={row.live.host} />
             <span>
               <span className="ib-t">
-                {hostName(row.live.host)} · {row.asker ? 'the session that asked' : `started ${whenTime(row.live.started_at)}`}
+                {hostName(row.live.host)} ·{" "}
+                {row.asker
+                  ? "the session that asked"
+                  : `started ${whenTime(row.live.started_at)}`}
               </span>
-              <span className="ib-d">{row.ended ? 'Ended just now.' : sessionWords(row.live)}</span>
+              <span className="ib-d">
+                {row.ended ? "Ended just now." : sessionWords(row.live)}
+              </span>
             </span>
           </label>
         ))}
@@ -247,13 +320,22 @@ export function RouteChoice({
         )}
         {state.rows.length > 0 && <hr />}
         <label className="ib-opt" data-route-session={LEAVE}>
-          <input type="radio" name={name} value={LEAVE} checked={state.selected === LEAVE} onChange={() => onSelect(LEAVE)} onKeyDown={onRadioKey} />
+          <input
+            type="radio"
+            name={name}
+            value={LEAVE}
+            checked={state.selected === LEAVE}
+            onChange={() => onSelect(LEAVE)}
+            onKeyDown={onRadioKey}
+          />
           <span className="ib-mk">
             <Icon name="clock" size={16} />
           </span>
           <span>
             <span className="ib-t">Leave it for the next agent</span>
-            <span className="ib-d">It waits in this thread until an agent reads it.</span>
+            <span className="ib-d">
+              It waits in this thread until an agent reads it.
+            </span>
           </span>
         </label>
       </fieldset>
@@ -263,7 +345,12 @@ export function RouteChoice({
         </div>
       )}
       <div className="ib-acts ib-route-acts">
-        <button type="submit" className="ib-btn ib-pri" disabled={sending} data-route-send="">
+        <button
+          type="submit"
+          className="ib-btn ib-pri"
+          disabled={sending}
+          data-route-send=""
+        >
           <Icon name="send" size={15} />
           {primary}
         </button>
@@ -285,17 +372,29 @@ export function RouteChoice({
  * several messages posts one reply each; when some went before the refusal,
  * the error says how many, never "Nothing was sent".
  */
-export function routeRace(state: RouteState, ended: string, sent: { went: number; total: number } = { went: 0, total: 1 }): RouteState {
-  const rows = state.rows.map((row) => (row.live.session === ended ? { ...row, ended: true } : row));
+export function routeRace(
+  state: RouteState,
+  ended: string,
+  sent: { went: number; total: number } = { went: 0, total: 1 }
+): RouteState {
+  const rows = state.rows.map((row) =>
+    row.live.session === ended ? { ...row, ended: true } : row
+  );
   const gone = state.rows.find((row) => row.live.session === ended);
   const next = rows.find((row) => !row.ended) ?? null;
-  const name = gone ? hostName(gone.live.host) : 'That';
+  const name = gone ? hostName(gone.live.host) : "That";
   const what =
     sent.went > 0
       ? `That ${name} session ended before all of your reply went. Your answers to ${sent.went} of ${sent.total} messages were sent; the rest was not.`
       : `That ${name} session ended before your reply went. Nothing was sent.`;
-  const error = `${what} ${next ? `${hostName(next.live.host)} is selected now.` : 'Leave it for the next agent, or start a session.'}`;
-  return { ...state, rows, selected: next?.live.session ?? LEAVE, error, focus: state.focus + 1 };
+  const error = `${what} ${next ? `${hostName(next.live.host)} is selected now.` : "Leave it for the next agent, or start a session."}`;
+  return {
+    ...state,
+    rows,
+    selected: next?.live.session ?? LEAVE,
+    error,
+    focus: state.focus + 1,
+  };
 }
 
 /**
@@ -303,13 +402,19 @@ export function routeRace(state: RouteState, ended: string, sent: { went: number
  * the person sent elsewhere, marked when it is the asker's own host, because
  * only then can the person confuse the two.
  */
-export function redirectedName(to: { host: string; session: string }, asked: InboxMessageWire | undefined): string {
+export function redirectedName(
+  to: { host: string; session: string },
+  asked: InboxMessageWire | undefined
+): string {
   const name = hostName(to.host);
-  if (!asked || asked.author.kind !== 'agent') return name;
-  const sameHost = asked.author.host !== null && hostName(asked.author.host) === name;
-  return sameHost && asked.author.session !== to.session ? `${name} (another session)` : name;
+  if (!asked || asked.author.kind !== "agent") return name;
+  const sameHost =
+    asked.author.host !== null && hostName(asked.author.host) === name;
+  return sameHost && asked.author.session !== to.session
+    ? `${name} (another session)`
+    : name;
 }
 
 /** Whether the person's reply went to another session than the one that asked. */
-export const isRedirected = (message: InboxMessageWire): boolean => message.author.kind === 'person' && !!message.to && !!message.reply_to;
-
+export const isRedirected = (message: InboxMessageWire): boolean =>
+  message.author.kind === "person" && !!message.to && !!message.reply_to;

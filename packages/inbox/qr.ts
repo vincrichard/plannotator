@@ -1,4 +1,4 @@
-import { encode } from 'uqr';
+import { encode } from "uqr";
 
 /**
  * A QR code as one SVG path of unit squares (`uqr`, error correction M), with
@@ -6,12 +6,12 @@ import { encode } from 'uqr';
  * proof reads the path on screen back against the offer's own link.
  */
 export function qrModules(text: string): { d: string; size: number } {
-  const { data } = encode(text, { ecc: 'M', border: 0 });
-  let d = '';
+  const { data } = encode(text, { ecc: "M", border: 0 });
+  let d = "";
   data.forEach((row, y) =>
     row.forEach((dark, x) => {
       if (dark) d += `M${x} ${y}h1v1h-1z`;
-    }),
+    })
   );
   return { d, size: data.length };
 }

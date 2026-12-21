@@ -23,10 +23,7 @@ These are local-only scripts for launching Plannotator UI flows with fixture dat
 
 See [UI-TESTING.md](../docs/UI-TESTING.md) for detailed UI testing documentation.
 
-The end-to-end, user-centered Vim controls matrix lives in
-[manual/vim-ux-smoke.md](manual/vim-ux-smoke.md). It covers real Markdown and
-raw-HTML navigation, selection, annotation, focus recovery, HUD behavior, and
-native-control compatibility.
+The end-to-end, user-centered Vim controls matrix lives in [manual/vim-ux-smoke.md](manual/vim-ux-smoke.md). It covers real Markdown and raw-HTML navigation, selection, annotation, focus recovery, HUD behavior, and native-control compatibility.
 
 ## Integration & Utility Tests (`manual/local/`)
 
@@ -46,8 +43,7 @@ Tests the installed `plannotator` binary to verify releases work correctly.
 ./tests/manual/local/test-bulk-plans.sh    # Iterate through ~/.claude/plans/
 ```
 
-Opens each `.md` file from `~/.claude/plans/` in Plannotator. Great for testing Obsidian integration with multiple
-plans.
+Opens each `.md` file from `~/.claude/plans/` in Plannotator. Great for testing Obsidian integration with multiple plans.
 
 **OpenCode integration sandbox:**
 
@@ -55,8 +51,7 @@ plans.
 ./tests/manual/local/sandbox-opencode.sh [--disable-sharing] [--keep] [--no-git]
 ```
 
-Creates a temporary sandbox with a sample React/TypeScript project, initializes git with uncommitted changes, sets up
-the local OpenCode plugin, and launches OpenCode for full integration testing.
+Creates a temporary sandbox with a sample React/TypeScript project, initializes git with uncommitted changes, sets up the local OpenCode plugin, and launches OpenCode for full integration testing.
 
 Options:
 
@@ -70,16 +65,12 @@ Options:
 ./tests/manual/local/test-codex-plan-review-e2e.sh [--keep] [--skip-build]
 ```
 
-Builds the hook and review apps, creates a disposable `HOME` plus sample git repo, copies your Codex `auth.json`,
-enables `hooks`, and runs a real `codex exec` against the sample project. The script writes logs, rollout paths,
-history indices, and session URLs into an artifact directory under the temp root.
+Builds the hook and review apps, creates a disposable `HOME` plus sample git repo, copies your Codex `auth.json`, enables `hooks`, and runs a real `codex exec` against the sample project. The script writes logs, rollout paths, history indices, and session URLs into an artifact directory under the temp root.
 
 Tips:
 
-- Set `PLANNOTATOR_BROWSER=/usr/bin/true` when you want to drive the opened plan-review session with Playwright
-  instead of auto-opening a browser.
-- The validated workflow is: run the script in one terminal, then point Playwright at the printed session URL from a
-  second terminal.
+- Set `PLANNOTATOR_BROWSER=/usr/bin/true` when you want to drive the opened plan-review session with Playwright instead of auto-opening a browser.
+- The validated workflow is: run the script in one terminal, then point Playwright at the printed session URL from a second terminal.
 
 **Obsidian utility:**
 

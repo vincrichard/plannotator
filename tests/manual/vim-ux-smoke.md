@@ -1,15 +1,11 @@
 # Vim controls UX smoke test
 
-This smoke test evaluates Vim controls as a reviewer experiences them. It is
-not a key-by-key implementation checklist: each journey starts from a realistic
-user intent and verifies focus, movement, selection, annotation, recovery, and
-feedback together.
+This smoke test evaluates Vim controls as a reviewer experiences them. It is not a key-by-key implementation checklist: each journey starts from a realistic user intent and verifies focus, movement, selection, annotation, recovery, and feedback together.
 
 Run the complete matrix against both renderer paths:
 
 - Markdown in the plan or annotate application.
-- Raw HTML through the sandboxed HTML viewer, using
-  `tests/test-fixtures/vim-ux-smoke.html`.
+- Raw HTML through the sandboxed HTML viewer, using `tests/test-fixtures/vim-ux-smoke.html`.
 - Select and Pinpoint input methods.
 - Vim HUD with the Key panel both visible and hidden.
 
@@ -32,8 +28,7 @@ PLANNOTATOR_SHARE=disabled \
 bun apps/hook/server/index.ts annotate tests/test-fixtures/vim-ux-smoke.html
 ```
 
-Enable **Settings → Vim → Vim controls**. Enable **Vim HUD** when a
-scenario asks for visible targeting feedback.
+Enable **Settings → Vim → Vim controls**. Enable **Vim HUD** when a scenario asks for visible targeting feedback.
 
 ## Journey 1: start reviewing without hunting for focus
 
@@ -52,36 +47,29 @@ Expected:
 - `gg` and `G` jump to the first and last blocks.
 - `Escape` returns from neutral app chrome to the document.
 - No document-sized browser focus ring appears.
-- An open dialog, composer, picker, or editor keeps first ownership of
-  `Escape`; focus returns only after that layer closes.
+- An open dialog, composer, picker, or editor keeps first ownership of `Escape`; focus returns only after that layer closes.
 
 ## Journey 2: scan by document structure
 
-**User intent:** skim a long plan at paragraph granularity, then inspect one
-structured area.
+**User intent:** skim a long plan at paragraph granularity, then inspect one structured area.
 
-1. Move over headings, paragraphs, lists, code blocks, and tables with `j` and
-   `k`.
+1. Move over headings, paragraphs, lists, code blocks, and tables with `j` and `k`.
 2. Stop on a paragraph containing bold, code, or a link and press `l`.
 3. Use `j` and `k` to move across inline siblings; press `h` to return.
-4. Stop on a table, press `l` into rows, move between rows, press `l` into
-   cells, move between cells, and use `h` to climb back out.
+4. Stop on a table, press `l` into rows, move between rows, press `l` into cells, move between cells, and use `h` to climb back out.
 
 Expected:
 
 - Block movement follows the rendered reading order.
-- A code block is one block; its lines and tokens are not separate block
-  targets until the user enters text.
-- Refinement follows meaningful hierarchy:
-  `table → row → cell → text` and `paragraph → inline target → text`.
+- A code block is one block; its lines and tokens are not separate block targets until the user enters text.
+- Refinement follows meaningful hierarchy: `table → row → cell → text` and `paragraph → inline target → text`.
 - `j` and `k` move among siblings at the current level.
 - `h` climbs one semantic level without unexpectedly changing position.
 - Select and Pinpoint resolve the same visible targets.
 
 ## Journey 3: navigate exact text efficiently
 
-**User intent:** reach a variable, value, or sentence fragment without stepping
-through every character.
+**User intent:** reach a variable, value, or sentence fragment without stepping through every character.
 
 1. Refine into text with `l`.
 2. Use `w`, `b`, and `e` across prose and source code.
@@ -94,11 +82,9 @@ Expected:
 
 - Word motions skip whole words/tokens rather than advancing one character.
 - Line and paragraph motions make long-distance navigation visibly faster.
-- Source-code identifiers, numeric values, punctuation, and prose are all
-  reachable.
+- Source-code identifiers, numeric values, punctuation, and prose are all reachable.
 - The caret sits at the text edge; it does not bisect a highlighted token.
-- The viewport scrolls only as needed to keep the active target visible and
-  does not jitter between keys.
+- The viewport scrolls only as needed to keep the active target visible and does not jitter between keys.
 
 ## Journey 4: select exactly what should be discussed
 
@@ -116,15 +102,12 @@ Expected:
 - Visual selection matches the exact visible characters, including code.
 - Highlight geometry begins and ends on the selected glyphs.
 - `o` changes which edge moves without changing the selected text.
-- Whole-block Visual selects only the intended block range—not unrelated
-  bullets, numbers, or neighboring blocks.
-- The HUD reticle follows the active range and labels exact text versus whole
-  blocks correctly.
+- Whole-block Visual selects only the intended block range—not unrelated bullets, numbers, or neighboring blocks.
+- The HUD reticle follows the active range and labels exact text versus whole blocks correctly.
 
 ## Journey 5: annotate without losing the target
 
-**User intent:** comment, redline, label, or mark up the current target and
-continue reviewing.
+**User intent:** comment, redline, label, or mark up the current target and continue reviewing.
 
 Run each action from a semantic block and from an exact Visual range:
 
@@ -136,15 +119,11 @@ Run each action from a semantic block and from an exact Visual range:
 
 Expected:
 
-- Every action uses the same toolbar, composer, highlighter, annotation model,
-  and sidebar entry as pointer selection.
-- The composer receives all typed characters—including `j`, `k`, and `gg`;
-  document navigation freezes while it owns focus.
+- Every action uses the same toolbar, composer, highlighter, annotation model, and sidebar entry as pointer selection.
+- The composer receives all typed characters—including `j`, `k`, and `gg`; document navigation freezes while it owns focus.
 - `Command+Enter` saves the comment.
-- `Escape` cancels only the open action, restores document focus, and restores
-  the exact source range.
-- Saving also restores the exact range, even after highlight markup changes
-  the DOM.
+- `Escape` cancels only the open action, restores document focus, and restores the exact source range.
+- Saving also restores the exact range, even after highlight markup changes the DOM.
 - Redline applies immediately and returns to a coherent text or block state.
 - No comment composer opens merely from rapid navigation over a code block.
 
@@ -159,19 +138,15 @@ Expected:
 Expected:
 
 - Clipboard text exactly matches the visible selection.
-- Visual yank collapses to a text caret; whole-block yank returns to block
-  navigation.
+- Visual yank collapses to a text caret; whole-block yank returns to block navigation.
 - Document focus remains active and the next Vim key works immediately.
-- Raw HTML copies through the validated parent bridge without adding
-  `allow-same-origin` or clipboard permission to the sandbox.
+- Raw HTML copies through the validated parent bridge without adding `allow-same-origin` or clipboard permission to the sandbox.
 
 ## Journey 7: learn from the HUD without surrendering space
 
-**User intent:** use the target reticle while choosing how much key guidance is
-visible.
+**User intent:** use the target reticle while choosing how much key guidance is visible.
 
-1. Enable Vim HUD and navigate through block, inline, text, Visual, and action
-   states.
+1. Enable Vim HUD and navigate through block, inline, text, Visual, and action states.
 2. Hide the bottom-right Key panel with its close control.
 3. Continue navigating.
 4. Press `?`, inspect the complete key map, and press `?` again.
@@ -181,35 +156,28 @@ Expected:
 
 - The four-corner reticle remains visible when the Key panel is hidden.
 - Reticle geometry encloses the current semantic block, caret, or exact range.
-- The persistent panel reports only handled keys; typed composer text never
-  appears in it.
-- `?` temporarily opens a complete, contextual command map even when the panel
-  is hidden.
+- The persistent panel reports only handled keys; typed composer text never appears in it.
+- `?` temporarily opens a complete, contextual command map even when the panel is hidden.
 - Closing the map returns to reticle-only HUD.
 - Key panel preference persists independently from Vim controls and Vim HUD.
 
 ## Journey 8: leave Vim safely
 
-**User intent:** interact with normal web controls or turn Vim off without
-surprises.
+**User intent:** interact with normal web controls or turn Vim off without surprises.
 
 1. Press `Tab` and `Shift+Tab`.
 2. Type in a native input or textarea.
 3. Activate a native link or button with `Enter`.
-4. Disable Vim controls in Settings and type the Vim command keys in the
-   document.
+4. Disable Vim controls in Settings and type the Vim command keys in the document.
 5. Re-enable Vim controls and close Settings.
 
 Expected:
 
 - Tab navigation is never consumed by Vim.
-- Inputs, textareas, contenteditable regions, dialogs, and embedded editors
-  retain native typing.
+- Inputs, textareas, contenteditable regions, dialogs, and embedded editors retain native typing.
 - Native links and buttons retain native activation.
-- With Vim disabled, no unmodified Vim key is consumed and the document does
-  not become a focus surface.
-- Re-enabling restores automatic document focus while preserving the separate
-  HUD and Key panel preferences.
+- With Vim disabled, no unmodified Vim key is consumed and the document does not become a focus surface.
+- Re-enabling restores automatic document focus while preserving the separate HUD and Key panel preferences.
 
 ## Journey 9: stress the race-prone path
 
@@ -230,8 +198,7 @@ Expected:
 
 ## 2026-07-26 run record
 
-The complete matrix was run in the real application on macOS/Chromium against
-the standalone Markdown plan and the production-built raw-HTML annotate server.
+The complete matrix was run in the real application on macOS/Chromium against the standalone Markdown plan and the production-built raw-HTML annotate server.
 
 | Area | Markdown | Raw HTML | Evidence |
 | --- | --- | --- | --- |
@@ -251,18 +218,8 @@ the standalone Markdown plan and the production-built raw-HTML annotate server.
 
 Three real defects were found and fixed during the run:
 
-1. Raw-HTML comment markup replaced the selected text nodes, leaving Visual
-   state pointed at a stale range after save. The bridge now restores a range
-   over the committed annotation marks.
-2. Raw-HTML `y` could not write from the opaque-origin sandbox. It now sends a
-   bounded, source-validated copy message to the focused parent viewer, which
-   performs the same focus-preserving copy used by Markdown.
-3. With Vim auto-focus active, the keyboard block overlay could visually mask
-   a nested pointer Pinpoint target. Pointer hover now owns the classic
-   Pinpoint overlay until the next handled Vim command, then ownership returns
-   immediately to the keyboard target.
+1. Raw-HTML comment markup replaced the selected text nodes, leaving Visual state pointed at a stale range after save. The bridge now restores a range over the committed annotation marks.
+2. Raw-HTML `y` could not write from the opaque-origin sandbox. It now sends a bounded, source-validated copy message to the focused parent viewer, which performs the same focus-preserving copy used by Markdown.
+3. With Vim auto-focus active, the keyboard block overlay could visually mask a nested pointer Pinpoint target. Pointer hover now owns the classic Pinpoint overlay until the next handled Vim command, then ownership returns immediately to the keyboard target.
 
-The in-app automation driver does not synthesize `m` and `Space` identically
-to physical browser input on every macOS layout. Those two commands are covered
-through the real `Viewer`/highlighter integration and raw bridge DOM tests,
-which assert the shared annotation toolbar opens with the correct range.
+The in-app automation driver does not synthesize `m` and `Space` identically to physical browser input on every macOS layout. Those two commands are covered through the real `Viewer`/highlighter integration and raw bridge DOM tests, which assert the shared annotation toolbar opens with the correct range.

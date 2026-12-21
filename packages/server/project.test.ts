@@ -5,7 +5,13 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { sanitizeTag, extractRepoName, extractDirName, detectProjectName } from "./project";
+
+import {
+  sanitizeTag,
+  extractRepoName,
+  extractDirName,
+  detectProjectName,
+} from "./project";
 
 describe("sanitizeTag", () => {
   test("lowercases input", () => {

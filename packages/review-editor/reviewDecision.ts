@@ -1,8 +1,13 @@
-import { generateId } from '@plannotator/ui/utils/generateId';
-import type { DecisionActionId, DecisionMenuItem, DecisionPrimary } from '@plannotator/ui/utils/decisionSpec';
-import type { CodeAnnotation } from '@plannotator/ui/types';
-import type { PRReviewAction } from '@plannotator/shared/pr-types';
-import type { CompactReviewAction } from './components/ReviewHeaderMenu';
+import type { PRReviewAction } from "@plannotator/shared/pr-types";
+import type { CodeAnnotation } from "@plannotator/ui/types";
+import type {
+  DecisionActionId,
+  DecisionMenuItem,
+  DecisionPrimary,
+} from "@plannotator/ui/utils/decisionSpec";
+import { generateId } from "@plannotator/ui/utils/generateId";
+
+import type { CompactReviewAction } from "./components/ReviewHeaderMenu";
 
 /**
  * Pure transport routing for the review (agent-mode) decision control.
@@ -33,34 +38,36 @@ export function readApprovalNotesAdvert(value: unknown): boolean {
 
 export type ReviewDecisionRoute =
   /** The adaptive primary: Approve at zero, Send Feedback otherwise. */
-  | { kind: 'primary' }
+  | { kind: "primary" }
   /** Commit the note as a scope:'general' CodeAnnotation, then submit on the
    *  next render (the payload builders close over `allAnnotations`). */
-  | { kind: 'note' }
+  | { kind: "note" }
   /** Post-confirm discard: the bare approve (annotations dropped). */
-  | { kind: 'discard' }
+  | { kind: "discard" }
   /** Approve with content riding along (PR5 delivery, spec §6.4). The spec
    *  emits these ids only when the server advertises `approvalNotesSupported`
    *  — i.e. when this session's decision consumer prints/sends approve-time
    *  feedback instead of discarding it. `withAnnotations` distinguishes
    *  "Approve with notes" (the live annotations + their export ride the
    *  approval) from "Approve with a note…" (the composer note alone). */
-  | { kind: 'approve-with-notes'; withAnnotations: boolean };
+  | { kind: "approve-with-notes"; withAnnotations: boolean };
 
-export function resolveReviewDecisionAction(id: DecisionActionId): ReviewDecisionRoute {
+export function resolveReviewDecisionAction(
+  id: DecisionActionId
+): ReviewDecisionRoute {
   switch (id) {
-    case 'primary':
-      return { kind: 'primary' };
-    case 'request-changes':
-    case 'note-with-feedback':
+    case "primary":
+      return { kind: "primary" };
+    case "request-changes":
+    case "note-with-feedback":
       // The two differ only by state (empty vs feedback), never by transport.
-      return { kind: 'note' };
-    case 'note-with-approval':
-      return { kind: 'approve-with-notes', withAnnotations: false };
-    case 'approve-with-notes':
-      return { kind: 'approve-with-notes', withAnnotations: true };
-    case 'discard-and-finish':
-      return { kind: 'discard' };
+      return { kind: "note" };
+    case "note-with-approval":
+      return { kind: "approve-with-notes", withAnnotations: false };
+    case "approve-with-notes":
+      return { kind: "approve-with-notes", withAnnotations: true };
+    case "discard-and-finish":
+      return { kind: "discard" };
   }
 }
 
@@ -94,19 +101,25 @@ export interface PlatformDialogMode {
 export function resolvePlatformDecisionAction(
   id: DecisionActionId,
   hasAnnotations: boolean,
-  requestChangesSupported: boolean,
+  requestChangesSupported: boolean
 ): PlatformDialogMode | null {
   switch (id) {
-    case 'primary':
-      return { action: hasAnnotations ? 'comment' : 'approve', chooseEvent: false };
-    case 'note-with-approval':
-    case 'approve-with-notes':
-      return { action: 'approve', chooseEvent: false };
-    case 'request-changes':
-      return { action: requestChangesSupported ? 'request_changes' : 'comment', chooseEvent: true };
-    case 'note-with-feedback':
-      return { action: 'comment', chooseEvent: true };
-    case 'discard-and-finish':
+    case "primary":
+      return {
+        action: hasAnnotations ? "comment" : "approve",
+        chooseEvent: false,
+      };
+    case "note-with-approval":
+    case "approve-with-notes":
+      return { action: "approve", chooseEvent: false };
+    case "request-changes":
+      return {
+        action: requestChangesSupported ? "request_changes" : "comment",
+        chooseEvent: true,
+      };
+    case "note-with-feedback":
+      return { action: "comment", chooseEvent: true };
+    case "discard-and-finish":
       return null;
   }
 }
@@ -140,7 +153,7 @@ export function buildReviewApprovalBody(input: ReviewApprovalBodyInput): {
   feedback: string;
   annotations: unknown[];
 } {
-  const note = input.note?.trim() ?? '';
+  const note = input.note?.trim() ?? "";
   if (input.withAnnotations) {
     return {
       draftGeneration: input.draftGeneration,
@@ -149,7 +162,9 @@ export function buildReviewApprovalBody(input: ReviewApprovalBodyInput): {
       // ride: a future combined item (note + annotations) folds the note in
       // ahead of the export. Today's "Approve with notes" item has no
       // composer, so note is normally empty here.
-      feedback: note ? `${note}\n\n${input.feedbackMarkdown}` : input.feedbackMarkdown,
+      feedback: note
+        ? `${note}\n\n${input.feedbackMarkdown}`
+        : input.feedbackMarkdown,
       annotations: input.annotations,
     };
   }
@@ -168,18 +183,21 @@ export function buildReviewApprovalBody(input: ReviewApprovalBodyInput): {
  * send), approve-with-notes is `approve`, the confirm item `discard-finish`.
  */
 export function compactRowIdForReviewDecisionItem(
-  id: DecisionMenuItem['id'],
-): Extract<CompactReviewAction['id'], 'note' | 'feedback' | 'approve' | 'discard-finish'> {
+  id: DecisionMenuItem["id"]
+): Extract<
+  CompactReviewAction["id"],
+  "note" | "feedback" | "approve" | "discard-finish"
+> {
   switch (id) {
-    case 'note-with-approval':
-    case 'note-with-feedback':
-      return 'note';
-    case 'request-changes':
-      return 'feedback';
-    case 'approve-with-notes':
-      return 'approve';
-    case 'discard-and-finish':
-      return 'discard-finish';
+    case "note-with-approval":
+    case "note-with-feedback":
+      return "note";
+    case "request-changes":
+      return "feedback";
+    case "approve-with-notes":
+      return "approve";
+    case "discard-and-finish":
+      return "discard-finish";
   }
 }
 
@@ -190,17 +208,22 @@ export function compactRowIdForReviewDecisionItem(
  * both would otherwise be `note` and collide as React keys.
  */
 export function compactRowIdForPlatformDecisionItem(
-  id: DecisionMenuItem['id'],
-): Extract<CompactReviewAction['id'], 'note' | 'comment' | 'feedback' | 'approve' | 'discard-finish'> {
-  return id === 'note-with-feedback' ? 'comment' : compactRowIdForReviewDecisionItem(id);
+  id: DecisionMenuItem["id"]
+): Extract<
+  CompactReviewAction["id"],
+  "note" | "comment" | "feedback" | "approve" | "discard-finish"
+> {
+  return id === "note-with-feedback"
+    ? "comment"
+    : compactRowIdForReviewDecisionItem(id);
 }
 
 /** The compact primary row id for the spec's primary (data, not copy: the
  *  send icon marks the Send Feedback state; check marks Approve). */
 export function compactPrimaryIdForReviewDecision(
-  primary: Pick<DecisionPrimary, 'icon'>,
-): Extract<CompactReviewAction['id'], 'feedback' | 'approve'> {
-  return primary.icon === 'send' ? 'feedback' : 'approve';
+  primary: Pick<DecisionPrimary, "icon">
+): Extract<CompactReviewAction["id"], "feedback" | "approve"> {
+  return primary.icon === "send" ? "feedback" : "approve";
 }
 
 /**
@@ -221,17 +244,20 @@ export function compactPrimaryIdForReviewDecision(
  * Returns null for a whitespace-only note: the composers never commit an
  * empty comment.
  */
-export function createGeneralReviewComment(text: string, author?: string): CodeAnnotation | null {
+export function createGeneralReviewComment(
+  text: string,
+  author?: string
+): CodeAnnotation | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
   return {
-    id: generateId('review-note'),
-    type: 'comment',
-    scope: 'general',
-    filePath: '',
+    id: generateId("review-note"),
+    type: "comment",
+    scope: "general",
+    filePath: "",
     lineStart: 0,
     lineEnd: 0,
-    side: 'new',
+    side: "new",
     text: trimmed,
     createdAt: Date.now(),
     ...(author ? { author } : {}),

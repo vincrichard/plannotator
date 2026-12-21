@@ -1,1 +1,4 @@
-export { useCodeFilePopout, type UseCodeFilePopoutReturn } from "./pfm/useCodeFilePopout";
+export {
+  useCodeFilePopout,
+  type UseCodeFilePopoutReturn,
+} from "./pfm/useCodeFilePopout";

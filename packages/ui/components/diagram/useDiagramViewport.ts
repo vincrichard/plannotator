@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { ScreenRect } from '../../utils/diagram-projection';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+
+import type { ScreenRect } from "../../utils/diagram-projection";
 
 /**
  * The canvas viewport: a translate plus a scale on the wrapper around the
@@ -49,7 +56,7 @@ function clampScale(scale: number): number {
 
 export function useDiagramViewport(
   hostRef: RefObject<HTMLElement | null>,
-  content: ContentSize | null,
+  content: ContentSize | null
 ): {
   readonly viewport: Viewport;
   readonly fit: () => void;
@@ -81,7 +88,9 @@ export function useDiagramViewport(
     }
     const availableWidth = Math.max(1, rect.width - FIT_PADDING_PX * 2);
     const availableHeight = Math.max(1, rect.height - FIT_PADDING_PX * 2);
-    const scale = clampScale(Math.min(availableWidth / size.width, availableHeight / size.height));
+    const scale = clampScale(
+      Math.min(availableWidth / size.width, availableHeight / size.height)
+    );
     adjustedRef.current = false;
     setViewport({
       x: (rect.width - size.width * scale) / 2,
@@ -97,7 +106,7 @@ export function useDiagramViewport(
   useEffect(() => {
     if (!adjustedRef.current) fit();
     const host = hostRef.current;
-    if (host === null || typeof ResizeObserver === 'undefined') return;
+    if (host === null || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       if (!adjustedRef.current) fit();
     });
@@ -115,8 +124,14 @@ export function useDiagramViewport(
         const rect = host?.getBoundingClientRect();
         // Zoom about the pointer when given, else the host's center, so
         // the part under the cursor stays under the cursor.
-        const px = clientX !== undefined && rect ? clientX - rect.left : (rect?.width ?? 0) / 2;
-        const py = clientY !== undefined && rect ? clientY - rect.top : (rect?.height ?? 0) / 2;
+        const px =
+          clientX !== undefined && rect
+            ? clientX - rect.left
+            : (rect?.width ?? 0) / 2;
+        const py =
+          clientY !== undefined && rect
+            ? clientY - rect.top
+            : (rect?.height ?? 0) / 2;
         const ratio = scale / current.scale;
         return {
           x: px - (px - current.x) * ratio,
@@ -125,12 +140,16 @@ export function useDiagramViewport(
         };
       });
     },
-    [hostRef],
+    [hostRef]
   );
 
   const panBy = useCallback((dx: number, dy: number) => {
     adjustedRef.current = true;
-    setViewport((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+    setViewport((current) => ({
+      ...current,
+      x: current.x + dx,
+      y: current.y + dy,
+    }));
   }, []);
 
   const panIntoView = useCallback(
@@ -147,9 +166,13 @@ export function useDiagramViewport(
       if (inside) return;
       const dx = rect.width / 2 - (target.left + target.width / 2);
       const dy = rect.height / 2 - (target.top + target.height / 2);
-      setViewport((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+      setViewport((current) => ({
+        ...current,
+        x: current.x + dx,
+        y: current.y + dy,
+      }));
     },
-    [hostRef],
+    [hostRef]
   );
 
   return { viewport, fit, zoomBy, panBy, panIntoView };

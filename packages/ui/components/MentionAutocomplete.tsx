@@ -1,6 +1,7 @@
-import React from 'react';
-import { MentionPicker } from './MentionPicker';
-import type { MentionMenuState } from '../hooks/useMentionAutocomplete';
+import React from "react";
+
+import type { MentionMenuState } from "../hooks/useMentionAutocomplete";
+import { MentionPicker } from "./MentionPicker";
 
 /**
  * Internal glue between `useMentionAutocomplete` and `MentionPicker`: the
@@ -48,7 +49,7 @@ export const MentionAutocompleteMenu: React.FC<{
  */
 export function mentionActiveOptionId(
   listboxId: string,
-  menu: MentionMenuState | null,
+  menu: MentionMenuState | null
 ): string | undefined {
   if (menu === null || menu.activeIndex === null) return undefined;
   return `${listboxId}-option-${menu.activeIndex}`;

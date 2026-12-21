@@ -29,7 +29,10 @@ function createFixture(version = "1.2.3"): string {
     mkdirSync(dirname(absolutePath), { recursive: true });
     writeFileSync(absolutePath, `${JSON.stringify({ version }, null, 2)}\n`);
   }
-  writeFileSync(join(root, "openpackage.yml"), `name: plannotator\nversion: ${version}\n`);
+  writeFileSync(
+    join(root, "openpackage.yml"),
+    `name: plannotator\nversion: ${version}\n`
+  );
   return root;
 }
 
@@ -44,18 +47,27 @@ describe("release version consistency check", () => {
     const result = runCheck(createFixture(), "v1.2.3");
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout.toString()).toContain("Release version is consistent: v1.2.3");
+    expect(result.stdout.toString()).toContain(
+      "Release version is consistent: v1.2.3"
+    );
   });
 
   test("rejects a mismatched release-coupled manifest", () => {
     const root = createFixture();
-    writeFileSync(join(root, "apps/pi-extension/package.json"), '{"version":"1.2.4"}\n');
+    writeFileSync(
+      join(root, "apps/pi-extension/package.json"),
+      '{"version":"1.2.4"}\n'
+    );
 
     const result = runCheck(root);
 
     expect(result.exitCode).toBe(1);
-    expect(result.stderr.toString()).toContain("Release-coupled versions do not match");
-    expect(result.stderr.toString()).toContain("apps/pi-extension/package.json: 1.2.4");
+    expect(result.stderr.toString()).toContain(
+      "Release-coupled versions do not match"
+    );
+    expect(result.stderr.toString()).toContain(
+      "apps/pi-extension/package.json: 1.2.4"
+    );
   });
 
   test("rejects a tag that does not match the manifests", () => {
@@ -63,7 +75,7 @@ describe("release version consistency check", () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr.toString()).toContain(
-      "Release tag v1.2.4 does not match manifest version v1.2.3",
+      "Release tag v1.2.4 does not match manifest version v1.2.3"
     );
   });
 });

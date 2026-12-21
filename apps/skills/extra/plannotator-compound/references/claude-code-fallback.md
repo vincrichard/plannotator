@@ -2,8 +2,7 @@
 
 Read this file only when the user does **not** have a usable Plannotator archive.
 
-This is the secondary path for ordinary Claude Code users whose denial history
-exists in `~/.claude/projects/` rather than the Plannotator plans directory (`$PLANNOTATOR_DATA_DIR/plans/` or `~/.plannotator/plans/`).
+This is the secondary path for ordinary Claude Code users whose denial history exists in `~/.claude/projects/` rather than the Plannotator plans directory (`$PLANNOTATOR_DATA_DIR/plans/` or `~/.plannotator/plans/`).
 
 The goal is the same as the main skill:
 
@@ -19,8 +18,7 @@ Use the bundled parser at:
 
 Resolve that script path relative to this skill directory before running it.
 
-This script normalizes `ExitPlanMode` outcomes from Claude Code JSONL transcripts
-and emits clean JSON parts containing only human-authored denial reasons by default.
+This script normalizes `ExitPlanMode` outcomes from Claude Code JSONL transcripts and emits clean JSON parts containing only human-authored denial reasons by default.
 
 Do **not** read raw `~/.claude/projects/**/*.jsonl` directly unless:
 
@@ -28,8 +26,7 @@ Do **not** read raw `~/.claude/projects/**/*.jsonl` directly unless:
 - the user asks for audit-level verification
 - you need to inspect one or two suspicious records by hand
 
-The parser exists specifically to strip transcript noise such as generic native
-reject strings and wrapper boilerplate.
+The parser exists specifically to strip transcript noise such as generic native reject strings and wrapper boilerplate.
 
 ## Run the Parser
 
@@ -52,10 +49,8 @@ python3 [RESOLVED SKILL PATH]/scripts/extract_exit_plan_mode_outcomes.py \
 
 Expected output:
 
-- manifest:
-  `/tmp/compound-planning/claude-code-human-reasons/claude-code-human-reasons.manifest.json`
-- part files:
-  `/tmp/compound-planning/claude-code-human-reasons/claude-code-human-reasons.part-XXXX-of-XXXX.json`
+- manifest: `/tmp/compound-planning/claude-code-human-reasons/claude-code-human-reasons.manifest.json`
+- part files: `/tmp/compound-planning/claude-code-human-reasons/claude-code-human-reasons.part-XXXX-of-XXXX.json`
 
 The script prints how many records were detected and how many JSON part files were emitted.
 
@@ -101,19 +96,13 @@ Do **not** fabricate Plannotator-only inventory fields in fallback mode:
 - no `*.diff.md` counts
 - no approved-plan line-count analysis
 
-If the user asks for those specifically, state that Claude Code log fallback mode
-does not contain those artifacts.
+If the user asks for those specifically, state that Claude Code log fallback mode does not contain those artifacts.
 
 ### Previous Report Detection In Fallback Mode
 
-Previous report detection still applies. Check the user's home directory or
-the Plannotator plans directory (`${PLANNOTATOR_DATA_DIR:-~/.plannotator}/plans/`) for existing `compound-planning-report*.html` files. If
-found, offer the same incremental vs full choice as Plannotator mode. In
-incremental mode, filter the parser output by timestamp rather than by filename
-date — use the `timestamp` field in each JSON record.
+Previous report detection still applies. Check the user's home directory or the Plannotator plans directory (`${PLANNOTATOR_DATA_DIR:-~/.plannotator}/plans/`) for existing `compound-planning-report*.html` files. If found, offer the same incremental vs full choice as Plannotator mode. In incremental mode, filter the parser output by timestamp rather than by filename date — use the `timestamp` field in each JSON record.
 
-If no previous report exists, use the first-report naming convention
-(`compound-planning-report.html`). Otherwise use the next version number.
+If no previous report exists, use the first-report naming convention (`compound-planning-report.html`). Otherwise use the next version number.
 
 ## Extraction In Fallback Mode
 
@@ -125,11 +114,9 @@ Treat the emitted JSON part files as the clean source dataset.
 - **Medium datasets (200-800 records):** split by part file or time range into 2-4 agents
 - **Large datasets (800+ records):** split by part file groups or balanced time ranges
 
-All extraction agents should use `model: "haiku"` — they're doing straightforward
-file reading and structured extraction, not reasoning.
+All extraction agents should use `model: "haiku"` — they're doing straightforward file reading and structured extraction, not reasoning.
 
-Each extraction agent should read every record in its assigned part files and write
-clean markdown output to:
+Each extraction agent should read every record in its assigned part files and write clean markdown output to:
 
 ```text
 /tmp/compound-planning/extraction-{batch-name}.md
@@ -194,9 +181,7 @@ The reduction step stays conceptually the same:
 - evolution over time
 - corrective prompt instructions
 
-Use `model: "sonnet"` for reduction agents, same as Plannotator mode. The
-two-stage reduce (partial reduces for 21+ extraction files) also applies when
-there are many part files.
+Use `model: "sonnet"` for reduction agents, same as Plannotator mode. The two-stage reduce (partial reduces for 21+ extraction files) also applies when there are many part files.
 
 But interpret the dataset correctly:
 
@@ -205,8 +190,7 @@ But interpret the dataset correctly:
 - annotations may be absent entirely
 - success traits are often inferred from the inverse of repeated denial feedback
 
-If the evidence for "what works" is weaker than the evidence for "what fails",
-say that explicitly.
+If the evidence for "what works" is weaker than the evidence for "what fails", say that explicitly.
 
 ## HTML Report Adaptation
 
@@ -214,8 +198,7 @@ Use the same template and the same section order as the main skill.
 
 In fallback mode:
 
-- explicitly state in the header/meta that the source is Claude Code `ExitPlanMode`
-  denial reasons
+- explicitly state in the header/meta that the source is Claude Code `ExitPlanMode` denial reasons
 - keep the same narrative-first editorial style
 - keep the same 7 major sections
 - use real denial-reason counts, dates, phrases, and percentages only
@@ -234,20 +217,15 @@ If a better third metric emerges from the data, use it, but do not invent one.
 
 ### Footer / Provenance
 
-The footer tagline should mention that the report was derived from Claude Code
-denial reasons rather than Plannotator markdown archives.
+The footer tagline should mention that the report was derived from Claude Code denial reasons rather than Plannotator markdown archives.
 
 ### Important Limitation To State
 
-If `human_reasons_total < total denials`, mention in the narrative or footer note
-that some denials in the transcript did not contain recoverable human-authored
-feedback and therefore could not contribute to the pattern analysis.
+If `human_reasons_total < total denials`, mention in the narrative or footer note that some denials in the transcript did not contain recoverable human-authored feedback and therefore could not contribute to the pattern analysis.
 
 ### Versioned Report Naming
 
-Versioned naming (`v2`, `v3`, etc.) applies to fallback mode too. Save reports
-to the Plannotator plans directory (`${PLANNOTATOR_DATA_DIR:-~/.plannotator}/plans/`, create the directory if it doesn't exist) so that
-all compound planning reports live in the same location regardless of data source.
+Versioned naming (`v2`, `v3`, etc.) applies to fallback mode too. Save reports to the Plannotator plans directory (`${PLANNOTATOR_DATA_DIR:-~/.plannotator}/plans/`, create the directory if it doesn't exist) so that all compound planning reports live in the same location regardless of data source.
 
 ## Summary In Fallback Mode
 
@@ -263,9 +241,7 @@ At the end, tell the user:
 
 ## Improvement Hook In Fallback Mode
 
-The Phase 6 improvement hook applies to fallback mode too. The corrective prompt
-instructions derived from Claude Code denial reasons are just as useful for
-injection into future planning sessions. Follow the same flow as the main skill.
+The Phase 6 improvement hook applies to fallback mode too. The corrective prompt instructions derived from Claude Code denial reasons are just as useful for injection into future planning sessions. Follow the same flow as the main skill.
 
 ## Audit Mode
 

@@ -88,14 +88,22 @@ function headerBlock(request: H2Request, authority: string): Uint8Array {
   const block: number[] = [
     0x83, // :method POST (static index 3)
     request.tls ? 0x87 : 0x86, // :scheme https (7) or http (6)
-    ...hpackInt(4, 4, 0x00), ...hpackString(request.path), // :path, name from static index 4, without indexing
-    ...hpackInt(1, 4, 0x00), ...hpackString(authority), // :authority, name from static index 1, without indexing
+    ...hpackInt(4, 4, 0x00),
+    ...hpackString(request.path), // :path, name from static index 4, without indexing
+    ...hpackInt(1, 4, 0x00),
+    ...hpackString(authority), // :authority, name from static index 1, without indexing
   ];
-  for (const [name, value] of request.headers) block.push(0x00, ...hpackString(name), ...hpackString(value));
+  for (const [name, value] of request.headers)
+    block.push(0x00, ...hpackString(name), ...hpackString(value));
   return new Uint8Array(block);
 }
 
-function frame(type: number, flags: number, stream: number, payload: Uint8Array): Uint8Array {
+function frame(
+  type: number,
+  flags: number,
+  stream: number,
+  payload: Uint8Array
+): Uint8Array {
   const out = new Uint8Array(9 + payload.length);
   out[0] = (payload.length >>> 16) & 255;
   out[1] = (payload.length >>> 8) & 255;
@@ -121,7 +129,11 @@ function concat(parts: readonly Uint8Array[]): Uint8Array {
 }
 
 /** HPACK integer decode: [value, next offset]. */
-function readInt(block: Uint8Array, at: number, prefixBits: number): [number, number] {
+function readInt(
+  block: Uint8Array,
+  at: number,
+  prefixBits: number
+): [number, number] {
   const max = (1 << prefixBits) - 1;
   let value = block[at]! & max;
   at += 1;
@@ -138,8 +150,16 @@ function readInt(block: Uint8Array, at: number, prefixBits: number): [number, nu
 
 /** The Huffman codes of the ten digits (RFC 7541 Appendix B): all a status value can hold. */
 const HUFFMAN_DIGITS: Record<string, string> = {
-  "00000": "0", "00001": "1", "00010": "2", "011001": "3", "011010": "4",
-  "011011": "5", "011100": "6", "011101": "7", "011110": "8", "011111": "9",
+  "00000": "0",
+  "00001": "1",
+  "00010": "2",
+  "011001": "3",
+  "011010": "4",
+  "011011": "5",
+  "011100": "6",
+  "011101": "7",
+  "011110": "8",
+  "011111": "9",
 };
 
 function readStatusValue(block: Uint8Array, at: number): string {
@@ -163,12 +183,21 @@ function readStatusValue(block: Uint8Array, at: number): string {
   return out;
 }
 
-const STATIC_STATUS: Record<number, number> = { 8: 200, 9: 204, 10: 206, 11: 304, 12: 400, 13: 404, 14: 500 };
+const STATIC_STATUS: Record<number, number> = {
+  8: 200,
+  9: 204,
+  10: 206,
+  11: 304,
+  12: 400,
+  13: 404,
+  14: 500,
+};
 
 /** `:status` from a response header block: its first field, after any table size update. */
 export function decodeStatus(block: Uint8Array): number | null {
   let at = 0;
-  while (at < block.length && (block[at]! & 0xe0) === 0x20) at = readInt(block, at, 5)[1]; // dynamic table size update
+  while (at < block.length && (block[at]! & 0xe0) === 0x20)
+    at = readInt(block, at, 5)[1]; // dynamic table size update
   if (at >= block.length) return null;
   const first = block[at]!;
   if (first & 0x80) return STATIC_STATUS[readInt(block, at, 7)[0]] ?? null; // indexed field
@@ -193,13 +222,22 @@ function fragment(flags: number, payload: Uint8Array): Uint8Array {
 
 /** Send one request and read its answer. Throws on a transport failure, a reset stream, an error GOAWAY, a frame over 16 KiB, an answer over 8 KiB, or the timeout. */
 export async function h2Request(request: H2Request): Promise<H2Response> {
-  const authority = request.port === 443 ? request.hostname : `${request.hostname}:${request.port}`;
-  const socket = connect({ hostname: request.hostname, port: request.port }, { secureTransport: request.tls ? "on" : "off", allowHalfOpen: false });
+  const authority =
+    request.port === 443
+      ? request.hostname
+      : `${request.hostname}:${request.port}`;
+  const socket = connect(
+    { hostname: request.hostname, port: request.port },
+    { secureTransport: request.tls ? "on" : "off", allowHalfOpen: false }
+  );
   const writer = socket.writable.getWriter();
   const reader = socket.readable.getReader();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("HTTP/2 request timed out")), request.timeoutMs ?? 10_000);
+    timer = setTimeout(
+      () => reject(new Error("HTTP/2 request timed out")),
+      request.timeoutMs ?? 10_000
+    );
   });
   const exchange = async (): Promise<H2Response> => {
     await writer.write(
@@ -208,7 +246,7 @@ export async function h2Request(request: H2Request): Promise<H2Response> {
         frame(SETTINGS, 0, 0, new Uint8Array()),
         frame(HEADERS, END_HEADERS, STREAM, headerBlock(request, authority)),
         frame(DATA, END_STREAM, STREAM, request.body),
-      ]),
+      ])
     );
     // One buffer with a read offset: what is unread is at most one partial frame (16 KiB) plus the last read.
     let buffer = new Uint8Array(MAX_FRAME_SIZE + 9);
@@ -222,10 +260,18 @@ export async function h2Request(request: H2Request): Promise<H2Response> {
     let goingAway = false;
     for (;;) {
       const { value, done } = await reader.read();
-      if (done) throw new Error(goingAway ? "HTTP/2 GOAWAY before the answer" : "HTTP/2 connection closed before the answer");
+      if (done)
+        throw new Error(
+          goingAway
+            ? "HTTP/2 GOAWAY before the answer"
+            : "HTTP/2 connection closed before the answer"
+        );
       if (filled + value.length > buffer.length) {
         const unread = buffer.subarray(at, filled);
-        const next = filled - at + value.length > buffer.length ? new Uint8Array(filled - at + value.length) : buffer;
+        const next =
+          filled - at + value.length > buffer.length
+            ? new Uint8Array(filled - at + value.length)
+            : buffer;
         next.set(unread, 0);
         buffer = next;
         filled -= at;
@@ -234,44 +280,73 @@ export async function h2Request(request: H2Request): Promise<H2Response> {
       buffer.set(value, filled);
       filled += value.length;
       while (filled - at >= 9) {
-        const length = (buffer[at]! << 16) | (buffer[at + 1]! << 8) | buffer[at + 2]!;
+        const length =
+          (buffer[at]! << 16) | (buffer[at + 1]! << 8) | buffer[at + 2]!;
         // The client never raises SETTINGS_MAX_FRAME_SIZE, so a longer frame is a protocol error (RFC 9113 4.2).
-        if (length > MAX_FRAME_SIZE) throw new Error(`HTTP/2 frame of ${length} bytes, over ${MAX_FRAME_SIZE}`);
+        if (length > MAX_FRAME_SIZE)
+          throw new Error(
+            `HTTP/2 frame of ${length} bytes, over ${MAX_FRAME_SIZE}`
+          );
         if (filled - at < 9 + length) break;
         const type = buffer[at + 3]!;
         const flags = buffer[at + 4]!;
-        const stream = ((buffer[at + 5]! & 127) << 24) | (buffer[at + 6]! << 16) | (buffer[at + 7]! << 8) | buffer[at + 8]!;
+        const stream =
+          ((buffer[at + 5]! & 127) << 24) |
+          (buffer[at + 6]! << 16) |
+          (buffer[at + 7]! << 8) |
+          buffer[at + 8]!;
         const payload = buffer.slice(at + 9, at + 9 + length);
         at += 9 + length;
         if (at === filled) at = filled = 0;
-        if (type === SETTINGS && !(flags & ACK)) await writer.write(frame(SETTINGS, ACK, 0, new Uint8Array()));
-        else if (type === PING && !(flags & ACK)) await writer.write(frame(PING, ACK, 0, payload));
+        if (type === SETTINGS && !(flags & ACK))
+          await writer.write(frame(SETTINGS, ACK, 0, new Uint8Array()));
+        else if (type === PING && !(flags & ACK))
+          await writer.write(frame(PING, ACK, 0, payload));
         else if (type === GOAWAY) {
           // A graceful GOAWAY (NO_ERROR) whose last stream id covers stream 1 still answers it: keep reading.
-          const lastStream = ((payload[0]! & 127) << 24) | (payload[1]! << 16) | (payload[2]! << 8) | payload[3]!;
-          const code = ((payload[4]! << 24) | (payload[5]! << 16) | (payload[6]! << 8) | payload[7]!) >>> 0;
-          if (code !== 0 || lastStream < STREAM) throw new Error(`HTTP/2 GOAWAY: ${new TextDecoder().decode(payload.subarray(8))}`);
+          const lastStream =
+            ((payload[0]! & 127) << 24) |
+            (payload[1]! << 16) |
+            (payload[2]! << 8) |
+            payload[3]!;
+          const code =
+            ((payload[4]! << 24) |
+              (payload[5]! << 16) |
+              (payload[6]! << 8) |
+              payload[7]!) >>>
+            0;
+          if (code !== 0 || lastStream < STREAM)
+            throw new Error(
+              `HTTP/2 GOAWAY: ${new TextDecoder().decode(payload.subarray(8))}`
+            );
           goingAway = true;
         } else if (stream !== STREAM) continue;
         else if (type === RST_STREAM) throw new Error("HTTP/2 stream reset");
         else if (type === HEADERS || type === CONTINUATION) {
           const part = type === HEADERS ? fragment(flags, payload) : payload;
           headerSize += part.length;
-          if (headerSize > MAX_KEPT_BYTES) throw new Error("HTTP/2 answer headers too large");
+          if (headerSize > MAX_KEPT_BYTES)
+            throw new Error("HTTP/2 answer headers too large");
           headerBytes.push(part);
           if (flags & END_HEADERS) {
             if (status === null) status = decodeStatus(concat(headerBytes));
             headerBytes = [];
             headerSize = 0;
           }
-          if (type === HEADERS && flags & END_STREAM) return { status: status ?? 0, body: "" };
+          if (type === HEADERS && flags & END_STREAM)
+            return { status: status ?? 0, body: "" };
         } else if (type === DATA) {
           const part = fragment(flags & PADDED, payload);
           bodySize += part.length;
           // Apple's answers are a few dozen bytes of JSON: a longer one is not Apple.
-          if (bodySize > MAX_KEPT_BYTES) throw new Error("HTTP/2 answer body too large");
+          if (bodySize > MAX_KEPT_BYTES)
+            throw new Error("HTTP/2 answer body too large");
           body.push(part);
-          if (flags & END_STREAM) return { status: status ?? 0, body: new TextDecoder().decode(concat(body)) };
+          if (flags & END_STREAM)
+            return {
+              status: status ?? 0,
+              body: new TextDecoder().decode(concat(body)),
+            };
         }
       }
     }

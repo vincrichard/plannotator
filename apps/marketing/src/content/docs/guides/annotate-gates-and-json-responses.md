@@ -42,19 +42,19 @@ section: "Guides"
 **Approved** (reviewer clicked Approve, `--gate --json`):
 
 ```json
-{"decision":"approved"}
+{ "decision": "approved" }
 ```
 
 If the reviewer approves while leaving notes, direct structured transport preserves both:
 
 ```json
-{"decision":"approved","feedback":"Keep the retry bounded."}
+{ "decision": "approved", "feedback": "Keep the retry bounded." }
 ```
 
 **Dismissed** (reviewer clicked Close, `--json` or `--gate --json`):
 
 ```json
-{"decision":"dismissed"}
+{ "decision": "dismissed" }
 ```
 
 **Annotated** (reviewer sent annotations, `--json` or `--gate --json`). The `feedback` field is the same markdown Plannotator emits in plaintext mode:
@@ -88,9 +88,7 @@ Structured stdout. Every decision is emitted as a JSON object with a `decision` 
 
 - `--json` alone keeps the two-button UI. Only `annotated` and `dismissed` decisions are emitted.
 - `--gate --json` unlocks all three decisions in structured form.
-- Direct `--gate --json` approval can include feedback. Transports that can
-  deliver approval but not attached notes warn before discarding feedback and
-  direct the reviewer to **Send Feedback** instead.
+- Direct `--gate --json` approval can include feedback. Transports that can deliver approval but not attached notes warn before discarding feedback and direct the reviewer to **Send Feedback** instead.
 - On OpenCode and Pi, `--json` is accepted silently. Those harnesses write back to the session directly rather than via stdout, so the flag has no effect there. Recipes remain portable.
 
 ## `--hook`
@@ -103,10 +101,7 @@ Emits hook-native JSON that works directly with Claude Code and Codex PostToolUs
 
 This is the recommended approach for hook integrations. The `{"decision":"block","reason":"..."}` format is the native protocol both Claude Code and Codex use for PostToolUse and Stop hooks. No wrapper script needed.
 
-`--hook` remains intentionally unchanged: approval is represented by empty
-stdout in the native hook protocol, so it has no channel for approval notes.
-Use **Send Feedback** to block with notes; that action still means “revise and
-reopen,” not “approve and continue.”
+`--hook` remains intentionally unchanged: approval is represented by empty stdout in the native hook protocol, so it has no channel for approval notes. Use **Send Feedback** to block with notes; that action still means “revise and reopen,” not “approve and continue.”
 
 The flag is accepted silently on OpenCode and Pi for the same reason `--json` is: those harnesses don't use stdout as the signal channel.
 
@@ -171,6 +166,6 @@ Strict invocations that are misconfigured or cannot start exit `2` — bad flag 
 
 A strict gate takes one target, or several existing file paths to review together (`plannotator annotate spec.md plan.md tasks.md --gate --json --require-approval`): one review of all of them, in that order, where Approve covers every file. Any other set of arguments exits `2`: a list with a missing file, a URL or folder among the paths, or extra words. Extra words used to be ignored silently.
 
-A failed atomic publish also exits `2`, but that code means the result *file* was not published — the reviewer's decision was already written to stdout. Only a stdout write failure leaves no record at all.
+A failed atomic publish also exits `2`, but that code means the result _file_ was not published — the reviewer's decision was already written to stdout. Only a stdout write failure leaves no record at all.
 
 This follows the grep convention: `0` approved, `1` not approved, `2` the gate itself errored.

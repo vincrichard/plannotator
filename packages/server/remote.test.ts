@@ -5,6 +5,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+
 import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import {
   isAddressInUseError,
@@ -19,7 +20,13 @@ import {
 
 // Save and restore env between tests
 const savedEnv: Record<string, string | undefined> = {};
-const envKeys = ["PLANNOTATOR_REMOTE", "PLANNOTATOR_PORT", "SSH_TTY", "SSH_CONNECTION", "PLANNOTATOR_URL_HOST"];
+const envKeys = [
+  "PLANNOTATOR_REMOTE",
+  "PLANNOTATOR_PORT",
+  "SSH_TTY",
+  "SSH_CONNECTION",
+  "PLANNOTATOR_URL_HOST",
+];
 
 function clearEnv() {
   for (const key of envKeys) {
@@ -105,7 +112,11 @@ describe("isRemoteSession", () => {
 
 describe("isAddressInUseError", () => {
   test("recognizes Bun errors by code", () => {
-    expect(isAddressInUseError(Object.assign(new Error("listen failed"), { code: "EADDRINUSE" }))).toBe(true);
+    expect(
+      isAddressInUseError(
+        Object.assign(new Error("listen failed"), { code: "EADDRINUSE" })
+      )
+    ).toBe(true);
   });
 });
 
@@ -222,8 +233,10 @@ describe("Bun port range binding", () => {
     process.env.PLANNOTATOR_PORT = `${start}-${start + 1}`;
 
     try {
-      await expect(startBunServerOnAvailablePort(startTestBunServer)).rejects.toThrow(
-        new RegExp(`^Port selection ${start}-${start + 1} exhausted$`),
+      await expect(
+        startBunServerOnAvailablePort(startTestBunServer)
+      ).rejects.toThrow(
+        new RegExp(`^Port selection ${start}-${start + 1} exhausted$`)
       );
     } finally {
       await Promise.all(servers.map(closeServer));
@@ -236,8 +249,10 @@ describe("Bun port range binding", () => {
     process.env.PLANNOTATOR_PORT = `${start}-${start}`;
 
     try {
-      await expect(startBunServerOnAvailablePort(startTestBunServer)).rejects.toThrow(
-        new RegExp(`^Port selection ${start}-${start} exhausted$`),
+      await expect(
+        startBunServerOnAvailablePort(startTestBunServer)
+      ).rejects.toThrow(
+        new RegExp(`^Port selection ${start}-${start} exhausted$`)
       );
     } finally {
       await closeServer(servers[0]);
@@ -253,10 +268,12 @@ describe("Bun non-range port compatibility", () => {
     process.env.PLANNOTATOR_PORT = String(start);
 
     try {
-      await expect(startBunServerOnAvailablePort(startTestBunServer)).rejects.toThrow(
+      await expect(
+        startBunServerOnAvailablePort(startTestBunServer)
+      ).rejects.toThrow(
         new RegExp(
-          `^Port ${start} in use after 5 retries \\(set PLANNOTATOR_PORT to use different port\\)$`,
-        ),
+          `^Port ${start} in use after 5 retries \\(set PLANNOTATOR_PORT to use different port\\)$`
+        )
       );
     } finally {
       await closeServer(servers[0]);
@@ -272,9 +289,13 @@ describe("PortInUseError", () => {
     process.env.PLANNOTATOR_PORT = String(start);
 
     try {
-      const error = await startBunServerOnAvailablePort(startTestBunServer).catch((e: unknown) => e);
+      const error = await startBunServerOnAvailablePort(
+        startTestBunServer
+      ).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(PortInUseError);
-      expect((error as PortInUseError).cliMessage).toContain(`port ${start} (PLANNOTATOR_PORT) is already in use`);
+      expect((error as PortInUseError).cliMessage).toContain(
+        `port ${start} (PLANNOTATOR_PORT) is already in use`
+      );
       expect((error as PortInUseError).cliMessage).not.toContain("\n");
     } finally {
       await closeServer(servers[0]);
@@ -282,14 +303,24 @@ describe("PortInUseError", () => {
   });
 
   test("the remote-mode default port names why it is fixed and how to move off it", () => {
-    const message = new PortInUseError("Port 19432 in use after 5 retries", 19432, null, false).cliMessage;
+    const message = new PortInUseError(
+      "Port 19432 in use after 5 retries",
+      19432,
+      null,
+      false
+    ).cliMessage;
     expect(message).toContain("port 19432 is already in use");
     expect(message).toContain("remote mode uses a fixed port");
     expect(message).toContain("PLANNOTATOR_PORT");
   });
 
   test("an exhausted range names the range", () => {
-    const message = new PortInUseError("Port selection 9000-9002 exhausted", 9002, [9000, 9002], true).cliMessage;
+    const message = new PortInUseError(
+      "Port selection 9000-9002 exhausted",
+      9002,
+      [9000, 9002],
+      true
+    ).cliMessage;
     expect(message).toContain("9000-9002");
   });
 });
@@ -327,7 +358,9 @@ describe("buildAdvertisedUrl", () => {
     clearEnv();
     process.env.PLANNOTATOR_REMOTE = "1";
     process.env.PLANNOTATOR_URL_HOST = "my-machine.tailnet.ts.net";
-    expect(buildAdvertisedUrl(19432)).toBe("http://my-machine.tailnet.ts.net:19432");
+    expect(buildAdvertisedUrl(19432)).toBe(
+      "http://my-machine.tailnet.ts.net:19432"
+    );
   });
 
   test("keeps bracketed IPv6 hosts intact", () => {

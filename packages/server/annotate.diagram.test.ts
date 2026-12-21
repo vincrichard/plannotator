@@ -13,13 +13,15 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { startAnnotateServer } from "./annotate";
-import { resolveAnnotateTarget } from "../../apps/hook/server/annotate-resolution";
+
 import { MAX_ANNOTATABLE_FILE_BYTES } from "@plannotator/shared/resolve-file";
+
+import { resolveAnnotateTarget } from "../../apps/hook/server/annotate-resolution";
+import { startAnnotateServer } from "./annotate";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const MERMAID = "flowchart TD\n  A[Start] --> B{Choice}\n  B --> C[Done]\n";
-const DOT = 'digraph G {\n  a -> b;\n  b -> c;\n}\n';
+const DOT = "digraph G {\n  a -> b;\n  b -> c;\n}\n";
 
 let dir: string;
 let savedPort: string | undefined;
@@ -42,10 +44,18 @@ afterEach(() => {
 });
 
 async function planPayload(filePath: string, markdown: string) {
-  const server = await startAnnotateServer({ markdown, filePath, htmlContent: MINIMAL_HTML });
+  const server = await startAnnotateServer({
+    markdown,
+    filePath,
+    htmlContent: MINIMAL_HTML,
+  });
   try {
     const res = await fetch(`${server.url}/api/plan`);
-    return (await res.json()) as { plan: string; renderAs?: string; rawHtml?: string };
+    return (await res.json()) as {
+      plan: string;
+      renderAs?: string;
+      rawHtml?: string;
+    };
   } finally {
     server.stop();
   }
@@ -77,7 +87,10 @@ describe("/api/plan", () => {
   });
 
   test("a URL target whose path ends in .dot is not a diagram session", async () => {
-    const json = await planPayload("https://example.com/assets/graph.dot", "# Converted");
+    const json = await planPayload(
+      "https://example.com/assets/graph.dot",
+      "# Converted"
+    );
     expect(json.renderAs).toBe("markdown");
   });
 });
@@ -95,8 +108,13 @@ describe("/api/doc", () => {
       htmlContent: MINIMAL_HTML,
     });
     try {
-      const res = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(file)}`);
-      const json = (await res.json()) as { renderAs?: string; markdown?: string };
+      const res = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(file)}`
+      );
+      const json = (await res.json()) as {
+        renderAs?: string;
+        markdown?: string;
+      };
       expect(res.status).toBe(200);
       expect(json.renderAs).toBe("mermaid");
       expect(json.markdown).toBe(MERMAID);
@@ -113,18 +131,30 @@ describe("CLI target resolution", () => {
     writeFileSync(join(dir, "app.py"), "print(1)\n");
 
     const mmd = await resolveAnnotateTarget({
-      rawFilePath: "flow.mmd", projectRoot: dir, noJina: true, renderMarkdown: false, log: () => {},
+      rawFilePath: "flow.mmd",
+      projectRoot: dir,
+      noJina: true,
+      renderMarkdown: false,
+      log: () => {},
     });
     expect(mmd.ok).toBe(true);
     if (mmd.ok) expect(mmd.markdown).toBe(MERMAID);
 
     const gv = await resolveAnnotateTarget({
-      rawFilePath: "graph.gv", projectRoot: dir, noJina: true, renderMarkdown: false, log: () => {},
+      rawFilePath: "graph.gv",
+      projectRoot: dir,
+      noJina: true,
+      renderMarkdown: false,
+      log: () => {},
     });
     expect(gv.ok).toBe(true);
 
     const py = await resolveAnnotateTarget({
-      rawFilePath: "app.py", projectRoot: dir, noJina: true, renderMarkdown: false, log: () => {},
+      rawFilePath: "app.py",
+      projectRoot: dir,
+      noJina: true,
+      renderMarkdown: false,
+      log: () => {},
     });
     expect(py.ok).toBe(false);
     if (!py.ok) expect(py.message).toContain("File type not supported: .py");
@@ -133,7 +163,11 @@ describe("CLI target resolution", () => {
   test("a .env is still not annotatable even though it is plain text", async () => {
     writeFileSync(join(dir, ".env"), "SECRET=1\n");
     const result = await resolveAnnotateTarget({
-      rawFilePath: ".env", projectRoot: dir, noJina: true, renderMarkdown: false, log: () => {},
+      rawFilePath: ".env",
+      projectRoot: dir,
+      noJina: true,
+      renderMarkdown: false,
+      log: () => {},
     });
     expect(result.ok).toBe(false);
   });
@@ -142,9 +176,14 @@ describe("CLI target resolution", () => {
     const file = join(dir, "huge.mmd");
     writeFileSync(file, "x".repeat(MAX_ANNOTATABLE_FILE_BYTES + 1));
     const result = await resolveAnnotateTarget({
-      rawFilePath: "huge.mmd", projectRoot: dir, noJina: true, renderMarkdown: false, log: () => {},
+      rawFilePath: "huge.mmd",
+      projectRoot: dir,
+      noJina: true,
+      renderMarkdown: false,
+      log: () => {},
     });
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.message).toContain("File too large to annotate");
+    if (!result.ok)
+      expect(result.message).toContain("File too large to annotate");
   });
 });

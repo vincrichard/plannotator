@@ -8,10 +8,16 @@
  * gets — the failure that would make a server reject an answer the UI sent.
  */
 import { describe, expect, test } from "bun:test";
-import { findQuestionBlocks, indexQuestionBlocks } from "@plannotator/core/question-block";
+
+import {
+  findQuestionBlocks,
+  indexQuestionBlocks,
+} from "@plannotator/core/question-block";
+
 import { parseMarkdownToBlocks } from "./parser";
 
-const Q = (prompt: string, extra = "- [ ] A\n- [ ] B") => `:::question\n${prompt}\n\n${extra}\n:::`;
+const Q = (prompt: string, extra = "- [ ] A\n- [ ] B") =>
+  `:::question\n${prompt}\n\n${extra}\n:::`;
 
 const FIXTURES: Record<string, string> = {
   plain: `# Plan\n\n${Q("Which store?")}\n\nProse.\n\n${Q("Which cache?")}\n`,
@@ -35,7 +41,10 @@ const FIXTURES: Record<string, string> = {
 };
 
 const uiView = (markdown: string, frontmatter?: boolean) => {
-  const blocks = parseMarkdownToBlocks(markdown, frontmatter === false ? { frontmatter: false } : undefined);
+  const blocks = parseMarkdownToBlocks(
+    markdown,
+    frontmatter === false ? { frontmatter: false } : undefined
+  );
   const total = markdown.split("\n").length;
   const byId = new Map(blocks.map((b) => [b.id, b]));
   return indexQuestionBlocks(blocks).map(({ blockId, question }) => {
@@ -53,9 +62,15 @@ const uiView = (markdown: string, frontmatter?: boolean) => {
 };
 
 const coreView = (markdown: string, frontmatter?: boolean) =>
-  findQuestionBlocks(markdown, frontmatter === false ? { frontmatter: false } : {}).map(
-    ({ key, directiveKind, startLine, endLine }) => ({ key, directiveKind, startLine, endLine }),
-  );
+  findQuestionBlocks(
+    markdown,
+    frontmatter === false ? { frontmatter: false } : {}
+  ).map(({ key, directiveKind, startLine, endLine }) => ({
+    key,
+    directiveKind,
+    startLine,
+    endLine,
+  }));
 
 describe("findQuestionBlocks agrees with the rendered question index", () => {
   for (const [name, markdown] of Object.entries(FIXTURES)) {
@@ -74,8 +89,16 @@ describe("findQuestionBlocks agrees with the rendered question index", () => {
   test("the cases above exercise exclusion, not just inclusion", () => {
     // Pins that the fixtures still contain blocks the scan must SKIP, so a
     // scanner that found every `:::question` line could not pass by accident.
-    const allOpeners = (md: string) => md.split("\n").filter((l) => /^\s*(?:>\s*)?:::question/.test(l)).length;
-    for (const name of ["backtick fence", "nested in another directive", "blockquote marker", "html block spanning blank lines", "display math", "unclosed fence"]) {
+    const allOpeners = (md: string) =>
+      md.split("\n").filter((l) => /^\s*(?:>\s*)?:::question/.test(l)).length;
+    for (const name of [
+      "backtick fence",
+      "nested in another directive",
+      "blockquote marker",
+      "html block spanning blank lines",
+      "display math",
+      "unclosed fence",
+    ]) {
       const md = FIXTURES[name];
       expect(coreView(md).length).toBeLessThan(allOpeners(md));
     }

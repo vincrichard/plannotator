@@ -9,9 +9,7 @@ useDefault = true
 description = "RFC 6455 WebSocket handshake example"
 targetRules = ["generic-api-key"]
 regexTarget = "match"
-regexes = [
-  '''Sec-WebSocket-Key:\s*dGhlIHNhbXBsZSBub25jZQ==''',
-]
+regexes = ['''Sec-WebSocket-Key:\s*dGhlIHNhbXBsZSBub25jZQ==''']
 
 [[allowlists]]
 # Disposition: intentionally public by design; reviewed 2026-08-17.
@@ -25,9 +23,7 @@ regexes = [
 description = "guides.show share links (key-in-fragment by design)"
 targetRules = ["generic-api-key"]
 regexTarget = "line"
-regexes = [
-  '''guides\.show/g/[A-Za-z0-9_-]+#key=[A-Za-z0-9_-]+''',
-]
+regexes = ['''guides\.show/g/[A-Za-z0-9_-]+#key=[A-Za-z0-9_-]+''']
 
 [[allowlists]]
 # Disposition: public, non-secret test vectors; reviewed 2026-10-08.
@@ -40,9 +36,7 @@ regexes = [
 description = "Inbox relay test vectors from all-zero inputs"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = [
-  '''^packages/core/fixtures/inbox-relay-vectors\.json$''',
-]
+paths = ['''^packages/core/fixtures/inbox-relay-vectors\.json$''']
 regexes = [
   '''^EWmqHqbdwPC6kxOAZoGZpQiyudtOsYa_Vf1fUDAn-Wk$''',
   '''^Z-gLD9fMyL1FP8urppXEy76cfRANNu3KzK7WVnGOd9I$''',

@@ -24,6 +24,7 @@ Core modules: `agents`, `agent-jobs`, `agent-terminal`, `browser-paths`, `code-f
 **`@plannotator/shared` re-exports core via one-line shims** — e.g. `packages/shared/project.ts` is just `export * from '@plannotator/core/project';`. This is why none of Plannotator's ~99 internal import sites changed: they still import from `@plannotator/shared/*` and get the moved code transparently.
 
 **`@plannotator/ui` got the host-override seams** (the bulk of the diff) plus:
+
 - `configure.ts` — the single front door, `configurePlannotatorUI()`.
 - Each seam file gained a `setX`/`resetX` (or `get`) accessor and a default implementation.
 - `*.seam.test.tsx` files — tests proving each seam defaults to Plannotator behavior and routes to a host override when set.
@@ -62,16 +63,20 @@ export interface StorageBackend {
   removeItem(key: string): void;
 }
 
-const cookieBackend: StorageBackend = { /* Plannotator's cookie reads/writes */ };
-let backend: StorageBackend = cookieBackend;            // ← the default IS today's behavior
+const cookieBackend: StorageBackend = {/* Plannotator's cookie reads/writes */};
+let backend: StorageBackend = cookieBackend; // ← the default IS today's behavior
 
-export function setStorageBackend(b: StorageBackend) { backend = b; }   // ← host override
-export function resetStorageBackend() { backend = cookieBackend; }      // ← tests restore default
+export function setStorageBackend(b: StorageBackend) {
+  backend = b;
+} // ← host override
+export function resetStorageBackend() {
+  backend = cookieBackend;
+} // ← tests restore default
 ```
 
 Everything in the UI reads through `backend`. Plannotator never calls the setter, so it stays on cookies. Workspaces calls `setStorageBackend(itsOwnBackend)` once at startup (via `configurePlannotatorUI`) and the whole UI persists settings to Workspaces' store instead.
 
-**A note on this being module-level (a "singleton") and not a React Provider:** this is intentional and safe *for a client-side app*. Each user's browser runs its own copy of these variables; there's one logged-in user per browser; nothing is shared across users. The only setup where a module-level global is wrong is **server-side rendering** — one server process rendering for many concurrent users would let one user's render read another's identity. **Workspaces does not do SSR**, so this is a non-issue. If Workspaces ever adds SSR for this UI, that's the moment to revisit (the fix would be a React `<PlannotatorUIServices>` provider, and `configurePlannotatorUI` would become a thin compatibility shim over it). Until then, don't add that complexity.
+**A note on this being module-level (a "singleton") and not a React Provider:** this is intentional and safe _for a client-side app_. Each user's browser runs its own copy of these variables; there's one logged-in user per browser; nothing is shared across users. The only setup where a module-level global is wrong is **server-side rendering** — one server process rendering for many concurrent users would let one user's render read another's identity. **Workspaces does not do SSR**, so this is a non-issue. If Workspaces ever adds SSR for this UI, that's the moment to revisit (the fix would be a React `<PlannotatorUIServices>` provider, and `configurePlannotatorUI` would become a thin compatibility shim over it). Until then, don't add that complexity.
 
 ---
 
@@ -80,7 +85,7 @@ Everything in the UI reads through `backend`. Plannotator never calls the setter
 Pass any subset of these to `configurePlannotatorUI({ ... })`. Anything omitted keeps Plannotator's default. The interfaces below are the real contracts as shipped.
 
 | Seam (config key) | Type | What it controls | Default behavior |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `storageBackend` | `StorageBackend` | Where UI settings persist (identity, plan-save prefs, toggles) | Cookies |
 | `identityProvider` | `IdentityProvider` | Who the current user is — stamps `author`, drives the `(me)` badge, and (via `isEditable()`) whether the Settings rename controls show | Reads `displayName` from ConfigStore (server > cookie > generated "tater" name); editable |
 | `imageSrcResolver` | `(path, base?) => string` | Turns a stored image path/ref into a URL the browser can load | `/api/image?path=…` (http(s) URLs pass through unchanged) |
@@ -105,7 +110,7 @@ Pass any subset of these to `configurePlannotatorUI({ ... })`. Anything omitted 
 
 > **⚠️ Ordering is load-bearing and nothing enforces it.** Call `configurePlannotatorUI` only **after** your settings hydration has completed. If you configure while the cache is still empty, `loadSettingsFromBackend` finds nothing, **seeds generated defaults into your backend via `setItem`** (including a freshly generated random display name), and nothing ever re-runs hydration — so the junk defaults can win over the user's real settings, and if your `setItem` writes through to durable storage they persist. The sync-and-prehydrated rule is a contract, not a runtime check. (For `localStorage`, which is already synchronous, none of this bites.)
 
-**`IdentityProvider`** — `getIdentity(): string` (display name), `isCurrentUser(author): boolean`, and optional `isEditable(): boolean` (default editable). For Workspaces this is your auth'd user. **Return `isEditable() => false`** for logged-in users: Workspaces stamps the author from the server-side account id and users can't rename themselves, so the UI must hide its rename/regenerate controls — otherwise a locally-chosen name diverges from the server-stamped author (the "split author" hazard). Two things to know: (1) when the host's user record carries no display name, `getIdentity()` can only return the email or id until the backend adds one; (2) free-text author names *are* accepted for anonymous commenters on open docs, so `isEditable()` may return `true` for that branch.
+**`IdentityProvider`** — `getIdentity(): string` (display name), `isCurrentUser(author): boolean`, and optional `isEditable(): boolean` (default editable). For Workspaces this is your auth'd user. **Return `isEditable() => false`** for logged-in users: Workspaces stamps the author from the server-side account id and users can't rename themselves, so the UI must hide its rename/regenerate controls — otherwise a locally-chosen name diverges from the server-stamped author (the "split author" hazard). Two things to know: (1) when the host's user record carries no display name, `getIdentity()` can only return the email or id until the backend adds one; (2) free-text author names _are_ accepted for anonymous commenters on open docs, so `isEditable()` may return `true` for that branch.
 
 **`UploadTransport`** — `upload(file: File): Promise<{ path: string; originalName? }>`. The default does Plannotator's `POST /api/upload` and returns the server path. For a host, send the bytes to your asset API and return the content-addressed URL (or an opaque ref) in `path`. Things a host asset layer commonly does that the adapter must handle: if the API makes the **caller choose the asset path** (and refuses a path a document owns), your adapter — not the UI — owns path selection (namespace uploads, e.g. an `assets/` prefix); if it enforces a **size cap or content-type allowlist**, surface upload failures; and when asset URLs need **no signing** (content-addressed, served from a cookieless origin), `imageSrcResolver` can be a pass-through — returning a full URL in `path` renders directly (the default resolver passes http(s) URLs through).
 
@@ -126,6 +131,7 @@ npm install @plannotator/ui @plannotator/core
 ```ts
 // app entry, once at startup
 import { configurePlannotatorUI } from "@plannotator/ui/configure";
+
 import "@plannotator/ui/styles.css";
 
 // load fonts (the stylesheet references --font-sans / --font-mono but ships no binaries)
@@ -134,17 +140,17 @@ import "@fontsource-variable/geist-mono";
 // …or provide your own fonts and set --font-sans / --font-mono to match.
 
 configurePlannotatorUI({
-  storageBackend,                 // your settings store (localStorage is already sync)
-  identityProvider,               // your auth'd user (isEditable:false for logged-in users)
-  imageSrcResolver,               // your asset URL scheme (pass-through for content-addressed URLs)
-  uploadTransport,                // upload pasted images to your asset API
-  docPreviewFetcher,              // your doc store
-  fileTreeBackend,                // your workspace file tree + realtime watch
-  draftTransport,                 // your draft store
-  externalAnnotationTransport,    // adapt your realtime (WebSocket, SSE) onto this
+  storageBackend, // your settings store (localStorage is already sync)
+  identityProvider, // your auth'd user (isEditable:false for logged-in users)
+  imageSrcResolver, // your asset URL scheme (pass-through for content-addressed URLs)
+  uploadTransport, // upload pasted images to your asset API
+  docPreviewFetcher, // your doc store
+  fileTreeBackend, // your workspace file tree + realtime watch
+  draftTransport, // your draft store
+  externalAnnotationTransport, // adapt your realtime (WebSocket, SSE) onto this
   // aiTransport,                 // omit unless you have an AI backend (stays default/off)
-  serverSync,                     // your settings push
-  loadSettingsFromBackend: true,  // re-hydrate settings from storageBackend after install
+  serverSync, // your settings push
+  loadSettingsFromBackend: true, // re-hydrate settings from storageBackend after install
 });
 ```
 
@@ -160,7 +166,7 @@ A few component-specific behaviors (e.g. an "open this diff in the editor" actio
 What each seam asks of a host, and how much adapter work it usually takes. The host app's own routes and storage are its business; this table only names the shape the seam needs.
 
 | Seam | What the host provides | Effort |
-|---|---|---|
+| --- | --- | --- |
 | `storageBackend` | A synchronous settings store (`window.localStorage` already matches as-is; an async store needs a prehydrated in-memory cache, see "Interface details"). | trivial |
 | `identityProvider` | The signed-in user the host already holds. `getIdentity()` returns whatever display value the host has (an email or id when there is no name), `isCurrentUser(a)` compares against the user's id, `isEditable() => false` for signed-in users. | thin adapter |
 | `imageSrcResolver` | Pass-through when asset URLs are content-addressed and need no signing; otherwise the host's URL mapping. | trivial |
@@ -185,7 +191,7 @@ We deliberately did **not** restructure the exports map in this PR (move-don't-r
 ### Supported — safe for a host that configures the seams
 
 | Import | Notes |
-|---|---|
+| --- | --- |
 | `configure` (`configurePlannotatorUI`) | The front door. Also re-exports **every seam contract type** (`StorageBackend`, `IdentityProvider`, `UploadTransport`/`UploadResult`, `DraftTransport`, `ExternalAnnotationTransport`/`ExternalAnnotationEvent`, `AITransport`, `FileTreeBackend`/`VaultNode`, `ImageSrcResolver`, `DocPreviewFetcher`/`DocPreviewResult`, `ServerSyncFn`) so host adapters need one import. |
 | `theme` / `styles.css` | Theme tokens + precompiled stylesheet. **Prefer `styles.css`.** The raw `theme` export still `@import`s KaTeX (re-acquiring the fonts `styles.css` deliberately excludes, as separate lazy files) and contains Tailwind v4 `@theme` at-rules, so it's inert without Tailwind processing. |
 | `types` | `Annotation`, `Block`, `AnnotationType`, etc. |
@@ -199,7 +205,7 @@ We deliberately did **not** restructure the exports map in this PR (move-don't-r
 | `components/MarkdownDiff` | Theme-bridging wrapper over `@plannotator/markdown-editor`'s frozen two-revision diff. Same shim pattern as `components/MarkdownEditor` (ThemeProvider bridge, `extensions` passthrough, grid card chrome); never editable. See "Frozen markdown diff (0.28.0)". |
 | `components/CommentPopover` | Anchor capture + comment entry. Ask-AI UI renders only if you pass `onAskAI`. |
 | `components/AnnotationPanel` | Renders from your annotation state; no fetches of its own. |
-| `components/AnnotationToolstrip` | The annotation mode toolstrip (Select / Pinpoint / Markup / Comment / Redline / Label). **Pass `showHelpLink={false}` in a host** — the default help modal embeds Plannotator's own YouTube walkthroughs. `hideQuickLabel` omits only the Label button (`StickyHeaderLane` forwards it, so the pinned scroll header matches); it hides the control, it does **not** clamp the mode — keep host mode state out of `'quickLabel'` (including preferences restored through `utils/editorMode`, which accepts it from storage) or text selection silently opens the quick-label picker with no visible cause. `hideInputMethodSwitch` likewise omits the pinpoint/drag switch. *(Blessed in 0.35.0.)* |
+| `components/AnnotationToolstrip` | The annotation mode toolstrip (Select / Pinpoint / Markup / Comment / Redline / Label). **Pass `showHelpLink={false}` in a host** — the default help modal embeds Plannotator's own YouTube walkthroughs. `hideQuickLabel` omits only the Label button (`StickyHeaderLane` forwards it, so the pinned scroll header matches); it hides the control, it does **not** clamp the mode — keep host mode state out of `'quickLabel'` (including preferences restored through `utils/editorMode`, which accepts it from storage) or text selection silently opens the quick-label picker with no visible cause. `hideInputMethodSwitch` likewise omits the pinpoint/drag switch. _(Blessed in 0.35.0.)_ |
 | `components/StickyHeaderLane` | The backward-compatible standalone ghost lane used by Plannotator beside Viewer's legacy action bar. Defaults remain hidden/inert at rest and visible only while stuck, including the incumbent hidden chrome during its fade. Its `visibility="always"` mode remains a zero-height overlay and therefore requires host-owned clearance. New hosts that need a visible in-flow header should use `Viewer.annotationHeader` instead; it owns both clusters and their clearance. **The `visibility="always"` / `sticky={false}` pair is soft-deprecated as of 0.37.0**: it shipped in 0.36.0, its one intended consumer moved to `Viewer.annotationHeader` before adopting it, and it has no known consumers. It is retained for compatibility and still tested, but do not build new integrations on it. `sticky={false}` uses normal-flow positioning, creates no intersection observer, and must be paired with `visibility="always"`. Wide active-label, tight icon-only, and narrow stacked fallbacks remain measurement-driven, and `hideQuickLabel` still forwards to the compact toolstrip. |
 | `components/DiffFileTree` (`DiffFileTree`, plus the row atoms `DiffFileTreeFolderRow`, `DiffFileTreeFileRowContent`, `ChangeTypeLetter`, `DiffCounts`, `diffFileTreeIndent`) | Read-only diff file tree: required `files` / `selectedPath` / `onSelect`. Pure React; no backend. See "Diff file tree". |
 | `utils/diffFileTree` (`buildDiffFileTree`, `getAncestorPaths`, `getVisualFileOrder`, `getAllFolderPaths`) + `hooks/useDiffFileTreeExpansion` | The tree builder and folder open/closed state behind it. Pure. |
@@ -209,27 +215,27 @@ We deliberately did **not** restructure the exports map in this PR (move-don't-r
 | `components/AttachmentsButton` | Routes through `uploadTransport`. |
 | Seam-backed hooks: `useAnnotationHighlighter`, `useAnnotationDraft`, `useCodeAnnotationDraft`, `useExternalAnnotations`, `useFileBrowser` | Their network access goes through the seams in the catalog above. |
 | `config` (`ConfigStore`) | Persists through `storageBackend`. |
-| `components/TableOfContents` | Pure — renders from `blocks`; pair with `useActiveSection` for scroll-spy. *(Blessed in 0.24.0.)* |
-| `components/ResizeHandle` + `hooks/useResizablePanel` | Layout pair for draggable panel widths; persists the width through the `storageBackend` seam. *(Blessed in 0.24.0.)* |
-| `hooks/useActiveSection` | Scroll-spy over rendered headings; no backend. *(Blessed in 0.24.0.)* |
-| `hooks/useScrollViewport` | Resolves the scrolling element for viewport-aware UI; no backend. *(Blessed in 0.24.0.)* |
-| `utils/annotationHelpers` | Pure annotation utilities (`getAnnotationCountBySection`, `buildTocHierarchy` + `TocItem`). *(Blessed in 0.24.0.)* |
-| `components/html-viewer` (`HtmlViewer`, `projectHostThreads`, `buildPersistedHtmlAnchor`) | The raw-HTML annotation viewer: overlay-projected placed markers, pinpoint anchors, multi-target comments. Props + validated bridge protocol; no backend of its own. See "Raw-HTML annotation viewer + syntax-highlighting migration (0.29.0)" and "HTML annotation parity seams". *(Blessed in 0.29.0.)* |
+| `components/TableOfContents` | Pure — renders from `blocks`; pair with `useActiveSection` for scroll-spy. _(Blessed in 0.24.0.)_ |
+| `components/ResizeHandle` + `hooks/useResizablePanel` | Layout pair for draggable panel widths; persists the width through the `storageBackend` seam. _(Blessed in 0.24.0.)_ |
+| `hooks/useActiveSection` | Scroll-spy over rendered headings; no backend. _(Blessed in 0.24.0.)_ |
+| `hooks/useScrollViewport` | Resolves the scrolling element for viewport-aware UI; no backend. _(Blessed in 0.24.0.)_ |
+| `utils/annotationHelpers` | Pure annotation utilities (`getAnnotationCountBySection`, `buildTocHierarchy` + `TocItem`). _(Blessed in 0.24.0.)_ |
+| `components/html-viewer` (`HtmlViewer`, `projectHostThreads`, `buildPersistedHtmlAnchor`) | The raw-HTML annotation viewer: overlay-projected placed markers, pinpoint anchors, multi-target comments. Props + validated bridge protocol; no backend of its own. See "Raw-HTML annotation viewer + syntax-highlighting migration (0.29.0)" and "HTML annotation parity seams". _(Blessed in 0.29.0.)_ |
 | `components/HtmlSurfaceControls` | The eye / refresh / pen header controls for an HTML surface, with per-string `labels` overrides. Presentation only. See "HTML annotation parity seams". |
 | `hooks/useHtmlRefresh` | Re-fetch a rendered HTML document through a host-supplied `fetchSnapshot`, remount the viewer on a reload generation, acknowledge the restore report once. See "HTML annotation parity seams". |
 | `shortcuts` (`useHtmlAnnotateShortcuts`, `defineShortcutScope`, the scope registry) | The declarative keyboard-shortcut engine and the per-surface scopes, including the HTML annotate scope (Mod+Shift+A toggles annotate mode, Mod+Shift+X shows/hides the tools). Pure: React plus `utils/platform`; no backend. |
-| `utils/selectionActions` + `components/SelectionActionsDropdown` | The host selection-actions seam: `SelectionAction`, `SelectionActionContext`, the pure `buildSelectionActionContext`, and the dropdown `AnnotationToolbar` opens. Pure React; no backend. *(Blessed in 0.43.0.)* |
-| `utils/mentions` + `components/MentionPicker` + `hooks/useMentionAutocomplete` | The `@` mention seam behind `CommentPopover`'s `mentionSource` (and, since 0.43.1, `Viewer`'s and `HtmlViewer`'s): the pure grammar (`mentionTrigger`, `mentionMatches`, `applyMentionPick`, `survivingMentions`), the portaled picker, and the keyboard state machine. Pure React; no backend. *(Blessed in 0.43.0.)* |
-| `utils/composerTokens` | The comment composer's token highlight ranges: `skillTokenRanges`, `mentionTokenRanges`, `mergeTokenRanges` and `ComposerTokenRange`. Pure (no DOM, no styling) — the one place that decides which bytes of a composer's text are a token and which source wins when two claim the same ones. *(Blessed in 0.44.0.)* |
+| `utils/selectionActions` + `components/SelectionActionsDropdown` | The host selection-actions seam: `SelectionAction`, `SelectionActionContext`, the pure `buildSelectionActionContext`, and the dropdown `AnnotationToolbar` opens. Pure React; no backend. _(Blessed in 0.43.0.)_ |
+| `utils/mentions` + `components/MentionPicker` + `hooks/useMentionAutocomplete` | The `@` mention seam behind `CommentPopover`'s `mentionSource` (and, since 0.43.1, `Viewer`'s and `HtmlViewer`'s): the pure grammar (`mentionTrigger`, `mentionMatches`, `applyMentionPick`, `survivingMentions`), the portaled picker, and the keyboard state machine. Pure React; no backend. _(Blessed in 0.43.0.)_ |
+| `utils/composerTokens` | The comment composer's token highlight ranges: `skillTokenRanges`, `mentionTokenRanges`, `mergeTokenRanges` and `ComposerTokenRange`. Pure (no DOM, no styling) — the one place that decides which bytes of a composer's text are a token and which source wins when two claim the same ones. _(Blessed in 0.44.0.)_ |
 | `utils/inputMethod` (`getInputMethod`, `saveInputMethod`, `refreshInputMethodStamp`) | The per-surface pinpoint/drag input-method preference with its TTL. Persists through the `storageBackend` seam; no backend of its own. |
-| `utils/codeHighlight` / `utils/codeBlockMark` / `utils/syntaxTheme` | The Shiki-based fence highlighter, swap-surviving annotation marks, and palette→Shiki theme mapping. Replaces all `.hljs` styling. *(Blessed in 0.29.0.)* |
+| `utils/codeHighlight` / `utils/codeBlockMark` / `utils/syntaxTheme` | The Shiki-based fence highlighter, swap-surviving annotation marks, and palette→Shiki theme mapping. Replaces all `.hljs` styling. _(Blessed in 0.29.0.)_ |
 | `utils/math` (`loadMathRenderer`, `getMathRenderer`, `getMathRendererSource`, `setMathRenderer`, `setMathRendererLoader`, `getMathRendererLoader`, `resetMathRenderer`) and `utils/math-eager` | The math renderer slot and its eager KaTeX registration. Import `utils/math-eager` for synchronous typesetting on the first commit; call `loadMathRenderer()` to pre-warm the lazy path. `resetMathRenderer()` empties the slot and keeps the registered loader; `setMathRendererLoader(null)` drops it. See "Lazy renderers and eager entries". |
 | `utils/mermaid-math-slot` | Alias target only: what a host redirects Mermaid's own `katex` import to, so `$$` labels in diagrams typeset through the math slot and the host build carries one KaTeX chunk. Never import it yourself. See "Lazy renderers and eager entries", item 2. |
 | `utils/identity-tater` | Side-effect entry that registers the full username dictionary into the identity generator slot. Import it only if you rely on the default tater names and want the full dictionary; a host with `identityProvider` should not. |
 | `utils/mermaid` (`loadMermaidRuntime`, `getMermaidRuntime`, `getMermaidRuntimeSource`, `setMermaidRuntime`, `MERMAID_CONFIG`) and `utils/mermaid-eager` | The Mermaid runtime slot and its eager registration. Omit `utils/mermaid-eager` for the lazy path with retry, which is what Plannotator itself does since 0.40.0 (Mermaid 12); import it to register the runtime in your entry chunk at startup. See "Lazy renderers and eager entries" and "Mermaid 12 (0.40.0)". |
 | `utils/mermaidTheme` (`buildMermaidThemeVariables`, `readThemeTokens`, `applyMermaidTheme`, `mermaidThemeKey`, `buildMermaidConfig`, `ensureContrast`, `buildMermaidShadow`, `DEFAULT_MERMAID_SHADOW_AMOUNT`), `utils/diagramShadow` and `utils/cssColor` | Theme-aware diagram configuration: the pure token-to-`themeVariables` mapping with its contrast guard, the palette-derived node shadow (`options.shadowAmount`, default 0.7 of Mermaid's own), the document token reader, and the cached per-`(palette, mode, shadow amount)` `initialize` step `MermaidBlock` runs before each render. Additive; with no theme tokens on the document the static `MERMAID_CONFIG` stays in force. See "Theme-aware Mermaid diagrams (0.40.0)". |
 
-**AI is fully avoidable** — with one precision worth knowing. No AI *UI* is reachable from the supported components: `useAIChat` is imported only by `components/ai/DocumentAIChatPanel` and `useAIProviderConfig`, neither of which any supported component imports, and `CommentPopover`'s Ask-AI affordance exists only behind the optional `onAskAI` prop. `configure.ts` does statically import the `useAIChat` module (it needs `setAITransport`), but if you never use AI the hook is dead code and bundlers eliminate it — verified empirically: a standalone consumer's production bundle importing the full supported surface contains zero `/api/ai` strings. Don't import `components/ai/*` and don't pass `aiTransport`, and you ship no AI code.
+**AI is fully avoidable** — with one precision worth knowing. No AI _UI_ is reachable from the supported components: `useAIChat` is imported only by `components/ai/DocumentAIChatPanel` and `useAIProviderConfig`, neither of which any supported component imports, and `CommentPopover`'s Ask-AI affordance exists only behind the optional `onAskAI` prop. `configure.ts` does statically import the `useAIChat` module (it needs `setAITransport`), but if you never use AI the hook is dead code and bundlers eliminate it — verified empirically: a standalone consumer's production bundle importing the full supported surface contains zero `/api/ai` strings. Don't import `components/ai/*` and don't pass `aiTransport`, and you ship no AI code.
 
 ### Unsupported — calls Plannotator's local server, no seam
 
@@ -274,27 +280,31 @@ From `@plannotator/ui/types`:
 ```ts
 interface Annotation {
   // ...
-  originalText: string;   // the exact text that was selected
-  startMeta?: { parentTagName: string; parentIndex: number; textOffset: number };
-  endMeta?:   { parentTagName: string; parentIndex: number; textOffset: number };
+  originalText: string; // the exact text that was selected
+  startMeta?: {
+    parentTagName: string;
+    parentIndex: number;
+    textOffset: number;
+  };
+  endMeta?: { parentTagName: string; parentIndex: number; textOffset: number };
   mathTargets?: Array<{ blockId: string; tex: string; displayMode: boolean }>; // math selections only
 }
 ```
 
-`startMeta`/`endMeta` are **web-highlighter's DOM anchors**, captured against the *rendered* document: the tag name of the element containing the selection endpoint, the index of that element among all same-tag elements in the rendered DOM (document order), and the character offset within that element's text. They are positional, not content-addressed — they encode "the 14th `P`, character 32", not "this sentence".
+`startMeta`/`endMeta` are **web-highlighter's DOM anchors**, captured against the _rendered_ document: the tag name of the element containing the selection endpoint, the index of that element among all same-tag elements in the rendered DOM (document order), and the character offset within that element's text. They are positional, not content-addressed — they encode "the 14th `P`, character 32", not "this sentence".
 
 **Reattachment order** (in `useAnnotationHighlighter`, when a stored annotation is re-applied to a rendered document):
 
 1. **Math targets first** — if `mathTargets` is present, the matching KaTeX elements are located by `blockId` + exact `tex` string.
 2. **Anchor restore** — `highlighter.fromStore(startMeta, endMeta, originalText, id)`. Works when the rendered DOM structure matches what it was at capture time.
 3. **Text-search fallback** — if the anchors produce nothing (DOM changed shape), the hook searches the rendered text for an exact, whitespace-normalized occurrence of `originalText` and wraps it manually. This finds the **first** occurrence — if the selected text appears more than once, the highlight can attach to the wrong instance.
-4. **Failure** — if the text is gone too, the hook logs a `console.warn` and applies **no highlight**. The annotation is *not* deleted: it still appears in the annotation panel and in exported feedback, it just has no visual anchor in the document body.
+4. **Failure** — if the text is gone too, the hook logs a `console.warn` and applies **no highlight**. The annotation is _not_ deleted: it still appears in the annotation panel and in exported feedback, it just has no visual anchor in the document body.
 
-**What this means for a host:** anchors survive re-renders of the *same* markdown. Once the document body is edited, the anchors are best-effort — `originalText` is the real recovery key, and an annotation whose text was deleted degrades to a panel-only comment. If you build "comments follow the text through edits" on top of this (Workspaces will, with live editing), plan to re-anchor server-side or via your Yjs layer; don't expect these DOM anchors to do it.
+**What this means for a host:** anchors survive re-renders of the _same_ markdown. Once the document body is edited, the anchors are best-effort — `originalText` is the real recovery key, and an annotation whose text was deleted degrades to a panel-only comment. If you build "comments follow the text through edits" on top of this (Workspaces will, with live editing), plan to re-anchor server-side or via your Yjs layer; don't expect these DOM anchors to do it.
 
 **Honesty note:** the failure path (step 4) is exercised in real use but is **not covered by automated tests** — nothing in the suite asserts the stale-anchor behavior. Treat the described degradation as accurate-but-unverified-by-CI, and test it in your integration if you depend on it.
 
-**Migration caveat — reference-style link resolution (#923):** `parseMarkdownToBlocks` now rewrites CommonMark reference links (`[text][id]`) and blanks their `[id]: url` definitions before splitting into blocks, so documents containing that syntax render differently than they did before this pass existed — a `[text][id]` pair that used to render as literal bracket text now renders as a link, and the definition line disappears from the rendered DOM entirely. That changes both the text and the per-tag DOM index at the affected positions. Any annotation whose `startMeta`/`endMeta` was captured against the *old* (pre-resolution) render of such a document — i.e. persisted before a host upgrades past this change — can restore onto the wrong text after upgrading, same as any other DOM-structure change described above; the text-search fallback (step 3) is the recovery path, and `originalText` is what to fall back to if you need to re-anchor server-side.
+**Migration caveat — reference-style link resolution (#923):** `parseMarkdownToBlocks` now rewrites CommonMark reference links (`[text][id]`) and blanks their `[id]: url` definitions before splitting into blocks, so documents containing that syntax render differently than they did before this pass existed — a `[text][id]` pair that used to render as literal bracket text now renders as a link, and the definition line disappears from the rendered DOM entirely. That changes both the text and the per-tag DOM index at the affected positions. Any annotation whose `startMeta`/`endMeta` was captured against the _old_ (pre-resolution) render of such a document — i.e. persisted before a host upgrades past this change — can restore onto the wrong text after upgrading, same as any other DOM-structure change described above; the text-search fallback (step 3) is the recovery path, and `originalText` is what to fall back to if you need to re-anchor server-side.
 
 ---
 
@@ -354,7 +364,7 @@ Re-verify your seam contract against `0.23.0` before adopting; the list above is
 Six items accumulated through Workspaces' first three integration slices. All are additive; every default reproduces 0.23.0 behavior.
 
 1. **`AnnotationPanel` host props.** `renderCardFooter?: (annotation) => ReactNode` — a per-card slot at each plan-annotation card's foot (plug reply/resolve UI in; clicks inside the slot don't select the card). `readOnly?: boolean` — hides the built-in mutation affordances (delete/edit on all card kinds); selection and scrolling still work, and as of 0.30.0 the host footer slot still renders (see "Unanchored-annotation reporting + readOnly footer fix (0.30.0)").
-2. **Six more supported imports** (already in the table above, tagged *Blessed in 0.24.0*): `TableOfContents`, `ResizeHandle` + `useResizablePanel`, `useActiveSection`, `useScrollViewport`, `utils/annotationHelpers`. All verified under the strict-consumer gate.
+2. **Six more supported imports** (already in the table above, tagged _Blessed in 0.24.0_): `TableOfContents`, `ResizeHandle` + `useResizablePanel`, `useActiveSection`, `useScrollViewport`, `utils/annotationHelpers`. All verified under the strict-consumer gate.
 3. **`Viewer`/`CommentPopover` `allowImages?: boolean`.** Pass `false` when you have no `uploadTransport` — the attach-image affordance disappears instead of dead-ending. (CommentPopover already had the prop; Viewer now exposes and threads it.)
 4. **`Viewer` `readOnly?: boolean`.** View-only users: suppresses every composer entry point (selection toolbar, comment popovers, quick labels, pinpoint, global comment, attachments, checkbox toggles) while existing annotations still render and select.
 5. **Stricter consumer gate.** `tsconfig.strict-consumer.json` now also enforces `verbatimModuleSyntax`, `noUnusedLocals`, `noUnusedParameters` — the shipped source passes them, so you no longer have to relax those flags in your own tsconfig.
@@ -400,7 +410,7 @@ Consumer-enablement round for wiki-links (Workspaces' `[[doc_01XYZ|label]]` link
 
 2. **`wikiLinks` re-exported through the ui surface.** Hosts must not import `@plannotator/atomic-editor` (outside the import allowlist); `@plannotator/ui` is the single contract. `components/MarkdownEditor` re-exports `wikiLinks` and its types — `WikiLinksConfig`, `WikiLinkSuggestion`, `WikiLinkResolvedTarget`, `WikiLinkStatus`. Usage: build `wikiLinks(config)` and pass it via the `extensions` prop. The config callbacks (`suggest`, `resolve`, `onOpen`) may close over live state — see the capture-once caveat above. Engine 0.7.0's `preferResolvedLabel?: boolean` flag (labeled `[[target|label]]` links opt into showing the resolved title instead of the stored label) is part of the re-exported `WikiLinksConfig`.
 
-3. **`InlineMarkdown` `resolveLinkedDoc`.** Synchronous host resolution of wiki-links in the *viewer*:
+3. **`InlineMarkdown` `resolveLinkedDoc`.** Synchronous host resolution of wiki-links in the _viewer_:
 
    ```ts
    resolveLinkedDoc?: (target: string) => { label?: string; status?: 'active' | 'deleted' } | null;
@@ -409,7 +419,7 @@ Consumer-enablement round for wiki-links (Workspaces' `[[doc_01XYZ|label]]` link
    - Callback absent, or returning `null` → exactly the previous rendering (stored label, live link).
    - `label` → displayed instead of the stored label; the stored label is the fallback, the raw target the last resort.
    - `status: 'deleted'` → a muted, struck-through **non-link** span titled "Document deleted" — no anchor, no pointer, no link icon, and `onOpenLinkedDoc` is not wired — even when `onOpenLinkedDoc` is passed.
-   - The callback receives the **raw stored target** (`doc_01XYZ`), *before* the `.md`-appending path normalization; `onOpenLinkedDoc` keeps receiving the normalized path (`doc_01XYZ.md`) for non-deleted links, unchanged.
+   - The callback receives the **raw stored target** (`doc_01XYZ`), _before_ the `.md`-appending path normalization; `onOpenLinkedDoc` keeps receiving the normalized path (`doc_01XYZ.md`) for non-deleted links, unchanged.
    - **Sync-only by design** — back it with an in-memory cache you keep hydrated. There is deliberately no async variant, no loading state, no phantom-doc creation, no backlink machinery.
 
    Behavior pinned by `components/InlineMarkdown.resolveLinkedDoc.test.tsx`, including `null` → byte-identical `innerHTML`.
@@ -480,36 +490,54 @@ Four modules that used to ride every document read for a host that bundles by ro
    **This is the one place the pass-nothing law bends.** A host that renders `Viewer` and never imports the eager entry now gets lazy math: one frame of TeX text, then typeset. The one-line opt-back for the old behavior:
 
    ```ts
-   import '@plannotator/ui/utils/math-eager';
+   import "@plannotator/ui/utils/math-eager";
    ```
 
    The seam for the lazy path: `configurePlannotatorUI({ mathRendererLoader: () => Promise.all([import('katex'), import('katex/dist/katex.min.css')]).then(([m]) => m.default) })` puts KaTeX and its CSS on one chunk; `loadMathRenderer()` can be awaited before mounting a body that carries math if you would rather gate first paint yourself.
 
-   **Where the default `import('katex')` lives, and how to drop its chunk (0.33.0, from 0.32.0 adoption feedback).** The default loader is `utils/math-default-loader` (`loadDefaultMathRenderer`), the package's only runtime mention of `katex` outside `math-eager`; `utils/math` calls it only while no loader is registered (`loader === null`), and a registered loader is never backfilled by it, not even after the host's load rejects (pinned in `utils/math.test.ts`). So with a loader registered the default is never *requested*. One pre-existing ordering rule still applies: a default load already in flight when the host registers its loader keeps going and fills the slot when it lands (documented on `setMathRendererLoader`), so register the loader before the first math node renders, in your entry, not in an effect. It is still *emitted*: Rollup decides chunks statically and cannot see a runtime registration, so a host build that registers a loader still carries a `katex-*.js` chunk with an `import()` site pointing at it from the package. Measured on a two-entry Vite 6 consumer of this checkout (one entry registering a loader that is not KaTeX, one registering nothing): both builds emit one 484 KB chunk carrying the KaTeX body. A host that wants that chunk gone aliases the default module at a stub, which is why it is its own module:
+   **Where the default `import('katex')` lives, and how to drop its chunk (0.33.0, from 0.32.0 adoption feedback).** The default loader is `utils/math-default-loader` (`loadDefaultMathRenderer`), the package's only runtime mention of `katex` outside `math-eager`; `utils/math` calls it only while no loader is registered (`loader === null`), and a registered loader is never backfilled by it, not even after the host's load rejects (pinned in `utils/math.test.ts`). So with a loader registered the default is never _requested_. One pre-existing ordering rule still applies: a default load already in flight when the host registers its loader keeps going and fills the slot when it lands (documented on `setMathRendererLoader`), so register the loader before the first math node renders, in your entry, not in an effect. It is still _emitted_: Rollup decides chunks statically and cannot see a runtime registration, so a host build that registers a loader still carries a `katex-*.js` chunk with an `import()` site pointing at it from the package. Measured on a two-entry Vite 6 consumer of this checkout (one entry registering a loader that is not KaTeX, one registering nothing): both builds emit one 484 KB chunk carrying the KaTeX body. A host that wants that chunk gone aliases the default module at a stub, which is why it is its own module:
 
    ```ts
    // vite.config.ts of a host that registers mathRendererLoader
-   resolve: { alias: [{ find: /^(\.\/|@plannotator\/ui\/utils\/)math-default-loader$/, replacement: '/src/no-default-math.ts' }] }
+   resolve: {
+     alias: [
+       {
+         find: /^(\.\/|@plannotator\/ui\/utils\/)math-default-loader$/,
+         replacement: "/src/no-default-math.ts",
+       },
+     ];
+   }
    // src/no-default-math.ts
-   export function loadDefaultMathRenderer(): Promise<never> { return Promise.reject(new Error('default math loader aliased out')); }
+   export function loadDefaultMathRenderer(): Promise<never> {
+     return Promise.reject(new Error("default math loader aliased out"));
+   }
    ```
 
    With the alias the same consumer build emits zero chunks carrying the KaTeX body out of the package and the entry's only `import()` in that area is the host's own loader chunk. Do not alias without registering a loader: math would then render as TeX text forever. Plannotator's entries import `math-eager`, so the slot is filled before the first render and this branch is never reached there; the single-file builds inline the default through `inlineDynamicImports` as before (`tests/entry-assets.test.ts` pins the split: `utils/math` has no `import('katex')` site, `utils/math-default-loader` has the only one).
 
-   **Mermaid's own KaTeX, and the last shared chunk (0.34.0, from 0.33.0 adoption feedback).** The alias above is not the whole story once a page can render a Mermaid diagram. The Mermaid runtime (11.15.0 when this was written; 12.0.0 since 0.40.0, same import) typesets `$$...$$` labels through its own `import("katex")`, inside `renderKatexUnsanitized`, and it offers nothing to turn that off: `legacyMathML` / `forceLegacyMathML` only choose the output mode, the guard around the import is the `@mermaid-js/tiny` build marker, and there is no hook to hand it a renderer. The import only *runs* for a label that matches Mermaid's `$$` test, but it is *emitted* regardless, so a host that registered a loader and aliased the default still built a `katex-*.js` chunk, and because that chunk then had two dynamic importers (the host's loader module and the Mermaid runtime) Rollup kept it separate from the host's loader chunk: a math document fetched two files, the 57-byte loader chunk plus the shared 261 KB KaTeX chunk. Measured on the scratch Vite 6 consumer of this checkout (loader registered, default aliased, a document with inline math, a display block and a flowchart with a `$$` label): one chunk carried the KaTeX body before, `katex-*.js`, imported by `mermaid.core-*.js` and by the host's loader chunk; 367 JS chunks in all.
+   **Mermaid's own KaTeX, and the last shared chunk (0.34.0, from 0.33.0 adoption feedback).** The alias above is not the whole story once a page can render a Mermaid diagram. The Mermaid runtime (11.15.0 when this was written; 12.0.0 since 0.40.0, same import) typesets `$$...$$` labels through its own `import("katex")`, inside `renderKatexUnsanitized`, and it offers nothing to turn that off: `legacyMathML` / `forceLegacyMathML` only choose the output mode, the guard around the import is the `@mermaid-js/tiny` build marker, and there is no hook to hand it a renderer. The import only _runs_ for a label that matches Mermaid's `$$` test, but it is _emitted_ regardless, so a host that registered a loader and aliased the default still built a `katex-*.js` chunk, and because that chunk then had two dynamic importers (the host's loader module and the Mermaid runtime) Rollup kept it separate from the host's loader chunk: a math document fetched two files, the 57-byte loader chunk plus the shared 261 KB KaTeX chunk. Measured on the scratch Vite 6 consumer of this checkout (loader registered, default aliased, a document with inline math, a display block and a flowchart with a `$$` label): one chunk carried the KaTeX body before, `katex-*.js`, imported by `mermaid.core-*.js` and by the host's loader chunk; 367 JS chunks in all.
 
    The fix is a bundler-facing redirect to a package module, `utils/mermaid-math-slot`, whose default export has the one method Mermaid calls (`renderToString`) and delegates to whatever fills the math slot, with Mermaid's own options (`throwOnError: true`, `displayMode: true`, the MathML `output` mode) passed through untouched, so a KaTeX renderer produces exactly the markup Mermaid produced from its direct import. Redirect the `katex` specifier for importers inside the `mermaid` package ONLY; a plain `resolve.alias` on `katex` would also rewrite your own loader's import and break math everywhere:
 
    ```ts
    // vite.config.ts of a host that registers mathRendererLoader (beside the math-default-loader alias)
-   import { fileURLToPath } from 'node:url';
+   import { fileURLToPath } from "node:url";
    const configFile = fileURLToPath(import.meta.url);
    const mermaidKatexToSlot: Plugin = {
-     name: 'mermaid-katex-to-plannotator-slot',
-     enforce: 'pre',
+     name: "mermaid-katex-to-plannotator-slot",
+     enforce: "pre",
      resolveId(source, importer) {
-       if (source !== 'katex' || !importer || !/[\\/]node_modules[\\/]mermaid[\\/]/.test(importer)) return null;
-       return this.resolve('@plannotator/ui/utils/mermaid-math-slot', configFile, { skipSelf: true });
+       if (
+         source !== "katex" ||
+         !importer ||
+         !/[\\/]node_modules[\\/]mermaid[\\/]/.test(importer)
+       )
+         return null;
+       return this.resolve(
+         "@plannotator/ui/utils/mermaid-math-slot",
+         configFile,
+         { skipSelf: true }
+       );
      },
    };
    // plugins: [mermaidKatexToSlot, react(), ...]
@@ -747,7 +775,7 @@ Behavior is pinned by `../core/html-anchor.test.ts` (the wire fingerprint of a c
 **SVG ids are byte-identical 11 → 12** (measured from the real rendered SVG in the plan editor across 15 diagrams in 7 families, all 12 ids per diagram matched). `MermaidBlock` renders with `mermaid.render("mermaid-" + block.id, source)`, so every id below is prefixed by that render id (`{renderId}`), and a host that anchors on these keeps working:
 
 | Family | Anchor | Pattern (11 and 12) |
-|---|---|---|
+| --- | --- | --- |
 | flowchart / `graph` / `flowchart-elk` | node | `<g id="{renderId}-flowchart-{nodeId}-{n}" class="node default">` |
 |  | edge | `<path id="{renderId}-L_{from}_{to}_{n}" class="flowchart-link">` |
 |  | subgraph | `<g id="{renderId}-{subgraphId}" class="cluster">` under `g.clusters` |
@@ -818,66 +846,17 @@ Three class-level deltas, none of which breaks an id- or class-based selector: `
 
 ### 0.41.1 — the engine is lazy, and the controls are not part of the diagram
 
-Two fixes, no API change: every export named in this section still resolves
-from the same path, and a host upgrading from 0.41.0 changes nothing.
+Two fixes, no API change: every export named in this section still resolves from the same path, and a host upgrading from 0.41.0 changes nothing.
 
-**Lazy.** 0.41.0 reached the whole engine through STATIC imports from
-`components/Viewer`: `Viewer` → `MermaidBlock` / `GraphvizBlock` →
-`DiagramBlock` → `DiagramPopout` and `DiagramViewer` → `DiagramSourcePane` →
-CodeMirror. Any host that statically imports `Viewer` therefore shipped the
-canvas, the overlay, the finders, the popout and the editor on EVERY document
-read, including a markdown document with no diagram and — since no host passes
-`onSave` for a fence — an editor that could never open. Three edges are now
-`React.lazy`: the two block wrappers in `Viewer` (one chunk each over a shared
-`DiagramBlock` chunk), `DiagramPopout` in `DiagramBlock` (loaded when Expand
-is pressed, fallback `null`), and `DiagramSourcePane` in `DiagramViewer`
-(loaded when the pane first opens, fallback a box with the pane's own class
-list so the split never collapses). A host that imports `DiagramViewer`
-directly still gets a working viewer; its pane simply arrives one chunk later.
-`svgContentSize` moved to its own dependency-free module and is re-exported
-from `DiagramCanvas` and the barrel, so both published paths are unchanged.
-The Suspense fallback for a fence is the block's own pending state
-(`components/diagram/DiagramPending`, new, exported for hosts that render
-their own fence chrome), so the source fence under "Rendering diagram…" paints
-once and neither wait flashes. Measured on `Viewer`'s own document-read
-closure (minified, gzip): 980.3 KB → 829.4 KB, -150.9 KB. Single-file builds
-inline everything and are unchanged, which is why
-`components/Viewer.diagramClosure.test.ts` bundles the entry and walks its
-static imports.
+**Lazy.** 0.41.0 reached the whole engine through STATIC imports from `components/Viewer`: `Viewer` → `MermaidBlock` / `GraphvizBlock` → `DiagramBlock` → `DiagramPopout` and `DiagramViewer` → `DiagramSourcePane` → CodeMirror. Any host that statically imports `Viewer` therefore shipped the canvas, the overlay, the finders, the popout and the editor on EVERY document read, including a markdown document with no diagram and — since no host passes `onSave` for a fence — an editor that could never open. Three edges are now `React.lazy`: the two block wrappers in `Viewer` (one chunk each over a shared `DiagramBlock` chunk), `DiagramPopout` in `DiagramBlock` (loaded when Expand is pressed, fallback `null`), and `DiagramSourcePane` in `DiagramViewer` (loaded when the pane first opens, fallback a box with the pane's own class list so the split never collapses). A host that imports `DiagramViewer` directly still gets a working viewer; its pane simply arrives one chunk later. `svgContentSize` moved to its own dependency-free module and is re-exported from `DiagramCanvas` and the barrel, so both published paths are unchanged. The Suspense fallback for a fence is the block's own pending state (`components/diagram/DiagramPending`, new, exported for hosts that render their own fence chrome), so the source fence under "Rendering diagram…" paints once and neither wait flashes. Measured on `Viewer`'s own document-read closure (minified, gzip): 980.3 KB → 829.4 KB, -150.9 KB. Single-file builds inline everything and are unchanged, which is why `components/Viewer.diagramClosure.test.ts` bundles the entry and walks its static imports.
 
-**Controls.** The canvas resolves a click over everything under the pointer
-(`elementsFromPoint`, node → edge → cluster) because the edge hit layer sits
-above the nodes. The chrome painted over the canvas is not in the svg, so that
-walk stepped past it to the part behind: pressing Zoom out over a node opened
-the composer on that node, and a press on the strip could start a pan. A
-pointer event whose composed path contains a control surface now resolves no
-target, opens no composer and starts no pan. Mark host chrome inside the
-canvas with `data-diagram-control`; `button`, `[role=toolbar]`, inputs, the
-composer and the source pane count without marking
-(`components/diagram/diagramControls`).
+**Controls.** The canvas resolves a click over everything under the pointer (`elementsFromPoint`, node → edge → cluster) because the edge hit layer sits above the nodes. The chrome painted over the canvas is not in the svg, so that walk stepped past it to the part behind: pressing Zoom out over a node opened the composer on that node, and a press on the strip could start a pan. A pointer event whose composed path contains a control surface now resolves no target, opens no composer and starts no pan. Mark host chrome inside the canvas with `data-diagram-control`; `button`, `[role=toolbar]`, inputs, the composer and the source pane count without marking (`components/diagram/diagramControls`).
 
-**A diagram comment restored before its diagram mounts.** Making the two
-block wrappers lazy opens a window in which the document has painted and a
-draft has restored but no diagram exists in the DOM yet. That window was
-investigated after a report of diagram comments being lost across a reload;
-the report did not hold (the probe behind it never answered the "Draft
-Recovered" modal and then counted an un-restored session), and the three
-properties that make the window safe were already in place. They are now
-pinned, because every one of them is a way to lose a comment that has no text
-to fall back on:
+**A diagram comment restored before its diagram mounts.** Making the two block wrappers lazy opens a window in which the document has painted and a draft has restored but no diagram exists in the DOM yet. That window was investigated after a report of diagram comments being lost across a reload; the report did not hold (the probe behind it never answered the "Draft Recovered" modal and then counted an un-restored session), and the three properties that make the window safe were already in place. They are now pinned, because every one of them is a way to lose a comment that has no text to fall back on:
 
-- the highlighter skips a row carrying `diagramAnchor` outright — it is
-  neither painted, attempted nor reported unanchored — including the shape
-  with no quote and no `blockId` that a whole-diagram or label-less anchor
-  produces (`hooks/useAnnotationHighlighter.diagramSkip.test.tsx`);
-- `Viewer`'s "this document has no diagram, so nobody can resolve this row"
-  report keys on the PARSE, never on what has mounted, so a lazy load does
-  not flash the "Unanchored" chip on a comment that restores fine;
-- the row stays listed either way, and the block claims it and paints its
-  badge whenever it mounts — no second restore pass, no reload
-  (`components/Viewer.diagramLazyRestore.test.tsx`, which holds the engine
-  open on a gated runtime loader and asserts the panel row, the absent chip,
-  then the badge).
+- the highlighter skips a row carrying `diagramAnchor` outright — it is neither painted, attempted nor reported unanchored — including the shape with no quote and no `blockId` that a whole-diagram or label-less anchor produces (`hooks/useAnnotationHighlighter.diagramSkip.test.tsx`);
+- `Viewer`'s "this document has no diagram, so nobody can resolve this row" report keys on the PARSE, never on what has mounted, so a lazy load does not flash the "Unanchored" chip on a comment that restores fine;
+- the row stays listed either way, and the block claims it and paints its badge whenever it mounts — no second restore pass, no reload (`components/Viewer.diagramLazyRestore.test.tsx`, which holds the engine open on a gated runtime loader and asserts the panel row, the absent chip, then the badge).
 
 **Migration for a host that carried the copies.** `useDiagramRender(kind, documentId, source, theme, { retryToken })` now takes the `{ colorTheme, mode }` theme and reports `error.runtimeUnavailable`; `useDiagramAnnotations` becomes the host's projection of its rows onto `comments` plus its mutation behind `onCreateComment` (the viewer half is `useDiagramComments`); `useDiagramDraft`'s `preview`/`dirty`/`stale`/`reload` semantics live in `useDiagramSourceDraft` behind `onSave` (the PATCH, `If-Match`, the query cache and the fence slice stay host-side; answer `stale` on a 412); `DiagramComposer` takes `disabledReason`/`error` instead of a `CommentingPolicy`; the canvas's `onEscape` returns `'consumed' | 'pass'` so a popout can walk the Escape ladder; arrow keys pan (`KEY_PAN_PX`, Shift ×5) in addition to `+` `-` `0`. Icons come from `lucide-react` (already a dependency).
 
@@ -885,82 +864,44 @@ to fall back on:
 
 ## Host toolbar seams (0.43.0)
 
-Two additive props, ruled in together by Plannotator's owner **on one
-condition: each is an opt-in host capability that changes nothing for
-Plannotator's own users when it is not supplied.** Plannotator is the provider
-of these capabilities; it is not a product that uses them. It passes neither
-prop anywhere, and `packages/editor` / `packages/review-editor` are untouched
-by this release. Core is UNCHANGED at `0.25.5`, so **ui 0.43.0 publishes
-alone**.
+Two additive props, ruled in together by Plannotator's owner **on one condition: each is an opt-in host capability that changes nothing for Plannotator's own users when it is not supplied.** Plannotator is the provider of these capabilities; it is not a product that uses them. It passes neither prop anywhere, and `packages/editor` / `packages/review-editor` are untouched by this release. Core is UNCHANGED at `0.25.5`, so **ui 0.43.0 publishes alone**.
 
 ### 1. `AnnotationToolbar` `selectionActions` — the host's own commands on a selection
 
 ```ts
-import type { SelectionAction, SelectionActionContext } from "@plannotator/ui/types";
+import type {
+  SelectionAction,
+  SelectionActionContext,
+} from "@plannotator/ui/types";
 // (also @plannotator/ui/utils/selectionActions)
 
 interface SelectionActionContext {
-  text: string;          // the toolbar's copy text, else the element's text
-  blockId: string;       // the enclosing [data-block-id], '' on raw-HTML surfaces
-  startOffset: number;   // offset of the selection inside that block's text
-  endOffset: number;     // startOffset + text.length
-  element: HTMLElement;  // the element the toolbar is anchored to
+  text: string; // the toolbar's copy text, else the element's text
+  blockId: string; // the enclosing [data-block-id], '' on raw-HTML surfaces
+  startOffset: number; // offset of the selection inside that block's text
+  endOffset: number; // startOffset + text.length
+  element: HTMLElement; // the element the toolbar is anchored to
 }
 
 interface SelectionAction {
   id: string;
   label: string;
-  detail?: string;         // dimmed second line
-  icon?: React.ReactNode;  // a colored accent bar is drawn when absent
+  detail?: string; // dimmed second line
+  icon?: React.ReactNode; // a colored accent bar is drawn when absent
   onSelect(ctx: SelectionActionContext): void;
 }
 ```
 
-One toolbar button (a wand, `data-selection-actions`) opens the package's own
-dropdown directly below it, in the quick-label picker's placement and chrome
-(`components/SelectionActionsDropdown`: `SelectionActionsDropdown` is the list,
-`FloatingSelectionActionsPicker` the portaled, viewport-clamped, flip-above
-picker; rows carry `data-selection-action="<id>"` under `role="listbox"`).
-Selecting an item calls `onSelect(ctx)` and closes the toolbar exactly as a
-quick label does — **the package creates no annotation**; what an action means
-is entirely the host's business.
+One toolbar button (a wand, `data-selection-actions`) opens the package's own dropdown directly below it, in the quick-label picker's placement and chrome (`components/SelectionActionsDropdown`: `SelectionActionsDropdown` is the list, `FloatingSelectionActionsPicker` the portaled, viewport-clamped, flip-above picker; rows carry `data-selection-action="<id>"` under `role="listbox"`). Selecting an item calls `onSelect(ctx)` and closes the toolbar exactly as a quick label does — **the package creates no annotation**; what an action means is entirely the host's business.
 
-- **Keyboard:** ArrowDown / ArrowUp move, Enter invokes, Escape closes the
-  dropdown (and only the dropdown — the toolbar stays open). Nothing is
-  preselected until the first arrow, the package-wide rule, so a stray Enter
-  over an open dropdown never fires a host command. Pointer hover highlights a
-  row and a click invokes it directly. While the dropdown is open, the
-  toolbar's own type-to-comment and Alt+digit listeners stand down, the same
-  way they do for `FloatingQuickLabelPicker`.
-- **Where it sits:** the wand takes the slot the quick-labels Zap occupied and
-  the Zap moves one place right (`Copy | Delete | Comment | Actions | Quick
-  label | 👍 | Cancel`). Chosen over "actions to the right of the Zap" so that
-  ONE geometry rule covers both host configurations: with `quickLabels: false`
-  — the expected host setup — the wand sits exactly where the Zap sat, and a
-  host that keeps both gets its own actions in the primary slot it opted into.
-- `undefined` or `[]` renders no button at all, and the empty array is pinned
-  by a test because "the host has no actions right now" is a real state.
-- **The context is derived, not threaded.** `buildSelectionActionContext`
-  (`utils/selectionActions`, pure) walks up from the anchor element for
-  `[data-block-id]` and computes the offset by splitting the block's text on
-  the selection — deliberately the same arithmetic
-  `createAnnotationFromSource` uses, so an action sees the coordinates an
-  annotation created from that same selection would carry. On a surface with
-  no blocks (raw HTML) it degrades to `blockId: ''` and `startOffset: 0`
-  (`endOffset` is then the selection's length; an HTML annotation itself
-  stores `0`/`0`). The one deliberate deviation from the annotation path is
-  a selection the block does not contain — one spanning two blocks — where
-  the annotation path reports `blockText.length` and a host gets `0`.
+- **Keyboard:** ArrowDown / ArrowUp move, Enter invokes, Escape closes the dropdown (and only the dropdown — the toolbar stays open). Nothing is preselected until the first arrow, the package-wide rule, so a stray Enter over an open dropdown never fires a host command. Pointer hover highlights a row and a click invokes it directly. While the dropdown is open, the toolbar's own type-to-comment and Alt+digit listeners stand down, the same way they do for `FloatingQuickLabelPicker`.
+- **Where it sits:** the wand takes the slot the quick-labels Zap occupied and the Zap moves one place right (`Copy | Delete | Comment | Actions | Quick label | 👍 | Cancel`). Chosen over "actions to the right of the Zap" so that ONE geometry rule covers both host configurations: with `quickLabels: false` — the expected host setup — the wand sits exactly where the Zap sat, and a host that keeps both gets its own actions in the primary slot it opted into.
+- `undefined` or `[]` renders no button at all, and the empty array is pinned by a test because "the host has no actions right now" is a real state.
+- **The context is derived, not threaded.** `buildSelectionActionContext` (`utils/selectionActions`, pure) walks up from the anchor element for `[data-block-id]` and computes the offset by splitting the block's text on the selection — deliberately the same arithmetic `createAnnotationFromSource` uses, so an action sees the coordinates an annotation created from that same selection would carry. On a surface with no blocks (raw HTML) it degrades to `blockId: ''` and `startOffset: 0` (`endOffset` is then the selection's length; an HTML annotation itself stores `0`/`0`). The one deliberate deviation from the annotation path is a selection the block does not contain — one spanning two blocks — where the annotation path reports `blockText.length` and a host gets `0`.
 
 ### 2. `AnnotationToolbar` `quickLabels` — the opt-out switch
 
-`quickLabels?: boolean`, default `true`. `false` hides the Zap picker button
-**and** makes the Alt+digit label shortcuts inert on that toolbar (hiding the
-button while leaving the keys live was the obvious bug; a test pins both). It
-does not touch the one-click 👍, which is a separate affordance, and it does
-not clamp editor mode — a host that persists `'quickLabel'` mode still keeps
-that state out of `Viewer`, exactly as with `AnnotationToolstrip`'s
-`hideQuickLabel` (0.35.0).
+`quickLabels?: boolean`, default `true`. `false` hides the Zap picker button **and** makes the Alt+digit label shortcuts inert on that toolbar (hiding the button while leaving the keys live was the obvious bug; a test pins both). It does not touch the one-click 👍, which is a separate affordance, and it does not clamp editor mode — a host that persists `'quickLabel'` mode still keeps that state out of `Viewer`, exactly as with `AnnotationToolstrip`'s `hideQuickLabel` (0.35.0).
 
 ### 3. `CommentPopover` `mentionSource` — an `@` mention source for the composer
 
@@ -971,375 +912,152 @@ import type { MentionPerson, MentionSource } from "@plannotator/ui/types";
 // (also @plannotator/ui/utils/mentions)
 
 interface MentionPerson {
-  readonly id: string;                    // opaque host id, reported back verbatim
-  readonly kind: "user" | "agent";        // agents are never taggable in a comment
+  readonly id: string; // opaque host id, reported back verbatim
+  readonly kind: "user" | "agent"; // agents are never taggable in a comment
   readonly label: string;
-  readonly detail: string | null;         // right-aligned hint (an email, "Agent")
-  readonly canOpen: boolean;              // host access data; see onPickBlocked
+  readonly detail: string | null; // right-aligned hint (an email, "Agent")
+  readonly canOpen: boolean; // host access data; see onPickBlocked
 }
 
 interface MentionSource {
   readonly people: readonly MentionPerson[];
-  readonly emptyNotice?: string | null;                     // honest-empty row
-  readonly heading?: string | null;                         // 0.43.2: heading row above the list, absent → none
+  readonly emptyNotice?: string | null; // honest-empty row
+  readonly heading?: string | null; // 0.43.2: heading row above the list, absent → none
   readonly onMentionsChange?: (ids: readonly string[]) => void;
   readonly onPickBlocked?: (person: MentionPerson) => void;
 }
 ```
 
-This is the shape the host's own reply box already uses (`MentionPerson` is
-copied field for field from its `plannotator/mention-extension.ts`), so the
-host fills `people` from its existing candidate hook and nothing has to be
-mapped. The **package owns the typing rules and the picker**; the host owns
-the people and what a mention means.
+This is the shape the host's own reply box already uses (`MentionPerson` is copied field for field from its `plannotator/mention-extension.ts`), so the host fills `people` from its existing candidate hook and nothing has to be mapped. The **package owns the typing rules and the picker**; the host owns the people and what a mention means.
 
-- **The grammar is ported, not reinvented** (`utils/mentions`, pure, unit
-  tested): the same `MENTION_QUERY_RE = /@[\w .-]*$/`, the same word-boundary
-  guard that makes `a@b.com` never open a menu, the same users-only /
-  not-already-tagged filtering on label OR detail, the same `@Label ` insertion
-  with the caret after it, the same `sanitizeMentionLabel`, and the same
-  surviving-token rule — deleting a token untags that person, so the body and
-  the reported ids can never disagree about who was named.
-- **The picker** (`components/MentionPicker`) is portaled and `position:
-  fixed`, measured from the textarea's rect, above it by default and below
-  when there is not 196px of headroom — the composer card clips its own box,
-  so a menu positioned inside the textarea's wrapper is cut off. `role=
-  "listbox"` with `data-mention-picker`, rows `data-mention-option="<id>"`, the
-  empty notice `data-mention-empty` (one non-selectable row; with `people: []`
-  and no notice the menu simply stays closed).
-- **Keyboard** (`hooks/useMentionAutocomplete`, modelled on
-  `useSkillReferenceAutocomplete` and living in the same textarea beside it —
-  `handleKeyDown` offers the event to the skill hook first, then this one):
-  nothing is preselected, so Enter is a newline and Tab leaves the field until
-  an arrow engages a row; ArrowDown from none lands on the first row, ArrowUp
-  on the last; a mouse pick uses `mousedown` + `preventDefault` so it beats the
-  blur. **One deliberate difference from the `/` and `$` trigger:** the arrows
-  engage this menu even on a bare `@`, and Escape closes it whenever it is
-  visible. `$` and `/` are ordinary prose characters whose menu must yield the
-  arrows back to caret navigation; `@` at a word boundary is an unambiguous tag
-  gesture, and typing `@` then ArrowDown is how the host's own reply box
-  behaves.
-- **`onPickBlocked` is the no-access rule.** When a `canOpen: false` person is
-  picked AND the host supplied `onPickBlocked`, the handler fires and
-  **nothing is inserted** (the host shows its own no-access dialog). Without
-  the handler such a person inserts like anyone else — the package never
-  renders a disabled row it cannot explain. Both branches are pinned by tests.
-- **The ids reach the host two ways.** `onMentionsChange(ids)` fires on every
-  text change with the surviving ids, and `onSubmit` gained an optional THIRD
-  argument: `onSubmit(text, images?, mentions?)`. The third argument is passed
-  **only when `mentionSource` is supplied** — without one the call is the
-  two-argument call it has always been (`arguments.length === 2`, pinned).
-  Hosts can use either; `onMentionsChange` alone is enough for a host that
-  keeps its draft state outside the popover.
-- Nothing is wired to Plannotator data: there is no mention provider in this
-  repo, and `configurePlannotatorUI` gains no seam for one. A host passes the
-  prop where it renders the composer, the `HtmlViewer` / `Viewer` pattern.
+- **The grammar is ported, not reinvented** (`utils/mentions`, pure, unit tested): the same `MENTION_QUERY_RE = /@[\w .-]*$/`, the same word-boundary guard that makes `a@b.com` never open a menu, the same users-only / not-already-tagged filtering on label OR detail, the same `@Label ` insertion with the caret after it, the same `sanitizeMentionLabel`, and the same surviving-token rule — deleting a token untags that person, so the body and the reported ids can never disagree about who was named.
+- **The picker** (`components/MentionPicker`) is portaled and `position: fixed`, measured from the textarea's rect, above it by default and below when there is not 196px of headroom — the composer card clips its own box, so a menu positioned inside the textarea's wrapper is cut off. `role= "listbox"` with `data-mention-picker`, rows `data-mention-option="<id>"`, the empty notice `data-mention-empty` (one non-selectable row; with `people: []` and no notice the menu simply stays closed).
+- **Keyboard** (`hooks/useMentionAutocomplete`, modelled on `useSkillReferenceAutocomplete` and living in the same textarea beside it — `handleKeyDown` offers the event to the skill hook first, then this one): nothing is preselected, so Enter is a newline and Tab leaves the field until an arrow engages a row; ArrowDown from none lands on the first row, ArrowUp on the last; a mouse pick uses `mousedown` + `preventDefault` so it beats the blur. **One deliberate difference from the `/` and `$` trigger:** the arrows engage this menu even on a bare `@`, and Escape closes it whenever it is visible. `$` and `/` are ordinary prose characters whose menu must yield the arrows back to caret navigation; `@` at a word boundary is an unambiguous tag gesture, and typing `@` then ArrowDown is how the host's own reply box behaves.
+- **`onPickBlocked` is the no-access rule.** When a `canOpen: false` person is picked AND the host supplied `onPickBlocked`, the handler fires and **nothing is inserted** (the host shows its own no-access dialog). Without the handler such a person inserts like anyone else — the package never renders a disabled row it cannot explain. Both branches are pinned by tests.
+- **The ids reach the host two ways.** `onMentionsChange(ids)` fires on every text change with the surviving ids, and `onSubmit` gained an optional THIRD argument: `onSubmit(text, images?, mentions?)`. The third argument is passed **only when `mentionSource` is supplied** — without one the call is the two-argument call it has always been (`arguments.length === 2`, pinned). Hosts can use either; `onMentionsChange` alone is enough for a host that keeps its draft state outside the popover.
+- Nothing is wired to Plannotator data: there is no mention provider in this repo, and `configurePlannotatorUI` gains no seam for one. A host passes the prop where it renders the composer, the `HtmlViewer` / `Viewer` pattern.
 
 ### Threading points
 
 - `AnnotationToolbar` (`selectionActions`, `selectionActionsIcon`, `quickLabels`) — the props live here.
 - **ui 0.45.2 (registry default):** `SETTINGS.reviewPanelView.defaultValue` is now `'tree'` (was `'sections'`). `configStore.ensureLoaded` seeds registry defaults into the host's `storageBackend`, so a host that never persisted a panel view now seeds `tree`; a persisted value still wins. No API change. Plannotator removed its first-run review setup dialog in the same change (#1587). `selectionActionsIcon?: React.ReactNode` (0.43.1) is the glyph on the wand button, forwarded by `Viewer` (both toolbars) and `HtmlViewer`; absent → the package's own wand, which 0.43.1 also simplified to one thick diagonal with a single star (the six-spark glyph read as noise at 16px). Name, `data-selection-actions`, size and behavior of the button are untouched either way.
-- `Viewer` forwards both to BOTH of its toolbars (the text-selection toolbar
-  and the code-block hover toolbar).
-- `HtmlViewer` forwards `selectionActions` to its selection toolbar. It does
-  not take `quickLabels`: that surface is already `commentOnly`, which hides
-  the Zap and the Alt+digit keys outright.
-- `plan-diff/PlanCleanDiffView` mounts a toolbar too and is deliberately NOT
-  threaded: it is a Plannotator-only surface (the plan-version diff) and is not
-  on the supported-import list. Ask if a host needs it.
-- `CommentPopover` (`mentionSource`). `Viewer` does NOT forward it: the viewer
-  owns several composers and a per-composer decision belongs to the host that
-  renders them. Ask if you would rather pass it once on `Viewer`.
-  **Answered in 0.43.1 — both viewers now forward it; see the next section.**
+- `Viewer` forwards both to BOTH of its toolbars (the text-selection toolbar and the code-block hover toolbar).
+- `HtmlViewer` forwards `selectionActions` to its selection toolbar. It does not take `quickLabels`: that surface is already `commentOnly`, which hides the Zap and the Alt+digit keys outright.
+- `plan-diff/PlanCleanDiffView` mounts a toolbar too and is deliberately NOT threaded: it is a Plannotator-only surface (the plan-version diff) and is not on the supported-import list. Ask if a host needs it.
+- `CommentPopover` (`mentionSource`). `Viewer` does NOT forward it: the viewer owns several composers and a per-composer decision belongs to the host that renders them. Ask if you would rather pass it once on `Viewer`. **Answered in 0.43.1 — both viewers now forward it; see the next section.**
 
 ### The no-op guarantee, and how it is pinned
 
-With neither prop supplied, the rendered DOM of both components is **byte-for-byte
-what `origin/main` renders**: the same components were mounted on the base commit
-and on this branch in the same harness and their `outerHTML` diffed to zero
-(`.annotation-toolbar` + `[data-comment-popover]`, 6376 bytes each, identical).
-On top of that, committed tests pin the structure rather than a snapshot:
-the default toolbar's button set and order (`Copy, Delete, Comment, Quick
-label, Looks good, Cancel`), the absence of `[data-selection-actions]` and of
-the picker, the exact attribute list on the Zap button, and — for the composer —
-that typing `@` opens nothing and that submit stays a two-argument call.
-`useMentionAutocomplete` with no source registers no listener, opens no menu
-state and returns one frozen empty id array; `AnnotationToolbar` renders no
-extra element and spreads no extra attributes.
+With neither prop supplied, the rendered DOM of both components is **byte-for-byte what `origin/main` renders**: the same components were mounted on the base commit and on this branch in the same harness and their `outerHTML` diffed to zero (`.annotation-toolbar` + `[data-comment-popover]`, 6376 bytes each, identical). On top of that, committed tests pin the structure rather than a snapshot: the default toolbar's button set and order (`Copy, Delete, Comment, Quick label, Looks good, Cancel`), the absence of `[data-selection-actions]` and of the picker, the exact attribute list on the Zap button, and — for the composer — that typing `@` opens nothing and that submit stays a two-argument call. `useMentionAutocomplete` with no source registers no listener, opens no menu state and returns one frozen empty id array; `AnnotationToolbar` renders no extra element and spreads no extra attributes.
 
-Tests: `utils/mentions.test.ts` (11, DOM-free),
-`components/AnnotationToolbar.selectionActions.test.tsx` (8, DOM-gated),
-`components/CommentPopover.mentionSource.test.tsx` (11, DOM-gated).
+Tests: `utils/mentions.test.ts` (11, DOM-free), `components/AnnotationToolbar.selectionActions.test.tsx` (8, DOM-gated), `components/CommentPopover.mentionSource.test.tsx` (11, DOM-gated).
 
 ## `mentionSource` on the viewers (0.43.1)
 
-0.43.0 left `mentionSource` on `CommentPopover` alone, with an open question
-("ask if you would rather pass it once on `Viewer`"). The answer is yes, so
-0.43.1 threads it one level up and gives the picked ids somewhere to land.
-Same ruling as 0.43.0: an opt-in host capability that changes nothing for
-Plannotator's own users when it is not supplied. `packages/editor` and
-`packages/review-editor` are untouched by this release; core is UNCHANGED at
-`0.25.5`, so **ui 0.43.1 publishes alone**.
+0.43.0 left `mentionSource` on `CommentPopover` alone, with an open question ("ask if you would rather pass it once on `Viewer`"). The answer is yes, so 0.43.1 threads it one level up and gives the picked ids somewhere to land. Same ruling as 0.43.0: an opt-in host capability that changes nothing for Plannotator's own users when it is not supplied. `packages/editor` and `packages/review-editor` are untouched by this release; core is UNCHANGED at `0.25.5`, so **ui 0.43.1 publishes alone**.
 
 ### 1. The prop
 
-`Viewer` and `HtmlViewer` each gain `mentionSource?: MentionSource` — the same
-type, unchanged, from `@plannotator/ui/types` (also `utils/mentions`) — and
-each forwards it to EVERY comment composer it mounts:
+`Viewer` and `HtmlViewer` each gain `mentionSource?: MentionSource` — the same type, unchanged, from `@plannotator/ui/types` (also `utils/mentions`) — and each forwards it to EVERY comment composer it mounts:
 
-- `Viewer` → the text-selection composer (`useAnnotationHighlighter`'s) and the
-  global / code-block one.
+- `Viewer` → the text-selection composer (`useAnnotationHighlighter`'s) and the global / code-block one.
 - `HtmlViewer` → the pinpoint (selection) composer and the global one.
 
-A host that wants mentions on a surface passes one prop instead of reaching
-into the viewer's composers. Passing it directly to a `CommentPopover` you
-mount yourself still works and is unchanged.
+A host that wants mentions on a surface passes one prop instead of reaching into the viewer's composers. Passing it directly to a `CommentPopover` you mount yourself still works and is unchanged.
 
-Deliberately NOT threaded: `plan-diff/PlanCleanDiffView`, `CodeFilePopout` and
-`goal-setup/GoalSetupSurface` mount composers too, but they are Plannotator-only
-surfaces off the supported-import list — the same line 0.43.0 drew for
-`selectionActions`. Ask if a host needs one.
+Deliberately NOT threaded: `plan-diff/PlanCleanDiffView`, `CodeFilePopout` and `goal-setup/GoalSetupSurface` mount composers too, but they are Plannotator-only surfaces off the supported-import list — the same line 0.43.0 drew for `selectionActions`. Ask if a host needs one.
 
 ### 2. `Annotation.mentions` — where the ids go
 
 ```ts
 interface Annotation {
   // …
-  mentions?: readonly string[];   // opaque host ids, additive
+  mentions?: readonly string[]; // opaque host ids, additive
 }
 ```
 
-`onSubmit(text, images?, mentions?)` used to stop at the viewer: the third
-argument was received and dropped. It now rides onto the annotation the viewer
-hands `onAddAnnotation`, on every creation path behind those composers
-(`createAnnotationFromSource`, `createAnnotationFromMathSource`, the code-block
-path, both global comments, and the HTML pinpoint comment).
+`onSubmit(text, images?, mentions?)` used to stop at the viewer: the third argument was received and dropped. It now rides onto the annotation the viewer hands `onAddAnnotation`, on every creation path behind those composers (`createAnnotationFromSource`, `createAnnotationFromMathSource`, the code-block path, both global comments, and the HTML pinpoint comment).
 
-**The presence rule** is the whole no-op guarantee, so it is worth stating
-exactly: the key exists only when a `mentionSource` was supplied AND at least
-one id survived to submit. No source → no third argument → no key. A source
-whose tokens the author deleted before submitting → `[]` from the composer →
-still no key, never an empty array. Every write is a conditional spread
-(`...(mentions && mentions.length > 0 ? { mentions } : {})`), not `mentions,`,
-because the bare shorthand would put the key on the object with an `undefined`
-value and `'mentions' in ann` would start answering true for Plannotator.
+**The presence rule** is the whole no-op guarantee, so it is worth stating exactly: the key exists only when a `mentionSource` was supplied AND at least one id survived to submit. No source → no third argument → no key. A source whose tokens the author deleted before submitting → `[]` from the composer → still no key, never an empty array. Every write is a conditional spread (`...(mentions && mentions.length > 0 ? { mentions } : {})`), not `mentions,`, because the bare shorthand would put the key on the object with an `undefined` value and `'mentions' in ann` would start answering true for Plannotator.
 
-The ids are opaque to the package. Mapping one to a person, notifying them, or
-rendering an avatar is entirely the host's business — `MentionPerson.id` is
-reported back verbatim, exactly as it was handed in.
+The ids are opaque to the package. Mapping one to a person, notifying them, or rendering an avatar is entirely the host's business — `MentionPerson.id` is reported back verbatim, exactly as it was handed in.
 
 ### 3. What the field does NOT touch
 
-An id from a host's directory means nothing outside that host, so the field
-stays out of everything Plannotator produces:
+An id from a host's directory means nothing outside that host, so the field stays out of everything Plannotator produces:
 
-- **Export.** `exportAnnotations`, `exportAnnotationEntry` and
-  `exportLinkedDocAnnotations` never print it: an annotation carrying
-  `mentions` exports byte-identically to the same annotation without it
-  (`utils/parser.mentions.test.ts`). The readable `@Label` token is in the
-  comment body, which is what the coding agent reads.
-- **Share links.** Dropped exactly like `htmlAnchor`, `elementContext` and
-  `diagramAnchor` — the compact tuple format never carried extra fields, and a
-  round trip restores `mentions: undefined` (pinned in
-  `utils/sharing.multiTarget.test.ts`).
-- **External annotations.** `POST /api/external-annotations` builds its rows
-  from an explicit field list and `PATCH` from an allowlist, so a `mentions`
-  key on the wire is dropped as any unknown key is. No change was needed in
-  `@plannotator/core/external-annotation`, in either runtime.
-- **The feedback archive.** `packages/shared/feedback-archive.ts` copies named
-  fields into its record; `mentions` is not one of them and never reaches
-  `index.jsonl` or a sidecar. No change needed.
-- **Drafts** carry it for free (annotations are opaque JSON to the draft
-  transport), which is the behavior a host wants: a restored draft still knows
-  who was named.
+- **Export.** `exportAnnotations`, `exportAnnotationEntry` and `exportLinkedDocAnnotations` never print it: an annotation carrying `mentions` exports byte-identically to the same annotation without it (`utils/parser.mentions.test.ts`). The readable `@Label` token is in the comment body, which is what the coding agent reads.
+- **Share links.** Dropped exactly like `htmlAnchor`, `elementContext` and `diagramAnchor` — the compact tuple format never carried extra fields, and a round trip restores `mentions: undefined` (pinned in `utils/sharing.multiTarget.test.ts`).
+- **External annotations.** `POST /api/external-annotations` builds its rows from an explicit field list and `PATCH` from an allowlist, so a `mentions` key on the wire is dropped as any unknown key is. No change was needed in `@plannotator/core/external-annotation`, in either runtime.
+- **The feedback archive.** `packages/shared/feedback-archive.ts` copies named fields into its record; `mentions` is not one of them and never reaches `index.jsonl` or a sidecar. No change needed.
+- **Drafts** carry it for free (annotations are opaque JSON to the draft transport), which is the behavior a host wants: a restored draft still knows who was named.
 
 ### 4. Edit and reply paths
 
-There is none to thread in these two viewers: both `Viewer` composers and both
-`HtmlViewer` composers are CREATION composers. Editing an existing comment
-happens in `AnnotationPanel`'s card, a plain textarea that has never had an
-`@` picker and takes no `mentionSource`; replies (`inReplyTo`) are created by
-the WebMCP catalog, not by a composer. So no annotation's `mentions` is
-rewritten after creation by this package — a host that edits a comment owns
-the field from then on. If you want the panel editor to pick people too, that
-is a separate prop on `AnnotationPanel` and worth asking for.
+There is none to thread in these two viewers: both `Viewer` composers and both `HtmlViewer` composers are CREATION composers. Editing an existing comment happens in `AnnotationPanel`'s card, a plain textarea that has never had an `@` picker and takes no `mentionSource`; replies (`inReplyTo`) are created by the WebMCP catalog, not by a composer. So no annotation's `mentions` is rewritten after creation by this package — a host that edits a comment owns the field from then on. If you want the panel editor to pick people too, that is a separate prop on `AnnotationPanel` and worth asking for.
 
 ### No-op guarantee, and how it is pinned
 
-With no `mentionSource`, both viewers mount the composers they always did, no
-`@` listener is registered, no picker DOM exists, and the annotation object
-handed to `onAddAnnotation` has no `mentions` key at all (`'mentions' in ann`
-is false, asserted rather than `toBeUndefined()` — the difference between the
-conditional spread and the bare shorthand is invisible to the latter).
+With no `mentionSource`, both viewers mount the composers they always did, no `@` listener is registered, no picker DOM exists, and the annotation object handed to `onAddAnnotation` has no `mentions` key at all (`'mentions' in ann` is false, asserted rather than `toBeUndefined()` — the difference between the conditional spread and the bare shorthand is invisible to the latter).
 
-Tests (both DOM-gated, both in the workflow's DOM_TESTS step):
-`components/Viewer.mentionSource.test.tsx` (5) drives the real Viewer — the
-selection composer through the Vim toolbar's type-to-comment gesture and the
-global composer through its button — and
-`components/html-viewer/HtmlViewer.mentionSource.test.tsx` (3) drives the real
-HtmlViewer through a bridge pinpoint message and its global button. Plus the two DOM-free pins in
-§3 above.
+Tests (both DOM-gated, both in the workflow's DOM_TESTS step): `components/Viewer.mentionSource.test.tsx` (5) drives the real Viewer — the selection composer through the Vim toolbar's type-to-comment gesture and the global composer through its button — and `components/html-viewer/HtmlViewer.mentionSource.test.tsx` (3) drives the real HtmlViewer through a bridge pinpoint message and its global button. Plus the two DOM-free pins in §3 above.
 
 ## Mention token chips in the composer (0.44.0)
 
-0.43.0-0.43.2 gave the composer an `@` picker; the token it inserted was
-then plain text in the textarea. 0.44.0 paints it as a **chip**, so a tag
-looks the same in the picker row, in the input, and in the comment the host
-posts. Same ruling as the three releases before it: an opt-in host
-capability that changes nothing for Plannotator's own users when it is not
-supplied. `packages/editor` and `packages/review-editor` are untouched; core
-is UNCHANGED at `0.25.5`, so **ui 0.44.0 publishes alone**.
+0.43.0-0.43.2 gave the composer an `@` picker; the token it inserted was then plain text in the textarea. 0.44.0 paints it as a **chip**, so a tag looks the same in the picker row, in the input, and in the comment the host posts. Same ruling as the three releases before it: an opt-in host capability that changes nothing for Plannotator's own users when it is not supplied. `packages/editor` and `packages/review-editor` are untouched; core is UNCHANGED at `0.25.5`, so **ui 0.44.0 publishes alone**.
 
 ### One overlay, two sources (the refactor)
 
-`ComposerTextarea` already used exactly the right technique for skill
-references: a mirrored, aria-hidden overlay rendered BEHIND a
-transparent-text textarea (a textarea cannot style substrings), sharing the
-font/padding/wrapping metrics and mirroring scroll, with `.pn-ref-composing`
-hiding it during IME composition. Chips do not add a second overlay — two
-mirrored layers could never stay pixel-aligned with each other, and only one
-of them could own the scroll sync. Instead the overlay became a TOKEN
-HIGHLIGHT LAYER fed by a merged list of ranges, and it turns on when EITHER
-source is active.
+`ComposerTextarea` already used exactly the right technique for skill references: a mirrored, aria-hidden overlay rendered BEHIND a transparent-text textarea (a textarea cannot style substrings), sharing the font/padding/wrapping metrics and mirroring scroll, with `.pn-ref-composing` hiding it during IME composition. Chips do not add a second overlay — two mirrored layers could never stay pixel-aligned with each other, and only one of them could own the scroll sync. Instead the overlay became a TOKEN HIGHLIGHT LAYER fed by a merged list of ranges, and it turns on when EITHER source is active.
 
-The range computation moved out of the render loop into
-`utils/composerTokens` (pure — no DOM, no styling, no React):
+The range computation moved out of the render loop into `utils/composerTokens` (pure — no DOM, no styling, no React):
 
 - `skillTokenRanges(tokens)` — today's positioned occurrences, unchanged.
-- `mentionTokenRanges(text, people)` — every occurrence of each surviving
-  person's readable `@Label` token.
-- `mergeTokenRanges(text, groups)` — `groups` in priority order; drops
-  ranges outside `[0, text.length)` and empty/inverted ones, then keeps
-  earlier `start`, longer at the same start, earlier group at the same start
-  and length, and drops anything beginning inside a range already kept.
-  Nothing nests, so the overlay stays a flat sequence of spans.
+- `mentionTokenRanges(text, people)` — every occurrence of each surviving person's readable `@Label` token.
+- `mergeTokenRanges(text, groups)` — `groups` in priority order; drops ranges outside `[0, text.length)` and empty/inverted ones, then keeps earlier `start`, longer at the same start, earlier group at the same start and length, and drops anything beginning inside a range already kept. Nothing nests, so the overlay stays a flat sequence of spans.
 
-With a single skill source this reproduces the pre-refactor loop exactly
-(which dropped a token whose `start` fell behind the cursor or whose `end`
-ran past the text). The component keeps the Tailwind classes and the `data-*`
-attributes in `renderTokenSpan`, both so the class scanner still sees them
-and so the metric rule below is read with the classes it governs.
+With a single skill source this reproduces the pre-refactor loop exactly (which dropped a token whose `start` fell behind the cursor or whose `end` ran past the text). The component keeps the Tailwind classes and the `data-*` attributes in `renderTokenSpan`, both so the class scanner still sees them and so the metric rule below is read with the classes it governs.
 
 ### The chip
 
-A chip is painted only for a person the author PICKED whose token still
-survives — `useMentionAutocomplete` now also returns those survivors as
-`mentions` (frozen-empty with no source, the same treatment `mentionIds`
-gets), so the ranges come from the mention id model and never from a regex
-over arbitrary `@words`. Editing one byte of a token un-chips it in the same
-render that drops the id from `onMentionsChange`, so a chip follows the body
-rather than a stale pick. The one case where the chips and the reported IDS
-can still part company is the prefix case in the limitations below, which
-the chips inherit rather than introduce.
+A chip is painted only for a person the author PICKED whose token still survives — `useMentionAutocomplete` now also returns those survivors as `mentions` (frozen-empty with no source, the same treatment `mentionIds` gets), so the ranges come from the mention id model and never from a regex over arbitrary `@words`. Editing one byte of a token un-chips it in the same render that drops the id from `onMentionsChange`, so a chip follows the body rather than a stale pick. The one case where the chips and the reported IDS can still part company is the prefix case in the limitations below, which the chips inherit rather than introduce.
 
 ```
 <span data-mention-token="user_1" data-mention-kind="user" class="…">@Marcus Chen</span>
 ```
 
-- `data-mention-token` is the opaque host id; `data-mention-kind` carries
-  `MentionPerson.kind` verbatim — the host's styling hook. Know what that
-  means today: the picker offers USERS ONLY (`mentionMatches` drops every
-  person whose `kind !== 'user'`), so only a user can be picked, only a user
-  can be tagged, and the attribute only ever reads `user`. `agent` is the
-  reserved value for the day agents become taggable — a host rule for
-  `[data-mention-kind="agent"]` matches nothing until then.
-- `MentionSource.tokenClassName?: string` (new, optional) is appended to the
-  span verbatim for a host that wants its own look.
-- The package default is `text-primary bg-primary/15` and a 3px radius —
-  the skill-reference treatment one shade stronger, so the two token kinds in
-  one overlay read as siblings. Deliberately no ring: every class it uses is
-  one the package already emitted, so a host's generated CSS is unchanged
-  (and so is the portable guide viewer's bundle — `guide-viewer-manifest.ts`
-  needed no regeneration, which is why core is untouched).
+- `data-mention-token` is the opaque host id; `data-mention-kind` carries `MentionPerson.kind` verbatim — the host's styling hook. Know what that means today: the picker offers USERS ONLY (`mentionMatches` drops every person whose `kind !== 'user'`), so only a user can be picked, only a user can be tagged, and the attribute only ever reads `user`. `agent` is the reserved value for the day agents become taggable — a host rule for `[data-mention-kind="agent"]` matches nothing until then.
+- `MentionSource.tokenClassName?: string` (new, optional) is appended to the span verbatim for a host that wants its own look.
+- The package default is `text-primary bg-primary/15` and a 3px radius — the skill-reference treatment one shade stronger, so the two token kinds in one overlay read as siblings. Deliberately no ring: every class it uses is one the package already emitted, so a host's generated CSS is unchanged (and so is the portable guide viewer's bundle — `guide-viewer-manifest.ts` needed no regeneration, which is why core is untouched).
 
-**THE METRIC RULE (and it is the host's too).** A chip may change COLOR,
-BACKGROUND, BORDER-RADIUS, BOX-SHADOW and TEXT-DECORATION only. Padding,
-margin, border width, font-weight, letter-spacing and font-size all move a
-glyph, and the overlay's glyphs must coincide with the textarea's own layout
-or the caret drifts away from the text it is painting. A pill's horizontal
-breathing room is faked with `box-shadow: 0 0 0 Npx <background>`, which
-paints without occupying space — that is the way to a pill look through
-`tokenClassName`, and the reason the rule bans padding rather than the
-appearance.
+**THE METRIC RULE (and it is the host's too).** A chip may change COLOR, BACKGROUND, BORDER-RADIUS, BOX-SHADOW and TEXT-DECORATION only. Padding, margin, border width, font-weight, letter-spacing and font-size all move a glyph, and the overlay's glyphs must coincide with the textarea's own layout or the caret drifts away from the text it is painting. A pill's horizontal breathing room is faked with `box-shadow: 0 0 0 Npx <background>`, which paints without occupying space — that is the way to a pill look through `tokenClassName`, and the reason the rule bans padding rather than the appearance.
 
 ### What did NOT change
 
-The overlay exists for the whole life of a mention composer, not only once
-somebody is tagged, so the first pick never swaps the textarea element under
-the caret. IME composition, scroll sync, the resize gutter, the placeholder,
-the `/` + `$` skill autocomplete and its menu, the Alt-typing path, drafts
-(`initialDraft` / `draftKey`), image attachments and `Mod+Enter` submit are
-all untouched, and `onSubmit(text, images?, mentions?)` is the same call.
-`Viewer` and `HtmlViewer` needed no change at all: they already forward
-`mentionSource` (0.43.1), and the chips are inside the composer it reaches.
+The overlay exists for the whole life of a mention composer, not only once somebody is tagged, so the first pick never swaps the textarea element under the caret. IME composition, scroll sync, the resize gutter, the placeholder, the `/` + `$` skill autocomplete and its menu, the Alt-typing path, drafts (`initialDraft` / `draftKey`), image attachments and `Mod+Enter` submit are all untouched, and `onSubmit(text, images?, mentions?)` is the same call. `Viewer` and `HtmlViewer` needed no change at all: they already forward `mentionSource` (0.43.1), and the chips are inside the composer it reaches.
 
 Three inherited limitations are worth stating rather than fixing here:
 
-- **Two people whose labels sanitize to the same token** are
-  indistinguishable in a plain-text body, so the FIRST of them listed owns
-  every occurrence of it. That is the same first-match rule
-  `survivingMentions` already applies to the ids; it renders and never
-  throws.
-- **A restored draft has no chips** until the author picks again, because
-  the survivors come from the picks made in THIS composer — exactly the same
-  reason `onMentionsChange` reports `[]` for a restored draft today (0.43.x
-  behavior, unchanged). It reports no STALE ids either: a reopened draft
-  starts with nobody tagged, so the chips and the ids agree on "none".
-- **A label that is a prefix of another label** (`Ann` and `Anna Lee`, both
-  picked): the CHIPS are right — longest-wins means `@Anna Lee` is painted
-  whole and is never half-covered by an `@Ann` chip. The IDS are the loose
-  end: delete `@Ann` from a body that still reads `@Anna Lee` and
-  `survivingMentions` keeps reporting Ann, because it asks
-  `text.includes('@Ann')`. So the id list can outlive the chip. That is
-  0.43.x behavior in `survivingMentions`, unchanged here — the chips only
-  make it visible.
+- **Two people whose labels sanitize to the same token** are indistinguishable in a plain-text body, so the FIRST of them listed owns every occurrence of it. That is the same first-match rule `survivingMentions` already applies to the ids; it renders and never throws.
+- **A restored draft has no chips** until the author picks again, because the survivors come from the picks made in THIS composer — exactly the same reason `onMentionsChange` reports `[]` for a restored draft today (0.43.x behavior, unchanged). It reports no STALE ids either: a reopened draft starts with nobody tagged, so the chips and the ids agree on "none".
+- **A label that is a prefix of another label** (`Ann` and `Anna Lee`, both picked): the CHIPS are right — longest-wins means `@Anna Lee` is painted whole and is never half-covered by an `@Ann` chip. The IDS are the loose end: delete `@Ann` from a body that still reads `@Anna Lee` and `survivingMentions` keeps reporting Ann, because it asks `text.includes('@Ann')`. So the id list can outlive the chip. That is 0.43.x behavior in `survivingMentions`, unchanged here — the chips only make it visible.
 
 ### The no-op guarantee, and how it is pinned
 
-The same components were mounted on `origin/main` and on this branch in one
-harness and their `outerHTML` diffed:
+The same components were mounted on `origin/main` and on this branch in one harness and their `outerHTML` diffed:
 
-- **No `mentionSource`, no `skillReferences`:** the composer is
-  byte-identical — 3192 bytes, and the same `addEventListener` and
-  `setTimeout` counts (287 / 1 in that harness). No overlay element exists
-  at all.
-- **`skillReferences` only:** the popover (4821 bytes) and the overlay
-  itself (634 bytes) are byte-identical, same listener and timer counts
-  (150 / 1). `data-skill-ref-overlay="true"` is written only when
-  `skillReferences` is on, so a skill composer's overlay keeps the exact
-  attribute list it had; a mentions-only overlay is found by its
-  `data-pn-mobile-editable-mirror` attribute instead.
-- A mention composer's overlay costs exactly one extra listener (the
-  textarea's `scroll`, which is what mirrors the layer) — the same one a
-  skill composer has always paid.
-- **The portable guide viewer's build is byte-identical** (`viewer.*.js` and
-  `viewer.*.css` hashes and their SRI unchanged against `origin/main`), so
-  `packages/core/guide-viewer-manifest.ts` is in sync and core is untouched.
-  That is also why the default chip reuses classes the package already
-  emitted instead of introducing one.
+- **No `mentionSource`, no `skillReferences`:** the composer is byte-identical — 3192 bytes, and the same `addEventListener` and `setTimeout` counts (287 / 1 in that harness). No overlay element exists at all.
+- **`skillReferences` only:** the popover (4821 bytes) and the overlay itself (634 bytes) are byte-identical, same listener and timer counts (150 / 1). `data-skill-ref-overlay="true"` is written only when `skillReferences` is on, so a skill composer's overlay keeps the exact attribute list it had; a mentions-only overlay is found by its `data-pn-mobile-editable-mirror` attribute instead.
+- A mention composer's overlay costs exactly one extra listener (the textarea's `scroll`, which is what mirrors the layer) — the same one a skill composer has always paid.
+- **The portable guide viewer's build is byte-identical** (`viewer.*.js` and `viewer.*.css` hashes and their SRI unchanged against `origin/main`), so `packages/core/guide-viewer-manifest.ts` is in sync and core is untouched. That is also why the default chip reuses classes the package already emitted instead of introducing one.
 
-**Real-browser metric proof** (headless Chromium, throwaway Vite harness):
-typing `Nice catch @ma`, picking Marcus and continuing to type, the chip's
-bounding rect and the textarea's own text run for that token agree to
-**0.000px** on both axes and in width — at 420px and 1200px, on a wrapped
-line (3 lines above it) and with the textarea scrolled (`scrollTop` 40) —
-and the caret x after the token is **0.016px** from the span's end.
+**Real-browser metric proof** (headless Chromium, throwaway Vite harness): typing `Nice catch @ma`, picking Marcus and continuing to type, the chip's bounding rect and the textarea's own text run for that token agree to **0.000px** on both axes and in width — at 420px and 1200px, on a wrapped line (3 lines above it) and with the textarea scrolled (`scrollTop` 40) — and the caret x after the token is **0.016px** from the span's end.
 
-Tests: `utils/composerTokens.test.ts` (16, DOM-free) and
-`components/CommentPopover.mentionChips.test.tsx` (11, DOM-gated, in the
-workflow's DOM_TESTS step).
+Tests: `utils/composerTokens.test.ts` (16, DOM-free) and `components/CommentPopover.mentionChips.test.tsx` (11, DOM-gated, in the workflow's DOM_TESTS step).
 
 ## Annotation card header slot and mentions on the edit box (0.45.0)
 
-0.43.1 closed with an open question: "Editing an existing comment happens in
-`AnnotationPanel`'s card, a plain textarea that has never had an `@` picker…
-If you want the panel editor to pick people too, that is a separate prop on
-`AnnotationPanel` and worth asking for." It was asked for, so 0.45.0 adds it —
-together with the header twin of the panel's existing `renderCardFooter`.
-Same ruling as the four releases before it: opt-in host capabilities that
-change nothing for Plannotator's own users when they are not supplied.
-`packages/editor` and `packages/review-editor` have ZERO source diff in this
-release; core is UNCHANGED at `0.25.5`, so **ui 0.45.0 publishes alone**.
+0.43.1 closed with an open question: "Editing an existing comment happens in `AnnotationPanel`'s card, a plain textarea that has never had an `@` picker… If you want the panel editor to pick people too, that is a separate prop on `AnnotationPanel` and worth asking for." It was asked for, so 0.45.0 adds it — together with the header twin of the panel's existing `renderCardFooter`. Same ruling as the four releases before it: opt-in host capabilities that change nothing for Plannotator's own users when they are not supplied. `packages/editor` and `packages/review-editor` have ZERO source diff in this release; core is UNCHANGED at `0.25.5`, so **ui 0.45.0 publishes alone**.
 
 ### 1. `renderCardHeader` — the twin of `renderCardFooter`
 
@@ -1347,37 +1065,17 @@ release; core is UNCHANGED at `0.25.5`, so **ui 0.45.0 publishes alone**.
 renderCardHeader?: (annotation: Annotation) => React.ReactNode;
 ```
 
-Rendered inside each plan-annotation card's HEADER row — the row carrying the
-type word, the `diff` / page / `Unanchored` chips and `author · time` — after
-the timestamp and before the built-in edit/delete cluster, which keeps the
-right edge on its `ml-auto`. That is the slot for a status stamp (resolved,
-needs reply, a reviewer badge); the footer remains the slot for reply and
-resolve UI.
+Rendered inside each plan-annotation card's HEADER row — the row carrying the type word, the `diff` / page / `Unanchored` chips and `author · time` — after the timestamp and before the built-in edit/delete cluster, which keeps the right edge on its `ml-auto`. That is the slot for a status stamp (resolved, needs reply, a reviewer badge); the footer remains the slot for reply and resolve UI.
 
 It follows the footer's contract line for line:
 
-- The wrapper is `[data-annotation-card-header="true"]` (the footer's
-  `[data-annotation-card-footer="true"]` spelled for the header — the attribute
-  the host queries and styles), and it stops `click` and `keydown`
-  propagation, so interacting with your stamp never selects the card.
-- **It renders under `readOnly`**, exactly as the footer does and for the same
-  reason: the contents are host-owned and a stamp is a read affordance. The
-  built-in mutation affordances stay hidden.
-- In the All-files grouped view it rides the OPEN document's cards only
-  (`group.isCurrent`), the footer's rule — a slot built from the open
-  document's state has nothing to say about another document's card.
-- Returning `null` / `undefined` / `false` for a card renders no wrapper for
-  that card. Omitting the prop renders no wrapper anywhere: there is no empty
-  container to lay out or style around.
-- The header row is ONE non-wrapping flex line shared with the type word, the
-  `diff` / page / `Unanchored` chips and the timestamp. The wrapper is
-  `min-w-0` and shrinks, but a host node that cannot shrink will overflow
-  toward the built-in actions rather than wrap — keep the stamp compact, or
-  give it its own truncation.
+- The wrapper is `[data-annotation-card-header="true"]` (the footer's `[data-annotation-card-footer="true"]` spelled for the header — the attribute the host queries and styles), and it stops `click` and `keydown` propagation, so interacting with your stamp never selects the card.
+- **It renders under `readOnly`**, exactly as the footer does and for the same reason: the contents are host-owned and a stamp is a read affordance. The built-in mutation affordances stay hidden.
+- In the All-files grouped view it rides the OPEN document's cards only (`group.isCurrent`), the footer's rule — a slot built from the open document's state has nothing to say about another document's card.
+- Returning `null` / `undefined` / `false` for a card renders no wrapper for that card. Omitting the prop renders no wrapper anywhere: there is no empty container to lay out or style around.
+- The header row is ONE non-wrapping flex line shared with the type word, the `diff` / page / `Unanchored` chips and the timestamp. The wrapper is `min-w-0` and shrinks, but a host node that cannot shrink will overflow toward the built-in actions rather than wrap — keep the stamp compact, or give it its own truncation.
 
-**Not on `CodeAnnotation` cards.** `CodeAnnotationCard` (the review-editor
-shape) takes no `renderCardFooter` either, so neither new prop was threaded
-into it; mirroring the footer is the rule. Ask if a host needs both there.
+**Not on `CodeAnnotation` cards.** `CodeAnnotationCard` (the review-editor shape) takes no `renderCardFooter` either, so neither new prop was threaded into it; mirroring the footer is the rule. Ask if a host needs both there.
 
 ### 2. `mentionSource` — the `@` picker on the card's edit box
 
@@ -1385,30 +1083,15 @@ into it; mirroring the footer is the rule. Ask if a host needs both there.
 mentionSource?: MentionSource;   // the same type, unchanged, from 0.43.0
 ```
 
-Supplied on the panel and threaded to every plan-annotation card, it gives the
-card's EDIT textarea the same `@` machinery `CommentPopover` has:
-`useMentionAutocomplete` over the host's `people`, the portaled `MentionPicker`,
-the same grammar (`@` at a word boundary, never inside `a@b.com`), the same
-no-preselection keyboard rule (Enter is a newline until an arrow engages a
-row), the same `onMentionsChange`, and the same `onPickBlocked` no-access
-behavior (a blocked pick inserts NOTHING and the host shows its own dialog).
+Supplied on the panel and threaded to every plan-annotation card, it gives the card's EDIT textarea the same `@` machinery `CommentPopover` has: `useMentionAutocomplete` over the host's `people`, the portaled `MentionPicker`, the same grammar (`@` at a word boundary, never inside `a@b.com`), the same no-preselection keyboard rule (Enter is a newline until an arrow engages a row), the same `onMentionsChange`, and the same `onPickBlocked` no-access behavior (a blocked pick inserts NOTHING and the host shows its own dialog).
 
-**Key order at the textarea.** The menu is offered the key FIRST, then the
-card's own handlers run only if it did not consume the event:
+**Key order at the textarea.** The menu is offered the key FIRST, then the card's own handlers run only if it did not consume the event:
 
-- `Escape` while the menu is open closes the MENU (the hook consumes it and
-  stops propagation). A second `Escape` cancels the edit, as it always did.
-- `Enter` with a row arrowed to inserts that person. `Enter` with nothing
-  active is untouched — still a newline.
-- `Mod+Enter` is never consumed by the menu (the hook declines any event
-  carrying a modifier), so save still saves.
+- `Escape` while the menu is open closes the MENU (the hook consumes it and stops propagation). A second `Escape` cancels the edit, as it always did.
+- `Enter` with a row arrowed to inserts that person. `Enter` with nothing active is untouched — still a newline.
+- `Mod+Enter` is never consumed by the menu (the hook declines any event carrying a modifier), so save still saves.
 
-ARIA follows `CommentPopover`: `aria-autocomplete="list"` and
-`aria-haspopup="listbox"` exist only when a source is supplied,
-`aria-controls` / `aria-owns` only while the menu is open, and
-`aria-activedescendant` only while a row is active. With no source all five
-resolve to `undefined`, so the rendered attribute list is the one the edit box
-has always had.
+ARIA follows `CommentPopover`: `aria-autocomplete="list"` and `aria-haspopup="listbox"` exist only when a source is supplied, `aria-controls` / `aria-owns` only while the menu is open, and `aria-activedescendant` only while a row is active. With no source all five resolve to `undefined`, so the rendered attribute list is the one the edit box has always had.
 
 ### 3. The save rule
 
@@ -1419,62 +1102,25 @@ if (mentionSource && mentions.length > 0) onEdit({ text: editText, mentions });
 else onEdit({ text: editText });
 ```
 
-which is the presence rule the creation composers already keep, one level
-down: **the key exists only when a source was supplied AND at least one id
-survived to save.** Never `mentions: []`, never the key with an `undefined`
-value — an untouched or pick-less edit calls `onEdit({ text })` byte for byte
-as it did in 0.44.0, so it can never wipe tags the annotation already carries.
-`source.onMentionsChange` fires from the hook exactly as it does in the
-composer, which on this surface means it reports `[]` once when the editor
-OPENS, before any pick: it is the live state of this edit session, not the
-annotation's stored `mentions`. Only `onEdit` is authoritative — a host that
-mirrors `onMentionsChange` into its own record must not treat that opening
-`[]` as a clear. The Save BUTTON and `Mod+Enter` go through the same call.
+which is the presence rule the creation composers already keep, one level down: **the key exists only when a source was supplied AND at least one id survived to save.** Never `mentions: []`, never the key with an `undefined` value — an untouched or pick-less edit calls `onEdit({ text })` byte for byte as it did in 0.44.0, so it can never wipe tags the annotation already carries. `source.onMentionsChange` fires from the hook exactly as it does in the composer, which on this surface means it reports `[]` once when the editor OPENS, before any pick: it is the live state of this edit session, not the annotation's stored `mentions`. Only `onEdit` is authoritative — a host that mirrors `onMentionsChange` into its own record must not treat that opening `[]` as a clear. The Save BUTTON and `Mod+Enter` go through the same call.
 
-**"This edit session" is literal.** The edit box was extracted into
-`AnnotationEditComposer`, mounted only while a card is in edit mode, so the
-hook's tagged-people state lives and dies with one session: reopen the editor
-and nobody is picked, and a save with no new pick is `{ text }` again — even
-if the previous session's `@Label` token is still sitting in the body. That is
-the conservative direction (the host owns `mentions` from then on, 0.43.1 §4),
-and it is the same reason a restored draft starts with nobody tagged.
+**"This edit session" is literal.** The edit box was extracted into `AnnotationEditComposer`, mounted only while a card is in edit mode, so the hook's tagged-people state lives and dies with one session: reopen the editor and nobody is picked, and a save with no new pick is `{ text }` again — even if the previous session's `@Label` token is still sitting in the body. That is the conservative direction (the host owns `mentions` from then on, 0.43.1 §4), and it is the same reason a restored draft starts with nobody tagged.
 
 ### 4. No chips in the edit box (known difference, and the follow-up)
 
-A picked token renders as a CHIP in `CommentPopover` (0.44.0) and as plain
-text here. The chip layer is `ComposerTextarea`'s mirrored, aria-hidden
-overlay behind a transparent-text textarea, with scroll mirroring and IME
-handling; the card's edit box is a plain `<textarea>` with its own sizing and
-classes. Duplicating that overlay for one more textarea is exactly the "two
-mirrored layers" mistake 0.44.0 avoided.
+A picked token renders as a CHIP in `CommentPopover` (0.44.0) and as plain text here. The chip layer is `ComposerTextarea`'s mirrored, aria-hidden overlay behind a transparent-text textarea, with scroll mirroring and IME handling; the card's edit box is a plain `<textarea>` with its own sizing and classes. Duplicating that overlay for one more textarea is exactly the "two mirrored layers" mistake 0.44.0 avoided.
 
-**Named follow-up: move the card's edit box onto `ComposerTextarea`.** That is
-the one change that gets chips here without a second overlay, and it is a
-visible change to a surface Plannotator itself renders — a separate PR with
-its own no-op argument, not a rider on a seam release.
+**Named follow-up: move the card's edit box onto `ComposerTextarea`.** That is the one change that gets chips here without a second overlay, and it is a visible change to a surface Plannotator itself renders — a separate PR with its own no-op argument, not a rider on a seam release.
 
-Everything else about mentions is inherited unchanged and documented in the
-0.43.x / 0.44.0 sections above, including the three limits: two labels that
-sanitize to the same token, a restored draft reporting no ids, and a label
-that is a prefix of another label.
+Everything else about mentions is inherited unchanged and documented in the 0.43.x / 0.44.0 sections above, including the three limits: two labels that sanitize to the same token, a restored draft reporting no ids, and a label that is a prefix of another label.
 
 ### 5. One internal module, not a new seam
 
-`components/MentionAutocomplete.tsx` (`MentionAutocompleteMenu` +
-`mentionActiveOptionId`) is the glue between a `useMentionAutocomplete` result
-and `MentionPicker` — the id→index lookup, the no-op hover and the
-`aria-activedescendant` string. It exists so the third mount did not become a
-third verbatim copy of the same fifteen lines; `CommentPopover`'s two mounts
-were moved onto it in the same change, with no DOM difference (proven below).
-It is **internal**: it is not on the supported-import list and hosts never
-touch it — they pass `mentionSource`.
+`components/MentionAutocomplete.tsx` (`MentionAutocompleteMenu` + `mentionActiveOptionId`) is the glue between a `useMentionAutocomplete` result and `MentionPicker` — the id→index lookup, the no-op hover and the `aria-activedescendant` string. It exists so the third mount did not become a third verbatim copy of the same fifteen lines; `CommentPopover`'s two mounts were moved onto it in the same change, with no DOM difference (proven below). It is **internal**: it is not on the supported-import list and hosts never touch it — they pass `mentionSource`.
 
 ### The no-op guarantee, and how it is pinned
 
-The same components were mounted on `origin/main` and on this branch in one
-harness and their `outerHTML` diffed, with `addEventListener` and `setTimeout`
-counts taken across each mount. With NEITHER new prop supplied, all six are
-byte-identical with identical counts:
+The same components were mounted on `origin/main` and on this branch in one harness and their `outerHTML` diffed, with `addEventListener` and `setTimeout` counts taken across each mount. With NEITHER new prop supplied, all six are byte-identical with identical counts:
 
 | scenario | bytes | listeners | timers |
 | --- | --- | --- | --- |
@@ -1485,20 +1131,11 @@ byte-identical with identical counts:
 | the All-files grouped view (two document groups) | 19629 | 141 | 0 |
 | `CommentPopover` (the module the glue refactor touched) | 3130 | 286 | 1 |
 
-The edit-mode row is the one that matters for the hook: mounted with
-`source: undefined`, `useMentionAutocomplete` registers no listener, opens no
-menu state, returns the frozen empty id array, and the picker renders nothing —
-one extra listener would have shown up as 143.
+The edit-mode row is the one that matters for the hook: mounted with `source: undefined`, `useMentionAutocomplete` registers no listener, opens no menu state, returns the frozen empty id array, and the picker renders nothing — one extra listener would have shown up as 143.
 
-On top of the diff, committed tests pin the structure rather than a snapshot:
-with neither prop there is no `[data-annotation-card-header]` on any card, the
-edit textarea carries none of the five mention ARIA attributes, typing `@`
-opens nothing, and `onEdit` is called with an updates object whose key list is
-exactly `['text']`.
+On top of the diff, committed tests pin the structure rather than a snapshot: with neither prop there is no `[data-annotation-card-header]` on any card, the edit textarea carries none of the five mention ARIA attributes, typing `@` opens nothing, and `onEdit` is called with an updates object whose key list is exactly `['text']`.
 
-Tests (both DOM-gated, both added to the workflow's DOM_TESTS step):
-`components/AnnotationPanel.cardHeader.test.tsx` (6) and
-`components/AnnotationPanel.editMentions.test.tsx` (10).
+Tests (both DOM-gated, both added to the workflow's DOM_TESTS step): `components/AnnotationPanel.cardHeader.test.tsx` (6) and `components/AnnotationPanel.editMentions.test.tsx` (10).
 
 ## Discovered model catalogs (0.46.0, core 0.25.6) — BREAKING for hosts
 
@@ -1554,7 +1191,7 @@ Also new in 0.47.0 (all additive, all no-op for a host that passes nothing):
 
 Required by ui 0.47.0 (`components/ModelSourceHint` and `hooks/useModelCatalogs` import the new `ModelsSource` type). Changes since the published 0.25.6, all additive:
 
-- `@plannotator/core/model-catalog`: new `ModelsSource` type (`'fallback' | 'discovered'`) and `cliVersionFrom(text, toolLine?)` (reads a CLI's version out of `claude --version` or the codex app-server `userAgent`). `CODEX_FALLBACK_MODELS` refreshed to what codex 0.155.1 reports (GPT-6 Sol / Astra / Luna, GPT-5.6 Sol / Terra / Luna, GPT-5.5; efforts up to `max` / `ultra`). `claudeCatalogFromSdk` names a model from `displayName` when the SDK `description` is only a tagline (no ` · `), which Claude Code 2.1.282+ emits (#1615).
+- `@plannotator/core/model-catalog`: new `ModelsSource` type (`'fallback' | 'discovered'`) and `cliVersionFrom(text, toolLine?)` (reads a CLI's version out of `claude --version` or the codex app-server `userAgent`). `CODEX_FALLBACK_MODELS` refreshed to what codex 0.155.1 reports (GPT-6 Sol / Astra / Luna, GPT-5.6 Sol / Terra / Luna, GPT-5.5; efforts up to `max` / `ultra`). `claudeCatalogFromSdk` names a model from `displayName` when the SDK `description` is only a tagline (no `·`), which Claude Code 2.1.282+ emits (#1615).
 - `@plannotator/core/agent-jobs`: optional `AgentJobInfo.warning` (#1627).
 - `@plannotator/core/agents`: the `mistral-vibe` origin in `AGENT_CONFIG` (#1480, merged just after 0.25.6 was published).
 - `@plannotator/core/review-prompt`: workspace review context lines now tell the model the inline diff is the complete combined changeset and to read files by folder-prefixed path, instead of suggesting `git -C` (#1629). Prompt text only.
@@ -1773,8 +1410,7 @@ Additive, opt-in; Plannotator passes none of it, so its render is unchanged. Add
   2. **Long choice labels (core `question-block`).** `parseQuestionAnswer` caps `selected` labels at the new `MAX_QUESTION_SELECTED_CHARS` (20,000) instead of 200, `canonicalQuestionAnswer` maps an answer an older build cut at 200 back to its full label, and `questionExportItems` passes `choices` for labels over 200 (`questionChoicesNeedCanonicalLabels`). A host that checks picks against the choices itself must not cut picked labels shorter than the labels it compares them with. See "Long choice labels are picked whole (core 0.25.13; …)".
   3. **Wider unions** (a compile error only in an exhaustive `switch`): `AgentToolHost` gains `'oh-my-pi'`; core `external-annotation`'s `session-closed` event has `by: "agent" | "session"` (ui's `useExternalAnnotations` passes it on, `utils/agentClosed` adds `closedReviewCopy`); core `inbox-types` gains the `"superseded"` question state and more `InboxRecordKind` / `InboxIdPrefix` members, and `inbox-questions` reads a bare negative word (`Stopped: no`) as no stop.
   4. **Smaller visible changes.** Core `CODE_FILE_REGEX` also matches `.mjs`, `.cjs`, `.mts` and `.cts`, so those paths link as code files; the Pi provider icon is the three-colour pi.dev mark (no longer `currentColor`); the question card's eyebrow pills share one 18 px box and an off decision tag is fainter; `hooks/useUpdateCheck` (Plannotator-only, see "not for hosts") no longer asks GitHub from the browser and returns null unless the server's advert is passed.
-  5. **Questions (core `question-block`).** (a) `QUESTION_AUTHORING_GUIDE` was rewritten (2,213 to 2,654 characters) and now ends with an Inbox-only bullet naming `read_thread`, `supersedes` and `Replaces:`. A host that pastes the guide into its own agent prompts now passes on Plannotator Inbox wording; filter that bullet out or write your own. (b) `parseQuestionBlock` reads a `Replaces:` line whose every token is id-shaped (`msg_…/q-…`, or a bare `q-…`) into the new optional `ParsedQuestion.replaces` instead of context, wherever it sits in the block. Any other `Replaces:` line is prose as before, and `questionKey` is unchanged. (c) `QuestionAnswer` gains optional `by_reply` (kept by `parseQuestionAnswer` only beside `skipped: true`). `formatQuestionAnswersSection` prints such a skip as "Skipped (not answered in this reply)" and adds a count line telling the agent to treat those as skipped.
-  Everything else is additive and inert until a host passes it: on `Viewer` `answerOnly`, `resolveLocalLink`, `questionDecisionLocked`, `renderQuestionCard` / `renderQuestionBelowPrompt`, `refRepo` and `onHostDraft` (also on `HtmlViewer` and `DiagramViewer`, with `DiagramHostDraft`); `ViewerHandle.stepPin` / `revealPin` / `takeSelection`; `HtmlViewer` `hostNavigates`; `AnnotationToolstrip` `hideRedline`; `RenderedMarkdown` `resolveLocalLink` / `resolveImage` / `headingAnchors`; the `PlanCleanDiffView` seams and `foldUnchangedPlanDiff`; `CodeAnnotation.markdownPreview`; `AnnotationPanel` `emptyHint`; `CodeFileView` (the body of `CodeFilePopout`, exported); the Oh My Pi setup hint; Plannotator's own update modules (`Settings` `updateCheckSetting`, `hooks/useUpdateToast`, `hooks/useUpdateCheckSetting`, `utils/updateNotice`). Core adds `crypto`'s `encryptWithKey` / `decryptWithKey` / `deriveRelayKeys`, `diff-files`' `isLineRangeInPatch`, `source-save`'s decided and cross-origin responses, an optional error on `serverSessionMismatchBody`, Inbox wire types (`inbox-attachments.ts`, `inbox-surface-bridge.ts`, both re-exported by `inbox-types`), and `annotatable`'s `isDotenvFileName(name)` (#1568): the dotenv-family rule on a file NAME (`.env`, any name ending in `.env`, `.envrc`, and `.env.*` outside the annotatable docs, so `.env.example` stays). The Inbox attachment rule and Plannotator's HTML asset route both use it; the attachment rule is unchanged.
+  5. **Questions (core `question-block`).** (a) `QUESTION_AUTHORING_GUIDE` was rewritten (2,213 to 2,654 characters) and now ends with an Inbox-only bullet naming `read_thread`, `supersedes` and `Replaces:`. A host that pastes the guide into its own agent prompts now passes on Plannotator Inbox wording; filter that bullet out or write your own. (b) `parseQuestionBlock` reads a `Replaces:` line whose every token is id-shaped (`msg_…/q-…`, or a bare `q-…`) into the new optional `ParsedQuestion.replaces` instead of context, wherever it sits in the block. Any other `Replaces:` line is prose as before, and `questionKey` is unchanged. (c) `QuestionAnswer` gains optional `by_reply` (kept by `parseQuestionAnswer` only beside `skipped: true`). `formatQuestionAnswersSection` prints such a skip as "Skipped (not answered in this reply)" and adds a count line telling the agent to treat those as skipped. Everything else is additive and inert until a host passes it: on `Viewer` `answerOnly`, `resolveLocalLink`, `questionDecisionLocked`, `renderQuestionCard` / `renderQuestionBelowPrompt`, `refRepo` and `onHostDraft` (also on `HtmlViewer` and `DiagramViewer`, with `DiagramHostDraft`); `ViewerHandle.stepPin` / `revealPin` / `takeSelection`; `HtmlViewer` `hostNavigates`; `AnnotationToolstrip` `hideRedline`; `RenderedMarkdown` `resolveLocalLink` / `resolveImage` / `headingAnchors`; the `PlanCleanDiffView` seams and `foldUnchangedPlanDiff`; `CodeAnnotation.markdownPreview`; `AnnotationPanel` `emptyHint`; `CodeFileView` (the body of `CodeFilePopout`, exported); the Oh My Pi setup hint; Plannotator's own update modules (`Settings` `updateCheckSetting`, `hooks/useUpdateToast`, `hooks/useUpdateCheckSetting`, `utils/updateNotice`). Core adds `crypto`'s `encryptWithKey` / `decryptWithKey` / `deriveRelayKeys`, `diff-files`' `isLineRangeInPatch`, `source-save`'s decided and cross-origin responses, an optional error on `serverSessionMismatchBody`, Inbox wire types (`inbox-attachments.ts`, `inbox-surface-bridge.ts`, both re-exported by `inbox-types`), and `annotatable`'s `isDotenvFileName(name)` (#1568): the dotenv-family rule on a file NAME (`.env`, any name ending in `.env`, `.envrc`, and `.env.*` outside the annotatable docs, so `.env.example` stays). The Inbox attachment rule and Plannotator's HTML asset route both use it; the attachment rule is unchanged.
 - **core 0.25.11 / ui 0.51.0: both change. Order: guides.show deploy, then `core` 0.25.11, then `ui` 0.51.0.** ui imports `canonicalQuestionAnswer` and `PI_THINKING_LEVELS`, which no published core before 0.25.11 has, and pins core `0.25.11` exactly. core 0.25.11 pins a new guides.show viewer stylesheet (`viewer.DuqkfIUz.css`, from the gruvbox fix #1721; the viewer JS `viewer.BYGvfCcj.js` is unchanged), which guides.show serves only after a deploy, so run the deploy by hand first (next bullet). **ui 0.51.0 is BREAKING for 0.50.0 consumers of the "Ask this session" exports**: it removes `findUsableSessionBridge`, `resolveSessionBridgeFallback`, the `'fallback'` `SessionAskAction` member, `SessionAskActions`' `fallbackLabel` and `DocumentAIChatPanel`'s `sessionAskFallbackLabel`, and makes a listed bridge the only Ask AI selection. Release notes must say so. Everything else is additive or a fix (including #1725's agent tool switch and offer); see "Ask this session (shipped in 0.50.0; …)", "Comment composer trim (0.51.0; …)", "Ask AI from a diagram comment (0.51.0; …)" and "Questions, restore, drafts and the rest (ui 0.51.0, core 0.25.11)".
 - **guides.show before a core publish that moves the viewer pin.** guides.show deploys on Plannotator release tags only. When a core publish carries a new `guide-viewer-manifest` hash (any change to the shared CSS or the guide chain) and no release tag has shipped it yet, run the deploy by hand first (`gh workflow run guides-show-deploy.yml --ref main`), then check that `curl -I https://guides.show/v1/<css>` and `<js>` from the manifest answer 200. Otherwise every host's guide pages load without that asset (core 0.25.9 hit this; fixed by a manual deploy). The deploy is add-only.
 - **core 0.25.9 / ui 0.49.0 (question host seams): both change. Publish `core` first**: ui imports the new `@plannotator/core/markdown-structure` subpath and the new `findQuestionBlocks` / decision fields, so a ui on a published core 0.25.8 fails to compile in a consumer. See "Question host seams (ui 0.49.0, core 0.25.9)".
@@ -1804,234 +1440,91 @@ Additive, opt-in; Plannotator passes none of it, so its render is unchanged. Add
 
 ## `Settings` `annotateParity` (shipped in 0.46.0)
 
-`<Settings mode="annotate">` takes a new optional `annotateParity?: boolean`,
-default `false`. **A host that omits it sees exactly the annotate Settings it
-had**: General, Theme, Vim, Shortcuts, Files, plus the OpenCode agent-switch
-row when `origin="opencode"`. Plannotator's own annotate app passes `true`,
-which adds the plan-review document tabs (Display, Saving, Labels, Obsidian,
-Bear, Octarine) and hides the agent-switch row, which only ever applied to
-plan approval.
+`<Settings mode="annotate">` takes a new optional `annotateParity?: boolean`, default `false`. **A host that omits it sees exactly the annotate Settings it had**: General, Theme, Vim, Shortcuts, Files, plus the OpenCode agent-switch row when `origin="opencode"`. Plannotator's own annotate app passes `true`, which adds the plan-review document tabs (Display, Saving, Labels, Obsidian, Bear, Octarine) and hides the agent-switch row, which only ever applied to plan approval.
 
-Within those tabs the plan-decision rows stay plan-only: Save Plans and the
-three "Auto-save on Plan Arrival" switches. The Obsidian / Bear / Octarine
-enable switches are the SAME cookies plan review reads on approve, so turning
-one on from annotate also makes plan review save every approved plan there;
-the annotate description says so. `mode="plan"` and `mode="review"` are
-unaffected by the prop. Purely additive: no export, share or archive change.
+Within those tabs the plan-decision rows stay plan-only: Save Plans and the three "Auto-save on Plan Arrival" switches. The Obsidian / Bear / Octarine enable switches are the SAME cookies plan review reads on approve, so turning one on from annotate also makes plan review save every approved plan there; the annotate description says so. `mode="plan"` and `mode="review"` are unaffected by the prop. Purely additive: no export, share or archive change.
 
 ---
 
 ## Diff file tree (0.50.0; no core change)
 
-Asked for by a host that shows a read-only per-file diff list (one Pierre
-`FileDiff` per file) and wants Plannotator's file tree beside it. The tree used
-to live only in `packages/review-editor`, tied to the review's pickers, search,
-worktrees and annotations. Its shared parts moved into this package; nothing
-was rebuilt.
+Asked for by a host that shows a read-only per-file diff list (one Pierre `FileDiff` per file) and wants Plannotator's file tree beside it. The tree used to live only in `packages/review-editor`, tied to the review's pickers, search, worktrees and annotations. Its shared parts moved into this package; nothing was rebuilt.
 
 **What moved, and where.**
 
 | From `packages/review-editor` | To `@plannotator/ui` |
-|---|---|
+| --- | --- |
 | `utils/buildFileTree.ts` (trie, folders-first sort, single-child merge, root unwrap, counts, `getAncestorPaths` / `getVisualFileOrder` / `getAllFolderPaths`) | `utils/diffFileTree.ts`, generic over the file type (`buildDiffFileTree<F>`). The review file is now a re-export shim keeping its old names, with `FileTreeNode = DiffFileTreeNode<DiffFile>`. |
 | `FileTree.tsx`'s expanded-folder state (expand all on a new tree, keep the active file's ancestors open, toggle, toggle all) | `hooks/useDiffFileTreeExpansion.ts` |
 | `FileTreeNode.tsx`'s folder button and the file row's letter / name / counts layout, the `4 + depth * 8` indent | `components/DiffFileTree.tsx`: `DiffFileTreeFolderRow`, `DiffFileTreeFileRowContent`, `diffFileTreeIndent` |
 | `FileRowBits.tsx`'s `ChangeTypeLetter`, `DiffCounts` | `components/DiffFileTree.tsx` (re-exported from `FileRowBits` so `SectionsPanel` is untouched). `ChangeTypeLetter` gained a `'binary'` status (B); the review never produces it. |
 
-The `file-tree-item` CSS was already in `theme.css`. The new pieces are the
-`DiffFileTree` component itself and its ARIA/keyboard handling.
+The `file-tree-item` CSS was already in `theme.css`. The new pieces are the `DiffFileTree` component itself and its ARIA/keyboard handling.
 
-**Review-only, and why.** The review's `FileTree` keeps its own wrapper and
-renders its rows from the shared atoms, adding: the viewed checkbox and the
-hide-viewed filter, stage controls and the staged/committed/untracked marks,
-the annotation badge and `has-annotations` tint, the scroll-highlight row, the
-"Copy path" context menu, the double-click handler, the panel header, view toggle,
-diff-type / base / worktree / evolog pickers, search results, the nav rows
-(PR overview, artifacts, call flow, semantic diff, all files), and its
-**window-wide** j/k/arrow/Home/End shortcut (an app shortcut, gated on inputs,
-menus and dialogs). None of those is a host concern, so `DiffFileTree` takes no
-props for them; a host that needs any of them builds its own row from the atoms,
-as the review does. The review rows also keep their current DOM: no ARIA tree
-roles were added there (that would be a behavior change to Plannotator's app,
-out of scope here).
+**Review-only, and why.** The review's `FileTree` keeps its own wrapper and renders its rows from the shared atoms, adding: the viewed checkbox and the hide-viewed filter, stage controls and the staged/committed/untracked marks, the annotation badge and `has-annotations` tint, the scroll-highlight row, the "Copy path" context menu, the double-click handler, the panel header, view toggle, diff-type / base / worktree / evolog pickers, search results, the nav rows (PR overview, artifacts, call flow, semantic diff, all files), and its **window-wide** j/k/arrow/Home/End shortcut (an app shortcut, gated on inputs, menus and dialogs). None of those is a host concern, so `DiffFileTree` takes no props for them; a host that needs any of them builds its own row from the atoms, as the review does. The review rows also keep their current DOM: no ARIA tree roles were added there (that would be a behavior change to Plannotator's app, out of scope here).
 
-**Keyboard in `DiffFileTree`.** Handled on the tree element only. The file keys
-match the review (ArrowDown/`j`, ArrowUp/`k`, Home, End select files in tree
-order; nothing selected + Down picks the first file); focus follows the
-selection, opening folders as needed. ArrowRight/ArrowLeft follow the WAI-ARIA
-tree pattern for folders. Modifier chords pass through.
+**Keyboard in `DiffFileTree`.** Handled on the tree element only. The file keys match the review (ArrowDown/`j`, ArrowUp/`k`, Home, End select files in tree order; nothing selected + Down picks the first file); focus follows the selection, opening folders as needed. ArrowRight/ArrowLeft follow the WAI-ARIA tree pattern for folders. Modifier chords pass through.
 
-**Parity evidence.** Plannotator's code review was screenshotted on main and on
-this branch with the same static patch (merged chains, A/D/R/M marks, nested
-folders), at rest, after two `j` presses and after collapsing a folder: the
-sidebar screenshots and its `outerHTML` were byte-identical.
+**Parity evidence.** Plannotator's code review was screenshotted on main and on this branch with the same static patch (merged chains, A/D/R/M marks, nested folders), at rest, after two `j` presses and after collapsing a folder: the sidebar screenshots and its `outerHTML` were byte-identical.
 
 ## Comment composer trim (0.51.0; not breaking)
 
-The visible submit hint added noise and is gone from `components/CommentPopover`.
-The composer's one-click thumbs-up was removed in the same change and then
-brought back before any release, so hosts see no API change for it.
+The visible submit hint added noise and is gone from `components/CommentPopover`. The composer's one-click thumbs-up was removed in the same change and then brought back before any release, so hosts see no API change for it.
 
-- **Submit hint text removed** from both composer footers (popover and
-  dialog): the `⌘↵` / `Ctrl+Enter` label no longer renders. The keyboard
-  behavior is unchanged: `Mod+Enter` still saves.
-- **`onQuickLookGood` stays** on `CommentPopover` (published in 0.32.0), with
-  the same contract: optional, absent renders nothing, the parent owns
-  creation and closing, disabled once anything is typed or attached. Only its
-  look changed: it is now an emoji-only 👍 button beside Save (no "Looks
-  good" text), named "Looks good" through `aria-label` and its tooltip, marked
-  `data-quick-look-good`. It takes no key; `Mod+Enter` still saves. Like
-  Save, a click clears the `draftKey` draft and returns focus to the opener.
-  Its classes are all ones the pinned guides.show viewer CSS already has (the
-  disabled grey-out is an inline filter), so it does not change that bundle.
-  Why it is
-  needed: a pinpoint click on an HTML / live-app element opens this composer
-  directly and never shows the selection toolbar, so without it an element
-  cannot get a one-click thumbs-up.
-- **`handleCommentLooksGood` stays** on the `useHtmlAnnotation` return value
-  (`components/html-viewer`), and `HtmlViewer` still passes it, so hosts that
-  render `HtmlViewer` keep the button exactly as in 0.32.0 to 0.50.0. It now
-  shares one commit path with `handleCommentSubmit` (`commitComposerDraft`),
-  so the 👍 carries the same anchor, element context and shift-click extra
-  targets as a typed comment.
+- **Submit hint text removed** from both composer footers (popover and dialog): the `⌘↵` / `Ctrl+Enter` label no longer renders. The keyboard behavior is unchanged: `Mod+Enter` still saves.
+- **`onQuickLookGood` stays** on `CommentPopover` (published in 0.32.0), with the same contract: optional, absent renders nothing, the parent owns creation and closing, disabled once anything is typed or attached. Only its look changed: it is now an emoji-only 👍 button beside Save (no "Looks good" text), named "Looks good" through `aria-label` and its tooltip, marked `data-quick-look-good`. It takes no key; `Mod+Enter` still saves. Like Save, a click clears the `draftKey` draft and returns focus to the opener. Its classes are all ones the pinned guides.show viewer CSS already has (the disabled grey-out is an inline filter), so it does not change that bundle. Why it is needed: a pinpoint click on an HTML / live-app element opens this composer directly and never shows the selection toolbar, so without it an element cannot get a one-click thumbs-up.
+- **`handleCommentLooksGood` stays** on the `useHtmlAnnotation` return value (`components/html-viewer`), and `HtmlViewer` still passes it, so hosts that render `HtmlViewer` keep the button exactly as in 0.32.0 to 0.50.0. It now shares one commit path with `handleCommentSubmit` (`commitComposerDraft`), so the 👍 carries the same anchor, element context and shift-click extra targets as a typed comment.
 
-`THUMBS_UP_LABEL` (`utils/quickLabels`) stays exported; the toolbar path,
-the composer path and `HtmlViewer`'s id filter use it. The trust-boundary
-clamp is untouched.
+`THUMBS_UP_LABEL` (`utils/quickLabels`) stays exported; the toolbar path, the composer path and `HtmlViewer`'s id filter use it. The trust-boundary clamp is untouched.
 
 ---
 
 ## Ask AI from a diagram comment (0.51.0; additive, no core change)
 
-The diagram composer can offer the same "Ask AI" the markdown and HTML
-composers offer. All new props are optional; a host that passes none of them
-renders the composer it had (Cancel + Comment, no Ask AI).
+The diagram composer can offer the same "Ask AI" the markdown and HTML composers offer. All new props are optional; a host that passes none of them renders the composer it had (Cancel + Comment, no Ask AI).
 
-- **`DiagramViewer` / `DiagramPopout` `onAskAI?: DiagramAskAI`** —
-  `(question, anchor, additionalTargets) => boolean | void | Promise<boolean | void>`.
-  `anchor` is the `DiagramAnchor` a comment on that part would carry
-  (`sourceLine` already in document lines). Resolve `false` (or throw) to keep
-  the draft open; anything else closes the composer. The button is disabled
-  until text is typed and has no key binding: Enter stays Comment.
-- **`MermaidBlock` / `GraphvizBlock` (`DiagramBlockProps`) `onAskAI?: CommentAskAIHandler`**
-  and **`askAISourcePath?: string`** — the same handler `Viewer` /
-  `CommentPopover` take. The block builds the `CommentAskAIContext` with
-  `utils/diagramAskAI`'s `diagramAskAIContext`: `kind: 'selection'`, label
-  `"Mermaid diagram node D"`, `text` = the part's label, and `detail` = the
-  export's location line (`diagramAnchorLocationLine`), the engine and family,
-  and the diagram source (bounded to 40 lines / 4000 chars, grown outward
-  from the part's line so the part is always in it; a single line over the
-  budget is cut with `…`) in document lines. `detail` is the #1694 field that
-  `buildDefaultPrompt` puts on the user message before the question. Ignored
-  when `readOnly`. A question asked in the popout closes the popout, since it
-  covers the panel the answer streams into.
-- **`Viewer`** forwards its existing `onAskAI` to its diagram fences (and the
-  `sourcePath` it already sends from the markdown composer), so a host that
-  passes `onAskAI` to `Viewer` gets Ask AI on diagram comments too. A host
-  that wants Ask AI on text but not on diagrams has no switch for that yet.
+- **`DiagramViewer` / `DiagramPopout` `onAskAI?: DiagramAskAI`** — `(question, anchor, additionalTargets) => boolean | void | Promise<boolean | void>`. `anchor` is the `DiagramAnchor` a comment on that part would carry (`sourceLine` already in document lines). Resolve `false` (or throw) to keep the draft open; anything else closes the composer. The button is disabled until text is typed and has no key binding: Enter stays Comment.
+- **`MermaidBlock` / `GraphvizBlock` (`DiagramBlockProps`) `onAskAI?: CommentAskAIHandler`** and **`askAISourcePath?: string`** — the same handler `Viewer` / `CommentPopover` take. The block builds the `CommentAskAIContext` with `utils/diagramAskAI`'s `diagramAskAIContext`: `kind: 'selection'`, label `"Mermaid diagram node D"`, `text` = the part's label, and `detail` = the export's location line (`diagramAnchorLocationLine`), the engine and family, and the diagram source (bounded to 40 lines / 4000 chars, grown outward from the part's line so the part is always in it; a single line over the budget is cut with `…`) in document lines. `detail` is the #1694 field that `buildDefaultPrompt` puts on the user message before the question. Ignored when `readOnly`. A question asked in the popout closes the popout, since it covers the panel the answer streams into.
+- **`Viewer`** forwards its existing `onAskAI` to its diagram fences (and the `sourcePath` it already sends from the markdown composer), so a host that passes `onAskAI` to `Viewer` gets Ask AI on diagram comments too. A host that wants Ask AI on text but not on diagrams has no switch for that yet.
 
-Pinned by `components/DiagramBlock.askAI.test.tsx` and
-`utils/diagramAskAI.test.ts`.
+Pinned by `components/DiagramBlock.askAI.test.tsx` and `utils/diagramAskAI.test.ts`.
 
 ---
 
 ## Ask AI names a text selection's source lines (ui 0.52.0; additive, no core change)
 
-An Ask AI question asked from a markdown text selection now says which
-source lines the selection is on, so a phrase that occurs more than once in
-the document is no longer ambiguous (#1731). Nothing to pass; a host that
-ignores the new fields keeps working.
+An Ask AI question asked from a markdown text selection now says which source lines the selection is on, so a phrase that occurs more than once in the document is no longer ambiguous (#1731). Nothing to pass; a host that ignores the new fields keeps working.
 
-- **`CommentAskAIContext.lineStart?` / `lineEnd?`** and
-  **`AIQuestion.scope.lineStart?` / `lineEnd?`** (1-based, additive). `Viewer`
-  fills them on the context its text-selection composer and its code-block
-  composer hand to `onAskAI`: the span of the enclosing block, which for a
-  selection within one block is the same span the exported annotation from
-  that selection prints as `(line 41)` / `(lines 41–44)`. A selection over
-  several blocks gives a range from the first block's start line to the last
-  block's end line, while the export names only the first block. The global
-  composer, HTML / live-app
-  pinpoints and diagram comments carry none (diagrams already send their line
-  in `detail`).
-- **`buildDefaultPrompt`** appends them to the `Source:` line:
-  `Source: /docs/plan.md, line 41` or `Source: /docs/plan.md, lines 41–44`
-  (`Source: line 41` with no `sourcePath`). A scope without them, or with a
-  value that is not a positive integer, prints exactly what it printed before.
-  A host that maps `CommentAskAIContext` onto `AIQuestion.scope` field by
-  field must copy the two fields to get the line into the question.
-- **New pure helper `selectionSourceLines(blocks, blockIds)`** (`utils/parser`)
-  returns `{ lineStart, lineEnd }` or `null`.
-- **`CommentPopoverState.blockIds?`** (`hooks/useAnnotationHighlighter`,
-  additive): the `data-block-id`s the pending selection covers, which is what
-  `Viewer` maps to lines.
+- **`CommentAskAIContext.lineStart?` / `lineEnd?`** and **`AIQuestion.scope.lineStart?` / `lineEnd?`** (1-based, additive). `Viewer` fills them on the context its text-selection composer and its code-block composer hand to `onAskAI`: the span of the enclosing block, which for a selection within one block is the same span the exported annotation from that selection prints as `(line 41)` / `(lines 41–44)`. A selection over several blocks gives a range from the first block's start line to the last block's end line, while the export names only the first block. The global composer, HTML / live-app pinpoints and diagram comments carry none (diagrams already send their line in `detail`).
+- **`buildDefaultPrompt`** appends them to the `Source:` line: `Source: /docs/plan.md, line 41` or `Source: /docs/plan.md, lines 41–44` (`Source: line 41` with no `sourcePath`). A scope without them, or with a value that is not a positive integer, prints exactly what it printed before. A host that maps `CommentAskAIContext` onto `AIQuestion.scope` field by field must copy the two fields to get the line into the question.
+- **New pure helper `selectionSourceLines(blocks, blockIds)`** (`utils/parser`) returns `{ lineStart, lineEnd }` or `null`.
+- **`CommentPopoverState.blockIds?`** (`hooks/useAnnotationHighlighter`, additive): the `data-block-id`s the pending selection covers, which is what `Viewer` maps to lines.
 
-Lines are document lines of the markdown the `Viewer` was given (frontmatter
-counted). Plannotator drops them for a converted HTML / URL source, whose
-converted markdown lines do not exist in the original file (its mapping is
-`packages/editor/askScope.ts`, pinned by `askScope.test.ts`). Pinned by
-`components/Viewer.askAISelectionLine.test.tsx` (DOM-gated),
-`utils/parser.selectionLines.test.ts` (including parity with the export
-heading for single-block selections) and `utils/aiPrompt.test.ts`.
+Lines are document lines of the markdown the `Viewer` was given (frontmatter counted). Plannotator drops them for a converted HTML / URL source, whose converted markdown lines do not exist in the original file (its mapping is `packages/editor/askScope.ts`, pinned by `askScope.test.ts`). Pinned by `components/Viewer.askAISelectionLine.test.tsx` (DOM-gated), `utils/parser.selectionLines.test.ts` (including parity with the export heading for single-block selections) and `utils/aiPrompt.test.ts`.
 
 ---
 
 ## `CompletionOverlay` `done` state (ui 0.52.0; additive)
 
-`submitted` accepts a new value, `'done'`: the session finished with nothing
-sent (Plannotator uses it for an annotate Done with nothing to send). It
-renders a neutral check icon; the host still supplies the title and subtitle.
-`ComponentProps<typeof CompletionOverlay>['submitted']` therefore now includes
-`'done'`, so a host that switches exhaustively over that type gets one more
-case to handle.
+`submitted` accepts a new value, `'done'`: the session finished with nothing sent (Plannotator uses it for an annotate Done with nothing to send). It renders a neutral check icon; the host still supplies the title and subtitle. `ComponentProps<typeof CompletionOverlay>['submitted']` therefore now includes `'done'`, so a host that switches exhaustively over that type gets one more case to handle.
 
-Neither `'done'` nor `'exited'` (Close) renders the footer's "Your response
-has been sent." line any more, since neither sends anything. That line only
-appears in the auto-close `closed` phase (an immediate auto-close whose close
-request went to a host window such as Glimpse or the VS Code panel's parent),
-so this is a visible change for `'exited'` only there. Every other value
-renders exactly as before. The overlay root now carries
-`data-completion-state={submitted}`.
+Neither `'done'` nor `'exited'` (Close) renders the footer's "Your response has been sent." line any more, since neither sends anything. That line only appears in the auto-close `closed` phase (an immediate auto-close whose close request went to a host window such as Glimpse or the VS Code panel's parent), so this is a visible change for `'exited'` only there. Every other value renders exactly as before. The overlay root now carries `data-completion-state={submitted}`.
 
 ## Quick Labels: reorder and editable emoji (ui 0.52.0; additive, no core change)
 
-Settings → Labels (#1736) lets a person move a label up or down (per-row
-buttons, `aria-label="Move <text> up|down"`, a polite live region announces
-the new position and key) and change its emoji (a one-emoji field; anything
-that is not exactly one emoji is shown invalid, never saved, and reverts on
-blur). The tab now lives in `components/settings/QuickLabelsTab` and
-`Settings` renders it; nothing about `Settings`' props changed.
+Settings → Labels (#1736) lets a person move a label up or down (per-row buttons, `aria-label="Move <text> up|down"`, a polite live region announces the new position and key) and change its emoji (a one-emoji field; anything that is not exactly one emoji is shown invalid, never saved, and reverts on blur). The tab now lives in `components/settings/QuickLabelsTab` and `Settings` renders it; nothing about `Settings`' props changed.
 
-**The persisted shape is unchanged.** Labels are still saved as
-`QuickLabel[]` under `plannotator-quick-labels` through the storage backend,
-with the same fields; a reorder is just a different array order and an emoji
-edit a different `emoji` value. Rows get a stable identity for the editing
-session only (it is never written, so an older reader sees nothing new and the
-cookie does not grow). `QuickLabel.id` keeps its old meaning (derived from the
-text when the text is edited; `custom-<ts>` for new labels) and is still not
-unique: the list renderer `QuickLabelDropdown` now keys rows by position, so
-two labels with the same text no longer collide.
+**The persisted shape is unchanged.** Labels are still saved as `QuickLabel[]` under `plannotator-quick-labels` through the storage backend, with the same fields; a reorder is just a different array order and an emoji edit a different `emoji` value. Rows get a stable identity for the editing session only (it is never written, so an older reader sees nothing new and the cookie does not grow). `QuickLabel.id` keeps its old meaning (derived from the text when the text is edited; `custom-<ts>` for new labels) and is still not unique: the list renderer `QuickLabelDropdown` now keys rows by position, so two labels with the same text no longer collide.
 
 What a host should know:
 
-- **Position is the key binding.** Alt/⌥1…9, 0 apply the label at positions
-  1…10 (`quickLabelShortcutDigit` / `quickLabelIndexForDigit`); moving a label
-  in Settings is what remaps its key. Lists are read once when a toolbar or
-  picker mounts, so a change applies to the next selection.
-- **An annotation keeps the emoji it was created with.** The label is copied
-  into the annotation as `${emoji} ${text}`; editing the emoji (like editing
-  the text) affects only annotations created afterwards.
-- New pure exports in `utils/quickLabels`: `quickLabelShortcutDigit`,
-  `quickLabelIndexForDigit`, `moveQuickLabel`, `parseQuickLabelEmoji` (one
-  emoji grapheme, including ZWJ sequences, flags, keycaps and skin tones, or
-  null) and `emojiFromFieldInput`. Nothing was removed or renamed.
+- **Position is the key binding.** Alt/⌥1…9, 0 apply the label at positions 1…10 (`quickLabelShortcutDigit` / `quickLabelIndexForDigit`); moving a label in Settings is what remaps its key. Lists are read once when a toolbar or picker mounts, so a change applies to the next selection.
+- **An annotation keeps the emoji it was created with.** The label is copied into the annotation as `${emoji} ${text}`; editing the emoji (like editing the text) affects only annotations created afterwards.
+- New pure exports in `utils/quickLabels`: `quickLabelShortcutDigit`, `quickLabelIndexForDigit`, `moveQuickLabel`, `parseQuickLabelEmoji` (one emoji grapheme, including ZWJ sequences, flags, keycaps and skin tones, or null) and `emojiFromFieldInput`. Nothing was removed or renamed.
 
 ## Question decision toggle and status tag (ui 0.52.0; additive, no core change)
 
-What Workspaces asked for: the reviewer can switch a `Decision: when answered`
-question's recording off and on from the card itself, and the host can draw
-its own status tag. Three optional props on `Viewer`, forwarded through
-`BlockRenderer` to `QuestionBlock` the way `renderQuestionFooter` is.
-Plannotator passes none of them, so its cards render exactly as before.
+What Workspaces asked for: the reviewer can switch a `Decision: when answered` question's recording off and on from the card itself, and the host can draw its own status tag. Three optional props on `Viewer`, forwarded through `BlockRenderer` to `QuestionBlock` the way `renderQuestionFooter` is. Plannotator passes none of them, so its cards render exactly as before.
 
 | `Viewer` | `BlockRenderer` | `QuestionBlock` |
 | --- | --- | --- |
@@ -2039,161 +1532,44 @@ Plannotator passes none of them, so its cards render exactly as before.
 | `onToggleQuestionDecisionRecording?: (key, next) => void` | same | `onToggleDecisionRecording?: (key, next) => void` |
 | `questionStatusTag?: 'card' \| 'none'` | same | `statusTag?: 'card' \| 'none'` |
 
-- **Recording state** (`decisionRecording`, default `true`; on `Viewer` a
-  function of the question, called per question card, so it can read your
-  store by `question.question.key`). It applies only to a question carrying
-  `Decision: when answered` (`decisionOnAnswer`) whose decision is not
-  already recorded. Off draws the same "Records a decision" tag dimmed (since
-  the eyebrow fix below: `--muted-foreground` mixed 55% with transparent, so
-  it reads as off beside the "Open" tag, which is plain `--muted-foreground`)
-  with a dotted outline and no fill (never different
-  words), and hides the "Answering this
-  records a decision" row (`[data-question-decision-row]`). A recorded
-  decision (`Decision: [statement](url)`) and a question with no decision line
-  are never affected.
-- **The toggle** (`onToggleDecisionRecording`): the tag becomes
-  `<button type="button" aria-pressed>` with `[data-question-decision-toggle]`,
-  keyboard operable, a focus ring (a ring, not an outline: the dotted outline
-  draws the off state). A click calls the handler with the question's key and
-  the NEXT state; the card does not keep the state itself, so pass it back
-  through `decisionRecording` / `questionDecisionRecording`.
-- **Read-only cards never offer the toggle.** A card is read-only when it has
-  no answer handler (`Viewer`: `readOnly`, or neither `onAnswerQuestion` nor
-  `onSaveQuestionAnswer`); it draws the tag in its current state as a plain
-  tag. `Viewer` also drops `onToggleQuestionDecisionRecording` under
-  `readOnly`, like the answer handlers.
-- **`decisionRecording: false` without a handler** is honored: the static tag
-  is drawn off and the row is hidden. Use it to show a state the reviewer may
-  not change.
-- **Attributes.** `data-question-decision` keeps its values (`on-answer`,
-  `recorded`) whatever the toggle says, so a selector keyed on the question's
-  kind does not move. A separate `data-question-decision-recording="on" | "off"`
-  appears on the card only for a `decisionOnAnswer` question when the host
-  passed `decisionRecording` or the handler; a card with neither carries no
-  new attribute.
-- **`statusTag: 'none'`** hides the card's own Open / Answered / Settled /
-  Skipped tag; the decision tags ("Decision", "Records a decision") stay, and
-  `data-question-status` still carries the status for your own tag.
-- **No stylesheet change.** The toggle reuses utility classes the package
-  already ships, and the off state is an inline style, so `styles.css` and
-  the guides.show viewer manifest are unchanged (no guides.show deploy needed
-  for this).
+- **Recording state** (`decisionRecording`, default `true`; on `Viewer` a function of the question, called per question card, so it can read your store by `question.question.key`). It applies only to a question carrying `Decision: when answered` (`decisionOnAnswer`) whose decision is not already recorded. Off draws the same "Records a decision" tag dimmed (since the eyebrow fix below: `--muted-foreground` mixed 55% with transparent, so it reads as off beside the "Open" tag, which is plain `--muted-foreground`) with a dotted outline and no fill (never different words), and hides the "Answering this records a decision" row (`[data-question-decision-row]`). A recorded decision (`Decision: [statement](url)`) and a question with no decision line are never affected.
+- **The toggle** (`onToggleDecisionRecording`): the tag becomes `<button type="button" aria-pressed>` with `[data-question-decision-toggle]`, keyboard operable, a focus ring (a ring, not an outline: the dotted outline draws the off state). A click calls the handler with the question's key and the NEXT state; the card does not keep the state itself, so pass it back through `decisionRecording` / `questionDecisionRecording`.
+- **Read-only cards never offer the toggle.** A card is read-only when it has no answer handler (`Viewer`: `readOnly`, or neither `onAnswerQuestion` nor `onSaveQuestionAnswer`); it draws the tag in its current state as a plain tag. `Viewer` also drops `onToggleQuestionDecisionRecording` under `readOnly`, like the answer handlers.
+- **`decisionRecording: false` without a handler** is honored: the static tag is drawn off and the row is hidden. Use it to show a state the reviewer may not change.
+- **Attributes.** `data-question-decision` keeps its values (`on-answer`, `recorded`) whatever the toggle says, so a selector keyed on the question's kind does not move. A separate `data-question-decision-recording="on" | "off"` appears on the card only for a `decisionOnAnswer` question when the host passed `decisionRecording` or the handler; a card with neither carries no new attribute.
+- **`statusTag: 'none'`** hides the card's own Open / Answered / Settled / Skipped tag; the decision tags ("Decision", "Records a decision") stay, and `data-question-status` still carries the status for your own tag.
+- **No stylesheet change.** The toggle reuses utility classes the package already ships, and the off state is an inline style, so `styles.css` and the guides.show viewer manifest are unchanged (no guides.show deploy needed for this).
 
-Pinned by `components/blocks/QuestionBlock.decisionToggle.test.tsx`
-(DOM-gated): the toggle's button, `aria-pressed` and handler arguments, the
-row hidden when off, recorded and plain questions untouched, read-only cards
-static, `statusTag: 'none'`, the `Viewer` threading, and a card with none of
-the props rendering the same markup.
+Pinned by `components/blocks/QuestionBlock.decisionToggle.test.tsx` (DOM-gated): the toggle's button, `aria-pressed` and handler arguments, the row hidden when off, recorded and plain questions untouched, read-only cards static, `statusTag: 'none'`, the `Viewer` threading, and a card with none of the props rendering the same markup.
 
 ## Decision toggle on any question, and an opener for the host's decision card (ui 0.52.1; additive, no core change)
 
-Two gaps Workspaces found in 0.52.0 against its approved Inbox design
-("the tag is the switch" on every question, off by default; "clicking the
-tag's words opens the decision card"). Plannotator passes none of this, and a
-card without the new props renders byte-identically to 0.52.0 (checked by
-rendering main and the branch through `BlockRenderer` and `Viewer`,
-interactive and read-only, with no props, with a 0.52.0-shaped host, and with
-a 0.52.0 host returning a boolean for every question).
+Two gaps Workspaces found in 0.52.0 against its approved Inbox design ("the tag is the switch" on every question, off by default; "clicking the tag's words opens the decision card"). Plannotator passes none of this, and a card without the new props renders byte-identically to 0.52.0 (checked by rendering main and the branch through `BlockRenderer` and `Viewer`, interactive and read-only, with no props, with a 0.52.0-shaped host, and with a 0.52.0 host returning a boolean for every question).
 
 | `Viewer` | `BlockRenderer` | `QuestionBlock` |
 | --- | --- | --- |
 | `questionDecisionScope?: 'when-answered' \| 'any'` | same | `decisionScope?: 'when-answered' \| 'any'` |
 | `onOpenQuestionDecision?: (key, anchor: HTMLElement) => void` | same | `onOpenDecision?: (key, anchor: HTMLElement) => void` |
 
-1. **Any question can record a decision, opt-in.** With
-   `questionDecisionScope="any"` (`decisionScope: 'any'`),
-   `decisionRecording` / `questionDecisionRecording` also reaches a question
-   WITHOUT a decision line: a boolean adds the "◇ Records a decision" tag in
-   that state (and, with `onToggleDecisionRecording`, makes it the toggle),
-   `undefined` leaves the question as it was (no tag). The default,
-   `'when-answered'`, is the 0.52.0 behaviour: only `Decision: when answered`
-   questions carry the tag, and a boolean returned for a plain question is
-   ignored, as 0.52.0 documented. It is an explicit opt-in rather than
-   "a boolean means show it" so that a 0.52.0 host that returns a boolean for
-   every question does not grow tags on its plain questions in a patch
-   release. On shows the same "Answering this records
-   a decision" row a `Decision: when answered` question shows; off hides it.
-   The default for such a question is whatever you return: start it `false`
-   for "off by default". A question with a recorded decision
-   (`Decision: [statement](url)`) is still never affected, and
-   `data-question-decision` still describes the question's own line (absent
-   for a plain question); `data-question-decision-recording="on" | "off"`
-   appears once you supply a state.
-2. **A separate opener (`onOpenDecision` / `onOpenQuestionDecision`).** Given,
-   the tag is drawn as two adjacent targets inside one visual tag
-   (`[data-question-decision-tag]`), siblings, never nested:
-   - the diamond is the switch: `<button aria-pressed aria-label="Record as a
-     decision" data-question-decision-toggle>` calling
-     `onToggleDecisionRecording(key, next)`. Without a toggle handler the
-     diamond is decoration, not a control.
-   - the words "Records a decision" are `<button aria-haspopup="dialog"
-     data-question-decision-open>`, calling `onOpenDecision(key, element)`
-     with the words' own button as the popover anchor. The card keeps no
-     open state; your popover owns focus and returns it to the anchor.
-   The opener is offered whether recording is on or off: what an off
-   question's card does (switch it on as it opens, or open a card that says
-   it is off) is the host's call. Tab order is switch, then words, both with
-   the `ring-2 ring-primary` focus ring the 0.52.0 toggle uses (a ring, not
-   an outline, because the dotted outline draws the off state, which is now
-   on the wrapping tag). The off look was unchanged here: muted-foreground
-   text and a dotted outline (#1744's contrast fix); see "Question card
-   eyebrow" below for the fade it has since. Without `onOpenDecision` the
-   whole tag is the toggle exactly as in 0.52.0.
-3. **Read-only cards are never interactive.** No answer handler (or
-   `Viewer` `readOnly`, which also drops `onOpenQuestionDecision`) draws the
-   tag as a plain tag in its current state.
+1. **Any question can record a decision, opt-in.** With `questionDecisionScope="any"` (`decisionScope: 'any'`), `decisionRecording` / `questionDecisionRecording` also reaches a question WITHOUT a decision line: a boolean adds the "◇ Records a decision" tag in that state (and, with `onToggleDecisionRecording`, makes it the toggle), `undefined` leaves the question as it was (no tag). The default, `'when-answered'`, is the 0.52.0 behaviour: only `Decision: when answered` questions carry the tag, and a boolean returned for a plain question is ignored, as 0.52.0 documented. It is an explicit opt-in rather than "a boolean means show it" so that a 0.52.0 host that returns a boolean for every question does not grow tags on its plain questions in a patch release. On shows the same "Answering this records a decision" row a `Decision: when answered` question shows; off hides it. The default for such a question is whatever you return: start it `false` for "off by default". A question with a recorded decision (`Decision: [statement](url)`) is still never affected, and `data-question-decision` still describes the question's own line (absent for a plain question); `data-question-decision-recording="on" | "off"` appears once you supply a state.
+2. **A separate opener (`onOpenDecision` / `onOpenQuestionDecision`).** Given, the tag is drawn as two adjacent targets inside one visual tag (`[data-question-decision-tag]`), siblings, never nested:
+   - the diamond is the switch: `<button aria-pressed aria-label="Record as a decision" data-question-decision-toggle>` calling `onToggleDecisionRecording(key, next)`. Without a toggle handler the diamond is decoration, not a control.
+   - the words "Records a decision" are `<button aria-haspopup="dialog" data-question-decision-open>`, calling `onOpenDecision(key, element)` with the words' own button as the popover anchor. The card keeps no open state; your popover owns focus and returns it to the anchor. The opener is offered whether recording is on or off: what an off question's card does (switch it on as it opens, or open a card that says it is off) is the host's call. Tab order is switch, then words, both with the `ring-2 ring-primary` focus ring the 0.52.0 toggle uses (a ring, not an outline, because the dotted outline draws the off state, which is now on the wrapping tag). The off look was unchanged here: muted-foreground text and a dotted outline (#1744's contrast fix); see "Question card eyebrow" below for the fade it has since. Without `onOpenDecision` the whole tag is the toggle exactly as in 0.52.0.
+3. **Read-only cards are never interactive.** No answer handler (or `Viewer` `readOnly`, which also drops `onOpenQuestionDecision`) draws the tag as a plain tag in its current state.
 
-Measured in headless Chromium with the default theme: switch and words are
-7.37:1 (dark) / 8.98:1 (light) off, 5.84:1 / 5.15:1 on; the focus ring is
-7.53:1 / 6.53:1 against the card. The split tag draws exactly the 0.52.0 tag
-(127.66 × 17.75 px, the same 4 px between diamond and words). Target size
-(WCAG 2.5.8) is met without changing that look: the diamond (18 × 17.75 px
-drawn) carries an invisible `before:` box 6 px past it on every side, so it
-clicks as 24 × 29.75 px; the words, positioned and later in the tree, paint
-over the box's right-hand part, so a click on the words is always the words,
-and the words (110 px wide) meet the spacing exception.
+Measured in headless Chromium with the default theme: switch and words are 7.37:1 (dark) / 8.98:1 (light) off, 5.84:1 / 5.15:1 on; the focus ring is 7.53:1 / 6.53:1 against the card. The split tag draws exactly the 0.52.0 tag (127.66 × 17.75 px, the same 4 px between diamond and words). Target size (WCAG 2.5.8) is met without changing that look: the diamond (18 × 17.75 px drawn) carries an invisible `before:` box 6 px past it on every side, so it clicks as 24 × 29.75 px; the words, positioned and later in the tree, paint over the box's right-hand part, so a click on the words is always the words, and the words (110 px wide) meet the spacing exception.
 
-**No stylesheet change**: only utility classes the package already ships
-(the hit box is the `before:absolute before:-inset-1.5 before:content-['']`
-pattern of the annotation panel's icon buttons), so `styles.css` and the
-guides.show viewer manifest are unchanged (`check:manifest` in sync).
+**No stylesheet change**: only utility classes the package already ships (the hit box is the `before:absolute before:-inset-1.5 before:content-['']` pattern of the annotation panel's icon buttons), so `styles.css` and the guides.show viewer manifest are unchanged (`check:manifest` in sync).
 
-Pinned by `components/blocks/QuestionBlock.decisionAnyQuestion.test.tsx`
-(DOM-gated): the tag on a plain question only with the `'any'` scope and a
-supplied state (a boolean without the scope changes nothing), the
-toggle's arguments and the row on/off, the switch and the opener as sibling
-buttons with the anchor element, tab order, the opener without a toggle
-handler, 0.52.0 behavior without `onOpenDecision`, read-only cards, `Viewer`
-threading, and no-prop markup.
+Pinned by `components/blocks/QuestionBlock.decisionAnyQuestion.test.tsx` (DOM-gated): the tag on a plain question only with the `'any'` scope and a supplied state (a boolean without the scope changes nothing), the toggle's arguments and the row on/off, the switch and the opener as sibling buttons with the anchor element, tab order, the opener without a toggle handler, 0.52.0 behavior without `onOpenDecision`, read-only cards, `Viewer` threading, and no-prop markup.
 
 ## Question card eyebrow: the off decision tag reads as off; the pills align (ui 0.53.0; styling only)
 
-No prop, attribute or markup change; a host that passes nothing renders the
-same elements with new classes on the eyebrow's pills.
+No prop, attribute or markup change; a host that passes nothing renders the same elements with new classes on the eyebrow's pills.
 
-- **The off tag fades.** `muted-foreground` alone was exactly the color of
-  the "Open" tag beside it (8.98:1 light, 7.37:1 dark against the card in
-  the default theme), so an off tag read as barely dimmer than an on one.
-  The off color is now `color-mix(in oklab, var(--muted-foreground) 55%,
-  transparent)`: text, icon and dotted outline (all `currentColor`) at the
-  strength `opacity: 0.55` would give, measured at 2.76:1 (light) and
-  3.06:1 (dark). It is deliberately not `opacity`, which would also fade
-  the `ring-primary` focus ring on the switch and the words; the ring stays
-  at full strength. Still inline, still on `[data-question-decision-tag]`
-  (split tag) or the toggle / static tag.
-- **One pill box.** Every pill in the eyebrow (Open / Answered / Settled /
-  Skipped, "Decision", "Records a decision" in all three forms) is 18 px
-  tall (`h-[18px]`, `leading-4`) with a 1 px border, transparent except on
-  "Open", so the dashed tag is no longer 2 px taller. The pill group is an
-  `inline-flex items-center gap-1` row, so the split tag (whose inline-flex
-  baseline came from its icon-only switch) no longer sits higher than the
-  status tag. Measured in Chromium in the Inbox: every pair now shares
-  height (18 px) and centre in every state, where "Open" and "Skipped" were
-  1.6 px lower and "Open" 2 px taller.
-- **guides.show viewer unchanged.** The viewer's stylesheet scans
-  `packages/ui/components`, so only classes it already ships are used, and
-  `align-[1px]` (now inert inside the flex row) is kept because it is its
-  only use; `check:manifest` stays in sync, no deploy.
+- **The off tag fades.** `muted-foreground` alone was exactly the color of the "Open" tag beside it (8.98:1 light, 7.37:1 dark against the card in the default theme), so an off tag read as barely dimmer than an on one. The off color is now `color-mix(in oklab, var(--muted-foreground) 55%, transparent)`: text, icon and dotted outline (all `currentColor`) at the strength `opacity: 0.55` would give, measured at 2.76:1 (light) and 3.06:1 (dark). It is deliberately not `opacity`, which would also fade the `ring-primary` focus ring on the switch and the words; the ring stays at full strength. Still inline, still on `[data-question-decision-tag]` (split tag) or the toggle / static tag.
+- **One pill box.** Every pill in the eyebrow (Open / Answered / Settled / Skipped, "Decision", "Records a decision" in all three forms) is 18 px tall (`h-[18px]`, `leading-4`) with a 1 px border, transparent except on "Open", so the dashed tag is no longer 2 px taller. The pill group is an `inline-flex items-center gap-1` row, so the split tag (whose inline-flex baseline came from its icon-only switch) no longer sits higher than the status tag. Measured in Chromium in the Inbox: every pair now shares height (18 px) and centre in every state, where "Open" and "Skipped" were 1.6 px lower and "Open" 2 px taller.
+- **guides.show viewer unchanged.** The viewer's stylesheet scans `packages/ui/components`, so only classes it already ships are used, and `align-[1px]` (now inert inside the flex row) is kept because it is its only use; `check:manifest` stays in sync, no deploy.
 
 ---
 
@@ -2225,7 +1601,7 @@ The renderer is `components/blocks/BlockquoteBlock` (BlockRenderer's non-alert `
 
 **Heading rule (also changes top-level parsing).** A heading is now 1 to 6 `#` followed by a space or the end of the line (CommonMark ATX). Before, any line starting with `#` was a heading, so `#123 fixed`, `#hashtag` and `#!/bin/sh` rendered as `<h1>` (an issue ref at the start of a line lost its link). They are now paragraph text, at top level and inside quotes; `####### seven` is text too. `# Title`, `###` and `###### Six` are unchanged.
 
-**What a quoted line now renders as.** Inside a quote, a line is parsed the way the same line is parsed at top level, so these quoted lines render as their block type where they used to render as literal text in a quote of their own: `- `, `* `, `1. ` (list items, nesting by indentation), `# ` headings, ```` ``` ```` fences, `|` tables, `---` / `***` rules, `$$` / `\[` display math, `:::kind` directives (a `:::question` as a plain callout), block-level HTML tags (`<details>` …), and `>` (a nested quote).
+**What a quoted line now renders as.** Inside a quote, a line is parsed the way the same line is parsed at top level, so these quoted lines render as their block type where they used to render as literal text in a quote of their own: `- `, `* `, `1. ` (list items, nesting by indentation), `# ` headings, ` ``` ` fences, `|` tables, `---` / `***` rules, `$$` / `\[` display math, `:::kind` directives (a `:::question` as a plain callout), block-level HTML tags (`<details>` …), and `>` (a nested quote).
 
 Unchanged: GitHub alerts (`> [!NOTE]` … keep their old body text and `AlertBlock`), single-line and wrapped prose quotes, the `Block` type, every prop. What a host may notice: block ids after a quote that used to split shift down (ids are positional; restore re-anchors by text as for any edit), and a host that reads `block.content` of a quote sees the inner markdown (fences, list markers) where it used to see one line.
 

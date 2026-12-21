@@ -1,9 +1,9 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import App from '@plannotator/editor';
-import '@plannotator/editor/styles';
+import App from "@plannotator/editor";
+import React from "react";
+import ReactDOM from "react-dom/client";
+import "@plannotator/editor/styles";
 
-const rootElement = document.getElementById('root');
+const rootElement = document.getElementById("root");
 if (!rootElement) {
   throw new Error("Could not find root element to mount to");
 }

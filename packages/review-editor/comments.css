@@ -27,13 +27,20 @@
   cursor: pointer;
   /* Soft two-layer shadow (close contact + ambient lift) for a card that reads
      as elevated above the diff without a heavy border. */
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 10px rgb(0 0 0 / 0.04);
-  transition: border-color 150ms, box-shadow 150ms, background 150ms;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 4px 10px rgb(0 0 0 / 0.04);
+  transition:
+    border-color 150ms,
+    box-shadow 150ms,
+    background 150ms;
 }
 
 .review-comment:hover {
   border-color: var(--muted-foreground);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 6px 16px rgb(0 0 0 / 0.07);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 6px 16px rgb(0 0 0 / 0.07);
 }
 
 /* The thread's slot starts after the numbers. Pierre makes the code pane an
@@ -41,7 +48,10 @@
 [data-pn-compact-review-shell] diffs-container:has([data-discussion-id]) {
   --pn-discussion-row-z: 4;
 }
-[data-pn-compact-review-shell] diffs-container [slot^="annotation-"] [data-discussion-id] {
+[data-pn-compact-review-shell]
+  diffs-container
+  [slot^="annotation-"]
+  [data-discussion-id] {
   width: auto;
   max-width: none;
   margin-inline-start: calc(100% - 100cqi + 0.25rem);
@@ -50,7 +60,9 @@
 
 /* Touch has no reliable hover; actions must be visible before the first tap. */
 @media (hover: none), (pointer: coarse) {
-  .review-comment-actions { opacity: 1; }
+  .review-comment-actions {
+    opacity: 1;
+  }
   .review-comment-actions button {
     display: inline-flex;
     align-items: center;
@@ -66,7 +78,9 @@
 .review-comment.is-selected,
 .review-comment.is-selected:hover {
   border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary), 0 4px 12px rgb(0 0 0 / 0.06);
+  box-shadow:
+    0 0 0 1px var(--primary),
+    0 4px 12px rgb(0 0 0 / 0.06);
 }
 
 .review-comment-header {
@@ -173,7 +187,10 @@
   background: transparent;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0ms, background 0ms, border-color 0ms;
+  transition:
+    color 0ms,
+    background 0ms,
+    border-color 0ms;
   user-select: none;
 }
 
@@ -185,7 +202,10 @@
 
 /* Ease off on leave */
 .cc-tag:not(:hover) {
-  transition: color 150ms ease-out, background 150ms ease-out, border-color 150ms ease-out;
+  transition:
+    color 150ms ease-out,
+    background 150ms ease-out,
+    border-color 150ms ease-out;
 }
 
 /* Active press feedback */
@@ -266,7 +286,9 @@
   background: var(--muted);
   border: 1px solid var(--border);
   flex-shrink: 0;
-  transition: background 150ms ease-out, border-color 150ms ease-out;
+  transition:
+    background 150ms ease-out,
+    border-color 150ms ease-out;
 }
 
 .cc-toggle-thumb {
@@ -277,7 +299,9 @@
   height: 0.375rem;
   border-radius: 9999px;
   background: var(--muted-foreground);
-  transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1), background 150ms ease-out;
+  transition:
+    transform 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    background 150ms ease-out;
 }
 
 /* Blocking ON state */
@@ -297,8 +321,8 @@
 
 /* Generic ON state for cc-toggle (non-destructive) */
 .cc-blocking-toggle.is-on .cc-toggle-track {
-  background: oklch(from var(--accent) l c h / 0.20);
-  border-color: oklch(from var(--accent) l c h / 0.40);
+  background: oklch(from var(--accent) l c h / 0.2);
+  border-color: oklch(from var(--accent) l c h / 0.4);
 }
 
 .cc-blocking-toggle.is-on .cc-toggle-thumb {
@@ -363,7 +387,7 @@
 }
 
 .cc-inline-dec::before {
-  content: '·';
+  content: "·";
   margin-right: 0.125rem;
   opacity: 0.4;
 }
@@ -380,7 +404,9 @@
   background: var(--popover);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 10px 25px -5px rgba(0, 0, 0, 0.2),
+    0 8px 10px -6px rgba(0, 0, 0, 0.1);
   padding: 0.5rem;
 }
 
@@ -407,7 +433,7 @@
 }
 
 .review-toolbar-btn.primary:hover {
-  background: oklch(0.70 0.20 280);
+  background: oklch(0.7 0.2 280);
 }
 
 /* Export modal code blocks */

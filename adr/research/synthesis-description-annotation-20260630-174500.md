@@ -17,7 +17,7 @@ Select text in the PR description → comment box opens immediately (comment-onl
 ## Verified against code (confidence check)
 
 | Claim | Verified | Evidence |
-|---|---|---|
+| --- | --- | --- |
 | Comment-only (select → popover, no toolbar) | ✅ | `useAnnotationHighlighter.ts` CREATE handler: `mode==='comment'` → `setCommentPopover(...)`; toolbar only in the `else` branch |
 | Restoration is safe to re-run | ✅ | `applyAnnotationsInternal` skips already-marked ids (`getDoms`/`[data-bind-id]`), then `fromStore` → `findTextInDOM` fallback |
 | Click a highlight selects it | ✅ | `Highlighter.event.CLICK → onSelectAnnotation(id)` |
@@ -31,11 +31,12 @@ Select text in the PR description → comment box opens immediately (comment-onl
 **web-highlighter injects `<mark>` into React-rendered DOM; a re-render of `RenderedMarkdown` can wipe them.** This is the only thing that needs care.
 
 Mitigation (all known, low-novelty):
+
 1. `React.memo` the `AnnotatableDescription`/`RenderedMarkdown` so it re-renders only when `markdown` or `descriptionAnnotations` change — avoids incidental reconciliation from parent re-renders.
 2. Re-apply after renders: `useEffect(() => hook.applyAnnotations(descriptionAnnotations), [descriptionAnnotations, <markdown key>])`. Idempotent (verified), so liberal calls are safe.
 3. Text-search fallback in `applyAnnotations` re-binds by `originalText` if `startMeta` doesn't resolve after a DOM change.
 
-Residual: a live-context SSE update that *changes the description text* under an annotation may drop that annotation's anchor. Low frequency; accepted for v1.
+Residual: a live-context SSE update that _changes the description text_ under an annotation may drop that annotation's anchor. Low frequency; accepted for v1.
 
 ## Confidence
 

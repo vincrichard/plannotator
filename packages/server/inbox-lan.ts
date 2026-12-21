@@ -18,9 +18,16 @@
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
+
 import { inboxDir } from "@plannotator/shared/inbox/schema";
 
 export const INBOX_BONJOUR_TYPE = "_plannotator-inbox._tcp";
@@ -47,7 +54,9 @@ export function inboxTlsDir(dataDir: string): string {
 
 /** SHA-256 of the certificate's DER bytes, 64 lowercase hex (contract section 3). */
 export function certificateFingerprint(pem: string): string {
-  return createHash("sha256").update(new X509Certificate(pem).raw).digest("hex");
+  return createHash("sha256")
+    .update(new X509Certificate(pem).raw)
+    .digest("hex");
 }
 
 /**
@@ -56,27 +65,62 @@ export function certificateFingerprint(pem: string): string {
  * directory, then each file set to 0600. Throws LanUnavailableError when
  * `openssl` is missing or fails.
  */
-export function ensureInboxCertificate(dataDir: string): { cert: string; key: string; fingerprint: string } {
+export function ensureInboxCertificate(dataDir: string): {
+  cert: string;
+  key: string;
+  fingerprint: string;
+} {
   const dir = inboxTlsDir(dataDir);
   const certPath = join(dir, "cert.pem");
   const keyPath = join(dir, "key.pem");
   if (!existsSync(certPath) || !existsSync(keyPath)) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700);
-    const run = (args: string[]) => spawnSync("openssl", args, { encoding: "utf8", timeout: 15_000, env: process.env });
+    const run = (args: string[]) =>
+      spawnSync("openssl", args, {
+        encoding: "utf8",
+        timeout: 15_000,
+        env: process.env,
+      });
     const made =
       [
-        ["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", keyPath],
-        ["req", "-new", "-x509", "-key", keyPath, "-out", certPath, "-days", "36500", "-subj", "/CN=Plannotator Inbox"],
+        [
+          "ecparam",
+          "-name",
+          "prime256v1",
+          "-genkey",
+          "-noout",
+          "-out",
+          keyPath,
+        ],
+        [
+          "req",
+          "-new",
+          "-x509",
+          "-key",
+          keyPath,
+          "-out",
+          certPath,
+          "-days",
+          "36500",
+          "-subj",
+          "/CN=Plannotator Inbox",
+        ],
       ].every((args) => run(args).status === 0) && existsSync(certPath);
     if (!made) {
       rmSync(dir, { recursive: true, force: true });
-      throw new LanUnavailableError("The Inbox could not make its certificate: openssl is missing or failed. Install OpenSSL, then turn Reach from this Wi-Fi on again.");
+      throw new LanUnavailableError(
+        "The Inbox could not make its certificate: openssl is missing or failed. Install OpenSSL, then turn Reach from this Wi-Fi on again."
+      );
     }
     for (const path of [certPath, keyPath]) chmodSync(path, 0o600);
   }
   const cert = readFileSync(certPath, "utf8");
-  return { cert, key: readFileSync(keyPath, "utf8"), fingerprint: certificateFingerprint(cert) };
+  return {
+    cert,
+    key: readFileSync(keyPath, "utf8"),
+    fingerprint: certificateFingerprint(cert),
+  };
 }
 
 /**
@@ -95,7 +139,8 @@ export function lanAddress(): string | null {
       found.push(entry.address);
     }
   }
-  const isPrivate = (ip: string) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+  const isPrivate = (ip: string) =>
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
   return found.find(isPrivate) ?? found[0] ?? null;
 }
 
@@ -105,7 +150,11 @@ export function lanAddress(): string | null {
  * it when its stdin closes: on a clean stop (we close it) and when the Inbox
  * dies without one (the kernel closes it), so a crash leaves no record behind.
  */
-function publishBonjour(name: string, port: number, fingerprint: string): ChildProcess | null {
+function publishBonjour(
+  name: string,
+  port: number,
+  fingerprint: string
+): ChildProcess | null {
   const txt = ["v=1", `fp=${fingerprint}`];
   const dnsSd = process.platform === "darwin" ? Bun.which("dns-sd") : null;
   const avahi = dnsSd ? null : Bun.which("avahi-publish");
@@ -115,9 +164,18 @@ function publishBonjour(name: string, port: number, fingerprint: string): ChildP
       ? [avahi, "-s", name, INBOX_BONJOUR_TYPE, String(port), ...txt]
       : null;
   if (!command) return null;
-  const child = spawn("/bin/sh", ["-c", '"$@" >/dev/null 2>&1 & child=$!; read _; kill "$child"', "sh", ...command], {
-    stdio: ["pipe", "ignore", "ignore"],
-  });
+  const child = spawn(
+    "/bin/sh",
+    [
+      "-c",
+      '"$@" >/dev/null 2>&1 & child=$!; read _; kill "$child"',
+      "sh",
+      ...command,
+    ],
+    {
+      stdio: ["pipe", "ignore", "ignore"],
+    }
+  );
   child.on("error", () => {});
   child.stdin?.on("error", () => {});
   child.unref();
@@ -146,8 +204,18 @@ export function createInboxLan(context: InboxLanContext) {
   const state = (): LanState => {
     const ip = server ? lanAddress() : null;
     const address = ip && server ? `${ip}:${server.port}` : null;
-    const why = error ?? (server && !ip ? "This computer is not on a network right now. Phones reach it once it joins one." : null);
-    return { on, address, fingerprint: server ? fingerprint : null, bonjour: bonjour !== null, error: why };
+    const why =
+      error ??
+      (server && !ip
+        ? "This computer is not on a network right now. Phones reach it once it joins one."
+        : null);
+    return {
+      on,
+      address,
+      fingerprint: server ? fingerprint : null,
+      bonjour: bonjour !== null,
+      error: why,
+    };
   };
 
   const close = () => {
@@ -162,7 +230,13 @@ export function createInboxLan(context: InboxLanContext) {
     if (server) return;
     const tls = ensureInboxCertificate(context.dataDir);
     const serve = (port: number) =>
-      Bun.serve({ hostname: "0.0.0.0", port, idleTimeout: 0, tls: { cert: tls.cert, key: tls.key }, fetch: context.fetch } as Parameters<typeof Bun.serve>[0]);
+      Bun.serve({
+        hostname: "0.0.0.0",
+        port,
+        idleTimeout: 0,
+        tls: { cert: tls.cert, key: tls.key },
+        fetch: context.fetch,
+      } as Parameters<typeof Bun.serve>[0]);
     const last = context.saved()?.port;
     try {
       server = last ? serve(last) : serve(0);
@@ -170,7 +244,11 @@ export function createInboxLan(context: InboxLanContext) {
       server = serve(0);
     }
     fingerprint = tls.fingerprint;
-    bonjour = publishBonjour(context.name(), server.port as number, tls.fingerprint);
+    bonjour = publishBonjour(
+      context.name(),
+      server.port as number,
+      tls.fingerprint
+    );
   };
 
   /**
@@ -206,7 +284,8 @@ export function createInboxLan(context: InboxLanContext) {
       error = null;
       context.save({ port: server!.port as number, on: true });
     } else {
-      const port = (server?.port as number | undefined) ?? context.saved()?.port;
+      const port =
+        (server?.port as number | undefined) ?? context.saved()?.port;
       close();
       on = false;
       error = null;

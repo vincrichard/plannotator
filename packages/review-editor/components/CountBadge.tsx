@@ -1,4 +1,4 @@
-import type React from 'react';
+import type React from "react";
 
 interface CountBadgeProps {
   count: number;
@@ -6,8 +6,13 @@ interface CountBadgeProps {
 }
 
 /** Compact mono count badge — consistent across file tree, annotations, and AI tabs */
-export const CountBadge: React.FC<CountBadgeProps> = ({ count, className = '' }) => (
-  <span className={`text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground ${className}`}>
+export const CountBadge: React.FC<CountBadgeProps> = ({
+  count,
+  className = "",
+}) => (
+  <span
+    className={`bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[10px] ${className}`}
+  >
     {count}
   </span>
 );

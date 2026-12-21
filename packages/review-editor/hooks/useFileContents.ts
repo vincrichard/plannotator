@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from "react";
 
 /** Both sides of one file as the server read them for the current diff. */
 export interface ReviewFileContents {
@@ -45,7 +45,9 @@ export function useFileContents({
   enabled,
   reloadToken,
 }: UseFileContentsOptions): UseFileContentsResult {
-  const [fileContents, setFileContents] = useState<ReviewFileContents | null>(null);
+  const [fileContents, setFileContents] = useState<ReviewFileContents | null>(
+    null
+  );
   const [loading, setLoading] = useState(enabled);
   const [stale, setStale] = useState(false);
 
@@ -57,19 +59,31 @@ export function useFileContents({
     // Nothing to expand into: the patch is the whole content of the session.
     if (!enabled) return;
     const params = new URLSearchParams({ path: filePath });
-    if (oldPath) params.set('oldPath', oldPath);
-    if (reviewBase) params.set('base', reviewBase);
-    if (reviewSnapshotId) params.set('snapshot', reviewSnapshotId);
+    if (oldPath) params.set("oldPath", oldPath);
+    if (reviewBase) params.set("base", reviewBase);
+    if (reviewSnapshotId) params.set("snapshot", reviewSnapshotId);
     fetch(`/api/file-content?${params}`, { signal: controller.signal })
-      .then(res => {
+      .then((res) => {
         if (res.status === 409 && !controller.signal.aborted) setStale(true);
         return res.ok ? res.json() : null;
       })
-      .then((data: { oldContent: string | null; newContent: string | null } | null) => {
-        if (!controller.signal.aborted && data && (data.oldContent != null || data.newContent != null)) {
-          setFileContents({ forPath: filePath, old: data.oldContent, new: data.newContent });
+      .then(
+        (
+          data: { oldContent: string | null; newContent: string | null } | null
+        ) => {
+          if (
+            !controller.signal.aborted &&
+            data &&
+            (data.oldContent != null || data.newContent != null)
+          ) {
+            setFileContents({
+              forPath: filePath,
+              old: data.oldContent,
+              new: data.newContent,
+            });
+          }
         }
-      })
+      )
       .catch(() => {}) // Silent fallback — no expansion in demo mode
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);

@@ -5,14 +5,18 @@
  * Clicking a file opens it in the main viewer for annotation.
  */
 
-import React from "react";
-import { Search, X } from "lucide-react";
-import type { VaultNode } from "../../types";
-import type { DirState } from "../../hooks/useFileBrowser";
-import { CountBadge } from "./CountBadge";
-import { ObsidianIconRaw } from "../icons/ObsidianIcons";
-import type { WorkspaceFileChange, WorkspaceStatusPayload } from "@plannotator/core/workspace-status-types";
 import { normalizeBrowserPath } from "@plannotator/core/browser-paths";
+import type {
+  WorkspaceFileChange,
+  WorkspaceStatusPayload,
+} from "@plannotator/core/workspace-status-types";
+import { Search, X } from "lucide-react";
+import React from "react";
+
+import type { DirState } from "../../hooks/useFileBrowser";
+import type { VaultNode } from "../../types";
+import { ObsidianIconRaw } from "../icons/ObsidianIcons";
+import { CountBadge } from "./CountBadge";
 
 interface FileBrowserProps {
   dirs: DirState[];
@@ -34,7 +38,14 @@ interface FileBrowserProps {
 export interface FileEditStatus {
   key?: string;
   path?: string;
-  status: "clean" | "dirty" | "saving" | "saved" | "conflict" | "error" | "missing";
+  status:
+    | "clean"
+    | "dirty"
+    | "saving"
+    | "saved"
+    | "conflict"
+    | "error"
+    | "missing";
   dirty: boolean;
   conflict?: boolean;
 }
@@ -55,24 +66,27 @@ function normalizeFilterText(value: string): string {
 }
 
 export function getFileTreeFilterTokens(query: string): string[] {
-  return normalizeFilterText(query)
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  return normalizeFilterText(query).trim().split(/\s+/).filter(Boolean);
 }
 
 function nodeMatchesFilter(node: VaultNode, tokens: string[]): boolean {
   if (tokens.length === 0) return true;
   const displayName = node.name.replace(FILE_EXTENSION_RE, "");
-  const haystack = normalizeFilterText(`${node.name} ${displayName} ${node.path}`);
+  const haystack = normalizeFilterText(
+    `${node.name} ${displayName} ${node.path}`
+  );
   return tokens.every((token) => haystack.includes(token));
 }
 
-export function filterFileTree(nodes: VaultNode[], tokens: string[]): VaultNode[] {
+export function filterFileTree(
+  nodes: VaultNode[],
+  tokens: string[]
+): VaultNode[] {
   if (tokens.length === 0) return nodes;
 
   return nodes.flatMap((node) => {
-    if (node.type === "file") return nodeMatchesFilter(node, tokens) ? [node] : [];
+    if (node.type === "file")
+      return nodeMatchesFilter(node, tokens) ? [node] : [];
 
     if (nodeMatchesFilter(node, tokens)) return [node];
 
@@ -90,14 +104,15 @@ function joinLookupPath(rootPath: string, relativePath: string): string {
   const root = normalizePathForLookup(rootPath);
   const relative = normalizePathForLookup(relativePath).replace(/^\/+/, "");
   if (!relative || relative === ".") return root;
-  if (root === "/" || /^[A-Za-z]:\/$/.test(root)) return normalizePathForLookup(`${root}${relative}`);
+  if (root === "/" || /^[A-Za-z]:\/$/.test(root))
+    return normalizePathForLookup(`${root}${relative}`);
   return normalizePathForLookup(`${root}/${relative}`);
 }
 
 export function getPathLookupCandidates(
   absolutePath: string,
   relativePath?: string,
-  workspaceStatus?: WorkspaceStatusPayload,
+  workspaceStatus?: WorkspaceStatusPayload
 ): string[] {
   const candidates = [absolutePath, normalizePathForLookup(absolutePath)];
   if (relativePath && workspaceStatus?.rootPath) {
@@ -112,7 +127,10 @@ export function getPathLookupCandidates(
   });
 }
 
-function getPathMapValue<T>(map: Map<string, T> | undefined, paths: string | string[]): T | undefined {
+function getPathMapValue<T>(
+  map: Map<string, T> | undefined,
+  paths: string | string[]
+): T | undefined {
   if (!map) return undefined;
   const candidates = Array.isArray(paths) ? paths : [paths];
   const normalizedCandidates = candidates.map(normalizePathForLookup);
@@ -123,20 +141,29 @@ function getPathMapValue<T>(map: Map<string, T> | undefined, paths: string | str
     if (map.has(normalized)) return map.get(normalized);
   }
   for (const [path, value] of map.entries()) {
-    if (normalizedCandidates.includes(normalizePathForLookup(path))) return value;
+    if (normalizedCandidates.includes(normalizePathForLookup(path)))
+      return value;
   }
   return undefined;
 }
 
-function pathSetHas(paths: Set<string> | undefined, candidates: string | string[]): boolean {
+function pathSetHas(
+  paths: Set<string> | undefined,
+  candidates: string | string[]
+): boolean {
   if (!paths) return false;
   const candidatePaths = Array.isArray(candidates) ? candidates : [candidates];
   const normalizedCandidates = candidatePaths.map(normalizePathForLookup);
   for (let index = 0; index < candidatePaths.length; index += 1) {
-    if (paths.has(candidatePaths[index]) || paths.has(normalizedCandidates[index])) return true;
+    if (
+      paths.has(candidatePaths[index]) ||
+      paths.has(normalizedCandidates[index])
+    )
+      return true;
   }
   for (const path of paths) {
-    if (normalizedCandidates.includes(normalizePathForLookup(path))) return true;
+    if (normalizedCandidates.includes(normalizePathForLookup(path)))
+      return true;
   }
   return false;
 }
@@ -145,9 +172,12 @@ export function getFileEditStatus(
   absolutePath: string,
   editStatuses?: Map<string, FileEditStatus>,
   relativePath?: string,
-  workspaceStatus?: WorkspaceStatusPayload,
+  workspaceStatus?: WorkspaceStatusPayload
 ): FileEditStatus | undefined {
-  return getPathMapValue(editStatuses, getPathLookupCandidates(absolutePath, relativePath, workspaceStatus));
+  return getPathMapValue(
+    editStatuses,
+    getPathLookupCandidates(absolutePath, relativePath, workspaceStatus)
+  );
 }
 
 function normalizeWorkspaceStatus(
@@ -157,7 +187,9 @@ function normalizeWorkspaceStatus(
   const files: WorkspaceStatusPayload["files"] = {};
   for (const [path, change] of Object.entries(workspaceStatus.files ?? {})) {
     const normalizedPath = normalizePathForLookup(path);
-    const normalizedOldPath = change.oldPath ? normalizePathForLookup(change.oldPath) : undefined;
+    const normalizedOldPath = change.oldPath
+      ? normalizePathForLookup(change.oldPath)
+      : undefined;
     files[normalizedPath] = {
       ...change,
       path: normalizedPath,
@@ -176,10 +208,19 @@ function getAggregateCount(
   node: VaultNode,
   dirPath: string,
   counts: Map<string, number>,
-  workspaceStatus?: WorkspaceStatusPayload,
+  workspaceStatus?: WorkspaceStatusPayload
 ): number {
   if (node.type === "file") {
-    return getPathMapValue(counts, getPathLookupCandidates(`${dirPath}/${node.path}`, node.path, workspaceStatus)) ?? 0;
+    return (
+      getPathMapValue(
+        counts,
+        getPathLookupCandidates(
+          `${dirPath}/${node.path}`,
+          node.path,
+          workspaceStatus
+        )
+      ) ?? 0
+    );
   }
   let total = 0;
   for (const child of node.children ?? []) {
@@ -191,27 +232,35 @@ function getAggregateCount(
 export function getWorkspaceChange(
   absolutePath: string,
   workspaceStatus?: WorkspaceStatusPayload,
-  relativePath?: string,
+  relativePath?: string
 ): WorkspaceFileChange | undefined {
   const files = workspaceStatus?.files;
   if (!files) return undefined;
-  const candidates = getPathLookupCandidates(absolutePath, relativePath, workspaceStatus);
+  const candidates = getPathLookupCandidates(
+    absolutePath,
+    relativePath,
+    workspaceStatus
+  );
   const normalizedCandidates = candidates.map(normalizePathForLookup);
   for (let index = 0; index < candidates.length; index += 1) {
-    const direct = files[candidates[index]] ?? files[normalizedCandidates[index]];
+    const direct =
+      files[candidates[index]] ?? files[normalizedCandidates[index]];
     if (direct) return direct;
   }
   for (const [path, change] of Object.entries(files)) {
-    if (normalizedCandidates.includes(normalizePathForLookup(path))) return change;
+    if (normalizedCandidates.includes(normalizePathForLookup(path)))
+      return change;
   }
   return undefined;
 }
 
 export function isFileTreeSelectionDisabled(
   workspaceChange: WorkspaceFileChange | undefined,
-  editStatus: FileEditStatus | undefined,
+  editStatus: FileEditStatus | undefined
 ): boolean {
-  return workspaceChange?.status === "deleted" && editStatus?.status !== "missing";
+  return (
+    workspaceChange?.status === "deleted" && editStatus?.status !== "missing"
+  );
 }
 
 export function getAggregateWorkspaceChange(
@@ -220,19 +269,30 @@ export function getAggregateWorkspaceChange(
   workspaceStatus?: WorkspaceStatusPayload
 ): AggregateWorkspaceChange {
   if (node.type === "file") {
-    const change = getWorkspaceChange(`${dirPath}/${node.path}`, workspaceStatus, node.path);
+    const change = getWorkspaceChange(
+      `${dirPath}/${node.path}`,
+      workspaceStatus,
+      node.path
+    );
     return change
       ? { additions: change.additions, deletions: change.deletions, files: 1 }
       : { additions: 0, deletions: 0, files: 0 };
   }
-  return (node.children ?? []).reduce<AggregateWorkspaceChange>((total, child) => {
-    const childTotal = getAggregateWorkspaceChange(child, dirPath, workspaceStatus);
-    return {
-      additions: total.additions + childTotal.additions,
-      deletions: total.deletions + childTotal.deletions,
-      files: total.files + childTotal.files,
-    };
-  }, { additions: 0, deletions: 0, files: 0 });
+  return (node.children ?? []).reduce<AggregateWorkspaceChange>(
+    (total, child) => {
+      const childTotal = getAggregateWorkspaceChange(
+        child,
+        dirPath,
+        workspaceStatus
+      );
+      return {
+        additions: total.additions + childTotal.additions,
+        deletions: total.deletions + childTotal.deletions,
+        files: total.files + childTotal.files,
+      };
+    },
+    { additions: 0, deletions: 0, files: 0 }
+  );
 }
 
 const TreeNode: React.FC<{
@@ -249,7 +309,21 @@ const TreeNode: React.FC<{
   workspaceStatus?: WorkspaceStatusPayload;
   forceExpandFolders?: boolean;
   selectionPending?: boolean;
-}> = ({ node, depth, dirPath, expandedFolders, onToggleFolder, onSelectFile, activeFile, annotationCounts, highlightedFiles, editStatuses, workspaceStatus, forceExpandFolders = false, selectionPending = false }) => {
+}> = ({
+  node,
+  depth,
+  dirPath,
+  expandedFolders,
+  onToggleFolder,
+  onSelectFile,
+  activeFile,
+  annotationCounts,
+  highlightedFiles,
+  editStatuses,
+  workspaceStatus,
+  forceExpandFolders = false,
+  selectionPending = false,
+}) => {
   const folderKey = `${dirPath}:${node.path}`;
   const absolutePath = `${dirPath}/${node.path}`;
   const isExpanded = forceExpandFolders || expandedFolders.has(folderKey);
@@ -257,8 +331,14 @@ const TreeNode: React.FC<{
   const paddingLeft = 8 + depth * 14;
 
   if (node.type === "folder") {
-    const aggregateCount = annotationCounts ? getAggregateCount(node, dirPath, annotationCounts, workspaceStatus) : 0;
-    const aggregateChange = getAggregateWorkspaceChange(node, dirPath, workspaceStatus);
+    const aggregateCount = annotationCounts
+      ? getAggregateCount(node, dirPath, annotationCounts, workspaceStatus)
+      : 0;
+    const aggregateChange = getAggregateWorkspaceChange(
+      node,
+      dirPath,
+      workspaceStatus
+    );
     const folderButtonClassName = forceExpandFolders
       ? "file-tree-folder w-full flex items-center gap-1.5 py-1 px-2 text-[11px] text-muted-foreground transition-colors rounded-sm cursor-default disabled:opacity-100"
       : "file-tree-folder w-full flex items-center gap-1.5 py-1 px-2 text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors rounded-sm";
@@ -271,81 +351,153 @@ const TreeNode: React.FC<{
           style={{ paddingLeft }}
         >
           <svg
-            className={`w-3 h-3 flex-shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`}
+            className={`h-3 w-3 flex-shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`}
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
             strokeWidth={2}
           >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M9 5l7 7-7 7"
+            />
           </svg>
-          <svg className="w-3 h-3 flex-shrink-0 text-muted-foreground/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+          <svg
+            className="text-muted-foreground/60 h-3 w-3 flex-shrink-0"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
+            />
           </svg>
           <span className="truncate">{node.name}</span>
           <div className="ml-auto flex flex-shrink-0 items-center gap-1.5 text-[10px]">
-            {(aggregateChange.additions > 0 || aggregateChange.deletions > 0) && (
+            {(aggregateChange.additions > 0 ||
+              aggregateChange.deletions > 0) && (
               <>
-                {aggregateChange.additions > 0 && <span className="additions">+{aggregateChange.additions}</span>}
-                {aggregateChange.deletions > 0 && <span className="deletions">-{aggregateChange.deletions}</span>}
+                {aggregateChange.additions > 0 && (
+                  <span className="additions">
+                    +{aggregateChange.additions}
+                  </span>
+                )}
+                {aggregateChange.deletions > 0 && (
+                  <span className="deletions">
+                    -{aggregateChange.deletions}
+                  </span>
+                )}
               </>
             )}
             {aggregateCount > 0 && <CountBadge count={aggregateCount} />}
           </div>
         </button>
-        {isExpanded && node.children?.map((child) => (
-          <TreeNode
-            key={child.path}
-            node={child}
-            depth={depth + 1}
-            dirPath={dirPath}
-            expandedFolders={expandedFolders}
-            onToggleFolder={onToggleFolder}
-            onSelectFile={onSelectFile}
-            activeFile={activeFile}
-            annotationCounts={annotationCounts}
-            highlightedFiles={highlightedFiles}
-            editStatuses={editStatuses}
-            workspaceStatus={workspaceStatus}
-            forceExpandFolders={forceExpandFolders}
-            selectionPending={selectionPending}
-          />
-        ))}
+        {isExpanded &&
+          node.children?.map((child) => (
+            <TreeNode
+              key={child.path}
+              node={child}
+              depth={depth + 1}
+              dirPath={dirPath}
+              expandedFolders={expandedFolders}
+              onToggleFolder={onToggleFolder}
+              onSelectFile={onSelectFile}
+              activeFile={activeFile}
+              annotationCounts={annotationCounts}
+              highlightedFiles={highlightedFiles}
+              editStatuses={editStatuses}
+              workspaceStatus={workspaceStatus}
+              forceExpandFolders={forceExpandFolders}
+              selectionPending={selectionPending}
+            />
+          ))}
       </>
     );
   }
 
   const displayName = node.name.replace(/\.(mdx?|txt|html?)$/i, "");
-  const lookupCandidates = getPathLookupCandidates(absolutePath, node.path, workspaceStatus);
+  const lookupCandidates = getPathLookupCandidates(
+    absolutePath,
+    node.path,
+    workspaceStatus
+  );
   const fileCount = getPathMapValue(annotationCounts, lookupCandidates) ?? 0;
   const isHighlighted = pathSetHas(highlightedFiles, lookupCandidates);
-  const editStatus = getFileEditStatus(absolutePath, editStatuses, node.path, workspaceStatus);
-  const workspaceChange = getWorkspaceChange(absolutePath, workspaceStatus, node.path);
+  const editStatus = getFileEditStatus(
+    absolutePath,
+    editStatuses,
+    node.path,
+    workspaceStatus
+  );
+  const workspaceChange = getWorkspaceChange(
+    absolutePath,
+    workspaceStatus,
+    node.path
+  );
   const isDeleted = workspaceChange?.status === "deleted";
-  const isSelectionDisabled = isFileTreeSelectionDisabled(workspaceChange, editStatus);
+  const isSelectionDisabled = isFileTreeSelectionDisabled(
+    workspaceChange,
+    editStatus
+  );
   const editMarker =
     editStatus?.status === "conflict" || editStatus?.status === "error"
-      ? { label: "!", className: "bg-destructive/15 text-destructive", title: editStatus.status === "conflict" ? "Save conflict" : "Save failed" }
+      ? {
+          label: "!",
+          className: "bg-destructive/15 text-destructive",
+          title:
+            editStatus.status === "conflict" ? "Save conflict" : "Save failed",
+        }
       : editStatus?.status === "missing"
-        ? { label: "!", className: "bg-warning/15 text-warning-foreground", title: "File missing on disk" }
-      : editStatus?.status === "saving"
-        ? { label: "...", className: "bg-primary/10 text-primary", title: "Saving" }
-        : editStatus?.dirty
-          ? { label: "•", className: "bg-primary/10 text-primary", title: "Unsaved edits" }
-          : editStatus?.status === "saved"
-            ? { label: "✓", className: "bg-success/15 text-success", title: "Saved" }
-            : null;
-  const statusMarker = workspaceChange?.status === "added"
-    ? { label: "A", className: "text-success", title: "Added file" }
-    : workspaceChange?.status === "untracked"
-      ? { label: "U", className: "text-primary", title: "Untracked file" }
-      : workspaceChange?.status === "deleted"
-        ? { label: "D", className: "text-destructive", title: "Deleted file" }
-        : workspaceChange?.status === "renamed"
-          ? { label: "R", className: "text-[#007aff]", title: workspaceChange.oldPath ? `Renamed from ${workspaceChange.oldPath}` : "Renamed file" }
-          : workspaceChange?.status === "conflicted"
-            ? { label: "!", className: "text-destructive", title: "Git conflict" }
-            : null;
+        ? {
+            label: "!",
+            className: "bg-warning/15 text-warning-foreground",
+            title: "File missing on disk",
+          }
+        : editStatus?.status === "saving"
+          ? {
+              label: "...",
+              className: "bg-primary/10 text-primary",
+              title: "Saving",
+            }
+          : editStatus?.dirty
+            ? {
+                label: "•",
+                className: "bg-primary/10 text-primary",
+                title: "Unsaved edits",
+              }
+            : editStatus?.status === "saved"
+              ? {
+                  label: "✓",
+                  className: "bg-success/15 text-success",
+                  title: "Saved",
+                }
+              : null;
+  const statusMarker =
+    workspaceChange?.status === "added"
+      ? { label: "A", className: "text-success", title: "Added file" }
+      : workspaceChange?.status === "untracked"
+        ? { label: "U", className: "text-primary", title: "Untracked file" }
+        : workspaceChange?.status === "deleted"
+          ? { label: "D", className: "text-destructive", title: "Deleted file" }
+          : workspaceChange?.status === "renamed"
+            ? {
+                label: "R",
+                className: "text-[#007aff]",
+                title: workspaceChange.oldPath
+                  ? `Renamed from ${workspaceChange.oldPath}`
+                  : "Renamed file",
+              }
+            : workspaceChange?.status === "conflicted"
+              ? {
+                  label: "!",
+                  className: "text-destructive",
+                  title: "Git conflict",
+                }
+              : null;
   return (
     <button
       onClick={() => {
@@ -353,21 +505,39 @@ const TreeNode: React.FC<{
       }}
       disabled={isSelectionDisabled || selectionPending}
       aria-busy={isActive && selectionPending ? true : undefined}
-      className={`file-tree-item w-full text-left group ${isActive ? "active" : ""} ${fileCount > 0 ? "has-annotations" : ""} ${isHighlighted ? 'file-annotation-flash' : ''} ${isSelectionDisabled ? 'opacity-70 cursor-default' : ''}`}
+      className={`file-tree-item group w-full text-left ${isActive ? "active" : ""} ${fileCount > 0 ? "has-annotations" : ""} ${isHighlighted ? "file-annotation-flash" : ""} ${isSelectionDisabled ? "cursor-default opacity-70" : ""}`}
       style={{ paddingLeft: paddingLeft + 15 }}
-      title={isDeleted ? `${node.path} (${editStatus?.status === "missing" ? "missing on disk" : "deleted on disk"})` : node.path}
+      title={
+        isDeleted
+          ? `${node.path} (${editStatus?.status === "missing" ? "missing on disk" : "deleted on disk"})`
+          : node.path
+      }
     >
-      <svg className="w-3 h-3 flex-shrink-0 opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+      <svg
+        className="h-3 w-3 flex-shrink-0 opacity-40"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={2}
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+        />
       </svg>
-      <span className={`truncate flex-1 min-w-0 ${isDeleted ? "line-through" : ""}`}>{displayName}</span>
+      <span
+        className={`min-w-0 flex-1 truncate ${isDeleted ? "line-through" : ""}`}
+      >
+        {displayName}
+      </span>
       <div className="ml-auto flex flex-shrink-0 items-center gap-1.5 text-[10px]">
         {isActive && selectionPending && (
           <span className="text-primary">Opening…</span>
         )}
         {editMarker && (
           <span
-            className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none ${editMarker.className}`}
+            className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] leading-none font-semibold ${editMarker.className}`}
             title={editMarker.title}
           >
             {editMarker.label}
@@ -376,10 +546,17 @@ const TreeNode: React.FC<{
         {fileCount > 0 && <CountBadge count={fileCount} active={isActive} />}
         {workspaceChange && (
           <>
-            {workspaceChange.additions > 0 && <span className="additions">+{workspaceChange.additions}</span>}
-            {workspaceChange.deletions > 0 && <span className="deletions">-{workspaceChange.deletions}</span>}
+            {workspaceChange.additions > 0 && (
+              <span className="additions">+{workspaceChange.additions}</span>
+            )}
+            {workspaceChange.deletions > 0 && (
+              <span className="deletions">-{workspaceChange.deletions}</span>
+            )}
             {statusMarker && (
-              <span className={`font-semibold ${statusMarker.className}`} title={statusMarker.title}>
+              <span
+                className={`font-semibold ${statusMarker.className}`}
+                title={statusMarker.title}
+              >
                 {statusMarker.label}
               </span>
             )}
@@ -402,24 +579,37 @@ const DirSection: React.FC<{
   editStatuses?: Map<string, FileEditStatus>;
   forceExpandFolders?: boolean;
   selectionPending?: boolean;
-}> = ({ dir, expandedFolders, onToggleFolder, onSelectFile, activeFile, onRetry, annotationCounts, highlightedFiles, editStatuses, forceExpandFolders = false, selectionPending = false }) => {
-  const workspaceStatus = React.useMemo(() => normalizeWorkspaceStatus(dir.workspaceStatus), [dir.workspaceStatus]);
+}> = ({
+  dir,
+  expandedFolders,
+  onToggleFolder,
+  onSelectFile,
+  activeFile,
+  onRetry,
+  annotationCounts,
+  highlightedFiles,
+  editStatuses,
+  forceExpandFolders = false,
+  selectionPending = false,
+}) => {
+  const workspaceStatus = React.useMemo(
+    () => normalizeWorkspaceStatus(dir.workspaceStatus),
+    [dir.workspaceStatus]
+  );
 
   if (dir.isLoading) {
     return (
-      <div className="p-3 text-[11px] text-muted-foreground">
-        Loading...
-      </div>
+      <div className="text-muted-foreground p-3 text-[11px]">Loading...</div>
     );
   }
 
   if (dir.error) {
     return (
-      <div className="p-3 space-y-2">
-        <div className="text-[11px] text-destructive">{dir.error}</div>
+      <div className="space-y-2 p-3">
+        <div className="text-destructive text-[11px]">{dir.error}</div>
         <button
           onClick={onRetry}
-          className="text-[10px] text-primary hover:underline"
+          className="text-primary text-[10px] hover:underline"
         >
           Retry
         </button>
@@ -429,14 +619,14 @@ const DirSection: React.FC<{
 
   if (dir.tree.length === 0) {
     return (
-      <div className="px-3 py-2 text-[11px] text-muted-foreground">
+      <div className="text-muted-foreground px-3 py-2 text-[11px]">
         No annotatable files found
       </div>
     );
   }
 
   return (
-    <div className="py-1 px-1">
+    <div className="px-1 py-1">
       {dir.tree.map((node) => (
         <TreeNode
           key={node.path}
@@ -478,7 +668,10 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const [filterQuery, setFilterQuery] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement>(null);
   const deferredFilterQuery = React.useDeferredValue(filterQuery);
-  const filterTokens = React.useMemo(() => getFileTreeFilterTokens(deferredFilterQuery), [deferredFilterQuery]);
+  const filterTokens = React.useMemo(
+    () => getFileTreeFilterTokens(deferredFilterQuery),
+    [deferredFilterQuery]
+  );
   const isFiltering = filterTokens.length > 0;
   const showFilterInput = isFilterOpen || filterQuery.trim().length > 0;
   const visibleDirs = React.useMemo(() => {
@@ -487,11 +680,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       .map((dir) => ({ ...dir, tree: filterFileTree(dir.tree, filterTokens) }))
       .filter((dir) => dir.isLoading || dir.error || dir.tree.length > 0);
   }, [dirs, filterTokens, isFiltering]);
-  const handleFilterBlur = React.useCallback((event: React.FocusEvent<HTMLDivElement>) => {
-    if (filterQuery.trim()) return;
-    if (event.currentTarget.contains(event.relatedTarget)) return;
-    setIsFilterOpen(false);
-  }, [filterQuery]);
+  const handleFilterBlur = React.useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      if (filterQuery.trim()) return;
+      if (event.currentTarget.contains(event.relatedTarget)) return;
+      setIsFilterOpen(false);
+    },
+    [filterQuery]
+  );
 
   React.useEffect(() => {
     if (!showFilterInput) return;
@@ -500,14 +696,16 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
   if (dirs.length === 0) {
     return (
-      <div className="p-3 text-[11px] text-muted-foreground">
+      <div className="text-muted-foreground p-3 text-[11px]">
         No directories configured. Add directories in Settings → Files.
       </div>
     );
   }
 
   // Summary header
-  const totalCount = annotationCounts ? Array.from(annotationCounts.values()).reduce((s, c) => s + c, 0) : 0;
+  const totalCount = annotationCounts
+    ? Array.from(annotationCounts.values()).reduce((s, c) => s + c, 0)
+    : 0;
   const fileCount = annotationCounts?.size ?? 0;
   const workspaceTotals = dirs.reduce(
     (total, dir) => {
@@ -524,24 +722,39 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   return (
     <div className="flex flex-col">
       {totalCount > 0 && (
-        <div className="px-3 py-1.5 text-[10px] text-muted-foreground border-b border-border/30">
-          {totalCount} annotation{totalCount === 1 ? '' : 's'} in {fileCount} file{fileCount === 1 ? '' : 's'}
+        <div className="text-muted-foreground border-border/30 border-b px-3 py-1.5 text-[10px]">
+          {totalCount} annotation{totalCount === 1 ? "" : "s"} in {fileCount}{" "}
+          file{fileCount === 1 ? "" : "s"}
         </div>
       )}
       {workspaceTotals.files > 0 && (
-        <div className="file-tree-status-summary flex items-center gap-1.5 px-3 py-1.5 text-[10px] text-muted-foreground border-b border-border/30">
+        <div className="file-tree-status-summary text-muted-foreground border-border/30 flex items-center gap-1.5 border-b px-3 py-1.5 text-[10px]">
           <span>{workspaceTotals.files} changed</span>
-          {workspaceTotals.additions > 0 && <span className="additions ml-auto">+{workspaceTotals.additions}</span>}
-          {workspaceTotals.deletions > 0 && <span className={`deletions ${workspaceTotals.additions > 0 ? "" : "ml-auto"}`}>-{workspaceTotals.deletions}</span>}
+          {workspaceTotals.additions > 0 && (
+            <span className="additions ml-auto">
+              +{workspaceTotals.additions}
+            </span>
+          )}
+          {workspaceTotals.deletions > 0 && (
+            <span
+              className={`deletions ${workspaceTotals.additions > 0 ? "" : "ml-auto"}`}
+            >
+              -{workspaceTotals.deletions}
+            </span>
+          )}
         </div>
       )}
-      <div className="border-b border-border/20 px-2 py-0.5">
+      <div className="border-border/20 border-b px-2 py-0.5">
         {showFilterInput ? (
           <div
             onBlur={handleFilterBlur}
-            className="file-browser-filter-field flex h-6 items-center gap-1.5 rounded-sm bg-muted/25 px-1.5 text-muted-foreground focus-within:bg-muted/40"
+            className="file-browser-filter-field bg-muted/25 text-muted-foreground focus-within:bg-muted/40 flex h-6 items-center gap-1.5 rounded-sm px-1.5"
           >
-            <Search size={12} className="shrink-0 text-muted-foreground/55" aria-hidden="true" />
+            <Search
+              size={12}
+              className="text-muted-foreground/55 shrink-0"
+              aria-hidden="true"
+            />
             <input
               ref={inputRef}
               type="search"
@@ -558,7 +771,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               spellCheck={false}
               data-lpignore="true"
               data-1p-ignore
-              className="file-browser-filter-input h-full min-w-0 flex-1 bg-transparent p-0 text-[16px] leading-4 text-foreground outline-none placeholder:text-muted-foreground/45 sm:text-[11px]"
+              className="file-browser-filter-input text-foreground placeholder:text-muted-foreground/45 h-full min-w-0 flex-1 bg-transparent p-0 text-[16px] leading-4 outline-none sm:text-[11px]"
             />
             {filterQuery && (
               <button
@@ -567,7 +780,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   setFilterQuery("");
                   inputRef.current?.focus();
                 }}
-                className="file-browser-filter-clear flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground/55 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:bg-muted"
+                className="file-browser-filter-clear text-muted-foreground/55 hover:bg-muted hover:text-foreground focus-visible:bg-muted flex h-5 w-5 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none"
                 aria-label="Clear file filter"
                 title="Clear file filter"
               >
@@ -579,17 +792,21 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           <button
             type="button"
             onClick={() => setIsFilterOpen(true)}
-            className="flex h-6 w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-[10px] text-muted-foreground hover:bg-muted/40 hover:text-foreground focus-visible:outline-none focus-visible:bg-muted/50 focus-visible:text-foreground"
+            className="text-muted-foreground hover:bg-muted/40 hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground flex h-6 w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-[10px] focus-visible:outline-none"
             aria-label="Filter files"
             title="Filter files"
           >
-            <Search size={12} className="shrink-0 text-muted-foreground/55" aria-hidden="true" />
+            <Search
+              size={12}
+              className="text-muted-foreground/55 shrink-0"
+              aria-hidden="true"
+            />
             <span className="truncate">Filter</span>
           </button>
         )}
       </div>
       {isFiltering && visibleDirs.length === 0 && (
-        <div className="px-3 py-8 text-center text-[11px] text-muted-foreground">
+        <div className="text-muted-foreground px-3 py-8 text-center text-[11px]">
           No files match "{deferredFilterQuery.trim()}"
         </div>
       )}
@@ -599,20 +816,26 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           <div key={dir.path}>
             <button
               onClick={() => onToggleCollapse(dir.path)}
-              className="w-full flex items-center gap-1.5 px-3 py-2 border-b border-border/30 hover:bg-muted/50 transition-colors"
+              className="border-border/30 hover:bg-muted/50 flex w-full items-center gap-1.5 border-b px-3 py-2 transition-colors"
               title={dir.path}
             >
               <svg
-                className={`w-3 h-3 flex-shrink-0 text-muted-foreground/60 transition-transform ${isCollapsed ? "" : "rotate-90"}`}
+                className={`text-muted-foreground/60 h-3 w-3 flex-shrink-0 transition-transform ${isCollapsed ? "" : "rotate-90"}`}
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
                 strokeWidth={2}
               >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M9 5l7 7-7 7"
+                />
               </svg>
-              {dir.isVault && <ObsidianIconRaw className="w-[11px] h-[13px] flex-shrink-0 opacity-70" />}
-              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider truncate">
+              {dir.isVault && (
+                <ObsidianIconRaw className="h-[13px] w-[11px] flex-shrink-0 opacity-70" />
+              )}
+              <div className="text-muted-foreground truncate text-[10px] font-medium tracking-wider uppercase">
                 {dir.name}
               </div>
             </button>
@@ -623,7 +846,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 onToggleFolder={onToggleFolder}
                 onSelectFile={onSelectFile}
                 activeFile={activeFile}
-                onRetry={dir.isVault && onRetryVaultDir ? () => onRetryVaultDir(dir.path) : onFetchAll}
+                onRetry={
+                  dir.isVault && onRetryVaultDir
+                    ? () => onRetryVaultDir(dir.path)
+                    : onFetchAll
+                }
                 annotationCounts={annotationCounts}
                 highlightedFiles={highlightedFiles}
                 editStatuses={editStatuses}

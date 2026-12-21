@@ -1,5 +1,6 @@
-import getStroke from 'perfect-freehand';
-import type { Point, Stroke } from './types';
+import getStroke from "perfect-freehand";
+
+import type { Point, Stroke } from "./types";
 
 const STROKE_OPTIONS = {
   size: 4,
@@ -12,7 +13,7 @@ const STROKE_OPTIONS = {
  * Convert perfect-freehand output to SVG path data
  */
 function getSvgPathFromStroke(stroke: number[][]): string {
-  if (!stroke.length) return '';
+  if (!stroke.length) return "";
 
   const d = stroke.reduce(
     (acc, [x0, y0], i, arr) => {
@@ -20,11 +21,11 @@ function getSvgPathFromStroke(stroke: number[][]): string {
       acc.push(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
       return acc;
     },
-    ['M', ...stroke[0], 'Q']
+    ["M", ...stroke[0], "Q"]
   );
 
-  d.push('Z');
-  return d.join(' ');
+  d.push("Z");
+  return d.join(" ");
 }
 
 /**
@@ -39,8 +40,15 @@ export function renderPenStroke(
 ) {
   if (points.length < 2) return;
 
-  const scaledPoints = points.map(p => [p.x * scale, p.y * scale, p.pressure ?? 0.5]);
-  const stroke = getStroke(scaledPoints, { ...STROKE_OPTIONS, size: size * scale });
+  const scaledPoints = points.map((p) => [
+    p.x * scale,
+    p.y * scale,
+    p.pressure ?? 0.5,
+  ]);
+  const stroke = getStroke(scaledPoints, {
+    ...STROKE_OPTIONS,
+    size: size * scale,
+  });
 
   const path = new Path2D(getSvgPathFromStroke(stroke));
   ctx.fillStyle = color;
@@ -69,7 +77,7 @@ export function renderArrow(
   // Draw line
   ctx.strokeStyle = color;
   ctx.lineWidth = lineWidth;
-  ctx.lineCap = 'round';
+  ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x2, y2);
@@ -134,14 +142,28 @@ export function renderStroke(
   if (stroke.points.length < 2) return;
 
   switch (stroke.tool) {
-    case 'pen':
+    case "pen":
       renderPenStroke(ctx, stroke.points, stroke.color, stroke.size, scale);
       break;
-    case 'arrow':
-      renderArrow(ctx, stroke.points[0], stroke.points[stroke.points.length - 1], stroke.color, stroke.size, scale);
+    case "arrow":
+      renderArrow(
+        ctx,
+        stroke.points[0],
+        stroke.points[stroke.points.length - 1],
+        stroke.color,
+        stroke.size,
+        scale
+      );
       break;
-    case 'circle':
-      renderCircle(ctx, stroke.points[0], stroke.points[stroke.points.length - 1], stroke.color, stroke.size, scale);
+    case "circle":
+      renderCircle(
+        ctx,
+        stroke.points[0],
+        stroke.points[stroke.points.length - 1],
+        stroke.color,
+        stroke.size,
+        scale
+      );
       break;
   }
 }

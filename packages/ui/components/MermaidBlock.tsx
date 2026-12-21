@@ -1,6 +1,10 @@
-import React from 'react';
-import { MERMAID_CONFIG, __setMermaidRuntimeLoaderForTests } from '../utils/mermaid';
-import { DiagramBlock, type DiagramBlockProps } from './DiagramBlock';
+import React from "react";
+
+import {
+  MERMAID_CONFIG,
+  __setMermaidRuntimeLoaderForTests,
+} from "../utils/mermaid";
+import { DiagramBlock, type DiagramBlockProps } from "./DiagramBlock";
 
 // Re-exported: the config pin test and the lazy-retry test import them from here.
 export { MERMAID_CONFIG, __setMermaidRuntimeLoaderForTests };
@@ -23,5 +27,5 @@ export const MermaidBlock = React.memo(
     prev.onSelectAnnotation === next.onSelectAnnotation &&
     prev.onAddAnnotation === next.onAddAnnotation &&
     prev.readOnly === next.readOnly &&
-    prev.onRestoreReport === next.onRestoreReport,
+    prev.onRestoreReport === next.onRestoreReport
 );

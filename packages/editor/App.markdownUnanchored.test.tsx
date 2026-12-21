@@ -12,18 +12,19 @@
  */
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+
 import {
   resetStorageBackend,
   setStorageBackend,
   type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -63,7 +64,9 @@ class SilentEventSource {
 
   addEventListener(): void {}
   close(): void {}
-  dispatchEvent(): boolean { return true; }
+  dispatchEvent(): boolean {
+    return true;
+  }
   removeEventListener(): void {}
 }
 
@@ -112,12 +115,17 @@ const DRAFT = {
 function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
   return async (input, init) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/")) return new Response(null, { status: 404 });
+    if (rawUrl.startsWith("https://api.github.com/"))
+      return new Response(null, { status: 404 });
     const url = new URL(rawUrl, "http://localhost");
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
     if (url.pathname === "/api/plan") return Response.json(plan);
-    if (url.pathname === "/api/archive/plans") return Response.json({ plans: [] });
-    if (url.pathname === "/api/ai/capabilities") return Response.json({ available: false, providers: [] });
+    if (url.pathname === "/api/archive/plans")
+      return Response.json({ plans: [] });
+    if (url.pathname === "/api/ai/capabilities")
+      return Response.json({ available: false, providers: [] });
     if (url.pathname === "/api/draft") {
       if (method === "GET") return Response.json(DRAFT);
       return Response.json({ ok: true });
@@ -156,13 +164,16 @@ async function mount(): Promise<void> {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => { root?.render(<App />); });
+  await act(async () => {
+    root?.render(<App />);
+  });
   for (let attempt = 0; attempt < 20; attempt += 1) await settle();
 }
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
-  Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent?.trim() === label);
+  Array.from(document.querySelectorAll("button")).find(
+    (button) => button.textContent?.trim() === label
+  );
 
 const chipCount = (): number =>
   document.querySelectorAll("[data-annotation-unanchored]").length;
@@ -189,8 +200,11 @@ describe.if(hasDom)("markdown unanchored chip", () => {
     expect(chipCount()).toBe(0);
 
     const restore = findButton("Restore");
-    if (!restore) throw new Error("Draft recovery dialog did not offer Restore");
-    await act(async () => { restore.click(); });
+    if (!restore)
+      throw new Error("Draft recovery dialog did not offer Restore");
+    await act(async () => {
+      restore.click();
+    });
     await settleRepaint();
 
     // Both comments are listed; exactly one of them is chipped.
@@ -198,10 +212,14 @@ describe.if(hasDom)("markdown unanchored chip", () => {
     expect(document.body.textContent).toContain("still fine");
     expect(chipCount()).toBe(1);
     // Deliberate copy pin: the chip's word is the whole signal.
-    expect(document.querySelector("[data-annotation-unanchored]")?.textContent)
-      .toContain("Unanchored");
+    expect(
+      document.querySelector("[data-annotation-unanchored]")?.textContent
+    ).toContain("Unanchored");
     // The comment that did anchor is painted and unchipped.
-    expect(document.querySelector('[data-bind-id="annLive"], [data-highlight-id="annLive"]'))
-      .not.toBeNull();
+    expect(
+      document.querySelector(
+        '[data-bind-id="annLive"], [data-highlight-id="annLive"]'
+      )
+    ).not.toBeNull();
   });
 });

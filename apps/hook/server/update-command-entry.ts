@@ -7,4 +7,8 @@
 import { getCliVersion } from "./cli";
 import { runUpdateCommand } from "./update-command";
 
-process.exit(await runUpdateCommand(process.argv.slice(2), { currentVersion: getCliVersion() }));
+process.exit(
+  await runUpdateCommand(process.argv.slice(2), {
+    currentVersion: getCliVersion(),
+  })
+);

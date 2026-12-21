@@ -17,14 +17,11 @@ export interface CommandResult {
 }
 
 export interface PRRuntime {
-  runCommand: (
-    cmd: string,
-    args: string[],
-  ) => Promise<CommandResult>;
+  runCommand: (cmd: string, args: string[]) => Promise<CommandResult>;
   runCommandWithInput?: (
     cmd: string,
     args: string[],
-    input: string,
+    input: string
   ) => Promise<CommandResult>;
   /**
    * HTTP client for platforms reached over REST rather than a CLI
@@ -136,7 +133,10 @@ export interface BitbucketPRMetadata {
 }
 
 /** Discriminated union — downstream gets type narrowing for free */
-export type PRMetadata = GithubPRMetadata | GitlabMRMetadata | BitbucketPRMetadata;
+export type PRMetadata =
+  | GithubPRMetadata
+  | GitlabMRMetadata
+  | BitbucketPRMetadata;
 
 // --- PR Context Types (platform-agnostic) ---
 
@@ -199,7 +199,7 @@ export interface PRReviewThread {
   path: string;
   line: number | null;
   startLine: number | null;
-  diffSide: 'LEFT' | 'RIGHT' | null;
+  diffSide: "LEFT" | "RIGHT" | null;
   comments: PRThreadComment[];
 }
 
@@ -237,7 +237,11 @@ export type PRReviewAction = "approve" | "comment" | "request_changes";
 
 /** Read the untrusted `action` field of a review request; null when invalid. */
 export function parsePRReviewAction(value: unknown): PRReviewAction | null {
-  return value === "approve" || value === "comment" || value === "request_changes" ? value : null;
+  return value === "approve" ||
+    value === "comment" ||
+    value === "request_changes"
+    ? value
+    : null;
 }
 
 /**
@@ -253,12 +257,17 @@ export interface PRReviewFileLevelComment {
  * Read the untrusted `fileLevelComments` field of a review request. Keeps only
  * entries with a non-empty string path and body; anything else is dropped.
  */
-export function parseFileLevelComments(value: unknown): PRReviewFileLevelComment[] {
+export function parseFileLevelComments(
+  value: unknown
+): PRReviewFileLevelComment[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item): PRReviewFileLevelComment[] => {
     if (typeof item !== "object" || item === null) return [];
     const { path, body } = item as Record<string, unknown>;
-    return typeof path === "string" && path.length > 0 && typeof body === "string" && body.trim().length > 0
+    return typeof path === "string" &&
+      path.length > 0 &&
+      typeof body === "string" &&
+      body.trim().length > 0
       ? [{ path, body }]
       : [];
   });
@@ -331,7 +340,13 @@ export interface PRStackInfo {
   baseBranch: string;
   defaultBranch?: string;
   label: string;
-  source: "branch-inferred" | "tree-discovered" | "github-native" | "gitlab-native" | "graphite" | "ghstack";
+  source:
+    | "branch-inferred"
+    | "tree-discovered"
+    | "github-native"
+    | "gitlab-native"
+    | "graphite"
+    | "ghstack";
 }
 
 export interface PRStackNode {
@@ -341,7 +356,7 @@ export interface PRStackNode {
   url?: string;
   isCurrent: boolean;
   isDefaultBranch: boolean;
-  state?: 'open' | 'merged' | 'closed';
+  state?: "open" | "merged" | "closed";
 }
 
 export interface PRStackTree {
@@ -355,7 +370,7 @@ export interface PRListItem {
   author: string;
   url: string;
   baseBranch: string;
-  state: 'open' | 'closed' | 'merged';
+  state: "open" | "closed" | "merged";
 }
 
 // --- Platform Capabilities ---
@@ -455,7 +470,9 @@ const PLATFORM_CAPABILITIES: Record<Platform, PRPlatformCapabilities> = {
 type HasPlatform = PRRef | PRMetadata | { platform: Platform };
 
 /** Capabilities of the platform a ref or metadata belongs to. */
-export function getPRPlatformCapabilities(m: HasPlatform): PRPlatformCapabilities {
+export function getPRPlatformCapabilities(
+  m: HasPlatform
+): PRPlatformCapabilities {
   return PLATFORM_CAPABILITIES[m.platform] ?? PLATFORM_CAPABILITIES.github;
 }
 
@@ -489,12 +506,29 @@ export function getDisplayRepo(m: PRRef | PRMetadata): string {
 /** Reconstruct a PRRef from metadata */
 export function prRefFromMetadata(m: PRMetadata): PRRef {
   if (m.platform === "github") {
-    return { platform: "github", host: m.host, owner: m.owner, repo: m.repo, number: m.number };
+    return {
+      platform: "github",
+      host: m.host,
+      owner: m.owner,
+      repo: m.repo,
+      number: m.number,
+    };
   }
   if (m.platform === "bitbucket") {
-    return { platform: "bitbucket", host: m.host, workspace: m.workspace, repo: m.repo, number: m.number };
+    return {
+      platform: "bitbucket",
+      host: m.host,
+      workspace: m.workspace,
+      repo: m.repo,
+      number: m.number,
+    };
   }
-  return { platform: "gitlab", host: m.host, projectPath: m.projectPath, iid: m.iid };
+  return {
+    platform: "gitlab",
+    host: m.host,
+    projectPath: m.projectPath,
+    iid: m.iid,
+  };
 }
 
 export function isSameProject(a: PRRef, b: PRRef): boolean {
@@ -507,9 +541,11 @@ export function isSameProject(a: PRRef, b: PRRef): boolean {
   }
   if (a.platform === "bitbucket" && b.platform === "bitbucket") {
     // Bitbucket workspace and repository slugs are case-insensitive.
-    return a.host === b.host
-      && a.workspace.toLowerCase() === b.workspace.toLowerCase()
-      && a.repo.toLowerCase() === b.repo.toLowerCase();
+    return (
+      a.host === b.host &&
+      a.workspace.toLowerCase() === b.workspace.toLowerCase() &&
+      a.repo.toLowerCase() === b.repo.toLowerCase()
+    );
   }
   return false;
 }
@@ -530,14 +566,22 @@ export function getCliInstallUrl(ref: PRRef): string {
  * source branch is fetched — from the fork when the PR comes from one.
  * `remote` null means the base repository's `origin`.
  */
-export function getPRHeadFetchSpec(m: PRMetadata): { remote: string | null; ref: string } {
-  if (m.platform === "github") return { remote: null, ref: `refs/pull/${m.number}/head` };
-  if (m.platform === "gitlab") return { remote: null, ref: `refs/merge-requests/${m.iid}/head` };
+export function getPRHeadFetchSpec(m: PRMetadata): {
+  remote: string | null;
+  ref: string;
+} {
+  if (m.platform === "github")
+    return { remote: null, ref: `refs/pull/${m.number}/head` };
+  if (m.platform === "gitlab")
+    return { remote: null, ref: `refs/merge-requests/${m.iid}/head` };
   if (m.headBranch.startsWith("-") || m.headBranch.includes("..")) {
     throw new Error(`Invalid source branch: ${m.headBranch}`);
   }
   const ref = `refs/heads/${m.headBranch}`;
-  if (m.sourceRepo && m.sourceRepo.toLowerCase() !== `${m.workspace}/${m.repo}`.toLowerCase()) {
+  if (
+    m.sourceRepo &&
+    m.sourceRepo.toLowerCase() !== `${m.workspace}/${m.repo}`.toLowerCase()
+  ) {
     return { remote: `https://${m.host}/${m.sourceRepo}.git`, ref };
   }
   return { remote: null, ref };
@@ -550,7 +594,7 @@ export function getPRHeadFetchSpec(m: PRMetadata): { remote: string | null; ref:
  */
 export function getPRCloneCommand(
   m: PRMetadata,
-  dest: string,
+  dest: string
 ): { argv: string[]; env?: Record<string, string> } {
   if (m.platform === "bitbucket") {
     // Plain git: Bitbucket has no gh-like CLI. The user's own git credentials
@@ -558,7 +602,15 @@ export function getPRCloneCommand(
     // never put on a command line. No terminal prompt: this runs in the
     // background.
     return {
-      argv: ["git", "clone", "--depth=1", "--no-checkout", "--", `https://${m.host}/${m.workspace}/${m.repo}.git`, dest],
+      argv: [
+        "git",
+        "clone",
+        "--depth=1",
+        "--no-checkout",
+        "--",
+        `https://${m.host}/${m.workspace}/${m.repo}.git`,
+        dest,
+      ],
       env: { GIT_TERMINAL_PROMPT: "0" },
     };
   }
@@ -566,8 +618,24 @@ export function getPRCloneCommand(
   // gh/glab repo clone doesn't accept --hostname; set GH_HOST/GITLAB_HOST env instead
   const isDefaultHost = m.host === "github.com" || m.host === "gitlab.com";
   return {
-    argv: [cli, "repo", "clone", getDisplayRepo(m), dest, "--", "--depth=1", "--no-checkout"],
-    ...(isDefaultHost ? {} : { env: m.platform === "github" ? { GH_HOST: m.host } : { GITLAB_HOST: m.host } }),
+    argv: [
+      cli,
+      "repo",
+      "clone",
+      getDisplayRepo(m),
+      dest,
+      "--",
+      "--depth=1",
+      "--no-checkout",
+    ],
+    ...(isDefaultHost
+      ? {}
+      : {
+          env:
+            m.platform === "github"
+              ? { GH_HOST: m.host }
+              : { GITLAB_HOST: m.host },
+        }),
   };
 }
 
@@ -626,7 +694,7 @@ export function parsePRUrl(url: string): PRRef | null {
 
   // Bitbucket Cloud: https://bitbucket.org/{workspace}/{repo}/pull-requests/{id}[/...]
   const bbMatch = url.match(
-    /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/?#]+)\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/i,
+    /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/?#]+)\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/i
   );
   if (bbMatch) {
     return {
@@ -641,7 +709,7 @@ export function parsePRUrl(url: string): PRRef | null {
   // GitLab: https://{host}/{projectPath}/-/merge_requests/{iid}[/...]
   // Checked first — `/-/merge_requests/` is the most specific pattern.
   const glMatch = url.match(
-    /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/,
+    /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/
   );
   if (glMatch) {
     return {
@@ -654,7 +722,7 @@ export function parsePRUrl(url: string): PRRef | null {
 
   // GitHub (including GHE): https://{host}/{owner}/{repo}/pull/{number}[/...]
   const ghMatch = url.match(
-    /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/,
+    /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/
   );
   if (ghMatch) {
     return {

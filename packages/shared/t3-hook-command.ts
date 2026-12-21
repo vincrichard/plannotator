@@ -1,4 +1,5 @@
 import { basename, isAbsolute } from "node:path";
+
 import { simpleShellCommandWords } from "./plannotator-tool";
 
 /** `<settings.json><suffix>`: the copy `t3-hook install` keeps of settings before its first change; uninstall removes it. */
@@ -34,9 +35,14 @@ export function isAgentSdkEntrypoint(value: string | undefined): boolean {
  * earlier builds of this integration wrote, so reinstall and uninstall clean
  * up either.
  */
-export function parseT3HookCommand(command: string): { executable: string } | undefined {
+export function parseT3HookCommand(
+  command: string
+): { executable: string } | undefined {
   let inner = command.trim();
-  if (inner.startsWith(T3_HOOK_GATE_OPEN) && inner.endsWith(T3_HOOK_GATE_CLOSE)) {
+  if (
+    inner.startsWith(T3_HOOK_GATE_OPEN) &&
+    inner.endsWith(T3_HOOK_GATE_CLOSE)
+  ) {
     inner = inner.slice(T3_HOOK_GATE_OPEN.length, -T3_HOOK_GATE_CLOSE.length);
   }
   const words = simpleShellCommandWords(inner);
@@ -45,5 +51,10 @@ export function parseT3HookCommand(command: string): { executable: string } | un
   if (words.length !== 2 || words[1] !== "t3-hook") return;
   const executable = words[0]!;
   const name = basename(executable);
-  if (executable === "plannotator" || (isAbsolute(executable) && (name === "plannotator" || name === "plannotator.exe"))) return { executable };
+  if (
+    executable === "plannotator" ||
+    (isAbsolute(executable) &&
+      (name === "plannotator" || name === "plannotator.exe"))
+  )
+    return { executable };
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test, mock } from "bun:test";
+
 import { createExternalAnnotationHandler } from "./external-annotations";
 
 describe("external annotations SSE", () => {
@@ -9,7 +10,7 @@ describe("external annotations SSE", () => {
     const res = await handler.handle(
       new Request("http://localhost/api/external-annotations/stream"),
       new URL("http://localhost/api/external-annotations/stream"),
-      { disableIdleTimeout },
+      { disableIdleTimeout }
     );
 
     expect(disableIdleTimeout).toHaveBeenCalledTimes(1);
@@ -23,21 +24,52 @@ describe("POST /api/external-annotations: diagram anchors", () => {
     const post = async (body: unknown) => {
       const url = "http://localhost/api/external-annotations";
       const res = await handler.handle(
-        new Request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-        new URL(url),
+        new Request(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        new URL(url)
       );
-      return { status: res?.status, body: (await res!.json()) as { ids?: string[]; error?: string } };
+      return {
+        status: res?.status,
+        body: (await res!.json()) as { ids?: string[]; error?: string },
+      };
     };
-    const anchor = { v: 1, family: "flowchart", kind: "node", id: "D", label: "Approve?", sourceLine: [7, 7] };
-    const ok = await post({ source: "review-bot", type: "COMMENT", text: "rename", originalText: "Approve?", diagramAnchor: anchor });
+    const anchor = {
+      v: 1,
+      family: "flowchart",
+      kind: "node",
+      id: "D",
+      label: "Approve?",
+      sourceLine: [7, 7],
+    };
+    const ok = await post({
+      source: "review-bot",
+      type: "COMMENT",
+      text: "rename",
+      originalText: "Approve?",
+      diagramAnchor: anchor,
+    });
     expect(ok.status).toBe(201);
     const snapshotUrl = "http://localhost/api/external-annotations";
-    const snapshot = (await (await handler.handle(new Request(snapshotUrl), new URL(snapshotUrl)))!.json()) as {
+    const snapshot = (await (await handler.handle(
+      new Request(snapshotUrl),
+      new URL(snapshotUrl)
+    ))!.json()) as {
       annotations: Array<{ id: string; diagramAnchor?: unknown }>;
     };
-    expect(snapshot.annotations.find((a) => a.id === ok.body.ids?.[0])?.diagramAnchor).toEqual(anchor);
+    expect(
+      snapshot.annotations.find((a) => a.id === ok.body.ids?.[0])?.diagramAnchor
+    ).toEqual(anchor);
 
-    const bad = await post({ source: "review-bot", type: "COMMENT", text: "rename", originalText: "Approve?", diagramAnchor: { kind: "node", id: "D" } });
+    const bad = await post({
+      source: "review-bot",
+      type: "COMMENT",
+      text: "rename",
+      originalText: "Approve?",
+      diagramAnchor: { kind: "node", id: "D" },
+    });
     expect(bad.status).toBe(400);
     expect(bad.body.error).toContain("diagramAnchor");
   });
@@ -62,10 +94,12 @@ describe("PATCH /api/external-annotations", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }),
-        new URL(url),
+        new URL(url)
       );
       expect(res?.status).toBe(200);
-      return (await res!.json()) as { annotation: { source?: string; text?: string } };
+      return (await res!.json()) as {
+        annotation: { source?: string; text?: string };
+      };
     };
 
     // The reproduced bypass: PATCH {"source": ""} cleared the field and
@@ -102,10 +136,20 @@ describe("PATCH /api/external-annotations", () => {
     const patch = async (id: string, body: unknown) => {
       const url = `http://localhost/api/external-annotations?id=${encodeURIComponent(id)}`;
       const res = await handler.handle(
-        new Request(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-        new URL(url),
+        new Request(url, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        new URL(url)
       );
-      return { status: res!.status, body: (await res!.json()) as { error?: string; annotation?: { inReplyTo?: string } } };
+      return {
+        status: res!.status,
+        body: (await res!.json()) as {
+          error?: string;
+          annotation?: { inReplyTo?: string };
+        },
+      };
     };
 
     expect((await patch(first, { inReplyTo: first })).status).toBe(400);
@@ -138,26 +182,44 @@ describe("PATCH /api/external-annotations", () => {
  * set now runs the validator POST runs.
  */
 describe("PATCH /api/external-annotations: body validation", () => {
-  const seed = (handler: ReturnType<typeof createExternalAnnotationHandler>, body: unknown) => {
+  const seed = (
+    handler: ReturnType<typeof createExternalAnnotationHandler>,
+    body: unknown
+  ) => {
     const added = handler.addAnnotations(body);
     if ("error" in added) throw new Error(added.error);
     return added.ids[0]!;
   };
 
-  const patchWith = (handler: ReturnType<typeof createExternalAnnotationHandler>, id: string) =>
+  const patchWith =
+    (handler: ReturnType<typeof createExternalAnnotationHandler>, id: string) =>
     async (body: unknown) => {
       const url = `http://localhost/api/external-annotations?id=${encodeURIComponent(id)}`;
       const res = await handler.handle(
-        new Request(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-        new URL(url),
+        new Request(url, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        new URL(url)
       );
       return {
         status: res!.status,
-        body: (await res!.json()) as { error?: string; annotation?: Record<string, unknown> },
+        body: (await res!.json()) as {
+          error?: string;
+          annotation?: Record<string, unknown>;
+        },
       };
     };
 
-  const VALID_ANCHOR = { v: 1, family: "flowchart", kind: "node", id: "D", label: "Approve?", sourceLine: [7, 7] };
+  const VALID_ANCHOR = {
+    v: 1,
+    family: "flowchart",
+    kind: "node",
+    id: "D",
+    label: "Approve?",
+    sourceLine: [7, 7],
+  };
 
   test("refuses every malformed diagramAnchor and never stores one", async () => {
     const handler = createExternalAnnotationHandler("plan");
@@ -182,7 +244,13 @@ describe("PATCH /api/external-annotations: body validation", () => {
       [],
       { ...VALID_ANCHOR, v: 2 },
       { ...VALID_ANCHOR, family: "not-a-family" },
-      { ...VALID_ANCHOR, kind: "node", id: undefined, from: undefined, to: undefined },
+      {
+        ...VALID_ANCHOR,
+        kind: "node",
+        id: undefined,
+        from: undefined,
+        to: undefined,
+      },
     ]) {
       const res = await patch({ diagramAnchor: bad });
       expect(res.status).toBe(400);
@@ -190,10 +258,15 @@ describe("PATCH /api/external-annotations: body validation", () => {
 
     // The stored anchor is untouched by every refused patch.
     const url = "http://localhost/api/external-annotations";
-    const snapshot = (await (await handler.handle(new Request(url), new URL(url)))!.json()) as {
+    const snapshot = (await (await handler.handle(
+      new Request(url),
+      new URL(url)
+    ))!.json()) as {
       annotations: Array<{ id: string; diagramAnchor?: unknown }>;
     };
-    expect(snapshot.annotations.find((a) => a.id === id)?.diagramAnchor).toEqual(VALID_ANCHOR);
+    expect(
+      snapshot.annotations.find((a) => a.id === id)?.diagramAnchor
+    ).toEqual(VALID_ANCHOR);
   });
 
   test("accepts a valid diagramAnchor and normalizes it through the parser", async () => {
@@ -201,7 +274,13 @@ describe("PATCH /api/external-annotations: body validation", () => {
     const id = seed(handler, { source: "linter", text: "note" });
     const patch = patchWith(handler, id);
 
-    const ok = await patch({ diagramAnchor: { ...VALID_ANCHOR, label: "x".repeat(600), stowaway: "dropped" } });
+    const ok = await patch({
+      diagramAnchor: {
+        ...VALID_ANCHOR,
+        label: "x".repeat(600),
+        stowaway: "dropped",
+      },
+    });
     expect(ok.status).toBe(200);
     const stored = ok.body.annotation?.diagramAnchor as Record<string, unknown>;
     // Parser caps (400) and drops unknown keys — the same normalization POST applies.
@@ -209,9 +288,14 @@ describe("PATCH /api/external-annotations: body validation", () => {
     expect(stored).not.toHaveProperty("stowaway");
 
     // An out-of-range source line drops to null while the target survives.
-    const negative = await patch({ diagramAnchor: { ...VALID_ANCHOR, sourceLine: [-3, -3] } });
+    const negative = await patch({
+      diagramAnchor: { ...VALID_ANCHOR, sourceLine: [-3, -3] },
+    });
     expect(negative.status).toBe(200);
-    expect((negative.body.annotation?.diagramAnchor as { sourceLine: unknown }).sourceLine).toBeNull();
+    expect(
+      (negative.body.annotation?.diagramAnchor as { sourceLine: unknown })
+        .sourceLine
+    ).toBeNull();
   });
 
   test("validates the other structured fields and the scalars", async () => {
@@ -221,14 +305,22 @@ describe("PATCH /api/external-annotations: body validation", () => {
 
     expect((await patch({ htmlAnchor: null })).status).toBe(400);
     expect((await patch({ htmlAnchor: { tagName: "div" } })).status).toBe(400);
-    expect((await patch({ htmlAnchor: { selector: "#a", tagName: "div" } })).status).toBe(200);
+    expect(
+      (await patch({ htmlAnchor: { selector: "#a", tagName: "div" } })).status
+    ).toBe(200);
 
-    expect((await patch({ elementContext: { id: "no-tag" } })).status).toBe(400);
-    expect((await patch({ elementContext: { tag: "BUTTON" } })).status).toBe(200);
+    expect((await patch({ elementContext: { id: "no-tag" } })).status).toBe(
+      400
+    );
+    expect((await patch({ elementContext: { tag: "BUTTON" } })).status).toBe(
+      200
+    );
 
     expect((await patch({ images: "nope" })).status).toBe(400);
     expect((await patch({ images: [{ name: "a" }] })).status).toBe(400);
-    expect((await patch({ images: [{ path: "/tmp/a.png", name: "a" }] })).status).toBe(200);
+    expect(
+      (await patch({ images: [{ path: "/tmp/a.png", name: "a" }] })).status
+    ).toBe(200);
 
     expect((await patch({ type: "NOT_A_TYPE" })).status).toBe(400);
     expect((await patch({ type: "DELETION" })).status).toBe(200);
@@ -243,7 +335,11 @@ describe("PATCH /api/external-annotations: body validation", () => {
     const id = seed(handler, { source: "linter", text: "note" });
     const patch = patchWith(handler, id);
 
-    const res = await patch({ text: "edited", notAField: { deep: true }, id: "hijacked" });
+    const res = await patch({
+      text: "edited",
+      notAField: { deep: true },
+      id: "hijacked",
+    });
     expect(res.status).toBe(200);
     expect(res.body.annotation?.text).toBe("edited");
     expect(res.body.annotation?.id).toBe(id);
@@ -261,7 +357,13 @@ describe("PATCH /api/external-annotations: body validation", () => {
 
   test("review mode keeps its own field set", async () => {
     const handler = createExternalAnnotationHandler("review");
-    const id = seed(handler, { source: "linter", filePath: "a.ts", lineStart: 1, lineEnd: 1, text: "note" });
+    const id = seed(handler, {
+      source: "linter",
+      filePath: "a.ts",
+      lineStart: 1,
+      lineEnd: 1,
+      text: "note",
+    });
     const patch = patchWith(handler, id);
 
     expect((await patch({ severity: "catastrophic" })).status).toBe(400);

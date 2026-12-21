@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { modKey } from '@plannotator/ui/utils/platform';
-import type { TokenHoverState } from '../hooks/useTokenHover';
+import { modKey } from "@plannotator/ui/utils/platform";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import type { TokenHoverState } from "../hooks/useTokenHover";
 
 /** Fixed width, so the horizontal clamp can be computed before measuring. */
 const CARD_WIDTH = 400;
@@ -14,7 +15,7 @@ const ANCHOR_GAP = 8;
  * the card without restating what it looks like.
  */
 const CARD_SURFACE_CLASS =
-  'w-[400px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl';
+  "w-[400px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl";
 
 export type TokenHoverLocation = {
   filePath: string;
@@ -70,56 +71,68 @@ function TokenHoverCardContent({
   onSelectLocation,
   interactive = true,
 }: {
-  data: TokenHoverState['data'];
+  data: TokenHoverState["data"];
   onSelectLocation: (location: TokenHoverLocation) => void;
   interactive?: boolean;
 }) {
-  const { definition, alternateDefinition, references, referenceCount, capped } = data;
+  const {
+    definition,
+    alternateDefinition,
+    references,
+    referenceCount,
+    capped,
+  } = data;
   const shownCount = capped ? `${referenceCount}+` : `${referenceCount}`;
   const remaining = referenceCount - references.length;
-  const inertProps = interactive ? {} : { tabIndex: -1, 'aria-disabled': true as const };
+  const inertProps = interactive
+    ? {}
+    : { tabIndex: -1, "aria-disabled": true as const };
   // Out of the tab order, and out of the affordance: the card's own footer
   // says "Click a location to jump", so a location that still underlines on
   // hover and shows a hand cursor is advertising something that does nothing.
   // Appended to each button's own classes, never replacing them, so the
   // display-only card stays the same card.
-  const locationClass = interactive ? '' : ' cursor-default hover:no-underline opacity-80';
+  const locationClass = interactive
+    ? ""
+    : " cursor-default hover:no-underline opacity-80";
 
   return (
     <>
       <div className="flex items-center gap-2 px-3.5 pt-3">
-        <span className="font-mono text-sm font-bold text-primary">{data.symbol}</span>
+        <span className="text-primary font-mono text-sm font-bold">
+          {data.symbol}
+        </span>
         {definition?.symbolKind && (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+          <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase">
             {definition.symbolKind}
           </span>
         )}
       </div>
 
       {definition?.signature && (
-        <div className="mx-3.5 mt-2 overflow-x-auto whitespace-pre rounded-md border border-border bg-muted/40 px-2.5 py-2 font-mono text-[11.5px] text-foreground">
+        <div className="border-border bg-muted/40 text-foreground mx-3.5 mt-2 overflow-x-auto rounded-md border px-2.5 py-2 font-mono text-[11.5px] whitespace-pre">
           {definition.signature}
           {definition.signatureApproximate && (
-            <span className="text-muted-foreground"> {'// matched line'}</span>
+            <span className="text-muted-foreground"> {"// matched line"}</span>
           )}
         </div>
       )}
 
       {definition?.doc && (
-        <p className="mx-3.5 mt-2 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
+        <p className="text-muted-foreground mx-3.5 mt-2 text-xs leading-relaxed whitespace-pre-line">
           {definition.doc}
         </p>
       )}
 
       {definition && (
-        <div className="mt-2.5 px-3.5 text-xs text-muted-foreground">
+        <div className="text-muted-foreground mt-2.5 px-3.5 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span aria-hidden="true">{'→'}</span>
+            <span aria-hidden="true">{"→"}</span>
             <span>Defined at</span>
             <button
               type="button"
               {...inertProps}
-              className={`font-mono text-[11.5px] text-success hover:underline${locationClass}`}
+              className={`text-success font-mono text-[11.5px] hover:underline${locationClass}`}
               onClick={() => onSelectLocation(definition)}
             >
               {locationLabel(definition.filePath, definition.line)}
@@ -127,15 +140,20 @@ function TokenHoverCardContent({
           </div>
           {alternateDefinition && (
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-              <span className="invisible" aria-hidden="true">{'→'}</span>
+              <span className="invisible" aria-hidden="true">
+                {"→"}
+              </span>
               <span>or possibly</span>
               <button
                 type="button"
                 {...inertProps}
-                className={`font-mono text-[11.5px] text-success hover:underline${locationClass}`}
+                className={`text-success font-mono text-[11.5px] hover:underline${locationClass}`}
                 onClick={() => onSelectLocation(alternateDefinition)}
               >
-                {locationLabel(alternateDefinition.filePath, alternateDefinition.line)}
+                {locationLabel(
+                  alternateDefinition.filePath,
+                  alternateDefinition.line
+                )}
               </button>
             </div>
           )}
@@ -143,20 +161,22 @@ function TokenHoverCardContent({
       )}
 
       {referenceCount > 0 && (
-        <div className="mt-2.5 border-t border-border px-3.5 py-2.5">
-          <div className="mb-1.5 text-xs text-muted-foreground">
-            {shownCount} {referenceCount === 1 ? 'reference' : 'references'}
+        <div className="border-border mt-2.5 border-t px-3.5 py-2.5">
+          <div className="text-muted-foreground mb-1.5 text-xs">
+            {shownCount} {referenceCount === 1 ? "reference" : "references"}
           </div>
           {references.map((reference) => (
             <div
               key={`${reference.filePath}:${reference.line}:${reference.column}`}
               className="flex gap-1.5 py-0.5 font-mono text-[11px]"
             >
-              <span className="text-muted-foreground/60" aria-hidden="true">{'❯'}</span>
+              <span className="text-muted-foreground/60" aria-hidden="true">
+                {"❯"}
+              </span>
               <button
                 type="button"
                 {...inertProps}
-                className={`truncate text-left text-primary hover:underline${locationClass}`}
+                className={`text-primary truncate text-left hover:underline${locationClass}`}
                 onClick={() => onSelectLocation(reference)}
               >
                 {locationLabel(reference.filePath, reference.line)}
@@ -164,7 +184,7 @@ function TokenHoverCardContent({
             </div>
           ))}
           {remaining > 0 && (
-            <div className="py-0.5 text-[11px] text-muted-foreground">
+            <div className="text-muted-foreground py-0.5 text-[11px]">
               {`… ${remaining} more in the References panel`}
             </div>
           )}
@@ -173,12 +193,12 @@ function TokenHoverCardContent({
 
       {/* Frozen copy: the card teaches exactly one thing, and the Alt-click
           alias is deliberately not advertised here. */}
-      <div className="border-t border-border px-3.5 py-1.5 text-[10.5px] text-muted-foreground">
-        Click a location to jump.{' '}
-        <kbd className="rounded border border-border bg-muted px-1 font-mono text-[10px]">
+      <div className="border-border text-muted-foreground border-t px-3.5 py-1.5 text-[10.5px]">
+        Click a location to jump.{" "}
+        <kbd className="border-border bg-muted rounded border px-1 font-mono text-[10px]">
           {modKey}
         </kbd>
-        {modKey === '⌘' ? '' : '+'}click a token for the full References panel.
+        {modKey === "⌘" ? "" : "+"}click a token for the full References panel.
       </div>
     </>
   );
@@ -195,14 +215,16 @@ export function TokenHoverCard({
   onPointerEnter,
   onPointerLeave,
   onSelectLocation,
-  layerClassName = 'fixed z-[60]',
+  layerClassName = "fixed z-[60]",
   inert = false,
 }: TokenHoverCardProps) {
   const { data, rect } = hover;
   const cardRef = useRef<HTMLDivElement>(null);
-  const [placement, setPlacement] = useState<
-    { for: TokenHoverState; left: number; top: number } | null
-  >(null);
+  const [placement, setPlacement] = useState<{
+    for: TokenHoverState;
+    left: number;
+    top: number;
+  } | null>(null);
 
   // Below the token, flipped above when the viewport bottom would clip it,
   // clamped horizontally. Measured in a layout effect so the flip decision uses
@@ -211,7 +233,7 @@ export function TokenHoverCard({
     const height = cardRef.current?.offsetHeight ?? 0;
     const left = Math.max(
       EDGE_MARGIN,
-      Math.min(rect.left, window.innerWidth - CARD_WIDTH - RIGHT_MARGIN),
+      Math.min(rect.left, window.innerWidth - CARD_WIDTH - RIGHT_MARGIN)
     );
     let top = rect.bottom + ANCHOR_GAP;
     if (top + height > window.innerHeight - EDGE_MARGIN) {
@@ -247,7 +269,7 @@ export function TokenHoverCard({
       style={{
         left: placed?.left ?? rect.left,
         top: placed?.top ?? rect.bottom + ANCHOR_GAP,
-        visibility: placed ? 'visible' : 'hidden',
+        visibility: placed ? "visible" : "hidden",
       }}
     >
       <TokenHoverCardContent
@@ -256,6 +278,6 @@ export function TokenHoverCard({
         interactive={!inert}
       />
     </div>,
-    document.body,
+    document.body
   );
 }

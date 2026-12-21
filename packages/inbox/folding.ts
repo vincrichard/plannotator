@@ -6,9 +6,20 @@
  * (components/Thread.tsx) draws what these decide.
  */
 
-import { isInboxNote, type InboxMessageWire, type InboxQuestion, type InboxThread } from '@plannotator/core/inbox-types';
-import { QUESTION_ANSWERS_HEADING, type QuestionAnswer } from '@plannotator/core/question-block';
-import { INBOX_STILL_OPEN_LINE, sliceText } from '@plannotator/core/inbox-questions';
+import {
+  INBOX_STILL_OPEN_LINE,
+  sliceText,
+} from "@plannotator/core/inbox-questions";
+import {
+  isInboxNote,
+  type InboxMessageWire,
+  type InboxQuestion,
+  type InboxThread,
+} from "@plannotator/core/inbox-types";
+import {
+  QUESTION_ANSWERS_HEADING,
+  type QuestionAnswer,
+} from "@plannotator/core/question-block";
 
 /**
  * Where "new since you looked" starts: the seq of the person's last look at
@@ -20,39 +31,55 @@ import { INBOX_STILL_OPEN_LINE, sliceText } from '@plannotator/core/inbox-questi
  * carries no seqs (an older Inbox): nothing is new then.
  */
 export function lookBoundary(thread: InboxThread): number | null {
-  if (thread.messages.length === 0 || thread.messages.some((m) => typeof m.seq !== 'number')) return null;
+  if (
+    thread.messages.length === 0 ||
+    thread.messages.some((m) => typeof m.seq !== "number")
+  )
+    return null;
   let seen = thread.messages[0]!.person_seen_seq ?? 0;
-  for (const message of thread.messages) if (isPersonReply(message)) seen = Math.max(seen, message.seq!);
+  for (const message of thread.messages)
+    if (isPersonReply(message)) seen = Math.max(seen, message.seq!);
   return seen;
 }
 
 /** A thread's last message with the Inbox's own notes read past (the one a reply's line sits on). */
-export function lastNonNote(messages: readonly InboxMessageWire[]): InboxMessageWire | undefined {
-  for (let i = messages.length - 1; i >= 0; i--) if (!isInboxNote(messages[i]!)) return messages[i];
+export function lastNonNote(
+  messages: readonly InboxMessageWire[]
+): InboxMessageWire | undefined {
+  for (let i = messages.length - 1; i >= 0; i--)
+    if (!isInboxNote(messages[i]!)) return messages[i];
   return undefined;
 }
 
 /** The person's own message (a reply or a New message), never one of the Inbox's notes. */
 export function isPersonReply(message: InboxMessageWire): boolean {
-  return message.author.kind === 'person' && !isInboxNote(message);
+  return message.author.kind === "person" && !isInboxNote(message);
 }
 
 /** The agent messages after the boundary: new since the person's last look. */
-export function newSinceLook(messages: readonly InboxMessageWire[], boundary: number | null): Set<string> {
+export function newSinceLook(
+  messages: readonly InboxMessageWire[],
+  boundary: number | null
+): Set<string> {
   const out = new Set<string>();
   if (boundary === null) return out;
   for (const message of messages) {
-    if (message.author.kind === 'agent' && typeof message.seq === 'number' && message.seq > boundary) out.add(message.id);
+    if (
+      message.author.kind === "agent" &&
+      typeof message.seq === "number" &&
+      message.seq > boundary
+    )
+      out.add(message.id);
   }
   return out;
 }
 
 /** A question that still asks something: not replaced, not orphaned. */
-const live = (q: InboxQuestion) => q.state !== 'superseded' && !q.orphaned;
+const live = (q: InboxQuestion) => q.state !== "superseded" && !q.orphaned;
 
 /** The message holds a pick the person has not sent. */
 export function holdsUnsentPick(message: InboxMessageWire): boolean {
-  return (message.questions ?? []).some((q) => q.state === 'picked');
+  return (message.questions ?? []).some((q) => q.state === "picked");
 }
 
 export interface FoldPlan {
@@ -73,7 +100,11 @@ export interface FoldPlan {
  * did), and so does a thread whose seqs are unknown (an older Inbox: the
  * window cannot tell what was read).
  */
-export function planFolds(messages: readonly InboxMessageWire[], fresh: ReadonlySet<string>, boundary: number | null): FoldPlan {
+export function planFolds(
+  messages: readonly InboxMessageWire[],
+  fresh: ReadonlySet<string>,
+  boundary: number | null
+): FoldPlan {
   const folded = new Set<string>();
   const hidden: string[][] = [];
   if (messages.length < 2 || boundary === null) return { folded, hidden };
@@ -87,7 +118,11 @@ export function planFolds(messages: readonly InboxMessageWire[], fresh: Readonly
     run = [];
   };
   for (const message of messages) {
-    const open = fresh.has(message.id) || holdsUnsentPick(message) || message === last || message === lastReal;
+    const open =
+      fresh.has(message.id) ||
+      holdsUnsentPick(message) ||
+      message === last ||
+      message === lastReal;
     if (open) {
       flush();
       continue;
@@ -101,11 +136,11 @@ export function planFolds(messages: readonly InboxMessageWire[], fresh: Readonly
 
 /** The words an answer reads as: "Pagefind", "Guides, API reference", "skipped". */
 export function answerWords(answer: QuestionAnswer): string {
-  if (answer.skipped) return 'skipped';
+  if (answer.skipped) return "skipped";
   const parts = [...answer.selected];
   if (answer.other) parts.push(answer.other);
   if (answer.text) parts.push(answer.text);
-  return parts.join(', ');
+  return parts.join(", ");
 }
 
 /** One answered question on a folded line: its prompt, then the answer. */
@@ -121,32 +156,43 @@ export interface AnsweredPart {
  * A folded line's snippet: the person's answers, or first words (see
  * `foldSnippet`).
  */
-export type FoldSnippet = { kind: 'answers'; parts: AnsweredPart[] } | { kind: 'words'; text: string };
+export type FoldSnippet =
+  | { kind: "answers"; parts: AnsweredPart[] }
+  | { kind: "words"; text: string };
 
 /** How long a prompt may run on a folded line before it is cut, so the answer after it stays in view. */
 export const SNIPPET_PROMPT_MAX = 40;
 
 /** A prompt without its inline markdown and its closing punctuation. */
 function plainPrompt(prompt: string): string {
-  return cleanInline(prompt).replace(/\s+/g, ' ').trim().replace(/[?.!:]+$/, '');
+  return cleanInline(prompt)
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[?.!:]+$/, "");
 }
 
 /** Cut at a word boundary near `max` characters, with "…". */
 export function cutAtWord(text: string, max: number): string {
   if (text.length <= max) return text;
   // One character more, so a word that ends exactly at `max` is kept whole.
-  const space = text.slice(0, max + 1).lastIndexOf(' ');
-  return `${(space > max * 0.5 ? text.slice(0, space) : sliceText(text, max)).replace(/[\s,;:.]+$/, '')}…`;
+  const space = text.slice(0, max + 1).lastIndexOf(" ");
+  return `${(space > max * 0.5 ? text.slice(0, space) : sliceText(text, max)).replace(/[\s,;:.]+$/, "")}…`;
 }
 
 function answeredParts(questions: readonly InboxQuestion[]): AnsweredPart[] {
   return questions.map((q) => {
     const full = plainPrompt(q.prompt);
-    return { prompt: cutAtWord(full, SNIPPET_PROMPT_MAX), full, answer: answerWords(q.answer!) };
+    return {
+      prompt: cutAtWord(full, SNIPPET_PROMPT_MAX),
+      full,
+      answer: answerWords(q.answer!),
+    };
   });
 }
 
-const ANSWERS_HEADING_LINE = new RegExp(`^#{1,6}\\s+${QUESTION_ANSWERS_HEADING}\\s*$`);
+const ANSWERS_HEADING_LINE = new RegExp(
+  `^#{1,6}\\s+${QUESTION_ANSWERS_HEADING}\\s*$`
+);
 
 /**
  * A person's reply without what the store wrote around the person's words
@@ -158,9 +204,16 @@ const ANSWERS_HEADING_LINE = new RegExp(`^#{1,6}\\s+${QUESTION_ANSWERS_HEADING}\
  */
 export function replyWords(body: string): string {
   const lines = body.split(/\r?\n/);
-  const at = lines.findIndex((line) => ANSWERS_HEADING_LINE.test(line.trim()) || INBOX_STILL_OPEN_LINE.test(line.trim()));
-  const kept = (at >= 0 ? lines.slice(0, at) : lines).join('\n');
-  return kept.replace(/^\s*(?:Answered \d+ questions?(?:, skipped \d+)?|Skipped \d+ questions?)\.\s*/, '');
+  const at = lines.findIndex(
+    (line) =>
+      ANSWERS_HEADING_LINE.test(line.trim()) ||
+      INBOX_STILL_OPEN_LINE.test(line.trim())
+  );
+  const kept = (at >= 0 ? lines.slice(0, at) : lines).join("\n");
+  return kept.replace(
+    /^\s*(?:Answered \d+ questions?(?:, skipped \d+)?|Skipped \d+ questions?)\.\s*/,
+    ""
+  );
 }
 
 /**
@@ -171,26 +224,39 @@ export function replyWords(body: string): string {
  * with none, the answers it sent (from `messages`, the thread); else its
  * first words.
  */
-export function foldSnippet(message: InboxMessageWire, messages: readonly InboxMessageWire[] = [message]): FoldSnippet {
-  if (message.author.kind === 'person') {
+export function foldSnippet(
+  message: InboxMessageWire,
+  messages: readonly InboxMessageWire[] = [message]
+): FoldSnippet {
+  if (message.author.kind === "person") {
     const words = firstWords(replyWords(message.body));
-    if (words) return { kind: 'words', text: words };
-    const sent = messages.flatMap((m) => (m.questions ?? []).filter((q) => q.sent_reply_id === message.id && q.answer !== null));
-    if (sent.length > 0) return { kind: 'answers', parts: answeredParts(sent) };
-    return { kind: 'words', text: firstWords(message.body) };
+    if (words) return { kind: "words", text: words };
+    const sent = messages.flatMap((m) =>
+      (m.questions ?? []).filter(
+        (q) => q.sent_reply_id === message.id && q.answer !== null
+      )
+    );
+    if (sent.length > 0) return { kind: "answers", parts: answeredParts(sent) };
+    return { kind: "words", text: firstWords(message.body) };
   }
   const questions = (message.questions ?? []).filter(live);
-  if (questions.length > 0 && questions.every((q) => q.state === 'sent' && q.answer !== null)) {
-    return { kind: 'answers', parts: answeredParts(questions) };
+  if (
+    questions.length > 0 &&
+    questions.every((q) => q.state === "sent" && q.answer !== null)
+  ) {
+    return { kind: "answers", parts: answeredParts(questions) };
   }
   const words = firstWords(message.body);
-  if (!words && questions.length > 0) return { kind: 'words', text: plainPrompt(questions[0]!.prompt) };
-  return { kind: 'words', text: words };
+  if (!words && questions.length > 0)
+    return { kind: "words", text: plainPrompt(questions[0]!.prompt) };
+  return { kind: "words", text: words };
 }
 
 /** The snippet as one line of text, whole: a line's title and its screen-reader label. */
 export function snippetText(snippet: FoldSnippet): string {
-  return snippet.kind === 'words' ? snippet.text : snippet.parts.map((p) => `${p.full}: ${p.answer}`).join('; ');
+  return snippet.kind === "words"
+    ? snippet.text
+    : snippet.parts.map((p) => `${p.full}: ${p.answer}`).join("; ");
 }
 
 /**
@@ -202,23 +268,35 @@ export function snippetText(snippet: FoldSnippet): string {
  */
 export function cleanInline(text: string): string {
   const code: string[] = [];
-  let out = text.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_m, _ticks: string, inner: string) => {
-    code.push(inner.trim());
-    return `\u0000${code.length - 1}\u0000`;
-  });
+  let out = text.replace(
+    /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g,
+    (_m, _ticks: string, inner: string) => {
+      code.push(inner.trim());
+      return `\u0000${code.length - 1}\u0000`;
+    }
+  );
   out = out
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_m, target: string, label?: string) => label ?? target)
-    .replace(/<\/?[A-Za-z][^>]*>/g, '');
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(
+      /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g,
+      (_m, target: string, label?: string) => label ?? target
+    )
+    .replace(/<\/?[A-Za-z][^>]*>/g, "");
   // A closing mark ends a word: whitespace, the end, or punctuation that does
   // not run into another word (`__init__.py` is a name, not emphasis).
   const close = `(?=$|\\s|[,;:!?)\\]"'’]|\\.(?!\\w))`;
-  for (const mark of ['\\*\\*', '__', '~~', '\\*', '_']) {
-    const pair = new RegExp(`(^|[^\\w*~])${mark}(?=\\S)([\\s\\S]*?\\S)${mark}${close}`, 'g');
-    out = out.replace(pair, '$1$2');
+  for (const mark of ["\\*\\*", "__", "~~", "\\*", "_"]) {
+    const pair = new RegExp(
+      `(^|[^\\w*~])${mark}(?=\\S)([\\s\\S]*?\\S)${mark}${close}`,
+      "g"
+    );
+    out = out.replace(pair, "$1$2");
   }
-  return out.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => code[Number(i)] ?? '');
+  return out.replace(
+    /\u0000(\d+)\u0000/g,
+    (_m, i: string) => code[Number(i)] ?? ""
+  );
 }
 
 /**
@@ -250,17 +328,34 @@ export function firstWords(markdown: string, max = 240): string {
       continue;
     }
     if (directive > 0) continue;
-    if (line.startsWith('|') || /^[-*_]{3,}$/.test(line) || /^<\/?[A-Za-z][^>]*>$/.test(line)) continue;
+    if (
+      line.startsWith("|") ||
+      /^[-*_]{3,}$/.test(line) ||
+      /^<\/?[A-Za-z][^>]*>$/.test(line)
+    )
+      continue;
     // Block marks: a heading's hashes, a list or task marker, a quote.
-    lines.push(line.replace(/^#{1,6}\s+/, '').replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/^>\s?/, ''));
+    lines.push(
+      line
+        .replace(/^#{1,6}\s+/, "")
+        .replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "")
+        .replace(/^>\s?/, "")
+    );
   }
-  const text = cleanInline(lines.join(' ')).replace(/\s+/g, ' ').trim();
+  const text = cleanInline(lines.join(" ")).replace(/\s+/g, " ").trim();
   return cutAtWord(text, max);
 }
 
 /** One thing a message holds, for its folded line. */
 export interface Holding {
-  kind: 'picks' | 'open' | 'answered' | 'files' | 'annotations' | 'guide' | 'delivered';
+  kind:
+    | "picks"
+    | "open"
+    | "answered"
+    | "files"
+    | "annotations"
+    | "guide"
+    | "delivered";
   /** What the line shows. */
   text: string;
   /** What a screen reader hears. */
@@ -268,7 +363,8 @@ export interface Holding {
   count?: number;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
 
 /**
  * What a message holds: an agent message's questions (open, picked and not
@@ -276,24 +372,63 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * annotations and whether it was delivered. Open and unsent states are words,
  * never colour alone.
  */
-export function holdingsOf(message: InboxMessageWire, options: { delivered: boolean; picked?: (q: InboxQuestion) => boolean }): Holding[] {
+export function holdingsOf(
+  message: InboxMessageWire,
+  options: { delivered: boolean; picked?: (q: InboxQuestion) => boolean }
+): Holding[] {
   const out: Holding[] = [];
   const questions = (message.questions ?? []).filter(live);
-  const isPicked = options.picked ?? ((q: InboxQuestion) => q.state === 'picked');
-  const picks = questions.filter((q) => q.state !== 'sent' && isPicked(q)).length;
-  const open = questions.filter((q) => q.state !== 'sent' && !isPicked(q)).length;
-  const sent = questions.filter((q) => q.state === 'sent').length;
-  if (picks > 0) out.push({ kind: 'picks', text: `${plural(picks, 'pick')}, not sent`, say: `${plural(picks, 'pick')} not sent`, count: picks });
-  if (open > 0) out.push({ kind: 'open', text: `${open} open ${open === 1 ? 'question' : 'questions'}`, say: `${open} open ${open === 1 ? 'question' : 'questions'}`, count: open });
-  if (sent > 0 && open === 0 && picks === 0) out.push({ kind: 'answered', text: `${sent} answered`, say: `${plural(sent, 'question')} answered`, count: sent });
+  const isPicked =
+    options.picked ?? ((q: InboxQuestion) => q.state === "picked");
+  const picks = questions.filter(
+    (q) => q.state !== "sent" && isPicked(q)
+  ).length;
+  const open = questions.filter(
+    (q) => q.state !== "sent" && !isPicked(q)
+  ).length;
+  const sent = questions.filter((q) => q.state === "sent").length;
+  if (picks > 0)
+    out.push({
+      kind: "picks",
+      text: `${plural(picks, "pick")}, not sent`,
+      say: `${plural(picks, "pick")} not sent`,
+      count: picks,
+    });
+  if (open > 0)
+    out.push({
+      kind: "open",
+      text: `${open} open ${open === 1 ? "question" : "questions"}`,
+      say: `${open} open ${open === 1 ? "question" : "questions"}`,
+      count: open,
+    });
+  if (sent > 0 && open === 0 && picks === 0)
+    out.push({
+      kind: "answered",
+      text: `${sent} answered`,
+      say: `${plural(sent, "question")} answered`,
+      count: sent,
+    });
   const files = message.attachments?.length ?? 0;
-  if (files > 0) out.push({ kind: 'files', text: String(files), say: plural(files, 'attachment'), count: files });
-  if (message.author.kind === 'person' && (message.sent_annotations ?? 0) > 0) {
+  if (files > 0)
+    out.push({
+      kind: "files",
+      text: String(files),
+      say: plural(files, "attachment"),
+      count: files,
+    });
+  if (message.author.kind === "person" && (message.sent_annotations ?? 0) > 0) {
     const n = message.sent_annotations!;
-    out.push({ kind: 'annotations', text: String(n), say: `${plural(n, 'annotation')} sent`, count: n });
+    out.push({
+      kind: "annotations",
+      text: String(n),
+      say: `${plural(n, "annotation")} sent`,
+      count: n,
+    });
   }
-  if (message.guide) out.push({ kind: 'guide', text: 'Guided review', say: 'a guided review' });
-  if (options.delivered) out.push({ kind: 'delivered', text: 'Delivered', say: 'delivered' });
+  if (message.guide)
+    out.push({ kind: "guide", text: "Guided review", say: "a guided review" });
+  if (options.delivered)
+    out.push({ kind: "delivered", text: "Delivered", say: "delivered" });
   return out;
 }
 
@@ -301,9 +436,15 @@ export function holdingsOf(message: InboxMessageWire, options: { delivered: bool
  * A person's message reached the agent: a connection delivered it as a turn,
  * or (a reply, not a New message) the asking agent read it.
  */
-export function isDelivered(message: InboxMessageWire, root: InboxMessageWire): boolean {
-  if (message.author.kind !== 'person') return false;
+export function isDelivered(
+  message: InboxMessageWire,
+  root: InboxMessageWire
+): boolean {
+  if (message.author.kind !== "person") return false;
   if (message.delivery) return true;
   if (message.to) return false;
-  return typeof message.seq === 'number' && (root.agent_checked_seq ?? 0) >= message.seq;
+  return (
+    typeof message.seq === "number" &&
+    (root.agent_checked_seq ?? 0) >= message.seq
+  );
 }

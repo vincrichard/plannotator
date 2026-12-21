@@ -21,7 +21,7 @@
  *   - 'reveal' (kind file-manager) — uses the OS file manager
  */
 
-export type OpenInKind = 'file-manager' | 'editor' | 'terminal';
+export type OpenInKind = "file-manager" | "editor" | "terminal";
 
 export interface OpenInApp {
   /** Stable identifier persisted in the cookie + sent to the server. */
@@ -46,140 +46,140 @@ export interface OpenInApp {
 export const OPEN_IN_APPS: OpenInApp[] = [
   // ── File manager (always available) ────────────────────────────────────
   {
-    id: 'reveal',
-    label: 'Finder', // resolved per-platform, see resolveRevealLabel
-    kind: 'file-manager',
-    icon: 'finder', // resolved per-platform, see resolveRevealIcon
+    id: "reveal",
+    label: "Finder", // resolved per-platform, see resolveRevealLabel
+    kind: "file-manager",
+    icon: "finder", // resolved per-platform, see resolveRevealIcon
   },
 
   // ── Editors ────────────────────────────────────────────────────────────
   {
-    id: 'vscode',
-    label: 'VS Code',
-    kind: 'editor',
-    icon: 'vscode',
-    mac: { appName: 'Visual Studio Code' },
-    win: { bin: 'code' },
-    linux: { bin: 'code' },
+    id: "vscode",
+    label: "VS Code",
+    kind: "editor",
+    icon: "vscode",
+    mac: { appName: "Visual Studio Code" },
+    win: { bin: "code" },
+    linux: { bin: "code" },
   },
   {
-    id: 'cursor',
-    label: 'Cursor',
-    kind: 'editor',
-    icon: 'cursor',
-    mac: { appName: 'Cursor' },
-    win: { bin: 'cursor' },
-    linux: { bin: 'cursor' },
+    id: "cursor",
+    label: "Cursor",
+    kind: "editor",
+    icon: "cursor",
+    mac: { appName: "Cursor" },
+    win: { bin: "cursor" },
+    linux: { bin: "cursor" },
   },
   {
-    id: 'zed',
-    label: 'Zed',
-    kind: 'editor',
-    icon: 'zed',
-    mac: { appName: 'Zed' },
-    win: { bin: 'zed' },
-    linux: { bin: 'zed' },
+    id: "zed",
+    label: "Zed",
+    kind: "editor",
+    icon: "zed",
+    mac: { appName: "Zed" },
+    win: { bin: "zed" },
+    linux: { bin: "zed" },
   },
   {
-    id: 'zed-preview',
-    label: 'Zed Preview',
-    kind: 'editor',
-    icon: 'zed',
+    id: "zed-preview",
+    label: "Zed Preview",
+    kind: "editor",
+    icon: "zed",
     // Preview installs as a separate app bundle only on macOS. Zed's Linux
     // install script and Windows installer both expose the preview CLI as
     // plain `zed`, so the 'zed' entry above already covers preview there.
-    mac: { appName: 'Zed Preview' },
+    mac: { appName: "Zed Preview" },
   },
   {
-    id: 'sublime-text',
-    label: 'Sublime Text',
-    kind: 'editor',
-    icon: 'sublime-text',
-    mac: { appName: 'Sublime Text' },
-    win: { bin: 'subl' },
-    linux: { bin: 'subl' },
+    id: "sublime-text",
+    label: "Sublime Text",
+    kind: "editor",
+    icon: "sublime-text",
+    mac: { appName: "Sublime Text" },
+    win: { bin: "subl" },
+    linux: { bin: "subl" },
   },
   {
-    id: 'textmate',
-    label: 'TextMate',
-    kind: 'editor',
-    icon: 'textmate',
-    mac: { appName: 'TextMate' },
+    id: "textmate",
+    label: "TextMate",
+    kind: "editor",
+    icon: "textmate",
+    mac: { appName: "TextMate" },
   },
   {
-    id: 'antigravity',
-    label: 'Antigravity',
-    kind: 'editor',
-    icon: 'antigravity',
-    mac: { appName: 'Antigravity' },
+    id: "antigravity",
+    label: "Antigravity",
+    kind: "editor",
+    icon: "antigravity",
+    mac: { appName: "Antigravity" },
   },
   {
-    id: 'xcode',
-    label: 'Xcode',
-    kind: 'editor',
-    icon: 'xcode',
-    mac: { appName: 'Xcode' },
+    id: "xcode",
+    label: "Xcode",
+    kind: "editor",
+    icon: "xcode",
+    mac: { appName: "Xcode" },
   },
   {
-    id: 'android-studio',
-    label: 'Android Studio',
-    kind: 'editor',
-    icon: 'android-studio',
-    mac: { appName: 'Android Studio' },
+    id: "android-studio",
+    label: "Android Studio",
+    kind: "editor",
+    icon: "android-studio",
+    mac: { appName: "Android Studio" },
   },
 
   // ── Terminals ──────────────────────────────────────────────────────────
   {
-    id: 'terminal',
-    label: 'Terminal',
-    kind: 'terminal',
-    icon: 'terminal',
-    mac: { appName: 'Terminal' },
+    id: "terminal",
+    label: "Terminal",
+    kind: "terminal",
+    icon: "terminal",
+    mac: { appName: "Terminal" },
   },
   {
-    id: 'iterm2',
-    label: 'iTerm2',
-    kind: 'terminal',
-    icon: 'iterm2',
-    mac: { appName: 'iTerm' }, // bundle name is "iTerm", not "iTerm2"
+    id: "iterm2",
+    label: "iTerm2",
+    kind: "terminal",
+    icon: "iterm2",
+    mac: { appName: "iTerm" }, // bundle name is "iTerm", not "iTerm2"
   },
   {
-    id: 'ghostty',
-    label: 'Ghostty',
-    kind: 'terminal',
-    icon: 'ghostty',
-    mac: { appName: 'Ghostty' },
+    id: "ghostty",
+    label: "Ghostty",
+    kind: "terminal",
+    icon: "ghostty",
+    mac: { appName: "Ghostty" },
   },
   {
-    id: 'warp',
-    label: 'Warp',
-    kind: 'terminal',
-    icon: 'warp',
-    mac: { appName: 'Warp' },
+    id: "warp",
+    label: "Warp",
+    kind: "terminal",
+    icon: "warp",
+    mac: { appName: "Warp" },
   },
   {
-    id: 'powershell',
-    label: 'PowerShell',
-    kind: 'terminal',
-    icon: 'powershell',
-    win: { bin: 'powershell' },
+    id: "powershell",
+    label: "PowerShell",
+    kind: "terminal",
+    icon: "powershell",
+    win: { bin: "powershell" },
   },
 ];
 
-export type OpenInPlatform = 'mac' | 'win' | 'linux';
+export type OpenInPlatform = "mac" | "win" | "linux";
 
 /**
  * Per-platform label for the 'reveal' (file-manager) entry.
  */
 export function resolveRevealLabel(platform: OpenInPlatform): string {
   switch (platform) {
-    case 'win':
-      return 'Explorer';
-    case 'linux':
-      return 'Files';
-    case 'mac':
+    case "win":
+      return "Explorer";
+    case "linux":
+      return "Files";
+    case "mac":
     default:
-      return 'Finder';
+      return "Finder";
   }
 }
 
@@ -188,7 +188,7 @@ export function resolveRevealLabel(platform: OpenInPlatform): string {
  * finder on mac/linux, file-explorer on win.
  */
 export function resolveRevealIcon(platform: OpenInPlatform): string {
-  return platform === 'win' ? 'file-explorer' : 'finder';
+  return platform === "win" ? "file-explorer" : "finder";
 }
 
 /**

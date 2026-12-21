@@ -1,3 +1,4 @@
+import { shouldStripFrontmatter } from "@plannotator/shared/annotatable";
 import type {
   Annotation,
   Block,
@@ -16,7 +17,7 @@ import {
   type LinkedDocExportHeading,
   type MessageAnnotationEntry,
 } from "@plannotator/ui/utils/parser";
-import { shouldStripFrontmatter } from "@plannotator/shared/annotatable";
+
 import { composeFeedbackWithEditSections } from "./directEdits";
 
 export interface AnnotateApprovalBodyInput {
@@ -40,9 +41,7 @@ export interface AnnotateApprovalBodyInput {
 export const ANNOTATE_NO_FEEDBACK_SENTENCE =
   "User reviewed the document and has no feedback.";
 
-export function buildAnnotateApprovalBody(
-  input: AnnotateApprovalBodyInput,
-): {
+export function buildAnnotateApprovalBody(input: AnnotateApprovalBodyInput): {
   draftGeneration: number;
   feedback?: string;
   annotations?: unknown[];
@@ -59,7 +58,9 @@ export function buildAnnotateApprovalBody(
     annotations: input.annotations,
     codeAnnotations: input.codeAnnotations,
     // Notes must anchor to the same message Send Feedback would target.
-    ...(input.selectedMessageId ? { selectedMessageId: input.selectedMessageId } : {}),
+    ...(input.selectedMessageId
+      ? { selectedMessageId: input.selectedMessageId }
+      : {}),
     ...(input.feedbackScope ? { feedbackScope: input.feedbackScope } : {}),
   };
 }
@@ -94,7 +95,7 @@ export interface CompleteAnnotateFeedbackInput {
 }
 
 export function buildCompleteAnnotateFeedback(
-  input: CompleteAnnotateFeedbackInput,
+  input: CompleteAnnotateFeedbackInput
 ): string {
   let annotationsText: string;
 
@@ -104,8 +105,11 @@ export function buildCompleteAnnotateFeedback(
       annotationsText += `\n\n${exportEditorAnnotations(input.editorAnnotations)}`;
     }
   } else {
-    const hasLinkedAnnotations = Array.from(input.linkedDocuments.values()).some(
-      (entry) => entry.annotations.length > 0 || entry.globalAttachments.length > 0,
+    const hasLinkedAnnotations = Array.from(
+      input.linkedDocuments.values()
+    ).some(
+      (entry) =>
+        entry.annotations.length > 0 || entry.globalAttachments.length > 0
     );
     const hasDocumentAnnotations =
       input.annotations.length > 0 || input.globalAttachments.length > 0;
@@ -127,7 +131,7 @@ export function buildCompleteAnnotateFeedback(
             input.globalAttachments,
             input.title,
             input.subject,
-            { sourceConverted: input.sourceConverted },
+            { sourceConverted: input.sourceConverted }
           )
         : "";
 
@@ -140,16 +144,22 @@ export function buildCompleteAnnotateFeedback(
           // exported line numbers.
           // Blocks the caller already derived (resolveFeedbackSections, which
           // is also diagram-aware) are kept as they are.
-          enriched.set(filepath, entry.markdown && !entry.blocks
-            ? {
-                ...entry,
-                blocks: parseMarkdownToBlocks(entry.markdown, {
-                  frontmatter: shouldStripFrontmatter(filepath),
-                }),
-              }
-            : entry);
+          enriched.set(
+            filepath,
+            entry.markdown && !entry.blocks
+              ? {
+                  ...entry,
+                  blocks: parseMarkdownToBlocks(entry.markdown, {
+                    frontmatter: shouldStripFrontmatter(filepath),
+                  }),
+                }
+              : entry
+          );
         }
-        annotationsText += exportLinkedDocAnnotations(enriched, input.linkedDocumentsHeading);
+        annotationsText += exportLinkedDocAnnotations(
+          enriched,
+          input.linkedDocumentsHeading
+        );
       }
       if (hasEditorAnnotations) {
         annotationsText += exportEditorAnnotations(input.editorAnnotations);
@@ -163,13 +173,16 @@ export function buildCompleteAnnotateFeedback(
     }
   }
 
-  if (input.approvalFraming && annotationsText !== ANNOTATE_NO_FEEDBACK_SENTENCE) {
+  if (
+    input.approvalFraming &&
+    annotationsText !== ANNOTATE_NO_FEEDBACK_SENTENCE
+  ) {
     annotationsText = `${ANNOTATE_NO_FEEDBACK_SENTENCE}\n\n${annotationsText}`;
   }
 
   return composeFeedbackWithEditSections(
     annotationsText,
     input.directEditsSection,
-    input.savedFileChangesSection,
+    input.savedFileChangesSection
   );
 }

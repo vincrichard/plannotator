@@ -1,6 +1,6 @@
-import type { Annotation } from '@plannotator/ui/types';
-import type { RestoredAnchor } from '@plannotator/ui/hooks/useAnnotationHighlighter';
-import { annotationOwnsHighlight } from '@plannotator/ui/utils/annotationOwnsHighlight';
+import type { RestoredAnchor } from "@plannotator/ui/hooks/useAnnotationHighlighter";
+import type { Annotation } from "@plannotator/ui/types";
+import { annotationOwnsHighlight } from "@plannotator/ui/utils/annotationOwnsHighlight";
 
 /**
  * Write a restore pass's `moved` anchors back onto the annotations, so the
@@ -21,7 +21,7 @@ import { annotationOwnsHighlight } from '@plannotator/ui/utils/annotationOwnsHig
  */
 export function applyRestoredAnchors(
   annotations: Annotation[],
-  moved: readonly RestoredAnchor[] | undefined,
+  moved: readonly RestoredAnchor[] | undefined
 ): Annotation[] {
   if (!moved || moved.length === 0) return annotations;
   const byId = new Map(moved.map((entry) => [entry.id, entry]));
@@ -32,10 +32,15 @@ export function applyRestoredAnchors(
     // checkbox toggle's block key and a question answer's anchor are not
     // positions in the rendered text, whatever a restore pass reported.
     if (!entry || !annotationOwnsHighlight(ann)) return ann;
-    const dropPositions = entry.positionsStale && (ann.startMeta !== undefined || ann.endMeta !== undefined);
-    const offsetsChange = entry.blockId !== '' && entry.startOffset !== undefined
-      && entry.startOffset !== ann.startOffset;
-    if (entry.blockId === ann.blockId && !dropPositions && !offsetsChange) return ann;
+    const dropPositions =
+      entry.positionsStale &&
+      (ann.startMeta !== undefined || ann.endMeta !== undefined);
+    const offsetsChange =
+      entry.blockId !== "" &&
+      entry.startOffset !== undefined &&
+      entry.startOffset !== ann.startOffset;
+    if (entry.blockId === ann.blockId && !dropPositions && !offsetsChange)
+      return ann;
     changed = true;
     const updated: Annotation = { ...ann, blockId: entry.blockId };
     if (offsetsChange && entry.startOffset !== undefined) {

@@ -14,15 +14,40 @@
  * process-global and cannot be unset).
  */
 
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "os";
 import { dirname, join, resolve } from "path";
-import { liveAppDraftIdentity, runGuardedShutdown, startAnnotateServer } from "./annotate";
-import { getServerConfig, loadConfig } from "./config";
+
 import { deriveAnnotateHistorySlug } from "@plannotator/shared/annotate-history";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
+
+import {
+  liveAppDraftIdentity,
+  runGuardedShutdown,
+  startAnnotateServer,
+} from "./annotate";
+import { getServerConfig, loadConfig } from "./config";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 
@@ -64,7 +89,9 @@ describe("annotate server: /api/save-notes wiring", () => {
       });
 
       expect(response.status).toBe(200);
-      expect(response.headers.get("content-type")).toContain("application/json");
+      expect(response.headers.get("content-type")).toContain(
+        "application/json"
+      );
       const json = await response.json();
       expect(json).toHaveProperty("ok", true);
       expect(json.results).toEqual({});
@@ -189,7 +216,7 @@ describe("annotate server: /api/share-html symlink containment", () => {
 
     try {
       const response = await fetch(
-        `${server.url}/api/share-html?path=${encodeURIComponent(join(docDir, "evil.html"))}`,
+        `${server.url}/api/share-html?path=${encodeURIComponent(join(docDir, "evil.html"))}`
       );
       expect(response.status).toBe(403);
       expect(await response.text()).not.toContain("SECRET_OUTSIDE_CONTENT");
@@ -197,7 +224,6 @@ describe("annotate server: /api/share-html symlink containment", () => {
       server.stop();
     }
   });
-
 });
 
 // A local rendered-HTML root is served from its current bytes by both
@@ -224,7 +250,8 @@ describe("annotate server: local rendered-HTML root freshness", () => {
     else process.env.PLANNOTATOR_PORT = savedPort;
     if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
     else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedHistoryFlag === undefined) delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
+    if (savedHistoryFlag === undefined)
+      delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
     else process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
   });
 
@@ -246,7 +273,10 @@ describe("annotate server: local rendered-HTML root freshness", () => {
   // realpath so the deleted-file fallback is reachable: containment realpaths
   // the root but keeps a missing target's lexical path, which on a symlinked
   // tmpdir (macOS) would never match.
-  const freshDocDir = (label: string) => realpathSync(mkdtempSync(join(tmpdir(), `plannotator-root-html-${label}-`)));
+  const freshDocDir = (label: string) =>
+    realpathSync(
+      mkdtempSync(join(tmpdir(), `plannotator-root-html-${label}-`))
+    );
 
   test("/api/share-html shares the root document's current bytes after the file changes on disk", async () => {
     const pagePath = join(freshDocDir("share"), "page.html");
@@ -263,14 +293,18 @@ describe("annotate server: local rendered-HTML root freshness", () => {
 
     try {
       writeFileSync(pagePath, page("REFRESHED_VERSION"), "utf-8");
-      const refreshed = await (await fetch(
-        `${server.url}/api/share-html?path=${encodeURIComponent(pagePath)}`,
-      )).json() as { shareHtml: string };
+      const refreshed = (await (
+        await fetch(
+          `${server.url}/api/share-html?path=${encodeURIComponent(pagePath)}`
+        )
+      ).json()) as { shareHtml: string };
       expect(refreshed.shareHtml).toContain("REFRESHED_VERSION");
       expect(refreshed.shareHtml).not.toContain("STARTUP_VERSION");
 
       unlinkSync(pagePath);
-      const fallback = await (await fetch(`${server.url}/api/share-html`)).json() as { shareHtml: string };
+      const fallback = (await (
+        await fetch(`${server.url}/api/share-html`)
+      ).json()) as { shareHtml: string };
       expect(fallback.shareHtml).toContain("STARTUP_VERSION");
     } finally {
       server.stop();
@@ -315,7 +349,8 @@ describe("annotate server: local rendered-HTML root freshness", () => {
       renderHtml: true,
       project,
     });
-    const plan = async () => (await (await fetch(`${server.url}/api/plan`)).json()) as PlanPayload;
+    const plan = async () =>
+      (await (await fetch(`${server.url}/api/plan`)).json()) as PlanPayload;
 
     try {
       const startup = await plan();
@@ -339,9 +374,11 @@ describe("annotate server: local rendered-HTML root freshness", () => {
 
       // The in-app Refresh reads the root through /api/doc: the same
       // recomputed diff rides along for the ROOT document only.
-      const refreshed = (await (await fetch(
-        `${server.url}/api/doc?path=${encodeURIComponent(pagePath)}`,
-      )).json()) as PlanPayload & { renderAs?: string };
+      const refreshed = (await (
+        await fetch(
+          `${server.url}/api/doc?path=${encodeURIComponent(pagePath)}`
+        )
+      ).json()) as PlanPayload & { renderAs?: string };
       expect(refreshed.renderAs).toBe("html");
       expect(refreshed.rawHtml).toContain("V3");
       expect(refreshed.previousPlan).toBe(page("V1"));
@@ -351,15 +388,19 @@ describe("annotate server: local rendered-HTML root freshness", () => {
       // A sibling document served through /api/doc carries no version fields.
       const siblingPath = join(dirname(pagePath), "sibling.html");
       writeFileSync(siblingPath, page("SIBLING"), "utf-8");
-      const sibling = (await (await fetch(
-        `${server.url}/api/doc?path=${encodeURIComponent(siblingPath)}`,
-      )).json()) as PlanPayload;
+      const sibling = (await (
+        await fetch(
+          `${server.url}/api/doc?path=${encodeURIComponent(siblingPath)}`
+        )
+      ).json()) as PlanPayload;
       expect(sibling.rawHtml).toContain("SIBLING");
       expect(sibling.previousPlan).toBeUndefined();
       expect(sibling.diffHtml).toBeUndefined();
 
       // The saved history is untouched by reads: still exactly the two versions.
-      const versions = (await (await fetch(`${server.url}/api/plan/versions`)).json()) as { versions: unknown[] };
+      const versions = (await (
+        await fetch(`${server.url}/api/plan/versions`)
+      ).json()) as { versions: unknown[] };
       expect(versions.versions).toHaveLength(2);
 
       unlinkSync(pagePath);
@@ -378,7 +419,9 @@ describe("annotate server: local rendered-HTML root freshness", () => {
   // directory already took the missing path (the case guards the Pi mirror,
   // where existsSync is true and the read throws); the chmod 000 case below
   // is the one that made the Bun handler throw and answer 500.
-  async function seedTwoVersions(label: string): Promise<{ pagePath: string; project: string }> {
+  async function seedTwoVersions(
+    label: string
+  ): Promise<{ pagePath: string; project: string }> {
     const pagePath = join(freshDocDir(label), "page.html");
     const project = uniqueProject(label);
     writeFileSync(pagePath, page("V1"), "utf-8");
@@ -395,7 +438,12 @@ describe("annotate server: local rendered-HTML root freshness", () => {
     return { pagePath, project };
   }
 
-  type FallbackPayload = { rawHtml?: string; previousPlan?: string | null; versionInfo?: { version: number }; diffHtml?: string };
+  type FallbackPayload = {
+    rawHtml?: string;
+    previousPlan?: string | null;
+    versionInfo?: { version: number };
+    diffHtml?: string;
+  };
 
   test("/api/plan falls back to the startup snapshot (with its version diff) when the root path becomes a directory", async () => {
     const { pagePath, project } = await seedTwoVersions("dir");
@@ -420,49 +468,61 @@ describe("annotate server: local rendered-HTML root freshness", () => {
 
       const share = await fetch(`${server.url}/api/share-html`);
       expect(share.status).toBe(200);
-      expect(((await share.json()) as { shareHtml: string }).shareHtml).toContain("V2");
+      expect(
+        ((await share.json()) as { shareHtml: string }).shareHtml
+      ).toContain("V2");
     } finally {
       server.stop();
     }
   });
 
   // chmod 000 is not a restriction for root, so the check is skipped there.
-  const canRevokeRead = process.platform !== "win32" && typeof process.getuid === "function" && process.getuid() !== 0;
-  test.skipIf(!canRevokeRead)("/api/plan falls back to the startup snapshot when the root file is unreadable", async () => {
-    const { pagePath, project } = await seedTwoVersions("perm");
-    const server = await startAnnotateServer({
-      markdown: "",
-      filePath: pagePath,
-      htmlContent: MINIMAL_HTML,
-      rawHtml: page("V2"),
-      renderHtml: true,
-      project,
-    });
-    const warnings: string[] = [];
-    const originalWarn = console.warn;
-    console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); };
-    try {
-      writeFileSync(pagePath, page("V3"), "utf-8");
-      chmodSync(pagePath, 0o000);
-      const res = await fetch(`${server.url}/api/plan`);
-      expect(res.status).toBe(200);
-      const fallback = (await res.json()) as FallbackPayload;
-      expect(fallback.rawHtml).toContain("V2");
-      expect(fallback.rawHtml).not.toContain("V3");
-      expect(fallback.previousPlan).toBe(page("V1"));
-      expect(fallback.diffHtml).toBeDefined();
-      // The fallback is silent to the reviewer, so the reason is logged once
-      // per process (path and error), not once per read.
-      await fetch(`${server.url}/api/plan`);
-      const rootWarnings = warnings.filter((w) => w.includes("could not read the HTML root"));
-      expect(rootWarnings).toHaveLength(1);
-      expect(rootWarnings[0]).toContain(pagePath);
-    } finally {
-      console.warn = originalWarn;
-      chmodSync(pagePath, 0o644);
-      server.stop();
+  const canRevokeRead =
+    process.platform !== "win32" &&
+    typeof process.getuid === "function" &&
+    process.getuid() !== 0;
+  test.skipIf(!canRevokeRead)(
+    "/api/plan falls back to the startup snapshot when the root file is unreadable",
+    async () => {
+      const { pagePath, project } = await seedTwoVersions("perm");
+      const server = await startAnnotateServer({
+        markdown: "",
+        filePath: pagePath,
+        htmlContent: MINIMAL_HTML,
+        rawHtml: page("V2"),
+        renderHtml: true,
+        project,
+      });
+      const warnings: string[] = [];
+      const originalWarn = console.warn;
+      console.warn = (...args: unknown[]) => {
+        warnings.push(args.map(String).join(" "));
+      };
+      try {
+        writeFileSync(pagePath, page("V3"), "utf-8");
+        chmodSync(pagePath, 0o000);
+        const res = await fetch(`${server.url}/api/plan`);
+        expect(res.status).toBe(200);
+        const fallback = (await res.json()) as FallbackPayload;
+        expect(fallback.rawHtml).toContain("V2");
+        expect(fallback.rawHtml).not.toContain("V3");
+        expect(fallback.previousPlan).toBe(page("V1"));
+        expect(fallback.diffHtml).toBeDefined();
+        // The fallback is silent to the reviewer, so the reason is logged once
+        // per process (path and error), not once per read.
+        await fetch(`${server.url}/api/plan`);
+        const rootWarnings = warnings.filter((w) =>
+          w.includes("could not read the HTML root")
+        );
+        expect(rootWarnings).toHaveLength(1);
+        expect(rootWarnings[0]).toContain(pagePath);
+      } finally {
+        console.warn = originalWarn;
+        chmodSync(pagePath, 0o644);
+        server.stop();
+      }
     }
-  });
+  );
 });
 
 describe("annotate server: source save", () => {
@@ -496,7 +556,13 @@ describe("annotate server: source save", () => {
 
     try {
       const planResponse = await fetch(`${server.url}/api/plan`);
-      const plan = await planResponse.json() as { sourceSave?: { hash: string; mtimeMs: number; eol: "lf" | "crlf" | "mixed" | "none" } };
+      const plan = (await planResponse.json()) as {
+        sourceSave?: {
+          hash: string;
+          mtimeMs: number;
+          eol: "lf" | "crlf" | "mixed" | "none";
+        };
+      };
       if (!plan.sourceSave) throw new Error("expected source save metadata");
       unlinkSync(sourcePath);
 
@@ -520,7 +586,9 @@ describe("annotate server: source save", () => {
   });
 
   test("recreates a missing single-file source when the session started for that path", async () => {
-    const docDir = mkdtempSync(join(tmpdir(), "plannotator-source-save-missing-start-"));
+    const docDir = mkdtempSync(
+      join(tmpdir(), "plannotator-source-save-missing-start-")
+    );
     const sourcePath = join(docDir, "source.md");
 
     const server = await startAnnotateServer({
@@ -531,7 +599,7 @@ describe("annotate server: source save", () => {
 
     try {
       const planResponse = await fetch(`${server.url}/api/plan`);
-      const plan = await planResponse.json() as {
+      const plan = (await planResponse.json()) as {
         plan?: string;
         sourceSave?: {
           enabled?: boolean;
@@ -543,7 +611,9 @@ describe("annotate server: source save", () => {
       };
       expect(plan.plan).toBe("Recovered\n");
       expect(plan.sourceSave?.enabled).toBe(true);
-      expect(plan.sourceSave?.path).toBe(join(realpathSync(docDir), "source.md"));
+      expect(plan.sourceSave?.path).toBe(
+        join(realpathSync(docDir), "source.md")
+      );
 
       const response = await fetch(`${server.url}/api/source/save`, {
         method: "POST",
@@ -580,7 +650,7 @@ describe("annotate server: source save", () => {
 
     try {
       const planResponse = await fetch(`${server.url}/api/plan`);
-      const plan = await planResponse.json() as {
+      const plan = (await planResponse.json()) as {
         sourceSave?: {
           enabled?: boolean;
           path?: string;
@@ -605,9 +675,14 @@ describe("annotate server: source save", () => {
       });
       expect(saveResponse.status).toBe(200);
 
-      const probeResponse = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(plan.sourceSave!.path!)}`);
+      const probeResponse = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(plan.sourceSave!.path!)}`
+      );
       expect(probeResponse.status).toBe(200);
-      const probe = await probeResponse.json() as { markdown?: string; sourceSave?: { enabled?: boolean; path?: string } };
+      const probe = (await probeResponse.json()) as {
+        markdown?: string;
+        sourceSave?: { enabled?: boolean; path?: string };
+      };
       expect(probe.markdown).toBe("After\n");
       expect(probe.sourceSave?.enabled).toBe(true);
       expect(probe.sourceSave?.path).toBe(realpathSync(realPath));
@@ -617,7 +692,9 @@ describe("annotate server: source save", () => {
   });
 
   test("recreates a deleted folder source only after Plannotator opened it", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-source-save-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-source-save-")
+    );
     const openedPath = join(folderPath, "opened.md");
     const neverOpenedPath = join(folderPath, "never-opened.md");
     writeFileSync(openedPath, "Before\n", "utf-8");
@@ -631,9 +708,19 @@ describe("annotate server: source save", () => {
     });
 
     try {
-      const docResponse = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(openedPath)}`);
-      const doc = await docResponse.json() as { sourceSave?: { path: string; hash: string; mtimeMs: number; eol: "lf" | "crlf" | "mixed" | "none" } };
-      if (!doc.sourceSave) throw new Error("expected folder source save metadata");
+      const docResponse = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(openedPath)}`
+      );
+      const doc = (await docResponse.json()) as {
+        sourceSave?: {
+          path: string;
+          hash: string;
+          mtimeMs: number;
+          eol: "lf" | "crlf" | "mixed" | "none";
+        };
+      };
+      if (!doc.sourceSave)
+        throw new Error("expected folder source save metadata");
       unlinkSync(openedPath);
 
       const recreateOpened = await fetch(`${server.url}/api/source/save`, {
@@ -670,7 +757,9 @@ describe("annotate server: source save", () => {
   });
 
   test("recreates a deleted folder source opened through a relative base link", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-relative-source-save-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-relative-source-save-")
+    );
     const subDir = join(folderPath, "sub");
     mkdirSync(subDir, { recursive: true });
     const linkedPath = join(folderPath, "linked.md");
@@ -687,10 +776,18 @@ describe("annotate server: source save", () => {
 
     try {
       const docResponse = await fetch(
-        `${server.url}/api/doc?path=${encodeURIComponent("../linked.md")}&base=${encodeURIComponent(subDir)}`,
+        `${server.url}/api/doc?path=${encodeURIComponent("../linked.md")}&base=${encodeURIComponent(subDir)}`
       );
-      const doc = await docResponse.json() as { sourceSave?: { path: string; hash: string; mtimeMs: number; eol: "lf" | "crlf" | "mixed" | "none" } };
-      if (!doc.sourceSave) throw new Error("expected folder source save metadata");
+      const doc = (await docResponse.json()) as {
+        sourceSave?: {
+          path: string;
+          hash: string;
+          mtimeMs: number;
+          eol: "lf" | "crlf" | "mixed" | "none";
+        };
+      };
+      if (!doc.sourceSave)
+        throw new Error("expected folder source save metadata");
       unlinkSync(linkedPath);
 
       const response = await fetch(`${server.url}/api/source/save`, {
@@ -730,9 +827,14 @@ describe("annotate server: source save", () => {
     });
 
     try {
-      const docResponse = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(realpathSync(realPath))}`);
+      const docResponse = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(realpathSync(realPath))}`
+      );
       expect(docResponse.status).toBe(200);
-      const doc = await docResponse.json() as { markdown?: string; sourceSave?: { enabled?: boolean; path?: string } };
+      const doc = (await docResponse.json()) as {
+        markdown?: string;
+        sourceSave?: { enabled?: boolean; path?: string };
+      };
       expect(doc.markdown).toBe("Before\n");
       expect(doc.sourceSave?.enabled).toBe(true);
       expect(doc.sourceSave?.path).toBe(realpathSync(realPath));
@@ -742,7 +844,9 @@ describe("annotate server: source save", () => {
   });
 
   test("folder annotate doc lookup stays scoped to the selected folder", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-doc-scope-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-doc-scope-")
+    );
     const server = await startAnnotateServer({
       markdown: "",
       filePath: folderPath,
@@ -752,7 +856,9 @@ describe("annotate server: source save", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent("package.json")}&base=${encodeURIComponent(folderPath)}`);
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent("package.json")}&base=${encodeURIComponent(folderPath)}`
+      );
       expect(response.status).toBe(404);
 
       const existsResponse = await fetch(`${server.url}/api/doc/exists`, {
@@ -761,7 +867,9 @@ describe("annotate server: source save", () => {
         body: JSON.stringify({ paths: ["package.json"], base: folderPath }),
       });
       expect(existsResponse.status).toBe(200);
-      const existsData = await existsResponse.json() as { results?: Record<string, { status?: string }> };
+      const existsData = (await existsResponse.json()) as {
+        results?: Record<string, { status?: string }>;
+      };
       expect(existsData.results?.["package.json"]?.status).toBe("missing");
     } finally {
       server.stop();
@@ -769,7 +877,9 @@ describe("annotate server: source save", () => {
   });
 
   test("does not recreate a deleted folder source from draft state alone", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-draft-source-save-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-draft-source-save-")
+    );
     const deletedPath = join(realpathSync(folderPath), "deleted.md");
     const sourceSave = {
       enabled: true,
@@ -799,13 +909,15 @@ describe("annotate server: source save", () => {
         body: JSON.stringify({
           annotations: [],
           globalAttachments: [],
-          editedDocuments: [{
-            key: `file:${deletedPath}`,
-            sourceSave,
-            sessionOpenText: "",
-            diskBaseline: "",
-            currentText: "Recovered\n",
-          }],
+          editedDocuments: [
+            {
+              key: `file:${deletedPath}`,
+              sourceSave,
+              sessionOpenText: "",
+              diskBaseline: "",
+              currentText: "Recovered\n",
+            },
+          ],
           ts: Date.now(),
         }),
       });
@@ -826,7 +938,9 @@ describe("annotate server: source save", () => {
       expect(response.status).toBe(403);
       expect(existsSync(deletedPath)).toBe(false);
     } finally {
-      await fetch(`${server.url}/api/draft`, { method: "DELETE" }).catch(() => {});
+      await fetch(`${server.url}/api/draft`, { method: "DELETE" }).catch(
+        () => {}
+      );
       server.stop();
     }
   });
@@ -854,7 +968,8 @@ describe("annotate server: folder annotate history", () => {
     else process.env.PLANNOTATOR_PORT = savedPort;
     if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
     else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedHistoryFlag === undefined) delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
+    if (savedHistoryFlag === undefined)
+      delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
     else process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
   });
 
@@ -880,7 +995,9 @@ describe("annotate server: folder annotate history", () => {
   });
 
   test("first open mints one version; reopening in the same session is memoized (no re-snapshot even if the file changes on disk)", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-first-open-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-first-open-")
+    );
     const docPath = join(folderPath, "note.md");
     writeFileSync(docPath, "V1\n", "utf-8");
     const project = uniqueProject("first-open");
@@ -895,15 +1012,25 @@ describe("annotate server: folder annotate history", () => {
     });
 
     try {
-      const first = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
-      const firstJson = await first.json() as {
+      const first = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
+      );
+      const firstJson = (await first.json()) as {
         markdown?: string;
         previousPlan?: string | null;
-        versionInfo?: { version: number; totalVersions: number; project: string };
+        versionInfo?: {
+          version: number;
+          totalVersions: number;
+          project: string;
+        };
       };
       expect(firstJson.markdown).toBe("V1\n");
       expect(firstJson.previousPlan).toBeNull();
-      expect(firstJson.versionInfo).toEqual({ version: 1, totalVersions: 1, project });
+      expect(firstJson.versionInfo).toEqual({
+        version: 1,
+        totalVersions: 1,
+        project,
+      });
       // diffCurrent is intentionally not propagated on the folder /api/doc
       // path — it always equals the doc's own markdown and the client never
       // reads it (unlike single-file /api/plan, which keeps it for shape parity).
@@ -913,20 +1040,32 @@ describe("annotate server: folder annotate history", () => {
       // would mint version 2. Memoization must prevent that.
       writeFileSync(docPath, "V2\n", "utf-8");
 
-      const second = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
-      const secondJson = await second.json() as {
+      const second = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
+      );
+      const secondJson = (await second.json()) as {
         markdown?: string;
         previousPlan?: string | null;
-        versionInfo?: { version: number; totalVersions: number; project: string };
+        versionInfo?: {
+          version: number;
+          totalVersions: number;
+          project: string;
+        };
       };
       // The live document content is always read fresh from disk...
       expect(secondJson.markdown).toBe("V2\n");
       // ...but the history snapshot/diff fields stay exactly what first-open computed.
       expect(secondJson.previousPlan).toBeNull();
-      expect(secondJson.versionInfo).toEqual({ version: 1, totalVersions: 1, project });
+      expect(secondJson.versionInfo).toEqual({
+        version: 1,
+        totalVersions: 1,
+        project,
+      });
 
-      const versions = await fetch(`${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`);
-      const versionsJson = await versions.json() as { versions: unknown[] };
+      const versions = await fetch(
+        `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
+      );
+      const versionsJson = (await versions.json()) as { versions: unknown[] };
       expect(versionsJson.versions).toHaveLength(1);
     } finally {
       server.stop();
@@ -934,7 +1073,9 @@ describe("annotate server: folder annotate history", () => {
   });
 
   test("content matching the latest stored version dedupes (mints nothing) and still serves correct previous-version fields", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-dedupe-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-dedupe-")
+    );
     const docPath = join(folderPath, "note.md");
     const project = uniqueProject("dedupe");
 
@@ -960,17 +1101,29 @@ describe("annotate server: folder annotate history", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
-      const json = await response.json() as {
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
+      );
+      const json = (await response.json()) as {
         previousPlan?: string | null;
-        versionInfo?: { version: number; totalVersions: number; project: string };
+        versionInfo?: {
+          version: number;
+          totalVersions: number;
+          project: string;
+        };
       };
       // Dedup keeps it at version 1 — the folder open did not mint version 2.
-      expect(json.versionInfo).toEqual({ version: 1, totalVersions: 1, project });
+      expect(json.versionInfo).toEqual({
+        version: 1,
+        totalVersions: 1,
+        project,
+      });
       expect(json.previousPlan).toBeNull();
 
-      const versions = await fetch(`${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`);
-      const versionsJson = await versions.json() as { versions: unknown[] };
+      const versions = await fetch(
+        `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
+      );
+      const versionsJson = (await versions.json()) as { versions: unknown[] };
       expect(versionsJson.versions).toHaveLength(1);
     } finally {
       server.stop();
@@ -978,7 +1131,9 @@ describe("annotate server: folder annotate history", () => {
   });
 
   test("cross-mode slug continuity: a version saved via single-file flow is served as the baseline when a folder session opens the same path", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-cross-mode-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-cross-mode-")
+    );
     const docPath = join(folderPath, "note.md");
     const project = uniqueProject("cross-mode");
 
@@ -1005,16 +1160,28 @@ describe("annotate server: folder annotate history", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
-      const json = await response.json() as {
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
+      );
+      const json = (await response.json()) as {
         previousPlan?: string | null;
-        versionInfo?: { version: number; totalVersions: number; project: string };
+        versionInfo?: {
+          version: number;
+          totalVersions: number;
+          project: string;
+        };
       };
       expect(json.previousPlan).toBe("V1\n");
-      expect(json.versionInfo).toEqual({ version: 2, totalVersions: 2, project });
+      expect(json.versionInfo).toEqual({
+        version: 2,
+        totalVersions: 2,
+        project,
+      });
 
-      const versionOne = await fetch(`${server.url}/api/plan/version?path=${encodeURIComponent(docPath)}&v=1`);
-      const versionOneJson = await versionOne.json() as { plan?: string };
+      const versionOne = await fetch(
+        `${server.url}/api/plan/version?path=${encodeURIComponent(docPath)}&v=1`
+      );
+      const versionOneJson = (await versionOne.json()) as { plan?: string };
       expect(versionOneJson.plan).toBe("V1\n");
     } finally {
       server.stop();
@@ -1022,7 +1189,9 @@ describe("annotate server: folder annotate history", () => {
   });
 
   test("first-ever open of a never-annotated path carries no previous version but does report version 1 of 1 (parity with single-file)", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-never-seen-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-never-seen-")
+    );
     const docPath = join(folderPath, "note.md");
     writeFileSync(docPath, "Fresh\n", "utf-8");
     const project = uniqueProject("never-seen");
@@ -1037,13 +1206,23 @@ describe("annotate server: folder annotate history", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
-      const json = await response.json() as {
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
+      );
+      const json = (await response.json()) as {
         previousPlan?: string | null;
-        versionInfo?: { version: number; totalVersions: number; project: string };
+        versionInfo?: {
+          version: number;
+          totalVersions: number;
+          project: string;
+        };
       };
       expect(json.previousPlan).toBeNull();
-      expect(json.versionInfo).toEqual({ version: 1, totalVersions: 1, project });
+      expect(json.versionInfo).toEqual({
+        version: 1,
+        totalVersions: 1,
+        project,
+      });
       // diffCurrent is intentionally not propagated on the folder /api/doc path.
       expect("diffCurrent" in json).toBe(false);
     } finally {
@@ -1053,7 +1232,9 @@ describe("annotate server: folder annotate history", () => {
 
   test("config toggle off: no snapshot, no diff fields, doc still serves", async () => {
     process.env.PLANNOTATOR_ANNOTATE_HISTORY = "0";
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-toggle-off-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-toggle-off-")
+    );
     const docPath = join(folderPath, "note.md");
     writeFileSync(docPath, "Content\n", "utf-8");
     const project = uniqueProject("toggle-off");
@@ -1068,16 +1249,23 @@ describe("annotate server: folder annotate history", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
+      );
       expect(response.status).toBe(200);
-      const json = await response.json() as Record<string, unknown>;
+      const json = (await response.json()) as Record<string, unknown>;
       expect(json.markdown).toBe("Content\n");
       expect("previousPlan" in json).toBe(false);
       expect("versionInfo" in json).toBe(false);
       expect("diffCurrent" in json).toBe(false);
 
-      const versions = await fetch(`${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`);
-      const versionsJson = await versions.json() as { slug: string | null; versions: unknown[] };
+      const versions = await fetch(
+        `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
+      );
+      const versionsJson = (await versions.json()) as {
+        slug: string | null;
+        versions: unknown[];
+      };
       expect(versionsJson).toEqual({ project, slug: null, versions: [] });
     } finally {
       server.stop();
@@ -1085,7 +1273,9 @@ describe("annotate server: folder annotate history", () => {
   });
 
   test("ineligible file type (HTML) serves as today with no snapshot", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-html-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-html-")
+    );
     const docPath = join(folderPath, "page.html");
     writeFileSync(docPath, "<html><body>Hi</body></html>", "utf-8");
     const project = uniqueProject("html");
@@ -1100,16 +1290,23 @@ describe("annotate server: folder annotate history", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
+      );
       expect(response.status).toBe(200);
-      const json = await response.json() as Record<string, unknown>;
+      const json = (await response.json()) as Record<string, unknown>;
       expect(json.renderAs).toBe("html");
       expect("previousPlan" in json).toBe(false);
       expect("versionInfo" in json).toBe(false);
       expect("diffCurrent" in json).toBe(false);
 
-      const versions = await fetch(`${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`);
-      const versionsJson = await versions.json() as { slug: string | null; versions: unknown[] };
+      const versions = await fetch(
+        `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
+      );
+      const versionsJson = (await versions.json()) as {
+        slug: string | null;
+        versions: unknown[];
+      };
       expect(versionsJson).toEqual({ project, slug: null, versions: [] });
     } finally {
       server.stop();
@@ -1117,7 +1314,9 @@ describe("annotate server: folder annotate history", () => {
   });
 
   test("eligibility matches the single-file plain-text set: .mdx mints a snapshot on first open", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-mdx-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-mdx-")
+    );
     const docPath = join(folderPath, "note.mdx");
     writeFileSync(docPath, "MDX content\n", "utf-8");
     const project = uniqueProject("mdx");
@@ -1132,20 +1331,32 @@ describe("annotate server: folder annotate history", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
-      const json = await response.json() as {
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
+      );
+      const json = (await response.json()) as {
         previousPlan?: string | null;
-        versionInfo?: { version: number; totalVersions: number; project: string };
+        versionInfo?: {
+          version: number;
+          totalVersions: number;
+          project: string;
+        };
       };
       expect(json.previousPlan).toBeNull();
-      expect(json.versionInfo).toEqual({ version: 1, totalVersions: 1, project });
+      expect(json.versionInfo).toEqual({
+        version: 1,
+        totalVersions: 1,
+        project,
+      });
     } finally {
       server.stop();
     }
   });
 
   test("cross-mode continuity for config formats: a .yaml with single-file history diffs when opened via its folder", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-yaml-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-yaml-")
+    );
     const docPath = join(folderPath, "config.yaml");
     const project = uniqueProject("yaml");
 
@@ -1174,20 +1385,32 @@ describe("annotate server: folder annotate history", () => {
     try {
       // `doc=1` mirrors the file browser: it forces annotatable plain-text
       // rendering for extensions that overlap CODE_FILE_REGEX (.yaml, .json…).
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}&doc=1`);
-      const json = await response.json() as {
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}&doc=1`
+      );
+      const json = (await response.json()) as {
         previousPlan?: string | null;
-        versionInfo?: { version: number; totalVersions: number; project: string };
+        versionInfo?: {
+          version: number;
+          totalVersions: number;
+          project: string;
+        };
       };
       expect(json.previousPlan).toBe("a: 1\n");
-      expect(json.versionInfo).toEqual({ version: 2, totalVersions: 2, project });
+      expect(json.versionInfo).toEqual({
+        version: 2,
+        totalVersions: 2,
+        project,
+      });
     } finally {
       server.stop();
     }
   });
 
   test(".env stays ineligible: no snapshot is minted even though .env.example would be", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-env-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-env-")
+    );
     const docPath = join(folderPath, ".env");
     writeFileSync(docPath, "SECRET=1\n", "utf-8");
     const project = uniqueProject("env");
@@ -1202,16 +1425,23 @@ describe("annotate server: folder annotate history", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}&doc=1`);
-      const json = await response.json() as Record<string, unknown>;
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}&doc=1`
+      );
+      const json = (await response.json()) as Record<string, unknown>;
       // Whatever shape /api/doc answers with (.env is not annotatable, so it
       // is never served as a document), no history fields may appear and no
       // snapshot may be written.
       expect("previousPlan" in json).toBe(false);
       expect("versionInfo" in json).toBe(false);
 
-      const versions = await fetch(`${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`);
-      const versionsJson = await versions.json() as { slug: string | null; versions: unknown[] };
+      const versions = await fetch(
+        `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
+      );
+      const versionsJson = (await versions.json()) as {
+        slug: string | null;
+        versions: unknown[];
+      };
       expect(versionsJson).toEqual({ project, slug: null, versions: [] });
     } finally {
       server.stop();
@@ -1219,7 +1449,9 @@ describe("annotate server: folder annotate history", () => {
   });
 
   test("an unwritable history directory degrades to a plain render, no error propagates", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-unwritable-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-unwritable-")
+    );
     const docPath = join(folderPath, "note.md");
     writeFileSync(docPath, "Content\n", "utf-8");
     const project = uniqueProject("unwritable");
@@ -1242,9 +1474,11 @@ describe("annotate server: folder annotate history", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
+      );
       expect(response.status).toBe(200);
-      const json = await response.json() as Record<string, unknown>;
+      const json = (await response.json()) as Record<string, unknown>;
       expect(json.markdown).toBe("Content\n");
       expect("previousPlan" in json).toBe(false);
       expect("versionInfo" in json).toBe(false);
@@ -1255,7 +1489,9 @@ describe("annotate server: folder annotate history", () => {
   });
 
   test("version endpoints: path param serves that file's versions; without path, single-session binding is unchanged", async () => {
-    const folderPath = mkdtempSync(join(tmpdir(), "plannotator-folder-history-endpoints-"));
+    const folderPath = mkdtempSync(
+      join(tmpdir(), "plannotator-folder-history-endpoints-")
+    );
     const docPath = join(folderPath, "note.md");
     writeFileSync(docPath, "V1\n", "utf-8");
     const project = uniqueProject("endpoints");
@@ -1271,36 +1507,61 @@ describe("annotate server: folder annotate history", () => {
 
     try {
       // No history yet for this path: version endpoints report empty, not an error.
-      const versionsBefore = await fetch(`${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`);
-      expect(await versionsBefore.json()).toEqual({ project, slug: null, versions: [] });
-      const versionBefore = await fetch(`${server.url}/api/plan/version?path=${encodeURIComponent(docPath)}&v=1`);
+      const versionsBefore = await fetch(
+        `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
+      );
+      expect(await versionsBefore.json()).toEqual({
+        project,
+        slug: null,
+        versions: [],
+      });
+      const versionBefore = await fetch(
+        `${server.url}/api/plan/version?path=${encodeURIComponent(docPath)}&v=1`
+      );
       expect(versionBefore.status).toBe(404);
-      expect(await versionBefore.json()).toEqual({ error: "No version history" });
+      expect(await versionBefore.json()).toEqual({
+        error: "No version history",
+      });
 
       // Open the file so history is initialized this session.
       await fetch(`${server.url}/api/doc?path=${encodeURIComponent(docPath)}`);
 
-      const versionsAfter = await fetch(`${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`);
-      const versionsAfterJson = await versionsAfter.json() as { slug: string | null; versions: { version: number }[] };
+      const versionsAfter = await fetch(
+        `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
+      );
+      const versionsAfterJson = (await versionsAfter.json()) as {
+        slug: string | null;
+        versions: { version: number }[];
+      };
       expect(versionsAfterJson.slug).not.toBeNull();
       expect(versionsAfterJson.versions).toHaveLength(1);
 
-      const versionAfter = await fetch(`${server.url}/api/plan/version?path=${encodeURIComponent(docPath)}&v=1`);
+      const versionAfter = await fetch(
+        `${server.url}/api/plan/version?path=${encodeURIComponent(docPath)}&v=1`
+      );
       expect(versionAfter.status).toBe(200);
       expect(await versionAfter.json()).toEqual({ plan: "V1\n", version: 1 });
 
       // A path outside the folder root is rejected the same way /api/doc rejects it.
       const outsidePath = join(realpathSync(tmpdir()), "outside.md");
-      const deniedVersions = await fetch(`${server.url}/api/plan/versions?path=${encodeURIComponent(outsidePath)}`);
+      const deniedVersions = await fetch(
+        `${server.url}/api/plan/versions?path=${encodeURIComponent(outsidePath)}`
+      );
       expect(deniedVersions.status).toBe(403);
-      const deniedVersion = await fetch(`${server.url}/api/plan/version?path=${encodeURIComponent(outsidePath)}&v=1`);
+      const deniedVersion = await fetch(
+        `${server.url}/api/plan/version?path=${encodeURIComponent(outsidePath)}&v=1`
+      );
       expect(deniedVersion.status).toBe(403);
 
       // Without a path param at all, behavior is exactly today's: this
       // session has no single-file annotateHistory binding (it's a folder
       // session), so both endpoints report "no history" as before.
       const noPathVersions = await fetch(`${server.url}/api/plan/versions`);
-      expect(await noPathVersions.json()).toEqual({ project, slug: null, versions: [] });
+      expect(await noPathVersions.json()).toEqual({
+        project,
+        slug: null,
+        versions: [],
+      });
       const noPathVersion = await fetch(`${server.url}/api/plan/version?v=1`);
       expect(noPathVersion.status).toBe(404);
     } finally {
@@ -1338,7 +1599,9 @@ describe("annotate server: approval notes", () => {
 
       try {
         const response = await fetch(`${server.url}/api/plan`);
-        const plan = await response.json() as { approvalNotesSupported?: boolean };
+        const plan = (await response.json()) as {
+          approvalNotesSupported?: boolean;
+        };
         expect(plan.approvalNotesSupported).toBe(approvalNotesSupported);
       } finally {
         server.stop();
@@ -1420,7 +1683,9 @@ describe("annotate server: approval notes", () => {
     });
 
     try {
-      const response = await fetch(`${server.url}/api/approve`, { method: "POST" });
+      const response = await fetch(`${server.url}/api/approve`, {
+        method: "POST",
+      });
       expect(response.status).toBe(200);
       expect(await server.waitForDecision()).toEqual({
         approved: true,
@@ -1447,7 +1712,12 @@ describe("annotate server: approval notes", () => {
         body: "{",
       });
       expect(malformed.status).toBe(400);
-      expect(await Promise.race([decision.then(() => "resolved"), Bun.sleep(25).then(() => "pending")])).toBe("pending");
+      expect(
+        await Promise.race([
+          decision.then(() => "resolved"),
+          Bun.sleep(25).then(() => "pending"),
+        ])
+      ).toBe("pending");
 
       const wrongType = await fetch(`${server.url}/api/approve`, {
         method: "POST",
@@ -1455,10 +1725,19 @@ describe("annotate server: approval notes", () => {
         body: JSON.stringify({ feedback: 42, annotations: [] }),
       });
       expect(wrongType.status).toBe(400);
-      expect(await Promise.race([decision.then(() => "resolved"), Bun.sleep(25).then(() => "pending")])).toBe("pending");
+      expect(
+        await Promise.race([
+          decision.then(() => "resolved"),
+          Bun.sleep(25).then(() => "pending"),
+        ])
+      ).toBe("pending");
 
       await fetch(`${server.url}/api/approve`, { method: "POST" });
-      expect(await decision).toEqual({ approved: true, feedback: "", annotations: [] });
+      expect(await decision).toEqual({
+        approved: true,
+        feedback: "",
+        annotations: [],
+      });
     } finally {
       server.stop();
     }
@@ -1491,15 +1770,22 @@ describe("annotate server: client lease", () => {
    * aborting the request closes the connection the way an abandoned browser
    * tab actually would.
    */
-  async function connectClientLease(url: string): Promise<{ disconnect: () => Promise<void> }> {
+  async function connectClientLease(
+    url: string
+  ): Promise<{ disconnect: () => Promise<void> }> {
     const controller = new AbortController();
-    const response = await fetch(`${url}/api/annotate/client-lease`, { signal: controller.signal });
+    const response = await fetch(`${url}/api/annotate/client-lease`, {
+      signal: controller.signal,
+    });
     expect(response.status).toBe(200);
     const reader = response.body!.getReader();
     const first = await Promise.race([
       reader.read(),
       new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error("Timed out waiting for ready comment")), 1000);
+        setTimeout(
+          () => reject(new Error("Timed out waiting for ready comment")),
+          1000
+        );
       }),
     ]);
     expect(first.done).toBe(false);
@@ -1538,9 +1824,14 @@ describe("annotate server: client lease", () => {
 
       try {
         const response = await fetch(`${server.url}/api/plan`);
-        const plan = await response.json() as { clientLease?: { enabled: boolean; reconnectGraceMs?: number } };
+        const plan = (await response.json()) as {
+          clientLease?: { enabled: boolean; reconnectGraceMs?: number };
+        };
         if (clientLeaseSupported) {
-          expect(plan.clientLease).toEqual({ enabled: true, reconnectGraceMs: 30_000 });
+          expect(plan.clientLease).toEqual({
+            enabled: true,
+            reconnectGraceMs: 30_000,
+          });
         } else {
           expect(plan.clientLease).toEqual({ enabled: false });
         }
@@ -1557,7 +1848,9 @@ describe("annotate server: client lease", () => {
     // the grace would auto-dismiss a live review. The server must force the
     // capability off, exactly like a remote session.
     const savedDataDir = process.env.PLANNOTATOR_DATA_DIR;
-    const sandboxDataDir = mkdtempSync(join(tmpdir(), "plannotator-lease-tailnet-"));
+    const sandboxDataDir = mkdtempSync(
+      join(tmpdir(), "plannotator-lease-tailnet-")
+    );
     process.env.PLANNOTATOR_DATA_DIR = sandboxDataDir;
     const server = await startAnnotateServer({
       markdown: "# Test",
@@ -1571,7 +1864,9 @@ describe("annotate server: client lease", () => {
 
     try {
       const response = await fetch(`${server.url}/api/plan`);
-      const plan = await response.json() as { clientLease?: { enabled: boolean } };
+      const plan = (await response.json()) as {
+        clientLease?: { enabled: boolean };
+      };
       expect(plan.clientLease).toEqual({ enabled: false });
       const stream = await fetch(`${server.url}/api/annotate/client-lease`);
       expect(stream.status).toBe(404);
@@ -1620,7 +1915,11 @@ describe("annotate server: client lease", () => {
 
       await client.disconnect();
 
-      expect(await decision).toEqual({ feedback: "", annotations: [], exit: true });
+      expect(await decision).toEqual({
+        feedback: "",
+        annotations: [],
+        exit: true,
+      });
     } finally {
       server.stop();
     }
@@ -1654,7 +1953,11 @@ describe("annotate server: client lease", () => {
 
       // A fresh disconnect starts its own full grace window.
       await secondClient.disconnect();
-      expect(await decision).toEqual({ feedback: "", annotations: [], exit: true });
+      expect(await decision).toEqual({
+        feedback: "",
+        annotations: [],
+        exit: true,
+      });
     } finally {
       server.stop();
     }
@@ -1736,7 +2039,10 @@ describe("annotate server: client lease", () => {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ feedback: "Please change this.", annotations: [] }),
+            body: JSON.stringify({
+              feedback: "Please change this.",
+              annotations: [],
+            }),
           },
         ],
         ["/api/exit", { method: "POST" }],
@@ -1808,7 +2114,8 @@ describe("annotate server: durable submit records (#678)", () => {
     else process.env.PLANNOTATOR_PORT = savedPort;
     if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
     else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedHistoryFlag === undefined) delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
+    if (savedHistoryFlag === undefined)
+      delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
     else process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
   });
 
@@ -1834,7 +2141,7 @@ describe("annotate server: durable submit records (#678)", () => {
       "history",
       project,
       deriveAnnotateHistorySlug(resolve(docPath)),
-      "submissions",
+      "submissions"
     );
   }
 
@@ -1907,7 +2214,10 @@ describe("annotate server: durable submit records (#678)", () => {
       const response = await fetch(`${notesServer.url}/api/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "LGTM, but rename the helper.", annotations: [] }),
+        body: JSON.stringify({
+          feedback: "LGTM, but rename the helper.",
+          annotations: [],
+        }),
       });
       expect(response.status).toBe(200);
       const recordDir = submissionsDir(notesProject, notesDoc);
@@ -1955,13 +2265,18 @@ describe("annotate server: durable submit records (#678)", () => {
       const response = await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "Secret excerpt", annotations: [{ id: "a1" }] }),
+        body: JSON.stringify({
+          feedback: "Secret excerpt",
+          annotations: [{ id: "a1" }],
+        }),
       });
       expect(response.status).toBe(200);
 
       // The opt-out means "no annotate content in the data dir": no version
       // snapshot AND no submission record — the project dir never appears.
-      expect(existsSync(join(getPlannotatorDataDir(), "history", project))).toBe(false);
+      expect(
+        existsSync(join(getPlannotatorDataDir(), "history", project))
+      ).toBe(false);
       // Legacy behavior preserved: the draft is still deleted on submit.
       const draft = await fetch(`${server.url}/api/draft`);
       expect(draft.status).toBe(404);
@@ -1987,10 +2302,15 @@ describe("annotate server: durable submit records (#678)", () => {
       const response = await fetch(`${lastServer.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "Quoting the agent: do Y instead.", annotations: [] }),
+        body: JSON.stringify({
+          feedback: "Quoting the agent: do Y instead.",
+          annotations: [],
+        }),
       });
       expect(response.status).toBe(200);
-      expect(existsSync(join(getPlannotatorDataDir(), "history", lastProject))).toBe(false);
+      expect(
+        existsSync(join(getPlannotatorDataDir(), "history", lastProject))
+      ).toBe(false);
     } finally {
       lastServer.stop();
     }
@@ -2006,10 +2326,15 @@ describe("annotate server: durable submit records (#678)", () => {
       const response = await fetch(`${urlServer.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "The fetched page says Z.", annotations: [] }),
+        body: JSON.stringify({
+          feedback: "The fetched page says Z.",
+          annotations: [],
+        }),
       });
       expect(response.status).toBe(200);
-      expect(existsSync(join(getPlannotatorDataDir(), "history", urlProject))).toBe(false);
+      expect(
+        existsSync(join(getPlannotatorDataDir(), "history", urlProject))
+      ).toBe(false);
     } finally {
       urlServer.stop();
     }
@@ -2070,7 +2395,10 @@ describe("annotate server: durable submit records (#678)", () => {
       const response = await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "Please fix X", annotations: [{ id: "a1" }] }),
+        body: JSON.stringify({
+          feedback: "Please fix X",
+          annotations: [{ id: "a1" }],
+        }),
       });
       // The decision itself still succeeds — persistence is an enhancement.
       expect(response.status).toBe(200);
@@ -2112,13 +2440,19 @@ describe("annotate server: live app mode (annotate-app)", () => {
       hostname: "127.0.0.1",
       port: 0,
       fetch: () =>
-        new Response("<html><head><title>app</title></head><body>app</body></html>", {
-          headers: { "Content-Type": "text/html" },
-        }),
+        new Response(
+          "<html><head><title>app</title></head><body>app</body></html>",
+          {
+            headers: { "Content-Type": "text/html" },
+          }
+        ),
     });
   }
 
-  async function startLiveServer(targetUrl: string, extra?: { tailnetPublished?: boolean }) {
+  async function startLiveServer(
+    targetUrl: string,
+    extra?: { tailnetPublished?: boolean }
+  ) {
     return startAnnotateServer({
       markdown: "",
       filePath: targetUrl,
@@ -2141,7 +2475,9 @@ describe("annotate server: live app mode (annotate-app)", () => {
     const server = await startLiveServer(targetUrl);
 
     try {
-      const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as Record<string, unknown>;
+      const plan = (await (
+        await fetch(`${server.url}/api/plan`)
+      ).json()) as Record<string, unknown>;
       expect(plan.mode).toBe("annotate-app");
       expect(plan.filePath).toBe(targetUrl);
       expect(plan.targetUrl).toBe(targetUrl);
@@ -2165,18 +2501,24 @@ describe("annotate server: live app mode (annotate-app)", () => {
       // session token and both editor origin forms (localhost first), then
       // bootstrap, then bridge.
       const appUrl = plan.appUrl as string;
-      const bridge = await (await fetch(`${appUrl}__plannotator__/bridge.js`)).text();
+      const bridge = await (
+        await fetch(`${appUrl}__plannotator__/bridge.js`)
+      ).text();
       expect(bridge).toContain(String(plan.liveToken));
       const localhostAt = bridge.indexOf(`http://localhost:${server.port}`);
       const loopbackAt = bridge.indexOf(`http://127.0.0.1:${server.port}`);
       expect(localhostAt).toBeGreaterThanOrEqual(0);
       expect(loopbackAt).toBeGreaterThan(localhostAt);
       expect(bridge).toContain(".pn-live {}");
-      expect(bridge.indexOf("/* bootstrap body */")).toBeLessThan(bridge.indexOf("/* bridge body */"));
+      expect(bridge.indexOf("/* bootstrap body */")).toBeLessThan(
+        bridge.indexOf("/* bridge body */")
+      );
 
       // The proxied page carries the injected bridge script tag.
       const page = await (await fetch(appUrl)).text();
-      expect(page).toContain('<script src="/__plannotator__/bridge.js"></script>');
+      expect(page).toContain(
+        '<script src="/__plannotator__/bridge.js"></script>'
+      );
     } finally {
       server.stop();
       app.stop(true);
@@ -2190,8 +2532,12 @@ describe("annotate server: live app mode (annotate-app)", () => {
     const targetUrl = `http://127.0.0.1:${app.port}/admin/settings?tab=2`;
     const server = await startLiveServer(targetUrl);
     try {
-      const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as { appUrl: string };
-      expect(plan.appUrl).toMatch(/^http:\/\/localhost:\d+\/admin\/settings\?tab=2$/);
+      const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as {
+        appUrl: string;
+      };
+      expect(plan.appUrl).toMatch(
+        /^http:\/\/localhost:\d+\/admin\/settings\?tab=2$/
+      );
       // The advertised page is reachable through the proxy under the
       // localhost Host spelling.
       const res = await fetch(plan.appUrl);
@@ -2206,7 +2552,9 @@ describe("annotate server: live app mode (annotate-app)", () => {
     const app = startFakeApp();
     const server = await startLiveServer(`http://127.0.0.1:${app.port}`);
     try {
-      const versions = (await (await fetch(`${server.url}/api/plan/versions`)).json()) as {
+      const versions = (await (
+        await fetch(`${server.url}/api/plan/versions`)
+      ).json()) as {
         slug: string | null;
         versions: unknown[];
       };
@@ -2223,7 +2571,9 @@ describe("annotate server: live app mode (annotate-app)", () => {
   test("stop() closes the proxy port with the server", async () => {
     const app = startFakeApp();
     const server = await startLiveServer(`http://127.0.0.1:${app.port}`);
-    const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as { appUrl: string };
+    const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as {
+      appUrl: string;
+    };
     // Reachable while running.
     expect((await fetch(plan.appUrl)).status).toBe(200);
     server.stop();
@@ -2257,7 +2607,10 @@ describe("annotate server: live app mode (annotate-app)", () => {
       rmSync(draftDataDir, { recursive: true, force: true });
     });
 
-    async function saveDraft(server: { url: string }, feedback: string): Promise<void> {
+    async function saveDraft(
+      server: { url: string },
+      feedback: string
+    ): Promise<void> {
       const res = await fetch(`${server.url}/api/draft`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2266,7 +2619,9 @@ describe("annotate server: live app mode (annotate-app)", () => {
       expect(res.status).toBe(200);
     }
 
-    async function loadDraft(server: { url: string }): Promise<{ feedback?: string } | null> {
+    async function loadDraft(server: {
+      url: string;
+    }): Promise<{ feedback?: string } | null> {
       const res = await fetch(`${server.url}/api/draft`);
       if (res.status === 404) return null;
       expect(res.status).toBe(200);
@@ -2321,7 +2676,7 @@ describe("annotate server: live app mode (annotate-app)", () => {
       // Different pages of one app are different targets, and stay so.
       expect(liveAppDraftIdentity("http://127.0.0.1:5173/admin")).not.toBe(a);
       expect(liveAppDraftIdentity("http://127.0.0.1:5173/admin/")).toBe(
-        liveAppDraftIdentity("http://127.0.0.1:5173/admin"),
+        liveAppDraftIdentity("http://127.0.0.1:5173/admin")
       );
       // Unparseable input still yields a per-target value rather than throwing.
       expect(liveAppDraftIdentity("not a url")).toBe("not a url");
@@ -2349,8 +2704,13 @@ describe("annotate server: live app mode (annotate-app)", () => {
         body: JSON.stringify({ feedback: "file note", annotations: [] }),
       });
       expect(res.status).toBe(200);
-      const expectedKey = createHash("sha256").update(markdown).digest("hex").slice(0, 16);
-      expect(existsSync(join(dataDir, "drafts", `${expectedKey}.json`))).toBe(true);
+      const expectedKey = createHash("sha256")
+        .update(markdown)
+        .digest("hex")
+        .slice(0, 16);
+      expect(existsSync(join(dataDir, "drafts", `${expectedKey}.json`))).toBe(
+        true
+      );
     } finally {
       server.stop();
       if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
@@ -2362,7 +2722,7 @@ describe("annotate server: live app mode (annotate-app)", () => {
   test("remote mode rejects live app sessions outright", async () => {
     process.env.PLANNOTATOR_REMOTE = "1";
     await expect(startLiveServer("http://127.0.0.1:65500")).rejects.toThrow(
-      "Live app annotation is unavailable in remote mode",
+      "Live app annotation is unavailable in remote mode"
     );
   });
 
@@ -2372,8 +2732,10 @@ describe("annotate server: live app mode (annotate-app)", () => {
     // the user's authenticated dev app to every tailnet peer, so it is the
     // same hard-off as remote mode, keyed on tailnetPublished.
     await expect(
-      startLiveServer("http://127.0.0.1:65500", { tailnetPublished: true }),
-    ).rejects.toThrow("Live app annotation is unavailable in tailnet-published sessions");
+      startLiveServer("http://127.0.0.1:65500", { tailnetPublished: true })
+    ).rejects.toThrow(
+      "Live app annotation is unavailable in tailnet-published sessions"
+    );
   });
 });
 
@@ -2388,14 +2750,17 @@ describe("annotate server: guarded shutdown (runGuardedShutdown)", () => {
     const logged: string[] = [];
     runGuardedShutdown(
       [
-        ["agent terminal", () => {
-          ran.push("agent terminal");
-          throw new Error("pty teardown exploded");
-        }],
+        [
+          "agent terminal",
+          () => {
+            ran.push("agent terminal");
+            throw new Error("pty teardown exploded");
+          },
+        ],
         ["live proxy", () => ran.push("live proxy")],
       ],
       () => ran.push("listener"),
-      (message) => logged.push(message),
+      (message) => logged.push(message)
     );
     expect(ran).toEqual(["agent terminal", "live proxy", "listener"]);
     // The failure is reported, named after the step that threw.
@@ -2411,7 +2776,7 @@ describe("annotate server: guarded shutdown (runGuardedShutdown)", () => {
         ["b", () => ran.push("b")],
       ],
       () => ran.push("listener"),
-      (message) => logged.push(message),
+      (message) => logged.push(message)
     );
     expect(ran).toEqual(["a", "b", "listener"]);
     expect(logged).toEqual([]);

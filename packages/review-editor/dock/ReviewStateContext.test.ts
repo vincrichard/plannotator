@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+
 import type { CommentAskAIHandler } from "@plannotator/ui/components/CommentPopover";
+
 import { buildContextualAIHandlers } from "./ReviewStateContext";
 
 describe("buildContextualAIHandlers", () => {

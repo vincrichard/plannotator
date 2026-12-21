@@ -14,7 +14,7 @@ export interface ServiceConfig {
 }
 
 export interface ServiceHealth {
-  status: 'healthy' | 'degraded' | 'unhealthy';
+  status: "healthy" | "degraded" | "unhealthy";
   latency: number;
   lastCheck: Date;
   details?: string;
@@ -72,7 +72,7 @@ export class ServiceRegistry {
     const defaults = DEFAULT_CONFIGS[name] || {};
     const config: ServiceConfig = {
       name,
-      version: '1.0.0',
+      version: "1.0.0",
       timeout: defaults.timeout ?? 5000,
       retries: defaults.retries ?? 3,
       enabled: true,
@@ -116,7 +116,7 @@ export class ServiceRegistry {
     if (this.isShuttingDown) return;
     this.isShuttingDown = true;
 
-    console.log('Shutting down services...');
+    console.log("Shutting down services...");
     const reversed = [...this.startOrder].reverse();
 
     for (const name of reversed) {
@@ -149,10 +149,10 @@ export class ServiceRegistry {
         results.set(name, health);
       } catch (err) {
         results.set(name, {
-          status: 'unhealthy',
+          status: "unhealthy",
           latency: -1,
           lastCheck: new Date(),
-          details: err instanceof Error ? err.message : 'Unknown error',
+          details: err instanceof Error ? err.message : "Unknown error",
         });
       }
     }
@@ -163,8 +163,12 @@ export class ServiceRegistry {
   /**
    * List all registered service names and their current status.
    */
-  listServices(): Array<{ name: string; running: boolean; health?: ServiceHealth }> {
-    return Array.from(this.factories.keys()).map(name => {
+  listServices(): Array<{
+    name: string;
+    running: boolean;
+    health?: ServiceHealth;
+  }> {
+    return Array.from(this.factories.keys()).map((name) => {
       const service = this.services.get(name);
       return {
         name,

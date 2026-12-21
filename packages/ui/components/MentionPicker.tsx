@@ -1,5 +1,6 @@
-import { createPortal } from 'react-dom';
-import type { MentionPerson } from '../utils/mentions';
+import { createPortal } from "react-dom";
+
+import type { MentionPerson } from "../utils/mentions";
 
 /**
  * The `@` menu over the comment composer's textarea.
@@ -28,10 +29,17 @@ const MENU_MAX_PX = 192;
 const MENU_GAP_PX = 4;
 
 /** Measure the composer textarea for {@link MentionPicker}. Null closes the menu. */
-export function mentionAnchorOf(element: HTMLElement | null): MentionAnchor | null {
+export function mentionAnchorOf(
+  element: HTMLElement | null
+): MentionAnchor | null {
   if (element === null) return null;
   const rect = element.getBoundingClientRect();
-  return { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width };
+  return {
+    top: rect.top,
+    bottom: rect.bottom,
+    left: rect.left,
+    width: rect.width,
+  };
 }
 
 /** The optional avatar column: an image, else initials on a tinted disc. */
@@ -39,7 +47,7 @@ function MentionAvatar({
   avatar,
   label,
 }: {
-  readonly avatar: NonNullable<MentionPerson['avatar']>;
+  readonly avatar: NonNullable<MentionPerson["avatar"]>;
   readonly label: string;
 }) {
   if (avatar.url) {
@@ -53,14 +61,16 @@ function MentionAvatar({
       />
     );
   }
-  const initials = (avatar.initials ?? label.trim().charAt(0)).slice(0, 2).toUpperCase();
+  const initials = (avatar.initials ?? label.trim().charAt(0))
+    .slice(0, 2)
+    .toUpperCase();
   return (
     <span
       data-mention-avatar="initials"
       aria-hidden="true"
       style={avatar.tint ? { backgroundColor: avatar.tint } : undefined}
-      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[8px] font-semibold leading-none ${
-        avatar.tint ? 'text-white' : 'bg-muted text-foreground/80'
+      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[8px] leading-none font-semibold ${
+        avatar.tint ? "text-white" : "bg-muted text-foreground/80"
       }`}
     >
       {initials}
@@ -91,7 +101,7 @@ export function MentionPicker({
   readonly onPick: (person: MentionPerson) => void;
   readonly onHover: (index: number) => void;
 }) {
-  if (anchor === null || typeof document === 'undefined') return null;
+  if (anchor === null || typeof document === "undefined") return null;
   if (people.length === 0 && !emptyNotice) return null;
   const above = anchor.top >= MENU_MAX_PX + MENU_GAP_PX;
   const style = above
@@ -103,17 +113,28 @@ export function MentionPicker({
       role="listbox"
       aria-label="People"
       data-mention-picker
-      data-placement={above ? 'above' : 'below'}
-      style={{ position: 'fixed', left: anchor.left, width: anchor.width, ...style }}
-      className="z-[120] max-h-48 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-xl"
+      data-placement={above ? "above" : "below"}
+      style={{
+        position: "fixed",
+        left: anchor.left,
+        width: anchor.width,
+        ...style,
+      }}
+      className="border-border bg-popover z-[120] max-h-48 overflow-y-auto rounded-md border p-1 shadow-xl"
     >
       {heading && (
-        <p data-mention-heading className="px-2 pb-1 pt-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+        <p
+          data-mention-heading
+          className="text-muted-foreground px-2 pt-0.5 pb-1 text-[10px] font-medium tracking-wide uppercase"
+        >
           {heading}
         </p>
       )}
       {people.length === 0 ? (
-        <p data-mention-empty className="px-2 py-1 text-[11px] text-muted-foreground">
+        <p
+          data-mention-empty
+          className="text-muted-foreground px-2 py-1 text-[11px]"
+        >
           {emptyNotice}
         </p>
       ) : (
@@ -133,14 +154,18 @@ export function MentionPicker({
             }}
             onMouseEnter={() => onHover(index)}
             className={`flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-xs transition-colors ${
-              active === index ? 'bg-muted text-foreground' : 'text-foreground/85 hover:bg-muted/60'
+              active === index
+                ? "bg-muted text-foreground"
+                : "text-foreground/85 hover:bg-muted/60"
             }`}
           >
-            {person.avatar && <MentionAvatar avatar={person.avatar} label={person.label} />}
+            {person.avatar && (
+              <MentionAvatar avatar={person.avatar} label={person.label} />
+            )}
             <span className="min-w-0 flex-1 truncate">{person.label}</span>
             {person.detail && (
               // The NAME is what the person reads; the detail gives way first.
-              <span className="min-w-0 max-w-[44%] shrink-0 truncate text-[10px] text-muted-foreground">
+              <span className="text-muted-foreground max-w-[44%] min-w-0 shrink-0 truncate text-[10px]">
                 {person.detail}
               </span>
             )}
@@ -148,6 +173,6 @@ export function MentionPicker({
         ))
       )}
     </div>,
-    document.body,
+    document.body
   );
 }

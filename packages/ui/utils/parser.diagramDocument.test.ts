@@ -1,8 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { diagramDocumentBlocks, parseMarkdownToBlocks } from "./parser";
-import { isGraphvizLanguage, isMermaidLanguage } from "../components/diagramLanguages";
 
-const SOURCE = ["flowchart TD", "  A[Start] --> B{Choice}", "  B --> C[Done]"].join("\n");
+import {
+  isGraphvizLanguage,
+  isMermaidLanguage,
+} from "../components/diagramLanguages";
+import { diagramDocumentBlocks, parseMarkdownToBlocks } from "./parser";
+
+const SOURCE = [
+  "flowchart TD",
+  "  A[Start] --> B{Choice}",
+  "  B --> C[Done]",
+].join("\n");
 
 describe("diagramDocumentBlocks", () => {
   test("produces one block whose language routes to the right engine", () => {
@@ -12,7 +20,10 @@ describe("diagramDocumentBlocks", () => {
     expect(mermaid.content).toBe(SOURCE);
     expect(isMermaidLanguage(mermaid.language)).toBe(true);
 
-    const [graphviz] = diagramDocumentBlocks("digraph G { a -> b }", "graphviz");
+    const [graphviz] = diagramDocumentBlocks(
+      "digraph G { a -> b }",
+      "graphviz"
+    );
     expect(isGraphvizLanguage(graphviz.language)).toBe(true);
     expect(isMermaidLanguage(graphviz.language)).toBe(false);
   });
@@ -37,8 +48,12 @@ describe("diagramDocumentBlocks", () => {
 
     // `B --> C[Done]` is line 3 of the file and line 4 of the fenced document.
     const lineInSource = SOURCE.split("\n").indexOf("  B --> C[Done]") + 1;
-    expect(lineInSource + (block.diagramSourceLineOffset ?? block.startLine)).toBe(3);
-    expect(lineInSource + (fence?.diagramSourceLineOffset ?? fence?.startLine ?? 0)).toBe(4);
+    expect(
+      lineInSource + (block.diagramSourceLineOffset ?? block.startLine)
+    ).toBe(3);
+    expect(
+      lineInSource + (fence?.diagramSourceLineOffset ?? fence?.startLine ?? 0)
+    ).toBe(4);
   });
 
   test("startLine/sourceLineCount still span the file, so the export label reads lines 1-N", () => {
@@ -49,7 +64,9 @@ describe("diagramDocumentBlocks", () => {
     expect(block.startLine).toBe(1);
     expect(block.sourceLineCount).toBe(3);
     // A trailing newline ends the last line rather than starting another.
-    expect(diagramDocumentBlocks(SOURCE + "\n", "mermaid")[0].sourceLineCount).toBe(3);
+    expect(
+      diagramDocumentBlocks(SOURCE + "\n", "mermaid")[0].sourceLineCount
+    ).toBe(3);
   });
 
   test("an empty diagram file still yields the block the engine reports its error on", () => {

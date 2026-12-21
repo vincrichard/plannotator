@@ -27,6 +27,14 @@ import { resolveReferenceLinks } from "./markdown-structure";
 import { cutText } from "./text-cut";
 // The grapheme-safe cuts, re-exported here: core's export map is checked against the published package, and the Inbox is what uses them.
 export { cutText, sliceText } from "./text-cut";
+import type {
+  InboxDecisionDraft,
+  InboxQuestion,
+  InboxQuestionFacts,
+  InboxQuestionRecord,
+  InboxQuestionState,
+  InboxQuestionSummary,
+} from "./inbox-types";
 import {
   canonicalQuestionAnswer,
   findQuestionBlocks,
@@ -43,14 +51,6 @@ import {
   type QuestionExportItem,
   type QuestionKind,
 } from "./question-block";
-import type {
-  InboxDecisionDraft,
-  InboxQuestion,
-  InboxQuestionFacts,
-  InboxQuestionRecord,
-  InboxQuestionState,
-  InboxQuestionSummary,
-} from "./inbox-types";
 
 /** One question block of a message body, in block order. */
 export interface ParsedInboxQuestion {
@@ -75,8 +75,11 @@ const CLOSE_RE = /^\s*:::\s*$/;
  * a comment: no frontmatter. A body with no block (or none that parses)
  * answers [].
  */
-export function parseInboxQuestionBlocks(markdown: string): ParsedInboxQuestion[] {
-  if (typeof markdown !== "string" || !markdown.includes(":::question")) return [];
+export function parseInboxQuestionBlocks(
+  markdown: string
+): ParsedInboxQuestion[] {
+  if (typeof markdown !== "string" || !markdown.includes(":::question"))
+    return [];
   // Each block is read over the markdown with reference links resolved, as
   // the renderer reads it, so a prompt written with a reference link keeps
   // the key the card computes.
@@ -88,7 +91,10 @@ export function parseInboxQuestionBlocks(markdown: string): ParsedInboxQuestion[
       .join("\n")
       .replace(/\r\n?/g, "\n")
       .split("\n");
-    const inner = lines.slice(1, CLOSE_RE.test(lines.at(-1) ?? "") && lines.length > 1 ? -1 : undefined);
+    const inner = lines.slice(
+      1,
+      CLOSE_RE.test(lines.at(-1) ?? "") && lines.length > 1 ? -1 : undefined
+    );
     const parsed = parseQuestionBlock(location.directiveKind, inner.join("\n"));
     if (parsed === null) continue;
     const context = parsed.context.trim();
@@ -105,7 +111,9 @@ export function parseInboxQuestionBlocks(markdown: string): ParsedInboxQuestion[
           recommended: choice.recommended,
           settled: choice.settled,
         })),
-        aliases: parsed.choices.map((choice) => (choice.aliases?.length ? [...choice.aliases] : null)),
+        aliases: parsed.choices.map((choice) =>
+          choice.aliases?.length ? [...choice.aliases] : null
+        ),
         recommendation: parsed.recommendation ?? null,
         suggested_text: parsed.suggestedText ?? null,
         line: location.startLine + 1 + parsed.promptLine,
@@ -129,7 +137,8 @@ export function parseInboxQuestionBlocks(markdown: string): ParsedInboxQuestion[
  * first`, `no, the key is missing` are all real stops. An empty value is not
  * a negative word (an empty `Stopped:` is a claim with no why, still a stop).
  */
-const NEGATIVE_WAIT_RE = /^(?:no|none|n\/a|na|nothing|false|nil|null|[-\u2013\u2014]+)[\s.,;:!?\-\u2013\u2014]*$/i;
+const NEGATIVE_WAIT_RE =
+  /^(?:no|none|n\/a|na|nothing|false|nil|null|[-\u2013\u2014]+)[\s.,;:!?\-\u2013\u2014]*$/i;
 
 /** Whether a `Stopped:` value or `Holds up:` entry is only a negative word. */
 export function isNegativeWaitValue(value: string): boolean {
@@ -142,7 +151,10 @@ export function isNegativeWaitValue(value: string): boolean {
  * there is no stop; bare-negative `Holds up:` entries are dropped. The lines
  * stay in the context either way.
  */
-function waitsOf(context: string): { stopped: string | null; holds_up: string[] } {
+function waitsOf(context: string): {
+  stopped: string | null;
+  holds_up: string[];
+} {
   let stopped: string | null = null;
   let sawStopped = false;
   let holdsUp: string[] | null = null;
@@ -176,32 +188,43 @@ function waitsOf(context: string): { stopped: string | null; holds_up: string[] 
  * it (`set_aside`), else open / picked / sent.
  */
 export function inboxQuestionState(
-  record: Pick<InboxQuestionRecord, "answer" | "revision" | "sent_revision" | "superseded_by" | "set_aside">,
-  threadResolved: boolean,
+  record: Pick<
+    InboxQuestionRecord,
+    "answer" | "revision" | "sent_revision" | "superseded_by" | "set_aside"
+  >,
+  threadResolved: boolean
 ): InboxQuestionState {
   if (record.superseded_by) return "superseded";
   if (threadResolved || record.set_aside) return "closed";
   if (record.answer === null) return "open";
-  if (record.revision > 0 && record.sent_revision === record.revision) return "sent";
+  if (record.revision > 0 && record.sent_revision === record.revision)
+    return "sent";
   return "picked";
 }
 
 /** The choices with their older names, for `canonicalQuestionAnswer`. */
-function storedChoices(record: Pick<InboxQuestionRecord, "parsed">): QuestionChoice[] {
+function storedChoices(
+  record: Pick<InboxQuestionRecord, "parsed">
+): QuestionChoice[] {
   return record.parsed.choices.map((choice, index) => {
     const aliases = record.parsed.aliases[index];
     return {
       label: choice.label,
       settled: choice.settled,
       recommended: choice.recommended,
-      ...(choice.description !== null ? { description: choice.description } : {}),
+      ...(choice.description !== null
+        ? { description: choice.description }
+        : {}),
       ...(aliases ? { aliases } : {}),
     };
   });
 }
 
 /** The question as the wire serves it. */
-export function toInboxQuestion(record: InboxQuestionRecord, threadResolved: boolean): InboxQuestion {
+export function toInboxQuestion(
+  record: InboxQuestionRecord,
+  threadResolved: boolean
+): InboxQuestion {
   return {
     key: record.key,
     position: record.position,
@@ -217,7 +240,13 @@ export function toInboxQuestion(record: InboxQuestionRecord, threadResolved: boo
     asked_by_agent_id: record.asked_by_agent_id,
     orphaned: false,
     state: inboxQuestionState(record, threadResolved),
-    answer: record.answer === null ? null : canonicalQuestionAnswer({ choices: storedChoices(record) }, record.answer),
+    answer:
+      record.answer === null
+        ? null
+        : canonicalQuestionAnswer(
+            { choices: storedChoices(record) },
+            record.answer
+          ),
     revision: record.revision,
     sent_revision: record.sent_revision,
     picked_by: record.picked_by,
@@ -227,21 +256,29 @@ export function toInboxQuestion(record: InboxQuestionRecord, threadResolved: boo
     message_id: record.message_id,
     decision_recording: inboxDecisionRecording(record),
     decision_draft: record.decision_draft ?? null,
-    superseded_by: record.superseded_by ? { message_id: record.superseded_by.message_id, key: record.superseded_by.key ?? null } : null,
+    superseded_by: record.superseded_by
+      ? {
+          message_id: record.superseded_by.message_id,
+          key: record.superseded_by.key ?? null,
+        }
+      : null,
     set_aside_at: record.set_aside?.at ?? null,
   };
 }
 
 // ─────────────────────────────── Superseding ───────────────────────────────
 
-const SUPERSEDE_REF_RE = /^(msg_[0-9A-HJKMNP-TV-Z]{26})(?:\/(q-[0-9a-f]{8}(?:-\d{1,3})?))?$/;
+const SUPERSEDE_REF_RE =
+  /^(msg_[0-9A-HJKMNP-TV-Z]{26})(?:\/(q-[0-9a-f]{8}(?:-\d{1,3})?))?$/;
 
 /**
  * One id an agent supersedes with (send_message's `supersedes`, or a token of
  * a `Replaces:` line): `<message id>` (every open question of that message)
  * or `<message id>/<key>` (one). Null when it is neither.
  */
-export function parseInboxSupersedeRef(value: unknown): { message_id: string; key: string | null } | null {
+export function parseInboxSupersedeRef(
+  value: unknown
+): { message_id: string; key: string | null } | null {
   if (typeof value !== "string") return null;
   const match = SUPERSEDE_REF_RE.exec(value.trim());
   if (!match) return null;
@@ -249,12 +286,16 @@ export function parseInboxSupersedeRef(value: unknown): { message_id: string; ke
 }
 
 /** A question that can still be superseded: one the person has not answered and sent. */
-export function isInboxQuestionSupersedable(state: InboxQuestionState): boolean {
+export function isInboxQuestionSupersedable(
+  state: InboxQuestionState
+): boolean {
   return state === "open" || state === "picked";
 }
 
 /** Workspaces' row summary over a thread's questions (open ones only for the badges). */
-export function summarizeInboxQuestions(questions: readonly InboxQuestion[]): InboxQuestionSummary {
+export function summarizeInboxQuestions(
+  questions: readonly InboxQuestion[]
+): InboxQuestionSummary {
   let open = 0;
   let picked = 0;
   let stopped = false;
@@ -266,7 +307,8 @@ export function summarizeInboxQuestions(questions: readonly InboxQuestion[]): In
     if (q.state !== "open") continue;
     open += 1;
     if (q.stopped !== null) stopped = true;
-    for (const name of q.holds_up) if (!holdsUp.includes(name)) holdsUp.push(name);
+    for (const name of q.holds_up)
+      if (!holdsUp.includes(name)) holdsUp.push(name);
     if (prompt === null) prompt = q.prompt;
   }
   return { open, picked, stopped, holds_up: holdsUp, prompt };
@@ -277,9 +319,17 @@ export function summarizeInboxQuestions(questions: readonly InboxQuestion[]): In
 export type InboxAnswerRefusal =
   | { code: "validation_error"; field: string; message: string }
   | { code: "question_not_found"; key: string }
-  | { code: "question_revision_conflict"; key: string; current_revision: number }
+  | {
+      code: "question_revision_conflict";
+      key: string;
+      current_revision: number;
+    }
   | { code: "question_already_sent"; key: string }
-  | { code: "question_superseded"; key: string; superseded_by: { message_id: string; key: string | null } };
+  | {
+      code: "question_superseded";
+      key: string;
+      superseded_by: { message_id: string; key: string | null };
+    };
 
 /**
  * Plannotator's record checked against its question: the fail-closed parser
@@ -289,48 +339,77 @@ export type InboxAnswerRefusal =
 export function checkInboxAnswer(
   record: Pick<InboxQuestionRecord, "key" | "kind" | "prompt" | "parsed">,
   raw: unknown,
-  field: string,
-): { ok: true; answer: QuestionAnswer } | { ok: false; refusal: InboxAnswerRefusal } {
+  field: string
+):
+  | { ok: true; answer: QuestionAnswer }
+  | { ok: false; refusal: InboxAnswerRefusal } {
   const parsed = parseQuestionAnswer(raw);
-  const invalid = (message: string) => ({ ok: false as const, refusal: { code: "validation_error" as const, field, message } });
+  const invalid = (message: string) => ({
+    ok: false as const,
+    refusal: { code: "validation_error" as const, field, message },
+  });
   if (parsed === null) return invalid("not a valid QuestionAnswer v1 record");
-  if (parsed.key !== record.key) return invalid("key does not match the question");
-  if (parsed.kind !== record.kind) return invalid("kind does not match the question");
+  if (parsed.key !== record.key)
+    return invalid("key does not match the question");
+  if (parsed.kind !== record.kind)
+    return invalid("kind does not match the question");
   // The cut every build makes now, or the plain 400-unit cut a client from before it made (the phone app's, until it updates).
-  if (parsed.prompt !== capQuestionPrompt(record.prompt) && parsed.prompt !== record.prompt.slice(0, MAX_QUESTION_PROMPT_CHARS)) {
+  if (
+    parsed.prompt !== capQuestionPrompt(record.prompt) &&
+    parsed.prompt !== record.prompt.slice(0, MAX_QUESTION_PROMPT_CHARS)
+  ) {
     return invalid("prompt does not match the question");
   }
-  const answer = canonicalQuestionAnswer({ choices: storedChoices(record) }, parsed);
-  if (record.kind === "text" && answer.selected.length > 0) return invalid("a text question takes no selected choices");
-  if (record.kind === "single" && answer.selected.length > 1) return invalid("a single-choice question takes one choice");
+  const answer = canonicalQuestionAnswer(
+    { choices: storedChoices(record) },
+    parsed
+  );
+  if (record.kind === "text" && answer.selected.length > 0)
+    return invalid("a text question takes no selected choices");
+  if (record.kind === "single" && answer.selected.length > 1)
+    return invalid("a single-choice question takes one choice");
   const labels = new Set(record.parsed.choices.map((c) => c.label));
   for (const label of answer.selected) {
-    if (!labels.has(label)) return invalid(`"${label}" is not one of the question's choices`);
+    if (!labels.has(label))
+      return invalid(`"${label}" is not one of the question's choices`);
   }
   return { ok: true, answer };
 }
 
 // ─────────────────────────────── Send ───────────────────────────────
 
-function exportItem(record: InboxQuestionRecord, number: number): QuestionExportItem {
-  const settled = record.parsed.choices.filter((c) => c.settled).map((c) => c.label);
+function exportItem(
+  record: InboxQuestionRecord,
+  number: number
+): QuestionExportItem {
+  const settled = record.parsed.choices
+    .filter((c) => c.settled)
+    .map((c) => c.label);
   // The export prints current labels for answers stored under an older name
   // or cut at 200 characters by a build through 0.28.17.
-  const needsChoices = questionChoicesNeedCanonicalLabels(storedChoices(record));
+  const needsChoices = questionChoicesNeedCanonicalLabels(
+    storedChoices(record)
+  );
   return {
     key: record.key,
     number,
     prompt: record.prompt,
     line: record.parsed.line,
-    recommendedLabels: record.parsed.choices.filter((c) => c.recommended).map((c) => c.label),
-    ...(record.parsed.suggested_text === null ? {} : { suggestedText: record.parsed.suggested_text }),
+    recommendedLabels: record.parsed.choices
+      .filter((c) => c.recommended)
+      .map((c) => c.label),
+    ...(record.parsed.suggested_text === null
+      ? {}
+      : { suggestedText: record.parsed.suggested_text }),
     settled: settled.length > 0,
     settledLabels: settled,
     ...(needsChoices
       ? {
           choices: record.parsed.choices.map((c, i) => ({
             label: c.label,
-            ...(record.parsed.aliases[i] ? { aliases: record.parsed.aliases[i]! } : {}),
+            ...(record.parsed.aliases[i]
+              ? { aliases: record.parsed.aliases[i]! }
+              : {}),
           })),
         }
       : {}),
@@ -363,12 +442,17 @@ export function composeInboxReplyBody(input: {
   // (formatQuestionAnswersSection): a pick, Other or text answers; a note
   // alone answers only a settled question; a skip that answers nothing is a
   // skip; a note alone on an open question is neither.
-  const settled = new Set(input.questions.filter((q) => q.parsed.choices.some((c) => c.settled)).map((q) => q.key));
+  const settled = new Set(
+    input.questions
+      .filter((q) => q.parsed.choices.some((c) => c.settled))
+      .map((q) => q.key)
+  );
   let answered = 0;
   let skipped = 0;
   for (const a of input.sent) {
     if (isQuestionAnswerEmpty(a)) continue;
-    if (isQuestionAnswered(a) || (settled.has(a.key) && !a.skipped)) answered += 1;
+    if (isQuestionAnswered(a) || (settled.has(a.key) && !a.skipped))
+      answered += 1;
     else if (a.skipped) skipped += 1;
   }
   const sentence = replySentence(answered, skipped);
@@ -378,12 +462,23 @@ export function composeInboxReplyBody(input: {
     .sort((a, b) => a.position - b.position)
     .map((q, i) => (q.superseded_by ? null : exportItem(q, i + 1)))
     .filter((item): item is QuestionExportItem => item !== null);
-  const section = input.sent.length > 0 ? formatQuestionAnswersSection(items, [...input.sent, ...input.earlier]).trimEnd() : "";
+  const section =
+    input.sent.length > 0
+      ? formatQuestionAnswersSection(items, [
+          ...input.sent,
+          ...input.earlier,
+        ]).trimEnd()
+      : "";
   const words = input.words?.trim() ?? "";
   // A reply that answers and skips nothing (words, annotations, or both)
   // leaves every question open, and says so: the agent must not ask again.
-  const stillOpen = input.sent.length === 0 ? inboxStillOpenLine(input.stillOpen ?? input.questions) : "";
-  return [sentence, words, stillOpen, section].filter((part) => part !== "").join("\n\n");
+  const stillOpen =
+    input.sent.length === 0
+      ? inboxStillOpenLine(input.stillOpen ?? input.questions)
+      : "";
+  return [sentence, words, stillOpen, section]
+    .filter((part) => part !== "")
+    .join("\n\n");
 }
 
 /**
@@ -393,7 +488,9 @@ export function composeInboxReplyBody(input: {
  * waiting on the person. `INBOX_STILL_OPEN_LINE` matches it, so the window
  * can tell it from the person's own words.
  */
-export function inboxStillOpenLine(questions: readonly InboxQuestionRecord[]): string {
+export function inboxStillOpenLine(
+  questions: readonly InboxQuestionRecord[]
+): string {
   const states = questions.map((q) => inboxQuestionState(q, false));
   const open = states.filter((s) => s === "open" || s === "picked").length;
   if (open === 0) return "";
@@ -401,7 +498,8 @@ export function inboxStillOpenLine(questions: readonly InboxQuestionRecord[]): s
   if (states.includes("sent")) {
     return `No new answers in this reply; ${questionsWord(open)} ${open === 1 ? "is" : "are"} still open. Don't re-ask ${open === 1 ? "it" : "them"}; the person will answer in the Inbox.`;
   }
-  if (open === 1) return "No question answered yet; it is still open. Don't re-ask it; the person will answer in the Inbox.";
+  if (open === 1)
+    return "No question answered yet; it is still open. Don't re-ask it; the person will answer in the Inbox.";
   return `No questions answered yet; all ${open} are still open. Don't re-ask them; the person will answer in the Inbox.`;
 }
 
@@ -409,7 +507,8 @@ export function inboxStillOpenLine(questions: readonly InboxQuestionRecord[]): s
 export const INBOX_STILL_OPEN_LINE =
   /^(?:No questions? answered yet|No new answers in this reply); .* still open\. Don't re-ask (?:it|them); the person will answer in the Inbox\.$/;
 
-const questionsWord = (n: number): string => `${n} question${n === 1 ? "" : "s"}`;
+const questionsWord = (n: number): string =>
+  `${n} question${n === 1 ? "" : "s"}`;
 
 /**
  * The reply's first line: "Answered 2 questions.", "Skipped 3 questions.", or
@@ -417,7 +516,8 @@ const questionsWord = (n: number): string => `${n} question${n === 1 ? "" : "s"}
  * skips alone never opens with "Answered".
  */
 function replySentence(answered: number, skipped: number): string {
-  if (answered > 0 && skipped > 0) return `Answered ${questionsWord(answered)}, skipped ${skipped}.`;
+  if (answered > 0 && skipped > 0)
+    return `Answered ${questionsWord(answered)}, skipped ${skipped}.`;
   if (answered > 0) return `Answered ${questionsWord(answered)}.`;
   if (skipped > 0) return `Skipped ${questionsWord(skipped)}.`;
   return "";
@@ -429,7 +529,10 @@ function replySentence(answered: number, skipped: number): string {
  * the agent can tell it from a Skip the person pressed), or a Mark read's for
  * a question it closed. Never records a decision (a skip decides nothing).
  */
-export function inboxSkipAnswer(record: Pick<InboxQuestionRecord, "key" | "kind" | "prompt">, options: { byReply: boolean }): QuestionAnswer {
+export function inboxSkipAnswer(
+  record: Pick<InboxQuestionRecord, "key" | "kind" | "prompt">,
+  options: { byReply: boolean }
+): QuestionAnswer {
   return {
     v: 1,
     key: record.key,
@@ -442,18 +545,29 @@ export function inboxSkipAnswer(record: Pick<InboxQuestionRecord, "key" | "kind"
 }
 
 /** The first line of a Mark read's note to the asking agent. */
-export const INBOX_SET_ASIDE_HEADING = "Set aside for now; don't wait on these:";
+export const INBOX_SET_ASIDE_HEADING =
+  "Set aside for now; don't wait on these:";
 
 /**
  * The note a Mark read sends the agent that asked the questions it closed
  * (approval 2026-10-11: "tells the asking agent once"): the heading, then
  * each question with its card number.
  */
-export function composeInboxSetAsideBody(questions: readonly Pick<InboxQuestionRecord, "position" | "prompt">[]): string {
+export function composeInboxSetAsideBody(
+  questions: readonly Pick<InboxQuestionRecord, "position" | "prompt">[]
+): string {
   const lines = [...questions]
     .sort((a, b) => a.position - b.position)
-    .map((q) => `- Q${q.position + 1}. ${q.prompt.replace(/\s+/g, " ").trim()}`);
-  return [INBOX_SET_ASIDE_HEADING, "", ...lines, "", "The person closed them unanswered in the Inbox. Ask again if you still need an answer to go on."].join("\n");
+    .map(
+      (q) => `- Q${q.position + 1}. ${q.prompt.replace(/\s+/g, " ").trim()}`
+    );
+  return [
+    INBOX_SET_ASIDE_HEADING,
+    "",
+    ...lines,
+    "",
+    "The person closed them unanswered in the Inbox. Ask again if you still need an answer to go on.",
+  ].join("\n");
 }
 
 /** The first line of the note an Undo of Mark read sends once the agent was told. */
@@ -464,11 +578,21 @@ export const INBOX_REOPENED_HEADING = "The person reopened these:";
  * not to wait on those questions: they are open again, and wait on the
  * person, so the agent must not go on as if they were set aside.
  */
-export function composeInboxReopenedBody(questions: readonly Pick<InboxQuestionRecord, "position" | "prompt">[]): string {
+export function composeInboxReopenedBody(
+  questions: readonly Pick<InboxQuestionRecord, "position" | "prompt">[]
+): string {
   const lines = [...questions]
     .sort((a, b) => a.position - b.position)
-    .map((q) => `- Q${q.position + 1}. ${q.prompt.replace(/\s+/g, " ").trim()}`);
-  return [INBOX_REOPENED_HEADING, "", ...lines, "", "They are open again in the Inbox; wait for the person's answer before you rely on them."].join("\n");
+    .map(
+      (q) => `- Q${q.position + 1}. ${q.prompt.replace(/\s+/g, " ").trim()}`
+    );
+  return [
+    INBOX_REOPENED_HEADING,
+    "",
+    ...lines,
+    "",
+    "They are open again in the Inbox; wait for the person's answer before you rely on them.",
+  ].join("\n");
 }
 
 // ─────────────────────────────── Subject ───────────────────────────────
@@ -479,10 +603,17 @@ const SUBJECT_MAX = 120;
  * A thread's subject when the agent gave none: the first open question's
  * prompt, else the first heading or non-empty line of the body, plain.
  */
-export function deriveInboxSubject(body: string, questions: readonly Pick<ParsedInboxQuestion, "prompt">[]): string | null {
+export function deriveInboxSubject(
+  body: string,
+  questions: readonly Pick<ParsedInboxQuestion, "prompt">[]
+): string | null {
   const pick = questions[0]?.prompt ?? firstLine(body);
   if (!pick) return null;
-  const plain = pick.replace(/^#+\s*/, "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+  const plain = pick
+    .replace(/^#+\s*/, "")
+    .replace(/[*_`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!plain) return null;
   // Never inside a character: a cut mid-emoji drew "�…" (cutText keeps whole graphemes).
   return cutText(plain, SUBJECT_MAX);
@@ -505,7 +636,8 @@ function firstLine(body: string): string | null {
 // 2026-10-06, item 4, "the answer first"): the statement is the answer, the
 // Why line is "Asked by <agent>: <question>".
 
-const oneDecisionLine = (value: string): string => value.replace(/\s+/gu, " ").trim();
+const oneDecisionLine = (value: string): string =>
+  value.replace(/\s+/gu, " ").trim();
 
 /** "A", "A and B", "A, B and C". */
 function joinWords(parts: readonly string[]): string {
@@ -519,9 +651,15 @@ function joinWords(parts: readonly string[]): string {
  * "and", Other or a written answer as written. Null when the answer decides
  * nothing: a Skip, or nothing picked or written.
  */
-export function draftInboxDecisionText(answer: Pick<QuestionAnswer, "selected" | "other" | "text" | "skipped"> | null): string | null {
+export function draftInboxDecisionText(
+  answer: Pick<QuestionAnswer, "selected" | "other" | "text" | "skipped"> | null
+): string | null {
   if (!answer || answer.skipped) return null;
-  const parts = [...answer.selected, ...(answer.other ? [answer.other] : []), ...(answer.text ? [answer.text] : [])]
+  const parts = [
+    ...answer.selected,
+    ...(answer.other ? [answer.other] : []),
+    ...(answer.text ? [answer.text] : []),
+  ]
     .map(oneDecisionLine)
     .filter((part) => part !== "");
   if (parts.length === 0) return null;
@@ -531,7 +669,10 @@ export function draftInboxDecisionText(answer: Pick<QuestionAnswer, "selected" |
 }
 
 /** The Why line: "Asked by <agent>: <the question>". */
-export function draftInboxDecisionReason(askerName: string, prompt: string): string {
+export function draftInboxDecisionReason(
+  askerName: string,
+  prompt: string
+): string {
   return `Asked by ${oneDecisionLine(askerName) || "An agent"}: ${oneDecisionLine(prompt)}`;
 }
 
@@ -540,7 +681,9 @@ export function draftInboxDecisionReason(askerName: string, prompt: string): str
  * switch when they touched it, else on exactly when the block says
  * `Decision: when answered`.
  */
-export function inboxDecisionRecording(record: Pick<InboxQuestionRecord, "decision_recording" | "decision_on_answer">): boolean {
+export function inboxDecisionRecording(
+  record: Pick<InboxQuestionRecord, "decision_recording" | "decision_on_answer">
+): boolean {
   return record.decision_recording ?? record.decision_on_answer;
 }
 
@@ -550,14 +693,21 @@ export function inboxDecisionRecording(record: Pick<InboxQuestionRecord, "decisi
  * is nothing to record (a Skip, nothing picked, and no edited statement).
  */
 export function inboxDecisionWords(input: {
-  answer: Pick<QuestionAnswer, "selected" | "other" | "text" | "skipped"> | null;
+  answer: Pick<
+    QuestionAnswer,
+    "selected" | "other" | "text" | "skipped"
+  > | null;
   prompt: string;
   askerName: string;
   draft: InboxDecisionDraft | null | undefined;
 }): { text: string | null; reason: string } {
   const edited = input.draft?.text?.trim() || null;
   return {
-    text: input.answer?.skipped ? null : (edited ?? draftInboxDecisionText(input.answer)),
-    reason: input.draft?.reason ?? draftInboxDecisionReason(input.askerName, input.prompt),
+    text: input.answer?.skipped
+      ? null
+      : (edited ?? draftInboxDecisionText(input.answer)),
+    reason:
+      input.draft?.reason ??
+      draftInboxDecisionReason(input.askerName, input.prompt),
   };
 }

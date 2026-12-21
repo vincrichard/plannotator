@@ -6,7 +6,12 @@
 
 import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { validateImagePath, validateUploadExtension, UPLOAD_DIR } from "./image";
+
+import {
+  validateImagePath,
+  validateUploadExtension,
+  UPLOAD_DIR,
+} from "./image";
 
 describe("UPLOAD_DIR", () => {
   test("uses os.tmpdir(), not hardcoded /tmp", () => {

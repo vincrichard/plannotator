@@ -1,5 +1,5 @@
-import { storage } from './storage';
-import { isStalePreference } from './preferenceTtl';
+import { isStalePreference } from "./preferenceTtl";
+import { storage } from "./storage";
 
 /**
  * Cross-session sidebar/panel state for raw-HTML annotate sessions.
@@ -28,7 +28,7 @@ import { isStalePreference } from './preferenceTtl';
  * sidebar it actually owns (see {@link mergeHtmlChromeState}).
  */
 
-const STORAGE_KEY = 'plannotator-html-chrome';
+const STORAGE_KEY = "plannotator-html-chrome";
 
 export interface HtmlChromeState {
   /** Whether the left sidebar was open when the user last left. */
@@ -52,26 +52,30 @@ export const DEFAULT_HTML_CHROME_STATE: HtmlChromeState = {
 /** Pure resolution logic (exported for tests): raw cookie value → state. */
 export function resolveHtmlChromeState(
   raw: string | null,
-  now: number = Date.now(),
+  now: number = Date.now()
 ): HtmlChromeState {
   if (!raw) return DEFAULT_HTML_CHROME_STATE;
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) {
+    if (typeof parsed !== "object" || parsed === null) {
       return DEFAULT_HTML_CHROME_STATE;
     }
     const record = parsed as Record<string, unknown>;
-    if (isStalePreference(record.savedAt, now)) return DEFAULT_HTML_CHROME_STATE;
+    if (isStalePreference(record.savedAt, now))
+      return DEFAULT_HTML_CHROME_STATE;
     return {
-      sidebarOpen: typeof record.sidebarOpen === 'boolean'
-        ? record.sidebarOpen
-        : DEFAULT_HTML_CHROME_STATE.sidebarOpen,
-      panelOpen: typeof record.panelOpen === 'boolean'
-        ? record.panelOpen
-        : DEFAULT_HTML_CHROME_STATE.panelOpen,
-      toolsHidden: typeof record.toolsHidden === 'boolean'
-        ? record.toolsHidden
-        : DEFAULT_HTML_CHROME_STATE.toolsHidden,
+      sidebarOpen:
+        typeof record.sidebarOpen === "boolean"
+          ? record.sidebarOpen
+          : DEFAULT_HTML_CHROME_STATE.sidebarOpen,
+      panelOpen:
+        typeof record.panelOpen === "boolean"
+          ? record.panelOpen
+          : DEFAULT_HTML_CHROME_STATE.panelOpen,
+      toolsHidden:
+        typeof record.toolsHidden === "boolean"
+          ? record.toolsHidden
+          : DEFAULT_HTML_CHROME_STATE.toolsHidden,
     };
   } catch {
     return DEFAULT_HTML_CHROME_STATE;
@@ -102,7 +106,9 @@ export interface HtmlChromeRestoreConditions {
  * stops the markdown surface's sidebar state from leaking into the HTML
  * cookie.
  */
-export function shouldRestoreHtmlChrome(conditions: HtmlChromeRestoreConditions): boolean {
+export function shouldRestoreHtmlChrome(
+  conditions: HtmlChromeRestoreConditions
+): boolean {
   if (!conditions.isHtmlSurface) return false;
   if (conditions.wasHtmlSurface) return false;
   return !conditions.suppressed;
@@ -138,5 +144,8 @@ export function getHtmlChromeState(): HtmlChromeState {
 }
 
 export function saveHtmlChromeState(state: HtmlChromeState): void {
-  storage.setItem(STORAGE_KEY, JSON.stringify({ ...state, savedAt: Date.now() }));
+  storage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({ ...state, savedAt: Date.now() })
+  );
 }

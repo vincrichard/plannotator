@@ -4,19 +4,26 @@
  * beside the window into dist/ (build:hook copies it to
  * apps/hook/dist/surface.html), with the window's plugins and aliases.
  */
-import path from 'path';
-import { defineConfig, mergeConfig } from 'vite';
-import windowConfig from './vite.config';
+import path from "path";
+
+import { defineConfig, mergeConfig } from "vite";
+
+import windowConfig from "./vite.config";
 
 export default mergeConfig(
   windowConfig,
   defineConfig({
     resolve: {
-      alias: [{ find: /^@plannotator\/inbox\/(.+)$/, replacement: path.resolve(__dirname, '../../packages/inbox/$1') }],
+      alias: [
+        {
+          find: /^@plannotator\/inbox\/(.+)$/,
+          replacement: path.resolve(__dirname, "../../packages/inbox/$1"),
+        },
+      ],
     },
     build: {
       emptyOutDir: false,
-      rollupOptions: { input: path.resolve(__dirname, 'surface.html') },
+      rollupOptions: { input: path.resolve(__dirname, "surface.html") },
     },
-  }),
+  })
 );

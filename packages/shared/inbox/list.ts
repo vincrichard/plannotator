@@ -62,7 +62,8 @@ export type InboxSectionFacts = Pick<
 > & { read_at?: string | null; back_from_archive?: boolean };
 
 export function inboxSectionOf(row: InboxSectionFacts): InboxSectionId {
-  if (row.resolved_at !== null && row.back_from_archive !== true) return "quiet";
+  if (row.resolved_at !== null && row.back_from_archive !== true)
+    return "quiet";
   if (row.read_at != null) return "quiet";
   if (row.questions.open > 0) {
     if (row.questions.stopped) return "stopped";
@@ -77,7 +78,12 @@ export function inboxSectionOf(row: InboxSectionFacts): InboxSectionId {
 
 /** Bold in the list: something waits on the person, or is new to them. */
 export function inboxRowUnread(section: InboxSectionId): boolean {
-  return section === "stopped" || section === "holding" || section === "waiting" || section === "new";
+  return (
+    section === "stopped" ||
+    section === "holding" ||
+    section === "waiting" ||
+    section === "new"
+  );
 }
 
 function byId(left: InboxListRow, right: InboxListRow): number {
@@ -89,7 +95,9 @@ function newestFirst(left: InboxListRow, right: InboxListRow): number {
 }
 
 /** Every section, in the approved order, each with its rows in order (empty ones included). */
-export function inboxListSections(rows: readonly InboxListRow[]): InboxListSection[] {
+export function inboxListSections(
+  rows: readonly InboxListRow[]
+): InboxListSection[] {
   return INBOX_SECTIONS.map(({ id, label }) => ({
     id,
     label,
@@ -102,16 +110,23 @@ export function inboxListSections(rows: readonly InboxListRow[]): InboxListSecti
  * Settings lists it. A thread an agent wrote in after the archive is back in
  * the list while something there waits, and returns here once handled.
  */
-export function inboxRowArchived(row: Pick<InboxListRow, "resolved_at" | "back_from_archive">): boolean {
+export function inboxRowArchived(
+  row: Pick<InboxListRow, "resolved_at" | "back_from_archive">
+): boolean {
   return row.resolved_at !== null && row.back_from_archive !== true;
 }
 
 /** Newest archived first (the Archived block's order); ties on the thread id. */
 function newestArchivedFirst(left: InboxListRow, right: InboxListRow): number {
-  return (right.resolved_at ?? "").localeCompare(left.resolved_at ?? "") || byId(left, right);
+  return (
+    (right.resolved_at ?? "").localeCompare(left.resolved_at ?? "") ||
+    byId(left, right)
+  );
 }
 
 /** The archived rows, newest archived first. */
-export function inboxArchivedRows(rows: readonly InboxListRow[]): InboxListRow[] {
+export function inboxArchivedRows(
+  rows: readonly InboxListRow[]
+): InboxListRow[] {
   return rows.filter(inboxRowArchived).sort(newestArchivedFirst);
 }

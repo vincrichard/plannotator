@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, unlinkSync } from "fs";
 import { join, resolve } from "path";
+
 import type { PasteStore } from "../core/storage";
 
 interface PasteFile {
@@ -49,7 +50,9 @@ export class FsPasteStore implements PasteStore {
   /** Delete expired pastes on startup */
   private sweep(): void {
     try {
-      const files = readdirSync(this.dataDir).filter((f) => f.endsWith(".json"));
+      const files = readdirSync(this.dataDir).filter((f) =>
+        f.endsWith(".json")
+      );
       const now = Date.now();
       for (const file of files) {
         const path = join(this.dataDir, file);

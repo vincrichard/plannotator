@@ -4,4 +4,7 @@
 # Keep in step with the root bunfig.toml [test] section (guarded by
 # tests/package-bunfig.test.ts).
 [test]
-preload = ["../../../tests/setup/feedback-archive-off.ts", "../../../packages/ui/test-setup/happy-dom.ts"]
+preload = [
+  "../../../tests/setup/feedback-archive-off.ts",
+  "../../../packages/ui/test-setup/happy-dom.ts",
+]

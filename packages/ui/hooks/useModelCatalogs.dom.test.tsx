@@ -1,18 +1,20 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import React, { act, useEffect } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import type { AgentCapabilities } from '../types';
-import type { ModelCatalogs } from './useModelCatalogs';
+import { afterEach, describe, expect, test } from "bun:test";
 
-const hasDom = typeof document !== 'undefined';
-const hookModule = hasDom ? await import('./useModelCatalogs') : null;
+import React, { act, useEffect } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import type { AgentCapabilities } from "../types";
+import type { ModelCatalogs } from "./useModelCatalogs";
+
+const hasDom = typeof document !== "undefined";
+const hookModule = hasDom ? await import("./useModelCatalogs") : null;
 
 const capabilities: AgentCapabilities = {
-  mode: 'review',
+  mode: "review",
   available: true,
   providers: [
-    { id: 'claude', name: 'Claude Code', available: true },
-    { id: 'codex', name: 'Codex CLI', available: true },
+    { id: "claude", name: "Claude Code", available: true },
+    { id: "codex", name: "Codex CLI", available: true },
   ],
 };
 
@@ -32,8 +34,8 @@ afterEach(() => {
   hookModule?.__resetModelCatalogsForTests();
 });
 
-describe.if(hasDom)('useModelCatalogs', () => {
-  test('fetches only the catalog of the engine a surface asks for', async () => {
+describe.if(hasDom)("useModelCatalogs", () => {
+  test("fetches only the catalog of the engine a surface asks for", async () => {
     // Every catalog fetch spawns that CLI server-side, so a Claude launcher
     // must never start `codex app-server` (or the other way round).
     const urls: string[] = [];
@@ -42,10 +44,10 @@ describe.if(hasDom)('useModelCatalogs', () => {
       return Response.json({ available: true, providers: [] });
     }) as typeof fetch;
 
-    root = createRoot(document.createElement('div'));
+    root = createRoot(document.createElement("div"));
     await act(async () => root!.render(<Harness engine="claude" />));
     await act(async () => root!.render(<Harness engine="cursor" />));
-    expect(urls).toEqual(['/api/ai/capabilities?activate=claude-agent-sdk']);
+    expect(urls).toEqual(["/api/ai/capabilities?activate=claude-agent-sdk"]);
   });
 
   test("carries the server's list source and tool version to the launchers' hint", async () => {
@@ -53,21 +55,28 @@ describe.if(hasDom)('useModelCatalogs', () => {
     function Probe() {
       const catalogs = hookModule!.useModelCatalogs(capabilities);
       seen.push(catalogs);
-      useEffect(() => catalogs.load('codex'), [catalogs.load]);
+      useEffect(() => catalogs.load("codex"), [catalogs.load]);
       return null;
     }
     globalThis.fetch = (async () =>
       Response.json({
         available: true,
-        providers: [{ id: 'codex-sdk', models: [{ id: 'gpt-6-sol', label: 'GPT-6-Sol' }], modelsSource: 'discovered', toolVersion: '0.155.1' }],
+        providers: [
+          {
+            id: "codex-sdk",
+            models: [{ id: "gpt-6-sol", label: "GPT-6-Sol" }],
+            modelsSource: "discovered",
+            toolVersion: "0.155.1",
+          },
+        ],
       })) as unknown as typeof fetch;
 
-    root = createRoot(document.createElement('div'));
+    root = createRoot(document.createElement("div"));
     await act(async () => root!.render(<Probe />));
     const codex = seen[seen.length - 1].codex;
     expect(codex.settled).toBe(true);
-    expect(codex.modelsSource).toBe('discovered');
-    expect(codex.toolVersion).toBe('0.155.1');
+    expect(codex.modelsSource).toBe("discovered");
+    expect(codex.toolVersion).toBe("0.155.1");
     // Claude was never loaded: no source claimed for it.
     expect(seen[seen.length - 1].claude.toolVersion).toBeUndefined();
   });

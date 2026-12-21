@@ -9,11 +9,12 @@
  * palettes for each half are left as they are; only the mode changes.
  */
 
-import { useCallback } from 'react';
-import { useTheme } from '@plannotator/ui/components/ThemeProvider';
-import { configStore, type ServerSyncFn } from '@plannotator/ui/config';
-import type { Mode } from '@plannotator/ui/theme-modes';
-import { inboxApi, type InboxThemeConfig } from './api';
+import { useTheme } from "@plannotator/ui/components/ThemeProvider";
+import { configStore, type ServerSyncFn } from "@plannotator/ui/config";
+import type { Mode } from "@plannotator/ui/theme-modes";
+import { useCallback } from "react";
+
+import { inboxApi, type InboxThemeConfig } from "./api";
 
 /**
  * The config store's server write-back, for the Inbox: it has no /api/config,
@@ -26,7 +27,7 @@ import { inboxApi, type InboxThemeConfig } from './api';
  */
 export const inboxThemeSync: ServerSyncFn = (payload) => {
   const mode = (payload.theme as InboxThemeConfig | undefined)?.mode;
-  if (mode === 'light' || mode === 'dark' || mode === 'system') {
+  if (mode === "light" || mode === "dark" || mode === "system") {
     void inboxApi.saveTheme({ mode }).catch(() => {});
   }
 };
@@ -39,7 +40,9 @@ let chosenHere = false;
  * only from the first settings read, and never over a choice made in this
  * page before that read answered.
  */
-export function adoptSavedTheme(theme: InboxThemeConfig | null | undefined): void {
+export function adoptSavedTheme(
+  theme: InboxThemeConfig | null | undefined
+): void {
   if (adopted) return;
   adopted = true;
   if (theme && !chosenHere) configStore.init({ theme });
@@ -57,17 +60,23 @@ export function resetInboxThemeForTests(): void {
  * colours are painted. Otherwise it crossfades, as plan review does.
  */
 function landInstantlyIfReducedMotion(): void {
-  if (typeof window === 'undefined' || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (
+    typeof window === "undefined" ||
+    !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
   const root = document.documentElement;
-  root.classList.add('ib-theme-instant');
-  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('ib-theme-instant')));
+  root.classList.add("ib-theme-instant");
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => root.classList.remove("ib-theme-instant"))
+  );
 }
 
 export interface InboxTheme {
   /** The stored choice: light, dark, or system (follow this computer). */
   mode: Mode;
   /** What is on screen now. */
-  shown: 'light' | 'dark';
+  shown: "light" | "dark";
   choose: (mode: Mode) => void;
   /** The sidebar's toggle: an explicit light or dark, the opposite of what is shown. */
   flip: () => void;
@@ -81,8 +90,11 @@ export function useInboxTheme(): InboxTheme {
       landInstantlyIfReducedMotion();
       setMode(next);
     },
-    [setMode],
+    [setMode]
   );
-  const flip = useCallback(() => choose(resolvedMode === 'dark' ? 'light' : 'dark'), [choose, resolvedMode]);
+  const flip = useCallback(
+    () => choose(resolvedMode === "dark" ? "light" : "dark"),
+    [choose, resolvedMode]
+  );
   return { mode, shown: resolvedMode, choose, flip };
 }

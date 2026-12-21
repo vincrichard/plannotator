@@ -1,4 +1,4 @@
-import { storage } from '@plannotator/ui/utils/storage';
+import { storage } from "@plannotator/ui/utils/storage";
 
 /**
  * One-time gates for the guided-review introduction. Cookie-based, mirroring
@@ -7,11 +7,11 @@ import { storage } from '@plannotator/ui/utils/storage';
  * until the user's first Guide click regardless of how the dialog was
  * dismissed.
  */
-const INTRO_SEEN_KEY = 'plannotator-guide-intro-seen';
-const HINT_ACKED_KEY = 'plannotator-guide-hint-acked';
+const INTRO_SEEN_KEY = "plannotator-guide-intro-seen";
+const HINT_ACKED_KEY = "plannotator-guide-hint-acked";
 // Versioned like lookAndFeelAnnouncement's CURRENT_VERSION: bumping re-shows
 // the intro after a meaningful revision. v2: full-width layout, first in chain.
-const INTRO_VERSION = '2';
+const INTRO_VERSION = "2";
 
 export function needsGuideIntro(): boolean {
   return storage.getItem(INTRO_SEEN_KEY) !== INTRO_VERSION;
@@ -22,9 +22,9 @@ export function markGuideIntroSeen(): void {
 }
 
 export function needsGuideHint(): boolean {
-  return storage.getItem(HINT_ACKED_KEY) !== 'true';
+  return storage.getItem(HINT_ACKED_KEY) !== "true";
 }
 
 export function markGuideHintSeen(): void {
-  storage.setItem(HINT_ACKED_KEY, 'true');
+  storage.setItem(HINT_ACKED_KEY, "true");
 }

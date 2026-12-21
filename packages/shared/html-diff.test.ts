@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { htmlDiff } from "./html-diff";
 
 /** Count non-overlapping occurrences of a substring. */
@@ -36,7 +37,7 @@ describe("htmlDiff", () => {
   test("replaced word produces <del>Manual</del> and <ins>Scheduled</ins> inside <li>", () => {
     const out = htmlDiff(
       "<li>Manual transmission</li>",
-      "<li>Scheduled transmission</li>",
+      "<li>Scheduled transmission</li>"
     );
     expect(out).toContain("Manual");
     expect(out).toContain(DEL);
@@ -102,7 +103,8 @@ describe("htmlDiff", () => {
   });
 
   test("author-written <ins>/<del> pass through untagged (no plannotator-diff class)", () => {
-    const html = "<p>legal text with <ins>inserted</ins> and <del>struck</del> words</p>";
+    const html =
+      "<p>legal text with <ins>inserted</ins> and <del>struck</del> words</p>";
     const out = htmlDiff(html, html);
     expect(out).toBe(html);
     expect(out).not.toContain("plannotator-diff");
@@ -137,7 +139,7 @@ describe("htmlDiff", () => {
     // attribute, splitting the tag and corrupting the output.
     const out = htmlDiff(
       '<td title="x > y">cell</td>',
-      '<td title="x > z">cell</td>',
+      '<td title="x > z">cell</td>'
     );
     // Attribute-only change: new tag emitted intact, unchanged text untouched.
     expect(out).toBe('<td title="x > z">cell</td>');
@@ -146,7 +148,7 @@ describe("htmlDiff", () => {
   test("text edit inside a tag carrying > in an attribute stays clean", () => {
     const out = htmlDiff(
       '<td title="a > b">cat</td>',
-      '<td title="a > b">dog</td>',
+      '<td title="a > b">dog</td>'
     );
     expect(out).toBe(`<td title="a > b">${DEL}cat</del>${INS}dog</ins></td>`);
   });

@@ -8,14 +8,19 @@ import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 
+import { createTestEnvironment } from "../../tests/helpers/environment";
 // Imported statically and BEFORE any PLANNOTATOR_DATA_DIR is set: the module's
 // import-time side effects used to freeze the data directory, so a later env
 // change was silently ignored and every read kept hitting the old location.
-import { getImprovementHookExpectedPath, readImprovementHook } from "./improvement-hooks";
+import {
+  getImprovementHookExpectedPath,
+  readImprovementHook,
+} from "./improvement-hooks";
 
-import { createTestEnvironment } from "../../tests/helpers/environment";
-
-const env = createTestEnvironment(["PLANNOTATOR_DATA_DIR"], "plannotator-improvement-hooks-");
+const env = createTestEnvironment(
+  ["PLANNOTATOR_DATA_DIR"],
+  "plannotator-improvement-hooks-"
+);
 
 const HOOK_RELATIVE = "compound/enterplanmode-improve-hook.txt";
 
@@ -87,13 +92,13 @@ describe("readImprovementHook", () => {
 describe("data directory resolution", () => {
   test("resolves PLANNOTATOR_DATA_DIR set after import", () => {
     expect(getImprovementHookExpectedPath("enterplanmode-improve")).toBe(
-      join(dataDir, "hooks", HOOK_RELATIVE),
+      join(dataDir, "hooks", HOOK_RELATIVE)
     );
   });
 
   test("follows a later change to PLANNOTATOR_DATA_DIR", () => {
     expect(getImprovementHookExpectedPath("enterplanmode-improve")).toBe(
-      join(dataDir, "hooks", HOOK_RELATIVE),
+      join(dataDir, "hooks", HOOK_RELATIVE)
     );
 
     const second = env.makeTempDir();
@@ -101,7 +106,11 @@ describe("data directory resolution", () => {
     const secondHook = join(second, "hooks", HOOK_RELATIVE);
     writeHook(secondHook, "Second location");
 
-    expect(getImprovementHookExpectedPath("enterplanmode-improve")).toBe(secondHook);
-    expect(readImprovementHook("enterplanmode-improve")!.filePath).toBe(secondHook);
+    expect(getImprovementHookExpectedPath("enterplanmode-improve")).toBe(
+      secondHook
+    );
+    expect(readImprovementHook("enterplanmode-improve")!.filePath).toBe(
+      secondHook
+    );
   });
 });

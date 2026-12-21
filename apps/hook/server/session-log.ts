@@ -15,6 +15,7 @@
  * sees rendered in chat.
  */
 
+import { spawnSync } from "node:child_process";
 import {
   accessSync,
   constants as fsConstants,
@@ -22,9 +23,8 @@ import {
   statSync,
   readFileSync,
 } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { join, dirname, basename } from "node:path";
 import { homedir } from "node:os";
+import { join, dirname, basename } from "node:path";
 
 const claudeConfigDir =
   process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
@@ -128,9 +128,7 @@ export function findSessionLogs(projectDir: string): string[] {
     }
   }
 
-  return withMtime
-    .sort((a, b) => b.mtime - a.mtime)
-    .map((f) => f.path);
+  return withMtime.sort((a, b) => b.mtime - a.mtime).map((f) => f.path);
 }
 
 /**
@@ -142,7 +140,10 @@ export function findSessionLogs(projectDir: string): string[] {
  * while our cwd may have mixed case. The fallback scans the projects directory
  * for a case-insensitive match.
  */
-export function findSessionLogsForCwd(cwd: string, projectsDirOverride?: string): string[] {
+export function findSessionLogsForCwd(
+  cwd: string,
+  projectsDirOverride?: string
+): string[] {
   const slug = projectSlugFromCwd(cwd);
   const projectsDir = projectsDirOverride ?? DEFAULT_PROJECTS_DIR;
   const projectDir = join(projectsDir, slug);
@@ -176,7 +177,7 @@ type ClaudeSessionLogLookup =
 
 function lookupClaudeSessionLogById(
   sessionId: string,
-  projectsDirOverride?: string,
+  projectsDirOverride?: string
 ): ClaudeSessionLogLookup {
   if (
     typeof sessionId !== "string" ||
@@ -228,7 +229,7 @@ function lookupClaudeSessionLogById(
  */
 export function findClaudeSessionLogById(
   sessionId: string,
-  projectsDirOverride?: string,
+  projectsDirOverride?: string
 ): string | null {
   const lookup = lookupClaudeSessionLogById(sessionId, projectsDirOverride);
   return lookup.status === "found" ? lookup.logPath : null;
@@ -240,9 +241,12 @@ export function findClaudeSessionLogById(
  */
 export function findDroidSessionLogsForCwd(
   cwd: string,
-  sessionsDirOverride?: string,
+  sessionsDirOverride?: string
 ): string[] {
-  return findSessionLogsForCwd(cwd, sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR);
+  return findSessionLogsForCwd(
+    cwd,
+    sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR
+  );
 }
 
 /**
@@ -252,11 +256,11 @@ export function findDroidSessionLogsForCwd(
  */
 export function findDroidSessionLogsByAncestorWalk(
   cwd: string,
-  sessionsDirOverride?: string,
+  sessionsDirOverride?: string
 ): string[] {
   return findSessionLogsByAncestorWalk(
     cwd,
-    sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR,
+    sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR
   );
 }
 
@@ -271,7 +275,7 @@ export function findDroidSessionLogsByAncestorWalk(
  */
 export function resolveDroidSessionLogForCwd(
   cwd: string,
-  sessionsDirOverride?: string,
+  sessionsDirOverride?: string
 ): string | null {
   const sessionsDir = sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR;
   const exactLogs = findDroidSessionLogsForCwd(cwd, sessionsDir);
@@ -361,7 +365,7 @@ function sleepSync(ms: number): void {
 function readSessionMetadataDetailed(
   pid: number,
   sessionsDir: string,
-  beforeRetry?: (path: string) => void,
+  beforeRetry?: (path: string) => void
 ): SessionMetadataReadResult {
   const first = readSessionMetadataOnce(pid, sessionsDir);
   if (first.status !== "invalid") return first;
@@ -372,7 +376,7 @@ function readSessionMetadataDetailed(
 
 function readSessionMetadataOnce(
   pid: number,
-  sessionsDir: string,
+  sessionsDir: string
 ): SessionMetadataReadResult {
   const metaPath = join(sessionsDir, `${pid}.json`);
   let content: string;
@@ -385,9 +389,7 @@ function readSessionMetadataOnce(
   }
   try {
     const metadata = parseSessionMetadata(JSON.parse(content));
-    return metadata
-      ? { status: "valid", metadata }
-      : { status: "invalid" };
+    return metadata ? { status: "valid", metadata } : { status: "invalid" };
   } catch {
     return { status: "invalid" };
   }
@@ -522,7 +524,7 @@ type SessionRegistrationStatus = "registered" | "unregistered" | "unknown";
 function resolveSessionRegistration(
   sessionId: string,
   sessionsDir: string,
-  beforeRetry?: (path: string) => void,
+  beforeRetry?: (path: string) => void
 ): SessionRegistrationStatus {
   let files: string[];
   try {
@@ -571,7 +573,7 @@ function resolveSessionRegistration(
 
 export function isSessionRegistered(
   sessionId: string,
-  sessionsDir: string,
+  sessionsDir: string
 ): boolean {
   return resolveSessionRegistration(sessionId, sessionsDir) === "registered";
 }
@@ -585,7 +587,7 @@ export function isSessionRegistered(
  * an unregistered sibling is a "ghost" session created by /clear and wins.
  */
 function resolveSessionLogByAncestorPidsDetailed(
-  opts: ClaudeSessionLogResolutionOptions = {},
+  opts: ClaudeSessionLogResolutionOptions = {}
 ): ClaudeSessionLogResolution {
   const startPid = opts.startPid ?? process.ppid;
   if (!startPid) return { status: "unavailable" };
@@ -600,7 +602,7 @@ function resolveSessionLogByAncestorPidsDetailed(
     const metadata = readSessionMetadataDetailed(
       pid,
       sessionsDir,
-      opts.beforeMetadataRetry,
+      opts.beforeMetadataRetry
     );
     if (metadata.status === "absent") continue;
     if (metadata.status === "invalid") {
@@ -643,7 +645,7 @@ function resolveSessionLogByAncestorPidsDetailed(
         const registration = resolveSessionRegistration(
           candidateSessionId,
           sessionsDir,
-          opts.beforeMetadataRetry,
+          opts.beforeMetadataRetry
         );
         if (registration === "unknown") {
           return preciseMatch;
@@ -667,7 +669,7 @@ function resolveSessionLogByAncestorPidsDetailed(
 }
 
 export function resolveSessionLogByAncestorPids(
-  opts: ClaudeSessionLogResolutionOptions = {},
+  opts: ClaudeSessionLogResolutionOptions = {}
 ): string | null {
   const resolution = resolveSessionLogByAncestorPidsDetailed(opts);
   return resolution.status === "identified" ? resolution.logPath : null;
@@ -683,7 +685,7 @@ export function resolveSessionLogByAncestorPids(
  * touched by unrelated processes or resumed sessions.
  */
 function resolveSessionLogByCwdScanDetailed(
-  opts: ClaudeSessionLogResolutionOptions = {},
+  opts: ClaudeSessionLogResolutionOptions = {}
 ): ClaudeSessionLogResolution {
   const cwd = opts.cwd ?? process.cwd();
   const sessionsDir = opts.sessionsDir ?? DEFAULT_SESSIONS_DIR;
@@ -737,7 +739,7 @@ function resolveSessionLogByCwdScanDetailed(
 }
 
 export function resolveSessionLogByCwdScan(
-  opts: ClaudeSessionLogResolutionOptions = {},
+  opts: ClaudeSessionLogResolutionOptions = {}
 ): string | null {
   const resolution = resolveSessionLogByCwdScanDetailed(opts);
   return resolution.status === "identified" ? resolution.logPath : null;
@@ -748,7 +750,7 @@ export function resolveSessionLogByCwdScan(
  * when there is nothing more specific to say than "no message found".
  */
 export function describeClaudeSessionResolutionFailure(
-  resolution: ClaudeSessionLogResolution,
+  resolution: ClaudeSessionLogResolution
 ): string | null {
   if (resolution.status === "blocked") {
     return "Claude session metadata for this directory could not be used, so the current session is ambiguous. Try again in a moment.";
@@ -760,7 +762,7 @@ export function describeClaudeSessionResolutionFailure(
 }
 
 export function resolveClaudeSessionLog(
-  opts: ClaudeSessionLogResolutionOptions = {},
+  opts: ClaudeSessionLogResolutionOptions = {}
 ): ClaudeSessionLogResolution {
   const ancestor = resolveSessionLogByAncestorPidsDetailed(opts);
   if (ancestor.status !== "unavailable") return ancestor;
@@ -832,7 +834,9 @@ function getEntryRole(entry: SessionLogEntry): "user" | "assistant" | null {
   return role === "user" || role === "assistant" ? role : null;
 }
 
-function getVisibleTextBlocks(content: string | ContentBlock[] | undefined): string[] {
+function getVisibleTextBlocks(
+  content: string | ContentBlock[] | undefined
+): string[] {
   if (typeof content === "string") {
     return content.trim() ? [content] : [];
   }
@@ -848,7 +852,11 @@ function getEntryVisibility(entry: SessionLogEntry): string | undefined {
 
 function isHiddenTranscriptEntry(entry: SessionLogEntry): boolean {
   const visibility = getEntryVisibility(entry)?.trim().toLowerCase();
-  return visibility === "llm_only" || visibility === "assistant_only" || visibility === "hidden";
+  return (
+    visibility === "llm_only" ||
+    visibility === "assistant_only" ||
+    visibility === "hidden"
+  );
 }
 
 function getEntryMessageId(entry: SessionLogEntry): string | undefined {
@@ -904,7 +912,9 @@ export function findAnchorIndex(
   for (let i = end; i >= 0; i--) {
     if (!isHumanPrompt(entries[i])) continue;
     if (!anchorText) return i;
-    const content = getVisibleTextBlocks(entries[i].message?.content).join("\n");
+    const content = getVisibleTextBlocks(entries[i].message?.content).join(
+      "\n"
+    );
     if (content.includes(anchorText)) return i;
   }
   return -1;
@@ -987,7 +997,7 @@ export function extractLastRenderedMessage(
  * text entry in the entire log.
  */
 export function getLastRenderedMessage(
-  logPath: string,
+  logPath: string
 ): RenderedMessage | null {
   try {
     const content = readFileSync(logPath, "utf-8");
@@ -1019,7 +1029,7 @@ export function getLastRenderedMessage(
  * transcripts, every one reaches the root with no dangling parents or cycles.
  */
 export function resolveActiveBranchIndices(
-  entries: SessionLogEntry[],
+  entries: SessionLogEntry[]
 ): Set<number> | null {
   const indexByUuid = new Map<string, number>();
   let cursor = -1;
@@ -1074,7 +1084,7 @@ export function extractRecentRenderedMessages(
   entries: SessionLogEntry[],
   beforeIndex: number,
   limit: number,
-  opts: { branchIndices?: Set<number> | null } = {},
+  opts: { branchIndices?: Set<number> | null } = {}
 ): RenderedMessage[] {
   if (limit <= 0) return [];
   const { branchIndices } = opts;
@@ -1105,7 +1115,8 @@ export function extractRecentRenderedMessages(
     let bucket = buckets.get(msgId);
     if (!bucket) {
       if (buckets.size >= limit) continue;
-      const ts = typeof entry.timestamp === "string" ? entry.timestamp : undefined;
+      const ts =
+        typeof entry.timestamp === "string" ? entry.timestamp : undefined;
       bucket = { chunks: [], timestamp: ts };
       buckets.set(msgId, bucket);
     }
@@ -1142,7 +1153,7 @@ export function extractRecentRenderedMessages(
 export function getRecentRenderedMessages(
   logPath: string,
   limit: number,
-  opts: { activeBranchOnly?: boolean } = {},
+  opts: { activeBranchOnly?: boolean } = {}
 ): RenderedMessage[] {
   try {
     const content = readFileSync(logPath, "utf-8");
@@ -1150,9 +1161,14 @@ export function getRecentRenderedMessages(
     const branchIndices = opts.activeBranchOnly
       ? resolveActiveBranchIndices(entries)
       : null;
-    const messages = extractRecentRenderedMessages(entries, entries.length, limit, {
-      branchIndices,
-    });
+    const messages = extractRecentRenderedMessages(
+      entries,
+      entries.length,
+      limit,
+      {
+        branchIndices,
+      }
+    );
     if (messages.length === 0 && branchIndices) {
       // Fail open, never fail empty: an empty active branch (fresh /compact)
       // must not make this log look like the wrong file.
@@ -1179,9 +1195,7 @@ interface VibeSessionIndexEntry {
 }
 type VibeSessionIndex = Record<string, VibeSessionIndexEntry>;
 
-function readVibeSessionIndex(
-  sessionLogDir: string,
-): VibeSessionIndex | null {
+function readVibeSessionIndex(sessionLogDir: string): VibeSessionIndex | null {
   const indexPath = join(sessionLogDir, ".session_index.json");
   try {
     return JSON.parse(readFileSync(indexPath, "utf-8"));
@@ -1203,10 +1217,12 @@ function readVibeSessionIndex(
  */
 export function resolveVibeSessionLogForCwd(
   cwd: string,
-  opts: { vibeHome?: string } = {},
+  opts: { vibeHome?: string } = {}
 ): string | null {
   const vibeHome = opts.vibeHome
-    ? (opts.vibeHome.startsWith("~") ? join(homedir(), opts.vibeHome.slice(1)) : opts.vibeHome)
+    ? opts.vibeHome.startsWith("~")
+      ? join(homedir(), opts.vibeHome.slice(1))
+      : opts.vibeHome
     : resolveVibeHome();
   const sessionLogDir = join(vibeHome, "logs", "session");
   const normalizedTarget = normalizeCwdForCompare(cwd);
@@ -1255,7 +1271,8 @@ export function resolveVibeSessionLogForCwd(
         typeof meta?.environment?.working_directory === "string"
           ? meta.environment.working_directory
           : undefined;
-      if (!metaCwd || normalizeCwdForCompare(metaCwd) !== normalizedTarget) continue;
+      if (!metaCwd || normalizeCwdForCompare(metaCwd) !== normalizedTarget)
+        continue;
       const mtime = statSync(messagesPath).mtimeMs;
       if (mtime > newestMtime) {
         newestMtime = mtime;
@@ -1287,7 +1304,7 @@ interface VibeMessageEntry {
  */
 export function getRecentVibeMessages(
   logPath: string,
-  limit: number,
+  limit: number
 ): RenderedMessage[] {
   if (limit <= 0) return [];
   let lines: string[];
@@ -1338,6 +1355,8 @@ export function getRecentVibeMessages(
 }
 
 /** Convenience: the single most recent rendered assistant message in a Vibe log. */
-export function getLastVibeRenderedMessage(logPath: string): RenderedMessage | null {
+export function getLastVibeRenderedMessage(
+  logPath: string
+): RenderedMessage | null {
   return getRecentVibeMessages(logPath, 1)[0] ?? null;
 }

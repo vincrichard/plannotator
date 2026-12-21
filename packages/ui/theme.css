@@ -114,8 +114,7 @@
   width: 28px;
   height: 28px;
   border-color: #c4b5fd;
-  filter:
-    drop-shadow(0 0 6px rgba(167, 139, 250, 0.92))
+  filter: drop-shadow(0 0 6px rgba(167, 139, 250, 0.92))
     drop-shadow(0 0 18px rgba(124, 58, 237, 0.42));
 }
 
@@ -161,7 +160,12 @@
     0 10px 28px rgba(0, 0, 0, 0.42),
     0 0 20px rgba(139, 92, 246, 0.18);
   backdrop-filter: blur(10px);
-  font: 700 10px/1 var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font:
+    700 10px/1 var(--font-mono),
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
   letter-spacing: 0.13em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -240,7 +244,8 @@
 }
 
 .vim-announcement-dialog {
-  animation: vim-announcement-dialog-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vim-announcement-dialog-in 200ms cubic-bezier(0.22, 1, 0.36, 1)
+    both;
 }
 
 /* First-run terminal-tools announcement: same entrance as the Vim one, and
@@ -250,7 +255,8 @@
 }
 
 .terminal-tools-announcement-dialog {
-  animation: vim-announcement-dialog-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vim-announcement-dialog-in 220ms cubic-bezier(0.22, 1, 0.36, 1)
+    both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -271,22 +277,25 @@
   overflow: hidden;
   background: var(--announce-brand, #312b52);
   color: var(--announce-brand-text, #c9c6f1);
-  border-right: 1px solid color-mix(in srgb, var(--announce-brand-accent, #B9C0FF) 55%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--announce-brand-accent, #B9C0FF) 55%, transparent);
+  border-right: 1px solid
+    color-mix(in srgb, var(--announce-brand-accent, #b9c0ff) 55%, transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--announce-brand-accent, #b9c0ff) 55%, transparent);
   box-shadow:
     2px 2px 0 rgba(0, 0, 0, 0.18),
     4px 6px 18px rgba(0, 0, 0, 0.32);
 }
 
 .terminal-tools-announcement-tag--sheen::after {
-  content: '';
+  content: "";
   position: absolute;
   inset: -1px;
   pointer-events: none;
   background: linear-gradient(
     115deg,
     transparent 38%,
-    color-mix(in srgb, var(--announce-brand-accent, #B9C0FF) 34%, transparent) 50%,
+    color-mix(in srgb, var(--announce-brand-accent, #b9c0ff) 34%, transparent)
+      50%,
     transparent 62%
   );
   transform: translateX(-100%);
@@ -294,8 +303,13 @@
 }
 
 @keyframes terminal-tools-announcement-sheen {
-  0% { transform: translateX(-100%); }
-  45%, 100% { transform: translateX(100%); }
+  0% {
+    transform: translateX(-100%);
+  }
+  45%,
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -364,16 +378,31 @@
   animation: vim-announcement-step 14s linear infinite both;
 }
 
-.vim-announcement-step--1 { animation-delay: 0s; }
-.vim-announcement-step--2 { animation-delay: -12s; }
-.vim-announcement-step--3 { animation-delay: -10s; }
-.vim-announcement-step--4 { animation-delay: -8s; }
-.vim-announcement-step--5 { animation-delay: -6s; }
-.vim-announcement-step--6 { animation-delay: -4s; }
-.vim-announcement-step--7 { animation-delay: -2s; }
+.vim-announcement-step--1 {
+  animation-delay: 0s;
+}
+.vim-announcement-step--2 {
+  animation-delay: -12s;
+}
+.vim-announcement-step--3 {
+  animation-delay: -10s;
+}
+.vim-announcement-step--4 {
+  animation-delay: -8s;
+}
+.vim-announcement-step--5 {
+  animation-delay: -6s;
+}
+.vim-announcement-step--6 {
+  animation-delay: -4s;
+}
+.vim-announcement-step--7 {
+  animation-delay: -2s;
+}
 
 .vim-announcement-showcase[data-playing="false"] .vim-announcement-step,
-.vim-announcement-showcase[data-playing="false"] .vim-announcement-code-selection {
+.vim-announcement-showcase[data-playing="false"]
+  .vim-announcement-code-selection {
   animation-play-state: paused;
 }
 
@@ -422,8 +451,7 @@
   width: 24px;
   height: 24px;
   border-color: #c4b5fd;
-  filter:
-    drop-shadow(0 0 6px rgba(167, 139, 250, 0.92))
+  filter: drop-shadow(0 0 6px rgba(167, 139, 250, 0.92))
     drop-shadow(0 0 18px rgba(124, 58, 237, 0.42));
 }
 
@@ -478,7 +506,12 @@
     0 8px 24px rgba(0, 0, 0, 0.38),
     0 0 18px rgba(139, 92, 246, 0.18);
   backdrop-filter: blur(9px);
-  font: 800 8px/1 var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font:
+    800 8px/1 var(--font-mono),
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
   letter-spacing: 0.12em;
   white-space: nowrap;
 }
@@ -519,8 +552,12 @@
 }
 
 @keyframes vim-announcement-backdrop-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes vim-announcement-dialog-in {
@@ -672,14 +709,22 @@
 
 /* Type scale — fonts excluded on purpose (themes own --font-sans/--font-mono) */
 @theme {
-  --text-sm: 0.875rem; --text-sm--line-height: 1.45;
-  --text-base: 1rem; --text-base--line-height: 1.55;
-  --text-lg: 1.0625rem; --text-lg--line-height: 1.45;
-  --text-xl: 1.1875rem; --text-xl--line-height: 1.4;
-  --text-2xl: 1.375rem; --text-2xl--line-height: 1.3;
-  --text-3xl: 1.625rem; --text-3xl--line-height: 1.2;
-  --text-4xl: 1.875rem; --text-4xl--line-height: 1.15;
-  --text-5xl: 2rem; --text-5xl--line-height: 1.1;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.1875rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.375rem;
+  --text-2xl--line-height: 1.3;
+  --text-3xl: 1.625rem;
+  --text-3xl--line-height: 1.2;
+  --text-4xl: 1.875rem;
+  --text-4xl--line-height: 1.15;
+  --text-5xl: 2rem;
+  --text-5xl--line-height: 1.1;
 }
 
 /* Base styles — apply regardless of theme */
@@ -715,10 +760,11 @@
      * themes that don't define --warning. Matches the plannotator theme;
      * per-theme files override these. */
     --warning: oklch(0.75 0.15 85);
-    --warning-foreground: oklch(0.20 0.02 260);
+    --warning-foreground: oklch(0.2 0.02 260);
     --card-ring: rgba(255, 255, 255, 0.08);
     --card-shadow:
-      0 0 0 1px var(--card-ring), 0 1px 3px 0 rgba(0, 0, 0, 0.2), 0 2px 8px -2px rgba(0, 0, 0, 0.3);
+      0 0 0 1px var(--card-ring), 0 1px 3px 0 rgba(0, 0, 0, 0.2),
+      0 2px 8px -2px rgba(0, 0, 0, 0.3);
   }
 
   html {
@@ -726,7 +772,11 @@
     --terminal-foreground: var(--foreground);
     --terminal-cursor: var(--primary);
     --terminal-cursor-accent: var(--terminal-background);
-    --terminal-selection-background: color-mix(in oklab, var(--primary) 32%, var(--terminal-background));
+    --terminal-selection-background: color-mix(
+      in oklab,
+      var(--primary) 32%,
+      var(--terminal-background)
+    );
     --terminal-selection-foreground: var(--foreground);
     --terminal-selection-inactive-background: var(--border);
     --terminal-black: var(--terminal-background);
@@ -841,7 +891,8 @@ body:has([data-pn-document-scroll="true"]) > #root {
 
 .pn-viewport-bounded {
   max-height: calc(
-    var(--pn-viewport-height, 100vh) - var(--pn-safe-top) - var(--pn-safe-bottom)
+    var(--pn-viewport-height, 100vh) - var(--pn-safe-top) -
+      var(--pn-safe-bottom)
   );
 }
 
@@ -949,17 +1000,17 @@ body:has([data-pn-document-scroll="true"]) > #root {
  * from the same JS media query that owns scroll and shell composition, so a
  * secondary touchscreen cannot reclassify a fine-primary-pointer desktop.
  * Selecting from `html` also reaches portaled controls outside the app root. */
-html:has([data-pn-compact-touch-layout='true']) [data-pn-touch-target] {
+html:has([data-pn-compact-touch-layout="true"]) [data-pn-touch-target] {
   min-block-size: var(--pn-touch-target);
   touch-action: manipulation;
 }
 
-html:has([data-pn-compact-touch-layout='true'])
+html:has([data-pn-compact-touch-layout="true"])
   [data-pn-touch-target][data-pn-touch-target-icon] {
   min-inline-size: var(--pn-touch-target);
 }
 
-html:has([data-pn-compact-touch-layout='true'])
+html:has([data-pn-compact-touch-layout="true"])
   [data-pn-compact-diff-options]
   button {
   min-block-size: var(--pn-touch-target);
@@ -969,38 +1020,46 @@ html:has([data-pn-compact-touch-layout='true'])
 /* The selection toolbar packs its controls at desktop density (2px gaps), so
  * 44px targets alone would still leave adjacent destructive and comment
  * actions a mis-tap apart. Space them only inside the compact scope. */
-html:has([data-pn-compact-touch-layout='true'])
+html:has([data-pn-compact-touch-layout="true"])
   [data-pn-annotation-toolbar-row] {
   gap: 0.5rem;
 }
 
 /* Percentages in translate use the toolbar's own width. Correct only its
  * horizontal overflow; leave the existing transform animation untouched. */
-html:has([data-pn-compact-touch-layout='true'])
-  [data-pn-annotation-toolbar-centered='true'] {
+html:has([data-pn-compact-touch-layout="true"])
+  [data-pn-annotation-toolbar-centered="true"] {
   translate: clamp(
-    calc(var(--pn-viewport-offset-left, 0px) + var(--pn-safe-left, 0px) - var(--pn-annotation-toolbar-anchor-x) + 50%),
-    0px,
-    calc(var(--pn-viewport-offset-left, 0px) + var(--pn-viewport-width, 100vw) - var(--pn-safe-right, 0px) - var(--pn-annotation-toolbar-anchor-x) - 50%)
-  ) 0;
+      calc(
+        var(--pn-viewport-offset-left, 0px) + var(--pn-safe-left, 0px) -
+          var(--pn-annotation-toolbar-anchor-x) + 50%
+      ),
+      0px,
+      calc(
+        var(--pn-viewport-offset-left, 0px) + var(--pn-viewport-width, 100vw) -
+          var(--pn-safe-right, 0px) - var(--pn-annotation-toolbar-anchor-x) -
+          50%
+      )
+    )
+    0;
 }
 
-html:has([data-pn-compact-touch-layout='true'])
-  [data-pn-touch-target]:not(:disabled):not([aria-disabled='true']):active {
+html:has([data-pn-compact-touch-layout="true"])
+  [data-pn-touch-target]:not(:disabled):not([aria-disabled="true"]):active {
   filter: brightness(0.92);
   transition: filter 100ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html:has([data-pn-compact-touch-layout='true'])
-    [data-pn-touch-target]:not(:disabled):not([aria-disabled='true']):active {
+  html:has([data-pn-compact-touch-layout="true"])
+    [data-pn-touch-target]:not(:disabled):not([aria-disabled="true"]):active {
     filter: brightness(0.9);
     transition: none;
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .plan-look-choice-option[aria-pressed='false']:hover {
+  .plan-look-choice-option[aria-pressed="false"]:hover {
     border-color: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
     background: color-mix(in srgb, var(--muted) 35%, transparent);
   }
@@ -1048,14 +1107,15 @@ html:has([data-pn-compact-touch-layout='true'])
 
 .light .bg-grid {
   background-image:
-    linear-gradient(to right, oklch(0.90 0.01 260 / 0.6) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(0.90 0.01 260 / 0.6) 1px, transparent 1px);
+    linear-gradient(to right, oklch(0.9 0.01 260 / 0.6) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(0.9 0.01 260 / 0.6) 1px, transparent 1px);
 }
-
 
 /* Glow effects */
 .glow-primary {
-  box-shadow: 0 0 20px oklch(from var(--primary) l c h / 0.15), 0 0 40px oklch(from var(--primary) l c h / 0.05);
+  box-shadow:
+    0 0 20px oklch(from var(--primary) l c h / 0.15),
+    0 0 40px oklch(from var(--primary) l c h / 0.05);
 }
 
 .glow-sm {
@@ -1080,7 +1140,11 @@ html:has([data-pn-compact-touch-layout='true'])
   background: var(--card);
   border: 1px solid oklch(from var(--border) l c h / 0.3);
   box-shadow: 0 1px 2px -1px rgba(0, 0, 0, 0.12);
-  transition: background-color 150ms, box-shadow 150ms, border-color 150ms, opacity 120ms;
+  transition:
+    background-color 150ms,
+    box-shadow 150ms,
+    border-color 150ms,
+    opacity 120ms;
 }
 
 .goal-row + .goal-row {
@@ -1100,7 +1164,6 @@ html:has([data-pn-compact-touch-layout='true'])
     0 0 0 1px oklch(from var(--primary) l c h / 0.3),
     0 2px 8px -2px rgba(0, 0, 0, 0.12);
 }
-
 
 .goal-row-divider {
   height: 1px;
@@ -1238,12 +1301,24 @@ html:not(.transitions-ready) * {
 }
 
 @keyframes file-flash {
-  0% { background: transparent; }
-  10% { background: var(--muted); }
-  30% { background: transparent; }
-  45% { background: var(--muted); }
-  65% { background: transparent; }
-  100% { background: transparent; }
+  0% {
+    background: transparent;
+  }
+  10% {
+    background: var(--muted);
+  }
+  30% {
+    background: transparent;
+  }
+  45% {
+    background: var(--muted);
+  }
+  65% {
+    background: transparent;
+  }
+  100% {
+    background: transparent;
+  }
 }
 
 /* Shared file tree styling used by review and annotation sidebars. */
@@ -1307,7 +1382,6 @@ html:not(.transitions-ready) * {
   color: var(--destructive);
 }
 
-
 /* Word-level diff markers inside modified plan-diff blocks. Emitted as
    <ins>/<del> by PlanCleanDiffView's inline renderer; keep the decoration
    compact across line wraps via box-decoration-break: clone. */
@@ -1326,7 +1400,11 @@ html:not(.transitions-ready) * {
 .plan-diff-word-removed {
   background-color: color-mix(in oklab, var(--destructive) 15%, transparent);
   text-decoration: line-through;
-  text-decoration-color: color-mix(in oklab, var(--destructive) 60%, transparent);
+  text-decoration-color: color-mix(
+    in oklab,
+    var(--destructive) 60%,
+    transparent
+  );
   opacity: 0.75;
   color: inherit;
 }
@@ -1357,7 +1435,7 @@ html:not(.transitions-ready) * {
 }
 
 .annotation-highlight.comment {
-  background: oklch(0.70 0.18 60 / 0.3);
+  background: oklch(0.7 0.18 60 / 0.3);
   border-bottom: 2px solid var(--accent);
 }
 
@@ -1367,7 +1445,7 @@ html:not(.transitions-ready) * {
 }
 
 .light .annotation-highlight.comment {
-  background: oklch(0.70 0.20 60 / 0.15);
+  background: oklch(0.7 0.2 60 / 0.15);
 }
 
 .annotation-highlight.focused {
@@ -1378,8 +1456,8 @@ html:not(.transitions-ready) * {
 }
 
 .light .annotation-highlight.focused {
-  background: oklch(0.70 0.22 200 / 0.3) !important;
-  box-shadow: 0 0 6px oklch(0.60 0.20 200 / 0.3);
+  background: oklch(0.7 0.22 200 / 0.3) !important;
+  box-shadow: 0 0 6px oklch(0.6 0.2 200 / 0.3);
 }
 
 .annotation-highlight:hover {
@@ -1489,8 +1567,12 @@ html:not(.transitions-ready) * {
   margin: 0.5rem 0;
   padding-left: 1.5rem;
 }
-.html-block ul { list-style: disc; }
-.html-block ol { list-style: decimal; }
+.html-block ul {
+  list-style: disc;
+}
+.html-block ol {
+  list-style: decimal;
+}
 .html-block blockquote {
   border-left: 2px solid color-mix(in oklab, var(--primary) 50%, transparent);
   padding-left: 1rem;
@@ -1534,41 +1616,112 @@ body:has([data-popout="true"]) [data-sidebar-tabs="true"] {
 }
 
 /* GitHub-style alerts: > [!NOTE] / [!TIP] / [!WARNING] / [!CAUTION] / [!IMPORTANT] */
-.alert-note      { border-left-color: #0969da; }
-.alert-note      .alert-title { color: #0969da; }
-.alert-tip       { border-left-color: #1a7f37; }
-.alert-tip       .alert-title { color: #1a7f37; }
-.alert-warning   { border-left-color: #9a6700; }
-.alert-warning   .alert-title { color: #9a6700; }
-.alert-caution   { border-left-color: #cf222e; }
-.alert-caution   .alert-title { color: #cf222e; }
-.alert-important { border-left-color: #8250df; }
-.alert-important .alert-title { color: #8250df; }
+.alert-note {
+  border-left-color: #0969da;
+}
+.alert-note .alert-title {
+  color: #0969da;
+}
+.alert-tip {
+  border-left-color: #1a7f37;
+}
+.alert-tip .alert-title {
+  color: #1a7f37;
+}
+.alert-warning {
+  border-left-color: #9a6700;
+}
+.alert-warning .alert-title {
+  color: #9a6700;
+}
+.alert-caution {
+  border-left-color: #cf222e;
+}
+.alert-caution .alert-title {
+  color: #cf222e;
+}
+.alert-important {
+  border-left-color: #8250df;
+}
+.alert-important .alert-title {
+  color: #8250df;
+}
 
 @media (prefers-color-scheme: dark) {
-  .alert-note      { border-left-color: #4493f8; }
-  .alert-note      .alert-title { color: #4493f8; }
-  .alert-tip       { border-left-color: #3fb950; }
-  .alert-tip       .alert-title { color: #3fb950; }
-  .alert-warning   { border-left-color: #d29922; }
-  .alert-warning   .alert-title { color: #d29922; }
-  .alert-caution   { border-left-color: #f85149; }
-  .alert-caution   .alert-title { color: #f85149; }
-  .alert-important { border-left-color: #ab7df8; }
-  .alert-important .alert-title { color: #ab7df8; }
+  .alert-note {
+    border-left-color: #4493f8;
+  }
+  .alert-note .alert-title {
+    color: #4493f8;
+  }
+  .alert-tip {
+    border-left-color: #3fb950;
+  }
+  .alert-tip .alert-title {
+    color: #3fb950;
+  }
+  .alert-warning {
+    border-left-color: #d29922;
+  }
+  .alert-warning .alert-title {
+    color: #d29922;
+  }
+  .alert-caution {
+    border-left-color: #f85149;
+  }
+  .alert-caution .alert-title {
+    color: #f85149;
+  }
+  .alert-important {
+    border-left-color: #ab7df8;
+  }
+  .alert-important .alert-title {
+    color: #ab7df8;
+  }
 }
 
 /* Directive containers: :::kind ... ::: */
-.directive { border-color: var(--border); background: color-mix(in srgb, var(--muted) 50%, transparent); }
-.directive-title { color: var(--muted-foreground); }
-.directive-note, .directive-info { background: color-mix(in srgb, #3b82f6 10%, transparent); border-color: color-mix(in srgb, #3b82f6 40%, transparent); }
-.directive-note .directive-title, .directive-info .directive-title { color: #3b82f6; }
-.directive-tip, .directive-success { background: color-mix(in srgb, #10b981 10%, transparent); border-color: color-mix(in srgb, #10b981 40%, transparent); }
-.directive-tip .directive-title, .directive-success .directive-title { color: #10b981; }
-.directive-warning { background: color-mix(in srgb, #f59e0b 10%, transparent); border-color: color-mix(in srgb, #f59e0b 40%, transparent); }
-.directive-warning .directive-title { color: #f59e0b; }
-.directive-danger, .directive-caution { background: color-mix(in srgb, #ef4444 10%, transparent); border-color: color-mix(in srgb, #ef4444 40%, transparent); }
-.directive-danger .directive-title, .directive-caution .directive-title { color: #ef4444; }
+.directive {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--muted) 50%, transparent);
+}
+.directive-title {
+  color: var(--muted-foreground);
+}
+.directive-note,
+.directive-info {
+  background: color-mix(in srgb, #3b82f6 10%, transparent);
+  border-color: color-mix(in srgb, #3b82f6 40%, transparent);
+}
+.directive-note .directive-title,
+.directive-info .directive-title {
+  color: #3b82f6;
+}
+.directive-tip,
+.directive-success {
+  background: color-mix(in srgb, #10b981 10%, transparent);
+  border-color: color-mix(in srgb, #10b981 40%, transparent);
+}
+.directive-tip .directive-title,
+.directive-success .directive-title {
+  color: #10b981;
+}
+.directive-warning {
+  background: color-mix(in srgb, #f59e0b 10%, transparent);
+  border-color: color-mix(in srgb, #f59e0b 40%, transparent);
+}
+.directive-warning .directive-title {
+  color: #f59e0b;
+}
+.directive-danger,
+.directive-caution {
+  background: color-mix(in srgb, #ef4444 10%, transparent);
+  border-color: color-mix(in srgb, #ef4444 40%, transparent);
+}
+.directive-danger .directive-title,
+.directive-caution .directive-title {
+  color: #ef4444;
+}
 
 /* Shared AI chat rendering */
 .ai-streaming-cursor {
@@ -1582,8 +1735,14 @@ body:has([data-popout="true"]) [data-sidebar-tabs="true"] {
 }
 
 @keyframes ai-cursor-blink {
-  0%, 45% { opacity: 1; }
-  46%, 100% { opacity: 0; }
+  0%,
+  45% {
+    opacity: 1;
+  }
+  46%,
+  100% {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1613,19 +1772,29 @@ body:has([data-popout="true"]) [data-sidebar-tabs="true"] {
   font-weight: 600;
   margin: 0.75rem 0 0.35rem;
 }
-.ai-markdown h1 { font-size: 0.875rem; }
-.ai-markdown h2 { font-size: 0.8125rem; }
+.ai-markdown h1 {
+  font-size: 0.875rem;
+}
+.ai-markdown h2 {
+  font-size: 0.8125rem;
+}
 .ai-markdown h3,
 .ai-markdown h4,
 .ai-markdown h5,
-.ai-markdown h6 { font-size: 0.75rem; }
+.ai-markdown h6 {
+  font-size: 0.75rem;
+}
 .ai-markdown ul,
 .ai-markdown ol {
   margin: 0.45rem 0;
   padding-left: 1rem;
 }
-.ai-markdown ul { list-style: disc; }
-.ai-markdown ol { list-style: decimal; }
+.ai-markdown ul {
+  list-style: disc;
+}
+.ai-markdown ol {
+  list-style: decimal;
+}
 .ai-markdown li {
   margin: 0.15rem 0;
 }
@@ -1684,7 +1853,7 @@ body:has([data-popout="true"]) [data-sidebar-tabs="true"] {
 }
 
 .annotation-highlight.comment {
-  background: oklch(0.70 0.18 60 / 0.3);
+  background: oklch(0.7 0.18 60 / 0.3);
   border-bottom: 2px solid var(--accent);
 }
 
@@ -1694,7 +1863,7 @@ body:has([data-popout="true"]) [data-sidebar-tabs="true"] {
 }
 
 .light .annotation-highlight.comment {
-  background: oklch(0.70 0.20 60 / 0.15);
+  background: oklch(0.7 0.2 60 / 0.15);
 }
 
 .annotation-highlight.focused {
@@ -1705,8 +1874,8 @@ body:has([data-popout="true"]) [data-sidebar-tabs="true"] {
 }
 
 .light .annotation-highlight.focused {
-  background: oklch(0.70 0.22 200 / 0.3) !important;
-  box-shadow: 0 0 6px oklch(0.60 0.20 200 / 0.3);
+  background: oklch(0.7 0.22 200 / 0.3) !important;
+  box-shadow: 0 0 6px oklch(0.6 0.2 200 / 0.3);
 }
 
 .annotation-highlight:hover {

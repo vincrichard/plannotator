@@ -1,4 +1,4 @@
-import React, { useLayoutEffect } from 'react';
+import React, { useLayoutEffect } from "react";
 
 /**
  * Says why a file's card has no diff in it.
@@ -23,7 +23,7 @@ export const BinaryFileNotice: React.FC<{
   return (
     <div
       data-binary-file-notice=""
-      className="px-4 py-2 text-xs leading-relaxed text-muted-foreground border-b border-border bg-muted/30"
+      className="text-muted-foreground border-border bg-muted/30 border-b px-4 py-2 text-xs leading-relaxed"
     >
       Binary or oversized file, content not shown.
     </div>

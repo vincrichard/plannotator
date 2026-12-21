@@ -1,14 +1,40 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { buildDiagramAnchorValue, type DiagramAnchor, type DiagramKind, type DiagramTarget } from '@plannotator/core/diagram-anchor';
-import { cn } from '../../lib/utils';
-import { diagramFamilyOf } from '../../utils/diagram-anchor';
-import { diagramFinder, type DiagramTheme } from '../../utils/diagram-render';
-import { DiagramCanvas, type DiagramCanvasHandle, type DiagramEscapeOutcome } from './DiagramCanvas';
-import { DiagramComposer } from './DiagramComposer';
-import { DiagramOverlay } from './DiagramOverlay';
-import { useDiagramComments, type DiagramComment, type DiagramCreateComment } from './useDiagramComments';
-import { useDiagramRender, type DiagramRenderState } from './useDiagramRender';
-import { useDiagramSourceDraft, type SaveResult } from './useDiagramSourceDraft';
+import {
+  buildDiagramAnchorValue,
+  type DiagramAnchor,
+  type DiagramKind,
+  type DiagramTarget,
+} from "@plannotator/core/diagram-anchor";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import { cn } from "../../lib/utils";
+import { diagramFamilyOf } from "../../utils/diagram-anchor";
+import { diagramFinder, type DiagramTheme } from "../../utils/diagram-render";
+import {
+  DiagramCanvas,
+  type DiagramCanvasHandle,
+  type DiagramEscapeOutcome,
+} from "./DiagramCanvas";
+import { DiagramComposer } from "./DiagramComposer";
+import { DiagramOverlay } from "./DiagramOverlay";
+import {
+  useDiagramComments,
+  type DiagramComment,
+  type DiagramCreateComment,
+} from "./useDiagramComments";
+import { useDiagramRender, type DiagramRenderState } from "./useDiagramRender";
+import {
+  useDiagramSourceDraft,
+  type SaveResult,
+} from "./useDiagramSourceDraft";
 
 /**
  * The one diagram viewer: the canvas with its overlay, the Source pane on
@@ -26,12 +52,15 @@ import { useDiagramSourceDraft, type SaveResult } from './useDiagramSourceDraft'
  * carry it. It loads on the first open of the pane and never before, so the
  * editor stays out of the document-read closure of a chunked host.
  */
-const DiagramSourcePane = lazy(async () => ({ default: (await import('./DiagramSourcePane')).DiagramSourcePane }));
+const DiagramSourcePane = lazy(async () => ({
+  default: (await import("./DiagramSourcePane")).DiagramSourcePane,
+}));
 
 /** The pane's box while its chunk loads: same class list, so the split it
  * opens into is already the right size and nothing jumps when it lands.
  * Never `null` here — that would collapse the row back onto the canvas. */
-const PANE_CLASS = 'order-last min-h-0 shrink-0 basis-2/5 border-t border-border md:order-first md:w-80 md:basis-auto md:border-r md:border-t-0';
+const PANE_CLASS =
+  "order-last min-h-0 shrink-0 basis-2/5 border-t border-border md:order-first md:w-80 md:basis-auto md:border-r md:border-t-0";
 
 /** A question typed in the composer, asked about the part instead of saved
  * as a comment. The anchor is the one a comment there would carry (its
@@ -40,7 +69,7 @@ const PANE_CLASS = 'order-last min-h-0 shrink-0 basis-2/5 border-t border-border
 export type DiagramAskAI = (
   question: string,
   anchor: DiagramAnchor,
-  additionalTargets: readonly DiagramTarget[],
+  additionalTargets: readonly DiagramTarget[]
 ) => boolean | void | Promise<boolean | void>;
 
 /** A part chosen for a comment the host composes (`onHostDraft`). */
@@ -80,7 +109,9 @@ export interface DiagramViewerProps {
   readonly onUnanchoredChange?: (ids: ReadonlySet<string>) => void;
   /** Every comment's verdict (true: its part is in this render), whenever
    * a verdict or the comment list changes. */
-  readonly onResolutionChange?: (resolution: ReadonlyMap<string, boolean>) => void;
+  readonly onResolutionChange?: (
+    resolution: ReadonlyMap<string, boolean>
+  ) => void;
   /** Escape with no composer open and nothing selected: a popout closes. */
   readonly onDismiss?: () => void;
   /** A stable prefix for the rendered element ids; two viewers over one
@@ -127,7 +158,7 @@ export function DiagramViewer({
   onUnanchoredChange,
   onResolutionChange,
   onDismiss,
-  renderId = 'diagram',
+  renderId = "diagram",
   sourceLineOffset = 0,
   maxAdditionalTargets = 0,
   commentingDisabledReason,
@@ -139,7 +170,11 @@ export function DiagramViewer({
   canvasClassName,
 }: DiagramViewerProps) {
   const finder = diagramFinder(kind);
-  const familyOf = useCallback((svg: Element) => (kind === 'graphviz' ? ('graphviz' as const) : diagramFamilyOf(svg)), [kind]);
+  const familyOf = useCallback(
+    (svg: Element) =>
+      kind === "graphviz" ? ("graphviz" as const) : diagramFamilyOf(svg),
+    [kind]
+  );
   const hasPane = onSave !== undefined;
   const editable = hasPane && !readOnlySource;
 
@@ -148,15 +183,23 @@ export function DiagramViewer({
   const savedSource = hasPane ? draft.baseline : source;
   const sourceDirty = hasPane && draft.dirty;
 
-  const render = useDiagramRender(kind, renderId, rendered, theme, { retryToken });
+  const render = useDiagramRender(kind, renderId, rendered, theme, {
+    retryToken,
+  });
   useEffect(() => {
     onRenderState?.(render);
   }, [onRenderState, render]);
 
   const [svgRoot, setSvgRoot] = useState<SVGSVGElement | null>(null);
-  const onSvgRoot = useCallback((root: SVGSVGElement | null) => setSvgRoot(root), []);
+  const onSvgRoot = useCallback(
+    (root: SVGSVGElement | null) => setSvgRoot(root),
+    []
+  );
 
-  const canCreate = onCreateComment !== undefined || commentingDisabledReason !== undefined || onHostDraft !== undefined;
+  const canCreate =
+    onCreateComment !== undefined ||
+    commentingDisabledReason !== undefined ||
+    onHostDraft !== undefined;
   const commentsState = useDiagramComments({
     finder,
     svgRoot,
@@ -179,7 +222,8 @@ export function DiagramViewer({
   // anchor names DOCUMENT lines; the pane shows the diagram text.
   const markedLines = useMemo(() => {
     if (selectedCommentId === null) return null;
-    const line = comments.find((entry) => entry.id === selectedCommentId)?.anchor.sourceLine;
+    const line = comments.find((entry) => entry.id === selectedCommentId)
+      ?.anchor.sourceLine;
     if (line === null || line === undefined) return null;
     return [line[0] - sourceLineOffset, line[1] - sourceLineOffset] as const;
   }, [comments, selectedCommentId, sourceLineOffset]);
@@ -187,14 +231,14 @@ export function DiagramViewer({
   const onEscape = useCallback((): DiagramEscapeOutcome => {
     if (commentsState.composer !== null) {
       commentsState.cancel();
-      return 'consumed';
+      return "consumed";
     }
     if (selectedCommentId !== null && onSelectComment !== undefined) {
       onSelectComment(null);
-      return 'consumed';
+      return "consumed";
     }
     onDismiss?.();
-    return 'pass';
+    return "pass";
   }, [commentsState, onDismiss, onSelectComment, selectedCommentId]);
 
   // Closing the pane only closes an open composer so the layout shift does
@@ -220,7 +264,10 @@ export function DiagramViewer({
       return;
     }
     report({
-      anchor: buildDiagramAnchorValue(openComposer.primary.target, openComposer.sourceLine),
+      anchor: buildDiagramAnchorValue(
+        openComposer.primary.target,
+        openComposer.sourceLine
+      ),
       cancel: () => {
         if (openComposerRef.current === openComposer) cancelComposer();
       },
@@ -232,10 +279,22 @@ export function DiagramViewer({
   // exactly as the markdown composer closes.
   const composerDraft = commentsState.composer;
   const askFromComposer = useMemo(() => {
-    if (onAskAI === undefined || composerDraft === null || onCreateComment === undefined) return undefined;
+    if (
+      onAskAI === undefined ||
+      composerDraft === null ||
+      onCreateComment === undefined
+    )
+      return undefined;
     return async (question: string): Promise<boolean> => {
-      const anchor = buildDiagramAnchorValue(composerDraft.primary.target, composerDraft.sourceLine);
-      const accepted = await onAskAI(question, anchor, composerDraft.additional.map((extra) => extra.target));
+      const anchor = buildDiagramAnchorValue(
+        composerDraft.primary.target,
+        composerDraft.sourceLine
+      );
+      const accepted = await onAskAI(
+        question,
+        anchor,
+        composerDraft.additional.map((extra) => extra.target)
+      );
       if (accepted === false) return false;
       cancelComposer();
       return true;
@@ -254,10 +313,12 @@ export function DiagramViewer({
         renderComposer={(anchorRect) =>
           commentsState.composer === null || hostComposes ? null : (
             <DiagramComposer
-              key={`${commentsState.composer.primary.target.id ?? ''}:${commentsState.composer.primary.target.from ?? ''}:${commentsState.composer.primary.target.to ?? ''}`}
+              key={`${commentsState.composer.primary.target.id ?? ""}:${commentsState.composer.primary.target.from ?? ""}:${commentsState.composer.primary.target.to ?? ""}`}
               draft={commentsState.composer}
               anchorRect={anchorRect}
-              hostWidth={handle.hostRef.current?.getBoundingClientRect().width ?? 0}
+              hostWidth={
+                handle.hostRef.current?.getBoundingClientRect().width ?? 0
+              }
               sourceDirty={sourceDirty}
               submitting={commentsState.submitting}
               error={commentsState.submitError}
@@ -270,7 +331,15 @@ export function DiagramViewer({
         }
       />
     ),
-    [askFromComposer, commentingDisabledReason, commentsState, hostComposes, onSelectComment, selectedCommentId, sourceDirty],
+    [
+      askFromComposer,
+      commentingDisabledReason,
+      commentsState,
+      hostComposes,
+      onSelectComment,
+      selectedCommentId,
+      sourceDirty,
+    ]
   );
 
   const showFallback = render.svgNode === null;
@@ -278,14 +347,33 @@ export function DiagramViewer({
   return (
     // `annotation-exclude`: the document's text highlighter never enters a
     // diagram, so a text restore can never wrap a <mark> inside the svg.
-    <div data-diagram-viewer="" className={cn('annotation-exclude flex h-full min-h-0 w-full flex-col md:flex-row', className)}>
+    <div
+      data-diagram-viewer=""
+      className={cn(
+        "annotation-exclude flex h-full min-h-0 w-full flex-col md:flex-row",
+        className
+      )}
+    >
       {/* The pane comes FIRST in the row (owner ruling: the source sits on
           the left of the diagram while editing). On the phone the row is a
           column and the pane stays stacked UNDER the canvas, which
           `order-last` keeps while `md:order-first` puts it left from `md`. */}
       {hasPane && sourceOpen && (
-        <Suspense fallback={<div data-diagram-source-pane-pending="" aria-hidden="true" className={PANE_CLASS} />}>
-          <DiagramSourcePane draft={draft} editable={editable} markedLines={markedLines} className={PANE_CLASS} />
+        <Suspense
+          fallback={
+            <div
+              data-diagram-source-pane-pending=""
+              aria-hidden="true"
+              className={PANE_CLASS}
+            />
+          }
+        >
+          <DiagramSourcePane
+            draft={draft}
+            editable={editable}
+            markedLines={markedLines}
+            className={PANE_CLASS}
+          />
         </Suspense>
       )}
       <div className="relative min-h-0 min-w-0 flex-1">
@@ -294,12 +382,15 @@ export function DiagramViewer({
             {renderFallback !== undefined ? (
               renderFallback(render)
             ) : (
-              <div className="flex h-full items-center justify-center p-4 text-xs text-muted-foreground" aria-live="polite">
+              <div
+                className="text-muted-foreground flex h-full items-center justify-center p-4 text-xs"
+                aria-live="polite"
+              >
                 {render.error !== null
-                  ? `The diagram does not parse${render.error.line === null ? '' : ` (line ${render.error.line})`}: ${render.error.message}`
+                  ? `The diagram does not parse${render.error.line === null ? "" : ` (line ${render.error.line})`}: ${render.error.message}`
                   : render.pending
-                    ? 'Rendering diagram…'
-                    : 'Nothing to render yet.'}
+                    ? "Rendering diagram…"
+                    : "Nothing to render yet."}
               </div>
             )}
           </div>
@@ -321,14 +412,16 @@ export function DiagramViewer({
               <div
                 data-diagram-parse-error=""
                 role="alert"
-                className="absolute inset-x-3 top-3 z-10 rounded-md border border-warning/40 bg-card/95 px-3 py-2 text-xs shadow-lg backdrop-blur"
+                className="border-warning/40 bg-card/95 absolute inset-x-3 top-3 z-10 rounded-md border px-3 py-2 text-xs shadow-lg backdrop-blur"
               >
-                <div className="font-medium text-foreground">
-                  {render.error.line === null ? 'The diagram does not parse' : `The diagram does not parse (line ${render.error.line})`}
+                <div className="text-foreground font-medium">
+                  {render.error.line === null
+                    ? "The diagram does not parse"
+                    : `The diagram does not parse (line ${render.error.line})`}
                 </div>
-                <div className="mt-0.5 text-muted-foreground">
+                <div className="text-muted-foreground mt-0.5">
                   {render.error.message}
-                  {' The last good render stays below.'}
+                  {" The last good render stays below."}
                 </div>
               </div>
             )}
@@ -338,7 +431,7 @@ export function DiagramViewer({
             {editable && draft.dirty && !sourceOpen && (
               <span
                 data-diagram-preview-state=""
-                className="absolute left-3 top-3 z-10 rounded-sm border border-border bg-card/85 px-1.5 py-0.5 text-[10px] text-muted-foreground backdrop-blur"
+                className="border-border bg-card/85 text-muted-foreground absolute top-3 left-3 z-10 rounded-sm border px-1.5 py-0.5 text-[10px] backdrop-blur"
               >
                 Draft preview · unsaved
               </span>

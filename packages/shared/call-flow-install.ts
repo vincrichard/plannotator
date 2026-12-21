@@ -1,3 +1,17 @@
+import {
+  installCallFlowLanguagePack,
+  installCallFlowRuntime,
+  preflightCallFlowNode,
+} from "./call-flow";
+import type {
+  CallFlowNodePreflight,
+  CallFlowRuntimeInstallResult,
+} from "./call-flow";
+import type { CallFlowLanguageId } from "./call-flow-languages";
+import type {
+  CallFlowInstallStage,
+  CallFlowInstallStatus,
+} from "./call-flow-types";
 /**
  * In-app CallDiff runtime install coordination.
  *
@@ -10,16 +24,15 @@
  * serializes verified publication across server processes.
  */
 import { isSameOriginOrNoOrigin } from "./request-origin";
-import { installCallFlowLanguagePack, installCallFlowRuntime, preflightCallFlowNode } from "./call-flow";
-import type { CallFlowNodePreflight, CallFlowRuntimeInstallResult } from "./call-flow";
-import type { CallFlowLanguageId } from "./call-flow-languages";
-import type { CallFlowInstallStage, CallFlowInstallStatus } from "./call-flow-types";
 
 export type { CallFlowInstallStatus };
 
 /** Injectable boundaries used by tests; production callers omit them. */
 export interface CallFlowInstallCoordinatorOptions {
-  readonly install?: (id: CallFlowLanguageId, onStage: (stage: CallFlowInstallStage) => void) => Promise<CallFlowRuntimeInstallResult>;
+  readonly install?: (
+    id: CallFlowLanguageId,
+    onStage: (stage: CallFlowInstallStage) => void
+  ) => Promise<CallFlowRuntimeInstallResult>;
   readonly preflight?: () => Promise<CallFlowNodePreflight>;
   /** Fires once per settled install attempt; ok is true only on success. */
   readonly onSettled?: (ok: boolean) => void;
@@ -30,14 +43,21 @@ export class CallFlowInstallCoordinator {
   private startGate: Promise<CallFlowInstallStatus> | null = null;
   private readonly pending = new Set<CallFlowLanguageId>();
   private readonly requested = new Set<CallFlowLanguageId>();
-  private readonly install: NonNullable<CallFlowInstallCoordinatorOptions["install"]>;
-  private readonly preflight: NonNullable<CallFlowInstallCoordinatorOptions["preflight"]>;
+  private readonly install: NonNullable<
+    CallFlowInstallCoordinatorOptions["install"]
+  >;
+  private readonly preflight: NonNullable<
+    CallFlowInstallCoordinatorOptions["preflight"]
+  >;
   private readonly onSettled: CallFlowInstallCoordinatorOptions["onSettled"];
 
   constructor(options: CallFlowInstallCoordinatorOptions = {}) {
-    this.install = options.install ?? ((id, onStage) => id === "javascript-typescript"
-      ? installCallFlowRuntime(onStage)
-      : installCallFlowLanguagePack(id, onStage));
+    this.install =
+      options.install ??
+      ((id, onStage) =>
+        id === "javascript-typescript"
+          ? installCallFlowRuntime(onStage)
+          : installCallFlowLanguagePack(id, onStage));
     this.preflight = options.preflight ?? preflightCallFlowNode;
     this.onSettled = options.onSettled;
   }
@@ -55,7 +75,9 @@ export class CallFlowInstallCoordinator {
    * running. Resolves as soon as the install is running (or has failed its
    * preflight), never when the download completes.
    */
-  start(languageIds: readonly CallFlowLanguageId[]): Promise<CallFlowInstallStatus> {
+  start(
+    languageIds: readonly CallFlowLanguageId[]
+  ): Promise<CallFlowInstallStatus> {
     for (const id of languageIds) {
       // requested spans the whole active flight, including the target now
       // installing and targets already completed. Repeated POSTs must not
@@ -72,7 +94,12 @@ export class CallFlowInstallCoordinator {
     const gate = (async (): Promise<CallFlowInstallStatus> => {
       const node = await this.preflight();
       if (!node.ok) {
-        this.status = { state: "error", error: node.message, reason: node.reason, languageIds: [...this.requested] };
+        this.status = {
+          state: "error",
+          error: node.message,
+          reason: node.reason,
+          languageIds: [...this.requested],
+        };
         this.startGate = null;
         // The failed attempt belongs to the review that requested it. A later
         // retry may come from a different view with a different language set.
@@ -81,7 +108,11 @@ export class CallFlowInstallCoordinator {
         this.onSettled?.(false);
         return this.status;
       }
-      this.status = { state: "running", stage: "downloading", languageIds: [...this.requested] };
+      this.status = {
+        state: "running",
+        stage: "downloading",
+        languageIds: [...this.requested],
+      };
       void this.runInstall();
       return this.status;
     })();
@@ -100,11 +131,21 @@ export class CallFlowInstallCoordinator {
         this.pending.delete(id);
         const result = await this.install(id, (stage) => {
           if (this.status.state === "running") {
-            this.status = { state: "running", stage, languageIds: [...this.requested], currentLanguageId: id };
+            this.status = {
+              state: "running",
+              stage,
+              languageIds: [...this.requested],
+              currentLanguageId: id,
+            };
           }
         });
         if (!result.ok) {
-          this.status = { state: "error", error: result.message, languageIds: [...this.requested], currentLanguageId: id };
+          this.status = {
+            state: "error",
+            error: result.message,
+            languageIds: [...this.requested],
+            currentLanguageId: id,
+          };
           return;
         }
       }
@@ -136,7 +177,7 @@ export class CallFlowInstallCoordinator {
 export function callFlowInstallOriginAllowed(
   originHeader: string | null | undefined,
   requestHost: string,
-  fetchSite?: string | string[] | null,
+  fetchSite?: string | string[] | null
 ): boolean {
   return isSameOriginOrNoOrigin(originHeader, requestHost, fetchSite);
 }

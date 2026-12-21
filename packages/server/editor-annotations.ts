@@ -35,8 +35,16 @@ export function createEditorAnnotationHandler(): EditorAnnotationHandler {
             comment?: string;
           };
 
-          if (!body.filePath || !body.selectedText || !body.lineStart || !body.lineEnd) {
-            return Response.json({ error: "Missing required fields" }, { status: 400 });
+          if (
+            !body.filePath ||
+            !body.selectedText ||
+            !body.lineStart ||
+            !body.lineEnd
+          ) {
+            return Response.json(
+              { error: "Missing required fields" },
+              { status: 400 }
+            );
           }
 
           const annotation: EditorAnnotation = {
@@ -57,10 +65,16 @@ export function createEditorAnnotationHandler(): EditorAnnotationHandler {
       }
 
       // DELETE /api/editor-annotation?id=xxx — remove one
-      if (url.pathname === "/api/editor-annotation" && req.method === "DELETE") {
+      if (
+        url.pathname === "/api/editor-annotation" &&
+        req.method === "DELETE"
+      ) {
         const id = url.searchParams.get("id");
         if (!id) {
-          return Response.json({ error: "Missing id parameter" }, { status: 400 });
+          return Response.json(
+            { error: "Missing id parameter" },
+            { status: 400 }
+          );
         }
         const idx = annotations.findIndex((a) => a.id === id);
         if (idx !== -1) {

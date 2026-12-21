@@ -17,7 +17,7 @@ Add these to your `devcontainer.json`:
 ```
 
 | Variable | Purpose |
-|----------|---------|
+| --- | --- |
 | `PLANNOTATOR_REMOTE=1` | Forces remote mode for container-friendly port/browser handling (required in containers) |
 | `PLANNOTATOR_PORT=9999` | Fixed port for the UI (required for port forwarding) |
 
@@ -54,14 +54,15 @@ If your environment already has `SSH_TTY` or `SSH_CONNECTION` set (common in SSH
 ## Troubleshooting
 
 **Plugin not updating?**
+
 ```bash
 rm -rf ~/.bun/install/cache/@plannotator
 ```
 
 **OpenCode crashes on startup?**
+
 ```bash
 rm -rf ~/.cache/opencode ~/.bun/install/cache/@opencode-ai
 ```
 
-**Port not accessible?**
-Check your devcontainer's port forwarding. In VS Code, check the "Ports" tab.
+**Port not accessible?** Check your devcontainer's port forwarding. In VS Code, check the "Ports" tab.

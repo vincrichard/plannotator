@@ -5,26 +5,36 @@
  * VS Code cookie proxy's identity path.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createCookieProxy, type CookieProxy } from "../../apps/vscode-extension/src/cookie-proxy";
+import { join } from "node:path";
+
 import { normalizeGoalSetupBundle } from "@plannotator/shared/goal-setup";
-import { createTestEnvironment } from "../../tests/helpers/environment";
-import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
+
+import {
+  createCookieProxy,
+  type CookieProxy,
+} from "../../apps/vscode-extension/src/cookie-proxy";
 import {
   expectAppHtmlNegotiation,
   expectUncompressedLocalPage,
   makeAppHtml,
   rawRequest,
 } from "../../tests/helpers/app-html";
-import { startPlannotatorServer } from "./index";
+import { createTestEnvironment } from "../../tests/helpers/environment";
+import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import { startAnnotateServer } from "./annotate";
-import { startReviewServer } from "./review";
 import { startGoalSetupServer } from "./goal-setup";
+import { startPlannotatorServer } from "./index";
+import { startReviewServer } from "./review";
 
 const environment = createTestEnvironment(
-  ["PLANNOTATOR_PORT", "PLANNOTATOR_REMOTE", "PLANNOTATOR_DATA_DIR", "PLANNOTATOR_BROWSER"],
-  "plannotator-app-html-",
+  [
+    "PLANNOTATOR_PORT",
+    "PLANNOTATOR_REMOTE",
+    "PLANNOTATOR_DATA_DIR",
+    "PLANNOTATOR_BROWSER",
+  ],
+  "plannotator-app-html-"
 );
 
 async function isolate(remote: boolean): Promise<void> {
@@ -54,12 +64,18 @@ describe("Bun app HTML: remote sessions negotiate compression", () => {
   test("plan server", async () => {
     await isolate(true);
     const html = makeAppHtml("bun-plan");
-    const server = await startPlannotatorServer({ plan: "# Plan", origin: "claude-code", htmlContent: html });
+    const server = await startPlannotatorServer({
+      plan: "# Plan",
+      origin: "claude-code",
+      htmlContent: html,
+    });
     try {
       await expectAppHtmlNegotiation(`${server.url}/`, html);
       await expectAppHtmlNegotiation(`${server.url}/some/spa/route`, html);
       // API JSON stays uncompressed.
-      const api = await rawRequest(`${server.url}/api/plan`, { headers: { "accept-encoding": "br, gzip" } });
+      const api = await rawRequest(`${server.url}/api/plan`, {
+        headers: { "accept-encoding": "br, gzip" },
+      });
       expect(api.headers["content-encoding"]).toBeUndefined();
       expect(JSON.parse(api.body.toString("utf8")).plan).toBe("# Plan");
     } finally {
@@ -91,7 +107,11 @@ describe("Bun app HTML: remote sessions negotiate compression", () => {
   test("review server", async () => {
     await isolate(true);
     const html = makeAppHtml("bun-review");
-    const server = await startReviewServer({ rawPatch: PATCH, gitRef: "HEAD", htmlContent: html });
+    const server = await startReviewServer({
+      rawPatch: PATCH,
+      gitRef: "HEAD",
+      htmlContent: html,
+    });
     try {
       await expectAppHtmlNegotiation(`${server.url}/`, html);
     } finally {
@@ -103,7 +123,11 @@ describe("Bun app HTML: remote sessions negotiate compression", () => {
     await isolate(true);
     const html = makeAppHtml("bun-goal");
     const server = await startGoalSetupServer({
-      bundle: normalizeGoalSetupBundle({ stage: "interview", title: "Goal", questions: [{ id: "q", prompt: "Q?" }] }),
+      bundle: normalizeGoalSetupBundle({
+        stage: "interview",
+        title: "Goal",
+        questions: [{ id: "q", prompt: "Q?" }],
+      }),
       htmlContent: html,
       origin: "claude-code",
     });
@@ -120,7 +144,12 @@ describe("Bun app HTML: --tailscale sessions compress while staying local", () =
   test("review server", async () => {
     await isolate(false);
     const html = makeAppHtml("bun-review-tailnet");
-    const server = await startReviewServer({ rawPatch: PATCH, gitRef: "HEAD", htmlContent: html, tailnetPublished: true });
+    const server = await startReviewServer({
+      rawPatch: PATCH,
+      gitRef: "HEAD",
+      htmlContent: html,
+      tailnetPublished: true,
+    });
     try {
       await expectAppHtmlNegotiation(`${server.url}/`, html);
     } finally {
@@ -148,22 +177,40 @@ describe("Bun app HTML: --tailscale sessions compress while staying local", () =
 describe("Bun app HTML: local sessions are unchanged", () => {
   test("plan, annotate, review and goal setup serve the original page", async () => {
     await isolate(false);
-    const plan = await startPlannotatorServer({ plan: "# Plan", origin: "claude-code", htmlContent: makeAppHtml("l-plan") });
+    const plan = await startPlannotatorServer({
+      plan: "# Plan",
+      origin: "claude-code",
+      htmlContent: makeAppHtml("l-plan"),
+    });
     const annotate = await startAnnotateServer({
       markdown: "# Doc",
       filePath: join(tmpdir(), "app-html-local.md"),
       htmlContent: makeAppHtml("l-annotate"),
     });
-    const review = await startReviewServer({ rawPatch: PATCH, gitRef: "HEAD", htmlContent: makeAppHtml("l-review") });
+    const review = await startReviewServer({
+      rawPatch: PATCH,
+      gitRef: "HEAD",
+      htmlContent: makeAppHtml("l-review"),
+    });
     const goal = await startGoalSetupServer({
-      bundle: normalizeGoalSetupBundle({ stage: "interview", title: "Goal", questions: [{ id: "q", prompt: "Q?" }] }),
+      bundle: normalizeGoalSetupBundle({
+        stage: "interview",
+        title: "Goal",
+        questions: [{ id: "q", prompt: "Q?" }],
+      }),
       htmlContent: makeAppHtml("l-goal"),
       origin: "claude-code",
     });
     try {
       await expectUncompressedLocalPage(`${plan.url}/`, makeAppHtml("l-plan"));
-      await expectUncompressedLocalPage(`${annotate.url}/`, makeAppHtml("l-annotate"));
-      await expectUncompressedLocalPage(`${review.url}/`, makeAppHtml("l-review"));
+      await expectUncompressedLocalPage(
+        `${annotate.url}/`,
+        makeAppHtml("l-annotate")
+      );
+      await expectUncompressedLocalPage(
+        `${review.url}/`,
+        makeAppHtml("l-review")
+      );
       await expectUncompressedLocalPage(`${goal.url}/`, makeAppHtml("l-goal"));
     } finally {
       await plan.stop();
@@ -185,17 +232,26 @@ describe("VS Code cookie proxy in front of a compressing server", () => {
     // Remote (compressing) upstream, the worst case for the proxy.
     await isolate(true);
     const html = makeAppHtml("bun-vscode-proxy");
-    const server = await startPlannotatorServer({ plan: "# Plan", origin: "claude-code", htmlContent: html });
+    const server = await startPlannotatorServer({
+      plan: "# Plan",
+      origin: "claude-code",
+      htmlContent: html,
+    });
     try {
-      proxy = await createCookieProxy({ loadCookies: () => "plannotator-identity=tater", onSaveCookies: () => {} });
+      proxy = await createCookieProxy({
+        loadCookies: () => "plannotator-identity=tater",
+        onSaveCookies: () => {},
+      });
       const proxiedUrl = proxy.rewriteUrl(`${server.url}/`);
       // What the Electron webview sends.
-      const res = await rawRequest(proxiedUrl, { headers: { "accept-encoding": "gzip, deflate, br, zstd" } });
+      const res = await rawRequest(proxiedUrl, {
+        headers: { "accept-encoding": "gzip, deflate, br, zstd" },
+      });
       expect(res.status).toBe(200);
       expect(res.headers["content-encoding"]).toBeUndefined();
       const text = res.body.toString("utf8");
       // The proxy's injection landed and the app page follows intact.
-      expect(text).toContain("Object.defineProperty(document,\"cookie\"");
+      expect(text).toContain('Object.defineProperty(document,"cookie"');
       expect(text).toContain(html.slice(html.indexOf("<body>")));
     } finally {
       await server.stop();

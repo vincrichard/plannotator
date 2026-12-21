@@ -1,5 +1,5 @@
 // Vite inlines these as data URLs in the single-file build.
-declare module '*.webp' {
+declare module "*.webp" {
   const src: string;
   export default src;
 }

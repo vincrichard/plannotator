@@ -2,7 +2,7 @@ import {
   Viewer,
   type ViewerAnnotationHeaderConfig,
   type ViewerProps,
-} from '@plannotator/ui/components/Viewer';
+} from "@plannotator/ui/components/Viewer";
 
 const annotationHeader: ViewerAnnotationHeaderConfig = {
   onInputMethodChange: () => {},
@@ -12,5 +12,11 @@ const annotationHeader: ViewerAnnotationHeaderConfig = {
 
 /** Compile-only proof of the published Viewer-owned document-header API. */
 export function PublishedViewerDocumentHeaderConsumer(props: ViewerProps) {
-  return <Viewer {...props} annotationHeader={annotationHeader} stickyActions={false} />;
+  return (
+    <Viewer
+      {...props}
+      annotationHeader={annotationHeader}
+      stickyActions={false}
+    />
+  );
 }

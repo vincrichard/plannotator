@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import React, { act, useRef } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { DestinationSpotlight } from './DestinationSpotlight';
+import { afterEach, describe, expect, test } from "bun:test";
 
-const hasDom = typeof document !== 'undefined';
+import React, { act, useRef } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { DestinationSpotlight } from "./DestinationSpotlight";
+
+const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
@@ -47,20 +49,27 @@ afterEach(async () => {
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = '';
+  if (hasDom) document.body.innerHTML = "";
 });
 
-describe('DestinationSpotlight', () => {
-  test.skipIf(!hasDom)('uses a concise visible-viewport surface on compact touch layouts', async () => {
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
-    await act(async () => root?.render(<Harness />));
+describe("DestinationSpotlight", () => {
+  test.skipIf(!hasDom)(
+    "uses a concise visible-viewport surface on compact touch layouts",
+    async () => {
+      host = document.createElement("div");
+      document.body.appendChild(host);
+      root = createRoot(host);
+      await act(async () => root?.render(<Harness />));
 
-    expect(document.querySelector('.pn-visible-viewport-overlay')).not.toBeNull();
-    expect(document.body.textContent).toContain('Choose where reviews go');
-    expect(document.body.textContent).not.toContain('double-tap');
-    const gotIt = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'Got it');
-    expect(gotIt?.hasAttribute('data-pn-touch-target')).toBe(true);
-  });
+      expect(
+        document.querySelector(".pn-visible-viewport-overlay")
+      ).not.toBeNull();
+      expect(document.body.textContent).toContain("Choose where reviews go");
+      expect(document.body.textContent).not.toContain("double-tap");
+      const gotIt = Array.from(document.querySelectorAll("button")).find(
+        (button) => button.textContent === "Got it"
+      );
+      expect(gotIt?.hasAttribute("data-pn-touch-target")).toBe(true);
+    }
+  );
 });

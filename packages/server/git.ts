@@ -83,16 +83,17 @@ function trackIsolatedGitGroup(pid: number): () => void {
 
 async function runGit(
   args: string[],
-  options?: GitCommandOptions,
+  options?: GitCommandOptions
 ): Promise<GitCommandResult> {
   const command = prepareGitCommand(args, options, process.env);
   const proc = Bun.spawn(["git", ...command.args], {
     cwd: options?.cwd,
     detached: command.isolateProcessGroup,
     env: command.env,
-    stdin: options?.stdin === undefined
-      ? "ignore"
-      : new TextEncoder().encode(options.stdin),
+    stdin:
+      options?.stdin === undefined
+        ? "ignore"
+        : new TextEncoder().encode(options.stdin),
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true,
@@ -116,7 +117,12 @@ async function runGit(
       if (command.isolateProcessGroup && process.platform === "win32") {
         const killed = Bun.spawnSync(
           ["taskkill.exe", "/pid", String(proc.pid), "/t", "/f"],
-          { stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true },
+          {
+            stdin: "ignore",
+            stdout: "ignore",
+            stderr: "ignore",
+            windowsHide: true,
+          }
         );
         if (killed.exitCode === 0) return;
       }
@@ -148,7 +154,7 @@ async function runGit(
 export async function readCappedBytes(
   stream: ReadableStream<Uint8Array>,
   kill: () => void,
-  maxBytes: number | undefined,
+  maxBytes: number | undefined
 ): Promise<{ bytes: Uint8Array; truncated: boolean }> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
@@ -184,24 +190,30 @@ export async function readCappedBytes(
 /** The git runner with undecoded stdout and a hard `maxOutputBytes` ceiling (image blobs). */
 async function runGitBytes(
   args: string[],
-  options?: GitCommandOptions,
+  options?: GitCommandOptions
 ): Promise<GitBytesCommandResult> {
   const command = prepareGitCommand(args, options, process.env);
   const proc = Bun.spawn(["git", ...command.args], {
     cwd: options?.cwd,
     env: command.env,
-    stdin: options?.stdin === undefined
-      ? "ignore"
-      : new TextEncoder().encode(options.stdin),
+    stdin:
+      options?.stdin === undefined
+        ? "ignore"
+        : new TextEncoder().encode(options.stdin),
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true,
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  if (options?.timeoutMs) timer = setTimeout(() => proc.kill("SIGKILL"), options.timeoutMs);
+  if (options?.timeoutMs)
+    timer = setTimeout(() => proc.kill("SIGKILL"), options.timeoutMs);
   try {
     const [captured, stderr, exitCode] = await Promise.all([
-      readCappedBytes(proc.stdout, () => proc.kill("SIGKILL"), options?.maxOutputBytes),
+      readCappedBytes(
+        proc.stdout,
+        () => proc.kill("SIGKILL"),
+        options?.maxOutputBytes
+      ),
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
@@ -214,7 +226,10 @@ async function runGitBytes(
 }
 
 /** Read at most `maxBytes + 1` bytes, so a caller can tell "over the cap". */
-export async function readFileBytesCapped(path: string, maxBytes: number): Promise<Uint8Array | null> {
+export async function readFileBytesCapped(
+  path: string,
+  maxBytes: number
+): Promise<Uint8Array | null> {
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
     handle = await open(path, "r");
@@ -222,7 +237,12 @@ export async function readFileBytesCapped(path: string, maxBytes: number): Promi
     const buffer = new Uint8Array(Math.min(size, maxBytes) + 1);
     let offset = 0;
     while (offset < buffer.byteLength) {
-      const { bytesRead } = await handle.read(buffer, offset, buffer.byteLength - offset, null);
+      const { bytesRead } = await handle.read(
+        buffer,
+        offset,
+        buffer.byteLength - offset,
+        null
+      );
       if (bytesRead === 0) break;
       offset += bytesRead;
     }
@@ -298,7 +318,7 @@ export function runGitDiff(
   diffType: DiffType,
   defaultBranch: string = "main",
   cwd?: string,
-  options?: GitDiffOptions,
+  options?: GitDiffOptions
 ): Promise<DiffResult> {
   return runGitDiffCore(runtime, diffType, defaultBranch, cwd, options);
 }
@@ -306,7 +326,7 @@ export function runGitDiff(
 export function runGitDiffWithContext(
   diffType: DiffType,
   gitContext: GitContext,
-  options?: GitDiffOptions,
+  options?: GitDiffOptions
 ): Promise<DiffResult> {
   return runGitDiffWithContextCore(runtime, diffType, gitContext, options);
 }
@@ -316,7 +336,7 @@ export function getFileContentsForDiff(
   defaultBranch: string,
   filePath: string,
   oldPath?: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<{ oldContent: string | null; newContent: string | null }> {
   return getFileContentsForDiffCore(
     runtime,
@@ -324,21 +344,15 @@ export function getFileContentsForDiff(
     defaultBranch,
     filePath,
     oldPath,
-    cwd,
+    cwd
   );
 }
 
-export function gitAddFile(
-  filePath: string,
-  cwd?: string,
-): Promise<void> {
+export function gitAddFile(filePath: string, cwd?: string): Promise<void> {
   return gitAddFileCore(runtime, filePath, cwd);
 }
 
-export function gitResetFile(
-  filePath: string,
-  cwd?: string,
-): Promise<void> {
+export function gitResetFile(filePath: string, cwd?: string): Promise<void> {
   return gitResetFileCore(runtime, filePath, cwd);
 }
 

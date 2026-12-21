@@ -9,14 +9,15 @@
  * from code review, or editable under PLANNOTATOR_AGENT_TOOL.
  */
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+
+import { configStore } from "@plannotator/ui/config";
 import {
   resetStorageBackend,
   setStorageBackend,
   type StorageBackend,
 } from "@plannotator/ui/utils/storage";
-import { configStore } from "@plannotator/ui/config";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 // Vite-only virtual module (`?worker&inline`): stubbed like App.panelView.test.tsx.
 mock.module("./workerPool", () => ({
@@ -27,7 +28,7 @@ mock.module("./workerPool", () => ({
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 
@@ -53,7 +54,10 @@ const PATCH = [
   "",
 ].join("\n");
 
-function diffPayload(origin: string, agentTool: Record<string, unknown> | undefined) {
+function diffPayload(
+  origin: string,
+  agentTool: Record<string, unknown> | undefined
+) {
   return {
     rawPatch: PATCH,
     gitRef: "HEAD",
@@ -89,21 +93,36 @@ class StubEventSource {
 
 let configPosts: unknown[] = [];
 
-function makeFetch(origin: string, agentTool: Record<string, unknown> | undefined): typeof fetch {
+function makeFetch(
+  origin: string,
+  agentTool: Record<string, unknown> | undefined
+): typeof fetch {
   // SAFETY: the app only ever calls fetch(input, init).
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://")) return new Response(null, { status: 404 });
+    if (rawUrl.startsWith("https://"))
+      return new Response(null, { status: 404 });
     const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/diff") return Response.json(diffPayload(origin, agentTool));
-    if (url.pathname === "/api/diff/fresh") return Response.json({ fresh: true });
-    if (url.pathname === "/api/review-discussions") return Response.json({ supported: false, available: false, snapshotId: "", version: 0, threads: [] });
+    if (url.pathname === "/api/diff")
+      return Response.json(diffPayload(origin, agentTool));
+    if (url.pathname === "/api/diff/fresh")
+      return Response.json({ fresh: true });
+    if (url.pathname === "/api/review-discussions")
+      return Response.json({
+        supported: false,
+        available: false,
+        snapshotId: "",
+        version: 0,
+        threads: [],
+      });
     if (url.pathname === "/api/config" && init?.method === "POST") {
       configPosts.push(JSON.parse(String(init.body)));
       return Response.json({ ok: true });
     }
-    if (url.pathname === "/api/ai/capabilities") return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft") return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/ai/capabilities")
+      return Response.json({ available: false, providers: [] });
+    if (url.pathname === "/api/draft")
+      return Response.json({ error: "Not found" }, { status: 404 });
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
@@ -130,7 +149,10 @@ function seedEarlierChainSeen(): void {
   memory.set("plannotator-review-dest-spotlight-seen", "1");
 }
 
-async function mount(origin: string, agentTool: Record<string, unknown> | undefined): Promise<void> {
+async function mount(
+  origin: string,
+  agentTool: Record<string, unknown> | undefined
+): Promise<void> {
   setStorageBackend(memoryBackend);
   configStore.loadFromBackend();
   globalThis.fetch = makeFetch(origin, agentTool);
@@ -142,7 +164,11 @@ async function mount(origin: string, agentTool: Record<string, unknown> | undefi
   await act(async () => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 40 && !document.body.textContent?.includes("parse.ts"); attempt += 1) {
+  for (
+    let attempt = 0;
+    attempt < 40 && !document.body.textContent?.includes("parse.ts");
+    attempt += 1
+  ) {
     await settle();
   }
   for (let attempt = 0; attempt < 10; attempt += 1) await settle();
@@ -157,24 +183,33 @@ async function unmount(): Promise<void> {
 }
 
 function buttonIn(selector: string, label: string): HTMLButtonElement {
-  const button = Array.from(document.querySelectorAll<HTMLButtonElement>(`${selector} button`))
-    .find((candidate) => candidate.textContent?.trim() === label);
+  const button = Array.from(
+    document.querySelectorAll<HTMLButtonElement>(`${selector} button`)
+  ).find((candidate) => candidate.textContent?.trim() === label);
   if (!button) throw new Error(`"${label}" did not render`);
   return button;
 }
 
 async function openSettings(): Promise<void> {
-  const options = document.querySelector<HTMLButtonElement>('button[aria-label="Options"]');
+  const options = document.querySelector<HTMLButtonElement>(
+    'button[aria-label="Options"]'
+  );
   if (!options) throw new Error("Options menu did not render");
   await act(async () => options.click());
-  const item = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
-    .find((candidate) => candidate.textContent?.trim() === "Settings");
+  const item = Array.from(
+    document.querySelectorAll<HTMLButtonElement>("button")
+  ).find((candidate) => candidate.textContent?.trim() === "Settings");
   if (!item) throw new Error("Settings item did not render");
   await act(async () => item.click());
   await settle();
 }
 
-const PI_OFF = { agentTool: false, agentToolConfigured: false, agentToolHost: "pi", agentToolEnabled: false };
+const PI_OFF = {
+  agentTool: false,
+  agentToolConfigured: false,
+  agentToolHost: "pi",
+  agentToolEnabled: false,
+};
 
 afterEach(async () => {
   await unmount();
@@ -193,7 +228,9 @@ describe.if(hasDom)("agent tool switch in code review", () => {
   test("Pi with the tool off: the offer turns it on and the Settings row follows", async () => {
     seedEarlierChainSeen();
     await mount("pi", PI_OFF);
-    expect(document.querySelector(DIALOG)?.getAttribute("data-agent-tool-host")).toBe("pi");
+    expect(
+      document.querySelector(DIALOG)?.getAttribute("data-agent-tool-host")
+    ).toBe("pi");
 
     await act(async () => buttonIn(DIALOG, "Yes, turn it on").click());
     await settle();
@@ -204,7 +241,11 @@ describe.if(hasDom)("agent tool switch in code review", () => {
     expect(document.querySelector(DIALOG)).toBeNull();
 
     await openSettings();
-    expect(document.querySelector(`${SETTING_ROW} button[role="switch"]`)?.getAttribute("aria-checked")).toBe("true");
+    expect(
+      document
+        .querySelector(`${SETTING_ROW} button[role="switch"]`)
+        ?.getAttribute("aria-checked")
+    ).toBe("true");
   });
 
   test("no offer and no row where the server reports no tool host", async () => {
@@ -213,7 +254,9 @@ describe.if(hasDom)("agent tool switch in code review", () => {
     expect(document.querySelector(DIALOG)).toBeNull();
     expect(memory.has(AGENT_TOOL_KEY)).toBe(false);
     await openSettings();
-    expect(document.querySelectorAll("nav.hidden button").length).toBeGreaterThan(0);
+    expect(
+      document.querySelectorAll("nav.hidden button").length
+    ).toBeGreaterThan(0);
     expect(document.querySelector(SETTING_ROW)).toBeNull();
   });
 
@@ -222,8 +265,12 @@ describe.if(hasDom)("agent tool switch in code review", () => {
     await mount("pi", { ...PI_OFF, agentToolEnv: false });
     expect(document.querySelector(DIALOG)).toBeNull();
     await openSettings();
-    const toggle = document.querySelector<HTMLButtonElement>(`${SETTING_ROW} button[role="switch"]`);
+    const toggle = document.querySelector<HTMLButtonElement>(
+      `${SETTING_ROW} button[role="switch"]`
+    );
     expect(toggle?.disabled).toBe(true);
-    expect(document.querySelector(SETTING_ROW)?.textContent).toContain("PLANNOTATOR_AGENT_TOOL");
+    expect(document.querySelector(SETTING_ROW)?.textContent).toContain(
+      "PLANNOTATOR_AGENT_TOOL"
+    );
   });
 });

@@ -5,19 +5,19 @@ Follow [@plannotator](https://x.com/plannotator) on X for updates
 <details>
 <summary><strong>Missed recent releases?</strong></summary>
 
-| Release                                                                  | Highlights                                                                                                                                               |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [v0.13.0](https://github.com/backnotprop/plannotator/releases/tag/v0.13.0) | Built-in themes, annotatable plan diffs, file-scoped code review comments, Octarine integration, unified review core, Pi remote sessions                 |
-| [v0.12.0](https://github.com/backnotprop/plannotator/releases/tag/v0.12.0) | Quick annotation labels, mobile compatibility, Graphviz rendering, markdown images with lightbox, linked doc navigation in annotate mode                 |
-| [v0.11.4](https://github.com/backnotprop/plannotator/releases/tag/v0.11.4) | Git add from code review, bidirectional scroll navigation, clipboard paste for annotation images, VS Code IPC port stability                             |
-| [v0.11.3](https://github.com/backnotprop/plannotator/releases/tag/v0.11.3) | Expandable diff context, hierarchical folder tree, redesigned worktree controls, supply chain hardening                                                   |
+| Release | Highlights |
+| --- | --- |
+| [v0.13.0](https://github.com/backnotprop/plannotator/releases/tag/v0.13.0) | Built-in themes, annotatable plan diffs, file-scoped code review comments, Octarine integration, unified review core, Pi remote sessions |
+| [v0.12.0](https://github.com/backnotprop/plannotator/releases/tag/v0.12.0) | Quick annotation labels, mobile compatibility, Graphviz rendering, markdown images with lightbox, linked doc navigation in annotate mode |
+| [v0.11.4](https://github.com/backnotprop/plannotator/releases/tag/v0.11.4) | Git add from code review, bidirectional scroll navigation, clipboard paste for annotation images, VS Code IPC port stability |
+| [v0.11.3](https://github.com/backnotprop/plannotator/releases/tag/v0.11.3) | Expandable diff context, hierarchical folder tree, redesigned worktree controls, supply chain hardening |
 | [v0.11.2](https://github.com/backnotprop/plannotator/releases/tag/v0.11.2) | Git worktree support in code review, VS Code editor annotations in review, Obsidian auto-save & separator settings, session discovery, smart file resolution |
-| [v0.11.1](https://github.com/backnotprop/plannotator/releases/tag/v0.11.1) | VS Code extension for in-editor plan review, Pinpoint mode for point-and-click annotations, untracked files in code review                              |
-| [v0.11.0](https://github.com/backnotprop/plannotator/releases/tag/v0.11.0) | Auto-save annotation drafts, comment popover, Obsidian vault browser, deny message framing fix, configurable OpenCode timeout                           |
-| [v0.10.0](https://github.com/backnotprop/plannotator/releases/tag/v0.10.0) | Short URL sharing with E2E encryption, code suggestions in review UI, CJK input method support, customizable Obsidian filenames, XDG install fix       |
-| [v0.9.3](https://github.com/backnotprop/plannotator/releases/tag/v0.9.3) | Linked document navigation & annotation, VS Code diff integration, toolbar dismiss fix, automated npm publishing                                         |
-| [v0.9.0](https://github.com/backnotprop/plannotator/releases/tag/v0.9.0) | Plan Diff with two view modes, version history, sidebar redesign, terminology cleanup                                                                    |
-| [v0.8.5](https://github.com/backnotprop/plannotator/releases/tag/v0.8.5) | Pi coding agent support, auto-close countdown, image endpoint security fix, OpenCode package fix                                                         |
+| [v0.11.1](https://github.com/backnotprop/plannotator/releases/tag/v0.11.1) | VS Code extension for in-editor plan review, Pinpoint mode for point-and-click annotations, untracked files in code review |
+| [v0.11.0](https://github.com/backnotprop/plannotator/releases/tag/v0.11.0) | Auto-save annotation drafts, comment popover, Obsidian vault browser, deny message framing fix, configurable OpenCode timeout |
+| [v0.10.0](https://github.com/backnotprop/plannotator/releases/tag/v0.10.0) | Short URL sharing with E2E encryption, code suggestions in review UI, CJK input method support, customizable Obsidian filenames, XDG install fix |
+| [v0.9.3](https://github.com/backnotprop/plannotator/releases/tag/v0.9.3) | Linked document navigation & annotation, VS Code diff integration, toolbar dismiss fix, automated npm publishing |
+| [v0.9.0](https://github.com/backnotprop/plannotator/releases/tag/v0.9.0) | Plan Diff with two view modes, version history, sidebar redesign, terminology cleanup |
+| [v0.8.5](https://github.com/backnotprop/plannotator/releases/tag/v0.8.5) | Pi coding agent support, auto-close countdown, image endpoint security fix, OpenCode package fix |
 | [v0.8.0](https://github.com/backnotprop/plannotator/releases/tag/v0.8.0) | Open source (MIT/Apache-2.0), annotate command, self-hosted share portal, resizable panels, mermaid controls, auto-close on approval, documentation site |
 
 </details>

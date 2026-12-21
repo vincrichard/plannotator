@@ -1,5 +1,5 @@
-import type { GuideSnapshot } from '@plannotator/core/guide-format';
-import type { CodeAnnotation } from '@plannotator/ui/types';
+import type { GuideSnapshot } from "@plannotator/core/guide-format";
+import type { CodeAnnotation } from "@plannotator/ui/types";
 
 /**
  * The person's comments on the guide's diffs: the review app's line comments

@@ -1,22 +1,39 @@
-import React, { createContext, useContext } from 'react';
-import type { CallFlowAnnotationTarget, CodeAnnotation, CodeAnnotationType, SelectedLineRange, TokenAnnotationMeta, ConventionalLabel, ConventionalDecoration, Annotation, CommentAnnotation, ArtifactAnnotationMeta, ImageAttachment, MarkdownPreviewAnchor } from '@plannotator/ui/types';
-import type { MarkdownPreviewController } from '../hooks/useMarkdownPreview';
-import type { CommentAskAIHandler } from '@plannotator/ui/components/CommentPopover';
-import type { AgentJobInfo } from '@plannotator/ui/types';
-import type { DiffFile, AnnotationScrollTarget } from '../types';
-import type { ReviewFileContents } from '../hooks/useFileContents';
-import type { AIChatEntry } from '../hooks/useAIChat';
-import type { ReviewSearchMatch } from '../utils/reviewSearch';
-import type { PRMetadata, PRContext } from '@plannotator/shared/pr-types';
-import type { PRArtifact } from '../utils/prArtifacts';
-import type { PRDiffScope } from '@plannotator/shared/pr-stack';
-import type { ReviewSourceKind } from '@plannotator/shared/types';
-import type { FeedbackDiffContext } from '../utils/exportFeedback';
-import type { SuggestionHunk } from '../edit/deriveSuggestions';
-import type { EditSelectionComment } from '../edit/useEditSession';
-import type { CallFlowAnalysisState } from '../hooks/useCallFlowAnalysis';
-import type { CallFlowInstallController } from '../hooks/useCallFlowInstall';
-import type { CallFlowAdvert, CallFlowNode } from '@plannotator/shared/call-flow-types';
+import type {
+  CallFlowAdvert,
+  CallFlowNode,
+} from "@plannotator/shared/call-flow-types";
+import type { PRDiffScope } from "@plannotator/shared/pr-stack";
+import type { PRMetadata, PRContext } from "@plannotator/shared/pr-types";
+import type { ReviewSourceKind } from "@plannotator/shared/types";
+import type { CommentAskAIHandler } from "@plannotator/ui/components/CommentPopover";
+import type {
+  CallFlowAnnotationTarget,
+  CodeAnnotation,
+  CodeAnnotationType,
+  SelectedLineRange,
+  TokenAnnotationMeta,
+  ConventionalLabel,
+  ConventionalDecoration,
+  Annotation,
+  CommentAnnotation,
+  ArtifactAnnotationMeta,
+  ImageAttachment,
+  MarkdownPreviewAnchor,
+} from "@plannotator/ui/types";
+import type { AgentJobInfo } from "@plannotator/ui/types";
+import React, { createContext, useContext } from "react";
+
+import type { SuggestionHunk } from "../edit/deriveSuggestions";
+import type { EditSelectionComment } from "../edit/useEditSession";
+import type { AIChatEntry } from "../hooks/useAIChat";
+import type { CallFlowAnalysisState } from "../hooks/useCallFlowAnalysis";
+import type { CallFlowInstallController } from "../hooks/useCallFlowInstall";
+import type { ReviewFileContents } from "../hooks/useFileContents";
+import type { MarkdownPreviewController } from "../hooks/useMarkdownPreview";
+import type { DiffFile, AnnotationScrollTarget } from "../types";
+import type { FeedbackDiffContext } from "../utils/exportFeedback";
+import type { PRArtifact } from "../utils/prArtifacts";
+import type { ReviewSearchMatch } from "../utils/reviewSearch";
 
 /** One-shot request to open the native code-annotation composer on a source range. */
 export interface LineAnnotationComposeRequest {
@@ -49,14 +66,14 @@ export interface ReviewState {
   rawPatch: string;
   focusedFileIndex: number;
   focusedFilePath: string | null;
-  diffStyle: 'split' | 'unified';
+  diffStyle: "split" | "unified";
   /** Compact touch shells use a session-only style so desktop preferences stay untouched. */
-  onDiffStyleChange: (style: 'split' | 'unified') => void;
+  onDiffStyleChange: (style: "split" | "unified") => void;
   /** True only for coarse-pointer phone/tablet layouts, never narrow desktop windows. */
   isCompactTouchLayout: boolean;
-  diffOverflow?: 'scroll' | 'wrap';
-  diffIndicators?: 'bars' | 'classic' | 'none';
-  lineDiffType?: 'word-alt' | 'word' | 'char' | 'none';
+  diffOverflow?: "scroll" | "wrap";
+  diffIndicators?: "bars" | "classic" | "none";
+  lineDiffType?: "word-alt" | "word" | "char" | "none";
   disableLineNumbers?: boolean;
   disableBackground?: boolean;
   expandUnchanged?: boolean;
@@ -101,7 +118,12 @@ export interface ReviewState {
    *  (file-scoped, carries the quote). */
   onAddMarkdownPreviewComment?: (
     filePath: string,
-    comment: { id: string; text: string; anchor: MarkdownPreviewAnchor; images?: ImageAttachment[] },
+    comment: {
+      id: string;
+      text: string;
+      anchor: MarkdownPreviewAnchor;
+      images?: ImageAttachment[];
+    }
   ) => void;
   /** Ask AI about a selection in a previewed Markdown file; absent without AI. */
   onAskAIForMarkdownPreview?: CommentAskAIHandler;
@@ -120,10 +142,28 @@ export interface ReviewState {
   /** Commit one Call Flow comment with a primary inline anchor and related targets. */
   onAddCallFlowAnnotation: (
     targets: readonly CallFlowAnnotationTarget[],
-    text: string,
+    text: string
   ) => boolean;
-  onAddAnnotation: (type: CodeAnnotationType, text?: string, suggestedCode?: string, originalCode?: string, conventionalLabel?: ConventionalLabel, decorations?: ConventionalDecoration[], tokenMeta?: TokenAnnotationMeta) => void;
-  onAddAnnotationForFile: (filePath: string, type: CodeAnnotationType, text?: string, suggestedCode?: string, originalCode?: string, conventionalLabel?: ConventionalLabel, decorations?: ConventionalDecoration[], tokenMeta?: TokenAnnotationMeta, selection?: FileAnnotationSelection) => void;
+  onAddAnnotation: (
+    type: CodeAnnotationType,
+    text?: string,
+    suggestedCode?: string,
+    originalCode?: string,
+    conventionalLabel?: ConventionalLabel,
+    decorations?: ConventionalDecoration[],
+    tokenMeta?: TokenAnnotationMeta
+  ) => void;
+  onAddAnnotationForFile: (
+    filePath: string,
+    type: CodeAnnotationType,
+    text?: string,
+    suggestedCode?: string,
+    originalCode?: string,
+    conventionalLabel?: ConventionalLabel,
+    decorations?: ConventionalDecoration[],
+    tokenMeta?: TokenAnnotationMeta,
+    selection?: FileAnnotationSelection
+  ) => void;
   /** EXPERIMENTAL edit-to-suggestion flag (cookie setting, default OFF). Only
    * the plain all-files panel consumes it — Guided Review surfaces stay off. */
   editSuggestionsEnabled: boolean;
@@ -132,10 +172,24 @@ export interface ReviewState {
   onAddSuggestionsForFile: (filePath: string, hunks: SuggestionHunk[]) => void;
   /** Sink for a comment authored through the edit session's Selection Action
    * ("Make annotation"): line-scoped comment on pristine new-side lines. */
-  onAddEditorCommentForFile: (filePath: string, comment: EditSelectionComment) => void;
+  onAddEditorCommentForFile: (
+    filePath: string,
+    comment: EditSelectionComment
+  ) => void;
   onAddFileComment: (text: string) => void;
-  onAddFileCommentForFile: (filePath: string, text: string, fileOccurrence?: number) => void;
-  onEditAnnotation: (id: string, text?: string, suggestedCode?: string, originalCode?: string, conventionalLabel?: ConventionalLabel | null, decorations?: ConventionalDecoration[]) => void;
+  onAddFileCommentForFile: (
+    filePath: string,
+    text: string,
+    fileOccurrence?: number
+  ) => void;
+  onEditAnnotation: (
+    id: string,
+    text?: string,
+    suggestedCode?: string,
+    originalCode?: string,
+    conventionalLabel?: ConventionalLabel | null,
+    decorations?: ConventionalDecoration[]
+  ) => void;
   /** Highlight a comment without moving the viewport (in-diff click). */
   onSelectAnnotation: (id: string | null) => void;
   /** Select AND scroll the diff to a comment (sidebar / findings-list click). */
@@ -160,7 +214,7 @@ export interface ReviewState {
     commentAuthor: string,
     commentBody: string,
     text: string,
-    options?: { id?: string; artifact?: ArtifactAnnotationMeta },
+    options?: { id?: string; artifact?: ArtifactAnnotationMeta }
   ) => void;
   onSelectCommentAnnotation: (id: string | null) => void;
   onDeleteCommentAnnotation: (id: string) => void;
@@ -179,7 +233,10 @@ export interface ReviewState {
   /** Generated files the user explicitly expanded — session-local, survives
    *  panel remounts. */
   expandedGeneratedFiles: Set<string>;
-  onGeneratedFileCollapsedChange: (filePath: string, collapsed: boolean) => void;
+  onGeneratedFileCollapsedChange: (
+    filePath: string,
+    collapsed: boolean
+  ) => void;
   /** Cookie-only chrome preference (#1277): hide the Viewed controls everywhere
    *  they render. Shortcuts and viewed state itself are unaffected. */
   showViewedControls: boolean;
@@ -204,7 +261,12 @@ export interface ReviewState {
    *  card opens and its section CodeView expands + scrolls to the virtualized
    *  file item. Cleared when the guide closes so a reopen doesn't replay the
    *  last reveal. */
-  guideRevealFile?: { path: string; token: number; lineNumber?: number; side?: 'old' | 'new' } | null;
+  guideRevealFile?: {
+    path: string;
+    token: number;
+    lineNumber?: number;
+    side?: "old" | "new";
+  } | null;
   /** Sets guideRevealFile with a fresh token. Entry point for jumps that
    *  originate INSIDE the guide (section file chips) so they get the same
    *  expand-focus-scroll treatment as the sidebar paths above — a direct
@@ -232,7 +294,11 @@ export interface ReviewState {
   /** File-aware Ask AI for the all-files surface. onAskAI above resolves the
    *  file from the single-file panel's focus index, which is wrong when the
    *  selection lives in the all-files CodeView. */
-  onAskAIForFile: (filePath: string, question: string, selection?: FileAnnotationSelection) => void | Promise<boolean | void>;
+  onAskAIForFile: (
+    filePath: string,
+    question: string,
+    selection?: FileAnnotationSelection
+  ) => void | Promise<boolean | void>;
   isAILoading: boolean;
   onViewAIResponse: (questionId?: string) => void;
   onClickAIMarker: (questionId: string) => void;
@@ -255,12 +321,15 @@ export interface ReviewState {
 
   // Diff navigation
   openDiffFile: (filePath: string) => void;
-  onAllFilesVisibleFileChange: (filePath: string | null, info?: { collapsed: boolean }) => void;
+  onAllFilesVisibleFileChange: (
+    filePath: string | null,
+    info?: { collapsed: boolean }
+  ) => void;
   /** Auto-mark-viewed: the reader moved on from this file (see useAutoViewed). */
   onAllFilesFileScrolledPast: (filePath: string) => void;
   isAllFilesActive: boolean;
   // Which left panel drives the all-files item order ('list' = sections order).
-  allFilesOrder: 'tree' | 'list';
+  allFilesOrder: "tree" | "list";
   // All-files collapse-all toggle — the AllFilesCodeView registers its handler
   // here; the dock header's button (ReviewDockRightActions) invokes it.
   allFilesAllCollapsed: boolean;
@@ -269,7 +338,7 @@ export interface ReviewState {
   onAllFilesCollapsedChange: (collapsed: boolean) => void;
   // Commit metadata when a commit:<sha> diff is active — heads the all-files
   // view (description card) and seeds its files collapsed.
-  commitInfo: import('@plannotator/shared/types').CommitDiffInfo | null;
+  commitInfo: import("@plannotator/shared/types").CommitDiffInfo | null;
   semanticDiffAvailable: boolean;
   isSemanticDiffActive: boolean;
   onSemanticDiffUnavailable: () => void;
@@ -293,16 +362,20 @@ export interface ReviewState {
   openGuide?: (jobId: string) => void;
 
   // Code navigation
-  onCodeNavRequest?: (request: import('@plannotator/shared/code-nav').CodeNavRequest) => void;
+  onCodeNavRequest?: (
+    request: import("@plannotator/shared/code-nav").CodeNavRequest
+  ) => void;
   /** Token hover cards. Undefined whenever the gate or the setting is off. */
   onTokenHoverEnter?: (
-    props: import('@pierre/diffs').DiffTokenEventBaseProps,
-    filePath: string,
+    props: import("@pierre/diffs").DiffTokenEventBaseProps,
+    filePath: string
   ) => void;
   onTokenHoverLeave?: () => void;
-  codeNavTarget: import('../hooks/useCodeNav').ReferenceTarget | null;
-  onSelectCodeNavTarget: (target: import('../hooks/useCodeNav').ReferenceTarget) => void;
-  codeNavResult: import('@plannotator/shared/code-nav').CodeNavResponse | null;
+  codeNavTarget: import("../hooks/useCodeNav").ReferenceTarget | null;
+  onSelectCodeNavTarget: (
+    target: import("../hooks/useCodeNav").ReferenceTarget
+  ) => void;
+  codeNavResult: import("@plannotator/shared/code-nav").CodeNavResponse | null;
   codeNavIsLoading: boolean;
   codeNavActiveSymbol: string | null;
 }
@@ -318,7 +391,7 @@ type ContextualAIHandlers = Pick<
  */
 export function buildContextualAIHandlers(
   aiAvailable: boolean,
-  handlers: Required<ContextualAIHandlers>,
+  handlers: Required<ContextualAIHandlers>
 ): ContextualAIHandlers {
   return aiAvailable ? handlers : {};
 }
@@ -341,7 +414,8 @@ export function ReviewStateProvider({
 
 export function useReviewState(): ReviewState {
   const ctx = useContext(ReviewStateContext);
-  if (!ctx) throw new Error('useReviewState must be used within ReviewStateProvider');
+  if (!ctx)
+    throw new Error("useReviewState must be used within ReviewStateProvider");
   return ctx;
 }
 

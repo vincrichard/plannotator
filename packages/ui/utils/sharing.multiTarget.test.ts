@@ -8,6 +8,7 @@
  * pinned here.
  */
 import { describe, expect, test } from "bun:test";
+
 import { AnnotationType, type Annotation } from "../types";
 import { fromShareable, toShareable } from "./sharing";
 
@@ -24,16 +25,26 @@ const MULTI: Annotation = {
   htmlAnchor: { selector: "p.primary", tagName: "p", text: "Primary chip" },
   // Element context describes a DOM the link's recipient does not have: it
   // follows the anchor rule and never enters a share payload.
-  elementContext: { tag: "p", path: "body > p.primary", outline: "<p>Primary chip</p>" },
+  elementContext: {
+    tag: "p",
+    path: "body > p.primary",
+    outline: "<p>Primary chip</p>",
+  },
   htmlAdditionalTargets: [
-    { label: "Button", text: "Create", anchor: { selector: "span.btn", tagName: "span", text: "Create" } },
+    {
+      label: "Button",
+      text: "Create",
+      anchor: { selector: "span.btn", tagName: "span", text: "Create" },
+    },
   ],
 };
 
 describe("sharing — multi-target annotations", () => {
   test("toShareable serializes the comment without anchors or additional targets", () => {
     const shareable = toShareable([MULTI]);
-    expect(shareable).toEqual([["C", "Primary chip", "Unify these", "reviewer", undefined]]);
+    expect(shareable).toEqual([
+      ["C", "Primary chip", "Unify these", "reviewer", undefined],
+    ]);
     expect(JSON.stringify(shareable)).not.toContain("htmlAdditionalTargets");
     expect(JSON.stringify(shareable)).not.toContain("selector");
     expect(JSON.stringify(shareable)).not.toContain("elementContext");
@@ -54,10 +65,19 @@ describe("sharing — multi-target annotations", () => {
       originalText: "Approve?",
       createdA: 2,
       author: "reviewer",
-      diagramAnchor: { v: 1, family: "flowchart", kind: "node", id: "D", label: "Approve?", sourceLine: [4, 4] },
+      diagramAnchor: {
+        v: 1,
+        family: "flowchart",
+        kind: "node",
+        id: "D",
+        label: "Approve?",
+        sourceLine: [4, 4],
+      },
     };
     const shareable = toShareable([DIAGRAM]);
-    expect(shareable).toEqual([["C", "Approve?", "Rename this step", "reviewer", undefined]]);
+    expect(shareable).toEqual([
+      ["C", "Approve?", "Rename this step", "reviewer", undefined],
+    ]);
     expect(JSON.stringify(shareable)).not.toContain("diagramAnchor");
     expect(JSON.stringify(shareable)).not.toContain("sourceLine");
     const restored = fromShareable(shareable);
@@ -82,7 +102,15 @@ describe("sharing — multi-target annotations", () => {
       mentions: ["user_2", "user_7"],
     };
     const shareable = toShareable([TAGGED]);
-    expect(shareable).toEqual([["C", "Primary chip", "@Dana Ruiz can you confirm?", "reviewer", undefined]]);
+    expect(shareable).toEqual([
+      [
+        "C",
+        "Primary chip",
+        "@Dana Ruiz can you confirm?",
+        "reviewer",
+        undefined,
+      ],
+    ]);
     expect(JSON.stringify(shareable)).not.toContain("mentions");
     expect(JSON.stringify(shareable)).not.toContain("user_2");
     const restored = fromShareable(shareable);

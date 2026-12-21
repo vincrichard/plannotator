@@ -1,1 +1,1 @@
-export * from '@plannotator/core/server-session';
+export * from "@plannotator/core/server-session";

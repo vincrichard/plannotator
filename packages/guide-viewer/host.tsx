@@ -1,5 +1,6 @@
-import React, { createContext, useContext } from 'react';
-import type { DiffFile } from './types';
+import React, { createContext, useContext } from "react";
+
+import type { DiffFile } from "./types";
 
 /**
  * The guide chain (GuideView → GuideSectionCard → GuideFileCard) is rendered by
@@ -16,7 +17,7 @@ export interface GuideRevealTarget {
   path: string;
   token: number;
   lineNumber?: number;
-  side?: 'old' | 'new';
+  side?: "old" | "new";
 }
 
 /** The host's active global-search match, if it has a search. */
@@ -24,7 +25,7 @@ export interface GuideActiveSearchMatch {
   id: string;
   filePath: string;
   lineNumber?: number;
-  side?: 'addition' | 'deletion' | 'context';
+  side?: "addition" | "deletion" | "context";
 }
 
 /**
@@ -36,7 +37,7 @@ export interface GuideActiveSearchMatch {
 export interface GuideDiffRendererProps {
   files: DiffFile[];
   fileScrollTarget: { filePath: string; token: number } | null;
-  fileOrder: 'list';
+  fileOrder: "list";
   mountCollapsed: boolean;
   initialScrollPosition: number;
   onScrollPositionChange: (position: number) => void;
@@ -49,9 +50,13 @@ export interface GuideDiffRendererProps {
   /** Complete patch used to expand a cropped block only after an explicit action. */
   contextExpansionPatch?: string;
   /** Receives the excerpt grown to the requested lines; the block stays focused. */
-  onExpandContext?: (expansion: { patch: string; additions: number; deletions: number }) => void;
+  onExpandContext?: (expansion: {
+    patch: string;
+    additions: number;
+    deletions: number;
+  }) => void;
   /** An unchanged repository excerpt anchors all interactions to current source. */
-  sourceSide?: 'new';
+  sourceSide?: "new";
 }
 
 export interface GuideDiffRendererContext {
@@ -98,12 +103,17 @@ export function GuideHostProvider<P extends object>({
   value: GuideHostValue<P>;
   children: React.ReactNode;
 }) {
-  return <GuideHostContext.Provider value={value}>{children}</GuideHostContext.Provider>;
+  return (
+    <GuideHostContext.Provider value={value}>
+      {children}
+    </GuideHostContext.Provider>
+  );
 }
 
 /** Throws when no host is mounted — rendering the guide chain without one is always a wiring bug. */
 export function useGuideHost(): GuideHostValue<Record<string, unknown>> {
   const value = useContext(GuideHostContext);
-  if (!value) throw new Error('GuideHostProvider is missing above the guide chain');
+  if (!value)
+    throw new Error("GuideHostProvider is missing above the guide chain");
   return value;
 }

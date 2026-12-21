@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
+
+import type {
+  WorkspaceFileChange,
+  WorkspaceStatusPayload,
+} from "@plannotator/core/workspace-status-types";
+
 import type { VaultNode } from "../../types";
-import type { WorkspaceFileChange, WorkspaceStatusPayload } from "@plannotator/core/workspace-status-types";
 import {
   filterFileTree,
   getAggregateWorkspaceChange,
@@ -24,7 +29,11 @@ describe("FileBrowser filtering", () => {
           path: "docs/auth",
           type: "folder",
           children: [
-            { name: "middleware.md", path: "docs/auth/middleware.md", type: "file" },
+            {
+              name: "middleware.md",
+              path: "docs/auth/middleware.md",
+              type: "file",
+            },
             { name: "session.md", path: "docs/auth/session.md", type: "file" },
           ],
         },
@@ -34,27 +43,35 @@ describe("FileBrowser filtering", () => {
   ];
 
   test("keeps ancestor folders for matching descendant files", () => {
-    expect(filterFileTree(tree, getFileTreeFilterTokens("middleware"))).toEqual([
-      {
-        name: "docs",
-        path: "docs",
-        type: "folder",
-        children: [
-          {
-            name: "auth",
-            path: "docs/auth",
-            type: "folder",
-            children: [
-              { name: "middleware.md", path: "docs/auth/middleware.md", type: "file" },
-            ],
-          },
-        ],
-      },
-    ]);
+    expect(filterFileTree(tree, getFileTreeFilterTokens("middleware"))).toEqual(
+      [
+        {
+          name: "docs",
+          path: "docs",
+          type: "folder",
+          children: [
+            {
+              name: "auth",
+              path: "docs/auth",
+              type: "folder",
+              children: [
+                {
+                  name: "middleware.md",
+                  path: "docs/auth/middleware.md",
+                  type: "file",
+                },
+              ],
+            },
+          ],
+        },
+      ]
+    );
   });
 
   test("matches multiple tokens across the full path", () => {
-    expect(filterFileTree(tree, getFileTreeFilterTokens("auth session"))).toEqual([
+    expect(
+      filterFileTree(tree, getFileTreeFilterTokens("auth session"))
+    ).toEqual([
       {
         name: "docs",
         path: "docs",
@@ -65,7 +82,11 @@ describe("FileBrowser filtering", () => {
             path: "docs/auth",
             type: "folder",
             children: [
-              { name: "session.md", path: "docs/auth/session.md", type: "file" },
+              {
+                name: "session.md",
+                path: "docs/auth/session.md",
+                type: "file",
+              },
             ],
           },
         ],
@@ -85,8 +106,16 @@ describe("FileBrowser filtering", () => {
             path: "docs/auth",
             type: "folder",
             children: [
-              { name: "middleware.md", path: "docs/auth/middleware.md", type: "file" },
-              { name: "session.md", path: "docs/auth/session.md", type: "file" },
+              {
+                name: "middleware.md",
+                path: "docs/auth/middleware.md",
+                type: "file",
+              },
+              {
+                name: "session.md",
+                path: "docs/auth/session.md",
+                type: "file",
+              },
             ],
           },
         ],
@@ -115,8 +144,12 @@ describe("FileBrowser workspace status lookup", () => {
       totals: { files: 1, additions: 3, deletions: 1 },
     };
 
-    expect(normalizePathForLookup("C:\\repo\\docs/nested/a.md")).toBe("C:/repo/docs/nested/a.md");
-    expect(getWorkspaceChange("C:\\repo\\docs/nested/a.md", status)?.additions).toBe(3);
+    expect(normalizePathForLookup("C:\\repo\\docs/nested/a.md")).toBe(
+      "C:/repo/docs/nested/a.md"
+    );
+    expect(
+      getWorkspaceChange("C:\\repo\\docs/nested/a.md", status)?.additions
+    ).toBe(3);
 
     const node: VaultNode = {
       name: "nested",
@@ -124,11 +157,13 @@ describe("FileBrowser workspace status lookup", () => {
       type: "folder",
       children: [{ name: "a.md", path: "nested/a.md", type: "file" }],
     };
-    expect(getAggregateWorkspaceChange(node, "C:\\repo\\docs", status)).toEqual({
-      additions: 3,
-      deletions: 1,
-      files: 1,
-    });
+    expect(getAggregateWorkspaceChange(node, "C:\\repo\\docs", status)).toEqual(
+      {
+        additions: 3,
+        deletions: 1,
+        files: 1,
+      }
+    );
   });
 
   test("matches workspace status when configured directory has a trailing slash", () => {
@@ -156,8 +191,12 @@ describe("FileBrowser workspace status lookup", () => {
       children: [{ name: "plan.md", path: "plan.md", type: "file" }],
     };
 
-    expect(normalizePathForLookup("/repo/docs//plan.md")).toBe("/repo/docs/plan.md");
-    expect(getWorkspaceChange("/repo/docs//plan.md", status)?.additions).toBe(4);
+    expect(normalizePathForLookup("/repo/docs//plan.md")).toBe(
+      "/repo/docs/plan.md"
+    );
+    expect(getWorkspaceChange("/repo/docs//plan.md", status)?.additions).toBe(
+      4
+    );
     expect(getAggregateWorkspaceChange(node, "/repo/docs/", status)).toEqual({
       additions: 4,
       deletions: 2,
@@ -177,9 +216,15 @@ describe("FileBrowser workspace status lookup", () => {
     };
 
     expect(isFileTreeSelectionDisabled(deleted, undefined)).toBe(true);
-    expect(isFileTreeSelectionDisabled(deleted, { status: "dirty", dirty: true })).toBe(true);
-    expect(isFileTreeSelectionDisabled(deleted, { status: "missing", dirty: false })).toBe(false);
-    expect(isFileTreeSelectionDisabled({ ...deleted, status: "modified" }, undefined)).toBe(false);
+    expect(
+      isFileTreeSelectionDisabled(deleted, { status: "dirty", dirty: true })
+    ).toBe(true);
+    expect(
+      isFileTreeSelectionDisabled(deleted, { status: "missing", dirty: false })
+    ).toBe(false);
+    expect(
+      isFileTreeSelectionDisabled({ ...deleted, status: "modified" }, undefined)
+    ).toBe(false);
   });
 
   test("matches edit statuses when the UI path uses mixed separators or doubled slashes", () => {
@@ -188,8 +233,12 @@ describe("FileBrowser workspace status lookup", () => {
       ["/repo/docs/other.md", { status: "dirty" as const, dirty: true }],
     ]);
 
-    expect(getFileEditStatus("C:\\repo\\docs/plan.md", statuses)?.status).toBe("missing");
-    expect(getFileEditStatus("/repo/docs//other.md", statuses)?.status).toBe("dirty");
+    expect(getFileEditStatus("C:\\repo\\docs/plan.md", statuses)?.status).toBe(
+      "missing"
+    );
+    expect(getFileEditStatus("/repo/docs//other.md", statuses)?.status).toBe(
+      "dirty"
+    );
   });
 
   test("keeps a deleted file selectable when the missing edit status needs path normalization", () => {
@@ -239,12 +288,23 @@ describe("FileBrowser workspace status lookup", () => {
       children: [{ name: "plan.md", path: "plan.md", type: "file" }],
     };
 
-    const workspaceChange = getWorkspaceChange("/link/docs/plan.md", status, "plan.md");
-    const editStatus = getFileEditStatus("/link/docs/plan.md", editStatuses, "plan.md", status);
+    const workspaceChange = getWorkspaceChange(
+      "/link/docs/plan.md",
+      status,
+      "plan.md"
+    );
+    const editStatus = getFileEditStatus(
+      "/link/docs/plan.md",
+      editStatuses,
+      "plan.md",
+      status
+    );
 
     expect(workspaceChange?.status).toBe("deleted");
     expect(editStatus?.status).toBe("missing");
-    expect(isFileTreeSelectionDisabled(workspaceChange, editStatus)).toBe(false);
+    expect(isFileTreeSelectionDisabled(workspaceChange, editStatus)).toBe(
+      false
+    );
     expect(getAggregateWorkspaceChange(node, "/link/docs", status)).toEqual({
       additions: 0,
       deletions: 5,

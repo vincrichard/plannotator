@@ -7,6 +7,7 @@
  */
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { getPlannotatorDataDir } from "./data-dir";
 import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "./guide";
 
@@ -57,7 +58,9 @@ export function writeGuideInstructions(value: string): string {
  * instructions. Undefined when neither yields text, keeping instruction-less
  * launches byte-identical to pre-feature prompts.
  */
-export function resolveGuideLaunchInstructions(explicit?: unknown): string | undefined {
+export function resolveGuideLaunchInstructions(
+  explicit?: unknown
+): string | undefined {
   if (typeof explicit === "string" && explicit.trim() !== "") return explicit;
   const stored = readGuideInstructions();
   return stored === "" ? undefined : stored;

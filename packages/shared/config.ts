@@ -5,8 +5,7 @@
  * Runtime-agnostic: uses only node:fs, node:os, node:child_process.
  */
 
-import { join } from "path";
-import { getPlannotatorDataDir } from "./data-dir";
+import { execSync } from "child_process";
 import {
   readFileSync,
   writeFileSync,
@@ -20,12 +19,28 @@ import {
   renameSync,
   realpathSync,
 } from "fs";
-import { execSync } from "child_process";
+import { join } from "path";
 
-import type { DefaultDiffType, DiffLineBgIntensity, DiffOptions, ThemeConfig } from '@plannotator/core/config-types';
-import { isFaviconStyle, type FaviconStyle } from './favicon';
-import { isAnnotateAgentTerminalSide, type AnnotateAgentTerminalSide } from './agent-terminal';
-export type { DefaultDiffType, DiffLineBgIntensity, DiffOptions, ThemeConfig, FaviconStyle };
+import type {
+  DefaultDiffType,
+  DiffLineBgIntensity,
+  DiffOptions,
+  ThemeConfig,
+} from "@plannotator/core/config-types";
+
+import {
+  isAnnotateAgentTerminalSide,
+  type AnnotateAgentTerminalSide,
+} from "./agent-terminal";
+import { getPlannotatorDataDir } from "./data-dir";
+import { isFaviconStyle, type FaviconStyle } from "./favicon";
+export type {
+  DefaultDiffType,
+  DiffLineBgIntensity,
+  DiffOptions,
+  ThemeConfig,
+  FaviconStyle,
+};
 
 /** Single conventional comment label entry stored in config.json */
 export interface CCLabelConfig {
@@ -50,7 +65,10 @@ export type PromptRuntime =
   | "mistral-vibe";
 
 interface PromptSectionConfig {
-  [key: string]: string | Partial<Record<PromptRuntime, PromptSectionOverrides>> | undefined;
+  [key: string]:
+    | string
+    | Partial<Record<PromptRuntime, PromptSectionOverrides>>
+    | undefined;
   runtimes?: Partial<Record<PromptRuntime, PromptSectionOverrides>>;
 }
 
@@ -80,7 +98,7 @@ const PROMPT_SECTIONS = ["review", "plan", "annotate"] as const;
 
 export function mergePromptConfig(
   current?: PromptConfig,
-  partial?: PromptConfig,
+  partial?: PromptConfig
 ): PromptConfig | undefined {
   if (!current && !partial) return undefined;
 
@@ -93,9 +111,10 @@ export function mergePromptConfig(
       result[section] = {
         ...cur,
         ...par,
-        runtimes: (cur?.runtimes || par?.runtimes)
-          ? { ...cur?.runtimes, ...par?.runtimes }
-          : undefined,
+        runtimes:
+          cur?.runtimes || par?.runtimes
+            ? { ...cur?.runtimes, ...par?.runtimes }
+            : undefined,
       };
     }
   }
@@ -472,8 +491,11 @@ export interface PlannotatorConfig {
 }
 
 /** Parse the only server-writable call-review analysis flags. */
-export function parseReviewAnalysisConfig(value: unknown): PlannotatorConfig["reviewAnalysis"] | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+export function parseReviewAnalysisConfig(
+  value: unknown
+): PlannotatorConfig["reviewAnalysis"] | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return undefined;
   const input = value as Record<string, unknown>;
   const result: NonNullable<PlannotatorConfig["reviewAnalysis"]> = {};
   if (input.semanticDiff !== undefined) {
@@ -510,7 +532,9 @@ export function loadConfig(): PlannotatorConfig {
     const parsed = JSON.parse(raw);
     return typeof parsed === "object" && parsed !== null ? parsed : {};
   } catch (e) {
-    process.stderr.write(`[plannotator] Warning: failed to read config.json: ${e}\n`);
+    process.stderr.write(
+      `[plannotator] Warning: failed to read config.json: ${e}\n`
+    );
     return {};
   }
 }
@@ -558,9 +582,10 @@ let configLockStaleMs = DEFAULT_CONFIG_LOCK_STALE_MS;
  * restore the shipping values.
  */
 export function __setConfigLockTimingsForTest(
-  timings: { waitBudgetMs?: number; staleMs?: number } | null,
+  timings: { waitBudgetMs?: number; staleMs?: number } | null
 ): void {
-  configLockWaitBudgetMs = timings?.waitBudgetMs ?? DEFAULT_CONFIG_LOCK_WAIT_BUDGET_MS;
+  configLockWaitBudgetMs =
+    timings?.waitBudgetMs ?? DEFAULT_CONFIG_LOCK_WAIT_BUDGET_MS;
   configLockStaleMs = timings?.staleMs ?? DEFAULT_CONFIG_LOCK_STALE_MS;
 }
 
@@ -571,7 +596,9 @@ export function __setConfigLockTimingsForTest(
  * rather than racing two writers and hoping the interleaving reproduces.
  */
 let configSaveMergeWindowHook: (() => void) | null = null;
-export function __setConfigSaveMergeWindowHookForTest(hook: (() => void) | null): void {
+export function __setConfigSaveMergeWindowHookForTest(
+  hook: (() => void) | null
+): void {
   configSaveMergeWindowHook = hook;
 }
 
@@ -587,7 +614,9 @@ function sleepSync(ms: number): void {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   } catch {
     const until = Date.now() + ms;
-    while (Date.now() < until) { /* spin */ }
+    while (Date.now() < until) {
+      /* spin */
+    }
   }
 }
 
@@ -603,7 +632,9 @@ function acquireConfigLock(lockPath: string): boolean {
       const handle = openSync(lockPath, "wx");
       try {
         writeSync(handle, `${process.pid} ${new Date().toISOString()}\n`);
-      } catch { /* the lock is the file's existence, not its contents */ }
+      } catch {
+        /* the lock is the file's existence, not its contents */
+      }
       closeSync(handle);
       return true;
     } catch (e) {
@@ -621,7 +652,9 @@ function acquireConfigLock(lockPath: string): boolean {
         unlinkSync(lockPath);
         continue;
       }
-    } catch { /* vanished between the create and the stat: just retry */ }
+    } catch {
+      /* vanished between the create and the stat: just retry */
+    }
 
     if (Date.now() >= deadline) return false;
     sleepSync(CONFIG_LOCK_POLL_MS);
@@ -631,7 +664,9 @@ function acquireConfigLock(lockPath: string): boolean {
 function releaseConfigLock(lockPath: string): void {
   try {
     unlinkSync(lockPath);
-  } catch { /* already gone (stale takeover by another writer): nothing to do */ }
+  } catch {
+    /* already gone (stale takeover by another writer): nothing to do */
+  }
 }
 
 /**
@@ -645,13 +680,17 @@ function writeConfigAtomic(configPath: string, contents: string): void {
   let targetPath = configPath;
   try {
     if (existsSync(configPath)) targetPath = realpathSync(configPath);
-  } catch { /* unreadable link: fall back to the literal path */ }
+  } catch {
+    /* unreadable link: fall back to the literal path */
+  }
   // Rename replaces the destination's metadata with the temp file's, so carry
   // the existing file's permissions across instead of re-deciding them.
   let mode = 0o600;
   try {
     if (existsSync(targetPath)) mode = statSync(targetPath).mode & 0o777;
-  } catch { /* new file: keep the private default */ }
+  } catch {
+    /* new file: keep the private default */
+  }
   const tempPath = `${targetPath}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`;
   try {
     writeFileSync(tempPath, contents, { encoding: "utf-8", mode });
@@ -659,7 +698,9 @@ function writeConfigAtomic(configPath: string, contents: string): void {
   } catch {
     try {
       unlinkSync(tempPath);
-    } catch { /* nothing to clean up */ }
+    } catch {
+      /* nothing to clean up */
+    }
     // Same-directory rename should not fail, but a write that lands is better
     // than a settings change that is lost to an exotic filesystem.
     writeFileSync(targetPath, contents, "utf-8");
@@ -684,22 +725,25 @@ export function saveConfig(partial: Partial<PlannotatorConfig>): void {
     locked = acquireConfigLock(lockPath);
     if (!locked) {
       process.stderr.write(
-        `[plannotator] Warning: config.json lock unavailable after ${configLockWaitBudgetMs}ms; `
-        + `saving without it (a concurrent save may be overwritten).\n`,
+        `[plannotator] Warning: config.json lock unavailable after ${configLockWaitBudgetMs}ms; ` +
+          `saving without it (a concurrent save may be overwritten).\n`
       );
     }
 
     const current = loadConfig();
     configSaveMergeWindowHook?.();
-    const mergedDiffOptions = (current.diffOptions || partial.diffOptions)
-      ? { ...current.diffOptions, ...partial.diffOptions }
-      : undefined;
-    const mergedTheme = (current.theme || partial.theme)
-      ? { ...current.theme, ...partial.theme }
-      : undefined;
-    const mergedReviewAnalysis = (current.reviewAnalysis || partial.reviewAnalysis)
-      ? { ...current.reviewAnalysis, ...partial.reviewAnalysis }
-      : undefined;
+    const mergedDiffOptions =
+      current.diffOptions || partial.diffOptions
+        ? { ...current.diffOptions, ...partial.diffOptions }
+        : undefined;
+    const mergedTheme =
+      current.theme || partial.theme
+        ? { ...current.theme, ...partial.theme }
+        : undefined;
+    const mergedReviewAnalysis =
+      current.reviewAnalysis || partial.reviewAnalysis
+        ? { ...current.reviewAnalysis, ...partial.reviewAnalysis }
+        : undefined;
     const mergedPrompts = mergePromptConfig(current.prompts, partial.prompts);
     const merged = {
       ...current,
@@ -711,7 +755,9 @@ export function saveConfig(partial: Partial<PlannotatorConfig>): void {
     };
     writeConfigAtomic(getConfigPath(), JSON.stringify(merged, null, 2) + "\n");
   } catch (e) {
-    process.stderr.write(`[plannotator] Warning: failed to write config.json: ${e}\n`);
+    process.stderr.write(
+      `[plannotator] Warning: failed to write config.json: ${e}\n`
+    );
   } finally {
     if (locked && lockPath) releaseConfigLock(lockPath);
   }
@@ -723,7 +769,11 @@ export function saveConfig(partial: Partial<PlannotatorConfig>): void {
  */
 export function detectGitUser(cwd?: string): string | null {
   try {
-    const name = execSync("git config user.name", { cwd, encoding: "utf-8", timeout: 3000 }).trim();
+    const name = execSync("git config user.name", {
+      cwd,
+      encoding: "utf-8",
+      timeout: 3000,
+    }).trim();
     return name || null;
   } catch {
     return null;
@@ -734,7 +784,10 @@ export function detectGitUser(cwd?: string): string | null {
  * Build the serverConfig payload for API responses.
  * Reads config.json fresh each call so the response reflects the latest file on disk.
  */
-export function getServerConfig(gitUser: string | null, agentToolIntegration?: string | null): {
+export function getServerConfig(
+  gitUser: string | null,
+  agentToolIntegration?: string | null
+): {
   displayName?: string;
   diffOptions?: DiffOptions;
   theme?: ThemeConfig;
@@ -773,9 +826,15 @@ export function getServerConfig(gitUser: string | null, agentToolIntegration?: s
       callFlow: cfg.reviewAnalysis?.callFlow === true,
     },
     gitUser: gitUser ?? undefined,
-    ...(cfg.conventionalComments !== undefined && { conventionalComments: cfg.conventionalComments }),
-    ...(cfg.conventionalLabels !== undefined && { conventionalLabels: cfg.conventionalLabels }),
-    ...(isAgentTerminalSide(cfg.agentTerminalSide) && { agentTerminalSide: cfg.agentTerminalSide }),
+    ...(cfg.conventionalComments !== undefined && {
+      conventionalComments: cfg.conventionalComments,
+    }),
+    ...(cfg.conventionalLabels !== undefined && {
+      conventionalLabels: cfg.conventionalLabels,
+    }),
+    ...(isAgentTerminalSide(cfg.agentTerminalSide) && {
+      agentTerminalSide: cfg.agentTerminalSide,
+    }),
     ...(typeof cfg.agentTerminalDefaultAgent === "string" &&
       cfg.agentTerminalDefaultAgent !== "" && {
         agentTerminalDefaultAgent: cfg.agentTerminalDefaultAgent,
@@ -811,7 +870,7 @@ export function getServerConfig(gitUser: string | null, agentToolIntegration?: s
 function agentToolAdvert(
   cfg: PlannotatorConfig,
   env: boolean | undefined,
-  host: AgentToolHost | null,
+  host: AgentToolHost | null
 ): {
   agentTool?: boolean;
   agentToolConfigured?: boolean;
@@ -820,7 +879,10 @@ function agentToolAdvert(
   agentToolEnabled?: boolean;
 } {
   const configured = parseConfigBoolean(cfg.agentTool);
-  if (!host) return configured !== undefined ? { agentTool: configured, agentToolConfigured: true } : {};
+  if (!host)
+    return configured !== undefined
+      ? { agentTool: configured, agentToolConfigured: true }
+      : {};
   const value = configured ?? AGENT_TOOL_DEFAULTS[host];
   return {
     agentTool: value,
@@ -845,7 +907,7 @@ function agentToolAdvert(
  * from core, so both runtimes end up on the same implementation.
  */
 export function isAgentTerminalSide(
-  value: unknown,
+  value: unknown
 ): value is NonNullable<PlannotatorConfig["agentTerminalSide"]> {
   return isAnnotateAgentTerminalSide(value);
 }
@@ -855,10 +917,20 @@ export function isAgentTerminalSide(
  * 'since-base' (the composite "what would GitHub show" view). Users with an
  * explicit defaultDiffType keep their choice.
  */
-export function resolveDefaultDiffType(cfg?: PlannotatorConfig): DefaultDiffType {
+export function resolveDefaultDiffType(
+  cfg?: PlannotatorConfig
+): DefaultDiffType {
   const v = cfg?.diffOptions?.defaultDiffType as string | undefined;
-  if (v === 'branch') return 'merge-base';
-  return v === 'since-base' || v === 'local-vs-remote' || v === 'uncommitted' || v === 'unstaged' || v === 'staged' || v === 'merge-base' || v === 'all' ? v : 'since-base';
+  if (v === "branch") return "merge-base";
+  return v === "since-base" ||
+    v === "local-vs-remote" ||
+    v === "uncommitted" ||
+    v === "unstaged" ||
+    v === "staged" ||
+    v === "merge-base" ||
+    v === "all"
+    ? v
+    : "since-base";
 }
 
 /**
@@ -961,10 +1033,11 @@ export function resolveGuideHistory(config: PlannotatorConfig): boolean {
  */
 export function resolveReviewProgress(
   config: PlannotatorConfig,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const v = env.PLANNOTATOR_REVIEW_PROGRESS?.trim().toLowerCase();
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") return false;
+  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+    return false;
   if (v === "1" || v === "true" || v === "on") return true;
   return coerceConfigBoolean(config.reviewProgress, true);
 }
@@ -980,7 +1053,7 @@ export function resolveReviewProgress(
  */
 export function resolveAutoUpdate(
   config: PlannotatorConfig,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const fromEnv = parseAutoUpdateEnv(env);
   if (fromEnv !== undefined) return fromEnv;
@@ -1000,7 +1073,7 @@ export function resolveAutoUpdate(
  */
 export function resolveUpdateCheck(
   config: PlannotatorConfig,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const fromEnv = parseUpdateCheckEnv(env);
   if (fromEnv !== undefined) return fromEnv;
@@ -1008,10 +1081,13 @@ export function resolveUpdateCheck(
 }
 
 /** The PLANNOTATOR_UPDATE_CHECK override, or undefined when it does not decide. */
-export function parseUpdateCheckEnv(env: NodeJS.ProcessEnv = process.env): boolean | undefined {
+export function parseUpdateCheckEnv(
+  env: NodeJS.ProcessEnv = process.env
+): boolean | undefined {
   const v = env.PLANNOTATOR_UPDATE_CHECK?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") return false;
+  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+    return false;
   return undefined;
 }
 
@@ -1028,11 +1104,12 @@ export function parseUpdateCheckEnv(env: NodeJS.ProcessEnv = process.env): boole
  */
 export function resolveClaudeCodeMod(
   config: PlannotatorConfig,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const v = env.PLANNOTATOR_CLAUDE_MOD?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") return false;
+  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+    return false;
   return coerceConfigBoolean(config.claudeCodeMod, true);
 }
 
@@ -1072,15 +1149,25 @@ export const AGENT_TOOL_DEFAULTS: Readonly<Record<AgentToolHost, boolean>> = {
  * `oh-my-pi` is a `plannotator` run from OMP's shell, which has none either
  * (the CLI only ever passes a session-bridge host, which is never `oh-my-pi`).
  */
-export function agentToolHostOf(host: string | null | undefined): AgentToolHost | null {
-  return host === "claude-code" || host === "pi" || host === "oh-my-pi" || host === "opencode" ? host : null;
+export function agentToolHostOf(
+  host: string | null | undefined
+): AgentToolHost | null {
+  return host === "claude-code" ||
+    host === "pi" ||
+    host === "oh-my-pi" ||
+    host === "opencode"
+    ? host
+    : null;
 }
 
 /** The PLANNOTATOR_AGENT_TOOL override, or undefined when it does not decide. */
-export function parseAgentToolEnv(env: NodeJS.ProcessEnv = process.env): boolean | undefined {
+export function parseAgentToolEnv(
+  env: NodeJS.ProcessEnv = process.env
+): boolean | undefined {
   const v = env.PLANNOTATOR_AGENT_TOOL?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") return false;
+  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+    return false;
   return undefined;
 }
 
@@ -1100,9 +1187,13 @@ export function parseAgentToolEnv(env: NodeJS.ProcessEnv = process.env): boolean
 export function resolveAgentTool(
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv,
-  host: AgentToolHost,
+  host: AgentToolHost
 ): boolean {
-  return parseAgentToolEnv(env) ?? parseConfigBoolean(config.agentTool) ?? AGENT_TOOL_DEFAULTS[host];
+  return (
+    parseAgentToolEnv(env) ??
+    parseConfigBoolean(config.agentTool) ??
+    AGENT_TOOL_DEFAULTS[host]
+  );
 }
 
 /**
@@ -1124,18 +1215,28 @@ export const INBOX_TOOL_DEFAULTS: Readonly<Record<InboxToolHost, boolean>> = {
   opencode: AGENT_TOOL_DEFAULTS.opencode,
 };
 
-export const INBOX_TOOL_HOSTS: readonly InboxToolHost[] = ["claude-code", "pi", "opencode"];
+export const INBOX_TOOL_HOSTS: readonly InboxToolHost[] = [
+  "claude-code",
+  "pi",
+  "opencode",
+];
 
 /** The PLANNOTATOR_INBOX_TOOL override, or undefined when it does not decide. */
-export function parseInboxToolEnv(env: NodeJS.ProcessEnv = process.env): boolean | undefined {
+export function parseInboxToolEnv(
+  env: NodeJS.ProcessEnv = process.env
+): boolean | undefined {
   const v = env.PLANNOTATOR_INBOX_TOOL?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") return false;
+  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+    return false;
   return undefined;
 }
 
 /** config.inboxTool for one host: the shared boolean, the host's own entry, or undefined. */
-export function configuredInboxTool(config: PlannotatorConfig, host: InboxToolHost): boolean | undefined {
+export function configuredInboxTool(
+  config: PlannotatorConfig,
+  host: InboxToolHost
+): boolean | undefined {
   const value = config.inboxTool;
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return parseConfigBoolean((value as Record<string, unknown>)[host]);
@@ -1152,13 +1253,20 @@ export function configuredInboxTool(config: PlannotatorConfig, host: InboxToolHo
 export function resolveInboxTool(
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv,
-  host: InboxToolHost,
+  host: InboxToolHost
 ): boolean {
-  return parseInboxToolEnv(env) ?? configuredInboxTool(config, host) ?? INBOX_TOOL_DEFAULTS[host];
+  return (
+    parseInboxToolEnv(env) ??
+    configuredInboxTool(config, host) ??
+    INBOX_TOOL_DEFAULTS[host]
+  );
 }
 
 /** config.inboxReminder for one host: the shared boolean, the host's own entry, or undefined. */
-export function configuredInboxReminder(config: PlannotatorConfig, host: InboxToolHost): boolean | undefined {
+export function configuredInboxReminder(
+  config: PlannotatorConfig,
+  host: InboxToolHost
+): boolean | undefined {
   const value = config.inboxReminder;
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return parseConfigBoolean((value as Record<string, unknown>)[host]);
@@ -1176,9 +1284,12 @@ export function configuredInboxReminder(config: PlannotatorConfig, host: InboxTo
 export function resolveInboxReminder(
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv,
-  host: InboxToolHost,
+  host: InboxToolHost
 ): boolean {
-  return resolveInboxTool(config, env, host) && (configuredInboxReminder(config, host) ?? true);
+  return (
+    resolveInboxTool(config, env, host) &&
+    (configuredInboxReminder(config, host) ?? true)
+  );
 }
 
 /**
@@ -1194,19 +1305,23 @@ export function resolveInboxReminder(
  */
 export function resolveInboxPhones(
   config: PlannotatorConfig,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const v = env.PLANNOTATOR_INBOX_PHONES?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") return false;
+  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+    return false;
   return coerceConfigBoolean(config.inboxPhones, false);
 }
 
 /** The PLANNOTATOR_INBOX_TAILSCALE override, or undefined when it does not decide. */
-export function parseInboxTailscaleEnv(env: NodeJS.ProcessEnv = process.env): boolean | undefined {
+export function parseInboxTailscaleEnv(
+  env: NodeJS.ProcessEnv = process.env
+): boolean | undefined {
   const v = env.PLANNOTATOR_INBOX_TAILSCALE?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") return false;
+  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+    return false;
   return undefined;
 }
 
@@ -1226,7 +1341,7 @@ export type InboxTailscaleSource = "flag" | "env" | "config" | "default";
 export function resolveInboxTailscale(
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env,
-  flag = false,
+  flag = false
 ): { on: boolean; source: InboxTailscaleSource } {
   const fromEnv = parseInboxTailscaleEnv(env);
   if (fromEnv !== undefined) return { on: fromEnv, source: "env" };
@@ -1242,14 +1357,21 @@ export function resolveInboxTailscale(
  * are empty, or carry whitespace or control characters are dropped: a login
  * is one token.
  */
-export function resolveInboxTailscaleAllow(config: PlannotatorConfig): string[] {
+export function resolveInboxTailscaleAllow(
+  config: PlannotatorConfig
+): string[] {
   const value = config.inboxTailscaleAllow;
   if (!Array.isArray(value)) return [];
   const out: string[] = [];
   for (const entry of value) {
     if (typeof entry !== "string") continue;
     const login = entry.trim().toLowerCase();
-    if (login === "" || /[\s\u0000-\u001f\u007f]/.test(login) || out.includes(login)) continue;
+    if (
+      login === "" ||
+      /[\s\u0000-\u001f\u007f]/.test(login) ||
+      out.includes(login)
+    )
+      continue;
     out.push(login);
   }
   return out;
@@ -1268,14 +1390,20 @@ export function agentToolSaveFailed(toSave: { agentTool?: unknown }): boolean {
 }
 
 /** The PLANNOTATOR_AUTO_UPDATE override, or undefined when it does not decide. */
-export function parseAutoUpdateEnv(env: NodeJS.ProcessEnv = process.env): boolean | undefined {
+export function parseAutoUpdateEnv(
+  env: NodeJS.ProcessEnv = process.env
+): boolean | undefined {
   const v = env.PLANNOTATOR_AUTO_UPDATE?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") return false;
+  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+    return false;
   return undefined;
 }
 
-export function resolveUseJina(cliNoJina: boolean, config: PlannotatorConfig): boolean {
+export function resolveUseJina(
+  cliNoJina: boolean,
+  config: PlannotatorConfig
+): boolean {
   // CLI flag has highest priority
   if (cliNoJina) return false;
 
@@ -1295,7 +1423,10 @@ export function resolveUseJina(cliNoJina: boolean, config: PlannotatorConfig): b
  * Priority (highest wins):
  *   PLANNOTATOR_SHARE env var  →  config.share  →  default true
  */
-export function resolveSharingEnabled(config: PlannotatorConfig, env: NodeJS.ProcessEnv = process.env): boolean {
+export function resolveSharingEnabled(
+  config: PlannotatorConfig,
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
   const envVal = env.PLANNOTATOR_SHARE;
   if (envVal !== undefined) return envVal !== "disabled";
   if (config.share !== undefined) return config.share !== "disabled";
@@ -1335,16 +1466,23 @@ const warnedInvalidGuideShareUrls = new Set<string>();
  * setting must never break a server launch or a CLI run. Whether sharing is
  * allowed at all is a separate question (`resolveSharingEnabled`).
  */
-export function resolveGuideShareUrl(config: PlannotatorConfig, env: NodeJS.ProcessEnv = process.env): string {
+export function resolveGuideShareUrl(
+  config: PlannotatorConfig,
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const envVal = env.PLANNOTATOR_GUIDE_SHARE_URL;
-  const raw = envVal !== undefined && envVal.trim() !== "" ? envVal : config.guideShareUrl;
-  if (typeof raw !== "string" || raw.trim() === "") return DEFAULT_GUIDE_SHARE_URL;
+  const raw =
+    envVal !== undefined && envVal.trim() !== ""
+      ? envVal
+      : config.guideShareUrl;
+  if (typeof raw !== "string" || raw.trim() === "")
+    return DEFAULT_GUIDE_SHARE_URL;
   const normalized = normalizeGuideShareUrl(raw);
   if (normalized) return normalized;
   if (!warnedInvalidGuideShareUrls.has(raw)) {
     warnedInvalidGuideShareUrls.add(raw);
     process.stderr.write(
-      `[plannotator] Warning: invalid guide share URL ${JSON.stringify(raw)} — expected an http(s) URL; using ${DEFAULT_GUIDE_SHARE_URL}\n`,
+      `[plannotator] Warning: invalid guide share URL ${JSON.stringify(raw)} — expected an http(s) URL; using ${DEFAULT_GUIDE_SHARE_URL}\n`
     );
   }
   return DEFAULT_GUIDE_SHARE_URL;
@@ -1395,7 +1533,7 @@ export function resolveUrlHost(config: PlannotatorConfig): string | undefined {
   if (!warnedInvalidUrlHosts.has(host)) {
     warnedInvalidUrlHosts.add(host);
     process.stderr.write(
-      `[plannotator] Warning: invalid advertised URL host ${JSON.stringify(host)} — expected a bare hostname, IPv4, or bracketed IPv6 (no scheme, port, or path); using localhost\n`,
+      `[plannotator] Warning: invalid advertised URL host ${JSON.stringify(host)} — expected a bare hostname, IPv4, or bracketed IPv6 (no scheme, port, or path); using localhost\n`
     );
   }
   return undefined;
@@ -1409,7 +1547,7 @@ export function resolveUrlHost(config: PlannotatorConfig): string | undefined {
  * review surface and submit annotations through the external annotation API.
  */
 export function resolveAIEnabled(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): boolean {
   return env.PLANNOTATOR_AI?.toLowerCase() !== "disabled";
 }
@@ -1470,7 +1608,7 @@ export function resolveClaudeSandbox(config: PlannotatorConfig): boolean {
 export function resolveGitRemoteCheck(
   cliNoGitRemoteCheck: boolean,
   config: PlannotatorConfig,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): boolean {
   if (cliNoGitRemoteCheck) return false;
   const envVal = env.PLANNOTATOR_GIT_REMOTE_CHECK;
@@ -1526,7 +1664,7 @@ export interface BitbucketCredentials {
  */
 export function resolveBitbucketCredentials(
   config: PlannotatorConfig,
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = process.env
 ): BitbucketCredentials | null {
   const clean = (v: unknown): string | undefined =>
     typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
@@ -1549,20 +1687,31 @@ export function resolveBitbucketCredentials(
  * are sent to this URL, so anything that is not `https:` — or `http:` on a
  * loopback host — is refused with a warning and the default is used.
  */
-export function resolveBitbucketApiUrl(env: Record<string, string | undefined> = process.env): string {
+export function resolveBitbucketApiUrl(
+  env: Record<string, string | undefined> = process.env
+): string {
   const raw = env.PLANNOTATOR_BITBUCKET_API_URL?.trim();
   if (!raw) return DEFAULT_BITBUCKET_API_URL;
   try {
     const u = new URL(raw);
-    const loopback = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
-    if ((u.protocol === "https:" || (u.protocol === "http:" && loopback)) && !u.username && !u.password) {
+    const loopback =
+      u.hostname === "localhost" ||
+      u.hostname === "127.0.0.1" ||
+      u.hostname === "[::1]";
+    if (
+      (u.protocol === "https:" || (u.protocol === "http:" && loopback)) &&
+      !u.username &&
+      !u.password
+    ) {
       return `${u.origin}${u.pathname.replace(/\/+$/, "")}`;
     }
-  } catch { /* fall through */ }
+  } catch {
+    /* fall through */
+  }
   if (!warnedBitbucketApiUrls.has(raw)) {
     warnedBitbucketApiUrls.add(raw);
     console.error(
-      `[plannotator] Ignoring PLANNOTATOR_BITBUCKET_API_URL: must be an https URL (or http on localhost). Using ${DEFAULT_BITBUCKET_API_URL}.`,
+      `[plannotator] Ignoring PLANNOTATOR_BITBUCKET_API_URL: must be an https URL (or http on localhost). Using ${DEFAULT_BITBUCKET_API_URL}.`
     );
   }
   return DEFAULT_BITBUCKET_API_URL;

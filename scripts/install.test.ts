@@ -8,6 +8,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -17,9 +18,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { quoteHookWord } from "../packages/shared/t3-hook-command";
 
 const scriptsDir = import.meta.dir;
@@ -45,7 +46,9 @@ describe("install.sh", () => {
     // the EnterPlanMode hook, then "modules", the Claude Code mod).
     expect(script).not.toMatch(/>\s*"\$PLUGIN_HOOKS"/);
     expect(script).not.toContain("<< 'HOOKS_EOF'");
-    expect(script).toContain('repair_legacy_plugin_hooks "$PLUGIN_MARKETPLACE_DIR" || true');
+    expect(script).toContain(
+      'repair_legacy_plugin_hooks "$PLUGIN_MARKETPLACE_DIR" || true'
+    );
   });
 
   test("installs to ~/.local/bin", () => {
@@ -76,7 +79,7 @@ describe("install.sh", () => {
     expect(script).toContain("git clone --depth 1 --filter=blob:none --sparse");
     // Sparse set extended to also fetch the command stubs from the checkout.
     expect(script).toContain(
-      "git sparse-checkout set apps/skills apps/kiro-cli apps/vibe apps/opencode-plugin/commands apps/gemini/commands",
+      "git sparse-checkout set apps/skills apps/kiro-cli apps/vibe apps/opencode-plugin/commands apps/gemini/commands"
     );
     expect(script).toContain("CLAUDE_SKILLS_DIR");
     expect(script).toContain("AGENTS_SKILLS_DIR");
@@ -87,21 +90,35 @@ describe("install.sh", () => {
     // apps/skills/core. Sourced separately because `!`…`` injection is a
     // Claude-Code-only extension.
     for (const skill of CORE_SKILLS) {
-      expect(script).toContain(`copy_skill_if_present apps/skills/claude/${skill} "$CLAUDE_SKILLS_DIR"`);
-      expect(script).toContain(`copy_skill_if_present apps/skills/core/${skill} "$AGENTS_SKILLS_DIR"`);
+      expect(script).toContain(
+        `copy_skill_if_present apps/skills/claude/${skill} "$CLAUDE_SKILLS_DIR"`
+      );
+      expect(script).toContain(
+        `copy_skill_if_present apps/skills/core/${skill} "$AGENTS_SKILLS_DIR"`
+      );
     }
     // The knowledge skill has no Claude-only injection form: both scopes
     // install the single-sourced apps/skills/core/plannotator copy.
-    expect(script).toContain('copy_skill_if_present apps/skills/core/plannotator "$CLAUDE_SKILLS_DIR"');
-    expect(script).toContain('copy_skill_if_present apps/skills/core/plannotator "$AGENTS_SKILLS_DIR"');
+    expect(script).toContain(
+      'copy_skill_if_present apps/skills/core/plannotator "$CLAUDE_SKILLS_DIR"'
+    );
+    expect(script).toContain(
+      'copy_skill_if_present apps/skills/core/plannotator "$AGENTS_SKILLS_DIR"'
+    );
     // Codex no longer receives a skills install (core skills live in ~/.agents/skills).
-    expect(script).not.toContain('copy_skill_if_present apps/skills/core/plannotator-review "$CODEX_SKILLS_DIR"');
+    expect(script).not.toContain(
+      'copy_skill_if_present apps/skills/core/plannotator-review "$CODEX_SKILLS_DIR"'
+    );
     // Extras are not default-installed anywhere except Kiro.
-    expect(script).not.toContain("copy_skill_if_present apps/skills/extra/plannotator-compound");
+    expect(script).not.toContain(
+      "copy_skill_if_present apps/skills/extra/plannotator-compound"
+    );
     expect(script).not.toContain('cp -r apps/skills/* "$CLAUDE_SKILLS_DIR/"');
     // Missing git is a hard failure with an actionable message, not a silent
     // skip — the legacy commands are gone, so a no-skill install is broken.
-    expect(script).toContain("Error: git is required to install Plannotator's skills and slash commands.");
+    expect(script).toContain(
+      "Error: git is required to install Plannotator's skills and slash commands."
+    );
     expect(script).toContain("Install git, then run this installer again.");
   });
 
@@ -109,9 +126,13 @@ describe("install.sh", () => {
     // A command file may only be removed once its same-name skill exists on
     // disk, and the cleanup must run AFTER the skill install — so a failed
     // fetch or an old pinned tag never deletes commands without replacement.
-    expect(script).toContain('if [ -d "$CLAUDE_SKILLS_DIR/$cmd" ] && [ -f "$CLAUDE_COMMANDS_DIR/$cmd.md" ]');
-    const cleanupIndex = script.indexOf('Removed legacy Claude command');
-    const installIndex = script.indexOf('copy_skill_if_present apps/skills/claude/plannotator-review');
+    expect(script).toContain(
+      'if [ -d "$CLAUDE_SKILLS_DIR/$cmd" ] && [ -f "$CLAUDE_COMMANDS_DIR/$cmd.md" ]'
+    );
+    const cleanupIndex = script.indexOf("Removed legacy Claude command");
+    const installIndex = script.indexOf(
+      "copy_skill_if_present apps/skills/claude/plannotator-review"
+    );
     expect(installIndex).toBeGreaterThan(0);
     expect(cleanupIndex).toBeGreaterThan(installIndex);
   });
@@ -127,7 +148,13 @@ describe("install.sh", () => {
 
   test("guided install: flags, tty gating, prefs persistence, flip pass", () => {
     // Wizard flags exist.
-    for (const flag of ["--extras", "--no-extras", "--model-invocable", "--non-interactive", "--reconfigure"]) {
+    for (const flag of [
+      "--extras",
+      "--no-extras",
+      "--model-invocable",
+      "--non-interactive",
+      "--reconfigure",
+    ]) {
       expect(script).toContain(flag);
     }
     // Prompts require a real terminal: all wizard I/O runs on /dev/tty so
@@ -138,7 +165,9 @@ describe("install.sh", () => {
     // Answers persist to the data dir and silent re-runs reuse them.
     expect(script).toContain('PREFS_FILE="$_config_dir/install-prefs"');
     // Extras install is delegated to the skills CLI with the terminal attached.
-    expect(script).toContain("npx skills add backnotprop/plannotator/apps/skills/extra --global < /dev/tty");
+    expect(script).toContain(
+      "npx skills add backnotprop/plannotator/apps/skills/extra --global < /dev/tty"
+    );
     // Flip pass unlocks INSTALLED copies only (repo sources always stay
     // locked) and flips the Codex sidecar to match.
     expect(script).toContain("grep -v '^disable-model-invocation: true$'");
@@ -160,8 +189,12 @@ describe("install.sh", () => {
   test("installs OpenCode and Gemini commands from the checkout, not heredocs", () => {
     // Command stubs/TOMLs are copied verbatim from the sparse checkout.
     expect(script).toContain("copy_commands_if_present");
-    expect(script).toContain('copy_commands_if_present apps/opencode-plugin/commands "$OPENCODE_COMMANDS_DIR"');
-    expect(script).toContain('copy_commands_if_present apps/gemini/commands "$GEMINI_COMMANDS_DIR"');
+    expect(script).toContain(
+      'copy_commands_if_present apps/opencode-plugin/commands "$OPENCODE_COMMANDS_DIR"'
+    );
+    expect(script).toContain(
+      'copy_commands_if_present apps/gemini/commands "$GEMINI_COMMANDS_DIR"'
+    );
     // Gemini commands only when ~/.gemini exists.
     expect(script).toContain('if [ -d "$HOME/.gemini" ]; then');
     // The old command heredocs must be gone entirely.
@@ -177,20 +210,34 @@ describe("install.sh", () => {
     expect(script).toContain("$HOME/.kiro/skills");
     expect(script).toContain('if [ "$kiro_available" -eq 1 ]');
     // Kiro-specific skills (origin baked in) come from apps/kiro-cli/skills.
-    expect(script).toContain('copy_skill_if_present apps/kiro-cli/skills/plannotator-review "$KIRO_SKILLS_DIR"');
-    expect(script).toContain('copy_skill_if_present apps/kiro-cli/skills/plannotator-annotate "$KIRO_SKILLS_DIR"');
+    expect(script).toContain(
+      'copy_skill_if_present apps/kiro-cli/skills/plannotator-review "$KIRO_SKILLS_DIR"'
+    );
+    expect(script).toContain(
+      'copy_skill_if_present apps/kiro-cli/skills/plannotator-annotate "$KIRO_SKILLS_DIR"'
+    );
     // The knowledge skill has no Kiro-specific form either, so Kiro gets the
     // same single-sourced core copy as Claude and ~/.agents. Kiro shipping
     // only the action skills and no CLI reference was the #1377 install-reach
     // gap; assert the copy line so the scope cannot be dropped again.
-    expect(script).toContain('copy_skill_if_present apps/skills/core/plannotator "$KIRO_SKILLS_DIR"');
+    expect(script).toContain(
+      'copy_skill_if_present apps/skills/core/plannotator "$KIRO_SKILLS_DIR"'
+    );
     // The two extras Kiro keeps receiving come from apps/skills/extra.
-    expect(script).toContain('copy_skill_if_present apps/skills/extra/plannotator-setup-goal "$KIRO_SKILLS_DIR"');
-    expect(script).toContain('copy_skill_if_present apps/skills/extra/plannotator-visual-explainer "$KIRO_SKILLS_DIR"');
+    expect(script).toContain(
+      'copy_skill_if_present apps/skills/extra/plannotator-setup-goal "$KIRO_SKILLS_DIR"'
+    );
+    expect(script).toContain(
+      'copy_skill_if_present apps/skills/extra/plannotator-visual-explainer "$KIRO_SKILLS_DIR"'
+    );
     // sparse-checkout fetches apps/kiro-cli (skills + agent example).
-    expect(script).toContain("git sparse-checkout set apps/skills apps/kiro-cli apps/vibe");
+    expect(script).toContain(
+      "git sparse-checkout set apps/skills apps/kiro-cli apps/vibe"
+    );
     // The installer also writes the example custom agent to ~/.kiro/agents.
-    expect(script).toContain('cp apps/kiro-cli/agents/plannotator.json "$HOME/.kiro/agents/plannotator.json"');
+    expect(script).toContain(
+      'cp apps/kiro-cli/agents/plannotator.json "$HOME/.kiro/agents/plannotator.json"'
+    );
     // Parity: no bespoke flag, like every other agent.
     expect(script).not.toContain("--kiro");
     expect(script).not.toContain("INSTALL_KIRO");
@@ -203,24 +250,38 @@ describe("install.sh", () => {
     expect(script).toContain('[ -d "$VIBE_HOME" ]');
     expect(script).toContain('VIBE_HOME="${VIBE_HOME:-$HOME/.vibe}"');
     expect(script).toContain("VIBE_SKILLS_DIR");
-    expect(script).toContain('$VIBE_HOME/skills');
+    expect(script).toContain("$VIBE_HOME/skills");
     expect(script).toContain('if [ "$vibe_available" -eq 1 ]');
     // Vibe-specific skills (origin baked in) come from apps/vibe/skills.
-    for (const skill of ["plannotator-review", "plannotator-annotate", "plannotator-last"]) {
-      expect(script).toContain(`copy_skill_if_present apps/vibe/skills/${skill} "$VIBE_SKILLS_DIR"`);
+    for (const skill of [
+      "plannotator-review",
+      "plannotator-annotate",
+      "plannotator-last",
+    ]) {
+      expect(script).toContain(
+        `copy_skill_if_present apps/vibe/skills/${skill} "$VIBE_SKILLS_DIR"`
+      );
     }
     // The knowledge skill is agent-agnostic and single-sourced in apps/skills/core.
-    expect(script).toContain('copy_skill_if_present apps/skills/core/plannotator "$VIBE_SKILLS_DIR"');
+    expect(script).toContain(
+      'copy_skill_if_present apps/skills/core/plannotator "$VIBE_SKILLS_DIR"'
+    );
     // sparse-checkout fetches apps/vibe (skills + hook templates).
-    expect(script).toContain("git sparse-checkout set apps/skills apps/kiro-cli apps/vibe");
+    expect(script).toContain(
+      "git sparse-checkout set apps/skills apps/kiro-cli apps/vibe"
+    );
     // Managed marker block so the hook coexists with the user's own hooks.toml.
-    expect(script).toContain('VIBE_MANAGED_START="# >>> plannotator-managed-vibe-hooks (managed; do not edit) >>>"');
-    expect(script).toContain('VIBE_MANAGED_END="# <<< plannotator-managed-vibe-hooks <<<"');
+    expect(script).toContain(
+      'VIBE_MANAGED_START="# >>> plannotator-managed-vibe-hooks (managed; do not edit) >>>"'
+    );
+    expect(script).toContain(
+      'VIBE_MANAGED_END="# <<< plannotator-managed-vibe-hooks <<<"'
+    );
     // The hook command is argv-only with the absolute binary path (no env
     // prefix) so it survives both shell and shell-free hook executors, and
     // origin detection happens in the binary from the hook payload.
     expect(script).toContain('command = "${PLANNOTATOR_BIN}"');
-    expect(script).toContain("PLANNOTATOR_BIN=\"${INSTALL_DIR}/plannotator\"");
+    expect(script).toContain('PLANNOTATOR_BIN="${INSTALL_DIR}/plannotator"');
     expect(script).toContain('match = "exit_plan_mode"');
     // Hooks are stable in Vibe 2.25+; no config.toml flag is written, and the
     // installer must not touch $VIBE_HOME/config.toml at all.
@@ -235,7 +296,7 @@ describe("install.sh", () => {
     // Claude Code commands are deprecated in favor of skills — remove the files.
     expect(script).toContain("CLAUDE_COMMANDS_DIR");
     expect(script).toContain(
-      "for cmd in plannotator-review plannotator-annotate plannotator-last; do",
+      "for cmd in plannotator-review plannotator-annotate plannotator-last; do"
     );
     // The legacy ~/.agents cleanup block (review/annotate/last) is GONE —
     // core skills now intentionally live in ~/.agents/skills.
@@ -244,37 +305,49 @@ describe("install.sh", () => {
     // previously-stale compound/setup-goal.
     expect(script).toContain("STALE_CODEX_SKILLS_DIR");
     expect(script).toContain(
-      "for skill in plannotator-review plannotator-annotate plannotator-last plannotator-compound plannotator-setup-goal; do",
+      "for skill in plannotator-review plannotator-annotate plannotator-last plannotator-compound plannotator-setup-goal; do"
     );
     // Extras stop being managed in the Claude and shared-agent scopes.
-    expect(script).toContain("plannotator-compound plannotator-setup-goal plannotator-visual-explainer");
+    expect(script).toContain(
+      "plannotator-compound plannotator-setup-goal plannotator-visual-explainer"
+    );
     // plannotator-archive no longer ships as a skill — a stale installed copy
     // is removed unconditionally from every skill scope.
     expect(script).toContain(
-      'for scope in "$CLAUDE_SKILLS_DIR" "$AGENTS_SKILLS_DIR" "$KIRO_SKILLS_DIR" "$VIBE_SKILLS_DIR"; do',
+      'for scope in "$CLAUDE_SKILLS_DIR" "$AGENTS_SKILLS_DIR" "$KIRO_SKILLS_DIR" "$VIBE_SKILLS_DIR"; do'
     );
     expect(script).toContain('rm -rf "$scope/plannotator-archive"');
     // The removed /plannotator-archive OpenCode command stub is swept too.
-    expect(script).toContain('rm -f "$OPENCODE_COMMANDS_DIR/plannotator-archive.md"');
+    expect(script).toContain(
+      'rm -f "$OPENCODE_COMMANDS_DIR/plannotator-archive.md"'
+    );
   });
 
   test("suggests installing extras via npx skills add", () => {
-    expect(script).toContain("Optional skills (compound planning, setup-goal, visual explainer):");
-    expect(script).toContain("npx skills add backnotprop/plannotator/apps/skills/extra --global");
+    expect(script).toContain(
+      "Optional skills (compound planning, setup-goal, visual explainer):"
+    );
+    expect(script).toContain(
+      "npx skills add backnotprop/plannotator/apps/skills/extra --global"
+    );
   });
 
   test("no longer installs core skills to ~/.codex/skills", () => {
     // Codex skills install removed; ~/.codex/skills only appears in cleanup.
     expect(script).not.toContain('mkdir -p "$CODEX_SKILLS_DIR"');
-    expect(script).not.toContain('copy_skill_if_present apps/skills/core/plannotator-review "$CODEX_SKILLS_DIR"');
+    expect(script).not.toContain(
+      'copy_skill_if_present apps/skills/core/plannotator-review "$CODEX_SKILLS_DIR"'
+    );
   });
 
   test("enables Codex hooks only after Stop hook setup succeeds", () => {
     const hookSetupIndex = script.indexOf('if [ ! -f "$CODEX_HOOKS" ]; then');
-    const enableConfigIndex = script.indexOf('enable_codex_hooks_config || true');
+    const enableConfigIndex = script.indexOf(
+      "enable_codex_hooks_config || true"
+    );
     expect(hookSetupIndex).toBeGreaterThan(0);
     expect(enableConfigIndex).toBeGreaterThan(hookSetupIndex);
-    expect(script).toContain('codex_hook_configured=1');
+    expect(script).toContain("codex_hook_configured=1");
     expect(script).toContain('if [ "$codex_hook_configured" -eq 1 ]; then');
     expect(script).toContain("Leaving Codex hook support unchanged");
   });
@@ -283,19 +356,25 @@ describe("install.sh", () => {
     expect(script).toContain("codex_home_has_user_config");
     expect(script).toContain("! -name skills");
     expect(script).toContain("codex_available=1");
-    expect(script).not.toContain('if command -v codex >/dev/null 2>&1 || [ -d "$HOME/.codex" ]; then');
+    expect(script).not.toContain(
+      'if command -v codex >/dev/null 2>&1 || [ -d "$HOME/.codex" ]; then'
+    );
   });
 
   test("does not rewrite inline Codex features config", () => {
     expect(script).toContain("Codex config uses inline features");
-    expect(script).toContain('grep -Eq \'^[[:space:]]*features[[:space:]]*=\' "$CODEX_CONFIG"');
+    expect(script).toContain(
+      "grep -Eq '^[[:space:]]*features[[:space:]]*=' \"$CODEX_CONFIG\""
+    );
   });
 
   test("preserves custom Codex Plannotator hook wrappers", () => {
     expect(script).toContain("isManagedPlannotatorCommand");
     expect(script).toContain("foundCustomPlannotatorHook");
     expect(script).toContain("Existing custom Codex Plannotator hook found");
-    expect(script).not.toContain('hook.command.includes("plannotator")) {\n      hook.command = command;');
+    expect(script).not.toContain(
+      'hook.command.includes("plannotator")) {\n      hook.command = command;'
+    );
   });
 
   test("Pi extension update keeps no settings.json package-skills filter", () => {
@@ -311,9 +390,11 @@ describe("install.sh", () => {
 
     // Pi update still runs after the git-gated skills/commands install.
     const skillsInstallIndex = script.indexOf(
-      "# Install skills and slash commands from a sparse checkout",
+      "# Install skills and slash commands from a sparse checkout"
     );
-    const piUpdateCallIndex = script.lastIndexOf("update_pi_extension_if_present");
+    const piUpdateCallIndex = script.lastIndexOf(
+      "update_pi_extension_if_present"
+    );
     expect(skillsInstallIndex).toBeGreaterThan(0);
     expect(piUpdateCallIndex).toBeGreaterThan(skillsInstallIndex);
   });
@@ -326,19 +407,21 @@ describe("install.sh", () => {
     // skills checkout actually runs (see the --skip-skills test below), but
     // the ordering invariant this test guards is unchanged.
     const gitGateIndex = script.indexOf(
-      'if [ "$skip_skills" -eq 0 ] && ! command -v git &>/dev/null; then',
+      'if [ "$skip_skills" -eq 0 ] && ! command -v git &>/dev/null; then'
     );
     expect(gitGateIndex).toBeGreaterThan(0);
-    const pluginHooksIndex = script.indexOf('repair_legacy_plugin_hooks "$PLUGIN_MARKETPLACE_DIR" || true');
-    const codexHooksIndex = script.indexOf('enable_codex_hooks_config || true');
+    const pluginHooksIndex = script.indexOf(
+      'repair_legacy_plugin_hooks "$PLUGIN_MARKETPLACE_DIR" || true'
+    );
+    const codexHooksIndex = script.indexOf("enable_codex_hooks_config || true");
     expect(pluginHooksIndex).toBeGreaterThan(0);
     expect(pluginHooksIndex).toBeLessThan(gitGateIndex);
     expect(codexHooksIndex).toBeGreaterThan(0);
     expect(codexHooksIndex).toBeLessThan(gitGateIndex);
     // Gemini policy/settings config heredocs are still present (after the
     // skills section, unaffected by the git requirement once git exists).
-    expect(script).toContain('GEMINI_POLICY_EOF');
-    expect(script).toContain('GEMINI_SETTINGS_EOF');
+    expect(script).toContain("GEMINI_POLICY_EOF");
+    expect(script).toContain("GEMINI_SETTINGS_EOF");
   });
 
   test("--minimal flag and PLANNOTATOR_MINIMAL env var are documented", () => {
@@ -357,7 +440,9 @@ describe("install.sh", () => {
     expect(script).toContain('case "${PLANNOTATOR_MINIMAL:-}" in');
     expect(script).toContain('if [ "$MINIMAL_FLAG" -ne -1 ]; then');
     // --minimal and --no-minimal are mutually exclusive.
-    expect(script).toContain("--minimal and --no-minimal are mutually exclusive");
+    expect(script).toContain(
+      "--minimal and --no-minimal are mutually exclusive"
+    );
   });
 
   test("minimal mode exits after the binary install, before any extras", () => {
@@ -365,17 +450,15 @@ describe("install.sh", () => {
     // the sidecar downloads, agent integrations, skill checkout, and config
     // writes — that ordering is the whole point of #977.
     const binaryInstalled = script.indexOf(
-      'mv -f "$staged_file" "$INSTALL_DIR/plannotator"',
+      'mv -f "$staged_file" "$INSTALL_DIR/plannotator"'
     );
     const minimalExit = script.indexOf('if [ "$minimal" -eq 1 ]; then');
     const semInstall = script.indexOf("install_sem_sidecar\n");
     const agentTerminal = script.indexOf("install_agent_terminal_runtime\n");
     const callFlow = script.indexOf("install_call_flow_runtime\n");
-    const codexBlock = script.indexOf(
-      "# --- Codex CLI / Desktop app support",
-    );
+    const codexBlock = script.indexOf("# --- Codex CLI / Desktop app support");
     const skillsCheckout = script.indexOf(
-      "git clone --depth 1 --filter=blob:none --sparse",
+      "git clone --depth 1 --filter=blob:none --sparse"
     );
 
     expect(binaryInstalled).toBeGreaterThan(0);
@@ -403,7 +486,13 @@ describe("install.sh", () => {
     // Flags exist for Codex plus the two integrations where the mechanism
     // generalizes identically (detect -> write): Gemini and Kiro. OpenCode
     // gets a plain do-not-write switch (no detection leg).
-    for (const flag of ["--skip-codex)", "--skip-gemini)", "--skip-kiro)", "--skip-vibe)", "--skip-opencode)"]) {
+    for (const flag of [
+      "--skip-codex)",
+      "--skip-gemini)",
+      "--skip-kiro)",
+      "--skip-vibe)",
+      "--skip-opencode)",
+    ]) {
       expect(script).toContain(flag);
     }
     // Env vars follow the existing PLANNOTATOR_SKIP_*_INSTALL naming.
@@ -425,16 +514,26 @@ describe("install.sh", () => {
     expect(script).toContain("_skip_install_block");
     expect(script).toContain('"\\"$_agent\\"[[:space:]]*:[[:space:]]*true"');
     expect(script).toContain('"\\"$_agent\\"[[:space:]]*:[[:space:]]*false"');
-    expect(script).toContain("continue # explicit false is a veto, never a skip");
+    expect(script).toContain(
+      "continue # explicit false is a veto, never a skip"
+    );
     // skills rides the same loop: not an agent, but the same three layers
     // and the same skipInstall key region.
-    expect(script).toContain("for _agent in codex gemini kiro vibe opencode skills claudePlugin; do");
+    expect(script).toContain(
+      "for _agent in codex gemini kiro vibe opencode skills claudePlugin; do"
+    );
     // The old whole-file grep form is gone.
-    expect(script).not.toContain('grep -q \'"codex"[[:space:]]*:[[:space:]]*true\' "$_config_dir/config.json"');
+    expect(script).not.toContain(
+      'grep -q \'"codex"[[:space:]]*:[[:space:]]*true\' "$_config_dir/config.json"'
+    );
     // Precedence by textual layering (later assignment wins): config grep,
     // then env-var case, then flag check — mirroring verifyAttestation.
-    const configIdx = script.indexOf('skip_codex_source="config skipInstall.codex"');
-    const envIdx = script.indexOf('skip_codex_source="PLANNOTATOR_SKIP_CODEX_INSTALL"');
+    const configIdx = script.indexOf(
+      'skip_codex_source="config skipInstall.codex"'
+    );
+    const envIdx = script.indexOf(
+      'skip_codex_source="PLANNOTATOR_SKIP_CODEX_INSTALL"'
+    );
     const flagIdx = script.indexOf('skip_codex_source="--skip-codex"');
     expect(configIdx).toBeGreaterThan(0);
     expect(envIdx).toBeGreaterThan(configIdx);
@@ -448,26 +547,40 @@ describe("install.sh", () => {
     // detected vs installed. "Not detected" is now conveyed by omitting the
     // CODEX USERS closing section entirely (see the functional closing-summary
     // tests below), never by a skip message.
-    expect(script).toContain('Codex: detected, skipped (${skip_codex_source}).');
+    expect(script).toContain(
+      "Codex: detected, skipped (${skip_codex_source})."
+    );
     expect(script).not.toContain("Codex was not detected.");
-    expect(script).toContain("Codex was detected, but the integration was skipped");
+    expect(script).toContain(
+      "Codex was detected, but the integration was skipped"
+    );
     // When a previous install wired Codex, the skip run says it left the
     // existing integration alone.
-    expect(script).toContain("An existing Codex integration at ${CODEX_DIR}/hooks.json was left untouched.");
+    expect(script).toContain(
+      "An existing Codex integration at ${CODEX_DIR}/hooks.json was left untouched."
+    );
     // Same honest reporting for the mirrored opt-outs.
-    expect(script).toContain('Gemini: detected, skipped (${skip_gemini_source}).');
-    expect(script).toContain("Kiro was detected, but the integration was skipped");
+    expect(script).toContain(
+      "Gemini: detected, skipped (${skip_gemini_source})."
+    );
+    expect(script).toContain(
+      "Kiro was detected, but the integration was skipped"
+    );
     // Skip means do-not-write, never remove: even plannotator's own
     // stale-skill cleanup in the skipped agent's home is suspended.
     // (A skills opt-out suspends the same sweep, hence the || arm.)
     expect(script).toContain(
-      'if [ "$skip_codex" -eq 1 ] || [ "$skip_skills" -eq 1 ]; then\n        continue',
+      'if [ "$skip_codex" -eq 1 ] || [ "$skip_skills" -eq 1 ]; then\n        continue'
     );
-    expect(script).toContain('[ "$scope" = "$KIRO_SKILLS_DIR" ] && [ "$skip_kiro" -eq 1 ]');
+    expect(script).toContain(
+      '[ "$scope" = "$KIRO_SKILLS_DIR" ] && [ "$skip_kiro" -eq 1 ]'
+    );
     // The skip branch must not gain any removal command.
     const skipBlock = script.slice(
-      script.indexOf('if [ "$codex_available" -eq 1 ] && [ "$skip_codex" -eq 1 ]; then'),
-      script.indexOf('elif [ "$codex_available" -eq 1 ]; then'),
+      script.indexOf(
+        'if [ "$codex_available" -eq 1 ] && [ "$skip_codex" -eq 1 ]; then'
+      ),
+      script.indexOf('elif [ "$codex_available" -eq 1 ]; then')
     );
     expect(skipBlock.length).toBeGreaterThan(0);
     expect(skipBlock).not.toContain("rm ");
@@ -487,14 +600,20 @@ describe("install.sh", () => {
     expect(script).toContain('skip_skills_source="config skipInstall.skills"');
     // Precedence by textual layering (later assignment wins): config, then
     // env var, then flag - matching skip_codex.
-    const configIdx = script.indexOf('skip_skills_source="config skipInstall.skills"');
-    const envIdx = script.indexOf('skip_skills_source="PLANNOTATOR_SKIP_SKILLS_INSTALL"');
+    const configIdx = script.indexOf(
+      'skip_skills_source="config skipInstall.skills"'
+    );
+    const envIdx = script.indexOf(
+      'skip_skills_source="PLANNOTATOR_SKIP_SKILLS_INSTALL"'
+    );
     const flagIdx = script.indexOf('skip_skills_source="--skip-skills"');
     expect(configIdx).toBeGreaterThan(0);
     expect(envIdx).toBeGreaterThan(configIdx);
     expect(flagIdx).toBeGreaterThan(envIdx);
     // Advertised in the usage text alongside the per-agent opt-outs.
-    expect(script).toContain("[--skip-kiro] [--skip-vibe] [--skip-opencode] [--skip-skills]");
+    expect(script).toContain(
+      "[--skip-kiro] [--skip-vibe] [--skip-opencode] [--skip-skills]"
+    );
     expect(script).toContain("PLANNOTATOR_SKIP_SKILLS_INSTALL; config key:");
   });
 
@@ -502,8 +621,12 @@ describe("install.sh", () => {
     // The bail sits INSIDE the checkout subshell but BEFORE the clone, and
     // exits 0 - an opt-out is not a fetch failure, so checkout_failed stays 0.
     const subshellIdx = script.indexOf("checkout_failed=0");
-    const skipExit = script.indexOf('    if [ "$skip_skills" -eq 1 ]; then\n        exit 0');
-    const cloneIdx = script.indexOf("git clone --depth 1 --filter=blob:none --sparse");
+    const skipExit = script.indexOf(
+      '    if [ "$skip_skills" -eq 1 ]; then\n        exit 0'
+    );
+    const cloneIdx = script.indexOf(
+      "git clone --depth 1 --filter=blob:none --sparse"
+    );
     expect(subshellIdx).toBeGreaterThan(0);
     expect(skipExit).toBeGreaterThan(subshellIdx);
     expect(cloneIdx).toBeGreaterThan(skipExit);
@@ -511,11 +634,13 @@ describe("install.sh", () => {
     // fetch error, which is the whole point of the commit this rides on.
     expect(script).toContain('if [ "${checkout_failed:-0}" -eq 1 ]; then');
     expect(script).toContain(
-      "Error: unable to fetch ${REPO} at ${latest_tag} (network or git error).",
+      "Error: unable to fetch ${REPO} at ${latest_tag} (network or git error)."
     );
     // git stops being a hard requirement when nothing is fetched, and the
     // hard-fail names the escape hatch.
-    expect(script).toContain("To install without them, re-run with --skip-skills.");
+    expect(script).toContain(
+      "To install without them, re-run with --skip-skills."
+    );
   });
 
   test("--skip-skills reports honestly and never claims the commands are ready (#1201)", () => {
@@ -526,29 +651,29 @@ describe("install.sh", () => {
     // The "commands are ready" line is now the else arm of a skip check, so
     // it cannot print when nothing was installed.
     const readyIdx = script.indexOf(
-      "The /plannotator-review, /plannotator-annotate, and /plannotator-last commands are ready to use after you restart Claude Code!",
+      "The /plannotator-review, /plannotator-annotate, and /plannotator-last commands are ready to use after you restart Claude Code!"
     );
     const bannerGateIdx = script.lastIndexOf(
       'if [ "$skip_skills" -eq 1 ]; then',
-      readyIdx,
+      readyIdx
     );
     expect(readyIdx).toBeGreaterThan(0);
     expect(bannerGateIdx).toBeGreaterThan(0);
-    expect(
-      script.slice(bannerGateIdx, readyIdx),
-    ).toContain("commands are NOT installed");
+    expect(script.slice(bannerGateIdx, readyIdx)).toContain(
+      "commands are NOT installed"
+    );
     // The extras ARE skills, so a saved extras=yes cannot smuggle an install
     // past the opt-out.
     expect(script).toContain(
-      'if [ "$skip_skills" -eq 0 ] && [ "$extras_choice" = "yes" ] && [ "$extras_present" -eq 0 ]; then',
+      'if [ "$skip_skills" -eq 0 ] && [ "$extras_choice" = "yes" ] && [ "$extras_present" -eq 0 ]; then'
     );
     // Skip means do-not-write: the model-invocation rewrite and the
     // skill-scope sweeps are all suspended, never partially applied.
     expect(script).toContain(
-      'if [ "$skip_skills" -eq 0 ] && [ -n "$invocable_choice" ] && [ "$invocable_choice" != "none" ]; then',
+      'if [ "$skip_skills" -eq 0 ] && [ -n "$invocable_choice" ] && [ "$invocable_choice" != "none" ]; then'
     );
     expect(script).toContain(
-      'if [ "$skip_opencode" -eq 0 ] && [ "$skip_skills" -eq 0 ] && [ -f "$OPENCODE_COMMANDS_DIR/plannotator-archive.md" ]; then',
+      'if [ "$skip_opencode" -eq 0 ] && [ "$skip_skills" -eq 0 ] && [ -f "$OPENCODE_COMMANDS_DIR/plannotator-archive.md" ]; then'
     );
   });
 });
@@ -559,7 +684,9 @@ describe("install.ps1", () => {
   test("never writes the Claude Code marketplace clone's hooks.json", () => {
     expect(script).not.toMatch(/Set-Content -Path \$pluginHooks/);
     expect(script).not.toContain("$exePathJson");
-    expect(script).toContain("try { Repair-LegacyPluginHooks -Clone $pluginMarketplaceDir } catch { }");
+    expect(script).toContain(
+      "try { Repair-LegacyPluginHooks -Clone $pluginMarketplaceDir } catch { }"
+    );
   });
 
   test("handles both PS 5.1 and PS 7+ checksum response types", () => {
@@ -604,7 +731,7 @@ describe("install.ps1", () => {
   test("installs core skills via git sparse-checkout to claude + agents", () => {
     expect(script).toContain("git clone --depth 1 --filter=blob:none --sparse");
     expect(script).toContain(
-      "git sparse-checkout set apps/skills apps/kiro-cli apps/vibe apps/opencode-plugin/commands apps/gemini/commands",
+      "git sparse-checkout set apps/skills apps/kiro-cli apps/vibe apps/opencode-plugin/commands apps/gemini/commands"
     );
     expect(script).toContain("claudeSkillsDir");
     expect(script).toContain("agentsSkillsDir");
@@ -614,25 +741,45 @@ describe("install.ps1", () => {
     // shared-agent (Codex) scope reads the prose skills (apps\skills\core).
     // Per-skill via Copy-SkillIfPresent so re-runs replace rather than nest
     // (PowerShell's Copy-Item -Recurse into an existing dir nests).
-    expect(script).toContain('Copy-SkillIfPresent "apps\\skills\\claude\\$skill" $claudeSkillsDir');
-    expect(script).toContain('Copy-SkillIfPresent "apps\\skills\\core\\$skill" $agentsSkillsDir');
+    expect(script).toContain(
+      'Copy-SkillIfPresent "apps\\skills\\claude\\$skill" $claudeSkillsDir'
+    );
+    expect(script).toContain(
+      'Copy-SkillIfPresent "apps\\skills\\core\\$skill" $agentsSkillsDir'
+    );
     // Knowledge skill: single-sourced from core into both scopes.
-    expect(script).toContain('Copy-SkillIfPresent "apps\\skills\\core\\plannotator" $claudeSkillsDir');
-    expect(script).toContain('Copy-SkillIfPresent "apps\\skills\\core\\plannotator" $agentsSkillsDir');
-    expect(script).toContain('"plannotator-review", "plannotator-annotate", "plannotator-last"');
+    expect(script).toContain(
+      'Copy-SkillIfPresent "apps\\skills\\core\\plannotator" $claudeSkillsDir'
+    );
+    expect(script).toContain(
+      'Copy-SkillIfPresent "apps\\skills\\core\\plannotator" $agentsSkillsDir'
+    );
+    expect(script).toContain(
+      '"plannotator-review", "plannotator-annotate", "plannotator-last"'
+    );
     // Copy-SkillIfPresent pre-removes the destination to avoid nesting on upgrade.
-    expect(script).toContain("if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }");
+    expect(script).toContain(
+      "if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }"
+    );
     // No Codex skills install.
-    expect(script).not.toContain('Copy-SkillIfPresent "apps\\skills\\plannotator-review" $codexSkillsDir');
+    expect(script).not.toContain(
+      'Copy-SkillIfPresent "apps\\skills\\plannotator-review" $codexSkillsDir'
+    );
     // Missing git is a hard failure with an actionable message (parity with sh).
-    expect(script).toContain("Error: git is required to install Plannotator's skills and slash commands.");
+    expect(script).toContain(
+      "Error: git is required to install Plannotator's skills and slash commands."
+    );
     expect(script).toContain("Install git, then run this installer again.");
     expect(script).toContain("checkoutFailed");
   });
 
   test("installs OpenCode and Gemini commands from the checkout", () => {
-    expect(script).toContain('Copy-Item -Force "apps\\opencode-plugin\\commands\\*.md" $opencodeCommandsDir');
-    expect(script).toContain('Copy-Item -Force "apps\\gemini\\commands\\*.toml" $geminiCommandsDir');
+    expect(script).toContain(
+      'Copy-Item -Force "apps\\opencode-plugin\\commands\\*.md" $opencodeCommandsDir'
+    );
+    expect(script).toContain(
+      'Copy-Item -Force "apps\\gemini\\commands\\*.toml" $geminiCommandsDir'
+    );
     // No Gemini command heredocs remain.
     expect(script).not.toContain("GEMINI_CMD_EOF");
   });
@@ -641,24 +788,30 @@ describe("install.ps1", () => {
     expect(script).toContain("claudeCommandsDir");
     // Command cleanup is guarded on the replacement skill existing and runs
     // after the skill install (parity with install.sh).
-    expect(script).toContain("(Test-Path $skillPath) -and (Test-Path $cmdPath)");
+    expect(script).toContain(
+      "(Test-Path $skillPath) -and (Test-Path $cmdPath)"
+    );
     // Legacy ~/.agents review/annotate/last cleanup is gone.
     expect(script).not.toContain("legacyAgentsSkillsDir");
     // Codex cleanup includes the per-command skills now.
     expect(script).toContain("staleCodexSkillsDir");
-    expect(script).toContain('"plannotator-review", "plannotator-annotate", "plannotator-last", "plannotator-compound", "plannotator-setup-goal"');
+    expect(script).toContain(
+      '"plannotator-review", "plannotator-annotate", "plannotator-last", "plannotator-compound", "plannotator-setup-goal"'
+    );
     // Extras removed from Claude + shared-agent scopes, once, via the ledger.
-    expect(script).toContain('"plannotator-compound", "plannotator-setup-goal", "plannotator-visual-explainer"');
+    expect(script).toContain(
+      '"plannotator-compound", "plannotator-setup-goal", "plannotator-visual-explainer"'
+    );
     expect(script).toContain("2026-06-extras-default-install-removed");
     expect(script).toContain("if (-not (Test-Path $extrasMigration))");
     // plannotator-archive no longer ships as a skill — a stale installed copy
     // is removed unconditionally from every skill scope.
     expect(script).toContain(
-      'foreach ($scope in @($claudeSkillsDir, $agentsSkillsDir, "$env:USERPROFILE\\.kiro\\skills"))',
+      'foreach ($scope in @($claudeSkillsDir, $agentsSkillsDir, "$env:USERPROFILE\\.kiro\\skills"))'
     );
     expect(script).toContain('Join-Path $scope "plannotator-archive"');
     // The removed /plannotator-archive OpenCode command stub is swept too.
-    expect(script).toContain('Removing stale plannotator-archive command');
+    expect(script).toContain("Removing stale plannotator-archive command");
   });
 
   test("detects Vibe only by its home and writes nothing under it", () => {
@@ -680,8 +833,12 @@ describe("install.ps1", () => {
   });
 
   test("suggests installing extras via npx skills add", () => {
-    expect(script).toContain("Optional skills (compound planning, setup-goal, visual explainer):");
-    expect(script).toContain("npx skills add backnotprop/plannotator/apps/skills/extra --global");
+    expect(script).toContain(
+      "Optional skills (compound planning, setup-goal, visual explainer):"
+    );
+    expect(script).toContain(
+      "npx skills add backnotprop/plannotator/apps/skills/extra --global"
+    );
   });
 
   test("Pi extension update keeps no settings.json package-skills filter", () => {
@@ -692,7 +849,9 @@ describe("install.ps1", () => {
     expect(script).not.toContain("PI_CODING_AGENT_DIR");
     expect(script).not.toContain("skills = @()");
 
-    const skillsInstallIndex = script.indexOf("# Install skills and command stubs (requires git)");
+    const skillsInstallIndex = script.indexOf(
+      "# Install skills and command stubs (requires git)"
+    );
     const piUpdateCallIndex = script.lastIndexOf("Update-PiExtensionIfPresent");
     expect(skillsInstallIndex).toBeGreaterThan(0);
     expect(piUpdateCallIndex).toBeGreaterThan(skillsInstallIndex);
@@ -712,7 +871,7 @@ describe("install.ps1", () => {
     // Same ordering guarantee as install.sh: binary placed, then the early exit,
     // then (only in the full install) the sidecar + integration work.
     const binaryInstalled = script.indexOf(
-      'Move-Item -Force $tmpFile "$installDir\\plannotator.exe"',
+      'Move-Item -Force $tmpFile "$installDir\\plannotator.exe"'
     );
     const minimalExit = script.indexOf("if ($minimal) {");
     const semInstall = script.indexOf("Install-SemSidecar\n");
@@ -749,8 +908,12 @@ describe("install.ps1", () => {
     expect(script).toContain("$cfg.skipInstall.opencode -is [bool]");
     // Precedence by textual layering (later assignment wins): config, then
     // env var, then switch.
-    const configIdx = script.indexOf('$skipCodexSource = "config skipInstall.codex"');
-    const envIdx = script.indexOf('$skipCodexSource = "PLANNOTATOR_SKIP_CODEX_INSTALL"');
+    const configIdx = script.indexOf(
+      '$skipCodexSource = "config skipInstall.codex"'
+    );
+    const envIdx = script.indexOf(
+      '$skipCodexSource = "PLANNOTATOR_SKIP_CODEX_INSTALL"'
+    );
     const flagIdx = script.indexOf('$skipCodexSource = "-SkipCodex"');
     expect(configIdx).toBeGreaterThan(0);
     expect(envIdx).toBeGreaterThan(configIdx);
@@ -763,20 +926,32 @@ describe("install.ps1", () => {
     // wording says exactly that - M4).
     expect(script).toContain('Codex: detected, skipped ($skipCodexSource)."');
     expect(script).toContain('Write-Host "Codex detected."');
-    expect(script).toContain("The Windows installer only prints manual Codex setup instructions");
+    expect(script).toContain(
+      "The Windows installer only prints manual Codex setup instructions"
+    );
     // M4: the existing-hook note requires plannotator CONTENT in hooks.json,
     // never mere file existence (the file may hold only the user's own
     // hooks), and its wording matches what this platform actually does.
     expect(script).toContain('$codexHooksContent -match "plannotator"');
-    expect(script).toContain("Your existing Codex Stop hook at $codexDir\\hooks.json is unaffected.");
-    expect(script).not.toContain("An existing Codex integration at $codexDir\\hooks.json was left untouched.");
+    expect(script).toContain(
+      "Your existing Codex Stop hook at $codexDir\\hooks.json is unaffected."
+    );
+    expect(script).not.toContain(
+      "An existing Codex integration at $codexDir\\hooks.json was left untouched."
+    );
     expect(script).toContain('Gemini: detected, skipped ($skipGeminiSource)."');
-    expect(script).toContain("Kiro was detected, but the integration was skipped");
+    expect(script).toContain(
+      "Kiro was detected, but the integration was skipped"
+    );
     // Skip suspends even plannotator's own cleanup inside the skipped
     // agent's home (do-not-write, never remove).
     // (A skills opt-out suspends the same sweep, hence the -or arm.)
-    expect(script).toContain("if ($skipCodexResolved -or $skipSkillsResolved) { continue }");
-    expect(script).toContain('if ($skipKiroResolved -and ($scope -eq "$env:USERPROFILE\\.kiro\\skills")) { continue }');
+    expect(script).toContain(
+      "if ($skipCodexResolved -or $skipSkillsResolved) { continue }"
+    );
+    expect(script).toContain(
+      'if ($skipKiroResolved -and ($scope -eq "$env:USERPROFILE\\.kiro\\skills")) { continue }'
+    );
     // Gated install sites for the mirrored opt-outs.
     expect(script).toContain("-not $skipKiroResolved");
     expect(script).toContain("-not $skipGeminiResolved");
@@ -788,8 +963,12 @@ describe("install.ps1", () => {
     expect(script).toContain("$cfg.skipInstall.skills -is [bool]");
     // Precedence by textual layering (later assignment wins): config, then
     // env var, then switch - matching skipCodex.
-    const configIdx = script.indexOf('$skipSkillsSource = "config skipInstall.skills"');
-    const envIdx = script.indexOf('$skipSkillsSource = "PLANNOTATOR_SKIP_SKILLS_INSTALL"');
+    const configIdx = script.indexOf(
+      '$skipSkillsSource = "config skipInstall.skills"'
+    );
+    const envIdx = script.indexOf(
+      '$skipSkillsSource = "PLANNOTATOR_SKIP_SKILLS_INSTALL"'
+    );
     const flagIdx = script.indexOf('$skipSkillsSource = "-SkipSkills"');
     expect(configIdx).toBeGreaterThan(0);
     expect(envIdx).toBeGreaterThan(configIdx);
@@ -800,32 +979,46 @@ describe("install.ps1", () => {
     // No clone is attempted, and the skip arm precedes the Test-Path leg so
     // $checkoutFailed stays $false: an opt-out is not a fetch failure.
     expect(script).toContain("if (-not $skipSkillsResolved) {");
-    const skipArm = script.indexOf('if ($skipSkillsResolved) {\n        # Opt-out: no clone was attempted');
-    const elseIfTestPath = script.indexOf('} elseif (Test-Path "$skillsTmp\\repo") {');
+    const skipArm = script.indexOf(
+      "if ($skipSkillsResolved) {\n        # Opt-out: no clone was attempted"
+    );
+    const elseIfTestPath = script.indexOf(
+      '} elseif (Test-Path "$skillsTmp\\repo") {'
+    );
     expect(skipArm).toBeGreaterThan(0);
     expect(elseIfTestPath).toBeGreaterThan(skipArm);
     // The fetch-failure guard is untouched.
     expect(script).toContain("if ($checkoutFailed) {");
-    expect(script).toContain("Error: unable to fetch $repo at $latestTag (network or git error).");
+    expect(script).toContain(
+      "Error: unable to fetch $repo at $latestTag (network or git error)."
+    );
     // git stops being a hard requirement, and the hard-fail names the flag.
-    expect(script).toContain("} elseif (-not (Get-Command git -ErrorAction SilentlyContinue)) {");
-    expect(script).toContain("To install without them, re-run with -SkipSkills.");
+    expect(script).toContain(
+      "} elseif (-not (Get-Command git -ErrorAction SilentlyContinue)) {"
+    );
+    expect(script).toContain(
+      "To install without them, re-run with -SkipSkills."
+    );
   });
 
   test("-SkipSkills reports honestly and suspends every skill write (#1201)", () => {
-    expect(script).toContain('Write-Host "Skills: skipped ($skipSkillsSource)."');
-    expect(script).toContain('Write-Host "  CLAUDE CODE USERS: BINARY INSTALLED"');
+    expect(script).toContain(
+      'Write-Host "Skills: skipped ($skipSkillsSource)."'
+    );
+    expect(script).toContain(
+      'Write-Host "  CLAUDE CODE USERS: BINARY INSTALLED"'
+    );
     // Extras are skills too, so the opt-out covers them.
     expect(script).toContain(
-      'if ((-not $skipSkillsResolved) -and ($extrasChoice -eq "yes") -and (-not $extrasPresent)) {',
+      'if ((-not $skipSkillsResolved) -and ($extrasChoice -eq "yes") -and (-not $extrasPresent)) {'
     );
     // Do-not-write: model-invocation rewrite and the stale-stub sweep are
     // both suspended rather than partially applied.
     expect(script).toContain(
-      '(-not $skipSkillsResolved) -and $invocableChoice -and ($invocableChoice -ne "none")',
+      '(-not $skipSkillsResolved) -and $invocableChoice -and ($invocableChoice -ne "none")'
     );
     expect(script).toContain(
-      "(-not $skipOpencodeResolved) -and (-not $skipSkillsResolved) -and (Test-Path $staleOpencodeArchive)",
+      "(-not $skipOpencodeResolved) -and (-not $skipSkillsResolved) -and (Test-Path $staleOpencodeArchive)"
     );
   });
 });
@@ -836,7 +1029,9 @@ describe("install.cmd", () => {
   test("never writes the Claude Code marketplace clone's hooks.json", () => {
     expect(script).not.toContain('> "!PLUGIN_HOOKS!"');
     expect(script).not.toContain("EXE_PATH");
-    expect(script).toContain('if exist "!PLUGIN_HOOKS!" call :RepairLegacyPluginHooks');
+    expect(script).toContain(
+      'if exist "!PLUGIN_HOOKS!" call :RepairLegacyPluginHooks'
+    );
   });
 
   test("uses only ASCII text so cmd.exe consoles render output on any codepage", () => {
@@ -877,54 +1072,80 @@ describe("install.cmd", () => {
   test("installs core skills via git sparse-checkout to claude + agents", () => {
     expect(script).toContain("git clone --depth 1 --filter=blob:none --sparse");
     expect(script).toContain(
-      "git sparse-checkout set apps/skills apps/kiro-cli apps/vibe apps/opencode-plugin/commands apps/gemini/commands",
+      "git sparse-checkout set apps/skills apps/kiro-cli apps/vibe apps/opencode-plugin/commands apps/gemini/commands"
     );
     expect(script).toContain("CLAUDE_SKILLS_DIR");
     expect(script).toContain("AGENTS_SKILLS_DIR");
     expect(script).toContain("%USERPROFILE%\\.agents\\skills");
     // Claude Code reads injection-form skills (apps\skills\claude); the shared
     // agent (Codex) scope reads the prose skills (apps\skills\core).
-    expect(script).toContain('xcopy /s /i /y /q "apps\\skills\\claude\\%%S" "!CLAUDE_SKILLS_DIR!\\%%S\\"');
-    expect(script).toContain('xcopy /s /i /y /q "apps\\skills\\core\\%%S" "!AGENTS_SKILLS_DIR!\\%%S\\"');
-    expect(script).toContain("for %%S in (plannotator-review plannotator-annotate plannotator-last) do");
+    expect(script).toContain(
+      'xcopy /s /i /y /q "apps\\skills\\claude\\%%S" "!CLAUDE_SKILLS_DIR!\\%%S\\"'
+    );
+    expect(script).toContain(
+      'xcopy /s /i /y /q "apps\\skills\\core\\%%S" "!AGENTS_SKILLS_DIR!\\%%S\\"'
+    );
+    expect(script).toContain(
+      "for %%S in (plannotator-review plannotator-annotate plannotator-last) do"
+    );
     // Knowledge skill: single-sourced from core into both scopes.
-    expect(script).toContain("for %%S in (plannotator-review plannotator-annotate plannotator-last plannotator) do");
-    expect(script).toContain('xcopy /s /i /y /q "apps\\skills\\core\\plannotator" "!CLAUDE_SKILLS_DIR!\\plannotator\\"');
+    expect(script).toContain(
+      "for %%S in (plannotator-review plannotator-annotate plannotator-last plannotator) do"
+    );
+    expect(script).toContain(
+      'xcopy /s /i /y /q "apps\\skills\\core\\plannotator" "!CLAUDE_SKILLS_DIR!\\plannotator\\"'
+    );
     // No Codex skills install — only the cleanup loop references CODEX skills.
-    expect(script).not.toContain('xcopy /s /i /y /q "apps\\skills\\core\\%%S" "!CODEX_SKILLS_DIR!\\%%S\\"');
+    expect(script).not.toContain(
+      'xcopy /s /i /y /q "apps\\skills\\core\\%%S" "!CODEX_SKILLS_DIR!\\%%S\\"'
+    );
     // Missing git is a hard failure with an actionable message (parity with sh/ps1).
-    expect(script).toContain("Error: git is required to install Plannotator's skills and slash commands.");
+    expect(script).toContain(
+      "Error: git is required to install Plannotator's skills and slash commands."
+    );
     expect(script).toContain("Install git, then run this installer again.");
     expect(script).toContain("CHECKOUT_FAILED");
   });
 
   test("installs OpenCode and Gemini commands from the checkout", () => {
-    expect(script).toContain('xcopy /y /q "apps\\opencode-plugin\\commands\\*.md" "!OPENCODE_COMMANDS_DIR!\\"');
-    expect(script).toContain('xcopy /y /q "apps\\gemini\\commands\\*.toml" "!GEMINI_COMMANDS_DIR!\\"');
+    expect(script).toContain(
+      'xcopy /y /q "apps\\opencode-plugin\\commands\\*.md" "!OPENCODE_COMMANDS_DIR!\\"'
+    );
+    expect(script).toContain(
+      'xcopy /y /q "apps\\gemini\\commands\\*.toml" "!GEMINI_COMMANDS_DIR!\\"'
+    );
   });
 
   test("aggressively cleans up deprecated commands and stale skills on upgrade", () => {
     expect(script).toContain("CLAUDE_COMMANDS_DIR");
     // Command cleanup is guarded on the replacement skill existing and runs
     // after the skill install (parity with install.sh / install.ps1).
-    expect(script).toContain('if exist "!CLAUDE_SKILLS_DIR!\\%%C" if exist "!CLAUDE_COMMANDS_DIR!\\%%C.md"');
+    expect(script).toContain(
+      'if exist "!CLAUDE_SKILLS_DIR!\\%%C" if exist "!CLAUDE_COMMANDS_DIR!\\%%C.md"'
+    );
     // Legacy ~/.agents review/annotate/last cleanup is gone.
     expect(script).not.toContain("LEGACY_AGENTS_SKILLS_DIR");
     // Codex cleanup includes the per-command skills now.
     expect(script).toContain("STALE_CODEX_SKILLS_DIR");
-    expect(script).toContain("for %%S in (plannotator-review plannotator-annotate plannotator-last plannotator-compound plannotator-setup-goal) do");
+    expect(script).toContain(
+      "for %%S in (plannotator-review plannotator-annotate plannotator-last plannotator-compound plannotator-setup-goal) do"
+    );
     // Extras removed from Claude + shared-agent scopes, once, via the ledger.
-    expect(script).toContain("for %%S in (plannotator-compound plannotator-setup-goal plannotator-visual-explainer) do");
+    expect(script).toContain(
+      "for %%S in (plannotator-compound plannotator-setup-goal plannotator-visual-explainer) do"
+    );
     expect(script).toContain("2026-06-extras-default-install-removed");
     expect(script).toContain('if not exist "!EXTRAS_MIGRATION!"');
     // plannotator-archive no longer ships as a skill — a stale installed copy
     // is removed unconditionally from every skill scope.
     expect(script).toContain(
-      'for %%D in ("!CLAUDE_SKILLS_DIR!" "!AGENTS_SKILLS_DIR!" "!KIRO_SKILLS_DIR!") do',
+      'for %%D in ("!CLAUDE_SKILLS_DIR!" "!AGENTS_SKILLS_DIR!" "!KIRO_SKILLS_DIR!") do'
     );
     expect(script).toContain('rmdir /s /q "%%~D\\plannotator-archive"');
     // The removed /plannotator-archive OpenCode command stub is swept too.
-    expect(script).toContain('del /q "!OPENCODE_COMMANDS_DIR!\\plannotator-archive.md"');
+    expect(script).toContain(
+      'del /q "!OPENCODE_COMMANDS_DIR!\\plannotator-archive.md"'
+    );
   });
 
   test("detects Vibe only by its home and writes nothing under it", () => {
@@ -944,7 +1165,9 @@ describe("install.cmd", () => {
 
   test("suggests installing extras via npx skills add", () => {
     expect(script).toContain("Optional skills");
-    expect(script).toContain("npx skills add backnotprop/plannotator/apps/skills/extra --global");
+    expect(script).toContain(
+      "npx skills add backnotprop/plannotator/apps/skills/extra --global"
+    );
   });
 
   test("Gemini settings merge uses || idiom (issue #506 regression)", () => {
@@ -966,8 +1189,12 @@ describe("install.cmd", () => {
     expect(script).not.toContain("skills=@()");
     expect(script).not.toContain("PI_SHARED_SKILLS_AVAILABLE");
 
-    const skillsInstallIndex = script.indexOf("REM Skills + command stubs install (requires git)");
-    const piUpdateIndex = script.lastIndexOf("REM Update Pi extension if pi is installed.");
+    const skillsInstallIndex = script.indexOf(
+      "REM Skills + command stubs install (requires git)"
+    );
+    const piUpdateIndex = script.lastIndexOf(
+      "REM Update Pi extension if pi is installed."
+    );
     expect(skillsInstallIndex).toBeGreaterThan(0);
     expect(piUpdateIndex).toBeGreaterThan(skillsInstallIndex);
   });
@@ -977,9 +1204,15 @@ describe("install.cmd", () => {
     // findstr pattern with escaped quotes; assert the key + findstr
     // separately rather than the quoted form)
     expect(script).toContain("PLANNOTATOR_DATA_DIR");
-    expect(script).toContain('if /i "!_CONFIG_DIR!"=="~" set "_CONFIG_DIR=%USERPROFILE%"');
-    expect(script).toContain('if "!_CONFIG_DIR:~0,2!"=="~\\" set "_CONFIG_DIR=%USERPROFILE%\\!_CONFIG_DIR:~2!"');
-    expect(script).toContain('if "!_CONFIG_DIR:~0,2!"=="~/" set "_CONFIG_DIR=%USERPROFILE%\\!_CONFIG_DIR:~2!"');
+    expect(script).toContain(
+      'if /i "!_CONFIG_DIR!"=="~" set "_CONFIG_DIR=%USERPROFILE%"'
+    );
+    expect(script).toContain(
+      'if "!_CONFIG_DIR:~0,2!"=="~\\" set "_CONFIG_DIR=%USERPROFILE%\\!_CONFIG_DIR:~2!"'
+    );
+    expect(script).toContain(
+      'if "!_CONFIG_DIR:~0,2!"=="~/" set "_CONFIG_DIR=%USERPROFILE%\\!_CONFIG_DIR:~2!"'
+    );
     expect(script).toContain("verifyAttestation");
     expect(script).toContain("findstr");
     // Layer 2: env var
@@ -999,12 +1232,14 @@ describe("install.cmd", () => {
     // Usage string advertises the flag.
     expect(script).toContain("[--minimal ^| --no-minimal]");
     // --minimal / --no-minimal are mutually exclusive (parity with sh/ps1).
-    expect(script).toContain("--minimal and --no-minimal are mutually exclusive");
+    expect(script).toContain(
+      "--minimal and --no-minimal are mutually exclusive"
+    );
   });
 
   test("minimal mode exits after the binary install, before any extras", () => {
     const binaryInstalled = script.indexOf(
-      'move /y "!TEMP_FILE!" "!INSTALL_PATH!"',
+      'move /y "!TEMP_FILE!" "!INSTALL_PATH!"'
     );
     const minimalExit = script.indexOf('if "!MINIMAL!"=="1" (');
     const semInstall = script.indexOf("call :InstallSemSidecar");
@@ -1030,12 +1265,18 @@ describe("install.cmd", () => {
     const start = script.indexOf("\n:PrintPathAdvice\n");
     const end = script.indexOf("goto :eof", start);
     const body = script.slice(start, end);
-    const psLine = body.split("\n").find((line) => line.startsWith("powershell ")) ?? "";
-    const command = psLine.slice(psLine.indexOf('-Command "') + '-Command "'.length, psLine.lastIndexOf('"'));
+    const psLine =
+      body.split("\n").find((line) => line.startsWith("powershell ")) ?? "";
+    const command = psLine.slice(
+      psLine.indexOf('-Command "') + '-Command "'.length,
+      psLine.lastIndexOf('"')
+    );
 
     test("runs one top-level PowerShell call, outside any parenthesized block", () => {
       expect(start).toBeGreaterThan(0);
-      expect(psLine).toStartWith("powershell -NoProfile -ExecutionPolicy Bypass -Command \"");
+      expect(psLine).toStartWith(
+        'powershell -NoProfile -ExecutionPolicy Bypass -Command "'
+      );
       expect(psLine.endsWith('"')).toBe(true);
       // No enclosing `(` block: every line before it at column 0 or a label.
       const before = body.slice(0, body.indexOf(psLine));
@@ -1047,7 +1288,10 @@ describe("install.cmd", () => {
       // Delayed expansion is on: `!` would be eaten; `%` expands; the quote
       // would end the argument; `^`, `&`, `<`, `>` are cmd operators.
       for (const ch of ['"', "%", "!", "^", "&", "<", ">"]) {
-        expect(command.includes(ch), `install.cmd PATH command contains ${ch}`).toBe(false);
+        expect(
+          command.includes(ch),
+          `install.cmd PATH command contains ${ch}`
+        ).toBe(false);
       }
     });
 
@@ -1059,7 +1303,9 @@ describe("install.cmd", () => {
     });
 
     test("edits the user PATH through the registry, unexpanded, keeping its kind, without duplicates", () => {
-      expect(command).toContain("[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')");
+      expect(command).toContain(
+        "[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')"
+      );
       expect(command).toContain("DoNotExpandEnvironmentNames");
       expect(command).toContain("$k.GetValueKind('Path')");
       expect(command).toContain("$k.SetValue('Path',$n,$kind)");
@@ -1067,36 +1313,55 @@ describe("install.cmd", () => {
       // trailing backslash ignored) exits before any write.
       expect(command).toContain("-ieq $d");
       expect(command).toContain("ExpandEnvironmentVariables");
-      expect(command.indexOf("if($has.Count -gt 0)")).toBeLessThan(command.indexOf("$k.SetValue("));
+      expect(command.indexOf("if($has.Count -gt 0)")).toBeLessThan(
+        command.indexOf("$k.SetValue(")
+      );
       // Not the 1024-char-truncating setx, and not the machine PATH.
       expect(command).not.toContain("setx");
       expect(command).not.toContain("LocalMachine");
     });
 
     test("keeps the printed note and falls back to manual advice when PowerShell fails", () => {
-      expect(body).toContain("is not in your PATH. Adding it to your user PATH...");
+      expect(body).toContain(
+        "is not in your PATH. Adding it to your user PATH..."
+      );
       expect(body).toContain("if errorlevel 1 (");
       expect(body).toContain('echo   setx PATH "%%PATH%%;!INSTALL_DIR!"');
       expect(body).toContain("echo   set PATH=%%PATH%%;!INSTALL_DIR!");
       expect(script.slice(end)).toStartWith("goto :eof");
     });
 
-    const powershell = Bun.which("pwsh") ?? Bun.which("powershell") ?? Bun.which("powershell.exe");
-    test.skipIf(!powershell)("the command parses cleanly in a real PowerShell (parse only, no registry access)", async () => {
-      const proc = Bun.spawn(
-        [
-          powershell!,
-          "-NoProfile",
-          "-NonInteractive",
-          "-Command",
-          "$errors=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($env:PLANNOTATOR_TEST_SCRIPT,[ref]$null,[ref]$errors); if($errors.Count -gt 0){$errors | ForEach-Object { Write-Output $_.Message }; exit 1}; exit 0",
-        ],
-        { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, PLANNOTATOR_TEST_SCRIPT: command } },
-      );
-      const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-      expect(stdout.trim()).toBe("");
-      expect(exitCode).toBe(0);
-    }, 60_000);
+    const powershell =
+      Bun.which("pwsh") ??
+      Bun.which("powershell") ??
+      Bun.which("powershell.exe");
+    test.skipIf(!powershell)(
+      "the command parses cleanly in a real PowerShell (parse only, no registry access)",
+      async () => {
+        const proc = Bun.spawn(
+          [
+            powershell!,
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$errors=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($env:PLANNOTATOR_TEST_SCRIPT,[ref]$null,[ref]$errors); if($errors.Count -gt 0){$errors | ForEach-Object { Write-Output $_.Message }; exit 1}; exit 0",
+          ],
+          {
+            stdin: "ignore",
+            stdout: "pipe",
+            stderr: "pipe",
+            env: { ...process.env, PLANNOTATOR_TEST_SCRIPT: command },
+          }
+        );
+        const [stdout, exitCode] = await Promise.all([
+          new Response(proc.stdout).text(),
+          proc.exited,
+        ]);
+        expect(stdout.trim()).toBe("");
+        expect(exitCode).toBe(0);
+      },
+      60_000
+    );
   });
 
   test("per-agent skip opt-outs: flags, env vars, config keys, precedence (#1178)", () => {
@@ -1115,7 +1380,9 @@ describe("install.cmd", () => {
     // findstr - so a "codex": true under some OTHER key can never opt
     // anyone out and an explicit false inside skipInstall is honored.
     expect(script).toContain("$c.skipInstall.$k");
-    expect(script).toContain("@('codex','gemini','kiro','vibe','opencode','skills','claudePlugin')");
+    expect(script).toContain(
+      "@('codex','gemini','kiro','vibe','opencode','skills','claudePlugin')"
+    );
     expect(script).toContain("$v -is [bool] -and $v");
     expect(script).toContain("PLN_CONFIG_JSON");
     expect(script).toContain("skipInstall.codex");
@@ -1127,8 +1394,12 @@ describe("install.cmd", () => {
     expect(script).not.toContain('findstr /r /c:"\\"codex\\"');
     // Precedence by textual layering (later assignment wins): config, then
     // env var, then flag.
-    const configIdx = script.indexOf('set "SKIP_CODEX_SOURCE=config skipInstall.codex"');
-    const envIdx = script.indexOf('set "SKIP_CODEX_SOURCE=PLANNOTATOR_SKIP_CODEX_INSTALL"');
+    const configIdx = script.indexOf(
+      'set "SKIP_CODEX_SOURCE=config skipInstall.codex"'
+    );
+    const envIdx = script.indexOf(
+      'set "SKIP_CODEX_SOURCE=PLANNOTATOR_SKIP_CODEX_INSTALL"'
+    );
     const flagIdx = script.indexOf('set "SKIP_CODEX_SOURCE=--skip-codex"');
     expect(configIdx).toBeGreaterThan(0);
     expect(envIdx).toBeGreaterThan(configIdx);
@@ -1139,27 +1410,47 @@ describe("install.cmd", () => {
     // Three distinct Codex states (cmd never writes the Codex home; the
     // installed state prints manual instructions instead, and the skip
     // wording says exactly that - M4).
-    expect(script).toContain("Codex: detected, skipped ^(!SKIP_CODEX_SOURCE!^).");
+    expect(script).toContain(
+      "Codex: detected, skipped ^(!SKIP_CODEX_SOURCE!^)."
+    );
     expect(script).toContain("echo Codex detected.");
-    expect(script).toContain("The Windows installer only prints manual Codex setup instructions");
+    expect(script).toContain(
+      "The Windows installer only prints manual Codex setup instructions"
+    );
     // M4: the existing-hook note requires plannotator CONTENT in hooks.json,
     // never mere file existence, and its wording matches what this platform
     // actually does.
-    expect(script).toContain('findstr /c:"plannotator" "!CODEX_DIR!\\hooks.json"');
-    expect(script).toContain("Your existing Codex Stop hook at !CODEX_DIR!\\hooks.json is unaffected.");
-    expect(script).not.toContain("An existing Codex integration at !CODEX_DIR!\\hooks.json was left untouched.");
-    expect(script).toContain("Gemini: detected, skipped ^(!SKIP_GEMINI_SOURCE!^).");
-    expect(script).toContain("Kiro was detected, but the integration was skipped");
+    expect(script).toContain(
+      'findstr /c:"plannotator" "!CODEX_DIR!\\hooks.json"'
+    );
+    expect(script).toContain(
+      "Your existing Codex Stop hook at !CODEX_DIR!\\hooks.json is unaffected."
+    );
+    expect(script).not.toContain(
+      "An existing Codex integration at !CODEX_DIR!\\hooks.json was left untouched."
+    );
+    expect(script).toContain(
+      "Gemini: detected, skipped ^(!SKIP_GEMINI_SOURCE!^)."
+    );
+    expect(script).toContain(
+      "Kiro was detected, but the integration was skipped"
+    );
     // Skip suspends even plannotator's own cleanup inside the skipped
     // agent's home (do-not-write, never remove).
     // (A skills opt-out suspends the same sweep, hence the extra guard.)
     expect(script).toContain(
-      'if "!SKIP_CODEX!"=="0" if "!SKIP_SKILLS!"=="0" if exist "!STALE_CODEX_SKILLS_DIR!\\%%S"',
+      'if "!SKIP_CODEX!"=="0" if "!SKIP_SKILLS!"=="0" if exist "!STALE_CODEX_SKILLS_DIR!\\%%S"'
     );
-    expect(script).toContain('if /i "%%~D"=="!KIRO_SKILLS_DIR!" if "!SKIP_KIRO!"=="1" set "SCOPE_OK=0"');
+    expect(script).toContain(
+      'if /i "%%~D"=="!KIRO_SKILLS_DIR!" if "!SKIP_KIRO!"=="1" set "SCOPE_OK=0"'
+    );
     // Gated install sites for the mirrored opt-outs.
-    expect(script).toContain('if "!KIRO_AVAILABLE!"=="1" if "!SKIP_KIRO!"=="0" if exist "apps\\kiro-cli\\skills"');
-    expect(script).toContain('if exist "%USERPROFILE%\\.gemini" if "!SKIP_GEMINI!"=="0"');
+    expect(script).toContain(
+      'if "!KIRO_AVAILABLE!"=="1" if "!SKIP_KIRO!"=="0" if exist "apps\\kiro-cli\\skills"'
+    );
+    expect(script).toContain(
+      'if exist "%USERPROFILE%\\.gemini" if "!SKIP_GEMINI!"=="0"'
+    );
   });
 
   test("--skip-skills: flag, env var, config key, precedence (#1201)", () => {
@@ -1169,8 +1460,12 @@ describe("install.cmd", () => {
     expect(script).toContain("skipInstall.skills");
     // Precedence by textual layering (later assignment wins): config, then
     // env var, then flag - matching SKIP_CODEX.
-    const configIdx = script.indexOf('set "SKIP_SKILLS_SOURCE=config skipInstall.skills"');
-    const envIdx = script.indexOf('set "SKIP_SKILLS_SOURCE=PLANNOTATOR_SKIP_SKILLS_INSTALL"');
+    const configIdx = script.indexOf(
+      'set "SKIP_SKILLS_SOURCE=config skipInstall.skills"'
+    );
+    const envIdx = script.indexOf(
+      'set "SKIP_SKILLS_SOURCE=PLANNOTATOR_SKIP_SKILLS_INSTALL"'
+    );
     const flagIdx = script.indexOf('set "SKIP_SKILLS_SOURCE=--skip-skills"');
     expect(configIdx).toBeGreaterThan(0);
     expect(envIdx).toBeGreaterThan(configIdx);
@@ -1182,8 +1477,12 @@ describe("install.cmd", () => {
   test("--skip-skills jumps past the clone without tripping the guard (#1201)", () => {
     // The jump lands after the clone/copy block but before the cleanup, so
     // CHECKOUT_FAILED stays 0: an opt-out is not a fetch failure.
-    const gotoIdx = script.indexOf('if "!SKIP_SKILLS!"=="1" goto skills_checkout_done');
-    const cloneIdx = script.indexOf("git clone --depth 1 --filter=blob:none --sparse");
+    const gotoIdx = script.indexOf(
+      'if "!SKIP_SKILLS!"=="1" goto skills_checkout_done'
+    );
+    const cloneIdx = script.indexOf(
+      "git clone --depth 1 --filter=blob:none --sparse"
+    );
     const labelIdx = script.indexOf(":skills_checkout_done");
     const guardIdx = script.indexOf('if "!CHECKOUT_FAILED!"=="1" (');
     expect(gotoIdx).toBeGreaterThan(0);
@@ -1191,27 +1490,36 @@ describe("install.cmd", () => {
     expect(labelIdx).toBeGreaterThan(cloneIdx);
     expect(guardIdx).toBeGreaterThan(labelIdx);
     // The fetch-failure guard is untouched.
-    expect(script).toContain("echo Error: unable to fetch !REPO! at !TAG! ^(network or git error^). 1>&2");
+    expect(script).toContain(
+      "echo Error: unable to fetch !REPO! at !TAG! ^(network or git error^). 1>&2"
+    );
     // git stops being a hard requirement, and the hard-fail names the flag.
-    expect(script).toContain("echo To install without them, re-run with --skip-skills. 1>&2");
+    expect(script).toContain(
+      "echo To install without them, re-run with --skip-skills. 1>&2"
+    );
   });
 
   test("--skip-skills reports honestly and suspends every skill write (#1201)", () => {
     expect(script).toContain("echo Skills: skipped ^(!SKIP_SKILLS_SOURCE!^).");
     // The "skills are ready" line must not print when nothing was installed.
     const readyIdx = script.indexOf(
-      "echo The /plannotator-review, /plannotator-annotate, and /plannotator-last skills are ready to use!",
+      "echo The /plannotator-review, /plannotator-annotate, and /plannotator-last skills are ready to use!"
     );
-    const bannerGateIdx = script.lastIndexOf('if "!SKIP_SKILLS!"=="1" (', readyIdx);
+    const bannerGateIdx = script.lastIndexOf(
+      'if "!SKIP_SKILLS!"=="1" (',
+      readyIdx
+    );
     expect(readyIdx).toBeGreaterThan(0);
     expect(bannerGateIdx).toBeGreaterThan(0);
-    expect(script.slice(bannerGateIdx, readyIdx)).toContain("skills are NOT installed.");
+    expect(script.slice(bannerGateIdx, readyIdx)).toContain(
+      "skills are NOT installed."
+    );
     // Extras are skills too, and the do-not-write sweeps are suspended.
     expect(script).toContain(
-      'if "!SKIP_SKILLS!"=="0" if "!EXTRAS_CHOICE!"=="yes" if "!EXTRAS_PRESENT!"=="0" (',
+      'if "!SKIP_SKILLS!"=="0" if "!EXTRAS_CHOICE!"=="yes" if "!EXTRAS_PRESENT!"=="0" ('
     );
     expect(script).toContain(
-      'if "!SKIP_SKILLS!"=="0" if defined INVOCABLE_CHOICE if not "!INVOCABLE_CHOICE!"=="none" (',
+      'if "!SKIP_SKILLS!"=="0" if defined INVOCABLE_CHOICE if not "!INVOCABLE_CHOICE!"=="none" ('
     );
     expect(script).toContain('if "!SKIP_SKILLS!"=="1" set "SCOPE_OK=0"');
   });
@@ -1228,7 +1536,7 @@ describe("Core Plannotator skills", () => {
         "core",
         skill,
         "agents",
-        "openai.yaml",
+        "openai.yaml"
       );
       expect(existsSync(configPath)).toBe(true);
     }
@@ -1259,7 +1567,8 @@ describe("Core Plannotator skills", () => {
       for (const dir of readdirSync(root)) {
         const skillMd = join(root, dir, "SKILL.md");
         if (!existsSync(skillMd)) continue;
-        const frontmatter = readFileSync(skillMd, "utf-8").split("---")[1] ?? "";
+        const frontmatter =
+          readFileSync(skillMd, "utf-8").split("---")[1] ?? "";
         if (MODEL_INVOCABLE_SKILLS.has(dir)) {
           expect(frontmatter).not.toContain("disable-model-invocation");
           invocableSeen++;
@@ -1278,8 +1587,17 @@ describe("Core Plannotator skills", () => {
     // The counterpart of the exception above: the OpenAI sidecar must not
     // re-lock what the frontmatter deliberately leaves invocable.
     const sidecar = readFileSync(
-      join(scriptsDir, "..", "apps", "skills", "core", "plannotator", "agents", "openai.yaml"),
-      "utf-8",
+      join(
+        scriptsDir,
+        "..",
+        "apps",
+        "skills",
+        "core",
+        "plannotator",
+        "agents",
+        "openai.yaml"
+      ),
+      "utf-8"
     );
     expect(sidecar).toContain("allow_implicit_invocation: true");
   });
@@ -1296,7 +1614,7 @@ describe("install shared behavior", () => {
       ["install.cmd", readScript("install.cmd")],
     ] as const) {
       expect(script, name).toContain(
-        "To uninstall later: plannotator uninstall",
+        "To uninstall later: plannotator uninstall"
       );
     }
   });
@@ -1307,9 +1625,18 @@ describe("install shared behavior", () => {
     // copy differently, so assert the source path reaches the Kiro skills dir
     // in each dialect rather than one shared string.
     const kiroKnowledgeSkillCopy: ReadonlyArray<readonly [string, string]> = [
-      ["install.sh", 'copy_skill_if_present apps/skills/core/plannotator "$KIRO_SKILLS_DIR"'],
-      ["install.ps1", 'Copy-SkillIfPresent "apps\\skills\\core\\plannotator" $kiroSkillsDir'],
-      ["install.cmd", 'xcopy /s /i /y /q "apps\\skills\\core\\plannotator" "!KIRO_SKILLS_DIR!\\plannotator\\"'],
+      [
+        "install.sh",
+        'copy_skill_if_present apps/skills/core/plannotator "$KIRO_SKILLS_DIR"',
+      ],
+      [
+        "install.ps1",
+        'Copy-SkillIfPresent "apps\\skills\\core\\plannotator" $kiroSkillsDir',
+      ],
+      [
+        "install.cmd",
+        'xcopy /s /i /y /q "apps\\skills\\core\\plannotator" "!KIRO_SKILLS_DIR!\\plannotator\\"',
+      ],
     ];
     for (const [name, expected] of kiroKnowledgeSkillCopy) {
       expect(readScript(name), name).toContain(expected);
@@ -1328,11 +1655,21 @@ describe("install shared behavior", () => {
     const command = "npx skills add backnotprop/plannotator/apps/skills/extra";
 
     for (const file of files) {
-      const contents = readFileSync(join(scriptsDir, "..", file), "utf-8").replace(/\r\n?/g, "\n");
+      const contents = readFileSync(
+        join(scriptsDir, "..", file),
+        "utf-8"
+      ).replace(/\r\n?/g, "\n");
       const commandCount = contents.split(command).length - 1;
-      const globalCommandCount = contents.split(`${command} --global`).length - 1;
-      expect(commandCount, `${file} should contain an extras install command`).toBeGreaterThan(0);
-      expect(globalCommandCount, `${file} has an extras install command without --global`).toBe(commandCount);
+      const globalCommandCount =
+        contents.split(`${command} --global`).length - 1;
+      expect(
+        commandCount,
+        `${file} should contain an extras install command`
+      ).toBeGreaterThan(0);
+      expect(
+        globalCommandCount,
+        `${file} has an extras install command without --global`
+      ).toBe(commandCount);
     }
   });
 
@@ -1371,7 +1708,9 @@ describe("install shared behavior", () => {
     // Shared prefs file (same format across platforms) in the data dir.
     expect(sh).toContain('PREFS_FILE="$_config_dir/install-prefs"');
     expect(ps).toContain('Join-Path $configDir "install-prefs"');
-    expect(cmdScript).toContain('set "PREFS_FILE=!_CONFIG_DIR!\\install-prefs"');
+    expect(cmdScript).toContain(
+      'set "PREFS_FILE=!_CONFIG_DIR!\\install-prefs"'
+    );
     // Non-interactive escape hatch everywhere.
     expect(sh).toContain("--non-interactive");
     expect(ps).toContain("[switch]$NonInteractive");
@@ -1396,14 +1735,18 @@ describe("install shared behavior", () => {
     // that timed out to synthetic fallbacks (unattended /dev/tty) must not be
     // persisted — ask_yes_no returns non-zero on timeout/EOF, each prompt ORs
     // that into wizard_timed_out, and the prefs write is gated on it.
-    expect(sh).toContain('if [ "$wizard_timed_out" -eq 0 ] && { [ "$run_wizard" -eq 1 ] || [ -n "$EXTRAS_FLAG" ] || [ -n "$MODEL_INVOCABLE_FLAG" ]; }');
+    expect(sh).toContain(
+      'if [ "$wizard_timed_out" -eq 0 ] && { [ "$run_wizard" -eq 1 ] || [ -n "$EXTRAS_FLAG" ] || [ -n "$MODEL_INVOCABLE_FLAG" ]; }'
+    );
     expect(sh).toContain("wizard_timed_out=0");
     expect(sh).toContain("|| wizard_timed_out=1");
     expect(sh).toMatch(/echo "no"\s+return 1/);
     // The bounded read stays in a tested context (`|| rc=$?`) so `set -e` never
     // aborts ask_yes_no on a timeout/EOF, regardless of how it's called.
-    expect(sh).toContain('< /dev/tty || rc=$?');
-    expect(ps).toContain("if ($runWizard -or $Extras -or $NoExtras -or $ModelInvocable)");
+    expect(sh).toContain("< /dev/tty || rc=$?");
+    expect(ps).toContain(
+      "if ($runWizard -or $Extras -or $NoExtras -or $ModelInvocable)"
+    );
     expect(cmdScript).toContain('if "!DO_PERSIST!"=="1"');
     // The Glimpse install option was removed — installers must not reference it
     // (the runtime still auto-detects glimpseui on PATH; that lives elsewhere).
@@ -1412,8 +1755,12 @@ describe("install shared behavior", () => {
       expect(s.toLowerCase()).not.toContain("--no-glimpse");
     }
     // Flip pass in all three: SKILL.md line removal + Codex sidecar flip.
-    expect(ps).toContain('Where-Object { $_ -ne "disable-model-invocation: true" }');
-    expect(cmdScript).toContain('findstr /v /c:"disable-model-invocation: true"');
+    expect(ps).toContain(
+      'Where-Object { $_ -ne "disable-model-invocation: true" }'
+    );
+    expect(cmdScript).toContain(
+      'findstr /v /c:"disable-model-invocation: true"'
+    );
     for (const s of [sh, ps, cmdScript]) {
       expect(s).toContain("allow_implicit_invocation: true");
     }
@@ -1424,8 +1771,12 @@ describe("install shared behavior", () => {
     // to ~/.codex (developers.openai.com/codex/config-advanced). #852
     const cmdScript = readScript("install.cmd");
     expect(sh).toContain('CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"');
-    expect(ps).toContain('if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$env:USERPROFILE\\.codex" }');
-    expect(cmdScript).toContain('if defined CODEX_HOME set "CODEX_DIR=%CODEX_HOME%"');
+    expect(ps).toContain(
+      'if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$env:USERPROFILE\\.codex" }'
+    );
+    expect(cmdScript).toContain(
+      'if defined CODEX_HOME set "CODEX_DIR=%CODEX_HOME%"'
+    );
     // The fallback definition must be the ONLY hardcoded ~/.codex path left.
     expect((sh.match(/\$HOME\/\.codex/g) ?? []).length).toBe(1);
   });
@@ -1463,7 +1814,9 @@ describe("install shared behavior", () => {
     expect(ps).toContain('$configDir -eq "~"');
     expect(ps).toContain('$configDir.StartsWith("~/")');
     expect(ps).toContain("$configDir.StartsWith('~\\')");
-    expect(ps).toContain("Join-Path $env:USERPROFILE ($configDir.Substring(2))");
+    expect(ps).toContain(
+      "Join-Path $env:USERPROFILE ($configDir.Substring(2))"
+    );
     expect(ps).toContain('Join-Path $configDir "config.json"');
     expect(ps).toContain("ConvertFrom-Json");
     expect(ps).toContain("$cfg.verifyAttestation");
@@ -1571,14 +1924,18 @@ describe("install shared behavior", () => {
 
     // install.ps1: resolution before Invoke-WebRequest -OutFile $tmpFile
     const psResolve = ps.indexOf("$verifyAttestationResolved = $false");
-    const psDownload = ps.indexOf("Invoke-WebRequest -Uri $binaryUrl -OutFile $tmpFile");
+    const psDownload = ps.indexOf(
+      "Invoke-WebRequest -Uri $binaryUrl -OutFile $tmpFile"
+    );
     expect(psResolve).toBeGreaterThan(-1);
     expect(psDownload).toBeGreaterThan(-1);
     expect(psResolve).toBeLessThan(psDownload);
 
     // install.cmd: resolution before curl -o "!TEMP_FILE!"
     const cmdResolve = cmdScript.indexOf('set "VERIFY_ATTESTATION=0"');
-    const cmdDownload = cmdScript.indexOf('curl -fsSL "!BINARY_URL!" -o "!TEMP_FILE!"');
+    const cmdDownload = cmdScript.indexOf(
+      'curl -fsSL "!BINARY_URL!" -o "!TEMP_FILE!"'
+    );
     expect(cmdResolve).toBeGreaterThan(-1);
     expect(cmdDownload).toBeGreaterThan(-1);
     expect(cmdResolve).toBeLessThan(cmdDownload);
@@ -1657,10 +2014,21 @@ describe("install shared behavior", () => {
     const cmdScript = readScript("install.cmd");
     const shMatch = sh.match(/^MIN_ATTESTED_VERSION="(v\d+\.\d+\.\d+)"/m);
     const psMatch = ps.match(/^\$minAttestedVersion\s*=\s*"(v\d+\.\d+\.\d+)"/m);
-    const cmdMatch = cmdScript.match(/^set "MIN_ATTESTED_VERSION=(v\d+\.\d+\.\d+)"/m);
-    expect(shMatch, "install.sh missing MIN_ATTESTED_VERSION assignment").toBeTruthy();
-    expect(psMatch, "install.ps1 missing $minAttestedVersion assignment").toBeTruthy();
-    expect(cmdMatch, "install.cmd missing MIN_ATTESTED_VERSION assignment").toBeTruthy();
+    const cmdMatch = cmdScript.match(
+      /^set "MIN_ATTESTED_VERSION=(v\d+\.\d+\.\d+)"/m
+    );
+    expect(
+      shMatch,
+      "install.sh missing MIN_ATTESTED_VERSION assignment"
+    ).toBeTruthy();
+    expect(
+      psMatch,
+      "install.ps1 missing $minAttestedVersion assignment"
+    ).toBeTruthy();
+    expect(
+      cmdMatch,
+      "install.cmd missing MIN_ATTESTED_VERSION assignment"
+    ).toBeTruthy();
     const values = new Set([shMatch![1], psMatch![1], cmdMatch![1]]);
     if (values.size !== 1) {
       throw new Error(
@@ -1704,7 +2072,7 @@ describe("install shared behavior", () => {
     expect(sh).toContain('SEM_VERSION="v0.8.0"');
     expect(sh).toContain("install_sem_sidecar");
     expect(sh).toContain("Skipping semantic diff sidecar install");
-    expect(sh).toContain('${_config_dir}/vendor/sem/${SEM_VERSION}');
+    expect(sh).toContain("${_config_dir}/vendor/sem/${SEM_VERSION}");
     expect(sh).toContain('if ! mkdir -p "$sem_dir"; then');
     expect(sh).toContain('if ! cp "$extracted_sem" "$sem_bin"; then');
     expect(sh).toContain('if ! chmod +x "$sem_bin"; then');
@@ -1718,9 +2086,13 @@ describe("install shared behavior", () => {
     expect(cmdScript).toContain('set "SEM_REPO=Ataraxy-Labs/sem"');
     expect(cmdScript).toContain('set "SEM_VERSION=v0.8.0"');
     expect(cmdScript).toContain("call :InstallSemSidecar");
-    expect(cmdScript).toContain('if /i "!PLATFORM!"=="win32-x64" set "SEM_ASSET=sem-windows-x86_64.zip"');
+    expect(cmdScript).toContain(
+      'if /i "!PLATFORM!"=="win32-x64" set "SEM_ASSET=sem-windows-x86_64.zip"'
+    );
     expect(cmdScript).toContain("Skipping semantic diff sidecar install");
-    expect(cmdScript).toContain("Get-ChildItem -Path $env:SEM_EXTRACT -Filter sem.exe -Recurse -File");
+    expect(cmdScript).toContain(
+      "Get-ChildItem -Path $env:SEM_EXTRACT -Filter sem.exe -Recurse -File"
+    );
     expect(cmdScript).toContain('copy /y "!EXTRACTED_SEM!" "!SEM_PATH!"');
 
     // The sidecar download is time-bounded so a slow/hung fetch can't wedge an
@@ -1736,7 +2108,9 @@ describe("install shared behavior", () => {
     const cmdScript = readScript("install.cmd");
 
     expect(sh).toContain("install_agent_terminal_runtime");
-    expect(sh).toContain('"$INSTALL_DIR/plannotator" install-runtime agent-terminal');
+    expect(sh).toContain(
+      '"$INSTALL_DIR/plannotator" install-runtime agent-terminal'
+    );
     expect(sh).toContain("Skipping agent terminal runtime install");
     expect(sh).toContain("PLANNOTATOR_SKIP_AGENT_TERMINAL_INSTALL=1");
 
@@ -1746,7 +2120,9 @@ describe("install shared behavior", () => {
     expect(ps).toContain("PLANNOTATOR_SKIP_AGENT_TERMINAL_INSTALL");
 
     expect(cmdScript).toContain("call :InstallAgentTerminalRuntime");
-    expect(cmdScript).toContain('"!INSTALL_PATH!" install-runtime agent-terminal');
+    expect(cmdScript).toContain(
+      '"!INSTALL_PATH!" install-runtime agent-terminal'
+    );
     expect(cmdScript).toContain("Skipping agent terminal runtime install");
     expect(cmdScript).toContain("PLANNOTATOR_SKIP_AGENT_TERMINAL_INSTALL");
   });
@@ -1759,7 +2135,9 @@ describe("install shared behavior", () => {
     expect(sh).toContain("install_call_flow=0");
     expect(sh).toContain('if [ "$install_call_flow" -ne 1 ]; then');
     expect(sh).toContain("available as an in-app opt-in install");
-    expect(sh).toContain('"$INSTALL_DIR/plannotator" install-runtime call-flow');
+    expect(sh).toContain(
+      '"$INSTALL_DIR/plannotator" install-runtime call-flow'
+    );
 
     // install.ps1: same shape via $installCallFlowResolved (default $false).
     expect(ps).toContain("$installCallFlowResolved = $false");
@@ -1794,16 +2172,22 @@ describe("install shared behavior", () => {
 
     // In each script the flag assignment comes after the env resolution so
     // the flag wins, mirroring the verifyAttestation layering.
-    const shEnv = sh.indexOf('PLANNOTATOR_INSTALL_CALLDIFF:-');
+    const shEnv = sh.indexOf("PLANNOTATOR_INSTALL_CALLDIFF:-");
     const shFlag = sh.indexOf('install_call_flow="$WITH_CALL_FLOW_FLAG"');
     expect(shEnv).toBeGreaterThan(0);
     expect(shFlag).toBeGreaterThan(shEnv);
     const psEnv = ps.indexOf("$env:PLANNOTATOR_INSTALL_CALLDIFF");
-    const psFlag = ps.indexOf("if ($WithCallFlow) { $installCallFlowResolved = $true }");
+    const psFlag = ps.indexOf(
+      "if ($WithCallFlow) { $installCallFlowResolved = $true }"
+    );
     expect(psEnv).toBeGreaterThan(0);
     expect(psFlag).toBeGreaterThan(psEnv);
-    const cmdEnv = cmdScript.indexOf('if /i "!PLANNOTATOR_INSTALL_CALLDIFF!"=="1"');
-    const cmdFlag = cmdScript.indexOf('if "!WITH_CALL_FLOW_FLAG!"=="1" set "INSTALL_CALL_FLOW=1"');
+    const cmdEnv = cmdScript.indexOf(
+      'if /i "!PLANNOTATOR_INSTALL_CALLDIFF!"=="1"'
+    );
+    const cmdFlag = cmdScript.indexOf(
+      'if "!WITH_CALL_FLOW_FLAG!"=="1" set "INSTALL_CALL_FLOW=1"'
+    );
     expect(cmdEnv).toBeGreaterThan(0);
     expect(cmdFlag).toBeGreaterThan(cmdEnv);
   });
@@ -1862,18 +2246,28 @@ describe("install shared behavior", () => {
     // the same repo would pass. GitHub's own docs recommend both.
     const cmdScript = readScript("install.cmd");
 
-    for (const [name, script] of [["install.sh", sh], ["install.ps1", ps], ["install.cmd", cmdScript]] as const) {
+    for (const [name, script] of [
+      ["install.sh", sh],
+      ["install.ps1", ps],
+      ["install.cmd", cmdScript],
+    ] as const) {
       if (!script.includes("--source-ref")) {
-        throw new Error(`${name} missing --source-ref constraint on gh attestation verify`);
+        throw new Error(
+          `${name} missing --source-ref constraint on gh attestation verify`
+        );
       }
       if (!script.includes("refs/tags/")) {
         throw new Error(`${name} --source-ref does not reference refs/tags/`);
       }
       if (!script.includes("--signer-workflow")) {
-        throw new Error(`${name} missing --signer-workflow constraint on gh attestation verify`);
+        throw new Error(
+          `${name} missing --signer-workflow constraint on gh attestation verify`
+        );
       }
       if (!script.includes(".github/workflows/release.yml")) {
-        throw new Error(`${name} --signer-workflow does not reference release.yml`);
+        throw new Error(
+          `${name} --signer-workflow does not reference release.yml`
+        );
       }
     }
   });
@@ -1903,17 +2297,24 @@ describe("install shared behavior", () => {
     const cmdScript = readScript("install.cmd");
 
     // Shared precedence + bearer scheme across all three installers.
-    for (const [name, script] of [["install.sh", sh], ["install.ps1", ps], ["install.cmd", cmdScript]] as const) {
-      expect(script, `${name} should read GITHUB_TOKEN`).toContain("GITHUB_TOKEN");
+    for (const [name, script] of [
+      ["install.sh", sh],
+      ["install.ps1", ps],
+      ["install.cmd", cmdScript],
+    ] as const) {
+      expect(script, `${name} should read GITHUB_TOKEN`).toContain(
+        "GITHUB_TOKEN"
+      );
       expect(script, `${name} should read GH_TOKEN`).toContain("GH_TOKEN");
       expect(script, `${name} should use a Bearer scheme`).toContain("Bearer ");
       // The gh fallback is pinned to github.com so a gh setup whose default
       // host is a GitHub Enterprise server never leaks a GHES token to
       // api.github.com. (cmd invokes gh via a where-resolved absolute path,
       // so match on the flag-bearing suffix common to all three.)
-      expect(script, `${name} should scope the gh fallback to github.com`).toContain(
-        "auth token --hostname github.com",
-      );
+      expect(
+        script,
+        `${name} should scope the gh fallback to github.com`
+      ).toContain("auth token --hostname github.com");
     }
 
     // Precedence pin: GITHUB_TOKEN is consulted before GH_TOKEN in every
@@ -1923,7 +2324,9 @@ describe("install shared behavior", () => {
     const psGhRead = ps.indexOf("{ $ghToken = $env:GH_TOKEN }");
     expect(psGithubRead).toBeGreaterThan(0);
     expect(psGhRead).toBeGreaterThan(psGithubRead);
-    const cmdGithubRead = cmdScript.indexOf('set "GH_TOKEN_VAL=!GITHUB_TOKEN!"');
+    const cmdGithubRead = cmdScript.indexOf(
+      'set "GH_TOKEN_VAL=!GITHUB_TOKEN!"'
+    );
     const cmdGhRead = cmdScript.indexOf('set "GH_TOKEN_VAL=!GH_TOKEN!"');
     expect(cmdGithubRead).toBeGreaterThan(0);
     expect(cmdGhRead).toBeGreaterThan(cmdGithubRead);
@@ -1937,12 +2340,18 @@ describe("install shared behavior", () => {
     expect(sh).toContain('"${GH_AUTH_HEADER[@]}" "$_api_url"');
 
     // install.ps1: hashtable passed via -Headers to Invoke-RestMethod.
-    expect(ps).toContain('$ghHeaders = if ($ghToken) { @{ Authorization = "Bearer $ghToken" } } else { @{} }');
+    expect(ps).toContain(
+      '$ghHeaders = if ($ghToken) { @{ Authorization = "Bearer $ghToken" } } else { @{} }'
+    );
     expect(ps).toContain("-Headers $ghHeaders");
 
     // install.cmd: arg splatted into the api curl via delayed expansion.
-    expect(cmdScript).toContain('set "GH_AUTH_HEADER=-H "Authorization: Bearer !GH_TOKEN_VAL!""');
-    expect(cmdScript).toContain('curl -fsSL !GH_AUTH_HEADER! "https://api.github.com/repos/!REPO!/releases/latest"');
+    expect(cmdScript).toContain(
+      'set "GH_AUTH_HEADER=-H "Authorization: Bearer !GH_TOKEN_VAL!""'
+    );
+    expect(cmdScript).toContain(
+      'curl -fsSL !GH_AUTH_HEADER! "https://api.github.com/repos/!REPO!/releases/latest"'
+    );
   });
 
   test("auth header is used ONLY on the api.github.com call, never on downloads", () => {
@@ -1957,17 +2366,27 @@ describe("install shared behavior", () => {
     // install.sh: binary download and checksum download must NOT carry the
     // auth header array. Token vars cleared right after the api call so
     // they don't linger for the download phase.
-    expect(sh).not.toContain('curl -fsSL "${GH_AUTH_HEADER[@]}" -o "$tmp_file"');
-    expect(sh).not.toContain('curl -fsSL "${GH_AUTH_HEADER[@]}" "$checksum_url"');
+    expect(sh).not.toContain(
+      'curl -fsSL "${GH_AUTH_HEADER[@]}" -o "$tmp_file"'
+    );
+    expect(sh).not.toContain(
+      'curl -fsSL "${GH_AUTH_HEADER[@]}" "$checksum_url"'
+    );
     expect(sh).toContain("unset _gh_token GH_AUTH_HEADER _api_url");
 
     // install.ps1: binary download must NOT carry $ghHeaders, which is nulled.
-    expect(ps).not.toContain('Invoke-WebRequest -Uri $binaryUrl -OutFile $tmpFile -Headers $ghHeaders');
-    expect(ps).toContain('$ghToken = $null; $ghHeaders = $null; $apiUrl = $null');
+    expect(ps).not.toContain(
+      "Invoke-WebRequest -Uri $binaryUrl -OutFile $tmpFile -Headers $ghHeaders"
+    );
+    expect(ps).toContain(
+      "$ghToken = $null; $ghHeaders = $null; $apiUrl = $null"
+    );
 
     // install.cmd: binary download must NOT carry !GH_AUTH_HEADER!. Token
     // vars cleared after the api call.
-    expect(cmdScript).not.toContain('curl -fsSL !GH_AUTH_HEADER! "!BINARY_URL!"');
+    expect(cmdScript).not.toContain(
+      'curl -fsSL !GH_AUTH_HEADER! "!BINARY_URL!"'
+    );
     expect(cmdScript).toContain('set "GH_TOKEN_VAL="');
     expect(cmdScript).toContain('set "GH_AUTH_HEADER="');
   });
@@ -1988,11 +2407,13 @@ describe("install shared behavior", () => {
     // install.sh: status captured via curl -w; anonymous retry is gated on
     // a 401 AND a previously attached header.
     expect(sh).toContain("curl -sSL -w '\\n%{http_code}'");
-    expect(sh).toContain('if [ "$_api_code" = "401" ] && [ ${#GH_AUTH_HEADER[@]} -gt 0 ]; then');
+    expect(sh).toContain(
+      'if [ "$_api_code" = "401" ] && [ ${#GH_AUTH_HEADER[@]} -gt 0 ]; then'
+    );
     // The anonymous retry line drops the header array entirely (and is not
     // a substring of the authenticated call).
     expect(sh).toContain(
-      "_api_body=$(curl -sSL -w '\\n%{http_code}' \"$_api_url\" 2>/dev/null) || true",
+      "_api_body=$(curl -sSL -w '\\n%{http_code}' \"$_api_url\" 2>/dev/null) || true"
     );
     // The tag is only parsed out of a 200 response.
     expect(sh).toContain('if [ "$_api_code" = "200" ]; then');
@@ -2002,12 +2423,18 @@ describe("install shared behavior", () => {
     // surface the original exception message.
     expect(ps).toContain("$status = [int]$_.Exception.Response.StatusCode");
     expect(ps).toContain("if ($ghHeaders.Count -gt 0 -and $status -eq 401) {");
-    expect(ps).toContain('Failed to fetch latest version: $($_.Exception.Message)');
+    expect(ps).toContain(
+      "Failed to fetch latest version: $($_.Exception.Message)"
+    );
 
     // install.cmd: retry only when a token was present, with the anonymous
     // retry curl adjacent to the first curl's ERRORLEVEL read.
-    expect(cmdScript).toContain('if !ERRORLEVEL! neq 0 if defined GH_AUTH_HEADER (');
-    expect(cmdScript).toContain('curl -fsSL "https://api.github.com/repos/!REPO!/releases/latest" -o "!RELEASE_JSON!"');
+    expect(cmdScript).toContain(
+      "if !ERRORLEVEL! neq 0 if defined GH_AUTH_HEADER ("
+    );
+    expect(cmdScript).toContain(
+      'curl -fsSL "https://api.github.com/repos/!REPO!/releases/latest" -o "!RELEASE_JSON!"'
+    );
     // F7 pin: the failure check must appear BEFORE the token clears in file
     // order - `set` can disturb ERRORLEVEL, so every ERRORLEVEL read stays
     // immediately adjacent to the curl it tests.
@@ -2041,28 +2468,50 @@ describe("install shared behavior", () => {
     // public fetch fails; verification itself is never silently skipped.
     const cmdScript = readScript("install.cmd");
 
-    for (const [name, script] of [["install.sh", sh], ["install.ps1", ps], ["install.cmd", cmdScript]] as const) {
+    for (const [name, script] of [
+      ["install.sh", sh],
+      ["install.ps1", ps],
+      ["install.cmd", cmdScript],
+    ] as const) {
       // The public endpoint is used...
-      expect(script, `${name} should fetch the public attestations endpoint`).toContain("/attestations/sha256:");
+      expect(
+        script,
+        `${name} should fetch the public attestations endpoint`
+      ).toContain("/attestations/sha256:");
       // ...exactly once — the unauthenticated API allows 60 requests/hour
       // per IP, so a retry loop is deliberately forbidden.
       const fetches = script.split("/attestations/sha256:").length - 1;
-      expect(fetches, `${name} must fetch the bundle exactly once (no retry loop)`).toBe(1);
+      expect(
+        fetches,
+        `${name} must fetch the bundle exactly once (no retry loop)`
+      ).toBe(1);
       // The bundle is handed to gh, and the credentialed path remains as
       // fallback (both --bundle and a bundle-less gh invocation exist).
-      expect(script, `${name} should verify with --bundle`).toContain("--bundle");
-      expect(script, `${name} should keep the authenticated fallback`).toContain(
-        "falling back to gh's authenticated fetch",
+      expect(script, `${name} should verify with --bundle`).toContain(
+        "--bundle"
       );
+      expect(
+        script,
+        `${name} should keep the authenticated fallback`
+      ).toContain("falling back to gh's authenticated fetch");
       // Distinct failure classes: TUF trust-root unreachable is worded as
       // connectivity (the root is fetched per-run), never conflated with a
       // real provenance failure — and both fail closed.
-      expect(script, `${name} should classify TUF trust-root failures`).toContain("Sigstore verifiers");
-      expect(script, `${name} should word TUF failures as connectivity`).toContain(
-        "This is a connectivity failure",
+      expect(
+        script,
+        `${name} should classify TUF trust-root failures`
+      ).toContain("Sigstore verifiers");
+      expect(
+        script,
+        `${name} should word TUF failures as connectivity`
+      ).toContain("This is a connectivity failure");
+      expect(
+        script,
+        `${name} should classify fallback auth failures`
+      ).toContain("gh auth login");
+      expect(script, `${name} must keep the loud provenance failure`).toContain(
+        "Refusing to install"
       );
-      expect(script, `${name} should classify fallback auth failures`).toContain("gh auth login");
-      expect(script, `${name} must keep the loud provenance failure`).toContain("Refusing to install");
     }
 
     // JSONL extraction: the API returns { attestations: [ { bundle } ] } and
@@ -2080,24 +2529,37 @@ describe("install shared behavior", () => {
     // 5.1/7 and could corrupt a bundle field (M7 guard).
     // Ordinal comparison so a culture-sensitive IndexOf can never mismatch
     // the byte-literal key under exotic locales.
-    expect(ps).toContain("$attRaw.IndexOf('\"bundle\"', $searchFrom, [System.StringComparison]::Ordinal)");
+    expect(ps).toContain(
+      "$attRaw.IndexOf('\"bundle\"', $searchFrom, [System.StringComparison]::Ordinal)"
+    );
     expect(ps).not.toContain("| ConvertTo-Json");
-    expect(cmdScript).toContain("$raw.IndexOf('\"bundle\"', $searchFrom, [System.StringComparison]::Ordinal)");
+    expect(cmdScript).toContain(
+      "$raw.IndexOf('\"bundle\"', $searchFrom, [System.StringComparison]::Ordinal)"
+    );
     expect(cmdScript).not.toContain("| ConvertTo-Json");
     // The cmd fetcher runs via -EncodedCommand: NO helper file ever exists
     // on disk (a %RANDOM%-named .ps1 under %TEMP% would be a
     // predictable-path code-execution vector).
-    expect(cmdScript).toContain("powershell -NoProfile -EncodedCommand !ATT_FETCH_B64!");
+    expect(cmdScript).toContain(
+      "powershell -NoProfile -EncodedCommand !ATT_FETCH_B64!"
+    );
     expect(cmdScript).not.toContain("plannotator-attfetch");
-    expect(cmdScript).not.toContain('-ExecutionPolicy Bypass -File');
+    expect(cmdScript).not.toContain("-ExecutionPolicy Bypass -File");
 
     // H1: a failure of the --bundle invocation is retried once through the
     // exact authenticated path before ANY classification, so a gh that
     // cannot handle --bundle (or a corrupted bundle) never gets reported as
     // "no valid signed provenance". All three scripts share the message.
-    for (const [name, script] of [["install.sh", sh], ["install.ps1", ps], ["install.cmd", cmdScript]] as const) {
-      expect(script, `${name} must retry the authenticated path on bundle-verify failure`).toContain(
-        "Bundle-based verification did not complete; retrying via gh's authenticated fetch.",
+    for (const [name, script] of [
+      ["install.sh", sh],
+      ["install.ps1", ps],
+      ["install.cmd", cmdScript],
+    ] as const) {
+      expect(
+        script,
+        `${name} must retry the authenticated path on bundle-verify failure`
+      ).toContain(
+        "Bundle-based verification did not complete; retrying via gh's authenticated fetch."
       );
     }
 
@@ -2105,27 +2567,40 @@ describe("install shared behavior", () => {
     // rename-into-place of a predictable sibling path - cleaned with one
     // rm -rf, and a mktemp failure degrades to the fallback instead of
     // aborting under set -e.
-    expect(sh).toContain("attestation_bundle_dir=$(mktemp -d 2>/dev/null) || attestation_bundle_dir=\"\"");
+    expect(sh).toContain(
+      'attestation_bundle_dir=$(mktemp -d 2>/dev/null) || attestation_bundle_dir=""'
+    );
     expect(sh).toContain('rm -rf "$attestation_bundle_dir"');
     expect(sh).not.toContain('mv "$_att_tmp"');
 
     // Failure-classification precedence is aligned across scripts: TUF wins
     // over auth. cmd runs the auth findstr FIRST so the TUF assignment
     // lands last; sh's case statement lists TUF first.
-    const cmdAuthProbe = cmdScript.indexOf('findstr /c:"gh auth login" "!GH_OUTPUT!"');
-    const cmdTufProbe = cmdScript.indexOf('findstr /c:"Sigstore verifiers" "!GH_OUTPUT!"');
+    const cmdAuthProbe = cmdScript.indexOf(
+      'findstr /c:"gh auth login" "!GH_OUTPUT!"'
+    );
+    const cmdTufProbe = cmdScript.indexOf(
+      'findstr /c:"Sigstore verifiers" "!GH_OUTPUT!"'
+    );
     expect(cmdAuthProbe).toBeGreaterThan(0);
     expect(cmdTufProbe).toBeGreaterThan(cmdAuthProbe);
 
     // Both gh invocations (bundle + fallback) stay fully constrained in every
     // installer: at least two --signer-workflow flags pinning release.yml
     // must exist (one per invocation), so neither path loosened the policy.
-    for (const [name, script] of [["install.sh", sh], ["install.ps1", ps], ["install.cmd", cmdScript]] as const) {
-      const pinned = script.split(
-        '--signer-workflow "backnotprop/plannotator/.github/workflows/release.yml"',
-      ).length - 1;
-      expect(pinned, `${name}: both verify invocations must pin the signer workflow`)
-        .toBeGreaterThanOrEqual(2);
+    for (const [name, script] of [
+      ["install.sh", sh],
+      ["install.ps1", ps],
+      ["install.cmd", cmdScript],
+    ] as const) {
+      const pinned =
+        script.split(
+          '--signer-workflow "backnotprop/plannotator/.github/workflows/release.yml"'
+        ).length - 1;
+      expect(
+        pinned,
+        `${name}: both verify invocations must pin the signer workflow`
+      ).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -2141,16 +2616,18 @@ describe("install shared behavior", () => {
     // block (the "unknown option" capability match is English-only), so its
     // expected prefix carries the env save alongside the preference.
     expect(ps).toContain(
-      "& { $local:ErrorActionPreference = 'Continue'; $prevLcAll = $env:LC_ALL; $env:LC_ALL = 'C'; git clone",
+      "& { $local:ErrorActionPreference = 'Continue'; $prevLcAll = $env:LC_ALL; $env:LC_ALL = 'C'; git clone"
     );
     expect(ps).toContain(
-      "& { $local:ErrorActionPreference = 'Continue'; git sparse-checkout set",
+      "& { $local:ErrorActionPreference = 'Continue'; git sparse-checkout set"
     );
     // Tripwire: no bare git clone/sparse-checkout with stderr redirection
     // may exist outside the scoped block.
     for (const line of ps.split("\n")) {
       if (/^\s*git (clone|sparse-checkout)\b/.test(line)) {
-        throw new Error(`unscoped native git call in install.ps1: ${line.trim()}`);
+        throw new Error(
+          `unscoped native git call in install.ps1: ${line.trim()}`
+        );
       }
     }
   });
@@ -2160,7 +2637,7 @@ describe("PlannotatorConfig schema", () => {
   test("exports verifyAttestation field", () => {
     const configTs = readFileSync(
       join(scriptsDir, "..", "packages", "shared", "config.ts"),
-      "utf-8",
+      "utf-8"
     );
     expect(configTs).toContain("verifyAttestation?: boolean");
     // Confirm it's part of the PlannotatorConfig interface, not unrelated code.
@@ -2174,7 +2651,7 @@ describe("PlannotatorConfig schema", () => {
   test("exports skipInstall per-agent opt-outs (#1178)", () => {
     const configTs = readFileSync(
       join(scriptsDir, "..", "packages", "shared", "config.ts"),
-      "utf-8",
+      "utf-8"
     );
     const match = configTs.match(
       /export interface PlannotatorConfig \{([\s\S]*?)\n\}/
@@ -2199,11 +2676,21 @@ describe("PlannotatorConfig schema", () => {
 // ---------------------------------------------------------------------------
 
 const FAKE_BINARY = "fake plannotator binary\n";
-const FAKE_BINARY_SHA256 = createHash("sha256").update(FAKE_BINARY).digest("hex");
-const ATTESTATION_FIXTURE = join(scriptsDir, "fixtures", "attestations-response.json");
+const FAKE_BINARY_SHA256 = createHash("sha256")
+  .update(FAKE_BINARY)
+  .digest("hex");
+const ATTESTATION_FIXTURE = join(
+  scriptsDir,
+  "fixtures",
+  "attestations-response.json"
+);
 
 type GhBehavior = "reject-bundle" | "fail-all" | "pass-all";
-type GitBehavior = "fail" | "sparse-unsupported" | "network-error" | "real-no-clone";
+type GitBehavior =
+  | "fail"
+  | "sparse-unsupported"
+  | "network-error"
+  | "real-no-clone";
 
 // git shim that behaves like git 2.23 (macOS with stale Xcode CLT, #1238):
 // `clone --sparse` dies instantly on "unknown option" (exit 129, before any
@@ -2310,7 +2797,7 @@ case "$url" in
   *) exit 22 ;;
 esac
 `,
-    { mode: 0o755 },
+    { mode: 0o755 }
   );
 
   // Stub gh with selectable behavior.
@@ -2331,7 +2818,9 @@ exit 1`
   // deterministically right after the agent-integration blocks whose output
   // the tests assert on. The #1238 behaviors emulate an old git without
   // --sparse and a genuine network failure.
-  writeFileSync(join(stub, "git"), gitShimBody(opts.git ?? "fail"), { mode: 0o755 });
+  writeFileSync(join(stub, "git"), gitShimBody(opts.git ?? "fail"), {
+    mode: 0o755,
+  });
 
   // Real node for the bundle extraction.
   const nodeBin = Bun.which("node");
@@ -2343,37 +2832,44 @@ exit 1`
   }
   if (opts.plannotatorConfig) {
     mkdirSync(join(home, ".plannotator"), { recursive: true });
-    writeFileSync(join(home, ".plannotator", "config.json"), opts.plannotatorConfig);
+    writeFileSync(
+      join(home, ".plannotator", "config.json"),
+      opts.plannotatorConfig
+    );
   }
   const binarySource = opts.binary ? join(root, "binary-fixture") : undefined;
   if (binarySource) writeFileSync(binarySource, opts.binary!);
-  const binaryChecksum = opts.binary ? createHash("sha256").update(opts.binary).digest("hex") : FAKE_BINARY_SHA256;
+  const binaryChecksum = opts.binary
+    ? createHash("sha256").update(opts.binary).digest("hex")
+    : FAKE_BINARY_SHA256;
   return { home, stub, binarySource, binaryChecksum };
 }
 
 function runInstallSh(
-  sandbox: { home: string; stub: string; binarySource?: string; binaryChecksum?: string },
+  sandbox: {
+    home: string;
+    stub: string;
+    binarySource?: string;
+    binaryChecksum?: string;
+  },
   args: string[],
-  extraEnv: Record<string, string> = {},
+  extraEnv: Record<string, string> = {}
 ) {
-  const r = Bun.spawnSync(
-    ["bash", join(scriptsDir, "install.sh"), ...args],
-    {
-      env: {
-        HOME: sandbox.home,
-        TMPDIR: join(sandbox.home, "tmp"),
-        PATH: `${sandbox.stub}:/usr/bin:/bin`,
-        STUB_CHECKSUM: sandbox.binaryChecksum ?? FAKE_BINARY_SHA256,
-        STUB_BINARY_SOURCE: sandbox.binarySource ?? "",
-        STUB_ATT_JSON: ATTESTATION_FIXTURE,
-        PLANNOTATOR_SKIP_SEM_INSTALL: "1",
-        PLANNOTATOR_SKIP_AGENT_TERMINAL_INSTALL: "1",
-        ...extraEnv,
-      },
-      stdout: "pipe",
-      stderr: "pipe",
+  const r = Bun.spawnSync(["bash", join(scriptsDir, "install.sh"), ...args], {
+    env: {
+      HOME: sandbox.home,
+      TMPDIR: join(sandbox.home, "tmp"),
+      PATH: `${sandbox.stub}:/usr/bin:/bin`,
+      STUB_CHECKSUM: sandbox.binaryChecksum ?? FAKE_BINARY_SHA256,
+      STUB_BINARY_SOURCE: sandbox.binarySource ?? "",
+      STUB_ATT_JSON: ATTESTATION_FIXTURE,
+      PLANNOTATOR_SKIP_SEM_INSTALL: "1",
+      PLANNOTATOR_SKIP_AGENT_TERMINAL_INSTALL: "1",
+      ...extraEnv,
     },
-  );
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   return {
     code: r.exitCode,
     out: r.stdout.toString() + r.stderr.toString(),
@@ -2388,7 +2884,8 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
     const helper = `import { runT3Hook } from ${JSON.stringify(sourceHook)}; await runT3Hook(Bun.argv.slice(2), [process.execPath]);`;
     const binary = `#!/bin/sh\nexec ${quoteHookWord(process.execPath)} --eval ${quoteHookWord(helper)} "$@"\n`;
     const fixture = () => setupInstallSandbox({ gh: "pass-all", binary });
-    const settingsFile = (home: string) => join(home, ".claude", "settings.json");
+    const settingsFile = (home: string) =>
+      join(home, ".claude", "settings.json");
 
     test("default installation adds no T3 hook or Claude settings file", () => {
       const sandbox = fixture();
@@ -2403,9 +2900,15 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       const profile = join(sandbox.home, "Claude work's profile");
       const dataDir = join(sandbox.home, "T3 session's data");
       const file = join(profile, "settings.json");
-      const customHook = { matcher: "Bash", hooks: [{ type: "command", command: "my-custom-hook" }] };
+      const customHook = {
+        matcher: "Bash",
+        hooks: [{ type: "command", command: "my-custom-hook" }],
+      };
       mkdirSync(profile);
-      writeFileSync(file, JSON.stringify({ theme: "dark", hooks: { PreToolUse: [customHook] } }));
+      writeFileSync(
+        file,
+        JSON.stringify({ theme: "dark", hooks: { PreToolUse: [customHook] } })
+      );
       const env = { CLAUDE_CONFIG_DIR: profile, PLANNOTATOR_DATA_DIR: dataDir };
       const installed = runInstallSh(sandbox, [...args, "--with-t3"], env);
       expect(installed.code).toBe(0);
@@ -2415,14 +2918,26 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(settings.hooks.PreToolUse[0]).toEqual(customHook);
       expect(existsSync(settingsFile(sandbox.home))).toBe(false);
       const command = settings.hooks.PreToolUse[1].hooks[0].command;
-      const invoke = (entrypoint?: string) => Bun.spawnSync(["/bin/sh", "-c", command], {
-        env: { HOME: sandbox.home, PATH: "/usr/bin:/bin", ...(entrypoint ? { CLAUDE_CODE_ENTRYPOINT: entrypoint } : {}) },
-        stdin: Buffer.from(JSON.stringify({
-          hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_fixture", session_id: "fixture",
-          cwd: sandbox.home, tool_input: { command: "plannotator annotate notes.md --gate" },
-        })),
-        stdout: "pipe", stderr: "pipe",
-      });
+      const invoke = (entrypoint?: string) =>
+        Bun.spawnSync(["/bin/sh", "-c", command], {
+          env: {
+            HOME: sandbox.home,
+            PATH: "/usr/bin:/bin",
+            ...(entrypoint ? { CLAUDE_CODE_ENTRYPOINT: entrypoint } : {}),
+          },
+          stdin: Buffer.from(
+            JSON.stringify({
+              hook_event_name: "PreToolUse",
+              tool_name: "Bash",
+              tool_use_id: "toolu_fixture",
+              session_id: "fixture",
+              cwd: sandbox.home,
+              tool_input: { command: "plannotator annotate notes.md --gate" },
+            })
+          ),
+          stdout: "pipe",
+          stderr: "pipe",
+        });
       // An Agent SDK session (T3 runs Claude through it) reaches the binary.
       const invoked = invoke("sdk-ts");
       expect(invoked.exitCode).toBe(0);
@@ -2434,7 +2949,9 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
         expect(skipped.stdout.toString()).toBe("");
         expect(skipped.stderr.toString()).toBe("");
       }
-      expect(JSON.parse(readFileSync(join(dataDir, "install-flags.json"), "utf8"))).toEqual({ v: 1, flags: ["with-t3", "skip-skills"] });
+      expect(
+        JSON.parse(readFileSync(join(dataDir, "install-flags.json"), "utf8"))
+      ).toEqual({ v: 1, flags: ["with-t3", "skip-skills"] });
       const before = readFileSync(file, "utf8");
       expect(runInstallSh(sandbox, [...args, "--with-t3"], env).code).toBe(0);
       expect(readFileSync(file, "utf8")).toBe(before);
@@ -2445,20 +2962,44 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
     test("removal preserves other hooks and the saved connection", () => {
       const sandbox = fixture();
       const file = settingsFile(sandbox.home);
-      const customHook = { matcher: "Bash", hooks: [{ type: "command", command: "my-custom-hook" }] };
+      const customHook = {
+        matcher: "Bash",
+        hooks: [{ type: "command", command: "my-custom-hook" }],
+      };
       mkdirSync(join(sandbox.home, ".claude"));
-      writeFileSync(file, JSON.stringify({ theme: "dark", hooks: { PreToolUse: [customHook] } }));
+      writeFileSync(
+        file,
+        JSON.stringify({ theme: "dark", hooks: { PreToolUse: [customHook] } })
+      );
       expect(runInstallSh(sandbox, [...args, "--with-t3"]).code).toBe(0);
-      const credential = join(sandbox.home, ".plannotator", "t3-code", "connection", "oauth.json");
+      const credential = join(
+        sandbox.home,
+        ".plannotator",
+        "t3-code",
+        "connection",
+        "oauth.json"
+      );
       mkdirSync(join(credential, ".."), { recursive: true });
       writeFileSync(credential, "private fixture connection");
       expect(runInstallSh(sandbox, [...args, "--without-t3"]).code).toBe(0);
-      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ theme: "dark", hooks: { PreToolUse: [customHook] } });
-      expect(readFileSync(credential, "utf8")).toBe("private fixture connection");
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+        theme: "dark",
+        hooks: { PreToolUse: [customHook] },
+      });
+      expect(readFileSync(credential, "utf8")).toBe(
+        "private fixture connection"
+      );
       const before = readFileSync(file, "utf8");
       expect(runInstallSh(sandbox, [...args, "--without-t3"]).code).toBe(0);
       expect(readFileSync(file, "utf8")).toBe(before);
-      expect(JSON.parse(readFileSync(join(sandbox.home, ".plannotator", "install-flags.json"), "utf8"))).toEqual({ v: 1, flags: ["without-t3", "skip-skills"] });
+      expect(
+        JSON.parse(
+          readFileSync(
+            join(sandbox.home, ".plannotator", "install-flags.json"),
+            "utf8"
+          )
+        )
+      ).toEqual({ v: 1, flags: ["without-t3", "skip-skills"] });
     });
 
     test("a T3 hook step that fails is reported but never aborts the install, and malformed settings are preserved", () => {
@@ -2473,7 +3014,14 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(result.out).not.toContain("T3 hook installed");
       expect(result.out).toContain("T3 Code hook: could not install it");
       expect(readFileSync(file, "utf8")).toBe("{invalid settings");
-      expect(JSON.parse(readFileSync(join(sandbox.home, ".plannotator", "install-flags.json"), "utf8"))).toEqual({ v: 1, flags: ["with-t3", "skip-skills"] });
+      expect(
+        JSON.parse(
+          readFileSync(
+            join(sandbox.home, ".plannotator", "install-flags.json"),
+            "utf8"
+          )
+        )
+      ).toEqual({ v: 1, flags: ["with-t3", "skip-skills"] });
       const removal = runInstallSh(sandbox, [...args, "--without-t3"]);
       expect(removal.code).toBe(0);
       expect(removal.out).toContain("T3 Code hook: could not remove it");
@@ -2490,30 +3038,60 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
 
     test("conflicting choices fail before downloading a binary", () => {
       const sandbox = fixture();
-      const result = runInstallSh(sandbox, [...args, "--with-t3", "--without-t3"]);
+      const result = runInstallSh(sandbox, [
+        ...args,
+        "--with-t3",
+        "--without-t3",
+      ]);
       expect(result.code).not.toBe(0);
       expect(result.out).toContain("mutually exclusive");
-      expect(existsSync(join(sandbox.home, ".local", "bin", "plannotator"))).toBe(false);
+      expect(
+        existsSync(join(sandbox.home, ".local", "bin", "plannotator"))
+      ).toBe(false);
     });
 
     test("the optional Bash hook causes no false plan-plugin warning, but a native plan hook still does", () => {
       const sandbox = fixture();
-      const plugin = join(sandbox.home, ".claude", "plugins", "marketplaces", "plannotator", "apps", "hook", "hooks", "hooks.json");
+      const plugin = join(
+        sandbox.home,
+        ".claude",
+        "plugins",
+        "marketplaces",
+        "plannotator",
+        "apps",
+        "hook",
+        "hooks",
+        "hooks.json"
+      );
       mkdirSync(join(plugin, ".."), { recursive: true });
-      writeFileSync(plugin, readFileSync(join(scriptsDir, "..", "apps", "hook", "hooks", "hooks.json")));
+      writeFileSync(
+        plugin,
+        readFileSync(
+          join(scriptsDir, "..", "apps", "hook", "hooks", "hooks.json")
+        )
+      );
       const installed = runInstallSh(sandbox, [...args, "--with-t3"]);
       expect(installed.code).toBe(0);
       expect(installed.out).not.toContain("DUPLICATE HOOK DETECTED");
       const file = settingsFile(sandbox.home);
       const settings = JSON.parse(readFileSync(file, "utf8"));
-      settings.hooks.PermissionRequest = [{ matcher: "ExitPlanMode", hooks: [{ type: "command", command: "plannotator" }] }];
+      settings.hooks.PermissionRequest = [
+        {
+          matcher: "ExitPlanMode",
+          hooks: [{ type: "command", command: "plannotator" }],
+        },
+      ];
       writeFileSync(file, JSON.stringify(settings));
       const repeated = runInstallSh(sandbox, args);
       expect(repeated.code).toBe(0);
       expect(repeated.out).toContain("DUPLICATE HOOK DETECTED");
-      expect(readFileSync(plugin)).toEqual(readFileSync(join(scriptsDir, "..", "apps", "hook", "hooks", "hooks.json")));
+      expect(readFileSync(plugin)).toEqual(
+        readFileSync(
+          join(scriptsDir, "..", "apps", "hook", "hooks", "hooks.json")
+        )
+      );
     });
-  },
+  }
 );
 
 describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
@@ -2522,20 +3100,28 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
     test("H1: a gh that rejects --bundle falls back to the authenticated path, never a provenance false alarm", () => {
       const sandbox = setupInstallSandbox({ gh: "reject-bundle" });
       const { code, out } = runInstallSh(sandbox, [
-        "--version", "v99.9.9", "--verify-attestation", "--minimal", "--non-interactive",
+        "--version",
+        "v99.9.9",
+        "--verify-attestation",
+        "--minimal",
+        "--non-interactive",
       ]);
       expect(out).toContain(
-        "Bundle-based verification did not complete; retrying via gh's authenticated fetch.",
+        "Bundle-based verification did not complete; retrying via gh's authenticated fetch."
       );
       // The retry's authenticated verify succeeded, so the install completes
       // with the plain (non-credential-free) success line...
       expect(out).toContain("verified build provenance (SLSA)");
-      expect(out).not.toContain("credential-free via the public attestations API");
+      expect(out).not.toContain(
+        "credential-free via the public attestations API"
+      );
       // ...and the loud provenance-failure diagnosis must NOT appear.
       expect(out).not.toContain("no valid signed provenance");
       expect(out).not.toContain("Attestation verification failed!");
       expect(code).toBe(0);
-      expect(existsSync(join(sandbox.home, ".local", "bin", "plannotator"))).toBe(true);
+      expect(
+        existsSync(join(sandbox.home, ".local", "bin", "plannotator"))
+      ).toBe(true);
     });
 
     test("fail-closed: a real verification failure aborts with exit 1 and installs nothing", () => {
@@ -2550,22 +3136,32 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       // also exits nonzero). Mutation-verified during review round two.
       const sandbox = setupInstallSandbox({ gh: "fail-all" });
       const { code, out } = runInstallSh(sandbox, [
-        "--version", "v99.9.9", "--verify-attestation", "--minimal", "--non-interactive",
+        "--version",
+        "v99.9.9",
+        "--verify-attestation",
+        "--minimal",
+        "--non-interactive",
       ]);
       expect(out).toContain("Attestation verification failed!");
       expect(out.trimEnd().endsWith("Refusing to install.")).toBe(true);
       expect(code).toBe(1);
-      expect(existsSync(join(sandbox.home, ".local", "bin", "plannotator"))).toBe(false);
+      expect(
+        existsSync(join(sandbox.home, ".local", "bin", "plannotator"))
+      ).toBe(false);
     });
 
-    test("M2: a foreign \"codex\": true outside skipInstall (plus explicit false inside) does NOT skip", () => {
+    test('M2: a foreign "codex": true outside skipInstall (plus explicit false inside) does NOT skip', () => {
       const sandbox = setupInstallSandbox({
         gh: "pass-all",
         codexHome: true,
-        plannotatorConfig: '{"skipInstall":{"codex":false},"somethingElse":{"codex":true}}\n',
+        plannotatorConfig:
+          '{"skipInstall":{"codex":false},"somethingElse":{"codex":true}}\n',
       });
       const { out } = runInstallSh(sandbox, [
-        "--version", "v99.9.9", "--non-interactive", "--no-extras",
+        "--version",
+        "v99.9.9",
+        "--non-interactive",
+        "--no-extras",
       ]);
       expect(out).not.toContain("detected, skipped");
       expect(out).toContain("Created Codex hooks at");
@@ -2579,11 +3175,18 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
         plannotatorConfig: '{ "skipInstall": { "codex": true } }\n',
       });
       const { out } = runInstallSh(sandbox, [
-        "--version", "v99.9.9", "--non-interactive", "--no-extras",
+        "--version",
+        "v99.9.9",
+        "--non-interactive",
+        "--no-extras",
       ]);
-      expect(out).toContain("Codex: detected, skipped (config skipInstall.codex).");
+      expect(out).toContain(
+        "Codex: detected, skipped (config skipInstall.codex)."
+      );
       expect(out).not.toContain("Created Codex hooks at");
-      expect(existsSync(join(sandbox.home, ".codex", "hooks.json"))).toBe(false);
+      expect(existsSync(join(sandbox.home, ".codex", "hooks.json"))).toBe(
+        false
+      );
     });
 
     test("#1238: a git without clone --sparse falls back to a plain shallow clone and still installs the skills", () => {
@@ -2592,12 +3195,18 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       // that from the captured stderr, retry as a plain shallow clone, skip
       // `git sparse-checkout set` (equally missing on that git — the shim
       // hard-fails it to prove it is never run), and complete the install.
-      const sandbox = setupInstallSandbox({ gh: "pass-all", git: "sparse-unsupported" });
+      const sandbox = setupInstallSandbox({
+        gh: "pass-all",
+        git: "sparse-unsupported",
+      });
       const { code, out } = runInstallSh(sandbox, [
-        "--version", "v99.9.9", "--non-interactive", "--no-extras",
+        "--version",
+        "v99.9.9",
+        "--non-interactive",
+        "--no-extras",
       ]);
       expect(out).toContain(
-        "This git does not support 'git clone --sparse' (needs git >= 2.25)",
+        "This git does not support 'git clone --sparse' (needs git >= 2.25)"
       );
       expect(out).toContain("falling back to a plain shallow clone");
       expect(out).toContain("Installed Claude Code skills to");
@@ -2607,18 +3216,36 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(code).toBe(0);
       // The downstream copy steps work identically from the full checkout.
       for (const skill of CORE_SKILLS) {
-        expect(existsSync(join(sandbox.home, ".claude", "skills", skill, "SKILL.md"))).toBe(true);
-        expect(existsSync(join(sandbox.home, ".agents", "skills", skill, "SKILL.md"))).toBe(true);
+        expect(
+          existsSync(join(sandbox.home, ".claude", "skills", skill, "SKILL.md"))
+        ).toBe(true);
+        expect(
+          existsSync(join(sandbox.home, ".agents", "skills", skill, "SKILL.md"))
+        ).toBe(true);
       }
       // The knowledge skill lands in both scopes from its single core source.
-      expect(existsSync(join(sandbox.home, ".claude", "skills", "plannotator", "SKILL.md"))).toBe(true);
-      expect(existsSync(join(sandbox.home, ".agents", "skills", "plannotator", "SKILL.md"))).toBe(true);
+      expect(
+        existsSync(
+          join(sandbox.home, ".claude", "skills", "plannotator", "SKILL.md")
+        )
+      ).toBe(true);
+      expect(
+        existsSync(
+          join(sandbox.home, ".agents", "skills", "plannotator", "SKILL.md")
+        )
+      ).toBe(true);
     });
 
     test("#1238: a genuine clone failure surfaces git's captured stderr next to the generic message", () => {
-      const sandbox = setupInstallSandbox({ gh: "pass-all", git: "network-error" });
+      const sandbox = setupInstallSandbox({
+        gh: "pass-all",
+        git: "network-error",
+      });
       const { code, out } = runInstallSh(sandbox, [
-        "--version", "v99.9.9", "--non-interactive", "--no-extras",
+        "--version",
+        "v99.9.9",
+        "--non-interactive",
+        "--no-extras",
       ]);
       // The real diagnostic is no longer swallowed by 2>/dev/null...
       expect(out).toContain("git reported:");
@@ -2626,11 +3253,15 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       // ...and the existing hard-fail contract for genuine errors holds.
       expect(out).toContain("network or git error");
       expect(code).toBe(1);
-      expect(existsSync(join(sandbox.home, ".claude", "skills", "plannotator-review"))).toBe(false);
+      expect(
+        existsSync(
+          join(sandbox.home, ".claude", "skills", "plannotator-review")
+        )
+      ).toBe(false);
       // A network failure is not a capability miss: no fallback attempt.
       expect(out).not.toContain("falling back to a plain shallow clone");
     });
-  },
+  }
 );
 
 // ---------------------------------------------------------------------------
@@ -2656,15 +3287,29 @@ function runSummaryInstall(detected: SummaryAgent[], extraArgs: string[] = []) {
     git: "sparse-unsupported",
     codexHome: detected.includes("codex"),
   });
-  if (detected.includes("gemini")) mkdirSync(join(sandbox.home, ".gemini"), { recursive: true });
-  if (detected.includes("kiro")) mkdirSync(join(sandbox.home, ".kiro"), { recursive: true });
+  if (detected.includes("gemini"))
+    mkdirSync(join(sandbox.home, ".gemini"), { recursive: true });
+  if (detected.includes("kiro"))
+    mkdirSync(join(sandbox.home, ".kiro"), { recursive: true });
   // A no-op `pi` on PATH is exactly what the Pi detection leg checks; the
   // installer's `pi install` call against it succeeds without doing anything.
-  if (detected.includes("pi")) writeFileSync(join(sandbox.stub, "pi"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+  if (detected.includes("pi"))
+    writeFileSync(join(sandbox.stub, "pi"), "#!/bin/bash\nexit 0\n", {
+      mode: 0o755,
+    });
   // OMP is detected by `omp` on PATH. The installer never runs it (the stub
   // exits 1 so a call would show up as a failure), it only prints how to install.
-  if (detected.includes("omp")) writeFileSync(join(sandbox.stub, "omp"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
-  const r = runInstallSh(sandbox, ["--version", "v99.9.9", "--non-interactive", "--no-extras", ...extraArgs]);
+  if (detected.includes("omp"))
+    writeFileSync(join(sandbox.stub, "omp"), "#!/bin/bash\nexit 1\n", {
+      mode: 0o755,
+    });
+  const r = runInstallSh(sandbox, [
+    "--version",
+    "v99.9.9",
+    "--non-interactive",
+    "--no-extras",
+    ...extraArgs,
+  ]);
   return { ...r, home: sandbox.home };
 }
 
@@ -2672,7 +3317,10 @@ function expectOnlySections(out: string, detected: SummaryAgent[]) {
   for (const agent of Object.keys(SUMMARY_HEADERS) as SummaryAgent[]) {
     const lines = out.split("\n");
     const present = lines.includes(SUMMARY_HEADERS[agent]);
-    expect({ agent, present }).toEqual({ agent, present: detected.includes(agent) });
+    expect({ agent, present }).toEqual({
+      agent,
+      present: detected.includes(agent),
+    });
   }
   // Universal sections are unaffected by detection.
   expect(out).toContain("  OPENCODE USERS");
@@ -2689,7 +3337,9 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       const { code, out } = runSummaryInstall([]);
       expect(code).toBe(0);
       expectOnlySections(out, []);
-      expect(out).toContain("The /plannotator-review, /plannotator-annotate, and /plannotator-last commands are ready to use after you restart Claude Code!");
+      expect(out).toContain(
+        "The /plannotator-review, /plannotator-annotate, and /plannotator-last commands are ready to use after you restart Claude Code!"
+      );
     });
 
     for (const agent of Object.keys(SUMMARY_HEADERS) as SummaryAgent[]) {
@@ -2705,39 +3355,55 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       const { code, out } = runSummaryInstall(all);
       expect(code).toBe(0);
       expectOnlySections(out, all);
-      const order = ["  OPENCODE USERS", ...all.map((a) => SUMMARY_HEADERS[a]), "CLAUDE CODE USERS:"].map((h) =>
-        out.indexOf(h),
-      );
+      const order = [
+        "  OPENCODE USERS",
+        ...all.map((a) => SUMMARY_HEADERS[a]),
+        "CLAUDE CODE USERS:",
+      ].map((h) => out.indexOf(h));
       expect([...order].sort((a, b) => a - b)).toEqual(order);
       expect(out).toContain("Launch it: kiro-cli chat --agent plannotator");
-      expect(out).toContain("Plan review is configured through the Codex Stop hook.");
+      expect(out).toContain(
+        "Plan review is configured through the Codex Stop hook."
+      );
       // The OMP section names the plugin install command (#1814).
       expect(out).toContain("  omp plugin install @plannotator/pi-extension");
     });
 
     test("a detected-but-skipped agent keeps its honest skipped section", () => {
-      const { code, out } = runSummaryInstall(["codex", "gemini"], ["--skip-codex", "--skip-gemini"]);
+      const { code, out } = runSummaryInstall(
+        ["codex", "gemini"],
+        ["--skip-codex", "--skip-gemini"]
+      );
       expect(code).toBe(0);
       expectOnlySections(out, ["codex", "gemini"]);
-      expect(out).toContain("Codex was detected, but the integration was skipped (--skip-codex).");
-      expect(out).toContain("Gemini was detected, but the integration was skipped (--skip-gemini).");
+      expect(out).toContain(
+        "Codex was detected, but the integration was skipped (--skip-codex)."
+      );
+      expect(out).toContain(
+        "Gemini was detected, but the integration was skipped (--skip-gemini)."
+      );
     });
 
     test("--skip-skills: detected sections report the skip, undetected ones stay hidden", () => {
       const { code, out } = runSummaryInstall(["kiro"], ["--skip-skills"]);
       expect(code).toBe(0);
       expectOnlySections(out, ["kiro"]);
-      expect(out).toContain("Kiro was detected, but skills were skipped (--skip-skills)");
+      expect(out).toContain(
+        "Kiro was detected, but skills were skipped (--skip-skills)"
+      );
       expect(out).toContain("  CLAUDE CODE USERS: BINARY INSTALLED");
     });
 
     test("--minimal prints no agent sections at all, detected or not", () => {
-      const { code, out } = runSummaryInstall(["pi", "omp", "gemini", "codex", "kiro"], ["--minimal"]);
+      const { code, out } = runSummaryInstall(
+        ["pi", "omp", "gemini", "codex", "kiro"],
+        ["--minimal"]
+      );
       expect(code).toBe(0);
       expect(out).toContain("Minimal install complete");
       expect(out).not.toContain(" USERS");
     });
-  },
+  }
 );
 
 // ---------------------------------------------------------------------------
@@ -2748,18 +3414,32 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
   "install.sh remembers its command-line flags",
   () => {
     const readFlags = (home: string) =>
-      JSON.parse(readFileSync(join(home, ".plannotator", "install-flags.json"), "utf-8"));
+      JSON.parse(
+        readFileSync(join(home, ".plannotator", "install-flags.json"), "utf-8")
+      );
 
     test("a full install records its opt-out flags as neutral ids", () => {
-      const { code, home } = runSummaryInstall(["codex"], ["--skip-codex", "--skip-skills"]);
+      const { code, home } = runSummaryInstall(
+        ["codex"],
+        ["--skip-codex", "--skip-skills"]
+      );
       expect(code).toBe(0);
-      expect(readFlags(home)).toEqual({ v: 1, flags: ["skip-codex", "skip-skills"] });
+      expect(readFlags(home)).toEqual({
+        v: 1,
+        flags: ["skip-codex", "skip-skills"],
+      });
     });
 
     test("a minimal install records --minimal (the binary-only early exit writes it too)", () => {
-      const { code, home } = runSummaryInstall([], ["--minimal", "--skip-gemini"]);
+      const { code, home } = runSummaryInstall(
+        [],
+        ["--minimal", "--skip-gemini"]
+      );
       expect(code).toBe(0);
-      expect(readFlags(home)).toEqual({ v: 1, flags: ["minimal", "skip-gemini"] });
+      expect(readFlags(home)).toEqual({
+        v: 1,
+        flags: ["minimal", "skip-gemini"],
+      });
     });
 
     test("a run with no flags records an empty set; non-install flags are never recorded", () => {
@@ -2773,7 +3453,15 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       const sandbox = setupInstallSandbox({ gh: "pass-all" });
       const dataDir = join(sandbox.home, "custom-data");
       const r = Bun.spawnSync(
-        ["bash", join(scriptsDir, "install.sh"), "--version", "v99.9.9", "--minimal", "--skip-attestation", "--non-interactive"],
+        [
+          "bash",
+          join(scriptsDir, "install.sh"),
+          "--version",
+          "v99.9.9",
+          "--minimal",
+          "--skip-attestation",
+          "--non-interactive",
+        ],
         {
           env: {
             HOME: sandbox.home,
@@ -2785,29 +3473,50 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
           },
           stdout: "pipe",
           stderr: "pipe",
-        },
+        }
       );
       expect(r.exitCode).toBe(0);
-      expect(JSON.parse(readFileSync(join(dataDir, "install-flags.json"), "utf-8"))).toEqual({
+      expect(
+        JSON.parse(readFileSync(join(dataDir, "install-flags.json"), "utf-8"))
+      ).toEqual({
         v: 1,
         flags: ["minimal", "skip-attestation"],
       });
-      expect(existsSync(join(sandbox.home, ".plannotator", "install-flags.json"))).toBe(false);
+      expect(
+        existsSync(join(sandbox.home, ".plannotator", "install-flags.json"))
+      ).toBe(false);
     });
-  },
+  }
 );
 
 describe("install-flags.json is written by every installer", () => {
   test("install.ps1 and install.cmd record the same neutral ids after both exits", () => {
     const ps = readScript("install.ps1");
     const cmd = readScript("install.cmd");
-    for (const id of ["minimal", "no-minimal", "verify-attestation", "skip-attestation", "with-call-flow", "skip-codex", "skip-gemini", "skip-kiro", "skip-vibe", "skip-opencode", "skip-skills", "skip-claude-plugin"]) {
+    for (const id of [
+      "minimal",
+      "no-minimal",
+      "verify-attestation",
+      "skip-attestation",
+      "with-call-flow",
+      "skip-codex",
+      "skip-gemini",
+      "skip-kiro",
+      "skip-vibe",
+      "skip-opencode",
+      "skip-skills",
+      "skip-claude-plugin",
+    ]) {
       expect(ps).toContain(`$ids += "${id}"`);
       expect(cmd).toContain(`call :AddInstallFlag ${id}`);
     }
     // Called in the minimal gate and once at the end of the full install.
-    expect(ps.split("\n").filter((l) => l.trim() === "Write-InstallFlags")).toHaveLength(2);
-    expect(cmd.split("\n").filter((l) => l.trim() === "call :WriteInstallFlags")).toHaveLength(2);
+    expect(
+      ps.split("\n").filter((l) => l.trim() === "Write-InstallFlags")
+    ).toHaveLength(2);
+    expect(
+      cmd.split("\n").filter((l) => l.trim() === "call :WriteInstallFlags")
+    ).toHaveLength(2);
   });
 });
 
@@ -2828,7 +3537,9 @@ function extractPs1ScannerRegion(): string {
   const start = ps.indexOf("$bundles = @()");
   const end = ps.indexOf("if ($bundles.Count -gt 0) {");
   if (start < 0 || end < 0 || end <= start) {
-    throw new Error("could not locate the bundle scanner region in install.ps1");
+    throw new Error(
+      "could not locate the bundle scanner region in install.ps1"
+    );
   }
   return ps.slice(start, end);
 }
@@ -2839,7 +3550,8 @@ function decodeCmdFetcherBlob(): string {
   // Decoding it yields exactly the PowerShell the installer runs.
   const cmd = readScript("install.cmd");
   const m = cmd.match(/^set "ATT_FETCH_B64=([A-Za-z0-9+/=]+)"$/m);
-  if (!m) throw new Error("could not locate the ATT_FETCH_B64 blob in install.cmd");
+  if (!m)
+    throw new Error("could not locate the ATT_FETCH_B64 blob in install.cmd");
   return Buffer.from(m[1], "base64").toString("utf16le");
 }
 
@@ -2848,7 +3560,9 @@ function extractCmdScannerRegion(): string {
   const start = script.indexOf("$bundles = @()");
   const end = script.indexOf("if ($bundles.Count -eq 0)");
   if (start < 0 || end < 0 || end <= start) {
-    throw new Error("could not locate the bundle scanner region in install.cmd's encoded fetcher");
+    throw new Error(
+      "could not locate the bundle scanner region in install.cmd's encoded fetcher"
+    );
   }
   return script.slice(start, end);
 }
@@ -2864,18 +3578,24 @@ function runScanner(scannerBody: string, rawJson: string): string[] {
     "$raw = [System.IO.File]::ReadAllText($FixturePath)",
     "$attRaw = $raw",
     scannerBody,
-    'foreach ($b in $bundles) { [Console]::Out.WriteLine($b) }',
+    "foreach ($b in $bundles) { [Console]::Out.WriteLine($b) }",
   ].join("\n");
   const driverPath = join(dir, "driver.ps1");
   writeFileSync(driverPath, driver);
-  const r = Bun.spawnSync([pwshBin!, "-NoProfile", "-File", driverPath, inputPath], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const r = Bun.spawnSync(
+    [pwshBin!, "-NoProfile", "-File", driverPath, inputPath],
+    {
+      stdout: "pipe",
+      stderr: "pipe",
+    }
+  );
   if (r.exitCode !== 0) {
     throw new Error(`scanner driver failed: ${r.stderr.toString()}`);
   }
-  return r.stdout.toString().split("\n").filter((l) => l.length > 0);
+  return r.stdout
+    .toString()
+    .split("\n")
+    .filter((l) => l.length > 0);
 }
 
 describe("install.cmd encoded fetcher blob", () => {
@@ -2916,7 +3636,7 @@ test("PowerShell scanner coverage must not silently vanish on CI", () => {
   if (process.env.CI) {
     expect(
       pwshBin,
-      "CI has no pwsh/powershell on PATH; the attestation scanner tests would silently skip. Restore PowerShell in the CI image.",
+      "CI has no pwsh/powershell on PATH; the attestation scanner tests would silently skip. Restore PowerShell in the CI image."
     ).toBeTruthy();
   }
 });
@@ -2927,47 +3647,67 @@ test("PowerShell scanner coverage must not silently vanish on CI", () => {
 // no relation to the code under test. Warm spawns finish in ~300ms.
 const PWSH_SCANNER_TIMEOUT_MS = 60_000;
 
-describe.skipIf(!pwshBin)("attestation bundle scanner under PowerShell (M7)", () => {
-  const fixtureRaw = readFileSync(ATTESTATION_FIXTURE, "utf-8");
-  const fixture = JSON.parse(fixtureRaw);
-  const scanners: Array<[string, string]> = [
-    ["install.ps1 inline scanner", extractPs1ScannerRegion()],
-    ["install.cmd generated fetcher scanner", extractCmdScannerRegion()],
-  ];
+describe.skipIf(!pwshBin)(
+  "attestation bundle scanner under PowerShell (M7)",
+  () => {
+    const fixtureRaw = readFileSync(ATTESTATION_FIXTURE, "utf-8");
+    const fixture = JSON.parse(fixtureRaw);
+    const scanners: Array<[string, string]> = [
+      ["install.ps1 inline scanner", extractPs1ScannerRegion()],
+      ["install.cmd generated fetcher scanner", extractCmdScannerRegion()],
+    ];
 
-  for (const [name, body] of scanners) {
-    test(`${name}: byte-stable extraction of the real attestations response`, () => {
-      const lines = runScanner(body, fixtureRaw);
-      expect(lines.length).toBe(fixture.attestations.length);
-      for (let i = 0; i < lines.length; i++) {
-        // Byte-stability by construction: every emitted bundle is a literal
-        // substring of the API response.
-        expect(fixtureRaw).toContain(lines[i]);
-        // And it is the RIGHT substring: parsing it yields exactly the
-        // bundle object the response carried.
-        expect(JSON.parse(lines[i])).toEqual(fixture.attestations[i].bundle);
-      }
-    }, PWSH_SCANNER_TIMEOUT_MS);
+    for (const [name, body] of scanners) {
+      test(
+        `${name}: byte-stable extraction of the real attestations response`,
+        () => {
+          const lines = runScanner(body, fixtureRaw);
+          expect(lines.length).toBe(fixture.attestations.length);
+          for (let i = 0; i < lines.length; i++) {
+            // Byte-stability by construction: every emitted bundle is a literal
+            // substring of the API response.
+            expect(fixtureRaw).toContain(lines[i]);
+            // And it is the RIGHT substring: parsing it yields exactly the
+            // bundle object the response carried.
+            expect(JSON.parse(lines[i])).toEqual(
+              fixture.attestations[i].bundle
+            );
+          }
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
 
-    test(`${name}: date-shaped strings survive untouched (DateTime coercion guard)`, () => {
-      // A ConvertFrom-Json/ConvertTo-Json round trip would parse this into
-      // a DateTime and re-serialize it in a different format (varies across
-      // PS 5.1/7). The scanner must reproduce the exact bytes.
-      const synthetic = '{"attestations":[{"bundle_url":"https://x.test/a","bundle":{"ts":"2026-01-02T03:04:05.000Z","integratedTime":"1785415430"}}]}';
-      const lines = runScanner(body, synthetic);
-      expect(lines).toEqual(['{"ts":"2026-01-02T03:04:05.000Z","integratedTime":"1785415430"}']);
-    }, PWSH_SCANNER_TIMEOUT_MS);
+      test(
+        `${name}: date-shaped strings survive untouched (DateTime coercion guard)`,
+        () => {
+          // A ConvertFrom-Json/ConvertTo-Json round trip would parse this into
+          // a DateTime and re-serialize it in a different format (varies across
+          // PS 5.1/7). The scanner must reproduce the exact bytes.
+          const synthetic =
+            '{"attestations":[{"bundle_url":"https://x.test/a","bundle":{"ts":"2026-01-02T03:04:05.000Z","integratedTime":"1785415430"}}]}';
+          const lines = runScanner(body, synthetic);
+          expect(lines).toEqual([
+            '{"ts":"2026-01-02T03:04:05.000Z","integratedTime":"1785415430"}',
+          ]);
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
 
-    test(`${name}: braces and escaped quotes inside string values do not derail the depth scan`, () => {
-      const bundle = { weird: 'a}b{c"}{', nested: { deep: "{{{}}}" } };
-      const synthetic = JSON.stringify({ attestations: [{ bundle }] });
-      const lines = runScanner(body, synthetic);
-      expect(lines.length).toBe(1);
-      expect(JSON.parse(lines[0])).toEqual(bundle);
-      expect(synthetic).toContain(lines[0]);
-    }, PWSH_SCANNER_TIMEOUT_MS);
+      test(
+        `${name}: braces and escaped quotes inside string values do not derail the depth scan`,
+        () => {
+          const bundle = { weird: 'a}b{c"}{', nested: { deep: "{{{}}}" } };
+          const synthetic = JSON.stringify({ attestations: [{ bundle }] });
+          const lines = runScanner(body, synthetic);
+          expect(lines.length).toBe(1);
+          expect(JSON.parse(lines[0])).toEqual(bundle);
+          expect(synthetic).toContain(lines[0]);
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
+    }
   }
-});
+);
 
 // ---------------------------------------------------------------------------
 // #1238 under PowerShell: the install.ps1 skills-checkout region, extracted
@@ -2982,12 +3722,18 @@ function extractPs1SkillsCheckoutRegion(): string {
   const start = ps.indexOf("$checkoutFailed = $false");
   const end = ps.indexOf("# Claude Code commands are deprecated");
   if (start < 0 || end < 0 || end <= start) {
-    throw new Error("could not locate the skills checkout region in install.ps1");
+    throw new Error(
+      "could not locate the skills checkout region in install.ps1"
+    );
   }
   return ps.slice(start, end);
 }
 
-function runPs1SkillsCheckout(git: GitBehavior): { code: number; out: string; home: string } {
+function runPs1SkillsCheckout(git: GitBehavior): {
+  code: number;
+  out: string;
+  home: string;
+} {
   const root = mkdtempSync(join(tmpdir(), "plannotator-ps1-checkout-test-"));
   const home = join(root, "home");
   const stub = join(root, "stub-bin");
@@ -3031,29 +3777,39 @@ function runPs1SkillsCheckout(git: GitBehavior): { code: number; out: string; ho
 describe.skipIf(!pwshBin || process.platform === "win32")(
   "install.ps1 skills checkout on old git (#1238)",
   () => {
-    test("a git without clone --sparse falls back to a plain shallow clone and still installs the skills", () => {
-      const { code, out, home } = runPs1SkillsCheckout("sparse-unsupported");
-      expect(out).toContain(
-        "This git does not support 'git clone --sparse' (needs git >= 2.25)",
-      );
-      expect(out).toContain("falling back to a plain shallow clone");
-      expect(out).toContain("Installed Claude Code skills to");
-      expect(out).not.toContain("network or git error");
-      expect(code).toBe(0);
-      expect(
-        existsSync(join(home, ".claude", "skills", "plannotator-review", "SKILL.md")),
-      ).toBe(true);
-    }, PWSH_SCANNER_TIMEOUT_MS);
+    test(
+      "a git without clone --sparse falls back to a plain shallow clone and still installs the skills",
+      () => {
+        const { code, out, home } = runPs1SkillsCheckout("sparse-unsupported");
+        expect(out).toContain(
+          "This git does not support 'git clone --sparse' (needs git >= 2.25)"
+        );
+        expect(out).toContain("falling back to a plain shallow clone");
+        expect(out).toContain("Installed Claude Code skills to");
+        expect(out).not.toContain("network or git error");
+        expect(code).toBe(0);
+        expect(
+          existsSync(
+            join(home, ".claude", "skills", "plannotator-review", "SKILL.md")
+          )
+        ).toBe(true);
+      },
+      PWSH_SCANNER_TIMEOUT_MS
+    );
 
-    test("a genuine clone failure surfaces git's captured stderr next to the generic message", () => {
-      const { code, out } = runPs1SkillsCheckout("network-error");
-      expect(out).toContain("git reported:");
-      expect(out).toContain("Could not resolve host: github.com");
-      expect(out).toContain("network or git error");
-      expect(out).not.toContain("falling back to a plain shallow clone");
-      expect(code).toBe(1);
-    }, PWSH_SCANNER_TIMEOUT_MS);
-  },
+    test(
+      "a genuine clone failure surfaces git's captured stderr next to the generic message",
+      () => {
+        const { code, out } = runPs1SkillsCheckout("network-error");
+        expect(out).toContain("git reported:");
+        expect(out).toContain("Could not resolve host: github.com");
+        expect(out).toContain("network or git error");
+        expect(out).not.toContain("falling back to a plain shallow clone");
+        expect(code).toBe(1);
+      },
+      PWSH_SCANNER_TIMEOUT_MS
+    );
+  }
 );
 
 // ---------------------------------------------------------------------------
@@ -3066,9 +3822,13 @@ describe.skipIf(!pwshBin || process.platform === "win32")(
 function extractPs1ClosingSummaryRegion(): string {
   const ps = readScript("install.ps1");
   const start = ps.indexOf('Write-Host "  OPENCODE USERS"');
-  const end = ps.indexOf("# Warn if plannotator is configured in both settings.json hooks");
+  const end = ps.indexOf(
+    "# Warn if plannotator is configured in both settings.json hooks"
+  );
   if (start < 0 || end < 0 || end <= start) {
-    throw new Error("could not locate the closing summary region in install.ps1");
+    throw new Error(
+      "could not locate the closing summary region in install.ps1"
+    );
   }
   return ps.slice(start, end);
 }
@@ -3078,19 +3838,29 @@ describe("closing summary sections are gated on detection (Windows installers)",
     const region = extractPs1ClosingSummaryRegion();
     const piGate = region.indexOf("if ($piDetected) {");
     const kiroGate = region.indexOf("if ($kiroAvailable) {");
-    expect(region).toContain("$piDetected = [bool](Get-Command pi -ErrorAction SilentlyContinue)");
+    expect(region).toContain(
+      "$piDetected = [bool](Get-Command pi -ErrorAction SilentlyContinue)"
+    );
     expect(piGate).toBeGreaterThan(0);
     expect(kiroGate).toBeGreaterThan(piGate);
     // Each header sits inside its gate, not before it.
     expect(region.indexOf('Write-Host "  PI USERS"')).toBeGreaterThan(piGate);
     const ompGate = region.indexOf("if ($ompDetected) {");
-    expect(region).toContain("$ompDetected = [bool](Get-Command omp -ErrorAction SilentlyContinue)");
+    expect(region).toContain(
+      "$ompDetected = [bool](Get-Command omp -ErrorAction SilentlyContinue)"
+    );
     expect(ompGate).toBeGreaterThan(piGate);
-    expect(region.indexOf('Write-Host "  OH MY PI (OMP) USERS"')).toBeGreaterThan(ompGate);
-    expect(region.indexOf('Write-Host "  KIRO CLI USERS"')).toBeGreaterThan(kiroGate);
+    expect(
+      region.indexOf('Write-Host "  OH MY PI (OMP) USERS"')
+    ).toBeGreaterThan(ompGate);
+    expect(region.indexOf('Write-Host "  KIRO CLI USERS"')).toBeGreaterThan(
+      kiroGate
+    );
     expect(region).not.toContain("Kiro was not detected");
     // The Claude Code block stays universal.
-    expect(region).toContain('Write-Host "  CLAUDE CODE USERS: YOU ARE ALL SET!"');
+    expect(region).toContain(
+      'Write-Host "  CLAUDE CODE USERS: YOU ARE ALL SET!"'
+    );
   });
 
   test("install.cmd prints the KIRO CLI USERS header only inside the KIRO_AVAILABLE gate", () => {
@@ -3101,20 +3871,28 @@ describe("closing summary sections are gated on detection (Windows installers)",
     expect(gate).toBeGreaterThan(0);
     // Nothing but the separator lines between the gate and the header.
     expect(script.slice(gate, header)).toBe(
-      'if "!KIRO_AVAILABLE!"=="1" (\n    echo.\n    echo ==========================================\n    ',
+      'if "!KIRO_AVAILABLE!"=="1" (\n    echo.\n    echo ==========================================\n    '
     );
     expect(script).not.toContain("Kiro was not detected");
   });
 });
 
-function runPs1ClosingSummary(opts: { pi: boolean; kiro: boolean; omp?: boolean; skipKiro?: boolean; skipSkills?: boolean }) {
+function runPs1ClosingSummary(opts: {
+  pi: boolean;
+  kiro: boolean;
+  omp?: boolean;
+  skipKiro?: boolean;
+  skipSkills?: boolean;
+}) {
   const root = mkdtempSync(join(tmpdir(), "plannotator-ps1-summary-test-"));
   const home = join(root, "home");
   const stub = join(root, "stub-bin");
   mkdirSync(home, { recursive: true });
   mkdirSync(stub, { recursive: true });
-  if (opts.pi) writeFileSync(join(stub, "pi"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
-  if (opts.omp) writeFileSync(join(stub, "omp"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+  if (opts.pi)
+    writeFileSync(join(stub, "pi"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+  if (opts.omp)
+    writeFileSync(join(stub, "omp"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
   const driver = [
     `$ErrorActionPreference = "Stop"`,
     `$skipOpencodeResolved = $false`,
@@ -3138,7 +3916,12 @@ function runPs1ClosingSummary(opts: { pi: boolean; kiro: boolean; omp?: boolean;
   const driverPath = join(root, "driver.ps1");
   writeFileSync(driverPath, driver);
   const r = Bun.spawnSync([pwshBin!, "-NoProfile", "-File", driverPath], {
-    env: { PATH: `${stub}:/usr/bin:/bin`, HOME: home, USERPROFILE: home, TMPDIR: root },
+    env: {
+      PATH: `${stub}:/usr/bin:/bin`,
+      HOME: home,
+      USERPROFILE: home,
+      TMPDIR: root,
+    },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -3148,47 +3931,83 @@ function runPs1ClosingSummary(opts: { pi: boolean; kiro: boolean; omp?: boolean;
 describe.skipIf(!pwshBin || process.platform === "win32")(
   "install.ps1 closing summary under PowerShell",
   () => {
-    test("nothing detected: no PI or KIRO section, universal sections intact", () => {
-      const { code, out } = runPs1ClosingSummary({ pi: false, kiro: false });
-      expect(code).toBe(0);
-      expect(out).not.toContain("PI USERS");
-      expect(out).not.toContain("OH MY PI (OMP) USERS");
-      expect(out).not.toContain("KIRO CLI USERS");
-      expect(out).not.toContain("was not detected");
-      expect(out).toContain("OPENCODE USERS");
-      expect(out).toContain("CLAUDE CODE USERS: YOU ARE ALL SET!");
-    }, PWSH_SCANNER_TIMEOUT_MS);
+    test(
+      "nothing detected: no PI or KIRO section, universal sections intact",
+      () => {
+        const { code, out } = runPs1ClosingSummary({ pi: false, kiro: false });
+        expect(code).toBe(0);
+        expect(out).not.toContain("PI USERS");
+        expect(out).not.toContain("OH MY PI (OMP) USERS");
+        expect(out).not.toContain("KIRO CLI USERS");
+        expect(out).not.toContain("was not detected");
+        expect(out).toContain("OPENCODE USERS");
+        expect(out).toContain("CLAUDE CODE USERS: YOU ARE ALL SET!");
+      },
+      PWSH_SCANNER_TIMEOUT_MS
+    );
 
-    test("pi and kiro detected: both sections print", () => {
-      const { code, out } = runPs1ClosingSummary({ pi: true, kiro: true });
-      expect(code).toBe(0);
-      expect(out).toContain("  PI USERS");
-      expect(out).toContain("  KIRO CLI USERS");
-      expect(out).toContain("Launch it: kiro-cli chat --agent plannotator");
-    }, PWSH_SCANNER_TIMEOUT_MS);
+    test(
+      "pi and kiro detected: both sections print",
+      () => {
+        const { code, out } = runPs1ClosingSummary({ pi: true, kiro: true });
+        expect(code).toBe(0);
+        expect(out).toContain("  PI USERS");
+        expect(out).toContain("  KIRO CLI USERS");
+        expect(out).toContain("Launch it: kiro-cli chat --agent plannotator");
+      },
+      PWSH_SCANNER_TIMEOUT_MS
+    );
 
-    test("omp detected: the OMP section names the plugin install command", () => {
-      const { code, out } = runPs1ClosingSummary({ pi: false, kiro: false, omp: true });
-      expect(code).toBe(0);
-      expect(out).toContain("  OH MY PI (OMP) USERS");
-      expect(out).toContain("  omp plugin install @plannotator/pi-extension");
-      expect(out.split("\n")).not.toContain("  PI USERS");
-    }, PWSH_SCANNER_TIMEOUT_MS);
+    test(
+      "omp detected: the OMP section names the plugin install command",
+      () => {
+        const { code, out } = runPs1ClosingSummary({
+          pi: false,
+          kiro: false,
+          omp: true,
+        });
+        expect(code).toBe(0);
+        expect(out).toContain("  OH MY PI (OMP) USERS");
+        expect(out).toContain("  omp plugin install @plannotator/pi-extension");
+        expect(out.split("\n")).not.toContain("  PI USERS");
+      },
+      PWSH_SCANNER_TIMEOUT_MS
+    );
 
-    test("detected-but-skipped Kiro keeps its honest skipped section", () => {
-      const { code, out } = runPs1ClosingSummary({ pi: false, kiro: true, skipKiro: true });
-      expect(code).toBe(0);
-      expect(out).toContain("Kiro was detected, but the integration was skipped (-SkipKiro).");
-      expect(out).not.toContain("PI USERS");
-    }, PWSH_SCANNER_TIMEOUT_MS);
+    test(
+      "detected-but-skipped Kiro keeps its honest skipped section",
+      () => {
+        const { code, out } = runPs1ClosingSummary({
+          pi: false,
+          kiro: true,
+          skipKiro: true,
+        });
+        expect(code).toBe(0);
+        expect(out).toContain(
+          "Kiro was detected, but the integration was skipped (-SkipKiro)."
+        );
+        expect(out).not.toContain("PI USERS");
+      },
+      PWSH_SCANNER_TIMEOUT_MS
+    );
 
-    test("-SkipSkills with Kiro detected reports the skills skip", () => {
-      const { code, out } = runPs1ClosingSummary({ pi: false, kiro: true, skipSkills: true });
-      expect(code).toBe(0);
-      expect(out).toContain("Kiro was detected, but skills were skipped (-SkipSkills)");
-      expect(out).toContain("CLAUDE CODE USERS: BINARY INSTALLED");
-    }, PWSH_SCANNER_TIMEOUT_MS);
-  },
+    test(
+      "-SkipSkills with Kiro detected reports the skills skip",
+      () => {
+        const { code, out } = runPs1ClosingSummary({
+          pi: false,
+          kiro: true,
+          skipSkills: true,
+        });
+        expect(code).toBe(0);
+        expect(out).toContain(
+          "Kiro was detected, but skills were skipped (-SkipSkills)"
+        );
+        expect(out).toContain("CLAUDE CODE USERS: BINARY INSTALLED");
+      },
+      PWSH_SCANNER_TIMEOUT_MS
+    );
+  }
 );
 
 // Auto-update (#1634) runs these scripts in the background while other
@@ -3198,24 +4017,36 @@ describe.skipIf(!pwshBin || process.platform === "win32")(
 describe("binary replacement is safe while plannotator is running", () => {
   test("install.sh stages next to the target and renames over it, with no rm first", () => {
     const script = readScript("install.sh");
-    const stage = script.indexOf('staged_file="$INSTALL_DIR/.plannotator.new.$$"');
-    const swap = script.indexOf('mv -f "$staged_file" "$INSTALL_DIR/plannotator"');
+    const stage = script.indexOf(
+      'staged_file="$INSTALL_DIR/.plannotator.new.$$"'
+    );
+    const swap = script.indexOf(
+      'mv -f "$staged_file" "$INSTALL_DIR/plannotator"'
+    );
     expect(stage).toBeGreaterThan(0);
     expect(swap).toBeGreaterThan(stage);
-    expect(script).not.toContain('rm -f "$INSTALL_DIR/plannotator" "$INSTALL_DIR/plannotator.exe"');
+    expect(script).not.toContain(
+      'rm -f "$INSTALL_DIR/plannotator" "$INSTALL_DIR/plannotator.exe"'
+    );
   });
 
   test("install.ps1 renames the running exe aside before moving the new one in", () => {
     const script = readScript("install.ps1");
-    const aside = script.indexOf("Move-Item -Force $targetExe $asideExe -ErrorAction Stop");
-    const place = script.indexOf('Move-Item -Force $tmpFile "$installDir\\plannotator.exe"');
+    const aside = script.indexOf(
+      "Move-Item -Force $targetExe $asideExe -ErrorAction Stop"
+    );
+    const place = script.indexOf(
+      'Move-Item -Force $tmpFile "$installDir\\plannotator.exe"'
+    );
     expect(aside).toBeGreaterThan(0);
     expect(place).toBeGreaterThan(aside);
   });
 
   test("install.cmd renames the running exe aside before moving the new one in", () => {
     const script = readScript("install.cmd");
-    const aside = script.indexOf('move /y "!INSTALL_PATH!" "!INSTALL_PATH!.old"');
+    const aside = script.indexOf(
+      'move /y "!INSTALL_PATH!" "!INSTALL_PATH!.old"'
+    );
     const place = script.indexOf('move /y "!TEMP_FILE!" "!INSTALL_PATH!"');
     expect(aside).toBeGreaterThan(0);
     expect(place).toBeGreaterThan(aside);
@@ -3229,11 +4060,15 @@ describe("latest tag is parsed by key, not by line (#1655)", () => {
   const script = readScript("install.sh");
   const parseLine = script
     .split("\n")
-    .find((line) => line.includes('latest_tag=$(printf') && line.includes("tag_name"));
+    .find(
+      (line) =>
+        line.includes("latest_tag=$(printf") && line.includes("tag_name")
+    );
 
   const release = {
     url: "https://api.github.com/repos/backnotprop/plannotator/releases/400625228",
-    html_url: "https://github.com/backnotprop/plannotator/releases/tag/v0.27.24",
+    html_url:
+      "https://github.com/backnotprop/plannotator/releases/tag/v0.27.24",
     id: 400625228,
     tag_name: "v0.27.24",
     body: 'Notes mention \\"tag_name\\": \\"v9.9.9\\" in text',
@@ -3251,7 +4086,9 @@ describe("latest tag is parsed by key, not by line (#1655)", () => {
   });
 
   test("pretty-printed response", () => {
-    expect(runParse(JSON.stringify(release, null, 2) + "\n200")).toBe("v0.27.24");
+    expect(runParse(JSON.stringify(release, null, 2) + "\n200")).toBe(
+      "v0.27.24"
+    );
   });
 
   test("compact single-line response", () => {
@@ -3285,7 +4122,7 @@ describe("latest tag is parsed by key, not by line (#1655)", () => {
 
 const REPO_HOOKS_JSON = readFileSync(
   join(scriptsDir, "..", "apps", "hook", "hooks", "hooks.json"),
-  "utf-8",
+  "utf-8"
 );
 
 // Every hooks.json shape an earlier installer wrote, rebuilt from the old
@@ -3298,34 +4135,34 @@ function legacyPluginHooks(opts: {
   eol?: string;
 }): string {
   const hook = (command: string, timeout: number) => [
-    "        \"hooks\": [",
+    '        "hooks": [',
     "          {",
-    "            \"type\": \"command\",",
+    '            "type": "command",',
     `            "command": "${command}",`,
     `            "timeout": ${timeout}`,
     "          }",
     "        ]",
   ];
-  const lines = ["{", "  \"hooks\": {"];
+  const lines = ["{", '  "hooks": {'];
   if (opts.improveContext) {
     lines.push(
-      "    \"PreToolUse\": [",
+      '    "PreToolUse": [',
       "      {",
-      "        \"matcher\": \"EnterPlanMode\",",
+      '        "matcher": "EnterPlanMode",',
       ...hook(`${opts.command} improve-context`, 5),
       "      }",
-      "    ],",
+      "    ],"
     );
   }
   lines.push(
-    "    \"PermissionRequest\": [",
+    '    "PermissionRequest": [',
     "      {",
-    "        \"matcher\": \"ExitPlanMode\",",
+    '        "matcher": "ExitPlanMode",',
     ...hook(opts.command, 345600),
     "      }",
     "    ]",
     "  }",
-    "}",
+    "}"
   );
   const eol = opts.eol ?? "\n";
   return lines.join(eol) + eol;
@@ -3333,23 +4170,51 @@ function legacyPluginHooks(opts: {
 
 const WIN_EXE = "C:/Users/John Smith/AppData/Local/plannotator/plannotator.exe";
 const LEGACY_REWRITES: Record<string, string> = {
-  "install.sh #230": legacyPluginHooks({ command: "plannotator", improveContext: false }),
-  "install.sh #689": legacyPluginHooks({ command: "plannotator", improveContext: true }),
-  "install.cmd #230": legacyPluginHooks({ command: "plannotator", improveContext: false, eol: "\r\n" }),
-  "install.ps1 #267": legacyPluginHooks({ command: WIN_EXE, improveContext: false, eol: "\r\n" }),
-  "install.ps1 #689": legacyPluginHooks({ command: WIN_EXE, improveContext: true, eol: "\r\n" }),
-  "install.ps1 quoted": legacyPluginHooks({ command: `\\"${WIN_EXE}\\"`, improveContext: true, eol: "\r\n" }),
+  "install.sh #230": legacyPluginHooks({
+    command: "plannotator",
+    improveContext: false,
+  }),
+  "install.sh #689": legacyPluginHooks({
+    command: "plannotator",
+    improveContext: true,
+  }),
+  "install.cmd #230": legacyPluginHooks({
+    command: "plannotator",
+    improveContext: false,
+    eol: "\r\n",
+  }),
+  "install.ps1 #267": legacyPluginHooks({
+    command: WIN_EXE,
+    improveContext: false,
+    eol: "\r\n",
+  }),
+  "install.ps1 #689": legacyPluginHooks({
+    command: WIN_EXE,
+    improveContext: true,
+    eol: "\r\n",
+  }),
+  "install.ps1 quoted": legacyPluginHooks({
+    command: `\\"${WIN_EXE}\\"`,
+    improveContext: true,
+    eol: "\r\n",
+  }),
 };
 
 // Shapes that are NOT an installer's rewrite and must never be discarded.
 const NOT_LEGACY: Record<string, string> = {
   "the repo's hooks.json": REPO_HOOKS_JSON,
-  "a user's changed timeout": legacyPluginHooks({ command: "plannotator", improveContext: true }).replace("345600", "60"),
-  "a user's extra key": legacyPluginHooks({ command: "plannotator", improveContext: true }).replace(
-    "{\n  \"hooks\"",
-    "{\n  \"modules\": [\"./mine.ts\"],\n  \"hooks\"",
-  ),
-  "a user's other command": legacyPluginHooks({ command: "my-review-tool", improveContext: false }),
+  "a user's changed timeout": legacyPluginHooks({
+    command: "plannotator",
+    improveContext: true,
+  }).replace("345600", "60"),
+  "a user's extra key": legacyPluginHooks({
+    command: "plannotator",
+    improveContext: true,
+  }).replace('{\n  "hooks"', '{\n  "modules": ["./mine.ts"],\n  "hooks"'),
+  "a user's other command": legacyPluginHooks({
+    command: "my-review-tool",
+    improveContext: false,
+  }),
 };
 
 function compactHooks(text: string): string {
@@ -3357,9 +4222,15 @@ function compactHooks(text: string): string {
 }
 
 describe("legacy plugin hooks.json pattern (all three installers)", () => {
-  const shRe = /^LEGACY_PLUGIN_HOOKS_RE='(.*)'$/m.exec(readScript("install.sh"))?.[1];
-  const ps1Re = /^\$legacyPluginHooksRe = '(.*)'$/m.exec(readScript("install.ps1"))?.[1];
-  const cmdRe = /^set "PLN_HOOKS_RE=(.*)"$/m.exec(readScript("install.cmd"))?.[1];
+  const shRe = /^LEGACY_PLUGIN_HOOKS_RE='(.*)'$/m.exec(
+    readScript("install.sh")
+  )?.[1];
+  const ps1Re = /^\$legacyPluginHooksRe = '(.*)'$/m.exec(
+    readScript("install.ps1")
+  )?.[1];
+  const cmdRe = /^set "PLN_HOOKS_RE=(.*)"$/m.exec(
+    readScript("install.cmd")
+  )?.[1];
 
   test("install.ps1 and install.cmd carry the identical .NET pattern", () => {
     expect(ps1Re).toBeTruthy();
@@ -3373,13 +4244,18 @@ describe("legacy plugin hooks.json pattern (all three installers)", () => {
   // its \A / \z anchors spelled for JS.
   const patterns = () => ({
     "install.sh": new RegExp(shRe!),
-    "install.ps1/cmd": new RegExp(ps1Re!.replace(/^\\A/, "^").replace(/\\z$/, "$")),
+    "install.ps1/cmd": new RegExp(
+      ps1Re!.replace(/^\\A/, "^").replace(/\\z$/, "$")
+    ),
   });
 
   for (const [name, text] of Object.entries(LEGACY_REWRITES)) {
     test(`recognizes the ${name} rewrite`, () => {
       for (const [script, re] of Object.entries(patterns())) {
-        expect({ script, match: re.test(compactHooks(text)) }).toEqual({ script, match: true });
+        expect({ script, match: re.test(compactHooks(text)) }).toEqual({
+          script,
+          match: true,
+        });
       }
     });
   }
@@ -3387,57 +4263,95 @@ describe("legacy plugin hooks.json pattern (all three installers)", () => {
   for (const [name, text] of Object.entries(NOT_LEGACY)) {
     test(`does not recognize ${name}`, () => {
       for (const [script, re] of Object.entries(patterns())) {
-        expect({ script, match: re.test(compactHooks(text)) }).toEqual({ script, match: false });
+        expect({ script, match: re.test(compactHooks(text)) }).toEqual({
+          script,
+          match: false,
+        });
       }
     });
   }
 });
 
-function makeMarketplaceClone(home: string, configDir = join(home, ".claude")): string {
+function makeMarketplaceClone(
+  home: string,
+  configDir = join(home, ".claude")
+): string {
   const clone = join(configDir, "plugins", "marketplaces", "plannotator");
   mkdirSync(join(clone, "apps", "hook", "hooks"), { recursive: true });
-  writeFileSync(join(clone, "apps", "hook", "hooks", "hooks.json"), REPO_HOOKS_JSON);
+  writeFileSync(
+    join(clone, "apps", "hook", "hooks", "hooks.json"),
+    REPO_HOOKS_JSON
+  );
   writeFileSync(join(clone, "README.md"), "plannotator\n");
   const gitEnv = { HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" };
   const run = (args: string[]) => {
-    const r = Bun.spawnSync([Bun.which("git")!, "-C", clone, ...args], { env: gitEnv });
-    if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);
+    const r = Bun.spawnSync([Bun.which("git")!, "-C", clone, ...args], {
+      env: gitEnv,
+    });
+    if (r.exitCode !== 0)
+      throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);
     return r.stdout.toString();
   };
   run(["init", "-q", "-b", "main"]);
   run(["add", "-A"]);
-  run(["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "fixture"]);
+  run([
+    "-c",
+    "user.email=t@example.com",
+    "-c",
+    "user.name=t",
+    "commit",
+    "-q",
+    "-m",
+    "fixture",
+  ]);
   return clone;
 }
 
 function cloneStatus(home: string, clone: string): string {
-  const r = Bun.spawnSync([Bun.which("git")!, "-C", clone, "status", "--porcelain"], {
-    env: { HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" },
-  });
+  const r = Bun.spawnSync(
+    [Bun.which("git")!, "-C", clone, "status", "--porcelain"],
+    {
+      env: { HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" },
+    }
+  );
   return r.stdout.toString();
 }
 
 const SANDBOX_INSTALL_ARGS = [
-  "--version", "v99.9.9", "--non-interactive", "--no-extras", "--skip-skills",
+  "--version",
+  "v99.9.9",
+  "--non-interactive",
+  "--no-extras",
+  "--skip-skills",
 ];
 
-describe.skipIf(process.platform === "win32" || !Bun.which("node") || !Bun.which("git"))(
+describe.skipIf(
+  process.platform === "win32" || !Bun.which("node") || !Bun.which("git")
+)(
   "install.sh leaves the Claude Code marketplace clone alone (stubbed PATH, sandbox HOME)",
   () => {
     test("a clean clone is untouched, so the plugin keeps its mod", () => {
-      const sandbox = setupInstallSandbox({ gh: "pass-all", git: "real-no-clone" });
+      const sandbox = setupInstallSandbox({
+        gh: "pass-all",
+        git: "real-no-clone",
+      });
       const clone = makeMarketplaceClone(sandbox.home);
       const hooks = join(clone, "apps", "hook", "hooks", "hooks.json");
       const { code, out } = runInstallSh(sandbox, SANDBOX_INSTALL_ARGS);
       expect(code).toBe(0);
       expect(readFileSync(hooks, "utf-8")).toBe(REPO_HOOKS_JSON);
-      expect(JSON.parse(readFileSync(hooks, "utf-8")).modules).toEqual(["./mod/register.ts"]);
+      expect(JSON.parse(readFileSync(hooks, "utf-8")).modules).toEqual([
+        "./mod/register.ts",
+      ]);
       expect(cloneStatus(sandbox.home, clone)).toBe("");
       expect(out).not.toContain("Restored ");
     });
 
     test("a clone carrying an earlier installer's rewrite is restored to HEAD (CLAUDE_CONFIG_DIR)", () => {
-      const sandbox = setupInstallSandbox({ gh: "pass-all", git: "real-no-clone" });
+      const sandbox = setupInstallSandbox({
+        gh: "pass-all",
+        git: "real-no-clone",
+      });
       const configDir = join(sandbox.home, "claude-config");
       const clone = makeMarketplaceClone(sandbox.home, configDir);
       const hooks = join(clone, "apps", "hook", "hooks", "hooks.json");
@@ -3453,7 +4367,10 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node") || !Bun.which
     });
 
     test("a user's own edit to the clone is never discarded", () => {
-      const sandbox = setupInstallSandbox({ gh: "pass-all", git: "real-no-clone" });
+      const sandbox = setupInstallSandbox({
+        gh: "pass-all",
+        git: "real-no-clone",
+      });
       const clone = makeMarketplaceClone(sandbox.home);
       const hooks = join(clone, "apps", "hook", "hooks", "hooks.json");
       const edited = NOT_LEGACY["a user's changed timeout"]!;
@@ -3465,16 +4382,23 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node") || !Bun.which
     });
 
     test("without a usable git the rewrite is left as is and the install still succeeds", () => {
-      const sandbox = setupInstallSandbox({ gh: "pass-all", git: "real-no-clone" });
+      const sandbox = setupInstallSandbox({
+        gh: "pass-all",
+        git: "real-no-clone",
+      });
       const clone = makeMarketplaceClone(sandbox.home);
       const hooks = join(clone, "apps", "hook", "hooks", "hooks.json");
       writeFileSync(hooks, LEGACY_REWRITES["install.sh #689"]!);
-      writeFileSync(join(sandbox.stub, "git"), gitShimBody("fail"), { mode: 0o755 });
+      writeFileSync(join(sandbox.stub, "git"), gitShimBody("fail"), {
+        mode: 0o755,
+      });
       const { code } = runInstallSh(sandbox, SANDBOX_INSTALL_ARGS);
       expect(code).toBe(0);
-      expect(readFileSync(hooks, "utf-8")).toBe(LEGACY_REWRITES["install.sh #689"]!);
+      expect(readFileSync(hooks, "utf-8")).toBe(
+        LEGACY_REWRITES["install.sh #689"]!
+      );
     });
-  },
+  }
 );
 
 // ---------------------------------------------------------------------------
@@ -3488,11 +4412,47 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node") || !Bun.which
 function seedOpenCodeCache(cacheRoot: string) {
   const oc = join(cacheRoot, "opencode");
   const paths = {
-    oc1Plugin: join(oc, "node_modules", "@plannotator", "opencode", "package.json"),
-    oc2Latest: join(oc, "npm", "@plannotator", "opencode@latest", "1790000000000", "node_modules", "@plannotator", "opencode", "package.json"),
-    oc2Pinned: join(oc, "npm", "@plannotator", "opencode@0.27.25", "1790000000000", "package.json"),
-    oc2Sibling: join(oc, "npm", "@plannotator", "pi-extension@latest", "1790000000000", "package.json"),
-    oc2Unrelated: join(oc, "npm", "some-plugin@latest", "1790000000000", "package.json"),
+    oc1Plugin: join(
+      oc,
+      "node_modules",
+      "@plannotator",
+      "opencode",
+      "package.json"
+    ),
+    oc2Latest: join(
+      oc,
+      "npm",
+      "@plannotator",
+      "opencode@latest",
+      "1790000000000",
+      "node_modules",
+      "@plannotator",
+      "opencode",
+      "package.json"
+    ),
+    oc2Pinned: join(
+      oc,
+      "npm",
+      "@plannotator",
+      "opencode@0.27.25",
+      "1790000000000",
+      "package.json"
+    ),
+    oc2Sibling: join(
+      oc,
+      "npm",
+      "@plannotator",
+      "pi-extension@latest",
+      "1790000000000",
+      "package.json"
+    ),
+    oc2Unrelated: join(
+      oc,
+      "npm",
+      "some-plugin@latest",
+      "1790000000000",
+      "package.json"
+    ),
   };
   for (const p of Object.values(paths)) {
     mkdirSync(join(p, ".."), { recursive: true });
@@ -3509,7 +4469,13 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       const cache = seedOpenCodeCache(join(sandbox.home, ".cache"));
       const { code } = runInstallSh(sandbox, SANDBOX_INSTALL_ARGS);
       expect(code).toBe(0);
-      const npmScope = join(sandbox.home, ".cache", "opencode", "npm", "@plannotator");
+      const npmScope = join(
+        sandbox.home,
+        ".cache",
+        "opencode",
+        "npm",
+        "@plannotator"
+      );
       expect(existsSync(cache.oc1Plugin)).toBe(false);
       expect(existsSync(join(npmScope, "opencode@latest"))).toBe(false);
       expect(existsSync(join(npmScope, "opencode@0.27.25"))).toBe(false);
@@ -3521,13 +4487,26 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       const sandbox = setupInstallSandbox({ gh: "pass-all" });
       const xdg = join(sandbox.home, "xdg-cache");
       const scope = join(xdg, "opencode", "npm", "@plannotator");
-      const latest = join(scope, "opencode@latest", "1790000000000", "package.json");
+      const latest = join(
+        scope,
+        "opencode@latest",
+        "1790000000000",
+        "package.json"
+      );
       mkdirSync(join(latest, ".."), { recursive: true });
       writeFileSync(latest, "{}\n");
-      const unrelated = join(xdg, "opencode", "npm", "some-plugin@latest", "package.json");
+      const unrelated = join(
+        xdg,
+        "opencode",
+        "npm",
+        "some-plugin@latest",
+        "package.json"
+      );
       mkdirSync(join(unrelated, ".."), { recursive: true });
       writeFileSync(unrelated, "{}\n");
-      const { code } = runInstallSh(sandbox, SANDBOX_INSTALL_ARGS, { XDG_CACHE_HOME: xdg });
+      const { code } = runInstallSh(sandbox, SANDBOX_INSTALL_ARGS, {
+        XDG_CACHE_HOME: xdg,
+      });
       expect(code).toBe(0);
       expect(existsSync(scope)).toBe(false);
       expect(existsSync(unrelated)).toBe(true);
@@ -3536,36 +4515,45 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
     test("--skip-opencode leaves OpenCode's cache alone", () => {
       const sandbox = setupInstallSandbox({ gh: "pass-all" });
       const cache = seedOpenCodeCache(join(sandbox.home, ".cache"));
-      const { code } = runInstallSh(sandbox, [...SANDBOX_INSTALL_ARGS, "--skip-opencode"]);
+      const { code } = runInstallSh(sandbox, [
+        ...SANDBOX_INSTALL_ARGS,
+        "--skip-opencode",
+      ]);
       expect(code).toBe(0);
       for (const p of Object.values(cache)) expect(existsSync(p)).toBe(true);
     });
-  },
+  }
 );
 
 describe("Windows installers clear the OpenCode 2 plugin cache (source scan)", () => {
   test("install.ps1 roots the cache at XDG_CACHE_HOME and removes only opencode@* under npm\\@plannotator", () => {
     const script = readScript("install.ps1");
     expect(script).toContain(
-      '$opencodeCacheDir = if ($env:XDG_CACHE_HOME) { "$env:XDG_CACHE_HOME\\opencode" } else { "$env:USERPROFILE\\.cache\\opencode" }',
+      '$opencodeCacheDir = if ($env:XDG_CACHE_HOME) { "$env:XDG_CACHE_HOME\\opencode" } else { "$env:USERPROFILE\\.cache\\opencode" }'
     );
     // Join-Path throws under ErrorActionPreference=Stop when the drive is not mapped;
     // a string cannot, so an unusual XDG_CACHE_HOME never aborts the install.
-    expect(script).not.toContain(
-      'Join-Path $env:XDG_CACHE_HOME',
+    expect(script).not.toContain("Join-Path $env:XDG_CACHE_HOME");
+    expect(script).toContain(
+      '$opencodeNpmScope = "$opencodeCacheDir\\npm\\@plannotator"'
     );
-    expect(script).toContain('$opencodeNpmScope = "$opencodeCacheDir\\npm\\@plannotator"');
     expect(script).toContain("Where-Object { $_.Name -like 'opencode@*' }");
-    expect(script).not.toContain('"$env:USERPROFILE\\.cache\\opencode\\node_modules\\@plannotator"');
+    expect(script).not.toContain(
+      '"$env:USERPROFILE\\.cache\\opencode\\node_modules\\@plannotator"'
+    );
   });
 
   test("install.cmd roots the cache at XDG_CACHE_HOME and removes only opencode@* under npm\\@plannotator", () => {
     const script = readScript("install.cmd");
-    expect(script).toContain('set "OPENCODE_CACHE_DIR=%XDG_CACHE_HOME%\\opencode"');
     expect(script).toContain(
-      'for /d %%D in ("!OPENCODE_CACHE_DIR!\\npm\\@plannotator\\opencode@*") do rmdir /s /q "%%~fD" >nul 2>&1',
+      'set "OPENCODE_CACHE_DIR=%XDG_CACHE_HOME%\\opencode"'
     );
-    expect(script).not.toContain('"%USERPROFILE%\\.cache\\opencode\\node_modules\\@plannotator"');
+    expect(script).toContain(
+      'for /d %%D in ("!OPENCODE_CACHE_DIR!\\npm\\@plannotator\\opencode@*") do rmdir /s /q "%%~fD" >nul 2>&1'
+    );
+    expect(script).not.toContain(
+      '"%USERPROFILE%\\.cache\\opencode\\node_modules\\@plannotator"'
+    );
   });
 });
 
@@ -3587,13 +4575,15 @@ const CLAUDE_PLUGIN_COMMANDS = [
 /** A v2 installed_plugins.json, as Claude Code writes it. */
 function claudePluginRegistry(
   records: Array<{ scope?: string; version: string; sha?: string }>,
-  id = "plannotator@plannotator",
+  id = "plannotator@plannotator"
 ): string {
   return JSON.stringify(
     {
       version: 2,
       plugins: {
-        "other@elsewhere": [{ scope: "user", installPath: "/x/other", version: "9.9.9" }],
+        "other@elsewhere": [
+          { scope: "user", installPath: "/x/other", version: "9.9.9" },
+        ],
         [id]: records.map((r) => ({
           ...(r.scope ? { scope: r.scope } : {}),
           installPath: `/x/cache/plannotator/plannotator/${r.version}`,
@@ -3605,7 +4595,7 @@ function claudePluginRegistry(
       },
     },
     null,
-    2,
+    2
   );
 }
 
@@ -3653,13 +4643,20 @@ function setupClaudePluginSandbox(opts: {
     git: opts.git,
     plannotatorConfig: opts.plannotatorConfig,
   });
-  const configDir = opts.configDir ? join(sandbox.home, "claude-config") : join(sandbox.home, ".claude");
+  const configDir = opts.configDir
+    ? join(sandbox.home, "claude-config")
+    : join(sandbox.home, ".claude");
   const registryPath = join(configDir, "plugins", "installed_plugins.json");
   if (opts.registry !== null) {
     mkdirSync(join(configDir, "plugins"), { recursive: true });
-    writeFileSync(registryPath, opts.registry ?? claudePluginRegistry([{ scope: "user", version: "0.28.7" }]));
+    writeFileSync(
+      registryPath,
+      opts.registry ??
+        claudePluginRegistry([{ scope: "user", version: "0.28.7" }])
+    );
   }
-  if (opts.claude !== false) writeFileSync(join(sandbox.stub, "claude"), FAKE_CLAUDE, { mode: 0o755 });
+  if (opts.claude !== false)
+    writeFileSync(join(sandbox.stub, "claude"), FAKE_CLAUDE, { mode: 0o755 });
   const log = join(sandbox.home, "claude-calls.log");
   const env: Record<string, string> = {
     // As in an auto-update started from a Claude Code session; the installers
@@ -3669,13 +4666,20 @@ function setupClaudePluginSandbox(opts: {
     FAKE_CLAUDE_REGISTRY: registryPath,
     ...(opts.configDir ? { CLAUDE_CONFIG_DIR: configDir } : {}),
   };
-  const calls = () => (existsSync(log) ? readFileSync(log, "utf-8").split("\n").filter(Boolean) : []);
+  const calls = () =>
+    existsSync(log)
+      ? readFileSync(log, "utf-8").split("\n").filter(Boolean)
+      : [];
   return { sandbox, configDir, registryPath, env, calls };
 }
 
 // No --version: the latest-release path, which the stub curl serves. A
 // --version pin skips the plugin update (see the pinned tests).
-const PLUGIN_INSTALL_ARGS = ["--non-interactive", "--no-extras", "--skip-skills"];
+const PLUGIN_INSTALL_ARGS = [
+  "--non-interactive",
+  "--no-extras",
+  "--skip-skills",
+];
 const MISSING_MARKETPLACE =
   "Error: Marketplace 'plannotator' not found. Available marketplaces: claude-plugins-official";
 const MANUAL_PLUGIN_COMMANDS =
@@ -3695,11 +4699,15 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(code).toBe(0);
       expect(s.calls()).toEqual(CLAUDE_PLUGIN_COMMANDS);
       expect(out).toContain(
-        "Updating the Claude Code plugin...\nClaude Code plugin: updated to 0.28.11 (restart Claude Code to load it).\n",
+        "Updating the Claude Code plugin...\nClaude Code plugin: updated to 0.28.11 (restart Claude Code to load it).\n"
       );
-      expect(out).toContain("The Claude Code plugin was updated to 0.28.11. Restart Claude Code to load it.");
+      expect(out).toContain(
+        "The Claude Code plugin was updated to 0.28.11. Restart Claude Code to load it."
+      );
       // An installed plugin needs neither install instructions nor manual commands.
-      expect(out).not.toContain("/plugin marketplace add backnotprop/plannotator");
+      expect(out).not.toContain(
+        "/plugin marketplace add backnotprop/plannotator"
+      );
       expect(out).not.toContain(MANUAL_PLUGIN_COMMANDS);
     });
 
@@ -3713,7 +4721,10 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
     });
 
     test("runs after the legacy hooks.json repair, against CLAUDE_CONFIG_DIR", () => {
-      const s = setupClaudePluginSandbox({ configDir: true, git: "real-no-clone" });
+      const s = setupClaudePluginSandbox({
+        configDir: true,
+        git: "real-no-clone",
+      });
       const clone = makeMarketplaceClone(s.sandbox.home, s.configDir);
       const hooks = join(clone, "apps", "hook", "hooks", "hooks.json");
       writeFileSync(hooks, LEGACY_REWRITES["install.sh #689"]!);
@@ -3729,14 +4740,22 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
         CLAUDE_PLUGIN_COMMANDS[1],
       ]);
       expect(out.indexOf("Restored ")).toBeGreaterThan(-1);
-      expect(out.indexOf("Restored ")).toBeLessThan(out.indexOf("Updating the Claude Code plugin..."));
+      expect(out.indexOf("Restored ")).toBeLessThan(
+        out.indexOf("Updating the Claude Code plugin...")
+      );
     });
 
     test("a v1 registry record (no scope) counts as the user install", () => {
       const s = setupClaudePluginSandbox({
         registry: JSON.stringify({
           version: 1,
-          plugins: { "plannotator@plannotator": { version: "0.28.7", installPath: "/x/p", gitCommitSha: "aaaaaaa" } },
+          plugins: {
+            "plannotator@plannotator": {
+              version: "0.28.7",
+              installPath: "/x/p",
+              gitCommitSha: "aaaaaaa",
+            },
+          },
         }),
       });
       const { code } = runInstallSh(s.sandbox, PLUGIN_INSTALL_ARGS, s.env);
@@ -3746,45 +4765,98 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
 
     const notInstalled: Array<[string, string | null]> = [
       ["no registry", null],
-      ["a registry without the plugin", claudePluginRegistry([{ scope: "user", version: "1.0.0" }], "something@else")],
-      ["only a project-scope install", claudePluginRegistry([{ scope: "project", version: "0.28.7" }])],
-      ["an empty install list", JSON.stringify({ version: 2, plugins: { "plannotator@plannotator": [] } })],
+      [
+        "a registry without the plugin",
+        claudePluginRegistry(
+          [{ scope: "user", version: "1.0.0" }],
+          "something@else"
+        ),
+      ],
+      [
+        "only a project-scope install",
+        claudePluginRegistry([{ scope: "project", version: "0.28.7" }]),
+      ],
+      [
+        "an empty install list",
+        JSON.stringify({
+          version: 2,
+          plugins: { "plannotator@plannotator": [] },
+        }),
+      ],
     ];
     for (const [name, registry] of notInstalled) {
       test(`not installed (${name}): no claude command runs, install instructions stay`, () => {
         const s = setupClaudePluginSandbox({ registry });
-        const { code, out } = runInstallSh(s.sandbox, PLUGIN_INSTALL_ARGS, s.env);
+        const { code, out } = runInstallSh(
+          s.sandbox,
+          PLUGIN_INSTALL_ARGS,
+          s.env
+        );
         expect(code).toBe(0);
         expect(s.calls()).toEqual([]);
         expect(out).not.toMatch(/^Claude Code plugin:/m);
-        expect(out).toContain("/plugin marketplace add backnotprop/plannotator");
         expect(out).toContain(
-          `Updating the plugin? Run these in a terminal, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`,
+          "/plugin marketplace add backnotprop/plannotator"
+        );
+        expect(out).toContain(
+          `Updating the plugin? Run these in a terminal, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`
         );
       });
     }
 
-    const optOuts: Array<[string, string[], Record<string, string>, string | undefined, string]> = [
-      ["the flag", ["--skip-claude-plugin"], {}, undefined, "--skip-claude-plugin"],
-      ["the env var", [], { PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE: "1" }, undefined, "PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE"],
-      ["the config key", [], {}, '{"skipInstall":{"claudePlugin":true}}\n', "config skipInstall.claudePlugin"],
-      ["the flag over env 0", ["--skip-claude-plugin"], { PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE: "0" }, undefined, "--skip-claude-plugin"],
+    const optOuts: Array<
+      [string, string[], Record<string, string>, string | undefined, string]
+    > = [
+      [
+        "the flag",
+        ["--skip-claude-plugin"],
+        {},
+        undefined,
+        "--skip-claude-plugin",
+      ],
+      [
+        "the env var",
+        [],
+        { PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE: "1" },
+        undefined,
+        "PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE",
+      ],
+      [
+        "the config key",
+        [],
+        {},
+        '{"skipInstall":{"claudePlugin":true}}\n',
+        "config skipInstall.claudePlugin",
+      ],
+      [
+        "the flag over env 0",
+        ["--skip-claude-plugin"],
+        { PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE: "0" },
+        undefined,
+        "--skip-claude-plugin",
+      ],
     ];
     for (const [name, args, env, config, source] of optOuts) {
       test(`opted out by ${name}: nothing runs, the manual commands are printed`, () => {
         const s = setupClaudePluginSandbox({ plannotatorConfig: config });
-        const { code, out } = runInstallSh(s.sandbox, [...PLUGIN_INSTALL_ARGS, ...args], { ...s.env, ...env });
+        const { code, out } = runInstallSh(
+          s.sandbox,
+          [...PLUGIN_INSTALL_ARGS, ...args],
+          { ...s.env, ...env }
+        );
         expect(code).toBe(0);
         expect(s.calls()).toEqual([]);
         expect(out).toContain(`Claude Code plugin: not updated (${source}).`);
         expect(out).toContain(
-          `Update the Claude Code plugin: run these in a terminal, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`,
+          `Update the Claude Code plugin: run these in a terminal, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`
         );
       });
     }
 
     test("env var 0 overrides a config opt-out", () => {
-      const s = setupClaudePluginSandbox({ plannotatorConfig: '{"skipInstall":{"claudePlugin":true}}\n' });
+      const s = setupClaudePluginSandbox({
+        plannotatorConfig: '{"skipInstall":{"claudePlugin":true}}\n',
+      });
       const { code } = runInstallSh(s.sandbox, PLUGIN_INSTALL_ARGS, {
         ...s.env,
         PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE: "0",
@@ -3795,7 +4867,11 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
 
     test("--minimal runs no claude command and says nothing about the plugin", () => {
       const s = setupClaudePluginSandbox({});
-      const { code, out } = runInstallSh(s.sandbox, [...PLUGIN_INSTALL_ARGS, "--minimal"], s.env);
+      const { code, out } = runInstallSh(
+        s.sandbox,
+        [...PLUGIN_INSTALL_ARGS, "--minimal"],
+        s.env
+      );
       expect(code).toBe(0);
       expect(s.calls()).toEqual([]);
       expect(out).not.toContain("Claude Code plugin");
@@ -3810,18 +4886,23 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(code).toBe(0);
       expect(s.calls()).toEqual([CLAUDE_PLUGIN_COMMANDS[0]]);
       expect(out).toContain(
-        `Claude Code plugin: could not update it (claude exited 3: Error: failed to reach github.com). Run these, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`,
+        `Claude Code plugin: could not update it (claude exited 3: Error: failed to reach github.com). Run these, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`
       );
-      expect(out).toContain("Update the Claude Code plugin: run these in a terminal, then restart Claude Code:");
+      expect(out).toContain(
+        "Update the Claude Code plugin: run these in a terminal, then restart Claude Code:"
+      );
     });
 
     test("a failing plugin update is reported the same way", () => {
       const s = setupClaudePluginSandbox({});
-      const { code, out } = runInstallSh(s.sandbox, PLUGIN_INSTALL_ARGS, { ...s.env, FAKE_CLAUDE_FAIL: "plugin" });
+      const { code, out } = runInstallSh(s.sandbox, PLUGIN_INSTALL_ARGS, {
+        ...s.env,
+        FAKE_CLAUDE_FAIL: "plugin",
+      });
       expect(code).toBe(0);
       expect(s.calls()).toEqual(CLAUDE_PLUGIN_COMMANDS);
       expect(out).toContain(
-        "Claude Code plugin: could not update it (claude exited 3: Error: failed to reach github.com).",
+        "Claude Code plugin: could not update it (claude exited 3: Error: failed to reach github.com)."
       );
     });
 
@@ -3837,7 +4918,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(Date.now() - started).toBeLessThan(15_000);
       expect(s.calls()).toEqual([CLAUDE_PLUGIN_COMMANDS[0]]);
       expect(out).toContain(
-        "Claude Code plugin: could not update it (timed out after 1s). Run these, then restart Claude Code:",
+        "Claude Code plugin: could not update it (timed out after 1s). Run these, then restart Claude Code:"
       );
     }, 30_000);
 
@@ -3849,38 +4930,55 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(out).not.toContain("Updating the Claude Code plugin");
       expect(out).not.toMatch(/^Claude Code plugin:/m);
       expect(out).toContain(
-        `Update the Claude Code plugin: run these in a terminal, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`,
+        `Update the Claude Code plugin: run these in a terminal, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`
       );
     });
 
     test("--skip-claude-plugin is remembered in install-flags.json", () => {
       const s = setupClaudePluginSandbox({});
-      const { code } = runInstallSh(s.sandbox, [...PLUGIN_INSTALL_ARGS, "--skip-claude-plugin"], s.env);
+      const { code } = runInstallSh(
+        s.sandbox,
+        [...PLUGIN_INSTALL_ARGS, "--skip-claude-plugin"],
+        s.env
+      );
       expect(code).toBe(0);
       expect(
-        JSON.parse(readFileSync(join(s.sandbox.home, ".plannotator", "install-flags.json"), "utf-8")),
+        JSON.parse(
+          readFileSync(
+            join(s.sandbox.home, ".plannotator", "install-flags.json"),
+            "utf-8"
+          )
+        )
       ).toEqual({ v: 1, flags: ["skip-skills", "skip-claude-plugin"] });
     });
 
     test("a --version pin skips the update: a pinned binary keeps the plugin it has", () => {
       const s = setupClaudePluginSandbox({});
-      const { code, out } = runInstallSh(s.sandbox, [...PLUGIN_INSTALL_ARGS, "--version", "v0.27.0"], s.env);
+      const { code, out } = runInstallSh(
+        s.sandbox,
+        [...PLUGIN_INSTALL_ARGS, "--version", "v0.27.0"],
+        s.env
+      );
       expect(code).toBe(0);
       expect(s.calls()).toEqual([]);
       expect(out).toContain(
-        "Claude Code plugin: not updated: pinned to v0.27.0; updating would install the newest plugin.\n",
+        "Claude Code plugin: not updated: pinned to v0.27.0; updating would install the newest plugin.\n"
       );
       expect(out).toContain(
-        `Update the Claude Code plugin: run these in a terminal, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`,
+        `Update the Claude Code plugin: run these in a terminal, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`
       );
     });
 
     test("auto-update's --version (the newest release, exported as PLANNOTATOR_UPDATE_VERSION) is not a pin", () => {
       const s = setupClaudePluginSandbox({});
-      const { code } = runInstallSh(s.sandbox, [...PLUGIN_INSTALL_ARGS, "--version", "v99.9.9"], {
-        ...s.env,
-        PLANNOTATOR_UPDATE_VERSION: "v99.9.9",
-      });
+      const { code } = runInstallSh(
+        s.sandbox,
+        [...PLUGIN_INSTALL_ARGS, "--version", "v99.9.9"],
+        {
+          ...s.env,
+          PLANNOTATOR_UPDATE_VERSION: "v99.9.9",
+        }
+      );
       expect(code).toBe(0);
       expect(s.calls()).toEqual(CLAUDE_PLUGIN_COMMANDS);
     });
@@ -3895,10 +4993,10 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(code).toBe(0);
       expect(s.calls()).toEqual([CLAUDE_PLUGIN_COMMANDS[0]]);
       expect(out).toContain(
-        `Claude Code plugin: could not update it (the plannotator marketplace is not registered). Re-add it, then restart Claude Code:\n${READD_PLUGIN_COMMANDS}`,
+        `Claude Code plugin: could not update it (the plannotator marketplace is not registered). Re-add it, then restart Claude Code:\n${READD_PLUGIN_COMMANDS}`
       );
       expect(out).toContain(
-        `Re-add the Claude Code plugin's marketplace: run these in a terminal, then restart Claude Code:\n${READD_PLUGIN_COMMANDS}`,
+        `Re-add the Claude Code plugin's marketplace: run these in a terminal, then restart Claude Code:\n${READD_PLUGIN_COMMANDS}`
       );
       expect(out).not.toContain(MANUAL_PLUGIN_COMMANDS);
     });
@@ -3912,7 +5010,11 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
         PLANNOTATOR_CLAUDE_PLUGIN_TIMEOUT: "1",
       });
       expect(code).toBe(0);
-      expect(readdirSync(tmp).filter((n) => n.includes("claude-plugin") || n.includes("time-limit"))).toEqual([]);
+      expect(
+        readdirSync(tmp).filter(
+          (n) => n.includes("claude-plugin") || n.includes("time-limit")
+        )
+      ).toEqual([]);
     }, 30_000);
 
     test("no temporary directory: nothing runs, the manual commands are printed", () => {
@@ -3921,16 +5023,16 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       writeFileSync(
         join(s.sandbox.stub, "mktemp"),
         `#!/bin/bash\ncase "$*" in *claude-plugin*) exit 1 ;; esac\nexec /usr/bin/mktemp "$@"\n`,
-        { mode: 0o755 },
+        { mode: 0o755 }
       );
       const { code, out } = runInstallSh(s.sandbox, PLUGIN_INSTALL_ARGS, s.env);
       expect(code).toBe(0);
       expect(s.calls()).toEqual([]);
       expect(out).toContain(
-        `Claude Code plugin: could not update it (no temporary directory). Run these, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`,
+        `Claude Code plugin: could not update it (no temporary directory). Run these, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`
       );
     });
-  },
+  }
 );
 
 describe("Claude Code plugin update: every installer (source scan)", () => {
@@ -3939,27 +5041,49 @@ describe("Claude Code plugin update: every installer (source scan)", () => {
     const ps = readScript("install.ps1");
     const cmd = readScript("install.cmd");
     expect(sh).toContain("        --skip-claude-plugin)");
-    expect(sh).toContain('case "${PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE:-}" in');
-    expect(sh).toContain("for _agent in codex gemini kiro vibe opencode skills claudePlugin; do");
+    expect(sh).toContain(
+      'case "${PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE:-}" in'
+    );
+    expect(sh).toContain(
+      "for _agent in codex gemini kiro vibe opencode skills claudePlugin; do"
+    );
     expect(ps).toContain("[switch]$SkipClaudePlugin");
     expect(ps).toContain("$env:PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE -match");
     expect(ps).toContain("$cfg.skipInstall.claudePlugin -is [bool]");
     expect(cmd).toContain('if /i "%~1"=="--skip-claude-plugin" (');
-    expect(cmd).toContain('if /i "!PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE!"=="%%V"');
+    expect(cmd).toContain(
+      'if /i "!PLANNOTATOR_SKIP_CLAUDE_PLUGIN_UPDATE!"=="%%V"'
+    );
     expect(cmd).toContain("'skills','claudePlugin'");
   });
 
   test("each installer runs the update after the legacy hooks.json repair", () => {
     const pairs: Array<[string, string, string]> = [
-      ["install.sh", 'repair_legacy_plugin_hooks "$PLUGIN_MARKETPLACE_DIR" || true', "update_claude_plugin_if_installed || true"],
-      ["install.ps1", "try { Repair-LegacyPluginHooks -Clone $pluginMarketplaceDir } catch { }", "try { Update-ClaudePluginIfInstalled } catch { }"],
-      ["install.cmd", 'if exist "!PLUGIN_HOOKS!" call :RepairLegacyPluginHooks', "\ncall :UpdateClaudePlugin\n"],
+      [
+        "install.sh",
+        'repair_legacy_plugin_hooks "$PLUGIN_MARKETPLACE_DIR" || true',
+        "update_claude_plugin_if_installed || true",
+      ],
+      [
+        "install.ps1",
+        "try { Repair-LegacyPluginHooks -Clone $pluginMarketplaceDir } catch { }",
+        "try { Update-ClaudePluginIfInstalled } catch { }",
+      ],
+      [
+        "install.cmd",
+        'if exist "!PLUGIN_HOOKS!" call :RepairLegacyPluginHooks',
+        "\ncall :UpdateClaudePlugin\n",
+      ],
     ];
     for (const [name, repair, update] of pairs) {
       const script = readScript(name);
       const r = script.indexOf(repair);
       const u = script.indexOf(update);
-      expect({ name, repair: r > 0, update: u > r }).toEqual({ name, repair: true, update: true });
+      expect({ name, repair: r > 0, update: u > r }).toEqual({
+        name,
+        repair: true,
+        update: true,
+      });
     }
   });
 
@@ -3968,11 +5092,21 @@ describe("Claude Code plugin update: every installer (source scan)", () => {
     // inside a project with a project-scope install it would update that one.
     for (const name of ["install.sh", "install.ps1", "install.cmd"]) {
       const script = readScript(name);
-      const bare = script.split("\n").filter((l) => /plugin update (plannotator@plannotator|\$\{CLAUDE_PLUGIN_ID\}|\$claudePluginId|' \+ \$id)/.test(l) && !l.includes("--scope user") && !/'--scope', 'user'|"--scope", "user"/.test(l) && !/^\s*(#|REM )/.test(l));
+      const bare = script
+        .split("\n")
+        .filter(
+          (l) =>
+            /plugin update (plannotator@plannotator|\$\{CLAUDE_PLUGIN_ID\}|\$claudePluginId|' \+ \$id)/.test(
+              l
+            ) &&
+            !l.includes("--scope user") &&
+            !/'--scope', 'user'|"--scope", "user"/.test(l) &&
+            !/^\s*(#|REM )/.test(l)
+        );
       expect({ name, bare }).toEqual({ name, bare: [] });
     }
     expect(readScript("install.cmd")).toContain(
-      'if /i not "!VERSION!"=="latest" if not "!TAG!"=="!PLANNOTATOR_UPDATE_VERSION!" set "PLN_CP_PINNED=!TAG!"',
+      'if /i not "!VERSION!"=="latest" if not "!TAG!"=="!PLANNOTATOR_UPDATE_VERSION!" set "PLN_CP_PINNED=!TAG!"'
     );
   });
 
@@ -3985,8 +5119,14 @@ describe("Claude Code plugin update: every installer (source scan)", () => {
 function extractCmdClaudePluginCommand(): string {
   const cmd = readScript("install.cmd");
   const sub = cmd.slice(cmd.indexOf("\n:UpdateClaudePlugin\n"));
-  const m = /^powershell -NoProfile -ExecutionPolicy Bypass -Command "(.*)"$/m.exec(sub);
-  if (!m) throw new Error("could not locate the :UpdateClaudePlugin PowerShell in install.cmd");
+  const m =
+    /^powershell -NoProfile -ExecutionPolicy Bypass -Command "(.*)"$/m.exec(
+      sub
+    );
+  if (!m)
+    throw new Error(
+      "could not locate the :UpdateClaudePlugin PowerShell in install.cmd"
+    );
   return m[1];
 }
 
@@ -3995,7 +5135,8 @@ function extractPs1Function(name: string): string {
   const ps = readScript("install.ps1");
   const start = ps.indexOf(`function ${name} {`);
   const end = ps.indexOf("\n}\n", start);
-  if (start < 0 || end < 0) throw new Error(`could not locate function ${name} in install.ps1`);
+  if (start < 0 || end < 0)
+    throw new Error(`could not locate function ${name} in install.ps1`);
   return ps.slice(start, end + 2);
 }
 
@@ -4005,7 +5146,9 @@ function extractPs1ClaudePluginRegion(): string {
   const marker = "try { Update-ClaudePluginIfInstalled } catch { }";
   const end = ps.indexOf(marker);
   if (start < 0 || end < 0 || end <= start) {
-    throw new Error("could not locate the Claude Code plugin region in install.ps1");
+    throw new Error(
+      "could not locate the Claude Code plugin region in install.ps1"
+    );
   }
   return ps.slice(start, end + marker.length);
 }
@@ -4023,7 +5166,11 @@ type PluginRunner = "install.ps1" | "install.cmd";
 function runWindowsClaudePluginUpdate(
   runner: PluginRunner,
   s: ReturnType<typeof setupClaudePluginSandbox>,
-  opts: { skipSource?: string; pinned?: string; env?: Record<string, string> } = {},
+  opts: {
+    skipSource?: string;
+    pinned?: string;
+    env?: Record<string, string>;
+  } = {}
 ) {
   const root = mkdtempSync(join(tmpdir(), "plannotator-ps-plugin-test-"));
   const driverPath = join(root, "driver.ps1");
@@ -4038,7 +5185,7 @@ function runWindowsClaudePluginUpdate(
           `$latestTag = "${opts.pinned ?? "v99.9.9"}"`,
           extractPs1ClaudePluginRegion().replace(
             /^\$claudePluginRegistry = .*$/m,
-            "$claudePluginRegistry = $env:PLN_CP_REGISTRY",
+            "$claudePluginRegistry = $env:PLN_CP_REGISTRY"
           ),
           `Write-Host ("STATE=" + $claudePluginState + " VERSION=" + $claudePluginVersion)`,
           `exit 0`,
@@ -4052,8 +5199,12 @@ function runWindowsClaudePluginUpdate(
       USERPROFILE: s.sandbox.home,
       TMPDIR: join(s.sandbox.home, "tmp"),
       PLN_CP_REGISTRY: s.registryPath,
-      ...(runner === "install.cmd" && opts.skipSource ? { PLN_CP_SKIP: opts.skipSource } : {}),
-      ...(runner === "install.cmd" && opts.pinned ? { PLN_CP_PINNED: opts.pinned } : {}),
+      ...(runner === "install.cmd" && opts.skipSource
+        ? { PLN_CP_SKIP: opts.skipSource }
+        : {}),
+      ...(runner === "install.cmd" && opts.pinned
+        ? { PLN_CP_PINNED: opts.pinned }
+        : {}),
       ...s.env,
       ...opts.env,
     },
@@ -4079,10 +5230,12 @@ describe.skipIf(!pwshBin || process.platform === "win32")(
     const expectState = (
       runner: PluginRunner,
       r: { code: number; out: string },
-      expected: keyof typeof CMD_STATE,
+      expected: keyof typeof CMD_STATE
     ) => {
       if (runner === "install.cmd") {
-        expect({ code: r.code, out: r.out }).toMatchObject({ code: CMD_STATE[expected] });
+        expect({ code: r.code, out: r.out }).toMatchObject({
+          code: CMD_STATE[expected],
+        });
       } else {
         expect(r.code).toBe(0);
         expect(r.out).toContain(`STATE=${expected} `);
@@ -4090,110 +5243,172 @@ describe.skipIf(!pwshBin || process.platform === "win32")(
     };
 
     for (const runner of ["install.ps1", "install.cmd"] as const) {
-      test(`${runner}: installed - both commands run in order and the new version is reported`, () => {
-        const s = setupClaudePluginSandbox({});
-        const r = runWindowsClaudePluginUpdate(runner, s, { env: { FAKE_CLAUDE_NEW_VERSION: "0.28.11" } });
-        expectState(runner, r, "updated");
-        expect(s.calls()).toEqual(CLAUDE_PLUGIN_COMMANDS);
-        expect(r.out).toContain(
-          "Updating the Claude Code plugin...\nClaude Code plugin: updated to 0.28.11 (restart Claude Code to load it).\n",
-        );
-      }, PWSH_SCANNER_TIMEOUT_MS);
-
-      test(`${runner}: already current`, () => {
-        const s = setupClaudePluginSandbox({});
-        const r = runWindowsClaudePluginUpdate(runner, s);
-        expectState(runner, r, "current");
-        expect(s.calls()).toEqual(CLAUDE_PLUGIN_COMMANDS);
-        expect(r.out).toContain("Claude Code plugin: already up to date (0.28.7).");
-      }, PWSH_SCANNER_TIMEOUT_MS);
-
-      test(`${runner}: a project-scope-only install is left alone`, () => {
-        const s = setupClaudePluginSandbox({
-          registry: claudePluginRegistry([{ scope: "project", version: "0.28.7" }]),
-        });
-        const r = runWindowsClaudePluginUpdate(runner, s);
-        expectState(runner, r, "none");
-        expect(s.calls()).toEqual([]);
-        expect(r.out).not.toContain("Claude Code plugin");
-      }, PWSH_SCANNER_TIMEOUT_MS);
-
-      test(`${runner}: opted out - nothing runs`, () => {
-        const s = setupClaudePluginSandbox({});
-        const r = runWindowsClaudePluginUpdate(runner, s, { skipSource: "-SkipClaudePlugin" });
-        expectState(runner, r, "skipped");
-        expect(s.calls()).toEqual([]);
-        expect(r.out).toContain("Claude Code plugin: not updated (-SkipClaudePlugin).");
-      }, PWSH_SCANNER_TIMEOUT_MS);
-
-      test(`${runner}: a failing claude never fails the run and prints the manual commands`, () => {
-        const s = setupClaudePluginSandbox({});
-        const r = runWindowsClaudePluginUpdate(runner, s, { env: { FAKE_CLAUDE_FAIL: "marketplace" } });
-        expectState(runner, r, "failed");
-        expect(s.calls()).toEqual([CLAUDE_PLUGIN_COMMANDS[0]]);
-        expect(r.out).toContain(
-          `Claude Code plugin: could not update it (claude exited 3: Error: failed to reach github.com). Run these, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`,
-        );
-      }, PWSH_SCANNER_TIMEOUT_MS);
-
-      test(`${runner}: a hanging claude is stopped at the time limit`, () => {
-        const s = setupClaudePluginSandbox({});
-        const started = Date.now();
-        const r = runWindowsClaudePluginUpdate(runner, s, {
-          env: { FAKE_CLAUDE_HANG: "1", PLANNOTATOR_CLAUDE_PLUGIN_TIMEOUT: "1" },
-        });
-        expectState(runner, r, "failed");
-        expect(Date.now() - started).toBeLessThan(20_000);
-        expect(r.out).toContain("Claude Code plugin: could not update it (timed out after 1s).");
-      }, PWSH_SCANNER_TIMEOUT_MS);
-
-      test(`${runner}: a claude that exits at once without reading stdin is a normal run, every time`, () => {
-        // Start-Process -RedirectStandardInput wrote into the pipe after the
-        // start and threw "Broken pipe" when claude had already exited (CI on
-        // Linux, run 38076200627). Repeat to make that race show if it is back.
-        for (let i = 0; i < 5; i++) {
+      test(
+        `${runner}: installed - both commands run in order and the new version is reported`,
+        () => {
           const s = setupClaudePluginSandbox({});
-          writeFileSync(
-            join(s.sandbox.stub, "claude"),
-            `#!/bin/sh\nprintf '%s\\n' "$*" >> "$FAKE_CLAUDE_LOG"\nexit 0\n`,
-            { mode: 0o755 },
+          const r = runWindowsClaudePluginUpdate(runner, s, {
+            env: { FAKE_CLAUDE_NEW_VERSION: "0.28.11" },
+          });
+          expectState(runner, r, "updated");
+          expect(s.calls()).toEqual(CLAUDE_PLUGIN_COMMANDS);
+          expect(r.out).toContain(
+            "Updating the Claude Code plugin...\nClaude Code plugin: updated to 0.28.11 (restart Claude Code to load it).\n"
           );
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
+
+      test(
+        `${runner}: already current`,
+        () => {
+          const s = setupClaudePluginSandbox({});
           const r = runWindowsClaudePluginUpdate(runner, s);
-          expect(r.out).not.toContain("could not run claude");
           expectState(runner, r, "current");
           expect(s.calls()).toEqual(CLAUDE_PLUGIN_COMMANDS);
-        }
-      }, PWSH_SCANNER_TIMEOUT_MS);
+          expect(r.out).toContain(
+            "Claude Code plugin: already up to date (0.28.7)."
+          );
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
 
-      test(`${runner}: a --version pin skips the update`, () => {
-        const s = setupClaudePluginSandbox({});
-        const r = runWindowsClaudePluginUpdate(runner, s, { pinned: "v0.27.0" });
-        expectState(runner, r, "skipped");
-        expect(s.calls()).toEqual([]);
-        expect(r.out).toContain(
-          "Claude Code plugin: not updated: pinned to v0.27.0; updating would install the newest plugin.\n",
-        );
-      }, PWSH_SCANNER_TIMEOUT_MS);
+      test(
+        `${runner}: a project-scope-only install is left alone`,
+        () => {
+          const s = setupClaudePluginSandbox({
+            registry: claudePluginRegistry([
+              { scope: "project", version: "0.28.7" },
+            ]),
+          });
+          const r = runWindowsClaudePluginUpdate(runner, s);
+          expectState(runner, r, "none");
+          expect(s.calls()).toEqual([]);
+          expect(r.out).not.toContain("Claude Code plugin");
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
 
-      test(`${runner}: a missing plannotator marketplace prints the re-add command`, () => {
-        const s = setupClaudePluginSandbox({});
-        const r = runWindowsClaudePluginUpdate(runner, s, {
-          env: { FAKE_CLAUDE_FAIL: "marketplace", FAKE_CLAUDE_FAIL_MESSAGE: MISSING_MARKETPLACE },
-        });
-        expectState(runner, r, "no-marketplace");
-        expect(s.calls()).toEqual([CLAUDE_PLUGIN_COMMANDS[0]]);
-        expect(r.out).toContain(
-          `Claude Code plugin: could not update it (the plannotator marketplace is not registered). Re-add it, then restart Claude Code:\n${READD_PLUGIN_COMMANDS}`,
-        );
-      }, PWSH_SCANNER_TIMEOUT_MS);
+      test(
+        `${runner}: opted out - nothing runs`,
+        () => {
+          const s = setupClaudePluginSandbox({});
+          const r = runWindowsClaudePluginUpdate(runner, s, {
+            skipSource: "-SkipClaudePlugin",
+          });
+          expectState(runner, r, "skipped");
+          expect(s.calls()).toEqual([]);
+          expect(r.out).toContain(
+            "Claude Code plugin: not updated (-SkipClaudePlugin)."
+          );
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
 
-      test(`${runner}: no claude on PATH - nothing runs`, () => {
-        const s = setupClaudePluginSandbox({ claude: false });
-        const r = runWindowsClaudePluginUpdate(runner, s);
-        expectState(runner, r, "manual");
-        expect(s.calls()).toEqual([]);
-        expect(r.out).not.toContain("Updating the Claude Code plugin");
-      }, PWSH_SCANNER_TIMEOUT_MS);
+      test(
+        `${runner}: a failing claude never fails the run and prints the manual commands`,
+        () => {
+          const s = setupClaudePluginSandbox({});
+          const r = runWindowsClaudePluginUpdate(runner, s, {
+            env: { FAKE_CLAUDE_FAIL: "marketplace" },
+          });
+          expectState(runner, r, "failed");
+          expect(s.calls()).toEqual([CLAUDE_PLUGIN_COMMANDS[0]]);
+          expect(r.out).toContain(
+            `Claude Code plugin: could not update it (claude exited 3: Error: failed to reach github.com). Run these, then restart Claude Code:\n${MANUAL_PLUGIN_COMMANDS}`
+          );
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
+
+      test(
+        `${runner}: a hanging claude is stopped at the time limit`,
+        () => {
+          const s = setupClaudePluginSandbox({});
+          const started = Date.now();
+          const r = runWindowsClaudePluginUpdate(runner, s, {
+            env: {
+              FAKE_CLAUDE_HANG: "1",
+              PLANNOTATOR_CLAUDE_PLUGIN_TIMEOUT: "1",
+            },
+          });
+          expectState(runner, r, "failed");
+          expect(Date.now() - started).toBeLessThan(20_000);
+          expect(r.out).toContain(
+            "Claude Code plugin: could not update it (timed out after 1s)."
+          );
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
+
+      test(
+        `${runner}: a claude that exits at once without reading stdin is a normal run, every time`,
+        () => {
+          // Start-Process -RedirectStandardInput wrote into the pipe after the
+          // start and threw "Broken pipe" when claude had already exited (CI on
+          // Linux, run 38076200627). Repeat to make that race show if it is back.
+          for (let i = 0; i < 5; i++) {
+            const s = setupClaudePluginSandbox({});
+            writeFileSync(
+              join(s.sandbox.stub, "claude"),
+              `#!/bin/sh\nprintf '%s\\n' "$*" >> "$FAKE_CLAUDE_LOG"\nexit 0\n`,
+              { mode: 0o755 }
+            );
+            const r = runWindowsClaudePluginUpdate(runner, s);
+            expect(r.out).not.toContain("could not run claude");
+            expectState(runner, r, "current");
+            expect(s.calls()).toEqual(CLAUDE_PLUGIN_COMMANDS);
+          }
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
+
+      test(
+        `${runner}: a --version pin skips the update`,
+        () => {
+          const s = setupClaudePluginSandbox({});
+          const r = runWindowsClaudePluginUpdate(runner, s, {
+            pinned: "v0.27.0",
+          });
+          expectState(runner, r, "skipped");
+          expect(s.calls()).toEqual([]);
+          expect(r.out).toContain(
+            "Claude Code plugin: not updated: pinned to v0.27.0; updating would install the newest plugin.\n"
+          );
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
+
+      test(
+        `${runner}: a missing plannotator marketplace prints the re-add command`,
+        () => {
+          const s = setupClaudePluginSandbox({});
+          const r = runWindowsClaudePluginUpdate(runner, s, {
+            env: {
+              FAKE_CLAUDE_FAIL: "marketplace",
+              FAKE_CLAUDE_FAIL_MESSAGE: MISSING_MARKETPLACE,
+            },
+          });
+          expectState(runner, r, "no-marketplace");
+          expect(s.calls()).toEqual([CLAUDE_PLUGIN_COMMANDS[0]]);
+          expect(r.out).toContain(
+            `Claude Code plugin: could not update it (the plannotator marketplace is not registered). Re-add it, then restart Claude Code:\n${READD_PLUGIN_COMMANDS}`
+          );
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
+
+      test(
+        `${runner}: no claude on PATH - nothing runs`,
+        () => {
+          const s = setupClaudePluginSandbox({ claude: false });
+          const r = runWindowsClaudePluginUpdate(runner, s);
+          expectState(runner, r, "manual");
+          expect(s.calls()).toEqual([]);
+          expect(r.out).not.toContain("Updating the Claude Code plugin");
+        },
+        PWSH_SCANNER_TIMEOUT_MS
+      );
     }
-  },
+  }
 );

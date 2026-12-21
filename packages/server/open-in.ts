@@ -17,10 +17,12 @@
  *   - terminal               -> open the file's parent directory
  */
 
-import path from "node:path";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
-import { spawn } from "node:child_process";
+import path from "node:path";
+
+import { resolveOpenInTarget } from "@plannotator/shared/html-assets-node";
 import {
   OPEN_IN_APPS,
   getOpenInApp,
@@ -30,7 +32,7 @@ import {
   type OpenInKind,
   type OpenInPlatform,
 } from "@plannotator/shared/open-in-apps";
-import { resolveOpenInTarget } from "@plannotator/shared/html-assets-node";
+
 import { isRemoteSession } from "./remote";
 
 export type OpenInLaunchResult = { ok: true } | { ok: false; error: string };
@@ -73,7 +75,7 @@ function runArgv(
   cmd: string,
   args: string[],
   friendlyName: string,
-  opts?: { cwd?: string },
+  opts?: { cwd?: string }
 ): Promise<OpenInLaunchResult> {
   return new Promise((resolve) => {
     const failure = (msg: string): OpenInLaunchResult =>
@@ -99,8 +101,10 @@ function runArgv(
     });
 
     let settled = false;
-    let exitInfo: { code: number | null; signal: NodeJS.Signals | null } | null =
-      null;
+    let exitInfo: {
+      code: number | null;
+      signal: NodeJS.Signals | null;
+    } | null = null;
     const finish = (result: OpenInLaunchResult) => {
       if (settled) return;
       settled = true;
@@ -166,7 +170,7 @@ function runArgv(
 function spawnDetached(
   cmd: string,
   args: string[],
-  friendlyName: string,
+  friendlyName: string
 ): Promise<OpenInLaunchResult> {
   try {
     Bun.spawn([cmd, ...args], { stdout: "ignore", stderr: "ignore" });
@@ -191,9 +195,14 @@ function openSystemDefault(target: string): Promise<OpenInLaunchResult> {
   if (platform === "win") {
     // `start` is a cmd builtin; the empty-string title arg avoids the quoted
     // target being treated as a window title.
-    return runArgv("cmd", ["/c", "start", "", path.basename(target)], "default app", {
-      cwd: path.dirname(target),
-    });
+    return runArgv(
+      "cmd",
+      ["/c", "start", "", path.basename(target)],
+      "default app",
+      {
+        cwd: path.dirname(target),
+      }
+    );
   }
   return runArgv("xdg-open", [target], "default app");
 }
@@ -220,7 +229,7 @@ function revealFile(absPath: string): Promise<OpenInLaunchResult> {
  */
 function openWithApp(
   app: OpenInApp,
-  absPath: string,
+  absPath: string
 ): Promise<OpenInLaunchResult> {
   const platform = currentPlatform();
   const target = app.kind === "terminal" ? path.dirname(absPath) : absPath;
@@ -248,7 +257,9 @@ function openWithApp(
       // Open a new console window for the terminal. The directory is passed via
       // cwd (NOT a cmd argument) so a repo-controlled path never reaches cmd's
       // parser; `start` inherits that cwd. bin is a trusted catalog value.
-      return runArgv("cmd", ["/c", "start", "", bin], app.label, { cwd: target });
+      return runArgv("cmd", ["/c", "start", "", bin], app.label, {
+        cwd: target,
+      });
     }
     return runArgv(bin, [target], app.label);
   }
@@ -269,7 +280,7 @@ function openWithApp(
  */
 export async function openFileInApp(
   absPath: string,
-  appId?: string,
+  appId?: string
 ): Promise<OpenInLaunchResult> {
   if (!appId) {
     return openSystemDefault(absPath);
@@ -403,12 +414,12 @@ export interface HandleOpenInOptions {
  */
 export async function handleOpenIn(
   req: Request,
-  options: HandleOpenInOptions = {},
+  options: HandleOpenInOptions = {}
 ): Promise<Response> {
   if (isRemoteSession()) {
     return Response.json(
       { ok: false, error: "Open in app is unavailable in remote sessions" },
-      { status: 400 },
+      { status: 400 }
     );
   }
 
@@ -416,19 +427,28 @@ export async function handleOpenIn(
   try {
     body = (await req.json()) as typeof body;
   } catch {
-    return Response.json({ ok: false, error: "Invalid request" }, { status: 400 });
+    return Response.json(
+      { ok: false, error: "Invalid request" },
+      { status: 400 }
+    );
   }
 
   const filePath = typeof body.filePath === "string" ? body.filePath : "";
   if (!filePath) {
-    return Response.json({ ok: false, error: "Missing filePath" }, { status: 400 });
+    return Response.json(
+      { ok: false, error: "Missing filePath" },
+      { status: 400 }
+    );
   }
   const base = typeof body.base === "string" ? body.base : null;
   const appId = typeof body.appId === "string" ? body.appId : undefined;
 
   const abs = resolveOpenInTarget(filePath, base, options.resolveRoot);
   if (abs == null) {
-    return Response.json({ ok: false, error: "Access denied" }, { status: 403 });
+    return Response.json(
+      { ok: false, error: "Access denied" },
+      { status: 403 }
+    );
   }
 
   const result = await openFileInApp(abs, appId);

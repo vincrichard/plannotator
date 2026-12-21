@@ -1,5 +1,5 @@
-import { useState, useCallback } from "react";
 import { parseCodePath } from "@plannotator/core/code-file";
+import { useState, useCallback } from "react";
 
 interface CodeFileState {
   filepath: string;
@@ -59,7 +59,13 @@ export function useCodeFilePopout(
           line?: number;
           lineEnd?: number;
         };
-        if (!res.ok || data.error || !data.codeFile || typeof data.contents !== 'string' || !data.filepath) {
+        if (
+          !res.ok ||
+          data.error ||
+          !data.codeFile ||
+          typeof data.contents !== "string" ||
+          !data.filepath
+        ) {
           setState({
             filepath: codePath,
             contents: "",

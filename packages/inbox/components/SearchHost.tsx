@@ -6,12 +6,13 @@
  * paint. tests/entry-assets.test.ts keeps every other import of it out.
  */
 
-import { lazy, Suspense } from 'react';
-import type { SearchPaletteProps } from '../search/SearchPalette';
+import { lazy, Suspense } from "react";
 
-const SearchPalette = lazy(() => import('#search-palette'));
+import type { SearchPaletteProps } from "../search/SearchPalette";
 
-export type { SearchLanding } from '../search/SearchPalette';
+const SearchPalette = lazy(() => import("#search-palette"));
+
+export type { SearchLanding } from "../search/SearchPalette";
 
 export function SearchHost(props: SearchPaletteProps & { mounted: boolean }) {
   const { mounted, ...palette } = props;

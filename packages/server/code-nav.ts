@@ -15,9 +15,15 @@ import {
   extractChangedFiles,
 } from "@plannotator/shared/code-nav";
 import { readContainedText } from "@plannotator/shared/patch-backing";
+
 import { runtime as gitRuntime } from "./git";
 
-export type { CodeNavCorpus, CodeNavRequest, CodeNavResponse, CodeNavHoverResponse };
+export type {
+  CodeNavCorpus,
+  CodeNavRequest,
+  CodeNavResponse,
+  CodeNavHoverResponse,
+};
 
 const bunCodeNavRuntime: CodeNavRuntime = {
   async runCommand(command, args, options) {
@@ -35,7 +41,10 @@ const bunCodeNavRuntime: CodeNavRuntime = {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
     if (options?.timeoutMs) {
-      timer = setTimeout(() => { timedOut = true; proc.kill(); }, options.timeoutMs);
+      timer = setTimeout(() => {
+        timedOut = true;
+        proc.kill();
+      }, options.timeoutMs);
     }
 
     const [stdout, stderr, exitCode] = await Promise.all([
@@ -45,17 +54,28 @@ const bunCodeNavRuntime: CodeNavRuntime = {
     ]);
 
     if (timer) clearTimeout(timer);
-    return { stdout, stderr, exitCode, interrupted: timedOut || proc.signalCode !== null };
+    return {
+      stdout,
+      stderr,
+      exitCode,
+      interrupted: timedOut || proc.signalCode !== null,
+    };
   },
 
-  readFile: (path, options) => readContainedText(gitRuntime, options?.cwd ?? process.cwd(), path, CODE_NAV_MAX_FILE_BYTES),
+  readFile: (path, options) =>
+    readContainedText(
+      gitRuntime,
+      options?.cwd ?? process.cwd(),
+      path,
+      CODE_NAV_MAX_FILE_BYTES
+    ),
   git: gitRuntime,
 };
 
 export async function handleCodeNavResolve(
   req: Request,
   corpus: CodeNavCorpus,
-  changedFiles: string[],
+  changedFiles: string[]
 ): Promise<Response> {
   try {
     const body = (await req.json()) as CodeNavRequest;
@@ -68,14 +88,14 @@ export async function handleCodeNavResolve(
       bunCodeNavRuntime,
       body,
       corpus,
-      changedFiles,
+      changedFiles
     );
 
     return Response.json(result);
   } catch (err) {
     return Response.json(
       { error: err instanceof Error ? err.message : "Code navigation failed" },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }
@@ -88,7 +108,7 @@ export async function handleCodeNavResolve(
 export async function handleCodeNavHover(
   req: Request,
   corpus: CodeNavCorpus,
-  changedFiles: string[],
+  changedFiles: string[]
 ): Promise<Response> {
   try {
     const body = (await req.json()) as CodeNavRequest;
@@ -101,14 +121,14 @@ export async function handleCodeNavHover(
       bunCodeNavRuntime,
       body,
       corpus,
-      changedFiles,
+      changedFiles
     );
 
     return Response.json(result);
   } catch (err) {
     return Response.json(
       { error: err instanceof Error ? err.message : "Code navigation failed" },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

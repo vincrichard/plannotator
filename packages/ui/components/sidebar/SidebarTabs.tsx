@@ -6,6 +6,7 @@
  */
 
 import React from "react";
+
 import type { SidebarTab } from "../../hooks/useSidebar";
 import { MessagesIcon } from "../icons/MessagesIcon";
 import { ReviewAgentsIcon } from "../ReviewAgentsIcon";
@@ -44,12 +45,12 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
   return (
     <div
       data-sidebar-tabs="true"
-      className={`flex flex-col gap-1 pt-3 pl-0.5 flex-shrink-0 ${className ?? ""}`}
+      className={`flex flex-shrink-0 flex-col gap-1 pt-3 pl-0.5 ${className ?? ""}`}
     >
       {showAgentTerminalTab && onToggleAgentTerminal && (
         <button
           onClick={onToggleAgentTerminal}
-          className={`sidebar-tab-flag group relative flex items-center justify-center w-7 h-9 rounded-r-md border border-l-0 border-border/50 bg-card/80 backdrop-blur-sm transition-colors ${
+          className={`sidebar-tab-flag group border-border/50 bg-card/80 relative flex h-9 w-7 items-center justify-center rounded-r-md border border-l-0 backdrop-blur-sm transition-colors ${
             isAgentTerminalOpen || isAgentTerminalRunning
               ? "text-primary"
               : "text-muted-foreground hover:text-foreground hover:bg-card"
@@ -57,9 +58,9 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
           title={isAgentTerminalRunning ? "Agent running" : "Agent"}
           aria-pressed={isAgentTerminalOpen}
         >
-          <ReviewAgentsIcon className="w-3.5 h-3.5" />
+          <ReviewAgentsIcon className="h-3.5 w-3.5" />
           {isAgentTerminalRunning && (
-            <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-primary" />
+            <span className="bg-primary absolute top-1 right-1 h-1.5 w-1.5 rounded-full" />
           )}
         </button>
       )}
@@ -67,11 +68,11 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
       {/* TOC tab */}
       <button
         onClick={() => onToggleTab("toc")}
-        className="sidebar-tab-flag group flex items-center justify-center w-7 h-9 rounded-r-md border border-l-0 border-border/50 bg-card/80 backdrop-blur-sm text-muted-foreground hover:text-foreground hover:bg-card transition-colors"
+        className="sidebar-tab-flag group border-border/50 bg-card/80 text-muted-foreground hover:text-foreground hover:bg-card flex h-9 w-7 items-center justify-center rounded-r-md border border-l-0 backdrop-blur-sm transition-colors"
         title="Table of Contents"
       >
         <svg
-          className="w-3.5 h-3.5"
+          className="h-3.5 w-3.5"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -89,11 +90,11 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
       {showVersionsTab && (
         <button
           onClick={() => onToggleTab("versions")}
-          className="sidebar-tab-flag group relative flex items-center justify-center w-7 h-9 rounded-r-md border border-l-0 border-border/50 bg-card/80 backdrop-blur-sm text-muted-foreground hover:text-foreground hover:bg-card transition-colors"
+          className="sidebar-tab-flag group border-border/50 bg-card/80 text-muted-foreground hover:text-foreground hover:bg-card relative flex h-9 w-7 items-center justify-center rounded-r-md border border-l-0 backdrop-blur-sm transition-colors"
           title="Plan Versions"
         >
           <svg
-            className="w-3.5 h-3.5"
+            className="h-3.5 w-3.5"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -107,7 +108,7 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
           </svg>
           {/* Availability indicator dot */}
           {hasDiff && (
-            <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary" />
+            <span className="bg-primary absolute top-1 right-1 h-1.5 w-1.5 rounded-full" />
           )}
         </button>
       )}
@@ -115,12 +116,12 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
       {showMessagesTab && (
         <button
           onClick={() => onToggleTab("messages")}
-          className="sidebar-tab-flag group relative flex items-center justify-center w-7 h-9 rounded-r-md border border-l-0 border-border/50 bg-card/80 backdrop-blur-sm text-muted-foreground hover:text-foreground hover:bg-card transition-colors"
+          className="sidebar-tab-flag group border-border/50 bg-card/80 text-muted-foreground hover:text-foreground hover:bg-card relative flex h-9 w-7 items-center justify-center rounded-r-md border border-l-0 backdrop-blur-sm transition-colors"
           title="Pick a different message"
         >
           <MessagesIcon />
           {hasMessageAnnotations && (
-            <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary" />
+            <span className="bg-primary absolute top-1 right-1 h-1.5 w-1.5 rounded-full" />
           )}
         </button>
       )}
@@ -129,11 +130,11 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
       {showFilesTab && (
         <button
           onClick={() => onToggleTab("files")}
-          className="sidebar-tab-flag group relative flex items-center justify-center w-7 h-9 rounded-r-md border border-l-0 border-border/50 bg-card/80 backdrop-blur-sm text-muted-foreground hover:text-foreground hover:bg-card transition-colors"
+          className="sidebar-tab-flag group border-border/50 bg-card/80 text-muted-foreground hover:text-foreground hover:bg-card relative flex h-9 w-7 items-center justify-center rounded-r-md border border-l-0 backdrop-blur-sm transition-colors"
           title="File Browser"
         >
           <svg
-            className="w-3.5 h-3.5"
+            className="h-3.5 w-3.5"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -146,7 +147,7 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
             />
           </svg>
           {hasFileAnnotations && (
-            <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary" />
+            <span className="bg-primary absolute top-1 right-1 h-1.5 w-1.5 rounded-full" />
           )}
         </button>
       )}

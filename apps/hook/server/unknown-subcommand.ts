@@ -40,7 +40,7 @@ function levenshteinDistance(left: string, right: string): number {
         previous[rightIndex] + 1,
         current[rightIndex - 1] + 1,
         previous[rightIndex - 1] +
-          (left[leftIndex - 1] === right[rightIndex - 1] ? 0 : 1),
+          (left[leftIndex - 1] === right[rightIndex - 1] ? 0 : 1)
       );
     }
     previous = current;
@@ -56,7 +56,7 @@ function levenshteinDistance(left: string, right: string): number {
  */
 export function findClosestSubcommand(
   token: string,
-  hidden: ReadonlySet<string> = HIDDEN_SUBCOMMANDS,
+  hidden: ReadonlySet<string> = HIDDEN_SUBCOMMANDS
 ): string | null {
   const normalized = token.toLowerCase();
   if (!normalized) return null;
@@ -64,13 +64,12 @@ export function findClosestSubcommand(
 
   if (normalized.length >= 3) {
     const prefixMatch = candidates.find((candidate) =>
-      candidate.startsWith(normalized),
+      candidate.startsWith(normalized)
     );
     if (prefixMatch) return prefixMatch;
   }
 
-  const tolerance =
-    normalized.length <= 4 ? 1 : normalized.length <= 8 ? 2 : 3;
+  const tolerance = normalized.length <= 4 ? 1 : normalized.length <= 8 ? 2 : 3;
   let closest: string | null = null;
   let closestDistance = Infinity;
 

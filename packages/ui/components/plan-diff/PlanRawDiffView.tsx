@@ -7,6 +7,7 @@
  */
 
 import React, { useMemo } from "react";
+
 import type { PlanDiffBlock } from "../../utils/planDiffEngine";
 
 interface PlanRawDiffViewProps {
@@ -67,7 +68,7 @@ export const PlanRawDiffView: React.FC<PlanRawDiffViewProps> = ({ blocks }) => {
   }, [blocks]);
 
   return (
-    <div className="font-mono text-[13px] leading-relaxed bg-muted/30 rounded-lg border border-border/30 overflow-x-auto">
+    <div className="bg-muted/30 border-border/30 overflow-x-auto rounded-lg border font-mono text-[13px] leading-relaxed">
       <div>
         {lines.map((line, index) => (
           <div
@@ -81,7 +82,7 @@ export const PlanRawDiffView: React.FC<PlanRawDiffViewProps> = ({ blocks }) => {
             }`}
           >
             {/* Gutter: +/- prefix */}
-            <div className="w-5 flex-shrink-0 select-none opacity-60 text-right pr-2">
+            <div className="w-5 flex-shrink-0 pr-2 text-right opacity-60 select-none">
               {line.type === "added"
                 ? "+"
                 : line.type === "removed"
@@ -89,11 +90,13 @@ export const PlanRawDiffView: React.FC<PlanRawDiffViewProps> = ({ blocks }) => {
                   : " "}
             </div>
             {/* Line number */}
-            <div className="w-8 flex-shrink-0 select-none text-muted-foreground/40 text-right pr-3 text-[11px]">
+            <div className="text-muted-foreground/40 w-8 flex-shrink-0 pr-3 text-right text-[11px] select-none">
               {line.lineNumber ?? ""}
             </div>
             {/* Content */}
-            <div className="whitespace-pre-wrap break-words min-w-0">{line.content || " "}</div>
+            <div className="min-w-0 break-words whitespace-pre-wrap">
+              {line.content || " "}
+            </div>
           </div>
         ))}
       </div>

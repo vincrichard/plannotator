@@ -1,6 +1,14 @@
 import { isAbsolute, relative, resolve } from "node:path";
 
-import type { DiffOption, DiffResult, DiffSide, DiffType, FileBytesRead, GitContext, GitDiffOptions } from "./review-core";
+import type {
+  DiffOption,
+  DiffResult,
+  DiffSide,
+  DiffType,
+  FileBytesRead,
+  GitContext,
+  GitDiffOptions,
+} from "./review-core";
 import {
   aggregateWorkspacePatch,
   buildWorkspaceRepoLabels,
@@ -23,7 +31,11 @@ import type {
   WorkspacePromptRepoContext,
   WorkspaceReviewPromptContext,
 } from "@plannotator/core/review-prompt";
-export type { WorkspaceChildVcsType, WorkspacePromptRepoContext, WorkspaceReviewPromptContext };
+export type {
+  WorkspaceChildVcsType,
+  WorkspacePromptRepoContext,
+  WorkspaceReviewPromptContext,
+};
 
 export interface WorkspaceRepoState {
   id: string;
@@ -58,14 +70,14 @@ export interface WorkspaceReviewRuntime {
     diffType: DiffType,
     defaultBranch?: string,
     cwd?: string,
-    options?: GitDiffOptions,
+    options?: GitDiffOptions
   ): Promise<DiffResult>;
   getVcsFileContentsForDiff(
     diffType: DiffType,
     defaultBranch: string,
     filePath: string,
     oldPath?: string,
-    cwd?: string,
+    cwd?: string
   ): Promise<{ oldContent: string | null; newContent: string | null }>;
   /** Byte reader for image previews; absent means the preview is unavailable. */
   getVcsFileBytesForDiff?(
@@ -75,7 +87,7 @@ export interface WorkspaceReviewRuntime {
     oldPath: string | undefined,
     side: DiffSide,
     maxBytes: number,
-    cwd?: string,
+    cwd?: string
   ): Promise<FileBytesRead>;
   canStageFiles(diffType: string, cwd?: string): Promise<boolean>;
   stageFile(diffType: string, filePath: string, cwd?: string): Promise<void>;
@@ -86,7 +98,7 @@ export interface WorkspaceReviewRuntime {
     diffType: DiffType,
     defaultBranch?: string,
     cwd?: string,
-    options?: GitDiffOptions,
+    options?: GitDiffOptions
   ): Promise<string | null>;
 }
 
@@ -102,10 +114,22 @@ export interface WorkspaceDiffSnapshot {
   error?: string;
 }
 
-const WORKSPACE_CURRENT: DiffOption = { id: "workspace-current", label: "Current changes" };
-const WORKSPACE_STAGED: DiffOption = { id: "workspace-staged", label: "Staged changes" };
-const WORKSPACE_UNSTAGED: DiffOption = { id: "workspace-unstaged", label: "Unstaged changes" };
-const WORKSPACE_LAST: DiffOption = { id: "workspace-last", label: "Last change" };
+const WORKSPACE_CURRENT: DiffOption = {
+  id: "workspace-current",
+  label: "Current changes",
+};
+const WORKSPACE_STAGED: DiffOption = {
+  id: "workspace-staged",
+  label: "Staged changes",
+};
+const WORKSPACE_UNSTAGED: DiffOption = {
+  id: "workspace-unstaged",
+  label: "Unstaged changes",
+};
+const WORKSPACE_LAST: DiffOption = {
+  id: "workspace-last",
+  label: "Last change",
+};
 
 const WORKSPACE_DIFF_TYPES = new Set<WorkspaceDiffType>([
   "workspace-current",
@@ -114,17 +138,23 @@ const WORKSPACE_DIFF_TYPES = new Set<WorkspaceDiffType>([
   "workspace-last",
 ]);
 
-function isWorkspaceDiffType(value: string | undefined): value is WorkspaceDiffType {
+function isWorkspaceDiffType(
+  value: string | undefined
+): value is WorkspaceDiffType {
   return !!value && WORKSPACE_DIFF_TYPES.has(value as WorkspaceDiffType);
 }
 
-function normalizeVcsType(value: string | undefined): WorkspaceChildVcsType | undefined {
-  return value === "git" || value === "gitbutler" || value === "jj" ? value : undefined;
+function normalizeVcsType(
+  value: string | undefined
+): WorkspaceChildVcsType | undefined {
+  return value === "git" || value === "gitbutler" || value === "jj"
+    ? value
+    : undefined;
 }
 
 export function mapWorkspaceModeToRepoDiffType(
   workspaceDiffType: WorkspaceDiffType,
-  vcsType: WorkspaceChildVcsType | undefined,
+  vcsType: WorkspaceChildVcsType | undefined
 ): DiffType | null {
   if (vcsType === "jj") {
     switch (workspaceDiffType) {
@@ -138,7 +168,9 @@ export function mapWorkspaceModeToRepoDiffType(
   }
 
   if (vcsType === "gitbutler") {
-    return workspaceDiffType === "workspace-current" ? "gitbutler:workspace" : null;
+    return workspaceDiffType === "workspace-current"
+      ? "gitbutler:workspace"
+      : null;
   }
 
   if (vcsType === "git") {
@@ -158,7 +190,7 @@ export function mapWorkspaceModeToRepoDiffType(
 }
 
 export function mapRepoDiffTypeToWorkspaceMode(
-  diffType: DiffType | WorkspaceDiffType | undefined,
+  diffType: DiffType | WorkspaceDiffType | undefined
 ): WorkspaceDiffType | undefined {
   if (isWorkspaceDiffType(diffType)) return diffType;
   switch (diffType) {
@@ -181,7 +213,7 @@ export function mapRepoDiffTypeToWorkspaceMode(
 export function resolveWorkspaceInitialDiffType(
   repos: WorkspaceRepoRuntimeState[],
   requested?: DiffType | WorkspaceDiffType,
-  configured?: DiffType,
+  configured?: DiffType
 ): WorkspaceDiffType {
   for (const candidate of [
     mapRepoDiffTypeToWorkspaceMode(requested),
@@ -195,11 +227,14 @@ export function resolveWorkspaceInitialDiffType(
 
 export function workspaceModeAvailable(
   repos: WorkspaceRepoRuntimeState[],
-  diffType: WorkspaceDiffType,
+  diffType: WorkspaceDiffType
 ): boolean {
   if (diffType === "workspace-staged" || diffType === "workspace-unstaged") {
     const detectedRepos = repos.filter((repo) => repo.vcsType);
-    return detectedRepos.length > 0 && detectedRepos.every((repo) => repo.vcsType === "git");
+    return (
+      detectedRepos.length > 0 &&
+      detectedRepos.every((repo) => repo.vcsType === "git")
+    );
   }
   if (diffType === "workspace-last") {
     return repos.every((repo) => repo.vcsType !== "gitbutler");
@@ -207,7 +242,9 @@ export function workspaceModeAvailable(
   return true;
 }
 
-export function getWorkspaceDiffOptions(repos: WorkspaceRepoRuntimeState[]): DiffOption[] {
+export function getWorkspaceDiffOptions(
+  repos: WorkspaceRepoRuntimeState[]
+): DiffOption[] {
   const options = [WORKSPACE_CURRENT];
   if (workspaceModeAvailable(repos, "workspace-staged")) {
     options.push(WORKSPACE_STAGED, WORKSPACE_UNSTAGED);
@@ -218,12 +255,15 @@ export function getWorkspaceDiffOptions(repos: WorkspaceRepoRuntimeState[]): Dif
   return options;
 }
 
-function aggregateRepos(repos: WorkspaceRepoRuntimeState[]): WorkspaceDiffSnapshot {
+function aggregateRepos(
+  repos: WorkspaceRepoRuntimeState[]
+): WorkspaceDiffSnapshot {
   const aggregate = aggregateWorkspacePatch(repos);
   return {
     rawPatch: aggregate.rawPatch,
     gitRef: aggregate.gitRef,
-    error: aggregate.errors.length > 0 ? aggregate.errors.join("\n") : undefined,
+    error:
+      aggregate.errors.length > 0 ? aggregate.errors.join("\n") : undefined,
   };
 }
 
@@ -232,10 +272,19 @@ function aggregateRepos(repos: WorkspaceRepoRuntimeState[]): WorkspaceDiffSnapsh
 // absolute path instead (after backslash normalization, e.g. "L:/other/..."),
 // which must be treated as escaping the repo the same as "..".
 export function isRepoRelative(rel: string): boolean {
-  return Boolean(rel) && !rel.startsWith("..") && !rel.startsWith("/") && !/^[A-Za-z]:/.test(rel);
+  return (
+    Boolean(rel) &&
+    !rel.startsWith("..") &&
+    !rel.startsWith("/") &&
+    !/^[A-Za-z]:/.test(rel)
+  );
 }
 
-function normalizeAgentPath(root: string, repos: WorkspaceRepoRuntimeState[], filePath: string): string {
+function normalizeAgentPath(
+  root: string,
+  repos: WorkspaceRepoRuntimeState[],
+  filePath: string
+): string {
   const normalized = normalizeWorkspacePath(filePath);
   if (resolveWorkspaceFilePath(repos, normalized)) return normalized;
 
@@ -252,8 +301,15 @@ function normalizeAgentPath(root: string, repos: WorkspaceRepoRuntimeState[], fi
     if (resolveWorkspaceFilePath(repos, rootRel)) return rootRel;
   }
 
-  const changedRepos = repos.filter((repo) => repo.selected && repo.rawPatch.trim());
-  if (!isAbsolute(filePath) && changedRepos.length === 1 && normalized && !normalized.startsWith("..")) {
+  const changedRepos = repos.filter(
+    (repo) => repo.selected && repo.rawPatch.trim()
+  );
+  if (
+    !isAbsolute(filePath) &&
+    changedRepos.length === 1 &&
+    normalized &&
+    !normalized.startsWith("..")
+  ) {
     return `${normalizeWorkspacePath(changedRepos[0].label)}/${normalized}`;
   }
 
@@ -277,7 +333,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
     root: string,
     repos: WorkspaceRepoRuntimeState[],
     diffType: WorkspaceDiffType,
-    hideWhitespace: boolean,
+    hideWhitespace: boolean
   ) {
     this.root = resolve(root);
     this.repos = repos;
@@ -293,69 +349,74 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
   static async create(
     runtime: WorkspaceReviewRuntime,
     root: string,
-    options: WorkspaceReviewBuildOptions = {},
+    options: WorkspaceReviewBuildOptions = {}
   ): Promise<WorkspaceReviewSession> {
     const resolvedRoot = resolve(root);
     const repoPaths = discoverWorkspaceRepoPaths(resolvedRoot);
     const labels = buildWorkspaceRepoLabels(resolvedRoot, repoPaths);
 
-    const repos = await Promise.all(repoPaths.map(async (cwd, index) => {
-      const label = labels[index];
-      try {
-        const gitContext = await runtime.getVcsContext(cwd);
-        const vcsType = normalizeVcsType(gitContext.vcsType);
-        return {
-          id: `repo-${index + 1}`,
-          label,
-          cwd,
-          selected: false,
-          vcsType,
-          gitContext,
-          diffOptions: gitContext.diffOptions,
-          rawPatch: "",
-          gitRef: "",
-        } satisfies WorkspaceRepoRuntimeState;
-      } catch (error) {
-        let vcsType: WorkspaceChildVcsType | undefined;
+    const repos = await Promise.all(
+      repoPaths.map(async (cwd, index) => {
+        const label = labels[index];
         try {
-          vcsType = normalizeVcsType(await runtime.detectVcsType?.(cwd));
-        } catch {
-          // Preserve the original context error; detection is only a safety hint.
+          const gitContext = await runtime.getVcsContext(cwd);
+          const vcsType = normalizeVcsType(gitContext.vcsType);
+          return {
+            id: `repo-${index + 1}`,
+            label,
+            cwd,
+            selected: false,
+            vcsType,
+            gitContext,
+            diffOptions: gitContext.diffOptions,
+            rawPatch: "",
+            gitRef: "",
+          } satisfies WorkspaceRepoRuntimeState;
+        } catch (error) {
+          let vcsType: WorkspaceChildVcsType | undefined;
+          try {
+            vcsType = normalizeVcsType(await runtime.detectVcsType?.(cwd));
+          } catch {
+            // Preserve the original context error; detection is only a safety hint.
+          }
+          return {
+            id: `repo-${index + 1}`,
+            label,
+            cwd,
+            selected: false,
+            vcsType,
+            rawPatch: "",
+            gitRef: "",
+            error: error instanceof Error ? error.message : String(error),
+          } satisfies WorkspaceRepoRuntimeState;
         }
-        return {
-          id: `repo-${index + 1}`,
-          label,
-          cwd,
-          selected: false,
-          vcsType,
-          rawPatch: "",
-          gitRef: "",
-          error: error instanceof Error ? error.message : String(error),
-        } satisfies WorkspaceRepoRuntimeState;
-      }
-    }));
+      })
+    );
 
     const diffType = resolveWorkspaceInitialDiffType(
       repos.filter((repo) => repo.vcsType),
       options.requestedDiffType,
-      options.configuredDiffType,
+      options.configuredDiffType
     );
     const session = new WorkspaceReviewSession(
       runtime,
       resolvedRoot,
       repos,
       diffType,
-      options.hideWhitespace ?? false,
+      options.hideWhitespace ?? false
     );
     await session.rebuild({ diffType, hideWhitespace: options.hideWhitespace });
     return session;
   }
 
-  async rebuild(options: {
-    diffType?: DiffType | WorkspaceDiffType;
-    hideWhitespace?: boolean;
-  } = {}): Promise<WorkspaceDiffSnapshot> {
-    const requestedMode = mapRepoDiffTypeToWorkspaceMode(options.diffType) ?? this.diffType;
+  async rebuild(
+    options: {
+      diffType?: DiffType | WorkspaceDiffType;
+      hideWhitespace?: boolean;
+    } = {}
+  ): Promise<WorkspaceDiffSnapshot> {
+    const requestedMode =
+      mapRepoDiffTypeToWorkspaceMode(options.diffType) ?? this.diffType;
     if (!workspaceModeAvailable(this.repos, requestedMode)) {
       throw new Error(`Workspace diff mode is not available: ${requestedMode}`);
     }
@@ -364,46 +425,56 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
       this.hideWhitespace = options.hideWhitespace;
     }
 
-    const repos = await Promise.all(this.repos.map(async (repo) => {
-      if (!repo.vcsType || !repo.gitContext) {
-        return { ...repo, selected: false, rawPatch: "", gitRef: "" };
-      }
+    const repos = await Promise.all(
+      this.repos.map(async (repo) => {
+        if (!repo.vcsType || !repo.gitContext) {
+          return { ...repo, selected: false, rawPatch: "", gitRef: "" };
+        }
 
-      const repoDiffType = mapWorkspaceModeToRepoDiffType(requestedMode, repo.vcsType);
-      if (!repoDiffType) {
-        return {
-          ...repo,
-          selected: false,
-          diffType: undefined,
-          rawPatch: "",
-          gitRef: "",
-          error: `Workspace diff mode ${requestedMode} is not available for ${repo.vcsType}`,
-        };
-      }
+        const repoDiffType = mapWorkspaceModeToRepoDiffType(
+          requestedMode,
+          repo.vcsType
+        );
+        if (!repoDiffType) {
+          return {
+            ...repo,
+            selected: false,
+            diffType: undefined,
+            rawPatch: "",
+            gitRef: "",
+            error: `Workspace diff mode ${requestedMode} is not available for ${repo.vcsType}`,
+          };
+        }
 
-      try {
-        const diff = await this.runtime.runVcsDiff(repoDiffType, repo.gitContext.defaultBranch, repo.cwd, {
-          hideWhitespace: this.hideWhitespace,
-        });
-        return {
-          ...repo,
-          selected: !!diff.patch.trim(),
-          diffType: repoDiffType,
-          rawPatch: prefixWorkspacePatchPaths(diff.patch, repo.label),
-          gitRef: diff.label,
-          error: diff.error,
-        };
-      } catch (error) {
-        return {
-          ...repo,
-          selected: false,
-          diffType: repoDiffType,
-          rawPatch: "",
-          gitRef: "",
-          error: error instanceof Error ? error.message : String(error),
-        };
-      }
-    }));
+        try {
+          const diff = await this.runtime.runVcsDiff(
+            repoDiffType,
+            repo.gitContext.defaultBranch,
+            repo.cwd,
+            {
+              hideWhitespace: this.hideWhitespace,
+            }
+          );
+          return {
+            ...repo,
+            selected: !!diff.patch.trim(),
+            diffType: repoDiffType,
+            rawPatch: prefixWorkspacePatchPaths(diff.patch, repo.label),
+            gitRef: diff.label,
+            error: diff.error,
+          };
+        } catch (error) {
+          return {
+            ...repo,
+            selected: false,
+            diffType: repoDiffType,
+            rawPatch: "",
+            gitRef: "",
+            error: error instanceof Error ? error.message : String(error),
+          };
+        }
+      })
+    );
 
     this.repos = repos;
     this.diffType = requestedMode;
@@ -425,11 +496,17 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
     for (const repo of this.repos) {
       if (!repo.vcsType || !repo.gitContext) continue;
       const repoDiffType =
-        repo.diffType ?? mapWorkspaceModeToRepoDiffType(this.diffType, repo.vcsType);
+        repo.diffType ??
+        mapWorkspaceModeToRepoDiffType(this.diffType, repo.vcsType);
       if (!repoDiffType) continue;
-      const fingerprint = await probe(repoDiffType, repo.gitContext.defaultBranch, repo.cwd, {
-        hideWhitespace: this.hideWhitespace,
-      });
+      const fingerprint = await probe(
+        repoDiffType,
+        repo.gitContext.defaultBranch,
+        repo.cwd,
+        {
+          hideWhitespace: this.hideWhitespace,
+        }
+      );
       // "unknown" is stable across probes, so an unfingerprintable child never
       // flip-flops the combined result.
       parts.push(`${repo.id}=${fingerprint ?? "unknown"}`);
@@ -462,14 +539,20 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
     const resolved = resolveWorkspaceFilePath(this.repos, filePath);
     if (!resolved) throw new Error("File is not part of this workspace review");
 
-    const resolvedOld = oldPath ? resolveWorkspaceFilePath(this.repos, oldPath) : null;
+    const resolvedOld = oldPath
+      ? resolveWorkspaceFilePath(this.repos, oldPath)
+      : null;
     if (oldPath && (!resolvedOld || resolvedOld.repo.id !== resolved.repo.id)) {
       throw new Error("Old path is not part of the same workspace repository");
     }
 
-    const diffType = resolved.repo.diffType
-      ?? mapWorkspaceModeToRepoDiffType(this.diffType, resolved.repo.vcsType);
-    if (!diffType) throw new Error("VCS context is unavailable for this workspace repository");
+    const diffType =
+      resolved.repo.diffType ??
+      mapWorkspaceModeToRepoDiffType(this.diffType, resolved.repo.vcsType);
+    if (!diffType)
+      throw new Error(
+        "VCS context is unavailable for this workspace repository"
+      );
 
     return {
       diffType,
@@ -482,7 +565,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
 
   async getFileContents(
     filePath: string,
-    oldPath?: string,
+    oldPath?: string
   ): Promise<{ oldContent: string | null; newContent: string | null }> {
     const target = this.resolveFileTarget(filePath, oldPath);
     return this.runtime.getVcsFileContentsForDiff(
@@ -490,7 +573,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
       target.defaultBranch,
       target.filePath,
       target.oldPath,
-      target.cwd,
+      target.cwd
     );
   }
 
@@ -498,7 +581,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
     filePath: string,
     oldPath: string | undefined,
     side: DiffSide,
-    maxBytes: number,
+    maxBytes: number
   ): Promise<FileBytesRead> {
     if (!this.runtime.getVcsFileBytesForDiff) return { kind: "unavailable" };
     const target = this.resolveFileTarget(filePath, oldPath);
@@ -509,7 +592,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
       target.oldPath,
       side,
       maxBytes,
-      target.cwd,
+      target.cwd
     );
   }
 
@@ -517,17 +600,29 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
     const resolved = resolveWorkspaceFilePath(this.repos, filePath);
     if (!resolved) throw new Error("File is not part of this workspace review");
 
-    const diffType = resolved.repo.diffType
-      ?? mapWorkspaceModeToRepoDiffType(this.diffType, resolved.repo.vcsType);
-    if (!diffType) throw new Error("VCS context is unavailable for this workspace repository");
+    const diffType =
+      resolved.repo.diffType ??
+      mapWorkspaceModeToRepoDiffType(this.diffType, resolved.repo.vcsType);
+    if (!diffType)
+      throw new Error(
+        "VCS context is unavailable for this workspace repository"
+      );
     if (!(await this.runtime.canStageFiles(diffType, resolved.repo.cwd))) {
       throw new Error("Staging not available");
     }
 
     if (undo) {
-      await this.runtime.unstageFile(diffType, resolved.repoRelativePath, resolved.repo.cwd);
+      await this.runtime.unstageFile(
+        diffType,
+        resolved.repoRelativePath,
+        resolved.repo.cwd
+      );
     } else {
-      await this.runtime.stageFile(diffType, resolved.repoRelativePath, resolved.repo.cwd);
+      await this.runtime.stageFile(
+        diffType,
+        resolved.repoRelativePath,
+        resolved.repo.cwd
+      );
     }
   }
 }

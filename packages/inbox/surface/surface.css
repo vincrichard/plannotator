@@ -9,8 +9,10 @@
  */
 
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace !important;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace !important;
   /* The Dynamic Type size the shell sends (set_appearance), 1 at the default. */
   --sf-text-scale: 1;
   /* Plannotator's body text is 15px; iOS Body is 17pt. */
@@ -224,8 +226,11 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  border: 2px solid color-mix(in oklch, var(--muted-foreground) 70%, transparent);
-  transition: background-color 160ms ease, border-color 160ms ease;
+  border: 2px solid
+    color-mix(in oklch, var(--muted-foreground) 70%, transparent);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
 }
 .sf-tick.sf-on {
   border-color: var(--success);
@@ -296,8 +301,14 @@
    through color-mix(), which those versions draw, so the crashing fallback is
    never computed. Declared on the host, where --diffs-*-base are defined. */
 .sf-gcard diffs-container {
-  --diffs-bg-addition-emphasis-override: light-dark(color-mix(in srgb, var(--diffs-addition-base) 15%, transparent), color-mix(in srgb, var(--diffs-addition-base) 20%, transparent));
-  --diffs-bg-deletion-emphasis-override: light-dark(color-mix(in srgb, var(--diffs-deletion-base) 15%, transparent), color-mix(in srgb, var(--diffs-deletion-base) 20%, transparent));
+  --diffs-bg-addition-emphasis-override: light-dark(
+    color-mix(in srgb, var(--diffs-addition-base) 15%, transparent),
+    color-mix(in srgb, var(--diffs-addition-base) 20%, transparent)
+  );
+  --diffs-bg-deletion-emphasis-override: light-dark(
+    color-mix(in srgb, var(--diffs-deletion-base) 15%, transparent),
+    color-mix(in srgb, var(--diffs-deletion-base) 20%, transparent)
+  );
 }
 /* The phone's diff header (the review app's compact touch layout) keeps the
    whole path, its ellipsis at the leading edge only when it does not fit;
@@ -384,6 +395,20 @@
 }
 
 /* A kind the surface does not draw (an image, a PDF, any other file): the shell shows it natively. */
-.sf-file { margin: 32px 20px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
-.sf-file-name { font-weight: 600; font-size: calc(17px * var(--sf-text-scale, 1)); overflow-wrap: anywhere; }
-.sf-file-kind { margin-top: 4px; color: var(--muted-foreground); font-size: calc(15px * var(--sf-text-scale, 1)); }
+.sf-file {
+  margin: 32px 20px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.sf-file-name {
+  font-weight: 600;
+  font-size: calc(17px * var(--sf-text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.sf-file-kind {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: calc(15px * var(--sf-text-scale, 1));
+}

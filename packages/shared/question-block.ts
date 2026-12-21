@@ -1,1 +1,1 @@
-export * from '@plannotator/core/question-block';
+export * from "@plannotator/core/question-block";

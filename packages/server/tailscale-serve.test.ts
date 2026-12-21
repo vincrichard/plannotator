@@ -10,13 +10,15 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+
 import type { TailscaleRunResult } from "@plannotator/shared/tailscale";
+
+import { createRequestHostGuard } from "./request-host-guard";
 import {
   disableTailscaleServe,
   enableTailscaleServe,
   resetTailscaleServeForTests,
 } from "./tailscale-serve";
-import { createRequestHostGuard } from "./request-host-guard";
 
 const SERVE_OUTPUT = [
   "Available within your tailnet:",
@@ -36,7 +38,8 @@ function makeRunner(responses: {
   let offCalls = 0;
   const runner = (args: string[]): TailscaleRunResult => {
     calls.push(args);
-    if (args[1] === "status") return responses.status ?? { status: 0, stdout: "{}", stderr: "" };
+    if (args[1] === "status")
+      return responses.status ?? { status: 0, stdout: "{}", stderr: "" };
     if (args.includes("off")) {
       const off = responses.off;
       if (typeof off === "function") return off(offCalls++);
@@ -51,7 +54,8 @@ function captureStderr(): { output: () => string; restore: () => void } {
   const original = process.stderr.write.bind(process.stderr);
   let captured = "";
   process.stderr.write = ((chunk: string | Uint8Array) => {
-    captured += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
+    captured +=
+      typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
     return true;
   }) as typeof process.stderr.write;
   return {
@@ -71,7 +75,12 @@ describe("enableTailscaleServe", () => {
     const { runner, calls } = makeRunner({});
     const { url } = enableTailscaleServe(4321, runner);
     expect(url).toBe("https://vps-1.tail1234.ts.net:4321");
-    expect(calls).toContainEqual(["serve", "--bg", "--https=4321", "http://127.0.0.1:4321"]);
+    expect(calls).toContainEqual([
+      "serve",
+      "--bg",
+      "--https=4321",
+      "http://127.0.0.1:4321",
+    ]);
     disableTailscaleServe(4321, runner);
     // Teardown issued the matching off command for our port only.
     expect(calls.at(-1)).toEqual(["serve", "--https=4321", "off"]);
@@ -79,9 +88,15 @@ describe("enableTailscaleServe", () => {
 
   test("refuses to steal a pre-existing background mapping on the chosen port", () => {
     const { runner, calls } = makeRunner({
-      status: { status: 0, stdout: JSON.stringify({ TCP: { "4321": { HTTPS: true } } }), stderr: "" },
+      status: {
+        status: 0,
+        stdout: JSON.stringify({ TCP: { "4321": { HTTPS: true } } }),
+        stderr: "",
+      },
     });
-    expect(() => enableTailscaleServe(4321, runner)).toThrow(/already routes port 4321/);
+    expect(() => enableTailscaleServe(4321, runner)).toThrow(
+      /already routes port 4321/
+    );
     // The pre-existing mapping was neither replaced nor torn down.
     expect(calls.some((args) => args.includes("--bg"))).toBe(false);
     expect(calls.some((args) => args.includes("off"))).toBe(false);
@@ -91,11 +106,15 @@ describe("enableTailscaleServe", () => {
     const { runner, calls } = makeRunner({
       status: {
         status: 0,
-        stdout: JSON.stringify({ Foreground: { "987": { TCP: { "4321": { HTTPS: true } } } } }),
+        stdout: JSON.stringify({
+          Foreground: { "987": { TCP: { "4321": { HTTPS: true } } } },
+        }),
         stderr: "",
       },
     });
-    expect(() => enableTailscaleServe(4321, runner)).toThrow(/already routes port 4321/);
+    expect(() => enableTailscaleServe(4321, runner)).toThrow(
+      /already routes port 4321/
+    );
     expect(calls.some((args) => args.includes("--bg"))).toBe(false);
   });
 
@@ -109,23 +128,44 @@ describe("enableTailscaleServe", () => {
 
   test("a mapping on a different port does not block ours", () => {
     const { runner } = makeRunner({
-      status: { status: 0, stdout: JSON.stringify({ TCP: { "8443": { HTTPS: true } } }), stderr: "" },
+      status: {
+        status: 0,
+        stdout: JSON.stringify({ TCP: { "8443": { HTTPS: true } } }),
+        stderr: "",
+      },
     });
-    expect(enableTailscaleServe(4321, runner).url).toBe("https://vps-1.tail1234.ts.net:4321");
+    expect(enableTailscaleServe(4321, runner).url).toBe(
+      "https://vps-1.tail1234.ts.net:4321"
+    );
     disableTailscaleServe(4321, runner);
   });
 
   test("surfaces a missing CLI as an install hint", () => {
-    const enoent = Object.assign(new Error("spawnSync tailscale ENOENT"), { code: "ENOENT" });
-    const runner = () => ({ error: enoent, status: null, stdout: "", stderr: "" });
-    expect(() => enableTailscaleServe(4321, runner)).toThrow(/not found on PATH/);
+    const enoent = Object.assign(new Error("spawnSync tailscale ENOENT"), {
+      code: "ENOENT",
+    });
+    const runner = () => ({
+      error: enoent,
+      status: null,
+      stdout: "",
+      stderr: "",
+    });
+    expect(() => enableTailscaleServe(4321, runner)).toThrow(
+      /not found on PATH/
+    );
   });
 
   test("rejects serve output whose only https URL is for a different port", () => {
     const { runner, calls } = makeRunner({
-      serve: { status: 0, stdout: "https://vps-1.tail1234.ts.net:8443/\n", stderr: "" },
+      serve: {
+        status: 0,
+        stdout: "https://vps-1.tail1234.ts.net:8443/\n",
+        stderr: "",
+      },
     });
-    expect(() => enableTailscaleServe(4321, runner)).toThrow(/https:\/\/ URL for port 4321/);
+    expect(() => enableTailscaleServe(4321, runner)).toThrow(
+      /https:\/\/ URL for port 4321/
+    );
     // Our own just-created mapping was taken back down.
     expect(calls.at(-1)).toEqual(["serve", "--https=4321", "off"]);
   });
@@ -140,7 +180,9 @@ describe("enableTailscaleServe", () => {
 
 describe("teardown hardening", () => {
   test("a failed off retries once, warns with the manual command, and keeps the port for exit retry", () => {
-    const { runner, calls } = makeRunner({ off: { status: 1, stdout: "", stderr: "backend stopped" } });
+    const { runner, calls } = makeRunner({
+      off: { status: 1, stdout: "", stderr: "backend stopped" },
+    });
     enableTailscaleServe(4321, runner);
     const stderr = captureStderr();
     try {
@@ -164,7 +206,10 @@ describe("teardown hardening", () => {
 
   test("an off that succeeds on the retry forgets the port silently", () => {
     const { runner, calls } = makeRunner({
-      off: (index) => (index === 0 ? { status: 1, stdout: "", stderr: "flake" } : { status: 0, stdout: "", stderr: "" }),
+      off: (index) =>
+        index === 0
+          ? { status: 1, stdout: "", stderr: "flake" }
+          : { status: 0, stdout: "", stderr: "" },
     });
     enableTailscaleServe(4321, runner);
     const stderr = captureStderr();
@@ -213,25 +258,65 @@ describe("disableTailscaleServe", () => {
 });
 
 describe("enableTailscaleServe for the Inbox (8443, persisted, re-pointed)", () => {
-  const INBOX_OUTPUT = "Available within your tailnet:\n\nhttps://vps-1.tail1234.ts.net:8443/\n|-- proxy http://127.0.0.1:52900\n";
+  const INBOX_OUTPUT =
+    "Available within your tailnet:\n\nhttps://vps-1.tail1234.ts.net:8443/\n|-- proxy http://127.0.0.1:52900\n";
   const mapped = (proxy: string) =>
-    JSON.stringify({ TCP: { "8443": { HTTPS: true } }, Web: { "vps-1.tail1234.ts.net:8443": { Handlers: { "/": { Proxy: proxy } } } } });
+    JSON.stringify({
+      TCP: { "8443": { HTTPS: true } },
+      Web: {
+        "vps-1.tail1234.ts.net:8443": { Handlers: { "/": { Proxy: proxy } } },
+      },
+    });
 
   test("re-points its own mapping from the last run's port and keeps it past exit", () => {
-    const { runner, calls } = makeRunner({ status: { status: 0, stdout: mapped("http://127.0.0.1:52817"), stderr: "" }, serve: { status: 0, stdout: INBOX_OUTPUT, stderr: "" } });
+    const { runner, calls } = makeRunner({
+      status: {
+        status: 0,
+        stdout: mapped("http://127.0.0.1:52817"),
+        stderr: "",
+      },
+      serve: { status: 0, stdout: INBOX_OUTPUT, stderr: "" },
+    });
     const before = process.listenerCount("exit");
-    const { url } = enableTailscaleServe(52900, runner, { httpsPort: 8443, ownTargets: ["http://127.0.0.1:52900", "http://127.0.0.1:52817"], persist: true });
+    const { url } = enableTailscaleServe(52900, runner, {
+      httpsPort: 8443,
+      ownTargets: ["http://127.0.0.1:52900", "http://127.0.0.1:52817"],
+      persist: true,
+    });
     expect(url).toBe("https://vps-1.tail1234.ts.net:8443");
-    expect(calls[1]).toEqual(["serve", "--bg", "--https=8443", "http://127.0.0.1:52900"]);
+    expect(calls[1]).toEqual([
+      "serve",
+      "--bg",
+      "--https=8443",
+      "http://127.0.0.1:52900",
+    ]);
     // Persisted: no exit teardown, so a restart-to-update never takes the new run's mapping down.
     expect(process.listenerCount("exit")).toBe(before);
     // And the served name never joins a window's Host allowlist: the Inbox publishes a door-only listener.
-    expect(createRequestHostGuard({ localOnly: true }).check(new Request("http://127.0.0.1/", { headers: { Host: "vps-1.tail1234.ts.net:8443" } }))?.status).toBe(403);
+    expect(
+      createRequestHostGuard({ localOnly: true }).check(
+        new Request("http://127.0.0.1/", {
+          headers: { Host: "vps-1.tail1234.ts.net:8443" },
+        })
+      )?.status
+    ).toBe(403);
   });
 
   test("never overwrites a mapping on 8443 that points anywhere else", () => {
-    const { runner, calls } = makeRunner({ status: { status: 0, stdout: mapped("http://127.0.0.1:3000"), stderr: "" } });
-    expect(() => enableTailscaleServe(52900, runner, { httpsPort: 8443, ownTargets: ["http://127.0.0.1:52900"], persist: true })).toThrow(/already routes port 8443/);
+    const { runner, calls } = makeRunner({
+      status: {
+        status: 0,
+        stdout: mapped("http://127.0.0.1:3000"),
+        stderr: "",
+      },
+    });
+    expect(() =>
+      enableTailscaleServe(52900, runner, {
+        httpsPort: 8443,
+        ownTargets: ["http://127.0.0.1:52900"],
+        persist: true,
+      })
+    ).toThrow(/already routes port 8443/);
     expect(calls).toHaveLength(1);
   });
 });

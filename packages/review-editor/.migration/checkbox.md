@@ -21,6 +21,7 @@
 ## Verify by hand
 
 In the review tour's QA checklist (guided review → QA step):
+
 1. Click a checkbox directly — it checks, primary background appears. ✓ (automated QA 2026-07-07: `.tour-checkbox`'s `data-unchecked` attribute cleared to `data-checked` after a direct click.)
 2. Click the row's label text — the checkbox should also toggle (label→hidden-input association). ✓ (automated QA 2026-07-07: clicking the label's text span toggled a different row's checkbox state.)
 3. Tab to a checkbox — focus visible; Space toggles. ✓ (automated QA 2026-07-07: programmatically focused a checkbox then pressed Space — state toggled. Did not exercise literal Tab-key traversal or verify the focus-ring renders — feel-level.)

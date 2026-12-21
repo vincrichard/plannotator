@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
+
 import { classifyAnnotateOutcome } from "./annotate-outcome.ts";
 
 describe("Pi annotate outcomes", () => {
   test("delivers approved file feedback before the approval notification", () => {
-    expect(classifyAnnotateOutcome({
-      feedback: "Keep the retry bounded.",
-      approved: true,
-    })).toEqual({
+    expect(
+      classifyAnnotateOutcome({
+        feedback: "Keep the retry bounded.",
+        approved: true,
+      })
+    ).toEqual({
       feedback: "Keep the retry bounded.",
       notification: "approved",
       promptKind: "approved-with-notes",
@@ -14,11 +17,13 @@ describe("Pi annotate outcomes", () => {
   });
 
   test("delivers approved last-message feedback before the approval notification", () => {
-    expect(classifyAnnotateOutcome({
-      feedback: "Retain this caveat.",
-      approved: true,
-      selectedMessageId: "message-2",
-    })).toEqual({
+    expect(
+      classifyAnnotateOutcome({
+        feedback: "Retain this caveat.",
+        approved: true,
+        selectedMessageId: "message-2",
+      })
+    ).toEqual({
       feedback: "Retain this caveat.",
       notification: "approved",
       promptKind: "approved-with-notes",
@@ -26,10 +31,12 @@ describe("Pi annotate outcomes", () => {
   });
 
   test("keeps no-feedback approval as a notification-only outcome", () => {
-    expect(classifyAnnotateOutcome({
-      feedback: "",
-      approved: true,
-    })).toEqual({
+    expect(
+      classifyAnnotateOutcome({
+        feedback: "",
+        approved: true,
+      })
+    ).toEqual({
       feedback: null,
       notification: "approved",
       promptKind: null,
@@ -56,7 +63,9 @@ describe("Pi annotate outcomes", () => {
       "User reviewed the document and has no feedback.",
       "User reviewed the messages and has no feedback.",
     ]) {
-      expect(classifyAnnotateOutcome({ feedback: sentence, nothingToSend: true })).toEqual({
+      expect(
+        classifyAnnotateOutcome({ feedback: sentence, nothingToSend: true })
+      ).toEqual({
         feedback: null,
         notification: null,
         promptKind: null,

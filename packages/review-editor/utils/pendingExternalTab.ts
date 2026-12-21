@@ -15,14 +15,21 @@
 
 /** The slice of `Window` this module touches; injectable for tests. */
 export interface TabOpener {
-  open(url?: string, target?: string, features?: string): PendingTabWindow | null;
+  open(
+    url?: string,
+    target?: string,
+    features?: string
+  ): PendingTabWindow | null;
 }
 
 export interface PendingTabWindow {
   closed: boolean;
   opener: unknown;
   location: { href: string };
-  document?: { title: string; body: { textContent: string | null } | null } | null;
+  document?: {
+    title: string;
+    body: { textContent: string | null } | null;
+  } | null;
   close(): void;
 }
 
@@ -32,11 +39,11 @@ export interface PendingTabWindow {
  */
 export function openPendingTab(
   opener: TabOpener,
-  platformLabel: string,
+  platformLabel: string
 ): PendingTabWindow | null {
   let tab: PendingTabWindow | null = null;
   try {
-    tab = opener.open('', '_blank');
+    tab = opener.open("", "_blank");
   } catch {
     return null;
   }
@@ -65,7 +72,7 @@ export function openPendingTab(
 export function settlePendingTab(
   tab: PendingTabWindow | null,
   urls: readonly string[],
-  opener: TabOpener,
+  opener: TabOpener
 ): void {
   if (urls.length === 0) {
     closePendingTab(tab);
@@ -81,7 +88,7 @@ export function settlePendingTab(
       }
     }
     try {
-      opener.open(url, '_blank', 'noopener,noreferrer');
+      opener.open(url, "_blank", "noopener,noreferrer");
     } catch {
       // Blocked: the completion screen links remain.
     }

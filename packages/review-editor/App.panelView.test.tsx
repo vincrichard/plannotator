@@ -13,16 +13,17 @@
  *    mechanism the panel toggle writes through.
  */
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+
+import { configStore } from "@plannotator/ui/config";
+import { setDraftRequestHeaders } from "@plannotator/ui/hooks/useAnnotationDraft";
+import { __resetServerSessionForTests } from "@plannotator/ui/utils/serverSession";
 import {
   resetStorageBackend,
   setStorageBackend,
   type StorageBackend,
 } from "@plannotator/ui/utils/storage";
-import { setDraftRequestHeaders } from "@plannotator/ui/hooks/useAnnotationDraft";
-import { __resetServerSessionForTests } from "@plannotator/ui/utils/serverSession";
-import { configStore } from "@plannotator/ui/config";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 // Vite-only virtual module (`?worker&inline`) — bun cannot resolve it, so the
 // pool hooks are stubbed exactly like App.decisionControl.test.tsx does.
@@ -34,7 +35,7 @@ mock.module("./workerPool", () => ({
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 
@@ -104,13 +105,24 @@ function makeFetch(): typeof fetch {
   // that call signature and not `fetch.preconnect`.
   const impl = async (input: RequestInfo | URL) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://")) return new Response(null, { status: 404 });
+    if (rawUrl.startsWith("https://"))
+      return new Response(null, { status: 404 });
     const url = new URL(rawUrl, "http://localhost");
     if (url.pathname === "/api/diff") return Response.json(DIFF_PAYLOAD);
-    if (url.pathname === "/api/diff/fresh") return Response.json({ fresh: true });
-    if (url.pathname === "/api/review-discussions") return Response.json({ supported: false, available: false, snapshotId: "", version: 0, threads: [] });
-    if (url.pathname === "/api/ai/capabilities") return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft") return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/diff/fresh")
+      return Response.json({ fresh: true });
+    if (url.pathname === "/api/review-discussions")
+      return Response.json({
+        supported: false,
+        available: false,
+        snapshotId: "",
+        version: 0,
+        threads: [],
+      });
+    if (url.pathname === "/api/ai/capabilities")
+      return Response.json({ available: false, providers: [] });
+    if (url.pathname === "/api/draft")
+      return Response.json({ error: "Not found" }, { status: 404 });
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
@@ -120,13 +132,18 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 function panelSegment(label: string): HTMLButtonElement | undefined {
-  const group = document.querySelector<HTMLElement>('[role="group"][aria-label="Panel view"]');
-  return Array.from(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])
-    .find((el) => el.textContent?.trim() === label);
+  const group = document.querySelector<HTMLElement>(
+    '[role="group"][aria-label="Panel view"]'
+  );
+  return Array.from(
+    group?.querySelectorAll<HTMLButtonElement>("button") ?? []
+  ).find((el) => el.textContent?.trim() === label);
 }
 
 function pressedPanelSegment(): string | undefined {
-  const group = document.querySelector<HTMLElement>('[role="group"][aria-label="Panel view"]');
+  const group = document.querySelector<HTMLElement>(
+    '[role="group"][aria-label="Panel view"]'
+  );
   return Array.from(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])
     .find((el) => el.getAttribute("aria-pressed") === "true")
     ?.textContent?.trim();
@@ -152,7 +169,10 @@ function seedUnrelatedAnnouncementsSeen(): void {
   memory.set("plannotator-review-dest-spotlight-seen", "1");
 }
 
-async function mount(seed: () => void = () => {}, fetchImpl = makeFetch()): Promise<void> {
+async function mount(
+  seed: () => void = () => {},
+  fetchImpl = makeFetch()
+): Promise<void> {
   setStorageBackend(memoryBackend);
   seedUnrelatedAnnouncementsSeen();
   seed();
@@ -171,7 +191,8 @@ async function mount(seed: () => void = () => {}, fetchImpl = makeFetch()): Prom
   for (let attempt = 0; attempt < 40 && !pressedPanelSegment(); attempt += 1) {
     await settle();
   }
-  if (!pressedPanelSegment()) throw new Error("panel view toggle did not render");
+  if (!pressedPanelSegment())
+    throw new Error("panel view toggle did not render");
 }
 
 afterEach(async () => {
@@ -205,7 +226,9 @@ describe.if(hasDom)("opening panel view", () => {
     // No setup chooser interrupts the session. With every UNRELATED one-time
     // announcement retired above, any remaining chain dialog would have to be
     // a review-setup one, so the absence of a modal overlay is the assertion.
-    expect(document.querySelector('[class*="fixed inset-0"][class*="z-[100]"]')).toBeNull();
+    expect(
+      document.querySelector('[class*="fixed inset-0"][class*="z-[100]"]')
+    ).toBeNull();
     // The removal is not a server-config change: reviewPanelView is a
     // cookie-only setting, so a fresh profile must POST nothing to /api/config.
     expect(memory.get("plannotator-review-panel-view")).toBe("tree");
@@ -234,30 +257,56 @@ describe.if(hasDom)("opening panel view", () => {
   test("a frozen resumed snapshot defers live analysis settings until explicit refresh", async () => {
     let analysisWrites = 0;
     const fallback = makeFetch();
-    const fetchImpl = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
-      if (url.pathname === "/api/diff") return Response.json({ ...DIFF_PAYLOAD, serverSession: "resumed-test", reviewLifecycle: { id: "logical-review", frozen: true } });
-      if (url.pathname === "/api/review-lifecycle/drafts") return Response.json({ drafts: {}, revision: 0 });
-      if (url.pathname === "/api/review-lifecycle/refresh") return Response.json({ refreshed: true });
-      if (url.pathname === "/api/diff/switch") return Response.json({ ...DIFF_PAYLOAD, snapshotId: "refreshed-snapshot" });
-      if (url.pathname === "/api/review-analysis" && init?.method === "POST") {
-        analysisWrites++;
-        return Response.json({});
-      }
-      return fallback(input, init);
-    }, { preconnect: originalFetch.preconnect });
+    const fetchImpl = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(
+          input instanceof Request ? input.url : String(input),
+          "http://localhost"
+        );
+        if (url.pathname === "/api/diff")
+          return Response.json({
+            ...DIFF_PAYLOAD,
+            serverSession: "resumed-test",
+            reviewLifecycle: { id: "logical-review", frozen: true },
+          });
+        if (url.pathname === "/api/review-lifecycle/drafts")
+          return Response.json({ drafts: {}, revision: 0 });
+        if (url.pathname === "/api/review-lifecycle/refresh")
+          return Response.json({ refreshed: true });
+        if (url.pathname === "/api/diff/switch")
+          return Response.json({
+            ...DIFF_PAYLOAD,
+            snapshotId: "refreshed-snapshot",
+          });
+        if (
+          url.pathname === "/api/review-analysis" &&
+          init?.method === "POST"
+        ) {
+          analysisWrites++;
+          return Response.json({});
+        }
+        return fallback(input, init);
+      },
+      { preconnect: originalFetch.preconnect }
+    );
     await mount(() => {}, fetchImpl);
     await settle();
     expect(analysisWrites).toBe(0);
-    await act(async () => configStore.set("semanticDiffEnabled", !configStore.get("semanticDiffEnabled")));
+    await act(async () =>
+      configStore.set(
+        "semanticDiffEnabled",
+        !configStore.get("semanticDiffEnabled")
+      )
+    );
     await settle();
     expect(analysisWrites).toBe(0);
-    const refresh = Array.from(host!.querySelectorAll<HTMLButtonElement>("button"))
-      .find(button => button.textContent?.trim() === "Refresh snapshot")!;
+    const refresh = Array.from(
+      host!.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) => button.textContent?.trim() === "Refresh snapshot")!;
     expect(refresh).toBeDefined();
     await act(async () => refresh.click());
-    for (let attempt = 0; attempt < 20 && !analysisWrites; attempt++) await settle();
+    for (let attempt = 0; attempt < 20 && !analysisWrites; attempt++)
+      await settle();
     expect(analysisWrites).toBeGreaterThan(0);
   });
-
 });

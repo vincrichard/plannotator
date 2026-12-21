@@ -1,6 +1,7 @@
-import { useState, useCallback, useMemo } from 'react';
-import { getItem, setItem } from '../utils/storage';
-import type { UpdateAction, UpdateAdvert } from '../utils/updateNotice';
+import { useState, useCallback, useMemo } from "react";
+
+import { getItem, setItem } from "../utils/storage";
+import type { UpdateAction, UpdateAdvert } from "../utils/updateNotice";
 
 declare const __APP_VERSION__: string;
 
@@ -24,12 +25,12 @@ export interface UpdateInfo {
   dismiss: () => void;
 }
 
-const DISMISSED_VERSION_KEY = 'update-dismissed-version';
+const DISMISSED_VERSION_KEY = "update-dismissed-version";
 
 function isDismissedVersion(latestVersion: string): boolean {
   const dismissed = getItem(DISMISSED_VERSION_KEY);
   if (!dismissed) return false;
-  return latestVersion.replace(/^v/, '') === dismissed.replace(/^v/, '');
+  return latestVersion.replace(/^v/, "") === dismissed.replace(/^v/, "");
 }
 
 /**
@@ -41,11 +42,15 @@ function isDismissedVersion(latestVersion: string): boolean {
  *
  * `?preview-update=0.29.0` still simulates an update, for screenshots.
  */
-export function useUpdateCheck(advert?: UpdateAdvert | null): UpdateInfo | null {
+export function useUpdateCheck(
+  advert?: UpdateAdvert | null
+): UpdateInfo | null {
   const preview = useMemo(() => {
-    if (typeof window === 'undefined') return null;
-    const version = new URLSearchParams(window.location.search).get('preview-update');
-    return version ? version.replace(/^v/, '') : null;
+    if (typeof window === "undefined") return null;
+    const version = new URLSearchParams(window.location.search).get(
+      "preview-update"
+    );
+    return version ? version.replace(/^v/, "") : null;
   }, []);
   const latestVersion = preview ?? advert?.version ?? null;
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
@@ -57,15 +62,21 @@ export function useUpdateCheck(advert?: UpdateAdvert | null): UpdateInfo | null 
   }, [latestVersion]);
 
   if (!latestVersion) return null;
-  const currentVersion = advert?.current ?? (typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0');
+  const currentVersion =
+    advert?.current ??
+    (typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.0.0");
   return {
     currentVersion,
     latestVersion,
     updateAvailable: true,
-    dismissed: dismissedVersion === latestVersion || isDismissedVersion(latestVersion),
-    releaseUrl: advert?.releaseUrl ?? `https://github.com/backnotprop/plannotator/releases/tag/v${latestVersion}`,
-    action: advert?.action ?? 'script',
-    command: advert?.command ?? 'curl -fsSL https://plannotator.ai/install.sh | bash',
+    dismissed:
+      dismissedVersion === latestVersion || isDismissedVersion(latestVersion),
+    releaseUrl:
+      advert?.releaseUrl ??
+      `https://github.com/backnotprop/plannotator/releases/tag/v${latestVersion}`,
+    action: advert?.action ?? "script",
+    command:
+      advert?.command ?? "curl -fsSL https://plannotator.ai/install.sh | bash",
     dismiss,
   };
 }

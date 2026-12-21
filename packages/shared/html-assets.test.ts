@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import {
   buildHtmlAssetErrorDocument,
   encodeHtmlAssetPath,
@@ -19,7 +20,10 @@ import {
 
 describe("rewriteHtmlAssetReferences", () => {
   const rewrite = (html: string) =>
-    rewriteHtmlAssetReferences(html, (assetPath) => `/api/html-assets/t/${encodeHtmlAssetPath(assetPath)}`);
+    rewriteHtmlAssetReferences(
+      html,
+      (assetPath) => `/api/html-assets/t/${encodeHtmlAssetPath(assetPath)}`
+    );
 
   test("rewrites direct local support assets", () => {
     const html = `<!doctype html>
@@ -41,11 +45,17 @@ describe("rewriteHtmlAssetReferences", () => {
 
     expect(out).toContain('href="/api/html-assets/t/style.css?v=1"');
     expect(out).toContain('href="/api/html-assets/t/icons/app%20icon.png"');
-    expect(out).toContain('background: url("/api/html-assets/t/hero.png#cover")');
+    expect(out).toContain(
+      'background: url("/api/html-assets/t/hero.png#cover")'
+    );
     expect(out).toContain('src="/api/html-assets/t/app.js"');
     expect(out).toContain('src="/api/html-assets/t/images/logo.png"');
-    expect(out).toContain('srcset="/api/html-assets/t/small.png 1x, /api/html-assets/t/large.png 2x"');
-    expect(out).toContain('background-image: url(&quot;/api/html-assets/t/inline-bg.webp&quot;)');
+    expect(out).toContain(
+      'srcset="/api/html-assets/t/small.png 1x, /api/html-assets/t/large.png 2x"'
+    );
+    expect(out).toContain(
+      "background-image: url(&quot;/api/html-assets/t/inline-bg.webp&quot;)"
+    );
     expect(out).toContain('src="/api/html-assets/t/movie.mp4"');
     expect(out).toContain('poster="/api/html-assets/t/poster.jpg"');
     expect(out).toContain('src="/api/html-assets/t/intro.mp3"');
@@ -72,7 +82,9 @@ describe("rewriteHtmlAssetReferences", () => {
   });
 
   test("does not rewrite traversal or unknown extension asset refs", () => {
-    const out = rewrite('<img src="../secret.png"><script src="server"></script>');
+    const out = rewrite(
+      '<img src="../secret.png"><script src="server"></script>'
+    );
 
     expect(out).toContain('src="../secret.png"');
     expect(out).toContain('src="server"');
@@ -91,7 +103,7 @@ body { background: url("../images/bg.png?v=1"); }
     const out = rewriteCssAssetReferences(
       css,
       (assetPath) => `/assets/${encodeHtmlAssetPath(assetPath)}`,
-      "styles",
+      "styles"
     );
 
     expect(out).toContain('url("/assets/images/bg.png?v=1")');
@@ -103,9 +115,15 @@ body { background: url("../images/bg.png?v=1"); }
 
 describe("html asset route helpers", () => {
   test("normalizes valid route paths", () => {
-    expect(normalizeHtmlAssetRoutePath("assets/logo%20small.png")).toBe("assets/logo small.png");
-    expect(normalizeHtmlAssetRoutePath("./assets/../logo.svg")).toBe("logo.svg");
-    expect(normalizeHtmlAssetRoutePath("assets/100%2525%20done.png")).toBe("assets/100%25 done.png");
+    expect(normalizeHtmlAssetRoutePath("assets/logo%20small.png")).toBe(
+      "assets/logo small.png"
+    );
+    expect(normalizeHtmlAssetRoutePath("./assets/../logo.svg")).toBe(
+      "logo.svg"
+    );
+    expect(normalizeHtmlAssetRoutePath("assets/100%2525%20done.png")).toBe(
+      "assets/100%25 done.png"
+    );
   });
 
   test("rejects traversal and invalid encodings", () => {
@@ -117,7 +135,9 @@ describe("html asset route helpers", () => {
   test("returns expected content types", () => {
     expect(htmlAssetContentType("style.css")).toBe("text/css; charset=utf-8");
     expect(htmlAssetContentType("font.woff2")).toBe("font/woff2");
-    expect(htmlAssetContentType("site.webmanifest")).toBe("application/manifest+json; charset=utf-8");
+    expect(htmlAssetContentType("site.webmanifest")).toBe(
+      "application/manifest+json; charset=utf-8"
+    );
     expect(htmlAssetContentType("image.unknown")).toBeNull();
   });
 });
@@ -130,32 +150,45 @@ describe("embedded local documents", () => {
   // assigns at runtime from data-src is covered too. A serve-time attribute
   // rewrite could never reach that markup.
   test("anchors the document at its own asset directory with a <base href> first in head", () => {
-    const out = rewriteBase('<!doctype html><html><head><title>x</title></head><body></body></html>');
+    const out = rewriteBase(
+      "<!doctype html><html><head><title>x</title></head><body></body></html>"
+    );
     expect(out).toContain('<head><base href="/api/html-assets/tok/"><title>');
   });
 
   test("inserts the base even when the document declares no head", () => {
-    expect(rewriteBase("<html><body><p>hi</p></body></html>")).toContain('<base href="/api/html-assets/tok/">');
+    expect(rewriteBase("<html><body><p>hi</p></body></html>")).toContain(
+      '<base href="/api/html-assets/tok/">'
+    );
   });
 
   test("re-anchors a relative author base onto the asset directory", () => {
-    const out = rewriteBase('<!doctype html><html><head><base href="sub/"></head><body></body></html>');
+    const out = rewriteBase(
+      '<!doctype html><html><head><base href="sub/"></head><body></body></html>'
+    );
     expect(out).toContain('<base href="/api/html-assets/tok/sub/">');
   });
 
   // An author who wrote an absolute or root-relative base pinned an origin on
   // purpose; silently retargeting it would change what their page loads.
   test("leaves an absolute or root-relative author base untouched", () => {
-    expect(rewriteBase('<html><head><base href="https://cdn.example/"></head></html>')).toContain(
-      '<base href="https://cdn.example/">',
-    );
-    expect(rewriteBase('<html><head><base href="/assets/"></head></html>')).toContain('<base href="/assets/">');
+    expect(
+      rewriteBase(
+        '<html><head><base href="https://cdn.example/"></head></html>'
+      )
+    ).toContain('<base href="https://cdn.example/">');
+    expect(
+      rewriteBase('<html><head><base href="/assets/"></head></html>')
+    ).toContain('<base href="/assets/">');
   });
 
   test("a rewrite with no base option is byte-identical to the unoptioned rewrite", () => {
-    const html = '<!doctype html><html><head><title>x</title></head><body><img src="a.png"></body></html>';
+    const html =
+      '<!doctype html><html><head><title>x</title></head><body><img src="a.png"></body></html>';
     const mapper = (p: string) => `/api/html-assets/t/${p}`;
-    expect(rewriteHtmlAssetReferences(html, mapper, {})).toBe(rewriteHtmlAssetReferences(html, mapper));
+    expect(rewriteHtmlAssetReferences(html, mapper, {})).toBe(
+      rewriteHtmlAssetReferences(html, mapper)
+    );
   });
 
   // Portable exports carry one file: an embed must render EMPTY rather than
@@ -164,13 +197,13 @@ describe("embedded local documents", () => {
     const withFrame = rewriteHtmlAssetReferences(
       '<html><head></head><body><iframe src="sib.html"></iframe></body></html>',
       () => null,
-      { inertBase: true },
+      { inertBase: true }
     );
     expect(withFrame).toContain(`<base href="${INERT_HTML_BASE_HREF}">`);
     const withoutFrame = rewriteHtmlAssetReferences(
       "<html><head></head><body><p>hi</p></body></html>",
       () => null,
-      { inertBase: true },
+      { inertBase: true }
     );
     expect(withoutFrame).not.toContain("<base");
   });
@@ -196,20 +229,35 @@ describe("resolveHtmlAssetRoute", () => {
   });
 
   test("refuses a path that climbs out of the token's directory", () => {
-    expect(resolve("/api/html-assets/tok/../secret.html")).toMatchObject({ kind: "error", status: 400 });
-    expect(resolve("/api/html-assets/tok/%2e%2e/secret.html")).toMatchObject({ kind: "error", status: 400 });
+    expect(resolve("/api/html-assets/tok/../secret.html")).toMatchObject({
+      kind: "error",
+      status: 400,
+    });
+    expect(resolve("/api/html-assets/tok/%2e%2e/secret.html")).toMatchObject({
+      kind: "error",
+      status: 400,
+    });
   });
 
   test("a framed request gets an HTML error document; a plain asset request keeps JSON", () => {
-    expect(resolve("/api/html-assets/nope/page.css", "iframe")).toMatchObject({ asDocument: true });
-    expect(resolve("/api/html-assets/nope/page.css")).toMatchObject({ asDocument: false });
+    expect(resolve("/api/html-assets/nope/page.css", "iframe")).toMatchObject({
+      asDocument: true,
+    });
+    expect(resolve("/api/html-assets/nope/page.css")).toMatchObject({
+      asDocument: false,
+    });
     // An .html path is a document however it was requested — a reviewer
     // pasting the URL into a tab must not get JSON either.
-    expect(resolve("/api/html-assets/nope/page.html")).toMatchObject({ asDocument: true });
+    expect(resolve("/api/html-assets/nope/page.html")).toMatchObject({
+      asDocument: true,
+    });
   });
 
   test("still refuses asset types it has no content type for", () => {
-    expect(resolve("/api/html-assets/tok/notes.pdf")).toMatchObject({ kind: "error", status: 415 });
+    expect(resolve("/api/html-assets/tok/notes.pdf")).toMatchObject({
+      kind: "error",
+      status: 415,
+    });
   });
 
   test("ignores everything outside the asset prefix", () => {
@@ -231,7 +279,15 @@ describe("isFramedFetchDest", () => {
     for (const dest of ["iframe", "frame", "embed", "object", "IFRAME"]) {
       expect(isFramedFetchDest(dest)).toBe(true);
     }
-    for (const dest of ["document", "script", "image", "empty", "", null, undefined]) {
+    for (const dest of [
+      "document",
+      "script",
+      "image",
+      "empty",
+      "",
+      null,
+      undefined,
+    ]) {
       expect(isFramedFetchDest(dest)).toBe(false);
     }
   });
@@ -245,11 +301,18 @@ describe("pathNamesEmbeddedDocument", () => {
       expect(pathNamesEmbeddedDocument(pathname)).toBe(false);
     }
     // A query string is not part of the pathname, so `/?x=1` reads as `/`.
-    expect(pathNamesEmbeddedDocument(new URL("http://localhost/?x=1").pathname)).toBe(false);
+    expect(
+      pathNamesEmbeddedDocument(new URL("http://localhost/?x=1").pathname)
+    ).toBe(false);
   });
 
   test("a file reference is a missing embed", () => {
-    for (const pathname of ["/prototype-slash.html", "/chart.svg", "/app.js", "/assets/frame"]) {
+    for (const pathname of [
+      "/prototype-slash.html",
+      "/chart.svg",
+      "/app.js",
+      "/assets/frame",
+    ]) {
       expect(pathNamesEmbeddedDocument(pathname)).toBe(true);
     }
   });
@@ -267,20 +330,35 @@ describe("isFramedEmbeddedDocumentRequest", () => {
   test("needs both a framed destination and a file-shaped path", () => {
     expect(isFramedEmbeddedDocumentRequest("iframe", "/gone.html")).toBe(true);
     expect(isFramedEmbeddedDocumentRequest("iframe", "/")).toBe(false);
-    expect(isFramedEmbeddedDocumentRequest("document", "/gone.html")).toBe(false);
+    expect(isFramedEmbeddedDocumentRequest("document", "/gone.html")).toBe(
+      false
+    );
     expect(isFramedEmbeddedDocumentRequest(null, "/gone.html")).toBe(false);
   });
 });
 
 describe("refusesHiddenHtmlAssetPath", () => {
   test("refuses hidden files, hidden folders and the dotenv family", () => {
-    for (const path of [".hidden.css", ".secrets/creds.json", "assets/.git/config.json", "nested\\.ssh\\id.txt", "config/prod.env", ".envrc", ".env.local"]) {
+    for (const path of [
+      ".hidden.css",
+      ".secrets/creds.json",
+      "assets/.git/config.json",
+      "nested\\.ssh\\id.txt",
+      "config/prod.env",
+      ".envrc",
+      ".env.local",
+    ]) {
       expect(refusesHiddenHtmlAssetPath(path), path).toBe(true);
     }
   });
 
   test("serves ordinary asset paths", () => {
-    for (const path of ["assets/lesson.css", "lessons/quiz.js", "img/a.b.png", "env/settings.json"]) {
+    for (const path of [
+      "assets/lesson.css",
+      "lessons/quiz.js",
+      "img/a.b.png",
+      "env/settings.json",
+    ]) {
       expect(refusesHiddenHtmlAssetPath(path), path).toBe(false);
     }
   });

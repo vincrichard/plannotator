@@ -31,7 +31,7 @@ Your identity is an auto-generated name in the format `adjective-noun-tater` (e.
 Controls what happens with tool permissions after you approve a plan. This determines how much autonomy Claude gets during implementation.
 
 | Option | Behavior |
-|--------|----------|
+| --- | --- |
 | **Auto-accept Edits** (default) | Auto-approve file edits, ask for other tools |
 | **Bypass Permissions** | Auto-approve all tool calls (equivalent to `--dangerously-skip-permissions`) |
 | **Manual Approval** | Manually approve each tool call |
@@ -45,7 +45,7 @@ On first launch, Plannotator shows a one-time setup dialog for this setting. You
 Controls which agent to switch to after plan approval or after sending code review feedback. The dropdown is populated dynamically from your OpenCode configuration.
 
 | Option | Behavior |
-|--------|----------|
+| --- | --- |
 | **Build** | Switch to the build agent |
 | **Custom** | Enter a custom agent name (shows a warning if the agent isn't found) |
 | **Disabled** | Stay on the current agent |
@@ -56,10 +56,10 @@ Until you pick an option, the default differs by surface: plan approval hands of
 
 Controls whether the browser tab closes automatically after you approve or deny a plan.
 
-| Option | Behavior |
-|--------|----------|
-| **Off** (default) | Tab stays open after submitting |
-| **Immediately** | Tab closes right away |
+| Option              | Behavior                          |
+| ------------------- | --------------------------------- |
+| **Off** (default)   | Tab stays open after submitting   |
+| **Immediately**     | Tab closes right away             |
 | **After 3 seconds** | Tab closes after a 3-second delay |
 | **After 5 seconds** | Tab closes after a 5-second delay |
 
@@ -96,7 +96,7 @@ When enabled, an optional **Custom Path** input lets you override the default di
 Controls what the **Cmd/Ctrl+S** keyboard shortcut does.
 
 | Option | Behavior |
-|--------|----------|
+| --- | --- |
 | **Ask each time** (default) | Opens the Export dialog |
 | **Download Annotations** | Downloads the annotations file directly |
 | **Obsidian** | Saves directly to your Obsidian vault (only shown if Obsidian is enabled) |
@@ -121,7 +121,7 @@ Auto-save approved plans to Bear using the `x-callback-url` protocol. Disabled b
 The mode switcher below the header in the plan review UI controls how text selection creates annotations. This preference persists between sessions.
 
 | Mode | Behavior |
-|------|----------|
+| --- | --- |
 | **Selection** (default) | Select text, then choose an annotation type from the toolbar (comment, deletion, quick label, "looks good") |
 | **Comment** | Select text to immediately create a comment annotation |
 | **Redline** | Select text to immediately create a deletion annotation |

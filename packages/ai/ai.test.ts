@@ -1,23 +1,16 @@
 import { describe, test, expect } from "bun:test";
-import { SessionManager } from "./session-manager.ts";
+
 import { buildSystemPrompt, buildForkPreamble } from "./context.ts";
-import {
-  ProviderRegistry,
-  registerProviderFactory,
-  createProvider,
-} from "./provider.ts";
 import {
   AI_ENDPOINT_PATHS,
   createAIEndpoints,
   createBestEffortOnce,
 } from "./endpoints.ts";
-import type {
-  AIProvider,
-  AISession,
-  AIMessage,
-  AIContext,
-  CreateSessionOptions,
-} from "./types.ts";
+import {
+  ProviderRegistry,
+  registerProviderFactory,
+  createProvider,
+} from "./provider.ts";
 import {
   buildWindowsCommandScriptSpawnCommand,
   killWindowsProcessTree,
@@ -25,6 +18,14 @@ import {
   resolveWindowsCommandShim,
   shouldSpawnViaShell,
 } from "./providers/command-path.ts";
+import { SessionManager } from "./session-manager.ts";
+import type {
+  AIProvider,
+  AISession,
+  AIMessage,
+  AIContext,
+  CreateSessionOptions,
+} from "./types.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers — mock provider/session for testing
@@ -136,7 +137,7 @@ describe("command path helpers", () => {
     const resolved = resolveWindowsCommandShim(
       raw,
       "win32",
-      (path) => path === `${raw}.cmd`,
+      (path) => path === `${raw}.cmd`
     );
 
     expect(resolved).toBe(`${raw}.cmd`);
@@ -147,7 +148,7 @@ describe("command path helpers", () => {
     const resolved = resolveCommandFromWhichOutput(
       `${raw}\r\n${raw}.cmd\r\n`,
       "win32",
-      () => false,
+      () => false
     );
 
     expect(resolved).toBe(`${raw}.cmd`);
@@ -155,7 +156,10 @@ describe("command path helpers", () => {
 
   test("resolveCommandFromWhichOutput preserves the first non-Windows result", () => {
     expect(
-      resolveCommandFromWhichOutput("/usr/local/bin/pi\n/usr/bin/pi\n", "darwin"),
+      resolveCommandFromWhichOutput(
+        "/usr/local/bin/pi\n/usr/bin/pi\n",
+        "darwin"
+      )
     ).toBe("/usr/local/bin/pi");
   });
 
@@ -163,10 +167,12 @@ describe("command path helpers", () => {
     expect(
       shouldSpawnViaShell(
         String.raw`C:\Users\Andrew\AppData\Roaming\npm\pi.cmd`,
-        "win32",
-      ),
+        "win32"
+      )
     ).toBe(true);
-    expect(shouldSpawnViaShell(String.raw`C:\tools\pi.exe`, "win32")).toBe(false);
+    expect(shouldSpawnViaShell(String.raw`C:\tools\pi.exe`, "win32")).toBe(
+      false
+    );
     expect(shouldSpawnViaShell("/usr/local/bin/pi.cmd", "darwin")).toBe(false);
   });
 
@@ -175,7 +181,7 @@ describe("command path helpers", () => {
       String.raw`C:\Users\Andrew Ramos\AppData\Roaming\npm\pi.cmd`,
       ["--mode", "rpc"],
       "win32",
-      String.raw`C:\Windows\System32\cmd.exe`,
+      String.raw`C:\Windows\System32\cmd.exe`
     );
 
     expect(command).toEqual([
@@ -192,8 +198,8 @@ describe("command path helpers", () => {
       buildWindowsCommandScriptSpawnCommand(
         String.raw`C:\tools\pi.exe`,
         ["--mode", "rpc"],
-        "win32",
-      ),
+        "win32"
+      )
     ).toBeNull();
   });
 
@@ -203,10 +209,14 @@ describe("command path helpers", () => {
       args: string[];
       options: { stdio: "ignore"; windowsHide: boolean };
     }> = [];
-    const killed = killWindowsProcessTree(1234, "win32", (command, args, options) => {
-      calls.push({ command, args, options });
-      return { status: 0 };
-    });
+    const killed = killWindowsProcessTree(
+      1234,
+      "win32",
+      (command, args, options) => {
+        calls.push({ command, args, options });
+        return { status: 0 };
+      }
+    );
 
     expect(killed).toBe(true);
     expect(calls).toEqual([
@@ -384,7 +394,11 @@ describe("Context builders", () => {
   test("buildSystemPrompt for code-review is role-only (diff rides on user messages)", () => {
     const ctx: AIContext = {
       mode: "code-review",
-      review: { patch: "diff --git a/foo.ts b/foo.ts\n+hello", diffType: "branch", base: "main" },
+      review: {
+        patch: "diff --git a/foo.ts b/foo.ts\n+hello",
+        diffType: "branch",
+        base: "main",
+      },
     };
     const prompt = buildSystemPrompt(ctx);
     expect(prompt).toContain("Plannotator");
@@ -476,10 +490,29 @@ describe("Context builders", () => {
     // the shared agent-review machine), so the system prompt must stay role-only
     // regardless of diff type — no pasted patch, no git command.
     const variants: AIContext[] = [
-      { mode: "code-review", review: { patch: "diff --git a/foo.ts\n+marker", diffType: "branch", base: "develop" } },
-      { mode: "code-review", review: { patch: "+marker", diffType: "merge-base", base: "main" } },
-      { mode: "code-review", review: { patch: "diff --git a/foo.ts\n+marker", diffType: "jj-current" } },
-      { mode: "code-review", review: { patch: "diff --git a/foo.ts\n+marker" } },
+      {
+        mode: "code-review",
+        review: {
+          patch: "diff --git a/foo.ts\n+marker",
+          diffType: "branch",
+          base: "develop",
+        },
+      },
+      {
+        mode: "code-review",
+        review: { patch: "+marker", diffType: "merge-base", base: "main" },
+      },
+      {
+        mode: "code-review",
+        review: {
+          patch: "diff --git a/foo.ts\n+marker",
+          diffType: "jj-current",
+        },
+      },
+      {
+        mode: "code-review",
+        review: { patch: "diff --git a/foo.ts\n+marker" },
+      },
     ];
     for (const ctx of variants) {
       const prompt = buildSystemPrompt(ctx);
@@ -490,7 +523,10 @@ describe("Context builders", () => {
   });
 
   test("code-review system prompt tells the agent the changeset arrives in user messages", () => {
-    const prompt = buildSystemPrompt({ mode: "code-review", review: { patch: "+x" } });
+    const prompt = buildSystemPrompt({
+      mode: "code-review",
+      review: { patch: "+x" },
+    });
     expect(prompt).toMatch(/messages/i);
     expect(prompt).toMatch(/inspect/i);
   });
@@ -595,7 +631,9 @@ describe("AI endpoints", () => {
   test("canonical path list matches the runtime endpoint map", () => {
     const { endpoints } = setup();
 
-    expect([...AI_ENDPOINT_PATHS].sort()).toEqual(Object.keys(endpoints).sort());
+    expect([...AI_ENDPOINT_PATHS].sort()).toEqual(
+      Object.keys(endpoints).sort()
+    );
   });
 
   test("capabilities returns available: false when no provider", async () => {
@@ -639,7 +677,7 @@ describe("AI endpoints", () => {
     });
 
     const res = await endpoints["/api/ai/capabilities"](
-      new Request("http://localhost/api/ai/capabilities"),
+      new Request("http://localhost/api/ai/capabilities")
     );
 
     expect(res.status).toBe(200);
@@ -667,7 +705,7 @@ describe("AI endpoints", () => {
     });
 
     const res = await endpoints["/api/ai/capabilities"](
-      new Request("http://localhost/api/ai/capabilities?activate=codex"),
+      new Request("http://localhost/api/ai/capabilities?activate=codex")
     );
     const data = await res.json();
 
@@ -692,7 +730,7 @@ describe("AI endpoints", () => {
     });
 
     const res = await endpoints["/api/ai/capabilities"](
-      new Request("http://localhost/api/ai/capabilities?activate=missing"),
+      new Request("http://localhost/api/ai/capabilities?activate=missing")
     );
 
     expect(res.status).toBe(200);
@@ -710,7 +748,9 @@ describe("AI endpoints", () => {
       registry: reg,
       sessionManager: sm,
       beforeCapabilities: async () => {
-        provider.models = [{ id: "pi/model", label: "Pi Model", default: true }];
+        provider.models = [
+          { id: "pi/model", label: "Pi Model", default: true },
+        ];
       },
     });
 
@@ -809,13 +849,16 @@ describe("AI endpoints", () => {
     const sm = new SessionManager();
     const events: string[] = [];
     reg.register(mockProvider("claude-agent-sdk"), "claude");
-    reg.register({
-      ...mockProvider("codex-sdk"),
-      async createSession() {
-        events.push("create");
-        return mockSession(`session-${++sessionCounter}`, null);
+    reg.register(
+      {
+        ...mockProvider("codex-sdk"),
+        async createSession() {
+          events.push("create");
+          return mockSession(`session-${++sessionCounter}`, null);
+        },
       },
-    }, "codex");
+      "codex"
+    );
     const endpoints = createAIEndpoints({
       registry: reg,
       sessionManager: sm,
@@ -832,7 +875,7 @@ describe("AI endpoints", () => {
           context: { mode: "plan-review", plan: { plan: "# Test" } },
           providerId: "codex",
         }),
-      }),
+      })
     );
 
     expect(res.status).toBe(200);
@@ -871,7 +914,7 @@ describe("AI endpoints", () => {
           providerId: "codex",
           model: "static-model",
         }),
-      }),
+      })
     );
 
     expect(res.status).toBe(200);
@@ -911,7 +954,7 @@ describe("AI endpoints", () => {
           providerId: "codex",
           model: "discovered-alt",
         }),
-      }),
+      })
     );
 
     expect(res.status).toBe(200);
@@ -954,7 +997,7 @@ describe("AI endpoints", () => {
             providerId: "codex",
             model: "static-model",
           }),
-        }),
+        })
       );
       expect(res.status).toBe(200);
     }
@@ -983,7 +1026,7 @@ describe("AI endpoints", () => {
           context: { mode: "plan-review", plan: { plan: "# Test" } },
           model: "anything-goes",
         }),
-      }),
+      })
     );
 
     expect(res.status).toBe(200);
@@ -994,20 +1037,32 @@ describe("AI endpoints", () => {
     const reg = new ProviderRegistry();
     const sm = new SessionManager();
     const efforts: Array<string | undefined> = [];
-    reg.register({
-      ...mockProvider("claude-agent-sdk"),
-      models: [
-        { id: "sonnet", label: "Sonnet", default: true, reasoningEfforts: [{ id: "high", label: "High" }] },
-        { id: "haiku", label: "Haiku" },
-      ],
-      async createSession(options: CreateSessionOptions) {
-        efforts.push(options.reasoningEffort);
-        return mockSession(`session-${++sessionCounter}`, null);
+    reg.register(
+      {
+        ...mockProvider("claude-agent-sdk"),
+        models: [
+          {
+            id: "sonnet",
+            label: "Sonnet",
+            default: true,
+            reasoningEfforts: [{ id: "high", label: "High" }],
+          },
+          { id: "haiku", label: "Haiku" },
+        ],
+        async createSession(options: CreateSessionOptions) {
+          efforts.push(options.reasoningEffort);
+          return mockSession(`session-${++sessionCounter}`, null);
+        },
       },
-    }, "claude");
+      "claude"
+    );
     const endpoints = createAIEndpoints({ registry: reg, sessionManager: sm });
 
-    for (const [model, reasoningEffort] of [["sonnet", "high"], ["sonnet", "ultra"], ["haiku", "high"]]) {
+    for (const [model, reasoningEffort] of [
+      ["sonnet", "high"],
+      ["sonnet", "ultra"],
+      ["haiku", "high"],
+    ]) {
       const res = await endpoints["/api/ai/session"](
         new Request("http://localhost/api/ai/session", {
           method: "POST",
@@ -1018,7 +1073,7 @@ describe("AI endpoints", () => {
             model,
             reasoningEffort,
           }),
-        }),
+        })
       );
       expect(res.status).toBe(200);
     }
@@ -1234,7 +1289,9 @@ describe("resolveSDKModel", () => {
   });
 
   test("maps the [1m] context variant by family", () => {
-    expect(resolveSDKModel("claude-sonnet-4-6[1m]", bedrockEnv)).toBe(SONNET_ARN);
+    expect(resolveSDKModel("claude-sonnet-4-6[1m]", bedrockEnv)).toBe(
+      SONNET_ARN
+    );
   });
 
   // Opus 5 is a bare alias like every other picker entry: it must NOT be
@@ -1247,7 +1304,7 @@ describe("resolveSDKModel", () => {
       resolveSDKModel("claude-opus-5", {
         CLAUDE_CODE_USE_VERTEX: "true",
         ANTHROPIC_DEFAULT_OPUS_MODEL: OPUS_ARN,
-      }),
+      })
     ).toBe(OPUS_ARN);
   });
 
@@ -1277,13 +1334,13 @@ describe("resolveSDKModel", () => {
       resolveSDKModel("claude-sonnet-4-6", {
         CLAUDE_CODE_USE_BEDROCK: "1",
         ANTHROPIC_MODEL: OPUS_ARN,
-      }),
+      })
     ).toBe(OPUS_ARN);
   });
 
   test("returns undefined so the SDK inherits env when nothing else resolves", () => {
     expect(
-      resolveSDKModel("claude-sonnet-4-6", { CLAUDE_CODE_USE_BEDROCK: "1" }),
+      resolveSDKModel("claude-sonnet-4-6", { CLAUDE_CODE_USE_BEDROCK: "1" })
     ).toBeUndefined();
   });
 
@@ -1292,7 +1349,7 @@ describe("resolveSDKModel", () => {
       resolveSDKModel("claude-opus-4-8", {
         CLAUDE_CODE_USE_VERTEX: "true",
         ANTHROPIC_DEFAULT_OPUS_MODEL: OPUS_ARN,
-      }),
+      })
     ).toBe(OPUS_ARN);
   });
 });
@@ -1323,7 +1380,7 @@ describe("classifyRpcMessage", () => {
         id: 7,
         method: "item/commandExecution/requestApproval",
         params: { command: "ls" },
-      }),
+      })
     ).toEqual({
       kind: "request",
       id: 7,
@@ -1334,7 +1391,10 @@ describe("classifyRpcMessage", () => {
 
   test("a message with method and no id is a notification", () => {
     expect(
-      classifyRpcMessage({ method: "item/agentMessage/delta", params: { delta: "hi" } }),
+      classifyRpcMessage({
+        method: "item/agentMessage/delta",
+        params: { delta: "hi" },
+      })
     ).toEqual({
       kind: "notification",
       method: "item/agentMessage/delta",
@@ -1352,8 +1412,8 @@ describe("mapCodexAppServerEvent", () => {
     expect(
       mapCodexAppServerEvent(
         { method: "item/agentMessage/delta", params: { delta: "Hello" } },
-        "thr-1",
-      ),
+        "thr-1"
+      )
     ).toEqual([{ type: "text_delta", delta: "Hello" }]);
   });
 
@@ -1361,8 +1421,8 @@ describe("mapCodexAppServerEvent", () => {
     expect(
       mapCodexAppServerEvent(
         { method: "item/agentMessage/delta", params: { delta: "" } },
-        "thr-1",
-      ),
+        "thr-1"
+      )
     ).toEqual([]);
   });
 
@@ -1371,16 +1431,20 @@ describe("mapCodexAppServerEvent", () => {
       mapCodexAppServerEvent(
         {
           method: "item/started",
-          params: { item: { id: "cmd-1", type: "commandExecution", command: "ls -la" } },
+          params: {
+            item: { id: "cmd-1", type: "commandExecution", command: "ls -la" },
+          },
         },
-        "thr-1",
-      ),
-    ).toEqual([{
-      type: "tool_use",
-      toolName: "Bash",
-      toolInput: { command: "ls -la" },
-      toolUseId: "cmd-1",
-    }]);
+        "thr-1"
+      )
+    ).toEqual([
+      {
+        type: "tool_use",
+        toolName: "Bash",
+        toolInput: { command: "ls -la" },
+        toolUseId: "cmd-1",
+      },
+    ]);
   });
 
   test("commandExecution item/completed maps to tool_result with exit code", () => {
@@ -1388,10 +1452,15 @@ describe("mapCodexAppServerEvent", () => {
       {
         method: "item/completed",
         params: {
-          item: { id: "cmd-1", type: "commandExecution", aggregatedOutput: "file.txt\n", exitCode: 0 },
+          item: {
+            id: "cmd-1",
+            type: "commandExecution",
+            aggregatedOutput: "file.txt\n",
+            exitCode: 0,
+          },
         },
       },
-      "thr-1",
+      "thr-1"
     );
     expect(result.length).toBe(1);
     expect(result[0].type).toBe("tool_result");
@@ -1405,8 +1474,8 @@ describe("mapCodexAppServerEvent", () => {
     expect(
       mapCodexAppServerEvent(
         { method: "turn/completed", params: { turn: { status: "completed" } } },
-        "thr-1",
-      ),
+        "thr-1"
+      )
     ).toEqual([{ type: "result", sessionId: "thr-1", success: true }]);
   });
 
@@ -1417,8 +1486,8 @@ describe("mapCodexAppServerEvent", () => {
           method: "turn/completed",
           params: { turn: { status: "failed", error: { message: "boom" } } },
         },
-        "thr-1",
-      ),
+        "thr-1"
+      )
     ).toEqual([{ type: "error", error: "boom", code: "turn_failed" }]);
   });
 
@@ -1426,40 +1495,62 @@ describe("mapCodexAppServerEvent", () => {
     // Codex's ErrorNotification carries the text under `error` (a TurnError).
     expect(
       mapCodexAppServerEvent(
-        { method: "error", params: { error: { message: "usage limit reached" }, willRetry: false } },
-        "thr-1",
-      ),
-    ).toEqual([{ type: "error", error: "usage limit reached", code: "codex_error" }]);
+        {
+          method: "error",
+          params: {
+            error: { message: "usage limit reached" },
+            willRetry: false,
+          },
+        },
+        "thr-1"
+      )
+    ).toEqual([
+      { type: "error", error: "usage limit reached", code: "codex_error" },
+    ]);
   });
 
   test("error notification falls back to Unknown error when no message present", () => {
     expect(
-      mapCodexAppServerEvent({ method: "error", params: {} }, "thr-1"),
+      mapCodexAppServerEvent({ method: "error", params: {} }, "thr-1")
     ).toEqual([{ type: "error", error: "Unknown error", code: "codex_error" }]);
   });
 
   test("transient error (willRetry) is not surfaced — Codex retries and the turn continues", () => {
     expect(
       mapCodexAppServerEvent(
-        { method: "error", params: { error: { message: "blip" }, willRetry: true } },
-        "thr-1",
-      ),
+        {
+          method: "error",
+          params: { error: { message: "blip" }, willRetry: true },
+        },
+        "thr-1"
+      )
     ).toEqual([]);
   });
 
   test("process_exited maps to a provider error", () => {
-    const result = mapCodexAppServerEvent({ method: "process_exited", params: {} }, "thr-1");
+    const result = mapCodexAppServerEvent(
+      { method: "process_exited", params: {} },
+      "thr-1"
+    );
     expect(result[0].type).toBe("error");
-    if (result[0].type === "error") expect(result[0].code).toBe("provider_error");
+    if (result[0].type === "error")
+      expect(result[0].code).toBe("provider_error");
   });
 
   test("informational notifications are ignored", () => {
-    expect(mapCodexAppServerEvent({ method: "turn/started", params: {} }, "thr-1")).toEqual([]);
-    expect(mapCodexAppServerEvent({ method: "thread/started", params: {} }, "thr-1")).toEqual([]);
+    expect(
+      mapCodexAppServerEvent({ method: "turn/started", params: {} }, "thr-1")
+    ).toEqual([]);
+    expect(
+      mapCodexAppServerEvent({ method: "thread/started", params: {} }, "thr-1")
+    ).toEqual([]);
   });
 
   test("unknown notification passes through", () => {
-    const result = mapCodexAppServerEvent({ method: "some/future/event", params: {} }, "thr-1");
+    const result = mapCodexAppServerEvent(
+      { method: "some/future/event", params: {} },
+      "thr-1"
+    );
     expect(result.length).toBe(1);
     expect(result[0].type).toBe("unknown");
   });
@@ -1469,8 +1560,13 @@ describe("mapApprovalRequest", () => {
   test("command execution approval maps to a Bash permission_request", () => {
     const msg = mapApprovalRequest(
       "item/commandExecution/requestApproval",
-      { command: "rm -rf build", cwd: "/repo", itemId: "item-1", reason: "needs write" },
-      "42",
+      {
+        command: "rm -rf build",
+        cwd: "/repo",
+        itemId: "item-1",
+        reason: "needs write",
+      },
+      "42"
     );
     expect(msg.type).toBe("permission_request");
     expect(msg.requestId).toBe("42");
@@ -1484,7 +1580,7 @@ describe("mapApprovalRequest", () => {
     const msg = mapApprovalRequest(
       "item/fileChange/requestApproval",
       { itemId: "item-2", reason: "edit src/foo.ts" },
-      "43",
+      "43"
     );
     expect(msg.toolName).toBe("FileChange");
     expect(msg.title).toBe("edit src/foo.ts");
@@ -1492,7 +1588,11 @@ describe("mapApprovalRequest", () => {
   });
 
   test("unknown approval method falls back to a generic permission_request", () => {
-    const msg = mapApprovalRequest("item/something/requestApproval", { foo: 1 }, "44");
+    const msg = mapApprovalRequest(
+      "item/something/requestApproval",
+      { foo: 1 },
+      "44"
+    );
     expect(msg.type).toBe("permission_request");
     expect(msg.toolName).toBe("item/something/requestApproval");
     expect(msg.toolInput).toEqual({ foo: 1 });
@@ -1567,12 +1667,22 @@ import { buildEffectivePrompt } from "./context.ts";
 
 describe("buildEffectivePrompt", () => {
   test("prepends preamble on first query", () => {
-    const result = buildEffectivePrompt("What is this?", "System context here", false);
-    expect(result).toBe("System context here\n\n---\n\nUser question: What is this?");
+    const result = buildEffectivePrompt(
+      "What is this?",
+      "System context here",
+      false
+    );
+    expect(result).toBe(
+      "System context here\n\n---\n\nUser question: What is this?"
+    );
   });
 
   test("returns bare prompt on subsequent queries", () => {
-    const result = buildEffectivePrompt("What is this?", "System context here", true);
+    const result = buildEffectivePrompt(
+      "What is this?",
+      "System context here",
+      true
+    );
     expect(result).toBe("What is this?");
   });
 
@@ -1592,161 +1702,239 @@ describe("mapPiEvent", () => {
   const SESSION_ID = "pi-session-123";
 
   test("text_delta from message_update", () => {
-    const result = mapPiEvent({
-      type: "message_update",
-      assistantMessageEvent: { type: "text_delta", delta: "Hello", contentIndex: 0, partial: {} },
-    }, SESSION_ID);
+    const result = mapPiEvent(
+      {
+        type: "message_update",
+        assistantMessageEvent: {
+          type: "text_delta",
+          delta: "Hello",
+          contentIndex: 0,
+          partial: {},
+        },
+      },
+      SESSION_ID
+    );
     expect(result).toEqual([{ type: "text_delta", delta: "Hello" }]);
   });
 
   test("toolcall_end from message_update", () => {
-    const result = mapPiEvent({
-      type: "message_update",
-      assistantMessageEvent: {
-        type: "toolcall_end",
-        contentIndex: 0,
-        toolCall: { type: "toolCall", id: "tc_1", name: "read", arguments: { path: "/foo" } },
-        partial: {},
+    const result = mapPiEvent(
+      {
+        type: "message_update",
+        assistantMessageEvent: {
+          type: "toolcall_end",
+          contentIndex: 0,
+          toolCall: {
+            type: "toolCall",
+            id: "tc_1",
+            name: "read",
+            arguments: { path: "/foo" },
+          },
+          partial: {},
+        },
       },
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "tool_use",
-      toolName: "read",
-      toolInput: { path: "/foo" },
-      toolUseId: "tc_1",
-    }]);
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "tool_use",
+        toolName: "read",
+        toolInput: { path: "/foo" },
+        toolUseId: "tc_1",
+      },
+    ]);
   });
 
   test("completed assistant message maps to text", () => {
-    const result = mapPiEvent({
-      type: "message_end",
-      message: {
-        role: "assistant",
-        content: [
-          { type: "thinking", thinking: "Hidden reasoning" },
-          { type: "text", text: "Final answer" },
-          { type: "toolCall", id: "tc_1", name: "read", arguments: {} },
-          { type: "text", text: " continued" },
-        ],
+    const result = mapPiEvent(
+      {
+        type: "message_end",
+        message: {
+          role: "assistant",
+          content: [
+            { type: "thinking", thinking: "Hidden reasoning" },
+            { type: "text", text: "Final answer" },
+            { type: "toolCall", id: "tc_1", name: "read", arguments: {} },
+            { type: "text", text: " continued" },
+          ],
+        },
       },
-    }, SESSION_ID);
+      SESSION_ID
+    );
     expect(result).toEqual([{ type: "text", text: "Final answer continued" }]);
   });
 
   test("completed non-assistant message is ignored", () => {
-    const result = mapPiEvent({
-      type: "message_end",
-      message: { role: "user", content: [{ type: "text", text: "Ignore" }] },
-    }, SESSION_ID);
+    const result = mapPiEvent(
+      {
+        type: "message_end",
+        message: { role: "user", content: [{ type: "text", text: "Ignore" }] },
+      },
+      SESSION_ID
+    );
     expect(result).toEqual([]);
   });
 
   test("completed assistant error maps to an error", () => {
-    const result = mapPiEvent({
-      type: "message_end",
-      message: {
-        role: "assistant",
-        content: [],
-        stopReason: "error",
-        errorMessage: "OpenAI API error (429): quota exceeded",
+    const result = mapPiEvent(
+      {
+        type: "message_end",
+        message: {
+          role: "assistant",
+          content: [],
+          stopReason: "error",
+          errorMessage: "OpenAI API error (429): quota exceeded",
+        },
       },
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "error",
-      error: "OpenAI API error (429): quota exceeded",
-      code: "pi_request_error",
-    }]);
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "error",
+        error: "OpenAI API error (429): quota exceeded",
+        code: "pi_request_error",
+      },
+    ]);
   });
 
   test("tool_execution_end maps to tool_result", () => {
-    const result = mapPiEvent({
-      type: "tool_execution_end",
-      toolCallId: "tc_1",
-      toolName: "read",
-      result: "file contents",
-      isError: false,
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "tool_result",
-      toolUseId: "tc_1",
-      result: "file contents",
-    }]);
+    const result = mapPiEvent(
+      {
+        type: "tool_execution_end",
+        toolCallId: "tc_1",
+        toolName: "read",
+        result: "file contents",
+        isError: false,
+      },
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "tool_result",
+        toolUseId: "tc_1",
+        result: "file contents",
+      },
+    ]);
   });
 
   test("tool_execution_end with error maps to tool_result with [Error] prefix", () => {
-    const result = mapPiEvent({
-      type: "tool_execution_end",
-      toolCallId: "tc_1",
-      toolName: "read",
-      result: "not found",
-      isError: true,
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "tool_result",
-      toolUseId: "tc_1",
-      result: "[Error] not found",
-    }]);
+    const result = mapPiEvent(
+      {
+        type: "tool_execution_end",
+        toolCallId: "tc_1",
+        toolName: "read",
+        result: "not found",
+        isError: true,
+      },
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "tool_result",
+        toolUseId: "tc_1",
+        result: "[Error] not found",
+      },
+    ]);
   });
 
   test("agent_end maps to result", () => {
-    const result = mapPiEvent({
-      type: "agent_end",
-      messages: [],
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "result",
-      sessionId: SESSION_ID,
-      success: true,
-    }]);
+    const result = mapPiEvent(
+      {
+        type: "agent_end",
+        messages: [],
+      },
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "result",
+        sessionId: SESSION_ID,
+        success: true,
+      },
+    ]);
   });
 
   test("process_exited maps to error", () => {
     const result = mapPiEvent({ type: "process_exited" }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "error",
-      error: "Pi process exited unexpectedly.",
-      code: "pi_process_exit",
-    }]);
+    expect(result).toEqual([
+      {
+        type: "error",
+        error: "Pi process exited unexpectedly.",
+        code: "pi_process_exit",
+      },
+    ]);
   });
 
   test("ignored events return empty", () => {
     expect(mapPiEvent({ type: "agent_start" }, SESSION_ID)).toEqual([]);
     expect(mapPiEvent({ type: "turn_start" }, SESSION_ID)).toEqual([]);
-    expect(mapPiEvent({ type: "turn_end", message: {}, toolResults: [] }, SESSION_ID)).toEqual([]);
-    expect(mapPiEvent({ type: "message_start", message: {} }, SESSION_ID)).toEqual([]);
-    expect(mapPiEvent({ type: "message_end", message: {} }, SESSION_ID)).toEqual([]);
-    expect(mapPiEvent({ type: "tool_execution_start", toolCallId: "x", toolName: "y", args: {} }, SESSION_ID)).toEqual([]);
+    expect(
+      mapPiEvent({ type: "turn_end", message: {}, toolResults: [] }, SESSION_ID)
+    ).toEqual([]);
+    expect(
+      mapPiEvent({ type: "message_start", message: {} }, SESSION_ID)
+    ).toEqual([]);
+    expect(
+      mapPiEvent({ type: "message_end", message: {} }, SESSION_ID)
+    ).toEqual([]);
+    expect(
+      mapPiEvent(
+        {
+          type: "tool_execution_start",
+          toolCallId: "x",
+          toolName: "y",
+          args: {},
+        },
+        SESSION_ID
+      )
+    ).toEqual([]);
   });
 
   test("message_update with thinking events returns empty", () => {
-    const result = mapPiEvent({
-      type: "message_update",
-      assistantMessageEvent: { type: "thinking_delta", delta: "hmm", contentIndex: 0, partial: {} },
-    }, SESSION_ID);
+    const result = mapPiEvent(
+      {
+        type: "message_update",
+        assistantMessageEvent: {
+          type: "thinking_delta",
+          delta: "hmm",
+          contentIndex: 0,
+          partial: {},
+        },
+      },
+      SESSION_ID
+    );
     expect(result).toEqual([]);
   });
 
   test("message_update with done returns empty", () => {
-    const result = mapPiEvent({
-      type: "message_update",
-      assistantMessageEvent: { type: "done", reason: "stop", message: {} },
-    }, SESSION_ID);
+    const result = mapPiEvent(
+      {
+        type: "message_update",
+        assistantMessageEvent: { type: "done", reason: "stop", message: {} },
+      },
+      SESSION_ID
+    );
     expect(result).toEqual([]);
   });
 
   test("tool_execution_end with object result stringifies it", () => {
-    const result = mapPiEvent({
-      type: "tool_execution_end",
-      toolCallId: "tc_2",
-      toolName: "ls",
-      result: { files: ["a.ts", "b.ts"] },
-      isError: false,
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "tool_result",
-      toolUseId: "tc_2",
-      result: JSON.stringify({ files: ["a.ts", "b.ts"] }),
-    }]);
+    const result = mapPiEvent(
+      {
+        type: "tool_execution_end",
+        toolCallId: "tc_2",
+        toolName: "ls",
+        result: { files: ["a.ts", "b.ts"] },
+        isError: false,
+      },
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "tool_result",
+        toolUseId: "tc_2",
+        result: JSON.stringify({ files: ["a.ts", "b.ts"] }),
+      },
+    ]);
   });
 });
 
@@ -1760,162 +1948,222 @@ describe("mapOpenCodeEvent", () => {
   const SESSION_ID = "oc_session_1";
 
   test("message.part.delta with text field maps to text_delta", () => {
-    const result = mapOpenCodeEvent("message.part.delta", {
-      sessionID: SESSION_ID,
-      messageID: "msg_1",
-      partID: "part_1",
-      field: "text",
-      delta: "Hello ",
-    }, SESSION_ID);
+    const result = mapOpenCodeEvent(
+      "message.part.delta",
+      {
+        sessionID: SESSION_ID,
+        messageID: "msg_1",
+        partID: "part_1",
+        field: "text",
+        delta: "Hello ",
+      },
+      SESSION_ID
+    );
     expect(result).toEqual([{ type: "text_delta", delta: "Hello " }]);
   });
 
   test("message.part.delta with non-text field returns empty", () => {
-    const result = mapOpenCodeEvent("message.part.delta", {
-      field: "reasoning",
-      delta: "thinking...",
-    }, SESSION_ID);
+    const result = mapOpenCodeEvent(
+      "message.part.delta",
+      {
+        field: "reasoning",
+        delta: "thinking...",
+      },
+      SESSION_ID
+    );
     expect(result).toEqual([]);
   });
 
   test("message.part.updated with running tool maps to tool_use", () => {
-    const result = mapOpenCodeEvent("message.part.updated", {
-      part: {
-        id: "part_1",
-        type: "tool",
-        tool: "read",
-        callID: "call_1",
-        state: {
-          status: "running",
-          input: { path: "/foo.ts" },
-          time: { start: 1000 },
+    const result = mapOpenCodeEvent(
+      "message.part.updated",
+      {
+        part: {
+          id: "part_1",
+          type: "tool",
+          tool: "read",
+          callID: "call_1",
+          state: {
+            status: "running",
+            input: { path: "/foo.ts" },
+            time: { start: 1000 },
+          },
         },
       },
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "tool_use",
-      toolName: "read",
-      toolInput: { path: "/foo.ts" },
-      toolUseId: "call_1",
-    }]);
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "tool_use",
+        toolName: "read",
+        toolInput: { path: "/foo.ts" },
+        toolUseId: "call_1",
+      },
+    ]);
   });
 
   test("message.part.updated with completed tool maps to tool_result", () => {
-    const result = mapOpenCodeEvent("message.part.updated", {
-      part: {
-        id: "part_1",
-        type: "tool",
-        tool: "read",
-        callID: "call_1",
-        state: {
-          status: "completed",
-          output: "file contents here",
-          time: { start: 1000, end: 1100 },
+    const result = mapOpenCodeEvent(
+      "message.part.updated",
+      {
+        part: {
+          id: "part_1",
+          type: "tool",
+          tool: "read",
+          callID: "call_1",
+          state: {
+            status: "completed",
+            output: "file contents here",
+            time: { start: 1000, end: 1100 },
+          },
         },
       },
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "tool_result",
-      toolUseId: "call_1",
-      result: "file contents here",
-    }]);
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "tool_result",
+        toolUseId: "call_1",
+        result: "file contents here",
+      },
+    ]);
   });
 
   test("message.part.updated with error tool maps to tool_result with [Error] prefix", () => {
-    const result = mapOpenCodeEvent("message.part.updated", {
-      part: {
-        id: "part_1",
-        type: "tool",
-        tool: "read",
-        callID: "call_1",
-        state: {
-          status: "error",
-          error: "file not found",
-          time: { start: 1000, end: 1100 },
+    const result = mapOpenCodeEvent(
+      "message.part.updated",
+      {
+        part: {
+          id: "part_1",
+          type: "tool",
+          tool: "read",
+          callID: "call_1",
+          state: {
+            status: "error",
+            error: "file not found",
+            time: { start: 1000, end: 1100 },
+          },
         },
       },
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "tool_result",
-      toolUseId: "call_1",
-      result: "[Error] file not found",
-    }]);
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "tool_result",
+        toolUseId: "call_1",
+        result: "[Error] file not found",
+      },
+    ]);
   });
 
   test("permission.updated maps to permission_request", () => {
-    const result = mapOpenCodeEvent("permission.updated", {
-      id: "perm_1",
-      type: "write_file",
-      title: "Write to /src/foo.ts",
-      callID: "call_2",
-      sessionID: SESSION_ID,
-      metadata: { path: "/src/foo.ts" },
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "permission_request",
-      requestId: "perm_1",
-      toolName: "write_file",
-      toolInput: { path: "/src/foo.ts" },
-      title: "Write to /src/foo.ts",
-      toolUseId: "call_2",
-    }]);
+    const result = mapOpenCodeEvent(
+      "permission.updated",
+      {
+        id: "perm_1",
+        type: "write_file",
+        title: "Write to /src/foo.ts",
+        callID: "call_2",
+        sessionID: SESSION_ID,
+        metadata: { path: "/src/foo.ts" },
+      },
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "permission_request",
+        requestId: "perm_1",
+        toolName: "write_file",
+        toolInput: { path: "/src/foo.ts" },
+        title: "Write to /src/foo.ts",
+        toolUseId: "call_2",
+      },
+    ]);
   });
 
   test("session.status idle maps to result", () => {
-    const result = mapOpenCodeEvent("session.status", {
-      sessionID: SESSION_ID,
-      status: { type: "idle" },
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "result",
-      sessionId: SESSION_ID,
-      success: true,
-    }]);
+    const result = mapOpenCodeEvent(
+      "session.status",
+      {
+        sessionID: SESSION_ID,
+        status: { type: "idle" },
+      },
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "result",
+        sessionId: SESSION_ID,
+        success: true,
+      },
+    ]);
   });
 
   test("session.status busy returns empty", () => {
-    const result = mapOpenCodeEvent("session.status", {
-      sessionID: SESSION_ID,
-      status: { type: "busy" },
-    }, SESSION_ID);
+    const result = mapOpenCodeEvent(
+      "session.status",
+      {
+        sessionID: SESSION_ID,
+        status: { type: "busy" },
+      },
+      SESSION_ID
+    );
     expect(result).toEqual([]);
   });
 
   test("message.updated with error maps to error", () => {
-    const result = mapOpenCodeEvent("message.updated", {
-      info: {
-        id: "msg_1",
-        sessionID: SESSION_ID,
-        role: "assistant",
-        error: {
-          name: "ProviderAuthError",
-          data: { message: "Invalid API key", providerID: "anthropic" },
+    const result = mapOpenCodeEvent(
+      "message.updated",
+      {
+        info: {
+          id: "msg_1",
+          sessionID: SESSION_ID,
+          role: "assistant",
+          error: {
+            name: "ProviderAuthError",
+            data: { message: "Invalid API key", providerID: "anthropic" },
+          },
         },
       },
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "error",
-      error: "Invalid API key",
-      code: "opencode_message_error",
-    }]);
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "error",
+        error: "Invalid API key",
+        code: "opencode_message_error",
+      },
+    ]);
   });
 
   test("session.error maps to error", () => {
-    const result = mapOpenCodeEvent("session.error", {
-      sessionID: SESSION_ID,
-      error: { message: "Something went wrong" },
-    }, SESSION_ID);
-    expect(result).toEqual([{
-      type: "error",
-      error: "Something went wrong",
-      code: "opencode_session_error",
-    }]);
+    const result = mapOpenCodeEvent(
+      "session.error",
+      {
+        sessionID: SESSION_ID,
+        error: { message: "Something went wrong" },
+      },
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "error",
+        error: "Something went wrong",
+        code: "opencode_session_error",
+      },
+    ]);
   });
 
   test("ignored events return empty", () => {
-    expect(mapOpenCodeEvent("session.created", { sessionID: SESSION_ID }, SESSION_ID)).toEqual([]);
-    expect(mapOpenCodeEvent("session.updated", { sessionID: SESSION_ID }, SESSION_ID)).toEqual([]);
+    expect(
+      mapOpenCodeEvent("session.created", { sessionID: SESSION_ID }, SESSION_ID)
+    ).toEqual([]);
+    expect(
+      mapOpenCodeEvent("session.updated", { sessionID: SESSION_ID }, SESSION_ID)
+    ).toEqual([]);
     expect(mapOpenCodeEvent("server.connected", {}, SESSION_ID)).toEqual([]);
-    expect(mapOpenCodeEvent("file.edited", { file: "foo.ts" }, SESSION_ID)).toEqual([]);
+    expect(
+      mapOpenCodeEvent("file.edited", { file: "foo.ts" }, SESSION_ID)
+    ).toEqual([]);
   });
 });

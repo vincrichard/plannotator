@@ -6,7 +6,7 @@
  * plain ones. Implementations: `stores/r2.ts` (Worker), `stores/memory.ts` (tests).
  */
 
-export type SharedGuideMode = 'encrypted' | 'plain';
+export type SharedGuideMode = "encrypted" | "plain";
 
 /** The viewer build a guide was uploaded against; the host renders with it so the page never drifts from what the uploader tested. `baseUrl` is deliberately absent: the host always uses its own `/v1/`. */
 export interface StoredGuideViewerPin {
@@ -38,7 +38,10 @@ export interface GuideStore {
 }
 
 /** True when `meta.expiresAt` is set and already in the past. Shared by every store's lazy-expiry check. */
-export function isStoredGuideExpired(meta: StoredGuideMeta, now: number = Date.now()): boolean {
+export function isStoredGuideExpired(
+  meta: StoredGuideMeta,
+  now: number = Date.now()
+): boolean {
   if (!meta.expiresAt) return false;
   const at = Date.parse(meta.expiresAt);
   return Number.isFinite(at) && at <= now;

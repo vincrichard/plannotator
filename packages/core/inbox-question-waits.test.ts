@@ -7,10 +7,23 @@
  * an empty `Stopped:` (a claim with no why, as Workspaces reads it).
  */
 import { describe, expect, test } from "bun:test";
-import { isNegativeWaitValue, parseInboxQuestionBlocks } from "./inbox-questions";
+
+import {
+  isNegativeWaitValue,
+  parseInboxQuestionBlocks,
+} from "./inbox-questions";
 
 function block(lines: string[]): string {
-  return [":::question", "Which layout should the invoice list use?", "", ...lines, "", "- [ ] Cards", "- [ ] A table", ":::"].join("\n");
+  return [
+    ":::question",
+    "Which layout should the invoice list use?",
+    "",
+    ...lines,
+    "",
+    "- [ ] Cards",
+    "- [ ] A table",
+    ":::",
+  ].join("\n");
 }
 
 function only(lines: string[]) {
@@ -77,8 +90,12 @@ describe("Stopped:", () => {
   });
 
   test("the first Stopped: line decides, so a later one never turns a negative into a stop", () => {
-    expect(only(["Stopped: no", "Stopped: waiting on the key"]).stopped).toBeNull();
-    expect(only(["Stopped: waiting on the key", "Stopped: no"]).stopped).toBe("waiting on the key");
+    expect(
+      only(["Stopped: no", "Stopped: waiting on the key"]).stopped
+    ).toBeNull();
+    expect(only(["Stopped: waiting on the key", "Stopped: no"]).stopped).toBe(
+      "waiting on the key"
+    );
   });
 });
 
@@ -90,11 +107,23 @@ describe("Holds up:", () => {
   });
 
   test("bare-negative entries are dropped wherever they sit; real names are kept in order", () => {
-    expect(only(["Holds up: none; the migration"]).holds_up).toEqual(["the migration"]);
-    expect(only(["Holds up: the migration; none"]).holds_up).toEqual(["the migration"]);
-    expect(only(["Holds up: no; deploy; tests"]).holds_up).toEqual(["deploy", "tests"]);
-    expect(only(["Holds up: deploy; N/A; tests"]).holds_up).toEqual(["deploy", "tests"]);
-    expect(only(["Holds up: none of the reports; the export"]).holds_up).toEqual(["none of the reports", "the export"]);
+    expect(only(["Holds up: none; the migration"]).holds_up).toEqual([
+      "the migration",
+    ]);
+    expect(only(["Holds up: the migration; none"]).holds_up).toEqual([
+      "the migration",
+    ]);
+    expect(only(["Holds up: no; deploy; tests"]).holds_up).toEqual([
+      "deploy",
+      "tests",
+    ]);
+    expect(only(["Holds up: deploy; N/A; tests"]).holds_up).toEqual([
+      "deploy",
+      "tests",
+    ]);
+    expect(
+      only(["Holds up: none of the reports; the export"]).holds_up
+    ).toEqual(["none of the reports", "the export"]);
   });
 });
 

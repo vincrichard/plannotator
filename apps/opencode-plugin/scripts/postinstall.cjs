@@ -43,10 +43,16 @@ function isInsideNodeModules(dir) {
  * The override env wins; otherwise copy only for an installed package.
  */
 function shouldCopy(packageDir, env) {
-  const value = env && typeof env[OVERRIDE_ENV] === "string" ? env[OVERRIDE_ENV].trim().toLowerCase() : "";
-  if (value === "1" || value === "true" || value === "on") return { copy: true, reason: "forced" };
-  if (value === "0" || value === "false" || value === "off") return { copy: false, reason: "disabled" };
-  if (isInsideNodeModules(packageDir)) return { copy: true, reason: "installed" };
+  const value =
+    env && typeof env[OVERRIDE_ENV] === "string"
+      ? env[OVERRIDE_ENV].trim().toLowerCase()
+      : "";
+  if (value === "1" || value === "true" || value === "on")
+    return { copy: true, reason: "forced" };
+  if (value === "0" || value === "false" || value === "off")
+    return { copy: false, reason: "disabled" };
+  if (isInsideNodeModules(packageDir))
+    return { copy: true, reason: "installed" };
   return { copy: false, reason: "workspace" };
 }
 
@@ -78,11 +84,14 @@ function copyAssets(packageDir, configDir) {
   if (attempt(() => fs.mkdirSync(commandsDest, { recursive: true }))) {
     let entries = [];
     attempt(() => {
-      entries = fs.readdirSync(commandsSrc).filter((name) => name.endsWith(".md"));
+      entries = fs
+        .readdirSync(commandsSrc)
+        .filter((name) => name.endsWith(".md"));
     });
     for (const name of entries) {
       const dest = path.join(commandsDest, name);
-      if (attempt(() => fs.copyFileSync(path.join(commandsSrc, name), dest))) written.push(dest);
+      if (attempt(() => fs.copyFileSync(path.join(commandsSrc, name), dest)))
+        written.push(dest);
     }
   }
 
@@ -104,12 +113,25 @@ function run(options) {
   const decision = shouldCopy(packageDir, env);
   if (!decision.copy) return { decision, written: [] };
   let homedir = opts.homedir || "";
-  if (!homedir) attempt(() => { homedir = os.homedir(); });
+  if (!homedir)
+    attempt(() => {
+      homedir = os.homedir();
+    });
   if (!homedir && !env.XDG_CONFIG_HOME) return { decision, written: [] };
-  return { decision, written: copyAssets(packageDir, opencodeConfigDir(env, homedir)) };
+  return {
+    decision,
+    written: copyAssets(packageDir, opencodeConfigDir(env, homedir)),
+  };
 }
 
-module.exports = { OVERRIDE_ENV, isInsideNodeModules, shouldCopy, opencodeConfigDir, copyAssets, run };
+module.exports = {
+  OVERRIDE_ENV,
+  isInsideNodeModules,
+  shouldCopy,
+  opencodeConfigDir,
+  copyAssets,
+  run,
+};
 
 if (require.main === module) {
   attempt(() => run());

@@ -7,18 +7,37 @@
  * (the flag was dropped on the way to the hook output), or an ordinary deny
  * starts reading as answers (a truthy non-boolean flag was honored).
  */
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startPlannotatorServer } from "./index";
-import { getPlanVersionPath } from "./storage";
-import { detectProjectName } from "./project";
+
+import {
+  composePlanDeniedMessage,
+  getPlanDeniedPrompt,
+  getPlanToolName,
+} from "@plannotator/shared/prompts";
 import { generateSlug } from "@plannotator/shared/storage";
-import { composePlanDeniedMessage, getPlanDeniedPrompt, getPlanToolName } from "@plannotator/shared/prompts";
+
+import { startPlannotatorServer } from "./index";
+import { detectProjectName } from "./project";
+import { getPlanVersionPath } from "./storage";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
-const ENV_KEYS = ["PLANNOTATOR_DATA_DIR", "PLANNOTATOR_AI", "PLANNOTATOR_PORT", "PLANNOTATOR_REMOTE", "PLANNOTATOR_FEEDBACK_HISTORY"] as const;
+const ENV_KEYS = [
+  "PLANNOTATOR_DATA_DIR",
+  "PLANNOTATOR_AI",
+  "PLANNOTATOR_PORT",
+  "PLANNOTATOR_REMOTE",
+  "PLANNOTATOR_FEEDBACK_HISTORY",
+] as const;
 const saved: Record<string, string | undefined> = {};
 const tempDirs: string[] = [];
 const createdPlans: string[] = [];
@@ -39,7 +58,8 @@ afterEach(() => {
     if (saved[key] === undefined) delete process.env[key];
     else process.env[key] = saved[key]!;
   }
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 afterAll(async () => {
@@ -48,14 +68,19 @@ afterAll(async () => {
   const project = (await detectProjectName()) ?? "_unknown";
   for (const plan of createdPlans) {
     const versionPath = getPlanVersionPath(project, generateSlug(plan), 1);
-    if (versionPath) rmSync(join(versionPath, ".."), { recursive: true, force: true });
+    if (versionPath)
+      rmSync(join(versionPath, ".."), { recursive: true, force: true });
   }
 });
 
 async function denyWith(body: Record<string, unknown>) {
   const plan = `# Plan answered test ${Math.random().toString(36).slice(2, 10)}\n\nStep one.\n`;
   createdPlans.push(plan);
-  const server = await startPlannotatorServer({ plan, htmlContent: MINIMAL_HTML, origin: "claude-code" });
+  const server = await startPlannotatorServer({
+    plan,
+    htmlContent: MINIMAL_HTML,
+    origin: "claude-code",
+  });
   try {
     const response = await fetch(`${server.url}/api/deny`, {
       method: "POST",
@@ -70,14 +95,20 @@ async function denyWith(body: Record<string, unknown>) {
 }
 
 const hookMessage = (decision: { feedback?: string; answersOnly?: boolean }) =>
-  composePlanDeniedMessage("claude-code", {}, {
-    toolName: getPlanToolName("claude-code"),
-    planFileRule: "",
-    feedback: decision.feedback || "Plan changes requested",
-  }, { answersOnly: decision.answersOnly });
+  composePlanDeniedMessage(
+    "claude-code",
+    {},
+    {
+      toolName: getPlanToolName("claude-code"),
+      planFileRule: "",
+      feedback: decision.feedback || "Plan changes requested",
+    },
+    { answersOnly: decision.answersOnly }
+  );
 
 describe("plan /api/deny answersOnly", () => {
-  const answers = "# Plan Feedback\n\n## Answers to your questions\n\n1 of 1 question answered.\n";
+  const answers =
+    "# Plan Feedback\n\n## Answers to your questions\n\n1 of 1 question answered.\n";
 
   test("answersOnly: true reaches the decision and selects the answered prompt", async () => {
     const decision = await denyWith({ feedback: answers, answersOnly: true });
@@ -92,11 +123,17 @@ describe("plan /api/deny answersOnly", () => {
   test("an ordinary deny carries no flag and its message is the denied prompt, unchanged", async () => {
     const decision = await denyWith({ feedback: "Split step one." });
     expect("answersOnly" in decision).toBe(false);
-    expect(hookMessage(decision)).toBe(getPlanDeniedPrompt("claude-code", {}, {
-      toolName: "ExitPlanMode",
-      planFileRule: "",
-      feedback: "Split step one.",
-    }));
+    expect(hookMessage(decision)).toBe(
+      getPlanDeniedPrompt(
+        "claude-code",
+        {},
+        {
+          toolName: "ExitPlanMode",
+          planFileRule: "",
+          feedback: "Split step one.",
+        }
+      )
+    );
   });
 
   test("only a boolean true counts", async () => {

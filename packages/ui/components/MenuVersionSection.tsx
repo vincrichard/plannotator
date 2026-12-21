@@ -1,16 +1,17 @@
-import React, { useState } from 'react';
-import type { UpdateInfo } from '../hooks/useUpdateCheck';
-import type { Origin } from '@plannotator/core/agents';
-import { isWindows } from '../utils/platform';
-import { copyTextToClipboard } from '../utils/clipboard';
-import { requestUpdateNow } from '../utils/updateNotice';
+import type { Origin } from "@plannotator/core/agents";
+import React, { useState } from "react";
+
+import type { UpdateInfo } from "../hooks/useUpdateCheck";
+import { copyTextToClipboard } from "../utils/clipboard";
+import { isWindows } from "../utils/platform";
+import { requestUpdateNow } from "../utils/updateNotice";
 
 /** The command when the server sent none (an advert always carries one). */
 function fallbackCommand(origin?: Origin | null, isWSL = false): string {
-  if (origin === 'pi') return 'pi update --extensions';
+  if (origin === "pi") return "pi update --extensions";
   return isWindows && !isWSL
-    ? 'irm https://plannotator.ai/install.ps1 | iex'
-    : 'curl -fsSL https://plannotator.ai/install.sh | bash';
+    ? "irm https://plannotator.ai/install.ps1 | iex"
+    : "curl -fsSL https://plannotator.ai/install.sh | bash";
 }
 
 interface MenuVersionSectionProps {
@@ -35,7 +36,9 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
   closeMenu,
 }) => {
   const [copied, setCopied] = useState(false);
-  const [updating, setUpdating] = useState<'idle' | 'starting' | 'started' | string>('idle');
+  const [updating, setUpdating] = useState<
+    "idle" | "starting" | "started" | string
+  >("idle");
   const hasUpdate = !!updateInfo?.updateAvailable;
   const command = updateInfo?.command ?? fallbackCommand(origin, isWSL);
 
@@ -47,24 +50,24 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
   };
 
   const handleUpdate = async () => {
-    setUpdating('starting');
+    setUpdating("starting");
     const result = await requestUpdateNow();
-    setUpdating('error' in result ? result.error : 'started');
+    setUpdating("error" in result ? result.error : "started");
   };
 
   return (
-    <div className="px-3 py-2 space-y-2" data-menu-version="">
+    <div className="space-y-2 px-3 py-2" data-menu-version="">
       <div className="flex items-center justify-between gap-3">
         <a
           href="https://github.com/backnotprop/plannotator"
           target="_blank"
           rel="noopener noreferrer"
           onClick={closeMenu}
-          className="text-[10px] font-semibold tracking-wide text-muted-foreground hover:text-foreground transition-colors"
+          className="text-muted-foreground hover:text-foreground text-[10px] font-semibold tracking-wide transition-colors"
         >
           Plannotator
         </a>
-        <span className="text-[10px] font-mono text-muted-foreground/70">
+        <span className="text-muted-foreground/70 font-mono text-[10px]">
           v{appVersion}
         </span>
       </div>
@@ -72,43 +75,57 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
         <span className="flex items-center gap-1.5">
           {hasUpdate && (
             <>
-              <span className="font-medium text-foreground">{updateInfo!.latestVersion} is available</span>
+              <span className="text-foreground font-medium">
+                {updateInfo!.latestVersion} is available
+              </span>
               <span className="text-muted-foreground/40">·</span>
             </>
           )}
           <a
-            href={hasUpdate ? updateInfo!.releaseUrl : 'https://github.com/backnotprop/plannotator/releases'}
+            href={
+              hasUpdate
+                ? updateInfo!.releaseUrl
+                : "https://github.com/backnotprop/plannotator/releases"
+            }
             target="_blank"
             rel="noopener noreferrer"
             onClick={closeMenu}
             className="text-muted-foreground hover:text-foreground transition-colors"
           >
-            {hasUpdate ? "What's new" : 'Release notes'}
+            {hasUpdate ? "What's new" : "Release notes"}
           </a>
         </span>
         {hasUpdate && (
           <>
-            <div className="w-full mt-1 flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1">
-              <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap font-mono text-[10px] text-foreground">{command}</code>
+            <div className="border-border bg-background mt-1 flex w-full items-center gap-1.5 rounded-md border px-2 py-1">
+              <code className="text-foreground min-w-0 flex-1 overflow-x-auto font-mono text-[10px] whitespace-nowrap">
+                {command}
+              </code>
               <button
                 onClick={handleCopy}
-                className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium border border-border hover:bg-muted transition-colors"
+                className="border-border hover:bg-muted shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors"
               >
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? "Copied" : "Copy"}
               </button>
             </div>
-            {updateInfo!.action === 'script' && (
+            {updateInfo!.action === "script" && (
               <button
                 onClick={handleUpdate}
-                disabled={updating === 'starting' || updating === 'started'}
-                className="w-full mt-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-60"
+                disabled={updating === "starting" || updating === "started"}
+                className="bg-primary text-primary-foreground mt-1 w-full rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
               >
-                {updating === 'started' ? `Updating to ${updateInfo!.latestVersion}…` : updating === 'starting' ? 'Starting…' : 'Update now'}
+                {updating === "started"
+                  ? `Updating to ${updateInfo!.latestVersion}…`
+                  : updating === "starting"
+                    ? "Starting…"
+                    : "Update now"}
               </button>
             )}
-            {updating !== 'idle' && updating !== 'starting' && updating !== 'started' && (
-              <span className="text-[10px] text-destructive">{updating}</span>
-            )}
+            {updating !== "idle" &&
+              updating !== "starting" &&
+              updating !== "started" && (
+                <span className="text-destructive text-[10px]">{updating}</span>
+              )}
           </>
         )}
       </div>

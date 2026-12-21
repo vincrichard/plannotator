@@ -83,10 +83,7 @@
     "branch": {
       "name": "feature/smoke",
       "links": {},
-      "sync_strategies": [
-        "merge_commit",
-        "rebase"
-      ]
+      "sync_strategies": ["merge_commit", "rebase"]
     },
     "commit": {
       "hash": "c0a227ce2c51",

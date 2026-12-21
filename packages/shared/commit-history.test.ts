@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
+
 import { getCommitDiffInfo, listCommitHistory } from "./commit-history";
 import type { ReviewGitRuntime } from "./review-core";
 
@@ -45,7 +46,9 @@ function makeRuntime(baseCwd: string): ReviewGitRuntime {
     },
     async readTextFile(path: string) {
       try {
-        const fullPath = path.startsWith("/") ? path : resolvePath(baseCwd, path);
+        const fullPath = path.startsWith("/")
+          ? path
+          : resolvePath(baseCwd, path);
         return readFileSync(fullPath, "utf-8");
       } catch {
         return null;
@@ -76,8 +79,16 @@ describe("getCommitDiffInfo", () => {
   test("getCommitDiffInfo returns the full multiline body for the description card", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
-    const body = "Why this change exists.\n\n- bullet one\n- bullet two\n\n```ts\ncode();\n```";
-    git(repoDir, ["commit", "--allow-empty", "-m", "feat: subject line", "-m", body]);
+    const body =
+      "Why this change exists.\n\n- bullet one\n- bullet two\n\n```ts\ncode();\n```";
+    git(repoDir, [
+      "commit",
+      "--allow-empty",
+      "-m",
+      "feat: subject line",
+      "-m",
+      body,
+    ]);
     const sha = git(repoDir, ["rev-parse", "HEAD"]);
 
     const info = await getCommitDiffInfo(runtime, sha, repoDir);
@@ -91,9 +102,10 @@ describe("getCommitDiffInfo", () => {
     expect(info!.committedAt).toBeGreaterThan(0);
     // Non-hex or unresolvable shas fail closed.
     expect(await getCommitDiffInfo(runtime, "HEAD", repoDir)).toBeNull();
-    expect(await getCommitDiffInfo(runtime, "deadbeefdeadbeef", repoDir)).toBeNull();
+    expect(
+      await getCommitDiffInfo(runtime, "deadbeefdeadbeef", repoDir)
+    ).toBeNull();
   });
-
 });
 
 describe("listCommitHistory", () => {
@@ -128,7 +140,12 @@ describe("listCommitHistory", () => {
     expect(page!.commits[0].isHead).toBe(true);
     expect(page!.commits[1].isHead).toBe(false);
     // Divider: branch-local commits above, base history below.
-    expect(page!.commits.map((c) => c.isPastBase)).toEqual([false, false, true, true]);
+    expect(page!.commits.map((c) => c.isPastBase)).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
     // Author name + email ride along (email is the avatar resolver's key).
     expect(page!.commits[0].author).toBe("Someone Else");
     expect(page!.commits[1].author).toBe("Review Core");
@@ -144,15 +161,23 @@ describe("listCommitHistory", () => {
     const runtime = makeRuntime(repoDir);
     for (let i = 2; i <= 5; i++) commit(repoDir, `commit ${i}`);
 
-    const first = await listCommitHistory(runtime, "main", repoDir, { limit: 2 });
-    expect(first!.commits.map((c) => c.subject)).toEqual(["commit 5", "commit 4"]);
+    const first = await listCommitHistory(runtime, "main", repoDir, {
+      limit: 2,
+    });
+    expect(first!.commits.map((c) => c.subject)).toEqual([
+      "commit 5",
+      "commit 4",
+    ]);
     expect(first!.hasMore).toBe(true);
 
     const second = await listCommitHistory(runtime, "main", repoDir, {
       limit: 2,
       before: first!.commits[1].sha,
     });
-    expect(second!.commits.map((c) => c.subject)).toEqual(["commit 3", "commit 2"]);
+    expect(second!.commits.map((c) => c.subject)).toEqual([
+      "commit 3",
+      "commit 2",
+    ]);
     expect(second!.hasMore).toBe(true);
     expect(second!.commits.every((c) => !c.isHead)).toBe(true);
 
@@ -176,7 +201,9 @@ describe("listCommitHistory", () => {
     const runtime = makeRuntime(repoDir);
     for (let i = 2; i <= 4; i++) commit(repoDir, `commit ${i}`);
 
-    const first = await listCommitHistory(runtime, "main", repoDir, { limit: 2 });
+    const first = await listCommitHistory(runtime, "main", repoDir, {
+      limit: 2,
+    });
     const cursor = first!.commits[1].sha; // commit 3
 
     // Rewrite history: drop commits 3-4, add different ones. The cursor still
@@ -186,7 +213,10 @@ describe("listCommitHistory", () => {
     commit(repoDir, "rewritten A");
     commit(repoDir, "rewritten B");
 
-    const page = await listCommitHistory(runtime, "main", repoDir, { limit: 2, before: cursor });
+    const page = await listCommitHistory(runtime, "main", repoDir, {
+      limit: 2,
+      before: cursor,
+    });
     expect(page).toEqual({ commits: [], hasMore: false, base: "main" });
   });
 
@@ -204,7 +234,9 @@ describe("listCommitHistory", () => {
   test("rejects a non-hex before cursor", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
-    expect(await listCommitHistory(runtime, "main", repoDir, { before: "HEAD~1" })).toBeNull();
+    expect(
+      await listCommitHistory(runtime, "main", repoDir, { before: "HEAD~1" })
+    ).toBeNull();
   });
 
   test("a repo with no commits yet yields an empty page, not an error", async () => {

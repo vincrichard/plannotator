@@ -1,11 +1,12 @@
-import React from 'react';
 import {
   MarkdownDiff as PackagedMarkdownDiff,
   type MarkdownDiffHandle,
   type MarkdownDiffProps as PackagedMarkdownDiffProps,
-} from '@plannotator/markdown-editor';
-import '@plannotator/markdown-editor/themes/plannotator.css';
-import { useTheme } from './ThemeProvider';
+} from "@plannotator/markdown-editor";
+import React from "react";
+
+import "@plannotator/markdown-editor/themes/plannotator.css";
+import { useTheme } from "./ThemeProvider";
 
 export type { MarkdownDiffHandle };
 
@@ -20,15 +21,18 @@ export type { MarkdownDiffHandle };
    host toggling editor <-> diff keeps identical card chrome. They stay here
    (not in the package) because they're Plannotator design-system Tailwind
    classes and this file is @source-scanned. */
-const GRID_CARD_CLASSES = 'px-5 md:px-8 lg:px-10 xl:px-12 shadow-xl border border-border/50';
+const GRID_CARD_CLASSES =
+  "px-5 md:px-8 lg:px-10 xl:px-12 shadow-xl border border-border/50";
 
-export interface MarkdownDiffProps
-  extends Omit<PackagedMarkdownDiffProps, 'mode' | 'cardClassName'> {
+export interface MarkdownDiffProps extends Omit<
+  PackagedMarkdownDiffProps,
+  "mode" | "cardClassName"
+> {
   /** Mirrors MarkdownEditor's grid card chrome so editor <-> diff doesn't jump. */
   gridEnabled?: boolean;
   /** Theme color mode. Defaults to the ThemeProvider's resolved mode (Plannotator
       passes nothing); a host without ThemeProvider can supply it directly. */
-  mode?: PackagedMarkdownDiffProps['mode'];
+  mode?: PackagedMarkdownDiffProps["mode"];
 }
 
 /* Theme-bridging shim around @plannotator/markdown-editor's MarkdownDiff — the
@@ -48,7 +52,11 @@ export interface MarkdownDiffProps
    stable array and feed changing data through callbacks that close over live
    state. Build extensions against YOUR copy of the `@codemirror/*` packages;
    two live copies of `@codemirror/state` break the view. */
-export const MarkdownDiff: React.FC<MarkdownDiffProps> = ({ gridEnabled, mode, ...props }) => {
+export const MarkdownDiff: React.FC<MarkdownDiffProps> = ({
+  gridEnabled,
+  mode,
+  ...props
+}) => {
   const { resolvedMode } = useTheme();
   return (
     <PackagedMarkdownDiff

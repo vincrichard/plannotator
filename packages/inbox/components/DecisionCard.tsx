@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import type { InboxDecisionDraft } from '@plannotator/core/inbox-types';
-import { DecisionDiamond, Icon } from '../icons';
+import type { InboxDecisionDraft } from "@plannotator/core/inbox-types";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import { DecisionDiamond, Icon } from "../icons";
 
 /** The card's width in the record (3.1). */
 const CARD_WIDTH = 400;
@@ -39,28 +40,36 @@ export function DecisionCard({
   const card = useRef<HTMLFormElement>(null);
   const statement = useRef<HTMLTextAreaElement>(null);
   const focused = useRef(false);
-  const [text, setText] = useState(draft?.text ?? drafted.text ?? '');
+  const [text, setText] = useState(draft?.text ?? drafted.text ?? "");
   const [reason, setReason] = useState(draft?.reason ?? drafted.reason);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(
+    null
+  );
 
   // Under the tag, right edges aligned; above it when the window has no room below.
   useLayoutEffect(() => {
     const position = () => {
       const tag = anchor.getBoundingClientRect();
       const height = card.current?.offsetHeight ?? 0;
-      const left = Math.min(Math.max(12, tag.right - CARD_WIDTH), window.innerWidth - CARD_WIDTH - 12);
+      const left = Math.min(
+        Math.max(12, tag.right - CARD_WIDTH),
+        window.innerWidth - CARD_WIDTH - 12
+      );
       const below = tag.bottom + GAP;
-      const top = below + height > window.innerHeight - 12 && tag.top - GAP - height > 12 ? tag.top - GAP - height : below;
+      const top =
+        below + height > window.innerHeight - 12 && tag.top - GAP - height > 12
+          ? tag.top - GAP - height
+          : below;
       setPlace({ top, left });
     };
     position();
-    window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
     return () => {
-      window.removeEventListener('resize', position);
-      window.removeEventListener('scroll', position, true);
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
     };
   }, [anchor]);
 
@@ -77,25 +86,32 @@ export function DecisionCard({
       if (card.current?.contains(target) || anchor.contains(target)) return;
       onCancel();
     };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
   }, [anchor, onCancel]);
 
   const submit = async () => {
     const statement = text.trim();
     if (!statement) {
-      setError('Write the decision first.');
+      setError("Write the decision first.");
       return;
     }
     setSaving(true);
     setError(null);
     try {
       // Unedited words stay the draft, which follows the answer.
-      const keptText = statement === (drafted.text ?? '') ? null : statement;
-      const keptReason = reason.trim() === drafted.reason ? null : reason.trim();
-      await onDone(keptText === null && keptReason === null ? null : { text: keptText, reason: keptReason });
+      const keptText = statement === (drafted.text ?? "") ? null : statement;
+      const keptReason =
+        reason.trim() === drafted.reason ? null : reason.trim();
+      await onDone(
+        keptText === null && keptReason === null
+          ? null
+          : { text: keptText, reason: keptReason }
+      );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The decision was not kept.');
+      setError(
+        cause instanceof Error ? cause.message : "The decision was not kept."
+      );
       setSaving(false);
     }
   };
@@ -108,13 +124,20 @@ export function DecisionCard({
         role="dialog"
         aria-labelledby={`${id}-title`}
         data-decision-card=""
-        style={place ? { top: place.top, left: place.left } : { visibility: 'hidden' }}
+        style={
+          place
+            ? { top: place.top, left: place.left }
+            : { visibility: "hidden" }
+        }
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
+          if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
             onCancel();
-          } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+          } else if (
+            event.key === "Enter" &&
+            (event.metaKey || event.ctrlKey)
+          ) {
             event.preventDefault();
             void submit();
           }
@@ -129,11 +152,24 @@ export function DecisionCard({
           Record as a decision
         </h4>
         <label htmlFor={`${id}-text`}>Decision</label>
-        <textarea ref={statement} id={`${id}-text`} className="ib-ta" value={text} rows={2} onChange={(event) => setText(event.target.value)} />
+        <textarea
+          ref={statement}
+          id={`${id}-text`}
+          className="ib-ta"
+          value={text}
+          rows={2}
+          onChange={(event) => setText(event.target.value)}
+        />
         <label htmlFor={`${id}-reason`}>
           Why <span>(optional)</span>
         </label>
-        <textarea id={`${id}-reason`} className="ib-ta" value={reason} rows={2} onChange={(event) => setReason(event.target.value)} />
+        <textarea
+          id={`${id}-reason`}
+          className="ib-ta"
+          value={reason}
+          rows={2}
+          onChange={(event) => setReason(event.target.value)}
+        />
         <div className="ib-in" data-decision-card-where="">
           <Icon name="folder" size={14} />
           In {projectName}, when you send
@@ -153,6 +189,6 @@ export function DecisionCard({
         </div>
       </form>
     </div>,
-    document.body,
+    document.body
   );
 }

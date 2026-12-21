@@ -1,9 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import packageJson from "./package.json";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+import packageJson from "./package.json";
 
 describe("OpenCode package entrypoints", () => {
   test("keeps V1 on main and exposes V2 from the package root", () => {
@@ -22,13 +29,15 @@ describe("OpenCode package entrypoints", () => {
     // dir OpenCode scans (`{skill,skills}/**/SKILL.md` under xdgConfig/opencode).
     expect(packageJson.files).toContain("skills");
     expect(packageJson.scripts["build:skill"]).toContain(
-      "cp -R ../skills/core/plannotator skills/plannotator",
+      "cp -R ../skills/core/plannotator skills/plannotator"
     );
     // The build must actually run that step, not merely define it.
     expect(packageJson.scripts.build).toContain("bun run build:skill");
     // postinstall is a Node script (see postinstall.test.ts for what it
     // writes); the published package has to carry it or every install fails.
-    expect(packageJson.scripts.postinstall).toBe("node scripts/postinstall.cjs");
+    expect(packageJson.scripts.postinstall).toBe(
+      "node scripts/postinstall.cjs"
+    );
     expect(packageJson.files).toContain("scripts/postinstall.cjs");
   });
 });

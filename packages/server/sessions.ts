@@ -5,7 +5,6 @@
  * so users can discover and reopen closed browser tabs.
  */
 
-import { join } from "path";
 import {
   mkdirSync,
   writeFileSync,
@@ -14,6 +13,8 @@ import {
   unlinkSync,
   existsSync,
 } from "fs";
+import { join } from "path";
+
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 
 export interface SessionInfo {
@@ -61,7 +62,11 @@ function isAlive(pid: number): boolean {
  */
 export function registerSession(info: SessionInfo): void {
   try {
-    writeFileSync(sessionPath(info.pid), JSON.stringify(info, null, 2), "utf-8");
+    writeFileSync(
+      sessionPath(info.pid),
+      JSON.stringify(info, null, 2),
+      "utf-8"
+    );
   } catch {
     // Session discovery is unavailable; the session itself is unaffected.
   }

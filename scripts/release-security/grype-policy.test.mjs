@@ -112,7 +112,8 @@ function vexStatement(overrides = {}) {
     products: [{ "@id": "pkg:npm/runtime-package@1.0.0" }],
     status: "not_affected",
     justification: "vulnerable_code_not_in_execute_path",
-    impact_statement: "The vulnerable entry point is not included in the shipped bundle.",
+    impact_statement:
+      "The vulnerable entry point is not included in the shipped bundle.",
     timestamp: "2026-08-01T00:00:00Z",
     status_notes: [
       "plannotator-owner: security-maintainers",
@@ -144,7 +145,9 @@ test("accepts clean, fresh, schema-compatible evidence", () => {
 test("rejects an applicable fixable Critical finding", () => {
   const result = evaluate({ scan: scan([vulnerabilityMatch()]) });
   assert.equal(result.decision, "reject");
-  assert.deepEqual(result.findings[0].blockReasons, ["applicable-fixable-critical"]);
+  assert.deepEqual(result.findings[0].blockReasons, [
+    "applicable-fixable-critical",
+  ]);
 });
 
 test("rejects an applicable CISA KEV finding at any severity", () => {
@@ -167,8 +170,16 @@ test("reports High, development-only, unknown non-gated, and no-fix Critical fin
   const matches = [
     vulnerabilityMatch({ id: "GHSA-high", severity: "High" }),
     vulnerabilityMatch({ id: "GHSA-dev", name: "dev-package" }),
-    vulnerabilityMatch({ id: "GHSA-unknown", name: "unclassified-package", severity: "High" }),
-    vulnerabilityMatch({ id: "GHSA-nofix", fixState: "not-fixed", fixVersions: [] }),
+    vulnerabilityMatch({
+      id: "GHSA-unknown",
+      name: "unclassified-package",
+      severity: "High",
+    }),
+    vulnerabilityMatch({
+      id: "GHSA-nofix",
+      fixState: "not-fixed",
+      fixVersions: [],
+    }),
   ];
   const result = evaluate({ scan: scan(matches) });
   assert.equal(result.decision, "accept");
@@ -183,7 +194,9 @@ test("treats unknown applicability as runtime for KEV and fixable Critical findi
   });
   assert.equal(unknownCritical.decision, "reject");
   assert.equal(unknownCritical.findings[0].applicability, "unknown");
-  assert.deepEqual(unknownCritical.findings[0].blockReasons, ["applicable-fixable-critical"]);
+  assert.deepEqual(unknownCritical.findings[0].blockReasons, [
+    "applicable-fixable-critical",
+  ]);
 
   const unknownKev = evaluate({
     scan: scan([
@@ -198,7 +211,9 @@ test("treats unknown applicability as runtime for KEV and fixable Critical findi
     ]),
   });
   assert.equal(unknownKev.decision, "reject");
-  assert.deepEqual(unknownKev.findings[0].blockReasons, ["applicable-cisa-kev"]);
+  assert.deepEqual(unknownKev.findings[0].blockReasons, [
+    "applicable-cisa-kev",
+  ]);
 });
 
 test("rejects stale, missing, incompatible, and unavailable database evidence", () => {
@@ -214,11 +229,23 @@ test("rejects stale, missing, incompatible, and unavailable database evidence", 
 });
 
 test("rejects malformed scan evidence", () => {
-  assert.throws(() => evaluate({ scan: { descriptor: {} } }), /must contain matches/);
-  assert.throws(() => evaluate({ scan: { ...scan(), ignoredMatches: null } }), /ignoredMatches array/);
   assert.throws(
-    () => evaluate({ scan: { ...scan(), descriptor: { name: "grype", version: "unexpected" } } }),
-    /must identify grype/,
+    () => evaluate({ scan: { descriptor: {} } }),
+    /must contain matches/
+  );
+  assert.throws(
+    () => evaluate({ scan: { ...scan(), ignoredMatches: null } }),
+    /ignoredMatches array/
+  );
+  assert.throws(
+    () =>
+      evaluate({
+        scan: {
+          ...scan(),
+          descriptor: { name: "grype", version: "unexpected" },
+        },
+      }),
+    /must identify grype/
   );
 });
 
@@ -228,10 +255,15 @@ test("rejects every scanner-side ignored match", () => {
       evaluate({
         scan: {
           ...scan(),
-          ignoredMatches: [{ match: vulnerabilityMatch(), appliedIgnoreRules: [{ vulnerability: "*" }] }],
+          ignoredMatches: [
+            {
+              match: vulnerabilityMatch(),
+              appliedIgnoreRules: [{ vulnerability: "*" }],
+            },
+          ],
         },
       }),
-    /scanner-side ignores are forbidden/,
+    /scanner-side ignores are forbidden/
   );
 });
 
@@ -240,7 +272,9 @@ test("accepts a valid exact OpenVEX exception and preserves the finding", () => 
   assert.equal(result.decision, "accept");
   assert.equal(result.counts.suppressed, 1);
   assert.equal(result.findings[0].decision, "suppressed");
-  assert.deepEqual(result.findings[0].blockReasons, ["applicable-fixable-critical"]);
+  assert.deepEqual(result.findings[0].blockReasons, [
+    "applicable-fixable-critical",
+  ]);
 });
 
 test("rejects expired, malformed, broad, and nonmatching OpenVEX exceptions", () => {
@@ -251,15 +285,22 @@ test("rejects expired, malformed, broad, and nonmatching OpenVEX exceptions", ()
         scan: criticalScan,
         vex: vex([
           vexStatement({
-            status_notes: vexStatement().status_notes.replace("2026-09-01", "2026-08-12"),
+            status_notes: vexStatement().status_notes.replace(
+              "2026-09-01",
+              "2026-08-12"
+            ),
           }),
         ]),
       }),
-    /expired/,
+    /expired/
   );
   assert.throws(
-    () => evaluate({ scan: criticalScan, vex: vex([vexStatement({ status_notes: "missing metadata" })]) }),
-    /status_notes must contain exactly one/,
+    () =>
+      evaluate({
+        scan: criticalScan,
+        vex: vex([vexStatement({ status_notes: "missing metadata" })]),
+      }),
+    /status_notes must contain exactly one/
   );
   assert.throws(
     () =>
@@ -274,14 +315,16 @@ test("rejects expired, malformed, broad, and nonmatching OpenVEX exceptions", ()
           }),
         ]),
       }),
-    /exactly one product/,
+    /exactly one product/
   );
   assert.throws(
     () =>
       evaluate({
         scan: criticalScan,
-        vex: vex([vexStatement({ products: [{ "@id": "pkg:npm/other@1.0.0" }] })]),
+        vex: vex([
+          vexStatement({ products: [{ "@id": "pkg:npm/other@1.0.0" }] }),
+        ]),
       }),
-    /does not match any finding/,
+    /does not match any finding/
   );
 });

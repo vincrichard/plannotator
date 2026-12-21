@@ -12,7 +12,8 @@ const JSON_VERSION_PATHS = [
   "packages/server/package.json",
 ];
 const OPENPACKAGE_PATH = "openpackage.yml";
-const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
+const VERSION_PATTERN =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
 
 function parseArguments(argv) {
   let root = process.cwd();
@@ -55,7 +56,9 @@ function readOpenpackageVersion(root) {
   const contents = readFileSync(resolve(root, OPENPACKAGE_PATH), "utf8");
   const matches = [...contents.matchAll(/^version:\s*([^\s#]+)\s*(?:#.*)?$/gm)];
   if (matches.length !== 1 || !matches[0]?.[1]) {
-    throw new Error(`${OPENPACKAGE_PATH} must contain exactly one top-level version field`);
+    throw new Error(
+      `${OPENPACKAGE_PATH} must contain exactly one top-level version field`
+    );
   }
   return matches[0][1];
 }
@@ -74,10 +77,14 @@ function checkReleaseVersion({ root, tag }) {
   const expectedVersion = versions[0].version;
 
   if (!VERSION_PATTERN.test(expectedVersion)) {
-    throw new Error(`Invalid release version in package.json: ${expectedVersion}`);
+    throw new Error(
+      `Invalid release version in package.json: ${expectedVersion}`
+    );
   }
 
-  const mismatches = versions.filter(({ version }) => version !== expectedVersion);
+  const mismatches = versions.filter(
+    ({ version }) => version !== expectedVersion
+  );
   if (mismatches.length > 0) {
     const details = versions
       .map(({ relativePath, version }) => `  ${relativePath}: ${version}`)
@@ -86,7 +93,9 @@ function checkReleaseVersion({ root, tag }) {
   }
 
   if (tag !== undefined && tag !== `v${expectedVersion}`) {
-    throw new Error(`Release tag ${tag} does not match manifest version v${expectedVersion}`);
+    throw new Error(
+      `Release tag ${tag} does not match manifest version v${expectedVersion}`
+    );
   }
 
   return expectedVersion;

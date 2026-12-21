@@ -1,18 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { InboxHealth } from '@plannotator/core/inbox-types';
-import { copyTextToClipboard } from '@plannotator/ui/utils/clipboard';
-import type { ProjectFolder } from '../api';
-import { connectPrompt } from '../connectPrompt';
-import { formatCount } from '../format';
-import { Icon } from '../icons';
-import { useSidebar } from '../shell/sidebar';
-import { useInboxTheme } from '../theme';
-import { TaterMark } from './TaterMark';
-import { UpdateButton } from './Updates';
-import { openSearchAriaKeys, openSearchHint } from '../search/searchShortcut';
+import type { InboxHealth } from "@plannotator/core/inbox-types";
+import { copyTextToClipboard } from "@plannotator/ui/utils/clipboard";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import type { ProjectFolder } from "../api";
+import { connectPrompt } from "../connectPrompt";
+import { formatCount } from "../format";
+import { Icon } from "../icons";
+import { openSearchAriaKeys, openSearchHint } from "../search/searchShortcut";
+import { useSidebar } from "../shell/sidebar";
+import { useInboxTheme } from "../theme";
+import { TaterMark } from "./TaterMark";
+import { UpdateButton } from "./Updates";
 
 export interface SidebarProps {
-  page: 'inbox' | 'settings' | 'decisions' | 'whats-new';
+  page: "inbox" | "settings" | "decisions" | "whats-new";
   projectId: string | null;
   /** Rows waiting on the person, all projects. */
   inboxCount: number;
@@ -22,7 +23,7 @@ export interface SidebarProps {
   /** Rows waiting on the person, per project id. */
   projectCounts: ReadonlyMap<string, number>;
   /** The update control's model (packages/server/inbox-updates.ts): the Update button above Settings. */
-  update: InboxHealth['update'];
+  update: InboxHealth["update"];
   restarting: boolean;
   /** This run started on a newer version: "What's new in X" above Settings. */
   updated: string | null;
@@ -60,13 +61,15 @@ function useMoreBelow<T extends HTMLElement>(deps: unknown) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const read = () => setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    const read = () =>
+      setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
     read();
-    el.addEventListener('scroll', read, { passive: true });
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
+    el.addEventListener("scroll", read, { passive: true });
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
     observer?.observe(el);
     return () => {
-      el.removeEventListener('scroll', read);
+      el.removeEventListener("scroll", read);
       observer?.disconnect();
     };
   }, [deps]);
@@ -81,7 +84,9 @@ function useMoreBelow<T extends HTMLElement>(deps: unknown) {
 export function Sidebar(props: SidebarProps) {
   const firstRun = props.projects.length === 0;
   const { setOpenMobile } = useSidebar();
-  const [projsRef, moreProjects] = useMoreBelow<HTMLDivElement>(props.projects.length);
+  const [projsRef, moreProjects] = useMoreBelow<HTMLDivElement>(
+    props.projects.length
+  );
   const pick = (go: () => void) => () => {
     setOpenMobile(false);
     go();
@@ -110,50 +115,70 @@ export function Sidebar(props: SidebarProps) {
           <Icon name="search" />
           Search
           {/* The Inbox's one shortcut (search/searchShortcut.ts); the button's aria-keyshortcuts names it for a screen reader. */}
-          <kbd className="ib-kbd ib-sp-hint" aria-hidden="true" data-search-hint="">
+          <kbd
+            className="ib-kbd ib-sp-hint"
+            aria-hidden="true"
+            data-search-hint=""
+          >
             {openSearchHint()}
           </kbd>
         </button>
       )}
       <button
         type="button"
-        className={`ib-nav${props.page === 'inbox' && props.projectId === null ? ' ib-on' : ''}`}
+        className={`ib-nav${props.page === "inbox" && props.projectId === null ? " ib-on" : ""}`}
         onClick={pick(props.onInbox)}
-        aria-current={props.page === 'inbox' && props.projectId === null ? 'page' : undefined}
+        aria-current={
+          props.page === "inbox" && props.projectId === null
+            ? "page"
+            : undefined
+        }
       >
         <Icon name="inbox" />
         Inbox
-        {!firstRun && props.inboxCount > 0 && <span className="ib-n">{formatCount(props.inboxCount)}</span>}
+        {!firstRun && props.inboxCount > 0 && (
+          <span className="ib-n">{formatCount(props.inboxCount)}</span>
+        )}
       </button>
       <button
         type="button"
-        className={`ib-nav${props.page === 'decisions' ? ' ib-on' : ''}`}
+        className={`ib-nav${props.page === "decisions" ? " ib-on" : ""}`}
         onClick={pick(props.onDecisions)}
         disabled={firstRun}
-        aria-current={props.page === 'decisions' ? 'page' : undefined}
+        aria-current={props.page === "decisions" ? "page" : undefined}
       >
         <Icon name="diamond" />
         Decisions
-        {props.decisionsCount > 0 && <span className="ib-n">{formatCount(props.decisionsCount)}</span>}
+        {props.decisionsCount > 0 && (
+          <span className="ib-n">{formatCount(props.decisionsCount)}</span>
+        )}
       </button>
       <div className="ib-side-label">Projects</div>
-      <div className="ib-projs" ref={projsRef} data-more={moreProjects ? '' : undefined}>
+      <div
+        className="ib-projs"
+        ref={projsRef}
+        data-more={moreProjects ? "" : undefined}
+      >
         {firstRun ? (
-          <div className="ib-side-empty">Projects appear here when an agent writes from one.</div>
+          <div className="ib-side-empty">
+            Projects appear here when an agent writes from one.
+          </div>
         ) : (
           props.projects.map((project) => {
             const n = props.projectCounts.get(project.id) ?? 0;
-            const on = props.page === 'inbox' && props.projectId === project.id;
+            const on = props.page === "inbox" && props.projectId === project.id;
             return (
               <button
                 key={project.id}
                 type="button"
-                className={`ib-proj${n === 0 ? ' ib-proj-quiet' : ''}${on ? ' ib-on' : ''}`}
+                className={`ib-proj${n === 0 ? " ib-proj-quiet" : ""}${on ? " ib-on" : ""}`}
                 onClick={pick(() => props.onProject(project.id))}
-                aria-current={on ? 'page' : undefined}
+                aria-current={on ? "page" : undefined}
                 title={project.root}
               >
-                <span className="ib-name" dir="auto">{project.name}</span>
+                <span className="ib-name" dir="auto">
+                  {project.name}
+                </span>
                 {n > 0 && <span className="ib-n">{formatCount(n)}</span>}
               </button>
             );
@@ -180,9 +205,9 @@ export function Sidebar(props: SidebarProps) {
         <div className="ib-setrow">
           <button
             type="button"
-            className={`ib-nav${props.page === 'settings' ? ' ib-on' : ''}`}
+            className={`ib-nav${props.page === "settings" ? " ib-on" : ""}`}
             onClick={pick(props.onSettings)}
-            aria-current={props.page === 'settings' ? 'page' : undefined}
+            aria-current={props.page === "settings" ? "page" : undefined}
           >
             <Icon name="settings" />
             Settings
@@ -198,8 +223,9 @@ export function Sidebar(props: SidebarProps) {
 export const CONNECT_COPIED_MS = 2000;
 /** A failed copy stays on screen a little longer, so it is read. */
 export const CONNECT_COPY_FAILED_MS = 4000;
-export const CONNECT_COPIED_ANNOUNCEMENT = 'Connect prompt copied.';
-export const CONNECT_COPY_FAILED_ANNOUNCEMENT = "Couldn't copy the connect prompt.";
+export const CONNECT_COPIED_ANNOUNCEMENT = "Connect prompt copied.";
+export const CONNECT_COPY_FAILED_ANNOUNCEMENT =
+  "Couldn't copy the connect prompt.";
 
 /**
  * "Copy connect prompt" (owner approval 2026-10-13, design record
@@ -210,24 +236,36 @@ export const CONNECT_COPY_FAILED_ANNOUNCEMENT = "Couldn't copy the connect promp
  * on it, and a polite live region says the same. Not navigation, so the
  * phone sheet stays open to show it. Shown everywhere, the tailnet included.
  */
-function CopyConnectPrompt({ mcpCommand }: { mcpCommand: readonly string[] | null }) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const [announcement, setAnnouncement] = useState('');
+function CopyConnectPrompt({
+  mcpCommand,
+}: {
+  mcpCommand: readonly string[] | null;
+}) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const [announcement, setAnnouncement] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attempt = useRef(0);
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    []
+  );
   const copy = async () => {
     const mine = ++attempt.current;
     const ok = await copyTextToClipboard(connectPrompt(mcpCommand));
     if (mine !== attempt.current) return;
     if (timer.current) clearTimeout(timer.current);
-    setState(ok ? 'copied' : 'failed');
+    setState(ok ? "copied" : "failed");
     // The same words twice in a row are not read again: a trailing no-break space makes each one new.
-    const words = ok ? CONNECT_COPIED_ANNOUNCEMENT : CONNECT_COPY_FAILED_ANNOUNCEMENT;
+    const words = ok
+      ? CONNECT_COPIED_ANNOUNCEMENT
+      : CONNECT_COPY_FAILED_ANNOUNCEMENT;
     setAnnouncement((last) => (last === words ? `${words}\u00a0` : words));
-    timer.current = setTimeout(() => setState('idle'), ok ? CONNECT_COPIED_MS : CONNECT_COPY_FAILED_MS);
+    timer.current = setTimeout(
+      () => setState("idle"),
+      ok ? CONNECT_COPIED_MS : CONNECT_COPY_FAILED_MS
+    );
   };
   return (
     <>
@@ -237,10 +275,25 @@ function CopyConnectPrompt({ mcpCommand }: { mcpCommand: readonly string[] | nul
         data-connect-prompt={state}
         onClick={() => void copy()}
       >
-        <Icon name={state === 'copied' ? 'check' : state === 'failed' ? 'warn' : 'copy'} />
-        <span className="ib-cp-l">{state === 'copied' ? 'Copied' : state === 'failed' ? "Couldn't copy" : 'Copy connect prompt'}</span>
+        <Icon
+          name={
+            state === "copied" ? "check" : state === "failed" ? "warn" : "copy"
+          }
+        />
+        <span className="ib-cp-l">
+          {state === "copied"
+            ? "Copied"
+            : state === "failed"
+              ? "Couldn't copy"
+              : "Copy connect prompt"}
+        </span>
       </button>
-      <div className="ib-sr" role="status" aria-live="polite" data-connect-prompt-live="">
+      <div
+        className="ib-sr"
+        role="status"
+        aria-live="polite"
+        data-connect-prompt-live=""
+      >
         {announcement}
       </div>
     </>
@@ -255,11 +308,18 @@ function CopyConnectPrompt({ mcpCommand }: { mcpCommand: readonly string[] | nul
  */
 function ThemeToggle() {
   const { shown, flip } = useInboxTheme();
-  const next = shown === 'dark' ? 'light' : 'dark';
+  const next = shown === "dark" ? "light" : "dark";
   const label = `Switch to ${next} mode`;
   return (
-    <button type="button" className="ib-theme-tg" aria-label={label} title={label} data-theme-toggle={shown} onClick={flip}>
-      <Icon name={next === 'light' ? 'sun' : 'moon'} />
+    <button
+      type="button"
+      className="ib-theme-tg"
+      aria-label={label}
+      title={label}
+      data-theme-toggle={shown}
+      onClick={flip}
+    >
+      <Icon name={next === "light" ? "sun" : "moon"} />
     </button>
   );
 }

@@ -1,7 +1,8 @@
-import type { VcsSelection } from "./vcs-core";
-import type { DiffType } from "./review-core";
 import { statSync } from "node:fs";
+
 import { resolveUserPath, stripWrappingQuotes } from "./resolve-file";
+import type { DiffType } from "./review-core";
+import type { VcsSelection } from "./vcs-core";
 
 /**
  * The flat git diff ids `review --diff-type` accepts — exactly GIT_DIFF_TYPES
@@ -147,7 +148,7 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
         }
         if (!(REVIEW_OPEN_DIFF_TYPES as readonly string[]).includes(value)) {
           errors.push(
-            `Unknown diff type: ${value}. Expected one of: ${REVIEW_OPEN_DIFF_TYPES.join(", ")}`,
+            `Unknown diff type: ${value}. Expected one of: ${REVIEW_OPEN_DIFF_TYPES.join(", ")}`
           );
           break;
         }
@@ -183,9 +184,12 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
       errors.push("--patch-file cannot be combined with a PR/MR URL");
     }
     if (base) errors.push("--patch-file cannot be combined with --base");
-    if (diffType) errors.push("--patch-file cannot be combined with --diff-type");
-    if (vcsType) errors.push("--patch-file cannot be combined with --git/--gitbutler");
-    if (localFlagSeen) errors.push("--patch-file cannot be combined with --local/--no-local");
+    if (diffType)
+      errors.push("--patch-file cannot be combined with --diff-type");
+    if (vcsType)
+      errors.push("--patch-file cannot be combined with --git/--gitbutler");
+    if (localFlagSeen)
+      errors.push("--patch-file cannot be combined with --local/--no-local");
   }
   return {
     prUrl,
@@ -230,7 +234,7 @@ function looksLikePath(word: string): boolean {
  */
 export function resolveReviewTarget(
   parsed: Pick<ParsedReviewArgs, "prUrl" | "words" | "patchFile">,
-  cwd: string,
+  cwd: string
 ): ReviewTarget {
   const words = parsed.words ?? [];
   const sole = words.length === 1 && parsed.prUrl === undefined;
@@ -254,31 +258,45 @@ export function resolveReviewTarget(
       continue;
     }
     if (isDirectory === undefined) {
-      if (pathLike) throw new Error(`Review directory does not exist or is not accessible: ${resolved}`);
+      if (pathLike)
+        throw new Error(
+          `Review directory does not exist or is not accessible: ${resolved}`
+        );
       ignored.push(word);
       continue;
     }
-    if (!isDirectory) throw new Error(`Review target is not a directory: ${resolved}`);
+    if (!isDirectory)
+      throw new Error(`Review target is not a directory: ${resolved}`);
     directories.push(resolved);
   }
   if (directories.length + (parsed.prUrl ? 1 : 0) > 1) {
-    throw new Error("Review accepts only one directory or PR/MR URL. Quote paths containing spaces.");
+    throw new Error(
+      "Review accepts only one directory or PR/MR URL. Quote paths containing spaces."
+    );
   }
   if (directories.length > 0 && parsed.patchFile !== undefined) {
     throw new Error("--patch-file cannot be combined with a review directory");
   }
-  return { ...(directories[0] === undefined ? {} : { directory: directories[0] }), ignored };
+  return {
+    ...(directories[0] === undefined ? {} : { directory: directories[0] }),
+    ignored,
+  };
 }
 
 /** One-line notice for words `resolveReviewTarget` ignored, or undefined. */
-export function formatIgnoredReviewWords(target: ReviewTarget): string | undefined {
+export function formatIgnoredReviewWords(
+  target: ReviewTarget
+): string | undefined {
   return target.ignored.length > 0
     ? `Ignoring words that name no directory or PR/MR URL: ${target.ignored.join(" ")}`
     : undefined;
 }
 
 /** Feedback returns to the invoking agent, whose cwd may be a different repo. */
-export function withReviewDirectory(feedback: string, directory?: string): string {
+export function withReviewDirectory(
+  feedback: string,
+  directory?: string
+): string {
   return directory && feedback.trim()
     ? `Review directory: ${directory}\n\n${feedback}`
     : feedback;
@@ -294,7 +312,7 @@ function tokenizeReviewArgs(input: string): string[] {
 
   const tokens: string[] = [];
   let current = "";
-  let quote: "'" | "\"" | undefined;
+  let quote: "'" | '"' | undefined;
 
   for (let i = 0; i < raw.length; i++) {
     const char = raw[i];
@@ -307,7 +325,7 @@ function tokenizeReviewArgs(input: string): string[] {
       continue;
     }
 
-    if (char === "'" || char === "\"") {
+    if (char === "'" || char === '"') {
       quote = char;
       continue;
     }
@@ -324,5 +342,7 @@ function tokenizeReviewArgs(input: string): string[] {
   }
 
   if (current) tokens.push(current);
-  return tokens.map((token) => stripWrappingQuotes(token.trim())).filter(Boolean);
+  return tokens
+    .map((token) => stripWrappingQuotes(token.trim()))
+    .filter(Boolean);
 }

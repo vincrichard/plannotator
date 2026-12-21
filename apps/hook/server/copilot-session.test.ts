@@ -11,6 +11,7 @@ import { describe, expect, test, afterEach } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import {
   matchCopilotSessionLockToPids,
   findCopilotSessionByAncestorPids,
@@ -29,7 +30,7 @@ function makeSessionStateDir(): string {
 function addSession(
   sessionStateDir: string,
   name: string,
-  files: string[] = [],
+  files: string[] = []
 ): string {
   const dir = join(sessionStateDir, name);
   mkdirSync(dir, { recursive: true });

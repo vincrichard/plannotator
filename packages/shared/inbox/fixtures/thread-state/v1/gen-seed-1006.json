@@ -20,17 +20,13 @@
         "body": ":::question\nShip it today?\n\n- [ ] Yes\n- [ ] No\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m1"
-      ],
+      "created": ["m1"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -38,9 +34,7 @@
         "sections_exclude_archived": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -76,17 +70,13 @@
         "body": "The nightly build is green."
       },
       "outcome": "ok",
-      "created": [
-        "m2"
-      ],
+      "created": ["m2"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -94,9 +84,7 @@
         "sections_exclude_archived": {
           "stopped": [],
           "holding": [],
-          "waiting": [
-            "t1"
-          ],
+          "waiting": ["t1"],
           "new": [],
           "sent": [],
           "quiet": []
@@ -132,15 +120,11 @@
         "body": ":::question\nWhich layout should the list use?\n\nStopped: the list cannot be built without this.\n\n- [ ] Cards\n- [ ] Table\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m3"
-      ],
+      "created": ["m3"],
       "lands_in": "t1",
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -148,9 +132,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -195,9 +177,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -205,9 +185,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "archived": [],
         "counts": {
@@ -247,9 +225,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -257,9 +233,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "archived": [],
         "counts": {
@@ -299,9 +273,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -309,9 +281,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "archived": [],
         "counts": {
@@ -346,9 +316,7 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -356,9 +324,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -398,9 +364,7 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -408,9 +372,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -452,9 +414,7 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -462,9 +422,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -509,9 +467,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -521,9 +477,7 @@
           "sent": [],
           "quiet": []
         },
-        "archived": [
-          "t1"
-        ],
+        "archived": ["t1"],
         "counts": {
           "waiting": 0,
           "unread": 0,
@@ -561,9 +515,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -573,9 +525,7 @@
           "sent": [],
           "quiet": []
         },
-        "archived": [
-          "t1"
-        ],
+        "archived": ["t1"],
         "counts": {
           "waiting": 0,
           "unread": 0,
@@ -613,9 +563,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -625,9 +573,7 @@
           "sent": [],
           "quiet": []
         },
-        "archived": [
-          "t1"
-        ],
+        "archived": ["t1"],
         "counts": {
           "waiting": 0,
           "unread": 0,
@@ -660,9 +606,7 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -670,9 +614,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -711,15 +653,11 @@
         "body": "Two calls.\n\n:::question\nKeep the old route?\n\n- [ ] Yes\n- [ ] No\n:::\n\n:::question\nWhich region first?\n\nStopped: the deploy waits on this.\n\n- [ ] East\n- [ ] West\n:::"
       },
       "outcome": "ok",
-      "created": [
-        "m4"
-      ],
+      "created": ["m4"],
       "lands_in": "t1",
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -727,9 +665,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -771,9 +707,7 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -781,9 +715,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -825,9 +757,7 @@
       "created": [],
       "expect": {
         "sections": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -835,9 +765,7 @@
           "quiet": []
         },
         "sections_exclude_archived": {
-          "stopped": [
-            "t1"
-          ],
+          "stopped": ["t1"],
           "holding": [],
           "waiting": [],
           "new": [],
@@ -884,9 +812,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -896,9 +822,7 @@
           "sent": [],
           "quiet": []
         },
-        "archived": [
-          "t1"
-        ],
+        "archived": ["t1"],
         "counts": {
           "waiting": 0,
           "unread": 0,
@@ -938,9 +862,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -950,9 +872,7 @@
           "sent": [],
           "quiet": []
         },
-        "archived": [
-          "t1"
-        ],
+        "archived": ["t1"],
         "counts": {
           "waiting": 0,
           "unread": 0,

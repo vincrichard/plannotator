@@ -1,19 +1,35 @@
-import { createElement, type ReactNode } from 'react';
-import { marked } from 'marked';
-import DOMPurify from 'dompurify';
+import DOMPurify from "dompurify";
+import { marked } from "marked";
+import { createElement, type ReactNode } from "react";
 
 export function renderChatMarkdown(text: string): ReactNode {
   const html = marked.parse(text, { async: false, breaks: true }) as string;
   const clean = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: [
-      'p', 'br', 'strong', 'em', 'code', 'pre', 'ul', 'ol', 'li',
-      'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'a', 'blockquote',
+      "p",
+      "br",
+      "strong",
+      "em",
+      "code",
+      "pre",
+      "ul",
+      "ol",
+      "li",
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5",
+      "h6",
+      "hr",
+      "a",
+      "blockquote",
     ],
-    ALLOWED_ATTR: ['href', 'rel', 'class'],
+    ALLOWED_ATTR: ["href", "rel", "class"],
   });
 
-  return createElement('div', {
-    className: 'ai-markdown',
+  return createElement("div", {
+    className: "ai-markdown",
     dangerouslySetInnerHTML: { __html: clean },
   });
 }
@@ -24,10 +40,13 @@ export function formatRelativeTime(ts: number): string {
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
 
-  if (seconds < 60) return 'now';
+  if (seconds < 60) return "now";
   if (minutes < 60) return `${minutes}m`;
   if (hours < 24) return `${hours}h`;
   if (days < 7) return `${days}d`;
 
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return new Date(ts).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
 }

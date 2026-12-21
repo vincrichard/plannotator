@@ -1,10 +1,11 @@
-import type { DiffType } from "./vcs";
-import { getPRPlatformCapabilities, type PRMetadata } from "./pr";
-import type { WorkspaceReviewPromptContext } from "@plannotator/shared/review-workspace";
 import {
   buildWorkspacePromptContextLines,
   getLocalDiffInstruction,
 } from "@plannotator/shared/review-prompt";
+import type { WorkspaceReviewPromptContext } from "@plannotator/shared/review-workspace";
+
+import { getPRPlatformCapabilities, type PRMetadata } from "./pr";
+import type { DiffType } from "./vcs";
 
 export type { WorkspaceReviewPromptContext } from "@plannotator/shared/review-workspace";
 
@@ -41,17 +42,21 @@ export type AgentReviewTarget =
 
 export function buildAgentReviewUserMessageForTarget(
   target: AgentReviewTarget,
-  contextOnly = false,
+  contextOnly = false
 ): string {
   if (target.kind === "workspace") {
-    return buildWorkspaceReviewUserMessage(target.patch, target.workspace, contextOnly);
+    return buildWorkspaceReviewUserMessage(
+      target.patch,
+      target.workspace,
+      contextOnly
+    );
   }
   return buildAgentReviewUserMessage(
     target.patch,
     target.diffType,
     target.options,
     target.kind === "pr" ? target.prMetadata : undefined,
-    contextOnly,
+    contextOnly
   );
 }
 
@@ -69,7 +74,7 @@ export function buildAgentReviewUserMessage(
   diffType: DiffType,
   options?: AgentReviewUserMessageOptions,
   prMetadata?: PRMetadata,
-  contextOnly = false,
+  contextOnly = false
 ): string {
   if (prMetadata) {
     if (options?.prDiffScope === "full-stack") {
@@ -77,7 +82,9 @@ export function buildAgentReviewUserMessage(
         contextOnly ? prMetadata.url : `Full-stack review of ${prMetadata.url}`,
         "",
         "This is a stacked PR. The diff below shows ALL accumulated changes from the repository default branch through this PR's head (not just this PR's own layer).",
-        ...(contextOnly ? [] : ["Review the complete diff for issues that span the stack."]),
+        ...(contextOnly
+          ? []
+          : ["Review the complete diff for issues that span the stack."]),
         "",
         "```diff",
         patch,
@@ -135,7 +142,10 @@ export function buildAgentReviewUserMessage(
     ? `${contextOnly ? "GitButler changes" : "Review these GitButler changes and provide prioritized findings"}: the inline diff is authoritative. The checked-out workspace may include other stacks or later branch layers, so do not replace this patch with an ordinary \`git diff\`.`
     : null;
   return [
-    gitButlerContext ?? (contextOnly ? "Code changes:" : "Review the following code changes and provide prioritized findings."),
+    gitButlerContext ??
+      (contextOnly
+        ? "Code changes:"
+        : "Review the following code changes and provide prioritized findings."),
     "",
     "```diff",
     patch,
@@ -146,13 +156,18 @@ export function buildAgentReviewUserMessage(
 function buildWorkspaceReviewUserMessage(
   patch: string,
   workspace: WorkspaceReviewPromptContext,
-  contextOnly = false,
+  contextOnly = false
 ): string {
   return [
     ...(contextOnly
       ? []
-      : ["Review the local workspace changes across multiple nested VCS repositories.", ""]),
-    ...buildWorkspacePromptContextLines(workspace, { includeReportingInstruction: true }),
+      : [
+          "Review the local workspace changes across multiple nested VCS repositories.",
+          "",
+        ]),
+    ...buildWorkspacePromptContextLines(workspace, {
+      includeReportingInstruction: true,
+    }),
     "",
     "```diff",
     patch,

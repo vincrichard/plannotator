@@ -1,9 +1,3 @@
-import {
-  runBoundedTrackedDiff,
-  type DiffResult,
-  type ReviewGitRuntime,
-} from "./review-core";
-import { ensureObjectAvailable } from "./worktree";
 import { getPRHeadFetchSpec, getPRNumber } from "./pr-types";
 import type {
   PRDiffScopeOption,
@@ -12,19 +6,39 @@ import type {
   PRStackTree,
   PRStackNode,
 } from "./pr-types";
-export type { PRDiffScope, PRDiffScopeOption, PRStackInfo, PRStackTree, PRStackNode } from "./pr-types";
+import {
+  runBoundedTrackedDiff,
+  type DiffResult,
+  type ReviewGitRuntime,
+} from "./review-core";
+import { ensureObjectAvailable } from "./worktree";
+export type {
+  PRDiffScope,
+  PRDiffScopeOption,
+  PRStackInfo,
+  PRStackTree,
+  PRStackNode,
+} from "./pr-types";
 
 function branchNameIsSafe(branch: string): boolean {
-  return branch.trim().length > 0 && !branch.startsWith("-") && !branch.includes("\0");
+  return (
+    branch.trim().length > 0 &&
+    !branch.startsWith("-") &&
+    !branch.includes("\0")
+  );
 }
 
 function diffFailureMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const failedAt = message.indexOf(" failed: ");
-  return failedAt === -1 ? message : message.slice(failedAt + " failed: ".length);
+  return failedAt === -1
+    ? message
+    : message.slice(failedAt + " failed: ".length);
 }
 
-export function getPRStackInfo(metadata: PRMetadata | undefined): PRStackInfo | null {
+export function getPRStackInfo(
+  metadata: PRMetadata | undefined
+): PRStackInfo | null {
   if (!metadata?.defaultBranch) return null;
   if (metadata.baseBranch === metadata.defaultBranch) return null;
 
@@ -40,22 +54,28 @@ export function getPRStackInfo(metadata: PRMetadata | undefined): PRStackInfo | 
 export function resolveStackInfo(
   metadata: PRMetadata,
   stackTree: PRStackTree | null,
-  existing?: PRStackInfo | null,
+  existing?: PRStackInfo | null
 ): PRStackInfo | null {
   if (existing) return existing;
-  if (!stackTree || stackTree.nodes.filter(n => !n.isDefaultBranch).length <= 1) return null;
-  return getPRStackInfo(metadata) ?? {
-    isStacked: true,
-    baseBranch: metadata.baseBranch,
-    defaultBranch: metadata.defaultBranch!,
-    label: `Root of stack — ${metadata.headBranch}`,
-    source: "tree-discovered",
-  };
+  if (
+    !stackTree ||
+    stackTree.nodes.filter((n) => !n.isDefaultBranch).length <= 1
+  )
+    return null;
+  return (
+    getPRStackInfo(metadata) ?? {
+      isStacked: true,
+      baseBranch: metadata.baseBranch,
+      defaultBranch: metadata.defaultBranch!,
+      label: `Root of stack — ${metadata.headBranch}`,
+      source: "tree-discovered",
+    }
+  );
 }
 
 export function getPRDiffScopeOptions(
   metadata: PRMetadata | undefined,
-  hasLocalCheckout: boolean,
+  hasLocalCheckout: boolean
 ): PRDiffScopeOption[] {
   const stackInfo = getPRStackInfo(metadata);
 
@@ -82,18 +102,18 @@ export function getPRDiffScopeOptions(
 export async function resolvePRFullStackBaseRef(
   runtime: ReviewGitRuntime,
   defaultBranch: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<string | null> {
   const remoteRef = `origin/${defaultBranch}`;
   const remote = await runtime.runGit(
     ["show-ref", "--verify", "--quiet", `refs/remotes/${remoteRef}`],
-    { cwd },
+    { cwd }
   );
   if (remote.exitCode === 0) return remoteRef;
 
   const local = await runtime.runGit(
     ["show-ref", "--verify", "--quiet", `refs/heads/${defaultBranch}`],
-    { cwd },
+    { cwd }
   );
   if (local.exitCode === 0) return defaultBranch;
 
@@ -103,7 +123,7 @@ export async function resolvePRFullStackBaseRef(
 export async function runPRFullStackDiff(
   runtime: ReviewGitRuntime,
   metadata: PRMetadata,
-  cwd?: string,
+  cwd?: string
 ): Promise<DiffResult> {
   const defaultBranch = metadata.defaultBranch;
   if (!defaultBranch || !branchNameIsSafe(defaultBranch)) {
@@ -139,7 +159,8 @@ export async function runPRFullStackDiff(
     return {
       patch: "",
       label: "Full stack diff unavailable",
-      error: message.split("\n").find((line) => line.trim().length > 0) ?? message,
+      error:
+        message.split("\n").find((line) => line.trim().length > 0) ?? message,
     };
   }
 
@@ -165,7 +186,7 @@ const FULL_SHA_RE = /^[0-9a-f]{40,64}$/i;
 export async function runPRLayerLocalDiff(
   runtime: ReviewGitRuntime,
   metadata: PRMetadata,
-  cwd: string,
+  cwd: string
 ): Promise<DiffResult> {
   const unavailable = (error: string): DiffResult => ({
     patch: "",
@@ -183,7 +204,9 @@ export async function runPRLayerLocalDiff(
     ensureObjectAvailable(runtime, sha, { cwd });
 
   if (!(await ensureObject(metadata.headSha))) {
-    return unavailable(`PR head ${metadata.headSha} is not available in the local checkout.`);
+    return unavailable(
+      `PR head ${metadata.headSha} is not available in the local checkout.`
+    );
   }
 
   const diffArgsFor = (range: string[]): string[] => [
@@ -202,13 +225,22 @@ export async function runPRLayerLocalDiff(
   ];
 
   let range: string[] | null = null;
-  if (metadata.mergeBaseSha && FULL_SHA_RE.test(metadata.mergeBaseSha) && (await ensureObject(metadata.mergeBaseSha))) {
+  if (
+    metadata.mergeBaseSha &&
+    FULL_SHA_RE.test(metadata.mergeBaseSha) &&
+    (await ensureObject(metadata.mergeBaseSha))
+  ) {
     range = [metadata.mergeBaseSha, metadata.headSha];
-  } else if (FULL_SHA_RE.test(metadata.baseSha) && (await ensureObject(metadata.baseSha))) {
+  } else if (
+    FULL_SHA_RE.test(metadata.baseSha) &&
+    (await ensureObject(metadata.baseSha))
+  ) {
     range = [`${metadata.baseSha}...${metadata.headSha}`];
   }
   if (!range) {
-    return unavailable("Could not resolve the PR base commit in the local checkout.");
+    return unavailable(
+      "Could not resolve the PR base commit in the local checkout."
+    );
   }
 
   let patch: string;
@@ -216,7 +248,9 @@ export async function runPRLayerLocalDiff(
     patch = await runBoundedTrackedDiff(runtime, diffArgsFor(range), cwd);
   } catch (error) {
     const message = diffFailureMessage(error) || "git diff failed";
-    return unavailable(message.split("\n").find((line) => line.trim().length > 0) ?? message);
+    return unavailable(
+      message.split("\n").find((line) => line.trim().length > 0) ?? message
+    );
   }
   if (!patch.trim()) {
     return unavailable("Local recompute produced an empty diff.");
@@ -238,7 +272,7 @@ export async function runPRLayerLocalDiff(
 export async function getPRFullStackFingerprint(
   runtime: ReviewGitRuntime,
   metadata: PRMetadata,
-  cwd?: string,
+  cwd?: string
 ): Promise<string | null> {
   const defaultBranch = metadata.defaultBranch;
   if (!defaultBranch || !branchNameIsSafe(defaultBranch)) return null;
@@ -247,11 +281,14 @@ export async function getPRFullStackFingerprint(
 
   // --no-optional-locks: probes run on a background poll and must never take
   // git's index lock alongside concurrent agent git operations.
-  const head = await runtime.runGit(["--no-optional-locks", "rev-parse", "HEAD"], { cwd });
+  const head = await runtime.runGit(
+    ["--no-optional-locks", "rev-parse", "HEAD"],
+    { cwd }
+  );
   if (head.exitCode !== 0) return null;
   const mergeBase = await runtime.runGit(
     ["--no-optional-locks", "merge-base", "--end-of-options", baseRef, "HEAD"],
-    { cwd },
+    { cwd }
   );
   if (mergeBase.exitCode !== 0) return null;
   return `pr-full-stack:${mergeBase.stdout.trim()}:${head.stdout.trim()}`;
@@ -264,7 +301,7 @@ export async function getPRFullStackFingerprint(
 export async function checkoutPRHead(
   runtime: ReviewGitRuntime,
   metadata: PRMetadata,
-  cwd: string,
+  cwd: string
 ): Promise<boolean> {
   let head: { remote: string | null; ref: string };
   try {
@@ -273,7 +310,10 @@ export async function checkoutPRHead(
     return false;
   }
 
-  const fetch = await runtime.runGit(["fetch", head.remote ?? "origin", head.ref], { cwd });
+  const fetch = await runtime.runGit(
+    ["fetch", head.remote ?? "origin", head.ref],
+    { cwd }
+  );
   if (fetch.exitCode !== 0) return false;
 
   const checkout = await runtime.runGit(["checkout", "FETCH_HEAD"], { cwd });
@@ -286,7 +326,7 @@ export async function checkoutPRHead(
  */
 export function buildMinimalStackTree(
   metadata: PRMetadata,
-  stackInfo: PRStackInfo,
+  stackInfo: PRStackInfo
 ): PRStackTree {
   const nodes: PRStackNode[] = [];
 

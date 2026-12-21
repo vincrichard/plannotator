@@ -21,12 +21,13 @@
 // its tsconfig deliberately ships `lib: ["ESNext"]`, so the source cannot reach
 // for browser globals by accident. Only this harness runs in a DOM.
 import { describe, it, expect } from "bun:test";
-import { buildThemeListenerScript, DEFAULT_THEME_CLASS } from "./vscode-theme";
+
 import {
   applyPanelCookieDefaults,
   PANEL_SEED_COOKIE,
   PANEL_SEED_VERSION,
 } from "./cookie-proxy";
+import { buildThemeListenerScript, DEFAULT_THEME_CLASS } from "./vscode-theme";
 
 const hasDom = typeof document !== "undefined";
 
@@ -85,7 +86,7 @@ function mountBridge(classes: string, cookie = ""): Bridge {
   new Function("window", "document", "MutationObserver", js)(
     fakeWindow,
     fakeDocument,
-    MutationObserver,
+    MutationObserver
   );
 
   return {
@@ -105,7 +106,10 @@ async function settle(): Promise<void> {
 
 describe.skipIf(!hasDom)("theme bridge precedence", () => {
   it("leaves the app's light theme alone in a dark IDE (issue #1053)", () => {
-    const bridge = mountBridge(`${DEFAULT_THEME_CLASS} light`, "plannotator-theme=light");
+    const bridge = mountBridge(
+      `${DEFAULT_THEME_CLASS} light`,
+      "plannotator-theme=light"
+    );
 
     bridge.post(IDE_DARK);
 
@@ -209,7 +213,7 @@ describe.skipIf(!hasDom)("panel cookie seed feeding the bridge", () => {
     // by the app on first mount, never chosen by anyone.
     const bridge = mountBridge(
       DEFAULT_THEME_CLASS,
-      seededCookie({ "plannotator-theme": "dark" }),
+      seededCookie({ "plannotator-theme": "dark" })
     );
 
     bridge.post(IDE_LIGHT);
@@ -224,7 +228,7 @@ describe.skipIf(!hasDom)("panel cookie seed feeding the bridge", () => {
       seededCookie({
         "plannotator-theme": "dark",
         [PANEL_SEED_COOKIE]: PANEL_SEED_VERSION,
-      }),
+      })
     );
 
     bridge.post(IDE_LIGHT);
@@ -248,7 +252,10 @@ describe.skipIf(!hasDom)("panel cookie seed feeding the bridge", () => {
       { "plannotator-theme": "light", [PANEL_SEED_COOKIE]: PANEL_SEED_VERSION },
     ];
     for (const store of stores) {
-      const bridge = mountBridge(`${DEFAULT_THEME_CLASS} light`, seededCookie(store));
+      const bridge = mountBridge(
+        `${DEFAULT_THEME_CLASS} light`,
+        seededCookie(store)
+      );
 
       bridge.post(IDE_DARK);
 

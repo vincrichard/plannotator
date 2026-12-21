@@ -57,7 +57,7 @@ Feedback sent to agent
 Each harness reads the last assistant message differently:
 
 | Harness | Source | Method |
-|---------|--------|--------|
+| --- | --- | --- |
 | **Claude Code** | `~/.claude/projects/{slug}/*.jsonl` | Parses JSONL session logs, finds last assistant text blocks |
 | **OpenCode** | SDK | `client.session.messages()` API |
 | **Pi** | SDK | `ctx.sessionManager.getEntries()` API |

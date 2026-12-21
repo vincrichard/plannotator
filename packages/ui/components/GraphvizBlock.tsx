@@ -1,6 +1,7 @@
-import React from 'react';
-import { __setGraphvizRuntimeLoaderForTests } from '../utils/graphviz';
-import { DiagramBlock, type DiagramBlockProps } from './DiagramBlock';
+import React from "react";
+
+import { __setGraphvizRuntimeLoaderForTests } from "../utils/graphviz";
+import { DiagramBlock, type DiagramBlockProps } from "./DiagramBlock";
 
 /** Test hook: stand in for the engine import and shorten the retry delay
  * (the slot's, re-exported under the name the lazy-retry test uses). */
@@ -22,5 +23,5 @@ export const GraphvizBlock = React.memo(
     prev.onSelectAnnotation === next.onSelectAnnotation &&
     prev.onAddAnnotation === next.onAddAnnotation &&
     prev.readOnly === next.readOnly &&
-    prev.onRestoreReport === next.onRestoreReport,
+    prev.onRestoreReport === next.onRestoreReport
 );

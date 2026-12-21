@@ -1,9 +1,10 @@
-import React from 'react';
-import { Button } from './ui/button';
-import { cn } from '../lib/utils';
-import { Send, Check, X } from 'lucide-react';
+import { Send, Check, X } from "lucide-react";
+import React from "react";
 
-type ToolbarLabelBreakpoint = 'md' | 'lg';
+import { cn } from "../lib/utils";
+import { Button } from "./ui/button";
+
+type ToolbarLabelBreakpoint = "md" | "lg";
 
 interface FeedbackButtonProps {
   onClick: () => void;
@@ -21,12 +22,12 @@ export const FeedbackButton: React.FC<FeedbackButtonProps> = ({
   onClick,
   disabled = false,
   isLoading = false,
-  label = 'Send Feedback',
+  label = "Send Feedback",
   shortLabel,
-  loadingLabel = 'Sending...',
+  loadingLabel = "Sending...",
   shortLoadingLabel,
-  title = 'Send Feedback',
-  labelBreakpoint = 'md',
+  title = "Send Feedback",
+  labelBreakpoint = "md",
 }) => (
   <Button
     variant="outline"
@@ -38,15 +39,29 @@ export const FeedbackButton: React.FC<FeedbackButtonProps> = ({
   >
     {shortLabel ? (
       <>
-        <span className={labelBreakpoint === 'lg' ? 'hidden lg:inline xl:hidden' : 'hidden md:inline lg:hidden'}>
+        <span
+          className={
+            labelBreakpoint === "lg"
+              ? "hidden lg:inline xl:hidden"
+              : "hidden md:inline lg:hidden"
+          }
+        >
           {isLoading ? (shortLoadingLabel ?? loadingLabel) : shortLabel}
         </span>
-        <span className={labelBreakpoint === 'lg' ? 'hidden xl:inline' : 'hidden lg:inline'}>
+        <span
+          className={
+            labelBreakpoint === "lg" ? "hidden xl:inline" : "hidden lg:inline"
+          }
+        >
           {isLoading ? loadingLabel : label}
         </span>
       </>
     ) : (
-      <span className={labelBreakpoint === 'lg' ? 'hidden lg:inline' : 'hidden md:inline'}>
+      <span
+        className={
+          labelBreakpoint === "lg" ? "hidden lg:inline" : "hidden md:inline"
+        }
+      >
         {isLoading ? loadingLabel : label}
       </span>
     )}
@@ -73,13 +88,13 @@ export const ApproveButton: React.FC<ApproveButtonProps> = ({
   onClick,
   disabled = false,
   isLoading = false,
-  label = 'Approve',
-  loadingLabel = 'Approving...',
-  mobileLabel = 'OK',
-  mobileLoadingLabel = '...',
+  label = "Approve",
+  loadingLabel = "Approving...",
+  mobileLabel = "OK",
+  mobileLoadingLabel = "...",
   title,
   dimmed = false,
-  labelBreakpoint = 'md',
+  labelBreakpoint = "md",
 }) => (
   <Button
     variant="success"
@@ -89,14 +104,20 @@ export const ApproveButton: React.FC<ApproveButtonProps> = ({
     title={title}
     iconLeft={<Check className="size-3.5" />}
     className={cn(
-      disabled && 'bg-muted text-muted-foreground hover:bg-muted',
-      dimmed && !disabled && 'bg-success/50 text-success-foreground/70 hover:bg-success hover:text-success-foreground',
+      disabled && "bg-muted text-muted-foreground hover:bg-muted",
+      dimmed &&
+        !disabled &&
+        "bg-success/50 text-success-foreground/70 hover:bg-success hover:text-success-foreground"
     )}
   >
-    <span className={labelBreakpoint === 'lg' ? 'lg:hidden' : 'md:hidden'}>
+    <span className={labelBreakpoint === "lg" ? "lg:hidden" : "md:hidden"}>
       {isLoading ? mobileLoadingLabel : mobileLabel}
     </span>
-    <span className={labelBreakpoint === 'lg' ? 'hidden lg:inline' : 'hidden md:inline'}>
+    <span
+      className={
+        labelBreakpoint === "lg" ? "hidden lg:inline" : "hidden md:inline"
+      }
+    >
       {isLoading ? loadingLabel : label}
     </span>
   </Button>
@@ -111,49 +132,58 @@ interface ExitButtonProps {
   /** `'ghost'` renders the icon-only ghost-X form that sits beside the
    *  decision control. Default `'pill'` keeps every existing caller
    *  byte-identical. */
-  appearance?: 'pill' | 'ghost';
+  appearance?: "pill" | "ghost";
 }
 
 export const ExitButton: React.FC<ExitButtonProps> = ({
   onClick,
   disabled = false,
   isLoading = false,
-  title = 'Close session without sending feedback',
-  labelBreakpoint = 'md',
-  appearance = 'pill',
-}) => appearance === 'ghost' ? (
-  <Button
-    variant="ghost"
-    size="xs"
-    onClick={onClick}
-    disabled={disabled || isLoading}
-    title={title}
-    aria-label={title}
-    // Maintainer ruling (post-demo): a bare X carries "close without
-    // sending" semantics an unlabeled icon should not carry alone — the
-    // word renders at every breakpoint.
-    className="px-2 text-muted-foreground gap-1.5"
-  >
-    {isLoading ? '…' : (
-      <>
-        <X className="size-3.5" aria-hidden="true" />
-        <span>Close</span>
-      </>
-    )}
-  </Button>
-) : (
-  <Button
-    variant="secondary"
-    size="xs"
-    onClick={onClick}
-    disabled={disabled || isLoading}
-    title={title}
-    aria-label={title}
-    className="bg-muted text-muted-foreground hover:bg-muted/80"
-  >
-    <span className={labelBreakpoint === 'lg' ? 'lg:hidden' : 'md:hidden'}>
-      {isLoading ? '…' : <X className="size-3.5" aria-hidden="true" />}
-    </span>
-    <span className={labelBreakpoint === 'lg' ? 'hidden lg:inline' : 'hidden md:inline'}>{isLoading ? 'Closing...' : 'Close'}</span>
-  </Button>
-);
+  title = "Close session without sending feedback",
+  labelBreakpoint = "md",
+  appearance = "pill",
+}) =>
+  appearance === "ghost" ? (
+    <Button
+      variant="ghost"
+      size="xs"
+      onClick={onClick}
+      disabled={disabled || isLoading}
+      title={title}
+      aria-label={title}
+      // Maintainer ruling (post-demo): a bare X carries "close without
+      // sending" semantics an unlabeled icon should not carry alone — the
+      // word renders at every breakpoint.
+      className="text-muted-foreground gap-1.5 px-2"
+    >
+      {isLoading ? (
+        "…"
+      ) : (
+        <>
+          <X className="size-3.5" aria-hidden="true" />
+          <span>Close</span>
+        </>
+      )}
+    </Button>
+  ) : (
+    <Button
+      variant="secondary"
+      size="xs"
+      onClick={onClick}
+      disabled={disabled || isLoading}
+      title={title}
+      aria-label={title}
+      className="bg-muted text-muted-foreground hover:bg-muted/80"
+    >
+      <span className={labelBreakpoint === "lg" ? "lg:hidden" : "md:hidden"}>
+        {isLoading ? "…" : <X className="size-3.5" aria-hidden="true" />}
+      </span>
+      <span
+        className={
+          labelBreakpoint === "lg" ? "hidden lg:inline" : "hidden md:inline"
+        }
+      >
+        {isLoading ? "Closing..." : "Close"}
+      </span>
+    </Button>
+  );

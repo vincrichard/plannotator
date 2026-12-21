@@ -32,13 +32,33 @@ const MIN_SYMBOL_LENGTH = 2;
  * per-language list would have to be kept in step with the highlighter.
  */
 const KEYWORD_STOPLIST = new Set([
-  'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while',
-  'import', 'export', 'from', 'class', 'new', 'type', 'interface', 'async',
-  'await', 'pub', 'fn', 'def', 'self', 'this',
+  "const",
+  "let",
+  "var",
+  "function",
+  "return",
+  "if",
+  "else",
+  "for",
+  "while",
+  "import",
+  "export",
+  "from",
+  "class",
+  "new",
+  "type",
+  "interface",
+  "async",
+  "await",
+  "pub",
+  "fn",
+  "def",
+  "self",
+  "this",
 ]);
 
 function readCharOffset(element: Element | null): number | null {
-  const raw = element?.getAttribute('data-char');
+  const raw = element?.getAttribute("data-char");
   if (raw == null) return null;
   const offset = Number.parseInt(raw, 10);
   return Number.isNaN(offset) ? null : offset;
@@ -51,12 +71,12 @@ export interface StitchedToken {
 }
 
 export function stitchTokenIdentifier(
-  tokenElement: HTMLElement,
+  tokenElement: HTMLElement
 ): StitchedToken | null {
   const charStart = readCharOffset(tokenElement);
   if (charStart == null) return null;
 
-  const text = tokenElement.textContent ?? '';
+  const text = tokenElement.textContent ?? "";
   if (!FRAGMENT.test(text)) return null;
 
   let symbol = text;
@@ -69,7 +89,7 @@ export function stitchTokenIdentifier(
     sibling = sibling.previousElementSibling
   ) {
     const offset = readCharOffset(sibling);
-    const siblingText = sibling.textContent ?? '';
+    const siblingText = sibling.textContent ?? "";
     if (offset == null || !FRAGMENT.test(siblingText)) break;
     if (offset + siblingText.length !== start) break;
     symbol = siblingText + symbol;
@@ -82,7 +102,7 @@ export function stitchTokenIdentifier(
     sibling = sibling.nextElementSibling
   ) {
     const offset = readCharOffset(sibling);
-    const siblingText = sibling.textContent ?? '';
+    const siblingText = sibling.textContent ?? "";
     if (offset == null || !FRAGMENT.test(siblingText)) break;
     if (offset !== end) break;
     symbol += siblingText;

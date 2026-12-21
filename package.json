@@ -3,18 +3,18 @@
   "version": "0.28.20",
   "private": true,
   "description": "Interactive Plan Review for Claude Code - annotate plans visually, share with team, automatically send feedback",
-  "author": "backnotprop",
-  "license": "MIT OR Apache-2.0",
-  "bin": {
-    "plannotator": "bin/plannotator.js"
+  "homepage": "https://github.com/backnotprop/plannotator",
+  "bugs": {
+    "url": "https://github.com/backnotprop/plannotator/issues"
   },
+  "license": "MIT OR Apache-2.0",
+  "author": "backnotprop",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/backnotprop/plannotator.git"
   },
-  "homepage": "https://github.com/backnotprop/plannotator",
-  "bugs": {
-    "url": "https://github.com/backnotprop/plannotator/issues"
+  "bin": {
+    "plannotator": "bin/plannotator.js"
   },
   "workspaces": [
     "apps/*",

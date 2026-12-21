@@ -26,7 +26,7 @@ export interface RemoteShareOptions {
 export async function generateRemoteShareUrl(
   plan: string,
   shareBaseUrl?: string,
-  options: RemoteShareOptions = {},
+  options: RemoteShareOptions = {}
 ): Promise<string> {
   const base = shareBaseUrl || DEFAULT_SHARE_BASE;
   if (options.rawHtml) {
@@ -36,7 +36,7 @@ export async function generateRemoteShareUrl(
       { p: plan, a: [], h: options.rawHtml, r: "html" },
       base,
       options.pasteApiUrl,
-      options.fetchImpl,
+      options.fetchImpl
     );
   }
   const hash = await compress({ p: plan, a: [] });
@@ -47,7 +47,7 @@ async function generateRemotePasteShareUrl(
   payload: unknown,
   shareBaseUrl: string,
   pasteApiUrl = DEFAULT_PASTE_API,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = fetch
 ): Promise<string> {
   const compressed = await compress(payload);
   const { ciphertext, key } = await encrypt(compressed);
@@ -60,7 +60,12 @@ async function generateRemotePasteShareUrl(
   });
 
   if (!response.ok) {
-    throw new Error(await readPasteError(response, `Paste service returned ${response.status}`));
+    throw new Error(
+      await readPasteError(
+        response,
+        `Paste service returned ${response.status}`
+      )
+    );
   }
 
   const result = (await response.json()) as { id?: unknown };
@@ -79,10 +84,15 @@ function base64UrlEncode(value: string): string {
   return btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
 
-async function readPasteError(response: Response, fallback: string): Promise<string> {
+async function readPasteError(
+  response: Response,
+  fallback: string
+): Promise<string> {
   try {
     const body = (await response.json()) as { error?: unknown };
-    return typeof body.error === "string" && body.error.trim() ? body.error : fallback;
+    return typeof body.error === "string" && body.error.trim()
+      ? body.error
+      : fallback;
   } catch {
     return fallback;
   }
@@ -107,15 +117,19 @@ export async function writeRemoteShareLink(
   shareBaseUrl: string | undefined,
   verb: string,
   noun: string,
-  options: RemoteShareOptions = {},
+  options: RemoteShareOptions = {}
 ): Promise<void> {
   try {
-    const shareUrl = await generateRemoteShareUrl(content, shareBaseUrl, options);
+    const shareUrl = await generateRemoteShareUrl(
+      content,
+      shareBaseUrl,
+      options
+    );
     const size = formatSize(new TextEncoder().encode(shareUrl).length);
     process.stderr.write(
       `\n  Open this link on your local machine to ${verb}:\n` +
-      `  ${shareUrl}\n\n` +
-      `  (${size} — ${noun}, annotations added in browser)\n\n`
+        `  ${shareUrl}\n\n` +
+        `  (${size} — ${noun}, annotations added in browser)\n\n`
     );
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -124,7 +138,7 @@ export async function writeRemoteShareLink(
       : "";
     process.stderr.write(
       `\n  Warning: could not create remote share link for ${noun}.\n` +
-      `  ${reason}.${pasteHint}\n\n`
+        `  ${reason}.${pasteHint}\n\n`
     );
   }
 }

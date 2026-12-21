@@ -15,7 +15,20 @@
  */
 
 import { homedir } from "node:os";
-import { loadConfig, parseUpdateCheckEnv, resolveUpdateCheck } from "@plannotator/shared/config";
+
+import {
+  autoUpdatePaths,
+  beginManualUpdate,
+  isManagedBinary,
+  managedBinaryPath,
+  runInstallerForeground,
+  type InstallerLaunch,
+} from "@plannotator/server/auto-update";
+import {
+  loadConfig,
+  parseUpdateCheckEnv,
+  resolveUpdateCheck,
+} from "@plannotator/shared/config";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { readInboxRegistry } from "@plannotator/shared/inbox/registry";
 import {
@@ -31,14 +44,7 @@ import {
   runReleaseCheck,
   type FetchReleaseResult,
 } from "@plannotator/shared/update-check";
-import {
-  autoUpdatePaths,
-  beginManualUpdate,
-  isManagedBinary,
-  managedBinaryPath,
-  runInstallerForeground,
-  type InstallerLaunch,
-} from "@plannotator/server/auto-update";
+
 import { UPDATE_COMMAND_USAGE } from "./cli";
 
 export interface UpdateCommandDeps {
@@ -51,17 +57,25 @@ export interface UpdateCommandDeps {
   out?: (text: string) => void;
   err?: (text: string) => void;
   fetchRelease?: () => Promise<FetchReleaseResult>;
-  runInstaller?: (launch: InstallerLaunch, write: (chunk: string) => void) => Promise<number>;
+  runInstaller?: (
+    launch: InstallerLaunch,
+    write: (chunk: string) => void
+  ) => Promise<number>;
 }
 
 function checksOffSource(env: NodeJS.ProcessEnv): string | null {
   const fromEnv = parseUpdateCheckEnv(env);
   if (fromEnv === false) return "PLANNOTATOR_UPDATE_CHECK=0";
   if (fromEnv === true) return null;
-  return resolveUpdateCheck(loadConfig(), env) ? null : '{ "updateCheck": false } in config.json';
+  return resolveUpdateCheck(loadConfig(), env)
+    ? null
+    : '{ "updateCheck": false } in config.json';
 }
 
-export async function runUpdateCommand(args: string[], deps: UpdateCommandDeps): Promise<number> {
+export async function runUpdateCommand(
+  args: string[],
+  deps: UpdateCommandDeps
+): Promise<number> {
   const out = deps.out ?? ((t: string) => process.stdout.write(t));
   const err = deps.err ?? ((t: string) => process.stderr.write(t));
   const env = deps.env ?? process.env;
@@ -84,7 +98,7 @@ export async function runUpdateCommand(args: string[], deps: UpdateCommandDeps):
   if (!current || !parseStableVersion(current)) {
     err(
       "This is a development build of Plannotator (no release version), so there is nothing to update.\n" +
-        `To install a release: ${command}\n`,
+        `To install a release: ${command}\n`
     );
     return 1;
   }
@@ -105,7 +119,9 @@ export async function runUpdateCommand(args: string[], deps: UpdateCommandDeps):
   }
   const latest = knownLatestRelease(readUpdateState(dataDir))?.version ?? null;
   if (!latest || !isNewerStableVersion(latest, current)) {
-    out(`Plannotator ${current} is installed. Up to date (checked just now).\n`);
+    out(
+      `Plannotator ${current} is installed. Up to date (checked just now).\n`
+    );
     return 0;
   }
 
@@ -128,12 +144,14 @@ export async function runUpdateCommand(args: string[], deps: UpdateCommandDeps):
   if (begun.outcome === "unmanaged") {
     err(
       "This copy of Plannotator was not installed by the install script, so it can't update itself\n" +
-        `(the install script manages ${managedBinaryPath(platform, env, home)}). Run:\n  ${command}\n`,
+        `(the install script manages ${managedBinaryPath(platform, env, home)}). Run:\n  ${command}\n`
     );
     return 1;
   }
   if (begun.outcome === "locked") {
-    err(`Another update is already running. Its output is in ${autoUpdatePaths(dataDir).log}\n`);
+    err(
+      `Another update is already running. Its output is in ${autoUpdatePaths(dataDir).log}\n`
+    );
     return 1;
   }
   if (begun.outcome !== "ready") {
@@ -145,13 +163,13 @@ export async function runUpdateCommand(args: string[], deps: UpdateCommandDeps):
   out(
     shown.length > 0
       ? `Installing v${latest} with your last install's choices: ${shown.join(" ")}\n`
-      : `Installing v${latest}.\n`,
+      : `Installing v${latest}.\n`
   );
   const run = deps.runInstaller ?? runInstallerForeground;
   const code = await run(begun.launch, out);
   if (code === 130) {
     err(
-      `The update was interrupted. Plannotator is still ${current}; the lock is released, so run plannotator update again when you like.\n`,
+      `The update was interrupted. Plannotator is still ${current}; the lock is released, so run plannotator update again when you like.\n`
     );
     return 130;
   }
@@ -159,7 +177,7 @@ export async function runUpdateCommand(args: string[], deps: UpdateCommandDeps):
     err(
       `The update didn't install: the install script exited with code ${code}. Plannotator is still ${current}.\n` +
         `The log says what went wrong: ${autoUpdatePaths(dataDir).log}\n` +
-        `Or run the install script yourself: ${command}\n`,
+        `Or run the install script yourself: ${command}\n`
     );
     return 1;
   }
@@ -167,10 +185,12 @@ export async function runUpdateCommand(args: string[], deps: UpdateCommandDeps):
   out(
     readInboxRegistry(dataDir)
       ? `Open reviews keep running on ${current}. The Inbox shows Update to restart onto ${latest}.\n`
-      : `Open reviews keep running on ${current}; new ones start on ${latest}.\n`,
+      : `Open reviews keep running on ${current}; new ones start on ${latest}.\n`
   );
   if (begun.launch.flags.includes("skip-claude-plugin")) {
-    out(`The Claude Code plugin updates separately: ${CLAUDE_PLUGIN_UPDATE_COMMANDS.join(" && ")}\n`);
+    out(
+      `The Claude Code plugin updates separately: ${CLAUDE_PLUGIN_UPDATE_COMMANDS.join(" && ")}\n`
+    );
   }
   return 0;
 }

@@ -1,4 +1,9 @@
 import {
+  WorkspaceReviewSession,
+  type WorkspaceReviewBuildOptions,
+} from "@plannotator/shared/review-workspace";
+
+import {
   canStageFiles,
   detectManagedVcs,
   getVcsContext,
@@ -9,10 +14,6 @@ import {
   stageFile,
   unstageFile,
 } from "./vcs";
-import {
-  WorkspaceReviewSession,
-  type WorkspaceReviewBuildOptions,
-} from "@plannotator/shared/review-workspace";
 
 export {
   WorkspaceReviewSession,
@@ -51,7 +52,7 @@ const workspaceRuntime = {
 
 export async function buildLocalWorkspaceReview(
   root: string,
-  options: WorkspaceReviewBuildOptions = {},
+  options: WorkspaceReviewBuildOptions = {}
 ): Promise<WorkspaceReviewSession> {
   return WorkspaceReviewSession.create(workspaceRuntime, root, options);
 }

@@ -1,6 +1,7 @@
 import type { Origin } from "@plannotator/shared/agents";
 import type { PlannotatorConfig } from "@plannotator/shared/config";
 import { getAnnotateApprovedWithNotesPrompt } from "@plannotator/shared/prompts";
+
 import type { AnnotateOutcome } from "./strict-annotate-result";
 
 export type { AnnotateOutcome } from "./strict-annotate-result";
@@ -44,7 +45,7 @@ const APPROVED_PLAINTEXT_MARKER = "The user approved.";
  * on approval.
  */
 export function supportsAnnotateApprovalNotes(
-  options: AnnotateApprovalCapabilityOptions,
+  options: AnnotateApprovalCapabilityOptions
 ): boolean {
   return options.gate && !options.hook;
 }
@@ -57,7 +58,7 @@ export function supportsAnnotateApprovalNotes(
  * the exact timing of the response.
  */
 export function supportsAnnotateClientLease(
-  options: AnnotateClientLeaseCapabilityOptions,
+  options: AnnotateClientLeaseCapabilityOptions
 ): boolean {
   return options.gate && options.json && !options.hook && !options.isRemote;
 }
@@ -77,7 +78,7 @@ export function formatAnnotateOutcome(
   result: AnnotateOutcome,
   options: AnnotateOutputOptions,
   /** The approval-notes framing (plaintext) and the session's target (`--json`). */
-  extra: AnnotateApprovalNotesContext & AnnotateOutcomeExtra = {},
+  extra: AnnotateApprovalNotesContext & AnnotateOutcomeExtra = {}
 ): string | null {
   if (options.hook) {
     if (result.approved || result.exit) return null;
@@ -90,10 +91,18 @@ export function formatAnnotateOutcome(
     // Additive: how many annotations the decision carried, so a host can name
     // the count in the message it delivers (the OpenCode bridge's decision
     // heading). Absent when the decision carried no annotations list.
-    const count = Array.isArray(result.annotations) ? { annotationCount: result.annotations.length } : {};
-    const target = extra.target === undefined || extra.target.length === 0
-      ? {}
-      : { target: typeof extra.target === "string" ? extra.target : [...extra.target] };
+    const count = Array.isArray(result.annotations)
+      ? { annotationCount: result.annotations.length }
+      : {};
+    const target =
+      extra.target === undefined || extra.target.length === 0
+        ? {}
+        : {
+            target:
+              typeof extra.target === "string"
+                ? extra.target
+                : [...extra.target],
+          };
     if (result.approved) {
       return JSON.stringify({
         decision: "approved",
@@ -102,7 +111,8 @@ export function formatAnnotateOutcome(
         ...target,
       });
     }
-    if (result.exit) return JSON.stringify({ decision: "dismissed", ...target });
+    if (result.exit)
+      return JSON.stringify({ decision: "dismissed", ...target });
     return JSON.stringify({
       decision: "annotated",
       feedback: result.feedback || "",
@@ -130,8 +140,11 @@ export function formatAnnotateOutcome(
 }
 
 export function createAnnotateOutcomeEmitter(
-  options: AnnotateOutputOptions,
-): (result: AnnotateOutcome, extra?: AnnotateApprovalNotesContext & AnnotateOutcomeExtra) => void {
+  options: AnnotateOutputOptions
+): (
+  result: AnnotateOutcome,
+  extra?: AnnotateApprovalNotesContext & AnnotateOutcomeExtra
+) => void {
   return (result, extra) => {
     const output = formatAnnotateOutcome(result, options, extra);
     if (output !== null) console.log(output);

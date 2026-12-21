@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import {
   assertAlert,
   assertExpectedHost,
@@ -23,20 +24,20 @@ const report = parseZapReport(
       },
     ],
   }),
-  "fixture",
+  "fixture"
 );
 
 describe("DAST report validation", () => {
   test("validates the target host and controlled rule", () => {
     expect(() =>
-      assertExpectedHost(report, "plannotator-dast-target"),
+      assertExpectedHost(report, "plannotator-dast-target")
     ).not.toThrow();
     expect(() => assertAlert(report, "10020")).not.toThrow();
   });
 
   test("rejects an absent target or detector-health rule", () => {
     expect(() =>
-      assertExpectedHost(report, "production.example.com"),
+      assertExpectedHost(report, "production.example.com")
     ).toThrow();
     expect(() => assertAlert(report, "missing-rule")).toThrow();
   });
@@ -49,10 +50,10 @@ describe("DAST report validation", () => {
           { "@host": "production.example.com", alerts: [] },
         ],
       }),
-      "mixed-host fixture",
+      "mixed-host fixture"
     );
     expect(() =>
-      assertExpectedHost(mixedHostReport, "plannotator-dast-target"),
+      assertExpectedHost(mixedHostReport, "plannotator-dast-target")
     ).toThrow("outside the allowlist");
   });
 
@@ -69,19 +70,19 @@ describe("DAST report validation", () => {
     expect(() => assertHealthyZapLog("ERROR database write failed")).toThrow();
     expect(() =>
       assertHealthyZapLog(
-        "The actual Response Body length 20000000 is greater than the configured response body length 16777216",
-      ),
+        "The actual Response Body length 20000000 is greater than the configured response body length 16777216"
+      )
     ).toThrow();
     expect(() =>
       assertHealthyZapLog(
-        "WARN ClientSpiderTask - Task 1 failed Unable to obtain driver",
-      ),
+        "WARN ClientSpiderTask - Task 1 failed Unable to obtain driver"
+      )
     ).toThrow();
     expect(() =>
-      assertHealthyZapLog("WARN Data cache size limit is reached: 32000"),
+      assertHealthyZapLog("WARN Data cache size limit is reached: 32000")
     ).toThrow();
     expect(() =>
-      assertHealthyZapLog("java.io.IOException: No space left on device"),
+      assertHealthyZapLog("java.io.IOException: No space left on device")
     ).toThrow();
   });
 

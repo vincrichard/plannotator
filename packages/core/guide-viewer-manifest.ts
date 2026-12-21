@@ -5,12 +5,12 @@
 import type { GuideViewerAssets } from "./guide-format";
 
 export const GUIDE_VIEWER_MANIFEST: Omit<GuideViewerAssets, "baseUrl"> = {
-  js: "viewer.CMuCC-bO.js",
-  css: "viewer.DVz5h9GX.css",
+  js: "viewer.CeldGIso.js",
+  css: "viewer.CaLD1FNw.css",
   jsIntegrity:
-    "sha384-BdbU3ZJvnHXbMKkmpMNGUvlySdk8rhIfh9jzoa7BUc7XXTlhHlN0zjSsuPT0eS7d",
+    "sha384-5E/k4fHH+yDGTtemQBMrWMY6WijVemGzYe8BaEAUNqy075SrkhxGnEEHfRtZyHwi",
   cssIntegrity:
-    "sha384-VEgWbvyiFKhEVBmlm9o6FECZjJy4aWGR7Ajwy/xRewVJwiito29PUNAgJjWAhbQE",
+    "sha384-aMhNevOzjhZnlxMaKN94L1iYb7idTPz1USYSPbplsV0E2XzUW30tTlCETQAZc3T6",
   langs: {
     astro: "chunks/astro.Ts5EKq2l.js",
     c: "chunks/c.BIGW1oBm.js",

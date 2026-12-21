@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+
 import type { AgentTerminalAgent } from "@plannotator/core/agent-terminal";
+
 import {
   resolveAnnotateAgentId,
   resolveAnnotateAgentTerminalPlacement,
@@ -25,8 +27,8 @@ describe("resolveAnnotateAgentId", () => {
     expect(
       resolveAnnotateAgentId(
         agents.map((agent) => ({ ...agent, available: false })),
-        "claude",
-      ),
+        "claude"
+      )
     ).toBe("");
   });
 });

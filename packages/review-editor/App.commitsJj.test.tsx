@@ -14,14 +14,15 @@
  *    default once, exactly like a git commit diff.
  */
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+
+import { configStore } from "@plannotator/ui/config";
 import {
   resetStorageBackend,
   setStorageBackend,
   type StorageBackend,
 } from "@plannotator/ui/utils/storage";
-import { configStore } from "@plannotator/ui/config";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 // Vite-only virtual module (`?worker&inline`), stubbed like App.panelView.test.tsx.
 mock.module("./workerPool", () => ({
@@ -32,7 +33,7 @@ mock.module("./workerPool", () => ({
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 
@@ -43,16 +44,17 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-const patchFor = (path: string) => [
-  `diff --git a/${path} b/${path}`,
-  "index 0000001..0000002 100644",
-  `--- a/${path}`,
-  `+++ b/${path}`,
-  "@@ -1 +1 @@",
-  "-a",
-  "+b",
-  "",
-].join("\n");
+const patchFor = (path: string) =>
+  [
+    `diff --git a/${path} b/${path}`,
+    "index 0000001..0000002 100644",
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    "@@ -1 +1 @@",
+    "-a",
+    "+b",
+    "",
+  ].join("\n");
 
 const HEAD_ID = "1".repeat(40);
 const PARENT_ID = "2".repeat(40);
@@ -72,8 +74,26 @@ const JJ_CONTEXT = {
 
 const COMMITS_PAGE = {
   commits: [
-    { sha: HEAD_ID, shortSha: "kmqzsnwp", subject: "wire the parser", author: "Rail Test", authorEmail: "r@example.invalid", committedAt: Date.now(), isHead: true, isPastBase: false },
-    { sha: PARENT_ID, shortSha: "vvsznypo", subject: "base", author: "Rail Test", authorEmail: "r@example.invalid", committedAt: Date.now(), isHead: false, isPastBase: true },
+    {
+      sha: HEAD_ID,
+      shortSha: "kmqzsnwp",
+      subject: "wire the parser",
+      author: "Rail Test",
+      authorEmail: "r@example.invalid",
+      committedAt: Date.now(),
+      isHead: true,
+      isPastBase: false,
+    },
+    {
+      sha: PARENT_ID,
+      shortSha: "vvsznypo",
+      subject: "base",
+      author: "Rail Test",
+      authorEmail: "r@example.invalid",
+      committedAt: Date.now(),
+      isHead: false,
+      isPastBase: true,
+    },
   ],
   hasMore: false,
   base: "main@origin",
@@ -102,7 +122,8 @@ function makeFetch(initialDiffType: string): typeof fetch {
   // that call signature and not `fetch.preconnect`.
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://")) return new Response(null, { status: 404 });
+    if (rawUrl.startsWith("https://"))
+      return new Response(null, { status: 404 });
     const url = new URL(rawUrl, "http://localhost");
     if (url.pathname === "/api/diff") {
       return Response.json({
@@ -117,12 +138,17 @@ function makeFetch(initialDiffType: string): typeof fetch {
       });
     }
     if (url.pathname === "/api/diff/switch") {
-      const body = JSON.parse(String(init?.body ?? "{}")) as { diffType: string; base?: string };
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        diffType: string;
+        base?: string;
+      };
       switchRequests.push(body);
       const isCommit = body.diffType.startsWith("jj-commit:");
       return Response.json({
         rawPatch: patchFor(isCommit ? "src/parser.ts" : "src/current.ts"),
-        gitRef: isCommit ? "Commit kmqzsnwp — wire the parser" : "Current change",
+        gitRef: isCommit
+          ? "Commit kmqzsnwp — wire the parser"
+          : "Current change",
         snapshotId: `snap-${switchRequests.length + 1}`,
         diffType: body.diffType,
         base: "trunk()",
@@ -141,10 +167,20 @@ function makeFetch(initialDiffType: string): typeof fetch {
       });
     }
     if (url.pathname === "/api/commits") return Response.json(COMMITS_PAGE);
-    if (url.pathname === "/api/diff/fresh") return Response.json({ fresh: true });
-    if (url.pathname === "/api/review-discussions") return Response.json({ supported: false, available: false, snapshotId: "", version: 0, threads: [] });
-    if (url.pathname === "/api/ai/capabilities") return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft") return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/diff/fresh")
+      return Response.json({ fresh: true });
+    if (url.pathname === "/api/review-discussions")
+      return Response.json({
+        supported: false,
+        available: false,
+        snapshotId: "",
+        version: 0,
+        threads: [],
+      });
+    if (url.pathname === "/api/ai/capabilities")
+      return Response.json({ available: false, providers: [] });
+    if (url.pathname === "/api/draft")
+      return Response.json({ error: "Not found" }, { status: 404 });
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
@@ -154,9 +190,12 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 function panelSegment(label: string): HTMLButtonElement | undefined {
-  const group = document.querySelector<HTMLElement>('[role="group"][aria-label="Panel view"]');
-  return Array.from(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])
-    .find((el) => el.textContent?.trim() === label);
+  const group = document.querySelector<HTMLElement>(
+    '[role="group"][aria-label="Panel view"]'
+  );
+  return Array.from(
+    group?.querySelectorAll<HTMLButtonElement>("button") ?? []
+  ).find((el) => el.textContent?.trim() === label);
 }
 
 async function settle(): Promise<void> {
@@ -225,8 +264,13 @@ describe.if(hasDom)("Commits view in a jj session", () => {
     await waitFor(() => switchRequests.length > 0, "the auto-select switch");
     expect(switchRequests[0].diffType).toBe(`jj-commit:${HEAD_ID}`);
     // The working copy row carries jj's own badge.
-    await waitFor(() => document.body.textContent?.includes("wire the parser") ?? false, "the rail");
-    const badges = Array.from(document.querySelectorAll("span")).map((el) => el.textContent?.trim());
+    await waitFor(
+      () => document.body.textContent?.includes("wire the parser") ?? false,
+      "the rail"
+    );
+    const badges = Array.from(document.querySelectorAll("span")).map((el) =>
+      el.textContent?.trim()
+    );
     expect(badges).toContain("@");
     expect(badges).not.toContain("HEAD");
 

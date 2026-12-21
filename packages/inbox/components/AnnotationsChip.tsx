@@ -1,8 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import type { InboxAnnotationRecord, InboxAttachmentState } from '@plannotator/core/inbox-types';
-import { annotationOf, recordQuote, recordTag } from '../attachments';
-import { plural } from '../format';
-import { Icon } from '../icons';
+import type {
+  InboxAnnotationRecord,
+  InboxAttachmentState,
+} from "@plannotator/core/inbox-types";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+
+import { annotationOf, recordQuote, recordTag } from "../attachments";
+import { plural } from "../format";
+import { Icon } from "../icons";
 
 export interface AnnotationsChipProps {
   records: readonly InboxAnnotationRecord[];
@@ -20,28 +30,37 @@ export interface AnnotationsChipProps {
  * at that place. Escape or a click outside closes it. With none, the chip
  * dims to "No annotations".
  */
-export function AnnotationsChip({ records, attachments, onEdit, onRemove, onOpen }: AnnotationsChipProps) {
+export function AnnotationsChip({
+  records,
+  attachments,
+  onEdit,
+  onRemove,
+  onOpen,
+}: AnnotationsChipProps) {
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(
+    null
+  );
   const [busy, setBusy] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+      if (rootRef.current && !rootRef.current.contains(event.target as Node))
+        setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== "Escape") return;
       event.stopPropagation();
       if (editing) setEditing(null);
       else setOpen(false);
     };
-    window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey, true);
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
     return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [open, editing]);
 
@@ -61,7 +80,7 @@ export function AnnotationsChip({ records, attachments, onEdit, onRemove, onOpen
     const place = () => {
       const pop = popRef.current;
       const chip = rootRef.current;
-      if (!pop || !chip || getComputedStyle(pop).position !== 'absolute') {
+      if (!pop || !chip || getComputedStyle(pop).position !== "absolute") {
         setShift(0);
         return;
       }
@@ -71,18 +90,24 @@ export function AnnotationsChip({ records, attachments, onEdit, onRemove, onOpen
       const viewRight = document.documentElement.clientWidth - margin;
       let left = chipLeft;
       if (left + width > viewRight) {
-        const boxRight = chip.closest('.ib-rbox')?.getBoundingClientRect().right ?? viewRight;
+        const boxRight =
+          chip.closest(".ib-rbox")?.getBoundingClientRect().right ?? viewRight;
         left = Math.min(boxRight, viewRight) - width;
       }
       setShift(Math.round(Math.max(margin, left) - chipLeft));
     };
     place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open]);
 
   const name = (record: InboxAnnotationRecord) =>
-    record.guide ? record.path : (attachments.find((a) => a.id === record.attachment_id) ?? attachments.find((a) => a.path === record.path))?.name ?? record.path;
+    record.guide
+      ? record.path
+      : ((
+          attachments.find((a) => a.id === record.attachment_id) ??
+          attachments.find((a) => a.path === record.path)
+        )?.name ?? record.path);
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -98,28 +123,37 @@ export function AnnotationsChip({ records, attachments, onEdit, onRemove, onOpen
     <div className="ib-annchip" ref={rootRef}>
       <button
         type="button"
-        className={`ib-rchip ib-ann${open ? ' ib-on' : ''}${count === 0 ? ' ib-none' : ''}`}
+        className={`ib-rchip ib-ann${open ? " ib-on" : ""}${count === 0 ? " ib-none" : ""}`}
         data-annotations-chip=""
         aria-expanded={open}
         disabled={count === 0}
         onClick={() => setOpen((v) => !v)}
       >
         <Icon name="comment" size={13} />
-        {count > 0 ? plural(count, 'annotation') : 'No annotations'}
+        {count > 0 ? plural(count, "annotation") : "No annotations"}
       </button>
       {open && (
         <div
           ref={popRef}
           className="ib-annpop"
           role="dialog"
-          aria-label={`${plural(count, 'annotation')} ride this reply`}
-          style={shift ? ({ '--ib-annpop-shift': `${shift}px` } as CSSProperties) : undefined}
+          aria-label={`${plural(count, "annotation")} ride this reply`}
+          style={
+            shift
+              ? ({ "--ib-annpop-shift": `${shift}px` } as CSSProperties)
+              : undefined
+          }
         >
           <div className="ib-aph">
-            <b>{plural(count, 'annotation')}</b>
+            <b>{plural(count, "annotation")}</b>
             <span className="ib-mut">ride this reply</span>
             <span className="ib-sp" />
-            <button type="button" className="ib-iconbtn" onClick={() => setOpen(false)} aria-label="Close the list">
+            <button
+              type="button"
+              className="ib-iconbtn"
+              onClick={() => setOpen(false)}
+              aria-label="Close the list"
+            >
               <Icon name="x" />
             </button>
           </div>
@@ -129,7 +163,11 @@ export function AnnotationsChip({ records, attachments, onEdit, onRemove, onOpen
             const quote = recordQuote(record);
             const isEditing = editing?.id === record.id;
             return (
-              <div className={`ib-arow${isEditing ? ' ib-ed' : ''}`} key={record.id} data-annotation-row={record.id}>
+              <div
+                className={`ib-arow${isEditing ? " ib-ed" : ""}`}
+                key={record.id}
+                data-annotation-row={record.id}
+              >
                 <div className="ib-a1">
                   <button
                     type="button"
@@ -140,16 +178,34 @@ export function AnnotationsChip({ records, attachments, onEdit, onRemove, onOpen
                     }}
                   >
                     {name(record)}
-                    {record.guide ? ' (guided review)' : record.version !== 'current' ? ' (sent)' : ''}
+                    {record.guide
+                      ? " (guided review)"
+                      : record.version !== "current"
+                        ? " (sent)"
+                        : ""}
                   </button>
                   {tag && <span className="ib-mini">{tag}</span>}
                   {!isEditing && (
                     <>
                       <span className="ib-sp" />
-                      <button type="button" className="ib-aa" onClick={() => setEditing({ id: record.id, text: annotation.text ?? '' })}>
+                      <button
+                        type="button"
+                        className="ib-aa"
+                        onClick={() =>
+                          setEditing({
+                            id: record.id,
+                            text: annotation.text ?? "",
+                          })
+                        }
+                      >
                         Edit
                       </button>
-                      <button type="button" className="ib-aa" disabled={busy} onClick={() => void run(() => onRemove(record))}>
+                      <button
+                        type="button"
+                        className="ib-aa"
+                        disabled={busy}
+                        onClick={() => void run(() => onRemove(record))}
+                      >
                         Remove
                       </button>
                     </>
@@ -164,9 +220,14 @@ export function AnnotationsChip({ records, attachments, onEdit, onRemove, onOpen
                       value={editing.text}
                       autoFocus
                       rows={2}
-                      onChange={(event) => setEditing({ id: record.id, text: event.target.value })}
+                      onChange={(event) =>
+                        setEditing({ id: record.id, text: event.target.value })
+                      }
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                        if (
+                          event.key === "Enter" &&
+                          (event.metaKey || event.ctrlKey)
+                        ) {
                           event.preventDefault();
                           void run(async () => {
                             await onEdit(record, editing.text);
@@ -176,11 +237,20 @@ export function AnnotationsChip({ records, attachments, onEdit, onRemove, onOpen
                       }}
                     />
                     <div className="ib-abt">
-                      <button type="button" className="ib-del-l" disabled={busy} onClick={() => void run(() => onRemove(record))}>
+                      <button
+                        type="button"
+                        className="ib-del-l"
+                        disabled={busy}
+                        onClick={() => void run(() => onRemove(record))}
+                      >
                         Remove
                       </button>
                       <span className="ib-sp" />
-                      <button type="button" className="ib-btn ib-sm ib-ghost" onClick={() => setEditing(null)}>
+                      <button
+                        type="button"
+                        className="ib-btn ib-sm ib-ghost"
+                        onClick={() => setEditing(null)}
+                      >
                         Cancel
                       </button>
                       <button

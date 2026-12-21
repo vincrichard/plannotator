@@ -31,7 +31,12 @@ export function useLocalLinkResolver(): LocalLinkResolver | null {
 }
 
 /** A click the browser would open in a new tab or window: Cmd/Ctrl/Shift, or not the main button. */
-export function isNewTabClick(event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; button: number }): boolean {
+export function isNewTabClick(event: {
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  button: number;
+}): boolean {
   return event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0;
 }
 
@@ -43,7 +48,8 @@ export function isNewTabClick(event: { metaKey: boolean; ctrlKey: boolean; shift
  */
 export function isLocalLinkTarget(href: string): boolean {
   const target = href.trim();
-  if (target === "" || target.startsWith("#") || target.startsWith("//")) return false;
+  if (target === "" || target.startsWith("#") || target.startsWith("//"))
+    return false;
   if (/^[a-z]:[\\/]/i.test(target)) return true;
   return !/^[a-z][a-z0-9+.-]*:/i.test(target);
 }

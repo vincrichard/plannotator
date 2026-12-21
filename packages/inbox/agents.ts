@@ -11,18 +11,25 @@ import {
   type InboxAgentsModel,
   type InboxConnectReport,
   type InboxNoteAgentId,
-} from '@plannotator/core/inbox-types';
+} from "@plannotator/core/inbox-types";
 
 /** Agents that can take a note now: found, reaching the Inbox, no note yet, a file to put it in, and not failed this run. */
 export function noteCandidates(model: InboxAgentsModel): InboxAgentRow[] {
   const failed = new Set(model.last_report?.failed.map((f) => f.agent) ?? []);
   return model.agents.filter(
-    (row) => row.detected && row.note !== null && row.note.state === 'absent' && row.reach.on && !failed.has(row.id),
+    (row) =>
+      row.detected &&
+      row.note !== null &&
+      row.note.state === "absent" &&
+      row.reach.on &&
+      !failed.has(row.id)
   );
 }
 
 /** The agents already asked about the note. An Inbox of 0.28.18 or older says only whether it asked (once, in all). */
-export function notesAskedOf(model: InboxAgentsModel): readonly InboxNoteAgentId[] {
+export function notesAskedOf(
+  model: InboxAgentsModel
+): readonly InboxNoteAgentId[] {
   if (model.notes_asked) return model.notes_asked;
   return model.notes_offered ? INBOX_NOTE_AGENT_IDS : [];
 }
@@ -36,7 +43,10 @@ export function noteQuestionRows(model: InboxAgentsModel): InboxAgentRow[] {
   if (model.notes_env_off) return [];
   const asked = new Set<string>(notesAskedOf(model));
   const rows = noteCandidates(model).filter((row) => !asked.has(row.id));
-  return [...rows.filter((row) => row.id !== 'claude-code'), ...rows.filter((row) => row.id === 'claude-code')];
+  return [
+    ...rows.filter((row) => row.id !== "claude-code"),
+    ...rows.filter((row) => row.id === "claude-code"),
+  ];
 }
 
 /** Whether the dialog has anyone to ask about. */
@@ -48,7 +58,11 @@ export function noteQuestionOpen(model: InboxAgentsModel): boolean {
 export function cardReport(model: InboxAgentsModel): InboxConnectReport | null {
   const report = model.last_report;
   if (!report || report.seen || report.skipped) return null;
-  const news = report.added.length + report.failed.length + report.foreign.length + (report.manual_why?.length ?? 0);
+  const news =
+    report.added.length +
+    report.failed.length +
+    report.foreign.length +
+    (report.manual_why?.length ?? 0);
   return news > 0 ? report : null;
 }
 
@@ -64,10 +78,22 @@ export function bandLines(report: InboxConnectReport): BandLines {
   const label = (id: InboxAgentId) => INBOX_AGENT_LABELS[id];
   const manual = [...new Set((report.manual_why ?? []).map((m) => m.agent))];
   return {
-    connected: report.added.length > 0 ? `Connected ${joinNames(report.added.map(label))} to the Inbox${report.first ? '' : ' (new on this computer)'}.` : null,
-    byHand: manual.length > 0 ? `${joinNames(manual.map(label))} ${manual.length === 1 ? 'needs' : 'need'} connecting by hand:` : null,
-    failed: report.failed.map((f) => ({ agent: f.agent, text: `Couldn't connect ${label(f.agent)}: ${sentence(tidyReason(f.reason))}` })),
-    foreign: report.foreign.map((f) => ({ agent: f.agent, text: `${label(f.agent)} has its own plannotator-inbox entry${f.path ? ` in ${f.path}` : ''}; Plannotator left it alone.` })),
+    connected:
+      report.added.length > 0
+        ? `Connected ${joinNames(report.added.map(label))} to the Inbox${report.first ? "" : " (new on this computer)"}.`
+        : null,
+    byHand:
+      manual.length > 0
+        ? `${joinNames(manual.map(label))} ${manual.length === 1 ? "needs" : "need"} connecting by hand:`
+        : null,
+    failed: report.failed.map((f) => ({
+      agent: f.agent,
+      text: `Couldn't connect ${label(f.agent)}: ${sentence(tidyReason(f.reason))}`,
+    })),
+    foreign: report.foreign.map((f) => ({
+      agent: f.agent,
+      text: `${label(f.agent)} has its own plannotator-inbox entry${f.path ? ` in ${f.path}` : ""}; Plannotator left it alone.`,
+    })),
   };
 }
 
@@ -79,12 +105,12 @@ export function bandLines(report: InboxConnectReport): BandLines {
  */
 export function tidyReason(reason: string): string {
   const text = reason.trim();
-  if (!text.endsWith('))')) return text;
+  if (!text.endsWith("))")) return text;
   let depth = 0;
   for (let i = text.length - 1; i >= 0; i--) {
-    if (text[i] === ')') depth++;
-    else if (text[i] === '(' && --depth === 0) {
-      if (i === 0 || text[i - 1] !== ' ') return text;
+    if (text[i] === ")") depth++;
+    else if (text[i] === "(" && --depth === 0) {
+      if (i === 0 || text[i - 1] !== " ") return text;
       return `${text.slice(0, i - 1)}: ${text.slice(i + 1, -1)}`;
     }
   }
@@ -98,8 +124,8 @@ export function sentence(text: string): string {
 
 /** "Codex", "Codex and Gemini CLI", "Codex, Gemini CLI and Claude Code". */
 export function joinNames(names: readonly string[]): string {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 /** Who the primary names: up to three agents by name, "N agents" for four or more. */
@@ -108,20 +134,27 @@ export function whoLabel(names: readonly string[]): string {
 }
 
 /** The primary button: it names who it adds to; with nothing ticked it closes without adding. Never disabled. */
-export function primaryAction(names: readonly string[]): { label: string; add: boolean } {
+export function primaryAction(names: readonly string[]): {
+  label: string;
+  add: boolean;
+} {
   if (names.length === 0) return { label: "Don't add a note", add: false };
   return { label: `Add to ${whoLabel(names)}`, add: true };
 }
 
 /** Every agent in the dialog starts ticked (the owner's answer, 2026-10-13: Claude Code too). */
-export function defaultPicks(rows: readonly InboxAgentRow[]): Record<string, boolean> {
+export function defaultPicks(
+  rows: readonly InboxAgentRow[]
+): Record<string, boolean> {
   return Object.fromEntries(rows.map((row) => [row.id, true]));
 }
 
 /** What a note result shows in its row. */
-export function noteResultLabel(result: { ok: true; action: string } | { ok: false }): 'Created' | 'Added' | 'Not added' {
-  if (!result.ok) return 'Not added';
-  return result.action === 'created' ? 'Created' : 'Added';
+export function noteResultLabel(
+  result: { ok: true; action: string } | { ok: false }
+): "Created" | "Added" | "Not added" {
+  if (!result.ok) return "Not added";
+  return result.action === "created" ? "Created" : "Added";
 }
 
 /**
@@ -130,8 +163,11 @@ export function noteResultLabel(result: { ok: true; action: string } | { ok: fal
  * shows. The whole path stays in the DOM.
  */
 export function splitPath(path: string): { head: string; tail: string } {
-  const slash = path.lastIndexOf('/') + 1;
+  const slash = path.lastIndexOf("/") + 1;
   const name = path.length - slash;
   const keep = name > 28 ? 22 : name;
-  return { head: path.slice(0, path.length - keep), tail: path.slice(path.length - keep) };
+  return {
+    head: path.slice(0, path.length - keep),
+    tail: path.slice(path.length - keep),
+  };
 }

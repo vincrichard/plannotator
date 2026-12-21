@@ -1,7 +1,6 @@
 # Path Detection Manual Test
 
-Tests code-file path detection, smart resolution, existence validation,
-baseDir threading, and the ambiguous-match picker.
+Tests code-file path detection, smart resolution, existence validation, baseDir threading, and the ambiguous-match picker.
 
 ## Quick start
 
@@ -19,11 +18,9 @@ chmod +x *.sh
 ./run-annotate-out-of-tree.sh --keep
 ```
 
-`--keep` prevents sandbox cleanup on exit so you can inspect files.
-Without it, the temp directory is removed when the script exits.
+`--keep` prevents sandbox cleanup on exit so you can inspect files. Without it, the temp directory is removed when the script exits.
 
-Each script: builds hook, creates a temp sandbox with a fake repo +
-external fixtures, launches the appropriate server, opens the browser.
+Each script: builds hook, creates a temp sandbox with a fake repo + external fixtures, launches the appropriate server, opens the browser.
 
 ## What the sandbox contains
 
@@ -51,7 +48,7 @@ $SANDBOX/
 ### Plan mode (`run-plan.sh`)
 
 | § | Case | Expected |
-|---|------|----------|
+| --- | --- | --- |
 | 1A | `packages/editor/App.tsx` (backtick, full) | Link → opens file |
 | 1B | `packages/ui/components/Button.tsx` (prose, full) | Link → opens file |
 | 1C | `src/config.json` (backtick, JSON ext) | Link → opens file |
@@ -80,7 +77,7 @@ $SANDBOX/
 ### Annotate out-of-tree (`run-annotate-out-of-tree.sh`)
 
 | Case | Expected |
-|------|----------|
+| --- | --- |
 | notes.md `script.ts` | Link → opens external/script.ts |
 | notes.md `config.yaml` | Link → opens external/config.yaml |
 | notes.md `editor/App.tsx` (cross-context) | Link → opens repo's packages/editor/App.tsx via cwd walk |

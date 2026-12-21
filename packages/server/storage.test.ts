@@ -8,7 +8,16 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateSlug, getPlanDir, savePlan, saveToHistory, getPlanVersion, getVersionCount, listVersions } from "./storage";
+
+import {
+  generateSlug,
+  getPlanDir,
+  savePlan,
+  saveToHistory,
+  getPlanVersion,
+  getVersionCount,
+  listVersions,
+} from "./storage";
 
 const tempDirs: string[] = [];
 
@@ -189,7 +198,9 @@ describe("PLANNOTATOR_DATA_DIR", () => {
       process.env.PLANNOTATOR_DATA_DIR = firstDir;
       savePlan(slug, "# First plan");
       saveToHistory(project, slug, "# First version");
-      expect(readFileSync(join(firstDir, "plans", `${slug}.md`), "utf-8")).toBe("# First plan");
+      expect(readFileSync(join(firstDir, "plans", `${slug}.md`), "utf-8")).toBe(
+        "# First plan"
+      );
       expect(getPlanVersion(project, slug, 1)).toBe("# First version");
       expect(getVersionCount(project, slug)).toBe(1);
 
@@ -198,12 +209,16 @@ describe("PLANNOTATOR_DATA_DIR", () => {
       expect(getVersionCount(project, slug)).toBe(0);
       savePlan(slug, "# Second plan");
       saveToHistory(project, slug, "# Second version");
-      expect(readFileSync(join(secondDir, "plans", `${slug}.md`), "utf-8")).toBe("# Second plan");
+      expect(
+        readFileSync(join(secondDir, "plans", `${slug}.md`), "utf-8")
+      ).toBe("# Second plan");
       expect(getPlanVersion(project, slug, 1)).toBe("# Second version");
       expect(getVersionCount(project, slug)).toBe(1);
 
       process.env.PLANNOTATOR_DATA_DIR = firstDir;
-      expect(readFileSync(join(firstDir, "plans", `${slug}.md`), "utf-8")).toBe("# First plan");
+      expect(readFileSync(join(firstDir, "plans", `${slug}.md`), "utf-8")).toBe(
+        "# First plan"
+      );
       expect(getPlanVersion(project, slug, 1)).toBe("# First version");
       expect(getVersionCount(project, slug)).toBe(1);
     } finally {

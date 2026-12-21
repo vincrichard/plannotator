@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from "react";
+
 import {
   AutoViewedTracker,
   createViewedSyncBatcher,
   type ViewedSyncBatcher,
-} from '../utils/autoViewed';
+} from "../utils/autoViewed";
 
 /**
  * Binds the pure auto-mark-viewed core to the review app.
@@ -61,7 +62,10 @@ export interface UseAutoViewedOptions {
 
 export interface UseAutoViewedResult {
   /** Feed `AllFilesCodeView`'s `onVisibleFileChange`. */
-  handleReadingFileChange: (filePath: string | null, info?: { collapsed: boolean }) => void;
+  handleReadingFileChange: (
+    filePath: string | null,
+    info?: { collapsed: boolean }
+  ) => void;
   /** Feed `AllFilesCodeView`'s `onFileScrolledPast`. */
   handleFileScrolledPast: (filePath: string) => void;
 }
@@ -80,7 +84,8 @@ export function useAutoViewed({
   dwellMs,
 }: UseAutoViewedOptions): UseAutoViewedResult {
   const trackerRef = useRef<AutoViewedTracker | null>(null);
-  if (trackerRef.current === null) trackerRef.current = new AutoViewedTracker({ enabled, dwellMs });
+  if (trackerRef.current === null)
+    trackerRef.current = new AutoViewedTracker({ enabled, dwellMs });
   const tracker = trackerRef.current;
 
   // Everything the mark path needs, read through refs so the callbacks handed
@@ -103,7 +108,7 @@ export function useAutoViewed({
   if (batcherRef.current === null) {
     batcherRef.current = createViewedSyncBatcher(
       (paths) => syncRef.current?.(paths),
-      syncBatchMs === undefined ? {} : { windowMs: syncBatchMs },
+      syncBatchMs === undefined ? {} : { windowMs: syncBatchMs }
     );
   }
   useEffect(() => () => batcherRef.current?.dispose(), []);
@@ -126,33 +131,40 @@ export function useAutoViewed({
     onAutoViewRef.current?.();
   }, []);
 
-  const attemptMark = useCallback((filePath: string) => {
-    if (suspendedRef.current) return;
-    if (viewedRef.current.has(filePath)) return;
-    const outcome = tracker.filePassed(filePath, Date.now());
-    if (outcome === 'marked') {
-      clearRetry();
-      applyMark(filePath);
-      return;
-    }
-    if (outcome !== 'dwell') return;
-    // Only worth retrying while the file is STILL the one being read — dwell
-    // accrues nowhere else, so a file already left behind can never mature.
-    if (tracker.getReadingFile() !== filePath) return;
-    clearRetry();
-    const remaining = tracker.remainingDwell(filePath);
-    retryRef.current = setTimeout(() => {
-      retryRef.current = null;
+  const attemptMark = useCallback(
+    (filePath: string) => {
       if (suspendedRef.current) return;
       if (viewedRef.current.has(filePath)) return;
+      const outcome = tracker.filePassed(filePath, Date.now());
+      if (outcome === "marked") {
+        clearRetry();
+        applyMark(filePath);
+        return;
+      }
+      if (outcome !== "dwell") return;
+      // Only worth retrying while the file is STILL the one being read — dwell
+      // accrues nowhere else, so a file already left behind can never mature.
       if (tracker.getReadingFile() !== filePath) return;
-      if (tracker.filePassed(filePath, Date.now()) === 'marked') applyMark(filePath);
-    }, remaining + 16);
-  }, [applyMark, clearRetry, tracker]);
+      clearRetry();
+      const remaining = tracker.remainingDwell(filePath);
+      retryRef.current = setTimeout(() => {
+        retryRef.current = null;
+        if (suspendedRef.current) return;
+        if (viewedRef.current.has(filePath)) return;
+        if (tracker.getReadingFile() !== filePath) return;
+        if (tracker.filePassed(filePath, Date.now()) === "marked")
+          applyMark(filePath);
+      }, remaining + 16);
+    },
+    [applyMark, clearRetry, tracker]
+  );
 
-  const handleFileScrolledPast = useCallback((filePath: string) => {
-    attemptMark(filePath);
-  }, [attemptMark]);
+  const handleFileScrolledPast = useCallback(
+    (filePath: string) => {
+      attemptMark(filePath);
+    },
+    [attemptMark]
+  );
 
   const handleReadingFileChange = useCallback(
     (filePath: string | null, info?: { collapsed: boolean }) => {
@@ -165,7 +177,7 @@ export function useAutoViewed({
       });
       clearRetry();
     },
-    [clearRetry, tracker],
+    [clearRetry, tracker]
   );
 
   // Keep the core's copy of the switch in step. Committing on the way through
@@ -208,7 +220,8 @@ export function useAutoViewed({
         countable: !suspendedRef.current,
       });
       if (!suspendedRef.current && !viewedRef.current.has(previous)) {
-        if (tracker.fileNavigatedAway(previous, Date.now()) === 'marked') applyMark(previous);
+        if (tracker.fileNavigatedAway(previous, Date.now()) === "marked")
+          applyMark(previous);
       }
       return;
     }
@@ -221,6 +234,6 @@ export function useAutoViewed({
 
   return useMemo(
     () => ({ handleReadingFileChange, handleFileScrolledPast }),
-    [handleReadingFileChange, handleFileScrolledPast],
+    [handleReadingFileChange, handleFileScrolledPast]
   );
 }

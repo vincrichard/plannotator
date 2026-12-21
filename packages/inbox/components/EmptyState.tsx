@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { HARNESSES, type ConnectContext } from '../harnesses';
-import { Icon } from '../icons';
-import { ConnectPicker } from './ConnectPicker';
-import { SidebarTrigger } from '../shell/sidebar';
+import { useState } from "react";
+
+import { HARNESSES, type ConnectContext } from "../harnesses";
+import { Icon } from "../icons";
+import { SidebarTrigger } from "../shell/sidebar";
+import { ConnectPicker } from "./ConnectPicker";
 
 /**
  * First run (the approved "inbox-agent-awareness" design, 01): a sentence to
@@ -26,17 +27,30 @@ export function EmptyState({ context }: { context: ConnectContext | null }) {
           <div className="ib-try">
             <h3>Try it</h3>
             <p>In a new session of any connected agent, ask:</p>
-            <div className="ib-try-quote">Send me a test message in my Plannotator Inbox.</div>
+            <div className="ib-try-quote">
+              Send me a test message in my Plannotator Inbox.
+            </div>
           </div>
           {context && (
             <>
-              <button type="button" className="ib-byhand" aria-expanded={byHand} aria-controls="ib-byhand" onClick={() => setByHand((open) => !open)}>
+              <button
+                type="button"
+                className="ib-byhand"
+                aria-expanded={byHand}
+                aria-controls="ib-byhand"
+                onClick={() => setByHand((open) => !open)}
+              >
                 <Icon name="chevR" />
                 Connect another agent by hand
               </button>
               {byHand && (
                 <div id="ib-byhand">
-                  <ConnectPicker harnesses={HARNESSES} initial="codex" context={context} icons />
+                  <ConnectPicker
+                    harnesses={HARNESSES}
+                    initial="codex"
+                    context={context}
+                    icons
+                  />
                 </div>
               )}
             </>

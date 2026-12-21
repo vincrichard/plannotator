@@ -14,6 +14,10 @@ import {
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { warmFileListCache } from "./generated/resolve-file.ts";
+import { parseReviewArgs } from "./generated/review-args.ts";
+import { WorkspaceReviewSession } from "./generated/review-workspace.ts";
 import {
   canStageFiles,
   getGitContext,
@@ -29,9 +33,6 @@ import {
   startReviewServer,
   unstageFile,
 } from "./server.ts";
-import { WorkspaceReviewSession } from "./generated/review-workspace.ts";
-import { parseReviewArgs } from "./generated/review-args.ts";
-import { warmFileListCache } from "./generated/resolve-file.ts";
 
 const tempDirs: string[] = [];
 const originalCwd = process.cwd();
@@ -53,7 +54,11 @@ function linkDirectory(target: string, path: string): void {
   symlinkSync(target, path, process.platform === "win32" ? "junction" : "dir");
 }
 
-function writeTempFile(root: string, relativePath: string, content = "x"): string {
+function writeTempFile(
+  root: string,
+  relativePath: string,
+  content = "x"
+): string {
   const full = join(root, relativePath);
   mkdirSync(join(full, ".."), { recursive: true });
   writeFileSync(full, content, "utf-8");
@@ -80,7 +85,11 @@ function childEnv(): NodeJS.ProcessEnv {
 }
 
 function git(cwd: string, args: string[]): string {
-  const result = spawnSync("git", args, { cwd, encoding: "utf-8", env: childEnv() });
+  const result = spawnSync("git", args, {
+    cwd,
+    encoding: "utf-8",
+    env: childEnv(),
+  });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
@@ -88,11 +97,17 @@ function git(cwd: string, args: string[]): string {
 }
 
 function hasJj(): boolean {
-  return spawnSync("jj", ["--version"], { encoding: "utf-8", env: childEnv() }).status === 0;
+  return (
+    spawnSync("jj", ["--version"], { encoding: "utf-8", env: childEnv() })
+      .status === 0
+  );
 }
 
 function jj(cwd: string, args: string[]): string {
-  const result = spawnSync("jj", ["-R", cwd, ...args], { encoding: "utf-8", env: childEnv() });
+  const result = spawnSync("jj", ["-R", cwd, ...args], {
+    encoding: "utf-8",
+    env: childEnv(),
+  });
   if (result.status !== 0) {
     throw new Error(result.stderr || `jj ${args.join(" ")} failed`);
   }
@@ -113,10 +128,13 @@ function initRepo(): string {
   return repoDir;
 }
 
-function makeMockSem(dir: string, options: {
-  runCwdLogPath?: string;
-  inputLogPath?: string;
-} = {}): string {
+function makeMockSem(
+  dir: string,
+  options: {
+    runCwdLogPath?: string;
+    inputLogPath?: string;
+  } = {}
+): string {
   const semPath = join(dir, "sem");
   writeFileSync(
     semPath,
@@ -127,11 +145,26 @@ function makeMockSem(dir: string, options: {
       '  echo "sem 0.8.0"',
       "  exit 0",
       "fi",
-      ...(options.runCwdLogPath ? [`pwd >> ${JSON.stringify(options.runCwdLogPath)}`] : []),
-      ...(options.inputLogPath ? [`cat > ${JSON.stringify(options.inputLogPath)}`] : ["cat >/dev/null"]),
+      ...(options.runCwdLogPath
+        ? [`pwd >> ${JSON.stringify(options.runCwdLogPath)}`]
+        : []),
+      ...(options.inputLogPath
+        ? [`cat > ${JSON.stringify(options.inputLogPath)}`]
+        : ["cat >/dev/null"]),
       "cat <<'JSON'",
       JSON.stringify({
-        summary: { fileCount: 1, added: 1, modified: 0, deleted: 0, moved: 0, renamed: 0, reordered: 0, binary: 0, orphan: 0, total: 1 },
+        summary: {
+          fileCount: 1,
+          added: 1,
+          modified: 0,
+          deleted: 0,
+          moved: 0,
+          renamed: 0,
+          reordered: 0,
+          binary: 0,
+          orphan: 0,
+          total: 1,
+        },
         changes: [
           {
             entityId: "src/app.ts::function::created",
@@ -148,29 +181,37 @@ function makeMockSem(dir: string, options: {
       "JSON",
       "",
     ].join("\n"),
-    "utf-8",
+    "utf-8"
   );
   chmodSync(semPath, 0o755);
   return semPath;
 }
 
-function makeBlockingSem(dir: string): { semPath: string; startedPath: string; releasePath: string } {
+function makeBlockingSem(dir: string): {
+  semPath: string;
+  startedPath: string;
+  releasePath: string;
+} {
   const semPath = join(dir, "sem-blocking");
   const startedPath = join(dir, "started");
   const releasePath = join(dir, "release");
-  writeFileSync(semPath, [
-    "#!/usr/bin/env bash",
-    "set -euo pipefail",
-    'if [ "${1:-}" = "--version" ]; then',
-    `  : > ${JSON.stringify(startedPath)}`,
-    `  while [ ! -f ${JSON.stringify(releasePath)} ]; do sleep 0.02; done`,
-    '  echo "sem 0.8.0"',
-    "  exit 0",
-    "fi",
-    "cat >/dev/null",
-    "echo '{}'",
-    "",
-  ].join("\n"), "utf-8");
+  writeFileSync(
+    semPath,
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      'if [ "${1:-}" = "--version" ]; then',
+      `  : > ${JSON.stringify(startedPath)}`,
+      `  while [ ! -f ${JSON.stringify(releasePath)} ]; do sleep 0.02; done`,
+      '  echo "sem 0.8.0"',
+      "  exit 0",
+      "fi",
+      "cat >/dev/null",
+      "echo '{}'",
+      "",
+    ].join("\n"),
+    "utf-8"
+  );
   chmodSync(semPath, 0o755);
   return { semPath, startedPath, releasePath };
 }
@@ -189,12 +230,21 @@ function initJjRepo(): string {
   git(repoDir, ["add", "spacey.ts"]);
   git(repoDir, ["commit", "-m", "add spacey file"]);
 
-  const init = spawnSync("jj", ["git", "init", "--colocate", repoDir], { encoding: "utf-8", env: childEnv() });
+  const init = spawnSync("jj", ["git", "init", "--colocate", repoDir], {
+    encoding: "utf-8",
+    env: childEnv(),
+  });
   if (init.status !== 0) {
     throw new Error(init.stderr || "jj git init --colocate failed");
   }
   jj(repoDir, ["config", "set", "--repo", "user.name", "Pi Review"]);
-  jj(repoDir, ["config", "set", "--repo", "user.email", "pi-review@example.com"]);
+  jj(repoDir, [
+    "config",
+    "set",
+    "--repo",
+    "user.email",
+    "pi-review@example.com",
+  ]);
 
   writeFileSync(join(repoDir, "last.txt"), "last\n", "utf-8");
   jj(repoDir, ["commit", "-m", "add last change"]);
@@ -282,7 +332,9 @@ afterEach(() => {
 });
 
 function observePiWarmState(projectRoot: string): Promise<"ready" | "warm"> {
-  const warm = warmFileListCache(projectRoot, "code").then(() => "warm" as const);
+  const warm = warmFileListCache(projectRoot, "code").then(
+    () => "warm" as const
+  );
   const ready = new Promise<"ready">((resolve) => {
     queueMicrotask(() => resolve("ready"));
   });
@@ -290,7 +342,7 @@ function observePiWarmState(projectRoot: string): Promise<"ready" | "warm"> {
 }
 
 async function expectPiReadyBeforeWarm(
-  start: () => Promise<{ url: string; stop(): void }>,
+  start: () => Promise<{ url: string; stop(): void }>
 ): Promise<void> {
   const projectRoot = makeTempDir("plannotator-pi-startup-warm-");
   const dataRoot = makeTempDir("plannotator-pi-startup-data-");
@@ -318,7 +370,7 @@ describe("pi startup file-cache warm", () => {
         plan: "# Test plan",
         origin: "pi",
         htmlContent: "<!doctype html><html><body>plan</body></html>",
-      }),
+      })
     );
   });
 
@@ -329,7 +381,7 @@ describe("pi startup file-cache warm", () => {
         filePath: join(process.cwd(), "document.md"),
         htmlContent: "<!doctype html><html><body>annotate</body></html>",
         origin: "pi",
-      }),
+      })
     );
   });
 });
@@ -340,7 +392,10 @@ describe("pi annotate approval notes", () => {
       delete process.env.PLANNOTATOR_PORT;
       const server = await startAnnotateServer({
         markdown: "# Test",
-        filePath: join(makeTempDir("plannotator-pi-approval-capability-"), "test.md"),
+        filePath: join(
+          makeTempDir("plannotator-pi-approval-capability-"),
+          "test.md"
+        ),
         htmlContent: "<!doctype html><html><body>annotate</body></html>",
         origin: "pi",
         approvalNotesSupported,
@@ -348,7 +403,9 @@ describe("pi annotate approval notes", () => {
 
       try {
         const response = await fetch(`${server.url}/api/plan`);
-        const plan = await response.json() as { approvalNotesSupported?: boolean };
+        const plan = (await response.json()) as {
+          approvalNotesSupported?: boolean;
+        };
         expect(plan.approvalNotesSupported).toBe(approvalNotesSupported);
       } finally {
         server.stop();
@@ -427,13 +484,18 @@ describe("pi annotate approval notes", () => {
     delete process.env.PLANNOTATOR_PORT;
     const server = await startAnnotateServer({
       markdown: "# Test",
-      filePath: join(makeTempDir("plannotator-pi-approval-bodyless-"), "test.md"),
+      filePath: join(
+        makeTempDir("plannotator-pi-approval-bodyless-"),
+        "test.md"
+      ),
       htmlContent: "<!doctype html><html><body>annotate</body></html>",
       origin: "pi",
     });
 
     try {
-      const response = await fetch(`${server.url}/api/approve`, { method: "POST" });
+      const response = await fetch(`${server.url}/api/approve`, {
+        method: "POST",
+      });
       expect(response.status).toBe(200);
       expect(await server.waitForDecision()).toEqual({
         approved: true,
@@ -449,7 +511,10 @@ describe("pi annotate approval notes", () => {
     delete process.env.PLANNOTATOR_PORT;
     const server = await startAnnotateServer({
       markdown: "# Test",
-      filePath: join(makeTempDir("plannotator-pi-approval-invalid-"), "test.md"),
+      filePath: join(
+        makeTempDir("plannotator-pi-approval-invalid-"),
+        "test.md"
+      ),
       htmlContent: "<!doctype html><html><body>annotate</body></html>",
       origin: "pi",
     });
@@ -462,7 +527,12 @@ describe("pi annotate approval notes", () => {
         body: "{",
       });
       expect(malformed.status).toBe(400);
-      expect(await Promise.race([decision.then(() => "resolved"), Bun.sleep(25).then(() => "pending")])).toBe("pending");
+      expect(
+        await Promise.race([
+          decision.then(() => "resolved"),
+          Bun.sleep(25).then(() => "pending"),
+        ])
+      ).toBe("pending");
 
       const wrongType = await fetch(`${server.url}/api/approve`, {
         method: "POST",
@@ -470,10 +540,19 @@ describe("pi annotate approval notes", () => {
         body: JSON.stringify({ feedback: 42, annotations: [] }),
       });
       expect(wrongType.status).toBe(400);
-      expect(await Promise.race([decision.then(() => "resolved"), Bun.sleep(25).then(() => "pending")])).toBe("pending");
+      expect(
+        await Promise.race([
+          decision.then(() => "resolved"),
+          Bun.sleep(25).then(() => "pending"),
+        ])
+      ).toBe("pending");
 
       await fetch(`${server.url}/api/approve`, { method: "POST" });
-      expect(await decision).toEqual({ approved: true, feedback: "", annotations: [] });
+      expect(await decision).toEqual({
+        approved: true,
+        feedback: "",
+        annotations: [],
+      });
     } finally {
       server.stop();
     }
@@ -489,15 +568,22 @@ describe("pi annotate client lease", () => {
    * socket the way an abandoned browser tab actually would (triggering the
    * node:http response's "close" event).
    */
-  async function connectClientLease(url: string): Promise<{ disconnect: () => Promise<void> }> {
+  async function connectClientLease(
+    url: string
+  ): Promise<{ disconnect: () => Promise<void> }> {
     const controller = new AbortController();
-    const response = await fetch(`${url}/api/annotate/client-lease`, { signal: controller.signal });
+    const response = await fetch(`${url}/api/annotate/client-lease`, {
+      signal: controller.signal,
+    });
     expect(response.status).toBe(200);
     const reader = response.body!.getReader();
     const first = await Promise.race([
       reader.read(),
       new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error("Timed out waiting for ready comment")), 1000);
+        setTimeout(
+          () => reject(new Error("Timed out waiting for ready comment")),
+          1000
+        );
       }),
     ]);
     expect(first.done).toBe(false);
@@ -523,7 +609,10 @@ describe("pi annotate client lease", () => {
       delete process.env.PLANNOTATOR_PORT;
       const server = await startAnnotateServer({
         markdown: "# Test",
-        filePath: join(makeTempDir("plannotator-pi-client-lease-capability-"), "test.md"),
+        filePath: join(
+          makeTempDir("plannotator-pi-client-lease-capability-"),
+          "test.md"
+        ),
         htmlContent: "<!doctype html><html><body>annotate</body></html>",
         origin: "pi",
         gate: true,
@@ -533,9 +622,14 @@ describe("pi annotate client lease", () => {
 
       try {
         const response = await fetch(`${server.url}/api/plan`);
-        const plan = await response.json() as { clientLease?: { enabled: boolean; reconnectGraceMs?: number } };
+        const plan = (await response.json()) as {
+          clientLease?: { enabled: boolean; reconnectGraceMs?: number };
+        };
         if (clientLeaseSupported) {
-          expect(plan.clientLease).toEqual({ enabled: true, reconnectGraceMs: 30_000 });
+          expect(plan.clientLease).toEqual({
+            enabled: true,
+            reconnectGraceMs: 30_000,
+          });
         } else {
           expect(plan.clientLease).toEqual({ enabled: false });
         }
@@ -549,7 +643,10 @@ describe("pi annotate client lease", () => {
     delete process.env.PLANNOTATOR_PORT;
     const server = await startAnnotateServer({
       markdown: "# Test",
-      filePath: join(makeTempDir("plannotator-pi-client-lease-disabled-"), "test.md"),
+      filePath: join(
+        makeTempDir("plannotator-pi-client-lease-disabled-"),
+        "test.md"
+      ),
       htmlContent: "<!doctype html><html><body>annotate</body></html>",
       origin: "pi",
     });
@@ -566,7 +663,10 @@ describe("pi annotate client lease", () => {
     delete process.env.PLANNOTATOR_PORT;
     const server = await startAnnotateServer({
       markdown: "# Test",
-      filePath: join(makeTempDir("plannotator-pi-client-lease-expiry-"), "test.md"),
+      filePath: join(
+        makeTempDir("plannotator-pi-client-lease-expiry-"),
+        "test.md"
+      ),
       htmlContent: "<!doctype html><html><body>annotate</body></html>",
       origin: "pi",
       gate: true,
@@ -586,7 +686,11 @@ describe("pi annotate client lease", () => {
 
       await client.disconnect();
 
-      expect(await decision).toEqual({ feedback: "", annotations: [], exit: true });
+      expect(await decision).toEqual({
+        feedback: "",
+        annotations: [],
+        exit: true,
+      });
     } finally {
       server.stop();
     }
@@ -596,7 +700,10 @@ describe("pi annotate client lease", () => {
     delete process.env.PLANNOTATOR_PORT;
     const server = await startAnnotateServer({
       markdown: "# Test",
-      filePath: join(makeTempDir("plannotator-pi-client-lease-reconnect-"), "test.md"),
+      filePath: join(
+        makeTempDir("plannotator-pi-client-lease-reconnect-"),
+        "test.md"
+      ),
       htmlContent: "<!doctype html><html><body>annotate</body></html>",
       origin: "pi",
       gate: true,
@@ -622,7 +729,11 @@ describe("pi annotate client lease", () => {
 
       // A fresh disconnect starts its own full grace window.
       await secondClient.disconnect();
-      expect(await decision).toEqual({ feedback: "", annotations: [], exit: true });
+      expect(await decision).toEqual({
+        feedback: "",
+        annotations: [],
+        exit: true,
+      });
     } finally {
       server.stop();
     }
@@ -632,7 +743,10 @@ describe("pi annotate client lease", () => {
     delete process.env.PLANNOTATOR_PORT;
     const server = await startAnnotateServer({
       markdown: "# Test",
-      filePath: join(makeTempDir("plannotator-pi-client-lease-explicit-"), "test.md"),
+      filePath: join(
+        makeTempDir("plannotator-pi-client-lease-explicit-"),
+        "test.md"
+      ),
       htmlContent: "<!doctype html><html><body>annotate</body></html>",
       origin: "pi",
       gate: true,
@@ -674,7 +788,10 @@ describe("pi annotate client lease", () => {
     delete process.env.PLANNOTATOR_PORT;
     const server = await startAnnotateServer({
       markdown: "# Test",
-      filePath: join(makeTempDir("plannotator-pi-client-lease-late-"), "test.md"),
+      filePath: join(
+        makeTempDir("plannotator-pi-client-lease-late-"),
+        "test.md"
+      ),
       htmlContent: "<!doctype html><html><body>annotate</body></html>",
       origin: "pi",
       gate: true,
@@ -706,7 +823,10 @@ describe("pi annotate client lease", () => {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ feedback: "Please change this.", annotations: [] }),
+            body: JSON.stringify({
+              feedback: "Please change this.",
+              annotations: [],
+            }),
           },
         ],
         ["/api/exit", { method: "POST" }],
@@ -729,7 +849,10 @@ describe("pi annotate client lease", () => {
     delete process.env.PLANNOTATOR_PORT;
     const server = await startAnnotateServer({
       markdown: "# Test",
-      filePath: join(makeTempDir("plannotator-pi-client-lease-stop-"), "test.md"),
+      filePath: join(
+        makeTempDir("plannotator-pi-client-lease-stop-"),
+        "test.md"
+      ),
       htmlContent: "<!doctype html><html><body>annotate</body></html>",
       origin: "pi",
       gate: true,
@@ -766,286 +889,353 @@ describe("pi review server", () => {
     "",
   ].join("\n");
 
-  testIfUnix("parses and serves an explicitly forced GitButler review through Pi", async () => {
-    expect(parseReviewArgs("--gitbutler")).toMatchObject({ vcsType: "gitbutler" });
+  testIfUnix(
+    "parses and serves an explicitly forced GitButler review through Pi",
+    async () => {
+      expect(parseReviewArgs("--gitbutler")).toMatchObject({
+        vcsType: "gitbutler",
+      });
 
-    const repoDir = initRepo();
-    const mergeBase = git(repoDir, ["rev-parse", "HEAD"]);
-    git(repoDir, ["checkout", "-b", "feature-a"]);
-    writeFileSync(join(repoDir, "feature.txt"), "feature\n", "utf-8");
-    git(repoDir, ["add", "feature.txt"]);
-    git(repoDir, ["commit", "-m", "feature"]);
-    const tip = git(repoDir, ["rev-parse", "HEAD"]);
-    git(repoDir, ["checkout", "-b", "gitbutler/workspace"]);
-    git(repoDir, ["config", "gitbutler.project.targetref", "refs/remotes/origin/main"]);
+      const repoDir = initRepo();
+      const mergeBase = git(repoDir, ["rev-parse", "HEAD"]);
+      git(repoDir, ["checkout", "-b", "feature-a"]);
+      writeFileSync(join(repoDir, "feature.txt"), "feature\n", "utf-8");
+      git(repoDir, ["add", "feature.txt"]);
+      git(repoDir, ["commit", "-m", "feature"]);
+      const tip = git(repoDir, ["rev-parse", "HEAD"]);
+      git(repoDir, ["checkout", "-b", "gitbutler/workspace"]);
+      git(repoDir, [
+        "config",
+        "gitbutler.project.targetref",
+        "refs/remotes/origin/main",
+      ]);
 
-    const binDir = makeTempDir("plannotator-pi-but-bin-");
-    const butPath = join(binDir, "but");
-    const status = JSON.stringify({
-      uncommittedChanges: [],
-      stacks: [{
-        cliId: "i0",
-        assignedChanges: [],
-        branches: [{
-          cliId: "g0",
-          name: "feature-a",
-          commits: [{ commitId: tip }],
+      const binDir = makeTempDir("plannotator-pi-but-bin-");
+      const butPath = join(binDir, "but");
+      const status = JSON.stringify({
+        uncommittedChanges: [],
+        stacks: [
+          {
+            cliId: "i0",
+            assignedChanges: [],
+            branches: [
+              {
+                cliId: "g0",
+                name: "feature-a",
+                commits: [{ commitId: tip }],
+                upstreamCommits: [],
+              },
+            ],
+          },
+        ],
+        mergeBase: { commitId: mergeBase },
+      });
+      const statusPath = join(binDir, "status.json");
+      writeFileSync(statusPath, status, "utf-8");
+      writeFileSync(
+        butPath,
+        [
+          "#!/bin/sh",
+          'if [ "${1:-}" = "--version" ]; then',
+          '  echo "but 0.21.0"',
+          "  exit 0",
+          "fi",
+          `cat ${JSON.stringify(statusPath)}`,
+          "",
+        ].join("\n"),
+        "utf-8"
+      );
+      chmodSync(butPath, 0o755);
+      process.env.PATH = `${binDir}:${originalPath ?? ""}`;
+
+      const prepared = await prepareLocalReviewDiff({
+        cwd: repoDir,
+        vcsType: "gitbutler",
+        configuredDiffType: "since-base",
+      });
+      expect(prepared).toMatchObject({
+        diffType: "gitbutler:workspace",
+        base: mergeBase,
+        gitContext: { vcsType: "gitbutler" },
+      });
+      expect(prepared.rawPatch).toContain(
+        "diff --git a/feature.txt b/feature.txt"
+      );
+
+      process.env.PLANNOTATOR_PORT = String(await reservePort());
+      const server = await startReviewServer({
+        rawPatch: prepared.rawPatch,
+        gitRef: prepared.gitRef,
+        error: prepared.error,
+        diffType: prepared.diffType,
+        gitContext: prepared.gitContext,
+        initialBase: prepared.base,
+        initialFingerprint: prepared.fingerprint,
+        origin: "pi",
+        htmlContent: "<!doctype html><html><body>review</body></html>",
+      });
+      try {
+        const initial = (await fetch(`${server.url}/api/diff`).then(
+          (response) => response.json()
+        )) as {
+          rawPatch: string;
+          snapshotId: string;
+          diffType: string;
+          gitContext?: { vcsType?: string; diffOptions: Array<{ id: string }> };
+        };
+        expect(initial.diffType).toBe("gitbutler:workspace");
+        expect(initial.gitContext?.vcsType).toBe("gitbutler");
+        expect(
+          initial.gitContext?.diffOptions.map((option) => option.id)
+        ).toContain("gitbutler:branch:feature-a");
+        expect(
+          (
+            await fetch(`${server.url}/api/editor-annotation`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                filePath: "feature.txt",
+                selectedText: "feature",
+                lineStart: 1,
+                lineEnd: 1,
+              }),
+            })
+          ).status
+        ).toBe(200);
+
+        const updatedStatus = JSON.parse(status) as {
+          mergeBase: { commitId: string };
+          stacks: Array<{ branches: Array<Record<string, unknown>> }>;
+        };
+        updatedStatus.stacks[0]?.branches.unshift({
+          cliId: "h0",
+          name: "empty-new-top",
+          commits: [],
           upstreamCommits: [],
-        }],
-      }],
-      mergeBase: { commitId: mergeBase },
-    });
-    const statusPath = join(binDir, "status.json");
-    writeFileSync(statusPath, status, "utf-8");
-    writeFileSync(butPath, [
-      "#!/bin/sh",
-      'if [ "${1:-}" = "--version" ]; then',
-      '  echo "but 0.21.0"',
-      "  exit 0",
-      "fi",
-      `cat ${JSON.stringify(statusPath)}`,
-      "",
-    ].join("\n"), "utf-8");
-    chmodSync(butPath, 0o755);
-    process.env.PATH = `${binDir}:${originalPath ?? ""}`;
+        });
+        writeFileSync(statusPath, JSON.stringify(updatedStatus), "utf-8");
+        await Bun.sleep(1_050);
 
-    const prepared = await prepareLocalReviewDiff({
-      cwd: repoDir,
-      vcsType: "gitbutler",
-      configuredDiffType: "since-base",
-    });
-    expect(prepared).toMatchObject({
-      diffType: "gitbutler:workspace",
-      base: mergeBase,
-      gitContext: { vcsType: "gitbutler" },
-    });
-    expect(prepared.rawPatch).toContain("diff --git a/feature.txt b/feature.txt");
+        const refreshedResponse = await fetch(`${server.url}/api/diff/switch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ diffType: "gitbutler:workspace" }),
+        });
+        expect(refreshedResponse.status).toBe(200);
+        const refreshed = (await refreshedResponse.json()) as {
+          rawPatch: string;
+          snapshotId: string;
+          gitContext?: { diffOptions: Array<{ id: string }> };
+        };
+        expect(refreshed.rawPatch).toBe(initial.rawPatch);
+        expect(refreshed.snapshotId).not.toBe(initial.snapshotId);
+        expect(
+          refreshed.gitContext?.diffOptions.map((option) => option.id)
+        ).toContain("gitbutler:stack:feature-a");
+        const refreshedSnapshotProbe = (await fetch(
+          `${server.url}/api/diff/fresh?snapshot=${encodeURIComponent(refreshed.snapshotId)}`
+        ).then((response) => response.json())) as { fresh: boolean };
+        expect(refreshedSnapshotProbe.fresh).toBe(true);
+        const oldSnapshotProbe = (await fetch(
+          `${server.url}/api/diff/fresh?snapshot=${encodeURIComponent(initial.snapshotId)}`
+        ).then((response) => response.json())) as { fresh: boolean };
+        expect(oldSnapshotProbe.fresh).toBe(false);
+        const reloaded = (await fetch(`${server.url}/api/diff`).then(
+          (response) => response.json()
+        )) as {
+          snapshotId: string;
+          gitContext?: { diffOptions: Array<{ id: string }> };
+        };
+        expect(reloaded.snapshotId).toBe(refreshed.snapshotId);
+        expect(
+          reloaded.gitContext?.diffOptions.map((option) => option.id)
+        ).toContain("gitbutler:stack:feature-a");
 
-    process.env.PLANNOTATOR_PORT = String(await reservePort());
-    const server = await startReviewServer({
-      rawPatch: prepared.rawPatch,
-      gitRef: prepared.gitRef,
-      error: prepared.error,
-      diffType: prepared.diffType,
-      gitContext: prepared.gitContext,
-      initialBase: prepared.base,
-      initialFingerprint: prepared.fingerprint,
-      origin: "pi",
-      htmlContent: "<!doctype html><html><body>review</body></html>",
-    });
-    try {
-      const initial = await fetch(`${server.url}/api/diff`).then((response) => response.json()) as {
-        rawPatch: string;
-        snapshotId: string;
-        diffType: string;
-        gitContext?: { vcsType?: string; diffOptions: Array<{ id: string }> };
-      };
-      expect(initial.diffType).toBe("gitbutler:workspace");
-      expect(initial.gitContext?.vcsType).toBe("gitbutler");
-      expect(initial.gitContext?.diffOptions.map((option) => option.id)).toContain(
-        "gitbutler:branch:feature-a",
-      );
-      expect((await fetch(`${server.url}/api/editor-annotation`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filePath: "feature.txt",
-          selectedText: "feature",
-          lineStart: 1,
-          lineEnd: 1,
-        }),
-      })).status).toBe(200);
+        const crossProviderSwitch = await fetch(
+          `${server.url}/api/diff/switch`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ diffType: "uncommitted" }),
+          }
+        );
+        expect(crossProviderSwitch.status).toBe(400);
+        const stageAttempt = await fetch(`${server.url}/api/git-add`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filePath: "feature.txt" }),
+        });
+        expect(stageAttempt.status).toBe(400);
 
-      const updatedStatus = JSON.parse(status) as {
-        mergeBase: { commitId: string };
-        stacks: Array<{ branches: Array<Record<string, unknown>> }>;
-      };
-      updatedStatus.stacks[0]?.branches.unshift({
-        cliId: "h0",
-        name: "empty-new-top",
-        commits: [],
-        upstreamCommits: [],
-      });
-      writeFileSync(statusPath, JSON.stringify(updatedStatus), "utf-8");
-      await Bun.sleep(1_050);
+        const switchedResponse = await fetch(`${server.url}/api/diff/switch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ diffType: "gitbutler:branch:feature-a" }),
+        });
+        expect(switchedResponse.status).toBe(200);
+        const switched = (await switchedResponse.json()) as {
+          diffType: string;
+          rawPatch: string;
+          semanticDiff?: { available: boolean };
+        };
+        expect(switched.diffType).toBe("gitbutler:branch:feature-a");
+        expect(switched.rawPatch).toContain("feature.txt");
+        expect(switched.semanticDiff).toEqual({ available: false });
+        await expect(
+          fetch(`${server.url}/api/semantic-diff`).then((response) =>
+            response.json()
+          )
+        ).resolves.toMatchObject({
+          status: "unavailable",
+          reason: "gitbutler-committed-view",
+        });
+        await expect(
+          fetch(`${server.url}/api/editor-annotations`).then((response) =>
+            response.json()
+          )
+        ).resolves.toEqual({
+          annotations: [],
+        });
+        expect(
+          (
+            await fetch(`${server.url}/api/editor-annotation`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                filePath: "feature.txt",
+                selectedText: "feature",
+                lineStart: 1,
+                lineEnd: 1,
+              }),
+            })
+          ).status
+        ).toBe(400);
+        expect(
+          (
+            await fetch(`${server.url}/api/open-in`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ filePath: "feature.txt" }),
+            })
+          ).status
+        ).toBe(400);
+        expect(
+          (
+            await fetch(`${server.url}/api/code-nav/resolve`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                symbol: "feature",
+                filePath: "feature.txt",
+                line: 1,
+                column: 1,
+              }),
+            })
+          ).status
+        ).toBe(400);
+        expect(
+          (
+            await fetch(
+              `${server.url}/api/code-nav/file?path=${encodeURIComponent("feature.txt")}`
+            )
+          ).status
+        ).toBe(400);
 
-      const refreshedResponse = await fetch(`${server.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "gitbutler:workspace" }),
-      });
-      expect(refreshedResponse.status).toBe(200);
-      const refreshed = await refreshedResponse.json() as {
-        rawPatch: string;
-        snapshotId: string;
-        gitContext?: { diffOptions: Array<{ id: string }> };
-      };
-      expect(refreshed.rawPatch).toBe(initial.rawPatch);
-      expect(refreshed.snapshotId).not.toBe(initial.snapshotId);
-      expect(refreshed.gitContext?.diffOptions.map((option) => option.id)).toContain(
-        "gitbutler:stack:feature-a",
-      );
-      const refreshedSnapshotProbe = await fetch(
-        `${server.url}/api/diff/fresh?snapshot=${encodeURIComponent(refreshed.snapshotId)}`,
-      ).then((response) => response.json()) as { fresh: boolean };
-      expect(refreshedSnapshotProbe.fresh).toBe(true);
-      const oldSnapshotProbe = await fetch(
-        `${server.url}/api/diff/fresh?snapshot=${encodeURIComponent(initial.snapshotId)}`,
-      ).then((response) => response.json()) as { fresh: boolean };
-      expect(oldSnapshotProbe.fresh).toBe(false);
-      const reloaded = await fetch(`${server.url}/api/diff`).then((response) => response.json()) as {
-        snapshotId: string;
-        gitContext?: { diffOptions: Array<{ id: string }> };
-      };
-      expect(reloaded.snapshotId).toBe(refreshed.snapshotId);
-      expect(reloaded.gitContext?.diffOptions.map((option) => option.id)).toContain(
-        "gitbutler:stack:feature-a",
-      );
+        updatedStatus.mergeBase.commitId = tip;
+        writeFileSync(statusPath, JSON.stringify(updatedStatus), "utf-8");
+        await Bun.sleep(1_050);
+        const rebasedResponse = await fetch(`${server.url}/api/diff/switch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ diffType: "gitbutler:workspace" }),
+        });
+        expect(rebasedResponse.status).toBe(200);
+        const rebased = (await rebasedResponse.json()) as {
+          base: string;
+          rawPatch: string;
+          gitContext?: { defaultBranch: string };
+        };
+        expect(rebased.base).toBe(tip);
+        expect(rebased.gitContext?.defaultBranch).toBe(tip);
+        expect(rebased.rawPatch).toBe("");
+        const restoredEditorAnnotations = (await fetch(
+          `${server.url}/api/editor-annotations`
+        ).then((response) => response.json())) as { annotations: unknown[] };
+        expect(restoredEditorAnnotations.annotations).toHaveLength(1);
+      } finally {
+        server.stop();
+      }
+    },
+    15_000
+  );
 
-      const crossProviderSwitch = await fetch(`${server.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "uncommitted" }),
-      });
-      expect(crossProviderSwitch.status).toBe(400);
-      const stageAttempt = await fetch(`${server.url}/api/git-add`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filePath: "feature.txt" }),
-      });
-      expect(stageAttempt.status).toBe(400);
-
-      const switchedResponse = await fetch(`${server.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "gitbutler:branch:feature-a" }),
-      });
-      expect(switchedResponse.status).toBe(200);
-      const switched = await switchedResponse.json() as {
-        diffType: string;
-        rawPatch: string;
-        semanticDiff?: { available: boolean };
-      };
-      expect(switched.diffType).toBe("gitbutler:branch:feature-a");
-      expect(switched.rawPatch).toContain("feature.txt");
-      expect(switched.semanticDiff).toEqual({ available: false });
-      await expect(fetch(`${server.url}/api/semantic-diff`).then((response) => response.json())).resolves.toMatchObject({
-        status: "unavailable",
-        reason: "gitbutler-committed-view",
-      });
-      await expect(fetch(`${server.url}/api/editor-annotations`).then((response) => response.json())).resolves.toEqual({
-        annotations: [],
-      });
-      expect((await fetch(`${server.url}/api/editor-annotation`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filePath: "feature.txt",
-          selectedText: "feature",
-          lineStart: 1,
-          lineEnd: 1,
-        }),
-      })).status).toBe(400);
-      expect((await fetch(`${server.url}/api/open-in`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filePath: "feature.txt" }),
-      })).status).toBe(400);
-      expect((await fetch(`${server.url}/api/code-nav/resolve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          symbol: "feature",
-          filePath: "feature.txt",
-          line: 1,
-          column: 1,
-        }),
-      })).status).toBe(400);
-      expect((await fetch(
-        `${server.url}/api/code-nav/file?path=${encodeURIComponent("feature.txt")}`,
-      )).status).toBe(400);
-
-      updatedStatus.mergeBase.commitId = tip;
-      writeFileSync(statusPath, JSON.stringify(updatedStatus), "utf-8");
-      await Bun.sleep(1_050);
-      const rebasedResponse = await fetch(`${server.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "gitbutler:workspace" }),
-      });
-      expect(rebasedResponse.status).toBe(200);
-      const rebased = await rebasedResponse.json() as {
-        base: string;
-        rawPatch: string;
-        gitContext?: { defaultBranch: string };
-      };
-      expect(rebased.base).toBe(tip);
-      expect(rebased.gitContext?.defaultBranch).toBe(tip);
-      expect(rebased.rawPatch).toBe("");
-      const restoredEditorAnnotations = await fetch(`${server.url}/api/editor-annotations`)
-        .then((response) => response.json()) as { annotations: unknown[] };
-      expect(restoredEditorAnnotations.annotations).toHaveLength(1);
-    } finally {
-      server.stop();
-    }
-  }, 15_000);
-
-  testIfUnix("does not partially commit a valid switch superseded by an invalid request", async () => {
-    const repoDir = initRepo();
-    writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
-    const gitContext = await getVcsContext(repoDir, "git");
-    const semDir = makeTempDir("plannotator-pi-switch-atomic-sem-");
-    const blocker = makeBlockingSem(semDir);
-    process.env.PLANNOTATOR_SEM_PATH = blocker.semPath;
-    process.env.PLANNOTATOR_PORT = String(await reservePort());
-    const initialPatch = "diff --git a/initial.txt b/initial.txt\n";
-    const server = await startReviewServer({
-      rawPatch: initialPatch,
-      gitRef: "Initial snapshot",
-      diffType: "uncommitted",
-      gitContext,
-      origin: "pi",
-      htmlContent: "<!doctype html><html><body>review</body></html>",
-    });
-
-    try {
-      const validSwitch = fetch(`${server.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "last-commit" }),
-      });
-      await waitForFile(blocker.startedPath);
-      const invalid = await fetch(`${server.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      expect(invalid.status).toBe(400);
-      writeFileSync(blocker.releasePath, "release\n", "utf-8");
-      await expect(validSwitch.then((response) => response.json())).resolves.toEqual({ superseded: true });
-
-      const current = await fetch(`${server.url}/api/diff`).then((response) => response.json()) as {
-        rawPatch: string;
-        diffType: string;
-        gitRef: string;
-      };
-      expect(current).toMatchObject({
+  testIfUnix(
+    "does not partially commit a valid switch superseded by an invalid request",
+    async () => {
+      const repoDir = initRepo();
+      writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
+      const gitContext = await getVcsContext(repoDir, "git");
+      const semDir = makeTempDir("plannotator-pi-switch-atomic-sem-");
+      const blocker = makeBlockingSem(semDir);
+      process.env.PLANNOTATOR_SEM_PATH = blocker.semPath;
+      process.env.PLANNOTATOR_PORT = String(await reservePort());
+      const initialPatch = "diff --git a/initial.txt b/initial.txt\n";
+      const server = await startReviewServer({
         rawPatch: initialPatch,
-        diffType: "uncommitted",
         gitRef: "Initial snapshot",
+        diffType: "uncommitted",
+        gitContext,
+        origin: "pi",
+        htmlContent: "<!doctype html><html><body>review</body></html>",
       });
-    } finally {
-      if (!existsSync(blocker.releasePath)) writeFileSync(blocker.releasePath, "release\n", "utf-8");
-      server.stop();
-    }
-  }, 10_000);
+
+      try {
+        const validSwitch = fetch(`${server.url}/api/diff/switch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ diffType: "last-commit" }),
+        });
+        await waitForFile(blocker.startedPath);
+        const invalid = await fetch(`${server.url}/api/diff/switch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        expect(invalid.status).toBe(400);
+        writeFileSync(blocker.releasePath, "release\n", "utf-8");
+        await expect(
+          validSwitch.then((response) => response.json())
+        ).resolves.toEqual({ superseded: true });
+
+        const current = (await fetch(`${server.url}/api/diff`).then(
+          (response) => response.json()
+        )) as {
+          rawPatch: string;
+          diffType: string;
+          gitRef: string;
+        };
+        expect(current).toMatchObject({
+          rawPatch: initialPatch,
+          diffType: "uncommitted",
+          gitRef: "Initial snapshot",
+        });
+      } finally {
+        if (!existsSync(blocker.releasePath))
+          writeFileSync(blocker.releasePath, "release\n", "utf-8");
+        server.stop();
+      }
+    },
+    10_000
+  );
 
   test("advertises semantic diff availability and serves parsed sem output", async () => {
     const dir = makeTempDir("plannotator-pi-sem-server-");
     const dataDir = makeTempDir("plannotator-pi-sem-data-");
     const cwdLogPath = join(dir, "cwd-log");
     process.env.PLANNOTATOR_DATA_DIR = dataDir;
-    process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, { runCwdLogPath: cwdLogPath });
+    process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, {
+      runCwdLogPath: cwdLogPath,
+    });
     process.env.PLANNOTATOR_PORT = String(await reservePort());
 
     const server = await startReviewServer({
@@ -1056,8 +1246,14 @@ describe("pi review server", () => {
     });
 
     try {
-      const diffPayload = await fetch(`${server.url}/api/diff`).then((response) => response.json()) as {
-        semanticDiff?: { available: boolean; semVersion?: string; semSource?: string };
+      const diffPayload = (await fetch(`${server.url}/api/diff`).then(
+        (response) => response.json()
+      )) as {
+        semanticDiff?: {
+          available: boolean;
+          semVersion?: string;
+          semSource?: string;
+        };
       };
       expect(diffPayload.semanticDiff).toMatchObject({
         available: true,
@@ -1065,20 +1261,30 @@ describe("pi review server", () => {
         semSource: "env",
       });
 
-      const semanticPayload = await fetch(`${server.url}/api/semantic-diff?fileExt=.ts`).then((response) => response.json()) as {
+      const semanticPayload = (await fetch(
+        `${server.url}/api/semantic-diff?fileExt=.ts`
+      ).then((response) => response.json())) as {
         status: string;
         summary?: { added: number; fileCount: number };
-        changes?: Array<{ entityType: string; entityName: string; filePath: string }>;
+        changes?: Array<{
+          entityType: string;
+          entityName: string;
+          filePath: string;
+        }>;
       };
       expect(semanticPayload).toMatchObject({
         status: "ok",
         summary: { added: 1, fileCount: 1 },
         changes: [
-          { entityType: "function", entityName: "created", filePath: "src/app.ts" },
+          {
+            entityType: "function",
+            entityName: "created",
+            filePath: "src/app.ts",
+          },
         ],
       });
       expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
-        realpathSync(join(dataDir, "semantic-diff", "patch-only")),
+        realpathSync(join(dataDir, "semantic-diff", "patch-only"))
       );
     } finally {
       server.stop();
@@ -1089,7 +1295,9 @@ describe("pi review server", () => {
     const dir = makeTempDir("plannotator-pi-sem-agent-");
     const agentCwd = makeTempDir("plannotator-pi-sem-agent-cwd-");
     const cwdLogPath = join(dir, "cwd-log");
-    process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, { runCwdLogPath: cwdLogPath });
+    process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, {
+      runCwdLogPath: cwdLogPath,
+    });
     process.env.PLANNOTATOR_PORT = String(await reservePort());
 
     const server = await startReviewServer({
@@ -1101,11 +1309,15 @@ describe("pi review server", () => {
     });
 
     try {
-      const semanticPayload = await fetch(`${server.url}/api/semantic-diff`).then((response) => response.json()) as {
+      const semanticPayload = (await fetch(
+        `${server.url}/api/semantic-diff`
+      ).then((response) => response.json())) as {
         status: string;
       };
       expect(semanticPayload.status).toBe("ok");
-      expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(realpathSync(agentCwd));
+      expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
+        realpathSync(agentCwd)
+      );
     } finally {
       server.stop();
     }
@@ -1116,7 +1328,9 @@ describe("pi review server", () => {
     const repoDir = initRepo();
     const cwdLogPath = join(dir, "cwd-log");
     const gitContext = await getVcsContext(repoDir);
-    process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, { runCwdLogPath: cwdLogPath });
+    process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, {
+      runCwdLogPath: cwdLogPath,
+    });
     process.env.PLANNOTATOR_PORT = String(await reservePort());
 
     const server = await startReviewServer({
@@ -1129,11 +1343,15 @@ describe("pi review server", () => {
     });
 
     try {
-      const semanticPayload = await fetch(`${server.url}/api/semantic-diff`).then((response) => response.json()) as {
+      const semanticPayload = (await fetch(
+        `${server.url}/api/semantic-diff`
+      ).then((response) => response.json())) as {
         status: string;
       };
       expect(semanticPayload.status).toBe("ok");
-      expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(realpathSync(repoDir));
+      expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
+        realpathSync(repoDir)
+      );
     } finally {
       server.stop();
     }
@@ -1152,12 +1370,16 @@ describe("pi review server", () => {
     });
 
     try {
-      const diffPayload = await fetch(`${server.url}/api/diff`).then((response) => response.json()) as {
+      const diffPayload = (await fetch(`${server.url}/api/diff`).then(
+        (response) => response.json()
+      )) as {
         semanticDiff?: { available: boolean };
       };
       expect(diffPayload.semanticDiff).toEqual({ available: false });
 
-      const semanticPayload = await fetch(`${server.url}/api/semantic-diff`).then((response) => response.json()) as {
+      const semanticPayload = (await fetch(
+        `${server.url}/api/semantic-diff`
+      ).then((response) => response.json())) as {
         status: string;
         reason?: string;
       };
@@ -1196,7 +1418,7 @@ describe("pi review server", () => {
     try {
       const diffResponse = await fetch(`${server.url}/api/diff`);
       expect(diffResponse.status).toBe(200);
-      const diffPayload = await diffResponse.json() as {
+      const diffPayload = (await diffResponse.json()) as {
         rawPatch: string;
         snapshotId: string;
         gitContext?: { diffOptions: Array<{ id: string }> };
@@ -1204,23 +1426,32 @@ describe("pi review server", () => {
         repoInfo?: { display: string };
       };
       expect(diffPayload.origin).toBe("pi");
-      expect(diffPayload.rawPatch).toContain("diff --git a/untracked.txt b/untracked.txt");
-      expect(diffPayload.gitContext?.diffOptions.map((option) => option.id)).toEqual(
-        expect.arrayContaining(["uncommitted", "staged", "unstaged", "last-commit"]),
+      expect(diffPayload.rawPatch).toContain(
+        "diff --git a/untracked.txt b/untracked.txt"
+      );
+      expect(
+        diffPayload.gitContext?.diffOptions.map((option) => option.id)
+      ).toEqual(
+        expect.arrayContaining([
+          "uncommitted",
+          "staged",
+          "unstaged",
+          "last-commit",
+        ])
       );
       expect(diffPayload.repoInfo?.display).toBeTruthy();
 
       const fileContentResponse = await fetch(
-        `${server.url}/api/file-content?path=tracked.txt&snapshot=${encodeURIComponent(diffPayload.snapshotId)}`,
+        `${server.url}/api/file-content?path=tracked.txt&snapshot=${encodeURIComponent(diffPayload.snapshotId)}`
       );
-      const fileContent = await fileContentResponse.json() as {
+      const fileContent = (await fileContentResponse.json()) as {
         oldContent: string | null;
         newContent: string | null;
       };
       expect(fileContent.oldContent).toBe("before\n");
       expect(fileContent.newContent).toBe("after\n");
       const staleContentResponse = await fetch(
-        `${server.url}/api/file-content?path=tracked.txt&snapshot=stale-snapshot`,
+        `${server.url}/api/file-content?path=tracked.txt&snapshot=stale-snapshot`
       );
       expect(staleContentResponse.status).toBe(409);
 
@@ -1236,29 +1467,38 @@ describe("pi review server", () => {
       expect(draftLoad.status).toBe(200);
       expect(await draftLoad.json()).toEqual(draftBody);
 
-      const annotationCreate = await fetch(`${server.url}/api/editor-annotation`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filePath: "tracked.txt",
-          selectedText: "after",
-          lineStart: 1,
-          lineEnd: 1,
-          comment: "Check wording",
-        }),
-      });
+      const annotationCreate = await fetch(
+        `${server.url}/api/editor-annotation`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filePath: "tracked.txt",
+            selectedText: "after",
+            lineStart: 1,
+            lineEnd: 1,
+            comment: "Check wording",
+          }),
+        }
+      );
       expect(annotationCreate.status).toBe(200);
-      const createdAnnotation = await annotationCreate.json() as { id: string };
+      const createdAnnotation = (await annotationCreate.json()) as {
+        id: string;
+      };
       expect(createdAnnotation.id).toBeTruthy();
 
-      const annotationsList = await fetch(`${server.url}/api/editor-annotations`);
-      const annotationsPayload = await annotationsList.json() as { annotations: Array<{ id: string }> };
+      const annotationsList = await fetch(
+        `${server.url}/api/editor-annotations`
+      );
+      const annotationsPayload = (await annotationsList.json()) as {
+        annotations: Array<{ id: string }>;
+      };
       expect(annotationsPayload.annotations).toHaveLength(1);
       expect(annotationsPayload.annotations[0].id).toBe(createdAnnotation.id);
 
       const annotationDelete = await fetch(
         `${server.url}/api/editor-annotation?id=${encodeURIComponent(createdAnnotation.id)}`,
-        { method: "DELETE" },
+        { method: "DELETE" }
       );
       expect(annotationDelete.status).toBe(200);
 
@@ -1266,28 +1506,39 @@ describe("pi review server", () => {
       expect(await agentsResponse.json()).toEqual({ agents: [] });
 
       const formData = new FormData();
-      formData.append("file", new File(["png-bytes"], "diagram.png", { type: "image/png" }));
+      formData.append(
+        "file",
+        new File(["png-bytes"], "diagram.png", { type: "image/png" })
+      );
       const uploadResponse = await fetch(`${server.url}/api/upload`, {
         method: "POST",
         body: formData,
       });
       expect(uploadResponse.status).toBe(200);
-      const uploadPayload = await uploadResponse.json() as { path: string; originalName: string };
+      const uploadPayload = (await uploadResponse.json()) as {
+        path: string;
+        originalName: string;
+      };
       expect(uploadPayload.originalName).toBe("diagram.png");
 
       const imageResponse = await fetch(
-        `${server.url}/api/image?path=${encodeURIComponent(uploadPayload.path)}`,
+        `${server.url}/api/image?path=${encodeURIComponent(uploadPayload.path)}`
       );
       expect(imageResponse.status).toBe(200);
       expect(await imageResponse.text()).toBe("png-bytes");
 
-      const draftDelete = await fetch(`${server.url}/api/draft`, { method: "DELETE" });
+      const draftDelete = await fetch(`${server.url}/api/draft`, {
+        method: "DELETE",
+      });
       expect(draftDelete.status).toBe(200);
 
       const draftMissing = await fetch(`${server.url}/api/draft`);
       expect(draftMissing.status).toBe(404);
 
-      const generatedDraft = { codeAnnotations: [{ id: "stale-draft" }], draftGeneration: 5 };
+      const generatedDraft = {
+        codeAnnotations: [{ id: "stale-draft" }],
+        draftGeneration: 5,
+      };
       const generatedDraftSave = await fetch(`${server.url}/api/draft`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1315,7 +1566,10 @@ describe("pi review server", () => {
       expect(lateDraftSave.status).toBe(200);
       const lateDraftLoad = await fetch(`${server.url}/api/draft`);
       expect(lateDraftLoad.status).toBe(404);
-      expect(await lateDraftLoad.json()).toEqual({ found: false, draftGeneration: 5 });
+      expect(await lateDraftLoad.json()).toEqual({
+        found: false,
+        draftGeneration: 5,
+      });
 
       await expect(server.waitForDecision()).resolves.toEqual({
         approved: false,
@@ -1349,7 +1603,9 @@ describe("pi review server", () => {
     });
 
     try {
-      const exitResponse = await fetch(`${server.url}/api/exit`, { method: "POST" });
+      const exitResponse = await fetch(`${server.url}/api/exit`, {
+        method: "POST",
+      });
       expect(exitResponse.status).toBe(200);
       expect(await exitResponse.json()).toEqual({ ok: true });
 
@@ -1394,7 +1650,9 @@ describe("pi review server", () => {
         body: JSON.stringify({ filePath: "stage-me.txt" }),
       });
       expect(stageResponse.status).toBe(200);
-      expect(git(repoDir, ["diff", "--staged", "--name-only"])).toContain("stage-me.txt");
+      expect(git(repoDir, ["diff", "--staged", "--name-only"])).toContain(
+        "stage-me.txt"
+      );
 
       const unstageResponse = await fetch(`${server.url}/api/git-add`, {
         method: "POST",
@@ -1402,7 +1660,9 @@ describe("pi review server", () => {
         body: JSON.stringify({ filePath: "stage-me.txt", undo: true }),
       });
       expect(unstageResponse.status).toBe(200);
-      expect(git(repoDir, ["diff", "--staged", "--name-only"])).not.toContain("stage-me.txt");
+      expect(git(repoDir, ["diff", "--staged", "--name-only"])).not.toContain(
+        "stage-me.txt"
+      );
       expect(git(repoDir, ["status", "--short"])).toContain("?? stage-me.txt");
 
       await fetch(`${server.url}/api/feedback`, {
@@ -1431,7 +1691,10 @@ describe("pi review server", () => {
     linkDirectory(apiTarget, apiDir);
     process.env.HOME = homeDir;
     process.env.PLANNOTATOR_PORT = String(await reservePort());
-    process.env.PLANNOTATOR_SEM_PATH = makeMockSem(semDir, { runCwdLogPath: cwdLogPath, inputLogPath });
+    process.env.PLANNOTATOR_SEM_PATH = makeMockSem(semDir, {
+      runCwdLogPath: cwdLogPath,
+      inputLogPath,
+    });
 
     git(apiDir, ["init"]);
     git(apiDir, ["branch", "-M", "main"]);
@@ -1442,15 +1705,18 @@ describe("pi review server", () => {
     git(apiDir, ["commit", "-m", "initial"]);
     writeFileSync(join(apiDir, "tracked.txt"), "after\n", "utf-8");
 
-    const workspace = await WorkspaceReviewSession.create({
-      getVcsContext,
-      runVcsDiff,
-      getVcsFileContentsForDiff,
-      getVcsDiffFingerprint,
-      canStageFiles,
-      stageFile,
-      unstageFile,
-    }, root);
+    const workspace = await WorkspaceReviewSession.create(
+      {
+        getVcsContext,
+        runVcsDiff,
+        getVcsFileContentsForDiff,
+        getVcsDiffFingerprint,
+        canStageFiles,
+        stageFile,
+        unstageFile,
+      },
+      root
+    );
     const getFingerprint = workspace.getFingerprint.bind(workspace);
     let fingerprintCalls = 0;
     workspace.getFingerprint = async () => {
@@ -1472,7 +1738,7 @@ describe("pi review server", () => {
 
     try {
       const diffResponse = await fetch(`${server.url}/api/diff`);
-      const diffPayload = await diffResponse.json() as {
+      const diffPayload = (await diffResponse.json()) as {
         mode?: string;
         agentCwd?: string;
         diffType?: string;
@@ -1481,54 +1747,82 @@ describe("pi review server", () => {
       };
       expect(diffPayload.mode).toBe("workspace");
       expect(diffPayload.diffType).toBe("workspace-current");
-      expect(diffPayload.diffOptions?.map((option) => option.id)).toContain("workspace-last");
+      expect(diffPayload.diffOptions?.map((option) => option.id)).toContain(
+        "workspace-last"
+      );
       expect(diffPayload.agentCwd).toBe(root);
-      expect(diffPayload.semanticDiff).toEqual(expect.objectContaining({ available: true }));
+      expect(diffPayload.semanticDiff).toEqual(
+        expect.objectContaining({ available: true })
+      );
       expect("workspace" in diffPayload).toBe(false);
 
-      const semanticPayload = await fetch(`${server.url}/api/semantic-diff`).then((response) => response.json()) as {
+      const semanticPayload = (await fetch(
+        `${server.url}/api/semantic-diff`
+      ).then((response) => response.json())) as {
         status: string;
       };
       expect(semanticPayload.status).toBe("ok");
-      expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(realpathSync(root));
-      expect(readFileSync(inputLogPath, "utf-8")).toContain("diff --git a/api/tracked.txt b/api/tracked.txt");
+      expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
+        realpathSync(root)
+      );
+      expect(readFileSync(inputLogPath, "utf-8")).toContain(
+        "diff --git a/api/tracked.txt b/api/tracked.txt"
+      );
 
       const switchResponse = await fetch(`${server.url}/api/diff/switch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "workspace-last", hideWhitespace: true }),
+        body: JSON.stringify({
+          diffType: "workspace-last",
+          hideWhitespace: true,
+        }),
       });
       expect(switchResponse.status).toBe(200);
-      const switched = await switchResponse.json() as {
+      const switched = (await switchResponse.json()) as {
         diffType?: string;
         diffOptions?: Array<{ id: string }>;
         semanticDiff?: { available: boolean };
       };
       expect(switched.diffType).toBe("workspace-last");
-      expect(switched.diffOptions?.map((option) => option.id)).toContain("workspace-current");
-      expect(switched.semanticDiff).toEqual(expect.objectContaining({ available: true }));
+      expect(switched.diffOptions?.map((option) => option.id)).toContain(
+        "workspace-current"
+      );
+      expect(switched.semanticDiff).toEqual(
+        expect.objectContaining({ available: true })
+      );
 
       const currentResponse = await fetch(`${server.url}/api/diff/switch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "workspace-current", hideWhitespace: false }),
+        body: JSON.stringify({
+          diffType: "workspace-current",
+          hideWhitespace: false,
+        }),
       });
       expect(currentResponse.status).toBe(200);
-      const currentPayload = await currentResponse.json() as { snapshotId: string };
+      const currentPayload = (await currentResponse.json()) as {
+        snapshotId: string;
+      };
       fingerprintCalls = 0;
 
-      const concurrentExpansions = await Promise.all(Array.from({ length: 6 }, () =>
-        fetch(
-          `${server.url}/api/file-content?path=api/tracked.txt&snapshot=${encodeURIComponent(currentPayload.snapshotId)}`,
+      const concurrentExpansions = await Promise.all(
+        Array.from({ length: 6 }, () =>
+          fetch(
+            `${server.url}/api/file-content?path=api/tracked.txt&snapshot=${encodeURIComponent(currentPayload.snapshotId)}`
+          )
         )
-      ));
-      expect(concurrentExpansions.every((response) => response.status === 200)).toBe(true);
+      );
+      expect(
+        concurrentExpansions.every((response) => response.status === 200)
+      ).toBe(true);
       // All six expansion requests share one probe after the switch capture.
       expect(fingerprintCalls).toBe(1);
 
-      const fileContentResponse = await fetch(`${server.url}/api/file-content?path=api/tracked.txt`);
+      const fileContentResponse = await fetch(
+        `${server.url}/api/file-content?path=api/tracked.txt`
+      );
       expect(fileContentResponse.status).toBe(200);
-      const fileContent = await fileContentResponse.json() as {
+      const fileContent = (await fileContentResponse.json()) as {
         oldContent: string | null;
         newContent: string | null;
       };
@@ -1541,7 +1835,9 @@ describe("pi review server", () => {
         body: JSON.stringify({ filePath: "api/tracked.txt" }),
       });
       expect(stageResponse.status).toBe(200);
-      expect(git(apiDir, ["diff", "--staged", "--name-only"])).toContain("tracked.txt");
+      expect(git(apiDir, ["diff", "--staged", "--name-only"])).toContain(
+        "tracked.txt"
+      );
 
       const invalidStageResponse = await fetch(`${server.url}/api/git-add`, {
         method: "POST",
@@ -1587,7 +1883,9 @@ describe("pi review server", () => {
 
     try {
       // Initial load: server echoes the detected default as the active base.
-      const initial = await fetch(`${server.url}/api/diff`).then((r) => r.json()) as {
+      const initial = (await fetch(`${server.url}/api/diff`).then((r) =>
+        r.json()
+      )) as {
         base?: string;
         gitContext?: { defaultBranch: string };
       };
@@ -1601,7 +1899,10 @@ describe("pi review server", () => {
         body: JSON.stringify({ diffType: "branch", base: "develop" }),
       });
       expect(switchResponse.status).toBe(200);
-      const switched = await switchResponse.json() as { base?: string; diffType: string };
+      const switched = (await switchResponse.json()) as {
+        base?: string;
+        diffType: string;
+      };
       expect(switched.base).toBe("develop");
       expect(switched.diffType).toBe("branch");
 
@@ -1611,11 +1912,15 @@ describe("pi review server", () => {
         body: JSON.stringify({ filePath: "feature-file.txt" }),
       });
       expect(stageWhileOnBranch.status).toBe(400);
-      expect(await stageWhileOnBranch.json()).toEqual({ error: "Staging not available" });
+      expect(await stageWhileOnBranch.json()).toEqual({
+        error: "Staging not available",
+      });
 
       // Subsequent /api/diff load reflects the switched base — this is what
       // survives a page refresh / reconnect.
-      const rehydrate = await fetch(`${server.url}/api/diff`).then((r) => r.json()) as {
+      const rehydrate = (await fetch(`${server.url}/api/diff`).then((r) =>
+        r.json()
+      )) as {
         base?: string;
       };
       expect(rehydrate.base).toBe("develop");
@@ -1626,9 +1931,15 @@ describe("pi review server", () => {
       const unknownResponse = await fetch(`${server.url}/api/diff/switch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "branch", base: "nope-does-not-exist" }),
+        body: JSON.stringify({
+          diffType: "branch",
+          base: "nope-does-not-exist",
+        }),
       });
-      const unknown = await unknownResponse.json() as { base?: string; error?: string };
+      const unknown = (await unknownResponse.json()) as {
+        base?: string;
+        error?: string;
+      };
       expect(unknown.base).toBe("nope-does-not-exist");
       expect(unknown.error).toBeTruthy();
 
@@ -1636,7 +1947,11 @@ describe("pi review server", () => {
       await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approved: false, feedback: "done", annotations: [] }),
+        body: JSON.stringify({
+          approved: false,
+          feedback: "done",
+          annotations: [],
+        }),
       });
       await server.waitForDecision();
     } finally {
@@ -1678,7 +1993,9 @@ describe("pi review server", () => {
     });
 
     try {
-      const payload = await fetch(`${server.url}/api/diff`).then((r) => r.json()) as {
+      const payload = (await fetch(`${server.url}/api/diff`).then((r) =>
+        r.json()
+      )) as {
         base?: string;
         gitContext?: { defaultBranch: string };
       };
@@ -1689,7 +2006,11 @@ describe("pi review server", () => {
       await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approved: false, feedback: "done", annotations: [] }),
+        body: JSON.stringify({
+          approved: false,
+          feedback: "done",
+          annotations: [],
+        }),
       });
       await server.waitForDecision();
     } finally {
@@ -1697,174 +2018,225 @@ describe("pi review server", () => {
     }
   }, 15_000);
 
-  testIfJj("supports JJ local review modes through the Pi server", async () => {
-    const homeDir = makeTempDir("plannotator-pi-home-");
-    process.env.HOME = homeDir;
-    process.env.XDG_CONFIG_HOME = join(homeDir, ".config");
-    const repoDir = initJjRepo();
-    process.chdir(repoDir);
-    process.env.PLANNOTATOR_PORT = String(await reservePort());
+  testIfJj(
+    "supports JJ local review modes through the Pi server",
+    async () => {
+      const homeDir = makeTempDir("plannotator-pi-home-");
+      process.env.HOME = homeDir;
+      process.env.XDG_CONFIG_HOME = join(homeDir, ".config");
+      const repoDir = initJjRepo();
+      process.chdir(repoDir);
+      process.env.PLANNOTATOR_PORT = String(await reservePort());
 
-    const vcsContext = await getVcsContext(repoDir);
-    expect(vcsContext.vcsType).toBe("jj");
-    const expectedJjBase = vcsContext.defaultBranch;
-    const prepared = await prepareLocalReviewDiff({
-      cwd: repoDir,
-      requestedDiffType: "merge-base",
-      requestedBase: "main",
-      configuredDiffType: "unstaged",
-    });
-    expect(prepared.gitContext.vcsType).toBe("jj");
-    expect(prepared.diffType).toBe("jj-current");
-    expect(prepared.base).toBe(expectedJjBase);
-
-    const forcedGit = await prepareLocalReviewDiff({
-      cwd: repoDir,
-      vcsType: "git",
-      requestedDiffType: "unstaged",
-      configuredDiffType: "unstaged",
-    });
-    expect(forcedGit.gitContext.vcsType).toBe("git");
-    expect(forcedGit.diffType).toBe("unstaged");
-    expect(forcedGit.rawPatch).toContain("tracked.txt");
-
-    const forcedGitServer = await startReviewServer({
-      rawPatch: forcedGit.rawPatch,
-      gitRef: forcedGit.gitRef,
-      error: forcedGit.error,
-      diffType: forcedGit.diffType,
-      gitContext: forcedGit.gitContext,
-      initialBase: forcedGit.base,
-      origin: "pi",
-      htmlContent: "<!doctype html><html><body>review</body></html>",
-    });
-    try {
-      const switchResponse = await fetch(`${forcedGitServer.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "merge-base", base: "main" }),
+      const vcsContext = await getVcsContext(repoDir);
+      expect(vcsContext.vcsType).toBe("jj");
+      const expectedJjBase = vcsContext.defaultBranch;
+      const prepared = await prepareLocalReviewDiff({
+        cwd: repoDir,
+        requestedDiffType: "merge-base",
+        requestedBase: "main",
+        configuredDiffType: "unstaged",
       });
-      expect(switchResponse.status).toBe(200);
-      const switched = await switchResponse.json() as {
-        gitContext?: { vcsType?: string; diffOptions: Array<{ id: string }> };
-      };
-      expect(switched.gitContext?.vcsType).toBe("git");
-      expect(switched.gitContext?.diffOptions.map((option) => option.id)).toContain("merge-base");
-      expect(switched.gitContext?.diffOptions.map((option) => option.id)).not.toContain("jj-current");
-    } finally {
-      forcedGitServer.stop();
-    }
+      expect(prepared.gitContext.vcsType).toBe("jj");
+      expect(prepared.diffType).toBe("jj-current");
+      expect(prepared.base).toBe(expectedJjBase);
 
-    process.env.PLANNOTATOR_PORT = String(await reservePort());
-    const server = await startReviewServer({
-      rawPatch: prepared.rawPatch,
-      gitRef: prepared.gitRef,
-      error: prepared.error,
-      diffType: prepared.diffType,
-      gitContext: prepared.gitContext,
-      initialBase: prepared.base,
-      origin: "pi",
-      htmlContent: "<!doctype html><html><body>review</body></html>",
-    });
-
-    try {
-      const initial = await fetch(`${server.url}/api/diff`).then((r) => r.json()) as {
-        diffType: string;
-        rawPatch: string;
-        base?: string;
-        gitContext?: { vcsType?: string; diffOptions: Array<{ id: string }> };
-      };
-      expect(initial.diffType).toBe("jj-current");
-      expect(initial.base).toBe(expectedJjBase);
-      expect(initial.gitContext?.vcsType).toBe("jj");
-      const optionIds = initial.gitContext?.diffOptions.map((option) => option.id) ?? [];
-      expect(optionIds).toContain("jj-current");
-      expect(optionIds).toContain("jj-last");
-      expect(optionIds).toContain("jj-line");
-      expect(optionIds).toContain("jj-all");
-      expect(initial.rawPatch).toContain("tracked.txt");
-      expect(initial.rawPatch).toContain("+after");
-
-      const lastResponse = await fetch(`${server.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "jj-last" }),
+      const forcedGit = await prepareLocalReviewDiff({
+        cwd: repoDir,
+        vcsType: "git",
+        requestedDiffType: "unstaged",
+        configuredDiffType: "unstaged",
       });
-      expect(lastResponse.status).toBe(200);
-      const last = await lastResponse.json() as { rawPatch: string; diffType: string };
-      expect(last.diffType).toBe("jj-last");
-      expect(last.rawPatch).toContain("last.txt");
+      expect(forcedGit.gitContext.vcsType).toBe("git");
+      expect(forcedGit.diffType).toBe("unstaged");
+      expect(forcedGit.rawPatch).toContain("tracked.txt");
 
-      const automaticLineResponse = await fetch(`${server.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "jj-line" }),
+      const forcedGitServer = await startReviewServer({
+        rawPatch: forcedGit.rawPatch,
+        gitRef: forcedGit.gitRef,
+        error: forcedGit.error,
+        diffType: forcedGit.diffType,
+        gitContext: forcedGit.gitContext,
+        initialBase: forcedGit.base,
+        origin: "pi",
+        htmlContent: "<!doctype html><html><body>review</body></html>",
       });
-      expect(automaticLineResponse.status).toBe(200);
-      const automaticLine = await automaticLineResponse.json() as {
-        diffType: string;
-        gitContext?: { diffFallback?: { requestedDiffType: string; effectiveDiffType: string } };
-      };
-      expect(automaticLine.diffType).toBe("jj-current");
-      // Deliberate copy pin: the sentence is the only discriminator between
-      // the root-fork and ambiguous-fork fallback branches on the wire.
-      expect(automaticLine.gitContext?.diffFallback).toEqual({
-        requestedDiffType: "jj-line",
-        effectiveDiffType: "jj-current",
-        message: "The line of work starts at the repository root. Showing Current change instead.",
-      });
-
-      for (const nextType of ["jj-line", "jj-all"] as const) {
-        const response = await fetch(`${server.url}/api/diff/switch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(nextType === "jj-line"
-            ? { diffType: nextType, base: expectedJjBase, explicitBase: true }
-            : { diffType: nextType }),
-        });
-        expect(response.status).toBe(200);
-        const payload = await response.json() as { diffType: string; rawPatch: string };
-        expect(payload.diffType).toBe(nextType);
-        expect(payload.rawPatch).toContain("tracked.txt");
+      try {
+        const switchResponse = await fetch(
+          `${forcedGitServer.url}/api/diff/switch`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ diffType: "merge-base", base: "main" }),
+          }
+        );
+        expect(switchResponse.status).toBe(200);
+        const switched = (await switchResponse.json()) as {
+          gitContext?: { vcsType?: string; diffOptions: Array<{ id: string }> };
+        };
+        expect(switched.gitContext?.vcsType).toBe("git");
+        expect(
+          switched.gitContext?.diffOptions.map((option) => option.id)
+        ).toContain("merge-base");
+        expect(
+          switched.gitContext?.diffOptions.map((option) => option.id)
+        ).not.toContain("jj-current");
+      } finally {
+        forcedGitServer.stop();
       }
 
-      const hideWhitespaceResponse = await fetch(`${server.url}/api/diff/switch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ diffType: "jj-current", hideWhitespace: true }),
+      process.env.PLANNOTATOR_PORT = String(await reservePort());
+      const server = await startReviewServer({
+        rawPatch: prepared.rawPatch,
+        gitRef: prepared.gitRef,
+        error: prepared.error,
+        diffType: prepared.diffType,
+        gitContext: prepared.gitContext,
+        initialBase: prepared.base,
+        origin: "pi",
+        htmlContent: "<!doctype html><html><body>review</body></html>",
       });
-      expect(hideWhitespaceResponse.status).toBe(200);
-      const hidden = await hideWhitespaceResponse.json() as { rawPatch: string };
-      expect(hidden.rawPatch).toContain("+after");
-      expect(hidden.rawPatch).not.toContain("+const  x = 1;");
 
-      const fileContentResponse = await fetch(`${server.url}/api/file-content?path=tracked.txt`);
-      expect(fileContentResponse.status).toBe(200);
-      const fileContent = await fileContentResponse.json() as {
-        oldContent: string | null;
-        newContent: string | null;
-      };
-      expect(fileContent.oldContent).toBe("before\n");
-      expect(fileContent.newContent).toBe("after\n");
+      try {
+        const initial = (await fetch(`${server.url}/api/diff`).then((r) =>
+          r.json()
+        )) as {
+          diffType: string;
+          rawPatch: string;
+          base?: string;
+          gitContext?: { vcsType?: string; diffOptions: Array<{ id: string }> };
+        };
+        expect(initial.diffType).toBe("jj-current");
+        expect(initial.base).toBe(expectedJjBase);
+        expect(initial.gitContext?.vcsType).toBe("jj");
+        const optionIds =
+          initial.gitContext?.diffOptions.map((option) => option.id) ?? [];
+        expect(optionIds).toContain("jj-current");
+        expect(optionIds).toContain("jj-last");
+        expect(optionIds).toContain("jj-line");
+        expect(optionIds).toContain("jj-all");
+        expect(initial.rawPatch).toContain("tracked.txt");
+        expect(initial.rawPatch).toContain("+after");
 
-      const stageResponse = await fetch(`${server.url}/api/git-add`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filePath: "tracked.txt" }),
-      });
-      expect(stageResponse.status).toBe(400);
-      expect(await stageResponse.json()).toEqual({ error: "Staging not available" });
+        const lastResponse = await fetch(`${server.url}/api/diff/switch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ diffType: "jj-last" }),
+        });
+        expect(lastResponse.status).toBe(200);
+        const last = (await lastResponse.json()) as {
+          rawPatch: string;
+          diffType: string;
+        };
+        expect(last.diffType).toBe("jj-last");
+        expect(last.rawPatch).toContain("last.txt");
 
-      await fetch(`${server.url}/api/feedback`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approved: true, feedback: "LGTM", annotations: [] }),
-      });
-      await server.waitForDecision();
-    } finally {
-      server.stop();
-    }
-  }, 20_000);
+        const automaticLineResponse = await fetch(
+          `${server.url}/api/diff/switch`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ diffType: "jj-line" }),
+          }
+        );
+        expect(automaticLineResponse.status).toBe(200);
+        const automaticLine = (await automaticLineResponse.json()) as {
+          diffType: string;
+          gitContext?: {
+            diffFallback?: {
+              requestedDiffType: string;
+              effectiveDiffType: string;
+            };
+          };
+        };
+        expect(automaticLine.diffType).toBe("jj-current");
+        // Deliberate copy pin: the sentence is the only discriminator between
+        // the root-fork and ambiguous-fork fallback branches on the wire.
+        expect(automaticLine.gitContext?.diffFallback).toEqual({
+          requestedDiffType: "jj-line",
+          effectiveDiffType: "jj-current",
+          message:
+            "The line of work starts at the repository root. Showing Current change instead.",
+        });
+
+        for (const nextType of ["jj-line", "jj-all"] as const) {
+          const response = await fetch(`${server.url}/api/diff/switch`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+              nextType === "jj-line"
+                ? {
+                    diffType: nextType,
+                    base: expectedJjBase,
+                    explicitBase: true,
+                  }
+                : { diffType: nextType }
+            ),
+          });
+          expect(response.status).toBe(200);
+          const payload = (await response.json()) as {
+            diffType: string;
+            rawPatch: string;
+          };
+          expect(payload.diffType).toBe(nextType);
+          expect(payload.rawPatch).toContain("tracked.txt");
+        }
+
+        const hideWhitespaceResponse = await fetch(
+          `${server.url}/api/diff/switch`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              diffType: "jj-current",
+              hideWhitespace: true,
+            }),
+          }
+        );
+        expect(hideWhitespaceResponse.status).toBe(200);
+        const hidden = (await hideWhitespaceResponse.json()) as {
+          rawPatch: string;
+        };
+        expect(hidden.rawPatch).toContain("+after");
+        expect(hidden.rawPatch).not.toContain("+const  x = 1;");
+
+        const fileContentResponse = await fetch(
+          `${server.url}/api/file-content?path=tracked.txt`
+        );
+        expect(fileContentResponse.status).toBe(200);
+        const fileContent = (await fileContentResponse.json()) as {
+          oldContent: string | null;
+          newContent: string | null;
+        };
+        expect(fileContent.oldContent).toBe("before\n");
+        expect(fileContent.newContent).toBe("after\n");
+
+        const stageResponse = await fetch(`${server.url}/api/git-add`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filePath: "tracked.txt" }),
+        });
+        expect(stageResponse.status).toBe(400);
+        expect(await stageResponse.json()).toEqual({
+          error: "Staging not available",
+        });
+
+        await fetch(`${server.url}/api/feedback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            approved: true,
+            feedback: "LGTM",
+            annotations: [],
+          }),
+        });
+        await server.waitForDecision();
+      } finally {
+        server.stop();
+      }
+    },
+    20_000
+  );
 });
 
 describe("pi plan archive server", () => {
@@ -1887,7 +2259,10 @@ describe("pi plan archive server", () => {
       url.searchParams.set("filename", filename);
       url.searchParams.set("customPath", archiveDir);
       const response = await fetch(url);
-      const payload = await response.json() as { markdown?: string; filepath?: string };
+      const payload = (await response.json()) as {
+        markdown?: string;
+        filepath?: string;
+      };
 
       expect(response.status).toBe(200);
       expect(payload.markdown).toBe("");
@@ -1928,9 +2303,12 @@ describe("pi plan server file browser", () => {
       const url = new URL(`${server.url}/api/reference/files`);
       url.searchParams.set("dirPath", repo);
       const response = await fetch(url);
-      const payload = await response.json() as {
+      const payload = (await response.json()) as {
         tree: PiTreeNode[];
-        workspaceStatus: { totals: { files: number }; files: Record<string, unknown> };
+        workspaceStatus: {
+          totals: { files: number };
+          files: Record<string, unknown>;
+        };
       };
 
       expect(response.status).toBe(200);

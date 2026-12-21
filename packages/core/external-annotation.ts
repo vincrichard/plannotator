@@ -46,7 +46,11 @@ export type ExternalAnnotationEvent<T = unknown> =
    * "agent" when the agent asked to close it, "session" when plan mode or the
    * agent session itself ended (Pi's plan review).
    */
-  | { type: "session-closed"; by: "agent" | "session"; unsentAnnotations: number };
+  | {
+      type: "session-closed";
+      by: "agent" | "session";
+      unsentAnnotations: number;
+    };
 
 // ---------------------------------------------------------------------------
 // SSE helpers
@@ -59,7 +63,9 @@ export const HEARTBEAT_COMMENT = ":\n\n";
 export const HEARTBEAT_INTERVAL_MS = 30_000;
 
 /** Encode an event as an SSE `data:` line. */
-export function serializeSSEEvent<T>(event: ExternalAnnotationEvent<T>): string {
+export function serializeSSEEvent<T>(
+  event: ExternalAnnotationEvent<T>
+): string {
   return `data: ${JSON.stringify(event)}\n\n`;
 }
 
@@ -109,7 +115,11 @@ function unwrapBody(body: unknown): Record<string, unknown>[] | ParseError {
   return { error: 'Missing required "source" field or "annotations" array' };
 }
 
-function requireString(obj: Record<string, unknown>, field: string, index: number): string | ParseError {
+function requireString(
+  obj: Record<string, unknown>,
+  field: string,
+  index: number
+): string | ParseError {
   const val = obj[field];
   if (typeof val !== "string" || val.length === 0) {
     return { error: `annotations[${index}] missing required "${field}" field` };
@@ -142,7 +152,7 @@ interface PlanAnnotation {
 const VALID_PLAN_TYPES = ["DELETION", "COMMENT", "GLOBAL_COMMENT"];
 
 export function transformPlanInput(
-  body: unknown,
+  body: unknown
 ): { annotations: PlanAnnotation[] } | ParseError {
   const items = unwrapBody(body);
   if ("error" in items) return items;
@@ -168,15 +178,23 @@ export function transformPlanInput(
     }
 
     // DELETION requires originalText (the text to remove)
-    if (type === "DELETION" && (typeof obj.originalText !== "string" || obj.originalText.length === 0)) {
-      return { error: `annotations[${i}] DELETION type requires non-empty "originalText" field` };
+    if (
+      type === "DELETION" &&
+      (typeof obj.originalText !== "string" || obj.originalText.length === 0)
+    ) {
+      return {
+        error: `annotations[${i}] DELETION type requires non-empty "originalText" field`,
+      };
     }
 
     // COMMENT requires originalText so the renderer can pin it to a phrase.
     // External agents that want sidebar-only feedback should use GLOBAL_COMMENT
     // instead — without a phrase to anchor to, a COMMENT renders as an empty
     // quote bubble in the sidebar and exports as `Feedback on: ""`.
-    if (type === "COMMENT" && (typeof obj.originalText !== "string" || obj.originalText.length === 0)) {
+    if (
+      type === "COMMENT" &&
+      (typeof obj.originalText !== "string" || obj.originalText.length === 0)
+    ) {
       return {
         error: `annotations[${i}] COMMENT requires non-empty "originalText" field. Use GLOBAL_COMMENT for sidebar-only feedback.`,
       };
@@ -189,7 +207,9 @@ export function transformPlanInput(
     if (obj.diagramAnchor !== undefined) {
       const parsed = parseDiagramAnchor(obj.diagramAnchor);
       if (parsed === null) {
-        return { error: `annotations[${i}] invalid "diagramAnchor" (expected { v: 1, family, kind, id | from + to, label, sourceLine })` };
+        return {
+          error: `annotations[${i}] invalid "diagramAnchor" (expected { v: 1, family, kind, id | from + to, label, sourceLine })`,
+        };
       }
       diagramAnchor = parsed;
     }
@@ -201,7 +221,8 @@ export function transformPlanInput(
       endOffset: 0,
       type,
       text: String(obj.text),
-      originalText: typeof obj.originalText === "string" ? obj.originalText : "",
+      originalText:
+        typeof obj.originalText === "string" ? obj.originalText : "",
       createdA: Date.now(),
       author: typeof obj.author === "string" ? obj.author : undefined,
       source,
@@ -272,7 +293,7 @@ export type FindingPlacement = {
 export function classifyFindingPlacement(
   filePath: string,
   lineStart: number | null | undefined,
-  lineEnd: number | null | undefined,
+  lineEnd: number | null | undefined
 ): FindingPlacement {
   const hasFile = filePath.length > 0;
   const hasLine = typeof lineStart === "number";
@@ -291,7 +312,7 @@ export function classifyFindingPlacement(
 }
 
 export function transformReviewInput(
-  body: unknown,
+  body: unknown
 ): { annotations: ReviewAnnotation[] } | ParseError {
   const items = unwrapBody(body);
   if ("error" in items) return items;
@@ -326,10 +347,14 @@ export function transformReviewInput(
       filePath = fp;
       if (scope === "line") {
         if (typeof obj.lineStart !== "number") {
-          return { error: `annotations[${i}] missing required "lineStart" field` };
+          return {
+            error: `annotations[${i}] missing required "lineStart" field`,
+          };
         }
         if (typeof obj.lineEnd !== "number") {
-          return { error: `annotations[${i}] missing required "lineEnd" field` };
+          return {
+            error: `annotations[${i}] missing required "lineEnd" field`,
+          };
         }
         lineStart = obj.lineStart;
         lineEnd = obj.lineEnd;
@@ -364,16 +389,22 @@ export function transformReviewInput(
 
     if (
       obj.prNumber !== undefined &&
-      (typeof obj.prNumber !== "number" || !Number.isSafeInteger(obj.prNumber) || obj.prNumber <= 0)
+      (typeof obj.prNumber !== "number" ||
+        !Number.isSafeInteger(obj.prNumber) ||
+        obj.prNumber <= 0)
     ) {
-      return { error: `annotations[${i}] invalid prNumber. Must be a positive integer` };
+      return {
+        error: `annotations[${i}] invalid prNumber. Must be a positive integer`,
+      };
     }
     if (
       obj.diffScope !== undefined &&
       obj.diffScope !== "layer" &&
       obj.diffScope !== "full-stack"
     ) {
-      return { error: `annotations[${i}] invalid diffScope. Must be one of: layer, full-stack` };
+      return {
+        error: `annotations[${i}] invalid diffScope. Must be one of: layer, full-stack`,
+      };
     }
 
     annotations.push({
@@ -385,26 +416,42 @@ export function transformReviewInput(
       lineEnd,
       side,
       text: typeof obj.text === "string" ? obj.text : undefined,
-      suggestedCode: typeof obj.suggestedCode === "string" ? obj.suggestedCode : undefined,
-      originalCode: typeof obj.originalCode === "string" ? obj.originalCode : undefined,
+      suggestedCode:
+        typeof obj.suggestedCode === "string" ? obj.suggestedCode : undefined,
+      originalCode:
+        typeof obj.originalCode === "string" ? obj.originalCode : undefined,
       createdAt: Date.now(),
       author: typeof obj.author === "string" ? obj.author : undefined,
       source,
       // Agent review metadata (optional — only set by agent review findings)
       ...(typeof obj.severity === "string" && { severity: obj.severity }),
       ...(typeof obj.reasoning === "string" && { reasoning: obj.reasoning }),
-      ...(typeof obj.reviewProfileLabel === "string" && { reviewProfileLabel: obj.reviewProfileLabel }),
+      ...(typeof obj.reviewProfileLabel === "string" && {
+        reviewProfileLabel: obj.reviewProfileLabel,
+      }),
       ...(typeof obj.prUrl === "string" && { prUrl: obj.prUrl }),
       ...(typeof obj.prNumber === "number" && { prNumber: obj.prNumber }),
       ...(typeof obj.prTitle === "string" && { prTitle: obj.prTitle }),
       ...(typeof obj.prRepo === "string" && { prRepo: obj.prRepo }),
-      ...((obj.diffScope === "layer" || obj.diffScope === "full-stack") && { diffScope: obj.diffScope }),
+      ...((obj.diffScope === "layer" || obj.diffScope === "full-stack") && {
+        diffScope: obj.diffScope,
+      }),
       ...(typeof obj.commitSha === "string" && { commitSha: obj.commitSha }),
-      ...(typeof obj.commitSubject === "string" && { commitSubject: obj.commitSubject }),
-      ...(typeof obj.gitButlerDiffType === "string" && { gitButlerDiffType: obj.gitButlerDiffType }),
-      ...(typeof obj.gitButlerDiffLabel === "string" && { gitButlerDiffLabel: obj.gitButlerDiffLabel }),
-      ...(typeof obj.gitButlerBase === "string" && { gitButlerBase: obj.gitButlerBase }),
-      ...(typeof obj.gitButlerSnapshotId === "string" && { gitButlerSnapshotId: obj.gitButlerSnapshotId }),
+      ...(typeof obj.commitSubject === "string" && {
+        commitSubject: obj.commitSubject,
+      }),
+      ...(typeof obj.gitButlerDiffType === "string" && {
+        gitButlerDiffType: obj.gitButlerDiffType,
+      }),
+      ...(typeof obj.gitButlerDiffLabel === "string" && {
+        gitButlerDiffLabel: obj.gitButlerDiffLabel,
+      }),
+      ...(typeof obj.gitButlerBase === "string" && {
+        gitButlerBase: obj.gitButlerBase,
+      }),
+      ...(typeof obj.gitButlerSnapshotId === "string" && {
+        gitButlerSnapshotId: obj.gitButlerSnapshotId,
+      }),
     });
   }
 
@@ -448,7 +495,9 @@ export interface AnnotationStore<T extends StorableAnnotation> {
  * HTTP transport (SSE broadcasting, request parsing) is handled by
  * the server-specific adapter (Bun or Pi).
  */
-export function createAnnotationStore<T extends StorableAnnotation>(): AnnotationStore<T> {
+export function createAnnotationStore<
+  T extends StorableAnnotation,
+>(): AnnotationStore<T> {
   const annotations: T[] = [];
   const listeners = new Set<MutationListener<T>>();
   let version = 0;
@@ -622,7 +671,11 @@ const imageList: FieldValidator = (value) => {
       return { error: "entries must be { path, name } objects" };
     }
     const { path, name } = entry as Record<string, unknown>;
-    if (typeof path !== "string" || path.length === 0 || path.length > MAX_PATCH_IMAGE_STRING) {
+    if (
+      typeof path !== "string" ||
+      path.length === 0 ||
+      path.length > MAX_PATCH_IMAGE_STRING
+    ) {
       return { error: 'entries need a non-empty string "path"' };
     }
     if (typeof name !== "string" || name.length > MAX_PATCH_IMAGE_STRING) {
@@ -636,7 +689,10 @@ const imageList: FieldValidator = (value) => {
 /** Parser-backed validators: the stored value is REPLACED by what the parser
  *  returns, so a merged field is always one the renderer can read. */
 const viaParser =
-  <T>(parse: (value: unknown) => T | null | undefined, hint: string): FieldValidator =>
+  <T>(
+    parse: (value: unknown) => T | null | undefined,
+    hint: string
+  ): FieldValidator =>
   (value) => {
     const parsed = parse(value);
     if (parsed === null || parsed === undefined) return { error: hint };
@@ -667,19 +723,21 @@ const PLAN_PATCH_FIELDS: Record<string, FieldValidator> = {
   endOffset: finiteNumber,
   diagramAnchor: viaParser(
     parseDiagramAnchor,
-    'expected { v: 1, family, kind, id | from + to, label, sourceLine }',
+    "expected { v: 1, family, kind, id | from + to, label, sourceLine }"
   ),
   diagramAdditionalTargets: viaArrayParser((value) =>
-    parseDiagramAdditionalTargets(value, MAX_DIAGRAM_ADDITIONAL_TARGETS),
+    parseDiagramAdditionalTargets(value, MAX_DIAGRAM_ADDITIONAL_TARGETS)
   ),
   htmlAnchor: viaParser(
     parseHtmlElementAnchor,
-    'expected { selector, tagName, text?, point? }',
+    "expected { selector, tagName, text?, point? }"
   ),
-  htmlAdditionalTargets: viaArrayParser((value) => parseHtmlAdditionalTargets(value)),
+  htmlAdditionalTargets: viaArrayParser((value) =>
+    parseHtmlAdditionalTargets(value)
+  ),
   elementContext: viaParser(
     parseHtmlElementContext,
-    'expected a bounded element description carrying a "tag"',
+    'expected a bounded element description carrying a "tag"'
   ),
 };
 
@@ -760,12 +818,13 @@ const NON_CLEARABLE_FIELDS = new Set([
  */
 export function validateAnnotationPatch(
   mode: AnnotationPatchMode,
-  body: unknown,
+  body: unknown
 ): { fields: Record<string, unknown> } | ParseError {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { error: "Request body must be a JSON object" };
   }
-  const fieldsByName = mode === "plan" ? PLAN_PATCH_FIELDS : REVIEW_PATCH_FIELDS;
+  const fieldsByName =
+    mode === "plan" ? PLAN_PATCH_FIELDS : REVIEW_PATCH_FIELDS;
   const fields: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body as Record<string, unknown>)) {
     // Identity fields are pinned (the store deletes them too).
@@ -784,7 +843,8 @@ export function validateAnnotationPatch(
       continue;
     }
     const result = validator(value);
-    if ("error" in result) return { error: `invalid "${key}": ${result.error}` };
+    if ("error" in result)
+      return { error: `invalid "${key}": ${result.error}` };
     fields[key] = result.value;
   }
   return { fields };

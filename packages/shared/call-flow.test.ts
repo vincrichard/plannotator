@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import {
   CALLDIFF_COMMIT,
   CALLDIFF_SOURCE_INTEGRITY,
@@ -20,7 +29,11 @@ import { createGitProvider, createJjProvider, createVcsApi } from "./vcs-core";
 let repo = "";
 
 function run(args: string[]): string {
-  const result = Bun.spawnSync(["git", ...args], { cwd: repo, stdout: "pipe", stderr: "pipe" });
+  const result = Bun.spawnSync(["git", ...args], {
+    cwd: repo,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   if (result.exitCode !== 0) throw new Error(result.stderr.toString());
   return result.stdout.toString().trim();
 }
@@ -30,7 +43,10 @@ beforeEach(() => {
   run(["init", "-q"]);
   run(["config", "user.name", "Test"]);
   run(["config", "user.email", "test@example.com"]);
-  writeFileSync(join(repo, "main.ts"), "export function main() { return 1; }\n");
+  writeFileSync(
+    join(repo, "main.ts"),
+    "export function main() { return 1; }\n"
+  );
   run(["add", "main.ts"]);
   run(["commit", "-qm", "initial"]);
 });
@@ -60,7 +76,8 @@ const reviewRuntime: ReviewGitRuntime = {
   async runGit(args, options) {
     const result = Bun.spawnSync(["git", ...args], {
       cwd: options?.cwd,
-      stdin: options?.stdin === undefined ? undefined : Buffer.from(options.stdin),
+      stdin:
+        options?.stdin === undefined ? undefined : Buffer.from(options.stdin),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -70,9 +87,15 @@ const reviewRuntime: ReviewGitRuntime = {
       exitCode: result.exitCode,
     };
   },
-  async readTextFile() { return null; },
-  async getFileInfo() { return null; },
-  async readLink() { return null; },
+  async readTextFile() {
+    return null;
+  },
+  async getFileInfo() {
+    return null;
+  },
+  async readLink() {
+    return null;
+  },
 };
 
 const gitVcs = createVcsApi([createGitProvider(reviewRuntime)]);
@@ -82,35 +105,51 @@ function input(snapshotId = "snapshot"): CallFlowAnalysisInput {
     snapshotId,
     rawPatch: "",
     snapshot: {
-      materialize: ({ includedExtensions, signal }) => gitVcs.materializeVcsSnapshot("git", {
-        cwd: repo,
-        diffType: "uncommitted",
-        base: "main",
-        rawPatch: "",
-        includedExtensions,
-        signal,
-      }),
+      materialize: ({ includedExtensions, signal }) =>
+        gitVcs.materializeVcsSnapshot("git", {
+          cwd: repo,
+          diffType: "uncommitted",
+          base: "main",
+          rawPatch: "",
+          includedExtensions,
+          signal,
+        }),
     },
   };
 }
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
   return { promise, resolve };
 }
 
 describe("VCS snapshot materialization", () => {
   test("materializes an uncommitted patch as an immutable commit without changing the source repo", async () => {
-    writeFileSync(join(repo, "main.ts"), "export function helper() { return 2; }\nexport function main() { return helper(); }\n");
+    writeFileSync(
+      join(repo, "main.ts"),
+      "export function helper() { return 2; }\nexport function main() { return helper(); }\n"
+    );
     const patch = run(["diff", "--binary", "--full-index"]);
     const sourceHead = run(["rev-parse", "HEAD"]);
     expect(gitVcs.vcsSupportsSnapshot("git", "uncommitted")).toBe(true);
     expect(gitVcs.vcsSupportsSnapshot("git", "all")).toBe(false);
-    const plan = await gitVcs.materializeVcsSnapshot("git", { cwd: repo, diffType: "uncommitted", base: "main", rawPatch: patch, includedExtensions: [".ts"] });
+    const plan = await gitVcs.materializeVcsSnapshot("git", {
+      cwd: repo,
+      diffType: "uncommitted",
+      base: "main",
+      rawPatch: patch,
+      includedExtensions: [".ts"],
+    });
     try {
       expect(plan.from).toBe(sourceHead);
-      expect(Bun.spawnSync(["git", "show", `${plan.to}:main.ts`], { cwd: plan.cwd }).stdout.toString()).toContain("helper()");
+      expect(
+        Bun.spawnSync(["git", "show", `${plan.to}:main.ts`], {
+          cwd: plan.cwd,
+        }).stdout.toString()
+      ).toContain("helper()");
       expect(run(["rev-parse", "HEAD"])).toBe(sourceHead);
       expect(run(["status", "--short"])).toBe("M main.ts");
     } finally {
@@ -119,14 +158,30 @@ describe("VCS snapshot materialization", () => {
   });
 
   test("uses the index snapshot as the left side of an unstaged review", async () => {
-    writeFileSync(join(repo, "main.ts"), "export function staged() { return 2; }\n");
+    writeFileSync(
+      join(repo, "main.ts"),
+      "export function staged() { return 2; }\n"
+    );
     run(["add", "main.ts"]);
-    writeFileSync(join(repo, "main.ts"), "export function staged() { return 2; }\nexport function unstaged() { return 3; }\n");
+    writeFileSync(
+      join(repo, "main.ts"),
+      "export function staged() { return 2; }\nexport function unstaged() { return 3; }\n"
+    );
     const patch = run(["diff", "--binary", "--full-index"]);
-    const plan = await gitVcs.materializeVcsSnapshot("git", { cwd: repo, diffType: "unstaged", base: "main", rawPatch: patch, includedExtensions: [".ts"] });
+    const plan = await gitVcs.materializeVcsSnapshot("git", {
+      cwd: repo,
+      diffType: "unstaged",
+      base: "main",
+      rawPatch: patch,
+      includedExtensions: [".ts"],
+    });
     try {
-      const before = Bun.spawnSync(["git", "show", `${plan.from}:main.ts`], { cwd: plan.cwd }).stdout.toString();
-      const after = Bun.spawnSync(["git", "show", `${plan.to}:main.ts`], { cwd: plan.cwd }).stdout.toString();
+      const before = Bun.spawnSync(["git", "show", `${plan.from}:main.ts`], {
+        cwd: plan.cwd,
+      }).stdout.toString();
+      const after = Bun.spawnSync(["git", "show", `${plan.to}:main.ts`], {
+        cwd: plan.cwd,
+      }).stdout.toString();
       expect(before).toContain("staged");
       expect(before).not.toContain("unstaged");
       expect(after).toContain("unstaged");
@@ -184,7 +239,10 @@ describe("VCS snapshot materialization", () => {
       "new mode 100644",
       "",
     ].join("\n");
-    const mergeParents = ["1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"];
+    const mergeParents = [
+      "1111111111111111111111111111111111111111",
+      "2222222222222222222222222222222222222222",
+    ];
     const jjRuntime = {
       async runJj(args: string[]) {
         calls.push(args);
@@ -211,34 +269,72 @@ describe("VCS snapshot materialization", () => {
       includedExtensions: [".ts"],
     });
     try {
-      const oldTree = Bun.spawnSync(["git", "ls-tree", plan.from], { cwd: plan.cwd }).stdout.toString();
-      const newTree = Bun.spawnSync(["git", "ls-tree", plan.to], { cwd: plan.cwd }).stdout.toString();
+      const oldTree = Bun.spawnSync(["git", "ls-tree", plan.from], {
+        cwd: plan.cwd,
+      }).stdout.toString();
+      const newTree = Bun.spawnSync(["git", "ls-tree", plan.to], {
+        cwd: plan.cwd,
+      }).stdout.toString();
       expect(oldTree).toContain("120000 blob");
       expect(oldTree).toContain("100755 blob");
       expect(newTree).not.toContain("100755 blob");
-      expect(Bun.spawnSync(["git", "show", `${plan.from}:main.ts`], { cwd: plan.cwd }).stdout.toString()).toContain("version = 1");
-      expect(Bun.spawnSync(["git", "show", `${plan.to}:main.ts`], { cwd: plan.cwd }).stdout.toString()).toContain("version = 2");
-      expect(Bun.spawnSync(["git", "show", `${plan.from}:alias.ts`], { cwd: plan.cwd }).stdout.toString()).toBe("main.ts");
-      expect(Bun.spawnSync(["git", "show", `${plan.to}:alias.ts`], { cwd: plan.cwd }).stdout.toString()).toBe("tool.ts");
+      expect(
+        Bun.spawnSync(["git", "show", `${plan.from}:main.ts`], {
+          cwd: plan.cwd,
+        }).stdout.toString()
+      ).toContain("version = 1");
+      expect(
+        Bun.spawnSync(["git", "show", `${plan.to}:main.ts`], {
+          cwd: plan.cwd,
+        }).stdout.toString()
+      ).toContain("version = 2");
+      expect(
+        Bun.spawnSync(["git", "show", `${plan.from}:alias.ts`], {
+          cwd: plan.cwd,
+        }).stdout.toString()
+      ).toBe("main.ts");
+      expect(
+        Bun.spawnSync(["git", "show", `${plan.to}:alias.ts`], {
+          cwd: plan.cwd,
+        }).stdout.toString()
+      ).toBe("tool.ts");
       // The delta never mentions tool.ts contents, so the second side can only
       // carry them by having been built ON TOP of the base tree.
-      expect(Bun.spawnSync(["git", "show", `${plan.to}:tool.ts`], { cwd: plan.cwd }).stdout.toString()).toContain("tool = 1");
-      expect(Bun.spawnSync(["git", "cat-file", "-e", `${plan.to}:binary.ts`], { cwd: plan.cwd }).exitCode).not.toBe(0);
+      expect(
+        Bun.spawnSync(["git", "show", `${plan.to}:tool.ts`], {
+          cwd: plan.cwd,
+        }).stdout.toString()
+      ).toContain("tool = 1");
+      expect(
+        Bun.spawnSync(["git", "cat-file", "-e", `${plan.to}:binary.ts`], {
+          cwd: plan.cwd,
+        }).exitCode
+      ).not.toBe(0);
       expect(run(["status", "--short"])).toBe("");
 
       const diffs = calls.filter((args) => args.includes("diff"));
       // Exactly one whole-tree pass; the second side is the changed files only.
-      expect(diffs.map((args) => args[args.indexOf("--from") + 1]))
-        .toEqual(["root()", mergeParents[0]]);
-      expect(diffs.map((args) => args[args.indexOf("--to") + 1]))
-        .toEqual([mergeParents[0], "@"]);
+      expect(diffs.map((args) => args[args.indexOf("--from") + 1])).toEqual([
+        "root()",
+        mergeParents[0],
+      ]);
+      expect(diffs.map((args) => args[args.indexOf("--to") + 1])).toEqual([
+        mergeParents[0],
+        "@",
+      ]);
       // Ambiguous parent shorthands must never reach jj.
       expect(calls.flat()).not.toContain("@-");
       expect(calls.flat()).not.toContain("parents(@-)");
-      expect(calls.every((args) => args[0] === "--ignore-working-copy")).toBe(true);
+      expect(calls.every((args) => args[0] === "--ignore-working-copy")).toBe(
+        true
+      );
       // Repo-root-anchored, so the review's invocation directory cannot narrow it.
-      expect(diffs.every((args) => args.includes('root-glob-i:"**/*.ts"'))).toBe(true);
-      expect(diffs.every((args) => args.some((arg) => arg.startsWith("glob-i:")))).toBe(false);
+      expect(
+        diffs.every((args) => args.includes('root-glob-i:"**/*.ts"'))
+      ).toBe(true);
+      expect(
+        diffs.every((args) => args.some((arg) => arg.startsWith("glob-i:")))
+      ).toBe(false);
     } finally {
       plan.cleanup();
     }
@@ -250,19 +346,27 @@ describe("VCS snapshot materialization", () => {
     let requestedCap: number | undefined;
     const jjRuntime = {
       async runJj(args: string[], options?: { maxOutputBytes?: number }) {
-        if (args.includes("log")) return { stdout: "abc", stderr: "", exitCode: 0 };
+        if (args.includes("log"))
+          return { stdout: "abc", stderr: "", exitCode: 0 };
         requestedCap = options?.maxOutputBytes;
-        return { stdout: "diff --git a/main.ts b/main.ts\n", stderr: "", exitCode: 0, truncated: true };
+        return {
+          stdout: "diff --git a/main.ts b/main.ts\n",
+          stderr: "",
+          exitCode: 0,
+          truncated: true,
+        };
       },
     };
     const jjVcs = createVcsApi([createJjProvider(jjRuntime, reviewRuntime)]);
-    expect(jjVcs.materializeVcsSnapshot("jj", {
-      cwd: repo,
-      diffType: "jj-current",
-      base: "main",
-      rawPatch: "",
-      includedExtensions: [".ts"],
-    })).rejects.toThrow(/64 MB/);
+    expect(
+      jjVcs.materializeVcsSnapshot("jj", {
+        cwd: repo,
+        diffType: "jj-current",
+        base: "main",
+        rawPatch: "",
+        includedExtensions: [".ts"],
+      })
+    ).rejects.toThrow(/64 MB/);
     expect(requestedCap).toBe(64 * 1024 * 1024);
   });
 });
@@ -299,8 +403,14 @@ describe("CallFlowService", () => {
       },
     });
 
-    const stale = await service.analyze({ ...input(), verifySnapshot: async () => false });
-    const fresh = await service.analyze({ ...input(), verifySnapshot: async () => true });
+    const stale = await service.analyze({
+      ...input(),
+      verifySnapshot: async () => false,
+    });
+    const fresh = await service.analyze({
+      ...input(),
+      verifySnapshot: async () => true,
+    });
 
     expect(stale.status).toBe("stale");
     expect(fresh.status).toBe("ok");
@@ -338,7 +448,9 @@ describe("CallFlowService", () => {
         if (analysisInput.snapshotId === "old") {
           oldStarted.resolve();
           await new Promise<void>((resolveAbort) => {
-            signal.addEventListener("abort", () => resolveAbort(), { once: true });
+            signal.addEventListener("abort", () => resolveAbort(), {
+              once: true,
+            });
           });
         }
         return parsedResult;
@@ -383,22 +495,35 @@ describe("CallFlowService", () => {
         probes++;
         return available
           ? { ok: true, runtime }
-          : { ok: false, reason: "runtime-unavailable", message: "not installed" };
+          : {
+              ok: false,
+              reason: "runtime-unavailable",
+              message: "not installed",
+            };
       },
     });
 
-    const before = await service.getAdvert(true, { snapshotSupported: true, rawPatch: "" });
+    const before = await service.getAdvert(true, {
+      snapshotSupported: true,
+      rawPatch: "",
+    });
     expect(before.state).toBe("unavailable");
     expect(probes).toBe(1);
 
     // Without invalidation the 60s TTL would keep reporting unavailable.
     available = true;
-    const cached = await service.getAdvert(true, { snapshotSupported: true, rawPatch: "" });
+    const cached = await service.getAdvert(true, {
+      snapshotSupported: true,
+      rawPatch: "",
+    });
     expect(cached.state).toBe("unavailable");
     expect(probes).toBe(1);
 
     service.invalidateRuntimeProbe();
-    const after = await service.getAdvert(true, { snapshotSupported: true, rawPatch: "" });
+    const after = await service.getAdvert(true, {
+      snapshotSupported: true,
+      rawPatch: "",
+    });
     expect(after.state).toBe("available");
     expect(probes).toBe(2);
   });
@@ -408,7 +533,8 @@ describe("CallFlowService", () => {
       resolveRuntime: async () => ({
         ok: false,
         reason: "node-unavailable",
-        message: "Call flow requires Node.js 22 or newer, which was not found on PATH.",
+        message:
+          "Call flow requires Node.js 22 or newer, which was not found on PATH.",
       }),
     });
     const rawPatch = [
@@ -420,10 +546,16 @@ describe("CallFlowService", () => {
       "+print('changed')",
     ].join("\n");
 
-    const advert = await service.getAdvert(true, { snapshotSupported: true, rawPatch });
+    const advert = await service.getAdvert(true, {
+      snapshotSupported: true,
+      rawPatch,
+    });
     expect(advert.state).toBe("unavailable");
     expect(advert.installable).toBe(true);
-    expect(advert.installPlan?.languageIds).toEqual(["javascript-typescript", "python"]);
+    expect(advert.installPlan?.languageIds).toEqual([
+      "javascript-typescript",
+      "python",
+    ]);
   });
 
   test("advertises the exact managed install consent while the feature is disabled", async () => {
@@ -431,7 +563,11 @@ describe("CallFlowService", () => {
     const service = new CallFlowService({
       resolveRuntime: async () => {
         probes++;
-        return { ok: false, reason: "runtime-unavailable", message: "not installed" };
+        return {
+          ok: false,
+          reason: "runtime-unavailable",
+          message: "not installed",
+        };
       },
     });
     const rawPatch = [
@@ -443,7 +579,10 @@ describe("CallFlowService", () => {
       "+print('changed')",
     ].join("\n");
 
-    const advert = await service.getAdvert(false, { snapshotSupported: true, rawPatch });
+    const advert = await service.getAdvert(false, {
+      snapshotSupported: true,
+      rawPatch,
+    });
     expect(advert).toMatchObject({
       enabled: false,
       state: "disabled",
@@ -472,20 +611,30 @@ describe("CallFlowService", () => {
         snapshotSupported: true,
         rawPatch: "diff --git a/tool.py b/tool.py\n",
       });
-      expect(advert).toMatchObject({ enabled: false, state: "disabled", installable: false });
+      expect(advert).toMatchObject({
+        enabled: false,
+        state: "disabled",
+        installable: false,
+      });
       expect(advert.consentPlan).toBeUndefined();
       expect(probes).toBe(0);
     } finally {
-      if (previousOverride === undefined) delete process.env.PLANNOTATOR_CALLDIFF_PATH;
+      if (previousOverride === undefined)
+        delete process.env.PLANNOTATOR_CALLDIFF_PATH;
       else process.env.PLANNOTATOR_CALLDIFF_PATH = previousOverride;
     }
   });
 
   test("runtime installation invalidates a cached partial result for the same snapshot", async () => {
     let executions = 0;
-    let installedLanguageIds: CallFlowRuntime["installedLanguageIds"] = ["javascript-typescript"];
+    let installedLanguageIds: CallFlowRuntime["installedLanguageIds"] = [
+      "javascript-typescript",
+    ];
     const service = new CallFlowService({
-      resolveRuntime: async () => ({ ok: true, runtime: { ...runtime, installedLanguageIds } }),
+      resolveRuntime: async () => ({
+        ok: true,
+        runtime: { ...runtime, installedLanguageIds },
+      }),
       executeAnalysis: async () => {
         executions++;
         return parsedResult;
@@ -501,7 +650,9 @@ describe("CallFlowService", () => {
     ].join("\n");
 
     const before = await service.analyze({ ...input(), rawPatch });
-    expect(before.status === "ok" ? before.skippedLanguages.map(({ id }) => id) : []).toEqual(["python"]);
+    expect(
+      before.status === "ok" ? before.skippedLanguages.map(({ id }) => id) : []
+    ).toEqual(["python"]);
     installedLanguageIds = ["javascript-typescript", "python"];
     service.invalidateRuntimeState();
     const after = await service.analyze({ ...input(), rawPatch });
@@ -518,16 +669,37 @@ describe("CallFlowService", () => {
       },
     });
 
-    const allFiles = await service.getAdvert(true, { snapshotSupported: false, rawPatch: "" });
-    const jj = await service.getAdvert(true, { snapshotSupported: true, rawPatch: "" });
-    const jjAll = await service.getAdvert(true, { snapshotSupported: false, rawPatch: "" });
-    const disabledAllFiles = await service.getAdvert(false, { snapshotSupported: false, rawPatch: "" });
-    const disabledJj = await service.getAdvert(false, { snapshotSupported: true, rawPatch: "" });
+    const allFiles = await service.getAdvert(true, {
+      snapshotSupported: false,
+      rawPatch: "",
+    });
+    const jj = await service.getAdvert(true, {
+      snapshotSupported: true,
+      rawPatch: "",
+    });
+    const jjAll = await service.getAdvert(true, {
+      snapshotSupported: false,
+      rawPatch: "",
+    });
+    const disabledAllFiles = await service.getAdvert(false, {
+      snapshotSupported: false,
+      rawPatch: "",
+    });
+    const disabledJj = await service.getAdvert(false, {
+      snapshotSupported: true,
+      rawPatch: "",
+    });
 
     expect(allFiles.state).toBe("unsupported");
     expect(jj.state).toBe("available");
-    expect(jjAll).toMatchObject({ state: "unsupported", reason: "view-unsupported" });
-    expect(disabledAllFiles).toMatchObject({ state: "disabled", reason: "view-unsupported" });
+    expect(jjAll).toMatchObject({
+      state: "unsupported",
+      reason: "view-unsupported",
+    });
+    expect(disabledAllFiles).toMatchObject({
+      state: "disabled",
+      reason: "view-unsupported",
+    });
     expect(disabledAllFiles.consentPlan).toBeUndefined();
     expect(disabledJj).toMatchObject({ state: "disabled" });
     expect(disabledJj.consentPlan).toBeDefined();
@@ -535,7 +707,9 @@ describe("CallFlowService", () => {
   });
 
   test("advertises only the missing language packs required by the current patch", async () => {
-    const service = new CallFlowService({ resolveRuntime: async () => ({ ok: true, runtime }) });
+    const service = new CallFlowService({
+      resolveRuntime: async () => ({ ok: true, runtime }),
+    });
     const rawPatch = [
       "diff --git a/tool.py b/tool.py",
       "--- a/tool.py",
@@ -545,12 +719,19 @@ describe("CallFlowService", () => {
       "+print('changed')",
     ].join("\n");
 
-    const advert = await service.getAdvert(true, { snapshotSupported: true, rawPatch });
+    const advert = await service.getAdvert(true, {
+      snapshotSupported: true,
+      rawPatch,
+    });
     expect(advert.state).toBe("available");
     expect(advert.installPlan?.languageIds).toEqual(["python"]);
     expect(advert.installPlan?.changedFiles).toBe(1);
-    expect(advert.languages?.find((language) => language.id === "python")).toMatchObject({ installed: false, required: true });
-    expect(advert.languages?.find((language) => language.id === "go")).toMatchObject({ installed: false, required: false });
+    expect(
+      advert.languages?.find((language) => language.id === "python")
+    ).toMatchObject({ installed: false, required: true });
+    expect(
+      advert.languages?.find((language) => language.id === "go")
+    ).toMatchObject({ installed: false, required: false });
   });
 
   test("returns a successful partial result with explicit skipped files", async () => {
@@ -569,40 +750,65 @@ describe("CallFlowService", () => {
     const result = await service.analyze({ ...input(), rawPatch });
     expect(result.status).toBe("ok");
     if (result.status === "ok") {
-      expect(result.skippedLanguages).toEqual([{
-        id: "python",
-        label: "Python",
-        files: ["tool.py"],
-        installSizeBytes: 1024 * 1024,
-      }]);
+      expect(result.skippedLanguages).toEqual([
+        {
+          id: "python",
+          label: "Python",
+          files: ["tool.py"],
+          installSizeBytes: 1024 * 1024,
+        },
+      ]);
     }
   });
 
   test("never offers the managed funnel for an invalid runtime override", async () => {
     const service = new CallFlowService({
-      resolveRuntime: async () => ({ ok: false, reason: "override-relative", message: "Override must be absolute." }),
+      resolveRuntime: async () => ({
+        ok: false,
+        reason: "override-relative",
+        message: "Override must be absolute.",
+      }),
     });
-    const advert = await service.getAdvert(true, { snapshotSupported: true, rawPatch: "" });
+    const advert = await service.getAdvert(true, {
+      snapshotSupported: true,
+      rawPatch: "",
+    });
     expect(advert.state).toBe("unavailable");
     expect(advert.installable).toBe(false);
     expect(advert.installPlan).toBeUndefined();
   });
 
   test("the worker cannot invoke npm during analysis", async () => {
-    writeFileSync(join(repo, "main.ts"), "export function main() { return changed(); }\nfunction changed() { return 2; }\n");
+    writeFileSync(
+      join(repo, "main.ts"),
+      "export function main() { return changed(); }\nfunction changed() { return 2; }\n"
+    );
     const rawPatch = run(["diff", "--binary", "--full-index"]);
     const runtimeDir = join(repo, "fake-runtime");
     const packageRoot = join(runtimeDir, "node_modules", "calldiff");
     mkdirSync(join(packageRoot, "dist"), { recursive: true });
-    writeFileSync(join(packageRoot, "package.json"), JSON.stringify({ type: "module", version: "0.4.1" }));
-    writeFileSync(join(packageRoot, "dist", "run.js"), [
-      'import { execFileSync } from "node:child_process";',
-      'export function runDiff() { execFileSync("npm", ["--version"]); return {}; }',
-    ].join("\n"));
-    for (const [name, version] of [["tree-sitter", "0.25.1"], ["tree-sitter-javascript", "0.25.0"], ["tree-sitter-typescript", "0.23.2"]]) {
+    writeFileSync(
+      join(packageRoot, "package.json"),
+      JSON.stringify({ type: "module", version: "0.4.1" })
+    );
+    writeFileSync(
+      join(packageRoot, "dist", "run.js"),
+      [
+        'import { execFileSync } from "node:child_process";',
+        'export function runDiff() { execFileSync("npm", ["--version"]); return {}; }',
+      ].join("\n")
+    );
+    for (const [name, version] of [
+      ["tree-sitter", "0.25.1"],
+      ["tree-sitter-javascript", "0.25.0"],
+      ["tree-sitter-typescript", "0.23.2"],
+    ]) {
       const grammarRoot = join(runtimeDir, "node_modules", name);
       mkdirSync(grammarRoot, { recursive: true });
-      writeFileSync(join(grammarRoot, "package.json"), JSON.stringify({ version }));
+      writeFileSync(
+        join(grammarRoot, "package.json"),
+        JSON.stringify({ version })
+      );
     }
     const fakeRuntime: CallFlowRuntime = {
       nodePath: process.execPath,
@@ -613,10 +819,15 @@ describe("CallFlowService", () => {
       managed: true,
       version: "0.4.1",
     };
-    const service = new CallFlowService({ resolveRuntime: async () => ({ ok: true, runtime: fakeRuntime }) });
+    const service = new CallFlowService({
+      resolveRuntime: async () => ({ ok: true, runtime: fakeRuntime }),
+    });
     const result = await service.analyze({ ...input(), rawPatch });
     expect(result.status).toBe("error");
-    if (result.status === "error") expect(result.message).toContain("package installation is disabled during analysis");
+    if (result.status === "error")
+      expect(result.message).toContain(
+        "package installation is disabled during analysis"
+      );
   });
 
   test("a worker-side grammar race becomes a missing-grammar state", async () => {
@@ -628,8 +839,14 @@ describe("CallFlowService", () => {
     const runtimeDir = join(repo, "missing-runtime");
     const packageRoot = join(runtimeDir, "node_modules", "calldiff");
     mkdirSync(join(packageRoot, "dist"), { recursive: true });
-    writeFileSync(join(packageRoot, "package.json"), JSON.stringify({ type: "module", version: "0.4.1" }));
-    writeFileSync(join(packageRoot, "dist", "run.js"), "export function runDiff() { throw new Error('must not run'); }\n");
+    writeFileSync(
+      join(packageRoot, "package.json"),
+      JSON.stringify({ type: "module", version: "0.4.1" })
+    );
+    writeFileSync(
+      join(packageRoot, "dist", "run.js"),
+      "export function runDiff() { throw new Error('must not run'); }\n"
+    );
     const fakeRuntime: CallFlowRuntime = {
       nodePath: process.execPath,
       packageEntry: join(packageRoot, "dist", "run.js"),
@@ -639,55 +856,103 @@ describe("CallFlowService", () => {
       managed: true,
       version: "0.4.1",
     };
-    const service = new CallFlowService({ resolveRuntime: async () => ({ ok: true, runtime: fakeRuntime }) });
+    const service = new CallFlowService({
+      resolveRuntime: async () => ({ ok: true, runtime: fakeRuntime }),
+    });
     const result = await service.analyze({ ...input(), rawPatch });
-    expect(result).toMatchObject({ status: "unavailable", reason: "missing-grammar" });
+    expect(result).toMatchObject({
+      status: "unavailable",
+      reason: "missing-grammar",
+    });
   });
 });
 
 describe("managed CallDiff runtime", () => {
   test("ships a lock whose remote packages all have integrity hashes", () => {
-    const manifest = JSON.parse(readFileSync(join(import.meta.dir, "call-flow-runtime", "package.json"), "utf8"));
-    const lock = JSON.parse(readFileSync(join(import.meta.dir, "call-flow-runtime", "package-lock.json"), "utf8"));
+    const manifest = JSON.parse(
+      readFileSync(
+        join(import.meta.dir, "call-flow-runtime", "package.json"),
+        "utf8"
+      )
+    );
+    const lock = JSON.parse(
+      readFileSync(
+        join(import.meta.dir, "call-flow-runtime", "package-lock.json"),
+        "utf8"
+      )
+    );
 
     expect(lock.packages[""].dependencies).toEqual(manifest.dependencies);
-    expect(lock.packages["node_modules/calldiff"].integrity).toBe(CALLDIFF_SOURCE_INTEGRITY);
-    for (const entry of Object.values(lock.packages) as Array<{ resolved?: string; integrity?: string }>) {
-      if (entry.resolved?.startsWith("http")) expect(entry.integrity).toStartWith("sha512-");
+    expect(lock.packages["node_modules/calldiff"].integrity).toBe(
+      CALLDIFF_SOURCE_INTEGRITY
+    );
+    for (const entry of Object.values(lock.packages) as Array<{
+      resolved?: string;
+      integrity?: string;
+    }>) {
+      if (entry.resolved?.startsWith("http"))
+        expect(entry.integrity).toStartWith("sha512-");
     }
   });
 
   test("ships an independent integrity-complete lock for every optional grammar", () => {
     const packsRoot = join(import.meta.dir, "call-flow-runtime", "packs");
     for (const id of readdirSync(packsRoot)) {
-      const manifest = JSON.parse(readFileSync(join(packsRoot, id, "package.json"), "utf8"));
-      const lock = JSON.parse(readFileSync(join(packsRoot, id, "package-lock.json"), "utf8"));
+      const manifest = JSON.parse(
+        readFileSync(join(packsRoot, id, "package.json"), "utf8")
+      );
+      const lock = JSON.parse(
+        readFileSync(join(packsRoot, id, "package-lock.json"), "utf8")
+      );
       expect(lock.packages[""].dependencies).toEqual(manifest.dependencies);
-      for (const entry of Object.values(lock.packages) as Array<{ resolved?: string; integrity?: string }>) {
-        if (entry.resolved?.startsWith("http")) expect(entry.integrity).toStartWith("sha512-");
+      for (const entry of Object.values(lock.packages) as Array<{
+        resolved?: string;
+        integrity?: string;
+      }>) {
+        if (entry.resolved?.startsWith("http"))
+          expect(entry.integrity).toStartWith("sha512-");
       }
     }
   });
 
   test("prunes foreign/source artifacts but preserves final locally-built addons", () => {
     const packageRoot = join(repo, "native-package");
-    const currentPrebuild = join(packageRoot, "prebuilds", `${process.platform}-${process.arch}`);
+    const currentPrebuild = join(
+      packageRoot,
+      "prebuilds",
+      `${process.platform}-${process.arch}`
+    );
     mkdirSync(currentPrebuild, { recursive: true });
-    mkdirSync(join(packageRoot, "prebuilds", "foreign-platform"), { recursive: true });
+    mkdirSync(join(packageRoot, "prebuilds", "foreign-platform"), {
+      recursive: true,
+    });
     mkdirSync(join(packageRoot, "src"), { recursive: true });
     mkdirSync(join(packageRoot, "build", "Release"), { recursive: true });
     writeFileSync(join(currentPrebuild, "grammar.node"), "current");
-    writeFileSync(join(packageRoot, "prebuilds", "foreign-platform", "grammar.node"), "foreign");
+    writeFileSync(
+      join(packageRoot, "prebuilds", "foreign-platform", "grammar.node"),
+      "foreign"
+    );
     writeFileSync(join(packageRoot, "src", "parser.c"), "generated");
-    writeFileSync(join(packageRoot, "build", "Release", "compiled.node"), "compiled");
+    writeFileSync(
+      join(packageRoot, "build", "Release", "compiled.node"),
+      "compiled"
+    );
     writeFileSync(join(packageRoot, "build", "Makefile"), "intermediate");
 
     pruneCallFlowNativePackage(packageRoot);
 
     expect(existsSync(join(currentPrebuild, "grammar.node"))).toBe(true);
-    expect(existsSync(join(packageRoot, "prebuilds", "foreign-platform"))).toBe(false);
+    expect(existsSync(join(packageRoot, "prebuilds", "foreign-platform"))).toBe(
+      false
+    );
     expect(existsSync(join(packageRoot, "src"))).toBe(false);
-    expect(readFileSync(join(packageRoot, "build", "Release", "compiled.node"), "utf8")).toBe("compiled");
+    expect(
+      readFileSync(
+        join(packageRoot, "build", "Release", "compiled.node"),
+        "utf8"
+      )
+    ).toBe("compiled");
     expect(existsSync(join(packageRoot, "build", "Makefile"))).toBe(false);
   });
 
@@ -711,24 +976,42 @@ describe("managed CallDiff runtime", () => {
       const runtimeDir = getCallFlowManagedRuntimeDir();
       const callDiffRoot = join(runtimeDir, "node_modules", "calldiff");
       mkdirSync(join(callDiffRoot, "dist"), { recursive: true });
-      writeFileSync(join(callDiffRoot, "package.json"), JSON.stringify({ name: "calldiff", version: CALLDIFF_VERSION }));
-      writeFileSync(join(callDiffRoot, "dist", "run.js"), "export const runDiff = () => {};\n");
-      writeFileSync(join(runtimeDir, ".calldiff-revision"), `${CALLDIFF_COMMIT}\n`);
-      writeFileSync(join(runtimeDir, "package-lock.json"), readFileSync(join(import.meta.dir, "call-flow-runtime", "package-lock.json")));
+      writeFileSync(
+        join(callDiffRoot, "package.json"),
+        JSON.stringify({ name: "calldiff", version: CALLDIFF_VERSION })
+      );
+      writeFileSync(
+        join(callDiffRoot, "dist", "run.js"),
+        "export const runDiff = () => {};\n"
+      );
+      writeFileSync(
+        join(runtimeDir, ".calldiff-revision"),
+        `${CALLDIFF_COMMIT}\n`
+      );
+      writeFileSync(
+        join(runtimeDir, "package-lock.json"),
+        readFileSync(
+          join(import.meta.dir, "call-flow-runtime", "package-lock.json")
+        )
+      );
       for (const [name, version] of [
         ["tree-sitter-javascript", "0.25.0"],
         ["tree-sitter-typescript", "0.23.2"],
       ] as const) {
         const dependencyRoot = join(runtimeDir, "node_modules", name);
         mkdirSync(dependencyRoot, { recursive: true });
-        writeFileSync(join(dependencyRoot, "package.json"), JSON.stringify({ name, version }));
+        writeFileSync(
+          join(dependencyRoot, "package.json"),
+          JSON.stringify({ name, version })
+        );
       }
 
       const result = await resolveCallFlowRuntime();
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.reason).toBe("core-incomplete");
     } finally {
-      if (previousDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
+      if (previousDataDir === undefined)
+        delete process.env.PLANNOTATOR_DATA_DIR;
       else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
     }
   });

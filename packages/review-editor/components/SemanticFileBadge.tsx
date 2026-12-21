@@ -1,12 +1,16 @@
-import React, { useRef, useState } from 'react';
-import { Popover } from '@base-ui/react/popover';
+import { Popover } from "@base-ui/react/popover";
 import type {
   SemanticDiffBinaryChange,
   SemanticDiffChange,
-} from '@plannotator/shared/semantic-diff-types';
-import { useReviewStateOptional } from '../dock/ReviewStateContext';
-import { useFileSemanticChanges } from '../hooks/useFileSemanticChanges';
-import { SemanticDiffRows, lineSelectionForChange } from '../dock/panels/semanticDiffShared';
+} from "@plannotator/shared/semantic-diff-types";
+import React, { useRef, useState } from "react";
+
+import {
+  SemanticDiffRows,
+  lineSelectionForChange,
+} from "../dock/panels/semanticDiffShared";
+import { useReviewStateOptional } from "../dock/ReviewStateContext";
+import { useFileSemanticChanges } from "../hooks/useFileSemanticChanges";
 
 const CLOSE_DELAY_MS = 140;
 
@@ -15,13 +19,15 @@ const CLOSE_DELAY_MS = 140;
  * with that file's semantic changes — the same terminal rows as the semantic
  * panel. Renders nothing unless sem is available and the file has named changes.
  */
-export const SemanticFileBadge: React.FC<{ filePath: string }> = ({ filePath }) => {
+export const SemanticFileBadge: React.FC<{ filePath: string }> = ({
+  filePath,
+}) => {
   const state = useReviewStateOptional();
   const available = state?.semanticDiffAvailable === true;
   const { loading, changes, binaryChanges } = useFileSemanticChanges(
     filePath,
-    state?.rawPatch ?? '',
-    available,
+    state?.rawPatch ?? "",
+    available
   );
 
   const [open, setOpen] = useState(false);
@@ -79,7 +85,7 @@ export const SemanticFileBadge: React.FC<{ filePath: string }> = ({ filePath }) 
               setOpen(true);
             }}
             onMouseLeave={scheduleClose}
-            title={`${count} semantic change${count === 1 ? '' : 's'} in this file`}
+            title={`${count} semantic change${count === 1 ? "" : "s"} in this file`}
             aria-label={`Semantic changes for ${filePath}`}
           />
         }
@@ -90,14 +96,16 @@ export const SemanticFileBadge: React.FC<{ filePath: string }> = ({ filePath }) 
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="z-[100]">
           <Popover.Popup
-            className="semantic-diff-popover shadow-lg popover-enter"
+            className="semantic-diff-popover popover-enter shadow-lg"
             initialFocus={false}
             onMouseEnter={cancelClose}
             onMouseLeave={scheduleClose}
           >
             <div className="semantic-diff-popover-header">
               <span className="semantic-file-badge-label">sem</span>
-              <span className="semantic-diff-popover-path" title={filePath}>{filePath}</span>
+              <span className="semantic-diff-popover-path" title={filePath}>
+                {filePath}
+              </span>
             </div>
             <div className="semantic-diff-popover-rows">
               <SemanticDiffRows

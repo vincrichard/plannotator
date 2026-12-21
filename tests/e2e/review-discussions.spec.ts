@@ -1,44 +1,96 @@
+import { spawn, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
 /** Real review routes and browser, with a deterministic headless agent instead of a paid model. */
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? '.local/plannotator');
-const proofDir = resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? '.local/proof/discussions');
-const parentId = '11111111-1111-4111-8111-111111111111';
-const openCodeParentId = 'ses_review_parent';
+const binary = resolve(
+  process.env.PLANNOTATOR_E2E_BINARY ?? ".local/plannotator"
+);
+const proofDir = resolve(
+  process.env.PLANNOTATOR_E2E_PROOF_DIR ?? ".local/proof/discussions"
+);
+const parentId = "11111111-1111-4111-8111-111111111111";
+const openCodeParentId = "ses_review_parent";
 
-async function review(page: Page, answerText?: string, longFile: boolean | 'deleted' | 'offset' = false, provider: 'codex' | 'opencode' = 'codex') {
-  const root = mkdtempSync(join(tmpdir(), 'plannotator-discussions-'));
-  const repo = join(root, 'repo');
+async function review(
+  page: Page,
+  answerText?: string,
+  longFile: boolean | "deleted" | "offset" = false,
+  provider: "codex" | "opencode" = "codex"
+) {
+  const root = mkdtempSync(join(tmpdir(), "plannotator-discussions-"));
+  const repo = join(root, "repo");
   mkdirSync(repo);
-  mkdirSync(join(root, 'bin'));
+  mkdirSync(join(root, "bin"));
   const git = (...args: string[]) => {
-    const result = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+    const result = spawnSync("git", ["-C", repo, ...args], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+      },
+    });
     expect(result.status, result.stderr).toBe(0);
   };
-  git('init', '-b', 'main');
-  git('config', 'user.name', 'Discussion test');
-  git('config', 'user.email', 'discussion@example.invalid');
-  const contents = (value: number) => longFile === 'offset'
-    ? (value === 2 ? Array.from({ length: 10 }, (_, i) => `export const inserted${i} = true;`).join('\n') + '\n' : '')
-      + Array.from({ length: 60 }, (_, i) => `export const value${i + 1} = ${i === 17 || i === 18 ? value : 1};`).join('\n') + '\n'
-    : longFile
-    ? Array.from({ length: 160 }, (_, i) => `export const value${i + 1} = ${value};`).join('\n') + '\n'
-    : `import { widget } from './helper';\nexport const result = widget(${value});\n`;
-  writeFileSync(join(repo, 'main.ts'), contents(1));
-  writeFileSync(join(repo, 'helper.ts'), 'export function widget(value: number) {\n  return value * 2;\n}\n');
-  git('add', '.');
-  git('commit', '-m', 'base');
-  writeFileSync(join(repo, 'main.ts'), longFile === 'deleted' ? '' : contents(2));
-  if (provider === 'opencode') {
-    writeFileSync(join(repo, 'z-context.ts'), Array.from({ length: 4000 }, (_, i) => `export const unrelated${i} = \"UNRELATED_CONTEXT ${i}\";`).join('\n'));
-    git('add', 'z-context.ts');
+  git("init", "-b", "main");
+  git("config", "user.name", "Discussion test");
+  git("config", "user.email", "discussion@example.invalid");
+  const contents = (value: number) =>
+    longFile === "offset"
+      ? (value === 2
+          ? Array.from(
+              { length: 10 },
+              (_, i) => `export const inserted${i} = true;`
+            ).join("\n") + "\n"
+          : "") +
+        Array.from(
+          { length: 60 },
+          (_, i) =>
+            `export const value${i + 1} = ${i === 17 || i === 18 ? value : 1};`
+        ).join("\n") +
+        "\n"
+      : longFile
+        ? Array.from(
+            { length: 160 },
+            (_, i) => `export const value${i + 1} = ${value};`
+          ).join("\n") + "\n"
+        : `import { widget } from './helper';\nexport const result = widget(${value});\n`;
+  writeFileSync(join(repo, "main.ts"), contents(1));
+  writeFileSync(
+    join(repo, "helper.ts"),
+    "export function widget(value: number) {\n  return value * 2;\n}\n"
+  );
+  git("add", ".");
+  git("commit", "-m", "base");
+  writeFileSync(
+    join(repo, "main.ts"),
+    longFile === "deleted" ? "" : contents(2)
+  );
+  if (provider === "opencode") {
+    writeFileSync(
+      join(repo, "z-context.ts"),
+      Array.from(
+        { length: 4000 },
+        (_, i) => `export const unrelated${i} = \"UNRELATED_CONTEXT ${i}\";`
+      ).join("\n")
+    );
+    git("add", "z-context.ts");
   }
   // The gate makes reviewing while answers are pending deterministic. Commentary/deltas must never become discussion messages.
-  writeFileSync(join(root, 'bin', 'codex'), `#!${process.execPath}
+  writeFileSync(
+    join(root, "bin", "codex"),
+    `#!${process.execPath}
 const { createInterface } = require('node:readline');
 const { appendFileSync, existsSync } = require('node:fs');
 const { join, dirname } = require('node:path');
@@ -74,8 +126,13 @@ createInterface({input:process.stdin}).on('line', line => {
   }
   send({id,result});
 }).on('close', () => process.exit(0));
-`, { mode: 0o700 });
-  if (provider === 'opencode') writeFileSync(join(root, 'bin', 'opencode'), `#!${process.execPath}
+`,
+    { mode: 0o700 }
+  );
+  if (provider === "opencode")
+    writeFileSync(
+      join(root, "bin", "opencode"),
+      `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { join, dirname } = require('node:path');
 const root = dirname(process.cwd());
@@ -112,764 +169,1609 @@ if (path === '/api/session/'+parent+'/fork' && method === 'post') {
   }
 } else if (path === '/api/session/'+child+'/interrupt' && method === 'post') send({data:{interrupted:true}});
 else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv)); process.exit(2); }
-`, { mode: 0o700 });
-  const ready = join(root, 'ready.jsonl');
-  const child = spawn(binary, ['review', repo, '--git', '--diff-type', 'uncommitted', '--no-git-remote-check', '--json'], {
-    env: {
-      PATH: `${join(root, 'bin')}:${process.env.PATH}`,
-      ...(provider === 'opencode' ? { OPENCODE_SESSION_ID: openCodeParentId } : {
-        PLANNOTATOR_DISCUSSION_PROVIDER: 'codex', PLANNOTATOR_DISCUSSION_SESSION_ID: parentId,
-      }),
-      PLANNOTATOR_DATA_DIR: join(root, 'data'), PLANNOTATOR_READY_FILE: ready,
-      PLANNOTATOR_SKIP_BROWSER_OPEN: '1', PLANNOTATOR_REMOTE: '0', PLANNOTATOR_PORT: '0',
-      PLANNOTATOR_SHARE: 'disabled', PLANNOTATOR_UPDATE_CHECK: '0',
-      GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
-    }, stdio: ['ignore', 'pipe', 'pipe'],
+`,
+      { mode: 0o700 }
+    );
+  const ready = join(root, "ready.jsonl");
+  const child = spawn(
+    binary,
+    [
+      "review",
+      repo,
+      "--git",
+      "--diff-type",
+      "uncommitted",
+      "--no-git-remote-check",
+      "--json",
+    ],
+    {
+      env: {
+        PATH: `${join(root, "bin")}:${process.env.PATH}`,
+        ...(provider === "opencode"
+          ? { OPENCODE_SESSION_ID: openCodeParentId }
+          : {
+              PLANNOTATOR_DISCUSSION_PROVIDER: "codex",
+              PLANNOTATOR_DISCUSSION_SESSION_ID: parentId,
+            }),
+        PLANNOTATOR_DATA_DIR: join(root, "data"),
+        PLANNOTATOR_READY_FILE: ready,
+        PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
+        PLANNOTATOR_REMOTE: "0",
+        PLANNOTATOR_PORT: "0",
+        PLANNOTATOR_SHARE: "disabled",
+        PLANNOTATOR_UPDATE_CHECK: "0",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    }
+  );
+  let output = "",
+    stderr = "";
+  child.stdout.on("data", (data) => {
+    output += data;
   });
-  let output = '', stderr = '';
-  child.stdout.on('data', data => { output += data; });
-  child.stderr.on('data', data => { stderr += data; });
+  child.stderr.on("data", (data) => {
+    stderr += data;
+  });
   const close = async () => {
-    if (child.exitCode === null) child.kill('SIGTERM'); // Only this test's own disposable review.
-    await expect.poll(() => child.exitCode !== null || child.signalCode !== null).toBe(true);
+    if (child.exitCode === null) child.kill("SIGTERM"); // Only this test's own disposable review.
+    await expect
+      .poll(() => child.exitCode !== null || child.signalCode !== null)
+      .toBe(true);
     rmSync(root, { recursive: true, force: true });
   };
   try {
-    await expect.poll(() => existsSync(ready) ? readFileSync(ready, 'utf8') : stderr, { timeout: 30_000 }).toContain('"url"');
-    const url = JSON.parse(readFileSync(ready, 'utf8').trim().split('\n')[0]).url;
-    await page.context().addCookies([
-      ['plannotator-plan-look-choice-resolved', 'true'], ['plannotator-guide-intro-seen', '2'],
-      ['plannotator-edit-mode-announcement-seen', '3'], ['plannotator-token-hover-announcement-seen', '1'],
-      ['plannotator-announce-tui-herdr-seen', '1'], ['plannotator-announce-ask-session-seen', '1'],
-      ['plannotator-announce-agent-tool-seen', '1'],
-    ].map(([name, value]) => ({ name, value, url })));
+    await expect
+      .poll(() => (existsSync(ready) ? readFileSync(ready, "utf8") : stderr), {
+        timeout: 30_000,
+      })
+      .toContain('"url"');
+    const url = JSON.parse(
+      readFileSync(ready, "utf8").trim().split("\n")[0]
+    ).url;
+    await page.context().addCookies(
+      [
+        ["plannotator-plan-look-choice-resolved", "true"],
+        ["plannotator-guide-intro-seen", "2"],
+        ["plannotator-edit-mode-announcement-seen", "3"],
+        ["plannotator-token-hover-announcement-seen", "1"],
+        ["plannotator-announce-tui-herdr-seen", "1"],
+        ["plannotator-announce-ask-session-seen", "1"],
+        ["plannotator-announce-agent-tool-seen", "1"],
+      ].map(([name, value]) => ({ name, value, url }))
+    );
     await page.goto(url);
-    await expect(page.locator('diffs-container').first().locator('[data-line="2"]').first()).toBeVisible();
+    await expect(
+      page.locator("diffs-container").first().locator('[data-line="2"]').first()
+    ).toBeVisible();
     return {
-      close, output: () => output, release: () => writeFileSync(join(root, 'release'), ''),
-      requests: () => existsSync(join(root, 'requests.jsonl')) ? readFileSync(join(root, 'requests.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [],
+      close,
+      output: () => output,
+      release: () => writeFileSync(join(root, "release"), ""),
+      requests: () =>
+        existsSync(join(root, "requests.jsonl"))
+          ? readFileSync(join(root, "requests.jsonl"), "utf8")
+              .trim()
+              .split("\n")
+              .map((line) => JSON.parse(line))
+          : [],
     };
-  } catch (error) { await close(); throw error; }
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
-async function selectLine(page: Page, viewer: Locator, line: number, side: 'additions' | 'deletions' | 'unified') {
+async function selectLine(
+  page: Page,
+  viewer: Locator,
+  line: number,
+  side: "additions" | "deletions" | "unified"
+) {
   const column = viewer.locator(`[data-${side}]`);
   await column.locator(`[data-line="${line}"]`).last().click();
   await column.locator(`[data-column-number="${line}"]`).last().click();
-  if (!await page.getByPlaceholder('Leave feedback...').isVisible()) {
+  if (!(await page.getByPlaceholder("Leave feedback...").isVisible())) {
     await column.locator(`[data-column-number="${line}"]`).last().hover();
-    await column.locator(`[data-column-number="${line}"] [data-utility-button]`).click();
+    await column
+      .locator(`[data-column-number="${line}"] [data-utility-button]`)
+      .click();
   }
-  await expect(page.getByPlaceholder('Leave feedback...')).toBeVisible();
+  await expect(page.getByPlaceholder("Leave feedback...")).toBeVisible();
 }
 
-const snapshot = (page: Page) => page.evaluate(async () => (await fetch('/api/review-discussions')).json());
-const draft = (page: Page) => page.evaluate(async () => (await fetch('/api/draft')).json());
+const snapshot = (page: Page) =>
+  page.evaluate(async () => (await fetch("/api/review-discussions")).json());
+const draft = (page: Page) =>
+  page.evaluate(async () => (await fetch("/api/draft")).json());
 async function askOnLine(page: Page, text: string) {
-  await selectLine(page, page.locator('diffs-container').first(), 2, 'additions');
-  await page.getByPlaceholder('Leave feedback...').fill(text);
-  await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
+  await selectLine(
+    page,
+    page.locator("diffs-container").first(),
+    2,
+    "additions"
+  );
+  await page.getByPlaceholder("Leave feedback...").fill(text);
+  await page
+    .locator(".review-toolbar")
+    .getByRole("button", { name: "Ask agent", exact: true })
+    .click();
 }
 async function expandThread(thread: Locator) {
-  const header = thread.locator('button[aria-expanded]');
+  const header = thread.locator("button[aria-expanded]");
   await expect(header).toBeVisible();
-  if (await header.getAttribute('aria-expanded') === 'false') await header.click();
-  await expect(header).toHaveAttribute('aria-expanded', 'true');
+  if ((await header.getAttribute("aria-expanded")) === "false")
+    await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "true");
 }
 
 test.beforeAll(() => mkdirSync(proofDir, { recursive: true }));
-test.use({ viewport: { width: 1600, height: 1000 }, actionTimeout: 15_000, screenshot: 'only-on-failure' });
+test.use({
+  viewport: { width: 1600, height: 1000 },
+  actionTimeout: 15_000,
+  screenshot: "only-on-failure",
+});
 
-test('OpenCode questions persist inline after the popup closes and reuse their fork for follow-ups', async ({ page }, testInfo) => {
-  const session = await review(page, undefined, false, 'opencode');
+test("OpenCode questions persist inline after the popup closes and reuse their fork for follow-ups", async ({
+  page,
+}, testInfo) => {
+  const session = await review(page, undefined, false, "opencode");
   try {
-    await expect.poll(async () => (await snapshot(page)).provider).toBe('opencode');
-    await selectLine(page, page.locator('diffs-container').first(), 2, 'additions');
-    await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
-    await page.getByPlaceholder('Ask about this code...').fill('Why does OpenCode change this call?');
-    await page.getByRole('button', { name: 'Ask', exact: true }).click();
-    await expect(page.getByPlaceholder('Ask about this code...')).toHaveCount(0);
-    const thread = page.locator('diffs-container [data-discussion-id]');
+    await expect
+      .poll(async () => (await snapshot(page)).provider)
+      .toBe("opencode");
+    await selectLine(
+      page,
+      page.locator("diffs-container").first(),
+      2,
+      "additions"
+    );
+    await page
+      .locator(".review-toolbar")
+      .getByRole("button", { name: "Ask agent", exact: true })
+      .click();
+    await page
+      .getByPlaceholder("Ask about this code...")
+      .fill("Why does OpenCode change this call?");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect(page.getByPlaceholder("Ask about this code...")).toHaveCount(
+      0
+    );
+    const thread = page.locator("diffs-container [data-discussion-id]");
     await expect(thread).toHaveCount(1);
-    await expect(thread).toContainText('Why does OpenCode change this call?');
+    await expect(thread).toContainText("Why does OpenCode change this call?");
     await expandThread(thread);
-    await expect(thread.getByLabel('Follow-up question', { exact: true })).toBeVisible();
-    const id = await thread.getAttribute('data-discussion-id');
-    await expect.poll(() => session.requests().filter(request => request.path.endsWith('/prompt')).length).toBe(1);
-    await page.getByTitle('Annotations', { exact: true }).click();
+    await expect(
+      thread.getByLabel("Follow-up question", { exact: true })
+    ).toBeVisible();
+    const id = await thread.getAttribute("data-discussion-id");
+    await expect
+      .poll(
+        () =>
+          session
+            .requests()
+            .filter((request) => request.path.endsWith("/prompt")).length
+      )
+      .toBe(1);
+    await page.getByTitle("Annotations", { exact: true }).click();
     await expect(thread).toBeVisible();
-    await expect(thread).toContainText('Answering');
+    await expect(thread).toContainText("Answering");
     expect((await draft(page)).codeAnnotations ?? []).toEqual([]);
-    expect(JSON.stringify(await snapshot(page))).not.toContain('PRIVATE_');
-    await expect(page.locator('body')).not.toContainText('PRIVATE_');
+    expect(JSON.stringify(await snapshot(page))).not.toContain("PRIVATE_");
+    await expect(page.locator("body")).not.toContainText("PRIVATE_");
 
     session.release();
-    await expect(thread).toContainText('Completed answer for this discussion.');
-    await thread.getByLabel('Follow-up question', { exact: true }).fill('Explain further');
-    await thread.getByRole('button', { name: 'Send question', exact: true }).click();
-    await expect(thread.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(thread).toContainText("Completed answer for this discussion.");
+    await thread
+      .getByLabel("Follow-up question", { exact: true })
+      .fill("Explain further");
+    await thread
+      .getByRole("button", { name: "Send question", exact: true })
+      .click();
+    await expect(thread.locator("button[aria-expanded]")).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
     await expandThread(thread);
-    await expect(thread).toContainText('Completed follow-up answer.');
+    await expect(thread).toContainText("Completed follow-up answer.");
     const state = await snapshot(page);
     expect(state.threads).toHaveLength(1);
     expect(state.threads[0].id).toBe(id);
     expect(state.threads[0].messages).toHaveLength(4);
     const requests = session.requests();
-    expect(requests.filter(request => request.path.endsWith('/fork'))).toEqual([
-      expect.objectContaining({ method: 'post', path: `/api/session/${openCodeParentId}/fork` }),
+    expect(
+      requests.filter((request) => request.path.endsWith("/fork"))
+    ).toEqual([
+      expect.objectContaining({
+        method: "post",
+        path: `/api/session/${openCodeParentId}/fork`,
+      }),
     ]);
-    const prompts = requests.filter(request => request.path.endsWith('/prompt'));
+    const prompts = requests.filter((request) =>
+      request.path.endsWith("/prompt")
+    );
     expect(prompts).toHaveLength(2);
     expect(prompts[0].path).toBe(prompts[1].path);
     expect(prompts[0].path).not.toContain(openCodeParentId);
-    expect(prompts[0].input.text).toContain('main.ts:2-2 (new)');
-    expect(prompts[0].input.text).toContain('- 2 | +export const result = widget(2);');
-    expect(prompts[0].input.text).not.toContain('UNRELATED_CONTEXT');
-    expect(Buffer.byteLength(JSON.stringify(prompts[0].input))).toBeLessThan(4000);
+    expect(prompts[0].input.text).toContain("main.ts:2-2 (new)");
+    expect(prompts[0].input.text).toContain(
+      "- 2 | +export const result = widget(2);"
+    );
+    expect(prompts[0].input.text).not.toContain("UNRELATED_CONTEXT");
+    expect(Buffer.byteLength(JSON.stringify(prompts[0].input))).toBeLessThan(
+      4000
+    );
     expect((await draft(page)).codeAnnotations ?? []).toEqual([]);
-    await page.screenshot({ path: join(proofDir, `opencode-inline-thread-${testInfo.project.name}.png`) });
+    await page.screenshot({
+      path: join(
+        proofDir,
+        `opencode-inline-thread-${testInfo.project.name}.png`
+      ),
+    });
 
-    await thread.getByRole('button', { name: 'Request change', exact: true }).click();
-    await thread.getByLabel('Change request', { exact: true }).fill('Document the OpenCode call change.');
-    await thread.getByRole('button', { name: 'Save change request', exact: true }).click();
+    await thread
+      .getByRole("button", { name: "Request change", exact: true })
+      .click();
+    await thread
+      .getByLabel("Change request", { exact: true })
+      .fill("Document the OpenCode call change.");
+    await thread
+      .getByRole("button", { name: "Save change request", exact: true })
+      .click();
     await expect(thread).toHaveCount(0);
-    await expect.poll(async () => (await draft(page)).codeAnnotations).toEqual([
-      expect.objectContaining({ filePath: 'main.ts', side: 'new', text: 'Document the OpenCode call change.' }),
-    ]);
-    const sent = page.waitForRequest(request => request.url().endsWith('/api/feedback') && request.method() === 'POST');
-    await page.getByRole('button', { name: /^Send feedback/i }).click();
+    await expect
+      .poll(async () => (await draft(page)).codeAnnotations)
+      .toEqual([
+        expect.objectContaining({
+          filePath: "main.ts",
+          side: "new",
+          text: "Document the OpenCode call change.",
+        }),
+      ]);
+    const sent = page.waitForRequest(
+      (request) =>
+        request.url().endsWith("/api/feedback") && request.method() === "POST"
+    );
+    await page.getByRole("button", { name: /^Send feedback/i }).click();
     const payload = (await sent).postDataJSON();
     expect(payload.annotations).toHaveLength(1);
-    expect(payload.annotations[0].text).toBe('Document the OpenCode call change.');
-    expect(payload.feedback).not.toMatch(/Why does OpenCode|Explain further|Completed answer|Completed follow-up|PRIVATE_/);
-    await expect.poll(session.output).toContain('Document the OpenCode call change.');
-  } finally { await session.close(); }
+    expect(payload.annotations[0].text).toBe(
+      "Document the OpenCode call change."
+    );
+    expect(payload.feedback).not.toMatch(
+      /Why does OpenCode|Explain further|Completed answer|Completed follow-up|PRIVATE_/
+    );
+    await expect
+      .poll(session.output)
+      .toContain("Document the OpenCode call change.");
+  } finally {
+    await session.close();
+  }
 });
 
-for (const mobile of [false, true]) test.describe(`agent opener on ${mobile ? 'phone' : 'desktop'}`, () => {
-  test.use({ hasTouch: mobile });
-  test('agent-started discussions sync, reply, resolve and convert', async ({ page }, testInfo) => {
-    if (mobile) await page.setViewportSize({ width: 390, height: 800 });
-    const session = await review(page);
-    const second = await page.context().newPage();
-    try {
-      await second.goto(page.url());
-      const diff = await (await page.request.get(new URL('/api/diff', page.url()).href)).json();
-      const endpoint = new URL('/api/review-discussions', page.url()).href;
-      const opening = {
-        id: 'agent-opening', serverSession: diff.serverSession, snapshotId: diff.snapshotId,
-        role: 'assistant', text: 'Agent finding: removing this input may change retry behavior.',
-        anchor: { filePath: 'main.ts', lineStart: 2, lineEnd: 2, side: 'old', scope: 'line' },
-      };
-      expect((await page.request.post(endpoint, { data: opening })).status()).toBe(201);
-      expect((await page.request.post(endpoint, { data: opening })).status()).toBe(200);
-      expect((await page.request.post(endpoint, { data: { ...opening, id: 'agent-to-resolve', text: 'Agent finding to dismiss.', anchor: { ...opening.anchor, side: 'new' } } })).status()).toBe(201);
-      expect(session.requests()).toEqual([]);
-      const firstThread = page.locator('[data-discussion-id="agent-opening"]');
-      const secondThread = second.locator('[data-discussion-id="agent-opening"]');
-      await expect(firstThread).toContainText('Awaiting your reply');
-      await expect(secondThread).toContainText('Awaiting your reply');
-      await expandThread(secondThread);
-      await expect(secondThread.getByText('Agent', { exact: true })).toBeVisible();
-      expect((await draft(page)).codeAnnotations ?? []).toEqual([]);
-      await secondThread.getByLabel('Follow-up question', { exact: true }).fill('Explain further: which behavior changes?');
-      await secondThread.getByRole('button', { name: 'Send question', exact: true }).click();
-      await expect(secondThread.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
-      await expandThread(secondThread);
-      await expect.poll(() => session.requests().filter(r => r.method === 'turn/start').length).toBe(1);
-      const prompt = session.requests().find(r => r.method === 'turn/start').params.input[0].text;
-      expect(prompt).toContain(opening.text);
-      expect(prompt).toContain('Reviewed patch');
-      expect(prompt).toContain('main.ts:2-2 (old)');
-      expect(prompt).toContain('Explain further: which behavior changes?');
-      session.release();
-      await expect(secondThread).toContainText('Completed follow-up answer.');
-      await page.reload();
-      await expandThread(firstThread);
-      await expect(firstThread).toContainText('Completed follow-up answer.');
-      await expect(firstThread).not.toContainText('PRIVATE_');
-      const resolved = page.locator('[data-discussion-id="agent-to-resolve"]');
-      await expandThread(resolved);
-      await resolved.getByRole('button', { name: 'Resolve', exact: true }).click();
-      await expect(resolved).toHaveCount(0);
-      await firstThread.getByRole('button', { name: 'Request change', exact: true }).click();
-      await firstThread.getByLabel('Change request', { exact: true }).fill('Keep the retry behavior explicit.');
-      await firstThread.getByRole('button', { name: 'Save change request', exact: true }).click();
-      await expect(firstThread).toHaveCount(0);
-      await expect(secondThread).toHaveCount(0);
-      await expect.poll(async () => (await draft(page)).codeAnnotations).toEqual([
-        expect.objectContaining({ filePath: 'main.ts', lineStart: 2, lineEnd: 2, side: 'old', text: 'Keep the retry behavior explicit.' }),
-      ]);
-      await second.close();
-      await page.reload();
-      await page.getByRole('button', { name: 'Restore', exact: true }).click();
-      await page.screenshot({ path: join(proofDir, `agent-opening-${mobile ? 'phone' : 'desktop'}-${testInfo.project.name}.png`) });
-      const sent = page.waitForRequest(request => request.url().endsWith('/api/feedback') && request.method() === 'POST');
-      if (mobile) await page.getByRole('button', { name: 'Options', exact: true }).click();
-      await page.getByRole('button', { name: /^Send feedback/i }).click();
-      const payload = (await sent).postDataJSON();
-      expect(payload.annotations).toHaveLength(1);
-      expect(payload.annotations[0]).toMatchObject({ filePath: 'main.ts', side: 'old', text: 'Keep the retry behavior explicit.' });
-      expect(payload.feedback).not.toMatch(/Agent finding|Explain further|Completed follow-up/);
-      await expect.poll(session.output).toContain('Keep the retry behavior explicit.');
-    } finally { await second.close(); await session.close(); }
+for (const mobile of [false, true])
+  test.describe(`agent opener on ${mobile ? "phone" : "desktop"}`, () => {
+    test.use({ hasTouch: mobile });
+    test("agent-started discussions sync, reply, resolve and convert", async ({
+      page,
+    }, testInfo) => {
+      if (mobile) await page.setViewportSize({ width: 390, height: 800 });
+      const session = await review(page);
+      const second = await page.context().newPage();
+      try {
+        await second.goto(page.url());
+        const diff = await (
+          await page.request.get(new URL("/api/diff", page.url()).href)
+        ).json();
+        const endpoint = new URL("/api/review-discussions", page.url()).href;
+        const opening = {
+          id: "agent-opening",
+          serverSession: diff.serverSession,
+          snapshotId: diff.snapshotId,
+          role: "assistant",
+          text: "Agent finding: removing this input may change retry behavior.",
+          anchor: {
+            filePath: "main.ts",
+            lineStart: 2,
+            lineEnd: 2,
+            side: "old",
+            scope: "line",
+          },
+        };
+        expect(
+          (await page.request.post(endpoint, { data: opening })).status()
+        ).toBe(201);
+        expect(
+          (await page.request.post(endpoint, { data: opening })).status()
+        ).toBe(200);
+        expect(
+          (
+            await page.request.post(endpoint, {
+              data: {
+                ...opening,
+                id: "agent-to-resolve",
+                text: "Agent finding to dismiss.",
+                anchor: { ...opening.anchor, side: "new" },
+              },
+            })
+          ).status()
+        ).toBe(201);
+        expect(session.requests()).toEqual([]);
+        const firstThread = page.locator(
+          '[data-discussion-id="agent-opening"]'
+        );
+        const secondThread = second.locator(
+          '[data-discussion-id="agent-opening"]'
+        );
+        await expect(firstThread).toContainText("Awaiting your reply");
+        await expect(secondThread).toContainText("Awaiting your reply");
+        await expandThread(secondThread);
+        await expect(
+          secondThread.getByText("Agent", { exact: true })
+        ).toBeVisible();
+        expect((await draft(page)).codeAnnotations ?? []).toEqual([]);
+        await secondThread
+          .getByLabel("Follow-up question", { exact: true })
+          .fill("Explain further: which behavior changes?");
+        await secondThread
+          .getByRole("button", { name: "Send question", exact: true })
+          .click();
+        await expect(
+          secondThread.locator("button[aria-expanded]")
+        ).toHaveAttribute("aria-expanded", "false");
+        await expandThread(secondThread);
+        await expect
+          .poll(
+            () =>
+              session.requests().filter((r) => r.method === "turn/start").length
+          )
+          .toBe(1);
+        const prompt = session.requests().find((r) => r.method === "turn/start")
+          .params.input[0].text;
+        expect(prompt).toContain(opening.text);
+        expect(prompt).toContain("Reviewed patch");
+        expect(prompt).toContain("main.ts:2-2 (old)");
+        expect(prompt).toContain("Explain further: which behavior changes?");
+        session.release();
+        await expect(secondThread).toContainText("Completed follow-up answer.");
+        await page.reload();
+        await expandThread(firstThread);
+        await expect(firstThread).toContainText("Completed follow-up answer.");
+        await expect(firstThread).not.toContainText("PRIVATE_");
+        const resolved = page.locator(
+          '[data-discussion-id="agent-to-resolve"]'
+        );
+        await expandThread(resolved);
+        await resolved
+          .getByRole("button", { name: "Resolve", exact: true })
+          .click();
+        await expect(resolved).toHaveCount(0);
+        await firstThread
+          .getByRole("button", { name: "Request change", exact: true })
+          .click();
+        await firstThread
+          .getByLabel("Change request", { exact: true })
+          .fill("Keep the retry behavior explicit.");
+        await firstThread
+          .getByRole("button", { name: "Save change request", exact: true })
+          .click();
+        await expect(firstThread).toHaveCount(0);
+        await expect(secondThread).toHaveCount(0);
+        await expect
+          .poll(async () => (await draft(page)).codeAnnotations)
+          .toEqual([
+            expect.objectContaining({
+              filePath: "main.ts",
+              lineStart: 2,
+              lineEnd: 2,
+              side: "old",
+              text: "Keep the retry behavior explicit.",
+            }),
+          ]);
+        await second.close();
+        await page.reload();
+        await page
+          .getByRole("button", { name: "Restore", exact: true })
+          .click();
+        await page.screenshot({
+          path: join(
+            proofDir,
+            `agent-opening-${mobile ? "phone" : "desktop"}-${testInfo.project.name}.png`
+          ),
+        });
+        const sent = page.waitForRequest(
+          (request) =>
+            request.url().endsWith("/api/feedback") &&
+            request.method() === "POST"
+        );
+        if (mobile)
+          await page
+            .getByRole("button", { name: "Options", exact: true })
+            .click();
+        await page.getByRole("button", { name: /^Send feedback/i }).click();
+        const payload = (await sent).postDataJSON();
+        expect(payload.annotations).toHaveLength(1);
+        expect(payload.annotations[0]).toMatchObject({
+          filePath: "main.ts",
+          side: "old",
+          text: "Keep the retry behavior explicit.",
+        });
+        expect(payload.feedback).not.toMatch(
+          /Agent finding|Explain further|Completed follow-up/
+        );
+        await expect
+          .poll(session.output)
+          .toContain("Keep the retry behavior explicit.");
+      } finally {
+        await second.close();
+        await session.close();
+      }
+    });
   });
-});
 
-test('questions run separately while reviewing; only converted requests enter persisted final feedback', async ({ page }, testInfo) => {
+test("questions run separately while reviewing; only converted requests enter persisted final feedback", async ({
+  page,
+}, testInfo) => {
   const session = await review(page);
   try {
-    const main = page.locator('diffs-container').first();
-    await selectLine(page, main, 2, 'deletions');
-    await page.getByPlaceholder('Leave feedback...').fill('Why did the old call change?');
+    const main = page.locator("diffs-container").first();
+    await selectLine(page, main, 2, "deletions");
+    await page
+      .getByPlaceholder("Leave feedback...")
+      .fill("Why did the old call change?");
     let loseResponse = true;
-    await page.route('**/api/review-discussions', async route => {
-      if (route.request().method() === 'POST' && loseResponse) {
+    await page.route("**/api/review-discussions", async (route) => {
+      if (route.request().method() === "POST" && loseResponse) {
         loseResponse = false;
         await route.fetch(); // Accepted by the server; only its reply is lost.
         await route.abort();
       } else await route.continue();
     });
-    await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
+    await page
+      .locator(".review-toolbar")
+      .getByRole("button", { name: "Ask agent", exact: true })
+      .click();
     await expect(page.locator('.review-toolbar [role="alert"]')).toBeVisible();
-    await expect(page.getByPlaceholder('Leave feedback...')).toHaveValue('Why did the old call change?');
-    await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
-    await expect(page.locator('diffs-container [data-discussion-id]')).toContainText('Answering');
-    await expandThread(page.locator('diffs-container [data-discussion-id]'));
-    await expect(page.locator('diffs-container').getByLabel('Follow-up question', { exact: true })).toBeVisible();
-    await page.unroute('**/api/review-discussions');
-    await expect(page.getByRole('heading', { name: 'Discussions', exact: true })).toHaveCount(0);
-    await expect(page.getByTitle('Ask agent', { exact: true })).toHaveCount(0);
-    await expect.poll(async () => (await snapshot(page)).threads.length).toBe(1);
-    const questionBadge = page.locator('.file-tree-item').filter({ hasText: 'main.ts' }).getByLabel(/^1 unresolved question:/);
+    await expect(page.getByPlaceholder("Leave feedback...")).toHaveValue(
+      "Why did the old call change?"
+    );
+    await page
+      .locator(".review-toolbar")
+      .getByRole("button", { name: "Ask agent", exact: true })
+      .click();
+    await expect(
+      page.locator("diffs-container [data-discussion-id]")
+    ).toContainText("Answering");
+    await expandThread(page.locator("diffs-container [data-discussion-id]"));
+    await expect(
+      page
+        .locator("diffs-container")
+        .getByLabel("Follow-up question", { exact: true })
+    ).toBeVisible();
+    await page.unroute("**/api/review-discussions");
+    await expect(
+      page.getByRole("heading", { name: "Discussions", exact: true })
+    ).toHaveCount(0);
+    await expect(page.getByTitle("Ask agent", { exact: true })).toHaveCount(0);
+    await expect
+      .poll(async () => (await snapshot(page)).threads.length)
+      .toBe(1);
+    const questionBadge = page
+      .locator(".file-tree-item")
+      .filter({ hasText: "main.ts" })
+      .getByLabel(/^1 unresolved question:/);
     await expect(questionBadge).toBeVisible();
 
     // Selecting an unchanged reference while the first question runs must retain that question's old-side anchor.
-    const token = main.locator('[data-additions] [data-line="2"] [data-char]').filter({ hasText: /^widget$/ });
-    await token.click({ modifiers: ['ControlOrMeta'] });
+    const token = main
+      .locator('[data-additions] [data-line="2"] [data-char]')
+      .filter({ hasText: /^widget$/ });
+    await token.click({ modifiers: ["ControlOrMeta"] });
     const side = page.locator('[data-reference-file="helper.ts"]');
     await expect(side).toBeVisible();
-    await selectLine(page, side, 2, 'unified');
-    await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
-    await page.getByPlaceholder('Ask about this code...').fill('Why multiply in the helper?');
-    await page.getByRole('button', { name: 'Ask', exact: true }).click();
-    await expect.poll(async () => (await snapshot(page)).threads.filter((thread: any) => thread.status === 'answering').length).toBe(2);
-    await expect.poll(() => session.requests().filter(request => request.method === 'turn/start').length).toBe(2);
+    await selectLine(page, side, 2, "unified");
+    await page
+      .locator(".review-toolbar")
+      .getByRole("button", { name: "Ask agent", exact: true })
+      .click();
+    await page
+      .getByPlaceholder("Ask about this code...")
+      .fill("Why multiply in the helper?");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          (await snapshot(page)).threads.filter(
+            (thread: any) => thread.status === "answering"
+          ).length
+      )
+      .toBe(2);
+    await expect
+      .poll(
+        () =>
+          session
+            .requests()
+            .filter((request) => request.method === "turn/start").length
+      )
+      .toBe(2);
     expect((await draft(page)).codeAnnotations ?? []).toEqual([]);
-    expect(session.output()).toBe('');
-    await selectLine(page, main, 2, 'additions');
-    await page.getByPlaceholder('Leave feedback...').fill('Keep the new call explicit.');
-    await page.getByRole('button', { name: 'Add Comment', exact: true }).click();
-    expect(JSON.stringify(await snapshot(page))).not.toMatch(/PRIVATE_PARTIAL_TEXT|PRIVATE_REASONING_TEXT/);
-    await expect(page.locator('body')).not.toContainText('PRIVATE_');
-    await expect.poll(async () => (await draft(page)).codeAnnotations?.length).toBe(1);
+    expect(session.output()).toBe("");
+    await selectLine(page, main, 2, "additions");
+    await page
+      .getByPlaceholder("Leave feedback...")
+      .fill("Keep the new call explicit.");
+    await page
+      .getByRole("button", { name: "Add Comment", exact: true })
+      .click();
+    expect(JSON.stringify(await snapshot(page))).not.toMatch(
+      /PRIVATE_PARTIAL_TEXT|PRIVATE_REASONING_TEXT/
+    );
+    await expect(page.locator("body")).not.toContainText("PRIVATE_");
+    await expect
+      .poll(async () => (await draft(page)).codeAnnotations?.length)
+      .toBe(1);
     await page.reload();
-    await page.getByRole('button', { name: 'Restore', exact: true }).click();
-    await expect.poll(async () => (await snapshot(page)).threads.filter((thread: any) => thread.status === 'answering').length).toBe(2);
-    expect(session.requests().filter(request => request.method === 'turn/start')).toHaveLength(2);
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          (await snapshot(page)).threads.filter(
+            (thread: any) => thread.status === "answering"
+          ).length
+      )
+      .toBe(2);
+    expect(
+      session.requests().filter((request) => request.method === "turn/start")
+    ).toHaveLength(2);
 
     session.release();
-    await expect.poll(async () => (await snapshot(page)).threads.filter((thread: any) => thread.status === 'answered').length).toBe(2);
+    await expect
+      .poll(
+        async () =>
+          (await snapshot(page)).threads.filter(
+            (thread: any) => thread.status === "answered"
+          ).length
+      )
+      .toBe(2);
     const threads = (await snapshot(page)).threads;
-    const old = threads.find((thread: any) => thread.anchor.filePath === 'main.ts');
-    const helper = threads.find((thread: any) => thread.anchor.filePath === 'helper.ts');
-    expect(old.anchor).toMatchObject({ lineStart: 2, lineEnd: 2, side: 'old' });
-    expect(helper.anchor).toMatchObject({ lineStart: 2, lineEnd: 2, side: 'new' });
+    const old = threads.find(
+      (thread: any) => thread.anchor.filePath === "main.ts"
+    );
+    const helper = threads.find(
+      (thread: any) => thread.anchor.filePath === "helper.ts"
+    );
+    expect(old.anchor).toMatchObject({ lineStart: 2, lineEnd: 2, side: "old" });
+    expect(helper.anchor).toMatchObject({
+      lineStart: 2,
+      lineEnd: 2,
+      side: "new",
+    });
     const oldThread = page.locator(`[data-discussion-id="${old.id}"]`);
     await expandThread(oldThread);
-    await expect(oldThread).toContainText('Completed answer for this discussion.');
-    await oldThread.getByLabel('Follow-up question', { exact: true }).fill('Explain further');
-    await oldThread.getByRole('button', { name: 'Send question', exact: true }).click();
-    await expect(oldThread.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(oldThread).toContainText(
+      "Completed answer for this discussion."
+    );
+    await oldThread
+      .getByLabel("Follow-up question", { exact: true })
+      .fill("Explain further");
+    await oldThread
+      .getByRole("button", { name: "Send question", exact: true })
+      .click();
+    await expect(oldThread.locator("button[aria-expanded]")).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
     await expandThread(oldThread);
-    await expect(oldThread).toContainText('Completed follow-up answer.');
-    await expect(oldThread.getByText('Completed answer for this discussion.', { exact: true })).toBeHidden();
-    await expect(oldThread.getByText('Completed follow-up answer.', { exact: true })).toBeVisible();
-    await oldThread.locator('summary').click();
-    await expect(oldThread.getByText('Completed answer for this discussion.', { exact: true })).toBeVisible();
-    await oldThread.locator('summary').click();
-    await expect(oldThread.getByText('Completed answer for this discussion.', { exact: true })).toBeHidden();
-    await page.screenshot({ path: join(proofDir, `discussion-threads-${testInfo.project.name || 'chromium'}.png`) });
+    await expect(oldThread).toContainText("Completed follow-up answer.");
+    await expect(
+      oldThread.getByText("Completed answer for this discussion.", {
+        exact: true,
+      })
+    ).toBeHidden();
+    await expect(
+      oldThread.getByText("Completed follow-up answer.", { exact: true })
+    ).toBeVisible();
+    await oldThread.locator("summary").click();
+    await expect(
+      oldThread.getByText("Completed answer for this discussion.", {
+        exact: true,
+      })
+    ).toBeVisible();
+    await oldThread.locator("summary").click();
+    await expect(
+      oldThread.getByText("Completed answer for this discussion.", {
+        exact: true,
+      })
+    ).toBeHidden();
+    await page.screenshot({
+      path: join(
+        proofDir,
+        `discussion-threads-${testInfo.project.name || "chromium"}.png`
+      ),
+    });
     const requests = session.requests();
-    expect(requests.filter(request => request.method === 'thread/fork')).toHaveLength(2);
-    expect(requests.filter(request => request.method === 'thread/fork').every(request => request.params.threadId === parentId)).toBe(true);
-    expect(requests.filter(request => request.method === 'thread/resume')).toHaveLength(1);
-    expect(requests.find(request => request.method === 'thread/resume').params.threadId).not.toBe(parentId);
+    expect(
+      requests.filter((request) => request.method === "thread/fork")
+    ).toHaveLength(2);
+    expect(
+      requests
+        .filter((request) => request.method === "thread/fork")
+        .every((request) => request.params.threadId === parentId)
+    ).toBe(true);
+    expect(
+      requests.filter((request) => request.method === "thread/resume")
+    ).toHaveLength(1);
+    expect(
+      requests.find((request) => request.method === "thread/resume").params
+        .threadId
+    ).not.toBe(parentId);
 
     await expect(questionBadge).toBeVisible(); // An answer and follow-ups do not resolve the thread.
-    await oldThread.getByRole('button', { name: 'Resolve', exact: true }).click();
+    await oldThread
+      .getByRole("button", { name: "Resolve", exact: true })
+      .click();
     await expect(questionBadge).toHaveCount(0);
     await expect(oldThread).toHaveCount(0);
-    await main.locator('[data-additions] [data-line="2"] [data-char]').filter({ hasText: /^widget$/ }).click({ modifiers: ['ControlOrMeta'] });
+    await main
+      .locator('[data-additions] [data-line="2"] [data-char]')
+      .filter({ hasText: /^widget$/ })
+      .click({ modifiers: ["ControlOrMeta"] });
     const helperThread = page.locator(`[data-discussion-id="${helper.id}"]`);
     await expandThread(helperThread);
-    await helperThread.getByRole('button', { name: 'Request change', exact: true }).click();
-    await helperThread.getByLabel('Change request', { exact: true }).fill('Document the helper multiplier.');
-    await helperThread.getByRole('button', { name: 'Save change request', exact: true }).click();
+    await helperThread
+      .getByRole("button", { name: "Request change", exact: true })
+      .click();
+    await helperThread
+      .getByLabel("Change request", { exact: true })
+      .fill("Document the helper multiplier.");
+    await helperThread
+      .getByRole("button", { name: "Save change request", exact: true })
+      .click();
     await expect(helperThread).toHaveCount(0);
-    await expect.poll(async () => (await draft(page)).codeAnnotations).toEqual(expect.arrayContaining([
-      expect.objectContaining({ filePath: 'helper.ts', lineStart: 2, lineEnd: 2, side: 'new', text: 'Document the helper multiplier.' }),
-      expect.objectContaining({ filePath: 'main.ts', lineStart: 2, lineEnd: 2, side: 'new', text: 'Keep the new call explicit.' }),
-    ]));
-    await expect.poll(async () => (await snapshot(page)).threads.find((thread: any) => thread.id === helper.id).conversionSaved).toBe(true);
-    expect(session.output()).toBe('');
+    await expect
+      .poll(async () => (await draft(page)).codeAnnotations)
+      .toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            filePath: "helper.ts",
+            lineStart: 2,
+            lineEnd: 2,
+            side: "new",
+            text: "Document the helper multiplier.",
+          }),
+          expect.objectContaining({
+            filePath: "main.ts",
+            lineStart: 2,
+            lineEnd: 2,
+            side: "new",
+            text: "Keep the new call explicit.",
+          }),
+        ])
+      );
+    await expect
+      .poll(
+        async () =>
+          (await snapshot(page)).threads.find(
+            (thread: any) => thread.id === helper.id
+          ).conversionSaved
+      )
+      .toBe(true);
+    expect(session.output()).toBe("");
 
     await page.reload();
-    await page.getByRole('button', { name: 'Restore', exact: true }).click();
-    await expect.poll(async () => (await snapshot(page)).threads.map((thread: any) => thread.status).sort()).toEqual(['converted', 'resolved']);
-    const sent = page.waitForRequest(request => request.url().endsWith('/api/feedback') && request.method() === 'POST');
-    await page.getByRole('button', { name: 'Send Feedback' }).click();
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await expect
+      .poll(async () =>
+        (await snapshot(page)).threads
+          .map((thread: any) => thread.status)
+          .sort()
+      )
+      .toEqual(["converted", "resolved"]);
+    const sent = page.waitForRequest(
+      (request) =>
+        request.url().endsWith("/api/feedback") && request.method() === "POST"
+    );
+    await page.getByRole("button", { name: "Send Feedback" }).click();
     const payload = (await sent).postDataJSON();
     expect(payload.annotations).toHaveLength(2);
-    expect(payload.annotations).toEqual(expect.arrayContaining([
-      expect.objectContaining({ filePath: 'helper.ts', side: 'new', text: 'Document the helper multiplier.' }),
-      expect.objectContaining({ filePath: 'main.ts', side: 'new', text: 'Keep the new call explicit.' }),
-    ]));
-    expect(payload.feedback).not.toMatch(/Why did|Why multiply|Completed answer|Explain further|PRIVATE_/);
-    await expect.poll(session.output).toContain('Document the helper multiplier.');
-  } finally { await session.close(); }
+    expect(payload.annotations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          filePath: "helper.ts",
+          side: "new",
+          text: "Document the helper multiplier.",
+        }),
+        expect.objectContaining({
+          filePath: "main.ts",
+          side: "new",
+          text: "Keep the new call explicit.",
+        }),
+      ])
+    );
+    expect(payload.feedback).not.toMatch(
+      /Why did|Why multiply|Completed answer|Explain further|PRIVATE_/
+    );
+    await expect
+      .poll(session.output)
+      .toContain("Document the helper multiplier.");
+  } finally {
+    await session.close();
+  }
 });
 
-test('interrupted conversion preserves existing draft; deleting a saved converted comment survives reload', async ({ page }) => {
+test("interrupted conversion preserves existing draft; deleting a saved converted comment survives reload", async ({
+  page,
+}) => {
   const session = await review(page);
   try {
-    await selectLine(page, page.locator('diffs-container').first(), 2, 'additions');
-    await page.getByPlaceholder('Leave feedback...').fill('Preserve my ordinary comment.');
-    await page.getByRole('button', { name: 'Add Comment', exact: true }).click();
-    await expect.poll(async () => (await draft(page)).codeAnnotations?.length).toBe(1);
-    await askOnLine(page, 'What should change here?');
+    await selectLine(
+      page,
+      page.locator("diffs-container").first(),
+      2,
+      "additions"
+    );
+    await page
+      .getByPlaceholder("Leave feedback...")
+      .fill("Preserve my ordinary comment.");
+    await page
+      .getByRole("button", { name: "Add Comment", exact: true })
+      .click();
+    await expect
+      .poll(async () => (await draft(page)).codeAnnotations?.length)
+      .toBe(1);
+    await askOnLine(page, "What should change here?");
     session.release();
-    await expect.poll(async () => (await snapshot(page)).threads[0]?.status).toBe('answered');
+    await expect
+      .poll(async () => (await snapshot(page)).threads[0]?.status)
+      .toBe("answered");
     const id = (await snapshot(page)).threads[0].id;
     const thread = page.locator(`[data-discussion-id="${id}"]`);
     await expandThread(thread);
-    await thread.getByRole('button', { name: 'Request change', exact: true }).click();
-    await thread.getByLabel('Change request', { exact: true }).fill('Disposable converted request.');
+    await thread
+      .getByRole("button", { name: "Request change", exact: true })
+      .click();
+    await thread
+      .getByLabel("Change request", { exact: true })
+      .fill("Disposable converted request.");
     // Simulate losing the browser after conversion is durable but before the ordinary draft saves.
-    await page.route('**/api/draft', route => route.request().method() === 'POST' ? route.abort() : route.continue());
-    await thread.getByRole('button', { name: 'Save change request', exact: true }).click();
-    await expect.poll(async () => (await snapshot(page)).threads[0]?.status).toBe('converted');
+    await page.route("**/api/draft", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue()
+    );
+    await thread
+      .getByRole("button", { name: "Save change request", exact: true })
+      .click();
+    await expect
+      .poll(async () => (await snapshot(page)).threads[0]?.status)
+      .toBe("converted");
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
-    await page.unroute('**/api/draft');
+    await expect(
+      page.getByRole("button", { name: "Restore", exact: true })
+    ).toBeVisible();
+    await page.unroute("**/api/draft");
     // Let the normal draft debounce expire while the person has not chosen Restore yet.
     await page.waitForTimeout(1500);
     expect((await draft(page)).codeAnnotations).toEqual([
-      expect.objectContaining({ text: 'Preserve my ordinary comment.' }),
+      expect.objectContaining({ text: "Preserve my ordinary comment." }),
     ]);
-    await page.getByRole('button', { name: 'Restore', exact: true }).click();
-    await expect.poll(async () => (await draft(page)).codeAnnotations?.length).toBe(2);
-    await expect.poll(async () => (await snapshot(page)).threads[0]?.conversionSaved).toBe(true);
-    await page.getByTitle('Annotations', { exact: true }).click();
-    const card = page.locator('aside .group').filter({ hasText: 'Disposable converted request.' });
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await expect
+      .poll(async () => (await draft(page)).codeAnnotations?.length)
+      .toBe(2);
+    await expect
+      .poll(async () => (await snapshot(page)).threads[0]?.conversionSaved)
+      .toBe(true);
+    await page.getByTitle("Annotations", { exact: true }).click();
+    const card = page
+      .locator("aside .group")
+      .filter({ hasText: "Disposable converted request." });
     await card.hover();
-    await card.getByTitle('Delete', { exact: true }).click();
-    await expect.poll(async () => (await draft(page)).codeAnnotations?.length).toBe(1);
+    await card.getByTitle("Delete", { exact: true }).click();
+    await expect
+      .poll(async () => (await draft(page)).codeAnnotations?.length)
+      .toBe(1);
     await page.reload();
-    await page.getByRole('button', { name: 'Restore', exact: true }).click();
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
     await page.waitForTimeout(1500);
     expect((await draft(page)).codeAnnotations).toEqual([
-      expect.objectContaining({ text: 'Preserve my ordinary comment.' }),
+      expect.objectContaining({ text: "Preserve my ordinary comment." }),
     ]);
     expect((await snapshot(page)).threads[0].conversionSaved).toBe(true);
-    expect(session.output()).toBe('');
-  } finally { await session.close(); }
+    expect(session.output()).toBe("");
+  } finally {
+    await session.close();
+  }
 });
 
-test('failed initial draft read blocks conversion until saved comments load successfully', async ({ page }) => {
-  await page.route('**/api/draft', route => route.request().method() === 'GET' ? route.abort() : route.continue());
+test("failed initial draft read blocks conversion until saved comments load successfully", async ({
+  page,
+}) => {
+  await page.route("**/api/draft", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.continue()
+  );
   const session = await review(page);
   try {
-    await askOnLine(page, 'Can we clarify this review?');
+    await askOnLine(page, "Can we clarify this review?");
     session.release();
-    await expect.poll(async () => (await snapshot(page)).threads[0]?.status).toBe('answered');
+    await expect
+      .poll(async () => (await snapshot(page)).threads[0]?.status)
+      .toBe("answered");
     const id = (await snapshot(page)).threads[0].id;
     const thread = page.locator(`[data-discussion-id="${id}"]`);
     await expandThread(thread);
-    await expect(thread.getByRole('button', { name: 'Request change', exact: true })).toBeDisabled();
+    await expect(
+      thread.getByRole("button", { name: "Request change", exact: true })
+    ).toBeDisabled();
     await expect(thread).toContainText(/reload before requesting changes/i);
-    expect((await snapshot(page)).threads[0].status).toBe('answered');
-    await page.unroute('**/api/draft');
+    expect((await snapshot(page)).threads[0].status).toBe("answered");
+    await page.unroute("**/api/draft");
     await page.reload();
     await expandThread(thread);
-    await expect(thread.getByRole('button', { name: 'Request change', exact: true })).toBeEnabled();
-    await thread.getByRole('button', { name: 'Request change', exact: true }).click();
-    await thread.getByLabel('Change request', { exact: true }).fill('Only save once existing comments are loaded.');
-    await thread.getByRole('button', { name: 'Save change request', exact: true }).click();
-    await expect.poll(async () => (await draft(page)).codeAnnotations).toEqual([
-      expect.objectContaining({ filePath: 'main.ts', scope: 'line', side: 'new', lineStart: 2, text: 'Only save once existing comments are loaded.' }),
-    ]);
-    await expect.poll(async () => (await snapshot(page)).threads[0].conversionSaved).toBe(true);
-    expect(session.output()).toBe('');
-  } finally { await session.close(); }
+    await expect(
+      thread.getByRole("button", { name: "Request change", exact: true })
+    ).toBeEnabled();
+    await thread
+      .getByRole("button", { name: "Request change", exact: true })
+      .click();
+    await thread
+      .getByLabel("Change request", { exact: true })
+      .fill("Only save once existing comments are loaded.");
+    await thread
+      .getByRole("button", { name: "Save change request", exact: true })
+      .click();
+    await expect
+      .poll(async () => (await draft(page)).codeAnnotations)
+      .toEqual([
+        expect.objectContaining({
+          filePath: "main.ts",
+          scope: "line",
+          side: "new",
+          lineStart: 2,
+          text: "Only save once existing comments are loaded.",
+        }),
+      ]);
+    await expect
+      .poll(async () => (await snapshot(page)).threads[0].conversionSaved)
+      .toBe(true);
+    expect(session.output()).toBe("");
+  } finally {
+    await session.close();
+  }
 });
 
-
-for (const failure of ['ended', 'disconnected'] as const) {
-  test(`${failure} review retains initial and follow-up drafts and offers recovery`, async ({ page }) => {
+for (const failure of ["ended", "disconnected"] as const) {
+  test(`${failure} review retains initial and follow-up drafts and offers recovery`, async ({
+    page,
+  }) => {
     const session = await review(page);
     try {
-      const main = page.locator('diffs-container').first();
-      await selectLine(page, main, 2, 'deletions');
-      await page.getByPlaceholder('Leave feedback...').fill('First question');
-      await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
-      await expandThread(page.locator('diffs-container [data-discussion-id]'));
-      const followUp = page.getByLabel('Follow-up question', { exact: true });
-      await followUp.fill('Unsent follow-up');
-      await selectLine(page, main, 2, 'additions');
-      await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
-      const input = page.getByPlaceholder('Ask about this code...');
-      await input.fill('Unsent initial question');
-      await page.route('**/api/review-discussions**', route => failure === 'ended'
-        ? route.fulfill({ status: 410, contentType: 'text/plain', body: 'Review has ended or is unavailable' })
-        : route.abort());
-      await page.getByRole('button', { name: 'Ask', exact: true }).click();
-      await expect(page.getByRole('alert').filter({ hasText: failure === 'ended' ? 'This review has ended' : 'Cannot reach this review' }).first()).toBeVisible();
-      await expect(input).toHaveValue('Unsent initial question');
-      await expect(followUp).toHaveValue('Unsent follow-up');
-      const downloading = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Download saved questions', exact: true }).click();
+      const main = page.locator("diffs-container").first();
+      await selectLine(page, main, 2, "deletions");
+      await page.getByPlaceholder("Leave feedback...").fill("First question");
+      await page
+        .locator(".review-toolbar")
+        .getByRole("button", { name: "Ask agent", exact: true })
+        .click();
+      await expandThread(page.locator("diffs-container [data-discussion-id]"));
+      const followUp = page.getByLabel("Follow-up question", { exact: true });
+      await followUp.fill("Unsent follow-up");
+      await selectLine(page, main, 2, "additions");
+      await page
+        .locator(".review-toolbar")
+        .getByRole("button", { name: "Ask agent", exact: true })
+        .click();
+      const input = page.getByPlaceholder("Ask about this code...");
+      await input.fill("Unsent initial question");
+      await page.route("**/api/review-discussions**", (route) =>
+        failure === "ended"
+          ? route.fulfill({
+              status: 410,
+              contentType: "text/plain",
+              body: "Review has ended or is unavailable",
+            })
+          : route.abort()
+      );
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      await expect(
+        page
+          .getByRole("alert")
+          .filter({
+            hasText:
+              failure === "ended"
+                ? "This review has ended"
+                : "Cannot reach this review",
+          })
+          .first()
+      ).toBeVisible();
+      await expect(input).toHaveValue("Unsent initial question");
+      await expect(followUp).toHaveValue("Unsent follow-up");
+      const downloading = page.waitForEvent("download");
+      await page
+        .getByRole("button", { name: "Download saved questions", exact: true })
+        .click();
       const download = await downloading;
-      const saved = JSON.parse(readFileSync((await download.path())!, 'utf8'));
-      expect(JSON.stringify(saved)).toContain('Unsent initial question');
-      expect(JSON.stringify(saved)).toContain('Unsent follow-up');
-      expect(Object.values(saved.questions)).toEqual(expect.arrayContaining([
-        expect.objectContaining({ anchor: expect.objectContaining({ filePath: 'main.ts', lineStart: 2, side: 'new' }) }),
-      ]));
-      expect(session.output()).toBe('');
-    } finally { await session.close(); }
+      const saved = JSON.parse(readFileSync((await download.path())!, "utf8"));
+      expect(JSON.stringify(saved)).toContain("Unsent initial question");
+      expect(JSON.stringify(saved)).toContain("Unsent follow-up");
+      expect(Object.values(saved.questions)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            anchor: expect.objectContaining({
+              filePath: "main.ts",
+              lineStart: 2,
+              side: "new",
+            }),
+          }),
+        ])
+      );
+      expect(session.output()).toBe("");
+    } finally {
+      await session.close();
+    }
   });
 }
 
 for (const width of [390, 1440]) {
   test.describe(`discussion layout at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 }, hasTouch: width === 390 });
-    test('thread Markdown renders tables and Mermaid while malformed diagrams retain their source', async ({ page, context }) => {
-      const table = '| Step | Result |\n| --- | --- |\n| Start | **Ready** |\n| Finish | Saved |';
-      const draftText = '# Reply\n\n' + table;
-      const answer = '# Lifecycle\n\n' + table + '\n\n1. Start the task\n2. Save the result\n\n> Keep the snapshot.\n\n```mermaid\nflowchart LR\n  Start --> Save\n  Save --> exec["withBuiltinWebTools sets executor.BillSearches = true<br/>(model_engines/utils.go:209)"]\n  exec --> cfg["config: emit_builtin_tool_usage: true"]\n```\n\n```mermaid\nthis is not a diagram\n```\n\n```draft\n' + draftText + '\n```\n\n<img src="/missing-thread-image" onerror="window.threadHtmlExecuted=true"><script>window.threadHtmlExecuted=true</script>';
+    test("thread Markdown renders tables and Mermaid while malformed diagrams retain their source", async ({
+      page,
+      context,
+    }) => {
+      const table =
+        "| Step | Result |\n| --- | --- |\n| Start | **Ready** |\n| Finish | Saved |";
+      const draftText = "# Reply\n\n" + table;
+      const answer =
+        "# Lifecycle\n\n" +
+        table +
+        '\n\n1. Start the task\n2. Save the result\n\n> Keep the snapshot.\n\n```mermaid\nflowchart LR\n  Start --> Save\n  Save --> exec["withBuiltinWebTools sets executor.BillSearches = true<br/>(model_engines/utils.go:209)"]\n  exec --> cfg["config: emit_builtin_tool_usage: true"]\n```\n\n```mermaid\nthis is not a diagram\n```\n\n```draft\n' +
+        draftText +
+        '\n```\n\n<img src="/missing-thread-image" onerror="window.threadHtmlExecuted=true"><script>window.threadHtmlExecuted=true</script>';
       const session = await review(page, answer);
       try {
-        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-        await selectLine(page, page.locator('diffs-container').first(), 2, width === 390 ? 'unified' : 'additions');
-        await page.getByPlaceholder('Leave feedback...').fill('## Question\n\n' + table);
-        await page.getByRole('button', { name: 'Ask agent', exact: true }).click();
+        await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+        await selectLine(
+          page,
+          page.locator("diffs-container").first(),
+          2,
+          width === 390 ? "unified" : "additions"
+        );
+        await page
+          .getByPlaceholder("Leave feedback...")
+          .fill("## Question\n\n" + table);
+        await page
+          .getByRole("button", { name: "Ask agent", exact: true })
+          .click();
         session.release();
-        const thread = page.locator('diffs-container [data-discussion-id]');
-        await expect(thread).toContainText('Answered');
+        const thread = page.locator("diffs-container [data-discussion-id]");
+        await expect(thread).toContainText("Answered");
         await expandThread(thread);
-        await expect(thread.getByRole('heading', { name: 'Question', exact: true })).toBeVisible();
-        await expect(thread.getByRole('heading', { name: 'Lifecycle', exact: true })).toBeVisible();
-        await expect(thread.locator('table')).toHaveCount(2);
-        await expect(thread.locator('blockquote')).toContainText('Keep the snapshot.');
+        await expect(
+          thread.getByRole("heading", { name: "Question", exact: true })
+        ).toBeVisible();
+        await expect(
+          thread.getByRole("heading", { name: "Lifecycle", exact: true })
+        ).toBeVisible();
+        await expect(thread.locator("table")).toHaveCount(2);
+        await expect(thread.locator("blockquote")).toContainText(
+          "Keep the snapshot."
+        );
         const diagrams = thread.locator('[data-diagram-block="mermaid"]');
         await expect(diagrams).toHaveCount(2);
         const graph = diagrams.first();
-        await expect(graph.locator('[data-diagram-svg] svg')).toBeVisible({ timeout: 30000 });
-        await expect(graph.locator('[data-diagram-svg]')).toContainText('Start');
-        await expect(graph.locator('[data-diagram-svg]')).toContainText('Save');
+        await expect(graph.locator("[data-diagram-svg] svg")).toBeVisible({
+          timeout: 30000,
+        });
+        await expect(graph.locator("[data-diagram-svg]")).toContainText(
+          "Start"
+        );
+        await expect(graph.locator("[data-diagram-svg]")).toContainText("Save");
         // Labels are measured outside the thread's prose; its wrapping and <p> sizes must not clip them.
-        expect(await graph.locator('foreignObject').evaluateAll(objects => objects.filter(object => {
-          const label = object.firstElementChild as HTMLElement;
-          return label.scrollWidth > Number(object.getAttribute('width')) + 1 || label.scrollHeight > Number(object.getAttribute('height')) + 1;
-        }).map(object => object.textContent))).toEqual([]);
-        await expect(diagrams.last()).toContainText('Mermaid Error');
-        await expect(diagrams.last().locator('pre').last()).toContainText('this is not a diagram');
-        await expect(thread.locator('script, [onerror]')).toHaveCount(0);
-        expect(await page.evaluate(() => (window as unknown as { threadHtmlExecuted?: boolean }).threadHtmlExecuted)).toBeUndefined();
-        await expect.poll(() => thread.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(
+          await graph.locator("foreignObject").evaluateAll((objects) =>
+            objects
+              .filter((object) => {
+                const label = object.firstElementChild as HTMLElement;
+                return (
+                  label.scrollWidth >
+                    Number(object.getAttribute("width")) + 1 ||
+                  label.scrollHeight > Number(object.getAttribute("height")) + 1
+                );
+              })
+              .map((object) => object.textContent)
+          )
+        ).toEqual([]);
+        await expect(diagrams.last()).toContainText("Mermaid Error");
+        await expect(diagrams.last().locator("pre").last()).toContainText(
+          "this is not a diagram"
+        );
+        await expect(thread.locator("script, [onerror]")).toHaveCount(0);
+        expect(
+          await page.evaluate(
+            () =>
+              (window as unknown as { threadHtmlExecuted?: boolean })
+                .threadHtmlExecuted
+          )
+        ).toBeUndefined();
+        await expect
+          .poll(() => thread.evaluate((el) => el.scrollWidth - el.clientWidth))
+          .toBeLessThanOrEqual(1);
         await graph.scrollIntoViewIfNeeded();
-        await page.screenshot({ path: join(proofDir, `thread-markdown-${width}.png`) });
+        await page.screenshot({
+          path: join(proofDir, `thread-markdown-${width}.png`),
+        });
         await graph.hover();
-        await graph.getByRole('button', { name: 'Show source', exact: true }).click();
-        await expect(graph.locator('pre')).toContainText('Start --> Save');
-        await thread.getByRole('button', { name: 'Copy response', exact: true }).click();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(answer);
-        await thread.getByRole('button', { name: 'Copy draft', exact: true }).click();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(draftText);
-      } finally { await session.close(); }
+        await graph
+          .getByRole("button", { name: "Show source", exact: true })
+          .click();
+        await expect(graph.locator("pre")).toContainText("Start --> Save");
+        await thread
+          .getByRole("button", { name: "Copy response", exact: true })
+          .click();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+          answer
+        );
+        await thread
+          .getByRole("button", { name: "Copy draft", exact: true })
+          .click();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+          draftText
+        );
+      } finally {
+        await session.close();
+      }
     });
-    test('sent questions collapse and agent replies offer response and draft copying', async ({ page, context }) => {
-      const draftText = '**Ready to send**\n\n- Keep the guard\n  - Preserve errors\n\n```go\n  run()\n```';
+    test("sent questions collapse and agent replies offer response and draft copying", async ({
+      page,
+      context,
+    }) => {
+      const draftText =
+        "**Ready to send**\n\n- Keep the guard\n  - Preserve errors\n\n```go\n  run()\n```";
       const answer = `Proposed reply:\n\n\`\`\`\`draft\n${draftText}\n\`\`\`\`\n\nExplanation outside the draft.`;
       const session = await review(page, answer);
       try {
-        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-        await selectLine(page, page.locator('diffs-container').first(), 2, width === 390 ? 'unified' : 'additions');
-        await page.getByPlaceholder('Leave feedback...').fill('Draft a reply');
-        await page.getByRole('button', { name: 'Ask agent', exact: true }).click();
-        const thread = page.locator('diffs-container [data-discussion-id]');
-        const header = thread.locator('button[aria-expanded]');
-        await expect(header).toHaveAttribute('aria-expanded', 'false');
-        await expect(header).toContainText('Answering');
+        await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+        await selectLine(
+          page,
+          page.locator("diffs-container").first(),
+          2,
+          width === 390 ? "unified" : "additions"
+        );
+        await page.getByPlaceholder("Leave feedback...").fill("Draft a reply");
+        await page
+          .getByRole("button", { name: "Ask agent", exact: true })
+          .click();
+        const thread = page.locator("diffs-container [data-discussion-id]");
+        const header = thread.locator("button[aria-expanded]");
+        await expect(header).toHaveAttribute("aria-expanded", "false");
+        await expect(header).toContainText("Answering");
         session.release();
-        await expect(header).toContainText('Answered');
-        await expect(header).toContainText('Unread');
-        await expect(header).toHaveAttribute('aria-expanded', 'false');
+        await expect(header).toContainText("Answered");
+        await expect(header).toContainText("Unread");
+        await expect(header).toHaveAttribute("aria-expanded", "false");
         await expandThread(thread);
-        await thread.getByRole('button', { name: 'Copy response', exact: true }).click();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(answer);
-        await thread.getByRole('button', { name: 'Copy draft', exact: true }).click();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(draftText);
-        await thread.getByLabel('Follow-up question', { exact: true }).fill('Explain further');
-        await page.route('**/api/review-discussions/*/messages', route => route.fulfill({ status: 503, json: { error: 'Please retry' } }));
-        await thread.getByRole('button', { name: 'Send question', exact: true }).click();
-        await expect(thread.getByRole('alert')).toContainText('Please retry');
-        await expect(header).toHaveAttribute('aria-expanded', 'true');
-        await expect(thread.getByLabel('Follow-up question', { exact: true })).toHaveValue('Explain further');
-        await page.unroute('**/api/review-discussions/*/messages');
-        await thread.getByLabel('Follow-up question', { exact: true }).press('Control+Enter');
-        await expect(header).toHaveAttribute('aria-expanded', 'false');
-        await expect.poll(async () => (await snapshot(page)).threads[0].messages.length).toBe(4);
-        await expect(header).toHaveAttribute('aria-expanded', 'false');
+        await thread
+          .getByRole("button", { name: "Copy response", exact: true })
+          .click();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+          answer
+        );
+        await thread
+          .getByRole("button", { name: "Copy draft", exact: true })
+          .click();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+          draftText
+        );
+        await thread
+          .getByLabel("Follow-up question", { exact: true })
+          .fill("Explain further");
+        await page.route("**/api/review-discussions/*/messages", (route) =>
+          route.fulfill({ status: 503, json: { error: "Please retry" } })
+        );
+        await thread
+          .getByRole("button", { name: "Send question", exact: true })
+          .click();
+        await expect(thread.getByRole("alert")).toContainText("Please retry");
+        await expect(header).toHaveAttribute("aria-expanded", "true");
+        await expect(
+          thread.getByLabel("Follow-up question", { exact: true })
+        ).toHaveValue("Explain further");
+        await page.unroute("**/api/review-discussions/*/messages");
+        await thread
+          .getByLabel("Follow-up question", { exact: true })
+          .press("Control+Enter");
+        await expect(header).toHaveAttribute("aria-expanded", "false");
+        await expect
+          .poll(async () => (await snapshot(page)).threads[0].messages.length)
+          .toBe(4);
+        await expect(header).toHaveAttribute("aria-expanded", "false");
         await expandThread(thread);
-        await expect(thread.getByRole('button', { name: 'Copy draft', exact: true }).last()).toBeVisible();
-      } finally { await session.close(); }
+        await expect(
+          thread.getByRole("button", { name: "Copy draft", exact: true }).last()
+        ).toBeVisible();
+      } finally {
+        await session.close();
+      }
     });
-    test('long questions and answers fit the review pane while code scrolls locally', async ({ page }, testInfo) => {
-      const prose = 'Explain how this change affects the remaining references. '.repeat(24);
-      const token = 'very_long_identifier_'.repeat(40);
+    test("long questions and answers fit the review pane while code scrolls locally", async ({
+      page,
+    }, testInfo) => {
+      const prose =
+        "Explain how this change affects the remaining references. ".repeat(24);
+      const token = "very_long_identifier_".repeat(40);
       const question = `${prose}\n\n${token}\n\n\`${token}\``;
       const answer = `${prose}\n\n[Detailed explanation ${token}](https://example.invalid)\n\n\`\`\`ts\nconst result = "${token}";\n\`\`\``;
       const session = await review(page, answer);
       try {
-        const main = page.locator('diffs-container').first();
-        await selectLine(page, main, 2, width === 390 ? 'unified' : 'additions');
-        await page.getByPlaceholder('Leave feedback...').fill(question);
-        await page.getByRole('button', { name: 'Ask agent', exact: true }).click();
-        const thread = main.locator('[data-discussion-id]');
+        const main = page.locator("diffs-container").first();
+        await selectLine(
+          page,
+          main,
+          2,
+          width === 390 ? "unified" : "additions"
+        );
+        await page.getByPlaceholder("Leave feedback...").fill(question);
+        await page
+          .getByRole("button", { name: "Ask agent", exact: true })
+          .click();
+        const thread = main.locator("[data-discussion-id]");
         await expandThread(thread);
-        await expect(thread.getByLabel('Follow-up question', { exact: true })).toBeVisible();
-        const fits = () => thread.evaluate(el => ({
-          overflow: el.scrollWidth - el.clientWidth,
-          width: el.getBoundingClientRect().width,
-          viewport: window.innerWidth,
-        }));
-        await expect.poll(async () => (await fits()).overflow).toBeLessThanOrEqual(1);
+        await expect(
+          thread.getByLabel("Follow-up question", { exact: true })
+        ).toBeVisible();
+        const fits = () =>
+          thread.evaluate((el) => ({
+            overflow: el.scrollWidth - el.clientWidth,
+            width: el.getBoundingClientRect().width,
+            viewport: window.innerWidth,
+          }));
+        await expect
+          .poll(async () => (await fits()).overflow)
+          .toBeLessThanOrEqual(1);
         expect((await fits()).width).toBeLessThan(width);
         session.release();
-        await expect(thread).toContainText('Answered');
-        await expect(thread.locator('pre')).toBeVisible();
-        await expect.poll(async () => (await fits()).overflow).toBeLessThanOrEqual(1);
-        const code = thread.locator('pre');
-        expect(await code.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
-        await code.evaluate(el => { el.scrollLeft = 80; });
-        expect(await code.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
-        await thread.getByLabel('Follow-up question', { exact: true }).fill('Keep this unsent follow-up.');
-        await page.setViewportSize({ width: width === 390 ? 600 : 1000, height: 900 });
-        await expect.poll(async () => (await fits()).overflow).toBeLessThanOrEqual(1);
-        await expect(thread.getByLabel('Follow-up question', { exact: true })).toHaveValue('Keep this unsent follow-up.');
-        await page.screenshot({ path: join(proofDir, `discussion-wrap-${width}-${testInfo.project.name}.png`) });
-      } finally { await session.close(); }
+        await expect(thread).toContainText("Answered");
+        await expect(thread.locator("pre")).toBeVisible();
+        await expect
+          .poll(async () => (await fits()).overflow)
+          .toBeLessThanOrEqual(1);
+        const code = thread.locator("pre");
+        expect(
+          await code.evaluate((el) => el.scrollWidth > el.clientWidth)
+        ).toBe(true);
+        await code.evaluate((el) => {
+          el.scrollLeft = 80;
+        });
+        expect(await code.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+        await thread
+          .getByLabel("Follow-up question", { exact: true })
+          .fill("Keep this unsent follow-up.");
+        await page.setViewportSize({
+          width: width === 390 ? 600 : 1000,
+          height: 900,
+        });
+        await expect
+          .poll(async () => (await fits()).overflow)
+          .toBeLessThanOrEqual(1);
+        await expect(
+          thread.getByLabel("Follow-up question", { exact: true })
+        ).toHaveValue("Keep this unsent follow-up.");
+        await page.screenshot({
+          path: join(
+            proofDir,
+            `discussion-wrap-${width}-${testInfo.project.name}.png`
+          ),
+        });
+      } finally {
+        await session.close();
+      }
     });
   });
 }
 
-test.describe('touch annotation actions', () => {
+test.describe("touch annotation actions", () => {
   test.use({ viewport: { width: 390, height: 900 }, hasTouch: true });
-  test('comments can be edited, cancelled and deleted with visible touch controls', async ({ page }) => {
+  test("comments can be edited, cancelled and deleted with visible touch controls", async ({
+    page,
+  }) => {
     const session = await review(page);
     try {
-      const main = page.locator('diffs-container').first();
-      await selectLine(page, main, 2, 'unified');
-      await page.getByPlaceholder('Leave feedback...').fill('Original comment');
-      await page.getByRole('button', { name: 'Add Comment', exact: true }).tap();
-      const card = main.locator('[data-annotation-id]');
-      await expect(card).toContainText('Original comment');
-      const edit = card.getByTitle('Edit', { exact: true });
+      const main = page.locator("diffs-container").first();
+      await selectLine(page, main, 2, "unified");
+      await page.getByPlaceholder("Leave feedback...").fill("Original comment");
+      await page
+        .getByRole("button", { name: "Add Comment", exact: true })
+        .tap();
+      const card = main.locator("[data-annotation-id]");
+      await expect(card).toContainText("Original comment");
+      const edit = card.getByTitle("Edit", { exact: true });
       // A transparent action is still technically clickable; assert it can be seen without hover.
-      expect(await edit.evaluate(el => getComputedStyle(el.parentElement!).opacity)).toBe('1');
+      expect(
+        await edit.evaluate((el) => getComputedStyle(el.parentElement!).opacity)
+      ).toBe("1");
       const size = await edit.boundingBox();
       expect(size!.width).toBeGreaterThanOrEqual(44);
       expect(size!.height).toBeGreaterThanOrEqual(44);
       await edit.tap();
-      await page.getByPlaceholder('Leave feedback...').fill('Discard this edit');
-      await page.getByRole('button', { name: 'Cancel', exact: true }).tap();
-      await expect(card).toContainText('Original comment');
+      await page
+        .getByPlaceholder("Leave feedback...")
+        .fill("Discard this edit");
+      await page.getByRole("button", { name: "Cancel", exact: true }).tap();
+      await expect(card).toContainText("Original comment");
       await edit.tap();
-      await page.getByPlaceholder('Leave feedback...').fill('Updated comment');
-      await page.getByRole('button', { name: 'Update', exact: true }).tap();
-      await expect.poll(async () => (await draft(page)).codeAnnotations?.[0]?.text).toBe('Updated comment');
+      await page.getByPlaceholder("Leave feedback...").fill("Updated comment");
+      await page.getByRole("button", { name: "Update", exact: true }).tap();
+      await expect
+        .poll(async () => (await draft(page)).codeAnnotations?.[0]?.text)
+        .toBe("Updated comment");
       await edit.tap();
-      await page.getByRole('button', { name: 'Delete annotation', exact: true }).tap();
+      await page
+        .getByRole("button", { name: "Delete annotation", exact: true })
+        .tap();
       await expect(card).toHaveCount(0);
-      await expect(page.getByPlaceholder('Leave feedback...')).toHaveCount(0);
-      await expect.poll(async () => (await draft(page)).codeAnnotations ?? []).toEqual([]);
-    } finally { await session.close(); }
+      await expect(page.getByPlaceholder("Leave feedback...")).toHaveCount(0);
+      await expect
+        .poll(async () => (await draft(page)).codeAnnotations ?? [])
+        .toEqual([]);
+    } finally {
+      await session.close();
+    }
   });
 });
 
-test('guided review forks the launching session and keeps normal guide persistence and export', async ({ page }, testInfo) => {
-  const guide = { title: 'Session context guide', intent: 'Explain the changed call', sections: [
-    { title: 'Adjust widget input', overview: 'The conversation explains why the input changes.', diffs: [{ file: 'main.ts' }] },
-  ], unplacedFiles: [] };
+test("guided review forks the launching session and keeps normal guide persistence and export", async ({
+  page,
+}, testInfo) => {
+  const guide = {
+    title: "Session context guide",
+    intent: "Explain the changed call",
+    sections: [
+      {
+        title: "Adjust widget input",
+        overview: "The conversation explains why the input changes.",
+        diffs: [{ file: "main.ts" }],
+      },
+    ],
+    unplacedFiles: [],
+  };
   const session = await review(page, JSON.stringify(guide));
   try {
-    await page.getByRole('button', { name: 'Guide', exact: true }).click();
+    await page.getByRole("button", { name: "Guide", exact: true }).click();
     await expect(page.getByText(/Uses a fork of your Codex/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Engine', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Generate guide', exact: true }).click();
-    await expect.poll(() => session.requests().filter(r => r.method === 'thread/fork').length).toBe(1);
-    const fork = session.requests().find(r => r.method === 'thread/fork');
+    await expect(
+      page.getByRole("button", { name: "Engine", exact: true })
+    ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Generate guide", exact: true })
+      .click();
+    await expect
+      .poll(
+        () =>
+          session.requests().filter((r) => r.method === "thread/fork").length
+      )
+      .toBe(1);
+    const fork = session.requests().find((r) => r.method === "thread/fork");
     expect(fork.params.threadId).toBe(parentId);
-    expect(session.requests().some(r => r.method === 'thread/start')).toBe(false);
+    expect(session.requests().some((r) => r.method === "thread/start")).toBe(
+      false
+    );
     session.release();
-    await expect(page.getByText('Adjust widget input').first()).toBeVisible();
-    const completed = await page.evaluate(async () => (await fetch('/api/agents/jobs')).json());
-    const job = completed.jobs.find((job: { provider: string }) => job.provider === 'guide');
-    expect(job.status).toBe('done');
-    const saved = await page.evaluate(async id => (await fetch(`/api/guide/${id}`)).json(), job.id);
-    expect(saved.sections[0].diffs[0].file).toBe('main.ts');
-    const exported = await page.evaluate(async id => {
+    await expect(page.getByText("Adjust widget input").first()).toBeVisible();
+    const completed = await page.evaluate(async () =>
+      (await fetch("/api/agents/jobs")).json()
+    );
+    const job = completed.jobs.find(
+      (job: { provider: string }) => job.provider === "guide"
+    );
+    expect(job.status).toBe("done");
+    const saved = await page.evaluate(
+      async (id) => (await fetch(`/api/guide/${id}`)).json(),
+      job.id
+    );
+    expect(saved.sections[0].diffs[0].file).toBe("main.ts");
+    const exported = await page.evaluate(async (id) => {
       const response = await fetch(`/api/guide/${id}/export`);
       return { status: response.status, text: await response.text() };
     }, job.id);
     expect(exported.status).toBe(200);
-    expect(exported.text).toContain('Session context guide');
-    await page.screenshot({ path: join(proofDir, `guide-fork-${testInfo.project.name}.png`) });
+    expect(exported.text).toContain("Session context guide");
+    await page.screenshot({
+      path: join(proofDir, `guide-fork-${testInfo.project.name}.png`),
+    });
     await page.reload();
     // Completed guides reopen automatically when the jobs snapshot arrives.
-    await expect(page.getByText('Adjust widget input').first()).toBeVisible();
-  } finally { await session.close(); }
+    await expect(page.getByText("Adjust widget input").first()).toBeVisible();
+  } finally {
+    await session.close();
+  }
 });
 
-test.describe('last-line touch comments', () => {
+test.describe("last-line touch comments", () => {
   test.use({ viewport: { width: 390, height: 700 }, hasTouch: true });
-  for (const surface of ['all-files', 'file']) for (const side of ['old', 'new']) test(`the plus at the bottom opens a composer (${surface}, ${side})`, async ({ page, browserName }, testInfo) => {
-    const session = await review(page, undefined, side === 'old' ? 'deleted' : true);
-    try {
-      if (surface === 'file') {
-        const row = page.getByRole('button', { name: /^Mark as viewed M main.ts/ });
-        if (!await row.isVisible()) await page.getByRole('button', { name: 'Open review navigation', exact: true }).tap();
-        await row.tap();
-      }
-      const viewer = page.locator('diffs-container').first();
-      await viewer.evaluate(el => {
-        let viewport = el.parentElement;
-        while (viewport && !(viewport.scrollHeight > viewport.clientHeight && /auto|scroll/.test(getComputedStyle(viewport).overflowY))) viewport = viewport.parentElement;
-        if (!viewport) throw new Error('Missing diff scroller');
-        viewport.scrollTop = viewport.scrollHeight;
+  for (const surface of ["all-files", "file"])
+    for (const side of ["old", "new"])
+      test(`the plus at the bottom opens a composer (${surface}, ${side})`, async ({
+        page,
+        browserName,
+      }, testInfo) => {
+        const session = await review(
+          page,
+          undefined,
+          side === "old" ? "deleted" : true
+        );
+        try {
+          if (surface === "file") {
+            const row = page.getByRole("button", {
+              name: /^Mark as viewed M main.ts/,
+            });
+            if (!(await row.isVisible()))
+              await page
+                .getByRole("button", {
+                  name: "Open review navigation",
+                  exact: true,
+                })
+                .tap();
+            await row.tap();
+          }
+          const viewer = page.locator("diffs-container").first();
+          await viewer.evaluate((el) => {
+            let viewport = el.parentElement;
+            while (
+              viewport &&
+              !(
+                viewport.scrollHeight > viewport.clientHeight &&
+                /auto|scroll/.test(getComputedStyle(viewport).overflowY)
+              )
+            )
+              viewport = viewport.parentElement;
+            if (!viewport) throw new Error("Missing diff scroller");
+            viewport.scrollTop = viewport.scrollHeight;
+          });
+          const lines = page.locator('diffs-container [data-line="160"]');
+          const line = side === "new" ? lines.last() : lines.first();
+          await expect(line).toBeVisible();
+          const numbers = page.locator(
+            'diffs-container [data-column-number="160"]'
+          );
+          const number = side === "new" ? numbers.last() : numbers.first();
+          const open = async () => {
+            if (surface === "all-files") await line.tap();
+            await number.tap();
+            if (!(await page.getByPlaceholder("Leave feedback...").isVisible()))
+              await number.locator("[data-utility-button]").tap();
+          };
+          await open();
+          const composer = page.getByPlaceholder("Leave feedback...");
+          await expect(composer).toBeVisible();
+          await composer.fill("Comment on the very last line");
+          // Firefox already ignores touch backdrop dismissal; Escape exercises draft retention there.
+          if (browserName === "firefox") await page.keyboard.press("Escape");
+          else await page.touchscreen.tap(195, 690);
+          await expect(composer).not.toBeVisible();
+          if (surface === "file") await line.tap();
+          else await open();
+          await expect(composer).toHaveValue("Comment on the very last line");
+          await page.screenshot({
+            path: join(
+              proofDir,
+              `last-line-${surface}-${side}-${testInfo.project.name}.png`
+            ),
+          });
+          await page
+            .getByRole("button", { name: "Add Comment", exact: true })
+            .tap();
+          await expect
+            .poll(async () =>
+              (await draft(page)).codeAnnotations?.map((a: any) => ({
+                filePath: a.filePath,
+                lineStart: a.lineStart,
+                lineEnd: a.lineEnd,
+                side: a.side,
+                text: a.text,
+              }))
+            )
+            .toEqual([
+              {
+                filePath: "main.ts",
+                lineStart: 160,
+                lineEnd: 160,
+                side,
+                text: "Comment on the very last line",
+              },
+            ]);
+        } finally {
+          await session.close();
+        }
       });
-      const lines = page.locator('diffs-container [data-line="160"]');
-      const line = side === 'new' ? lines.last() : lines.first();
-      await expect(line).toBeVisible();
-      const numbers = page.locator('diffs-container [data-column-number="160"]');
-      const number = side === 'new' ? numbers.last() : numbers.first();
-      const open = async () => {
-        if (surface === 'all-files') await line.tap();
-        await number.tap();
-        if (!await page.getByPlaceholder('Leave feedback...').isVisible()) await number.locator('[data-utility-button]').tap();
-      };
-      await open();
-      const composer = page.getByPlaceholder('Leave feedback...');
-      await expect(composer).toBeVisible();
-      await composer.fill('Comment on the very last line');
-      // Firefox already ignores touch backdrop dismissal; Escape exercises draft retention there.
-      if (browserName === 'firefox') await page.keyboard.press('Escape');
-      else await page.touchscreen.tap(195, 690);
-      await expect(composer).not.toBeVisible();
-      if (surface === 'file') await line.tap();
-      else await open();
-      await expect(composer).toHaveValue('Comment on the very last line');
-      await page.screenshot({ path: join(proofDir, `last-line-${surface}-${side}-${testInfo.project.name}.png`) });
-      await page.getByRole('button', { name: 'Add Comment', exact: true }).tap();
-      await expect.poll(async () => (await draft(page)).codeAnnotations?.map((a: any) => ({ filePath: a.filePath, lineStart: a.lineStart, lineEnd: a.lineEnd, side: a.side, text: a.text }))).toEqual([
-        { filePath: 'main.ts', lineStart: 160, lineEnd: 160, side, text: 'Comment on the very last line' },
-      ]);
-    } finally { await session.close(); }
-  });
 });
 
-
-test('quiet answers keep waiting, finish late or cancel without losing the question', async ({ page }, testInfo) => {
+test("quiet answers keep waiting, finish late or cancel without losing the question", async ({
+  page,
+}, testInfo) => {
   const session = await review(page);
   try {
-    await askOnLine(page, 'Why is this still running?');
-    await expect.poll(async () => (await snapshot(page)).threads[0]?.activity?.lastActivityAt).toBeTruthy();
+    await askOnLine(page, "Why is this still running?");
+    await expect
+      .poll(
+        async () => (await snapshot(page)).threads[0]?.activity?.lastActivityAt
+      )
+      .toBeTruthy();
     const first = (await snapshot(page)).threads[0];
     const thread = page.locator(`[data-discussion-id="${first.id}"]`).first();
     await expandThread(thread);
     await page.clock.setFixedTime(Date.now() + 20 * 60_000);
-    await expect(thread.getByRole('button', { name: 'Keep waiting', exact: true })).toBeVisible();
-    expect((await snapshot(page)).threads[0].status).toBe('answering');
-    expect(await thread.textContent()).not.toContain('PRIVATE_');
-    await page.screenshot({ path: join(proofDir, `quiet-answer-${testInfo.project.name}.png`) });
-    await thread.getByRole('button', { name: 'Keep waiting', exact: true }).click();
-    await expect.poll(async () => (await snapshot(page)).threads[0]?.activity?.waitRequestedAt).toBeTruthy();
+    await expect(
+      thread.getByRole("button", { name: "Keep waiting", exact: true })
+    ).toBeVisible();
+    expect((await snapshot(page)).threads[0].status).toBe("answering");
+    expect(await thread.textContent()).not.toContain("PRIVATE_");
+    await page.screenshot({
+      path: join(proofDir, `quiet-answer-${testInfo.project.name}.png`),
+    });
+    await thread
+      .getByRole("button", { name: "Keep waiting", exact: true })
+      .click();
+    await expect
+      .poll(
+        async () => (await snapshot(page)).threads[0]?.activity?.waitRequestedAt
+      )
+      .toBeTruthy();
     const waiting = (await snapshot(page)).threads[0];
     expect(waiting.activity.lastActivityAt).toBe(first.activity.lastActivityAt);
-    expect(session.requests().filter(r => r.method === 'thread/fork')).toHaveLength(1);
+    expect(
+      session.requests().filter((r) => r.method === "thread/fork")
+    ).toHaveLength(1);
     await page.clock.setFixedTime(Date.now());
-    await expect(thread.getByRole('button', { name: 'Keep waiting', exact: true })).toHaveCount(0);
+    await expect(
+      thread.getByRole("button", { name: "Keep waiting", exact: true })
+    ).toHaveCount(0);
     await page.clock.setFixedTime(Date.now() + 20 * 60_000);
-    await expect(thread.getByRole('button', { name: 'Keep waiting', exact: true })).toBeVisible();
+    await expect(
+      thread.getByRole("button", { name: "Keep waiting", exact: true })
+    ).toBeVisible();
     session.release();
-    await expect(thread.getByText('Completed answer for this discussion.', { exact: true })).toBeVisible();
-    expect(await thread.textContent()).not.toContain('PRIVATE_');
-    await expect(thread.getByRole('button', { name: 'Cancel answer', exact: true })).toHaveCount(0);
-  } finally { await session.close(); }
+    await expect(
+      thread.getByText("Completed answer for this discussion.", { exact: true })
+    ).toBeVisible();
+    expect(await thread.textContent()).not.toContain("PRIVATE_");
+    await expect(
+      thread.getByRole("button", { name: "Cancel answer", exact: true })
+    ).toHaveCount(0);
+  } finally {
+    await session.close();
+  }
 
   // A separate held answer proves cancellation, rather than racing a completed result.
   await page.clock.setFixedTime(Date.now());
   const cancelled = await review(page);
   try {
-    await askOnLine(page, 'Please explain the guard');
-    await expect.poll(async () => (await snapshot(page)).threads[0]?.activity?.lastActivityAt).toBeTruthy();
+    await askOnLine(page, "Please explain the guard");
+    await expect
+      .poll(
+        async () => (await snapshot(page)).threads[0]?.activity?.lastActivityAt
+      )
+      .toBeTruthy();
     const first = (await snapshot(page)).threads[0];
     const thread = page.locator(`[data-discussion-id="${first.id}"]`).first();
     await expandThread(thread);
-    await thread.getByRole('button', { name: 'Cancel answer', exact: true }).click();
-    await expect(thread.getByRole('alert')).toContainText('cancelled');
+    await thread
+      .getByRole("button", { name: "Cancel answer", exact: true })
+      .click();
+    await expect(thread.getByRole("alert")).toContainText("cancelled");
     expect((await snapshot(page)).threads[0].messages).toHaveLength(1);
-    await thread.getByRole('textbox', { name: 'Follow-up question', exact: true }).fill('Explain further');
-    await thread.getByRole('button', { name: 'Send question', exact: true }).click();
-    await expect(thread.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+    await thread
+      .getByRole("textbox", { name: "Follow-up question", exact: true })
+      .fill("Explain further");
+    await thread
+      .getByRole("button", { name: "Send question", exact: true })
+      .click();
+    await expect(thread.locator("button[aria-expanded]")).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
     await expandThread(thread);
-    await expect.poll(() => cancelled.requests().filter(r => r.method === 'thread/resume').length).toBe(1);
+    await expect
+      .poll(
+        () =>
+          cancelled.requests().filter((r) => r.method === "thread/resume")
+            .length
+      )
+      .toBe(1);
     cancelled.release();
-    await expect(thread.getByText('Completed follow-up answer.', { exact: true })).toBeVisible();
+    await expect(
+      thread.getByText("Completed follow-up answer.", { exact: true })
+    ).toBeVisible();
     expect((await snapshot(page)).threads[0].messages).toHaveLength(3);
-  } finally { await cancelled.close(); }
+  } finally {
+    await cancelled.close();
+  }
 });
 
-for (const surface of ['all', 'file'] as const) {
-  test(`mixed-side questions and saved ranges remain inline in the ${surface} view`, async ({ page }) => {
-    const session = await review(page, undefined, 'offset');
+for (const surface of ["all", "file"] as const) {
+  test(`mixed-side questions and saved ranges remain inline in the ${surface} view`, async ({
+    page,
+  }) => {
+    const session = await review(page, undefined, "offset");
     try {
       const seeded = await page.evaluate(async () => {
-        const diff = await (await fetch('/api/diff')).json();
-        const response = await fetch('/api/review-discussions', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ serverSession: diff.serverSession, snapshotId: diff.snapshotId,
-            id: 'legacy-range', role: 'assistant', text: 'Existing range explanation',
-            anchor: { filePath: 'main.ts', lineStart: 18, lineEnd: 28, side: 'old', scope: 'line' } }),
+        const diff = await (await fetch("/api/diff")).json();
+        const response = await fetch("/api/review-discussions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            serverSession: diff.serverSession,
+            snapshotId: diff.snapshotId,
+            id: "legacy-range",
+            role: "assistant",
+            text: "Existing range explanation",
+            anchor: {
+              filePath: "main.ts",
+              lineStart: 18,
+              lineEnd: 28,
+              side: "old",
+              scope: "line",
+            },
+          }),
         });
         return response.status;
       });
       expect(seeded).toBe(201);
-      if (surface === 'file') await page.locator('.file-tree-item').filter({ hasText: 'main.ts' }).click();
-      await expect(page.locator('diffs-container [data-discussion-id="legacy-range"]')).toBeVisible();
-      await page.getByRole('button', { name: 'Unified', exact: true }).click();
+      if (surface === "file")
+        await page
+          .locator(".file-tree-item")
+          .filter({ hasText: "main.ts" })
+          .click();
+      await expect(
+        page.locator('diffs-container [data-discussion-id="legacy-range"]')
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Unified", exact: true }).click();
       await page.evaluate(() => {
-        const host = [...document.querySelectorAll('diffs-container')].find(node => node.shadowRoot?.querySelector('[data-line="28"]'))!;
+        const host = [...document.querySelectorAll("diffs-container")].find(
+          (node) => node.shadowRoot?.querySelector('[data-line="28"]')
+        )!;
         const root = host.shadowRoot!;
-        const first = root.querySelector('[data-content] [data-line="18"][data-line-type="change-deletion"]')!;
-        const last = root.querySelector('[data-content] [data-line="28"][data-line-type="change-addition"]')!;
-        const range = document.createRange(); range.setStart(first, 0); range.setEnd(last, last.childNodes.length);
-        const selection = (root as ShadowRoot & { getSelection(): Selection }).getSelection();
-        selection.removeAllRanges(); selection.addRange(range);
-        host.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, composed: true }));
+        const first = root.querySelector(
+          '[data-content] [data-line="18"][data-line-type="change-deletion"]'
+        )!;
+        const last = root.querySelector(
+          '[data-content] [data-line="28"][data-line-type="change-addition"]'
+        )!;
+        const range = document.createRange();
+        range.setStart(first, 0);
+        range.setEnd(last, last.childNodes.length);
+        const selection = (
+          root as ShadowRoot & { getSelection(): Selection }
+        ).getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        host.dispatchEvent(
+          new MouseEvent("mouseup", { bubbles: true, composed: true })
+        );
       });
-      await page.getByPlaceholder('Leave feedback...').fill('Explain this mixed selection');
-      await page.getByRole('button', { name: 'Ask agent', exact: true }).click();
-      const question = page.locator('diffs-container [data-discussion-id]').filter({ hasText: 'Explain this mixed selection' });
+      await page
+        .getByPlaceholder("Leave feedback...")
+        .fill("Explain this mixed selection");
+      await page
+        .getByRole("button", { name: "Ask agent", exact: true })
+        .click();
+      const question = page
+        .locator("diffs-container [data-discussion-id]")
+        .filter({ hasText: "Explain this mixed selection" });
       await expect(question).toBeVisible();
       const state = await snapshot(page);
-      const added = state.threads.find((thread: { id: string }) => thread.id !== 'legacy-range');
-      expect(added.anchor).toMatchObject({ lineStart: 28, lineEnd: 28, side: 'new' });
+      const added = state.threads.find(
+        (thread: { id: string }) => thread.id !== "legacy-range"
+      );
+      expect(added.anchor).toMatchObject({
+        lineStart: 28,
+        lineEnd: 28,
+        side: "new",
+      });
       session.release();
       await expandThread(question);
-      await expect(question).toContainText('Completed answer');
-    } finally { await session.close(); }
+      await expect(question).toContainText("Completed answer");
+    } finally {
+      await session.close();
+    }
   });
 }

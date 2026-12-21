@@ -14,7 +14,7 @@
  * pre-feature behavior byte-for-byte.
  */
 
-export type SkillRootId = 'claude' | 'codex' | 'universal';
+export type SkillRootId = "claude" | "codex" | "universal";
 
 export interface SkillCatalogEntry {
   name: string;
@@ -26,7 +26,7 @@ export interface SkillCatalogEntry {
   dir?: string;
 }
 
-export const SKILL_TRIGGER_CHARS = ['/', '$'] as const;
+export const SKILL_TRIGGER_CHARS = ["/", "$"] as const;
 export type SkillTriggerChar = (typeof SKILL_TRIGGER_CHARS)[number];
 
 /** Longest query the composer keeps treating as a skill lookup. */
@@ -61,20 +61,26 @@ export interface SkillTriggerContext {
  * were closed — "This costs $" + Enter is a newline, "cd /" + Tab leaves the
  * field. See useSkillReferenceAutocomplete.
  */
-export function findSkillTrigger(text: string, caret: number): SkillTriggerContext | null {
+export function findSkillTrigger(
+  text: string,
+  caret: number
+): SkillTriggerContext | null {
   if (caret < 1 || caret > text.length) return null;
 
   // Walk back over query characters to the nearest candidate trigger.
   let start = caret - 1;
-  while (start >= 0 && !SKILL_TRIGGER_CHARS.includes(text[start] as SkillTriggerChar)) {
+  while (
+    start >= 0 &&
+    !SKILL_TRIGGER_CHARS.includes(text[start] as SkillTriggerChar)
+  ) {
     if (caret - start > MAX_SKILL_QUERY_LEN) return null;
     start--;
   }
   if (start < 0) return null;
 
   const trigger = text[start] as SkillTriggerChar;
-  const before = start === 0 ? '' : text[start - 1];
-  if (before !== '' && !/[\s(]/.test(before)) return null;
+  const before = start === 0 ? "" : text[start - 1];
+  if (before !== "" && !/[\s(]/.test(before)) return null;
 
   const query = text.slice(start + 1, caret);
   if (query.length > MAX_SKILL_QUERY_LEN) return null;
@@ -91,7 +97,7 @@ export function findSkillTrigger(text: string, caret: number): SkillTriggerConte
 export function filterSkillCatalog(
   catalog: SkillCatalogEntry[],
   query: string,
-  limit = 50,
+  limit = 50
 ): SkillCatalogEntry[] {
   const q = query.toLowerCase();
   if (!q) return catalog.slice(0, limit);
@@ -103,7 +109,8 @@ export function filterSkillCatalog(
     const name = entry.name.toLowerCase();
     if (name.startsWith(q)) prefix.push(entry);
     else if (name.includes(q)) substring.push(entry);
-    else if (entry.description?.toLowerCase().includes(q)) description.push(entry);
+    else if (entry.description?.toLowerCase().includes(q))
+      description.push(entry);
   }
   return [...prefix, ...substring, ...description].slice(0, limit);
 }
@@ -117,8 +124,25 @@ export function filterSkillCatalog(
  * for them so an inserted reference always survives extraction.
  */
 const RESERVED_PATH_SEGMENTS = new Set([
-  'bin', 'boot', 'dev', 'etc', 'home', 'lib', 'lib64', 'media', 'mnt', 'opt',
-  'proc', 'root', 'run', 'sbin', 'srv', 'sys', 'tmp', 'usr', 'var',
+  "bin",
+  "boot",
+  "dev",
+  "etc",
+  "home",
+  "lib",
+  "lib64",
+  "media",
+  "mnt",
+  "opt",
+  "proc",
+  "root",
+  "run",
+  "sbin",
+  "srv",
+  "sys",
+  "tmp",
+  "usr",
+  "var",
 ]);
 
 /**
@@ -140,9 +164,23 @@ const RESERVED_PATH_SEGMENTS = new Set([
  */
 const SLASH_PROSE_PRECEDING_WORDS = new Set([
   // HTTP method verbs
-  'get', 'head', 'post', 'put', 'delete', 'options', 'patch',
+  "get",
+  "head",
+  "post",
+  "put",
+  "delete",
+  "options",
+  "patch",
   // Modal auxiliaries
-  'can', 'could', 'may', 'might', 'must', 'shall', 'should', 'will', 'would',
+  "can",
+  "could",
+  "may",
+  "might",
+  "must",
+  "shall",
+  "should",
+  "will",
+  "would",
 ]);
 
 /**
@@ -154,7 +192,9 @@ const SLASH_PROSE_PRECEDING_WORDS = new Set([
 function slashTokenReadsAsProse(text: string, triggerIndex: number): boolean {
   const before = text.slice(0, triggerIndex);
   const word = /([A-Za-z]+)[ \t]+$/.exec(before)?.[1];
-  return word !== undefined && SLASH_PROSE_PRECEDING_WORDS.has(word.toLowerCase());
+  return (
+    word !== undefined && SLASH_PROSE_PRECEDING_WORDS.has(word.toLowerCase())
+  );
 }
 
 /**
@@ -173,13 +213,13 @@ export function insertSkillReference(
   text: string,
   caret: number,
   trigger: SkillTriggerContext,
-  skill: SkillCatalogEntry,
+  skill: SkillCatalogEntry
 ): { text: string; caret: number } {
   const triggerChar =
-    trigger.trigger === '/' &&
+    trigger.trigger === "/" &&
     (RESERVED_PATH_SEGMENTS.has(skill.name.toLowerCase()) ||
       slashTokenReadsAsProse(text, trigger.start))
-      ? '$'
+      ? "$"
       : trigger.trigger;
   const inserted = `${triggerChar}${skill.name} `;
   return {
@@ -222,7 +262,7 @@ export interface SkillReferenceToken {
  */
 export function findSkillReferenceTokens(
   text: string,
-  catalog: SkillCatalogEntry[],
+  catalog: SkillCatalogEntry[]
 ): SkillReferenceToken[] {
   if (!text || catalog.length === 0) return [];
   // Exact-case entries win; the lowercase map is only a fallback, so two
@@ -237,26 +277,32 @@ export function findSkillReferenceTokens(
     const lower = s.name.toLowerCase();
     if (!byLowerName.has(lower)) byLowerName.set(lower, s);
   }
-  const lookup = (n: string) => byExactName.get(n) ?? byLowerName.get(n.toLowerCase());
+  const lookup = (n: string) =>
+    byExactName.get(n) ?? byLowerName.get(n.toLowerCase());
 
   const tokens: SkillReferenceToken[] = [];
   const re = /(^|[\s(])([$/])([A-Za-z0-9][A-Za-z0-9._-]*)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     const after = text[m.index + m[0].length];
-    if (after === '/' || after === '\\') continue;
+    if (after === "/" || after === "\\") continue;
     // Markdown link destination: `[label](/name)` is a URL, not a reference.
-    if (m[1] === '(' && text[m.index - 1] === ']') continue;
+    if (m[1] === "(" && text[m.index - 1] === "]") continue;
     // Sentence-final dots are punctuation, not part of the name ("use $humanizer.").
     const name = m[3].toLowerCase();
-    const trimmed = m[3].replace(/\.+$/, '');
+    const trimmed = m[3].replace(/\.+$/, "");
     const trimmedName = trimmed.toLowerCase();
     // `/run`-style well-known absolute paths never count (only for `/`).
-    if (m[2] === '/' && (RESERVED_PATH_SEGMENTS.has(name) || RESERVED_PATH_SEGMENTS.has(trimmedName)))
+    if (
+      m[2] === "/" &&
+      (RESERVED_PATH_SEGMENTS.has(name) ||
+        RESERVED_PATH_SEGMENTS.has(trimmedName))
+    )
       continue;
     // Prose guard (only for `/`): "GET /show" is a route, "could /simplify"
     // is an emphasized verb — never a skill reference.
-    if (m[2] === '/' && slashTokenReadsAsProse(text, m.index + m[1].length)) continue;
+    if (m[2] === "/" && slashTokenReadsAsProse(text, m.index + m[1].length))
+      continue;
     const exact = lookup(m[3]);
     const entry = exact ?? lookup(trimmed);
     if (!entry) continue;
@@ -273,7 +319,7 @@ export function findSkillReferenceTokens(
  */
 export function extractSkillReferences(
   text: string,
-  catalog: SkillCatalogEntry[],
+  catalog: SkillCatalogEntry[]
 ): SkillCatalogEntry[] {
   const found: SkillCatalogEntry[] = [];
   const seen = new Set<string>();
@@ -323,7 +369,10 @@ export interface SkillExportContent {
 // references fall back to naming the skill plus its directory.
 const exportContents = new Map<string, SkillExportContent>();
 
-export function registerSkillContentForExport(name: string, content: SkillExportContent): void {
+export function registerSkillContentForExport(
+  name: string,
+  content: SkillExportContent
+): void {
   exportContents.set(name, content);
 }
 
@@ -332,7 +381,7 @@ export function resetSkillContentsForExport(): void {
 }
 
 const HUMAN_ONLY_EXPORT_NOTE =
-  'human-invocation-only: you cannot invoke this skill; the reviewer included it as context';
+  "human-invocation-only: you cannot invoke this skill; the reviewer included it as context";
 
 /**
  * The structural forms the injection block itself uses: the BEGIN/END markers
@@ -367,7 +416,7 @@ const MARKER_LOOKALIKE_RE =
 const INVISIBLE_FORMAT_CHARS_RE = /\p{Cf}/gu;
 
 const NEUTRALIZED_LINE_PREFIX =
-  '[plannotator: the following skill-body line matched an injection marker and was neutralized] ';
+  "[plannotator: the following skill-body line matched an injection marker and was neutralized] ";
 
 /**
  * Neutralize body lines that match our own structural markers, visibly: each
@@ -378,13 +427,13 @@ const NEUTRALIZED_LINE_PREFIX =
  */
 export function neutralizeSkillMarkerLines(body: string): string {
   return body
-    .split('\n')
+    .split("\n")
     .map((line) =>
-      MARKER_LOOKALIKE_RE.test(line.replace(INVISIBLE_FORMAT_CHARS_RE, ''))
+      MARKER_LOOKALIKE_RE.test(line.replace(INVISIBLE_FORMAT_CHARS_RE, ""))
         ? NEUTRALIZED_LINE_PREFIX + line
-        : line,
+        : line
     )
-    .join('\n');
+    .join("\n");
 }
 
 /** Instruction block for one injected human-only skill. Unmistakably delimited
@@ -434,11 +483,11 @@ function injectedSkillSection(name: string, body: SkillExportContent): string {
 export function skillReferenceExportBlock(
   text: string | undefined,
   injectedNames?: Set<string>,
-  options?: { external?: boolean },
+  options?: { external?: boolean }
 ): string {
-  if (!text) return '';
+  if (!text) return "";
   const refs = extractSkillReferences(text, exportCatalog);
-  if (refs.length === 0) return '';
+  if (refs.length === 0) return "";
 
   const external = options?.external === true;
   const toInject: Array<{ name: string; body: SkillExportContent }> = [];

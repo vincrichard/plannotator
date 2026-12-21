@@ -1,23 +1,19 @@
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+
 import {
   addScrollViewportListener,
   getScrollViewportRect,
   useScrollViewport,
-} from '../hooks/useScrollViewport';
-import type { SemanticTarget } from '../utils/blockTargeting';
+} from "../hooks/useScrollViewport";
+import type { SemanticTarget } from "../utils/blockTargeting";
+import type { VimHudCommand } from "../utils/vimHud";
 import {
   createRangeBetweenTextPositions,
   resolveTextPosition,
   type VimRestorableState,
   type VimSelectionState,
-} from '../utils/vimNavigation';
-import type { VimHudCommand } from '../utils/vimHud';
-import { getVimReticleLabel } from '../utils/vimReticle';
+} from "../utils/vimNavigation";
+import { getVimReticleLabel } from "../utils/vimReticle";
 
 const CORNER_SIZE = 28;
 const MIN_TARGET_WIDTH = 44;
@@ -42,22 +38,24 @@ export interface VimTargetReticleProps {
 }
 
 function effectiveState(state: VimSelectionState): VimRestorableState | null {
-  if (state.phase === 'inactive') return null;
-  return state.phase === 'action' ? state.returnTo : state;
+  if (state.phase === "inactive") return null;
+  return state.phase === "action" ? state.returnTo : state;
 }
 
 function getRangeRect(range: Range): DOMRect | null {
   let rects: DOMRect[] = [];
-  if (typeof range.getClientRects === 'function') {
+  if (typeof range.getClientRects === "function") {
     try {
       rects = Array.from(range.getClientRects());
     } catch {
       rects = [];
     }
   }
-  const visibleRects = rects.filter((rect) => rect.width > 0 || rect.height > 0);
+  const visibleRects = rects.filter(
+    (rect) => rect.width > 0 || rect.height > 0
+  );
   if (visibleRects.length === 0) {
-    if (typeof range.getBoundingClientRect !== 'function') return null;
+    if (typeof range.getBoundingClientRect !== "function") return null;
     try {
       return range.getBoundingClientRect();
     } catch {
@@ -77,8 +75,8 @@ function getNativeSelectionRect(container: HTMLElement): DOMRect | null {
   if (!selection || selection.rangeCount === 0) return null;
   const range = selection.getRangeAt(0);
   if (
-    !container.contains(range.startContainer)
-    || !container.contains(range.endContainer)
+    !container.contains(range.startContainer) ||
+    !container.contains(range.endContainer)
   ) {
     return null;
   }
@@ -88,22 +86,22 @@ function getNativeSelectionRect(container: HTMLElement): DOMRect | null {
 function getTargetRect(
   container: HTMLElement,
   state: VimRestorableState,
-  target: SemanticTarget | null,
+  target: SemanticTarget | null
 ): DOMRect | null {
-  if (state.phase === 'block' || state.phase === 'inline') {
+  if (state.phase === "block" || state.phase === "inline") {
     return target?.element.getBoundingClientRect() ?? null;
   }
 
-  if (state.phase === 'visual') {
+  if (state.phase === "visual") {
     const range = createRangeBetweenTextPositions(
       container,
       state.anchor,
-      state.cursor,
+      state.cursor
     );
     return range ? getRangeRect(range) : null;
   }
 
-  if (state.phase === 'visual-block') {
+  if (state.phase === "visual-block") {
     return getNativeSelectionRect(container);
   }
 
@@ -123,7 +121,7 @@ function getTargetRect(
     rect.left,
     rect.top,
     Math.max(rect.width, 1),
-    rect.height || lineHeight || 18,
+    rect.height || lineHeight || 18
   );
 }
 
@@ -131,7 +129,7 @@ function relativePosition(
   targetRect: DOMRect,
   containerRect: DOMRect,
   compact: boolean,
-  minimumLabelViewportTop: number,
+  minimumLabelViewportTop: number
 ): ReticlePosition {
   const paddingX = compact ? 10 : TARGET_PADDING_X;
   const paddingY = compact ? 6 : TARGET_PADDING_Y;
@@ -139,8 +137,10 @@ function relativePosition(
   const naturalHeight = targetRect.height + paddingY * 2;
   const width = Math.max(MIN_TARGET_WIDTH, naturalWidth);
   const height = Math.max(MIN_TARGET_HEIGHT, naturalHeight);
-  const targetCenterX = targetRect.left - containerRect.left + targetRect.width / 2;
-  const targetCenterY = targetRect.top - containerRect.top + targetRect.height / 2;
+  const targetCenterX =
+    targetRect.left - containerRect.left + targetRect.width / 2;
+  const targetCenterY =
+    targetRect.top - containerRect.top + targetRect.height / 2;
   const left = Math.max(0, targetCenterX - width / 2);
   const top = Math.max(0, targetCenterY - height / 2);
   const aboveLabelTop = top - 36;
@@ -150,12 +150,13 @@ function relativePosition(
     top,
     width,
     height,
-    labelTop: aboveLabelTop + containerRect.top >= minimumLabelViewportTop
-      ? aboveLabelTop
-      : Math.max(
-          top + height + 6,
-          minimumLabelViewportTop - containerRect.top,
-        ),
+    labelTop:
+      aboveLabelTop + containerRect.top >= minimumLabelViewportTop
+        ? aboveLabelTop
+        : Math.max(
+            top + height + 6,
+            minimumLabelViewportTop - containerRect.top
+          ),
   };
 }
 
@@ -194,15 +195,18 @@ export function VimTargetReticle({
         ? getScrollViewportRect(scrollViewport).top
         : containerRect.top;
       const stickyBottom = container
-        .querySelector<HTMLElement>('[data-viewer-document-header], [data-sticky-actions]')
-        ?.getBoundingClientRect()
-        .bottom;
-      setPosition(relativePosition(
-        targetRect,
-        containerRect,
-        restoredState.phase === 'text',
-        Math.max(viewportTop + 4, stickyBottom ? stickyBottom + 6 : 0),
-      ));
+        .querySelector<HTMLElement>(
+          "[data-viewer-document-header], [data-sticky-actions]"
+        )
+        ?.getBoundingClientRect().bottom;
+      setPosition(
+        relativePosition(
+          targetRect,
+          containerRect,
+          restoredState.phase === "text",
+          Math.max(viewportTop + 4, stickyBottom ? stickyBottom + 6 : 0)
+        )
+      );
     };
     const scheduleUpdate = () => {
       cancelAnimationFrame(rafRef.current);
@@ -210,18 +214,19 @@ export function VimTargetReticle({
     };
 
     update();
-    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
     const removeScrollListener = scrollViewport
       ? addScrollViewportListener(scrollViewport, scheduleUpdate)
       : undefined;
-    const resizeObserver = typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(scheduleUpdate);
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(scheduleUpdate);
     resizeObserver?.observe(container);
     if (target?.element) resizeObserver?.observe(target.element);
     return () => {
       cancelAnimationFrame(rafRef.current);
-      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
       removeScrollListener?.();
       resizeObserver?.disconnect();
     };
@@ -252,7 +257,9 @@ export function VimTargetReticle({
       <div
         data-vim-target-corner="top-left"
         className="vim-target-reticle__corner vim-target-reticle__corner--top-left"
-        style={{ transform: `translate3d(${position.left}px, ${position.top}px, 0)` }}
+        style={{
+          transform: `translate3d(${position.left}px, ${position.top}px, 0)`,
+        }}
       />
       <div
         data-vim-target-corner="top-right"

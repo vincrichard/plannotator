@@ -15,6 +15,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+
 import { isValidUrlHost } from "./config";
 
 /** Detection commands answer from local state; keep the wait short. */
@@ -31,14 +32,17 @@ export function isAutoUrlHost(host: string): boolean {
  * Extract this machine's MagicDNS name from `tailscale status --json` output.
  * Tailscale reports it FQDN-style with a trailing dot ("host.tail1234.ts.net.").
  */
-export function parseTailscaleStatusDnsName(stdout: string): string | undefined {
+export function parseTailscaleStatusDnsName(
+  stdout: string
+): string | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
   } catch {
     return undefined;
   }
-  const dnsName = (parsed as { Self?: { DNSName?: unknown } } | null)?.Self?.DNSName;
+  const dnsName = (parsed as { Self?: { DNSName?: unknown } } | null)?.Self
+    ?.DNSName;
   if (typeof dnsName !== "string") return undefined;
   const host = dnsName.trim().replace(/\.+$/, "");
   return host !== "" && isValidUrlHost(host) ? host : undefined;
@@ -49,12 +53,15 @@ export function parseTailscaleIpv4(value: string): string | undefined {
   const parts = value.trim().split(".");
   if (
     parts.length !== 4 ||
-    parts.some((part) => !/^(?:0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)
+    parts.some(
+      (part) => !/^(?:0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255
+    )
   ) {
     return undefined;
   }
   const octets = parts.map(Number);
-  if (octets[0] !== 100 || octets[1]! < 64 || octets[1]! > 127) return undefined;
+  if (octets[0] !== 100 || octets[1]! < 64 || octets[1]! > 127)
+    return undefined;
   return octets.join(".");
 }
 
@@ -75,7 +82,10 @@ export interface TailscaleRunResult {
   stderr: string;
 }
 
-export type TailscaleRunner = (args: string[], timeoutMs: number) => TailscaleRunResult;
+export type TailscaleRunner = (
+  args: string[],
+  timeoutMs: number
+) => TailscaleRunResult;
 
 /** Run the `tailscale` CLI without a shell. */
 export const runTailscale: TailscaleRunner = (args, timeoutMs) => {
@@ -116,7 +126,9 @@ export type TailnetHostDetection = { host: string } | { error: string };
  * (`tailscale ip -4`). Never throws — callers surface `{ error }` as a
  * warning and fall back to localhost.
  */
-export function detectTailnetHost(run: TailscaleRunner = runTailscale): TailnetHostDetection {
+export function detectTailnetHost(
+  run: TailscaleRunner = runTailscale
+): TailnetHostDetection {
   const status = run(["status", "--json"], TAILSCALE_CLI_TIMEOUT_MS);
   if (status.error || status.status !== 0) {
     return { error: describeTailscaleFailure(status) };
@@ -129,7 +141,8 @@ export function detectTailnetHost(run: TailscaleRunner = runTailscale): TailnetH
     if (address) return { host: address };
   }
   return {
-    error: "Tailscale did not report a MagicDNS name or a single 100.64.0.0/10 IPv4 address.",
+    error:
+      "Tailscale did not report a MagicDNS name or a single 100.64.0.0/10 IPv4 address.",
   };
 }
 
@@ -138,7 +151,10 @@ export function detectTailnetHost(run: TailscaleRunner = runTailscale): TailnetH
  * HTTPS port is the local port unless named: the Inbox publishes on a stable
  * 8443 in front of whatever loopback port it has this run.
  */
-export function buildServeArgs(port: number, httpsPort: number = port): string[] {
+export function buildServeArgs(
+  port: number,
+  httpsPort: number = port
+): string[] {
   return ["serve", "--bg", `--https=${httpsPort}`, `http://127.0.0.1:${port}`];
 }
 
@@ -159,7 +175,10 @@ export type ServeStatusPortCheck = "free" | "conflict" | "malformed";
  * Fails CLOSED: output we cannot recognize returns "malformed" so the caller
  * errors clearly instead of assuming the port is free.
  */
-export function checkServeStatusPort(stdout: string, port: number): ServeStatusPortCheck {
+export function checkServeStatusPort(
+  stdout: string,
+  port: number
+): ServeStatusPortCheck {
   const trimmed = stdout.trim();
   if (trimmed === "") return "malformed";
   let parsed: unknown;
@@ -184,10 +203,12 @@ export function checkServeStatusPort(stdout: string, port: number): ServeStatusP
 
   const foreground = (parsed as { Foreground?: unknown }).Foreground;
   if (foreground === undefined || foreground === null) return "free";
-  if (typeof foreground !== "object" || Array.isArray(foreground)) return "malformed";
+  if (typeof foreground !== "object" || Array.isArray(foreground))
+    return "malformed";
   for (const session of Object.values(foreground)) {
     if (session === null) continue;
-    if (typeof session !== "object" || Array.isArray(session)) return "malformed";
+    if (typeof session !== "object" || Array.isArray(session))
+      return "malformed";
     const result = checkTcp((session as { TCP?: unknown }).TCP);
     if (result !== "free") return result;
   }
@@ -202,17 +223,32 @@ export function checkServeStatusPort(stdout: string, port: number): ServeStatusP
  * has none, such as a TCP forward or a file server). Read like
  * checkServeStatusPort: background and foreground configs both count.
  */
-export function serveStatusProxy(stdout: string, port: number): { state: "free" } | { state: "malformed" } | { state: "mapped"; proxy: string } {
+export function serveStatusProxy(
+  stdout: string,
+  port: number
+):
+  | { state: "free" }
+  | { state: "malformed" }
+  | { state: "mapped"; proxy: string } {
   const check = checkServeStatusPort(stdout, port);
   if (check !== "conflict") return { state: check };
   const parsed = JSON.parse(stdout.trim()) as Record<string, unknown>;
-  const configs = [parsed, ...Object.values((parsed.Foreground as Record<string, unknown> | undefined) ?? {})];
+  const configs = [
+    parsed,
+    ...Object.values(
+      (parsed.Foreground as Record<string, unknown> | undefined) ?? {}
+    ),
+  ];
   for (const config of configs) {
     const web = (config as { Web?: unknown } | null)?.Web;
     if (!web || typeof web !== "object") continue;
-    for (const [hostPort, entry] of Object.entries(web as Record<string, unknown>)) {
+    for (const [hostPort, entry] of Object.entries(
+      web as Record<string, unknown>
+    )) {
       if (!hostPort.endsWith(`:${port}`)) continue;
-      const proxy = (entry as { Handlers?: Record<string, { Proxy?: unknown }> } | null)?.Handlers?.["/"]?.Proxy;
+      const proxy = (
+        entry as { Handlers?: Record<string, { Proxy?: unknown }> } | null
+      )?.Handlers?.["/"]?.Proxy;
       return { state: "mapped", proxy: typeof proxy === "string" ? proxy : "" };
     }
   }
@@ -225,7 +261,9 @@ export function serveStatusProxy(stdout: string, port: number): { state: "free" 
  * every path) and each raw TCP forward (`TCP[port].TCPForward`). Undefined
  * when the output is not recognizable.
  */
-export function serveStatusRoutes(stdout: string): { port: number; target: string }[] | undefined {
+export function serveStatusRoutes(
+  stdout: string
+): { port: number; target: string }[] | undefined {
   const trimmed = stdout.trim();
   if (trimmed === "") return undefined;
   let parsed: unknown;
@@ -238,25 +276,38 @@ export function serveStatusRoutes(stdout: string): { port: number; target: strin
   if (typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
   const routes: { port: number; target: string }[] = [];
   const foreground = (parsed as { Foreground?: unknown }).Foreground;
-  const configs = [parsed, ...(foreground && typeof foreground === "object" ? Object.values(foreground as Record<string, unknown>) : [])];
+  const configs = [
+    parsed,
+    ...(foreground && typeof foreground === "object"
+      ? Object.values(foreground as Record<string, unknown>)
+      : []),
+  ];
   for (const config of configs) {
     if (!config || typeof config !== "object") continue;
     const tcp = (config as { TCP?: unknown }).TCP;
     if (tcp && typeof tcp === "object") {
-      for (const [port, entry] of Object.entries(tcp as Record<string, unknown>)) {
+      for (const [port, entry] of Object.entries(
+        tcp as Record<string, unknown>
+      )) {
         const forward = (entry as { TCPForward?: unknown } | null)?.TCPForward;
-        if (typeof forward === "string" && /^\d+$/.test(port)) routes.push({ port: Number(port), target: `tcp://${forward}` });
+        if (typeof forward === "string" && /^\d+$/.test(port))
+          routes.push({ port: Number(port), target: `tcp://${forward}` });
       }
     }
     const web = (config as { Web?: unknown }).Web;
     if (web && typeof web === "object") {
-      for (const [hostPort, entry] of Object.entries(web as Record<string, unknown>)) {
+      for (const [hostPort, entry] of Object.entries(
+        web as Record<string, unknown>
+      )) {
         const port = /:(\d+)$/.exec(hostPort)?.[1];
         const handlers = (entry as { Handlers?: unknown } | null)?.Handlers;
         if (!port || !handlers || typeof handlers !== "object") continue;
-        for (const handler of Object.values(handlers as Record<string, unknown>)) {
+        for (const handler of Object.values(
+          handlers as Record<string, unknown>
+        )) {
           const proxy = (handler as { Proxy?: unknown } | null)?.Proxy;
-          if (typeof proxy === "string") routes.push({ port: Number(port), target: proxy });
+          if (typeof proxy === "string")
+            routes.push({ port: Number(port), target: proxy });
         }
       }
     }
@@ -269,7 +320,10 @@ export function serveStatusRoutes(stdout: string): { port: number; target: strin
  * `http://127.0.0.1:<port>`, `http://localhost:<port>/x`, `https+insecure://…`,
  * or a TCP forward `tcp://127.0.0.1:<port>`.
  */
-export function serveTargetIsLoopbackPort(target: string, port: number): boolean {
+export function serveTargetIsLoopbackPort(
+  target: string,
+  port: number
+): boolean {
   let url: URL;
   try {
     url = new URL(target.replace(/^https\+insecure:/, "https:"));
@@ -277,7 +331,11 @@ export function serveTargetIsLoopbackPort(target: string, port: number): boolean
     return false;
   }
   const host = url.hostname.toLowerCase();
-  const loopback = host === "localhost" || host === "[::1]" || host === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+  const loopback =
+    host === "localhost" ||
+    host === "[::1]" ||
+    host === "::1" ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
   return loopback && url.port !== "" && Number(url.port) === port;
 }
 
@@ -287,7 +345,10 @@ export function serveTargetIsLoopbackPort(target: string, port: number): boolean
  * version-dependent, so an https URL for a DIFFERENT port (some other
  * pre-existing mapping echoed in the config dump) must not be advertised.
  */
-export function extractServeHttpsUrl(output: string, expectedPort: number): string | undefined {
+export function extractServeHttpsUrl(
+  output: string,
+  expectedPort: number
+): string | undefined {
   for (const match of output.matchAll(/https:\/\/[^\s|]+/g)) {
     const candidate = match[0].replace(/\/+$/, "");
     try {
@@ -317,26 +378,40 @@ export interface TailscaleSelfIdentity {
  * though Tailscale lists a "tagged-devices" pseudo-user for it. Undefined
  * when the output is not a status document.
  */
-export function parseTailscaleSelfIdentity(stdout: string): TailscaleSelfIdentity | undefined {
+export function parseTailscaleSelfIdentity(
+  stdout: string
+): TailscaleSelfIdentity | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
   } catch {
     return undefined;
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return undefined;
   const self = (parsed as { Self?: unknown }).Self;
-  if (!self || typeof self !== "object" || Array.isArray(self)) return undefined;
+  if (!self || typeof self !== "object" || Array.isArray(self))
+    return undefined;
   const tags = (self as { Tags?: unknown }).Tags;
-  if (Array.isArray(tags) && tags.length > 0) return { login: null, tagged: true };
+  if (Array.isArray(tags) && tags.length > 0)
+    return { login: null, tagged: true };
   const userId = (self as { UserID?: unknown }).UserID;
   const users = (parsed as { User?: unknown }).User;
-  if ((typeof userId !== "number" && typeof userId !== "string") || !users || typeof users !== "object") {
+  if (
+    (typeof userId !== "number" && typeof userId !== "string") ||
+    !users ||
+    typeof users !== "object"
+  ) {
     return { login: null, tagged: false };
   }
   const profile = (users as Record<string, unknown>)[String(userId)];
-  const login = (profile as { LoginName?: unknown } | null | undefined)?.LoginName;
-  return { login: typeof login === "string" && login.trim() !== "" ? login.trim() : null, tagged: false };
+  const login = (profile as { LoginName?: unknown } | null | undefined)
+    ?.LoginName;
+  return {
+    login:
+      typeof login === "string" && login.trim() !== "" ? login.trim() : null,
+    tagged: false,
+  };
 }
 
 /**
@@ -372,7 +447,9 @@ export function decodeTailscaleHeaderValue(value: string): string | null {
       }
     }
     try {
-      out += new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes));
+      out += new TextDecoder("utf-8", { fatal: true }).decode(
+        new Uint8Array(bytes)
+      );
     } catch {
       return null;
     }
@@ -394,7 +471,7 @@ export function decodeTailscaleHeaderValue(value: string): string | null {
 let autoHostResolution: { host: string | undefined } | undefined;
 
 export function resolveAutoHostCached(
-  detect: (run?: TailscaleRunner) => TailnetHostDetection = detectTailnetHost,
+  detect: (run?: TailscaleRunner) => TailnetHostDetection = detectTailnetHost
 ): string | undefined {
   if (!autoHostResolution) {
     const result = detect();
@@ -403,7 +480,7 @@ export function resolveAutoHostCached(
     } else {
       autoHostResolution = { host: undefined };
       process.stderr.write(
-        `[plannotator] Warning: advertised URL host "auto" could not resolve a tailnet host — ${result.error} Advertising localhost.\n`,
+        `[plannotator] Warning: advertised URL host "auto" could not resolve a tailnet host — ${result.error} Advertising localhost.\n`
       );
     }
   }

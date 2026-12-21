@@ -13,11 +13,11 @@ import type { ResizeHandleProps } from "./useResizablePanel";
  * to the range ends, clamped to the viable range; the pointer-only dismissal
  * threshold never applies to keyboard resizing. */
 export interface EdgeKeyboardResize {
-	/** Current committed width (px): becomes aria-valuenow. */
-	value: number;
-	min: number;
-	max: number;
-	resizeTo: (px: number) => void;
+  /** Current committed width (px): becomes aria-valuenow. */
+  value: number;
+  min: number;
+  max: number;
+  resizeTo: (px: number) => void;
 }
 
 const KEYBOARD_STEP = 10;
@@ -35,73 +35,79 @@ const KEYBOARD_STEP = 10;
  * Space do nothing and the tooltip says "Drag to resize".
  */
 export function CollapsibleEdge({
-	onCollapse,
-	label,
-	controls,
-	isDragging,
-	resize,
-	children,
+  onCollapse,
+  label,
+  controls,
+  isDragging,
+  resize,
+  children,
 }: {
-	onCollapse?: () => void;
-	/** Accessible name for the focusable edge. */
-	label: string;
-	/** The id of the panel the edge resizes (aria-controls). */
-	controls?: string;
-	/** Mid-drag the tooltip is suppressed (the hint is for the idle edge). */
-	isDragging: boolean;
-	resize: EdgeKeyboardResize;
-	children: ReactNode;
+  onCollapse?: () => void;
+  /** Accessible name for the focusable edge. */
+  label: string;
+  /** The id of the panel the edge resizes (aria-controls). */
+  controls?: string;
+  /** Mid-drag the tooltip is suppressed (the hint is for the idle edge). */
+  isDragging: boolean;
+  resize: EdgeKeyboardResize;
+  children: ReactNode;
 }) {
-	const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-		if (onCollapse && (e.key === "Enter" || e.key === " ")) {
-			e.preventDefault();
-			onCollapse();
-			return;
-		}
-		let target: number | undefined;
-		if (e.key === "ArrowRight") target = resize.value + KEYBOARD_STEP;
-		else if (e.key === "ArrowLeft") target = resize.value - KEYBOARD_STEP;
-		else if (e.key === "Home") target = resize.min;
-		else if (e.key === "End") target = resize.max;
-		if (target === undefined) return;
-		e.preventDefault();
-		// resizeTo clamps to [min, max]: keyboard resizing can never dismiss.
-		resize.resizeTo(target);
-	};
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (onCollapse && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      onCollapse();
+      return;
+    }
+    let target: number | undefined;
+    if (e.key === "ArrowRight") target = resize.value + KEYBOARD_STEP;
+    else if (e.key === "ArrowLeft") target = resize.value - KEYBOARD_STEP;
+    else if (e.key === "Home") target = resize.min;
+    else if (e.key === "End") target = resize.max;
+    if (target === undefined) return;
+    e.preventDefault();
+    // resizeTo clamps to [min, max]: keyboard resizing can never dismiss.
+    resize.resizeTo(target);
+  };
 
-	return (
-		<Tooltip.Provider delay={300}>
-			<Tooltip.Root trackCursorAxis="both">
-				<Tooltip.Trigger
-					render={
-						<div
-							role="separator"
-							aria-orientation="vertical"
-							aria-valuenow={Math.round(resize.value)}
-							aria-valuemin={resize.min}
-							aria-valuemax={resize.max}
-							tabIndex={0}
-							aria-label={label}
-							aria-controls={controls}
-							onKeyDown={onKeyDown}
-							className="ib-edge"
-						/>
-					}
-				>
-					{children}
-				</Tooltip.Trigger>
-				{!isDragging && (
-					<Tooltip.Portal>
-						<Tooltip.Positioner side="bottom" sideOffset={14} className="ib-edge-tip-pos">
-							<Tooltip.Popup className="ib-edge-tip">
-								{onCollapse ? "Click to collapse, drag to resize" : "Drag to resize"}
-							</Tooltip.Popup>
-						</Tooltip.Positioner>
-					</Tooltip.Portal>
-				)}
-			</Tooltip.Root>
-		</Tooltip.Provider>
-	);
+  return (
+    <Tooltip.Provider delay={300}>
+      <Tooltip.Root trackCursorAxis="both">
+        <Tooltip.Trigger
+          render={
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-valuenow={Math.round(resize.value)}
+              aria-valuemin={resize.min}
+              aria-valuemax={resize.max}
+              tabIndex={0}
+              aria-label={label}
+              aria-controls={controls}
+              onKeyDown={onKeyDown}
+              className="ib-edge"
+            />
+          }
+        >
+          {children}
+        </Tooltip.Trigger>
+        {!isDragging && (
+          <Tooltip.Portal>
+            <Tooltip.Positioner
+              side="bottom"
+              sideOffset={14}
+              className="ib-edge-tip-pos"
+            >
+              <Tooltip.Popup className="ib-edge-tip">
+                {onCollapse
+                  ? "Click to collapse, drag to resize"
+                  : "Drag to resize"}
+              </Tooltip.Popup>
+            </Tooltip.Positioner>
+          </Tooltip.Portal>
+        )}
+      </Tooltip.Root>
+    </Tooltip.Provider>
+  );
 }
 
 /**
@@ -110,10 +116,14 @@ export function CollapsibleEdge({
  * (`.ib-edge:focus-visible [data-resize-track]` in inbox.css).
  */
 export function ResizeHandle({ onPointerDown, style }: ResizeHandleProps) {
-	return (
-		<div className="ib-handle">
-			<div data-resize-track="left" className="ib-handle-track" />
-			<div className="ib-handle-hit" style={style} onPointerDown={onPointerDown} />
-		</div>
-	);
+  return (
+    <div className="ib-handle">
+      <div data-resize-track="left" className="ib-handle-track" />
+      <div
+        className="ib-handle-hit"
+        style={style}
+        onPointerDown={onPointerDown}
+      />
+    </div>
+  );
 }

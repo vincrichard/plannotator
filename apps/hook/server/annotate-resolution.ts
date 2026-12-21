@@ -17,24 +17,19 @@
 
 import { existsSync, statSync } from "fs";
 import path from "path";
-import { resolveAtReference, stripAtPrefix } from "@plannotator/shared/at-reference";
-import { loadConfig, resolveUseJina } from "@plannotator/shared/config";
-import { htmlToMarkdown } from "@plannotator/shared/html-to-markdown";
-import { FILE_BROWSER_EXCLUDED } from "@plannotator/shared/reference-common";
+
+import { isLoopbackHostname } from "@plannotator/server/live-proxy";
 import {
   buildAnnotatableDocRegex,
   buildAnnotatableExtensionsHint,
 } from "@plannotator/shared/annotatable";
-import {
-  getExtraMarkdownExtensions,
-  MAX_ANNOTATABLE_FILE_BYTES,
-  hasMarkdownFiles,
-  resolveMarkdownFile,
-  resolveUserPath,
-} from "@plannotator/shared/resolve-file";
-import { isConvertedSource, urlToMarkdown } from "@plannotator/shared/url-to-markdown";
-import { isLoopbackHostname } from "@plannotator/server/live-proxy";
 import type { AnnotateBundleFile } from "@plannotator/shared/annotate-bundle";
+import {
+  resolveAtReference,
+  stripAtPrefix,
+} from "@plannotator/shared/at-reference";
+import { loadConfig, resolveUseJina } from "@plannotator/shared/config";
+import { htmlToMarkdown } from "@plannotator/shared/html-to-markdown";
 import {
   LIVE_APP_REQUIRES_HTTP_MESSAGE,
   LIVE_APP_REQUIRES_LOOPBACK_MESSAGE,
@@ -44,6 +39,18 @@ import {
   classifyLiveAppCandidate,
   probeLiveAppTarget,
 } from "@plannotator/shared/live-probe";
+import { FILE_BROWSER_EXCLUDED } from "@plannotator/shared/reference-common";
+import {
+  getExtraMarkdownExtensions,
+  MAX_ANNOTATABLE_FILE_BYTES,
+  hasMarkdownFiles,
+  resolveMarkdownFile,
+  resolveUserPath,
+} from "@plannotator/shared/resolve-file";
+import {
+  isConvertedSource,
+  urlToMarkdown,
+} from "@plannotator/shared/url-to-markdown";
 
 export interface AnnotateResolutionSuccess {
   ok: true;
@@ -97,7 +104,14 @@ export async function resolveAnnotateTarget(options: {
   forceStatic?: boolean;
   log?: (line: string) => void;
 }): Promise<AnnotateResolutionResult> {
-  const { rawFilePath, projectRoot, noJina, renderMarkdown, forceApp = false, forceStatic = false } = options;
+  const {
+    rawFilePath,
+    projectRoot,
+    noJina,
+    renderMarkdown,
+    forceApp = false,
+    forceStatic = false,
+  } = options;
   const extraMarkdownExtensions =
     options.extraMarkdownExtensions ?? getExtraMarkdownExtensions();
   const log = options.log ?? ((line: string) => console.error(line));
@@ -184,7 +198,9 @@ export async function resolveAnnotateTarget(options: {
     }
 
     const useJina = resolveUseJina(noJina, loadConfig());
-    log(`Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}`);
+    log(
+      `Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}`
+    );
     let markdown: string;
     let sourceConverted: boolean;
     try {
@@ -224,7 +240,13 @@ export async function resolveAnnotateTarget(options: {
   if (folderCandidate !== null) {
     const resolvedArg = resolveUserPath(folderCandidate, projectRoot);
     // Folder annotation mode (markdown/plain text/config + HTML files)
-    if (!hasMarkdownFiles(resolvedArg, FILE_BROWSER_EXCLUDED, buildAnnotatableDocRegex(extraMarkdownExtensions))) {
+    if (
+      !hasMarkdownFiles(
+        resolvedArg,
+        FILE_BROWSER_EXCLUDED,
+        buildAnnotatableDocRegex(extraMarkdownExtensions)
+      )
+    ) {
       return {
         ok: false,
         notFound: false,
@@ -279,9 +301,13 @@ export async function resolveAnnotateTarget(options: {
 
   // Single markdown/plain-text file annotation mode
   // Strip-first with literal-@ fallback (scoped-package-style names).
-  let resolved = resolveMarkdownFile(filePath, projectRoot, { extraMarkdownExtensions });
+  let resolved = resolveMarkdownFile(filePath, projectRoot, {
+    extraMarkdownExtensions,
+  });
   if (resolved.kind === "not_found" && rawFilePath !== filePath) {
-    resolved = resolveMarkdownFile(rawFilePath, projectRoot, { extraMarkdownExtensions });
+    resolved = resolveMarkdownFile(rawFilePath, projectRoot, {
+      extraMarkdownExtensions,
+    });
   }
 
   if (resolved.kind === "ambiguous") {

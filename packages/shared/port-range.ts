@@ -23,7 +23,10 @@ export function parsePortSelection(value: string): ParsedPortSelection | null {
 
     return {
       kind: "range",
-      ports: Array.from({ length: end - start + 1 }, (_, index) => start + index),
+      ports: Array.from(
+        { length: end - start + 1 },
+        (_, index) => start + index
+      ),
     };
   }
 

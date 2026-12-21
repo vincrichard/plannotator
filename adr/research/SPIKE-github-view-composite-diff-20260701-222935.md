@@ -1,24 +1,16 @@
 # SPIKE: "GitHub view" composite diff — feasibility check
 
-Date: 2026-07-01
-Status: Verified against code. Feeds `synthesis-github-view-20260701-222935.md` and `specs/github-view-three-stack-20260701-222935.md`.
-Mockup: `adr/research/code_review_panel_three_stack_mockup.svg`
+Date: 2026-07-01 Status: Verified against code. Feeds `synthesis-github-view-20260701-222935.md` and `specs/github-view-three-stack-20260701-222935.md`. Mockup: `adr/research/code_review_panel_three_stack_mockup.svg`
 
 ## Question
 
-Can the three-stack panel in the mockup (Committed / Changes / Untracked, viewed
-checkbox primary, staged dot, quiet stage button) be built as **one new diff type**
-plus a status grouping — instead of three simultaneous diffs?
+Can the three-stack panel in the mockup (Committed / Changes / Untracked, viewed checkbox primary, staged dot, quiet stage button) be built as **one new diff type** plus a status grouping — instead of three simultaneous diffs?
 
-Answer: **yes.** The server's whole state machine assumes a single active patch
-(`currentPatch` + one `currentDiffType` + one fingerprint in
-`packages/server/review.ts:202-343`). One composite comparison fits that machine;
-three parallel ones would not.
+Answer: **yes.** The server's whole state machine assumes a single active patch (`currentPatch` + one `currentDiffType` + one fingerprint in `packages/server/review.ts:202-343`). One composite comparison fits that machine; three parallel ones would not.
 
 ## The composite comparison
 
-"What GitHub would see if I pushed right now" =
-merge-base(origin/default, HEAD) → working tree, plus untracked.
+"What GitHub would see if I pushed right now" = merge-base(origin/default, HEAD) → working tree, plus untracked.
 
 Exact commands, all already-used primitives (`packages/shared/review-core.ts`):
 
@@ -47,7 +39,7 @@ Sections sum exactly to the composite patch's file list.
 Server / shared — one new `DiffType` case each:
 
 | File | What | Where |
-|---|---|---|
+| --- | --- | --- |
 | `packages/shared/review-core.ts` | `DiffType` union | :12-27 |
 | " | `runGitDiff` switch — new case (mb lookup + `git diff <mb>` + untracked) | :548-764 |
 | " | `getGitDiffFingerprint` — new case: HEAD sha + `hashDiffOutput([mb])` + `hashUntracked()` + base tip | :804-893; uncommitted/branch cases compose exactly the needed parts |
@@ -64,7 +56,7 @@ Server / shared — one new `DiffType` case each:
 Client:
 
 | File | What |
-|---|---|
+| --- | --- |
 | `packages/review-editor/hooks/useGitAdd.ts:17` | `STAGEABLE_DIFF_TYPES` set — add new type |
 | `packages/review-editor/components/DiffTypePicker.tsx:18-35` | `OPTION_HINTS` — hint for new option |
 | `packages/review-editor/components/FileTree.tsx` | Hosts all pickers (:395-470) and flat tree render (:472+). New Sections panel is a sibling view, not a FileTree rewrite |
@@ -72,19 +64,11 @@ Client:
 
 ## Baseline staleness ("is origin/main actually GitHub?")
 
-`detectRemoteDefaultBranch` (`review-core.ts:213-234`) already runs
-`git ls-remote --symref origin HEAD` at server start (fired at `review.ts:353-357`)
-— and **discards the SHA line**. The same output contains `<sha>\tHEAD`. Keep it,
-compare against local `git rev-parse origin/<branch>`, and staleness detection is
-free at startup. Periodic re-check can piggyback a slower cadence next to the
-existing 5s `/api/diff/fresh` poll (it's a network call — ~60s cadence, not 5s).
+`detectRemoteDefaultBranch` (`review-core.ts:213-234`) already runs `git ls-remote --symref origin HEAD` at server start (fired at `review.ts:353-357`) — and **discards the SHA line**. The same output contains `<sha>\tHEAD`. Keep it, compare against local `git rev-parse origin/<branch>`, and staleness detection is free at startup. Periodic re-check can piggyback a slower cadence next to the existing 5s `/api/diff/fresh` poll (it's a network call — ~60s cadence, not 5s).
 
 ## Prior art in this repo
 
-`SPIKE-git-graph-view-20260618-220909.md` (backlogged) independently confirmed:
-the viewer is patch-source-agnostic (`rawPatch` → `parseDiffToFiles` → same
-pipeline), and a flat commit list + per-commit diff is a small backend add. That
-is exactly the future third toggle (Sections | Tree | Commits).
+`SPIKE-git-graph-view-20260618-220909.md` (backlogged) independently confirmed: the viewer is patch-source-agnostic (`rawPatch` → `parseDiffToFiles` → same pipeline), and a flat commit list + per-commit diff is a small backend add. That is exactly the future third toggle (Sections | Tree | Commits).
 
 ## Edge cases checked
 
@@ -97,7 +81,4 @@ is exactly the future third toggle (Sections | Tree | Commits).
 
 ## Conclusion
 
-No blocker found. This is one new git diff mode (~6 small case additions along an
-existing, well-worn seam), one payload sidecar, one new panel component, and a
-config-default flip. The expensive-looking part of the mockup — three sections —
-is a client-side grouping of data the server mostly computes already.
+No blocker found. This is one new git diff mode (~6 small case additions along an existing, well-worn seam), one payload sidecar, one new panel component, and a config-default flip. The expensive-looking part of the mockup — three sections — is a client-side grouping of data the server mostly computes already.

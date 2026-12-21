@@ -1,21 +1,27 @@
-import { useComposerDraftState } from '../hooks/useComposerDraftState';
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, Loader2, Send } from 'lucide-react';
-import { Button } from './ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
-import { Tooltip } from './Tooltip';
-import { ActionMenuDivider, ActionMenuItem } from './ActionMenu';
-import { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
-import { useDismissablePopover } from '../hooks/useDismissablePopover';
-import { useCompactTouchLayout } from '../hooks/useIsMobile';
-import { cn } from '../lib/utils';
+import { Check, ChevronDown, Loader2, Send } from "lucide-react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+
+import { useComposerDraftState } from "../hooks/useComposerDraftState";
+import { useDismissablePopover } from "../hooks/useDismissablePopover";
+import { useCompactTouchLayout } from "../hooks/useIsMobile";
+import { cn } from "../lib/utils";
 import type {
   DecisionActionId,
   DecisionComposer,
   DecisionMenuItem,
   DecisionSpec,
   DecisionTone,
-} from '../utils/decisionSpec';
+} from "../utils/decisionSpec";
+import { ActionMenuDivider, ActionMenuItem } from "./ActionMenu";
+import { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
+import { Tooltip } from "./Tooltip";
+import { Button } from "./ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
 
 /**
  * The unified header decision control: one joined split pill — the incumbent
@@ -51,7 +57,7 @@ export interface DecisionControlProps {
   busy: boolean;
   /** Spinner on the primary only. */
   isLoading: boolean;
-  labelBreakpoint?: 'md' | 'lg';
+  labelBreakpoint?: "md" | "lg";
   /** The host says the surface is framed (raw-HTML srcdoc / live-app proxy):
    *  clicks inside the iframe never reach the parent document, so iframe
    *  focus dismisses the popover instead. */
@@ -62,18 +68,20 @@ export interface DecisionControlProps {
 
 const NOTE_MAX_HEIGHT_PX = 144;
 
-const ICONS: Record<'check' | 'send', React.ReactNode> = {
+const ICONS: Record<"check" | "send", React.ReactNode> = {
   check: <Check className="size-3.5" />,
   send: <Send className="size-3.5" />,
 };
 
-function toneButtonVariant(tone: Exclude<DecisionTone, 'destructive'>): 'success' | 'default' {
-  return tone === 'success' ? 'success' : 'default';
+function toneButtonVariant(
+  tone: Exclude<DecisionTone, "destructive">
+): "success" | "default" {
+  return tone === "success" ? "success" : "default";
 }
 
 function itemToneClass(tone: DecisionTone): string | undefined {
-  if (tone === 'destructive') return 'text-destructive';
-  if (tone === 'success') return 'text-success';
+  if (tone === "destructive") return "text-destructive";
+  if (tone === "success") return "text-success";
   return undefined;
 }
 
@@ -82,7 +90,7 @@ function useAutoGrow(text: string) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
+    el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, NOTE_MAX_HEIGHT_PX)}px`;
   }, [text]);
   return ref;
@@ -112,7 +120,7 @@ export const DecisionNoteField: React.FC<DecisionNoteFieldProps> = ({
   onTextChange,
   onSubmit,
   onCancel,
-  placeholder = 'Add a note...',
+  placeholder = "Add a note...",
   disabled = false,
   autoFocus = true,
 }) => {
@@ -125,7 +133,7 @@ export const DecisionNoteField: React.FC<DecisionNoteFieldProps> = ({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         // A consuming rung of the Esc ladder: the host apps run their own
         // Escape ladders and must not also see this event.
         event.preventDefault();
@@ -133,7 +141,7 @@ export const DecisionNoteField: React.FC<DecisionNoteFieldProps> = ({
         onCancel();
         return;
       }
-      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         event.stopPropagation();
         if (!disabled) onSubmit();
@@ -141,7 +149,7 @@ export const DecisionNoteField: React.FC<DecisionNoteFieldProps> = ({
       // Plain Enter falls through: the field is multi-line and Enter's job is
       // a newline.
     },
-    [disabled, onCancel, onSubmit],
+    [disabled, onCancel, onSubmit]
   );
 
   return (
@@ -156,7 +164,7 @@ export const DecisionNoteField: React.FC<DecisionNoteFieldProps> = ({
       data-decision-note-input="true"
       data-pn-mobile-editable
       disabled={disabled}
-      className="block w-full resize-none overflow-y-auto rounded-md border border-border bg-background px-2.5 py-1.5 text-sm leading-snug text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring/40"
+      className="border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-ring/40 block w-full resize-none overflow-y-auto rounded-md border px-2.5 py-1.5 text-sm leading-snug outline-none focus-visible:ring-1"
       style={{ maxHeight: NOTE_MAX_HEIGHT_PX }}
     />
   );
@@ -177,9 +185,17 @@ export const DecisionNoteDialog: React.FC<{
   /** Free prose under the title, e.g. what the note rides along with. */
   subtitle?: string;
   draftKey?: string;
-}> = ({ isOpen, onClose, composer, onSubmit, disabled = false, subtitle, draftKey }) => {
+}> = ({
+  isOpen,
+  onClose,
+  composer,
+  onSubmit,
+  disabled = false,
+  subtitle,
+  draftKey,
+}) => {
   const isCompactTouchLayout = useCompactTouchLayout();
-  const [text, setText] = useComposerDraftState(draftKey, '');
+  const [text, setText] = useComposerDraftState(draftKey, "");
   const contentRef = useRef<HTMLDivElement>(null);
 
   // If the surface goes busy while the dialog is open, close it rather than
@@ -196,27 +212,34 @@ export const DecisionNoteDialog: React.FC<{
       // and an empty-note tap refocuses the field — on touch this also raises
       // the keyboard, which is what the tap was asking for.
       contentRef.current
-        ?.querySelector<HTMLTextAreaElement>('[data-decision-note-input]')
+        ?.querySelector<HTMLTextAreaElement>("[data-decision-note-input]")
         ?.focus();
       return;
     }
     onSubmit(trimmed);
-    setText('');
+    setText("");
     onClose();
   }, [disabled, onClose, onSubmit, text]);
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent
         ref={contentRef}
         data-decision-note-composer="dialog"
         // Opening the sheet must not raise the touch keyboard on its own.
         initialFocus={isCompactTouchLayout ? false : undefined}
-        className="max-w-md rounded-xl bg-card p-4 text-foreground"
+        className="bg-card text-foreground max-w-md rounded-xl p-4"
       >
-        <DialogTitle className="font-semibold mb-1">{composer.title}</DialogTitle>
+        <DialogTitle className="mb-1 font-semibold">
+          {composer.title}
+        </DialogTitle>
         {subtitle ? (
-          <DialogDescription className="text-sm text-muted-foreground mb-3">
+          <DialogDescription className="text-muted-foreground mb-3 text-sm">
             {subtitle}
           </DialogDescription>
         ) : null}
@@ -247,14 +270,14 @@ export const DecisionNoteDialog: React.FC<{
   );
 };
 
-type PopoverState = null | 'menu' | 'composer';
+type PopoverState = null | "menu" | "composer";
 
 export const DecisionControl: React.FC<DecisionControlProps> = ({
   spec,
   handlers,
   busy,
   isLoading,
-  labelBreakpoint = 'md',
+  labelBreakpoint = "md",
   dismissOnIframeFocus = false,
   confirmDialog,
 }) => {
@@ -262,22 +285,30 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
   const popoverRef = useRef<HTMLDivElement>(null);
   const caretRef = useRef<HTMLButtonElement>(null);
   const [popover, setPopover] = useState<PopoverState>(null);
-  const [activeItemId, setActiveItemId] = useState<DecisionMenuItem['id'] | null>(null);
+  const [activeItemId, setActiveItemId] = useState<
+    DecisionMenuItem["id"] | null
+  >(null);
   // Drafts are keyed per item so stepping back from a composer (Esc, back
   // button, even closing the popover) keeps the half-typed note.
-  const [drafts, setDrafts] = useComposerDraftState<Record<string, string>>('decision-menu', {});
+  const [drafts, setDrafts] = useComposerDraftState<Record<string, string>>(
+    "decision-menu",
+    {}
+  );
   // L2: only the ID is state — the confirm's title/message/handler resolve
   // from the LIVE spec at render, so a spec update while the dialog is up
   // can never confirm stale copy (e.g. an outdated count).
-  const [confirmItemId, setConfirmItemId] = useState<DecisionMenuItem['id'] | null>(null);
+  const [confirmItemId, setConfirmItemId] = useState<
+    DecisionMenuItem["id"] | null
+  >(null);
   const confirmItem =
     confirmItemId !== null
-      ? spec.items.find((item) => item.id === confirmItemId && item.confirm) ?? null
+      ? (spec.items.find((item) => item.id === confirmItemId && item.confirm) ??
+        null)
       : null;
 
   const activeItem =
-    popover === 'composer' && activeItemId
-      ? spec.items.find((item) => item.id === activeItemId) ?? null
+    popover === "composer" && activeItemId
+      ? (spec.items.find((item) => item.id === activeItemId) ?? null)
       : null;
 
   const closePopover = useCallback((options?: { focusCaret?: boolean }) => {
@@ -320,26 +351,27 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
   // cannot occur). Lives in the control rather than the adopting apps so the
   // annotate and review wirings cannot diverge on it.
   useEffect(() => {
-    if (popover !== 'composer') return;
+    if (popover !== "composer") return;
     const stillPresent =
       activeItemId !== null &&
       spec.items.some((item) => item.id === activeItemId && item.composer);
     if (stillPresent) return;
-    setPopover('menu');
+    setPopover("menu");
     setActiveItemId(null);
   }, [activeItemId, popover, spec]);
 
   useEffect(() => {
     if (confirmItemId === null) return;
-    if (spec.items.some((item) => item.id === confirmItemId && item.confirm)) return;
+    if (spec.items.some((item) => item.id === confirmItemId && item.confirm))
+      return;
     setConfirmItemId(null);
-    setPopover('menu');
+    setPopover("menu");
   }, [confirmItemId, spec]);
 
   // Roving focus entry point: whenever the menu (re)appears — caret click,
   // back from the composer, confirm cancel — focus its first row.
   useEffect(() => {
-    if (popover !== 'menu') return;
+    if (popover !== "menu") return;
     // :not(:disabled) — a muted (platform self-approval) row cannot take
     // focus, so land on the first live row instead.
     popoverRef.current
@@ -347,31 +379,34 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
       ?.focus();
   }, [popover]);
 
-  const selectItem = useCallback((item: DecisionMenuItem) => {
-    if (item.composer) {
-      setActiveItemId(item.id);
-      setPopover('composer');
-      return;
-    }
-    if (item.confirm) {
-      // The confirm replaces the popover; cancel reopens the menu so one
-      // decision stays one click away.
-      setConfirmItemId(item.id);
-      setPopover(null);
-      return;
-    }
-    closePopover();
-    handlers[item.id]?.();
-  }, [closePopover, handlers]);
+  const selectItem = useCallback(
+    (item: DecisionMenuItem) => {
+      if (item.composer) {
+        setActiveItemId(item.id);
+        setPopover("composer");
+        return;
+      }
+      if (item.confirm) {
+        // The confirm replaces the popover; cancel reopens the menu so one
+        // decision stays one click away.
+        setConfirmItemId(item.id);
+        setPopover(null);
+        return;
+      }
+      closePopover();
+      handlers[item.id]?.();
+    },
+    [closePopover, handlers]
+  );
 
   const submitComposer = useCallback(() => {
     if (!activeItem) return;
-    const trimmed = (drafts[activeItem.id] ?? '').trim();
+    const trimmed = (drafts[activeItem.id] ?? "").trim();
     if (trimmed.length === 0) {
       // Empty note: the action stays visually enabled and the click puts the
       // cursor back in the field — never a disabled-gray submit.
       popoverRef.current
-        ?.querySelector<HTMLTextAreaElement>('[data-decision-note-input]')
+        ?.querySelector<HTMLTextAreaElement>("[data-decision-note-input]")
         ?.focus();
       return;
     }
@@ -385,39 +420,45 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
   }, [activeItem, closePopover, drafts, handlers]);
 
   const backToMenu = useCallback(() => {
-    setPopover('menu');
+    setPopover("menu");
     setActiveItemId(null);
   }, []);
 
   const handlePopoverKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         // The two consuming rungs of the Esc ladder. (The note field consumes
         // its own Escape before it reaches here — same first rung.)
         event.preventDefault();
         event.stopPropagation();
-        if (popover === 'composer') backToMenu();
+        if (popover === "composer") backToMenu();
         else closePopover({ focusCaret: true });
         return;
       }
-      if (popover !== 'menu') return;
-      const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+      if (popover !== "menu") return;
+      const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
       if (!keys.includes(event.key)) return;
       const items = Array.from(
-        popoverRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
+        popoverRef.current?.querySelectorAll<HTMLButtonElement>(
+          '[role="menuitem"]:not(:disabled)'
+        ) ?? []
       );
       if (items.length === 0) return;
       event.preventDefault();
       event.stopPropagation();
-      const current = items.indexOf(document.activeElement as HTMLButtonElement);
+      const current = items.indexOf(
+        document.activeElement as HTMLButtonElement
+      );
       let next = 0;
-      if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length;
-      else if (event.key === 'ArrowUp') next = current <= 0 ? items.length - 1 : current - 1;
-      else if (event.key === 'Home') next = 0;
+      if (event.key === "ArrowDown")
+        next = current < 0 ? 0 : (current + 1) % items.length;
+      else if (event.key === "ArrowUp")
+        next = current <= 0 ? items.length - 1 : current - 1;
+      else if (event.key === "Home") next = 0;
       else next = items.length - 1;
       items[next]?.focus();
     },
-    [backToMenu, closePopover, popover],
+    [backToMenu, closePopover, popover]
   );
 
   const primaryVariant = toneButtonVariant(spec.primary.tone);
@@ -430,52 +471,69 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
   // meaning and stays clickable (reverses the held branches' fade, which
   // existed because their panel duplicated the primary's own action).
   const primaryButton = (
-      <Button
-        variant={primaryVariant}
-        size="xs"
-        onClick={() => {
-          // Muted (platform self-approval, PR6 §3.4): the click is a no-op.
-          // Deliberately NOT `disabled` — a disabled button would also lose
-          // hover/focus, and the Tooltip below carries the reason.
-          if (spec.primary.muted) return;
-          handlers.primary?.();
-        }}
-        disabled={busy}
-        aria-disabled={spec.primary.muted || undefined}
-        // Muted: the reason renders as a real Tooltip (hover + keyboard
-        // focus) and as an aria-describedby description — a native title on
-        // top of that would double the tooltip.
-        title={spec.primary.muted ? undefined : spec.primary.title}
-        aria-describedby={spec.primary.muted ? mutedReasonId : undefined}
-        data-decision-primary="true"
-        iconLeft={
-          isLoading
-            ? <Loader2 className="size-3.5 animate-spin" />
-            : spec.primary.icon ? ICONS[spec.primary.icon] : undefined
-        }
-        className={cn(
-          'rounded-r-none border-r-0',
-          // Same mute treatment the old platform ApproveButton wore.
-          spec.primary.muted && 'opacity-40 cursor-not-allowed bg-muted text-muted-foreground hover:bg-muted',
-        )}
-      >
-        {spec.primary.shortLabel ? (
-          <>
-            {/* Responsive spans copied from FeedbackButton so the toolbar
+    <Button
+      variant={primaryVariant}
+      size="xs"
+      onClick={() => {
+        // Muted (platform self-approval, PR6 §3.4): the click is a no-op.
+        // Deliberately NOT `disabled` — a disabled button would also lose
+        // hover/focus, and the Tooltip below carries the reason.
+        if (spec.primary.muted) return;
+        handlers.primary?.();
+      }}
+      disabled={busy}
+      aria-disabled={spec.primary.muted || undefined}
+      // Muted: the reason renders as a real Tooltip (hover + keyboard
+      // focus) and as an aria-describedby description — a native title on
+      // top of that would double the tooltip.
+      title={spec.primary.muted ? undefined : spec.primary.title}
+      aria-describedby={spec.primary.muted ? mutedReasonId : undefined}
+      data-decision-primary="true"
+      iconLeft={
+        isLoading ? (
+          <Loader2 className="size-3.5 animate-spin" />
+        ) : spec.primary.icon ? (
+          ICONS[spec.primary.icon]
+        ) : undefined
+      }
+      className={cn(
+        "rounded-r-none border-r-0",
+        // Same mute treatment the old platform ApproveButton wore.
+        spec.primary.muted &&
+          "bg-muted text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+      )}
+    >
+      {spec.primary.shortLabel ? (
+        <>
+          {/* Responsive spans copied from FeedbackButton so the toolbar
                 width below xl is unchanged in review. */}
-            <span className={labelBreakpoint === 'lg' ? 'hidden lg:inline xl:hidden' : 'hidden md:inline lg:hidden'}>
-              {spec.primary.shortLabel}
-            </span>
-            <span className={labelBreakpoint === 'lg' ? 'hidden xl:inline' : 'hidden lg:inline'}>
-              {spec.primary.label}
-            </span>
-          </>
-        ) : (
-          <span className={labelBreakpoint === 'lg' ? 'hidden lg:inline' : 'hidden md:inline'}>
+          <span
+            className={
+              labelBreakpoint === "lg"
+                ? "hidden lg:inline xl:hidden"
+                : "hidden md:inline lg:hidden"
+            }
+          >
+            {spec.primary.shortLabel}
+          </span>
+          <span
+            className={
+              labelBreakpoint === "lg" ? "hidden xl:inline" : "hidden lg:inline"
+            }
+          >
             {spec.primary.label}
           </span>
-        )}
-      </Button>
+        </>
+      ) : (
+        <span
+          className={
+            labelBreakpoint === "lg" ? "hidden lg:inline" : "hidden md:inline"
+          }
+        >
+          {spec.primary.label}
+        </span>
+      )}
+    </Button>
   );
 
   return (
@@ -505,7 +563,7 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
         size="xs"
         onClick={() => {
           if (popover) closePopover();
-          else setPopover('menu');
+          else setPopover("menu");
         }}
         disabled={busy}
         aria-haspopup="menu"
@@ -515,7 +573,10 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
         className="rounded-l-none px-1.5"
       >
         <ChevronDown
-          className={cn('size-3.5 transition-transform duration-150', popover && 'rotate-180')}
+          className={cn(
+            "size-3.5 transition-transform duration-150",
+            popover && "rotate-180"
+          )}
           aria-hidden="true"
         />
       </Button>
@@ -525,13 +586,13 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
         // the children in place (morph), never mounts a second popover.
         <div
           ref={popoverRef}
-          role={popover === 'menu' ? 'menu' : undefined}
+          role={popover === "menu" ? "menu" : undefined}
           data-decision-popover={popover}
           data-pn-dismissable-popover="true"
           onKeyDown={handlePopoverKeyDown}
-          className="absolute right-0 top-full z-[70] mt-1.5 w-[22rem] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover shadow-xl"
+          className="border-border bg-popover absolute top-full right-0 z-[70] mt-1.5 w-[22rem] max-w-[calc(100vw-2rem)] rounded-lg border shadow-xl"
         >
-          {popover === 'menu' ? (
+          {popover === "menu" ? (
             <div className="py-1">
               {spec.items.map((item) => (
                 <React.Fragment key={item.id}>
@@ -557,13 +618,13 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
                 type="button"
                 data-decision-composer-back="true"
                 onClick={backToMenu}
-                className="mb-1.5 flex items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                className="text-muted-foreground hover:text-foreground mb-1.5 flex items-center gap-1 rounded px-1.5 py-1 text-xs transition-colors"
               >
                 <ChevronDown className="size-3 rotate-90" aria-hidden="true" />
                 {activeItem.composer.title}
               </button>
               <DecisionNoteField
-                text={drafts[activeItem.id] ?? ''}
+                text={drafts[activeItem.id] ?? ""}
                 onTextChange={(value) =>
                   setDrafts((prev) => ({ ...prev, [activeItem.id]: value }))
                 }
@@ -578,7 +639,11 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
                   data-decision-composer-send="true"
                   onClick={submitComposer}
                   title={activeItem.composer.actionLabel}
-                  iconLeft={activeItem.composer.icon ? ICONS[activeItem.composer.icon] : undefined}
+                  iconLeft={
+                    activeItem.composer.icon
+                      ? ICONS[activeItem.composer.icon]
+                      : undefined
+                  }
                 >
                   {activeItem.composer.actionLabel}
                 </Button>
@@ -593,7 +658,7 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
           isOpen
           onClose={() => {
             setConfirmItemId(null);
-            setPopover('menu');
+            setPopover("menu");
           }}
           onConfirm={() => {
             const id = confirmItem.id;

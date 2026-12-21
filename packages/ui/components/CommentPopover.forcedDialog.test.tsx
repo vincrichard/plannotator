@@ -8,18 +8,26 @@
  * made Escape a no-op and left the composer with no keyboard exit.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import React, { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { CommentPopover } from './CommentPopover';
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-const hasDom = typeof document !== 'undefined';
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { CommentPopover } from "./CommentPopover";
+
+const hasDom = typeof document !== "undefined";
 
 // Fine pointer, and a viewport short enough that a mid-document anchor has
 // under 280px of room on either side (the popover's minimum).
 const VIEWPORT_WIDTH = 900;
 const VIEWPORT_HEIGHT = 560;
-const CRAMPED_ANCHOR = { top: 280, bottom: 300, left: 400, right: 460, width: 60 };
+const CRAMPED_ANCHOR = {
+  top: 280,
+  bottom: 300,
+  left: 400,
+  right: 460,
+  width: 60,
+};
 const ROOMY_ANCHOR = { top: 40, bottom: 60, left: 400, right: 460, width: 60 };
 
 let root: Root | null = null;
@@ -44,16 +52,22 @@ function fineMatchMedia(query: string): MediaQueryList {
 }
 
 function setViewport(width: number, height: number): void {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
-  Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: width,
+  });
+  Object.defineProperty(window, "innerHeight", {
+    configurable: true,
+    value: height,
+  });
 }
 
 async function mount(ui: React.ReactElement): Promise<void> {
-  host = document.createElement('div');
+  host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => root?.render(ui));
-  await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
 function dialog(): HTMLElement | null {
@@ -65,14 +79,16 @@ function collapseButton(): HTMLButtonElement | null {
 }
 
 async function pressEscapeInComposer(): Promise<void> {
-  const textarea = document.querySelector<HTMLTextAreaElement>('textarea');
-  if (!textarea) throw new Error('composer textarea did not render');
+  const textarea = document.querySelector<HTMLTextAreaElement>("textarea");
+  if (!textarea) throw new Error("composer textarea did not render");
   await act(async () => {
-    textarea.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'Escape',
-      bubbles: true,
-      cancelable: true,
-    }));
+    textarea.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      })
+    );
   });
 }
 
@@ -97,8 +113,8 @@ afterEach(async () => {
   }
 });
 
-describe.if(hasDom)('CommentPopover forced expansion', () => {
-  test('a cramped anchor opens the dialog with no Collapse control', async () => {
+describe.if(hasDom)("CommentPopover forced expansion", () => {
+  test("a cramped anchor opens the dialog with no Collapse control", async () => {
     await mount(
       <CommentPopover
         anchorRect={CRAMPED_ANCHOR as DOMRect}
@@ -106,14 +122,14 @@ describe.if(hasDom)('CommentPopover forced expansion', () => {
         isGlobal={false}
         onSubmit={() => {}}
         onClose={() => {}}
-      />,
+      />
     );
 
     expect(dialog()).not.toBeNull();
     expect(collapseButton()).toBeNull();
   });
 
-  test('Escape closes a forced dialog instead of bouncing off the re-expand', async () => {
+  test("Escape closes a forced dialog instead of bouncing off the re-expand", async () => {
     let closes = 0;
     await mount(
       <CommentPopover
@@ -121,8 +137,10 @@ describe.if(hasDom)('CommentPopover forced expansion', () => {
         contextText="selected text"
         isGlobal={false}
         onSubmit={() => {}}
-        onClose={() => { closes += 1; }}
-      />,
+        onClose={() => {
+          closes += 1;
+        }}
+      />
     );
     expect(dialog()).not.toBeNull();
 
@@ -130,7 +148,7 @@ describe.if(hasDom)('CommentPopover forced expansion', () => {
     expect(closes).toBe(1);
   });
 
-  test('a user-expanded dialog still collapses on Escape and keeps its Collapse control', async () => {
+  test("a user-expanded dialog still collapses on Escape and keeps its Collapse control", async () => {
     let closes = 0;
     await mount(
       <CommentPopover
@@ -138,14 +156,18 @@ describe.if(hasDom)('CommentPopover forced expansion', () => {
         contextText="selected text"
         isGlobal={false}
         onSubmit={() => {}}
-        onClose={() => { closes += 1; }}
-      />,
+        onClose={() => {
+          closes += 1;
+        }}
+      />
     );
     // Roomy anchor: opens as a popover.
     expect(dialog()).toBeNull();
 
-    const expand = document.querySelector<HTMLButtonElement>('button[title="Expand"]');
-    if (!expand) throw new Error('popover did not render its Expand control');
+    const expand = document.querySelector<HTMLButtonElement>(
+      'button[title="Expand"]'
+    );
+    if (!expand) throw new Error("popover did not render its Expand control");
     await act(async () => expand.click());
     expect(dialog()).not.toBeNull();
     expect(collapseButton()).not.toBeNull();

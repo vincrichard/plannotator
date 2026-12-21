@@ -1,16 +1,16 @@
-import { storage } from '@plannotator/ui/utils/storage';
-import { configStore } from '@plannotator/ui/config';
+import { configStore } from "@plannotator/ui/config";
+import { storage } from "@plannotator/ui/utils/storage";
 
 /**
  * One-time gate for the Edit Mode (edit-to-suggest) announcement dialog.
  * Cookie-backed like the other announcement gates, so the dismissal survives
  * Plannotator's random localhost ports.
  */
-const STORAGE_KEY = 'plannotator-edit-mode-announcement-seen';
+const STORAGE_KEY = "plannotator-edit-mode-announcement-seen";
 // Bump to re-show the announcement after a meaningful revision.
 // '3': shimmer label on the enable switch. '2': footer redesigned from a Turn it on / Keep it off button pair to an
 // explicit enable switch plus a neutral Done (pre-release, so nobody re-sees).
-const CURRENT_VERSION = '3';
+const CURRENT_VERSION = "3";
 
 export function needsEditModeAnnouncement(): boolean {
   return storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
@@ -26,7 +26,7 @@ export function markEditModeAnnouncementSeen(): void {
  * announcement seen; only this one changes the setting.
  */
 export function enableEditSuggestionsFromAnnouncement(): void {
-  configStore.set('editSuggestions', true);
+  configStore.set("editSuggestions", true);
   markEditModeAnnouncementSeen();
 }
 
@@ -48,7 +48,9 @@ export interface EditModeAnnouncementGateState {
  * latch during the initial diff load, so rendering earlier could flash this
  * dialog under a chain that is about to open.
  */
-export function editModeAnnouncementCanShow(state: EditModeAnnouncementGateState): boolean {
+export function editModeAnnouncementCanShow(
+  state: EditModeAnnouncementGateState
+): boolean {
   return (
     state.announcementPending &&
     !state.isLoading &&

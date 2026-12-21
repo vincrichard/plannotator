@@ -2,6 +2,7 @@ import {
   profileHasCustomSection,
   type ResolvedReviewProfile,
 } from "@plannotator/shared/review-profiles";
+
 import {
   transformSeverityFindings,
   type ReviewSeverity,
@@ -113,14 +114,19 @@ const VALID_SEVERITIES: ReadonlySet<string> = new Set([
  * marker block is prompt-enforced, so a fractional/NaN/Infinity line is garbage
  * we will not trust as an annotation coordinate — it is rejected here.
  */
-function optionalNullableInteger(value: unknown): { ok: true; value: number | null } | { ok: false } {
+function optionalNullableInteger(
+  value: unknown
+): { ok: true; value: number | null } | { ok: false } {
   if (value === undefined || value === null) return { ok: true, value: null };
-  if (typeof value === "number" && Number.isInteger(value)) return { ok: true, value };
+  if (typeof value === "number" && Number.isInteger(value))
+    return { ok: true, value };
   return { ok: false };
 }
 
 /** Read a value that may be a string, null, or absent — anything else is invalid. */
-function optionalNullableString(value: unknown): { ok: true; value: string | null } | { ok: false } {
+function optionalNullableString(
+  value: unknown
+): { ok: true; value: string | null } | { ok: false } {
   if (value === undefined || value === null) return { ok: true, value: null };
   if (typeof value === "string") return { ok: true, value };
   return { ok: false };
@@ -131,7 +137,9 @@ function optionalNullableString(value: unknown): { ok: true; value: string | nul
  * output, or null if the shape is invalid. file/line/end_line are nullable —
  * absent or null is accepted (whole-file or general findings).
  */
-export function validateMarkerReviewOutput(parsed: unknown): MarkerReviewOutput | null {
+export function validateMarkerReviewOutput(
+  parsed: unknown
+): MarkerReviewOutput | null {
   if (!parsed || typeof parsed !== "object") return null;
   const obj = parsed as Record<string, unknown>;
 
@@ -142,14 +150,16 @@ export function validateMarkerReviewOutput(parsed: unknown): MarkerReviewOutput 
   const s = summary as Record<string, unknown>;
   if (typeof s.correctness !== "string") return null;
   if (typeof s.explanation !== "string") return null;
-  if (typeof s.confidence !== "number" || !Number.isFinite(s.confidence)) return null;
+  if (typeof s.confidence !== "number" || !Number.isFinite(s.confidence))
+    return null;
 
   const findings: MarkerFinding[] = [];
   for (const raw of obj.findings) {
     if (!raw || typeof raw !== "object") return null;
     const f = raw as Record<string, unknown>;
 
-    if (typeof f.severity !== "string" || !VALID_SEVERITIES.has(f.severity)) return null;
+    if (typeof f.severity !== "string" || !VALID_SEVERITIES.has(f.severity))
+      return null;
     if (typeof f.description !== "string") return null;
 
     const file = optionalNullableString(f.file);
@@ -222,7 +232,12 @@ export interface MarkerEngine {
   /** Author string stamped on every annotation this engine produces. */
   author: string;
   /** Build the full argv (binary + flags + trailing prompt) for a review run. */
-  buildArgv: (prompt: string, model?: string, cwd?: string, opts?: MarkerBuildOptions) => string[];
+  buildArgv: (
+    prompt: string,
+    model?: string,
+    cwd?: string,
+    opts?: MarkerBuildOptions
+  ) => string[];
   /** Pull readable text out of one parsed stream event, or null if none. */
   extractText: (event: MarkerStreamEvent) => string | null;
   /** Update the stream's provider failure: undefined = unrelated event,
@@ -257,7 +272,10 @@ function cursorAssistantText(event: MarkerStreamEvent): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
     return content
-      .filter((p): p is { type?: string; text?: string } => !!p && typeof p === "object")
+      .filter(
+        (p): p is { type?: string; text?: string } =>
+          !!p && typeof p === "object"
+      )
       .filter((p) => p.type === "text" && typeof p.text === "string")
       .map((p) => p.text as string)
       .join("");
@@ -328,7 +346,8 @@ function cursorFormatLogEvent(event: MarkerStreamEvent): string | null {
     case "system": {
       if (event.subtype === "init") {
         const model = typeof event.model === "string" ? event.model : undefined;
-        const sessionId = typeof event.session_id === "string" ? event.session_id : undefined;
+        const sessionId =
+          typeof event.session_id === "string" ? event.session_id : undefined;
         const bits = ["[init]"];
         if (model) bits.push(`model=${model}`);
         if (sessionId) bits.push(`session=${sessionId}`);
@@ -356,8 +375,11 @@ function cursorFormatLogEvent(event: MarkerStreamEvent): string | null {
     }
     case "result": {
       const duration =
-        typeof event.duration_ms === "number" ? `${event.duration_ms}ms` : undefined;
-      const requestId = typeof event.request_id === "string" ? event.request_id : undefined;
+        typeof event.duration_ms === "number"
+          ? `${event.duration_ms}ms`
+          : undefined;
+      const requestId =
+        typeof event.request_id === "string" ? event.request_id : undefined;
       const bits = ["[result]"];
       if (duration) bits.push(duration);
       if (requestId) bits.push(`request=${requestId}`);
@@ -393,7 +415,7 @@ function cursorBuildArgv(
   prompt: string,
   model?: string,
   cwd?: string,
-  opts?: MarkerBuildOptions,
+  opts?: MarkerBuildOptions
 ): string[] {
   // `auto` is Cursor's default model id — omit --model so the CLI chooses.
   const useModel = !!model && model.toLowerCase() !== "auto";
@@ -469,7 +491,8 @@ function opencodeFormatLogEvent(event: MarkerStreamEvent): string | null {
     }
     case "tool_use": {
       const tool = typeof part?.tool === "string" ? part.tool : "tool";
-      const status = typeof part?.state?.status === "string" ? part.state.status : "";
+      const status =
+        typeof part?.state?.status === "string" ? part.state.status : "";
       return `[${tool}] ${status}`.trimEnd();
     }
     case "error": {
@@ -497,7 +520,11 @@ function opencodeFormatLogEvent(event: MarkerStreamEvent): string | null {
  * (spawnJob already spawns with the build result's `cwd`). `cwd` is accepted
  * only to match the shared `MarkerEngine["buildArgv"]` signature.
  */
-function opencodeBuildArgv(prompt: string, model?: string, _cwd?: string): string[] {
+function opencodeBuildArgv(
+  prompt: string,
+  model?: string,
+  _cwd?: string
+): string[] {
   const useModel = !!model && model.trim().length > 0;
   return [
     "opencode",
@@ -527,12 +554,16 @@ function opencodeBuildArgv(prompt: string, model?: string, _cwd?: string): strin
  */
 function piExtractText(event: MarkerStreamEvent): string | null {
   if (event.type !== "message_end") return null;
-  const message = event.message as { role?: unknown; content?: unknown } | undefined;
+  const message = event.message as
+    | { role?: unknown; content?: unknown }
+    | undefined;
   if (message?.role !== "assistant") return null;
   const content = message.content;
   if (!Array.isArray(content)) return null;
   const text = content
-    .filter((b): b is { type?: string; text?: string } => !!b && typeof b === "object")
+    .filter(
+      (b): b is { type?: string; text?: string } => !!b && typeof b === "object"
+    )
     .filter((b) => b.type === "text" && typeof b.text === "string")
     .map((b) => b.text as string)
     .join("");
@@ -567,7 +598,7 @@ function sanitizeProviderError(message: unknown, fallback: string): string {
   const redacted = collapsed
     .replace(
       /\b((?:api[-_ ]?key|access[-_ ]?token|authorization|client[-_ ]?secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;]+)/gi,
-      "$1[REDACTED]",
+      "$1[REDACTED]"
     )
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [REDACTED]")
     .replace(/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{12,}\b/g, "[REDACTED]");
@@ -583,12 +614,15 @@ function piAssistantError(message: unknown): string | null | undefined {
 
   const stopReason = Reflect.get(message, "stopReason");
   if (stopReason !== "error" && stopReason !== "aborted") {
-    return stopReason === "stop" || stopReason === "length" || stopReason === "toolUse"
+    return stopReason === "stop" ||
+      stopReason === "length" ||
+      stopReason === "toolUse"
       ? null
       : undefined;
   }
 
-  const fallback = stopReason === "aborted" ? "Pi request aborted" : "Pi request failed";
+  const fallback =
+    stopReason === "aborted" ? "Pi request aborted" : "Pi request failed";
   return sanitizeProviderError(Reflect.get(message, "errorMessage"), fallback);
 }
 
@@ -602,7 +636,8 @@ function piExtractError(event: MarkerStreamEvent): string | null | undefined {
   switch (event.type) {
     case "message_update": {
       const assistantEvent = event.assistantMessageEvent;
-      if (!assistantEvent || typeof assistantEvent !== "object") return undefined;
+      if (!assistantEvent || typeof assistantEvent !== "object")
+        return undefined;
       if (Reflect.get(assistantEvent, "type") !== "error") return undefined;
       const nested = piAssistantError(Reflect.get(assistantEvent, "error"));
       if (typeof nested === "string") return nested;
@@ -649,7 +684,10 @@ function piParseModels(stdout: string): MarkerModel[] {
 
     const headerIndex = lines.findIndex((l) => {
       const cols = l.split(/\s+/);
-      return cols[0]?.toLowerCase() === "provider" && cols[1]?.toLowerCase() === "model";
+      return (
+        cols[0]?.toLowerCase() === "provider" &&
+        cols[1]?.toLowerCase() === "model"
+      );
     });
     if (headerIndex === -1) return []; // no recognizable table — e.g. an error/empty message
 
@@ -689,7 +727,9 @@ function piFormatLogEvent(event: MarkerStreamEvent): string | null {
     case "tool_execution_start": {
       const name = typeof event.toolName === "string" ? event.toolName : "tool";
       const args =
-        event.args !== undefined ? JSON.stringify(event.args).slice(0, 100) : "";
+        event.args !== undefined
+          ? JSON.stringify(event.args).slice(0, 100)
+          : "";
       return `[${name}] ${args}`.trimEnd();
     }
     case "message_end": {
@@ -728,7 +768,12 @@ function piFormatLogEvent(event: MarkerStreamEvent): string | null {
  * no auth, extension load failure), which is a separate, correctly-surfaced
  * failure mode.
  */
-function piBuildArgv(prompt: string, model?: string, cwd?: string, opts?: MarkerBuildOptions): string[] {
+function piBuildArgv(
+  prompt: string,
+  model?: string,
+  cwd?: string,
+  opts?: MarkerBuildOptions
+): string[] {
   void cwd; // no cwd flag exists — spawn cwd is authoritative (see comment above)
   const useModel = !!model && model.trim().length > 0;
   return [
@@ -774,7 +819,9 @@ function piBuildArgv(prompt: string, model?: string, cwd?: string, opts?: Marker
 function copilotExtractText(event: MarkerStreamEvent): string | null {
   if (event.type !== "assistant.message") return null;
   const data = event.data as { content?: unknown } | undefined;
-  return typeof data?.content === "string" && data.content ? data.content : null;
+  return typeof data?.content === "string" && data.content
+    ? data.content
+    : null;
 }
 
 /**
@@ -832,12 +879,16 @@ function copilotFormatLogEvent(event: MarkerStreamEvent): string | null {
     }
     case "tool.execution_start": {
       const name = typeof data?.toolName === "string" ? data.toolName : "tool";
-      const args = data?.arguments !== undefined ? JSON.stringify(data.arguments).slice(0, 100) : "";
+      const args =
+        data?.arguments !== undefined
+          ? JSON.stringify(data.arguments).slice(0, 100)
+          : "";
       return `[${name}] ${args}`.trimEnd();
     }
     case "tool.execution_complete": {
       const error = data?.error as { message?: unknown } | undefined;
-      if (error && typeof error.message === "string") return `[tool] ${error.message}`;
+      if (error && typeof error.message === "string")
+        return `[tool] ${error.message}`;
       return null; // success — the start line already showed the call
     }
     case "assistant.message": {
@@ -872,8 +923,13 @@ function copilotFormatLogEvent(event: MarkerStreamEvent): string | null {
  * the value of `-p`, passed last. `--model` is omitted when empty or `auto`
  * so Copilot picks its own default.
  */
-function copilotBuildArgv(prompt: string, model?: string, cwd?: string): string[] {
-  const useModel = !!model && model.trim().length > 0 && model.toLowerCase() !== "auto";
+function copilotBuildArgv(
+  prompt: string,
+  model?: string,
+  cwd?: string
+): string[] {
+  const useModel =
+    !!model && model.trim().length > 0 && model.toLowerCase() !== "auto";
   return [
     "copilot",
     ...(cwd ? ["-C", cwd] : []),
@@ -1006,7 +1062,10 @@ export interface MarkerStreamReduction {
  * chunk boundaries never corrupt a record because the whole buffer is joined
  * before splitting on newlines.
  */
-export function reduceMarkerStream(stdout: string, engine: MarkerEngine): MarkerStreamReduction {
+export function reduceMarkerStream(
+  stdout: string,
+  engine: MarkerEngine
+): MarkerStreamReduction {
   let canonicalText = "";
   let recordCount = 0;
   let providerError: string | null = null;
@@ -1046,7 +1105,11 @@ export function reduceMarkerStream(stdout: string, engine: MarkerEngine): Marker
  * mentions in the diff or the model's prose (which lack the nonce) are ignored
  * rather than mistaken for delimiters.
  */
-export function extractLastMarkerBlock(text: string, openTag: string, closeTag: string): string | null {
+export function extractLastMarkerBlock(
+  text: string,
+  openTag: string,
+  closeTag: string
+): string | null {
   let result: string | null = null;
   let searchFrom = 0;
 
@@ -1075,14 +1138,22 @@ export function extractLastMarkerBlock(text: string, openTag: string, closeTag: 
  * ANY failure (missing marker, malformed JSON, schema mismatch) so the caller
  * can fail the job.
  */
-export function parseMarkerStreamOutput(stdout: string, engine: MarkerEngine, nonce: string): MarkerReviewOutput | null {
+export function parseMarkerStreamOutput(
+  stdout: string,
+  engine: MarkerEngine,
+  nonce: string
+): MarkerReviewOutput | null {
   if (!stdout || !stdout.trim()) return null;
   if (!nonce) return null; // no expected nonce → cannot trust any block
 
   const { canonicalText } = reduceMarkerStream(stdout, engine);
   if (!canonicalText) return null;
 
-  const block = extractLastMarkerBlock(canonicalText, markerOpen(nonce), markerClose(nonce));
+  const block = extractLastMarkerBlock(
+    canonicalText,
+    markerOpen(nonce),
+    markerClose(nonce)
+  );
   if (block === null) return null;
 
   let parsed: unknown;
@@ -1104,7 +1175,10 @@ export function parseMarkerStreamOutput(stdout: string, engine: MarkerEngine, no
  * formatter. Returns a human-readable string, or null if the line should be
  * skipped (unparseable or not log-worthy).
  */
-export function formatMarkerLogEvent(line: string, engine: MarkerEngine): string | null {
+export function formatMarkerLogEvent(
+  line: string,
+  engine: MarkerEngine
+): string | null {
   let event: MarkerStreamEvent;
   try {
     event = JSON.parse(line) as MarkerStreamEvent;
@@ -1262,12 +1336,18 @@ summary.`;
 export function composeMarkerReviewPrompt(
   profile: ResolvedReviewProfile | undefined,
   userMessage: string,
-  nonce: string,
+  nonce: string
 ): string {
   const head = profileHasCustomSection(profile)
     ? (profile as ResolvedReviewProfile).instructions.trim()
     : MARKER_REVIEW_METHODOLOGY;
-  return head + "\n\n" + buildMarkerOutputContract(nonce) + "\n\n---\n\n" + userMessage;
+  return (
+    head +
+    "\n\n" +
+    buildMarkerOutputContract(nonce) +
+    "\n\n---\n\n" +
+    userMessage
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1284,7 +1364,7 @@ export function buildMarkerCommand(
   prompt: string,
   model?: string,
   cwd?: string,
-  opts?: MarkerBuildOptions,
+  opts?: MarkerBuildOptions
 ): MarkerCommandResult {
   return { command: engine.buildArgv(prompt, model, cwd, opts) };
 }
@@ -1303,9 +1383,15 @@ export function transformMarkerFindings(
   source: string,
   author: string,
   cwd?: string,
-  pathTransform?: (path: string) => string,
+  pathTransform?: (path: string) => string
 ): MarkerReviewAnnotationInput[] {
   // Routing (line / whole-file / general) is shared with Claude in
   // review-findings.ts — nothing is dropped; only the author differs per engine.
-  return transformSeverityFindings(findings, source, author, cwd, pathTransform);
+  return transformSeverityFindings(
+    findings,
+    source,
+    author,
+    cwd,
+    pathTransform
+  );
 }

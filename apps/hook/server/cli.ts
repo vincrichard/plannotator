@@ -19,7 +19,7 @@ export interface ParsedUninstallOptions {
  * Parse the deliberately small, non-overlapping uninstall flag surface.
  */
 export function parseUninstallOptions(
-  args: readonly string[],
+  args: readonly string[]
 ): ParsedUninstallOptions {
   let purge = false;
   let yes = false;
@@ -49,7 +49,7 @@ export function parseUninstallOptions(
  */
 export function isUninstallConfirmationAccepted(
   answer: string,
-  purge: boolean,
+  purge: boolean
 ): boolean {
   const normalized = answer.trim().toLowerCase();
   return purge
@@ -58,7 +58,7 @@ export function isUninstallConfirmationAccepted(
 }
 
 export function parseStrictAnnotateOptions(
-  args: string[],
+  args: string[]
 ): ParsedStrictAnnotateOptions {
   let requireApproval = false;
   let resultFile: string | undefined;
@@ -93,17 +93,17 @@ export function parseStrictAnnotateOptions(
   }
   if (remainingArgs[0] !== "annotate") {
     throw new Error(
-      "--require-approval and --result-file are only valid with annotate",
+      "--require-approval and --result-file are only valid with annotate"
     );
   }
   if (!remainingArgs.includes("--gate") || !remainingArgs.includes("--json")) {
     throw new Error(
-      "--require-approval and --result-file require --gate --json",
+      "--require-approval and --result-file require --gate --json"
     );
   }
   if (remainingArgs.includes("--hook")) {
     throw new Error(
-      "--require-approval and --result-file cannot be used with --hook",
+      "--require-approval and --result-file cannot be used with --hook"
     );
   }
 
@@ -136,7 +136,7 @@ export function formatVersion(): string {
 
 export function isInteractiveNoArgInvocation(
   args: string[],
-  stdinIsTTY: boolean | undefined,
+  stdinIsTTY: boolean | undefined
 ): boolean {
   return args.length === 0 && stdinIsTTY === true;
 }
@@ -187,7 +187,10 @@ export function formatTopLevelHelp(): string {
  * `inbox` (the Plannotator Inbox) was the last one to launch. Today: the
  * opt-in T3 Code connection (`t3`, and `t3-hook`, its Claude hook).
  */
-export const HIDDEN_SUBCOMMANDS: ReadonlySet<string> = new Set<string>(["t3", "t3-hook"]);
+export const HIDDEN_SUBCOMMANDS: ReadonlySet<string> = new Set<string>([
+  "t3",
+  "t3-hook",
+]);
 
 /**
  * `plannotator inbox`'s commands and flags. `plannotator inbox --help` prints
@@ -219,7 +222,7 @@ export const INBOX_COMMAND_USAGE = [
   "                                  starts nothing.",
   "",
   "Over the tailnet at every start: the Inbox's Settings, PLANNOTATOR_INBOX_TAILSCALE=1,",
-  "or { \"inboxTailscale\": true } in config.json. Agents and MCP stay on this computer;",
+  'or { "inboxTailscale": true } in config.json. Agents and MCP stay on this computer;',
   "another Tailscale login is let in only when config.json inboxTailscaleAllow names it.",
   "",
   "A person's plannotator inbox (not --background) also connects the agents found on",
@@ -243,7 +246,7 @@ export const UPDATE_COMMAND_USAGE = [
   "  --check       Only ask GitHub whether a newer release exists; install nothing",
   "",
   "Asks GitHub even when automatic update checks are off (PLANNOTATOR_UPDATE_CHECK=0",
-  "or { \"updateCheck\": false }), because you asked. Exit codes: 0 up to date or",
+  'or { "updateCheck": false }), because you asked. Exit codes: 0 up to date or',
   "updated, 1 the update failed or could not run, 2 usage, 130 interrupted.",
 ].join("\n");
 
@@ -277,10 +280,10 @@ export const SUBCOMMAND_HELP: Record<string, string> = {
     "  --patch-file  Display a static unified diff from a file, or use - for stdin",
     "  --no-git-remote-check",
     "                Never contact the git remote this session: no ls-remote for the",
-    "                default branch or the \"behind GitHub\" check. The compare target",
+    '                default branch or the "behind GitHub" check. The compare target',
     "                stays what local refs resolve to; Fetch still works. Useful when",
     "                SSH auth costs a hardware-key touch. Also PLANNOTATOR_GIT_REMOTE_CHECK=0",
-    "                or { \"gitRemoteCheck\": false } in ~/.plannotator/config.json.",
+    '                or { "gitRemoteCheck": false } in ~/.plannotator/config.json.',
     "  --tailscale   Publish the loopback session over your tailnet via tailscale serve (HTTPS)",
     "  --json        Emit one decision/message JSON record instead of plaintext",
     "  PR_URL        GitHub PR, GitLab MR or Bitbucket Cloud PR URL to review",

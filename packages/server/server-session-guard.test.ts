@@ -17,19 +17,26 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startPlannotatorServer } from "./index";
-import { startAnnotateServer as startBunAnnotateServer } from "./annotate";
-import { startReviewServer as startBunReviewServer } from "./review";
+
+import { SERVER_SESSION_MISMATCH_CODE } from "@plannotator/shared/server-session";
+
 import {
   startAnnotateServer as startPiAnnotateServer,
   startPlanReviewServer as startPiPlanServer,
   startReviewServer as startPiReviewServer,
 } from "../../apps/pi-extension/server";
-import { SERVER_SESSION_MISMATCH_CODE } from "@plannotator/shared/server-session";
+import { startAnnotateServer as startBunAnnotateServer } from "./annotate";
+import { startPlannotatorServer } from "./index";
+import { startReviewServer as startBunReviewServer } from "./review";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH = "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n";
-const ENV_KEYS = ["PLANNOTATOR_DATA_DIR", "PLANNOTATOR_AI", "PLANNOTATOR_PORT", "PLANNOTATOR_REMOTE"] as const;
+const ENV_KEYS = [
+  "PLANNOTATOR_DATA_DIR",
+  "PLANNOTATOR_AI",
+  "PLANNOTATOR_PORT",
+  "PLANNOTATOR_REMOTE",
+] as const;
 
 let saved: Record<string, string | undefined> | null = null;
 const tempDirs: string[] = [];
@@ -56,7 +63,8 @@ afterEach(() => {
     }
     saved = null;
   }
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 interface Running {
@@ -85,7 +93,12 @@ const annotateDecisions = [
   { path: "/api/approve", body: {} },
   { path: "/api/feedback", body: { feedback: "note", annotations: [] } },
 ];
-const reviewDecisions = [{ path: "/api/feedback", body: { approved: false, feedback: "fix", annotations: [] } }];
+const reviewDecisions = [
+  {
+    path: "/api/feedback",
+    body: { approved: false, feedback: "fix", annotations: [] },
+  },
+];
 
 function planText(): string {
   return `# Server session guard ${Math.random().toString(36).slice(2, 10)}\n\nStep.\n`;
@@ -101,14 +114,24 @@ const cases: Case[] = [
   {
     name: "Bun plan",
     surface: "plan",
-    start: async () => (await startPlannotatorServer({ plan: planText(), htmlContent: MINIMAL_HTML, origin: "claude-code" })) as unknown as Running,
+    start: async () =>
+      (await startPlannotatorServer({
+        plan: planText(),
+        htmlContent: MINIMAL_HTML,
+        origin: "claude-code",
+      })) as unknown as Running,
     payloadPath: "/api/plan",
     decisions: planDecisions,
   },
   {
     name: "Pi plan",
     surface: "plan",
-    start: async () => (await startPiPlanServer({ plan: planText(), htmlContent: MINIMAL_HTML, origin: "pi" })) as unknown as Running,
+    start: async () =>
+      (await startPiPlanServer({
+        plan: planText(),
+        htmlContent: MINIMAL_HTML,
+        origin: "pi",
+      })) as unknown as Running,
     payloadPath: "/api/plan",
     decisions: planDecisions,
   },
@@ -116,7 +139,12 @@ const cases: Case[] = [
     name: "Bun annotate",
     surface: "annotate",
     start: async (dir) =>
-      (await startBunAnnotateServer({ markdown: "# Doc\n", filePath: docFile(dir), htmlContent: MINIMAL_HTML, gate: true })) as unknown as Running,
+      (await startBunAnnotateServer({
+        markdown: "# Doc\n",
+        filePath: docFile(dir),
+        htmlContent: MINIMAL_HTML,
+        gate: true,
+      })) as unknown as Running,
     payloadPath: "/api/plan",
     decisions: annotateDecisions,
   },
@@ -124,7 +152,12 @@ const cases: Case[] = [
     name: "Pi annotate",
     surface: "annotate",
     start: async (dir) =>
-      (await startPiAnnotateServer({ markdown: "# Doc\n", filePath: docFile(dir), htmlContent: MINIMAL_HTML, gate: true })) as unknown as Running,
+      (await startPiAnnotateServer({
+        markdown: "# Doc\n",
+        filePath: docFile(dir),
+        htmlContent: MINIMAL_HTML,
+        gate: true,
+      })) as unknown as Running,
     payloadPath: "/api/plan",
     decisions: annotateDecisions,
   },
@@ -132,7 +165,12 @@ const cases: Case[] = [
     name: "Bun review",
     surface: "review",
     start: async () =>
-      (await startBunReviewServer({ rawPatch: PATCH, gitRef: "HEAD", origin: "claude-code", htmlContent: MINIMAL_HTML })) as unknown as Running,
+      (await startBunReviewServer({
+        rawPatch: PATCH,
+        gitRef: "HEAD",
+        origin: "claude-code",
+        htmlContent: MINIMAL_HTML,
+      })) as unknown as Running,
     payloadPath: "/api/diff",
     decisions: reviewDecisions,
   },
@@ -140,7 +178,12 @@ const cases: Case[] = [
     name: "Pi review",
     surface: "review",
     start: async () =>
-      (await startPiReviewServer({ rawPatch: PATCH, gitRef: "HEAD", origin: "pi", htmlContent: MINIMAL_HTML })) as unknown as Running,
+      (await startPiReviewServer({
+        rawPatch: PATCH,
+        gitRef: "HEAD",
+        origin: "pi",
+        htmlContent: MINIMAL_HTML,
+      })) as unknown as Running,
     payloadPath: "/api/diff",
     decisions: reviewDecisions,
   },
@@ -155,14 +198,19 @@ async function post(url: string, body?: Record<string, unknown>) {
 }
 
 async function nonceOf(server: Running, path: string): Promise<string> {
-  const payload = (await (await fetch(`${server.url}${path}`)).json()) as { serverSession?: unknown };
+  const payload = (await (await fetch(`${server.url}${path}`)).json()) as {
+    serverSession?: unknown;
+  };
   expect(typeof payload.serverSession).toBe("string");
   return payload.serverSession as string;
 }
 
 /** Whether the decision promise settled within a short wait. */
 async function settled(promise: Promise<unknown>): Promise<boolean> {
-  return Promise.race([promise.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 150))]);
+  return Promise.race([
+    promise.then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 150)),
+  ]);
 }
 
 for (const c of cases) {
@@ -172,7 +220,9 @@ for (const c of cases) {
       const a = await c.start(dir);
       const b = await c.start(dir);
       try {
-        expect(await nonceOf(a, c.payloadPath)).not.toBe(await nonceOf(b, c.payloadPath));
+        expect(await nonceOf(a, c.payloadPath)).not.toBe(
+          await nonceOf(b, c.payloadPath)
+        );
       } finally {
         await a.stop();
         await b.stop();
@@ -184,13 +234,21 @@ for (const c of cases) {
         const server = await c.start(sandbox());
         try {
           const pending = server.waitForDecision();
-          const refused = await post(`${server.url}${decision.path}`, { ...decision.body, serverSession: "0".repeat(32) });
+          const refused = await post(`${server.url}${decision.path}`, {
+            ...decision.body,
+            serverSession: "0".repeat(32),
+          });
           expect(refused.status).toBe(409);
-          expect(((await refused.json()) as { code?: string }).code).toBe(SERVER_SESSION_MISMATCH_CODE);
+          expect(((await refused.json()) as { code?: string }).code).toBe(
+            SERVER_SESSION_MISMATCH_CODE
+          );
           expect(await settled(pending)).toBe(false);
           // The session is still open for its own tab.
           const nonce = await nonceOf(server, c.payloadPath);
-          const accepted = await post(`${server.url}${decision.path}`, { ...decision.body, serverSession: nonce });
+          const accepted = await post(`${server.url}${decision.path}`, {
+            ...decision.body,
+            serverSession: nonce,
+          });
           expect(accepted.status).toBe(200);
           expect(await settled(pending)).toBe(true);
         } finally {
@@ -202,7 +260,10 @@ for (const c of cases) {
         const server = await c.start(sandbox());
         try {
           const pending = server.waitForDecision();
-          const response = await post(`${server.url}${decision.path}`, decision.body);
+          const response = await post(
+            `${server.url}${decision.path}`,
+            decision.body
+          );
           expect(response.status).toBe(200);
           expect(await settled(pending)).toBe(true);
         } finally {
@@ -216,7 +277,9 @@ for (const c of cases) {
         const server = await c.start(sandbox());
         try {
           const pending = server.waitForDecision();
-          const refused = await post(`${server.url}/api/exit?serverSession=${"f".repeat(32)}`);
+          const refused = await post(
+            `${server.url}/api/exit?serverSession=${"f".repeat(32)}`
+          );
           expect(refused.status).toBe(409);
           expect(await settled(pending)).toBe(false);
           const accepted = await post(`${server.url}/api/exit`);
@@ -263,15 +326,30 @@ for (const runtime of ["bun", "pi"] as const) {
         prMetadata: PR_METADATA as never,
         prReviewSubmitter: submitter,
       };
-      const server = runtime === "bun" ? await startBunReviewServer(options) : await startPiReviewServer(options as never);
+      const server =
+        runtime === "bun"
+          ? await startBunReviewServer(options)
+          : await startPiReviewServer(options as never);
       try {
         const nonce = await nonceOf(server as never, "/api/diff");
-        const body = { action: "comment", body: "Looks off.", fileComments: [] };
-        const refused = await post(`${server.url}/api/pr-action`, { ...body, serverSession: "0".repeat(32) });
+        const body = {
+          action: "comment",
+          body: "Looks off.",
+          fileComments: [],
+        };
+        const refused = await post(`${server.url}/api/pr-action`, {
+          ...body,
+          serverSession: "0".repeat(32),
+        });
         expect(refused.status).toBe(409);
-        expect(((await refused.json()) as { code?: string }).code).toBe(SERVER_SESSION_MISMATCH_CODE);
+        expect(((await refused.json()) as { code?: string }).code).toBe(
+          SERVER_SESSION_MISMATCH_CODE
+        );
         expect(posted).toHaveLength(0);
-        const accepted = await post(`${server.url}/api/pr-action`, { ...body, serverSession: nonce });
+        const accepted = await post(`${server.url}/api/pr-action`, {
+          ...body,
+          serverSession: nonce,
+        });
         expect(accepted.status).not.toBe(409);
         expect(posted).toHaveLength(1);
       } finally {

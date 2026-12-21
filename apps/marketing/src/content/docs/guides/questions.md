@@ -56,15 +56,18 @@ Answers come first in the feedback, under "Answers to your questions":
 2 of 3 questions answered.
 
 ### Q1. Where should losing conflict versions be kept? (line 22)
-Answer: Local only, purged after 30 days (your recommendation)
-Note: keep the log reachable from the debug menu.
+
+Answer: Local only, purged after 30 days (your recommendation) Note: keep the log reachable from the debug menu.
 
 ### Q2. Which sync indicators ship in v1? (line 45)
+
 Answer:
+
 - Per-document synced / pending / failed dot
 - Global offline banner
 
 ### Unanswered
+
 - Q3. Describe the manual test you'd run before calling offline sync shippable. (line 58)
 ```
 

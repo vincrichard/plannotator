@@ -9,6 +9,7 @@
 ---
 
 Decision trail:
+
 - ADR: `adr/decisions/004-annotate-pr-description-and-comments-20260630-155000.md` (Decision 7's `exportMessageAnnotations`-for-comments is superseded — see spec)
 - Spec (greenlit, with preflight findings): `adr/specs/comment-annotation-phase2-20260630-193000.md`
 - Phase 1 (reference): `adr/specs/description-annotation-phase1-20260630-171500.md`, `adr/intent-description-annotation-phase1-20260630-180000.md`

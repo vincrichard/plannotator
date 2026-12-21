@@ -9,6 +9,7 @@
 ---
 
 Research & decision trail:
+
 - ADR: `adr/decisions/004-annotate-pr-description-and-comments-20260630-155000.md`
 - Spec (final, greenlit): `adr/specs/description-annotation-phase1-20260630-171500.md`
 - Synthesis / confidence: `adr/research/synthesis-description-annotation-20260630-174500.md`

@@ -1,6 +1,6 @@
-import React, { useRef, useEffect } from 'react';
-import { applyHighlight } from '@plannotator/ui/utils/codeHighlight';
-import { useFenceTheme } from '@plannotator/ui/hooks/useFenceTheme';
+import { useFenceTheme } from "@plannotator/ui/hooks/useFenceTheme";
+import { applyHighlight } from "@plannotator/ui/utils/codeHighlight";
+import React, { useRef, useEffect } from "react";
 
 /**
  * A single highlighted code element, rendered by the same Shiki instance and in
@@ -10,13 +10,16 @@ import { useFenceTheme } from '@plannotator/ui/hooks/useFenceTheme';
  * auto-detection, so a snippet whose file type we do not recognise renders as
  * plain text rather than being guessed at.
  */
-export const HighlightedCode: React.FC<{ code: string; language?: string }> = ({ code, language }) => {
+export const HighlightedCode: React.FC<{ code: string; language?: string }> = ({
+  code,
+  language,
+}) => {
   const codeRef = useRef<HTMLElement>(null);
   const fenceTheme = useFenceTheme();
 
   useEffect(() => {
     if (codeRef.current) {
-      codeRef.current.className = language ? `language-${language}` : '';
+      codeRef.current.className = language ? `language-${language}` : "";
       applyHighlight(codeRef.current, code, language, fenceTheme);
     }
   }, [code, language, fenceTheme]);

@@ -1,9 +1,20 @@
-import type { PluginAPI, PluginCommandContext, ThreadMessage } from "@ampcode/plugin";
-import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+  existsSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, posix, resolve, win32 } from "node:path";
 import { fileURLToPath as nodeFileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+
+import type {
+  PluginAPI,
+  PluginCommandContext,
+  ThreadMessage,
+} from "@ampcode/plugin";
 
 const CATEGORY = "Plannotator";
 const INSTALL_URL = "https://plannotator.ai/docs/getting-started/installation/";
@@ -68,12 +79,13 @@ export default function plannotatorAmpPlugin(amp: PluginAPI) {
     {
       title: "Review changes",
       category: CATEGORY,
-      description: "Open Plannotator code review for the current workspace changes.",
+      description:
+        "Open Plannotator code review for the current workspace changes.",
     },
     async (ctx) => {
       const result = await runPlannotator(amp, ctx, ["review", "--json"]);
       await handleReviewResult(ctx, result);
-    },
+    }
   );
 
   amp.registerCommand(
@@ -81,21 +93,27 @@ export default function plannotatorAmpPlugin(amp: PluginAPI) {
     {
       title: "Review changes or PR",
       category: CATEGORY,
-      description: "Open Plannotator code review for local changes, another directory, or a PR/MR URL.",
+      description:
+        "Open Plannotator code review for local changes, another directory, or a PR/MR URL.",
     },
     async (ctx) => {
       const target = await ctx.ui.input({
         title: "Review changes or PR",
-        helpText: "Leave blank for local git changes, or enter one directory (quote paths with spaces), a PR/MR URL, or review arguments such as --git or --base <ref> (open against a specific base, session-only).",
+        helpText:
+          "Leave blank for local git changes, or enter one directory (quote paths with spaces), a PR/MR URL, or review arguments such as --git or --base <ref> (open against a specific base, session-only).",
         submitButtonText: "Review",
       });
 
       const reviewArgs = parseReviewTargetInput(target);
       if (!reviewArgs) return;
 
-      const result = await runPlannotator(amp, ctx, ["review", ...reviewArgs, "--json"]);
+      const result = await runPlannotator(amp, ctx, [
+        "review",
+        ...reviewArgs,
+        "--json",
+      ]);
       await handleReviewResult(ctx, result);
-    },
+    }
   );
 
   amp.registerCommand(
@@ -103,7 +121,8 @@ export default function plannotatorAmpPlugin(amp: PluginAPI) {
     {
       title: "Annotate file",
       category: CATEGORY,
-      description: "Open Plannotator annotation UI for a markdown/html file, folder, or URL.",
+      description:
+        "Open Plannotator annotation UI for a markdown/html file, folder, or URL.",
     },
     async (ctx) => {
       const target = await ctx.ui.input({
@@ -117,9 +136,13 @@ export default function plannotatorAmpPlugin(amp: PluginAPI) {
       if (args.length === 0) return;
       const filePath = findFirstPositionalArg(args) ?? args[0];
 
-      const result = await runPlannotator(amp, ctx, ["annotate", ...args, "--json"]);
+      const result = await runPlannotator(amp, ctx, [
+        "annotate",
+        ...args,
+        "--json",
+      ]);
       await handleAnnotateResult(ctx, result, { kind: "file", filePath });
-    },
+    }
   );
 
   amp.registerCommand(
@@ -127,7 +150,8 @@ export default function plannotatorAmpPlugin(amp: PluginAPI) {
     {
       title: "Annotate last answer",
       category: CATEGORY,
-      description: "Open Plannotator annotation UI for Amp's latest assistant message.",
+      description:
+        "Open Plannotator annotation UI for Amp's latest assistant message.",
     },
     async (ctx) => {
       if (!ctx.thread) {
@@ -151,12 +175,20 @@ export default function plannotatorAmpPlugin(amp: PluginAPI) {
             amp,
             ctx,
             ["annotate-last", "--stdin", "--json"],
-            { stdin: message, runtime },
+            { stdin: message, runtime }
           );
         } else {
-          tempFile = join(tmpdir(), `plannotator-amp-last-${process.pid}-${Date.now()}-${randomUUID()}.md`);
+          tempFile = join(
+            tmpdir(),
+            `plannotator-amp-last-${process.pid}-${Date.now()}-${randomUUID()}.md`
+          );
           writeFileSync(tempFile, message, "utf8");
-          result = await runPlannotator(amp, ctx, ["annotate", tempFile, "--json"], { runtime });
+          result = await runPlannotator(
+            amp,
+            ctx,
+            ["annotate", tempFile, "--json"],
+            { runtime }
+          );
         }
       } finally {
         if (tempFile) {
@@ -169,7 +201,7 @@ export default function plannotatorAmpPlugin(amp: PluginAPI) {
       }
 
       await handleAnnotateResult(ctx, result, { kind: "message" });
-    },
+    }
   );
 }
 
@@ -228,14 +260,16 @@ function parseAnnotateDecision(raw: string): AnnotateDecision | null {
 
 export function formatAnnotationFeedback(
   decision: AnnotateDecision,
-  options: { kind: "file"; filePath: string } | { kind: "message" },
+  options: { kind: "file"; filePath: string } | { kind: "message" }
 ): string | null {
   // Approved-with-notes carries reviewer guidance in `feedback` (#1092); only
   // dismissed decisions and note-less approvals have nothing to surface.
-  if (decision.decision !== "annotated" && decision.decision !== "approved") return null;
+  if (decision.decision !== "annotated" && decision.decision !== "approved")
+    return null;
   // A Done with nothing to send carries the zero-state sentence as feedback;
   // there is nothing for the agent (#1701).
-  if (decision.decision === "annotated" && decision.nothingToSend === true) return null;
+  if (decision.decision === "annotated" && decision.nothingToSend === true)
+    return null;
 
   const feedback = decision.feedback?.trim();
   if (!feedback) return null;
@@ -246,7 +280,7 @@ export function formatAnnotationFeedback(
     const template = getConfiguredPrompt(
       config,
       "approvedWithNotes",
-      DEFAULT_ANNOTATE_APPROVED_WITH_NOTES_PROMPT,
+      DEFAULT_ANNOTATE_APPROVED_WITH_NOTES_PROMPT
     );
     const context = options.kind === "file" ? `File: ${options.filePath}` : "";
     return resolveTemplate(template, {
@@ -257,7 +291,11 @@ export function formatAnnotationFeedback(
   }
 
   if (options.kind === "file") {
-    const template = getConfiguredPrompt(config, "fileFeedback", DEFAULT_ANNOTATE_FILE_FEEDBACK_PROMPT);
+    const template = getConfiguredPrompt(
+      config,
+      "fileFeedback",
+      DEFAULT_ANNOTATE_FILE_FEEDBACK_PROMPT
+    );
     return resolveTemplate(template, {
       fileHeader: "File",
       filePath: options.filePath,
@@ -265,10 +303,13 @@ export function formatAnnotationFeedback(
     });
   }
 
-  const template = getConfiguredPrompt(config, "messageFeedback", DEFAULT_ANNOTATE_MESSAGE_FEEDBACK_PROMPT);
+  const template = getConfiguredPrompt(
+    config,
+    "messageFeedback",
+    DEFAULT_ANNOTATE_MESSAGE_FEEDBACK_PROMPT
+  );
   return resolveTemplate(template, { feedback });
 }
-
 
 export function splitCommandArgs(input: string): string[] {
   const args: string[] = [];
@@ -340,19 +381,31 @@ export function findFirstPositionalArg(args: string[]): string | null {
   return null;
 }
 
-export function parseReviewTargetInput(target: string | undefined): string[] | null {
+export function parseReviewTargetInput(
+  target: string | undefined
+): string[] | null {
   if (target === undefined) return null;
   return target.trim() ? splitCommandArgs(target) : [];
 }
 
-async function getLatestAssistantText(ctx: CommandContext): Promise<string | null> {
+async function getLatestAssistantText(
+  ctx: CommandContext
+): Promise<string | null> {
   if (!ctx.thread) return null;
 
-  const latest = await ctx.thread.messages({ from: "end", limit: 1, roles: ["assistant"] });
+  const latest = await ctx.thread.messages({
+    from: "end",
+    limit: 1,
+    roles: ["assistant"],
+  });
   const latestText = latest.map(extractTextFromThreadMessage).find(Boolean);
   if (latestText) return latestText;
 
-  const recent = await ctx.thread.messages({ from: "end", limit: 20, roles: ["assistant"] });
+  const recent = await ctx.thread.messages({
+    from: "end",
+    limit: 20,
+    roles: ["assistant"],
+  });
   for (let i = recent.length - 1; i >= 0; i -= 1) {
     const text = extractTextFromThreadMessage(recent[i]);
     if (text) return text;
@@ -361,7 +414,10 @@ async function getLatestAssistantText(ctx: CommandContext): Promise<string | nul
   return null;
 }
 
-async function handleReviewResult(ctx: CommandContext, result: RunResult): Promise<void> {
+async function handleReviewResult(
+  ctx: CommandContext,
+  result: RunResult
+): Promise<void> {
   if (await notifyFailure(ctx, result, "review")) return;
 
   const decision = parseReviewDecision(result.stdout);
@@ -380,7 +436,7 @@ async function handleReviewResult(ctx: CommandContext, result: RunResult): Promi
 async function handleAnnotateResult(
   ctx: CommandContext,
   result: RunResult,
-  options: { kind: "file"; filePath: string } | { kind: "message" },
+  options: { kind: "file"; filePath: string } | { kind: "message" }
 ): Promise<void> {
   if (await notifyFailure(ctx, result, "annotate")) return;
 
@@ -415,9 +471,14 @@ async function handleAnnotateResult(
   await appendFeedback(ctx, feedback);
 }
 
-async function appendFeedback(ctx: CommandContext, content: string): Promise<void> {
+async function appendFeedback(
+  ctx: CommandContext,
+  content: string
+): Promise<void> {
   if (!ctx.thread) {
-    await ctx.ui.notify("Plannotator produced feedback, but there is no active Amp thread.");
+    await ctx.ui.notify(
+      "Plannotator produced feedback, but there is no active Amp thread."
+    );
     return;
   }
 
@@ -427,7 +488,7 @@ async function appendFeedback(ctx: CommandContext, content: string): Promise<voi
 async function notifyFailure(
   ctx: CommandContext,
   result: RunResult,
-  mode: "review" | "annotate",
+  mode: "review" | "annotate"
 ): Promise<boolean> {
   if (!result.error && result.status === 0) return false;
 
@@ -435,25 +496,28 @@ async function notifyFailure(
     .filter(Boolean)
     .join("\n")
     .trim();
-  const missingExecutable = /\bENOENT\b/i.test(details) ||
+  const missingExecutable =
+    /\bENOENT\b/i.test(details) ||
     /executable not found/i.test(details) ||
     /command not found/i.test(details);
   const installHint = missingExecutable
     ? `\n\nInstall the CLI first: ${INSTALL_URL}`
     : "";
 
-  await ctx.ui.notify(`Plannotator ${mode} failed.${details ? `\n\n${details}` : ""}${installHint}`);
+  await ctx.ui.notify(
+    `Plannotator ${mode} failed.${details ? `\n\n${details}` : ""}${installHint}`
+  );
   return true;
 }
 
 async function notifyInvalidStructuredOutput(
   ctx: CommandContext,
   result: RunResult,
-  mode: "review" | "annotate",
+  mode: "review" | "annotate"
 ): Promise<void> {
   const stderr = result.stderr ? `\n\nCLI stderr:\n${result.stderr}` : "";
   await ctx.ui.notify(
-    `Plannotator ${mode} returned invalid structured output. Update the Plannotator CLI and reload the Amp plugin: ${INSTALL_URL}\n\nNo decision was delivered to the thread. Captured output is included below so you can recover any feedback manually.\n\nCLI stdout:\n${result.stdout || "(empty stdout)"}${stderr}`,
+    `Plannotator ${mode} returned invalid structured output. Update the Plannotator CLI and reload the Amp plugin: ${INSTALL_URL}\n\nNo decision was delivered to the thread. Captured output is included below so you can recover any feedback manually.\n\nCLI stdout:\n${result.stdout || "(empty stdout)"}${stderr}`
   );
 }
 
@@ -461,12 +525,15 @@ async function runPlannotator(
   amp: PluginAPI,
   ctx: CommandContext,
   args: string[],
-  options: { stdin?: string; runtime?: PlannotatorRuntime } = {},
+  options: { stdin?: string; runtime?: PlannotatorRuntime } = {}
 ): Promise<RunResult> {
   const cwd = await resolveCwd(ctx);
-  const runtime = options.runtime ?? await getPlannotatorRuntime();
+  const runtime = options.runtime ?? (await getPlannotatorRuntime());
   const readyFile = runtime.features.readyFile
-    ? join(tmpdir(), `plannotator-amp-${process.pid}-${Date.now()}-${randomUUID()}.jsonl`)
+    ? join(
+        tmpdir(),
+        `plannotator-amp-${process.pid}-${Date.now()}-${randomUUID()}.jsonl`
+      )
     : null;
   const command = [...runtime.command, ...args];
   const env = buildEnv(buildPlannotatorEnv(cwd, readyFile));
@@ -523,12 +590,19 @@ async function runPlannotator(
     // Temporary ready file may not exist if the command failed early.
   }
 
-  const readyTimedOut = readyPromise ? (await readyPromise) === "timeout" : false;
+  const readyTimedOut = readyPromise
+    ? (await readyPromise) === "timeout"
+    : false;
   return {
     status,
     stdout,
     stderr,
-    ...(readyTimedOut ? { error: "Timed out waiting for Plannotator to publish its browser URL." } : {}),
+    ...(readyTimedOut
+      ? {
+          error:
+            "Timed out waiting for Plannotator to publish its browser URL.",
+        }
+      : {}),
   };
 }
 
@@ -554,9 +628,12 @@ export async function resolveCwd(ctx: CommandContext): Promise<string> {
 }
 
 export function resolveAmpWorkspaceRoot(
-  options: { logPath?: string; parentPid?: number } = {},
+  options: { logPath?: string; parentPid?: number } = {}
 ): string | null {
-  const logPath = options.logPath ?? process.env.AMP_LOG_FILE ?? join(getAmpCacheDir(), "logs", "cli.log");
+  const logPath =
+    options.logPath ??
+    process.env.AMP_LOG_FILE ??
+    join(getAmpCacheDir(), "logs", "cli.log");
   if (!existsSync(logPath)) return null;
 
   const parentPid = options.parentPid ?? process.ppid;
@@ -566,7 +643,10 @@ export function resolveAmpWorkspaceRoot(
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     let entry: { pid?: unknown; workspaceRoot?: unknown };
     try {
-      entry = JSON.parse(lines[i]) as { pid?: unknown; workspaceRoot?: unknown };
+      entry = JSON.parse(lines[i]) as {
+        pid?: unknown;
+        workspaceRoot?: unknown;
+      };
     } catch {
       continue;
     }
@@ -594,11 +674,15 @@ function normalizeWorkspaceRoot(value: unknown): string | null {
 
 function fileUrlToPath(value: string): string {
   const url = new URL(value);
-  if (url.protocol !== "file:") throw new Error(`Unsupported URL protocol: ${url.protocol}`);
+  if (url.protocol !== "file:")
+    throw new Error(`Unsupported URL protocol: ${url.protocol}`);
   return nodeFileURLToPath(url);
 }
 
-export function buildPlannotatorEnv(cwd: string, readyFile: string | null): Record<string, string> {
+export function buildPlannotatorEnv(
+  cwd: string,
+  readyFile: string | null
+): Record<string, string> {
   return {
     PLANNOTATOR_ORIGIN: RUNTIME,
     PLANNOTATOR_CWD: cwd,
@@ -608,7 +692,8 @@ export function buildPlannotatorEnv(cwd: string, readyFile: string | null): Reco
 
 function normalizeDirectory(value: string | undefined): string | null {
   const candidate = value?.trim();
-  if (!candidate || candidate === "undefined" || candidate === "null") return null;
+  if (!candidate || candidate === "undefined" || candidate === "null")
+    return null;
 
   try {
     return statSync(candidate).isDirectory() ? resolve(candidate) : null;
@@ -617,7 +702,9 @@ function normalizeDirectory(value: string | undefined): string | null {
   }
 }
 
-export function buildEnv(extra: Record<string, string>): Record<string, string> {
+export function buildEnv(
+  extra: Record<string, string>
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (typeof value === "string") env[key] = value;
@@ -629,7 +716,7 @@ export function buildEnv(extra: Record<string, string>): Record<string, string> 
 async function collectStderr(
   amp: PluginAPI,
   ctx: CommandContext,
-  stream: ReadableStream<Uint8Array>,
+  stream: ReadableStream<Uint8Array>
 ): Promise<string> {
   const decoder = new TextDecoder();
   const reader = stream.getReader();
@@ -664,7 +751,7 @@ async function collectStderr(
 async function notifyUrls(
   ctx: CommandContext,
   text: string,
-  seenUrls: Set<string>,
+  seenUrls: Set<string>
 ): Promise<void> {
   const matches = text.match(/https?:\/\/[^\s)]+/g) ?? [];
   for (const rawUrl of matches) {
@@ -677,14 +764,16 @@ async function notifyUrls(
 
 async function waitForReadyFile(
   readyFile: string,
-  exitState: ExitState,
+  exitState: ExitState
 ): Promise<ReadyResult> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   const seen = new Set<string>();
 
   while (Date.now() < deadline) {
     if (existsSync(readyFile)) {
-      const lines = readFileSync(readyFile, "utf8").split(/\r?\n/).filter(Boolean);
+      const lines = readFileSync(readyFile, "utf8")
+        .split(/\r?\n/)
+        .filter(Boolean);
       for (const line of lines) {
         let payload: { url?: unknown };
         try {
@@ -741,7 +830,10 @@ async function resolvePlannotatorRuntime(): Promise<PlannotatorRuntime> {
   };
 }
 
-function resolvePlannotatorCommand(): { command: string[]; version: string | null } {
+function resolvePlannotatorCommand(): {
+  command: string[];
+  version: string | null;
+} {
   const candidates = getPlannotatorCommandCandidates();
   let fallback = candidates[candidates.length - 1] ?? ["plannotator"];
 
@@ -769,11 +861,16 @@ export function getPlannotatorCommandCandidates(
     home?: string;
     pluginDir?: string;
     platform?: string;
-  } = {},
+  } = {}
 ): string[][] {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
-  const homes = getHomeDirectoryCandidates(env, options.home, options.pluginDir ?? import.meta.dir, platform);
+  const homes = getHomeDirectoryCandidates(
+    env,
+    options.home,
+    options.pluginDir ?? import.meta.dir,
+    platform
+  );
   const pathJoin = joinForPlatform(platform);
   const candidates: string[][] = [];
 
@@ -782,7 +879,10 @@ export function getPlannotatorCommandCandidates(
 
   if (platform === "win32") {
     const localAppData = normalizeExecutablePath(env.LOCALAPPDATA);
-    if (localAppData) candidates.push([pathJoin(localAppData, "plannotator", "plannotator.exe")]);
+    if (localAppData)
+      candidates.push([
+        pathJoin(localAppData, "plannotator", "plannotator.exe"),
+      ]);
 
     for (const home of homes) {
       candidates.push([pathJoin(home, ".local", "bin", "plannotator.exe")]);
@@ -799,7 +899,8 @@ export function getPlannotatorCommandCandidates(
 
 function normalizeExecutablePath(value: string | undefined): string | null {
   const candidate = value?.trim();
-  if (!candidate || candidate === "undefined" || candidate === "null") return null;
+  if (!candidate || candidate === "undefined" || candidate === "null")
+    return null;
   return candidate;
 }
 
@@ -807,7 +908,7 @@ function getHomeDirectoryCandidates(
   env: Record<string, string | undefined>,
   explicitHome: string | undefined,
   pluginDir: string,
-  platform: string,
+  platform: string
 ): string[] {
   return dedupeStrings([
     normalizeExecutablePath(explicitHome),
@@ -818,7 +919,10 @@ function getHomeDirectoryCandidates(
   ]);
 }
 
-function deriveHomeFromAmpPluginDir(pluginDir: string, platform: string): string | null {
+function deriveHomeFromAmpPluginDir(
+  pluginDir: string,
+  platform: string
+): string | null {
   const pathApi = pathApiForPlatform(platform);
   const pluginsDir = pathApi.resolve(pluginDir);
   const ampDir = pathApi.dirname(pluginsDir);
@@ -890,7 +994,9 @@ function findRepoRoot(startDir: string): string | null {
     const packageJsonPath = join(dir, "package.json");
     if (existsSync(packageJsonPath)) {
       try {
-        const pkg = JSON.parse(readFileSync(packageJsonPath, "utf8")) as { name?: unknown };
+        const pkg = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
+          name?: unknown;
+        };
         if (pkg.name === "plannotator") return dir;
       } catch {
         // Ignore malformed package.json while walking upward.
@@ -956,11 +1062,16 @@ type PromptConfig = {
       fileFeedback?: unknown;
       messageFeedback?: unknown;
       approvedWithNotes?: unknown;
-      runtimes?: Partial<Record<typeof RUNTIME, {
-        fileFeedback?: unknown;
-        messageFeedback?: unknown;
-        approvedWithNotes?: unknown;
-      }>>;
+      runtimes?: Partial<
+        Record<
+          typeof RUNTIME,
+          {
+            fileFeedback?: unknown;
+            messageFeedback?: unknown;
+            approvedWithNotes?: unknown;
+          }
+        >
+      >;
     };
   };
 };
@@ -971,7 +1082,7 @@ function loadPlannotatorConfig(): PromptConfig {
     if (!existsSync(configPath)) return {};
 
     const parsed = JSON.parse(readFileSync(configPath, "utf8")) as unknown;
-    return parsed && typeof parsed === "object" ? parsed as PromptConfig : {};
+    return parsed && typeof parsed === "object" ? (parsed as PromptConfig) : {};
   } catch {
     return {};
   }
@@ -1006,7 +1117,7 @@ export function getPlannotatorDataDir(): string {
 function getConfiguredPrompt(
   config: PromptConfig,
   key: "fileFeedback" | "messageFeedback" | "approvedWithNotes",
-  fallback: string,
+  fallback: string
 ): string {
   const annotate = config.prompts?.annotate;
   const runtimePrompt = normalizePrompt(annotate?.runtimes?.[RUNTIME]?.[key]);
@@ -1021,7 +1132,7 @@ function normalizePrompt(prompt: unknown): string | undefined {
 
 function resolveTemplate(
   template: string,
-  vars: Record<string, string | undefined>,
+  vars: Record<string, string | undefined>
 ): string {
   return template.replace(/\{\{(\w+)\}\}/g, (match, key) => {
     const value = vars[key];

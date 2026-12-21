@@ -8,7 +8,7 @@
  * Pattern: Dan Abramov's "split contexts by update frequency" optimization.
  */
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext } from "react";
 
 interface JobLogsState {
   jobLogs: Map<string, string>;

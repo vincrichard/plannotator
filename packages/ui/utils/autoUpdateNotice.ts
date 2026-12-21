@@ -9,31 +9,34 @@
  * once whichever app (plan, annotate, review) loads first.
  */
 
-import { getItem, setItem } from './storage';
+import { getItem, setItem } from "./storage";
 
 export interface AutoUpdateNotice {
   id: string;
-  kind: 'updated' | 'failed';
+  kind: "updated" | "failed";
   version: string;
   releaseUrl: string;
   logPath?: string;
 }
 
-const SEEN_KEY = 'plannotator-auto-update-notice-seen';
+const SEEN_KEY = "plannotator-auto-update-notice-seen";
 
-export function parseAutoUpdateNotice(value: unknown): AutoUpdateNotice | undefined {
-  if (!value || typeof value !== 'object') return undefined;
+export function parseAutoUpdateNotice(
+  value: unknown
+): AutoUpdateNotice | undefined {
+  if (!value || typeof value !== "object") return undefined;
   const v = value as Record<string, unknown>;
-  if (typeof v.id !== 'string' || !v.id) return undefined;
-  if (v.kind !== 'updated' && v.kind !== 'failed') return undefined;
-  if (typeof v.version !== 'string' || typeof v.releaseUrl !== 'string') return undefined;
+  if (typeof v.id !== "string" || !v.id) return undefined;
+  if (v.kind !== "updated" && v.kind !== "failed") return undefined;
+  if (typeof v.version !== "string" || typeof v.releaseUrl !== "string")
+    return undefined;
   if (!/^https:\/\/github\.com\//.test(v.releaseUrl)) return undefined;
   return {
     id: v.id,
     kind: v.kind,
     version: v.version,
     releaseUrl: v.releaseUrl,
-    ...(typeof v.logPath === 'string' && { logPath: v.logPath }),
+    ...(typeof v.logPath === "string" && { logPath: v.logPath }),
   };
 }
 
@@ -48,12 +51,20 @@ export function claimAutoUpdateNotice(notice: AutoUpdateNotice): boolean {
 }
 
 /** Title and description for the toast. */
-export function describeAutoUpdateNotice(notice: AutoUpdateNotice): { title: string; description: string } {
-  if (notice.kind === 'updated') {
-    return { title: `Updated to v${notice.version}`, description: 'Plannotator updated itself in the background.' };
+export function describeAutoUpdateNotice(notice: AutoUpdateNotice): {
+  title: string;
+  description: string;
+} {
+  if (notice.kind === "updated") {
+    return {
+      title: `Updated to v${notice.version}`,
+      description: "Plannotator updated itself in the background.",
+    };
   }
   return {
-    title: 'Auto-update failed',
-    description: notice.logPath ? `See ${notice.logPath}` : `Could not install v${notice.version}.`,
+    title: "Auto-update failed",
+    description: notice.logPath
+      ? `See ${notice.logPath}`
+      : `Could not install v${notice.version}.`,
   };
 }

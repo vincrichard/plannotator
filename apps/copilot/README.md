@@ -43,7 +43,7 @@ When you use plan mode in Copilot CLI:
 ### Available Commands
 
 | Command | Description |
-|---------|-------------|
+| --- | --- |
 | `/plannotator-review [DIRECTORY \| PR_URL]` | Open interactive code review for current changes, another repository/worktree, or a PR URL |
 | `/plannotator-annotate <file>` | Open interactive annotation UI for a markdown file |
 | `/plannotator-last` | Annotate the last rendered assistant message |
@@ -51,7 +51,7 @@ When you use plan mode in Copilot CLI:
 ## Environment Variables
 
 | Variable | Description |
-|----------|-------------|
+| --- | --- |
 | `PLANNOTATOR_REMOTE` | Set to `1` / `true` for remote mode, `0` / `false` for local mode, or leave unset for SSH auto-detection. Uses a fixed port in remote mode; browser-opening behavior depends on the environment. |
 | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. |
 | `PLANNOTATOR_BROWSER` | Custom browser to open. macOS: app name or path. Linux/Windows: executable path. |

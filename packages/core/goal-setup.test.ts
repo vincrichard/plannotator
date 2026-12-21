@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import {
   createFactsResult,
   createInterviewResult,
@@ -75,9 +76,7 @@ describe("goal setup model", () => {
     const bundle = normalizeGoalSetupBundle(
       {
         stage: "interview",
-        questions: [
-          { id: "scope", prompt: "What is out of scope?" },
-        ],
+        questions: [{ id: "scope", prompt: "What is out of scope?" }],
       },
       "interview"
     );
@@ -154,9 +153,7 @@ describe("goal setup model", () => {
       },
     ]);
 
-    expect(markdown).toContain(
-      "- The skill batches all interview questions."
-    );
+    expect(markdown).toContain("- The skill batches all interview questions.");
     expect(markdown).not.toContain("Automated verification");
     expect(markdown).not.toContain("Comment:");
     expect(markdown).not.toContain("A removed fact is omitted");

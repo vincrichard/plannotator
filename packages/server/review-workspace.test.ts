@@ -6,6 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -19,8 +20,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
 
+import { startReviewServer } from "./review";
 import {
   aggregateWorkspacePatch,
   buildLocalWorkspaceReview,
@@ -31,7 +32,6 @@ import {
   WorkspaceReviewSession,
   type WorkspaceRepoRuntimeState,
 } from "./review-workspace";
-import { startReviewServer } from "./review";
 import { getVcsContext, type DiffType, type GitContext } from "./vcs";
 
 const tempDirs: string[] = [];
@@ -63,14 +63,21 @@ function initRepo(dir: string, initialBranch = "main"): void {
 }
 
 function linkDirectory(target: string, path: string): void {
-  symlinkSync(resolve(target), path, process.platform === "win32" ? "junction" : "dir");
+  symlinkSync(
+    resolve(target),
+    path,
+    process.platform === "win32" ? "junction" : "dir"
+  );
 }
 
-function makeMockSem(dir: string, options: {
-  versionCounterPath?: string;
-  runCwdLogPath?: string;
-  inputLogPath?: string;
-} = {}): string {
+function makeMockSem(
+  dir: string,
+  options: {
+    versionCounterPath?: string;
+    runCwdLogPath?: string;
+    inputLogPath?: string;
+  } = {}
+): string {
   const semPath = join(dir, "sem");
   writeFileSync(
     semPath,
@@ -78,15 +85,32 @@ function makeMockSem(dir: string, options: {
       "#!/usr/bin/env bash",
       "set -euo pipefail",
       'if [ "${1:-}" = "--version" ]; then',
-      ...(options.versionCounterPath ? [`  printf x >> ${JSON.stringify(options.versionCounterPath)}`] : []),
+      ...(options.versionCounterPath
+        ? [`  printf x >> ${JSON.stringify(options.versionCounterPath)}`]
+        : []),
       '  echo "sem 0.8.0"',
       "  exit 0",
       "fi",
-      ...(options.runCwdLogPath ? [`pwd >> ${JSON.stringify(options.runCwdLogPath)}`] : []),
-      ...(options.inputLogPath ? [`cat > ${JSON.stringify(options.inputLogPath)}`] : ["cat >/dev/null"]),
+      ...(options.runCwdLogPath
+        ? [`pwd >> ${JSON.stringify(options.runCwdLogPath)}`]
+        : []),
+      ...(options.inputLogPath
+        ? [`cat > ${JSON.stringify(options.inputLogPath)}`]
+        : ["cat >/dev/null"]),
       "cat <<'JSON'",
       JSON.stringify({
-        summary: { fileCount: 1, added: 1, modified: 0, deleted: 0, moved: 0, renamed: 0, reordered: 0, binary: 0, orphan: 0, total: 1 },
+        summary: {
+          fileCount: 1,
+          added: 1,
+          modified: 0,
+          deleted: 0,
+          moved: 0,
+          renamed: 0,
+          reordered: 0,
+          binary: 0,
+          orphan: 0,
+          total: 1,
+        },
         changes: [
           {
             entityId: "src/app.ts::function::created",
@@ -103,29 +127,37 @@ function makeMockSem(dir: string, options: {
       "JSON",
       "",
     ].join("\n"),
-    "utf-8",
+    "utf-8"
   );
   chmodSync(semPath, 0o755);
   return semPath;
 }
 
-function makeBlockingSem(dir: string): { semPath: string; startedPath: string; releasePath: string } {
+function makeBlockingSem(dir: string): {
+  semPath: string;
+  startedPath: string;
+  releasePath: string;
+} {
   const semPath = join(dir, "sem-blocking");
   const startedPath = join(dir, "started");
   const releasePath = join(dir, "release");
-  writeFileSync(semPath, [
-    "#!/usr/bin/env bash",
-    "set -euo pipefail",
-    'if [ "${1:-}" = "--version" ]; then',
-    `  : > ${JSON.stringify(startedPath)}`,
-    `  while [ ! -f ${JSON.stringify(releasePath)} ]; do sleep 0.02; done`,
-    '  echo "sem 0.8.0"',
-    "  exit 0",
-    "fi",
-    "cat >/dev/null",
-    "echo '{}'",
-    "",
-  ].join("\n"), "utf-8");
+  writeFileSync(
+    semPath,
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      'if [ "${1:-}" = "--version" ]; then',
+      `  : > ${JSON.stringify(startedPath)}`,
+      `  while [ ! -f ${JSON.stringify(releasePath)} ]; do sleep 0.02; done`,
+      '  echo "sem 0.8.0"',
+      "  exit 0",
+      "fi",
+      "cat >/dev/null",
+      "echo '{}'",
+      "",
+    ].join("\n"),
+    "utf-8"
+  );
   chmodSync(semPath, 0o755);
   return { semPath, startedPath, releasePath };
 }
@@ -143,7 +175,9 @@ async function waitForFile(path: string): Promise<void> {
 // The root bunfig preload does this too, but not when bun runs from this
 // package directory. Tests that need a specific dir still override it.
 beforeEach(() => {
-  process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-review-workspace-data-");
+  process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+    "plannotator-review-workspace-data-"
+  );
 });
 
 afterEach(() => {
@@ -182,7 +216,9 @@ describe("review-workspace", () => {
       const dataDir = makeTempDir("plannotator-sem-data-");
       const cwdLogPath = join(dir, "cwd-log");
       process.env.PLANNOTATOR_DATA_DIR = dataDir;
-      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, { runCwdLogPath: cwdLogPath });
+      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, {
+        runCwdLogPath: cwdLogPath,
+      });
 
       const server = await startReviewServer({
         rawPatch,
@@ -192,8 +228,14 @@ describe("review-workspace", () => {
       });
 
       try {
-        const diffPayload = await fetch(`${server.url}/api/diff`).then((response) => response.json()) as {
-          semanticDiff?: { available: boolean; semVersion?: string; semSource?: string };
+        const diffPayload = (await fetch(`${server.url}/api/diff`).then(
+          (response) => response.json()
+        )) as {
+          semanticDiff?: {
+            available: boolean;
+            semVersion?: string;
+            semSource?: string;
+          };
         };
         expect(diffPayload.semanticDiff).toMatchObject({
           available: true,
@@ -201,81 +243,102 @@ describe("review-workspace", () => {
           semSource: "env",
         });
 
-        const semanticPayload = await fetch(`${server.url}/api/semantic-diff?fileExt=.ts`).then((response) => response.json()) as {
+        const semanticPayload = (await fetch(
+          `${server.url}/api/semantic-diff?fileExt=.ts`
+        ).then((response) => response.json())) as {
           status: string;
           summary?: { added: number; fileCount: number };
-          changes?: Array<{ entityType: string; entityName: string; filePath: string }>;
+          changes?: Array<{
+            entityType: string;
+            entityName: string;
+            filePath: string;
+          }>;
         };
         expect(semanticPayload).toMatchObject({
           status: "ok",
           summary: { added: 1, fileCount: 1 },
           changes: [
-            { entityType: "function", entityName: "created", filePath: "src/app.ts" },
+            {
+              entityType: "function",
+              entityName: "created",
+              filePath: "src/app.ts",
+            },
           ],
         });
         expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
-          realpathSync(join(dataDir, "semantic-diff", "patch-only")),
+          realpathSync(join(dataDir, "semantic-diff", "patch-only"))
         );
       } finally {
         server.stop();
       }
     });
 
-    it.skipIf(process.platform === "win32")("does not partially commit a valid switch superseded by an invalid request", async () => {
-      const repoDir = makeTempDir("plannotator-switch-atomic-");
-      const semDir = makeTempDir("plannotator-switch-atomic-sem-");
-      initRepo(repoDir);
-      writeFileSync(join(repoDir, "README.md"), "# Dirty\n", "utf-8");
-      const gitContext = await getVcsContext(repoDir, "git");
-      const blocker = makeBlockingSem(semDir);
-      process.env.PLANNOTATOR_SEM_PATH = blocker.semPath;
-      const initialPatch = "diff --git a/initial.txt b/initial.txt\n";
-      const server = await startReviewServer({
-        rawPatch: initialPatch,
-        gitRef: "Initial snapshot",
-        diffType: "uncommitted",
-        gitContext,
-        origin: "claude-code",
-        htmlContent: "<!doctype html><html><body>review</body></html>",
-      });
-
-      try {
-        const validSwitch = fetch(`${server.url}/api/diff/switch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ diffType: "last-commit" }),
-        });
-        await waitForFile(blocker.startedPath);
-        const invalid = await fetch(`${server.url}/api/diff/switch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({}),
-        });
-        expect(invalid.status).toBe(400);
-        writeFileSync(blocker.releasePath, "release\n", "utf-8");
-        await expect(validSwitch.then((response) => response.json())).resolves.toEqual({ superseded: true });
-
-        const current = await fetch(`${server.url}/api/diff`).then((response) => response.json()) as {
-          rawPatch: string;
-          diffType: string;
-          gitRef: string;
-        };
-        expect(current).toMatchObject({
+    it.skipIf(process.platform === "win32")(
+      "does not partially commit a valid switch superseded by an invalid request",
+      async () => {
+        const repoDir = makeTempDir("plannotator-switch-atomic-");
+        const semDir = makeTempDir("plannotator-switch-atomic-sem-");
+        initRepo(repoDir);
+        writeFileSync(join(repoDir, "README.md"), "# Dirty\n", "utf-8");
+        const gitContext = await getVcsContext(repoDir, "git");
+        const blocker = makeBlockingSem(semDir);
+        process.env.PLANNOTATOR_SEM_PATH = blocker.semPath;
+        const initialPatch = "diff --git a/initial.txt b/initial.txt\n";
+        const server = await startReviewServer({
           rawPatch: initialPatch,
-          diffType: "uncommitted",
           gitRef: "Initial snapshot",
+          diffType: "uncommitted",
+          gitContext,
+          origin: "claude-code",
+          htmlContent: "<!doctype html><html><body>review</body></html>",
         });
-      } finally {
-        if (!existsSync(blocker.releasePath)) writeFileSync(blocker.releasePath, "release\n", "utf-8");
-        server.stop();
-      }
-    }, 10_000);
+
+        try {
+          const validSwitch = fetch(`${server.url}/api/diff/switch`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ diffType: "last-commit" }),
+          });
+          await waitForFile(blocker.startedPath);
+          const invalid = await fetch(`${server.url}/api/diff/switch`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          });
+          expect(invalid.status).toBe(400);
+          writeFileSync(blocker.releasePath, "release\n", "utf-8");
+          await expect(
+            validSwitch.then((response) => response.json())
+          ).resolves.toEqual({ superseded: true });
+
+          const current = (await fetch(`${server.url}/api/diff`).then(
+            (response) => response.json()
+          )) as {
+            rawPatch: string;
+            diffType: string;
+            gitRef: string;
+          };
+          expect(current).toMatchObject({
+            rawPatch: initialPatch,
+            diffType: "uncommitted",
+            gitRef: "Initial snapshot",
+          });
+        } finally {
+          if (!existsSync(blocker.releasePath))
+            writeFileSync(blocker.releasePath, "release\n", "utf-8");
+          server.stop();
+        }
+      },
+      10_000
+    );
 
     it("runs semantic diff from the local agent cwd when one is available", async () => {
       const dir = makeTempDir("plannotator-sem-agent-");
       const agentCwd = makeTempDir("plannotator-sem-agent-cwd-");
       const cwdLogPath = join(dir, "cwd-log");
-      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, { runCwdLogPath: cwdLogPath });
+      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, {
+        runCwdLogPath: cwdLogPath,
+      });
 
       const server = await startReviewServer({
         rawPatch,
@@ -286,11 +349,15 @@ describe("review-workspace", () => {
       });
 
       try {
-        const semanticPayload = await fetch(`${server.url}/api/semantic-diff`).then((response) => response.json()) as {
+        const semanticPayload = (await fetch(
+          `${server.url}/api/semantic-diff`
+        ).then((response) => response.json())) as {
           status: string;
         };
         expect(semanticPayload.status).toBe("ok");
-        expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(realpathSync(agentCwd));
+        expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
+          realpathSync(agentCwd)
+        );
       } finally {
         server.stop();
       }
@@ -302,7 +369,9 @@ describe("review-workspace", () => {
       const cwdLogPath = join(dir, "cwd-log");
       initRepo(repoDir);
       const gitContext = await getVcsContext(repoDir);
-      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, { runCwdLogPath: cwdLogPath });
+      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, {
+        runCwdLogPath: cwdLogPath,
+      });
 
       const server = await startReviewServer({
         rawPatch,
@@ -314,11 +383,15 @@ describe("review-workspace", () => {
       });
 
       try {
-        const semanticPayload = await fetch(`${server.url}/api/semantic-diff`).then((response) => response.json()) as {
+        const semanticPayload = (await fetch(
+          `${server.url}/api/semantic-diff`
+        ).then((response) => response.json())) as {
           status: string;
         };
         expect(semanticPayload.status).toBe("ok");
-        expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(realpathSync(repoDir));
+        expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
+          realpathSync(repoDir)
+        );
       } finally {
         server.stop();
       }
@@ -327,7 +400,9 @@ describe("review-workspace", () => {
     it("caches semantic diff availability probes for the session cwd", async () => {
       const dir = makeTempDir("plannotator-sem-cache-");
       const versionCounterPath = join(dir, "version-count");
-      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, { versionCounterPath });
+      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(dir, {
+        versionCounterPath,
+      });
 
       const server = await startReviewServer({
         rawPatch,
@@ -337,8 +412,12 @@ describe("review-workspace", () => {
       });
 
       try {
-        await fetch(`${server.url}/api/diff`).then((response) => response.json());
-        await fetch(`${server.url}/api/diff`).then((response) => response.json());
+        await fetch(`${server.url}/api/diff`).then((response) =>
+          response.json()
+        );
+        await fetch(`${server.url}/api/diff`).then((response) =>
+          response.json()
+        );
         expect(readFileSync(versionCounterPath, "utf-8")).toBe("x");
       } finally {
         server.stop();
@@ -357,12 +436,16 @@ describe("review-workspace", () => {
       });
 
       try {
-        const diffPayload = await fetch(`${server.url}/api/diff`).then((response) => response.json()) as {
+        const diffPayload = (await fetch(`${server.url}/api/diff`).then(
+          (response) => response.json()
+        )) as {
           semanticDiff?: { available: boolean };
         };
         expect(diffPayload.semanticDiff).toEqual({ available: false });
 
-        const semanticPayload = await fetch(`${server.url}/api/semantic-diff`).then((response) => response.json()) as {
+        const semanticPayload = (await fetch(
+          `${server.url}/api/semantic-diff`
+        ).then((response) => response.json())) as {
           status: string;
           reason?: string;
         };
@@ -389,7 +472,9 @@ describe("review-workspace", () => {
 
       const result = prefixPatchPaths(patch, "repo-a");
 
-      expect(result).toContain("diff --git a/repo-a/src/index.ts b/repo-a/src/index.ts");
+      expect(result).toContain(
+        "diff --git a/repo-a/src/index.ts b/repo-a/src/index.ts"
+      );
       expect(result).toContain("--- a/repo-a/src/index.ts");
       expect(result).toContain("+++ b/repo-a/src/index.ts");
     });
@@ -406,16 +491,18 @@ describe("review-workspace", () => {
 
       const result = prefixPatchPaths(patch, "api");
 
-      expect(result).toContain("diff --git \"a/api/foo b/bar.ts\" \"b/api/foo b/bar.ts\"");
-      expect(result).toContain("--- \"a/api/foo b/bar.ts\"");
-      expect(result).toContain("+++ \"b/api/foo b/bar.ts\"");
+      expect(result).toContain(
+        'diff --git "a/api/foo b/bar.ts" "b/api/foo b/bar.ts"'
+      );
+      expect(result).toContain('--- "a/api/foo b/bar.ts"');
+      expect(result).toContain('+++ "b/api/foo b/bar.ts"');
     });
 
     it("keeps quoted paths valid when prefixing workspace paths", () => {
       const patch = [
-        "diff --git \"a/path with space.ts\" \"b/path with space.ts\"",
-        "--- \"a/path with space.ts\"",
-        "+++ \"b/path with space.ts\"",
+        'diff --git "a/path with space.ts" "b/path with space.ts"',
+        '--- "a/path with space.ts"',
+        '+++ "b/path with space.ts"',
         "@@ -1 +1 @@",
         "-old",
         "+new",
@@ -423,9 +510,11 @@ describe("review-workspace", () => {
 
       const result = prefixPatchPaths(patch, "web");
 
-      expect(result).toContain("diff --git \"a/web/path with space.ts\" \"b/web/path with space.ts\"");
-      expect(result).toContain("--- \"a/web/path with space.ts\"");
-      expect(result).toContain("+++ \"b/web/path with space.ts\"");
+      expect(result).toContain(
+        'diff --git "a/web/path with space.ts" "b/web/path with space.ts"'
+      );
+      expect(result).toContain('--- "a/web/path with space.ts"');
+      expect(result).toContain('+++ "b/web/path with space.ts"');
     });
 
     it("handles /dev/null paths correctly", () => {
@@ -457,7 +546,9 @@ describe("review-workspace", () => {
 
       const result = prefixPatchPaths(patch, "frontend");
 
-      expect(result).toContain("diff --git a/frontend/packages/ui/src/index.ts b/frontend/packages/ui/src/index.ts");
+      expect(result).toContain(
+        "diff --git a/frontend/packages/ui/src/index.ts b/frontend/packages/ui/src/index.ts"
+      );
     });
 
     it("prefixes rename and copy metadata without corrupting the header keywords", () => {
@@ -492,7 +583,9 @@ describe("review-workspace", () => {
 
       const result = prefixPatchPaths(patch, "repo-a");
 
-      expect(result).toContain("diff --git a/repo-a/src/old.ts b/repo-a/src/new.ts");
+      expect(result).toContain(
+        "diff --git a/repo-a/src/old.ts b/repo-a/src/new.ts"
+      );
       expect(result).toContain("rename from repo-a/src/old.ts");
       expect(result).toContain("rename to repo-a/src/new.ts");
     });
@@ -511,10 +604,14 @@ describe("review-workspace", () => {
 
       const result = prefixPatchPaths(patch, "repo-a");
 
-      expect(result).toContain('diff --git "a/repo-a/old name.ts" "b/repo-a/new name.ts"');
+      expect(result).toContain(
+        'diff --git "a/repo-a/old name.ts" "b/repo-a/new name.ts"'
+      );
       expect(result).toContain('rename from "repo-a/old name.ts"');
       expect(result).toContain('rename to "repo-a/new name.ts"');
-      expect(result).toContain('diff --git "a/repo-a/source name.ts" "b/repo-a/copy name.ts"');
+      expect(result).toContain(
+        'diff --git "a/repo-a/source name.ts" "b/repo-a/copy name.ts"'
+      );
       expect(result).toContain('copy from "repo-a/source name.ts"');
       expect(result).toContain('copy to "repo-a/copy name.ts"');
       expect(result).not.toContain('repo-a/"old name.ts"');
@@ -530,7 +627,9 @@ describe("review-workspace", () => {
 
       const result = prefixPatchPaths(patch, "repo-a");
 
-      expect(result).toContain('diff --git "a/repo-a/old\\"name.ts" "b/repo-a/new\\"name.ts"');
+      expect(result).toContain(
+        'diff --git "a/repo-a/old\\"name.ts" "b/repo-a/new\\"name.ts"'
+      );
       expect(result).toContain('rename from "repo-a/old\\"name.ts"');
       expect(result).toContain('rename to "repo-a/new\\"name.ts"');
     });
@@ -545,7 +644,9 @@ describe("review-workspace", () => {
 
       const result = prefixPatchPaths(patch, "repo-a");
 
-      expect(result).toContain("diff --git \"a/repo-a/foo b/old.bin\" b/repo-a/new.bin");
+      expect(result).toContain(
+        'diff --git "a/repo-a/foo b/old.bin" b/repo-a/new.bin'
+      );
     });
 
     it("does not treat hunk body lines as file headers", () => {
@@ -560,7 +661,9 @@ describe("review-workspace", () => {
 
       const result = prefixPatchPaths(patch, "repo-a");
 
-      expect(result).toContain("diff --git a/repo-a/src/file.txt b/repo-a/src/file.txt");
+      expect(result).toContain(
+        "diff --git a/repo-a/src/file.txt b/repo-a/src/file.txt"
+      );
       expect(result).toContain("---- a/not-a-header.txt");
       expect(result).toContain("++++ b/not-a-header.txt");
     });
@@ -574,18 +677,20 @@ describe("review-workspace", () => {
 
   describe("aggregateWorkspacePatch", () => {
     it("preserves real trailing spaces in patch lines", () => {
-      const aggregate = aggregateWorkspacePatch([{
-        label: "api",
-        selected: true,
-        rawPatch: [
-          "diff --git a/api/file.txt b/api/file.txt",
-          "@@ -1 +1 @@",
-          "-before",
-          "+after   ",
-          "",
-        ].join("\n"),
-        gitRef: "Uncommitted changes",
-      }]);
+      const aggregate = aggregateWorkspacePatch([
+        {
+          label: "api",
+          selected: true,
+          rawPatch: [
+            "diff --git a/api/file.txt b/api/file.txt",
+            "@@ -1 +1 @@",
+            "-before",
+            "+after   ",
+            "",
+          ].join("\n"),
+          gitRef: "Uncommitted changes",
+        },
+      ]);
 
       expect(aggregate.rawPatch).toEndWith("+after   ");
     });
@@ -594,8 +699,22 @@ describe("review-workspace", () => {
   describe("resolveWorkspaceFilePath", () => {
     it("resolves the longest matching repo label first", () => {
       const repos = [
-        { id: "1", label: "apps", cwd: "/tmp/apps", selected: true, rawPatch: "", gitRef: "" },
-        { id: "2", label: "apps/api", cwd: "/tmp/apps-api", selected: true, rawPatch: "", gitRef: "" },
+        {
+          id: "1",
+          label: "apps",
+          cwd: "/tmp/apps",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
+        {
+          id: "2",
+          label: "apps/api",
+          cwd: "/tmp/apps-api",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
       ] as WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "apps/api/src/index.ts");
@@ -606,7 +725,14 @@ describe("review-workspace", () => {
 
     it("returns null when no repo matches", () => {
       const repos = [
-        { id: "1", label: "frontend", cwd: "/tmp/frontend", selected: true, rawPatch: "", gitRef: "" },
+        {
+          id: "1",
+          label: "frontend",
+          cwd: "/tmp/frontend",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
       ] as WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "backend/src/index.ts");
@@ -616,7 +742,14 @@ describe("review-workspace", () => {
 
     it("handles exact label matches", () => {
       const repos = [
-        { id: "1", label: "repo-a", cwd: "/tmp/repo-a", selected: true, rawPatch: "", gitRef: "" },
+        {
+          id: "1",
+          label: "repo-a",
+          cwd: "/tmp/repo-a",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
       ] as WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "repo-a/file.ts");
@@ -627,7 +760,14 @@ describe("review-workspace", () => {
 
     it("rejects bare repo labels", () => {
       const repos = [
-        { id: "1", label: "repo-a", cwd: "/tmp/repo-a", selected: true, rawPatch: "", gitRef: "" },
+        {
+          id: "1",
+          label: "repo-a",
+          cwd: "/tmp/repo-a",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
       ] as WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "repo-a");
@@ -637,10 +777,19 @@ describe("review-workspace", () => {
 
     it("validates file paths for directory traversal attacks", () => {
       const repos = [
-        { id: "1", label: "repo", cwd: "/tmp/repo", selected: true, rawPatch: "", gitRef: "" },
+        {
+          id: "1",
+          label: "repo",
+          cwd: "/tmp/repo",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
       ] as WorkspaceRepoRuntimeState[];
 
-      expect(() => resolveWorkspaceFilePath(repos, "repo/../../../etc/passwd")).toThrow();
+      expect(() =>
+        resolveWorkspaceFilePath(repos, "repo/../../../etc/passwd")
+      ).toThrow();
     });
   });
 
@@ -684,24 +833,38 @@ describe("review-workspace", () => {
 
     it("uses a symlinked Git repo's logical workspace path end to end", async () => {
       const root = makeTempDir("plannotator-workspace-symlink-git-");
-      const targetRoot = makeTempDir("plannotator-workspace-symlink-git-target-");
+      const targetRoot = makeTempDir(
+        "plannotator-workspace-symlink-git-target-"
+      );
       const targetRepo = join(targetRoot, "backend-service");
       const alias = join(root, "backend");
       mkdirSync(targetRepo, { recursive: true });
       initRepo(targetRepo);
-      writeFileSync(join(targetRepo, "README.md"), "# Changed through alias\n", "utf-8");
+      writeFileSync(
+        join(targetRepo, "README.md"),
+        "# Changed through alias\n",
+        "utf-8"
+      );
       linkDirectory(targetRepo, alias);
 
       const workspace = await buildLocalWorkspaceReview(root);
 
       expect(workspace.repos).toHaveLength(1);
-      expect(workspace.repos[0]).toMatchObject({ cwd: alias, label: "backend", selected: true });
-      expect(workspace.rawPatch).toContain("diff --git a/backend/README.md b/backend/README.md");
+      expect(workspace.repos[0]).toMatchObject({
+        cwd: alias,
+        label: "backend",
+        selected: true,
+      });
+      expect(workspace.rawPatch).toContain(
+        "diff --git a/backend/README.md b/backend/README.md"
+      );
     });
 
     it("discovers a symlinked JJ repo using its logical workspace path", () => {
       const root = makeTempDir("plannotator-workspace-symlink-jj-");
-      const targetRoot = makeTempDir("plannotator-workspace-symlink-jj-target-");
+      const targetRoot = makeTempDir(
+        "plannotator-workspace-symlink-jj-target-"
+      );
       const targetRepo = join(targetRoot, "jj-service");
       const alias = join(root, "frontend");
       mkdirSync(join(targetRepo, ".jj"), { recursive: true });
@@ -712,14 +875,18 @@ describe("review-workspace", () => {
 
     it("discovers repos nested below a symlinked directory", () => {
       const root = makeTempDir("plannotator-workspace-symlink-nested-");
-      const targetRoot = makeTempDir("plannotator-workspace-symlink-nested-target-");
+      const targetRoot = makeTempDir(
+        "plannotator-workspace-symlink-nested-target-"
+      );
       const targetRepo = join(targetRoot, "services", "api");
       const alias = join(root, "projects");
       mkdirSync(targetRepo, { recursive: true });
       initRepo(targetRepo);
       linkDirectory(targetRoot, alias);
 
-      expect(discoverWorkspaceRepoPaths(root)).toEqual([join(alias, "services", "api")]);
+      expect(discoverWorkspaceRepoPaths(root)).toEqual([
+        join(alias, "services", "api"),
+      ]);
     });
 
     it("does not recurse forever through a directory-link cycle", () => {
@@ -735,7 +902,9 @@ describe("review-workspace", () => {
 
     it("ignores broken directory links", () => {
       const root = makeTempDir("plannotator-workspace-symlink-broken-");
-      const targetRoot = makeTempDir("plannotator-workspace-symlink-broken-target-");
+      const targetRoot = makeTempDir(
+        "plannotator-workspace-symlink-broken-target-"
+      );
       const brokenTarget = join(targetRoot, "removed");
       mkdirSync(brokenTarget, { recursive: true });
       linkDirectory(brokenTarget, join(root, "broken"));
@@ -746,7 +915,9 @@ describe("review-workspace", () => {
 
     it.skipIf(process.platform === "win32")("ignores symlinks to files", () => {
       const root = makeTempDir("plannotator-workspace-symlink-file-");
-      const targetRoot = makeTempDir("plannotator-workspace-symlink-file-target-");
+      const targetRoot = makeTempDir(
+        "plannotator-workspace-symlink-file-target-"
+      );
       const targetFile = join(targetRoot, "README.md");
       writeFileSync(targetFile, "not a directory\n", "utf-8");
       symlinkSync(targetFile, join(root, "linked-file"), "file");
@@ -763,7 +934,10 @@ describe("review-workspace", () => {
       // 40 directories, each with 5 subdirectories — 200+ nodes, no repos.
       for (let i = 0; i < 40; i++) {
         for (let j = 0; j < 5; j++) {
-          mkdirSync(join(huge, `dir-${String(i).padStart(2, "0")}`, `sub-${j}`), { recursive: true });
+          mkdirSync(
+            join(huge, `dir-${String(i).padStart(2, "0")}`, `sub-${j}`),
+            { recursive: true }
+          );
         }
       }
       linkDirectory(huge, join(root, "escape"));
@@ -779,7 +953,8 @@ describe("review-workspace", () => {
         const repos = discoverWorkspaceRepoPaths(root);
         expect(repos).toEqual([repo]);
       } finally {
-        if (prior === undefined) delete process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
+        if (prior === undefined)
+          delete process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
         else process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES = prior;
       }
     });
@@ -788,7 +963,9 @@ describe("review-workspace", () => {
       // The budget must not break the feature it bounds: an external
       // symlinked repo is still found with default limits.
       const root = makeTempDir("plannotator-workspace-symlink-budget-ok-");
-      const targetRoot = makeTempDir("plannotator-workspace-symlink-budget-ok-target-");
+      const targetRoot = makeTempDir(
+        "plannotator-workspace-symlink-budget-ok-target-"
+      );
       const targetRepo = join(targetRoot, "service");
       mkdirSync(targetRepo, { recursive: true });
       initRepo(targetRepo);
@@ -799,7 +976,9 @@ describe("review-workspace", () => {
 
     it("chooses the first logical alias deterministically for duplicate targets", () => {
       const root = makeTempDir("plannotator-workspace-symlink-duplicates-");
-      const targetRoot = makeTempDir("plannotator-workspace-symlink-duplicates-target-");
+      const targetRoot = makeTempDir(
+        "plannotator-workspace-symlink-duplicates-target-"
+      );
       const targetRepo = join(targetRoot, "service");
       const alphaAlias = join(root, "alpha");
       mkdirSync(targetRepo, { recursive: true });
@@ -812,7 +991,9 @@ describe("review-workspace", () => {
 
     it("does not follow a directory link whose logical name is skipped", () => {
       const root = makeTempDir("plannotator-workspace-symlink-skip-");
-      const targetRoot = makeTempDir("plannotator-workspace-symlink-skip-target-");
+      const targetRoot = makeTempDir(
+        "plannotator-workspace-symlink-skip-target-"
+      );
       const targetRepo = join(targetRoot, "dependency-repo");
       const realRepo = join(root, "app");
       mkdirSync(targetRepo, { recursive: true });
@@ -930,12 +1111,32 @@ describe("review-workspace", () => {
       // The label building logic is internal, but we verify it works
       // through resolveWorkspaceFilePath tests with realistic labels
       const repos = [
-        { id: "1", label: "packages/frontend", cwd: "/tmp/packages/frontend", selected: true, rawPatch: "", gitRef: "" },
-        { id: "2", label: "packages/backend", cwd: "/tmp/packages/backend", selected: true, rawPatch: "", gitRef: "" },
+        {
+          id: "1",
+          label: "packages/frontend",
+          cwd: "/tmp/packages/frontend",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
+        {
+          id: "2",
+          label: "packages/backend",
+          cwd: "/tmp/packages/backend",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
       ] as WorkspaceRepoRuntimeState[];
 
-      const resolved1 = resolveWorkspaceFilePath(repos, "packages/frontend/src/index.ts");
-      const resolved2 = resolveWorkspaceFilePath(repos, "packages/backend/api.ts");
+      const resolved1 = resolveWorkspaceFilePath(
+        repos,
+        "packages/frontend/src/index.ts"
+      );
+      const resolved2 = resolveWorkspaceFilePath(
+        repos,
+        "packages/backend/api.ts"
+      );
 
       expect(resolved1?.repo.id).toBe("1");
       expect(resolved2?.repo.id).toBe("2");
@@ -945,8 +1146,22 @@ describe("review-workspace", () => {
       // When two repos have the same basename but different paths,
       // the second should get a numbered suffix
       const repos = [
-        { id: "1", label: "api", cwd: "/tmp/apps/api", selected: true, rawPatch: "", gitRef: "" },
-        { id: "2", label: "api-2", cwd: "/tmp/services/api", selected: true, rawPatch: "", gitRef: "" },
+        {
+          id: "1",
+          label: "api",
+          cwd: "/tmp/apps/api",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
+        {
+          id: "2",
+          label: "api-2",
+          cwd: "/tmp/services/api",
+          selected: true,
+          rawPatch: "",
+          gitRef: "",
+        },
       ] as WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "api-2/src/index.ts");
@@ -1012,11 +1227,11 @@ describe("review-workspace", () => {
       });
 
       try {
-        const diffPayload = await fetch(`${server.url}/api/diff`).then((response) =>
-          response.json()
-        ) as { snapshotId: string };
+        const diffPayload = (await fetch(`${server.url}/api/diff`).then(
+          (response) => response.json()
+        )) as { snapshotId: string };
         const response = await fetch(
-          `${server.url}/api/file-content?path=api/asset.bin&snapshot=${encodeURIComponent(diffPayload.snapshotId)}`,
+          `${server.url}/api/file-content?path=api/asset.bin&snapshot=${encodeURIComponent(diffPayload.snapshotId)}`
         );
 
         expect(response.status).toBe(200);
@@ -1049,11 +1264,21 @@ describe("review-workspace", () => {
             worktrees: [],
             availableBranches: { local: [], remote: [] },
             diffOptions: isJj
-              ? [{ id: "jj-current", label: "Current change" }, { id: "jj-last", label: "Last change" }]
-              : [{ id: "uncommitted", label: "Uncommitted changes" }, { id: "last-commit", label: "Last commit" }],
+              ? [
+                  { id: "jj-current", label: "Current change" },
+                  { id: "jj-last", label: "Last change" },
+                ]
+              : [
+                  { id: "uncommitted", label: "Uncommitted changes" },
+                  { id: "last-commit", label: "Last commit" },
+                ],
           };
         },
-        async runVcsDiff(diffType: DiffType, _defaultBranch?: string, cwd?: string) {
+        async runVcsDiff(
+          diffType: DiffType,
+          _defaultBranch?: string,
+          cwd?: string
+        ) {
           calls.push({ cwd, diffType });
           return {
             patch: [
@@ -1090,10 +1315,14 @@ describe("review-workspace", () => {
         expect.arrayContaining([
           { cwd: gitRepo, diffType: "uncommitted" },
           { cwd: jjRepo, diffType: "jj-current" },
-        ]),
+        ])
       );
-      expect(workspace.rawPatch).toContain("diff --git a/api/file.txt b/api/file.txt");
-      expect(workspace.rawPatch).toContain("diff --git a/web/file.txt b/web/file.txt");
+      expect(workspace.rawPatch).toContain(
+        "diff --git a/api/file.txt b/api/file.txt"
+      );
+      expect(workspace.rawPatch).toContain(
+        "diff --git a/web/file.txt b/web/file.txt"
+      );
 
       calls.length = 0;
       await workspace.rebuild({ diffType: "workspace-last" });
@@ -1101,11 +1330,11 @@ describe("review-workspace", () => {
         expect.arrayContaining([
           { cwd: gitRepo, diffType: "last-commit" },
           { cwd: jjRepo, diffType: "jj-last" },
-        ]),
+        ])
       );
-      await expect(workspace.rebuild({ diffType: "workspace-staged" })).rejects.toThrow(
-        "Workspace diff mode is not available",
-      );
+      await expect(
+        workspace.rebuild({ diffType: "workspace-staged" })
+      ).rejects.toThrow("Workspace diff mode is not available");
     });
 
     it("limits mixed GitButler workspaces to the safe aggregate-current mode", async () => {
@@ -1127,14 +1356,24 @@ describe("review-workspace", () => {
             worktrees: [],
             availableBranches: { local: [], remote: [] },
             diffOptions: isGitButler
-              ? [{ id: "gitbutler:workspace", label: "Workspace (all applied changes)" }]
+              ? [
+                  {
+                    id: "gitbutler:workspace",
+                    label: "Workspace (all applied changes)",
+                  },
+                ]
               : [{ id: "uncommitted", label: "Uncommitted changes" }],
           };
         },
-        async runVcsDiff(diffType: DiffType, _defaultBranch?: string, cwd?: string) {
+        async runVcsDiff(
+          diffType: DiffType,
+          _defaultBranch?: string,
+          cwd?: string
+        ) {
           calls.push({ cwd, diffType });
           return {
-            patch: "diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n",
+            patch:
+              "diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n",
             label: diffType,
           };
         },
@@ -1153,14 +1392,18 @@ describe("review-workspace", () => {
       });
 
       expect(workspace.diffType).toBe("workspace-current");
-      expect(workspace.diffOptions.map((option) => option.id)).toEqual(["workspace-current"]);
-      expect(calls).toEqual(expect.arrayContaining([
-        { cwd: gitRepo, diffType: "uncommitted" },
-        { cwd: gitButlerRepo, diffType: "gitbutler:workspace" },
-      ]));
-      await expect(workspace.rebuild({ diffType: "workspace-last" })).rejects.toThrow(
-        "Workspace diff mode is not available",
+      expect(workspace.diffOptions.map((option) => option.id)).toEqual([
+        "workspace-current",
+      ]);
+      expect(calls).toEqual(
+        expect.arrayContaining([
+          { cwd: gitRepo, diffType: "uncommitted" },
+          { cwd: gitButlerRepo, diffType: "gitbutler:workspace" },
+        ])
       );
+      await expect(
+        workspace.rebuild({ diffType: "workspace-last" })
+      ).rejects.toThrow("Workspace diff mode is not available");
     });
 
     it("normalizes agent annotation paths to workspace-prefixed paths", async () => {
@@ -1205,9 +1448,15 @@ describe("review-workspace", () => {
 
       const workspace = await WorkspaceReviewSession.create(runtime, root);
 
-      expect(workspace.normalizeAnnotationPath("api/src/file.ts")).toBe("api/src/file.ts");
-      expect(workspace.normalizeAnnotationPath("src/file.ts")).toBe("api/src/file.ts");
-      expect(workspace.normalizeAnnotationPath(join(api, "src/file.ts"))).toBe("api/src/file.ts");
+      expect(workspace.normalizeAnnotationPath("api/src/file.ts")).toBe(
+        "api/src/file.ts"
+      );
+      expect(workspace.normalizeAnnotationPath("src/file.ts")).toBe(
+        "api/src/file.ts"
+      );
+      expect(workspace.normalizeAnnotationPath(join(api, "src/file.ts"))).toBe(
+        "api/src/file.ts"
+      );
     });
 
     it("treats cross-drive relative() results as escaping the repo", () => {
@@ -1268,12 +1517,20 @@ describe("review-workspace", () => {
       });
 
       expect(workspace.diffType).toBe("workspace-staged");
-      expect(workspace.diffOptions.map((option) => option.id)).toContain("workspace-staged");
-      expect(workspace.rawPatch).toContain("diff --git a/api/src/file.ts b/api/src/file.ts");
+      expect(workspace.diffOptions.map((option) => option.id)).toContain(
+        "workspace-staged"
+      );
+      expect(workspace.rawPatch).toContain(
+        "diff --git a/api/src/file.ts b/api/src/file.ts"
+      );
       expect(workspace.error).toContain("broken repo");
       expect(workspace.getPromptContext().repos).toEqual([
         expect.objectContaining({ label: "api", changed: true }),
-        expect.objectContaining({ label: "broken", changed: false, error: "broken repo" }),
+        expect.objectContaining({
+          label: "broken",
+          changed: false,
+          error: "broken repo",
+        }),
       ]);
     });
 
@@ -1322,10 +1579,14 @@ describe("review-workspace", () => {
       });
 
       expect(workspace.diffType).toBe("workspace-current");
-      expect(workspace.diffOptions.map((option) => option.id)).toEqual(["workspace-current"]);
+      expect(workspace.diffOptions.map((option) => option.id)).toEqual([
+        "workspace-current",
+      ]);
       expect(workspace.error).toContain("GitButler CLI missing");
       await workspace.getFileContents("broken/file.txt");
-      await expect(workspace.stageFile("broken/file.txt")).rejects.toThrow("Staging not available");
+      await expect(workspace.stageFile("broken/file.txt")).rejects.toThrow(
+        "Staging not available"
+      );
       expect(fileContentDiffTypes).toEqual(["gitbutler:workspace"]);
       expect(stagingDiffTypes).toEqual(["gitbutler:workspace"]);
     });
@@ -1339,9 +1600,15 @@ describe("review-workspace", () => {
       writeFileSync(join(api, "tracked.txt"), "const value = 1;\n", "utf-8");
       git(api, ["add", "tracked.txt"]);
       git(api, ["commit", "-m", "add tracked"]);
-      writeFileSync(join(api, "tracked.txt"), "const    value    =    1;\n", "utf-8");
+      writeFileSync(
+        join(api, "tracked.txt"),
+        "const    value    =    1;\n",
+        "utf-8"
+      );
 
-      const workspace = await buildLocalWorkspaceReview(root, { hideWhitespace: true });
+      const workspace = await buildLocalWorkspaceReview(root, {
+        hideWhitespace: true,
+      });
       const aggregate = aggregateWorkspacePatch(workspace.repos);
 
       expect(workspace.repos[0]?.selected).toBe(false);
@@ -1353,7 +1620,10 @@ describe("review-workspace", () => {
       const semDir = makeTempDir("plannotator-workspace-switch-sem-");
       const cwdLogPath = join(semDir, "cwd-log");
       const inputLogPath = join(semDir, "input.patch");
-      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(semDir, { runCwdLogPath: cwdLogPath, inputLogPath });
+      process.env.PLANNOTATOR_SEM_PATH = makeMockSem(semDir, {
+        runCwdLogPath: cwdLogPath,
+        inputLogPath,
+      });
       const api = join(root, "api");
       const web = join(root, "web");
       mkdirSync(api, { recursive: true });
@@ -1389,7 +1659,7 @@ describe("review-workspace", () => {
       try {
         const diffResponse = await fetch(`${server.url}/api/diff`);
         expect(diffResponse.status).toBe(200);
-        const diffPayload = await diffResponse.json() as {
+        const diffPayload = (await diffResponse.json()) as {
           mode?: string;
           rawPatch: string;
           diffType?: string;
@@ -1406,67 +1676,97 @@ describe("review-workspace", () => {
           "workspace-last",
         ]);
         expect(diffPayload.agentCwd).toBe(root);
-        expect(diffPayload.semanticDiff).toEqual(expect.objectContaining({ available: true }));
+        expect(diffPayload.semanticDiff).toEqual(
+          expect.objectContaining({ available: true })
+        );
         expect("workspace" in diffPayload).toBe(false);
-        expect(diffPayload.rawPatch).toContain("diff --git a/api/tracked.txt b/api/tracked.txt");
-        expect(diffPayload.rawPatch).toContain("diff --git a/web/new.txt b/web/new.txt");
+        expect(diffPayload.rawPatch).toContain(
+          "diff --git a/api/tracked.txt b/api/tracked.txt"
+        );
+        expect(diffPayload.rawPatch).toContain(
+          "diff --git a/web/new.txt b/web/new.txt"
+        );
 
-        const semanticPayload = await fetch(`${server.url}/api/semantic-diff`).then((response) => response.json()) as {
+        const semanticPayload = (await fetch(
+          `${server.url}/api/semantic-diff`
+        ).then((response) => response.json())) as {
           status: string;
         };
         expect(semanticPayload.status).toBe("ok");
-        expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(realpathSync(root));
+        expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
+          realpathSync(root)
+        );
         const semInput = readFileSync(inputLogPath, "utf-8");
-        expect(semInput).toContain("diff --git a/api/tracked.txt b/api/tracked.txt");
+        expect(semInput).toContain(
+          "diff --git a/api/tracked.txt b/api/tracked.txt"
+        );
         expect(semInput).toContain("diff --git a/web/new.txt b/web/new.txt");
 
         const lastResponse = await fetch(`${server.url}/api/diff/switch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ diffType: "workspace-last", hideWhitespace: true }),
+          body: JSON.stringify({
+            diffType: "workspace-last",
+            hideWhitespace: true,
+          }),
         });
         expect(lastResponse.status).toBe(200);
-        const lastPayload = await lastResponse.json() as {
+        const lastPayload = (await lastResponse.json()) as {
           diffType?: string;
           rawPatch: string;
           diffOptions?: Array<{ id: string }>;
           semanticDiff?: { available: boolean };
         };
         expect(lastPayload.diffType).toBe("workspace-last");
-        expect(lastPayload.diffOptions?.map((option) => option.id)).toContain("workspace-current");
-        expect(lastPayload.semanticDiff).toEqual(expect.objectContaining({ available: true }));
-        expect(lastPayload.rawPatch).toContain("diff --git a/api/tracked.txt b/api/tracked.txt");
+        expect(lastPayload.diffOptions?.map((option) => option.id)).toContain(
+          "workspace-current"
+        );
+        expect(lastPayload.semanticDiff).toEqual(
+          expect.objectContaining({ available: true })
+        );
+        expect(lastPayload.rawPatch).toContain(
+          "diff --git a/api/tracked.txt b/api/tracked.txt"
+        );
 
         const currentResponse = await fetch(`${server.url}/api/diff/switch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ diffType: "workspace-current", hideWhitespace: false }),
+          body: JSON.stringify({
+            diffType: "workspace-current",
+            hideWhitespace: false,
+          }),
         });
         expect(currentResponse.status).toBe(200);
-        const currentPayload = await currentResponse.json() as { snapshotId: string };
+        const currentPayload = (await currentResponse.json()) as {
+          snapshotId: string;
+        };
         fingerprintCalls = 0;
 
-        const concurrentExpansions = await Promise.all(Array.from({ length: 6 }, () =>
-          fetch(
-            `${server.url}/api/file-content?path=api/tracked.txt&snapshot=${encodeURIComponent(currentPayload.snapshotId)}`,
+        const concurrentExpansions = await Promise.all(
+          Array.from({ length: 6 }, () =>
+            fetch(
+              `${server.url}/api/file-content?path=api/tracked.txt&snapshot=${encodeURIComponent(currentPayload.snapshotId)}`
+            )
           )
-        ));
-        expect(concurrentExpansions.every((response) => response.status === 200)).toBe(true);
+        );
+        expect(
+          concurrentExpansions.every((response) => response.status === 200)
+        ).toBe(true);
         // All six expansion requests share one probe after the switch capture.
         expect(fingerprintCalls).toBe(1);
 
         const fileContentResponse = await fetch(
-          `${server.url}/api/file-content?path=api/tracked.txt&snapshot=${encodeURIComponent(currentPayload.snapshotId)}`,
+          `${server.url}/api/file-content?path=api/tracked.txt&snapshot=${encodeURIComponent(currentPayload.snapshotId)}`
         );
         expect(fileContentResponse.status).toBe(200);
-        const fileContent = await fileContentResponse.json() as {
+        const fileContent = (await fileContentResponse.json()) as {
           oldContent: string | null;
           newContent: string | null;
         };
         expect(fileContent.oldContent).toBe("before\n");
         expect(fileContent.newContent).toBe("after\n");
         const staleContentResponse = await fetch(
-          `${server.url}/api/file-content?path=api/tracked.txt&snapshot=stale-snapshot`,
+          `${server.url}/api/file-content?path=api/tracked.txt&snapshot=stale-snapshot`
         );
         expect(staleContentResponse.status).toBe(409);
 
@@ -1476,7 +1776,9 @@ describe("review-workspace", () => {
           body: JSON.stringify({ filePath: "web/new.txt" }),
         });
         expect(stageResponse.status).toBe(200);
-        expect(git(web, ["diff", "--staged", "--name-only"])).toContain("new.txt");
+        expect(git(web, ["diff", "--staged", "--name-only"])).toContain(
+          "new.txt"
+        );
 
         const invalidStageResponse = await fetch(`${server.url}/api/git-add`, {
           method: "POST",

@@ -1,5 +1,9 @@
-import type { DecisionActionId, DecisionMenuItem, DecisionPrimary } from "@plannotator/ui/utils/decisionSpec";
 import type { CompactPlanAction } from "@plannotator/ui/components/PlanHeaderMenu";
+import type {
+  DecisionActionId,
+  DecisionMenuItem,
+  DecisionPrimary,
+} from "@plannotator/ui/utils/decisionSpec";
 
 /**
  * Pure transport routing for the annotate decision control.
@@ -28,7 +32,7 @@ export type AnnotateDecisionRoute =
 
 export function resolveAnnotateDecisionAction(
   id: DecisionActionId,
-  ctx: { gate: boolean },
+  ctx: { gate: boolean }
 ): AnnotateDecisionRoute {
   switch (id) {
     case "primary":
@@ -65,8 +69,11 @@ export function resolveAnnotateDecisionAction(
  * is `approve`, and the confirm item is `discard-finish`.
  */
 export function compactRowIdForDecisionItem(
-  id: DecisionMenuItem["id"],
-): Extract<CompactPlanAction["id"], "note" | "feedback" | "approve" | "discard-finish"> {
+  id: DecisionMenuItem["id"]
+): Extract<
+  CompactPlanAction["id"],
+  "note" | "feedback" | "approve" | "discard-finish"
+> {
   switch (id) {
     case "note-with-approval":
     case "note-with-feedback":
@@ -83,7 +90,7 @@ export function compactRowIdForDecisionItem(
 /** The compact primary row id for the spec's primary (data, not copy: the
  *  send icon marks the Send Feedback state; check marks Done/Approve). */
 export function compactPrimaryIdForDecision(
-  primary: Pick<DecisionPrimary, "icon">,
+  primary: Pick<DecisionPrimary, "icon">
 ): Extract<CompactPlanAction["id"], "feedback" | "approve"> {
   return primary.icon === "send" ? "feedback" : "approve";
 }

@@ -1,5 +1,6 @@
-import React from 'react';
-import { ListMarker } from './ListMarker';
+import React from "react";
+
+import { ListMarker } from "./ListMarker";
 
 /**
  * Shared list-item body: the marker plus the item's text content. Used by the
@@ -51,7 +52,7 @@ export const ListItemBody: React.FC<ListItemBodyProps> = ({
       ) : (
         <div className={textClassName}>
           {paragraphs.map((para, i) => (
-            <p key={i} className={i > 0 ? 'mt-3' : ''}>
+            <p key={i} className={i > 0 ? "mt-3" : ""}>
               {renderInline(para)}
             </p>
           ))}

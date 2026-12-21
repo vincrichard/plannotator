@@ -1,5 +1,5 @@
-import type { AskKind } from '../notify';
-import { Icon } from '../icons';
+import { Icon } from "../icons";
+import type { AskKind } from "../notify";
 
 /**
  * The one-time ask (record 6.1): one line at the top of the list, in words
@@ -19,26 +19,37 @@ export function NotificationAsk({
   soundOn?: boolean;
 }) {
   return (
-    <div className="ib-askline" role="region" aria-label="Desktop notifications" data-notification-ask={kind}>
+    <div
+      className="ib-askline"
+      role="region"
+      aria-label="Desktop notifications"
+      data-notification-ask={kind}
+    >
       <Icon name="bell" />
       <span className="ib-grow">
-        {kind === 'ask' ? (
+        {kind === "ask" ? (
           <>
-            <b>Get a desktop notice when an agent stops on you.</b>{' '}
+            <b>Get a desktop notice when an agent stops on you.</b>{" "}
             <span className="ib-mut">
-              Only for questions and stops, never for news. Your browser asks once.{soundOn && ' Sound is on.'}
+              Only for questions and stops, never for news. Your browser asks
+              once.{soundOn && " Sound is on."}
             </span>
           </>
         ) : (
           <>
-            <b>The Inbox moved to a new address.</b> <span className="ib-mut">Allow notifications again.</span>
+            <b>The Inbox moved to a new address.</b>{" "}
+            <span className="ib-mut">Allow notifications again.</span>
           </>
         )}
       </span>
       <button type="button" className="ib-btn ib-pri ib-sm" onClick={onTurnOn}>
         Turn on
       </button>
-      <button type="button" className="ib-btn ib-ghost ib-sm" onClick={onNotNow}>
+      <button
+        type="button"
+        className="ib-btn ib-ghost ib-sm"
+        onClick={onNotNow}
+      >
         Not now
       </button>
     </div>

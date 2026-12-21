@@ -1,21 +1,59 @@
-import { setImageSrcResolver, type ImageSrcResolver } from './components/ImageThumbnail';
-import { setDocPreviewFetcher, type DocPreviewFetcher, type DocPreviewResult } from './components/InlineMarkdown';
-import { setStorageBackend, type StorageBackend } from './utils/storage';
-import { setUploadTransport, type UploadTransport, type UploadResult } from './utils/upload';
-import { setIdentityProvider, type IdentityProvider } from './utils/identity';
-import { setFileTreeBackend, type FileTreeBackend } from './hooks/useFileBrowser';
-import { setDraftTransport, type DraftTransport } from './hooks/useAnnotationDraft';
-import { setExternalAnnotationTransport, type ExternalAnnotationTransport } from './hooks/useExternalAnnotations';
-import { setAITransport, type AITransport } from './hooks/useAIChat';
-import { setSkillCatalogTransport, setSkillContentTransport, type SkillCatalogTransport, type SkillContentTransport } from './utils/skillCatalog';
-import { setWebMcpPolicy, type WebMcpPolicy } from './webmcp/policy';
-import { setMathRendererLoader, type MathRenderer, type MathRendererLoader } from './utils/math';
-import { setIdentityGenerator, type IdentityGenerator } from './utils/generateIdentity';
-import { setAlertIconRenderer, type AlertIconRenderer } from './components/blocks/AlertBlock';
-import { setFenceThemeResolver, type FenceThemeResolver } from './utils/syntaxTheme';
-import { configStore } from './config';
-import type { ServerSyncFn } from './config/configStore';
-import type { ExternalAnnotationEvent, VaultNode } from './types';
+import {
+  setAlertIconRenderer,
+  type AlertIconRenderer,
+} from "./components/blocks/AlertBlock";
+import {
+  setImageSrcResolver,
+  type ImageSrcResolver,
+} from "./components/ImageThumbnail";
+import {
+  setDocPreviewFetcher,
+  type DocPreviewFetcher,
+  type DocPreviewResult,
+} from "./components/InlineMarkdown";
+import { configStore } from "./config";
+import type { ServerSyncFn } from "./config/configStore";
+import { setAITransport, type AITransport } from "./hooks/useAIChat";
+import {
+  setDraftTransport,
+  type DraftTransport,
+} from "./hooks/useAnnotationDraft";
+import {
+  setExternalAnnotationTransport,
+  type ExternalAnnotationTransport,
+} from "./hooks/useExternalAnnotations";
+import {
+  setFileTreeBackend,
+  type FileTreeBackend,
+} from "./hooks/useFileBrowser";
+import type { ExternalAnnotationEvent, VaultNode } from "./types";
+import {
+  setIdentityGenerator,
+  type IdentityGenerator,
+} from "./utils/generateIdentity";
+import { setIdentityProvider, type IdentityProvider } from "./utils/identity";
+import {
+  setMathRendererLoader,
+  type MathRenderer,
+  type MathRendererLoader,
+} from "./utils/math";
+import {
+  setSkillCatalogTransport,
+  setSkillContentTransport,
+  type SkillCatalogTransport,
+  type SkillContentTransport,
+} from "./utils/skillCatalog";
+import { setStorageBackend, type StorageBackend } from "./utils/storage";
+import {
+  setFenceThemeResolver,
+  type FenceThemeResolver,
+} from "./utils/syntaxTheme";
+import {
+  setUploadTransport,
+  type UploadTransport,
+  type UploadResult,
+} from "./utils/upload";
+import { setWebMcpPolicy, type WebMcpPolicy } from "./webmcp/policy";
 
 // One-stop type barrel: every seam contract a host implements is importable
 // from this module, next to configurePlannotatorUI itself.
@@ -116,13 +154,17 @@ export function configurePlannotatorUI(config: PlannotatorUIConfig): void {
   if (config.fileTreeBackend) setFileTreeBackend(config.fileTreeBackend);
   if (config.identityProvider) setIdentityProvider(config.identityProvider);
   if (config.draftTransport) setDraftTransport(config.draftTransport);
-  if (config.externalAnnotationTransport) setExternalAnnotationTransport(config.externalAnnotationTransport);
+  if (config.externalAnnotationTransport)
+    setExternalAnnotationTransport(config.externalAnnotationTransport);
   if (config.aiTransport) setAITransport(config.aiTransport);
-  if (config.skillCatalogTransport) setSkillCatalogTransport(config.skillCatalogTransport);
-  if (config.skillContentTransport) setSkillContentTransport(config.skillContentTransport);
+  if (config.skillCatalogTransport)
+    setSkillCatalogTransport(config.skillCatalogTransport);
+  if (config.skillContentTransport)
+    setSkillContentTransport(config.skillContentTransport);
   if (config.serverSync) configStore.setServerSync(config.serverSync);
   if (config.webmcp) setWebMcpPolicy(config.webmcp);
-  if (config.mathRendererLoader) setMathRendererLoader(config.mathRendererLoader);
+  if (config.mathRendererLoader)
+    setMathRendererLoader(config.mathRendererLoader);
   if (config.identityGenerator) setIdentityGenerator(config.identityGenerator);
   if (config.alertIconRenderer) setAlertIconRenderer(config.alertIconRenderer);
   if (config.fenceTheme) setFenceThemeResolver(config.fenceTheme);

@@ -1,27 +1,42 @@
-import { matchSourceLine } from '@plannotator/shared/source-line';
-import { formatPatchPathToken } from '@plannotator/shared/diff-paths';
-import { shownLines, type PatchSection } from '@plannotator/shared/patch-sections';
-import { displayPatch } from '@plannotator/shared/patch-hunks';
-import type { DiffFile } from '../types';
+import { formatPatchPathToken } from "@plannotator/shared/diff-paths";
+import { displayPatch } from "@plannotator/shared/patch-hunks";
+import {
+  shownLines,
+  type PatchSection,
+} from "@plannotator/shared/patch-sections";
+import { matchSourceLine } from "@plannotator/shared/source-line";
+
+import type { DiffFile } from "../types";
 
 /** A context-only patch lets the ordinary diff viewer comment on unchanged files. */
-export function unchangedReferenceFile(filePath: string, content: string): DiffFile {
-  const lines = content ? content.split('\n') : [];
-  if (content.endsWith('\n')) lines.pop();
-  const oldPath = formatPatchPathToken('a', filePath);
-  const newPath = formatPatchPathToken('b', filePath);
+export function unchangedReferenceFile(
+  filePath: string,
+  content: string
+): DiffFile {
+  const lines = content ? content.split("\n") : [];
+  if (content.endsWith("\n")) lines.pop();
+  const oldPath = formatPatchPathToken("a", filePath);
+  const newPath = formatPatchPathToken("b", filePath);
   const patch = [
     `diff --git ${oldPath} ${newPath}`,
     `--- ${oldPath}`,
     `+++ ${newPath}`,
-    ...(lines.length ? [
-      `@@ -1,${lines.length} +1,${lines.length} @@`,
-      ...lines.map(line => ` ${line}`),
-      ...(!content.endsWith('\n') ? ['\\ No newline at end of file'] : []),
-    ] : []),
-    '',
-  ].join('\n');
-  return { path: filePath, patch, additions: 0, deletions: 0, status: 'modified' };
+    ...(lines.length
+      ? [
+          `@@ -1,${lines.length} +1,${lines.length} @@`,
+          ...lines.map((line) => ` ${line}`),
+          ...(!content.endsWith("\n") ? ["\\ No newline at end of file"] : []),
+        ]
+      : []),
+    "",
+  ].join("\n");
+  return {
+    path: filePath,
+    patch,
+    additions: 0,
+    deletions: 0,
+    status: "modified",
+  };
 }
 
 /**
@@ -32,13 +47,16 @@ export function unchangedReferenceFile(filePath: string, content: string): DiffF
 export function patchPreviewFile(section: PatchSection): DiffFile {
   const { file, hunks } = section;
   // `from` and `oldFrom` are the first line on each side, or where it would be.
-  const firstLine = (start: number, lines: string[]) => (lines.length ? start : start + 1);
+  const firstLine = (start: number, lines: string[]) =>
+    lines.length ? start : start + 1;
   // Without the next commit's message, whose text can look like a hunk.
   const patch = displayPatch(file.patch);
-  const source = patch.split('\n');
-  const changes = hunks.map(hunk => ({
-    from: firstLine(hunk.newStart, hunk.new), count: hunk.new.length,
-    oldFrom: firstLine(hunk.oldStart, hunk.old), oldCount: hunk.old.length,
+  const source = patch.split("\n");
+  const changes = hunks.map((hunk) => ({
+    from: firstLine(hunk.newStart, hunk.new),
+    count: hunk.new.length,
+    oldFrom: firstLine(hunk.oldStart, hunk.old),
+    oldCount: hunk.old.length,
     rows: source.slice(hunk.header + 1, hunk.end),
   }));
   const kept: typeof changes = [];
@@ -46,11 +64,25 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
   let shift = 0;
   for (const { start, lines } of shownLines(section)) {
     for (let at = start; at < start + lines.length;) {
-      for (; next < changes.length && changes[next].from + changes[next].count <= at; next++) shift += changes[next].count - changes[next].oldCount;
+      for (
+        ;
+        next < changes.length && changes[next].from + changes[next].count <= at;
+        next++
+      )
+        shift += changes[next].count - changes[next].oldCount;
       const change = changes[next];
-      if (change && change.from <= at) { at = change.from + change.count; continue; }
+      if (change && change.from <= at) {
+        at = change.from + change.count;
+        continue;
+      }
       const stop = Math.min(start + lines.length, change?.from ?? Infinity);
-      kept.push({ from: at, count: stop - at, oldFrom: at - shift, oldCount: stop - at, rows: lines.slice(at - start, stop - start).map(line => ` ${line}`) });
+      kept.push({
+        from: at,
+        count: stop - at,
+        oldFrom: at - shift,
+        oldCount: stop - at,
+        rows: lines.slice(at - start, stop - start).map((line) => ` ${line}`),
+      });
       at = stop;
     }
   }
@@ -60,32 +92,52 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
   // Stable: lines removed before a kept one come first.
   for (const piece of [...changes, ...kept].sort((a, b) => a.from - b.from)) {
     const last = merged.at(-1);
-    if (last && last.from + last.count === piece.from && last.oldFrom + last.oldCount === piece.oldFrom) {
+    if (
+      last &&
+      last.from + last.count === piece.from &&
+      last.oldFrom + last.oldCount === piece.oldFrom
+    ) {
       last.count += piece.count;
       last.oldCount += piece.oldCount;
       for (const row of piece.rows) last.rows.push(row);
     } else merged.push(piece);
   }
-  const header = hunks.length ? source.slice(0, hunks[0].header) : [
-    ...source.filter(Boolean),
-    `--- ${formatPatchPathToken('a', file.oldPath ?? file.path)}`,
-    `+++ ${formatPatchPathToken('b', file.path)}`,
-  ];
-  const at = (from: number, count: number) => `${count ? from : from - 1},${count}`;
+  const header = hunks.length
+    ? source.slice(0, hunks[0].header)
+    : [
+        ...source.filter(Boolean),
+        `--- ${formatPatchPathToken("a", file.oldPath ?? file.path)}`,
+        `+++ ${formatPatchPathToken("b", file.path)}`,
+      ];
+  const at = (from: number, count: number) =>
+    `${count ? from : from - 1},${count}`;
   return {
     ...file,
-    patch: [...header, ...merged.flatMap(({ from, count, oldFrom, oldCount, rows }) =>
-      [`@@ -${at(oldFrom, oldCount)} +${at(from, count)} @@`, ...rows]), ''].join('\n'),
+    patch: [
+      ...header,
+      ...merged.flatMap(({ from, count, oldFrom, oldCount, rows }) => [
+        `@@ -${at(oldFrom, oldCount)} +${at(from, count)} @@`,
+        ...rows,
+      ]),
+      "",
+    ].join("\n"),
   };
 }
 
 /** Search locations describe the working tree, not necessarily the reviewed revision. */
-export function referenceLineInSnapshot(content: string, line: number, snippet: string, lineHash?: string): number | null {
+export function referenceLineInSnapshot(
+  content: string,
+  line: number,
+  snippet: string,
+  lineHash?: string
+): number | null {
   if (!snippet.trimEnd()) return null;
-  const lines = content.split('\n');
+  const lines = content.split("\n");
   const quote = { snippet, lineHash };
-  if (matchSourceLine(lines[line - 1], quote) === 'line') return line;
+  if (matchSourceLine(lines[line - 1], quote) === "line") return line;
   // Anywhere else, or when only the start of a long line is known, it must be the only candidate.
-  const matches = lines.flatMap((text, index) => matchSourceLine(text, quote) ? [index + 1] : []);
+  const matches = lines.flatMap((text, index) =>
+    matchSourceLine(text, quote) ? [index + 1] : []
+  );
   return matches.length === 1 ? matches[0] : null;
 }

@@ -56,7 +56,7 @@ Stale sessions from crashed processes are cleaned up automatically. You can also
 Plannotator-managed files live under `~/.plannotator/` by default:
 
 | Directory | What's in it |
-|-----------|-------------|
+| --- | --- |
 | `plans/` | Snapshots of approved and denied plans. Controlled by the "Save plans" toggle in Settings. |
 | `history/` | Automatic version history for every plan, organized by project and heading. Powers the plan diff and version browser. |
 | `drafts/` | Auto-saved annotation drafts. If a server crashes mid-review, your in-progress annotations are recovered on the next session. |
@@ -106,31 +106,18 @@ If a Codex plan turn completes without opening Plannotator:
 
 ### Minimum Codex version
 
-The `Stop` hook Plannotator uses arrived in Codex **rust-v0.114.0**, so anything
-older has no Codex plan review at all. Three later changes matter:
+The `Stop` hook Plannotator uses arrived in Codex **rust-v0.114.0**, so anything older has no Codex plan review at all. Three later changes matter:
 
 | Codex version | What changed |
-|---------------|--------------|
+| --- | --- |
 | `rust-v0.114.0` | Hooks engine ships; the feature key is `codex_hooks` and it is off by default |
 | `rust-v0.117.0` (`0.116.0-alpha.12`) | The Stop payload starts carrying `turn_id` |
 | `rust-v0.124.0` (`0.124.0-alpha.3`) | Hooks become enabled by default |
 | `rust-v0.129.0` (`0.129.0-alpha.5`) | The feature key is renamed to `hooks`, with `codex_hooks` kept as a legacy alias |
 
-Step 3 above assumes `rust-v0.129.0` or newer, which is the version this
-installer targets. On `rust-v0.114.0`–`rust-v0.128.x` the key Codex reads is
-`codex_hooks = true`, so a config that says `hooks = true` alone has no effect
-there — write `codex_hooks = true` (both keys together are fine) and restart
-Codex.
+Step 3 above assumes `rust-v0.129.0` or newer, which is the version this installer targets. On `rust-v0.114.0`–`rust-v0.128.x` the key Codex reads is `codex_hooks = true`, so a config that says `hooks = true` alone has no effect there — write `codex_hooks = true` (both keys together are fine) and restart Codex.
 
-You do **not** need a Codex new enough to send `turn_id`. On `rust-v0.114.0`,
-`v0.115.0` and `v0.116.0` the Stop payload omits that field, and Plannotator
-resolves the turn from the session rollout instead, which is why plan review
-opens there as well. Requesting changes behaves the same there too: Codex
-records the feedback as a developer message rather than the `<hook_prompt>`
-item newer versions use, and Plannotator reads either shape, so a plan the
-model did not revise is not put back in front of you. When the fallback runs it
-prints one line to stderr naming the turn it used, so a hook run captured with
-stderr visible shows exactly what happened.
+You do **not** need a Codex new enough to send `turn_id`. On `rust-v0.114.0`, `v0.115.0` and `v0.116.0` the Stop payload omits that field, and Plannotator resolves the turn from the session rollout instead, which is why plan review opens there as well. Requesting changes behaves the same there too: Codex records the feedback as a developer message rather than the `<hook_prompt>` item newer versions use, and Plannotator reads either shape, so a plan the model did not revise is not put back in front of you. When the fallback runs it prints one line to stderr naming the turn it used, so a hook run captured with stderr visible shows exactly what happened.
 
 Codex hooks are currently disabled on Windows in the official Codex docs, so the Windows installer prints manual guidance instead of changing Codex config automatically.
 
@@ -144,9 +131,12 @@ If you want the old broad behavior, opt in from `opencode.json`:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "all-agents"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "all-agents"
+      }
+    ]
   ]
 }
 ```

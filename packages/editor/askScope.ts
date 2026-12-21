@@ -1,5 +1,5 @@
-import type { CommentAskAIContext } from '@plannotator/ui/components/CommentPopover';
-import type { AIQuestion } from '@plannotator/ui/types';
+import type { CommentAskAIContext } from "@plannotator/ui/components/CommentPopover";
+import type { AIQuestion } from "@plannotator/ui/types";
 
 /**
  * The Ask AI question scope for a composer's context. One mapping for both
@@ -11,8 +11,8 @@ import type { AIQuestion } from '@plannotator/ui/types';
  */
 export function askScopeFromContext(
   context: CommentAskAIContext | undefined,
-  options: { documentPath: string; sourceConverted: boolean },
-): AIQuestion['scope'] {
+  options: { documentPath: string; sourceConverted: boolean }
+): AIQuestion["scope"] {
   if (!context) return undefined;
   return {
     kind: context.kind,
@@ -21,7 +21,10 @@ export function askScopeFromContext(
     sourcePath: context.sourcePath ?? options.documentPath,
     ...(context.detail ? { detail: context.detail } : {}),
     ...(context.lineStart != null && !options.sourceConverted
-      ? { lineStart: context.lineStart, lineEnd: context.lineEnd ?? context.lineStart }
+      ? {
+          lineStart: context.lineStart,
+          lineEnd: context.lineEnd ?? context.lineStart,
+        }
       : {}),
   };
 }

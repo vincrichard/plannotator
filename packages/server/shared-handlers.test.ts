@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  CLASSIC_FAVICON_SVG,
+  FAVICON_PNG_BYTES,
+} from "@plannotator/shared/favicon";
+
+import { saveConfig } from "./config";
 import {
   handleFavicon,
   handleSaveNotes,
@@ -9,8 +16,6 @@ import {
   isCodexDesktopHost,
   writeServerReadyMetadata,
 } from "./shared-handlers";
-import { saveConfig } from "./config";
-import { CLASSIC_FAVICON_SVG, FAVICON_PNG_BYTES } from "@plannotator/shared/favicon";
 
 function saveNotesRequest(body: unknown): Request {
   return new Request("http://localhost/api/save-notes", {
@@ -31,11 +36,13 @@ describe("handleSaveNotes", () => {
             folder: "plannotator",
             plan: "# Test Plan\n\nContent here",
           },
-        }),
+        })
       );
 
       expect(response.status).toBe(200);
-      expect(response.headers.get("content-type")).toContain("application/json");
+      expect(response.headers.get("content-type")).toContain(
+        "application/json"
+      );
       const json = await response.json();
       expect(json).toHaveProperty("ok", true);
       expect(json.results.obsidian).toHaveProperty("success", true);
@@ -62,7 +69,7 @@ describe("handleSaveNotes", () => {
           folder: "plannotator",
           plan: "# Test Plan\n\nContent here",
         },
-      }),
+      })
     );
 
     expect(response.status).toBe(200);
@@ -113,8 +120,12 @@ describe("writeServerReadyMetadata", () => {
 
 describe("handleServerReady", () => {
   test("detects the Codex Desktop app host", () => {
-    expect(isCodexDesktopHost({ __CFBundleIdentifier: "com.openai.codex" })).toBe(true);
-    expect(isCodexDesktopHost({ __CFBundleIdentifier: "com.apple.Terminal" })).toBe(false);
+    expect(
+      isCodexDesktopHost({ __CFBundleIdentifier: "com.openai.codex" })
+    ).toBe(true);
+    expect(
+      isCodexDesktopHost({ __CFBundleIdentifier: "com.apple.Terminal" })
+    ).toBe(false);
   });
 
   test("does not open a browser when host-plugin mode handles it", async () => {

@@ -5,29 +5,43 @@
  * slash commands. Extracted from the event hook for modularity.
  */
 
+import { statSync } from "fs";
+import path from "path";
+
+import {
+  startAnnotateServer,
+  handleAnnotateServerReady,
+} from "@plannotator/server/annotate";
+import {
+  parsePRUrl,
+  checkPRAuth,
+  fetchPR,
+  getCliName,
+  getMRLabel,
+  getMRNumberLabel,
+  getDisplayRepo,
+} from "@plannotator/server/pr";
+import { detectProjectName } from "@plannotator/server/project";
 import {
   startReviewServer,
   handleReviewServerReady,
 } from "@plannotator/server/review";
 import {
-  startAnnotateServer,
-  handleAnnotateServerReady,
-} from "@plannotator/server/annotate";
-import { type DiffType, prepareLocalReviewDiff, detectManagedVcs, gitRuntime } from "@plannotator/server/vcs";
-import { resolveReviewOpenState } from "@plannotator/shared/review-open-state";
-import { detectProjectName } from "@plannotator/server/project";
-import { parsePRUrl, checkPRAuth, fetchPR, getCliName, getMRLabel, getMRNumberLabel, getDisplayRepo } from "@plannotator/server/pr";
-import { loadConfig, resolveDefaultDiffType, resolveUseJina } from "@plannotator/shared/config";
+  buildLocalWorkspaceReview,
+  type WorkspaceDiffType,
+} from "@plannotator/server/review-workspace";
 import {
-  composeReviewApprovedMessage,
-  getAnnotateApprovedWithNotesPrompt,
-  getReviewDeniedSuffix,
-  getAnnotateFileFeedbackPrompt,
-} from "@plannotator/shared/prompts";
-import { resolveMarkdownFile, resolveUserPath, hasMarkdownFiles, getAnnotatableDocRegex, MAX_ANNOTATABLE_FILE_BYTES } from "@plannotator/shared/resolve-file";
-import { FILE_BROWSER_EXCLUDED } from "@plannotator/shared/reference-common";
-import { htmlToMarkdown } from "@plannotator/shared/html-to-markdown";
+  type DiffType,
+  prepareLocalReviewDiff,
+  detectManagedVcs,
+  gitRuntime,
+} from "@plannotator/server/vcs";
 import { parseAnnotateArgs } from "@plannotator/shared/annotate-args";
+import {
+  annotateBundleRoot,
+  annotateBundleTargetText,
+  type AnnotateBundleFile,
+} from "@plannotator/shared/annotate-bundle";
 import {
   annotateInputNamesExistingTarget,
   annotatePathExists,
@@ -40,24 +54,46 @@ import {
   selectAnnotateTokenTarget,
 } from "@plannotator/shared/annotate-target";
 import {
-  annotateBundleRoot,
-  annotateBundleTargetText,
-  type AnnotateBundleFile,
-} from "@plannotator/shared/annotate-bundle";
-import { formatIgnoredReviewWords, parseReviewArgs, resolveReviewTarget, withReviewDirectory } from "@plannotator/shared/review-args";
-import { urlToMarkdown, isConvertedSource } from "@plannotator/shared/url-to-markdown";
-import { buildLocalWorkspaceReview, type WorkspaceDiffType } from "@plannotator/server/review-workspace";
-import { statSync } from "fs";
-import path from "path";
+  loadConfig,
+  resolveDefaultDiffType,
+  resolveUseJina,
+} from "@plannotator/shared/config";
+import { htmlToMarkdown } from "@plannotator/shared/html-to-markdown";
+import {
+  composeReviewApprovedMessage,
+  getAnnotateApprovedWithNotesPrompt,
+  getReviewDeniedSuffix,
+  getAnnotateFileFeedbackPrompt,
+} from "@plannotator/shared/prompts";
+import { FILE_BROWSER_EXCLUDED } from "@plannotator/shared/reference-common";
+import {
+  resolveMarkdownFile,
+  resolveUserPath,
+  hasMarkdownFiles,
+  getAnnotatableDocRegex,
+  MAX_ANNOTATABLE_FILE_BYTES,
+} from "@plannotator/shared/resolve-file";
+import {
+  formatIgnoredReviewWords,
+  parseReviewArgs,
+  resolveReviewTarget,
+  withReviewDirectory,
+} from "@plannotator/shared/review-args";
+import { resolveReviewOpenState } from "@plannotator/shared/review-open-state";
+import {
+  urlToMarkdown,
+  isConvertedSource,
+} from "@plannotator/shared/url-to-markdown";
+
 import { resolveValidatedTargetAgent } from "./agent-switch";
-import { deliverOpenCodePrompt } from "./prompt-delivery-error";
-import { announceSessionUrl } from "./session-url";
 import {
   readLastUserAgent,
   readMessageAgent,
   resolveAddressableAgent,
   resolveAnnotatedMessageAgent,
 } from "./message-agent";
+import { deliverOpenCodePrompt } from "./prompt-delivery-error";
+import { announceSessionUrl } from "./session-url";
 
 /** Shared dependencies injected by the plugin */
 export interface CommandDeps {
@@ -78,11 +114,14 @@ export interface CommandDeps {
   startReviewServer?: typeof startReviewServer;
 }
 
-export async function handleReviewCommand(
-  event: any,
-  deps: CommandDeps
-) {
-  const { client, reviewHtmlContent, getSharingEnabled, getShareBaseUrl, directory } = deps;
+export async function handleReviewCommand(event: any, deps: CommandDeps) {
+  const {
+    client,
+    reviewHtmlContent,
+    getSharingEnabled,
+    getShareBaseUrl,
+    directory,
+  } = deps;
 
   // @ts-ignore - Event properties contain arguments
   const reviewArgs = parseReviewArgs(event.properties?.arguments || "");
@@ -90,7 +129,10 @@ export async function handleReviewCommand(
   // CLI's exit 1) — surfaced through the plugin's existing log path.
   if (reviewArgs.errors.length > 0) {
     for (const parseError of reviewArgs.errors) {
-      client.app.log({ level: "error", message: `[Plannotator] ${parseError}` });
+      client.app.log({
+        level: "error",
+        message: `[Plannotator] ${parseError}`,
+      });
     }
     return;
   }
@@ -100,13 +142,16 @@ export async function handleReviewCommand(
     const target = resolveReviewTarget(reviewArgs, directory ?? process.cwd());
     reviewDirectory = target.directory;
     const notice = formatIgnoredReviewWords(target);
-    if (notice) client.app.log({ level: "info", message: `[Plannotator] ${notice}` });
+    if (notice)
+      client.app.log({ level: "info", message: `[Plannotator] ${notice}` });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     client.app.log({ level: "error", message });
     // app.log never reaches the TUI; toast so a refused target is visible.
     try {
-      const result = client.tui?.showToast?.({ body: { title: "Plannotator", message, variant: "error" } });
+      const result = client.tui?.showToast?.({
+        body: { title: "Plannotator", message, variant: "error" },
+      });
       if (result && typeof result.catch === "function") result.catch(() => {});
     } catch {
       // Toast delivery is best-effort.
@@ -118,7 +163,8 @@ export async function handleReviewCommand(
   // Caller-pinned open state (--base/--diff-type): session-only seed, same
   // contract as the CLI. Fatal validation failures surface through the
   // plugin's existing log path and refuse to start a session.
-  const openStatePinned = reviewArgs.base !== undefined || reviewArgs.diffType !== undefined;
+  const openStatePinned =
+    reviewArgs.base !== undefined || reviewArgs.diffType !== undefined;
   let initialBaseFromFlags: string | undefined;
 
   let rawPatch: string;
@@ -127,9 +173,13 @@ export async function handleReviewCommand(
   let initialFingerprint: string | undefined;
   let initialFileIdentities: Record<string, string> | undefined;
   let userDiffType: DiffType | WorkspaceDiffType | undefined;
-  let gitContext: Awaited<ReturnType<typeof prepareLocalReviewDiff>>["gitContext"] | undefined;
+  let gitContext:
+    | Awaited<ReturnType<typeof prepareLocalReviewDiff>>["gitContext"]
+    | undefined;
   let prMetadata: Awaited<ReturnType<typeof fetchPR>>["metadata"] | undefined;
-  let workspace: Awaited<ReturnType<typeof buildLocalWorkspaceReview>> | undefined;
+  let workspace:
+    | Awaited<ReturnType<typeof buildLocalWorkspaceReview>>
+    | undefined;
   let agentCwd: string | undefined;
 
   if (isPRMode) {
@@ -141,23 +191,36 @@ export async function handleReviewCommand(
         resolvedDefaultDiffType: resolveDefaultDiffType(loadConfig()),
       });
       if (openState.error) {
-        client.app.log({ level: "error", message: `[Plannotator] ${openState.error}` });
+        client.app.log({
+          level: "error",
+          message: `[Plannotator] ${openState.error}`,
+        });
         return;
       }
     }
     const prRef = parsePRUrl(urlArg);
     if (!prRef) {
-      client.app.log({ level: "error", message: `Invalid PR/MR URL: ${urlArg}` });
+      client.app.log({
+        level: "error",
+        message: `Invalid PR/MR URL: ${urlArg}`,
+      });
       return;
     }
 
-    client.app.log({ level: "info", message: `Fetching ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)} from ${getDisplayRepo(prRef)}...` });
+    client.app.log({
+      level: "info",
+      message: `Fetching ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)} from ${getDisplayRepo(prRef)}...`,
+    });
 
     try {
       await checkPRAuth(prRef);
     } catch (err) {
       const cliName = getCliName(prRef);
-      client.app.log({ level: "error", message: err instanceof Error ? err.message : `${cliName} auth check failed` });
+      client.app.log({
+        level: "error",
+        message:
+          err instanceof Error ? err.message : `${cliName} auth check failed`,
+      });
       return;
     }
 
@@ -167,7 +230,13 @@ export async function handleReviewCommand(
       gitRef = `${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`;
       prMetadata = pr.metadata;
     } catch (err) {
-      client.app.log({ level: "error", message: err instanceof Error ? err.message : `Failed to fetch ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}` });
+      client.app.log({
+        level: "error",
+        message:
+          err instanceof Error
+            ? err.message
+            : `Failed to fetch ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`,
+      });
       return;
     }
   } else {
@@ -175,7 +244,8 @@ export async function handleReviewCommand(
 
     const config = loadConfig();
     const managedVcs = await detectManagedVcs(reviewCwd, reviewArgs.vcsType);
-    if (reviewDirectory) reviewCwd = await managedVcs?.getRoot?.(reviewCwd) ?? reviewCwd;
+    if (reviewDirectory)
+      reviewCwd = (await managedVcs?.getRoot?.(reviewCwd)) ?? reviewCwd;
     const cwd = reviewCwd;
     const forcedVcs = !!reviewArgs.vcsType && reviewArgs.vcsType !== "auto";
     if (managedVcs || forcedVcs) {
@@ -186,12 +256,22 @@ export async function handleReviewCommand(
         | "p4"
         | undefined;
       let baseResolves: boolean | undefined;
-      if (openStatePinned && reviewArgs.base !== undefined && providerId === "git") {
+      if (
+        openStatePinned &&
+        reviewArgs.base !== undefined &&
+        providerId === "git"
+      ) {
         // --end-of-options blocks flag injection; the probe keeps a typo'd
         // base from producing a mislabelled merge-base→HEAD diff.
         const probe = await gitRuntime.runGit(
-          ["rev-parse", "--verify", "--quiet", "--end-of-options", `${reviewArgs.base}^{commit}`],
-          { cwd },
+          [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            `${reviewArgs.base}^{commit}`,
+          ],
+          { cwd }
         );
         baseResolves = probe.exitCode === 0;
       }
@@ -204,7 +284,10 @@ export async function handleReviewCommand(
         baseResolves,
       });
       if (openState.error) {
-        client.app.log({ level: "error", message: `[Plannotator] ${openState.error}` });
+        client.app.log({
+          level: "error",
+          message: `[Plannotator] ${openState.error}`,
+        });
         return;
       }
       for (const notice of openState.notices) {
@@ -228,10 +311,17 @@ export async function handleReviewCommand(
         // Forward the base the patch was computed against — without it the
         // server serves this patch under the detected default: a mixed-base
         // review.
-        if (openState.requestedBase !== undefined) initialBaseFromFlags = diffResult.base;
+        if (openState.requestedBase !== undefined)
+          initialBaseFromFlags = diffResult.base;
         initialFileIdentities = diffResult.fileIdentities;
       } catch (err) {
-        client.app.log({ level: "error", message: err instanceof Error ? err.message : "Failed to prepare local review diff" });
+        client.app.log({
+          level: "error",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Failed to prepare local review diff",
+        });
         return;
       }
     } else {
@@ -243,7 +333,10 @@ export async function handleReviewCommand(
           resolvedDefaultDiffType: resolveDefaultDiffType(config),
         });
         if (openState.error) {
-          client.app.log({ level: "error", message: `[Plannotator] ${openState.error}` });
+          client.app.log({
+            level: "error",
+            message: `[Plannotator] ${openState.error}`,
+          });
           return;
         }
       }
@@ -252,7 +345,11 @@ export async function handleReviewCommand(
         hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
       });
       if (workspace.repos.length === 0) {
-        client.app.log({ level: "error", message: "Not in a VCS repo and no nested Git/JJ/GitButler repositories were found." });
+        client.app.log({
+          level: "error",
+          message:
+            "Not in a VCS repo and no nested Git/JJ/GitButler repositories were found.",
+        });
         return;
       }
       rawPatch = workspace.rawPatch;
@@ -272,7 +369,9 @@ export async function handleReviewCommand(
     gitRef,
     error: diffError,
     origin: "opencode",
-    project: (await detectProjectName(reviewDirectory ? reviewCwd : undefined)) ?? undefined,
+    project:
+      (await detectProjectName(reviewDirectory ? reviewCwd : undefined)) ??
+      undefined,
     includeReviewDirectory: !!reviewDirectory,
     diffType: isPRMode ? undefined : userDiffType,
     gitContext,
@@ -294,7 +393,7 @@ export async function handleReviewCommand(
     approvalNotesSupported: Boolean(sessionId),
     htmlContent: reviewHtmlContent,
     opencodeClient: client,
-    opencodeSessionId: sessionId ?? '',
+    opencodeSessionId: sessionId ?? "",
     onReady: (url, isRemote, port) => {
       handleReviewServerReady(url, isRemote, port);
       announceSessionUrl(client, "code review", url);
@@ -302,7 +401,10 @@ export async function handleReviewCommand(
   });
 
   const result = await server.waitForDecision();
-  result.feedback = withReviewDirectory(result.feedback, result.reviewDirectory);
+  result.feedback = withReviewDirectory(
+    result.feedback,
+    result.reviewDirectory
+  );
   await Bun.sleep(1500);
   server.stop();
 
@@ -349,11 +451,15 @@ export async function handleReviewCommand(
   }
 }
 
-export async function handleAnnotateCommand(
-  event: any,
-  deps: CommandDeps
-) {
-  const { client, htmlContent, getSharingEnabled, getShareBaseUrl, getPasteApiUrl, directory } = deps;
+export async function handleAnnotateCommand(event: any, deps: CommandDeps) {
+  const {
+    client,
+    htmlContent,
+    getSharingEnabled,
+    getShareBaseUrl,
+    getPasteApiUrl,
+    directory,
+  } = deps;
   const startServer = deps.startAnnotateServer ?? startAnnotateServer;
 
   // @ts-ignore - Event properties contain arguments
@@ -362,12 +468,23 @@ export async function handleAnnotateCommand(
   // --json is accepted silently (OpenCode writes to session, not stdout).
   // parseAnnotateArgs strips leading @ on filePath (reference-mode convention).
   // `rawFilePath` preserves it for the scoped-package markdown fallback.
-  let { filePath, rawFilePath, gate, renderHtml: renderHtmlFlag, renderMarkdown: renderMarkdownFlag, noJina } = parseAnnotateArgs(rawArgs);
+  let {
+    filePath,
+    rawFilePath,
+    gate,
+    renderHtml: renderHtmlFlag,
+    renderMarkdown: renderMarkdownFlag,
+    noJina,
+  } = parseAnnotateArgs(rawArgs);
   // @ts-ignore - Event properties contain sessionID
   const sessionId = event.properties?.sessionID;
 
   if (!filePath) {
-    client.app.log({ level: "error", message: "Usage: /plannotator-annotate <file.md | file.txt | file.html | https://... | folder/> [--markdown] [--no-jina] [--gate] [--json]" });
+    client.app.log({
+      level: "error",
+      message:
+        "Usage: /plannotator-annotate <file.md | file.txt | file.html | https://... | folder/> [--markdown] [--no-jina] [--gate] [--json]",
+    });
     return;
   }
 
@@ -384,17 +501,24 @@ export async function handleAnnotateCommand(
   if (!annotateInputNamesExistingTarget(rawFilePath, tolerantRoot)) {
     const selection = selectAnnotateTokenTarget(
       rawFilePath,
-      (token) => probeAnnotateToken(token, tolerantRoot, { bareDirectories: false }),
-      { bundlePath: (token) => probeAnnotateBundlePath(token, tolerantRoot), pathExists: (token) => annotatePathExists(token, tolerantRoot) },
+      (token) =>
+        probeAnnotateToken(token, tolerantRoot, { bareDirectories: false }),
+      {
+        bundlePath: (token) => probeAnnotateBundlePath(token, tolerantRoot),
+        pathExists: (token) => annotatePathExists(token, tolerantRoot),
+      }
     );
     if (selection.kind === "missing") {
       // A list of files with a typo: never review fewer than were named.
-      client.app.log({ level: "error", message: buildMissingAnnotateFilesMessage(selection.missing) });
+      client.app.log({
+        level: "error",
+        message: buildMissingAnnotateFilesMessage(selection.missing),
+      });
       return;
     } else if (selection.kind === "bundle") {
       const checked = resolveAnnotateBundleFiles(
         selection.files.map((file) => file.value),
-        { convertHtml: renderMarkdownFlag },
+        { convertHtml: renderMarkdownFlag }
       );
       if (!checked.ok) {
         client.app.log({ level: "error", message: checked.message });
@@ -405,7 +529,12 @@ export async function handleAnnotateCommand(
       filePath = selection.candidate.value;
       rawFilePath = selection.candidate.value;
     } else if (selection.kind === "multiple") {
-      client.app.log({ level: "error", message: buildAmbiguousAnnotateArgsMessage(selection.candidates, { bundleHint: true }) });
+      client.app.log({
+        level: "error",
+        message: buildAmbiguousAnnotateArgsMessage(selection.candidates, {
+          bundleHint: true,
+        }),
+      });
       return;
     } else if (selection.kind === "none" && selection.words.length > 1) {
       // Content flags only; --gate is transport for this invocation, not a
@@ -415,7 +544,13 @@ export async function handleAnnotateCommand(
         ...(noJina ? ["--no-jina"] : []),
         ...(renderHtmlFlag ? ["--render-html"] : []),
       ];
-      client.app.log({ level: "error", message: buildUnresolvedAnnotateArgsMessage({ words: selection.words, flags }) });
+      client.app.log({
+        level: "error",
+        message: buildUnresolvedAnnotateArgsMessage({
+          words: selection.words,
+          flags,
+        }),
+      });
       return;
     }
     // "flagged" (unrecognized dash tokens) or a single unresolvable word
@@ -427,7 +562,8 @@ export async function handleAnnotateCommand(
   let rawHtml: string | undefined;
   let absolutePath: string;
   let folderPath: string | undefined;
-  let annotateMode: "annotate" | "annotate-folder" | "annotate-bundle" = "annotate";
+  let annotateMode: "annotate" | "annotate-folder" | "annotate-bundle" =
+    "annotate";
   let isFolder = false;
   let sourceInfo: string | undefined;
   let sourceConverted = false;
@@ -442,16 +578,25 @@ export async function handleAnnotateCommand(
     markdown = "";
     absolutePath = annotateBundleRoot(bundleFiles.map((file) => file.path));
     annotateMode = "annotate-bundle";
-    client.app.log({ level: "info", message: `Opening annotation UI for ${bundleFiles.length} files...` });
+    client.app.log({
+      level: "info",
+      message: `Opening annotation UI for ${bundleFiles.length} files...`,
+    });
   } else if (isUrl) {
     const useJina = resolveUseJina(noJina, loadConfig());
-    client.app.log({ level: "info", message: `Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}...` });
+    client.app.log({
+      level: "info",
+      message: `Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}...`,
+    });
     try {
       const result = await urlToMarkdown(filePath, { useJina });
       markdown = result.markdown;
       sourceConverted = isConvertedSource(result.source);
     } catch (err) {
-      client.app.log({ level: "error", message: `Failed to fetch URL: ${err instanceof Error ? err.message : String(err)}` });
+      client.app.log({
+        level: "error",
+        message: `Failed to fetch URL: ${err instanceof Error ? err.message : String(err)}`,
+      });
       return;
     }
     absolutePath = filePath;
@@ -467,20 +612,35 @@ export async function handleAnnotateCommand(
     }
 
     if (isFolder) {
-      if (!hasMarkdownFiles(resolvedArg, FILE_BROWSER_EXCLUDED, getAnnotatableDocRegex())) {
-        client.app.log({ level: "error", message: `No annotatable files (markdown, plain-text, config, or HTML) found in ${resolvedArg}` });
+      if (
+        !hasMarkdownFiles(
+          resolvedArg,
+          FILE_BROWSER_EXCLUDED,
+          getAnnotatableDocRegex()
+        )
+      ) {
+        client.app.log({
+          level: "error",
+          message: `No annotatable files (markdown, plain-text, config, or HTML) found in ${resolvedArg}`,
+        });
         return;
       }
       folderPath = resolvedArg;
       absolutePath = resolvedArg;
       markdown = "";
       annotateMode = "annotate-folder";
-      client.app.log({ level: "info", message: `Opening annotation UI for folder ${resolvedArg}...` });
+      client.app.log({
+        level: "info",
+        message: `Opening annotation UI for folder ${resolvedArg}...`,
+      });
     } else if (/\.html?$/i.test(resolvedArg)) {
       try {
         statSync(resolvedArg);
       } catch {
-        client.app.log({ level: "error", message: `File not found: ${filePath}` });
+        client.app.log({
+          level: "error",
+          message: `File not found: ${filePath}`,
+        });
         return;
       }
       const html = await Bun.file(resolvedArg).text();
@@ -494,10 +654,16 @@ export async function handleAnnotateCommand(
       }
       absolutePath = resolvedArg;
       sourceInfo = path.basename(resolvedArg);
-      client.app.log({ level: "info", message: `${renderHtmlForFile ? "Raw HTML" : "Converted"}: ${absolutePath}` });
+      client.app.log({
+        level: "info",
+        message: `${renderHtmlForFile ? "Raw HTML" : "Converted"}: ${absolutePath}`,
+      });
     } else {
       // Markdown file annotation
-      client.app.log({ level: "info", message: `Opening annotation UI for ${filePath}...` });
+      client.app.log({
+        level: "info",
+        message: `Opening annotation UI for ${filePath}...`,
+      });
       // Strip-first with literal-@ fallback (scoped-package-style names).
       let resolved = await resolveMarkdownFile(filePath, projectRoot);
       if (resolved.kind === "not_found" && rawFilePath !== filePath) {
@@ -512,13 +678,19 @@ export async function handleAnnotateCommand(
         return;
       }
       if (resolved.kind === "not_found") {
-        client.app.log({ level: "error", message: `File not found: ${resolved.input}` });
+        client.app.log({
+          level: "error",
+          message: `File not found: ${resolved.input}`,
+        });
         return;
       }
 
       absolutePath = resolved.path;
       if (Bun.file(absolutePath).size > MAX_ANNOTATABLE_FILE_BYTES) {
-        client.app.log({ level: "error", message: `File too large to annotate (max 2MB): ${absolutePath}` });
+        client.app.log({
+          level: "error",
+          message: `File too large to annotate (max 2MB): ${absolutePath}`,
+        });
         return;
       }
       client.app.log({ level: "info", message: `Resolved: ${absolutePath}` });
@@ -562,7 +734,11 @@ export async function handleAnnotateCommand(
 
   // A Done with nothing to send (#1701) carries the zero-state sentence as
   // feedback; it is not something the agent should act on.
-  if (result.exit || (result.approved && !result.feedback) || result.nothingToSend === true) {
+  if (
+    result.exit ||
+    (result.approved && !result.feedback) ||
+    result.nothingToSend === true
+  ) {
     return;
   }
 
@@ -572,12 +748,18 @@ export async function handleAnnotateCommand(
       // default agent (#1612). Unknown leaves the prompt unnamed as before.
       let sessionAgent: string | undefined;
       try {
-        const response = await client.session?.messages?.({ path: { id: sessionId } });
+        const response = await client.session?.messages?.({
+          path: { id: sessionId },
+        });
         sessionAgent = readLastUserAgent(response?.data);
       } catch {
         sessionAgent = undefined;
       }
-      const agent = await resolveAddressableAgent({ client, agent: sessionAgent, directory });
+      const agent = await resolveAddressableAgent({
+        client,
+        agent: sessionAgent,
+        directory,
+      });
       // A bundle names every file of the review, in order.
       const fileHeader = bundleFiles ? "Files" : isFolder ? "Folder" : "File";
       const targetText = bundleFiles
@@ -599,10 +781,12 @@ export async function handleAnnotateCommand(
           path: { id: sessionId },
           body: {
             ...(agent && { agent }),
-            parts: [{
-              type: "text",
-              text,
-            }],
+            parts: [
+              {
+                type: "text",
+                text,
+              },
+            ],
           },
         },
         failureMessage: result.approved
@@ -622,7 +806,14 @@ export async function handleAnnotateLastCommand(
   event: any,
   deps: CommandDeps
 ): Promise<{ approved: boolean; feedback: string; agent?: string } | null> {
-  const { client, htmlContent, getSharingEnabled, getShareBaseUrl, getPasteApiUrl, directory } = deps;
+  const {
+    client,
+    htmlContent,
+    getSharingEnabled,
+    getShareBaseUrl,
+    getPasteApiUrl,
+    directory,
+  } = deps;
   const startServer = deps.startAnnotateServer ?? startAnnotateServer;
 
   // @ts-ignore - Event properties contain arguments
@@ -644,12 +835,20 @@ export async function handleAnnotateLastCommand(
   const messages = messagesResponse.data;
 
   const RECENT_LIMIT = 25;
-  const recentMessages: { messageId: string; text: string; timestamp?: string }[] = [];
+  const recentMessages: {
+    messageId: string;
+    text: string;
+    timestamp?: string;
+  }[] = [];
   // Who wrote each candidate message (#1612), kept beside the payload rather
   // than in it: the annotate server has no use for it.
   const messageAgents: { messageId: string; agent?: string }[] = [];
   if (messages) {
-    for (let i = messages.length - 1; i >= 0 && recentMessages.length < RECENT_LIMIT; i--) {
+    for (
+      let i = messages.length - 1;
+      i >= 0 && recentMessages.length < RECENT_LIMIT;
+      i--
+    ) {
       const msg = messages[i];
       if (msg.info.role !== "assistant") continue;
       const textParts = msg.parts
@@ -660,7 +859,9 @@ export async function handleAnnotateLastCommand(
       recentMessages.push({
         messageId,
         text: textParts.join("\n"),
-        timestamp: msg.info.time?.created ? new Date(msg.info.time.created).toISOString() : undefined,
+        timestamp: msg.info.time?.created
+          ? new Date(msg.info.time.created).toISOString()
+          : undefined,
       });
       messageAgents.push({ messageId, agent: readMessageAgent(msg.info) });
     }
@@ -668,11 +869,17 @@ export async function handleAnnotateLastCommand(
 
   const lastText = recentMessages[0]?.text ?? null;
   if (!lastText) {
-    client.app.log({ level: "error", message: "No assistant message found in session." });
+    client.app.log({
+      level: "error",
+      message: "No assistant message found in session.",
+    });
     return null;
   }
 
-  client.app.log({ level: "info", message: "Opening annotation UI for last message..." });
+  client.app.log({
+    level: "info",
+    message: "Opening annotation UI for last message...",
+  });
 
   const pickerMessages = recentMessages.length > 1 ? recentMessages : undefined;
 
@@ -700,7 +907,11 @@ export async function handleAnnotateLastCommand(
   await Bun.sleep(1500);
   server.stop();
 
-  if (result.exit || (result.approved && !result.feedback) || result.nothingToSend === true) {
+  if (
+    result.exit ||
+    (result.approved && !result.feedback) ||
+    result.nothingToSend === true
+  ) {
     return null;
   }
 

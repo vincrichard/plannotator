@@ -1,4 +1,4 @@
-import { createContext } from 'react';
+import { createContext } from "react";
 
 /**
  * Who shows a diagram comment that names no diagram block of the document.
@@ -68,4 +68,5 @@ export class DiagramAnchorClaims {
 
 /** Provided by `Viewer` with the document's diagram block ids; a diagram
  * block rendered on its own makes a one-block coordinator for itself. */
-export const DiagramAnchorClaimsContext = createContext<DiagramAnchorClaims | null>(null);
+export const DiagramAnchorClaimsContext =
+  createContext<DiagramAnchorClaims | null>(null);

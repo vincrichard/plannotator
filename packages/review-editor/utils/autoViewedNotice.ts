@@ -3,7 +3,7 @@ import {
   markAutoViewedNoticeSeen,
   needsAutoViewedNotice,
   setReviewAutoViewed,
-} from '@plannotator/ui/config';
+} from "@plannotator/ui/config";
 
 /**
  * Review-side facade for the auto-mark-viewed first-time notice.
@@ -18,7 +18,9 @@ import {
 export { needsAutoViewedNotice, markAutoViewedNoticeSeen };
 
 /** The notice's "Turn off" action. */
-export function turnOffAutoViewed(store: typeof configStore = configStore): void {
+export function turnOffAutoViewed(
+  store: typeof configStore = configStore
+): void {
   setReviewAutoViewed(false, store);
 }
 
@@ -26,6 +28,9 @@ export function turnOffAutoViewed(store: typeof configStore = configStore): void
  * Flip the setting from a UI control (Settings, the gear popover). Consumes
  * the notice gate — see above.
  */
-export function toggleAutoViewed(next: boolean, store: typeof configStore = configStore): void {
+export function toggleAutoViewed(
+  next: boolean,
+  store: typeof configStore = configStore
+): void {
   setReviewAutoViewed(next, store);
 }

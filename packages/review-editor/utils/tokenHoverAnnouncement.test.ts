@@ -1,6 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { resetStorageBackend, setStorageBackend } from '@plannotator/ui/utils/storage';
-import { configStore } from '@plannotator/ui/config';
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { configStore } from "@plannotator/ui/config";
+import {
+  resetStorageBackend,
+  setStorageBackend,
+} from "@plannotator/ui/utils/storage";
+
 import {
   markTokenHoverAnnouncementSeen,
   needsTokenHoverAnnouncement,
@@ -8,11 +13,11 @@ import {
   shouldConsumeTokenHoverAnnouncement,
   tokenHoverAnnouncementCanShow,
   type TokenHoverAnnouncementGateState,
-} from './tokenHoverAnnouncement';
+} from "./tokenHoverAnnouncement";
 
-const SEEN_KEY = 'plannotator-token-hover-announcement-seen';
-const TRIGGER_KEY = 'plannotator-token-hover-trigger';
-const LEGACY_KEY = 'plannotator-token-hover-cards';
+const SEEN_KEY = "plannotator-token-hover-announcement-seen";
+const TRIGGER_KEY = "plannotator-token-hover-trigger";
+const LEGACY_KEY = "plannotator-token-hover-cards";
 let stored: Map<string, string>;
 
 function installBackend(seed: Record<string, string> = {}): void {
@@ -25,11 +30,19 @@ function installBackend(seed: Record<string, string> = {}): void {
   // thing to every caller here; the absent-cookie resolution itself is covered
   // in tokenHoverSetting.test.ts.
   const speaksForTrigger = TRIGGER_KEY in seed || LEGACY_KEY in seed;
-  stored = new Map(Object.entries(speaksForTrigger ? seed : { [TRIGGER_KEY]: 'hover', ...seed }));
+  stored = new Map(
+    Object.entries(
+      speaksForTrigger ? seed : { [TRIGGER_KEY]: "hover", ...seed }
+    )
+  );
   setStorageBackend({
-    getItem: key => stored.get(key) ?? null,
-    setItem: (key, value) => { stored.set(key, value); },
-    removeItem: key => { stored.delete(key); },
+    getItem: (key) => stored.get(key) ?? null,
+    setItem: (key, value) => {
+      stored.set(key, value);
+    },
+    removeItem: (key) => {
+      stored.delete(key);
+    },
   });
   // The store is a process-global singleton that may already be resolved from
   // another suite's backend; re-hydrate so the trigger it reports is this
@@ -37,8 +50,10 @@ function installBackend(seed: Record<string, string> = {}): void {
   configStore.loadFromBackend();
 }
 
-describe('token hover announcement persistence', () => {
-  beforeEach(() => { installBackend(); });
+describe("token hover announcement persistence", () => {
+  beforeEach(() => {
+    installBackend();
+  });
   afterEach(() => {
     resetStorageBackend();
     // configStore is a process-global singleton and every installBackend()
@@ -49,7 +64,7 @@ describe('token hover announcement persistence', () => {
     configStore.loadFromBackend();
   });
 
-  test('is needed until the current announcement is marked seen', () => {
+  test("is needed until the current announcement is marked seen", () => {
     expect(needsTokenHoverAnnouncement()).toBe(true);
 
     markTokenHoverAnnouncementSeen();
@@ -57,19 +72,19 @@ describe('token hover announcement persistence', () => {
     expect(needsTokenHoverAnnouncement()).toBe(false);
   });
 
-  test('shows again when a stored announcement version is stale', () => {
-    stored.set(SEEN_KEY, '0');
+  test("shows again when a stored announcement version is stale", () => {
+    stored.set(SEEN_KEY, "0");
     expect(needsTokenHoverAnnouncement()).toBe(true);
   });
 
-  test('pends for a reviewer who has never chosen a trigger', () => {
+  test("pends for a reviewer who has never chosen a trigger", () => {
     expect(resolveTokenHoverAnnouncementPending()).toBe(true);
     // Latching must not consume the cookie: the dialog has not been shown yet.
     expect(needsTokenHoverAnnouncement()).toBe(true);
   });
 
-  test('never shows to someone who already chose a trigger', () => {
-    installBackend({ [TRIGGER_KEY]: 'modifier' });
+  test("never shows to someone who already chose a trigger", () => {
+    installBackend({ [TRIGGER_KEY]: "modifier" });
 
     expect(resolveTokenHoverAnnouncementPending()).toBe(false);
     // Retiring the announcement is a cookie WRITE, so the pure latch must not
@@ -84,22 +99,22 @@ describe('token hover announcement persistence', () => {
     expect(shouldConsumeTokenHoverAnnouncement()).toBe(false);
   });
 
-  test('never shows to the early adopter who turned cards off with the old boolean', () => {
+  test("never shows to the early adopter who turned cards off with the old boolean", () => {
     // The migration resolves that legacy false to `off`, which reads as a
     // choice already made — announcing a feature they declined is the worst
     // version of this dialog.
-    installBackend({ [LEGACY_KEY]: 'false' });
+    installBackend({ [LEGACY_KEY]: "false" });
 
     expect(resolveTokenHoverAnnouncementPending()).toBe(false);
     expect(shouldConsumeTokenHoverAnnouncement()).toBe(true);
   });
 
-  test('a reviewer who has not chosen is never retired behind their back', () => {
+  test("a reviewer who has not chosen is never retired behind their back", () => {
     expect(shouldConsumeTokenHoverAnnouncement()).toBe(false);
   });
 });
 
-describe('tokenHoverAnnouncementCanShow (never-stack chain gate)', () => {
+describe("tokenHoverAnnouncementCanShow (never-stack chain gate)", () => {
   const openState: TokenHoverAnnouncementGateState = {
     announcementPending: true,
     isLoading: false,
@@ -109,25 +124,40 @@ describe('tokenHoverAnnouncementCanShow (never-stack chain gate)', () => {
     editModeVisible: false,
   };
 
-  test('shows when pending and no other chain dialog is open', () => {
+  test("shows when pending and no other chain dialog is open", () => {
     expect(tokenHoverAnnouncementCanShow(openState)).toBe(true);
   });
 
-  test('never shows once the announcement is no longer pending', () => {
-    expect(tokenHoverAnnouncementCanShow({ ...openState, announcementPending: false })).toBe(false);
+  test("never shows once the announcement is no longer pending", () => {
+    expect(
+      tokenHoverAnnouncementCanShow({
+        ...openState,
+        announcementPending: false,
+      })
+    ).toBe(false);
   });
 
-  test('never renders while the initial diff is still loading', () => {
-    expect(tokenHoverAnnouncementCanShow({ ...openState, isLoading: true })).toBe(false);
+  test("never renders while the initial diff is still loading", () => {
+    expect(
+      tokenHoverAnnouncementCanShow({ ...openState, isLoading: true })
+    ).toBe(false);
   });
 
-  test('never renders in a session where hover cards cannot run at all', () => {
-    expect(tokenHoverAnnouncementCanShow({ ...openState, featureAvailable: false })).toBe(false);
+  test("never renders in a session where hover cards cannot run at all", () => {
+    expect(
+      tokenHoverAnnouncementCanShow({ ...openState, featureAvailable: false })
+    ).toBe(false);
   });
 
-  test('never renders while any earlier chain dialog is open', () => {
-    expect(tokenHoverAnnouncementCanShow({ ...openState, guideIntroVisible: true })).toBe(false);
-    expect(tokenHoverAnnouncementCanShow({ ...openState, lookAndFeelVisible: true })).toBe(false);
-    expect(tokenHoverAnnouncementCanShow({ ...openState, editModeVisible: true })).toBe(false);
+  test("never renders while any earlier chain dialog is open", () => {
+    expect(
+      tokenHoverAnnouncementCanShow({ ...openState, guideIntroVisible: true })
+    ).toBe(false);
+    expect(
+      tokenHoverAnnouncementCanShow({ ...openState, lookAndFeelVisible: true })
+    ).toBe(false);
+    expect(
+      tokenHoverAnnouncementCanShow({ ...openState, editModeVisible: true })
+    ).toBe(false);
   });
 });

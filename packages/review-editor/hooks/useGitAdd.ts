@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef } from "react";
 
 interface UseGitAddOptions {
   activeDiffBase: string;
@@ -21,9 +21,20 @@ interface UseGitAddReturn {
   stageError: string | null;
 }
 
-const STAGEABLE_DIFF_TYPES = new Set(['since-base', 'local-vs-remote', 'uncommitted', 'unstaged', 'workspace-current', 'workspace-unstaged']);
+const STAGEABLE_DIFF_TYPES = new Set([
+  "since-base",
+  "local-vs-remote",
+  "uncommitted",
+  "unstaged",
+  "workspace-current",
+  "workspace-unstaged",
+]);
 
-export function useGitAdd({ activeDiffBase, onFileViewed, sidecarStaged }: UseGitAddOptions): UseGitAddReturn {
+export function useGitAdd({
+  activeDiffBase,
+  onFileViewed,
+  sidecarStaged,
+}: UseGitAddOptions): UseGitAddReturn {
   // Session intent per path: true = staged this session, false = unstaged
   // this session. Tri-state (absent = defer to sidecar) — a plain "staged
   // set" can't represent unstaging a file that was staged before the review
@@ -49,38 +60,41 @@ export function useGitAdd({ activeDiffBase, onFileViewed, sidecarStaged }: UseGi
   const stagedFilesRef = useRef(stagedFiles);
   stagedFilesRef.current = stagedFiles;
 
-  const stageFile = useCallback(async (filePath: string) => {
-    const isUndo = stagedFilesRef.current.has(filePath);
-    setStagingFile(filePath);
-    setStageError(null);
-    clearTimeout(errorTimeoutRef.current);
+  const stageFile = useCallback(
+    async (filePath: string) => {
+      const isUndo = stagedFilesRef.current.has(filePath);
+      setStagingFile(filePath);
+      setStageError(null);
+      clearTimeout(errorTimeoutRef.current);
 
-    try {
-      const res = await fetch('/api/git-add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filePath, undo: isUndo }),
-      });
+      try {
+        const res = await fetch("/api/git-add", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filePath, undo: isUndo }),
+        });
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({ error: 'Failed' }));
-        throw new Error(data.error || 'Failed');
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({ error: "Failed" }));
+          throw new Error(data.error || "Failed");
+        }
+
+        setOverrides((prev) => new Map(prev).set(filePath, !isUndo));
+
+        // Auto-mark as viewed on stage (not on unstage)
+        if (!isUndo) {
+          onFileViewed(filePath);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Git add failed";
+        setStageError(message);
+        errorTimeoutRef.current = setTimeout(() => setStageError(null), 3000);
+      } finally {
+        setStagingFile(null);
       }
-
-      setOverrides(prev => new Map(prev).set(filePath, !isUndo));
-
-      // Auto-mark as viewed on stage (not on unstage)
-      if (!isUndo) {
-        onFileViewed(filePath);
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Git add failed';
-      setStageError(message);
-      errorTimeoutRef.current = setTimeout(() => setStageError(null), 3000);
-    } finally {
-      setStagingFile(null);
-    }
-  }, [onFileViewed]);
+    },
+    [onFileViewed]
+  );
 
   // Clear session intent — call whenever a FRESH sidecar arrives (diff
   // switch / refresh): the new porcelain snapshot already reflects every
@@ -91,5 +105,12 @@ export function useGitAdd({ activeDiffBase, onFileViewed, sidecarStaged }: UseGi
     clearTimeout(errorTimeoutRef.current);
   }, []);
 
-  return { stagedFiles, stagingFile, canStageFiles, stageFile, resetStagedFiles, stageError };
+  return {
+    stagedFiles,
+    stagingFile,
+    canStageFiles,
+    stageFile,
+    resetStagedFiles,
+    stageError,
+  };
 }

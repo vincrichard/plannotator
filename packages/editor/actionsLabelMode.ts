@@ -11,7 +11,7 @@ export function actionsLabelModeForWidth(width: number): ActionsLabelMode {
  */
 export function observeActionsLabelMode(
   element: HTMLElement,
-  onModeChange: (mode: ActionsLabelMode) => void,
+  onModeChange: (mode: ActionsLabelMode) => void
 ): () => void {
   const update = (entries?: readonly ResizeObserverEntry[]) => {
     const entry = entries?.find((candidate) => candidate.target === element);
@@ -19,7 +19,8 @@ export function observeActionsLabelMode(
     const measuredBorderBox = Array.isArray(borderBoxSize)
       ? borderBoxSize[0]
       : borderBoxSize;
-    const width = measuredBorderBox?.inlineSize ?? element.getBoundingClientRect().width;
+    const width =
+      measuredBorderBox?.inlineSize ?? element.getBoundingClientRect().width;
     onModeChange(actionsLabelModeForWidth(width));
   };
 

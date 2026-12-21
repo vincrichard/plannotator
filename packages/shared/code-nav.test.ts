@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import {
   buildRgArgs,
   isCodeNavPathAllowed,
@@ -31,35 +32,55 @@ describe("classifyMatch", () => {
     const lang = "typescript";
 
     test("function declaration", () => {
-      expect(classifyMatch("function startServer(", "startServer", lang)).toBe("definition");
+      expect(classifyMatch("function startServer(", "startServer", lang)).toBe(
+        "definition"
+      );
     });
 
     test("async function declaration", () => {
-      expect(classifyMatch("export async function startServer(", "startServer", lang)).toBe("definition");
+      expect(
+        classifyMatch("export async function startServer(", "startServer", lang)
+      ).toBe("definition");
     });
 
     test("export function", () => {
-      expect(classifyMatch("export function handleRequest(", "handleRequest", lang)).toBe("definition");
+      expect(
+        classifyMatch("export function handleRequest(", "handleRequest", lang)
+      ).toBe("definition");
     });
 
     test("const assignment", () => {
-      expect(classifyMatch("const startServer = async () => {", "startServer", lang)).toBe("definition");
+      expect(
+        classifyMatch("const startServer = async () => {", "startServer", lang)
+      ).toBe("definition");
     });
 
     test("let assignment", () => {
-      expect(classifyMatch("let counter = 0;", "counter", lang)).toBe("definition");
+      expect(classifyMatch("let counter = 0;", "counter", lang)).toBe(
+        "definition"
+      );
     });
 
     test("class declaration", () => {
-      expect(classifyMatch("export class ReviewServer {", "ReviewServer", lang)).toBe("definition");
+      expect(
+        classifyMatch("export class ReviewServer {", "ReviewServer", lang)
+      ).toBe("definition");
     });
 
     test("interface declaration", () => {
-      expect(classifyMatch("export interface CodeNavRequest {", "CodeNavRequest", lang)).toBe("definition");
+      expect(
+        classifyMatch(
+          "export interface CodeNavRequest {",
+          "CodeNavRequest",
+          lang
+        )
+      ).toBe("definition");
     });
 
     test("type declaration", () => {
-      expect(classifyMatch("type DiffType = 'unified' | 'split';", "DiffType", lang)).toBe("definition");
+      expect(
+        classifyMatch("type DiffType = 'unified' | 'split';", "DiffType", lang)
+      ).toBe("definition");
     });
 
     test("enum declaration", () => {
@@ -67,27 +88,47 @@ describe("classifyMatch", () => {
     });
 
     test("method in class/object", () => {
-      expect(classifyMatch("  async handleRequest(", "handleRequest", lang)).toBe("definition");
+      expect(
+        classifyMatch("  async handleRequest(", "handleRequest", lang)
+      ).toBe("definition");
     });
 
     test("plain reference (function call)", () => {
-      expect(classifyMatch("  const result = startServer(config);", "startServer", lang)).toBe("reference");
+      expect(
+        classifyMatch(
+          "  const result = startServer(config);",
+          "startServer",
+          lang
+        )
+      ).toBe("reference");
     });
 
     test("bare indented call is not a definition", () => {
-      expect(classifyMatch("  startServer(config);", "startServer", lang)).toBe("reference");
+      expect(classifyMatch("  startServer(config);", "startServer", lang)).toBe(
+        "reference"
+      );
     });
 
     test("indented call in if/return is not a definition", () => {
-      expect(classifyMatch("    return startServer(config);", "startServer", lang)).toBe("reference");
+      expect(
+        classifyMatch("    return startServer(config);", "startServer", lang)
+      ).toBe("reference");
     });
 
     test("plain reference (import)", () => {
-      expect(classifyMatch('import { startServer } from "./server";', "startServer", lang)).toBe("reference");
+      expect(
+        classifyMatch(
+          'import { startServer } from "./server";',
+          "startServer",
+          lang
+        )
+      ).toBe("reference");
     });
 
     test("const with type annotation", () => {
-      expect(classifyMatch("const runtime: CodeNavRuntime = {", "runtime", lang)).toBe("definition");
+      expect(
+        classifyMatch("const runtime: CodeNavRuntime = {", "runtime", lang)
+      ).toBe("definition");
     });
   });
 
@@ -95,19 +136,27 @@ describe("classifyMatch", () => {
     const lang = "python";
 
     test("def function", () => {
-      expect(classifyMatch("def handle_request(self, req):", "handle_request", lang)).toBe("definition");
+      expect(
+        classifyMatch("def handle_request(self, req):", "handle_request", lang)
+      ).toBe("definition");
     });
 
     test("class declaration", () => {
-      expect(classifyMatch("class ReviewServer:", "ReviewServer", lang)).toBe("definition");
+      expect(classifyMatch("class ReviewServer:", "ReviewServer", lang)).toBe(
+        "definition"
+      );
     });
 
     test("top-level assignment", () => {
-      expect(classifyMatch("DEFAULT_PORT = 8080", "DEFAULT_PORT", lang)).toBe("definition");
+      expect(classifyMatch("DEFAULT_PORT = 8080", "DEFAULT_PORT", lang)).toBe(
+        "definition"
+      );
     });
 
     test("plain reference", () => {
-      expect(classifyMatch("  server = ReviewServer()", "ReviewServer", lang)).toBe("reference");
+      expect(
+        classifyMatch("  server = ReviewServer()", "ReviewServer", lang)
+      ).toBe("reference");
     });
   });
 
@@ -115,19 +164,35 @@ describe("classifyMatch", () => {
     const lang = "go";
 
     test("func declaration", () => {
-      expect(classifyMatch("func StartServer(config Config) error {", "StartServer", lang)).toBe("definition");
+      expect(
+        classifyMatch(
+          "func StartServer(config Config) error {",
+          "StartServer",
+          lang
+        )
+      ).toBe("definition");
     });
 
     test("method declaration", () => {
-      expect(classifyMatch("func (s *Server) StartServer() error {", "StartServer", lang)).toBe("definition");
+      expect(
+        classifyMatch(
+          "func (s *Server) StartServer() error {",
+          "StartServer",
+          lang
+        )
+      ).toBe("definition");
     });
 
     test("type declaration", () => {
-      expect(classifyMatch("type Config struct {", "Config", lang)).toBe("definition");
+      expect(classifyMatch("type Config struct {", "Config", lang)).toBe(
+        "definition"
+      );
     });
 
     test("plain reference", () => {
-      expect(classifyMatch("  err := StartServer(cfg)", "StartServer", lang)).toBe("reference");
+      expect(
+        classifyMatch("  err := StartServer(cfg)", "StartServer", lang)
+      ).toBe("reference");
     });
   });
 
@@ -135,33 +200,55 @@ describe("classifyMatch", () => {
     const lang = "rust";
 
     test("fn declaration", () => {
-      expect(classifyMatch("fn start_server() -> Result<()> {", "start_server", lang)).toBe("definition");
+      expect(
+        classifyMatch("fn start_server() -> Result<()> {", "start_server", lang)
+      ).toBe("definition");
     });
 
     test("pub fn declaration", () => {
-      expect(classifyMatch("pub fn start_server(config: Config) {", "start_server", lang)).toBe("definition");
+      expect(
+        classifyMatch(
+          "pub fn start_server(config: Config) {",
+          "start_server",
+          lang
+        )
+      ).toBe("definition");
     });
 
     test("struct declaration", () => {
-      expect(classifyMatch("pub struct Config {", "Config", lang)).toBe("definition");
+      expect(classifyMatch("pub struct Config {", "Config", lang)).toBe(
+        "definition"
+      );
     });
 
     test("enum declaration", () => {
-      expect(classifyMatch("pub enum Status {", "Status", lang)).toBe("definition");
+      expect(classifyMatch("pub enum Status {", "Status", lang)).toBe(
+        "definition"
+      );
     });
 
     test("trait declaration", () => {
-      expect(classifyMatch("pub trait Handler {", "Handler", lang)).toBe("definition");
+      expect(classifyMatch("pub trait Handler {", "Handler", lang)).toBe(
+        "definition"
+      );
     });
 
     test("plain reference", () => {
-      expect(classifyMatch("  let server = start_server(config);", "start_server", lang)).toBe("reference");
+      expect(
+        classifyMatch(
+          "  let server = start_server(config);",
+          "start_server",
+          lang
+        )
+      ).toBe("reference");
     });
   });
 
   describe("generic fallback", () => {
     test("function keyword (unknown language)", () => {
-      expect(classifyMatch("function startServer(", "startServer")).toBe("definition");
+      expect(classifyMatch("function startServer(", "startServer")).toBe(
+        "definition"
+      );
     });
 
     test("class keyword (unknown language)", () => {
@@ -173,13 +260,21 @@ describe("classifyMatch", () => {
     });
 
     test("no definition pattern matches", () => {
-      expect(classifyMatch("  startServer(config);", "startServer")).toBe("reference");
+      expect(classifyMatch("  startServer(config);", "startServer")).toBe(
+        "reference"
+      );
     });
   });
 
   describe("edge cases", () => {
     test("regex metacharacter in symbol ($)", () => {
-      expect(classifyMatch("const $el = document.querySelector('div');", "$el", "typescript")).toBe("definition");
+      expect(
+        classifyMatch(
+          "const $el = document.querySelector('div');",
+          "$el",
+          "typescript"
+        )
+      ).toBe("definition");
     });
 
     test("regex metacharacter in symbol (.)", () => {
@@ -273,13 +368,17 @@ describe("rankLocations", () => {
 
   test("caps results", () => {
     const locations = Array.from({ length: 100 }, (_, i) =>
-      loc({ filePath: `src/file${i}.ts`, line: i }),
+      loc({ filePath: `src/file${i}.ts`, line: i })
     );
-    const result = rankLocations(locations, {
-      sourceFilePath: "src/main.ts",
-      changedFiles: [],
-      isTestFile: false,
-    }, 10);
+    const result = rankLocations(
+      locations,
+      {
+        sourceFilePath: "src/main.ts",
+        changedFiles: [],
+        isTestFile: false,
+      },
+      10
+    );
     expect(result.references).toHaveLength(10);
     expect(result.capped).toBe(true);
   });
@@ -307,7 +406,9 @@ describe("buildRgArgs", () => {
 
   test("ignores the user's ripgrep config and never follows symlinks", () => {
     for (const definitionsOnly of [false, true]) {
-      expect(buildRgArgs("startServer", "typescript", undefined, definitionsOnly)).toEqual(expect.arrayContaining(["--no-config", "--no-follow"]));
+      expect(
+        buildRgArgs("startServer", "typescript", undefined, definitionsOnly)
+      ).toEqual(expect.arrayContaining(["--no-config", "--no-follow"]));
     }
   });
 
@@ -370,7 +471,11 @@ describe("parseRgJsonOutput", () => {
       JSON.stringify({ type: "summary", data: {} }),
     ].join("\n");
 
-    const { locations: result } = parseRgJsonOutput(lines, "startServer", "typescript");
+    const { locations: result } = parseRgJsonOutput(
+      lines,
+      "startServer",
+      "typescript"
+    );
     expect(result).toHaveLength(1);
     expect(result[0].filePath).toBe("src/server.ts");
     expect(result[0].line).toBe(42);
@@ -390,7 +495,11 @@ describe("parseRgJsonOutput", () => {
       },
     });
 
-    const { locations: result } = parseRgJsonOutput(lines, "startServer", "typescript");
+    const { locations: result } = parseRgJsonOutput(
+      lines,
+      "startServer",
+      "typescript"
+    );
     expect(result[0].kind).toBe("reference");
     expect(result[0].confidence).toBe("possible");
   });
@@ -415,14 +524,19 @@ describe("parseRgJsonOutput", () => {
   });
 
   test("reads Windows paths as repository paths, and keeps a backslash in a POSIX name", () => {
-    const pathOf = (path: string) => parseRgJsonOutput(rgMatch(path, 1, "x"), "x").locations[0]!.filePath;
+    const pathOf = (path: string) =>
+      parseRgJsonOutput(rgMatch(path, 1, "x"), "x").locations[0]!.filePath;
     expect(pathOf(String.raw`.\src\deep\a.ts`)).toBe("src/deep/a.ts");
-    expect(pathOf(String.raw`./src/odd\name.ts`)).toBe(String.raw`src/odd\name.ts`);
+    expect(pathOf(String.raw`./src/odd\name.ts`)).toBe(
+      String.raw`src/odd\name.ts`
+    );
     expect(pathOf(String.raw`./.\odd.ts`)).toBe(String.raw`.\odd.ts`);
   });
 
   test("the column is the symbol's own, in UTF-16 units", () => {
-    const columnOf = (text: string) => parseRgJsonOutput(rgMatch("a.ts", 1, text), "x", "typescript").locations[0]!.column;
+    const columnOf = (text: string) =>
+      parseRgJsonOutput(rgMatch("a.ts", 1, text), "x", "typescript")
+        .locations[0]!.column;
     expect(columnOf("export function x() {}\n")).toBe(16);
     expect(columnOf("x(); export function x() {}\n")).toBe(21);
     expect(columnOf("/* \u00e9\u{1f600} */ ax.x();\n")).toBe(13);
@@ -430,7 +544,10 @@ describe("parseRgJsonOutput", () => {
   });
 
   test("skips non-match type lines", () => {
-    const line = JSON.stringify({ type: "begin", data: { path: { text: "a.ts" } } });
+    const line = JSON.stringify({
+      type: "begin",
+      data: { path: { text: "a.ts" } },
+    });
     const { locations: result } = parseRgJsonOutput(line, "x");
     expect(result).toHaveLength(0);
   });
@@ -474,23 +591,33 @@ describe("validateCodeNavRequest", () => {
   });
 
   test("rejects empty symbol", () => {
-    expect(validateCodeNavRequest({ ...valid, symbol: "" })).toBe("Missing or empty symbol");
+    expect(validateCodeNavRequest({ ...valid, symbol: "" })).toBe(
+      "Missing or empty symbol"
+    );
   });
 
   test("rejects missing filePath", () => {
-    expect(validateCodeNavRequest({ ...valid, filePath: "" })).toBe("Missing filePath");
+    expect(validateCodeNavRequest({ ...valid, filePath: "" })).toBe(
+      "Missing filePath"
+    );
   });
 
   test("rejects directory traversal", () => {
-    expect(validateCodeNavRequest({ ...valid, filePath: "../etc/passwd" })).toBe("Invalid filePath");
+    expect(
+      validateCodeNavRequest({ ...valid, filePath: "../etc/passwd" })
+    ).toBe("Invalid filePath");
   });
 
   test("rejects absolute path", () => {
-    expect(validateCodeNavRequest({ ...valid, filePath: "/etc/passwd" })).toBe("Invalid filePath");
+    expect(validateCodeNavRequest({ ...valid, filePath: "/etc/passwd" })).toBe(
+      "Invalid filePath"
+    );
   });
 
   test("rejects invalid side", () => {
-    expect(validateCodeNavRequest({ ...valid, side: "both" })).toBe("side must be 'old' or 'new'");
+    expect(validateCodeNavRequest({ ...valid, side: "both" })).toBe(
+      "side must be 'old' or 'new'"
+    );
   });
 });
 
@@ -546,8 +673,13 @@ rename to src/newName.ts`;
 // ---------------------------------------------------------------------------
 
 describe("ripgrep matches that are not UTF-8", () => {
-  const base64 = (text: string) => Buffer.from(text, "latin1").toString("base64");
-  const match = (path: object, lines: object) => JSON.stringify({ type: "match", data: { path, lines, line_number: 2, submatches: [] } });
+  const base64 = (text: string) =>
+    Buffer.from(text, "latin1").toString("base64");
+  const match = (path: object, lines: object) =>
+    JSON.stringify({
+      type: "match",
+      data: { path, lines, line_number: 2, submatches: [] },
+    });
 
   test("a Latin-1 line is listed as the file reads, and a name that cannot be spelled is left out", () => {
     const output = [
@@ -555,8 +687,14 @@ describe("ripgrep matches that are not UTF-8", () => {
       match({ text: "./b.py" }, { bytes: base64("marker() # caf\u00e9\n") }),
       match({ text: "./c.py" }, { text: "marker()\n" }),
     ].join("\n");
-    expect(parseRgJsonOutput(output, "marker", "python").locations.map(({ filePath, line, snippet }) => [filePath, line, snippet]))
-      .toEqual([["b.py", 2, "marker() # caf\ufffd"], ["c.py", 2, "marker()"]]);
+    expect(
+      parseRgJsonOutput(output, "marker", "python").locations.map(
+        ({ filePath, line, snippet }) => [filePath, line, snippet]
+      )
+    ).toEqual([
+      ["b.py", 2, "marker() # caf\ufffd"],
+      ["c.py", 2, "marker()"],
+    ]);
   });
 });
 
@@ -592,7 +730,9 @@ describe("classifyMatchDetailed", () => {
     test(`${language ?? "generic"}: ${snippet.trim()}`, () => {
       const result = classifyMatchDetailed(snippet, symbol, language);
       expect(result.symbolKind).toBe(symbolKind as never);
-      expect(result.kind).toBe(symbolKind === null ? "reference" : "definition");
+      expect(result.kind).toBe(
+        symbolKind === null ? "reference" : "definition"
+      );
       // The thin wrapper must keep agreeing with the detailed classifier.
       expect(classifyMatch(snippet, symbol, language)).toBe(result.kind);
     });
@@ -613,14 +753,18 @@ describe("scanDocComment", () => {
       "export function charge(amount, key) {",
     ];
     expect(scanDocComment(lines, 4, "typescript")).toBe(
-      "Charges the card.\nIdempotent when a key is supplied.",
+      "Charges the card.\nIdempotent when a key is supplied."
     );
   });
 
   test("typescript: contiguous // run directly above", () => {
-    const lines = ["// Charges the card.", "// Retries on 5xx.", "function charge() {}"];
+    const lines = [
+      "// Charges the card.",
+      "// Retries on 5xx.",
+      "function charge() {}",
+    ];
     expect(scanDocComment(lines, 2, "javascript")).toBe(
-      "Charges the card.\nRetries on 5xx.",
+      "Charges the card.\nRetries on 5xx."
     );
   });
 
@@ -640,7 +784,13 @@ describe("scanDocComment", () => {
   });
 
   test("python: decorators between a # run and the def do not break it", () => {
-    const lines = ["# Charge the card.", "@retry(3)", "@traced", "def charge(amount):", "    pass"];
+    const lines = [
+      "# Charge the card.",
+      "@retry(3)",
+      "@traced",
+      "def charge(amount):",
+      "    pass",
+    ];
     expect(scanDocComment(lines, 3, "python")).toBe("Charge the card.");
   });
 
@@ -654,12 +804,15 @@ describe("scanDocComment", () => {
       "    pass",
     ];
     expect(scanDocComment(lines, 0, "python")).toBe(
-      "Charge the card.\nRaises on decline.",
+      "Charge the card.\nRaises on decline."
     );
   });
 
   test("go: the godoc run above the declaration", () => {
-    const lines = ["// Charge bills the card.", "func Charge(amount int) error {"];
+    const lines = [
+      "// Charge bills the card.",
+      "func Charge(amount int) error {",
+    ];
     expect(scanDocComment(lines, 1, "go")).toBe("Charge bills the card.");
   });
 
@@ -695,21 +848,54 @@ describe("scanDocComment", () => {
   // sitting directly above a definition in a real codebase.
   test("a lone tooling directive is not documentation", () => {
     const cases: Array<[string[], string | undefined]> = [
-      [["// eslint-disable-next-line no-console", "function charge() {}"], "typescript"],
-      [["// eslint-disable-line @typescript-eslint/no-explicit-any", "function charge() {}"], "typescript"],
-      [["// @ts-expect-error upstream types are wrong", "function charge() {}"], "typescript"],
+      [
+        ["// eslint-disable-next-line no-console", "function charge() {}"],
+        "typescript",
+      ],
+      [
+        [
+          "// eslint-disable-line @typescript-eslint/no-explicit-any",
+          "function charge() {}",
+        ],
+        "typescript",
+      ],
+      [
+        [
+          "// @ts-expect-error upstream types are wrong",
+          "function charge() {}",
+        ],
+        "typescript",
+      ],
       [["// @ts-ignore", "function charge() {}"], "typescript"],
       [["// @ts-nocheck", "function charge() {}"], "typescript"],
       [["// prettier-ignore", "function charge() {}"], "typescript"],
-      [["// biome-ignore lint/suspicious/noExplicitAny: legacy", "function charge() {}"], "typescript"],
+      [
+        [
+          "// biome-ignore lint/suspicious/noExplicitAny: legacy",
+          "function charge() {}",
+        ],
+        "typescript",
+      ],
       [["/* istanbul ignore next */", "function charge() {}"], "typescript"],
-      [["/// <reference types=\"node\" />", "function charge() {}"], "typescript"],
+      [
+        ['/// <reference types="node" />', "function charge() {}"],
+        "typescript",
+      ],
       [["# noqa: E501", "def charge(amount):", "    pass"], "python"],
-      [["# type: ignore[arg-type]", "def charge(amount):", "    pass"], "python"],
+      [
+        ["# type: ignore[arg-type]", "def charge(amount):", "    pass"],
+        "python",
+      ],
       [["// istanbul ignore next", "func Charge() {}"], "go"],
     ];
     for (const [lines, language] of cases) {
-      expect(scanDocComment(lines, lines.length - (language === "python" ? 2 : 1), language)).toBeNull();
+      expect(
+        scanDocComment(
+          lines,
+          lines.length - (language === "python" ? 2 : 1),
+          language
+        )
+      ).toBeNull();
     }
   });
 
@@ -722,7 +908,7 @@ describe("scanDocComment", () => {
       "function charge() {}",
     ];
     expect(scanDocComment(lines, 4, "typescript")).toBe(
-      "Charges the card.\nRetries on 5xx.",
+      "Charges the card.\nRetries on 5xx."
     );
   });
 
@@ -737,7 +923,7 @@ describe("scanDocComment", () => {
       "function charge() {}",
     ];
     expect(scanDocComment(lines, 3, "typescript")).toBe(
-      "Charges the card.\nRetries on 5xx.",
+      "Charges the card.\nRetries on 5xx."
     );
   });
 
@@ -761,7 +947,7 @@ describe("scanDocComment", () => {
       "function charge() {}",
     ];
     expect(scanDocComment(lines, 3, "typescript")).toBe(
-      "Charges the card.\neslint-disable-next-line no-console\nRetries on 5xx.",
+      "Charges the card.\neslint-disable-next-line no-console\nRetries on 5xx."
     );
   });
 
@@ -784,18 +970,26 @@ describe("scanDocComment", () => {
       "function charge() {}",
     ];
     expect(scanDocComment(lines, 1, "typescript")).toBe(
-      "Callers must keep the eslint-disable in sync with this list.",
+      "Callers must keep the eslint-disable in sync with this list."
     );
   });
 
   test("decoration with no letters is rejected", () => {
-    const lines = ["// ----------------", "// ================", "function charge() {}"];
+    const lines = [
+      "// ----------------",
+      "// ================",
+      "function charge() {}",
+    ];
     expect(scanDocComment(lines, 2, "typescript")).toBeNull();
   });
 
   test("caps at 10 lines and marks the truncation", () => {
     const comment = Array.from({ length: 14 }, (_, i) => `// line ${i + 1}`);
-    const result = scanDocComment([...comment, "function charge() {}"], 14, "typescript");
+    const result = scanDocComment(
+      [...comment, "function charge() {}"],
+      14,
+      "typescript"
+    );
     expect(result).not.toBeNull();
     expect(result!.split("\n")).toHaveLength(10);
     expect(result!.endsWith("…")).toBe(true);
@@ -808,7 +1002,9 @@ describe("scanDocComment", () => {
   });
 
   test("an out-of-range definition line scans nothing", () => {
-    expect(scanDocComment(["function charge() {}"], 9, "typescript")).toBeNull();
+    expect(
+      scanDocComment(["function charge() {}"], 9, "typescript")
+    ).toBeNull();
   });
 });
 
@@ -851,7 +1047,12 @@ describe("buildSignature", () => {
 // resolveCodeNavHover
 // ---------------------------------------------------------------------------
 
-function rgMatch(filePath: string, line: number, text: string, start = 0): string {
+function rgMatch(
+  filePath: string,
+  line: number,
+  text: string,
+  start = 0
+): string {
   return JSON.stringify({
     type: "match",
     data: {
@@ -863,10 +1064,14 @@ function rgMatch(filePath: string, line: number, text: string, start = 0): strin
   });
 }
 
-function stubRuntime(stdout: string, files?: Record<string, string>): CodeNavRuntime {
+function stubRuntime(
+  stdout: string,
+  files?: Record<string, string>
+): CodeNavRuntime {
   return {
     async runCommand(_command, args) {
-      if (args[0] === "--version") return { stdout: "rg 14", stderr: "", exitCode: 0 };
+      if (args[0] === "--version")
+        return { stdout: "rg 14", stderr: "", exitCode: 0 };
       return { stdout, stderr: "", exitCode: 0 };
     },
     ...(files ? { readFile: async (path: string) => files[path] ?? null } : {}),
@@ -897,10 +1102,15 @@ describe("resolveCodeNavHover", () => {
         rgMatch("./src/checkout.js", 12, "  charge(total);", 2),
         rgMatch("./src/queue.js", 19, "  charge(total);", 2),
       ].join("\n"),
-      { "src/pay.js": source },
+      { "src/pay.js": source }
     );
 
-    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
+    const result = await resolveCodeNavHover(
+      runtime,
+      HOVER_REQUEST,
+      { kind: "checkout", cwd: "/repo" },
+      []
+    );
 
     expect(result.backend).toBe("search");
     expect(result.source).toBe("search");
@@ -909,7 +1119,9 @@ describe("resolveCodeNavHover", () => {
     expect(result.definition!.filePath).toBe("src/pay.js");
     expect(result.definition!.line).toBe(2);
     expect(result.definition!.symbolKind).toBe("function");
-    expect(result.definition!.signature).toBe("export function charge(amount, key) {");
+    expect(result.definition!.signature).toBe(
+      "export function charge(amount, key) {"
+    );
     expect(result.definition!.signatureApproximate).toBe(true);
     expect(result.definition!.doc).toBe("Charges the card.");
     // Declared in the shape for a later tier, deliberately unpopulated: the
@@ -925,10 +1137,15 @@ describe("resolveCodeNavHover", () => {
   test("a runtime without readFile keeps the definition and drops the enrichments", async () => {
     resetRgCache();
     const runtime = stubRuntime(
-      rgMatch("./src/pay.js", 2, "export function charge(amount, key) {", 16),
+      rgMatch("./src/pay.js", 2, "export function charge(amount, key) {", 16)
     );
 
-    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
+    const result = await resolveCodeNavHover(
+      runtime,
+      HOVER_REQUEST,
+      { kind: "checkout", cwd: "/repo" },
+      []
+    );
 
     expect(result.definition!.line).toBe(2);
     expect(result.definition!.symbolKind).toBe("function");
@@ -944,9 +1161,14 @@ describe("resolveCodeNavHover", () => {
       [
         rgMatch("./src/pay.js", 2, "function charge(a) {", 9),
         rgMatch("./src/legacy.js", 31, "function charge(a) {", 9),
-      ].join("\n"),
+      ].join("\n")
     );
-    const twoResult = await resolveCodeNavHover(two, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
+    const twoResult = await resolveCodeNavHover(
+      two,
+      HOVER_REQUEST,
+      { kind: "checkout", cwd: "/repo" },
+      []
+    );
     expect(twoResult.alternateDefinition).toEqual({
       filePath: "src/legacy.js",
       line: 31,
@@ -960,9 +1182,14 @@ describe("resolveCodeNavHover", () => {
         rgMatch("./src/pay.js", 2, "function charge(a) {", 9),
         rgMatch("./src/legacy.js", 31, "function charge(a) {", 9),
         rgMatch("./src/old.js", 7, "function charge(a) {", 9),
-      ].join("\n"),
+      ].join("\n")
     );
-    const threeResult = await resolveCodeNavHover(three, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
+    const threeResult = await resolveCodeNavHover(
+      three,
+      HOVER_REQUEST,
+      { kind: "checkout", cwd: "/repo" },
+      []
+    );
     expect(threeResult.definition).not.toBeNull();
     expect(threeResult.alternateDefinition).toBeNull();
     expect(threeResult.definition!.otherCandidateCount).toBe(2);
@@ -971,11 +1198,16 @@ describe("resolveCodeNavHover", () => {
   test("references are sampled at five while the count stays honest", async () => {
     resetRgCache();
     const refs = Array.from({ length: 8 }, (_, i) =>
-      rgMatch(`./src/f${i}.js`, i + 1, "  charge(total);", 2),
+      rgMatch(`./src/f${i}.js`, i + 1, "  charge(total);", 2)
     );
     const runtime = stubRuntime(refs.join("\n"));
 
-    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
+    const result = await resolveCodeNavHover(
+      runtime,
+      HOVER_REQUEST,
+      { kind: "checkout", cwd: "/repo" },
+      []
+    );
 
     expect(result.definition).toBeNull();
     expect(result.references).toHaveLength(5);
@@ -990,7 +1222,12 @@ describe("resolveCodeNavHover", () => {
       },
     };
 
-    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
+    const result = await resolveCodeNavHover(
+      runtime,
+      HOVER_REQUEST,
+      { kind: "checkout", cwd: "/repo" },
+      []
+    );
 
     expect(result.backend).toBe("unavailable");
     expect(result.source).toBe("search");
@@ -1027,7 +1264,7 @@ describe("buildRgArgs directory exclusions (#1558)", () => {
     const args = buildRgArgs(
       "fetchContent",
       "java",
-      "src/main/java/com/example/vendor/app/ExampleService.java",
+      "src/main/java/com/example/vendor/app/ExampleService.java"
     );
     expect(args).toContain("!/vendor");
     expect(args).toContain("!node_modules");
@@ -1035,7 +1272,11 @@ describe("buildRgArgs directory exclusions (#1558)", () => {
   });
 
   test("an origin that really lives under the root directory lifts it", () => {
-    const args = buildRgArgs("fetchContent", "java", "vendor/third_party/Vendored.java");
+    const args = buildRgArgs(
+      "fetchContent",
+      "java",
+      "vendor/third_party/Vendored.java"
+    );
     expect(args).not.toContain("!/vendor");
     // Only that one name: the other root-only exclusions stand.
     expect(args).toContain("!/target");
@@ -1043,7 +1284,11 @@ describe("buildRgArgs directory exclusions (#1558)", () => {
   });
 
   test("the origin-file rule also lifts an always-ignored segment", () => {
-    const args = buildRgArgs("x", undefined, "packages/node_modules/dep/index.js");
+    const args = buildRgArgs(
+      "x",
+      undefined,
+      "packages/node_modules/dep/index.js"
+    );
     expect(args).not.toContain("!node_modules");
   });
 });
@@ -1086,17 +1331,17 @@ describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
     // First-party Java package whose path contains a `vendor` segment.
     await Bun.write(
       `${root}/src/main/java/com/example/vendor/app/ExampleService.java`,
-      javaSource("ExampleService"),
+      javaSource("ExampleService")
     );
     // Genuine third-party tree at the repo root.
     await Bun.write(
       `${root}/vendor/third_party/Vendored.java`,
-      javaSource("Vendored"),
+      javaSource("Vendored")
     );
     // Dependency output nested below the root.
     await Bun.write(
       `${root}/src/app/node_modules/dep/Dep.java`,
-      javaSource("Dep"),
+      javaSource("Dep")
     );
     // A neutral first-party file, the third of the QA repro's three.
     await Bun.write(`${root}/src/other/Other.java`, javaSource("Other"));
@@ -1119,7 +1364,7 @@ describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
         language: "java",
       },
       { kind: "checkout", cwd: root },
-      [],
+      []
     );
   };
 
@@ -1129,7 +1374,9 @@ describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
   test("finds a symbol in a Java package containing a `vendor` segment", async () => {
     const found = paths(await resolve("src/main/java/com/example/Caller.java"));
     expect(
-      found.some((p) => p.includes("com/example/vendor/app/ExampleService.java")),
+      found.some((p) =>
+        p.includes("com/example/vendor/app/ExampleService.java")
+      )
     ).toBe(true);
   });
 
@@ -1145,7 +1392,9 @@ describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
 
   test("a request from inside an excluded segment can find its own siblings", async () => {
     const found = paths(await resolve("src/app/node_modules/dep/Caller.java"));
-    expect(found.some((p) => p.includes("node_modules/dep/Dep.java"))).toBe(true);
+    expect(found.some((p) => p.includes("node_modules/dep/Dep.java"))).toBe(
+      true
+    );
   });
 
   // The QA repro (#1559 follow-up): three files define the same symbol — a
@@ -1153,15 +1402,23 @@ describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
   // tree, and a neutral file. From the package origin the ROOT match was
   // returned, because the origin-file rule lifted the anchored glob.
   test("a first-party `vendor` package does not un-exclude the root vendor tree", async () => {
-    const found = paths(await resolve("src/main/java/com/example/vendor/app/ExampleService.java"));
-    expect(found.some((p) => p.includes("com/example/vendor/app/ExampleService.java"))).toBe(true);
+    const found = paths(
+      await resolve("src/main/java/com/example/vendor/app/ExampleService.java")
+    );
+    expect(
+      found.some((p) =>
+        p.includes("com/example/vendor/app/ExampleService.java")
+      )
+    ).toBe(true);
     expect(found.some((p) => p.includes("src/other/"))).toBe(true);
     expect(found.some((p) => p.includes("vendor/third_party/"))).toBe(false);
   });
 
   test("a file that really lives under root vendor/ still finds its own siblings", async () => {
     const found = paths(await resolve("vendor/third_party/Caller.java"));
-    expect(found.some((p) => p.includes("vendor/third_party/Vendored.java"))).toBe(true);
+    expect(
+      found.some((p) => p.includes("vendor/third_party/Vendored.java"))
+    ).toBe(true);
     // The exemption is that directory only: node_modules stays excluded.
     expect(found.some((p) => p.includes("node_modules"))).toBe(false);
   });
@@ -1183,10 +1440,19 @@ describe("isCodeNavPathAllowed", () => {
   const DEEP_ORIGIN = "src/main/java/com/example/vendor/app/Widget.java";
 
   test("the root-level excluded tree stays excluded for a deep same-named package", () => {
-    expect(isCodeNavPathAllowed("vendor/RootVendorFile.java", DEEP_ORIGIN)).toBe(false);
+    expect(
+      isCodeNavPathAllowed("vendor/RootVendorFile.java", DEEP_ORIGIN)
+    ).toBe(false);
     // …while the origin's own package is untouched (it was never pruned).
-    expect(isCodeNavPathAllowed("src/main/java/com/example/vendor/app/Other.java", DEEP_ORIGIN)).toBe(true);
-    expect(isCodeNavPathAllowed("src/other/Other.java", DEEP_ORIGIN)).toBe(true);
+    expect(
+      isCodeNavPathAllowed(
+        "src/main/java/com/example/vendor/app/Other.java",
+        DEEP_ORIGIN
+      )
+    ).toBe(true);
+    expect(isCodeNavPathAllowed("src/other/Other.java", DEEP_ORIGIN)).toBe(
+      true
+    );
   });
 
   test("a file that really lives under the root directory keeps its siblings", () => {
@@ -1199,9 +1465,15 @@ describe("isCodeNavPathAllowed", () => {
 
   test("always-ignored names are per instance too", () => {
     const origin = "packages/app/node_modules/dep/index.js";
-    expect(isCodeNavPathAllowed("packages/app/node_modules/dep/other.js", origin)).toBe(true);
-    expect(isCodeNavPathAllowed("packages/lib/node_modules/dep/index.js", origin)).toBe(false);
-    expect(isCodeNavPathAllowed("node_modules/dep/index.js", origin)).toBe(false);
+    expect(
+      isCodeNavPathAllowed("packages/app/node_modules/dep/other.js", origin)
+    ).toBe(true);
+    expect(
+      isCodeNavPathAllowed("packages/lib/node_modules/dep/index.js", origin)
+    ).toBe(false);
+    expect(isCodeNavPathAllowed("node_modules/dep/index.js", origin)).toBe(
+      false
+    );
   });
 
   test("with no origin, and for ordinary paths, the plain rules apply", () => {
@@ -1243,75 +1515,161 @@ describe("patch corpus", () => {
     "+charge is documented here",
     "",
   ].join("\n");
-  const request = { symbol: "charge", filePath: "src/pay.ts", line: 42, charStart: 0, side: "new" as const, language: "typescript" };
-  const places = (hits: CodeNavLocation[]) => hits.map((hit) => `${hit.filePath}:${hit.line}`);
+  const request = {
+    symbol: "charge",
+    filePath: "src/pay.ts",
+    line: 42,
+    charStart: 0,
+    side: "new" as const,
+    language: "typescript",
+  };
+  const places = (hits: CodeNavLocation[]) =>
+    hits.map((hit) => `${hit.filePath}:${hit.line}`);
   const noCommands: CodeNavRuntime = {
-    runCommand: async (command) => { throw new Error(`${command} must not run for a patch alone`); },
+    runCommand: async (command) => {
+      throw new Error(`${command} must not run for a patch alone`);
+    },
   };
 
   test("searches the patch's new side in process, as whole words, in files of the requested language", async () => {
-    const result = await resolveCodeNav(noCommands, request, { kind: "patch", patch }, []);
+    const result = await resolveCodeNav(
+      noCommands,
+      request,
+      { kind: "patch", patch },
+      []
+    );
     expect(result).toMatchObject({ backend: "search", searchScope: "patch" });
     expect(places(result.definitions)).toEqual(["src/pay.ts:12"]);
     expect(places(result.references)).toEqual(["src/pay.ts:42"]);
-    expect(result.definitions[0]).toMatchObject({ column: 16, snippet: "export function charge(amount: number) {" });
+    expect(result.definitions[0]).toMatchObject({
+      column: 16,
+      snippet: "export function charge(amount: number) {",
+    });
 
-    const anyLanguage = await resolveCodeNav(noCommands, { ...request, language: undefined }, { kind: "patch", patch }, []);
+    const anyLanguage = await resolveCodeNav(
+      noCommands,
+      { ...request, language: undefined },
+      { kind: "patch", patch },
+      []
+    );
     expect(places(anyLanguage.references)).toContain("docs/pay.md:1");
   });
 
   test("a symbol with regex characters is matched literally", async () => {
     const dollars = patch.replace("+charge(2);", "+$store.charge$(2);");
-    const result = await resolveCodeNav(noCommands, { ...request, symbol: "$store" }, { kind: "patch", patch: dollars }, []);
+    const result = await resolveCodeNav(
+      noCommands,
+      { ...request, symbol: "$store" },
+      { kind: "patch", patch: dollars },
+      []
+    );
     expect(places(result.references)).toEqual(["src/pay.ts:42"]);
   });
 
   test("hover reads the definition's own hunk and never joins it to the next one", async () => {
-    const hover = (text: string) => resolveCodeNavHover(noCommands, request, { kind: "patch", patch: text }, []);
+    const hover = (text: string) =>
+      resolveCodeNavHover(
+        noCommands,
+        request,
+        { kind: "patch", patch: text },
+        []
+      );
     expect((await hover(patch)).definition).toMatchObject({
-      line: 12, symbolKind: "function", signature: "export function charge(amount: number) {", doc: "Charges the card.",
+      line: 12,
+      symbolKind: "function",
+      signature: "export function charge(amount: number) {",
+      doc: "Charges the card.",
     });
     // The signature is cut by the end of the hunk; line 41 is not its next line.
-    const cut = patch.replace("@@ -10,3 +10,4 @@", "@@ -10,2 +10,3 @@").replace("(amount: number) {\n }\n", "(\n");
-    expect((await hover(cut)).definition).toMatchObject({ line: 12, signature: "export function charge(" });
+    const cut = patch
+      .replace("@@ -10,3 +10,4 @@", "@@ -10,2 +10,3 @@")
+      .replace("(amount: number) {\n }\n", "(\n");
+    expect((await hover(cut)).definition).toMatchObject({
+      line: 12,
+      signature: "export function charge(",
+    });
   });
 
   /** A checkout whose ripgrep reports `hits` and whose files read as `files`. */
-  const checkout = (hits: [string, number, string][], files: Record<string, string>): CodeNavRuntime => ({
-    runCommand: async (_command, args) => args[0] === "--version"
-      ? { stdout: "", stderr: "", exitCode: 0 }
-      : { stdout: hits.map(([path, line, text]) => rgMatch(path, line, text, 0)).join("\n"), stderr: "", exitCode: 0 },
+  const checkout = (
+    hits: [string, number, string][],
+    files: Record<string, string>
+  ): CodeNavRuntime => ({
+    runCommand: async (_command, args) =>
+      args[0] === "--version"
+        ? { stdout: "", stderr: "", exitCode: 0 }
+        : {
+            stdout: hits
+              .map(([path, line, text]) => rgMatch(path, line, text, 0))
+              .join("\n"),
+            stderr: "",
+            exitCode: 0,
+          },
     readFile: async (path) => files[path] ?? null,
   });
 
   test("a patched file whose reviewed version cannot be read answers from the patch's lines, never from disk", async () => {
     resetRgCache();
     const runtime = checkout(
-      [["./src/pay.ts", 12, "charge(drifted);"], ["./src/pay.ts", 90, "charge(90);"], ["./src/other.ts", 3, "charge(3);"]],
-      { "src/pay.ts": "rewritten since\n" },
+      [
+        ["./src/pay.ts", 12, "charge(drifted);"],
+        ["./src/pay.ts", 90, "charge(90);"],
+        ["./src/other.ts", 3, "charge(3);"],
+      ],
+      { "src/pay.ts": "rewritten since\n" }
     );
-    const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, ["src/pay.ts"]);
+    const result = await resolveCodeNav(
+      runtime,
+      request,
+      { kind: "patch", patch, checkout: "/repo" },
+      ["src/pay.ts"]
+    );
     expect(result.searchScope).toBe("head");
-    expect(result.definitions.map((hit) => [hit.line, hit.snippet])).toEqual([[12, "export function charge(amount: number) {"]]);
-    expect(places(result.references)).toEqual(["src/pay.ts:42", "src/other.ts:3"]);
+    expect(result.definitions.map((hit) => [hit.line, hit.snippet])).toEqual([
+      [12, "export function charge(amount: number) {"],
+    ]);
+    expect(places(result.references)).toEqual([
+      "src/pay.ts:42",
+      "src/other.ts:3",
+    ]);
   });
 
   test("on Windows too, what is on disk of a patched file is not offered", async () => {
     resetRgCache();
-    const runtime = checkout([[String.raw`.\src\pay.ts`, 90, "function charge(old) {}"], [String.raw`.\src\other.ts`, 3, "charge(3);"]], {});
-    const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "C:/repo" }, ["src/pay.ts"]);
-    expect([places(result.definitions), places(result.references)]).toEqual([["src/pay.ts:12"], ["src/pay.ts:42", "src/other.ts:3"]]);
+    const runtime = checkout(
+      [
+        [String.raw`.\src\pay.ts`, 90, "function charge(old) {}"],
+        [String.raw`.\src\other.ts`, 3, "charge(3);"],
+      ],
+      {}
+    );
+    const result = await resolveCodeNav(
+      runtime,
+      request,
+      { kind: "patch", patch, checkout: "C:/repo" },
+      ["src/pay.ts"]
+    );
+    expect([places(result.definitions), places(result.references)]).toEqual([
+      ["src/pay.ts:12"],
+      ["src/pay.ts:42", "src/other.ts:3"],
+    ]);
   });
 
   test("a search of the checkout that breaks down leaves the patch's own answer", async () => {
     resetRgCache();
     const runtime: CodeNavRuntime = {
       runCommand: async (_command, args) => {
-        if (args[0] === "--version") return { stdout: "", stderr: "", exitCode: 0 };
+        if (args[0] === "--version")
+          return { stdout: "", stderr: "", exitCode: 0 };
         throw new Error("spawn failed");
       },
     };
-    const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, []);
+    const result = await resolveCodeNav(
+      runtime,
+      request,
+      { kind: "patch", patch, checkout: "/repo" },
+      []
+    );
     resetRgCache();
     expect(result).toMatchObject({ backend: "search", searchScope: "patch" });
     expect(places(result.definitions)).toEqual(["src/pay.ts:12"]);
@@ -1321,42 +1679,117 @@ describe("patch corpus", () => {
     for (const killed of ["search", "check"]) {
       resetRgCache();
       const runtime: CodeNavRuntime = {
-        runCommand: async (_command, args) => args[0] === "--version"
-          ? { stdout: "", stderr: "", exitCode: killed === "check" ? 1 : 0, interrupted: killed === "check" }
-          : { stdout: rgMatch("./src/other.ts", 3, "charge(3);", 0), stderr: "", exitCode: 1, interrupted: true },
+        runCommand: async (_command, args) =>
+          args[0] === "--version"
+            ? {
+                stdout: "",
+                stderr: "",
+                exitCode: killed === "check" ? 1 : 0,
+                interrupted: killed === "check",
+              }
+            : {
+                stdout: rgMatch("./src/other.ts", 3, "charge(3);", 0),
+                stderr: "",
+                exitCode: 1,
+                interrupted: true,
+              },
       };
-      const inPatch = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, []);
-      expect(inPatch).toMatchObject({ backend: "search", searchScope: "patch", complete: false });
-      expect([places(inPatch.definitions), places(inPatch.references)]).toEqual([["src/pay.ts:12"], ["src/pay.ts:42"]]);
-      expect(await resolveCodeNav(runtime, request, { kind: "checkout", cwd: "/repo" }, [])).toMatchObject({ backend: "search", complete: false, definitions: [], references: [] });
+      const inPatch = await resolveCodeNav(
+        runtime,
+        request,
+        { kind: "patch", patch, checkout: "/repo" },
+        []
+      );
+      expect(inPatch).toMatchObject({
+        backend: "search",
+        searchScope: "patch",
+        complete: false,
+      });
+      expect([places(inPatch.definitions), places(inPatch.references)]).toEqual(
+        [["src/pay.ts:12"], ["src/pay.ts:42"]]
+      );
+      expect(
+        await resolveCodeNav(
+          runtime,
+          request,
+          { kind: "checkout", cwd: "/repo" },
+          []
+        )
+      ).toMatchObject({
+        backend: "search",
+        complete: false,
+        definitions: [],
+        references: [],
+      });
       // Running out of time once does not mean ripgrep is missing from then on.
-      const next = await resolveCodeNav(checkout([["./src/other.ts", 3, "charge(3);"]], {}), request, { kind: "patch", patch, checkout: "/repo" }, []);
+      const next = await resolveCodeNav(
+        checkout([["./src/other.ts", 3, "charge(3);"]], {}),
+        request,
+        { kind: "patch", patch, checkout: "/repo" },
+        []
+      );
       expect(next).toMatchObject({ searchScope: "head", complete: true });
     }
     resetRgCache();
   });
 
   test("a search that could not look for definitions past the uses it lists is not complete", async () => {
-    for (const failure of [{ exitCode: 0, interrupted: true }, { exitCode: 2 }]) {
+    for (const failure of [
+      { exitCode: 0, interrupted: true },
+      { exitCode: 2 },
+    ]) {
       resetRgCache();
-      const uses = Array.from({ length: 101 }, (_, i) => rgMatch("./src/other.ts", i + 1, "charge();", 0)).join("\n");
+      const uses = Array.from({ length: 101 }, (_, i) =>
+        rgMatch("./src/other.ts", i + 1, "charge();", 0)
+      ).join("\n");
       const runtime: CodeNavRuntime = {
-        runCommand: async (_command, args) => ({ stdout: args.includes("--json") ? uses : "", stderr: "", exitCode: 0, ...(args.includes("--regexp") && failure) }),
+        runCommand: async (_command, args) => ({
+          stdout: args.includes("--json") ? uses : "",
+          stderr: "",
+          exitCode: 0,
+          ...(args.includes("--regexp") && failure),
+        }),
       };
-      const inPatch = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, []);
-      expect(inPatch).toMatchObject({ searchScope: "patch", complete: false, stats: { capped: false } });
-      expect([places(inPatch.definitions), places(inPatch.references)]).toEqual([["src/pay.ts:12"], ["src/pay.ts:42"]]);
+      const inPatch = await resolveCodeNav(
+        runtime,
+        request,
+        { kind: "patch", patch, checkout: "/repo" },
+        []
+      );
+      expect(inPatch).toMatchObject({
+        searchScope: "patch",
+        complete: false,
+        stats: { capped: false },
+      });
+      expect([places(inPatch.definitions), places(inPatch.references)]).toEqual(
+        [["src/pay.ts:12"], ["src/pay.ts:42"]]
+      );
       // With no patch to answer instead, the uses that were found are still worth showing.
-      const { complete, references } = await resolveCodeNav(runtime, request, { kind: "checkout", cwd: "/repo" }, []);
-      expect({ complete, references: references.length }).toEqual({ complete: false, references: 50 });
+      const { complete, references } = await resolveCodeNav(
+        runtime,
+        request,
+        { kind: "checkout", cwd: "/repo" },
+        []
+      );
+      expect({ complete, references: references.length }).toEqual({
+        complete: false,
+        references: 50,
+      });
     }
     resetRgCache();
   });
 
   test("without ripgrep a verified checkout still answers from the patch, and says that is all it searched", async () => {
     resetRgCache();
-    const runtime: CodeNavRuntime = { runCommand: async () => ({ stdout: "", stderr: "", exitCode: 1 }) };
-    const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, []);
+    const runtime: CodeNavRuntime = {
+      runCommand: async () => ({ stdout: "", stderr: "", exitCode: 1 }),
+    };
+    const result = await resolveCodeNav(
+      runtime,
+      request,
+      { kind: "patch", patch, checkout: "/repo" },
+      []
+    );
     resetRgCache();
     expect(result).toMatchObject({ backend: "search", searchScope: "patch" });
     expect(places(result.definitions)).toEqual(["src/pay.ts:12"]);
@@ -1366,65 +1799,214 @@ describe("patch corpus", () => {
     `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}\n`).join("")}`;
 
   test("a definition after more uses than are listed is still found, by a click and by hover", async () => {
-    const uses = (count: number) => Array.from({ length: count }, () => "charge();");
+    const uses = (count: number) =>
+      Array.from({ length: count }, () => "charge();");
     for (const [name, text, capped] of [
-      ["in the same file, with nothing left out", added("src/pay.ts", [...uses(50), "function charge() {}"]), false],
-      ["in the same file, with uses left out", added("src/pay.ts", [...uses(51), "function charge() {}"]), true],
-      ["in another file", added("src/pay.ts", uses(60)) + added("src/z.ts", ["", "function charge() {}"]), true],
+      [
+        "in the same file, with nothing left out",
+        added("src/pay.ts", [...uses(50), "function charge() {}"]),
+        false,
+      ],
+      [
+        "in the same file, with uses left out",
+        added("src/pay.ts", [...uses(51), "function charge() {}"]),
+        true,
+      ],
+      [
+        "in another file",
+        added("src/pay.ts", uses(60)) +
+          added("src/z.ts", ["", "function charge() {}"]),
+        true,
+      ],
     ] as const) {
-      const result = await resolveCodeNav(noCommands, request, { kind: "patch", patch: text }, ["src/pay.ts"]);
-      const hover = await resolveCodeNavHover(noCommands, request, { kind: "patch", patch: text }, ["src/pay.ts"]);
-      expect({ name, definitions: result.definitions.length, references: result.references.length, capped: result.stats.capped })
-        .toEqual({ name, definitions: 1, references: 50, capped });
-      expect({ name, signature: hover.definition?.signature, capped: hover.capped }).toEqual({ name, signature: "function charge() {}", capped });
+      const result = await resolveCodeNav(
+        noCommands,
+        request,
+        { kind: "patch", patch: text },
+        ["src/pay.ts"]
+      );
+      const hover = await resolveCodeNavHover(
+        noCommands,
+        request,
+        { kind: "patch", patch: text },
+        ["src/pay.ts"]
+      );
+      expect({
+        name,
+        definitions: result.definitions.length,
+        references: result.references.length,
+        capped: result.stats.capped,
+      }).toEqual({ name, definitions: 1, references: 50, capped });
+      expect({
+        name,
+        signature: hover.definition?.signature,
+        capped: hover.capped,
+      }).toEqual({ name, signature: "function charge() {}", capped });
     }
   });
 
-  test.if(!!RG_PATH)("searches the same C, C++, TypeScript and JavaScript files as ripgrep", async () => {
-    const paths = ["c", "C", "h", "H", "cats", "cpp", "hpp", "cxx", "hxx", "cc", "hh", "inl", "CPP", "INL", "ts", "tsx", "cts", "mts", "ctsx", "js", "jsx", "cjs", "mjs", "cjsx", "vue"]
-      .flatMap((extension) => [`${extension}-file.${extension}`, `${extension}-in.${extension}.in`]);
-    const root = mkdtempSync(join(tmpdir(), "plannotator-rg-types-"));
-    try {
-      for (const path of paths) writeFileSync(join(root, path), "charge();\n");
-      const text = paths.map((path) => added(path, ["charge();"])).join("");
-      for (const [language, type] of [["c", "c"], ["cpp", "cpp"], ["typescript", "ts"], ["javascript", "js"]] as const) {
-        const ripgrep = spawnSync("rg", ["--no-config", "--files", "--type", type], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
-        const result = await resolveCodeNav(noCommands, { ...request, language }, { kind: "patch", patch: text }, []);
-        expect({ language, files: result.references.map((hit) => hit.filePath).sort() }).toEqual({ language, files: ripgrep.sort() });
+  test.if(!!RG_PATH)(
+    "searches the same C, C++, TypeScript and JavaScript files as ripgrep",
+    async () => {
+      const paths = [
+        "c",
+        "C",
+        "h",
+        "H",
+        "cats",
+        "cpp",
+        "hpp",
+        "cxx",
+        "hxx",
+        "cc",
+        "hh",
+        "inl",
+        "CPP",
+        "INL",
+        "ts",
+        "tsx",
+        "cts",
+        "mts",
+        "ctsx",
+        "js",
+        "jsx",
+        "cjs",
+        "mjs",
+        "cjsx",
+        "vue",
+      ].flatMap((extension) => [
+        `${extension}-file.${extension}`,
+        `${extension}-in.${extension}.in`,
+      ]);
+      const root = mkdtempSync(join(tmpdir(), "plannotator-rg-types-"));
+      try {
+        for (const path of paths)
+          writeFileSync(join(root, path), "charge();\n");
+        const text = paths.map((path) => added(path, ["charge();"])).join("");
+        for (const [language, type] of [
+          ["c", "c"],
+          ["cpp", "cpp"],
+          ["typescript", "ts"],
+          ["javascript", "js"],
+        ] as const) {
+          const ripgrep = spawnSync(
+            "rg",
+            ["--no-config", "--files", "--type", type],
+            { cwd: root, encoding: "utf8" }
+          )
+            .stdout.trim()
+            .split("\n");
+          const result = await resolveCodeNav(
+            noCommands,
+            { ...request, language },
+            { kind: "patch", patch: text },
+            []
+          );
+          expect({
+            language,
+            files: result.references.map((hit) => hit.filePath).sort(),
+          }).toEqual({ language, files: ripgrep.sort() });
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true });
       }
-    } finally {
-      rmSync(root, { recursive: true, force: true });
     }
-  });
+  );
 
   test("a definition from an earlier commit is found at its final line, and one a later commit replaced is not", async () => {
-    const commit = (id: string, hunks: string) => `commit ${id.repeat(40)}\n\n    step\n\ndiff --git a/src/pay.ts b/src/pay.ts\n--- a/src/pay.ts\n+++ b/src/pay.ts\n${hunks}\n`;
-    const define = commit("a", "@@ -1 +1,3 @@\n-old\n+// Charges the card.\n+function charge() {}\n+function refund() {}\n");
-    const use = commit("b", "@@ -0,0 +1 @@\n+import x;\n@@ -3 +4 @@\n-function refund() {}\n+function repay() {}\n@@ -20,0 +22 @@\n+charge(); refund();\n");
-    const ask = (symbol: string) => resolveCodeNav(noCommands, { ...request, symbol }, { kind: "patch", patch: use + define }, []);
+    const commit = (id: string, hunks: string) =>
+      `commit ${id.repeat(40)}\n\n    step\n\ndiff --git a/src/pay.ts b/src/pay.ts\n--- a/src/pay.ts\n+++ b/src/pay.ts\n${hunks}\n`;
+    const define = commit(
+      "a",
+      "@@ -1 +1,3 @@\n-old\n+// Charges the card.\n+function charge() {}\n+function refund() {}\n"
+    );
+    const use = commit(
+      "b",
+      "@@ -0,0 +1 @@\n+import x;\n@@ -3 +4 @@\n-function refund() {}\n+function repay() {}\n@@ -20,0 +22 @@\n+charge(); refund();\n"
+    );
+    const ask = (symbol: string) =>
+      resolveCodeNav(
+        noCommands,
+        { ...request, symbol },
+        { kind: "patch", patch: use + define },
+        []
+      );
     const charge = await ask("charge");
-    expect([places(charge.definitions), places(charge.references)]).toEqual([["src/pay.ts:3"], ["src/pay.ts:22"]]);
+    expect([places(charge.definitions), places(charge.references)]).toEqual([
+      ["src/pay.ts:3"],
+      ["src/pay.ts:22"],
+    ]);
     expect((await ask("refund")).definitions).toEqual([]);
-    const hover = await resolveCodeNavHover(noCommands, request, { kind: "patch", patch: use + define }, []);
-    expect(hover.definition).toMatchObject({ line: 3, signature: "function charge() {}", doc: "Charges the card." });
+    const hover = await resolveCodeNavHover(
+      noCommands,
+      request,
+      { kind: "patch", patch: use + define },
+      []
+    );
+    expect(hover.definition).toMatchObject({
+      line: 3,
+      signature: "function charge() {}",
+      doc: "Charges the card.",
+    });
   });
 
   test("searches the same Ruby files as ripgrep", async () => {
-    const paths = ["lib/a.rb", "tasks/d.rake", "gui.rbw", "a.gemspec", ".irbrc", "config.ru", "Rakefile", "bin/config.ru"];
-    const text = [...paths, "config.run", "rake", "a.rake.txt"].map((path) => added(path, ["charge()"])).join("");
-    const result = await resolveCodeNav(noCommands, { ...request, language: "ruby" }, { kind: "patch", patch: text }, []);
-    expect(result.references.map((hit) => hit.filePath).sort()).toEqual([...paths].sort());
+    const paths = [
+      "lib/a.rb",
+      "tasks/d.rake",
+      "gui.rbw",
+      "a.gemspec",
+      ".irbrc",
+      "config.ru",
+      "Rakefile",
+      "bin/config.ru",
+    ];
+    const text = [...paths, "config.run", "rake", "a.rake.txt"]
+      .map((path) => added(path, ["charge()"]))
+      .join("");
+    const result = await resolveCodeNav(
+      noCommands,
+      { ...request, language: "ruby" },
+      { kind: "patch", patch: text },
+      []
+    );
+    expect(result.references.map((hit) => hit.filePath).sort()).toEqual(
+      [...paths].sort()
+    );
   });
 
   test("a symbol that starts or is a line break finds nothing and ends", async () => {
     for (const symbol of ["\n", "\ncharge"]) {
-      expect((await resolveCodeNav(noCommands, { ...request, symbol }, { kind: "patch", patch }, [])).references).toEqual([]);
+      expect(
+        (
+          await resolveCodeNav(
+            noCommands,
+            { ...request, symbol },
+            { kind: "patch", patch },
+            []
+          )
+        ).references
+      ).toEqual([]);
     }
   });
 
   test("lines that start the same for 200 characters are told apart by their hash", async () => {
     const start = `const x = ${" ".repeat(190)}`;
-    const { references: [hit] } = await resolveCodeNav(noCommands, request, { kind: "patch", patch: added("src/pay.ts", [`${start}other();`, `${start}charge();`]) }, []);
-    expect(hit).toMatchObject({ line: 2, snippet: `${start}…`, lineHash: expect.any(String) });
+    const {
+      references: [hit],
+    } = await resolveCodeNav(
+      noCommands,
+      request,
+      {
+        kind: "patch",
+        patch: added("src/pay.ts", [`${start}other();`, `${start}charge();`]),
+      },
+      []
+    );
+    expect(hit).toMatchObject({
+      line: 2,
+      snippet: `${start}…`,
+      lineHash: expect.any(String),
+    });
   });
 });

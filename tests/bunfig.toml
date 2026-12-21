@@ -2,6 +2,9 @@
 # root preloads are mirrored here for runs from this folder. Keep in step with
 # the root bunfig.toml [test] section (guarded by tests/package-bunfig.test.ts).
 [test]
-preload = ["./setup/feedback-archive-off.ts", "../packages/ui/test-setup/happy-dom.ts"]
+preload = [
+  "./setup/feedback-archive-off.ts",
+  "../packages/ui/test-setup/happy-dom.ts",
+]
 # The Inbox's browser proofs run under Playwright, not bun test (see the root bunfig.toml).
 pathIgnorePatterns = ["e2e/**"]

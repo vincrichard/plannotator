@@ -7,9 +7,17 @@
  */
 
 import { describe, expect, test, afterEach } from "bun:test";
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+  utimesSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import {
   findCodexRolloutByThreadId,
   findCodexRolloutsByThreadId,
@@ -186,7 +194,10 @@ describe("findCodexRolloutByThreadId", () => {
     const threadId = "0196f8a2-aaaa-bbbb-cccc-1234567890ab";
     const dayDir = join(home, "sessions", "2026", "06", "04");
     mkdirSync(dayDir, { recursive: true });
-    const rollout = join(dayDir, `rollout-2026-06-04T10-00-00-${threadId}.jsonl`);
+    const rollout = join(
+      dayDir,
+      `rollout-2026-06-04T10-00-00-${threadId}.jsonl`
+    );
     writeFileSync(rollout, buildRollout(sessionMeta(), assistantMessage("hi")));
 
     const prev = process.env.CODEX_HOME;
@@ -259,7 +270,9 @@ describe("multi-rollout threads (#1367)", () => {
   function resolveLastMessage(home: string): string | null {
     return withCodexHome(home, () => {
       for (const rollout of findCodexRolloutsByThreadId(THREAD_ID)) {
-        const recent = getRecentCodexMessages(rollout, 25, { beforeActiveTurn: true });
+        const recent = getRecentCodexMessages(rollout, 25, {
+          beforeActiveTurn: true,
+        });
         if (recent.length > 0) return recent[0].text;
       }
       return null;
@@ -279,7 +292,9 @@ describe("multi-rollout threads (#1367)", () => {
   ): string | null {
     return withCodexHome(home, () => {
       const rollout =
-        findCodexRolloutsByThreadId(THREAD_ID).find((path) => existsSync(path)) ?? null;
+        findCodexRolloutsByThreadId(THREAD_ID).find((path) =>
+          existsSync(path)
+        ) ?? null;
       if (!rollout) return null;
       const plan = getLatestCodexPlan(rollout, {
         turnId: options.turnId,
@@ -296,7 +311,11 @@ describe("multi-rollout threads (#1367)", () => {
       home,
       day,
       "2026-06-04T10-00-00",
-      buildRollout(sessionMeta(), userMessage("Hello"), assistantMessage("Older segment answer")),
+      buildRollout(
+        sessionMeta(),
+        userMessage("Hello"),
+        assistantMessage("Older segment answer")
+      ),
       "2026-06-04T10:00:00Z"
     );
     const newer = writeSegment(
@@ -338,7 +357,10 @@ describe("multi-rollout threads (#1367)", () => {
     );
 
     withCodexHome(home, () => {
-      expect(findCodexRolloutsByThreadId(THREAD_ID)).toEqual([newerMtime, olderMtime]);
+      expect(findCodexRolloutsByThreadId(THREAD_ID)).toEqual([
+        newerMtime,
+        olderMtime,
+      ]);
       expect(findCodexRolloutByThreadId(THREAD_ID)).toBe(newerMtime);
     });
     expect(resolveLastMessage(home)).toBe("Newest by mtime");
@@ -355,7 +377,14 @@ describe("multi-rollout threads (#1367)", () => {
       "2026-06-04T10:00:00Z"
     );
     // An aborted segment can be created and never written to.
-    writeSegment(home, day, "2026-06-04T11-00-00", "", "2026-06-04T11:00:00Z", 1);
+    writeSegment(
+      home,
+      day,
+      "2026-06-04T11-00-00",
+      "",
+      "2026-06-04T11:00:00Z",
+      1
+    );
 
     expect(resolveLastMessage(home)).toBe("Answer before the crash");
   });
@@ -366,7 +395,10 @@ describe("multi-rollout threads (#1367)", () => {
       home,
       { year: "2026", month: "06", day: "04" },
       "2026-06-04T22-00-00",
-      buildRollout(sessionMeta(), assistantMessage("Reply from the previous day")),
+      buildRollout(
+        sessionMeta(),
+        assistantMessage("Reply from the previous day")
+      ),
       "2026-06-04T22:00:00Z"
     );
     const newer = writeSegment(
@@ -431,7 +463,9 @@ describe("multi-rollout threads (#1367)", () => {
       buildRollout(
         sessionMeta(),
         turnStarted("turn-1"),
-        assistantMessage("<proposed_plan>\nAlready-decided plan\n</proposed_plan>")
+        assistantMessage(
+          "<proposed_plan>\nAlready-decided plan\n</proposed_plan>"
+        )
       ),
       "2026-06-04T10:00:00Z"
     );
@@ -439,12 +473,18 @@ describe("multi-rollout threads (#1367)", () => {
       home,
       day,
       "2026-06-04T11-00-00",
-      buildRollout(sessionMeta(), turnStarted("turn-2"), assistantMessage("No plan here.")),
+      buildRollout(
+        sessionMeta(),
+        turnStarted("turn-2"),
+        assistantMessage("No plan here.")
+      ),
       "2026-06-04T11:00:00Z",
       1
     );
 
-    expect(resolvePlan(home, { turnId: "turn-2", stopHookActive: false })).toBeNull();
+    expect(
+      resolvePlan(home, { turnId: "turn-2", stopHookActive: false })
+    ).toBeNull();
   });
 
   test("Stop hook still reads the plan from the newest segment", () => {
@@ -454,7 +494,11 @@ describe("multi-rollout threads (#1367)", () => {
       home,
       day,
       "2026-06-04T10-00-00",
-      buildRollout(sessionMeta(), turnStarted("turn-1"), assistantMessage("Earlier work.")),
+      buildRollout(
+        sessionMeta(),
+        turnStarted("turn-1"),
+        assistantMessage("Earlier work.")
+      ),
       "2026-06-04T10:00:00Z"
     );
     writeSegment(
@@ -706,10 +750,12 @@ describe("getLatestCodexPlan", () => {
       // old Codex, so it still fails closed. The path does not exist: reaching
       // the file at all would throw, which is the point — that payload must
       // never load plan content.
-      expect(resolveCodexStopPlan("not-read.jsonl", { turnId: "   " })).toEqual({
-        plan: null,
-        skipReason: "missing-turn-id",
-      });
+      expect(resolveCodexStopPlan("not-read.jsonl", { turnId: "   " })).toEqual(
+        {
+          plan: null,
+          skipReason: "missing-turn-id",
+        }
+      );
       expect(resolveCodexStopPlan("not-read.jsonl", { turnId: "" })).toEqual({
         plan: null,
         skipReason: "missing-turn-id",
@@ -722,8 +768,8 @@ describe("getLatestCodexPlan", () => {
         buildRollout(
           sessionMeta(),
           turnStarted("other-turn"),
-          completedPlanItem("Plan item without matching start marker", turnId),
-        ),
+          completedPlanItem("Plan item without matching start marker", turnId)
+        )
       );
 
       expect(resolveCodexStopPlan(path, { turnId })).toEqual({
@@ -758,8 +804,8 @@ describe("getLatestCodexPlan", () => {
         buildRollout(
           sessionMeta(),
           turnStarted("turn-only"),
-          completedPlanItem("Plan from the turn that just stopped", "turn-only"),
-        ),
+          completedPlanItem("Plan from the turn that just stopped", "turn-only")
+        )
       );
 
       expect(resolveCodexStopPlan(path)).toEqual({
@@ -784,8 +830,8 @@ describe("getLatestCodexPlan", () => {
           completedPlanItem("Plan written before compaction", turnId),
           compacted("Summary of the conversation so far"),
           turnContext(turnId),
-          assistantMessage("Continuing after compaction."),
-        ),
+          assistantMessage("Continuing after compaction.")
+        )
       );
 
       const result = resolveCodexStopPlan(path);
@@ -805,8 +851,8 @@ describe("getLatestCodexPlan", () => {
           turnCompleted("turn-old"),
           turnStarted("turn-new"),
           assistantMessage("Unrelated follow-up answer."),
-          turnCompleted("turn-new"),
-        ),
+          turnCompleted("turn-new")
+        )
       );
 
       expect(resolveCodexStopPlan(path)).toEqual({
@@ -821,8 +867,8 @@ describe("getLatestCodexPlan", () => {
         buildRollout(
           sessionMeta(),
           turnContext(),
-          assistantMessage("<proposed_plan>\nStale plan\n</proposed_plan>"),
-        ),
+          assistantMessage("<proposed_plan>\nStale plan\n</proposed_plan>")
+        )
       );
 
       expect(resolveCodexStopPlan(path)).toEqual({
@@ -839,8 +885,8 @@ describe("getLatestCodexPlan", () => {
           completedPlanItem("Older turn's plan", "turn-old"),
           turnCompleted("turn-old"),
           turnStarted("turn-new"),
-          assistantMessage("Unrelated follow-up answer."),
-        ),
+          assistantMessage("Unrelated follow-up answer.")
+        )
       );
 
       // The payload names the older turn: its plan is returned, and no fallback
@@ -921,7 +967,9 @@ describe("getLatestCodexPlan", () => {
         assistantMessage("I have no plan to submit for this task."),
         turnCompleted(requestedTurnId),
         turnStarted(laterTurnId),
-        assistantMessage("<proposed_plan>\nPlan from the later task\n</proposed_plan>"),
+        assistantMessage(
+          "<proposed_plan>\nPlan from the later task\n</proposed_plan>"
+        )
       )
     );
 
@@ -938,11 +986,13 @@ describe("getLatestCodexPlan", () => {
       buildRollout(
         sessionMeta(),
         turnStarted(completedTurnId),
-        assistantMessage("<proposed_plan>\nPrevious turn plan\n</proposed_plan>"),
+        assistantMessage(
+          "<proposed_plan>\nPrevious turn plan\n</proposed_plan>"
+        ),
         turnCompleted(completedTurnId),
         turnStarted(currentTurnId),
-        assistantMessage("Just answering a regular question."),
-      ),
+        assistantMessage("Just answering a regular question.")
+      )
     );
 
     expect(getLatestCodexPlan(path, { stopHookActive: true })).toBeNull();
@@ -956,8 +1006,8 @@ describe("getLatestCodexPlan", () => {
         turnStarted(turnId),
         turnContext(),
         eventMsg("task_started"),
-        assistantMessage("<proposed_plan>\nCurrent turn plan\n</proposed_plan>"),
-      ),
+        assistantMessage("<proposed_plan>\nCurrent turn plan\n</proposed_plan>")
+      )
     );
 
     expect(getLatestCodexPlan(path, { turnId })).toEqual({
@@ -981,8 +1031,8 @@ describe("getLatestCodexPlan", () => {
         completedPlanItem("Plan written before compaction", turnId),
         compacted("Summary of the conversation so far"),
         turnContext(turnId),
-        assistantMessage("Continuing after the compaction."),
-      ),
+        assistantMessage("Continuing after the compaction.")
+      )
     );
 
     expect(getLatestCodexPlan(path, { turnId })).toEqual({
@@ -999,11 +1049,13 @@ describe("getLatestCodexPlan", () => {
       buildRollout(
         sessionMeta(),
         turnStarted(turnId),
-        assistantMessage("<proposed_plan>\nPlan before compaction\n</proposed_plan>"),
+        assistantMessage(
+          "<proposed_plan>\nPlan before compaction\n</proposed_plan>"
+        ),
         compacted("Summary of the conversation so far"),
         turnContext(turnId),
-        assistantMessage("Continuing after the compaction."),
-      ),
+        assistantMessage("Continuing after the compaction.")
+      )
     );
 
     expect(getLatestCodexPlan(path, { turnId })).toEqual({
@@ -1058,7 +1110,9 @@ describe("getLatestCodexPlan", () => {
         turnStarted(turnId),
         completedPlanItem("Original plan", turnId),
         hookPrompt("Please revise the plan."),
-        assistantMessage("<proposed_plan>\nRevised fallback plan\n</proposed_plan>"),
+        assistantMessage(
+          "<proposed_plan>\nRevised fallback plan\n</proposed_plan>"
+        ),
         completedPlanItem("Revised authoritative plan", turnId)
       )
     );
@@ -1088,8 +1142,8 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
         turnStarted(turnId),
         completedPlanItem("Original plan", turnId),
         developerMessage("YOUR PLAN WAS NOT APPROVED.\n\nPlease revise."),
-        assistantMessage("Understood, I will start implementing."),
-      ),
+        assistantMessage("Understood, I will start implementing.")
+      )
     );
 
     expect(resolveCodexStopPlan(path, { stopHookActive: true })).toEqual({
@@ -1107,11 +1161,13 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
         turnStarted(turnId),
         completedPlanItem("Original plan", turnId),
         developerMessage("YOUR PLAN WAS NOT APPROVED.\n\nPlease revise."),
-        completedPlanItem("Original plan", turnId),
-      ),
+        completedPlanItem("Original plan", turnId)
+      )
     );
 
-    expect(resolveCodexStopPlan(path, { stopHookActive: true }).plan).toBeNull();
+    expect(
+      resolveCodexStopPlan(path, { stopHookActive: true }).plan
+    ).toBeNull();
   });
 
   test("serves the revised plan after a developer-role continuation", () => {
@@ -1122,8 +1178,8 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
         turnStarted(turnId),
         completedPlanItem("Original plan", turnId),
         developerMessage("YOUR PLAN WAS NOT APPROVED.\n\nPlease revise."),
-        completedPlanItem("Revised plan", turnId),
-      ),
+        completedPlanItem("Revised plan", turnId)
+      )
     );
 
     expect(resolveCodexStopPlan(path, { stopHookActive: true })).toEqual({
@@ -1145,11 +1201,13 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
         developerMessage("Approval policy: on-request."),
         completedPlanItem("Original plan", turnId),
         developerMessage("YOUR PLAN WAS NOT APPROVED.\n\nPlease revise."),
-        assistantMessage("Acknowledged."),
-      ),
+        assistantMessage("Acknowledged.")
+      )
     );
 
-    expect(resolveCodexStopPlan(path, { stopHookActive: true }).plan).toBeNull();
+    expect(
+      resolveCodexStopPlan(path, { stopHookActive: true }).plan
+    ).toBeNull();
   });
 
   test("still serves the plan on a first Stop of the turn", () => {
@@ -1161,8 +1219,8 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
         sessionMeta(),
         turnStarted(turnId),
         developerMessage("Approval policy: on-request."),
-        completedPlanItem("Original plan", turnId),
-      ),
+        completedPlanItem("Original plan", turnId)
+      )
     );
 
     expect(resolveCodexStopPlan(path).plan).toEqual({
@@ -1181,13 +1239,13 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
         sessionMeta(),
         turnStarted(turnId),
         completedPlanItem("Original plan", turnId),
-        developerMessage("Approved command prefix saved:\n[\"git\", \"status\"]"),
-        assistantMessage("Running the plan now."),
-      ),
+        developerMessage('Approved command prefix saved:\n["git", "status"]'),
+        assistantMessage("Running the plan now.")
+      )
     );
 
     expect(
-      resolveCodexStopPlan(path, { turnId, stopHookActive: true }),
+      resolveCodexStopPlan(path, { turnId, stopHookActive: true })
     ).toEqual({
       plan: { text: "Original plan", source: "plan-item" },
       skipReason: null,
@@ -1202,12 +1260,12 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
         turnStarted(turnId),
         completedPlanItem("Original plan", turnId),
         hookPrompt("Please revise the plan."),
-        assistantMessage("Understood."),
-      ),
+        assistantMessage("Understood.")
+      )
     );
 
     expect(
-      resolveCodexStopPlan(path, { turnId, stopHookActive: true }).plan,
+      resolveCodexStopPlan(path, { turnId, stopHookActive: true }).plan
     ).toBeNull();
   });
 
@@ -1223,8 +1281,8 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
         completedPlanItem("Original plan", turnId),
         hookPrompt("Please revise the plan."),
         completedPlanItem("Revised plan", turnId),
-        developerMessage("Approved command prefix saved:\n[\"git\", \"status\"]"),
-      ),
+        developerMessage('Approved command prefix saved:\n["git", "status"]')
+      )
     );
 
     expect(resolveCodexStopPlan(path, { stopHookActive: true }).plan).toEqual({
@@ -1241,7 +1299,7 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
       expect(
         resolveCodexStopPlan("not-read.jsonl", {
           turnId: raw as unknown as string,
-        }),
+        })
       ).toEqual({ plan: null, skipReason: "missing-turn-id" });
     }
   });

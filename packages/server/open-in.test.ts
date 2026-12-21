@@ -10,7 +10,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+
 import { resolveOpenInTarget } from "@plannotator/shared/html-assets-node";
+
 import { openFileInApp } from "./open-in";
 
 // resolveOpenInTarget is the security boundary for POST /api/open-in: it decides
@@ -79,7 +81,9 @@ describe("resolveOpenInTarget — /api/open-in containment", () => {
     const root = makeDir();
     writeFileSync(join(root, "file.md"), "x");
     // Documents the default (review supplies resolveAgentCwd; this is the fallback).
-    expect(resolveOpenInTarget(join(root, "file.md"), null, undefined)).not.toBeNull();
+    expect(
+      resolveOpenInTarget(join(root, "file.md"), null, undefined)
+    ).not.toBeNull();
   });
 
   test("accepts a file in any of several roots (annotate reference roots)", () => {
@@ -88,7 +92,9 @@ describe("resolveOpenInTarget — /api/open-in containment", () => {
     writeFileSync(join(b, "doc.md"), "x");
     // A linked doc living in root B is allowed because B is one of the roots
     // (mirrors /api/doc serving from cwd + the source-file dir).
-    expect(resolveOpenInTarget(join(b, "doc.md"), null, () => [a, b])).not.toBeNull();
+    expect(
+      resolveOpenInTarget(join(b, "doc.md"), null, () => [a, b])
+    ).not.toBeNull();
     // Outside every allowed root → still rejected.
     expect(resolveOpenInTarget("/etc/passwd", null, () => [a, b])).toBeNull();
   });
@@ -145,10 +151,7 @@ describe("openFileInApp launch semantics", () => {
     async () => {
       const shimDir = makeDir();
       const pidFile = join(shimDir, "child.pid");
-      writeShim(
-        shimDir,
-        `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`,
-      );
+      writeShim(shimDir, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`);
       const target = join(makeDir(), "file.txt");
       writeFileSync(target, "x");
 
@@ -183,7 +186,7 @@ describe("openFileInApp launch semantics", () => {
         }
       }
     },
-    15000,
+    15000
   );
 
   launchTest(
@@ -192,7 +195,7 @@ describe("openFileInApp launch semantics", () => {
       const shimDir = makeDir();
       writeShim(
         shimDir,
-        `#!/bin/sh\necho "Unable to find application named 'ShimTarget'" >&2\nexit 1\n`,
+        `#!/bin/sh\necho "Unable to find application named 'ShimTarget'" >&2\nexit 1\n`
       );
       const target = join(makeDir(), "file.txt");
       writeFileSync(target, "x");
@@ -207,14 +210,14 @@ describe("openFileInApp launch semantics", () => {
           expect(result.error).toContain("Failed to open");
           expect(result.error).toContain("exit 1");
           expect(result.error).toContain(
-            "Unable to find application named 'ShimTarget'",
+            "Unable to find application named 'ShimTarget'"
           );
         }
       } finally {
         process.env.PATH = oldPath;
       }
     },
-    15000,
+    15000
   );
 
   launchTest(
@@ -227,7 +230,7 @@ describe("openFileInApp launch semantics", () => {
       // pipe and never reaches sleep, and the request never returns.
       writeShim(
         shimDir,
-        `#!/bin/sh\nhead -c 200000 /dev/zero | tr '\\0' e >&2\necho $$ > "${pidFile}"\nexec sleep 30\n`,
+        `#!/bin/sh\nhead -c 200000 /dev/zero | tr '\\0' e >&2\necho $$ > "${pidFile}"\nexec sleep 30\n`
       );
       const target = join(makeDir(), "file.txt");
       writeFileSync(target, "x");
@@ -253,6 +256,6 @@ describe("openFileInApp launch semantics", () => {
         }
       }
     },
-    15000,
+    15000
   );
 });

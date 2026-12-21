@@ -1,4 +1,10 @@
-import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  type Dirent,
+} from "node:fs";
 import { basename, relative, resolve } from "node:path";
 
 import {
@@ -10,8 +16,8 @@ import {
   parseDiffMetadataPathToken,
   parsePatchPathToken,
 } from "./diff-paths";
-import { validateFilePath } from "./review-core";
 import { getFileBrowserMaxFiles } from "./resolve-file";
+import { validateFilePath } from "./review-core";
 
 const SKIP_DIRS = new Set([
   ".git",
@@ -63,19 +69,23 @@ function rewritePatchLine(line: string, label: string): string {
   if (line.startsWith("--- ")) {
     const parsed = parsePatchPathToken(line.slice(4), "a");
     if (parsed === "/dev/null") return line;
-    if (parsed) return `--- ${formatPatchPathToken("a", prefixRepoPath(label, parsed))}`;
+    if (parsed)
+      return `--- ${formatPatchPathToken("a", prefixRepoPath(label, parsed))}`;
     return line;
   }
 
   if (line.startsWith("+++ ")) {
     const parsed = parsePatchPathToken(line.slice(4), "b");
     if (parsed === "/dev/null") return line;
-    if (parsed) return `+++ ${formatPatchPathToken("b", prefixRepoPath(label, parsed))}`;
+    if (parsed)
+      return `+++ ${formatPatchPathToken("b", prefixRepoPath(label, parsed))}`;
     return line;
   }
 
   if (line.startsWith("rename from ")) {
-    const parsed = parseDiffMetadataPathToken(line.slice("rename from ".length));
+    const parsed = parseDiffMetadataPathToken(
+      line.slice("rename from ".length)
+    );
     if (parsed === "/dev/null") return line;
     return `rename from ${formatDiffMetadataPathToken(prefixRepoPath(label, parsed))}`;
   }
@@ -103,8 +113,10 @@ function rewritePatchChunk(chunk: string, label: string): string {
   const fromFileLines = parseDiffFilePathLines(lines);
   const fromMetadata = parseDiffMetadataPathLines(lines);
   const fromHeader = parseDiffGitHeader(lines[0] ?? "");
-  const oldPath = fromFileLines.oldPath ?? fromMetadata.oldPath ?? fromHeader.oldPath;
-  const newPath = fromFileLines.newPath ?? fromMetadata.newPath ?? fromHeader.newPath;
+  const oldPath =
+    fromFileLines.oldPath ?? fromMetadata.oldPath ?? fromHeader.oldPath;
+  const newPath =
+    fromFileLines.newPath ?? fromMetadata.newPath ?? fromHeader.newPath;
   const headerOldPath = oldPath ?? newPath;
   const headerNewPath = newPath ?? oldPath;
 
@@ -114,10 +126,15 @@ function rewritePatchChunk(chunk: string, label: string): string {
     lines[0] = `diff --git ${formatPatchPathToken("a", prefixedOld)} ${formatPatchPathToken("b", prefixedNew)}`;
   }
 
-  return lines.map((line, index) => index === 0 ? line : rewritePatchLine(line, label)).join("\n");
+  return lines
+    .map((line, index) => (index === 0 ? line : rewritePatchLine(line, label)))
+    .join("\n");
 }
 
-export function prefixWorkspacePatchPaths(rawPatch: string, label: string): string {
+export function prefixWorkspacePatchPaths(
+  rawPatch: string,
+  label: string
+): string {
   if (!rawPatch.trim()) return rawPatch;
   if (!rawPatch.includes("diff --git ")) {
     return rawPatch
@@ -128,12 +145,17 @@ export function prefixWorkspacePatchPaths(rawPatch: string, label: string): stri
 
   const chunks = rawPatch.split(/^diff --git /m);
   const prefix = chunks.shift() ?? "";
-  return prefix + chunks.map((chunk) => rewritePatchChunk(`diff --git ${chunk}`, label)).join("");
+  return (
+    prefix +
+    chunks
+      .map((chunk) => rewritePatchChunk(`diff --git ${chunk}`, label))
+      .join("")
+  );
 }
 
 export function resolveWorkspaceFilePath<T extends WorkspacePathEntry>(
   repos: T[],
-  prefixedPath: string,
+  prefixedPath: string
 ): WorkspacePathResolution<T> | null {
   const normalizedPath = normalizeWorkspacePath(prefixedPath);
   validateFilePath(normalizedPath);
@@ -184,7 +206,7 @@ function collectWorkspaceRepos(
   root: string,
   current: string,
   state: WorkspaceScanState,
-  results: string[],
+  results: string[]
 ): void {
   if (state.visitedRealPaths.size >= state.limit) return;
   const realPath = resolveDirectoryRealPath(current);
@@ -193,7 +215,9 @@ function collectWorkspaceRepos(
 
   let entries: Dirent[];
   try {
-    entries = readdirSync(current, { withFileTypes: true }).sort(compareDirentsByName);
+    entries = readdirSync(current, { withFileTypes: true }).sort(
+      compareDirentsByName
+    );
   } catch {
     return;
   }
@@ -232,7 +256,7 @@ export function discoverWorkspaceRepoPaths(root: string): string[] {
     resolvedRoot,
     resolvedRoot,
     { visitedRealPaths: new Set<string>(), limit: getFileBrowserMaxFiles() },
-    results,
+    results
   );
   return results.sort();
 }
@@ -261,13 +285,18 @@ function buildRepoLabel(root: string, cwd: string, used: Set<string>): string {
   return next;
 }
 
-export function buildWorkspaceRepoLabels(root: string, repoPaths: string[]): string[] {
+export function buildWorkspaceRepoLabels(
+  root: string,
+  repoPaths: string[]
+): string[] {
   const resolvedRoot = resolve(root);
   const usedLabels = new Set<string>();
   return repoPaths.map((cwd) => buildRepoLabel(resolvedRoot, cwd, usedLabels));
 }
 
-export function aggregateWorkspacePatch(repos: WorkspacePatchEntry[]): WorkspacePatchAggregate {
+export function aggregateWorkspacePatch(
+  repos: WorkspacePatchEntry[]
+): WorkspacePatchAggregate {
   const selected = repos.filter((repo) => repo.selected);
   const trimmedPatches = selected
     .map((repo) => repo.rawPatch)
@@ -275,7 +304,13 @@ export function aggregateWorkspacePatch(repos: WorkspacePatchEntry[]): Workspace
     .map((patch) => patch.replace(/\n+$/, ""));
   return {
     rawPatch: trimmedPatches.join("\n\n"),
-    gitRef: selected.map((repo) => repo.gitRef || repo.label).filter(Boolean).join(" | ") || "Workspace review",
-    errors: repos.flatMap((repo) => repo.error ? [`${repo.label}: ${repo.error}`] : []),
+    gitRef:
+      selected
+        .map((repo) => repo.gitRef || repo.label)
+        .filter(Boolean)
+        .join(" | ") || "Workspace review",
+    errors: repos.flatMap((repo) =>
+      repo.error ? [`${repo.label}: ${repo.error}`] : []
+    ),
   };
 }

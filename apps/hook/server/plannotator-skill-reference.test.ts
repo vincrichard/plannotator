@@ -31,8 +31,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { AGENT_CONFIG } from "@plannotator/shared/agents";
 import { QUESTION_AUTHORING_GUIDE } from "@plannotator/shared/question-block";
+
 import {
   formatTopLevelHelp,
   HIDDEN_SUBCOMMANDS,
@@ -47,7 +49,7 @@ const SKILL_MD_PATH = join(
   "skills",
   "core",
   "plannotator",
-  "SKILL.md",
+  "SKILL.md"
 );
 
 const ANNOTATE_SKILL_MD_PATH = join(
@@ -57,7 +59,7 @@ const ANNOTATE_SKILL_MD_PATH = join(
   "skills",
   "core",
   "plannotator-annotate",
-  "SKILL.md",
+  "SKILL.md"
 );
 
 // CLI sources that parse flags. index.ts strips flags via
@@ -65,8 +67,25 @@ const ANNOTATE_SKILL_MD_PATH = join(
 const PARSER_SOURCES = [
   join(import.meta.dir, "index.ts"),
   join(import.meta.dir, "cli.ts"),
-  join(import.meta.dir, "..", "..", "..", "packages", "shared", "review-args.ts"),
-  join(import.meta.dir, "..", "..", "..", "packages", "server", "guide", "guide-cli.ts"),
+  join(
+    import.meta.dir,
+    "..",
+    "..",
+    "..",
+    "packages",
+    "shared",
+    "review-args.ts"
+  ),
+  join(
+    import.meta.dir,
+    "..",
+    "..",
+    "..",
+    "packages",
+    "server",
+    "guide",
+    "guide-cli.ts"
+  ),
 ];
 
 const FLAG_TOKEN = /--[a-z][a-z0-9-]*/g;
@@ -79,13 +98,13 @@ function extractFlagsFromParserSource(source: string): Set<string> {
   const flags = new Set<string>();
   // args.indexOf("--x") / args.includes("--x")
   for (const m of source.matchAll(
-    /args\.(?:indexOf|includes)\(\s*"(--[a-z][a-z0-9-]*)"/g,
+    /args\.(?:indexOf|includes)\(\s*"(--[a-z][a-z0-9-]*)"/g
   )) {
     flags.add(m[1]);
   }
   // case "--x": / === "--x" / !== "--x" comparisons in hand-rolled parsers
   for (const m of source.matchAll(
-    /(?:case\s+|[=!]==\s*)"(--[a-z][a-z0-9-]*)"/g,
+    /(?:case\s+|[=!]==\s*)"(--[a-z][a-z0-9-]*)"/g
   )) {
     flags.add(m[1]);
   }
@@ -102,7 +121,7 @@ const usageText = [
 const cliFlags = extractFlagsFromUsageText(usageText);
 for (const sourcePath of PARSER_SOURCES) {
   for (const flag of extractFlagsFromParserSource(
-    readFileSync(sourcePath, "utf-8"),
+    readFileSync(sourcePath, "utf-8")
   )) {
     cliFlags.add(flag);
   }
@@ -115,7 +134,7 @@ const cliSubcommands = new Set<string>([
   ...Object.keys(SUBCOMMAND_HELP_ALIASES),
 ]);
 for (const m of formatTopLevelHelp().matchAll(
-  /^ {2}plannotator ([a-z][a-z0-9-]*)/gm,
+  /^ {2}plannotator ([a-z][a-z0-9-]*)/gm
 )) {
   cliSubcommands.add(m[1]);
 }
@@ -146,10 +165,10 @@ describe("plannotator knowledge skill freshness", () => {
   test("file approval guidance enables the annotate gate", () => {
     expect(skillDoc).toContain("plannotator annotate <file> --gate --json");
     expect(annotateSkillDoc).toContain(
-      "plannotator annotate <path-or-url> --gate --json",
+      "plannotator annotate <path-or-url> --gate --json"
     );
     expect(annotateSkillDoc).toContain(
-      "`--json` only changes the output format and does not enable approval by itself",
+      "`--json` only changes the output format and does not enable approval by itself"
     );
   });
 
@@ -170,7 +189,7 @@ describe("plannotator knowledge skill freshness", () => {
     for (const sub of documentedSubcommands) {
       expect(
         cliSubcommands.has(sub),
-        `SKILL.md documents \`plannotator ${sub}\` but the CLI has no such subcommand — update apps/skills/core/plannotator/SKILL.md`,
+        `SKILL.md documents \`plannotator ${sub}\` but the CLI has no such subcommand — update apps/skills/core/plannotator/SKILL.md`
       ).toBe(true);
     }
   });
@@ -179,7 +198,7 @@ describe("plannotator knowledge skill freshness", () => {
     for (const flag of documentedFlags) {
       expect(
         cliFlags.has(flag),
-        `SKILL.md mentions ${flag} but no CLI usage text or parser accepts it — update apps/skills/core/plannotator/SKILL.md`,
+        `SKILL.md mentions ${flag} but no CLI usage text or parser accepts it — update apps/skills/core/plannotator/SKILL.md`
       ).toBe(true);
     }
   });
@@ -193,22 +212,22 @@ describe("plannotator knowledge skill freshness", () => {
       .find((line) => line.includes("`PLANNOTATOR_ORIGIN`"));
     expect(
       row,
-      "SKILL.md no longer has a `PLANNOTATOR_ORIGIN` row — this guard cannot pass vacuously",
+      "SKILL.md no longer has a `PLANNOTATOR_ORIGIN` row — this guard cannot pass vacuously"
     ).toBeDefined();
 
     const documentedOrigins = new Set(
-      [...(row ?? "").matchAll(/`([a-z][a-z0-9-]*)`/g)].map((m) => m[1]),
+      [...(row ?? "").matchAll(/`([a-z][a-z0-9-]*)`/g)].map((m) => m[1])
     );
     for (const origin of Object.keys(AGENT_CONFIG)) {
       expect(
         documentedOrigins.has(origin),
-        `AGENT_CONFIG defines the origin \`${origin}\` but the PLANNOTATOR_ORIGIN row in apps/skills/core/plannotator/SKILL.md does not list it`,
+        `AGENT_CONFIG defines the origin \`${origin}\` but the PLANNOTATOR_ORIGIN row in apps/skills/core/plannotator/SKILL.md does not list it`
       ).toBe(true);
     }
     for (const origin of documentedOrigins) {
       expect(
         origin in AGENT_CONFIG,
-        `The PLANNOTATOR_ORIGIN row in apps/skills/core/plannotator/SKILL.md lists \`${origin}\`, which is not an AGENT_CONFIG origin`,
+        `The PLANNOTATOR_ORIGIN row in apps/skills/core/plannotator/SKILL.md lists \`${origin}\`, which is not an AGENT_CONFIG origin`
       ).toBe(true);
     }
   });
@@ -223,7 +242,7 @@ describe("plannotator knowledge skill freshness", () => {
       ...Object.keys(SUBCOMMAND_HELP_ALIASES),
     ]);
     for (const m of formatTopLevelHelp().matchAll(
-      /^ {2}plannotator ([a-z][a-z0-9-]*)/gm,
+      /^ {2}plannotator ([a-z][a-z0-9-]*)/gm
     )) {
       userFacing.add(m[1]);
     }
@@ -232,7 +251,7 @@ describe("plannotator knowledge skill freshness", () => {
     for (const sub of userFacing) {
       expect(
         documentedSubcommands.has(sub),
-        `CLI subcommand \`plannotator ${sub}\` is not documented in apps/skills/core/plannotator/SKILL.md — add it (a fenced \`plannotator ${sub}\` usage line)`,
+        `CLI subcommand \`plannotator ${sub}\` is not documented in apps/skills/core/plannotator/SKILL.md — add it (a fenced \`plannotator ${sub}\` usage line)`
       ).toBe(true);
     }
   });
@@ -243,13 +262,22 @@ describe("plannotator knowledge skill freshness", () => {
   function hiddenSubcommandLeaks(sub: string): string[] {
     const leaks: string[] = [];
     if (!(sub in SUBCOMMAND_HELP)) {
-      leaks.push(`HIDDEN_SUBCOMMANDS names \`${sub}\`, which has no SUBCOMMAND_HELP entry — remove it from the set`);
+      leaks.push(
+        `HIDDEN_SUBCOMMANDS names \`${sub}\`, which has no SUBCOMMAND_HELP entry — remove it from the set`
+      );
     }
-    if (documentedSubcommands.has(sub) || skillDoc.toLowerCase().includes(`plannotator ${sub}`)) {
-      leaks.push(`\`plannotator ${sub}\` is unreleased (HIDDEN_SUBCOMMANDS in cli.ts) but apps/skills/core/plannotator/SKILL.md documents it`);
+    if (
+      documentedSubcommands.has(sub) ||
+      skillDoc.toLowerCase().includes(`plannotator ${sub}`)
+    ) {
+      leaks.push(
+        `\`plannotator ${sub}\` is unreleased (HIDDEN_SUBCOMMANDS in cli.ts) but apps/skills/core/plannotator/SKILL.md documents it`
+      );
     }
     if (formatTopLevelHelp().includes(`plannotator ${sub}`)) {
-      leaks.push(`\`plannotator ${sub}\` is unreleased (HIDDEN_SUBCOMMANDS in cli.ts) but \`plannotator --help\` lists it`);
+      leaks.push(
+        `\`plannotator ${sub}\` is unreleased (HIDDEN_SUBCOMMANDS in cli.ts) but \`plannotator --help\` lists it`
+      );
     }
     return leaks;
   }
@@ -297,7 +325,8 @@ describe("plannotator skill: question authoring section", () => {
     let inFence = false;
     for (let i = 1; i < lines.length; i++) {
       if (/^(```|~~~)/.test(lines[i]!)) inFence = !inFence;
-      if (!inFence && /^## /.test(lines[i]!)) return lines.slice(0, i).join("\n");
+      if (!inFence && /^## /.test(lines[i]!))
+        return lines.slice(0, i).join("\n");
     }
     return lines.join("\n");
   }
@@ -306,7 +335,7 @@ describe("plannotator skill: question authoring section", () => {
     const section = skillSection(skillDoc);
     expect(
       section,
-      `apps/skills/core/plannotator/SKILL.md has no "${heading}" section — paste QUESTION_AUTHORING_GUIDE from packages/core/question-block.ts`,
+      `apps/skills/core/plannotator/SKILL.md has no "${heading}" section — paste QUESTION_AUTHORING_GUIDE from packages/core/question-block.ts`
     ).not.toBeNull();
     expect(section!.trim()).toBe(QUESTION_AUTHORING_GUIDE.trim());
   });
@@ -314,7 +343,16 @@ describe("plannotator skill: question authoring section", () => {
   test("the guide covers the rules agents need", () => {
     // Facts, not prose: the three kinds, the settled and recommendation
     // markers, the soft cap, and where answers come back.
-    for (const fact of [":::question", ":::question-multi", ":::question-text", "- [x]", "Recommended:", "about 8", "Answers to your questions", "Unanswered"]) {
+    for (const fact of [
+      ":::question",
+      ":::question-multi",
+      ":::question-text",
+      "- [x]",
+      "Recommended:",
+      "about 8",
+      "Answers to your questions",
+      "Unanswered",
+    ]) {
       expect(QUESTION_AUTHORING_GUIDE).toContain(fact);
     }
   });

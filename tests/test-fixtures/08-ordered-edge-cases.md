@@ -26,38 +26,27 @@ Before the fix: the checkbox branch took precedence and the numeral was dropped,
 
 Before the fix: `\n\n` inside blockquote content collapsed to a single space, so two quoted paragraphs mashed together into one run-on line. After the fix: the blockquote splits on blank-line paragraph breaks and emits multiple `<p>` children.
 
-> This is the first paragraph of a long quote. It discusses
-> the contract for `tree.hash(path)` and how the library
-> observes file changes via `(size, mtime)`.
+> This is the first paragraph of a long quote. It discusses the contract for `tree.hash(path)` and how the library observes file changes via `(size, mtime)`.
 >
-> This is a second paragraph of the same quote, separated by
-> a blank `>` line. It should render as a visually distinct
-> paragraph underneath the first one — not mashed into the
-> same line.
+> This is a second paragraph of the same quote, separated by a blank `>` line. It should render as a visually distinct paragraph underneath the first one — not mashed into the same line.
 >
-> And here is a third paragraph to really hammer the point
-> home. All three should live inside one blockquote box with
-> clear paragraph breaks between them.
+> And here is a third paragraph to really hammer the point home. All three should live inside one blockquote box with clear paragraph breaks between them.
 
 Some prose between two blockquotes to confirm the blank-line break between quotes still produces two separate boxes.
 
-> A completely separate blockquote (blank line above, not a
-> `>` continuation). This is one paragraph that spans
-> multiple source lines; it should render as one continuous
-> paragraph inside its own box.
+> A completely separate blockquote (blank line above, not a `>` continuation). This is one paragraph that spans multiple source lines; it should render as one continuous paragraph inside its own box.
 
-> Another completely separate blockquote, also single-paragraph,
-> also spanning multiple source lines.
+> Another completely separate blockquote, also single-paragraph, also spanning multiple source lines.
 
 ## 3. Numbered list with nested bullets (regression guard for top-level streak)
 
 Top-level numbering should continue across nested unordered children.
 
 1. First ordered step
-    - nested bullet
-    - another nested bullet
+   - nested bullet
+   - another nested bullet
 2. Second ordered step
-    - nested bullet
+   - nested bullet
 3. Third ordered step
 
 ## 4. High numerals (double-digit alignment)
@@ -89,14 +78,8 @@ Tabular numerals + 1.5rem min-width should keep 9 → 10 from jittering.
 
 ## Diff-view test (manual, separate run)
 
-The diff renderer lives in `PlanCleanDiffView` and only appears when a prior
-version of the plan is saved. To exercise the diff view specifically:
+The diff renderer lives in `PlanCleanDiffView` and only appears when a prior version of the plan is saved. To exercise the diff view specifically:
 
-1. Serve this fixture once through the plan review flow (`plannotator` plan mode
-   with a hook invocation), then deny + resubmit a modified copy that changes
-   one of the numbered items above.
+1. Serve this fixture once through the plan review flow (`plannotator` plan mode with a hook invocation), then deny + resubmit a modified copy that changes one of the numbered items above.
 2. Open the diff view via the `+N/-M` badge.
-3. Verify that numbered items in the diff render as `1.`, `2.`, ... and NOT as
-   `•` / `◦` / `▪`. Before this fix the diff view silently flattened all
-   ordered lists to bullets because `PlanCleanDiffView.SimpleBlockRenderer`
-   had its own hardcoded marker logic.
+3. Verify that numbered items in the diff render as `1.`, `2.`, ... and NOT as `•` / `◦` / `▪`. Before this fix the diff view silently flattened all ordered lists to bullets because `PlanCleanDiffView.SimpleBlockRenderer` had its own hardcoded marker logic.

@@ -1,15 +1,20 @@
 import { describe, it, expect } from "bun:test";
+
 import { renderMarkdownProse } from "./renderMarkdownProse";
 
 type El = { type: unknown; props: { children?: unknown } };
 
 const isElement = (node: unknown): node is El =>
-  typeof node === "object" && node !== null && "type" in node && "props" in node;
+  typeof node === "object" &&
+  node !== null &&
+  "type" in node &&
+  "props" in node;
 
 /** Flattens a React node tree (as returned by renderMarkdownProse, never
  *  actually mounted) down to its plain text content. */
 function textOf(node: unknown): string {
-  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (node === null || node === undefined || typeof node === "boolean")
+    return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(textOf).join("");
   if (isElement(node)) return textOf(node.props.children);
@@ -33,7 +38,9 @@ describe("renderMarkdownProse", () => {
   });
 
   it("still renders the multi-line callout form (opener alone, then > body lines) unchanged", () => {
-    const nodes = renderMarkdownProse("> [!NOTE]\n> multi-line body\n> more body");
+    const nodes = renderMarkdownProse(
+      "> [!NOTE]\n> multi-line body\n> more body"
+    );
     expect(nodes).toHaveLength(1);
     const callout = nodes[0];
     expect(isElement(callout) && callout.type).toBe("div");
@@ -66,7 +73,9 @@ describe("renderMarkdownProse", () => {
 
   it("reads # to ###### as headings, and a heading ends the paragraph above it", () => {
     for (const hashes of ["#", "##", "###", "####", "#####", "######"]) {
-      const nodes = renderMarkdownProse(`Some text\n${hashes} Why this matters`);
+      const nodes = renderMarkdownProse(
+        `Some text\n${hashes} Why this matters`
+      );
       expect(nodes).toHaveLength(2);
       expect(isElement(nodes[1]) && nodes[1].type).toBe("h3");
       expect(textOf(nodes[1])).toBe("Why this matters");

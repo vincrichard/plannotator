@@ -19,20 +19,24 @@
  */
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+
+import type { Annotation } from "@plannotator/ui/types";
+import {
+  exportAnnotations,
+  parseMarkdownToBlocks,
+} from "@plannotator/ui/utils/parser";
 import {
   resetStorageBackend,
   setStorageBackend,
   type StorageBackend,
 } from "@plannotator/ui/utils/storage";
-import { exportAnnotations, parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
-import type { Annotation } from "@plannotator/ui/types";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -72,7 +76,9 @@ class SilentEventSource {
 
   addEventListener(): void {}
   close(): void {}
-  dispatchEvent(): boolean { return true; }
+  dispatchEvent(): boolean {
+    return true;
+  }
   removeEventListener(): void {}
 }
 
@@ -159,9 +165,12 @@ let draftAnnotations: Annotation[] = DRAFT_ANNOTATIONS;
 function fetchFor(document: string): typeof fetch {
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/")) return new Response(null, { status: 404 });
+    if (rawUrl.startsWith("https://api.github.com/"))
+      return new Response(null, { status: 404 });
     const url = new URL(rawUrl, "http://localhost");
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
     if (url.pathname === "/api/plan") {
       return Response.json({
         plan: document,
@@ -172,10 +181,15 @@ function fetchFor(document: string): typeof fetch {
         serverConfig: {},
       });
     }
-    if (url.pathname === "/api/ai/capabilities") return Response.json({ available: false, providers: [] });
+    if (url.pathname === "/api/ai/capabilities")
+      return Response.json({ available: false, providers: [] });
     if (url.pathname === "/api/draft") {
       if (method === "GET") {
-        return Response.json({ annotations: draftAnnotations, globalAttachments: [], ts: 1 });
+        return Response.json({
+          annotations: draftAnnotations,
+          globalAttachments: [],
+          ts: 1,
+        });
       }
       return Response.json({ ok: true });
     }
@@ -212,28 +226,41 @@ async function mountAndRestore(document_: string): Promise<void> {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => { root?.render(<App />); });
+  await act(async () => {
+    root?.render(<App />);
+  });
   for (let attempt = 0; attempt < 20; attempt += 1) await settle();
 
-  const restore = Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent?.trim() === "Restore");
+  const restore = Array.from(document.querySelectorAll("button")).find(
+    (button) => button.textContent?.trim() === "Restore"
+  );
   if (!restore) throw new Error("Draft recovery dialog did not offer Restore");
-  await act(async () => { restore.click(); });
+  await act(async () => {
+    restore.click();
+  });
   await settleRepaint();
 }
 
 async function sendFeedback(): Promise<FeedbackBody> {
-  const primary = document.querySelector<HTMLButtonElement>("[data-decision-primary]");
+  const primary = document.querySelector<HTMLButtonElement>(
+    "[data-decision-primary]"
+  );
   if (!primary) throw new Error("decision control did not render");
-  await act(async () => { primary.click(); });
-  for (let attempt = 0; attempt < 10 && submissions.length === 0; attempt += 1) await settle(10);
-  if (submissions.length !== 1) throw new Error(`expected one feedback post, saw ${submissions.length}`);
+  await act(async () => {
+    primary.click();
+  });
+  for (let attempt = 0; attempt < 10 && submissions.length === 0; attempt += 1)
+    await settle(10);
+  if (submissions.length !== 1)
+    throw new Error(`expected one feedback post, saw ${submissions.length}`);
   return submissions[0]!;
 }
 
 /** The numbered entry heading that quotes `quote`. */
 const entryHeading = (feedback: string, quote: string): string => {
-  const line = feedback.split("\n").find((l) => /^#+ \d+\. /.test(l) && l.includes(quote));
+  const line = feedback
+    .split("\n")
+    .find((l) => /^#+ \d+\. /.test(l) && l.includes(quote));
   if (!line) throw new Error(`no entry quoting "${quote}" in:\n${feedback}`);
   return line;
 };
@@ -261,14 +288,19 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
     await mountAndRestore(EDITED);
 
     // The comment whose text survived is painted where the text now is.
-    expect(document.querySelector('[data-bind-id="annRetry"], [data-highlight-id="annRetry"]'))
-      .not.toBeNull();
+    expect(
+      document.querySelector(
+        '[data-bind-id="annRetry"], [data-highlight-id="annRetry"]'
+      )
+    ).not.toBeNull();
 
     const body = await sendFeedback();
     const feedback = body.feedback ?? "";
     const retryLine = lineOf(EDITED, "The retry loop");
     expect(retryLine).toBe(11);
-    expect(entryHeading(feedback, "The retry loop")).toContain(`(line ${retryLine}) `);
+    expect(entryHeading(feedback, "The retry loop")).toContain(
+      `(line ${retryLine}) `
+    );
     // block-1 is now "Added context paragraph one." on line 3: the old label.
     expect(feedback).not.toContain("(line 3)");
   });
@@ -277,11 +309,17 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
     await mountAndRestore(EDITED);
 
     for (const id of ["annCache", "annPaths"]) {
-      expect(document.querySelector(`[data-bind-id="${id}"], [data-highlight-id="${id}"]`)).toBeNull();
+      expect(
+        document.querySelector(
+          `[data-bind-id="${id}"], [data-highlight-id="${id}"]`
+        )
+      ).toBeNull();
     }
     // One chip each: annCache's positions resolved onto other text, annPaths
     // had none to try. Both are equally absent from the document.
-    expect(document.querySelectorAll("[data-annotation-unanchored]").length).toBe(2);
+    expect(
+      document.querySelectorAll("[data-annotation-unanchored]").length
+    ).toBe(2);
     expect(document.body.textContent).toContain("normalize separators");
     expect(document.body.textContent).toContain("what about UNC paths");
 
@@ -301,7 +339,9 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
   test("an unchanged document exports exactly what it did before", async () => {
     await mountAndRestore(ORIGINAL);
 
-    expect(document.querySelectorAll("[data-annotation-unanchored]").length).toBe(0);
+    expect(
+      document.querySelectorAll("[data-annotation-unanchored]").length
+    ).toBe(0);
 
     const body = await sendFeedback();
     const expected = exportAnnotations(
@@ -309,12 +349,14 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
       DRAFT_ANNOTATIONS,
       [],
       "File Feedback",
-      "file",
+      "file"
     );
     expect(body.feedback).toContain(expected);
     expect(expected).toContain(`(line ${lineOf(ORIGINAL, "The retry loop")}) `);
     // The stored anchors went out untouched.
-    const sent = new Map((body.annotations ?? []).map((a) => [a.id, a.blockId]));
+    const sent = new Map(
+      (body.annotations ?? []).map((a) => [a.id, a.blockId])
+    );
     expect(sent.get("annRetry")).toBe("block-1");
     expect(sent.get("annCache")).toBe("block-2");
     expect(sent.get("annPaths")).toBe("block-2");
@@ -325,7 +367,9 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
     // that block; a diff-view comment's blockId indexes the version diff.
     // Neither is a text highlight, so a restore must leave both alone.
     const doc = [ORIGINAL, "", "- [ ] Ship **the** fix"].join("\n");
-    const task = parseMarkdownToBlocks(doc).find((b) => b.content.includes("Ship"));
+    const task = parseMarkdownToBlocks(doc).find((b) =>
+      b.content.includes("Ship")
+    );
     if (!task) throw new Error("task block did not parse");
     const checkboxId = `ann-checkbox-${task.id}-1`;
     draftAnnotations = [
@@ -354,10 +398,14 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
     ];
     await mountAndRestore(doc);
 
-    expect(document.querySelectorAll("[data-annotation-unanchored]").length).toBe(0);
+    expect(
+      document.querySelectorAll("[data-annotation-unanchored]").length
+    ).toBe(0);
 
     const body = await sendFeedback();
-    const sent = new Map((body.annotations ?? []).map((a) => [a.id, a.blockId]));
+    const sent = new Map(
+      (body.annotations ?? []).map((a) => [a.id, a.blockId])
+    );
     expect(sent.get(checkboxId)).toBe(task.id);
     expect(sent.get("annDiff")).toBe("diff-block-0");
     expect(sent.get("annRetry")).toBe("block-1");

@@ -1,11 +1,20 @@
-import { planReviewSurface, annotateSurface, goalSetupSurface } from '../../../../packages/editor/shortcuts';
-import { codeReviewSurface } from '../../../../packages/review-editor/shortcuts';
-import { listRegistryShortcutSections } from '../../../../packages/ui/shortcuts';
-import type { ShortcutSurface } from '../../../../packages/ui/shortcuts';
+import {
+  planReviewSurface,
+  annotateSurface,
+  goalSetupSurface,
+} from "../../../../packages/editor/shortcuts";
+import { codeReviewSurface } from "../../../../packages/review-editor/shortcuts";
+import { listRegistryShortcutSections } from "../../../../packages/ui/shortcuts";
+import type { ShortcutSurface } from "../../../../packages/ui/shortcuts";
 
-const slugify = (value: string) => value.toLowerCase().replace(/\s+/g, '-');
+const slugify = (value: string) => value.toLowerCase().replace(/\s+/g, "-");
 
-const allSurfaces: ShortcutSurface[] = [planReviewSurface, annotateSurface, goalSetupSurface, codeReviewSurface];
+const allSurfaces: ShortcutSurface[] = [
+  planReviewSurface,
+  annotateSurface,
+  goalSetupSurface,
+  codeReviewSurface,
+];
 
 export const shortcutReferenceSurfaces = allSurfaces.map((surface) => ({
   ...surface,
@@ -15,7 +24,13 @@ export const shortcutReferenceSurfaces = allSurfaces.map((surface) => ({
   })),
 }));
 
-export const shortcutReferenceHeadings = shortcutReferenceSurfaces.flatMap((surface) => [
-  { depth: 2 as const, slug: surface.slug, text: surface.title },
-  ...surface.sections.map((section) => ({ depth: 3 as const, slug: section.slug, text: section.title })),
-]);
+export const shortcutReferenceHeadings = shortcutReferenceSurfaces.flatMap(
+  (surface) => [
+    { depth: 2 as const, slug: surface.slug, text: surface.title },
+    ...surface.sections.map((section) => ({
+      depth: 3 as const,
+      slug: section.slug,
+      text: section.title,
+    })),
+  ]
+);

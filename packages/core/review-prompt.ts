@@ -40,17 +40,18 @@ export interface LocalDiffInstruction {
 
 export function buildWorkspacePromptContextLines(
   workspace: WorkspaceReviewPromptContext,
-  options: { includeReportingInstruction?: boolean } = {},
+  options: { includeReportingInstruction?: boolean } = {}
 ): string[] {
-  const repoList = workspace.repos.length > 0
-    ? workspace.repos
-      .map((repo) => {
-        const status = repo.changed ? "changed" : "failed";
-        const details = [repo.vcsType, status].filter(Boolean).join(", ");
-        return `- ${repo.label}/${details ? ` [${details}]` : ""} -> ${repo.cwd}${repo.gitRef ? ` (${repo.gitRef})` : ""}${repo.error ? ` - ${repo.changed ? "warning" : "error"}: ${repo.error}` : ""}`;
-      })
-      .join("\n")
-    : "- No changed child repositories were detected.";
+  const repoList =
+    workspace.repos.length > 0
+      ? workspace.repos
+          .map((repo) => {
+            const status = repo.changed ? "changed" : "failed";
+            const details = [repo.vcsType, status].filter(Boolean).join(", ");
+            return `- ${repo.label}/${details ? ` [${details}]` : ""} -> ${repo.cwd}${repo.gitRef ? ` (${repo.gitRef})` : ""}${repo.error ? ` - ${repo.changed ? "warning" : "error"}: ${repo.error}` : ""}`;
+          })
+          .join("\n")
+      : "- No changed child repositories were detected.";
 
   const lines = [
     `You are starting in the workspace root: ${workspace.root}`,
@@ -65,21 +66,16 @@ export function buildWorkspacePromptContextLines(
     lines.push(
       "When reporting findings, the file path must exactly match the path shown in the diff.",
       "Use the child repo prefix, such as `api/src/file.ts` or `web/src/file.ts`.",
-      "Do not use bare repo-relative paths like `src/file.ts`, and do not use absolute filesystem paths.",
+      "Do not use bare repo-relative paths like `src/file.ts`, and do not use absolute filesystem paths."
     );
   }
 
-  return [
-    ...lines,
-    "",
-    "Repositories:",
-    repoList,
-  ];
+  return [...lines, "", "Repositories:", repoList];
 }
 
 export function getLocalDiffInstruction(
   diffType: DiffType,
-  defaultBranch?: string,
+  defaultBranch?: string
 ): LocalDiffInstruction | null {
   const effectiveDiffType = normalizeLocalDiffType(diffType);
 
@@ -110,8 +106,10 @@ export function getLocalDiffInstruction(
   switch (effectiveDiffType) {
     case "local-vs-remote":
       return {
-        target: "the local branch and working tree compared with its configured remote-tracking branch, including committed, uncommitted, and untracked differences",
-        inspect: "Resolve the current upstream with `git rev-parse --abbrev-ref --symbolic-full-name @{upstream}`, then run `git diff <upstream>` (no right-hand ref) and inspect untracked files from `git status --porcelain` separately.",
+        target:
+          "the local branch and working tree compared with its configured remote-tracking branch, including committed, uncommitted, and untracked differences",
+        inspect:
+          "Resolve the current upstream with `git rev-parse --abbrev-ref --symbolic-full-name @{upstream}`, then run `git diff <upstream>` (no right-hand ref) and inspect untracked files from `git status --porcelain` separately.",
       };
     case "since-base": {
       const base = defaultBranch || "main";
@@ -122,7 +120,8 @@ export function getLocalDiffInstruction(
     }
     case "uncommitted":
       return {
-        target: "the current code changes (staged, unstaged, and untracked files)",
+        target:
+          "the current code changes (staged, unstaged, and untracked files)",
         inspect: "Inspect the working tree changes locally.",
       };
     case "staged":
@@ -132,7 +131,8 @@ export function getLocalDiffInstruction(
       };
     case "unstaged":
       return {
-        target: "the unstaged code changes (tracked modifications and untracked files)",
+        target:
+          "the unstaged code changes (tracked modifications and untracked files)",
         inspect: "Inspect the unstaged working tree changes locally.",
       };
     case "last-commit":
@@ -157,7 +157,8 @@ export function getLocalDiffInstruction(
     case "all":
       return {
         target: "every file in the repository",
-        inspect: "All files are shown as additions, diffed against an empty tree.",
+        inspect:
+          "All files are shown as additions, diffed against an empty tree.",
       };
     case "jj-current":
       return {
@@ -187,7 +188,8 @@ export function getLocalDiffInstruction(
     case "jj-all":
       return {
         target: "all files in the JJ workspace",
-        inspect: "Run `jj diff --git --from 'root()' --to @` to inspect the changes.",
+        inspect:
+          "Run `jj diff --git --from 'root()' --to @` to inspect the changes.",
       };
     default:
       return null;

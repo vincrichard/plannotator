@@ -15,10 +15,14 @@
  */
 
 import { isInboxId } from "@plannotator/core/inbox-types";
-import { INBOX_MESSAGE_IMAGE_CSP, readInboxMessageImage } from "@plannotator/shared/inbox/message-images";
+import {
+  INBOX_MESSAGE_IMAGE_CSP,
+  readInboxMessageImage,
+} from "@plannotator/shared/inbox/message-images";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 
-export const INBOX_MESSAGE_IMAGE_ROUTE = /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/image$/;
+export const INBOX_MESSAGE_IMAGE_ROUTE =
+  /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/image$/;
 
 const GUARD_HEADERS = {
   "X-Content-Type-Options": "nosniff",
@@ -29,24 +33,39 @@ const GUARD_HEADERS = {
 function refuse(status: number, code: string, error: string): Response {
   return new Response(JSON.stringify({ error, code }), {
     status,
-    headers: { ...GUARD_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    headers: {
+      ...GUARD_HEADERS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
   });
 }
 
 /** Answers the image route, or null when the path is not it. */
-export function inboxMessageImageRoute(req: Request, url: URL, store: InboxStore): Response | null {
+export function inboxMessageImageRoute(
+  req: Request,
+  url: URL,
+  store: InboxStore
+): Response | null {
   const match = INBOX_MESSAGE_IMAGE_ROUTE.exec(url.pathname);
   if (!match) return null;
-  if (req.method !== "GET" && req.method !== "HEAD") return refuse(405, "method_not_allowed", "Use GET.");
+  if (req.method !== "GET" && req.method !== "HEAD")
+    return refuse(405, "method_not_allowed", "Use GET.");
   // The window's own <img> is same-origin; a typed URL is "none". A page on
   // another site (or another localhost port) never gets an answer.
   const site = req.headers.get("sec-fetch-site");
-  if (site === "cross-site" || site === "same-site") return refuse(403, "cross_origin", "Cross-origin requests are not accepted.");
+  if (site === "cross-site" || site === "same-site")
+    return refuse(
+      403,
+      "cross_origin",
+      "Cross-origin requests are not accepted."
+    );
   const id = match[1]!;
   const message = isInboxId("msg", id) ? store.message(id) : null;
   if (!message) return refuse(404, "message_not_found", `No message ${id}.`);
   const project = store.project(message.project_id);
-  if (!project) return refuse(404, "project_not_found", "The message's project is gone.");
+  if (!project)
+    return refuse(404, "project_not_found", "The message's project is gone.");
 
   const result = readInboxMessageImage({
     body: message.body,
@@ -55,16 +74,22 @@ export function inboxMessageImageRoute(req: Request, url: URL, store: InboxStore
     path: url.searchParams.get("path"),
   });
   if (!result.ok) return refuse(result.status, result.code, result.error);
-  return new Response(req.method === "HEAD" ? null : new Uint8Array(result.bytes), {
-    headers: {
-      ...GUARD_HEADERS,
-      "Content-Type": result.contentType,
-      "Content-Length": String(result.bytes.byteLength),
-      "Cache-Control": "private, no-cache",
-      // As code review's image route: the header's size, when it parses.
-      ...(result.width !== undefined && result.height !== undefined
-        ? { "X-Image-Width": String(result.width), "X-Image-Height": String(result.height) }
-        : {}),
-    },
-  });
+  return new Response(
+    req.method === "HEAD" ? null : new Uint8Array(result.bytes),
+    {
+      headers: {
+        ...GUARD_HEADERS,
+        "Content-Type": result.contentType,
+        "Content-Length": String(result.bytes.byteLength),
+        "Cache-Control": "private, no-cache",
+        // As code review's image route: the header's size, when it parses.
+        ...(result.width !== undefined && result.height !== undefined
+          ? {
+              "X-Image-Width": String(result.width),
+              "X-Image-Height": String(result.height),
+            }
+          : {}),
+      },
+    }
+  );
 }

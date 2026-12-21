@@ -21,18 +21,47 @@
  * the platform.
  */
 
-import { INBOX_SECTIONS, INBOX_THREAD_NAME_MAX, type InboxSectionId } from "@plannotator/core/inbox-types";
-import { QUESTION_AUTHORING_GUIDE } from "@plannotator/core/question-block";
-import { INBOX_SET_ASIDE_HEADING } from "@plannotator/core/inbox-questions";
-import { HARNESSES, harnessPanel, shellLine, type ConnectContext, type Harness } from "@plannotator/inbox/harnesses";
 import { join } from "node:path";
-import { INBOX_MCP_TOOLS, INBOX_WAIT_DEFAULT_MS, INBOX_WAIT_MAX_SECONDS } from "@plannotator/server/inbox-mcp";
-import { INBOX_TOOL_DEFAULTS, INBOX_TOOL_HOSTS } from "@plannotator/shared/config";
-import { INBOX_FILLED_ARGUMENTS, INBOX_TOOL_NAME } from "@plannotator/shared/inbox/connection";
-import { INBOX_COMMAND_USAGE } from "./cli";
-import { createAgentEnvironment, displayPath, type AgentEnvironment } from "@plannotator/server/inbox-agents";
+
+import { INBOX_SET_ASIDE_HEADING } from "@plannotator/core/inbox-questions";
+import {
+  INBOX_SECTIONS,
+  INBOX_THREAD_NAME_MAX,
+  type InboxSectionId,
+} from "@plannotator/core/inbox-types";
+import {
+  INBOX_AGENT_LABELS,
+  INBOX_NOTE_AGENT_IDS,
+} from "@plannotator/core/inbox-types";
+import { QUESTION_AUTHORING_GUIDE } from "@plannotator/core/question-block";
+import {
+  HARNESSES,
+  harnessPanel,
+  shellLine,
+  type ConnectContext,
+  type Harness,
+} from "@plannotator/inbox/harnesses";
 import { noteTarget } from "@plannotator/server/inbox-agent-notes";
-import { INBOX_AGENT_LABELS, INBOX_NOTE_AGENT_IDS } from "@plannotator/core/inbox-types";
+import {
+  createAgentEnvironment,
+  displayPath,
+  type AgentEnvironment,
+} from "@plannotator/server/inbox-agents";
+import {
+  INBOX_MCP_TOOLS,
+  INBOX_WAIT_DEFAULT_MS,
+  INBOX_WAIT_MAX_SECONDS,
+} from "@plannotator/server/inbox-mcp";
+import {
+  INBOX_TOOL_DEFAULTS,
+  INBOX_TOOL_HOSTS,
+} from "@plannotator/shared/config";
+import {
+  INBOX_FILLED_ARGUMENTS,
+  INBOX_TOOL_NAME,
+} from "@plannotator/shared/inbox/connection";
+
+import { INBOX_COMMAND_USAGE } from "./cli";
 
 export type InboxMcpToolName = (typeof INBOX_MCP_TOOLS)[number];
 
@@ -89,17 +118,32 @@ export const INBOX_REPLACES_EXAMPLE = [
  * Code files the guide names as attachable. inbox-help.test.ts checks each
  * one against the Inbox's own name rule and kind.
  */
-export const INBOX_HELP_CODE_EXAMPLES = ["run.sh", "build.mjs", "app.ts", "main.py", "View.swift", "Makefile"] as const;
+export const INBOX_HELP_CODE_EXAMPLES = [
+  "run.sh",
+  "build.mjs",
+  "app.ts",
+  "main.py",
+  "View.swift",
+  "Makefile",
+] as const;
 
 /** One block per MCP tool, in INBOX_MCP_TOOLS order. */
 export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
   send_message: {
-    args: ["body", "subject", "thread", "reply_to", "supersedes", "attachments", "idempotency_key"],
+    args: [
+      "body",
+      "subject",
+      "thread",
+      "reply_to",
+      "supersedes",
+      "attachments",
+      "idempotency_key",
+    ],
     lines: [
-      "Post a markdown message to the person. `body` is required; question blocks in it render as answerable cards (see \"Asking the reviewer questions\").",
+      'Post a markdown message to the person. `body` is required; question blocks in it render as answerable cards (see "Asking the reviewer questions").',
       "- `subject`: used when the message starts a thread. Default: the first question's prompt, else the first line.",
-      "- `thread`, `reply_to`: where it lands (see \"Threads\").",
-      "- `supersedes`: earlier questions of the thread this message lands in that no longer apply, so the person can no longer answer them: `\"<message id>/<key>\"` for one question (read_thread gives each question's `key`) or `\"<message id>\"` for every open question of that message. With exactly one question in this message, it replaces them; otherwise they read \"No longer applies\". To name the replacement exactly, write a `Replaces:` line in the new block instead (see \"Only in the Inbox\"). A pick the person saved on a superseded question is never sent. An id that names no open question of the thread refuses the whole send with `invalid_supersedes: …`, which lists the thread's open questions. The result's `superseded` lists what it superseded. Withdraw your own questions that are still open (read_thread state `open` or `picked`; a sent, skipped or closed one is refused) this way as the thread moves on, so they stop keeping the thread at the top of the person's list.",
+      '- `thread`, `reply_to`: where it lands (see "Threads").',
+      '- `supersedes`: earlier questions of the thread this message lands in that no longer apply, so the person can no longer answer them: `"<message id>/<key>"` for one question (read_thread gives each question\'s `key`) or `"<message id>"` for every open question of that message. With exactly one question in this message, it replaces them; otherwise they read "No longer applies". To name the replacement exactly, write a `Replaces:` line in the new block instead (see "Only in the Inbox"). A pick the person saved on a superseded question is never sent. An id that names no open question of the thread refuses the whole send with `invalid_supersedes: …`, which lists the thread\'s open questions. The result\'s `superseded` lists what it superseded. Withdraw your own questions that are still open (read_thread state `open` or `picked`; a sent, skipped or closed one is refused) this way as the thread moves on, so they stop keeping the thread at the top of the person\'s list.',
       `- \`attachments\`: files to show the person beside your message, e.g. \`["docs/plan.md", "proto/admin.html", "/tmp/shot.png"]\`: absolute (anywhere you can read) or relative to \`project_path\`. Any regular file, of any size. Markdown, plain text, config and data files, Mermaid and Graphviz sources and HTML open in Plannotator's viewers; images (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, ICO) show in the message; source code, scripts (${INBOX_HELP_CODE_EXAMPLES.map(code).join(", ")} and the like) and any other text open as code with line comments (text over 16 MB is offered as a download); PDFs and every other file are offered as a download. The kind is read from the bytes, so an image or PDF needs no particular name. Folders and \`.env\` files are refused, and one refused file refuses the whole send. The Inbox keeps the version you sent and shows the file as it is now; the person's annotations, including comments on images and code lines, come back in their reply. Each attachment in the result has a \`kind\` (\`markdown\`, \`text\`, \`html\`, \`mermaid\`, \`graphviz\`, \`code\`, \`image\`, \`pdf\`, \`file\`); treat a kind you do not know as \`file\`.`,
       "- `idempotency_key`: any unique string. Sending again with the same key returns the first message instead of posting twice; the same key with another body, thread, `reply_to` or `supersedes` is refused.",
       "- Returns `message_id`, `thread_id`, `new_thread`, `cursor` and the thread's `url`.",
@@ -133,7 +177,7 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
   record_decision: {
     args: ["text", "reason", "idempotency_key"],
     lines: [
-      "Record a decision you settled with the person. `text` is one statement (\"Webhooks are verified before any database write.\"), `reason` says why. It shows on the person's Decisions page as recorded by you.",
+      'Record a decision you settled with the person. `text` is one statement ("Webhooks are verified before any database write."), `reason` says why. It shows on the person\'s Decisions page as recorded by you.',
     ],
   },
   get_guide_brief: {
@@ -150,7 +194,8 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
   },
 };
 
-const SECTION_LABEL = (id: InboxSectionId): string => INBOX_SECTIONS.find((section) => section.id === id)?.label ?? id;
+const SECTION_LABEL = (id: InboxSectionId): string =>
+  INBOX_SECTIONS.find((section) => section.id === id)?.label ?? id;
 
 /** "Claude Code", "Pi", "OpenCode": the hosts that carry the agent tool, by their harness labels. */
 function hostLabel(host: string): string {
@@ -188,7 +233,10 @@ export function harnessHelpLine(harness: Harness, ctx: ConnectContext): string {
   const panel = harnessPanel(harness.id, ctx);
   const codes = panel.artefacts.filter((artefact) => artefact.kind === "code");
   if (codes.length > 0) {
-    const parts = codes.map((artefact) => `${artefact.label ? `${where(artefact.label)}: ` : ""}${code(oneLine(artefact.text))}`);
+    const parts = codes.map(
+      (artefact) =>
+        `${artefact.label ? `${where(artefact.label)}: ` : ""}${code(oneLine(artefact.text))}`
+    );
     return `- **${harness.label}**: ${parts.join("; ")}.${panel.note ? ` ${sentence(panel.note)}` : ""}`;
   }
   const another = panel.another;
@@ -210,13 +258,22 @@ export interface InboxHelpOptions {
   agentEnvironment?: AgentEnvironment;
 }
 
-export function inboxHelpPlatform(platform: NodeJS.Platform = process.platform): ConnectContext["platform"] {
-  return platform === "win32" ? "windows" : platform === "darwin" ? "mac" : "linux";
+export function inboxHelpPlatform(
+  platform: NodeJS.Platform = process.platform
+): ConnectContext["platform"] {
+  return platform === "win32"
+    ? "windows"
+    : platform === "darwin"
+      ? "mac"
+      : "linux";
 }
 
 function toolBlock(name: InboxMcpToolName): string[] {
   const guide = TOOL_GUIDE[name];
-  const args = guide.args.length > 0 ? [`Arguments: ${guide.args.map(code).join(", ")}.`, ""] : [];
+  const args =
+    guide.args.length > 0
+      ? [`Arguments: ${guide.args.map(code).join(", ")}.`, ""]
+      : [];
   return [`### ${name}`, "", ...args, ...guide.lines, ""];
 }
 
@@ -224,19 +281,31 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
   const mcpCommand = [...options.command, "inbox", "mcp"];
   const mcp = shellLine(mcpCommand);
   const self = shellLine(options.command);
-  const ctx: ConnectContext = { command: mcpCommand, mcpUrl: INBOX_HELP_MCP_URL, platform: options.platform ?? inboxHelpPlatform() };
+  const ctx: ConnectContext = {
+    command: mcpCommand,
+    mcpUrl: INBOX_HELP_MCP_URL,
+    platform: options.platform ?? inboxHelpPlatform(),
+  };
   const inboxPath = join(options.dataDir, "inbox");
   const configPath = join(options.dataDir, "config.json");
   const agents = options.agentEnvironment ?? createAgentEnvironment();
   const noteLines = INBOX_NOTE_AGENT_IDS.map((id) => {
     const target = noteTarget(id, agents);
     const shown = displayPath(target.path, agents);
-    if (target.reason) return `- ${INBOX_AGENT_LABELS[id]} (\`${id}\`): none. ${target.reason}`;
+    if (target.reason)
+      return `- ${INBOX_AGENT_LABELS[id]} (\`${id}\`): none. ${target.reason}`;
     return `- ${INBOX_AGENT_LABELS[id]} (\`${id}\`): ${code(shown ?? "")}, ${target.create ? "creates the file" : "adds a marked section"}.`;
   });
-  const on = INBOX_TOOL_HOSTS.filter((host) => INBOX_TOOL_DEFAULTS[host]).map(hostLabel);
-  const off = INBOX_TOOL_HOSTS.filter((host) => !INBOX_TOOL_DEFAULTS[host]).map(hostLabel);
-  const defaults = [on.length ? `on by default in ${on.join(" and ")}` : "", off.length ? `off by default in ${off.join(" and ")}` : ""]
+  const on = INBOX_TOOL_HOSTS.filter((host) => INBOX_TOOL_DEFAULTS[host]).map(
+    hostLabel
+  );
+  const off = INBOX_TOOL_HOSTS.filter((host) => !INBOX_TOOL_DEFAULTS[host]).map(
+    hostLabel
+  );
+  const defaults = [
+    on.length ? `on by default in ${on.join(" and ")}` : "",
+    off.length ? `off by default in ${off.join(" and ")}` : "",
+  ]
     .filter(Boolean)
     .join(", ");
 
@@ -282,7 +351,7 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
     "",
     `- **Claude Code** with the Plannotator plugin: nothing else to do. Check \`claude plugin list\` for \`plannotator@plannotator\`; if it is missing, run \`claude plugin marketplace add backnotprop/plannotator\` and \`claude plugin install plannotator@plannotator\`. The \`${INBOX_TOOL_NAME}\` tool appears after Claude Code restarts (\`claude --continue\` returns to this conversation). It needs Claude Code 2.1.287 or later, on macOS or Linux, in an interactive session (not \`claude -p\`).`,
     `- **Pi** with the Plannotator extension (\`pi install npm:@plannotator/pi-extension\` if it is missing), or **OpenCode** with the Plannotator plugin (\`@plannotator/opencode@latest\` in opencode.json: \`"plugin": [...]\` on OpenCode 1, \`"plugins": [{ "package": ... }]\` on OpenCode 2): the inbox tool is off by default there. Turn it on for your host by merging ${code(`{ "inboxTool": { "pi": true } }`)} (or \`"opencode"\`) into ${code(configPath)}, keeping its other keys, or with the switch in the Inbox's Settings. Then start a new Pi session (or \`/reload\`), or restart OpenCode.`,
-    "- **Anything else**: register the stdio server; \"Connecting other agents\" below has the line for your host.",
+    '- **Anything else**: register the stdio server; "Connecting other agents" below has the line for your host.',
     "",
     "When the person runs `plannotator inbox` themselves, it already connects the terminal agents it finds (Codex, Gemini CLI, Cursor, Windsurf/Devin, Amp, Kiro, Pi 0.99+, OpenCode with its plugin) and the Claude app, so check before adding a second entry: a `plannotator-inbox` server that runs this binary is already the connection.",
     "",
@@ -308,7 +377,7 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
     `- With the \`${INBOX_TOOL_NAME}\` tool in Claude Code, Pi or OpenCode 2, the person's reply arrives in your session by itself as a new message once the session is idle, starting with the line \`Plannotator Inbox: <subject> (<reply id>)\`. End your turn instead of waiting. To answer, send_message with \`reply_to\` set to that id. The person can also write to a live session first; it arrives the same way.`,
     `- Replies come back to the session that sent the message: send with your \`${INBOX_TOOL_NAME}\` tool; inside Claude Code or Pi, a command your session runs also carries the session's identity.`,
     "- OpenCode 1 has the tool but no wake, and nothing wakes an MCP client: call wait_for_reply, or read_thread later.",
-    "- The reply is the person's answer to you: their words, then an \"Answers to your questions\" section, then their annotations on any attached files.",
+    '- The reply is the person\'s answer to you: their words, then an "Answers to your questions" section, then their annotations on any attached files.',
     "- A reply that answers some of your questions usually skips the ones the person left unanswered: they come back as `Skipped (not answered in this reply)`. Treat them as skipped, and ask again if you still need them.",
     "- A reply that answers none of them (the person only wrote back, or sent annotations) leaves them all open and says so after their words: `No questions answered yet; all N are still open. Don't re-ask them; the person will answer in the Inbox.` Do not ask them again: the answers come in a later reply.",
     `- The person may mark a thread read without answering: its waiting questions close unanswered, and you get one message from them that starts \`${INBOX_SET_ASIDE_HEADING}\` and lists them. Do not wait on those; ask again if you must.`,
@@ -324,7 +393,7 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
     `- \`Stopped: <why>\`: you cannot go on until this is answered. The person's list shows the thread first, under "${SECTION_LABEL("stopped")}". Add it only when you cannot go on; otherwise leave the line out, never \`Stopped: no\`.`,
     `- \`Holds up: <name>; <name>\`: you go on, and these pieces of work wait. The list shows it under "${SECTION_LABEL("holding")}", the most held-up first.`,
     "- `Decision: when answered` (at the start of a line): when the person sends their answer, it is recorded as a project decision (list_decisions). The person can turn that off on the card.",
-    "- `Replaces: <message id>/<key>`: this question replaces an earlier one of the same thread (send with `reply_to` into that thread). The old card then reads \"Replaced\", links to this one, and can no longer be answered; a pick the person saved on it is never sent. It is never read as the question, wherever it sits in the block. Get the key from read_thread; several ids may follow, separated by commas. An id that names no open question of the thread refuses the whole send with `invalid_supersedes: …`. send_message's `supersedes` does the same for a whole message or when you ask nothing new.",
+    '- `Replaces: <message id>/<key>`: this question replaces an earlier one of the same thread (send with `reply_to` into that thread). The old card then reads "Replaced", links to this one, and can no longer be answered; a pick the person saved on it is never sent. It is never read as the question, wherever it sits in the block. Get the key from read_thread; several ids may follow, separated by commas. An id that names no open question of the thread refuses the whole send with `invalid_supersedes: …`. send_message\'s `supersedes` does the same for a whole message or when you ask nothing new.',
     "",
     "```markdown",
     INBOX_QUESTION_EXAMPLE,
@@ -336,7 +405,7 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
     INBOX_REPLACES_EXAMPLE,
     "```",
     "",
-    "Attach the files a question points to (send_message's `attachments`, here `[\"load-test.html\"]`) and link them from its context, as above: the link opens the file beside the thread. A link to a file you did not attach shows as \"Not attached\". Add a screenshot (`![alt](path)`) when the question is about something visual.",
+    'Attach the files a question points to (send_message\'s `attachments`, here `["load-test.html"]`) and link them from its context, as above: the link opens the file beside the thread. A link to a file you did not attach shows as "Not attached". Add a screenshot (`![alt](path)`) when the question is about something visual.',
     "",
     "## Connecting other agents",
     "",

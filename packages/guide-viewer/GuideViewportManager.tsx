@@ -6,7 +6,7 @@ import React, {
   useState,
   useSyncExternalStore,
   type ReactNode,
-} from 'react';
+} from "react";
 
 const MAX_MOUNTED_CODE_VIEWS = 8;
 const INITIAL_MOUNTED_CODE_VIEWS = 2;
@@ -41,15 +41,19 @@ type Subscriber = () => void;
 function findScrollRoot(host: HTMLElement): HTMLElement | null {
   let current = host.parentElement;
   while (current) {
-    if (current === document.body || current === document.documentElement) return null;
+    if (current === document.body || current === document.documentElement)
+      return null;
     const overflowY = getComputedStyle(current).overflowY;
-    if (overflowY === 'auto' || overflowY === 'scroll') return current;
+    if (overflowY === "auto" || overflowY === "scroll") return current;
     current = current.parentElement;
   }
   return null;
 }
 
-function setEquals(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+function setEquals(
+  left: ReadonlySet<string>,
+  right: ReadonlySet<string>
+): boolean {
   if (left.size !== right.size) return false;
   for (const value of left) {
     if (!right.has(value)) return false;
@@ -123,9 +127,11 @@ class GuideViewportManager {
     // but only if scrolling continues to schedule it. Register this listener for
     // both paths so older embedded browsers do not freeze the initial window.
     const scrollTarget: EventTarget = this.scrollRoot ?? window;
-    scrollTarget.addEventListener('scroll', this.handleOuterScroll, { passive: true });
+    scrollTarget.addEventListener("scroll", this.handleOuterScroll, {
+      passive: true,
+    });
 
-    if (typeof IntersectionObserver === 'undefined') {
+    if (typeof IntersectionObserver === "undefined") {
       for (const entry of this.entries.values()) entry.near = true;
       this.reconcile();
       return;
@@ -136,7 +142,8 @@ class GuideViewportManager {
       rootMargin: `${OUTER_OVERSCAN_PX}px 0px`,
       threshold: 0,
     });
-    for (const entry of this.entries.values()) this.observer.observe(entry.element);
+    for (const entry of this.entries.values())
+      this.observer.observe(entry.element);
   };
 
   register = (id: string, element: HTMLElement | null): void => {
@@ -158,7 +165,7 @@ class GuideViewportManager {
       return;
     }
 
-    const near = typeof IntersectionObserver === 'undefined';
+    const near = typeof IntersectionObserver === "undefined";
     this.entries.set(id, { element, near });
     this.elementIds.set(element, id);
     if (this.eager) {
@@ -218,7 +225,8 @@ class GuideViewportManager {
 
   requestMount = (id: string): void => {
     if (this.eager) {
-      if (this.entries.has(id) && !this.mounted.has(id)) this.setMounted(new Set([...this.mounted, id]));
+      if (this.entries.has(id) && !this.mounted.has(id))
+        this.setMounted(new Set([...this.mounted, id]));
       return;
     }
     this.forcedId = id;
@@ -238,7 +246,9 @@ class GuideViewportManager {
     }, FORCE_MOUNT_MS);
   };
 
-  private handleIntersections = (changes: IntersectionObserverEntry[]): void => {
+  private handleIntersections = (
+    changes: IntersectionObserverEntry[]
+  ): void => {
     for (const change of changes) {
       if (!(change.target instanceof HTMLElement)) continue;
       const id = this.elementIds.get(change.target);
@@ -289,11 +299,17 @@ class GuideViewportManager {
     }
     const rootRect = this.getRootRect();
     const candidates = [...this.entries.entries()]
-      .filter(([id, entry]) => entry.near || id === this.forcedId || this.pinned.has(id))
+      .filter(
+        ([id, entry]) =>
+          entry.near || id === this.forcedId || this.pinned.has(id)
+      )
       .map(([id, entry]) => ({
         id,
-        distance: this.distanceFromViewport(entry.element.getBoundingClientRect(), rootRect)
-          - (this.mounted.has(id) ? 80 : 0),
+        distance:
+          this.distanceFromViewport(
+            entry.element.getBoundingClientRect(),
+            rootRect
+          ) - (this.mounted.has(id) ? 80 : 0),
       }))
       .sort((left, right) => left.distance - right.distance);
 
@@ -306,7 +322,11 @@ class GuideViewportManager {
       if (next.size >= MAX_MOUNTED_CODE_VIEWS) break;
       if (this.entries.has(id)) next.add(id);
     }
-    if (this.forcedId && this.entries.has(this.forcedId) && next.size < MAX_MOUNTED_CODE_VIEWS) {
+    if (
+      this.forcedId &&
+      this.entries.has(this.forcedId) &&
+      next.size < MAX_MOUNTED_CODE_VIEWS
+    ) {
       next.add(this.forcedId);
     }
     for (const candidate of candidates) {
@@ -316,15 +336,22 @@ class GuideViewportManager {
     this.setMounted(next);
   }
 
-  private farthestMountedFrom(protectedId: string, ids: ReadonlySet<string>): string | null {
+  private farthestMountedFrom(
+    protectedId: string,
+    ids: ReadonlySet<string>
+  ): string | null {
     const rootRect = this.getRootRect();
     let farthest: { id: string; distance: number } | null = null;
     for (const id of ids) {
       if (id === protectedId || this.pinned.has(id)) continue;
       const entry = this.entries.get(id);
       if (!entry) return id;
-      const distance = this.distanceFromViewport(entry.element.getBoundingClientRect(), rootRect);
-      if (!farthest || distance > farthest.distance) farthest = { id, distance };
+      const distance = this.distanceFromViewport(
+        entry.element.getBoundingClientRect(),
+        rootRect
+      );
+      if (!farthest || distance > farthest.distance)
+        farthest = { id, distance };
     }
     return farthest?.id ?? null;
   }
@@ -351,7 +378,10 @@ class GuideViewportManager {
     return new DOMRectReadOnly(0, 0, window.innerWidth, window.innerHeight);
   }
 
-  private distanceFromViewport(rect: DOMRectReadOnly, root: DOMRectReadOnly): number {
+  private distanceFromViewport(
+    rect: DOMRectReadOnly,
+    root: DOMRectReadOnly
+  ): number {
     if (rect.bottom < root.top) return root.top - rect.bottom;
     if (rect.top > root.bottom) return rect.top - root.bottom;
     const rectCenter = rect.top + rect.height / 2;
@@ -367,7 +397,7 @@ class GuideViewportManager {
     this.observer?.disconnect();
     this.observer = null;
     const scrollTarget: EventTarget = this.scrollRoot ?? window;
-    scrollTarget.removeEventListener('scroll', this.handleOuterScroll);
+    scrollTarget.removeEventListener("scroll", this.handleOuterScroll);
     this.scrollRoot = null;
     if (this.reconcileRaf != null) cancelAnimationFrame(this.reconcileRaf);
     this.reconcileRaf = null;
@@ -405,19 +435,34 @@ export function GuideViewportProvider({
   );
 }
 
-export function useGuideFileWindow(id: string, pinned = false): {
+export function useGuideFileWindow(
+  id: string,
+  pinned = false
+): {
   mounted: boolean;
   register: (element: HTMLElement | null) => void;
   requestMount: () => void;
 } {
   const manager = useContext(GuideViewportContext);
-  if (!manager) throw new Error('useGuideFileWindow must be used within GuideViewportProvider');
+  if (!manager)
+    throw new Error(
+      "useGuideFileWindow must be used within GuideViewportProvider"
+    );
 
-  const subscribe = useCallback((callback: Subscriber) => manager.subscribe(id, callback), [manager, id]);
+  const subscribe = useCallback(
+    (callback: Subscriber) => manager.subscribe(id, callback),
+    [manager, id]
+  );
   const getSnapshot = useCallback(() => manager.isMounted(id), [manager, id]);
   const mounted = useSyncExternalStore(subscribe, getSnapshot, () => false);
-  const register = useCallback((element: HTMLElement | null) => manager.register(id, element), [manager, id]);
-  const requestMount = useCallback(() => manager.requestMount(id), [manager, id]);
+  const register = useCallback(
+    (element: HTMLElement | null) => manager.register(id, element),
+    [manager, id]
+  );
+  const requestMount = useCallback(
+    () => manager.requestMount(id),
+    [manager, id]
+  );
 
   // The guide has one focus arbiter. Keeping that file pinned preserves any
   // portaled annotation composer and its draft-owning CodeView during scrolling.

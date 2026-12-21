@@ -25,6 +25,7 @@ Confirm the PR author is `app/renovate`. If not, flag this immediately — it ma
 ### 2. Identify all action version changes
 
 From the diff, extract each changed action:
+
 - Full action name (e.g., `oven-sh/setup-bun`)
 - Old version tag and pinned SHA
 - New version tag and pinned SHA
@@ -43,6 +44,7 @@ Compare each result against the SHA in the workflow file. If any SHA does not ma
 ### 4. Review changelogs for breaking changes
 
 From the PR body (Renovate includes release notes), check each updated action for:
+
 - Removed inputs or outputs that the workflows currently use
 - Changed default behavior for inputs the workflows rely on
 - New required inputs
@@ -51,6 +53,7 @@ From the PR body (Renovate includes release notes), check each updated action fo
 ### 5. Check workflow compatibility
 
 Read the affected workflow files and verify:
+
 - No removed or renamed inputs are being used
 - No changed defaults affect current behavior
 - The action's runtime requirements are still met (e.g., Node.js version compatibility)
@@ -59,11 +62,12 @@ Read the affected workflow files and verify:
 
 Present a summary table:
 
-| Action | Old | New | Type | SHA verified |
-|--------|-----|-----|------|-------------|
-| ... | ... | ... | patch/minor/major | yes/NO |
+| Action | Old | New | Type              | SHA verified |
+| ------ | --- | --- | ----------------- | ------------ |
+| ...    | ... | ... | patch/minor/major | yes/NO       |
 
 Then state:
+
 - Whether all SHAs are verified
 - Whether any breaking changes were found
 - Whether the workflows remain compatible

@@ -26,6 +26,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import {
   ANNOTATION_HIGHLIGHT_CSS,
   BRIDGE_PROTOCOL_VERSION,
@@ -39,7 +40,7 @@ export const BRIDGE_LITE_FILENAME = "bridge-script.lite.ts";
 /** Where the assets live in the package (beside their source module). */
 export const BRIDGE_ASSET_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  "../components/html-viewer",
+  "../components/html-viewer"
 );
 
 /** The runnable asset: exactly the inline string, no banner, no trailer. */

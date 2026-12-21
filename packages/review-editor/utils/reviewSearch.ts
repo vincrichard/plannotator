@@ -1,6 +1,6 @@
-import { parsePatchHunks } from '@plannotator/shared/patch-hunks';
+import { parsePatchHunks } from "@plannotator/shared/patch-hunks";
 
-export type ReviewSearchSide = 'addition' | 'deletion' | 'context';
+export type ReviewSearchSide = "addition" | "deletion" | "context";
 
 const SNIPPET_CONTEXT = 28;
 
@@ -39,34 +39,61 @@ export interface SearchableLine {
   normalizedText: string;
 }
 
-function buildSearchableLinesForPatch(file: ReviewSearchableDiffFile): SearchableLine[] {
+function buildSearchableLinesForPatch(
+  file: ReviewSearchableDiffFile
+): SearchableLine[] {
   const searchableLines: SearchableLine[] = [];
   for (const hunk of parsePatchHunks(file.patch)) {
     let { oldStart: oldLine, newStart: newLine } = hunk;
     for (const row of hunk.rows) {
       const text = row.slice(1);
-      const line = { filePath: file.path, text, normalizedText: text.toLowerCase() };
-      if (row[0] === ' ') searchableLines.push({ ...line, side: 'context', lineNumber: newLine++, altLineNumber: oldLine++ });
-      else if (row[0] === '-') searchableLines.push({ ...line, side: 'deletion', lineNumber: oldLine++ });
-      else searchableLines.push({ ...line, side: 'addition', lineNumber: newLine++ });
+      const line = {
+        filePath: file.path,
+        text,
+        normalizedText: text.toLowerCase(),
+      };
+      if (row[0] === " ")
+        searchableLines.push({
+          ...line,
+          side: "context",
+          lineNumber: newLine++,
+          altLineNumber: oldLine++,
+        });
+      else if (row[0] === "-")
+        searchableLines.push({
+          ...line,
+          side: "deletion",
+          lineNumber: oldLine++,
+        });
+      else
+        searchableLines.push({
+          ...line,
+          side: "addition",
+          lineNumber: newLine++,
+        });
     }
   }
   return searchableLines;
 }
 
-export function buildSearchIndex(files: ReviewSearchableDiffFile[]): SearchableLine[] {
-  return files.flatMap(file => buildSearchableLinesForPatch(file));
+export function buildSearchIndex(
+  files: ReviewSearchableDiffFile[]
+): SearchableLine[] {
+  return files.flatMap((file) => buildSearchableLinesForPatch(file));
 }
 
 function buildSnippet(text: string, start: number, end: number): string {
   const snippetStart = Math.max(0, start - SNIPPET_CONTEXT);
   const snippetEnd = Math.min(text.length, end + SNIPPET_CONTEXT);
-  const prefix = snippetStart > 0 ? '...' : '';
-  const suffix = snippetEnd < text.length ? '...' : '';
+  const prefix = snippetStart > 0 ? "..." : "";
+  const suffix = snippetEnd < text.length ? "..." : "";
   return `${prefix}${text.slice(snippetStart, snippetEnd)}${suffix}`;
 }
 
-export function findMatchesInIndex(index: SearchableLine[], query: string): ReviewSearchMatch[] {
+export function findMatchesInIndex(
+  index: SearchableLine[],
+  query: string
+): ReviewSearchMatch[] {
   const trimmedQuery = query.trim();
   if (!trimmedQuery) return [];
 
@@ -78,7 +105,10 @@ export function findMatchesInIndex(index: SearchableLine[], query: string): Revi
     let matchCountForLine = 0;
 
     while (fromIndex <= line.normalizedText.length) {
-      const matchStart = line.normalizedText.indexOf(normalizedQuery, fromIndex);
+      const matchStart = line.normalizedText.indexOf(
+        normalizedQuery,
+        fromIndex
+      );
       if (matchStart === -1) break;
 
       const matchEnd = matchStart + normalizedQuery.length;
@@ -102,15 +132,20 @@ export function findMatchesInIndex(index: SearchableLine[], query: string): Revi
   return matches;
 }
 
-export function findReviewSearchMatches(files: ReviewSearchableDiffFile[], query: string): ReviewSearchMatch[] {
+export function findReviewSearchMatches(
+  files: ReviewSearchableDiffFile[],
+  query: string
+): ReviewSearchMatch[] {
   return findMatchesInIndex(buildSearchIndex(files), query);
 }
 
 export function groupReviewSearchMatches(
   files: ReviewSearchableDiffFile[],
-  matches: ReviewSearchMatch[],
+  matches: ReviewSearchMatch[]
 ): ReviewSearchFileGroup[] {
-  const fileIndexByPath = new Map(files.map((file, index) => [file.path, index]));
+  const fileIndexByPath = new Map(
+    files.map((file, index) => [file.path, index])
+  );
   const groups = new Map<string, ReviewSearchFileGroup>();
 
   matches.forEach((match) => {
@@ -130,14 +165,17 @@ export function groupReviewSearchMatches(
   return files
     .map((file, fileIndex) => groups.get(file.path) ?? null)
     .filter((group): group is ReviewSearchFileGroup => group !== null)
-    .map(group => ({
+    .map((group) => ({
       ...group,
-      fileIndex: group.fileIndex >= 0 ? group.fileIndex : (fileIndexByPath.get(group.filePath) ?? -1),
+      fileIndex:
+        group.fileIndex >= 0
+          ? group.fileIndex
+          : (fileIndexByPath.get(group.filePath) ?? -1),
     }));
 }
 
 export function getReviewSearchSideLabel(side: ReviewSearchSide): string {
-  if (side === 'addition') return 'new';
-  if (side === 'deletion') return 'old';
-  return 'ctx';
+  if (side === "addition") return "new";
+  if (side === "deletion") return "old";
+  return "ctx";
 }

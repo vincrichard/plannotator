@@ -12,6 +12,7 @@ import {
   type HostThread,
   type ProjectHostThreadsOptions,
 } from "@plannotator/core/html-anchor";
+
 import type { Annotation } from "../../types";
 
 export {
@@ -31,7 +32,7 @@ export {
  */
 export function projectHostThreads(
   threads: readonly HostThread[],
-  options?: ProjectHostThreadsOptions,
+  options?: ProjectHostThreadsOptions
 ): Annotation[] {
   return projectHostThreadsCore(threads, options) as unknown as Annotation[];
 }

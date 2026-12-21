@@ -22,11 +22,31 @@
  * process's own runtime (`process.execPath`).
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const FAKE_AGENT_BINS = ["codex", "gemini", "devin", "amp", "cline", "pi", "opencode", "cursor-agent", "kiro-cli"] as const;
+export const FAKE_AGENT_BINS = [
+  "codex",
+  "gemini",
+  "devin",
+  "amp",
+  "cline",
+  "pi",
+  "opencode",
+  "cursor-agent",
+  "kiro-cli",
+] as const;
 export type FakeAgentBin = (typeof FAKE_AGENT_BINS)[number];
 
 export interface FakeAgents {
@@ -188,7 +208,10 @@ export function createFakeAgents(prefix = "plannotator-agents-"): FakeAgents {
     install(...bins) {
       for (const name of bins) {
         const file = join(bin, name);
-        writeFileSync(file, `#!/bin/sh\nexec '${process.execPath}' '${script}' '${name}' "$@"\n`);
+        writeFileSync(
+          file,
+          `#!/bin/sh\nexec '${process.execPath}' '${script}' '${name}' "$@"\n`
+        );
         chmodSync(file, 0o755);
       }
     },
@@ -205,15 +228,22 @@ export function createFakeAgents(prefix = "plannotator-agents-"): FakeAgents {
       for (const entry of readdirSync(pids)) {
         const pid = Number(entry);
         if (!Number.isInteger(pid) || pid <= 1) continue;
-        const ps = spawnSync("ps", ["-o", "stat=,command=", "-p", String(pid)], { encoding: "utf8" });
+        const ps = spawnSync(
+          "ps",
+          ["-o", "stat=,command=", "-p", String(pid)],
+          { encoding: "utf8" }
+        );
         const line = (ps.stdout ?? "").trim();
         if (ps.status !== 0 || !line) continue;
         const [stat = "", ...command] = line.split(/\s+/);
         // A zombie has ended (its parent has not reaped it yet); a reused pid is not ours.
-        if (stat.startsWith("Z") || !command.join(" ").includes(script)) continue;
+        if (stat.startsWith("Z") || !command.join(" ").includes(script))
+          continue;
         let call = { name: "?", args: [] as string[] };
         try {
-          call = JSON.parse(readFileSync(join(pids, entry), "utf8")) as typeof call;
+          call = JSON.parse(
+            readFileSync(join(pids, entry), "utf8")
+          ) as typeof call;
         } catch {
           // Written as it started; the pid alone is enough.
         }
@@ -230,17 +260,31 @@ export function createFakeAgents(prefix = "plannotator-agents-"): FakeAgents {
           // Ended meanwhile.
         }
       }
-      for (let waited = 0; waited < 2000 && this.live().length > 0; waited += 50) sleepSync(50);
+      for (
+        let waited = 0;
+        waited < 2000 && this.live().length > 0;
+        waited += 50
+      )
+        sleepSync(50);
       return running;
     },
     remove() {
       // A run the code under test stopped is gone at once; give a SIGKILL in flight a moment.
-      for (let waited = 0; waited < 1500 && this.live().length > 0; waited += 50) sleepSync(50);
+      for (
+        let waited = 0;
+        waited < 1500 && this.live().length > 0;
+        waited += 50
+      )
+        sleepSync(50);
       const survivors = this.stopAll();
       rmSync(root, { recursive: true, force: true });
       if (survivors.length > 0) {
-        const named = survivors.map((s) => `${s.pid} (${s.name} ${s.args.join(" ")})`).join(", ");
-        throw new Error(`fake agent processes outlived the test and were killed: ${named}`);
+        const named = survivors
+          .map((s) => `${s.pid} (${s.name} ${s.args.join(" ")})`)
+          .join(", ");
+        throw new Error(
+          `fake agent processes outlived the test and were killed: ${named}`
+        );
       }
     },
   };

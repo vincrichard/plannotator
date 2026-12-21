@@ -1,11 +1,15 @@
-import React from 'react';
-import { discussionIdFromMarker, useReviewDiscussions } from '../hooks/useReviewDiscussions';
-import { ReviewDiscussionThread } from './ReviewDiscussionThread';
-import { SEVERITY_STYLES, DiffAnnotationMetadata } from '@plannotator/ui/types';
-import { SuggestionBlock } from './SuggestionBlock';
-import { CommentMeta } from './CommentMeta';
-import { CommentActions } from './CommentActions';
-import { DiscussionMarkdown } from './DiscussionResponse';
+import { SEVERITY_STYLES, DiffAnnotationMetadata } from "@plannotator/ui/types";
+import React from "react";
+
+import {
+  discussionIdFromMarker,
+  useReviewDiscussions,
+} from "../hooks/useReviewDiscussions";
+import { CommentActions } from "./CommentActions";
+import { CommentMeta } from "./CommentMeta";
+import { DiscussionMarkdown } from "./DiscussionResponse";
+import { ReviewDiscussionThread } from "./ReviewDiscussionThread";
+import { SuggestionBlock } from "./SuggestionBlock";
 
 interface InlineAnnotationProps {
   metadata: DiffAnnotationMetadata;
@@ -28,21 +32,28 @@ export const InlineAnnotation: React.FC<InlineAnnotationProps> = ({
   const discussions = useReviewDiscussions();
   const threadId = discussionIdFromMarker(metadata.annotationId);
   if (threadId) {
-    const thread = discussions?.threads.find(candidate => candidate.id === threadId);
+    const thread = discussions?.threads.find(
+      (candidate) => candidate.id === threadId
+    );
     return thread ? <ReviewDiscussionThread thread={thread} /> : null;
   }
-  const severity = metadata.severity ? SEVERITY_STYLES[metadata.severity] : null;
+  const severity = metadata.severity
+    ? SEVERITY_STYLES[metadata.severity]
+    : null;
 
   return (
     <div
-      className={`review-comment group${isSelected ? ' is-selected' : ''}`}
+      className={`review-comment group${isSelected ? " is-selected" : ""}`}
       data-annotation-id={metadata.annotationId}
       onClick={() => onSelect(metadata.annotationId)}
     >
       <CommentMeta
         leading={
           severity && (
-            <span className={`w-2 h-2 rounded-full flex-shrink-0 ${severity.dot}`} title={severity.label} />
+            <span
+              className={`h-2 w-2 flex-shrink-0 rounded-full ${severity.dot}`}
+              title={severity.label}
+            />
           )
         }
         conventionalLabel={metadata.conventionalLabel}
@@ -52,17 +63,19 @@ export const InlineAnnotation: React.FC<InlineAnnotationProps> = ({
         author={metadata.author}
         createdAt={metadata.createdAt}
       />
-      {metadata.text && (
-        <DiscussionMarkdown text={metadata.text} />
-      )}
+      {metadata.text && <DiscussionMarkdown text={metadata.text} />}
       {metadata.reasoning && (
-        <div className="review-comment-reasoning text-[11px] text-muted-foreground/60 leading-relaxed mt-1.5">
+        <div className="review-comment-reasoning text-muted-foreground/60 mt-1.5 text-[11px] leading-relaxed">
           {metadata.reasoning}
         </div>
       )}
       {metadata.suggestedCode && (
         <div className="mt-2">
-          <SuggestionBlock code={metadata.suggestedCode} originalCode={metadata.originalCode} language={language} />
+          <SuggestionBlock
+            code={metadata.suggestedCode}
+            originalCode={metadata.originalCode}
+            language={language}
+          />
         </div>
       )}
       <CommentActions

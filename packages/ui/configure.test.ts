@@ -1,26 +1,33 @@
-import { afterAll, beforeAll, describe, expect, it, mock, spyOn } from 'bun:test';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  mock,
+  spyOn,
+} from "bun:test";
 
-import * as ImageThumbnail from './components/ImageThumbnail';
-import * as InlineMarkdown from './components/InlineMarkdown';
-import * as storage from './utils/storage';
-import * as upload from './utils/upload';
-import * as identity from './utils/identity';
-import * as useFileBrowser from './hooks/useFileBrowser';
-import * as useAnnotationDraft from './hooks/useAnnotationDraft';
-import * as useExternalAnnotations from './hooks/useExternalAnnotations';
-import * as useAIChat from './hooks/useAIChat';
-import * as webmcpPolicy from './webmcp/policy';
-import { configStore } from './config';
-
-import type { ImageSrcResolver } from './components/ImageThumbnail';
-import type { DocPreviewFetcher } from './components/InlineMarkdown';
-import type { StorageBackend } from './utils/storage';
-import type { UploadTransport } from './utils/upload';
-import type { IdentityProvider } from './utils/identity';
-import type { FileTreeBackend } from './hooks/useFileBrowser';
-import type { DraftTransport } from './hooks/useAnnotationDraft';
-import type { ExternalAnnotationTransport } from './hooks/useExternalAnnotations';
-import type { AITransport } from './hooks/useAIChat';
+import * as ImageThumbnail from "./components/ImageThumbnail";
+import type { ImageSrcResolver } from "./components/ImageThumbnail";
+import * as InlineMarkdown from "./components/InlineMarkdown";
+import type { DocPreviewFetcher } from "./components/InlineMarkdown";
+import { configStore } from "./config";
+import * as useAIChat from "./hooks/useAIChat";
+import type { AITransport } from "./hooks/useAIChat";
+import * as useAnnotationDraft from "./hooks/useAnnotationDraft";
+import type { DraftTransport } from "./hooks/useAnnotationDraft";
+import * as useExternalAnnotations from "./hooks/useExternalAnnotations";
+import type { ExternalAnnotationTransport } from "./hooks/useExternalAnnotations";
+import * as useFileBrowser from "./hooks/useFileBrowser";
+import type { FileTreeBackend } from "./hooks/useFileBrowser";
+import * as identity from "./utils/identity";
+import type { IdentityProvider } from "./utils/identity";
+import * as storage from "./utils/storage";
+import type { StorageBackend } from "./utils/storage";
+import * as upload from "./utils/upload";
+import type { UploadTransport } from "./utils/upload";
+import * as webmcpPolicy from "./webmcp/policy";
 
 // Capture the REAL exports at module-evaluation time (top-level, before any
 // mock.module() is installed). These are used to restore the module registry
@@ -40,8 +47,10 @@ const realSetFileTreeBackend = useFileBrowser.setFileTreeBackend;
 const realResetFileTreeBackend = useFileBrowser.resetFileTreeBackend;
 const realSetDraftTransport = useAnnotationDraft.setDraftTransport;
 const realResetDraftTransport = useAnnotationDraft.resetDraftTransport;
-const realSetExternalAnnotationTransport = useExternalAnnotations.setExternalAnnotationTransport;
-const realResetExternalAnnotationTransport = useExternalAnnotations.resetExternalAnnotationTransport;
+const realSetExternalAnnotationTransport =
+  useExternalAnnotations.setExternalAnnotationTransport;
+const realResetExternalAnnotationTransport =
+  useExternalAnnotations.resetExternalAnnotationTransport;
 const realSetAITransport = useAIChat.setAITransport;
 const realResetAITransport = useAIChat.resetAITransport;
 const realSetWebMcpPolicy = webmcpPolicy.setWebMcpPolicy;
@@ -56,24 +65,38 @@ const setUploadTransport = mock((_: UploadTransport) => {});
 const setIdentityProvider = mock((_: IdentityProvider) => {});
 const setFileTreeBackend = mock((_: FileTreeBackend) => {});
 const setDraftTransport = mock((_: DraftTransport) => {});
-const setExternalAnnotationTransport = mock((_: ExternalAnnotationTransport<{ id: string; source?: string }>) => {});
+const setExternalAnnotationTransport = mock(
+  (_: ExternalAnnotationTransport<{ id: string; source?: string }>) => {}
+);
 const setAITransport = mock((_: AITransport) => {});
 const setWebMcpPolicy = mock((_: webmcpPolicy.WebMcpPolicy) => {});
 
 // configStore is shared with sibling suites — spy on the real instance methods
 // instead of replacing the ./config module.
-const setServerSync = spyOn(configStore, 'setServerSync');
-const loadFromBackend = spyOn(configStore, 'loadFromBackend').mockImplementation(() => {});
+const setServerSync = spyOn(configStore, "setServerSync");
+const loadFromBackend = spyOn(
+  configStore,
+  "loadFromBackend"
+).mockImplementation(() => {});
 
 // Shape-correct fakes (only need to satisfy the front door's optional fields).
 const imageSrcResolver: ImageSrcResolver = (path) => path;
 const docPreviewFetcher: DocPreviewFetcher = async () => null;
-const storageBackend: StorageBackend = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-const uploadTransport: UploadTransport = { upload: async () => ({ path: '/tmp/x.png' }) };
-const identityProvider: IdentityProvider = { getIdentity: () => 'tater', isCurrentUser: () => false };
+const storageBackend: StorageBackend = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
+const uploadTransport: UploadTransport = {
+  upload: async () => ({ path: "/tmp/x.png" }),
+};
+const identityProvider: IdentityProvider = {
+  getIdentity: () => "tater",
+  isCurrentUser: () => false,
+};
 const fileTreeBackend: FileTreeBackend = {
-  loadTree: async () => new Response('{}'),
-  loadVaultTree: async () => new Response('{}'),
+  loadTree: async () => new Response("{}"),
+  loadVaultTree: async () => new Response("{}"),
   watchTrees: () => undefined,
 };
 const draftTransport: DraftTransport = {
@@ -81,7 +104,10 @@ const draftTransport: DraftTransport = {
   save: async () => {},
   remove: async () => {},
 };
-const externalAnnotationTransport: ExternalAnnotationTransport<{ id: string; source?: string }> = {
+const externalAnnotationTransport: ExternalAnnotationTransport<{
+  id: string;
+  source?: string;
+}> = {
   subscribe: () => () => {},
   getSnapshot: async () => null,
   add: async () => {},
@@ -97,7 +123,7 @@ const aiTransport: AITransport = {
 };
 const serverSync = (_payload: Record<string, unknown>) => {};
 
-describe('configurePlannotatorUI routing', () => {
+describe("configurePlannotatorUI routing", () => {
   // Install mock.module() replacements HERE (in beforeAll, not at top-level)
   // so that sibling seam test files' top-level captures (which happen at module
   // evaluation time, BEFORE this beforeAll runs) see the real exports.
@@ -110,52 +136,52 @@ describe('configurePlannotatorUI routing', () => {
   // captured real functions (not `{ ...storage }`) because spreading the live
   // namespace after mock.module() returns the mocked version.
   beforeAll(async () => {
-    mock.module('./components/ImageThumbnail', () => ({
+    mock.module("./components/ImageThumbnail", () => ({
       ...ImageThumbnail,
       setImageSrcResolver,
       resetImageSrcResolver: realResetImageSrcResolver,
     }));
-    mock.module('./components/InlineMarkdown', () => ({
+    mock.module("./components/InlineMarkdown", () => ({
       ...InlineMarkdown,
       setDocPreviewFetcher,
       resetDocPreviewFetcher: realResetDocPreviewFetcher,
     }));
-    mock.module('./utils/storage', () => ({
+    mock.module("./utils/storage", () => ({
       ...storage,
       setStorageBackend,
       resetStorageBackend: realResetStorageBackend,
     }));
-    mock.module('./utils/upload', () => ({
+    mock.module("./utils/upload", () => ({
       ...upload,
       setUploadTransport,
       resetUploadTransport: realResetUploadTransport,
     }));
-    mock.module('./utils/identity', () => ({
+    mock.module("./utils/identity", () => ({
       ...identity,
       setIdentityProvider,
       resetIdentityProvider: realResetIdentityProvider,
     }));
-    mock.module('./hooks/useFileBrowser', () => ({
+    mock.module("./hooks/useFileBrowser", () => ({
       ...useFileBrowser,
       setFileTreeBackend,
       resetFileTreeBackend: realResetFileTreeBackend,
     }));
-    mock.module('./hooks/useAnnotationDraft', () => ({
+    mock.module("./hooks/useAnnotationDraft", () => ({
       ...useAnnotationDraft,
       setDraftTransport,
       resetDraftTransport: realResetDraftTransport,
     }));
-    mock.module('./hooks/useExternalAnnotations', () => ({
+    mock.module("./hooks/useExternalAnnotations", () => ({
       ...useExternalAnnotations,
       setExternalAnnotationTransport,
       resetExternalAnnotationTransport: realResetExternalAnnotationTransport,
     }));
-    mock.module('./hooks/useAIChat', () => ({
+    mock.module("./hooks/useAIChat", () => ({
       ...useAIChat,
       setAITransport,
       resetAITransport: realResetAITransport,
     }));
-    mock.module('./webmcp/policy', () => ({
+    mock.module("./webmcp/policy", () => ({
       ...webmcpPolicy,
       setWebMcpPolicy,
       resetWebMcpPolicy: realResetWebMcpPolicy,
@@ -167,52 +193,52 @@ describe('configurePlannotatorUI routing', () => {
     mock.restore();
     // Restore using CAPTURED REAL FUNCTIONS (not `{ ...storage }` which would
     // spread the mocked namespace and leave spies in place for sibling files).
-    mock.module('./components/ImageThumbnail', () => ({
+    mock.module("./components/ImageThumbnail", () => ({
       ...ImageThumbnail,
       setImageSrcResolver: realSetImageSrcResolver,
       resetImageSrcResolver: realResetImageSrcResolver,
     }));
-    mock.module('./components/InlineMarkdown', () => ({
+    mock.module("./components/InlineMarkdown", () => ({
       ...InlineMarkdown,
       setDocPreviewFetcher: realSetDocPreviewFetcher,
       resetDocPreviewFetcher: realResetDocPreviewFetcher,
     }));
-    mock.module('./utils/storage', () => ({
+    mock.module("./utils/storage", () => ({
       ...storage,
       setStorageBackend: realSetStorageBackend,
       resetStorageBackend: realResetStorageBackend,
     }));
-    mock.module('./utils/upload', () => ({
+    mock.module("./utils/upload", () => ({
       ...upload,
       setUploadTransport: realSetUploadTransport,
       resetUploadTransport: realResetUploadTransport,
     }));
-    mock.module('./utils/identity', () => ({
+    mock.module("./utils/identity", () => ({
       ...identity,
       setIdentityProvider: realSetIdentityProvider,
       resetIdentityProvider: realResetIdentityProvider,
     }));
-    mock.module('./hooks/useFileBrowser', () => ({
+    mock.module("./hooks/useFileBrowser", () => ({
       ...useFileBrowser,
       setFileTreeBackend: realSetFileTreeBackend,
       resetFileTreeBackend: realResetFileTreeBackend,
     }));
-    mock.module('./hooks/useAnnotationDraft', () => ({
+    mock.module("./hooks/useAnnotationDraft", () => ({
       ...useAnnotationDraft,
       setDraftTransport: realSetDraftTransport,
       resetDraftTransport: realResetDraftTransport,
     }));
-    mock.module('./hooks/useExternalAnnotations', () => ({
+    mock.module("./hooks/useExternalAnnotations", () => ({
       ...useExternalAnnotations,
       setExternalAnnotationTransport: realSetExternalAnnotationTransport,
       resetExternalAnnotationTransport: realResetExternalAnnotationTransport,
     }));
-    mock.module('./hooks/useAIChat', () => ({
+    mock.module("./hooks/useAIChat", () => ({
       ...useAIChat,
       setAITransport: realSetAITransport,
       resetAITransport: realResetAITransport,
     }));
-    mock.module('./webmcp/policy', () => ({
+    mock.module("./webmcp/policy", () => ({
       ...webmcpPolicy,
       setWebMcpPolicy: realSetWebMcpPolicy,
       resetWebMcpPolicy: realResetWebMcpPolicy,
@@ -220,8 +246,8 @@ describe('configurePlannotatorUI routing', () => {
     }));
   });
 
-  it('routes each provided seam to its underlying setter', async () => {
-    const { configurePlannotatorUI } = await import('./configure');
+  it("routes each provided seam to its underlying setter", async () => {
+    const { configurePlannotatorUI } = await import("./configure");
 
     configurePlannotatorUI({
       imageSrcResolver,
@@ -234,11 +260,14 @@ describe('configurePlannotatorUI routing', () => {
       externalAnnotationTransport,
       aiTransport,
       serverSync,
-      webmcp: { enabled: false, namePrefix: 'host.' },
+      webmcp: { enabled: false, namePrefix: "host." },
       loadSettingsFromBackend: true,
     });
 
-    expect(setWebMcpPolicy).toHaveBeenCalledWith({ enabled: false, namePrefix: 'host.' });
+    expect(setWebMcpPolicy).toHaveBeenCalledWith({
+      enabled: false,
+      namePrefix: "host.",
+    });
     expect(setImageSrcResolver).toHaveBeenCalledWith(imageSrcResolver);
     expect(setDocPreviewFetcher).toHaveBeenCalledWith(docPreviewFetcher);
     expect(setStorageBackend).toHaveBeenCalledWith(storageBackend);
@@ -246,24 +275,35 @@ describe('configurePlannotatorUI routing', () => {
     expect(setIdentityProvider).toHaveBeenCalledWith(identityProvider);
     expect(setFileTreeBackend).toHaveBeenCalledWith(fileTreeBackend);
     expect(setDraftTransport).toHaveBeenCalledWith(draftTransport);
-    expect(setExternalAnnotationTransport).toHaveBeenCalledWith(externalAnnotationTransport);
+    expect(setExternalAnnotationTransport).toHaveBeenCalledWith(
+      externalAnnotationTransport
+    );
     expect(setAITransport).toHaveBeenCalledWith(aiTransport);
     expect(setServerSync).toHaveBeenCalledWith(serverSync);
     expect(loadFromBackend).toHaveBeenCalledTimes(1);
 
     // load-bearing order: storageBackend installed before loadFromBackend re-hydrates.
     expect(setStorageBackend.mock.invocationCallOrder[0]).toBeLessThan(
-      loadFromBackend.mock.invocationCallOrder[0],
+      loadFromBackend.mock.invocationCallOrder[0]
     );
   });
 
-  it('skips setters for omitted fields', async () => {
-    const { configurePlannotatorUI } = await import('./configure');
+  it("skips setters for omitted fields", async () => {
+    const { configurePlannotatorUI } = await import("./configure");
 
     [
-      setImageSrcResolver, setDocPreviewFetcher, setStorageBackend, setUploadTransport,
-      setIdentityProvider, setFileTreeBackend, setDraftTransport, setExternalAnnotationTransport,
-      setAITransport, setServerSync, loadFromBackend, setWebMcpPolicy,
+      setImageSrcResolver,
+      setDocPreviewFetcher,
+      setStorageBackend,
+      setUploadTransport,
+      setIdentityProvider,
+      setFileTreeBackend,
+      setDraftTransport,
+      setExternalAnnotationTransport,
+      setAITransport,
+      setServerSync,
+      loadFromBackend,
+      setWebMcpPolicy,
     ].forEach((m) => m.mockClear());
 
     configurePlannotatorUI({ storageBackend });

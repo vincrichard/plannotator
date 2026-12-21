@@ -13,7 +13,7 @@
  * wildcard object) so the caller can safely spread it and add overrides.
  */
 export function normalizeEditPermission(
-  edit: string | Record<string, string> | undefined,
+  edit: string | Record<string, string> | undefined
 ): Record<string, string> {
   if (typeof edit === "string") {
     return { "*": edit };
@@ -25,12 +25,15 @@ export function normalizeEditPermission(
 
 function shouldStripPlanModeLine(line: string): boolean {
   const normalized = line.trim().toLowerCase();
-  return normalized.includes("strictly forbidden: any file edits")
-    || normalized.includes("your plan at ")
-    || normalized.includes("plan file already exists at ")
-    || normalized.includes(".opencode/plans/")
-    || normalized.includes("plan_exit")
-    || (normalized.includes("agent's conversation") && normalized.includes("not on disk"));
+  return (
+    normalized.includes("strictly forbidden: any file edits") ||
+    normalized.includes("your plan at ") ||
+    normalized.includes("plan file already exists at ") ||
+    normalized.includes(".opencode/plans/") ||
+    normalized.includes("plan_exit") ||
+    (normalized.includes("agent's conversation") &&
+      normalized.includes("not on disk"))
+  );
 }
 
 function cleanupSystemEntry(entry: string): string {
@@ -42,19 +45,30 @@ function cleanupSystemEntry(entry: string): string {
     .trim();
 }
 
-export function stripConflictingPlanModeRules(systemEntries: string[]): string[] {
+export function stripConflictingPlanModeRules(
+  systemEntries: string[]
+): string[] {
   return systemEntries
     .map((entry) =>
       cleanupSystemEntry(
         entry
           .split("\n")
           .filter((line) => !shouldStripPlanModeLine(line))
-          .join("\n"),
-      ),
+          .join("\n")
+      )
     )
     .filter(Boolean);
 }
 
-export function composeSystemPrompt(system: string[], additions: string[]): string[] {
-  return [system.concat(additions).map((s) => s.trim()).filter(Boolean).join("\n\n")];
+export function composeSystemPrompt(
+  system: string[],
+  additions: string[]
+): string[] {
+  return [
+    system
+      .concat(additions)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join("\n\n"),
+  ];
 }

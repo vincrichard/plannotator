@@ -22,17 +22,37 @@
  * heading (unique slug) and removes only that slug directory afterwards.
  */
 
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { startPlannotatorServer } from "./index";
-import { startReviewServer } from "./review";
-import { startAnnotateServer } from "./annotate";
-import { getPlanVersionPath } from "./storage";
-import { detectProjectName } from "./project";
-import { parseFeedbackIndex, type FeedbackRecord } from "@plannotator/shared/feedback-archive";
+
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
+import {
+  parseFeedbackIndex,
+  type FeedbackRecord,
+} from "@plannotator/shared/feedback-archive";
+
+import { startAnnotateServer } from "./annotate";
+import { startPlannotatorServer } from "./index";
+import { detectProjectName } from "./project";
+import { startReviewServer } from "./review";
+import { getPlanVersionPath } from "./storage";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 
@@ -90,7 +110,10 @@ function archivedProject(dataDir: string): string {
 
 function sidecarBody(dataDir: string, record: FeedbackRecord): string {
   const projects = readdirSync(feedbackDir(dataDir));
-  return readFileSync(join(feedbackDir(dataDir), projects[0], record.recordFile!), "utf-8");
+  return readFileSync(
+    join(feedbackDir(dataDir), projects[0], record.recordFile!),
+    "utf-8"
+  );
 }
 
 beforeEach(() => {
@@ -108,7 +131,8 @@ afterEach(() => {
     if (saved[key] === undefined) delete process.env[key];
     else process.env[key] = saved[key]!;
   }
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 afterAll(() => {
@@ -116,15 +140,24 @@ afterAll(() => {
   // Runs with the env already restored, so this resolves the same directory
   // storage.ts wrote to.
   const historyDir = join(getPlannotatorDataDir(), "history");
-  for (const project of [FILE_ANNOTATE_PROJECT, STATELESS_ANNOTATE_PROJECT, URL_ANNOTATE_PROJECT]) {
+  for (const project of [
+    FILE_ANNOTATE_PROJECT,
+    STATELESS_ANNOTATE_PROJECT,
+    URL_ANNOTATE_PROJECT,
+  ]) {
     rmSync(join(historyDir, project), { recursive: true, force: true });
   }
 });
 
 describe("code review submissions are archived", () => {
-  async function startReview(options: Parameters<typeof startReviewServer>[0] extends infer T ? Partial<T> : never = {}) {
+  async function startReview(
+    options: Parameters<typeof startReviewServer>[0] extends infer T
+      ? Partial<T>
+      : never = {}
+  ) {
     return startReviewServer({
-      rawPatch: "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n",
+      rawPatch:
+        "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n",
       gitRef: "HEAD",
       htmlContent: MINIMAL_HTML,
       origin: "claude-code",
@@ -150,7 +183,15 @@ describe("code review submissions are archived", () => {
           approved: false,
           feedback: "## Review\n\nparse() still drops the null case.",
           annotations: [
-            { id: "a1", type: "comment", text: "null case", filePath: "src/parse.ts", lineStart: 1, lineEnd: 1, side: "new" },
+            {
+              id: "a1",
+              type: "comment",
+              text: "null case",
+              filePath: "src/parse.ts",
+              lineStart: 1,
+              lineEnd: 1,
+              side: "new",
+            },
           ],
         }),
       });
@@ -161,12 +202,16 @@ describe("code review submissions are archived", () => {
       expect(records[0].surface).toBe("review");
       expect(records[0].decision).toBe("feedback");
       expect(records[0].origin).toBe("claude-code");
-      expect(records[0].feedback).toContain("parse() still drops the null case.");
+      expect(records[0].feedback).toContain(
+        "parse() still drops the null case."
+      );
       expect(records[0].annotations?.[0].file).toBe("src/parse.ts");
       // Diff identity travels with the record; the patch bytes do not.
       expect(records[0].target?.review?.gitRef).toBe("HEAD");
       expect(records[0].target?.review?.changedFiles).toBe(1);
-      expect(sidecarBody(dataDir, records[0])).toContain("parse() still drops the null case.");
+      expect(sidecarBody(dataDir, records[0])).toContain(
+        "parse() still drops the null case."
+      );
 
       // The record exists, so the draft may go.
       expect((await fetch(`${server.url}/api/draft`)).status).toBe(404);
@@ -198,7 +243,9 @@ describe("code review submissions are archived", () => {
     const dataDir = useTempDataDir();
     const server = await startReview();
     try {
-      expect((await fetch(`${server.url}/api/exit`, { method: "POST" })).status).toBe(200);
+      expect(
+        (await fetch(`${server.url}/api/exit`, { method: "POST" })).status
+      ).toBe(200);
       const records = readOnlyIndex(dataDir);
       expect(records.length).toBe(1);
       expect(records[0].decision).toBe("dismissed");
@@ -213,14 +260,24 @@ describe("code review submissions are archived", () => {
     // at <sessionDir>/pool/pr-<n>, so deriving the project from the cwd filed
     // every PR review under `pr-123`. The caller's detected project wins.
     const dataDir = useTempDataDir();
-    const poolCwd = join(makeTempDir("plannotator-feedback-pool-"), "pool", "pr-123");
+    const poolCwd = join(
+      makeTempDir("plannotator-feedback-pool-"),
+      "pool",
+      "pr-123"
+    );
     mkdirSync(poolCwd, { recursive: true });
-    const server = await startReview({ project: "plannotator", agentCwd: poolCwd });
+    const server = await startReview({
+      project: "plannotator",
+      agentCwd: poolCwd,
+    });
     try {
       const response = await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "Rebase before merging.", annotations: [] }),
+        body: JSON.stringify({
+          feedback: "Rebase before merging.",
+          annotations: [],
+        }),
       });
       expect(response.status).toBe(200);
       expect(archivedProject(dataDir)).toBe("plannotator");
@@ -244,7 +301,10 @@ describe("code review submissions are archived", () => {
       const response = await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "Rename looks right.", annotations: [] }),
+        body: JSON.stringify({
+          feedback: "Rename looks right.",
+          annotations: [],
+        }),
       });
       expect(response.status).toBe(200);
       expect(readOnlyIndex(dataDir)[0].target?.review?.changedFiles).toBe(1);
@@ -294,7 +354,10 @@ describe("code review submissions are archived", () => {
       const response = await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "Do not lose this.", annotations: [{ id: "a1" }] }),
+        body: JSON.stringify({
+          feedback: "Do not lose this.",
+          annotations: [{ id: "a1" }],
+        }),
       });
       // The submit succeeds for the user...
       expect(response.status).toBe(200);
@@ -320,7 +383,10 @@ describe("code review submissions are archived", () => {
       const response = await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "secret", annotations: [{ id: "a1" }] }),
+        body: JSON.stringify({
+          feedback: "secret",
+          annotations: [{ id: "a1" }],
+        }),
       });
       expect(response.status).toBe(200);
       expect(existsSync(feedbackDir(dataDir))).toBe(false);
@@ -333,7 +399,11 @@ describe("code review submissions are archived", () => {
   test("{ feedbackHistory: false } in config.json writes nothing", async () => {
     const dataDir = useTempDataDir();
     delete process.env.PLANNOTATOR_FEEDBACK_HISTORY; // config must decide
-    writeFileSync(join(dataDir, "config.json"), JSON.stringify({ feedbackHistory: false }), "utf-8");
+    writeFileSync(
+      join(dataDir, "config.json"),
+      JSON.stringify({ feedbackHistory: false }),
+      "utf-8"
+    );
     const server = await startReview();
     try {
       const response = await fetch(`${server.url}/api/feedback`, {
@@ -364,7 +434,10 @@ describe("annotate submissions are archived", () => {
       const response = await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "The fetched page says Z.", annotations: [] }),
+        body: JSON.stringify({
+          feedback: "The fetched page says Z.",
+          annotations: [],
+        }),
       });
       expect(response.status).toBe(200);
       const records = readOnlyIndex(dataDir);
@@ -396,7 +469,10 @@ describe("annotate submissions are archived", () => {
       const response = await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "Secret excerpt", annotations: [{ id: "a1" }] }),
+        body: JSON.stringify({
+          feedback: "Secret excerpt",
+          annotations: [{ id: "a1" }],
+        }),
       });
       expect(response.status).toBe(200);
       expect(existsSync(feedbackDir(dataDir))).toBe(false);
@@ -421,7 +497,10 @@ describe("annotate submissions are archived", () => {
       const response = await fetch(`${server.url}/api/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback: "LGTM, but rename the helper.", annotations: [] }),
+        body: JSON.stringify({
+          feedback: "LGTM, but rename the helper.",
+          annotations: [],
+        }),
       });
       expect(response.status).toBe(200);
       const records = readOnlyIndex(dataDir);
@@ -443,7 +522,8 @@ describe("plan decisions are archived", () => {
     // at import time — remove only the unique slug dirs these tests created.
     for (const { project, slug } of createdSlugs) {
       const versionPath = getPlanVersionPath(project, slug, 1);
-      if (versionPath) rmSync(join(versionPath, ".."), { recursive: true, force: true });
+      if (versionPath)
+        rmSync(join(versionPath, ".."), { recursive: true, force: true });
     }
   });
 
@@ -461,7 +541,10 @@ describe("plan decisions are archived", () => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // planSave off: the archive must not depend on the legacy setting.
-        body: JSON.stringify({ feedback: "Split step one in two.", planSave: { enabled: false } }),
+        body: JSON.stringify({
+          feedback: "Split step one in two.",
+          planSave: { enabled: false },
+        }),
       });
       expect(response.status).toBe(200);
 
@@ -491,7 +574,10 @@ describe("plan decisions are archived", () => {
     const dataDir = useTempDataDir();
     const heading = `Feedback archive repeat ${Math.random().toString(36).slice(2, 10)}`;
     const plan = `# ${heading}\n\nStep one.\n`;
-    const first = await startPlannotatorServer({ plan, htmlContent: MINIMAL_HTML });
+    const first = await startPlannotatorServer({
+      plan,
+      htmlContent: MINIMAL_HTML,
+    });
     try {
       await fetch(`${first.url}/api/deny`, {
         method: "POST",
@@ -501,7 +587,10 @@ describe("plan decisions are archived", () => {
     } finally {
       await first.stop();
     }
-    const second = await startPlannotatorServer({ plan, htmlContent: MINIMAL_HTML });
+    const second = await startPlannotatorServer({
+      plan,
+      htmlContent: MINIMAL_HTML,
+    });
     try {
       await fetch(`${second.url}/api/approve`, {
         method: "POST",
@@ -515,6 +604,9 @@ describe("plan decisions are archived", () => {
     const records = readOnlyIndex(dataDir);
     expect(records.map((r) => r.decision)).toEqual(["denied", "approved"]);
     const slug = records[0].target!.slug!;
-    createdSlugs.push({ project: (await detectProjectName()) ?? "_unknown", slug });
+    createdSlugs.push({
+      project: (await detectProjectName()) ?? "_unknown",
+      slug,
+    });
   });
 });

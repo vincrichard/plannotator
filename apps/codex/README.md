@@ -12,9 +12,7 @@ Plan review uses Codex's experimental `Stop` hook. This is a post-render review 
 curl -fsSL https://plannotator.ai/install.sh | bash
 ```
 
-The installer adds the `plannotator` binary and, when Codex is installed or the Codex home already exists, enables Codex
-Stop hooks automatically. The Codex home is `$CODEX_HOME` when set, falling back to `~/.codex` — both the installer and the
-`plannotator` binary (e.g. `plannotator last` reading Codex sessions) respect it ([docs](https://developers.openai.com/codex/config-advanced#config-and-state-locations)).
+The installer adds the `plannotator` binary and, when Codex is installed or the Codex home already exists, enables Codex Stop hooks automatically. The Codex home is `$CODEX_HOME` when set, falling back to `~/.codex` — both the installer and the `plannotator` binary (e.g. `plannotator last` reading Codex sessions) respect it ([docs](https://developers.openai.com/codex/config-advanced#config-and-state-locations)).
 
 **Windows PowerShell:**
 
@@ -22,13 +20,11 @@ Stop hooks automatically. The Codex home is `$CODEX_HOME` when set, falling back
 irm https://plannotator.ai/install.ps1 | iex
 ```
 
-Codex hooks on native Windows are experimental. The Windows installer does not enable them automatically; it prints
-the manual setup steps (`[features] hooks = true` plus the `Stop` hook) for users who want to try them.
+Codex hooks on native Windows are experimental. The Windows installer does not enable them automatically; it prints the manual setup steps (`[features] hooks = true` plus the `Stop` hook) for users who want to try them.
 
 ## Enable Codex hooks
 
-The installer handles this automatically on macOS, Linux, and WSL. If you are setting it up manually, Codex hooks
-require a feature flag.
+The installer handles this automatically on macOS, Linux, and WSL. If you are setting it up manually, Codex hooks require a feature flag.
 
 Add this to `~/.codex/config.toml` or `<repo>/.codex/config.toml`:
 
@@ -79,9 +75,7 @@ From the repo root, you can run a disposable local E2E flow against a real Codex
 ./tests/manual/local/test-codex-plan-review-e2e.sh --keep
 ```
 
-This uses a temporary `HOME`, sample git repo, repo-local Codex CLI, and repo-local `plannotator` wrapper so it
-doesn't modify your installed Codex or Plannotator state. If you want to automate the opened review UI with Playwright,
-set `PLANNOTATOR_BROWSER=/usr/bin/true` before running the script.
+This uses a temporary `HOME`, sample git repo, repo-local Codex CLI, and repo-local `plannotator` wrapper so it doesn't modify your installed Codex or Plannotator state. If you want to automate the opened review UI with Playwright, set `PLANNOTATOR_BROWSER=/usr/bin/true` before running the script.
 
 ### Code Review
 
@@ -114,7 +108,7 @@ The message opens in the annotation UI where you can highlight text, add comment
 ## Environment Variables
 
 | Variable | Description |
-|----------|-------------|
+| --- | --- |
 | `PLANNOTATOR_REMOTE` | Set to `1` / `true` for remote mode, `0` / `false` for local mode, or leave unset for SSH auto-detection. Uses a fixed port in remote mode; browser-opening behavior depends on the environment. |
 | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. |
 | `PLANNOTATOR_BROWSER` | Custom browser to open. macOS: app name or path. Linux/Windows: executable path. |

@@ -1,9 +1,10 @@
-import React from 'react';
-import type { IDockviewHeaderActionsProps } from 'dockview-react';
-import { configStore, useConfigValue } from '@plannotator/ui/config';
-import { DiffOptionsPopover } from '../components/DiffOptionsPopover';
-import { useReviewStateOptional } from './ReviewStateContext';
-import { REVIEW_ALL_FILES_PANEL_ID } from './reviewPanelTypes';
+import { configStore, useConfigValue } from "@plannotator/ui/config";
+import type { IDockviewHeaderActionsProps } from "dockview-react";
+import React from "react";
+
+import { DiffOptionsPopover } from "../components/DiffOptionsPopover";
+import { REVIEW_ALL_FILES_PANEL_ID } from "./reviewPanelTypes";
+import { useReviewStateOptional } from "./ReviewStateContext";
 
 /**
  * Split/Unified diff toggle + options, pinned to the right of the dock tab strip
@@ -16,8 +17,10 @@ import { REVIEW_ALL_FILES_PANEL_ID } from './reviewPanelTypes';
  * setting is global). Scoping it to the diff-bearing group is a later refinement
  * if splitting proves it noisy.
  */
-export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (props) => {
-  const storedDiffStyle = useConfigValue('diffStyle');
+export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (
+  props
+) => {
+  const storedDiffStyle = useConfigValue("diffStyle");
   const state = useReviewStateOptional();
 
   // Dockview's tab strip is intentionally only 33px tall. Compact-touch
@@ -28,25 +31,36 @@ export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (pr
   if (state?.isCompactTouchLayout) return null;
 
   const diffStyle = state?.diffStyle ?? storedDiffStyle;
-  const setDiffStyle = state?.onDiffStyleChange ?? ((style: 'split' | 'unified') => {
-    configStore.set('diffStyle', style);
-  });
+  const setDiffStyle =
+    state?.onDiffStyleChange ??
+    ((style: "split" | "unified") => {
+      configStore.set("diffStyle", style);
+    });
   // Collapse/expand-all files — only meaningful (and only shown) when this
   // group's active panel is the All files view.
-  const showCollapseAll = !!state && props.activePanel?.id === REVIEW_ALL_FILES_PANEL_ID;
+  const showCollapseAll =
+    !!state && props.activePanel?.id === REVIEW_ALL_FILES_PANEL_ID;
 
   return (
-    <div className="flex items-center gap-1 h-full pr-2 pl-1">
+    <div className="flex h-full items-center gap-1 pr-2 pl-1">
       {showCollapseAll && state && (
         <button
           type="button"
           onClick={state.onToggleAllFilesCollapsed}
-          className="p-1.5 rounded-md transition-colors text-muted-foreground hover:text-foreground hover:bg-muted"
-          title={state.allFilesAllCollapsed ? 'Expand all files' : 'Collapse all files'}
-          aria-label={state.allFilesAllCollapsed ? 'Expand all files' : 'Collapse all files'}
+          className="text-muted-foreground hover:text-foreground hover:bg-muted rounded-md p-1.5 transition-colors"
+          title={
+            state.allFilesAllCollapsed
+              ? "Expand all files"
+              : "Collapse all files"
+          }
+          aria-label={
+            state.allFilesAllCollapsed
+              ? "Expand all files"
+              : "Collapse all files"
+          }
         >
           <svg
-            className="w-3.5 h-3.5"
+            className="h-3.5 w-3.5"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -68,28 +82,28 @@ export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (pr
           </svg>
         </button>
       )}
-      <div className="flex items-center gap-1 bg-muted rounded-lg p-0.5">
+      <div className="bg-muted flex items-center gap-1 rounded-lg p-0.5">
         <button
-          onClick={() => setDiffStyle('split')}
-          className={`px-2 py-1 text-xs rounded-md transition-colors ${
-            diffStyle === 'split'
-              ? 'bg-background text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground'
+          onClick={() => setDiffStyle("split")}
+          className={`rounded-md px-2 py-1 text-xs transition-colors ${
+            diffStyle === "split"
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           Split
         </button>
         <button
-          onClick={() => setDiffStyle('unified')}
-          className={`px-2 py-1 text-xs rounded-md transition-colors ${
-            diffStyle === 'unified'
-              ? 'bg-background text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground'
+          onClick={() => setDiffStyle("unified")}
+          className={`rounded-md px-2 py-1 text-xs transition-colors ${
+            diffStyle === "unified"
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           Unified
         </button>
-        <div className="w-px h-4 bg-border/60 mx-0.5" />
+        <div className="bg-border/60 mx-0.5 h-4 w-px" />
         <DiffOptionsPopover
           diffStyle={diffStyle}
           onDiffStyleChange={setDiffStyle}

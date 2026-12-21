@@ -1,1 +1,9 @@
-{"name":"plannotator-call-flow-pack-cpp","version":"1.0.0","private":true,"dependencies":{"tree-sitter":"0.25.1","tree-sitter-cpp":"0.23.4"}}
+{
+  "name": "plannotator-call-flow-pack-cpp",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "tree-sitter": "0.25.1",
+    "tree-sitter-cpp": "0.23.4"
+  }
+}

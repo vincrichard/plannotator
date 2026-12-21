@@ -1,18 +1,35 @@
-import React, { useRef, useEffect, useState, useMemo, useCallback, memo } from 'react';
-import type { AIChatEntry, PendingPermission } from '../hooks/useAIChat';
-import { renderChatMarkdown } from '../utils/renderChatMarkdown';
-import { formatLineRange } from '../utils/formatLineRange';
-import { formatRelativeTime } from '../utils/formatRelativeTime';
-import { FileNameChip } from './FileNameChip';
-import { SparklesIcon } from '@plannotator/ui/components/SparklesIcon';
-import { CountBadge } from './CountBadge';
-import { CopyButton } from './CopyButton';
-import { PermissionCard } from './PermissionCard';
-import { AIConfigBar } from './AIConfigBar';
-import { submitHint } from '@plannotator/ui/utils/platform';
-import { OverlayScrollArea } from '@plannotator/ui/components/OverlayScrollArea';
-import { hasNonInterruptibleSession, type AIProviderOption } from '@plannotator/ui/utils/aiProvider';
-import { SessionAskActions, SessionAskNote, SessionAskStatus, sessionAskErrorTone, type SessionAskAction } from '@plannotator/ui/components/ai/SessionAskNotice';
+import {
+  SessionAskActions,
+  SessionAskNote,
+  SessionAskStatus,
+  sessionAskErrorTone,
+  type SessionAskAction,
+} from "@plannotator/ui/components/ai/SessionAskNotice";
+import { OverlayScrollArea } from "@plannotator/ui/components/OverlayScrollArea";
+import { SparklesIcon } from "@plannotator/ui/components/SparklesIcon";
+import {
+  hasNonInterruptibleSession,
+  type AIProviderOption,
+} from "@plannotator/ui/utils/aiProvider";
+import { submitHint } from "@plannotator/ui/utils/platform";
+import React, {
+  useRef,
+  useEffect,
+  useState,
+  useMemo,
+  useCallback,
+  memo,
+} from "react";
+
+import type { AIChatEntry, PendingPermission } from "../hooks/useAIChat";
+import { formatLineRange } from "../utils/formatLineRange";
+import { formatRelativeTime } from "../utils/formatRelativeTime";
+import { renderChatMarkdown } from "../utils/renderChatMarkdown";
+import { AIConfigBar } from "./AIConfigBar";
+import { CopyButton } from "./CopyButton";
+import { CountBadge } from "./CountBadge";
+import { FileNameChip } from "./FileNameChip";
+import { PermissionCard } from "./PermissionCard";
 
 interface AITabProps {
   messages: AIChatEntry[];
@@ -20,15 +37,28 @@ interface AITabProps {
   isStreaming: boolean;
   activeFilePath?: string;
   scrollToQuestionId?: string | null;
-  onScrollToLines: (filePath: string, lineStart: number, lineEnd: number, side: 'old' | 'new') => void;
+  onScrollToLines: (
+    filePath: string,
+    lineStart: number,
+    lineEnd: number,
+    side: "old" | "new"
+  ) => void;
   onAskGeneral?: (question: string) => void;
   /** Stop the in-flight answer. When provided, the input shows a Stop button while streaming. */
   onStop?: () => void;
   permissionRequests?: PendingPermission[];
   onRespondToPermission?: (requestId: string, allow: boolean) => void;
   aiProviders?: AIProviderOption[];
-  aiConfig?: { providerId: string | null; model: string | null; reasoningEffort?: string | null };
-  onAIConfigChange?: (config: { providerId?: string | null; model?: string | null; reasoningEffort?: string | null }) => void;
+  aiConfig?: {
+    providerId: string | null;
+    model: string | null;
+    reasoningEffort?: string | null;
+  };
+  onAIConfigChange?: (config: {
+    providerId?: string | null;
+    model?: string | null;
+    reasoningEffort?: string | null;
+  }) => void;
   hasAISession?: boolean;
   /** "Ask this session": the reviewer's choice on a busy answer. */
   onSessionAskAction?: (questionId: string, action: SessionAskAction) => void;
@@ -41,10 +71,12 @@ interface FileGroup {
   messages: AIChatEntry[];
 }
 
-function getQuestionScope(q: AIChatEntry['question']): 'general' | 'file' | 'line' {
-  if (!q.filePath) return 'general';
-  if (q.lineStart == null) return 'file';
-  return 'line';
+function getQuestionScope(
+  q: AIChatEntry["question"]
+): "general" | "file" | "line" {
+  if (!q.filePath) return "general";
+  if (q.lineStart == null) return "file";
+  return "line";
 }
 
 export const AITab: React.FC<AITabProps> = ({
@@ -72,8 +104,10 @@ export const AITab: React.FC<AITabProps> = ({
   // explicitly collapsed (inverted set), so a freshly-shown file's chat is
   // visible without a click.
   const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(new Set());
-  const [generalInput, setGeneralInput] = useState('');
-  const [highlightFilePath, setHighlightFilePath] = useState<string | null>(null);
+  const [generalInput, setGeneralInput] = useState("");
+  const [highlightFilePath, setHighlightFilePath] = useState<string | null>(
+    null
+  );
 
   // Group messages by file
   const { fileGroups, generalMessages } = useMemo(() => {
@@ -95,7 +129,7 @@ export const AITab: React.FC<AITabProps> = ({
       msgs.sort((a, b) => {
         const aScope = getQuestionScope(a.question);
         const bScope = getQuestionScope(b.question);
-        if (aScope !== bScope) return aScope === 'file' ? -1 : 1;
+        if (aScope !== bScope) return aScope === "file" ? -1 : 1;
         return (a.question.lineStart ?? 0) - (b.question.lineStart ?? 0);
       });
       fileGroups.push({ filePath, messages: msgs });
@@ -107,7 +141,7 @@ export const AITab: React.FC<AITabProps> = ({
   // Navigating to a file re-expands its group even if the user had collapsed it.
   useEffect(() => {
     if (activeFilePath) {
-      setCollapsedFiles(prev => {
+      setCollapsedFiles((prev) => {
         if (!prev.has(activeFilePath)) return prev;
         const next = new Set(prev);
         next.delete(activeFilePath);
@@ -120,13 +154,15 @@ export const AITab: React.FC<AITabProps> = ({
   useEffect(() => {
     if (!scrollToQuestionId || !scrollRef.current) return;
 
-    const msg = messages.find(m => m.question.id === scrollToQuestionId);
+    const msg = messages.find((m) => m.question.id === scrollToQuestionId);
     const filePath = msg?.question.filePath;
 
     if (filePath) {
-      const header = scrollRef.current.querySelector(`[data-file-group="${CSS.escape(filePath)}"]`);
+      const header = scrollRef.current.querySelector(
+        `[data-file-group="${CSS.escape(filePath)}"]`
+      );
       if (header) {
-        header.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        header.scrollIntoView({ behavior: "smooth", block: "start" });
       }
       setHighlightFilePath(filePath);
       setTimeout(() => setHighlightFilePath(null), 1200);
@@ -134,25 +170,29 @@ export const AITab: React.FC<AITabProps> = ({
 
     if (filePath && !collapsedFiles.has(filePath)) {
       setTimeout(() => {
-        const el = scrollRef.current?.querySelector(`[data-question-id="${scrollToQuestionId}"]`);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const el = scrollRef.current?.querySelector(
+          `[data-question-id="${scrollToQuestionId}"]`
+        );
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
       }, 300);
     }
   }, [scrollToQuestionId]);
 
   // Auto-scroll when new messages arrive or the latest response streams in.
   const latestMessage = messages[messages.length - 1];
-  const latestResponseText = latestMessage?.response.text ?? '';
+  const latestResponseText = latestMessage?.response.text ?? "";
   useEffect(() => {
     if (!scrollRef.current) return;
     if (latestMessage) {
-      const latestQA = scrollRef.current.querySelector(`[data-question-id="${CSS.escape(latestMessage.question.id)}"]`);
-      latestQA?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      const latestQA = scrollRef.current.querySelector(
+        `[data-question-id="${CSS.escape(latestMessage.question.id)}"]`
+      );
+      latestQA?.scrollIntoView({ behavior: "smooth", block: "end" });
     }
   }, [latestMessage?.question.id, latestResponseText, messages.length]);
 
   const toggleFile = (filePath: string) => {
-    setCollapsedFiles(prev => {
+    setCollapsedFiles((prev) => {
       const next = new Set(prev);
       if (next.has(filePath)) next.delete(filePath);
       else next.add(filePath);
@@ -163,19 +203,20 @@ export const AITab: React.FC<AITabProps> = ({
   const handleGeneralSubmit = () => {
     if (!generalInput.trim() || !onAskGeneral) return;
     onAskGeneral(generalInput.trim());
-    setGeneralInput('');
+    setGeneralInput("");
   };
 
   // Empty state
   if (messages.length === 0 && !isCreatingSession) {
     return (
-      <div className="flex flex-col h-full">
-        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground px-4 py-12 text-center">
-          <div className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center mb-3">
-            <SparklesIcon className="w-5 h-5" />
+      <div className="flex h-full flex-col">
+        <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
+          <div className="bg-muted/50 mb-3 flex h-10 w-10 items-center justify-center rounded-full">
+            <SparklesIcon className="h-5 w-5" />
           </div>
           <p className="text-xs">
-            Select lines and click <strong>Ask AI</strong>, or ask a general question below.
+            Select lines and click <strong>Ask AI</strong>, or ask a general
+            question below.
           </p>
         </div>
         <AIConfigBar
@@ -185,94 +226,136 @@ export const AITab: React.FC<AITabProps> = ({
           onProviderChange={(providerId) => onAIConfigChange?.({ providerId })}
           onModelChange={(model) => onAIConfigChange?.({ model })}
           selectedReasoningEffort={aiConfig?.reasoningEffort ?? null}
-          onReasoningEffortChange={(effort) => onAIConfigChange?.({ reasoningEffort: effort })}
+          onReasoningEffortChange={(effort) =>
+            onAIConfigChange?.({ reasoningEffort: effort })
+          }
           hasSession={hasAISession}
           setupHint={askSessionSetupHint}
         />
-        {onAskGeneral && <GeneralInput value={generalInput} onChange={setGeneralInput} onSubmit={handleGeneralSubmit} disabled={isStreaming} isStreaming={isStreaming} onStop={onStop} observationOnly={listenOnly} />}
+        {onAskGeneral && (
+          <GeneralInput
+            value={generalInput}
+            onChange={setGeneralInput}
+            onSubmit={handleGeneralSubmit}
+            disabled={isStreaming}
+            isStreaming={isStreaming}
+            onStop={onStop}
+            observationOnly={listenOnly}
+          />
+        )}
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full">
-      <OverlayScrollArea className="flex-1 min-h-0">
-      <div ref={scrollRef} className="p-2">
-        {isCreatingSession && messages.length === 0 && (
-          <div className="text-xs text-muted-foreground text-center py-4">
-            <span className="ai-streaming-cursor" /> Starting AI session...
-          </div>
-        )}
+    <div className="flex h-full flex-col">
+      <OverlayScrollArea className="min-h-0 flex-1">
+        <div ref={scrollRef} className="p-2">
+          {isCreatingSession && messages.length === 0 && (
+            <div className="text-muted-foreground py-4 text-center text-xs">
+              <span className="ai-streaming-cursor" /> Starting AI session...
+            </div>
+          )}
 
-        {/* File-grouped questions */}
-        {fileGroups.map(({ filePath, messages: fileMessages }) => {
-          const isExpanded = !collapsedFiles.has(filePath);
-          const basename = filePath.split('/').pop() || filePath;
+          {/* File-grouped questions */}
+          {fileGroups.map(({ filePath, messages: fileMessages }) => {
+            const isExpanded = !collapsedFiles.has(filePath);
+            const basename = filePath.split("/").pop() || filePath;
 
-          return (
-            <div key={filePath} className="mb-1">
-              <button
-                data-file-group={filePath}
-                className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs hover:bg-muted transition-colors ${highlightFilePath === filePath ? 'ai-file-group-highlight' : ''}`}
-                onClick={() => toggleFile(filePath)}
-              >
-                <svg
-                  className={`w-3 h-3 text-muted-foreground/50 transition-transform flex-shrink-0 ${isExpanded ? 'rotate-90' : ''}`}
-                  fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
+            return (
+              <div key={filePath} className="mb-1">
+                <button
+                  data-file-group={filePath}
+                  className={`hover:bg-muted flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors ${highlightFilePath === filePath ? "ai-file-group-highlight" : ""}`}
+                  onClick={() => toggleFile(filePath)}
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-                <span className="truncate text-foreground font-medium">{basename}</span>
-                <CountBadge count={fileMessages.length} className="ml-auto flex-shrink-0 text-muted-foreground/50" />
-              </button>
+                  <svg
+                    className={`text-muted-foreground/50 h-3 w-3 flex-shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M9 5l7 7-7 7"
+                    />
+                  </svg>
+                  <span className="text-foreground truncate font-medium">
+                    {basename}
+                  </span>
+                  <CountBadge
+                    count={fileMessages.length}
+                    className="text-muted-foreground/50 ml-auto flex-shrink-0"
+                  />
+                </button>
 
-              {isExpanded && (
-                <div className="ml-3 border-l border-border/30 pl-2 space-y-2 mt-1">
-                  {fileMessages.map(({ question, response }) => (
-                    <QAPair key={question.id} question={question} response={response} canInterrupt={!listenOnly} onScrollToLines={onScrollToLines} onSessionAskAction={onSessionAskAction} />
-                  ))}
+                {isExpanded && (
+                  <div className="border-border/30 mt-1 ml-3 space-y-2 border-l pl-2">
+                    {fileMessages.map(({ question, response }) => (
+                      <QAPair
+                        key={question.id}
+                        question={question}
+                        response={response}
+                        canInterrupt={!listenOnly}
+                        onScrollToLines={onScrollToLines}
+                        onSessionAskAction={onSessionAskAction}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {/* General questions */}
+          {generalMessages.length > 0 && (
+            <div className="mt-2 mb-3">
+              {fileGroups.length > 0 && (
+                <div className="mb-1.5 flex items-center gap-2 px-2">
+                  <div className="border-border/40 flex-1 border-t" />
+                  <span className="text-muted-foreground/50 text-[10px] font-medium tracking-wider uppercase">
+                    General
+                  </span>
+                  <div className="border-border/40 flex-1 border-t" />
                 </div>
               )}
-            </div>
-          );
-        })}
-
-        {/* General questions */}
-        {generalMessages.length > 0 && (
-          <div className="mb-3 mt-2">
-            {fileGroups.length > 0 && (
-              <div className="flex items-center gap-2 px-2 mb-1.5">
-                <div className="flex-1 border-t border-border/40" />
-                <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/50">General</span>
-                <div className="flex-1 border-t border-border/40" />
+              <div className="space-y-2">
+                {generalMessages.map(({ question, response }) => (
+                  <QAPair
+                    key={question.id}
+                    question={question}
+                    response={response}
+                    canInterrupt={!listenOnly}
+                    onScrollToLines={onScrollToLines}
+                    onSessionAskAction={onSessionAskAction}
+                  />
+                ))}
               </div>
-            )}
-            <div className="space-y-2">
-              {generalMessages.map(({ question, response }) => (
-                <QAPair key={question.id} question={question} response={response} canInterrupt={!listenOnly} onScrollToLines={onScrollToLines} onSessionAskAction={onSessionAskAction} />
-              ))}
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
       </OverlayScrollArea>
 
       {/* Pending permission requests — pinned just above the input/config bar
           so the user sees them right where they act, not buried in the scroll. */}
-      {permissionRequests.filter(p => !p.decided).length > 0 && (
-        <div className="border-t border-border/50 p-2 space-y-2">
-          {permissionRequests.filter(p => !p.decided).map(perm => (
-            <PermissionCard
-              key={perm.requestId}
-              requestId={perm.requestId}
-              toolName={perm.toolName}
-              toolInput={perm.toolInput}
-              title={perm.title}
-              displayName={perm.displayName}
-              description={perm.description}
-              onRespond={onRespondToPermission ?? (() => {})}
-            />
-          ))}
+      {permissionRequests.filter((p) => !p.decided).length > 0 && (
+        <div className="border-border/50 space-y-2 border-t p-2">
+          {permissionRequests
+            .filter((p) => !p.decided)
+            .map((perm) => (
+              <PermissionCard
+                key={perm.requestId}
+                requestId={perm.requestId}
+                toolName={perm.toolName}
+                toolInput={perm.toolInput}
+                title={perm.title}
+                displayName={perm.displayName}
+                description={perm.description}
+                onRespond={onRespondToPermission ?? (() => {})}
+              />
+            ))}
         </div>
       )}
 
@@ -284,13 +367,25 @@ export const AITab: React.FC<AITabProps> = ({
         onProviderChange={(providerId) => onAIConfigChange?.({ providerId })}
         onModelChange={(model) => onAIConfigChange?.({ model })}
         selectedReasoningEffort={aiConfig?.reasoningEffort ?? null}
-        onReasoningEffortChange={(effort) => onAIConfigChange?.({ reasoningEffort: effort })}
+        onReasoningEffortChange={(effort) =>
+          onAIConfigChange?.({ reasoningEffort: effort })
+        }
         hasSession={hasAISession}
         setupHint={askSessionSetupHint}
       />
 
       {/* General question input */}
-      {onAskGeneral && <GeneralInput value={generalInput} onChange={setGeneralInput} onSubmit={handleGeneralSubmit} disabled={isStreaming} isStreaming={isStreaming} onStop={onStop} observationOnly={listenOnly} />}
+      {onAskGeneral && (
+        <GeneralInput
+          value={generalInput}
+          onChange={setGeneralInput}
+          onSubmit={handleGeneralSubmit}
+          disabled={isStreaming}
+          isStreaming={isStreaming}
+          onStop={onStop}
+          observationOnly={listenOnly}
+        />
+      )}
     </div>
   );
 };
@@ -304,21 +399,31 @@ const GeneralInput: React.FC<{
   isStreaming?: boolean;
   onStop?: () => void;
   observationOnly?: boolean;
-}> = ({ value, onChange, onSubmit, disabled, isStreaming, onStop, observationOnly = false }) => {
+}> = ({
+  value,
+  onChange,
+  onSubmit,
+  disabled,
+  isStreaming,
+  onStop,
+  observationOnly = false,
+}) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const autoResize = useCallback(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = 'auto';
+    el.style.height = "auto";
     // Cap at ~6 lines (6 * 16px line-height + padding)
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }, []);
 
-  useEffect(() => { autoResize(); }, [value, autoResize]);
+  useEffect(() => {
+    autoResize();
+  }, [value, autoResize]);
 
   return (
-    <div className="border-t border-border/50 p-2">
+    <div className="border-border/50 border-t p-2">
       <div className="flex items-end gap-1.5">
         <textarea
           ref={textareaRef}
@@ -326,11 +431,16 @@ const GeneralInput: React.FC<{
           onChange={(e) => onChange(e.target.value)}
           placeholder="Ask about the overall changes..."
           rows={1}
-          className="flex-1 px-2.5 py-1.5 bg-muted rounded-md text-xs text-foreground placeholder:text-muted-foreground/50 resize-none focus:outline-none focus:ring-1 focus:ring-primary/50 leading-relaxed"
+          className="bg-muted text-foreground placeholder:text-muted-foreground/50 focus:ring-primary/50 flex-1 resize-none rounded-md px-2.5 py-1.5 text-xs leading-relaxed focus:ring-1 focus:outline-none"
           style={{ maxHeight: 120 }}
           disabled={disabled}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && !disabled) {
+            if (
+              e.key === "Enter" &&
+              (e.metaKey || e.ctrlKey) &&
+              !e.nativeEvent.isComposing &&
+              !disabled
+            ) {
               e.preventDefault();
               onSubmit();
             }
@@ -339,12 +449,22 @@ const GeneralInput: React.FC<{
         {isStreaming && onStop ? (
           <button
             onClick={onStop}
-            className="p-1.5 mb-px rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors flex-shrink-0"
-            title={observationOnly ? 'Stop listening; the question keeps running in the session' : 'Stop generating'}
-            aria-label={observationOnly ? 'Stop listening' : 'Stop generating'}
+            className="text-muted-foreground hover:text-foreground hover:bg-muted mb-px flex-shrink-0 rounded-md p-1.5 transition-colors"
+            title={
+              observationOnly
+                ? "Stop listening; the question keeps running in the session"
+                : "Stop generating"
+            }
+            aria-label={observationOnly ? "Stop listening" : "Stop generating"}
           >
-            {observationOnly && <span className="text-[10px] mr-1">Stop listening</span>}
-            <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+            {observationOnly && (
+              <span className="mr-1 text-[10px]">Stop listening</span>
+            )}
+            <svg
+              className="h-3.5 w-3.5"
+              fill="currentColor"
+              viewBox="0 0 24 24"
+            >
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
           </button>
@@ -352,11 +472,21 @@ const GeneralInput: React.FC<{
           <button
             onClick={onSubmit}
             disabled={disabled || !value.trim()}
-            className="p-1.5 mb-px rounded-md text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted mb-px flex-shrink-0 rounded-md p-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-30"
             title={`Send (${submitHint})`}
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"
+              />
             </svg>
           </button>
         )}
@@ -367,71 +497,97 @@ const GeneralInput: React.FC<{
 
 /** Single Q&A pair — memoized to avoid re-parsing markdown on sibling updates */
 const QAPair = memo<{
-  question: AIChatEntry['question'];
-  response: AIChatEntry['response'];
-  onScrollToLines: AITabProps['onScrollToLines'];
-  onSessionAskAction?: AITabProps['onSessionAskAction'];
+  question: AIChatEntry["question"];
+  response: AIChatEntry["response"];
+  onScrollToLines: AITabProps["onScrollToLines"];
+  onSessionAskAction?: AITabProps["onSessionAskAction"];
   canInterrupt?: boolean;
-}>(({ question, response, onScrollToLines, onSessionAskAction, canInterrupt }) => {
-  const scope = getQuestionScope(question);
-  const renderedResponse = useMemo(
-    () => response.text ? renderChatMarkdown(response.text) : null,
-    [response.text],
-  );
+}>(
+  ({
+    question,
+    response,
+    onScrollToLines,
+    onSessionAskAction,
+    canInterrupt,
+  }) => {
+    const scope = getQuestionScope(question);
+    const renderedResponse = useMemo(
+      () => (response.text ? renderChatMarkdown(response.text) : null),
+      [response.text]
+    );
 
-  return (
-    <div data-question-id={question.id} className="flex flex-col gap-1.5">
-      {/* Question */}
-      <div className="p-2.5 rounded-lg border border-transparent hover:bg-muted/30 transition-colors">
-        <div className="flex items-center justify-between mb-1">
-          <div className="flex items-center gap-1.5">
-            {scope === 'line' && question.filePath && question.lineStart != null && question.lineEnd != null && (
-              <button
-                className="ai-line-ref"
-                onClick={() => onScrollToLines(question.filePath!, question.lineStart!, question.lineEnd!, question.side ?? 'new')}
-              >
-                {formatLineRange(question.lineStart, question.lineEnd)}
-              </button>
-            )}
-            {scope === 'file' && question.filePath && (
-              <FileNameChip path={question.filePath} />
-            )}
-          </div>
-          <span className="text-[10px] text-muted-foreground/50">
-            {formatRelativeTime(question.createdAt)}
-          </span>
-        </div>
-        <p className="text-xs text-foreground/80">{question.prompt}</p>
-      </div>
-
-      {/* Response */}
-      <div className="group relative p-2.5 rounded-lg border border-border/50 bg-popover/50 hover:bg-muted/30 transition-colors">
-        {response.error ? (
-          <>
-            <p className={`text-xs ${sessionAskErrorTone(response)}`}>{response.error}</p>
-            <SessionAskActions
-              response={response}
-              canInterrupt={canInterrupt}
-              onAction={onSessionAskAction ? (action) => onSessionAskAction(question.id, action) : undefined}
-            />
-          </>
-        ) : response.text ? (
-          <>
-            <div className="text-xs review-comment-body">
-              {renderedResponse}
-              {response.isStreaming && <span className="ai-streaming-cursor inline-block ml-0.5" />}
+    return (
+      <div data-question-id={question.id} className="flex flex-col gap-1.5">
+        {/* Question */}
+        <div className="hover:bg-muted/30 rounded-lg border border-transparent p-2.5 transition-colors">
+          <div className="mb-1 flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              {scope === "line" &&
+                question.filePath &&
+                question.lineStart != null &&
+                question.lineEnd != null && (
+                  <button
+                    className="ai-line-ref"
+                    onClick={() =>
+                      onScrollToLines(
+                        question.filePath!,
+                        question.lineStart!,
+                        question.lineEnd!,
+                        question.side ?? "new"
+                      )
+                    }
+                  >
+                    {formatLineRange(question.lineStart, question.lineEnd)}
+                  </button>
+                )}
+              {scope === "file" && question.filePath && (
+                <FileNameChip path={question.filePath} />
+              )}
             </div>
-            {!response.isStreaming && <CopyButton text={response.text} />}
-          </>
-        ) : response.status ? (
-          <SessionAskStatus response={response} />
-        ) : response.isStreaming ? (
-          <span className="text-xs text-muted-foreground">
-            <span className="ai-streaming-cursor" /> Thinking...
-          </span>
-        ) : null}
-        {!response.error && <SessionAskNote response={response} />}
+            <span className="text-muted-foreground/50 text-[10px]">
+              {formatRelativeTime(question.createdAt)}
+            </span>
+          </div>
+          <p className="text-foreground/80 text-xs">{question.prompt}</p>
+        </div>
+
+        {/* Response */}
+        <div className="group border-border/50 bg-popover/50 hover:bg-muted/30 relative rounded-lg border p-2.5 transition-colors">
+          {response.error ? (
+            <>
+              <p className={`text-xs ${sessionAskErrorTone(response)}`}>
+                {response.error}
+              </p>
+              <SessionAskActions
+                response={response}
+                canInterrupt={canInterrupt}
+                onAction={
+                  onSessionAskAction
+                    ? (action) => onSessionAskAction(question.id, action)
+                    : undefined
+                }
+              />
+            </>
+          ) : response.text ? (
+            <>
+              <div className="review-comment-body text-xs">
+                {renderedResponse}
+                {response.isStreaming && (
+                  <span className="ai-streaming-cursor ml-0.5 inline-block" />
+                )}
+              </div>
+              {!response.isStreaming && <CopyButton text={response.text} />}
+            </>
+          ) : response.status ? (
+            <SessionAskStatus response={response} />
+          ) : response.isStreaming ? (
+            <span className="text-muted-foreground text-xs">
+              <span className="ai-streaming-cursor" /> Thinking...
+            </span>
+          ) : null}
+          {!response.error && <SessionAskNote response={response} />}
+        </div>
       </div>
-    </div>
-  );
-});
+    );
+  }
+);

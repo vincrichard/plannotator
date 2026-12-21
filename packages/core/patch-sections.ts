@@ -3,8 +3,21 @@
  * from, and what the patch alone shows of the version it leaves. Pure, so the
  * browser previews exactly the lines the server searched.
  */
-import { isCopiedFile, isSameBlobId, patchFileHeader, patchFileOwners, splitPatchDiffs, type DiffFile } from "./diff-files";
-import { carryLines, parsePatchHunks, trimFilePatch, type LineRun, type PatchHunk } from "./patch-hunks";
+import {
+  isCopiedFile,
+  isSameBlobId,
+  patchFileHeader,
+  patchFileOwners,
+  splitPatchDiffs,
+  type DiffFile,
+} from "./diff-files";
+import {
+  carryLines,
+  parsePatchHunks,
+  trimFilePatch,
+  type LineRun,
+  type PatchHunk,
+} from "./patch-hunks";
 
 /** One file of one diff in the patch. */
 export interface PatchSection {
@@ -41,17 +54,28 @@ export function describePatchFiles(files: DiffFile[]): PatchSections {
     // Files of one diff all start from the version before it.
     const sections = diff.map((file) => {
       const writer = writers.get(formerPath(file));
-      return describeSection(file, writer?.sameContent ? writer.from : { writer, path: formerPath(file) });
+      return describeSection(
+        file,
+        writer?.sameContent ? writer.from : { writer, path: formerPath(file) }
+      );
     });
     // A name that is gone says nothing about a file that has it later.
-    for (const { file } of sections) if (file.status === "deleted" || (file.oldPath && !isCopiedFile(file))) writers.delete(formerPath(file));
+    for (const { file } of sections)
+      if (file.status === "deleted" || (file.oldPath && !isCopiedFile(file)))
+        writers.delete(formerPath(file));
     for (const section of sections) {
       all.push(section);
-      if (section.file.status !== "deleted") writers.set(section.file.path, section);
+      if (section.file.status !== "deleted")
+        writers.set(section.file.path, section);
     }
   }
   const sectionOf = new Map(all.map((section) => [section.file, section]));
-  const owners = new Map([...patchFileOwners(files, diffs)].map(([path, file]) => [path, sectionOf.get(file)!]));
+  const owners = new Map(
+    [...patchFileOwners(files, diffs)].map(([path, file]) => [
+      path,
+      sectionOf.get(file)!,
+    ])
+  );
   return { all, owners };
 }
 
@@ -66,13 +90,19 @@ export function shownLines(section: PatchSection): LineRun[] {
   const known = shownBySection.get(section);
   if (known) return known;
   const steps: PatchSection[] = [];
-  for (let at: PatchSection | undefined = section; at; at = at.file.status === "added" ? undefined : at.from.writer) steps.push(at);
+  for (
+    let at: PatchSection | undefined = section;
+    at;
+    at = at.file.status === "added" ? undefined : at.from.writer
+  )
+    steps.push(at);
   let changes: PatchHunk[][] = [];
   let left: string | null | undefined;
   for (const { blobs, hunks, sameContent } of steps.reverse()) {
     if (sameContent) continue;
     // Another version came in between, or the change itself is not shown.
-    if (!hunks.length || (left && blobs?.old && !isSameBlobId(left, blobs.old))) changes = [];
+    if (!hunks.length || (left && blobs?.old && !isSameBlobId(left, blobs.old)))
+      changes = [];
     changes.push(hunks);
     left = blobs?.new;
   }
@@ -84,12 +114,19 @@ export function shownLines(section: PatchSection): LineRun[] {
 /** The name a file had before its section. */
 const formerPath = (file: DiffFile) => file.oldPath ?? file.path;
 
-function describeSection(file: DiffFile, from: PatchSection["from"]): PatchSection {
+function describeSection(
+  file: DiffFile,
+  from: PatchSection["from"]
+): PatchSection {
   const header = patchFileHeader(file.patch).join("\n");
-  const index = /^index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})(?: (\d+))?$/m.exec(header);
+  const index = /^index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})(?: (\d+))?$/m.exec(
+    header
+  );
   const id = (value: string) => (/^0+$/.test(value) ? null : value);
   const hunks = parsePatchHunks(file.patch);
-  const isBinary = !hunks.length && /^(?:Binary files |GIT binary patch)/m.test(trimFilePatch(file.patch));
+  const isBinary =
+    !hunks.length &&
+    /^(?:Binary files |GIT binary patch)/m.test(trimFilePatch(file.patch));
   return {
     file,
     hunks,
@@ -97,9 +134,16 @@ function describeSection(file: DiffFile, from: PatchSection["from"]): PatchSecti
       old: file.status === "added" ? null : id(index[1]!),
       new: file.status === "deleted" ? null : id(index[2]!),
     },
-    sameContent: !index && !hunks.length && !isBinary && file.status !== "added" && file.status !== "deleted",
+    sameContent:
+      !index &&
+      !hunks.length &&
+      !isBinary &&
+      file.status !== "added" &&
+      file.status !== "deleted",
     isBinary,
-    isSubmodule: index?.[3] === "160000" || /^(?:new|deleted) file mode 160000$/m.test(header),
+    isSubmodule:
+      index?.[3] === "160000" ||
+      /^(?:new|deleted) file mode 160000$/m.test(header),
     from,
   };
 }

@@ -18,7 +18,7 @@ import {
 
 async function runP4(
   args: string[],
-  options?: { cwd?: string },
+  options?: { cwd?: string }
 ): Promise<GitCommandResult> {
   try {
     const proc = Bun.spawn(["p4", ...args], {
@@ -68,11 +68,14 @@ export interface P4WorkspaceInfo {
   serverAddress: string;
 }
 
-const workspaceCache = new Map<string, { info: P4WorkspaceInfo | null; ts: number }>();
+const workspaceCache = new Map<
+  string,
+  { info: P4WorkspaceInfo | null; ts: number }
+>();
 const CACHE_TTL_MS = 30_000;
 
 export async function detectP4Workspace(
-  cwd?: string,
+  cwd?: string
 ): Promise<P4WorkspaceInfo | null> {
   const key = cwd ?? process.cwd();
   const cached = workspaceCache.get(key);
@@ -136,7 +139,18 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
   // Check default changelist has files
   const [defaultOpened, changesResult] = await Promise.all([
     runP4(["opened", "-c", "default"], { cwd }),
-    runP4(["changes", "-s", "pending", "-u", workspace.userName, "-c", workspace.clientName], { cwd }),
+    runP4(
+      [
+        "changes",
+        "-s",
+        "pending",
+        "-u",
+        workspace.userName,
+        "-c",
+        workspace.clientName,
+      ],
+      { cwd }
+    ),
   ]);
 
   if (defaultOpened.exitCode === 0 && defaultOpened.stdout.trim()) {
@@ -150,14 +164,17 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
       if (!line) continue;
       const match = line.match(/^Change (\d+) on .+? by .+? \*?'(.*)'\s*$/);
       if (match) {
-        const desc = match[2].length > 40 ? match[2].slice(0, 40) + "..." : match[2];
+        const desc =
+          match[2].length > 40 ? match[2].slice(0, 40) + "..." : match[2];
         candidates.push({ clNumber: match[1], desc });
       }
     }
 
     // Check all changelists for opened files in parallel
     const checks = await Promise.all(
-      candidates.map(({ clNumber }) => runP4(["opened", "-c", clNumber], { cwd })),
+      candidates.map(({ clNumber }) =>
+        runP4(["opened", "-c", clNumber], { cwd })
+      )
     );
 
     for (let i = 0; i < candidates.length; i++) {
@@ -199,7 +216,7 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
  */
 function convertP4DiffToGitFormat(
   rawOutput: string,
-  normalizedRoot: string,
+  normalizedRoot: string
 ): string {
   const lines = rawOutput.split("\n");
   const result: string[] = [];
@@ -251,7 +268,7 @@ function convertP4DiffToGitFormat(
  */
 async function getNewFileDiff(
   localPath: string,
-  relativePath: string,
+  relativePath: string
 ): Promise<string> {
   try {
     const content = await Bun.file(localPath).text();
@@ -276,7 +293,7 @@ async function getNewFileDiff(
 async function batchResolveDepotPaths(
   depotPaths: string[],
   normalizedRoot: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<Map<string, { localPath: string; relativePath: string }>> {
   const result = new Map<string, { localPath: string; relativePath: string }>();
   if (depotPaths.length === 0) return result;
@@ -319,11 +336,15 @@ async function batchResolveDepotPaths(
 
 export async function runP4Diff(
   diffType: DiffType,
-  cwd?: string,
+  cwd?: string
 ): Promise<DiffResult> {
   const workspace = await detectP4Workspace(cwd);
   if (!workspace) {
-    return { patch: "", label: "P4 error", error: "Not in a Perforce workspace" };
+    return {
+      patch: "",
+      label: "P4 error",
+      error: "Not in a Perforce workspace",
+    };
   }
 
   const parsed = parseP4DiffType(diffType);
@@ -332,13 +353,15 @@ export async function runP4Diff(
   }
 
   try {
-    const label = parsed.changelist === "default"
-      ? "Default changelist"
-      : `Changelist ${parsed.changelist}`;
+    const label =
+      parsed.changelist === "default"
+        ? "Default changelist"
+        : `Changelist ${parsed.changelist}`;
 
-    const openedArgs = parsed.changelist === "default"
-      ? ["opened", "-c", "default"]
-      : ["opened", "-c", parsed.changelist];
+    const openedArgs =
+      parsed.changelist === "default"
+        ? ["opened", "-c", "default"]
+        : ["opened", "-c", parsed.changelist];
     const openedResult = await runP4(openedArgs, { cwd });
 
     if (openedResult.exitCode !== 0 || !openedResult.stdout.trim()) {
@@ -365,19 +388,31 @@ export async function runP4Diff(
     let patch = "";
 
     if (diffDepotPaths.length > 0) {
-      const diffResult = await runP4(["diff", "-du", ...diffDepotPaths], { cwd });
+      const diffResult = await runP4(["diff", "-du", ...diffDepotPaths], {
+        cwd,
+      });
       if (diffResult.exitCode === 0 || diffResult.stdout.trim()) {
-        patch = convertP4DiffToGitFormat(diffResult.stdout, workspace.normalizedRoot);
+        patch = convertP4DiffToGitFormat(
+          diffResult.stdout,
+          workspace.normalizedRoot
+        );
       }
     }
 
     // Handle newly added files (p4 add) — they don't appear in p4 diff
     if (addedDepotPaths.length > 0) {
-      const resolved = await batchResolveDepotPaths(addedDepotPaths, workspace.normalizedRoot, cwd);
+      const resolved = await batchResolveDepotPaths(
+        addedDepotPaths,
+        workspace.normalizedRoot,
+        cwd
+      );
       for (const depotPath of addedDepotPaths) {
         const mapping = resolved.get(depotPath);
         if (!mapping) continue;
-        const newFilePatch = await getNewFileDiff(mapping.localPath, mapping.relativePath);
+        const newFilePatch = await getNewFileDiff(
+          mapping.localPath,
+          mapping.relativePath
+        );
         if (newFilePatch) {
           patch += (patch ? "\n" : "") + newFilePatch;
         }
@@ -396,7 +431,7 @@ export async function runP4Diff(
 export async function getP4FileContentsForDiff(
   diffType: DiffType,
   filePath: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<{ oldContent: string | null; newContent: string | null }> {
   const workspace = await detectP4Workspace(cwd);
   if (!workspace) return { oldContent: null, newContent: null };
@@ -407,7 +442,9 @@ export async function getP4FileContentsForDiff(
 
   const [printResult, newContent] = await Promise.all([
     runP4(["print", "-q", `${fullLocalPath}#have`], { cwd }),
-    Bun.file(fullLocalPath).text().catch(() => null),
+    Bun.file(fullLocalPath)
+      .text()
+      .catch(() => null),
   ]);
 
   return {

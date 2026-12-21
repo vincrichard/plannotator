@@ -1,8 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Ban, MessageSquarePlus, Pencil, Send } from 'lucide-react';
-import { TextShimmer } from '@plannotator/ui/components/TextShimmer';
-import { EDIT_MODE_DEMO_POSTER_SRC, EDIT_MODE_DEMO_VIDEO_SRC } from './editModeDemoMedia';
+import { TextShimmer } from "@plannotator/ui/components/TextShimmer";
+import { Ban, MessageSquarePlus, Pencil, Send } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import {
+  EDIT_MODE_DEMO_POSTER_SRC,
+  EDIT_MODE_DEMO_VIDEO_SRC,
+} from "./editModeDemoMedia";
 
 /**
  * One-time Edit Mode (edit-to-suggest) announcement. Same big-format shell as
@@ -35,16 +39,18 @@ interface FactRowProps {
 
 function FactRow({ icon, title, description }: FactRowProps) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/25 p-3.5">
+    <div className="border-border bg-muted/25 flex items-start gap-3 rounded-xl border p-3.5">
       <span
         aria-hidden="true"
-        className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-primary/25 bg-primary/10 text-primary"
+        className="border-primary/25 bg-primary/10 text-primary mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
       >
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-foreground">{title}</span>
-        <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+        <span className="text-foreground block text-sm font-semibold">
+          {title}
+        </span>
+        <span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">
           {description}
         </span>
       </span>
@@ -61,56 +67,62 @@ function EditModeDemoPlaceholder() {
   return (
     <div
       data-edit-mode-demo-placeholder
-      className="flex h-full min-h-[300px] flex-col overflow-hidden rounded-xl border border-border bg-muted/20"
+      className="border-border bg-muted/20 flex h-full min-h-[300px] flex-col overflow-hidden rounded-xl border"
       aria-hidden="true"
     >
       {/* Mock file header with the Edit entry + session strip */}
-      <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-3.5 py-2">
-        <span className="font-mono text-[11px] font-medium text-foreground/80">src/retry.ts</span>
-        <span className="ml-auto inline-flex items-center gap-1 rounded border border-border bg-background/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+      <div className="border-border bg-muted/40 flex items-center gap-2 border-b px-3.5 py-2">
+        <span className="text-foreground/80 font-mono text-[11px] font-medium">
+          src/retry.ts
+        </span>
+        <span className="border-border bg-background/70 text-muted-foreground ml-auto inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium">
           <Pencil className="h-2.5 w-2.5" />
           Edit
         </span>
       </div>
-      <div className="flex items-center gap-2 border-b border-warning/25 bg-warning/10 px-3.5 py-1">
-        <span className="text-[10px] font-semibold text-warning">Editing</span>
-        <span className="rounded border border-border/60 px-1 py-px text-[8px] font-medium uppercase tracking-wide text-muted-foreground/70">
+      <div className="border-warning/25 bg-warning/10 flex items-center gap-2 border-b px-3.5 py-1">
+        <span className="text-warning text-[10px] font-semibold">Editing</span>
+        <span className="border-border/60 text-muted-foreground/70 rounded border px-1 py-px text-[8px] font-medium tracking-wide uppercase">
           Experimental
         </span>
-        <span className="text-[10px] text-muted-foreground">1 change</span>
+        <span className="text-muted-foreground text-[10px]">1 change</span>
       </div>
 
       {/* Mock diff lines with an in-place edit */}
       <div className="flex-1 space-y-px px-3.5 py-3 font-mono text-[11px] leading-5">
         <div className="text-muted-foreground/70">
-          <span className="mr-3 select-none text-muted-foreground/40">41</span>
-          {'export function retry(fn, attempts) {'}
+          <span className="text-muted-foreground/40 mr-3 select-none">41</span>
+          {"export function retry(fn, attempts) {"}
         </div>
-        <div className="rounded bg-destructive/10 text-destructive/90 line-through decoration-destructive/50">
-          <span className="mr-3 select-none text-muted-foreground/40">42</span>
-          {'  const delay = 1000;'}
+        <div className="bg-destructive/10 text-destructive/90 decoration-destructive/50 rounded line-through">
+          <span className="text-muted-foreground/40 mr-3 select-none">42</span>
+          {"  const delay = 1000;"}
         </div>
-        <div className="rounded bg-success/10 text-success">
-          <span className="mr-3 select-none text-muted-foreground/40">42</span>
-          {'  const delay = baseDelay * 2 ** attempt;'}
-          <span className="ml-0.5 inline-block h-3.5 w-px animate-pulse bg-foreground align-middle" />
+        <div className="bg-success/10 text-success rounded">
+          <span className="text-muted-foreground/40 mr-3 select-none">42</span>
+          {"  const delay = baseDelay * 2 ** attempt;"}
+          <span className="bg-foreground ml-0.5 inline-block h-3.5 w-px animate-pulse align-middle" />
         </div>
         <div className="text-muted-foreground/70">
-          <span className="mr-3 select-none text-muted-foreground/40">43</span>
-          {'  return schedule(fn, delay);'}
+          <span className="text-muted-foreground/40 mr-3 select-none">43</span>
+          {"  return schedule(fn, delay);"}
         </div>
       </div>
 
       {/* The resulting suggestion comment */}
-      <div className="border-t border-border bg-background/60 px-3.5 py-3">
-        <div className="rounded-lg border border-primary/25 bg-primary/[0.06] p-2.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+      <div className="border-border bg-background/60 border-t px-3.5 py-3">
+        <div className="border-primary/25 bg-primary/[0.06] rounded-lg border p-2.5">
+          <div className="text-primary flex items-center gap-1.5 text-[10px] font-semibold tracking-wide uppercase">
             <MessageSquarePlus className="h-3 w-3" />
             Suggestion
           </div>
-          <div className="mt-1 font-mono text-[10px] leading-4 text-muted-foreground">
-            <span className="block text-destructive/80">- const delay = 1000;</span>
-            <span className="block text-success">+ const delay = baseDelay * 2 ** attempt;</span>
+          <div className="text-muted-foreground mt-1 font-mono text-[10px] leading-4">
+            <span className="text-destructive/80 block">
+              - const delay = 1000;
+            </span>
+            <span className="text-success block">
+              + const delay = baseDelay * 2 ** attempt;
+            </span>
           </div>
         </div>
       </div>
@@ -139,23 +151,27 @@ export function EditModeAnnouncementDialog({
 
     // A reopened dialog must not remember a previously flipped switch.
     setEnableChoice(false);
-    previousFocusRef.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     primaryActionRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         event.preventDefault();
         onDismissRef.current();
         return;
       }
-      if (event.key !== 'Tab') return;
+      if (event.key !== "Tab") return;
 
-      const dialog = document.querySelector<HTMLElement>('[data-edit-mode-announcement-dialog]');
+      const dialog = document.querySelector<HTMLElement>(
+        "[data-edit-mode-announcement-dialog]"
+      );
       const focusable = Array.from(
-        dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
-          ?? [],
+        dialog?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+        ) ?? []
       );
       if (focusable.length === 0) return;
 
@@ -170,9 +186,9 @@ export function EditModeAnnouncementDialog({
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener("keydown", handleKeyDown);
       previousFocusRef.current?.focus();
       previousFocusRef.current = null;
     };
@@ -181,29 +197,32 @@ export function EditModeAnnouncementDialog({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/90 p-4 backdrop-blur-sm">
+    <div className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
       <div
         data-edit-mode-announcement-dialog
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-mode-announcement-title"
         aria-describedby="edit-mode-announcement-description"
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
+        className="border-border bg-card flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-xl border shadow-2xl"
       >
-        <header className="border-b border-border px-7 py-6">
-          <span className="inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.13em] text-primary">
+        <header className="border-border border-b px-7 py-6">
+          <span className="border-primary/25 bg-primary/10 text-primary inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-[0.13em] uppercase">
             New · Experimental
           </span>
-          <h2 id="edit-mode-announcement-title" className="mt-3 text-2xl font-semibold tracking-tight">
+          <h2
+            id="edit-mode-announcement-title"
+            className="mt-3 text-2xl font-semibold tracking-tight"
+          >
             Edit code to suggest
           </h2>
           <p
             id="edit-mode-announcement-description"
-            className="mt-1.5 max-w-3xl text-sm leading-relaxed text-muted-foreground"
+            className="text-muted-foreground mt-1.5 max-w-3xl text-sm leading-relaxed"
           >
-            A new way to give review feedback: make the change you want to see, right in the
-            diff. It is experimental and off by default. Turn it on with the switch below, or
-            leave it off, and nothing else changes.
+            A new way to give review feedback: make the change you want to see,
+            right in the diff. It is experimental and off by default. Turn it on
+            with the switch below, or leave it off, and nothing else changes.
           </p>
         </header>
 
@@ -220,14 +239,17 @@ export function EditModeAnnouncementDialog({
                 aria-hidden="true"
                 // Recording is 1100x700; matching the aspect ratio means no
                 // cropping and no letterboxing inside the rounded frame.
-                className="aspect-[11/7] w-full rounded-xl border border-border bg-muted/20 object-cover"
+                className="border-border bg-muted/20 aspect-[11/7] w-full rounded-xl border object-cover"
               />
             ) : (
               <EditModeDemoPlaceholder />
             )}
           </section>
 
-          <section aria-label="How Edit Mode works" className="flex min-w-0 flex-col gap-3">
+          <section
+            aria-label="How Edit Mode works"
+            className="flex min-w-0 flex-col gap-3"
+          >
             <FactRow
               icon={<Pencil className="h-4 w-4" />}
               title="Edit in the diff"
@@ -251,8 +273,8 @@ export function EditModeAnnouncementDialog({
           </section>
         </div>
 
-        <footer className="flex items-center justify-between gap-4 border-t border-border px-7 py-5">
-          <p className="text-xs text-muted-foreground">
+        <footer className="border-border flex items-center justify-between gap-4 border-t px-7 py-5">
+          <p className="text-muted-foreground text-xs">
             Change this anytime in Settings → Editor → Edit Code to Suggest.
           </p>
           {/* The enable decision is an explicit switch, deliberately separate from the
@@ -260,9 +282,13 @@ export function EditModeAnnouncementDialog({
               and gets clicked blind. Done applies whatever the switch says; with the
               switch untouched it is a plain dismissal. */}
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/20 px-3.5 py-2">
+            <div className="border-border bg-muted/20 flex items-center gap-3 rounded-lg border px-3.5 py-2">
               <span id="edit-mode-enable-label">
-                <TextShimmer className="text-sm font-medium" duration={2.5} spread={1.5}>
+                <TextShimmer
+                  className="text-sm font-medium"
+                  duration={2.5}
+                  spread={1.5}
+                >
                   Enable Edit Mode
                 </TextShimmer>
               </span>
@@ -272,13 +298,13 @@ export function EditModeAnnouncementDialog({
                 aria-labelledby="edit-mode-enable-label"
                 aria-checked={enableChoice}
                 onClick={() => setEnableChoice((value) => !value)}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card ${
-                  enableChoice ? 'bg-primary' : 'bg-muted'
+                className={`focus-visible:ring-primary focus-visible:ring-offset-card relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none ${
+                  enableChoice ? "bg-primary" : "bg-muted"
                 }`}
               >
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                    enableChoice ? 'translate-x-6' : 'translate-x-1'
+                    enableChoice ? "translate-x-6" : "translate-x-1"
                   }`}
                 />
               </button>
@@ -287,7 +313,7 @@ export function EditModeAnnouncementDialog({
               ref={primaryActionRef}
               type="button"
               onClick={() => (enableChoice ? onEnable() : onDismiss())}
-              className="min-h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+              className="bg-primary text-primary-foreground focus-visible:ring-primary focus-visible:ring-offset-card min-h-10 rounded-lg px-4 text-sm font-medium hover:opacity-90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Done
             </button>
@@ -295,6 +321,6 @@ export function EditModeAnnouncementDialog({
         </footer>
       </div>
     </div>,
-    document.body,
+    document.body
   );
 }

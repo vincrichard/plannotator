@@ -10,8 +10,17 @@
  */
 
 import { parseDiffToFiles } from "./diff-files";
-import { analyzeGuideCoverage, isGuideLineRange, resolveGuideBlock } from "./guide-blocks";
-import type { CodeGuideOutput, GuideDiffRef, GuideLineRange, GuideSection } from "./guide";
+import type {
+  CodeGuideOutput,
+  GuideDiffRef,
+  GuideLineRange,
+  GuideSection,
+} from "./guide";
+import {
+  analyzeGuideCoverage,
+  isGuideLineRange,
+  resolveGuideBlock,
+} from "./guide-blocks";
 import { displayPatch } from "./patch-hunks";
 
 /** Discriminator for a portable guided-review snapshot. */
@@ -79,7 +88,9 @@ export interface GuideSnapshotTheme {
 }
 
 /** The guide plus the reader's checkbox state. Never carries persistence flags (`saved`/`moved`). */
-export type GuideSnapshotGuide = CodeGuideOutput & { readonly reviewed: readonly boolean[] };
+export type GuideSnapshotGuide = CodeGuideOutput & {
+  readonly reviewed: readonly boolean[];
+};
 
 /** Versioned data contract shared by downloaded files, the CDN viewer, and future hosted guides. */
 export interface GuideSnapshotV1 {
@@ -122,18 +133,25 @@ export interface BuildGuideSnapshotInput {
 }
 
 /** Assemble a v1 snapshot from producer-side pieces. Pure; strips persistence-only guide flags. */
-export function buildGuideSnapshot(input: BuildGuideSnapshotInput): GuideSnapshotV1 {
+export function buildGuideSnapshot(
+  input: BuildGuideSnapshotInput
+): GuideSnapshotV1 {
   const { guide } = input;
   const reviewed = new Array<boolean>(guide.sections.length).fill(false);
-  input.reviewed.forEach((v, i) => { if (i < reviewed.length) reviewed[i] = v === true; });
+  input.reviewed.forEach((v, i) => {
+    if (i < reviewed.length) reviewed[i] = v === true;
+  });
   const generatorInput: GuideSnapshotGenerator = {
     ...input.generator,
-    ...(input.generator?.customInstructions === undefined && input.review.customInstructions
+    ...(input.generator?.customInstructions === undefined &&
+    input.review.customInstructions
       ? { customInstructions: input.review.customInstructions }
       : {}),
   };
   const generator = Object.fromEntries(
-    Object.entries(generatorInput).filter(([, v]) => typeof v === "string" && v.length > 0),
+    Object.entries(generatorInput).filter(
+      ([, v]) => typeof v === "string" && v.length > 0
+    )
   ) as GuideSnapshotGenerator;
   return {
     kind: GUIDE_SNAPSHOT_KIND,
@@ -144,13 +162,17 @@ export function buildGuideSnapshot(input: BuildGuideSnapshotInput): GuideSnapsho
       title: guide.title,
       intent: guide.intent,
       sections: guide.sections,
-      ...(guide.unplacedFiles !== undefined && { unplacedFiles: guide.unplacedFiles }),
+      ...(guide.unplacedFiles !== undefined && {
+        unplacedFiles: guide.unplacedFiles,
+      }),
       reviewed,
     },
     review: {
       rawPatch: input.review.rawPatch,
       gitRef: input.review.gitRef,
-      ...(input.review.diffType !== undefined && { diffType: input.review.diffType }),
+      ...(input.review.diffType !== undefined && {
+        diffType: input.review.diffType,
+      }),
       ...(input.review.base !== undefined && { base: input.review.base }),
     },
     source: input.review.source,
@@ -180,7 +202,10 @@ type Parsed<T> =
 // ---------------------------------------------------------------------------
 
 function fail(path: string, message: string): Parsed<never> {
-  return { ok: false, error: { _tag: "GuideSnapshotParseError", path, message } };
+  return {
+    ok: false,
+    error: { _tag: "GuideSnapshotParseError", path, message },
+  };
 }
 
 /**
@@ -188,11 +213,16 @@ function fail(path: string, message: string): Parsed<never> {
  * strictNullChecks, where `if (!x.ok)` does not narrow a discriminated union;
  * a user-defined guard does.
  */
-function isFail<T>(x: Parsed<T>): x is { readonly ok: false; readonly error: GuideSnapshotParseError } {
+function isFail<T>(
+  x: Parsed<T>
+): x is { readonly ok: false; readonly error: GuideSnapshotParseError } {
   return !x.ok;
 }
 
-function asRecord(input: unknown, path: string): Parsed<Record<string, unknown>> {
+function asRecord(
+  input: unknown,
+  path: string
+): Parsed<Record<string, unknown>> {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     return fail(path, "Expected an object");
   }
@@ -203,39 +233,60 @@ function asRecord(input: unknown, path: string): Parsed<Record<string, unknown>>
 function strict(
   record: Record<string, unknown>,
   allowed: readonly string[],
-  path: string,
+  path: string
 ): Parsed<Record<string, unknown>> {
   const allowedSet = new Set(allowed);
   const unknown = Object.keys(record).filter((key) => !allowedSet.has(key));
   if (unknown.length > 0) {
-    return fail(path, `Unknown field${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}`);
+    return fail(
+      path,
+      `Unknown field${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}`
+    );
   }
   return { ok: true, value: record };
 }
 
-function str(input: unknown, path: string, opts?: { readonly nonEmpty?: boolean }): Parsed<string> {
+function str(
+  input: unknown,
+  path: string,
+  opts?: { readonly nonEmpty?: boolean }
+): Parsed<string> {
   if (typeof input !== "string") return fail(path, "Expected a string");
-  if (opts?.nonEmpty && input.trim().length === 0) return fail(path, "Expected a non-empty string");
+  if (opts?.nonEmpty && input.trim().length === 0)
+    return fail(path, "Expected a non-empty string");
   return { ok: true, value: input };
 }
 
-function optStr(record: Record<string, unknown>, key: string, path: string): Parsed<string | undefined> {
+function optStr(
+  record: Record<string, unknown>,
+  key: string,
+  path: string
+): Parsed<string | undefined> {
   const input = record[key];
   if (input === undefined) return { ok: true, value: undefined };
   return str(input, `${path}.${key}`);
 }
 
-function optNum(record: Record<string, unknown>, key: string, path: string): Parsed<number | undefined> {
+function optNum(
+  record: Record<string, unknown>,
+  key: string,
+  path: string
+): Parsed<number | undefined> {
   const input = record[key];
   if (input === undefined) return { ok: true, value: undefined };
-  if (typeof input !== "number" || !Number.isFinite(input)) return fail(`${path}.${key}`, "Expected a number");
+  if (typeof input !== "number" || !Number.isFinite(input))
+    return fail(`${path}.${key}`, "Expected a number");
   return { ok: true, value: input };
 }
 
 function parseDiffRef(input: unknown, path: string): Parsed<GuideDiffRef> {
   const object = asRecord(input, path);
   if (isFail(object)) return object;
-  const s = strict(object.value, ["file", "summary", "id", "kind", "oldRange", "newRange", "source"], path);
+  const s = strict(
+    object.value,
+    ["file", "summary", "id", "kind", "oldRange", "newRange", "source"],
+    path
+  );
   if (isFail(s)) return s;
   const file = str(s.value.file, `${path}.file`, { nonEmpty: true });
   if (isFail(file)) return file;
@@ -243,9 +294,11 @@ function parseDiffRef(input: unknown, path: string): Parsed<GuideDiffRef> {
   if (isFail(summary)) return summary;
   const id = optStr(s.value, "id", path);
   if (isFail(id)) return id;
-  if (id.value !== undefined && !id.value.trim()) return fail(`${path}.id`, "Expected a non-empty block ID");
+  if (id.value !== undefined && !id.value.trim())
+    return fail(`${path}.id`, "Expected a non-empty block ID");
   const kind = s.value.kind;
-  if (kind !== undefined && kind !== "diff" && kind !== "context") return fail(`${path}.kind`, "Expected diff or context");
+  if (kind !== undefined && kind !== "diff" && kind !== "context")
+    return fail(`${path}.kind`, "Expected diff or context");
   const ranges: { oldRange?: GuideLineRange; newRange?: GuideLineRange } = {};
   for (const key of ["oldRange", "newRange"] as const) {
     if (s.value[key] === undefined) continue;
@@ -253,17 +306,34 @@ function parseDiffRef(input: unknown, path: string): Parsed<GuideDiffRef> {
     if (isFail(range)) return range;
     const fields = strict(range.value, ["start", "end"], `${path}.${key}`);
     if (isFail(fields)) return fields;
-    if (!isGuideLineRange(fields.value)) return fail(`${path}.${key}`, "Expected positive inclusive start/end line numbers");
+    if (!isGuideLineRange(fields.value))
+      return fail(
+        `${path}.${key}`,
+        "Expected positive inclusive start/end line numbers"
+      );
     ranges[key] = { start: fields.value.start, end: fields.value.end };
   }
   const source = optStr(s.value, "source", path);
   if (isFail(source)) return source;
   if (kind === "context") {
-    if (!ranges.newRange || ranges.oldRange || source.value === undefined) return fail(path, "Context requires newRange and captured source only");
-    if (file.value.startsWith("/") || file.value.includes("\\") || file.value.split("/").some(part => !part || part === "." || part === "..") || /[\x00-\x1f]/.test(file.value) || /^[A-Za-z]:/.test(file.value)) {
-      return fail(`${path}.file`, "Context must name a repository-relative file");
+    if (!ranges.newRange || ranges.oldRange || source.value === undefined)
+      return fail(path, "Context requires newRange and captured source only");
+    if (
+      file.value.startsWith("/") ||
+      file.value.includes("\\") ||
+      file.value
+        .split("/")
+        .some((part) => !part || part === "." || part === "..") ||
+      /[\x00-\x1f]/.test(file.value) ||
+      /^[A-Za-z]:/.test(file.value)
+    ) {
+      return fail(
+        `${path}.file`,
+        "Context must name a repository-relative file"
+      );
     }
-  } else if (source.value !== undefined) return fail(`${path}.source`, "Only context blocks carry captured source");
+  } else if (source.value !== undefined)
+    return fail(`${path}.source`, "Only context blocks carry captured source");
   return {
     ok: true,
     value: {
@@ -286,31 +356,45 @@ function parseSection(input: unknown, path: string): Parsed<GuideSection> {
   if (isFail(title)) return title;
   const overview = str(s.value.overview, `${path}.overview`);
   if (isFail(overview)) return overview;
-  if (!Array.isArray(s.value.diffs)) return fail(`${path}.diffs`, "Expected an array");
+  if (!Array.isArray(s.value.diffs))
+    return fail(`${path}.diffs`, "Expected an array");
   const diffs: GuideDiffRef[] = [];
   for (let i = 0; i < s.value.diffs.length; i++) {
     const ref = parseDiffRef(s.value.diffs[i], `${path}.diffs[${i}]`);
     if (isFail(ref)) return ref;
     diffs.push(ref.value);
   }
-  return { ok: true, value: { title: title.value, overview: overview.value, diffs } };
+  return {
+    ok: true,
+    value: { title: title.value, overview: overview.value, diffs },
+  };
 }
 
 function parseGuide(input: unknown): Parsed<GuideSnapshotGuide> {
   const path = "$.guide";
   const object = asRecord(input, path);
   if (isFail(object)) return object;
-  const s = strict(object.value, ["title", "intent", "sections", "unplacedFiles", "reviewed", "focused"], path);
+  const s = strict(
+    object.value,
+    ["title", "intent", "sections", "unplacedFiles", "reviewed", "focused"],
+    path
+  );
   if (isFail(s)) return s;
-  if (s.value.focused !== undefined && s.value.focused !== true) return fail(`${path}.focused`, "Expected true");
+  if (s.value.focused !== undefined && s.value.focused !== true)
+    return fail(`${path}.focused`, "Expected true");
   const title = str(s.value.title, `${path}.title`, { nonEmpty: true });
   if (isFail(title)) return title;
   const intent = str(s.value.intent, `${path}.intent`);
   if (isFail(intent)) return intent;
-  if (!Array.isArray(s.value.sections)) return fail(`${path}.sections`, "Expected an array");
-  if (s.value.sections.length === 0) return fail(`${path}.sections`, "Expected at least one section");
+  if (!Array.isArray(s.value.sections))
+    return fail(`${path}.sections`, "Expected an array");
+  if (s.value.sections.length === 0)
+    return fail(`${path}.sections`, "Expected at least one section");
   if (s.value.sections.length > MAX_GUIDE_SECTIONS) {
-    return fail(`${path}.sections`, `Guide exceeds the ${MAX_GUIDE_SECTIONS}-section limit`);
+    return fail(
+      `${path}.sections`,
+      `Guide exceeds the ${MAX_GUIDE_SECTIONS}-section limit`
+    );
   }
   const sections: GuideSection[] = [];
   let refCount = 0;
@@ -319,31 +403,44 @@ function parseGuide(input: unknown): Parsed<GuideSnapshotGuide> {
     if (isFail(section)) return section;
     refCount += section.value.diffs.length;
     if (refCount > MAX_GUIDE_DIFF_REFS) {
-      return fail(`${path}.sections`, `Guide exceeds the ${MAX_GUIDE_DIFF_REFS}-file-reference limit`);
+      return fail(
+        `${path}.sections`,
+        `Guide exceeds the ${MAX_GUIDE_DIFF_REFS}-file-reference limit`
+      );
     }
     sections.push(section.value);
   }
 
   let unplacedFiles: string[] | undefined;
   if (s.value.unplacedFiles !== undefined) {
-    if (!Array.isArray(s.value.unplacedFiles)) return fail(`${path}.unplacedFiles`, "Expected an array");
+    if (!Array.isArray(s.value.unplacedFiles))
+      return fail(`${path}.unplacedFiles`, "Expected an array");
     if (refCount + s.value.unplacedFiles.length > MAX_GUIDE_DIFF_REFS) {
-      return fail(`${path}.unplacedFiles`, `Guide exceeds the ${MAX_GUIDE_DIFF_REFS}-file-reference limit`);
+      return fail(
+        `${path}.unplacedFiles`,
+        `Guide exceeds the ${MAX_GUIDE_DIFF_REFS}-file-reference limit`
+      );
     }
     unplacedFiles = [];
     for (let i = 0; i < s.value.unplacedFiles.length; i++) {
-      const file = str(s.value.unplacedFiles[i], `${path}.unplacedFiles[${i}]`, { nonEmpty: true });
+      const file = str(
+        s.value.unplacedFiles[i],
+        `${path}.unplacedFiles[${i}]`,
+        { nonEmpty: true }
+      );
       if (isFail(file)) return file;
       unplacedFiles.push(file.value);
     }
   }
 
-  if (!Array.isArray(s.value.reviewed)) return fail(`${path}.reviewed`, "Expected an array");
+  if (!Array.isArray(s.value.reviewed))
+    return fail(`${path}.reviewed`, "Expected an array");
   // Normalize to sections.length: pad with false, drop extras.
   const reviewed = new Array<boolean>(sections.length).fill(false);
   for (let i = 0; i < s.value.reviewed.length; i++) {
     const value = s.value.reviewed[i];
-    if (typeof value !== "boolean") return fail(`${path}.reviewed[${i}]`, "Expected a boolean");
+    if (typeof value !== "boolean")
+      return fail(`${path}.reviewed[${i}]`, "Expected a boolean");
     if (i < sections.length) reviewed[i] = value;
   }
 
@@ -364,7 +461,11 @@ function parseReview(input: unknown): Parsed<GuideSnapshotReview> {
   const path = "$.review";
   const object = asRecord(input, path);
   if (isFail(object)) return object;
-  const s = strict(object.value, ["rawPatch", "gitRef", "diffType", "base"], path);
+  const s = strict(
+    object.value,
+    ["rawPatch", "gitRef", "diffType", "base"],
+    path
+  );
   if (isFail(s)) return s;
   const rawPatch = str(s.value.rawPatch, `${path}.rawPatch`);
   if (isFail(rawPatch)) return rawPatch;
@@ -385,9 +486,17 @@ function parseReview(input: unknown): Parsed<GuideSnapshotReview> {
   };
 }
 
-const SOURCE_KINDS: readonly GuideSourceKind[] = ["local", "pr", "workspace", "commit"];
+const SOURCE_KINDS: readonly GuideSourceKind[] = [
+  "local",
+  "pr",
+  "workspace",
+  "commit",
+];
 
-function parsePullRequest(input: unknown, path: string): Parsed<GuideSnapshotPullRequest | undefined> {
+function parsePullRequest(
+  input: unknown,
+  path: string
+): Parsed<GuideSnapshotPullRequest | undefined> {
   if (input === undefined) return { ok: true, value: undefined };
   const object = asRecord(input, path);
   if (isFail(object)) return object;
@@ -398,13 +507,18 @@ function parsePullRequest(input: unknown, path: string): Parsed<GuideSnapshotPul
   // Hosted pages render this straight into an href, so only web URLs pass;
   // CSP and React already neuter `javascript:` links, this keeps that guard
   // from resting on them alone.
-  if (!/^https?:\/\//i.test(url.value)) return fail(`${path}.url`, "Expected an http(s) URL");
+  if (!/^https?:\/\//i.test(url.value))
+    return fail(`${path}.url`, "Expected an http(s) URL");
   const number = optNum(s.value, "number", path);
   if (isFail(number)) return number;
   const title = optStr(s.value, "title", path);
   if (isFail(title)) return title;
   const rawPlatform = s.value.platform;
-  if (rawPlatform !== undefined && rawPlatform !== "github" && rawPlatform !== "gitlab") {
+  if (
+    rawPlatform !== undefined &&
+    rawPlatform !== "github" &&
+    rawPlatform !== "gitlab"
+  ) {
     return fail(`${path}.platform`, "Expected github or gitlab");
   }
   const platform = rawPlatform as "github" | "gitlab" | undefined;
@@ -423,10 +537,17 @@ function parseSource(input: unknown): Parsed<GuideSnapshotSource> {
   const path = "$.source";
   const object = asRecord(input, path);
   if (isFail(object)) return object;
-  const s = strict(object.value, ["kind", "repo", "branch", "headSha", "pr", "commitSha"], path);
+  const s = strict(
+    object.value,
+    ["kind", "repo", "branch", "headSha", "pr", "commitSha"],
+    path
+  );
   if (isFail(s)) return s;
   const kind = s.value.kind;
-  if (typeof kind !== "string" || !SOURCE_KINDS.includes(kind as GuideSourceKind)) {
+  if (
+    typeof kind !== "string" ||
+    !SOURCE_KINDS.includes(kind as GuideSourceKind)
+  ) {
     return fail(`${path}.kind`, `Expected one of ${SOURCE_KINDS.join(", ")}`);
   }
   const repo = optStr(s.value, "repo", path);
@@ -452,15 +573,28 @@ function parseSource(input: unknown): Parsed<GuideSnapshotSource> {
   };
 }
 
-function parseGenerator(input: unknown): Parsed<GuideSnapshotGenerator | undefined> {
+function parseGenerator(
+  input: unknown
+): Parsed<GuideSnapshotGenerator | undefined> {
   if (input === undefined) return { ok: true, value: undefined };
   const path = "$.generator";
   const object = asRecord(input, path);
   if (isFail(object)) return object;
-  const s = strict(object.value, ["engine", "model", "generatedAt", "customInstructions"], path);
+  const s = strict(
+    object.value,
+    ["engine", "model", "generatedAt", "customInstructions"],
+    path
+  );
   if (isFail(s)) return s;
-  const out: { -readonly [K in keyof GuideSnapshotGenerator]: GuideSnapshotGenerator[K] } = {};
-  for (const key of ["engine", "model", "generatedAt", "customInstructions"] as const) {
+  const out: {
+    -readonly [K in keyof GuideSnapshotGenerator]: GuideSnapshotGenerator[K];
+  } = {};
+  for (const key of [
+    "engine",
+    "model",
+    "generatedAt",
+    "customInstructions",
+  ] as const) {
     const v = optStr(s.value, key, path);
     if (isFail(v)) return v;
     if (v.value !== undefined) out[key] = v.value;
@@ -477,7 +611,10 @@ function parseTheme(input: unknown): Parsed<GuideSnapshotTheme | undefined> {
   if (isFail(s)) return s;
   const palette = optStr(s.value, "palette", path);
   if (isFail(palette)) return palette;
-  return { ok: true, value: palette.value === undefined ? {} : { palette: palette.value } };
+  return {
+    ok: true,
+    value: palette.value === undefined ? {} : { palette: palette.value },
+  };
 }
 
 /** Parse an unknown value into a v1 snapshot. Never throws. */
@@ -486,24 +623,47 @@ export function parseGuideSnapshot(input: unknown): GuideSnapshotParseResult {
   if (isFail(object)) return object;
   const s = strict(
     object.value,
-    ["kind", "version", "exportedAt", "guide", "review", "source", "generator", "theme"],
-    "$",
+    [
+      "kind",
+      "version",
+      "exportedAt",
+      "guide",
+      "review",
+      "source",
+      "generator",
+      "theme",
+    ],
+    "$"
   );
   if (isFail(s)) return s;
-  if (s.value.kind !== GUIDE_SNAPSHOT_KIND) return fail("$.kind", `Expected ${GUIDE_SNAPSHOT_KIND}`);
+  if (s.value.kind !== GUIDE_SNAPSHOT_KIND)
+    return fail("$.kind", `Expected ${GUIDE_SNAPSHOT_KIND}`);
   if (s.value.version !== GUIDE_SNAPSHOT_VERSION) {
-    return fail("$.version", `Unsupported snapshot version: ${String(s.value.version)}`);
+    return fail(
+      "$.version",
+      `Unsupported snapshot version: ${String(s.value.version)}`
+    );
   }
-  const exportedAt = str(s.value.exportedAt, "$.exportedAt", { nonEmpty: true });
+  const exportedAt = str(s.value.exportedAt, "$.exportedAt", {
+    nonEmpty: true,
+  });
   if (isFail(exportedAt)) return exportedAt;
-  if (!Number.isFinite(Date.parse(exportedAt.value))) return fail("$.exportedAt", "Expected an ISO-compatible timestamp");
+  if (!Number.isFinite(Date.parse(exportedAt.value)))
+    return fail("$.exportedAt", "Expected an ISO-compatible timestamp");
   const guide = parseGuide(s.value.guide);
   if (isFail(guide)) return guide;
   const review = parseReview(s.value.review);
   if (isFail(review)) return review;
   if (guide.value.focused) {
-    const coverage = analyzeGuideCoverage(guide.value, parseDiffToFiles(review.value.rawPatch));
-    if (!coverage.complete) return fail("$.guide.sections", coverage.issues.map(issue => issue.message).join("\n"));
+    const coverage = analyzeGuideCoverage(
+      guide.value,
+      parseDiffToFiles(review.value.rawPatch)
+    );
+    if (!coverage.complete)
+      return fail(
+        "$.guide.sections",
+        coverage.issues.map((issue) => issue.message).join("\n")
+      );
   }
   const source = parseSource(s.value.source);
   if (isFail(source)) return source;
@@ -548,7 +708,10 @@ export interface GuidePatchFile {
 
 /** Per-file chunks of a unified diff with their resolved (post-image) path. */
 export function listGuidePatchFiles(rawPatch: string): GuidePatchFile[] {
-  return parseDiffToFiles(rawPatch).map((file) => ({ path: file.path, patch: file.patch }));
+  return parseDiffToFiles(rawPatch).map((file) => ({
+    path: file.path,
+    patch: file.patch,
+  }));
 }
 
 /**
@@ -558,19 +721,85 @@ export function listGuidePatchFiles(rawPatch: string): GuidePatchFile[] {
  * cost latency, never correctness.
  */
 const EXTENSION_LANGUAGES: Readonly<Record<string, string>> = {
-  ts: "typescript", mts: "typescript", cts: "typescript", tsx: "tsx",
-  js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "jsx",
-  json: "json", jsonc: "jsonc", json5: "json5",
-  py: "python", pyi: "python", rb: "ruby", rs: "rust", go: "go", java: "java", kt: "kotlin", kts: "kotlin",
-  swift: "swift", cs: "csharp", fs: "fsharp", cpp: "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp", hh: "cpp",
-  c: "c", h: "c", m: "objective-c", mm: "objective-cpp",
-  css: "css", scss: "scss", less: "less", html: "html", htm: "html", vue: "vue", svelte: "svelte", astro: "astro",
-  xml: "xml", svg: "xml", md: "markdown", mdx: "mdx", yaml: "yaml", yml: "yaml", toml: "toml", ini: "ini",
-  sh: "shellscript", bash: "shellscript", zsh: "shellscript", fish: "fish", ps1: "powershell",
-  sql: "sql", graphql: "graphql", gql: "graphql", proto: "proto", lua: "lua", php: "php", dart: "dart",
-  ex: "elixir", exs: "elixir", erl: "erlang", hs: "haskell", scala: "scala", clj: "clojure", r: "r",
-  pl: "perl", tf: "terraform", hcl: "hcl", zig: "zig", nix: "nix", ml: "ocaml", mli: "ocaml",
-  dockerfile: "docker", makefile: "make", cmake: "cmake", tex: "latex", diff: "diff", patch: "diff",
+  ts: "typescript",
+  mts: "typescript",
+  cts: "typescript",
+  tsx: "tsx",
+  js: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  jsx: "jsx",
+  json: "json",
+  jsonc: "jsonc",
+  json5: "json5",
+  py: "python",
+  pyi: "python",
+  rb: "ruby",
+  rs: "rust",
+  go: "go",
+  java: "java",
+  kt: "kotlin",
+  kts: "kotlin",
+  swift: "swift",
+  cs: "csharp",
+  fs: "fsharp",
+  cpp: "cpp",
+  cc: "cpp",
+  cxx: "cpp",
+  hpp: "cpp",
+  hh: "cpp",
+  c: "c",
+  h: "c",
+  m: "objective-c",
+  mm: "objective-cpp",
+  css: "css",
+  scss: "scss",
+  less: "less",
+  html: "html",
+  htm: "html",
+  vue: "vue",
+  svelte: "svelte",
+  astro: "astro",
+  xml: "xml",
+  svg: "xml",
+  md: "markdown",
+  mdx: "mdx",
+  yaml: "yaml",
+  yml: "yaml",
+  toml: "toml",
+  ini: "ini",
+  sh: "shellscript",
+  bash: "shellscript",
+  zsh: "shellscript",
+  fish: "fish",
+  ps1: "powershell",
+  sql: "sql",
+  graphql: "graphql",
+  gql: "graphql",
+  proto: "proto",
+  lua: "lua",
+  php: "php",
+  dart: "dart",
+  ex: "elixir",
+  exs: "elixir",
+  erl: "erlang",
+  hs: "haskell",
+  scala: "scala",
+  clj: "clojure",
+  r: "r",
+  pl: "perl",
+  tf: "terraform",
+  hcl: "hcl",
+  zig: "zig",
+  nix: "nix",
+  ml: "ocaml",
+  mli: "ocaml",
+  dockerfile: "docker",
+  makefile: "make",
+  cmake: "cmake",
+  tex: "latex",
+  diff: "diff",
+  patch: "diff",
 };
 
 const BASENAME_LANGUAGES: Readonly<Record<string, string>> = {
@@ -580,13 +809,20 @@ const BASENAME_LANGUAGES: Readonly<Record<string, string>> = {
 };
 
 /** Every grammar id `guideLanguageForPath` can return — the only chunks an export's `viewer.langs` pin can ever reference. */
-export const GUIDE_LANGUAGE_IDS: readonly string[] = [...new Set([...Object.values(EXTENSION_LANGUAGES), ...Object.values(BASENAME_LANGUAGES)])].sort();
+export const GUIDE_LANGUAGE_IDS: readonly string[] = [
+  ...new Set([
+    ...Object.values(EXTENSION_LANGUAGES),
+    ...Object.values(BASENAME_LANGUAGES),
+  ]),
+].sort();
 
 /** Shiki grammar id for a path, or undefined when the viewer should render plain text. */
 export function guideLanguageForPath(path: string): string | undefined {
   const base = path.split("/").pop() ?? path;
   const lowerBase = base.toLowerCase();
-  const byBasename = BASENAME_LANGUAGES[lowerBase.replace(/\.[^.]*$/, "")] ?? BASENAME_LANGUAGES[lowerBase];
+  const byBasename =
+    BASENAME_LANGUAGES[lowerBase.replace(/\.[^.]*$/, "")] ??
+    BASENAME_LANGUAGES[lowerBase];
   if (byBasename) return byBasename;
   const dot = lowerBase.lastIndexOf(".");
   if (dot < 0) return undefined;
@@ -655,11 +891,12 @@ export const GUIDE_SHARE_KEY_PARAM = "key";
  */
 export function resolveGuideViewerAssets(
   manifest: Omit<GuideViewerAssets, "baseUrl">,
-  options?: { readonly baseUrl?: string; readonly defaultBaseUrl?: string },
+  options?: { readonly baseUrl?: string; readonly defaultBaseUrl?: string }
 ): GuideViewerAssets {
   const candidate = options?.baseUrl?.trim();
   const fallback = options?.defaultBaseUrl ?? DEFAULT_GUIDE_VIEWER_BASE_URL;
-  const base = (candidate && normalizeGuideViewerBaseUrl(candidate)?.href) || fallback;
+  const base =
+    (candidate && normalizeGuideViewerBaseUrl(candidate)?.href) || fallback;
   return { ...manifest, baseUrl: base };
 }
 
@@ -667,11 +904,16 @@ export function resolveGuideViewerAssets(
 export const DEFAULT_GUIDE_VIEWER_BASE_URL = "https://guides.show/v1/";
 
 export function escapeHtmlText(input: string): string {
-  return input.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return input
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 function escapeHtmlAttribute(input: string): string {
-  return escapeHtmlText(input).replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  return escapeHtmlText(input)
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 /**
@@ -697,8 +939,15 @@ export function normalizeGuideViewerBaseUrl(input: string): URL | null {
   } catch {
     return null;
   }
-  const isLocalhost = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]";
-  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLocalhost)) return null;
+  const isLocalhost =
+    parsed.hostname === "localhost" ||
+    parsed.hostname === "127.0.0.1" ||
+    parsed.hostname === "[::1]";
+  if (
+    parsed.protocol !== "https:" &&
+    !(parsed.protocol === "http:" && isLocalhost)
+  )
+    return null;
   parsed.username = "";
   parsed.password = "";
   parsed.search = "";
@@ -712,11 +961,17 @@ function describeSource(snapshot: GuideSnapshotV1): string {
   const parts: string[] = [];
   switch (s.kind) {
     case "pr":
-      parts.push(s.pr?.number !== undefined ? `Pull request #${s.pr.number}` : "Pull request");
+      parts.push(
+        s.pr?.number !== undefined
+          ? `Pull request #${s.pr.number}`
+          : "Pull request"
+      );
       if (s.pr?.title) parts.push(`— ${s.pr.title}`);
       break;
     case "commit":
-      parts.push(`Commit ${s.commitSha ? s.commitSha.slice(0, 12) : ""}`.trim());
+      parts.push(
+        `Commit ${s.commitSha ? s.commitSha.slice(0, 12) : ""}`.trim()
+      );
       break;
     case "workspace":
       parts.push("Multi-repository workspace changes");
@@ -730,7 +985,10 @@ function describeSource(snapshot: GuideSnapshotV1): string {
 }
 
 /** An exported excerpt keeps the original side/line numbers without needing a hosted viewer. */
-function renderFocusedBlockHtml(ref: GuideDiffRef, files: ReturnType<typeof parseDiffToFiles>): string {
+function renderFocusedBlockHtml(
+  ref: GuideDiffRef,
+  files: ReturnType<typeof parseDiffToFiles>
+): string {
   const resolved = resolveGuideBlock(ref, files);
   if ("error" in resolved) return `<p>${escapeHtmlText(resolved.error)}</p>`;
   const patch = displayPatch(resolved.file.patch);
@@ -745,14 +1003,25 @@ function renderFocusedBlockHtml(ref: GuideDiffRef, files: ReturnType<typeof pars
       newLine = Number(header[3]);
       inHunk = true;
       rows.push(`<span class="pgr-hunk">${escapeHtmlText(line)}</span>`);
-    } else if (inHunk && (line[0] === "+" || line[0] === "-" || line[0] === " ")) {
+    } else if (
+      inHunk &&
+      (line[0] === "+" || line[0] === "-" || line[0] === " ")
+    ) {
       const oldNumber = line[0] === "+" ? "" : String(oldLine++);
       const newNumber = line[0] === "-" ? "" : String(newLine++);
-      const kind = line[0] === "+" ? "add" : line[0] === "-" ? "delete" : "context";
-      rows.push(`<span class="pgr-line ${kind}"><span class="pgr-number">${oldNumber}</span><span class="pgr-number">${newNumber}</span><code>${escapeHtmlText(line)}</code></span>`);
+      const kind =
+        line[0] === "+" ? "add" : line[0] === "-" ? "delete" : "context";
+      rows.push(
+        `<span class="pgr-line ${kind}"><span class="pgr-number">${oldNumber}</span><span class="pgr-number">${newNumber}</span><code>${escapeHtmlText(line)}</code></span>`
+      );
     }
   }
-  const ranges = [ref.oldRange && `old ${ref.oldRange.start}–${ref.oldRange.end}`, ref.newRange && `new ${ref.newRange.start}–${ref.newRange.end}`].filter(Boolean).join(", ");
+  const ranges = [
+    ref.oldRange && `old ${ref.oldRange.start}–${ref.oldRange.end}`,
+    ref.newRange && `new ${ref.newRange.start}–${ref.newRange.end}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
   const label = `${ref.file}${ranges ? ` · ${ranges}` : ""}${ref.kind === "context" ? " · Repository context" : ""}`;
   return `<details open class="pgr-block"><summary>${escapeHtmlText(label)}</summary>${ref.summary ? `<pre class="prose">${escapeHtmlText(ref.summary)}</pre>` : ""}<pre class="pgr-code">${rows.length ? rows.join("") : escapeHtmlText(patch)}</pre></details>`;
 }
@@ -764,15 +1033,21 @@ function renderFocusedBlockHtml(ref: GuideDiffRef, files: ReturnType<typeof pars
  */
 export function renderGuideFallbackHtml(snapshot: GuideSnapshotV1): string {
   const g = snapshot.guide;
-  const patchFiles = g.focused ? parseDiffToFiles(snapshot.review.rawPatch) : [];
+  const patchFiles = g.focused
+    ? parseDiffToFiles(snapshot.review.rawPatch)
+    : [];
   const sections = g.sections
     .map((section, index) => {
-      const files = g.focused ? section.diffs.map(ref => renderFocusedBlockHtml(ref, patchFiles)).join("\n") : section.diffs
-        .map(
-          (ref) =>
-            `<li><code>${escapeHtmlText(ref.file)}</code>${ref.summary ? ` — ${escapeHtmlText(ref.summary)}` : ""}</li>`,
-        )
-        .join("");
+      const files = g.focused
+        ? section.diffs
+            .map((ref) => renderFocusedBlockHtml(ref, patchFiles))
+            .join("\n")
+        : section.diffs
+            .map(
+              (ref) =>
+                `<li><code>${escapeHtmlText(ref.file)}</code>${ref.summary ? ` — ${escapeHtmlText(ref.summary)}` : ""}</li>`
+            )
+            .join("");
       return `<section>
 <h2>${index + 1}. ${escapeHtmlText(section.title)}</h2>
 <pre class="prose">${escapeHtmlText(section.overview)}</pre>
@@ -784,7 +1059,9 @@ ${files ? (g.focused ? files : `<ul>${files}</ul>`) : ""}
     ? `<section><h2>Everything else</h2><ul>${g.unplacedFiles.map((f) => `<li><code>${escapeHtmlText(f)}</code></li>`).join("")}</ul></section>`
     : "";
   const gen = snapshot.generator;
-  const genLine = gen?.engine ? `Generated by ${escapeHtmlText(gen.engine)}${gen.model ? ` (${escapeHtmlText(gen.model)})` : ""}` : "";
+  const genLine = gen?.engine
+    ? `Generated by ${escapeHtmlText(gen.engine)}${gen.model ? ` (${escapeHtmlText(gen.model)})` : ""}`
+    : "";
   const prLink = snapshot.source.pr?.url
     ? ` · <a href="${escapeHtmlAttribute(snapshot.source.pr.url)}" rel="noopener noreferrer">${escapeHtmlText(snapshot.source.pr.url)}</a>`
     : "";
@@ -835,7 +1112,10 @@ body.pgr-fallback-body{margin:0;background:#f5f7f6}
  * is referenced from `options.viewer`, never embedded (D1).
  * Throws only when `viewer.baseUrl` is not an https URL (or http localhost).
  */
-export function createGuideHtml(snapshot: GuideSnapshotV1, options: GuideHtmlOptions): string {
+export function createGuideHtml(
+  snapshot: GuideSnapshotV1,
+  options: GuideHtmlOptions
+): string {
   const head = buildGuideHead({
     viewer: options.viewer,
     title: snapshot.guide.title,
@@ -878,7 +1158,8 @@ export function createGuideShellHtml(options: GuideShellHtmlOptions): string {
   const head = buildGuideHead({
     viewer: options.viewer,
     title: "Guided Review",
-    description: "A Plannotator Guided Review. The guide is end-to-end encrypted; the key travels in the link.",
+    description:
+      "A Plannotator Guided Review. The guide is end-to-end encrypted; the key travels in the link.",
     languages: [],
     hosted: options.hosted,
     payloadUrl: options.payloadUrl,
@@ -907,23 +1188,36 @@ interface GuideHeadInput {
 }
 
 /** Shared `<head>` + viewer `<script>` for exported and hosted guide pages. */
-function buildGuideHead(input: GuideHeadInput): { head: string; script: string } {
+function buildGuideHead(input: GuideHeadInput): {
+  head: string;
+  script: string;
+} {
   const base = normalizeGuideViewerBaseUrl(input.viewer.baseUrl);
-  if (!base) throw new Error(`Refusing to embed a non-https viewer base URL: ${input.viewer.baseUrl}`);
+  if (!base)
+    throw new Error(
+      `Refusing to embed a non-https viewer base URL: ${input.viewer.baseUrl}`
+    );
   const origin = base.origin;
   const jsUrl = new URL(input.viewer.js, base).href;
   const cssUrl = new URL(input.viewer.css, base).href;
-  const integrityAttr = (value?: string) => (value ? ` integrity="${escapeHtmlAttribute(value)}"` : "");
+  const integrityAttr = (value?: string) =>
+    value ? ` integrity="${escapeHtmlAttribute(value)}"` : "";
   const langs = input.viewer.langs ?? {};
   const preloads = (input.staticOnly ? [] : input.languages)
     .map((lang) => langs[lang])
     .filter((path): path is string => typeof path === "string")
-    .map((path) => `<link rel="modulepreload" href="${escapeHtmlAttribute(new URL(path, base).href)}" crossorigin="anonymous">`)
+    .map(
+      (path) =>
+        `<link rel="modulepreload" href="${escapeHtmlAttribute(new URL(path, base).href)}" crossorigin="anonymous">`
+    )
     .join("\n");
   // A hosted page fetches its payload from its own origin; a downloaded file
   // only ever talks to the viewer origin.
   const hostedOrigin = input.hosted ? safeOrigin(input.hosted.url) : null;
-  const connectSrc = hostedOrigin && hostedOrigin !== origin ? `${origin} ${hostedOrigin}` : origin;
+  const connectSrc =
+    hostedOrigin && hostedOrigin !== origin
+      ? `${origin} ${hostedOrigin}`
+      : origin;
   const csp = [
     "default-src 'none'",
     `script-src ${origin} 'wasm-unsafe-eval' blob:`,
@@ -950,7 +1244,9 @@ function buildGuideHead(input: GuideHeadInput): { head: string; script: string }
         `<meta name="robots" content="noindex">`,
       ].join("\n")
     : "";
-  const payloadMeta = input.payloadUrl ? `<meta name="${GUIDE_PAYLOAD_META_NAME}" content="${escapeHtmlAttribute(input.payloadUrl)}">` : "";
+  const payloadMeta = input.payloadUrl
+    ? `<meta name="${GUIDE_PAYLOAD_META_NAME}" content="${escapeHtmlAttribute(input.payloadUrl)}">`
+    : "";
   // A hosted plain guide's URL is the whole capability, and a file put on
   // some web host is no different: outbound links (the PR link, links in
   // overviews) must never carry the page URL as Referer.
@@ -964,14 +1260,18 @@ function buildGuideHead(input: GuideHeadInput): { head: string; script: string }
     `<title>${escapeHtmlText(input.title)} · Guided Review</title>`,
     hostedMeta,
     payloadMeta,
-    input.staticOnly ? "" : `<link rel="stylesheet" href="${escapeHtmlAttribute(cssUrl)}"${integrityAttr(input.viewer.cssIntegrity)} crossorigin="anonymous">`,
+    input.staticOnly
+      ? ""
+      : `<link rel="stylesheet" href="${escapeHtmlAttribute(cssUrl)}"${integrityAttr(input.viewer.cssIntegrity)} crossorigin="anonymous">`,
     preloads,
     `<style>${FALLBACK_STYLE}</style>`,
   ]
     .filter((line) => line.length > 0)
     .join("\n");
   // shortcut: keep focused exports self-contained until a compatible hosted viewer is deployed.
-  const script = input.staticOnly ? "" : `<script type="module" src="${escapeHtmlAttribute(jsUrl)}"${integrityAttr(input.viewer.jsIntegrity)} crossorigin="anonymous"></script>`;
+  const script = input.staticOnly
+    ? ""
+    : `<script type="module" src="${escapeHtmlAttribute(jsUrl)}"${integrityAttr(input.viewer.jsIntegrity)} crossorigin="anonymous"></script>`;
   return { head, script };
 }
 
@@ -987,7 +1287,9 @@ function hostedSiteName(url: string): string {
 function safeOrigin(url: string): string | null {
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.origin : null;
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+      ? parsed.origin
+      : null;
   } catch {
     return null;
   }

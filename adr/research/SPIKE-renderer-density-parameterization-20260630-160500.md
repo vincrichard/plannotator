@@ -24,27 +24,29 @@ So today there is **no** way to scale the renderer — every size is a literal u
 
 ## Options (with tradeoffs)
 
-**A. CSS-variable size/rhythm layer (recommended).**
-Introduce a small set of `--md-*` variables for the type scale + block rhythm (e.g. `--md-h1`, `--md-h2`, `--md-body`, `--md-block-gap`, `--md-code`), have the renderer's elements read them, default them to today's plan values (so the plan viewer is visually unchanged), and add a `.md-compact` scope that sets smaller values for the PR panels.
-- *Dynamic:* density becomes a real knob — compact/default now, and trivially user-tunable later (it can hang off `configStore`, like the diff font size already does).
-- *Cost:* the ~9 components must read the vars instead of literal utilities (replace `text-2xl` → a var-backed class/`style`, `mb-4` → `var(--md-block-gap)`). One-time edit, but it touches shared components used by the plan viewer — needs defaults pinned to current values so the plan is pixel-identical.
-- *Matches precedent:* same shape as `--diff-font-size-override` and the `--text-*` scale.
+**A. CSS-variable size/rhythm layer (recommended).** Introduce a small set of `--md-*` variables for the type scale + block rhythm (e.g. `--md-h1`, `--md-h2`, `--md-body`, `--md-block-gap`, `--md-code`), have the renderer's elements read them, default them to today's plan values (so the plan viewer is visually unchanged), and add a `.md-compact` scope that sets smaller values for the PR panels.
 
-**A-lite. Pure CSS override scope (least churn).**
-Leave the components alone; add a `.md-compact` scope in CSS with element selectors (`.md-compact h1 { font-size:…; margin:… }`) that beat the inline utilities by specificity (element+class > class), exactly how `--diff-font-size-override`'s scoped selector overrides today.
-- *Pro:* zero component changes; isolated to one CSS block; can't regress the plan viewer.
-- *Con:* brittle — it has to mirror every size/margin the components set, and silently drifts if a component's class changes. A "shadow stylesheet."
+- _Dynamic:_ density becomes a real knob — compact/default now, and trivially user-tunable later (it can hang off `configStore`, like the diff font size already does).
+- _Cost:_ the ~9 components must read the vars instead of literal utilities (replace `text-2xl` → a var-backed class/`style`, `mb-4` → `var(--md-block-gap)`). One-time edit, but it touches shared components used by the plan viewer — needs defaults pinned to current values so the plan is pixel-identical.
+- _Matches precedent:_ same shape as `--diff-font-size-override` and the `--text-*` scale.
+
+**A-lite. Pure CSS override scope (least churn).** Leave the components alone; add a `.md-compact` scope in CSS with element selectors (`.md-compact h1 { font-size:…; margin:… }`) that beat the inline utilities by specificity (element+class > class), exactly how `--diff-font-size-override`'s scoped selector overrides today.
+
+- _Pro:_ zero component changes; isolated to one CSS block; can't regress the plan viewer.
+- _Con:_ brittle — it has to mirror every size/margin the components set, and silently drifts if a component's class changes. A "shadow stylesheet."
 
 **B. `density`/`size` prop drilled through BlockRenderer + every block component.**
-- *Pro:* explicit, type-safe.
-- *Con:* most invasive — every component grows a prop and a density→class map. Verbose, and the prop has to be threaded through `groupBlocks`/Viewer too. Least elegant.
+
+- _Pro:_ explicit, type-safe.
+- _Con:_ most invasive — every component grows a prop and a density→class map. Verbose, and the prop has to be threaded through `groupBlocks`/Viewer too. Least elegant.
 
 **C. Tailwind `prose` + `prose-sm`.**
+
 - Would mean rewriting the renderer onto the typography plugin (dropping the per-element utilities). Big rewrite, not how anything here renders. Rejected.
 
 ## Recommendation (for the spec)
 
-Go with **A — the `--md-*` CSS-variable layer**, defaulted to the current plan values and overridden by a `.md-compact` scope on the PR panels. It's the only option that's both *clean* (one source of truth for the type scale + rhythm) and *dynamic* (compact today, user-tunable later via `configStore`, just like the diff font size). It directly reuses two existing patterns (`--text-*` scale, `--diff-font-size-override`).
+Go with **A — the `--md-*` CSS-variable layer**, defaulted to the current plan values and overridden by a `.md-compact` scope on the PR panels. It's the only option that's both _clean_ (one source of truth for the type scale + rhythm) and _dynamic_ (compact today, user-tunable later via `configStore`, just like the diff font size). It directly reuses two existing patterns (`--text-*` scale, `--diff-font-size-override`).
 
 Use **A-lite** only if we want to ship the PR-panel fix with zero risk to the plan viewer first, and migrate to A later — but A-lite's shadow stylesheet is debt, so prefer A unless we're time-boxed.
 

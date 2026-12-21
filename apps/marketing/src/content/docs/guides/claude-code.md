@@ -74,13 +74,19 @@ When matched, the hook:
 5. Returns a JSON response to stdout that Claude Code interprets
 
 **Approve** returns:
+
 ```json
-{"hookSpecificOutput":{"decision":{"behavior":"allow"}}}
+{ "hookSpecificOutput": { "decision": { "behavior": "allow" } } }
 ```
 
 **Deny** returns:
+
 ```json
-{"hookSpecificOutput":{"decision":{"behavior":"deny","message":"<feedback>"}}}
+{
+  "hookSpecificOutput": {
+    "decision": { "behavior": "deny", "message": "<feedback>" }
+  }
+}
 ```
 
 ## Permission mode

@@ -6,6 +6,4 @@ type IsRequired<T, K extends keyof T> = {} extends Pick<T, K> ? false : true;
 type RuntimeRequiresFileInfo = Assert<
   IsRequired<ReviewGitRuntime, "getFileInfo">
 >;
-type RuntimeRequiresReadLink = Assert<
-  IsRequired<ReviewGitRuntime, "readLink">
->;
+type RuntimeRequiresReadLink = Assert<IsRequired<ReviewGitRuntime, "readLink">>;

@@ -1,4 +1,4 @@
-import React, { useLayoutEffect } from 'react';
+import React, { useLayoutEffect } from "react";
 
 /**
  * What a collapsed generated file's card shows instead of an empty body
@@ -35,13 +35,15 @@ export const GeneratedFileNotice: React.FC<{
         e.stopPropagation();
         onExpand();
       }}
-      className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs leading-relaxed text-muted-foreground border-b border-border bg-muted/30 hover:bg-muted/60 transition-colors cursor-pointer"
+      className="text-muted-foreground border-border bg-muted/30 hover:bg-muted/60 flex w-full cursor-pointer items-center gap-2 border-b px-4 py-2 text-left text-xs leading-relaxed transition-colors"
       title="Expand diff"
     >
       <span>Generated file collapsed</span>
       <span className="flex items-center gap-1.5 font-mono">
         {additions > 0 && <span className="text-success">+{additions}</span>}
-        {deletions > 0 && <span className="text-destructive">-{deletions}</span>}
+        {deletions > 0 && (
+          <span className="text-destructive">-{deletions}</span>
+        )}
       </span>
       <span className="ml-auto underline decoration-dotted underline-offset-2">
         Click to view

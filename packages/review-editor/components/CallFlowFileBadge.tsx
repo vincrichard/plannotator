@@ -1,14 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Popover } from '@base-ui/react/popover';
-import type { CallFlowNode } from '@plannotator/shared/call-flow-types';
-import { getCallFlowTreesForFiles } from '@plannotator/shared/call-flow-types';
-import { useReviewStateOptional } from '../dock/ReviewStateContext';
-import {
-  CallFlowTreeView,
-  selectionForCallFlowNode,
-} from './CallFlowTreeView';
-import { CallFlowRawView } from './CallFlowRawView';
-import { splitCallFlowFilePath } from '../utils/callFlowPresentation';
+import { Popover } from "@base-ui/react/popover";
+import type { CallFlowNode } from "@plannotator/shared/call-flow-types";
+import { getCallFlowTreesForFiles } from "@plannotator/shared/call-flow-types";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+
+import { useReviewStateOptional } from "../dock/ReviewStateContext";
+import { splitCallFlowFilePath } from "../utils/callFlowPresentation";
+import { CallFlowRawView } from "./CallFlowRawView";
+import { CallFlowTreeView, selectionForCallFlowNode } from "./CallFlowTreeView";
 
 const CLOSE_DELAY_MS = 250;
 // Hover intent: scrolling the diff drags file headers under a stationary
@@ -20,47 +18,77 @@ const OPEN_DELAY_MS = 100;
 const SCROLL_SETTLE_MS = 160;
 
 /** Per-file call-flow Lens. The same shared analysis powers this and the Dock. */
-export const CallFlowFileBadge: React.FC<{ filePath: string; oldPath?: string }> = ({ filePath, oldPath }) => {
+export const CallFlowFileBadge: React.FC<{
+  filePath: string;
+  oldPath?: string;
+}> = ({ filePath, oldPath }) => {
   const state = useReviewStateOptional();
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<'paths' | 'raw'>('paths');
+  const [view, setView] = useState<"paths" | "raw">("paths");
   const annotationDraftActiveRef = useRef(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pointerInsideRef = useRef(false);
-  useEffect(() => () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    if (openTimer.current) clearTimeout(openTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      if (openTimer.current) clearTimeout(openTimer.current);
+    },
+    []
+  );
   const analysis = state?.callFlowAnalysis;
   const focusFiles = useMemo(
-    () => oldPath && oldPath !== filePath ? [filePath, oldPath] : [filePath],
-    [filePath, oldPath],
+    () => (oldPath && oldPath !== filePath ? [filePath, oldPath] : [filePath]),
+    [filePath, oldPath]
   );
-  const impacts = useMemo(() => analysis?.status === 'ready'
-    ? [
-        ...(analysis.data.fileImpacts[filePath] ?? []),
-        ...(oldPath && oldPath !== filePath ? analysis.data.fileImpacts[oldPath] ?? [] : []),
-      ]
-    : [], [analysis, filePath, oldPath]);
+  const impacts = useMemo(
+    () =>
+      analysis?.status === "ready"
+        ? [
+            ...(analysis.data.fileImpacts[filePath] ?? []),
+            ...(oldPath && oldPath !== filePath
+              ? (analysis.data.fileImpacts[oldPath] ?? [])
+              : []),
+          ]
+        : [],
+    [analysis, filePath, oldPath]
+  );
   const trees = useMemo(
-    () => analysis?.status === 'ready' ? getCallFlowTreesForFiles(analysis.data.trees, focusFiles) : [],
-    [analysis, focusFiles],
+    () =>
+      analysis?.status === "ready"
+        ? getCallFlowTreesForFiles(analysis.data.trees, focusFiles)
+        : [],
+    [analysis, focusFiles]
   );
-  const rawSections = useMemo(() => trees.flatMap((tree, index) => (
-    tree.raw === undefined
-      ? []
-      : [{
-          key: `${tree.entry}:${index}`,
-          label: tree.entry,
-          raw: tree.raw,
-          rawLineStart: tree.rawLineStart,
-        }]
-  )), [trees]);
-  const displayPath = useMemo(() => splitCallFlowFilePath(filePath), [filePath]);
-  const skippedLanguage = useMemo(() => analysis?.status === 'ready'
-    ? analysis.data.skippedLanguages.find((language) => language.files.some((file) => focusFiles.includes(file)))
-    : undefined, [analysis, focusFiles]);
+  const rawSections = useMemo(
+    () =>
+      trees.flatMap((tree, index) =>
+        tree.raw === undefined
+          ? []
+          : [
+              {
+                key: `${tree.entry}:${index}`,
+                label: tree.entry,
+                raw: tree.raw,
+                rawLineStart: tree.rawLineStart,
+              },
+            ]
+      ),
+    [trees]
+  );
+  const displayPath = useMemo(
+    () => splitCallFlowFilePath(filePath),
+    [filePath]
+  );
+  const skippedLanguage = useMemo(
+    () =>
+      analysis?.status === "ready"
+        ? analysis.data.skippedLanguages.find((language) =>
+            language.files.some((file) => focusFiles.includes(file))
+          )
+        : undefined,
+    [analysis, focusFiles]
+  );
   const cancelClose = () => {
     if (!closeTimer.current) return;
     clearTimeout(closeTimer.current);
@@ -114,9 +142,12 @@ export const CallFlowFileBadge: React.FC<{ filePath: string; oldPath?: string }>
         }
       }, SCROLL_SETTLE_MS);
     };
-    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener("scroll", onScroll, {
+      capture: true,
+      passive: true,
+    });
     return () => {
-      window.removeEventListener('scroll', onScroll, { capture: true });
+      window.removeEventListener("scroll", onScroll, { capture: true });
       if (settleTimer) clearTimeout(settleTimer);
     };
   }, [open]);
@@ -141,18 +172,30 @@ export const CallFlowFileBadge: React.FC<{ filePath: string; oldPath?: string }>
     );
   }
 
-  if (analysis.status === 'idle' || analysis.status === 'loading' || impacts.length === 0) {
-    const failed = analysis.status === 'error';
+  if (
+    analysis.status === "idle" ||
+    analysis.status === "loading" ||
+    impacts.length === 0
+  ) {
+    const failed = analysis.status === "error";
     return (
       <button
         type="button"
-        className={`call-flow-file-badge ${failed ? 'call-flow-file-badge-error' : 'call-flow-file-badge-disabled'}`}
+        className={`call-flow-file-badge ${failed ? "call-flow-file-badge-error" : "call-flow-file-badge-disabled"}`}
         onClick={failed ? state.openCallFlowPanel : undefined}
         disabled={!failed}
-        title={failed ? 'Call-flow analysis needs attention' : analysis.status === 'loading' ? 'Tracing call flow…' : 'No changed call paths in this file'}
+        title={
+          failed
+            ? "Call-flow analysis needs attention"
+            : analysis.status === "loading"
+              ? "Tracing call flow…"
+              : "No changed call paths in this file"
+        }
       >
         <span className="call-flow-file-badge-label">flow</span>
-        <span className="call-flow-file-badge-count">{failed ? '!' : analysis.status === 'loading' ? '…' : '0'}</span>
+        <span className="call-flow-file-badge-count">
+          {failed ? "!" : analysis.status === "loading" ? "…" : "0"}
+        </span>
       </button>
     );
   }
@@ -166,41 +209,74 @@ export const CallFlowFileBadge: React.FC<{ filePath: string; oldPath?: string }>
         setOpen(nextOpen);
       }}
     >
-      <Popover.Trigger render={
-        <button
-          type="button"
-          className="call-flow-file-badge"
-          onMouseEnter={() => { pointerInsideRef.current = true; scheduleOpen(); }}
-          onMouseLeave={() => { pointerInsideRef.current = false; cancelScheduledOpen(); scheduleClose(); }}
-          title={`${impacts.length} changed call-flow ${impacts.length === 1 ? 'step' : 'steps'} in this file`}
-          aria-label={`Call-flow impact for ${filePath}`}
-        />
-      }>
+      <Popover.Trigger
+        render={
+          <button
+            type="button"
+            className="call-flow-file-badge"
+            onMouseEnter={() => {
+              pointerInsideRef.current = true;
+              scheduleOpen();
+            }}
+            onMouseLeave={() => {
+              pointerInsideRef.current = false;
+              cancelScheduledOpen();
+              scheduleClose();
+            }}
+            title={`${impacts.length} changed call-flow ${impacts.length === 1 ? "step" : "steps"} in this file`}
+            aria-label={`Call-flow impact for ${filePath}`}
+          />
+        }
+      >
         <span className="call-flow-file-badge-label">flow</span>
         <span className="call-flow-file-badge-count">{impacts.length}</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="z-[100]">
           <Popover.Popup
-            className="call-flow-popover shadow-lg popover-enter"
+            className="call-flow-popover popover-enter shadow-lg"
             data-call-flow-lens="true"
             initialFocus={false}
-            onMouseEnter={() => { pointerInsideRef.current = true; cancelClose(); }}
-            onMouseLeave={() => { pointerInsideRef.current = false; scheduleClose(); }}
+            onMouseEnter={() => {
+              pointerInsideRef.current = true;
+              cancelClose();
+            }}
+            onMouseLeave={() => {
+              pointerInsideRef.current = false;
+              scheduleClose();
+            }}
           >
             <div className="call-flow-popover-header">
               <div className="call-flow-popover-title" title={filePath}>
-                <span className="call-flow-popover-path">{displayPath.name}</span>
+                <span className="call-flow-popover-path">
+                  {displayPath.name}
+                </span>
                 <span className="call-flow-popover-meta">
-                  {trees.length} {trees.length === 1 ? 'path' : 'paths'} · {impacts.length} changed
+                  {trees.length} {trees.length === 1 ? "path" : "paths"} ·{" "}
+                  {impacts.length} changed
                 </span>
               </div>
-              <div className="call-flow-popover-view-switch" aria-label="Call flow Lens view">
-                <button type="button" aria-pressed={view === 'paths'} onClick={() => setView('paths')}>Paths</button>
-                <button type="button" aria-pressed={view === 'raw'} onClick={() => setView('raw')}>Raw</button>
+              <div
+                className="call-flow-popover-view-switch"
+                aria-label="Call flow Lens view"
+              >
+                <button
+                  type="button"
+                  aria-pressed={view === "paths"}
+                  onClick={() => setView("paths")}
+                >
+                  Paths
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={view === "raw"}
+                  onClick={() => setView("raw")}
+                >
+                  Raw
+                </button>
               </div>
             </div>
-            {view === 'paths' ? (
+            {view === "paths" ? (
               <CallFlowTreeView
                 trees={trees}
                 onOpenNode={openNode}
@@ -230,7 +306,14 @@ export const CallFlowFileBadge: React.FC<{ filePath: string; oldPath?: string }>
                 compact
               />
             )}
-            <button type="button" className="call-flow-open-dock" onClick={() => { closeLens(); state.openCallFlowPanel(); }}>
+            <button
+              type="button"
+              className="call-flow-open-dock"
+              onClick={() => {
+                closeLens();
+                state.openCallFlowPanel();
+              }}
+            >
               Open full call flow
               <span aria-hidden="true">→</span>
             </button>

@@ -26,6 +26,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
+
 import {
   parseTailscaleSelfIdentity,
   serveStatusProxy,
@@ -33,6 +34,7 @@ import {
   TAILSCALE_SERVE_TIMEOUT_MS,
   type TailscaleRunResult,
 } from "@plannotator/shared/tailscale";
+
 import { inboxTlsDir, lanAddress } from "./inbox-lan";
 
 /** The macOS application firewall: off, on (macOS asks per app), or blocking every incoming connection. Unknown elsewhere. */
@@ -43,7 +45,15 @@ export type FirewallState = "off" | "on" | "block_all" | "unknown";
  * installed, as the Mac App Store app is without its command-line tool).
  * `no_answer`: the command did not answer within its time limit.
  */
-export type TailscaleBackend = "running" | "stopped" | "signed_out" | "needs_approval" | "starting" | "cli_missing" | "no_answer" | "unknown";
+export type TailscaleBackend =
+  | "running"
+  | "stopped"
+  | "signed_out"
+  | "needs_approval"
+  | "starting"
+  | "cli_missing"
+  | "no_answer"
+  | "unknown";
 
 export interface PairingChecks {
   wifi: {
@@ -83,7 +93,10 @@ export interface PairingProbes {
 }
 
 /** How the checks run `tailscale`: a sync seam (tests' scripted runners) or the async default. */
-export type PairingTailscaleRunner = (args: string[], timeoutMs: number) => TailscaleRunResult | Promise<TailscaleRunResult>;
+export type PairingTailscaleRunner = (
+  args: string[],
+  timeoutMs: number
+) => TailscaleRunResult | Promise<TailscaleRunResult>;
 
 const PROBE_TIMEOUT_MS = 2_000;
 const SOCKETFILTERFW = "/usr/libexec/ApplicationFirewall/socketfilterfw";
@@ -101,9 +114,25 @@ const SOCKETFILTERFW = "/usr/libexec/ApplicationFirewall/socketfilterfw";
  * close. Settling on exit alone would not hold either, for the same reason:
  * `close` waits for the pipes, so only the timer ends a lingering read.
  */
-export function runQuietly(command: string, args: string[], timeoutMs: number): Promise<TailscaleRunResult> {
-  const path = command.includes("/") ? (existsSync(command) ? command : null) : Bun.which(command);
-  if (!path) return Promise.resolve({ error: Object.assign(new Error(`${command}: not found on PATH`), { code: "ENOENT" }), status: null, stdout: "", stderr: "" });
+export function runQuietly(
+  command: string,
+  args: string[],
+  timeoutMs: number
+): Promise<TailscaleRunResult> {
+  const path = command.includes("/")
+    ? existsSync(command)
+      ? command
+      : null
+    : Bun.which(command);
+  if (!path)
+    return Promise.resolve({
+      error: Object.assign(new Error(`${command}: not found on PATH`), {
+        code: "ENOENT",
+      }),
+      status: null,
+      stdout: "",
+      stderr: "",
+    });
   const group = process.platform !== "win32";
   return new Promise((resolve) => {
     let stdout = "";
@@ -118,16 +147,27 @@ export function runQuietly(command: string, args: string[], timeoutMs: number): 
       resolve(result);
     };
     try {
-      child = spawn(path, args, { stdio: ["ignore", "pipe", "pipe"], detached: group, windowsHide: true });
+      child = spawn(path, args, {
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: group,
+        windowsHide: true,
+      });
     } catch (cause) {
-      finish({ error: cause instanceof Error ? cause : new Error(String(cause)), status: null, stdout: "", stderr: "" });
+      finish({
+        error: cause instanceof Error ? cause : new Error(String(cause)),
+        status: null,
+        stdout: "",
+        stderr: "",
+      });
       return;
     }
     child.stdout?.setEncoding("utf8");
     child.stderr?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => (stdout += chunk));
     child.stderr?.on("data", (chunk: string) => (stderr += chunk));
-    child.on("error", (error) => finish({ error, status: null, stdout, stderr }));
+    child.on("error", (error) =>
+      finish({ error, status: null, stdout, stderr })
+    );
     child.on("close", (status) => finish({ status, stdout, stderr }));
     timer = setTimeout(() => {
       try {
@@ -138,7 +178,14 @@ export function runQuietly(command: string, args: string[], timeoutMs: number): 
       }
       child.stdout?.destroy();
       child.stderr?.destroy();
-      finish({ error: Object.assign(new Error(`${command} did not answer in time`), { code: "ETIMEDOUT" }), status: null, stdout, stderr });
+      finish({
+        error: Object.assign(new Error(`${command} did not answer in time`), {
+          code: "ETIMEDOUT",
+        }),
+        status: null,
+        stdout,
+        stderr,
+      });
     }, timeoutMs);
   });
 }
@@ -147,7 +194,11 @@ export function runQuietly(command: string, args: string[], timeoutMs: number): 
  * `value`, or `fallback` once `ms` have passed: no probe (a seam that never
  * answers included) can hold a read of the checks past its deadline.
  */
-function withDeadline<T>(value: T | Promise<T>, ms: number, fallback: T): Promise<T> {
+function withDeadline<T>(
+  value: T | Promise<T>,
+  ms: number,
+  fallback: T
+): Promise<T> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(fallback), ms);
     Promise.resolve(value).then(
@@ -158,7 +209,7 @@ function withDeadline<T>(value: T | Promise<T>, ms: number, fallback: T): Promis
       () => {
         clearTimeout(timer);
         resolve(fallback);
-      },
+      }
     );
   });
 }
@@ -167,20 +218,25 @@ function withDeadline<T>(value: T | Promise<T>, ms: number, fallback: T): Promis
 export const PAIRING_CHECKS_DEADLINE_MS = 15_000;
 
 /** The default Tailscale runner for the checks: the CLI on PATH, asynchronously. */
-export const runTailscaleQuietly: PairingTailscaleRunner = (args, timeoutMs) => runQuietly("tailscale", args, timeoutMs);
+export const runTailscaleQuietly: PairingTailscaleRunner = (args, timeoutMs) =>
+  runQuietly("tailscale", args, timeoutMs);
 
 /**
  * `socketfilterfw --getglobalstate` and `--getblockall`, as macOS prints them
  * ("Firewall is enabled. (State = 1)", "Firewall has block all state set to
  * enabled." or the older "Block all DISABLED!"). Anything else is unknown.
  */
-export function parseFirewallState(globalState: string, blockAll: string): FirewallState {
+export function parseFirewallState(
+  globalState: string,
+  blockAll: string
+): FirewallState {
   const global = globalState.toLowerCase();
   if (/disabled|state = 0/.test(global)) return "off";
   if (!/enabled|state = [12]/.test(global)) return "unknown";
   const block = blockAll.toLowerCase();
   if (/disabled/.test(block)) return "on";
-  if (/enabled|block all/.test(block) || /state = 2/.test(global)) return "block_all";
+  if (/enabled|block all/.test(block) || /state = 2/.test(global))
+    return "block_all";
   return "on";
 }
 
@@ -197,14 +253,19 @@ export function parseIpconfigSsid(summary: string): string | null {
  * whether HTTPS certificates are on (`CertDomains`). An answer that is not
  * a status document is `unknown`.
  */
-export function parseTailscaleBackend(stdout: string): { state: TailscaleBackend; login: string | null; https_certs: boolean | null } {
+export function parseTailscaleBackend(stdout: string): {
+  state: TailscaleBackend;
+  login: string | null;
+  https_certs: boolean | null;
+} {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
   } catch {
     return { state: "unknown", login: null, https_certs: null };
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { state: "unknown", login: null, https_certs: null };
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return { state: "unknown", login: null, https_certs: null };
   const backend = (parsed as { BackendState?: unknown }).BackendState;
   const state: TailscaleBackend =
     backend === "Running"
@@ -219,8 +280,16 @@ export function parseTailscaleBackend(stdout: string): { state: TailscaleBackend
               ? "starting"
               : "unknown";
   const certs = (parsed as { CertDomains?: unknown }).CertDomains;
-  const login = state === "running" ? (parseTailscaleSelfIdentity(stdout)?.login ?? null) : null;
-  return { state, login, https_certs: state === "running" ? Array.isArray(certs) && certs.length > 0 : null };
+  const login =
+    state === "running"
+      ? (parseTailscaleSelfIdentity(stdout)?.login ?? null)
+      : null;
+  return {
+    state,
+    login,
+    https_certs:
+      state === "running" ? Array.isArray(certs) && certs.length > 0 : null,
+  };
 }
 
 /** The interface that holds `address` (en0 for the Wi-Fi on most Macs). */
@@ -231,7 +300,10 @@ function interfaceOf(address: string): string | null {
   return null;
 }
 
-async function stdoutOf(command: string, args: string[]): Promise<string | null> {
+async function stdoutOf(
+  command: string,
+  args: string[]
+): Promise<string | null> {
   const result = await runQuietly(command, args, PROBE_TIMEOUT_MS);
   return !result.error && result.status === 0 ? result.stdout : null;
 }
@@ -243,7 +315,10 @@ export const defaultPairingProbes: PairingProbes = {
     if (process.platform === "darwin") {
       const iface = interfaceOf(address);
       if (!iface) return null;
-      const summary = await stdoutOf("/usr/sbin/ipconfig", ["getsummary", iface]);
+      const summary = await stdoutOf("/usr/sbin/ipconfig", [
+        "getsummary",
+        iface,
+      ]);
       return summary ? parseIpconfigSsid(summary) : null;
     }
     if (process.platform === "linux") {
@@ -254,8 +329,12 @@ export const defaultPairingProbes: PairingProbes = {
   },
   which: (command) => Bun.which(command),
   firewall: async () => {
-    if (process.platform !== "darwin" || !existsSync(SOCKETFILTERFW)) return "unknown";
-    const [global, blockAll] = await Promise.all([stdoutOf(SOCKETFILTERFW, ["--getglobalstate"]), stdoutOf(SOCKETFILTERFW, ["--getblockall"])]);
+    if (process.platform !== "darwin" || !existsSync(SOCKETFILTERFW))
+      return "unknown";
+    const [global, blockAll] = await Promise.all([
+      stdoutOf(SOCKETFILTERFW, ["--getglobalstate"]),
+      stdoutOf(SOCKETFILTERFW, ["--getblockall"]),
+    ]);
     if (global === null) return "unknown";
     return parseFirewallState(global, blockAll ?? "");
   },
@@ -273,10 +352,21 @@ export interface PairingChecksContext {
   deadlineMs?: number;
 }
 
-async function tailscaleChecks(context: PairingChecksContext): Promise<PairingChecks["tailscale"]> {
-  const tailscale: PairingChecks["tailscale"] = { state: "unknown", login: null, https_certs: null, port_free: null, error: null };
+async function tailscaleChecks(
+  context: PairingChecksContext
+): Promise<PairingChecks["tailscale"]> {
+  const tailscale: PairingChecks["tailscale"] = {
+    state: "unknown",
+    login: null,
+    https_certs: null,
+    port_free: null,
+    error: null,
+  };
   // `--peers=false`: this computer only; the tailnet's other devices are never read.
-  const status = await context.tailscale(["status", "--json", "--peers=false"], TAILSCALE_CLI_TIMEOUT_MS);
+  const status = await context.tailscale(
+    ["status", "--json", "--peers=false"],
+    TAILSCALE_CLI_TIMEOUT_MS
+  );
   if (status.error) {
     const code = (status.error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") tailscale.state = "cli_missing";
@@ -289,28 +379,46 @@ async function tailscaleChecks(context: PairingChecksContext): Promise<PairingCh
   if (parsed.state === "unknown") {
     const said = `${status.stderr}\n${status.stdout}`.trim();
     // The daemon is not running: the CLI cannot reach it and says so.
-    if (/failed to connect|is tailscale(d)? running|not running|connection refused/i.test(said)) tailscale.state = "stopped";
+    if (
+      /failed to connect|is tailscale(d)? running|not running|connection refused/i.test(
+        said
+      )
+    )
+      tailscale.state = "stopped";
     else tailscale.error = said.split("\n")[0] || null;
   }
   if (tailscale.state === "running") {
-    const serve = await context.tailscale(["serve", "status", "--json"], TAILSCALE_SERVE_TIMEOUT_MS);
+    const serve = await context.tailscale(
+      ["serve", "status", "--json"],
+      TAILSCALE_SERVE_TIMEOUT_MS
+    );
     if (!serve.error && serve.status === 0) {
       const mapped = serveStatusProxy(serve.stdout, context.httpsPort);
       if (mapped.state === "free") tailscale.port_free = true;
-      else if (mapped.state === "mapped") tailscale.port_free = context.ownTargets().includes(mapped.proxy);
+      else if (mapped.state === "mapped")
+        tailscale.port_free = context.ownTargets().includes(mapped.proxy);
     }
   }
   return tailscale;
 }
 
 /** Read every check once, the probes side by side. Turns nothing on, makes no certificate, publishes nothing. */
-export async function readPairingChecks(context: PairingChecksContext): Promise<PairingChecks> {
+export async function readPairingChecks(
+  context: PairingChecksContext
+): Promise<PairingChecks> {
   const probes = { ...defaultPairingProbes, ...context.probes };
   const address = probes.lanAddress();
-  const bonjourTool = process.platform === "darwin" ? "dns-sd" : "avahi-publish";
+  const bonjourTool =
+    process.platform === "darwin" ? "dns-sd" : "avahi-publish";
   const tls = inboxTlsDir(context.dataDir);
   const deadline = context.deadlineMs ?? PAIRING_CHECKS_DEADLINE_MS;
-  const silent: PairingChecks["tailscale"] = { state: "no_answer", login: null, https_certs: null, port_free: null, error: null };
+  const silent: PairingChecks["tailscale"] = {
+    state: "no_answer",
+    login: null,
+    https_certs: null,
+    port_free: null,
+    error: null,
+  };
   const [network, firewall, tailscale] = await Promise.all([
     address ? withDeadline(probes.network(address), deadline, null) : null,
     withDeadline(probes.firewall(), deadline, "unknown" as FirewallState),
@@ -321,7 +429,8 @@ export async function readPairingChecks(context: PairingChecksContext): Promise<
       address,
       network,
       openssl: probes.which("openssl") !== null,
-      certificate: existsSync(join(tls, "cert.pem")) && existsSync(join(tls, "key.pem")),
+      certificate:
+        existsSync(join(tls, "cert.pem")) && existsSync(join(tls, "key.pem")),
       bonjour: probes.which(bonjourTool) !== null,
       firewall,
     },

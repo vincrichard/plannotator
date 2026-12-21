@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+
 import { createTestEnvironment } from "../../tests/helpers/environment";
 import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import { runEmbeddedPlanReview } from "./embedded";
@@ -9,7 +10,10 @@ const envKeys = [
   "PLANNOTATOR_DATA_DIR",
   "PLANNOTATOR_SKIP_BROWSER_OPEN",
 ] as const;
-const environment = createTestEnvironment(envKeys, "plannotator-opencode-lifecycle-");
+const environment = createTestEnvironment(
+  envKeys,
+  "plannotator-opencode-lifecycle-"
+);
 const client = {
   app: {
     agents: async () => ({ data: [] }),
@@ -45,7 +49,7 @@ function readyObserver(): {
 
 async function expectRejectedWith(
   promise: Promise<unknown>,
-  expected: unknown,
+  expected: unknown
 ): Promise<void> {
   try {
     await promise;
@@ -133,10 +137,12 @@ describe("OpenCode embedded plan-review lifetime", () => {
     });
 
     const url = await observed.ready;
-    expect(await Promise.race([
-      review.then(() => "settled"),
-      Bun.sleep(50).then(() => "waiting"),
-    ])).toBe("waiting");
+    expect(
+      await Promise.race([
+        review.then(() => "settled"),
+        Bun.sleep(50).then(() => "waiting"),
+      ])
+    ).toBe("waiting");
     const response = await fetch(`${url}/api/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -164,7 +170,8 @@ describe("OpenCode embedded plan-review lifetime", () => {
     await observed.ready;
     await expect(review).resolves.toEqual({
       approved: false,
-      feedback: "[Plannotator] No response within 0.01 seconds. Port released automatically. Please call submit_plan again.",
+      feedback:
+        "[Plannotator] No response within 0.01 seconds. Port released automatically. Please call submit_plan again.",
     });
     await expectPortReusable(port);
   });

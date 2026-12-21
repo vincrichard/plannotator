@@ -1,4 +1,4 @@
-import type { ReviewPanelView } from '../components/PanelViewToggle';
+import type { ReviewPanelView } from "../components/PanelViewToggle";
 
 /**
  * Resolve the SELECTED panel view (session ?? last-used ?? persisted) into
@@ -11,9 +11,11 @@ import type { ReviewPanelView } from '../components/PanelViewToggle';
  */
 export function resolvePanelView(
   selected: ReviewPanelView,
-  capabilities: { sectionsAvailable: boolean; commitsCapable: boolean },
+  capabilities: { sectionsAvailable: boolean; commitsCapable: boolean }
 ): ReviewPanelView {
-  if (selected === 'sections') return capabilities.sectionsAvailable ? 'sections' : 'tree';
-  if (selected === 'commits') return capabilities.commitsCapable ? 'commits' : 'tree';
-  return 'tree';
+  if (selected === "sections")
+    return capabilities.sectionsAvailable ? "sections" : "tree";
+  if (selected === "commits")
+    return capabilities.commitsCapable ? "commits" : "tree";
+  return "tree";
 }

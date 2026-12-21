@@ -10,11 +10,16 @@
  */
 
 /** The parts of `window.history` these use (a test hands in its own). */
-export type HistoryLike = Pick<History, 'state' | 'pushState' | 'back'>;
+export type HistoryLike = Pick<History, "state" | "pushState" | "back">;
 
 /** Open `hash` as a new entry that remembers `from`, unless it is the hash on screen. */
-export function pushScreen(hash: string, from: string, url: string, history: HistoryLike = window.history): void {
-  if (hash !== from) history.pushState({ ibFrom: from }, '', url);
+export function pushScreen(
+  hash: string,
+  from: string,
+  url: string,
+  history: HistoryLike = window.history
+): void {
+  if (hash !== from) history.pushState({ ibFrom: from }, "", url);
 }
 
 /**
@@ -31,7 +36,7 @@ function settle(): void {
   pending = null;
 }
 
-if (typeof window !== 'undefined') window.addEventListener('popstate', settle);
+if (typeof window !== "undefined") window.addEventListener("popstate", settle);
 
 /**
  * Leave for `hash`: the browser's Back when this entry was opened from
@@ -39,7 +44,10 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', settle);
  * as a new entry (returns false). While a Back is on its way, returns true
  * and does nothing.
  */
-export function backTo(hash: string, history: HistoryLike = window.history): boolean {
+export function backTo(
+  hash: string,
+  history: HistoryLike = window.history
+): boolean {
   if (pending !== null) return true;
   const state = history.state as { ibFrom?: unknown } | null;
   if (!state || state.ibFrom !== hash) return false;

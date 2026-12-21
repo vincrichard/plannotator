@@ -1,9 +1,17 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { diagramTargetName } from '@plannotator/core/diagram-anchor';
-import { cn } from '../../lib/utils';
-import { projectElement, type ScreenRect } from '../../utils/diagram-projection';
-import type { DiagramCanvasHandle } from './DiagramCanvas';
-import type { DiagramComposerDraft, DiagramHover, ResolvedDiagramComment } from './useDiagramComments';
+import { diagramTargetName } from "@plannotator/core/diagram-anchor";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { cn } from "../../lib/utils";
+import {
+  projectElement,
+  type ScreenRect,
+} from "../../utils/diagram-projection";
+import type { DiagramCanvasHandle } from "./DiagramCanvas";
+import type {
+  DiagramComposerDraft,
+  DiagramHover,
+  ResolvedDiagramComment,
+} from "./useDiagramComments";
 
 /**
  * Rings, numbered badges, the hover chip and the composer's anchor point,
@@ -37,7 +45,12 @@ function pad(rect: ScreenRect): ScreenRect {
 }
 
 function ringStyle(rect: ScreenRect): React.CSSProperties {
-  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+  };
 }
 
 export function DiagramOverlay({
@@ -94,7 +107,8 @@ export function DiagramOverlay({
         });
       }
       setProjected(next);
-      const hovered = hover === null ? null : projectElement(hover.element, hostRect);
+      const hovered =
+        hover === null ? null : projectElement(hover.element, hostRect);
       setHoverRect(hovered === null ? null : pad(hovered));
       if (composer === null) {
         setDraftRects(null);
@@ -109,12 +123,12 @@ export function DiagramOverlay({
                   .map((extra) => projectElement(extra.element, hostRect))
                   .filter((r): r is ScreenRect => r !== null)
                   .map(pad),
-              },
+              }
         );
       }
     };
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-    if (typeof requestAnimationFrame === 'function') {
+    if (typeof requestAnimationFrame === "function") {
       frameRef.current = requestAnimationFrame(run);
     } else {
       run();
@@ -127,7 +141,9 @@ export function DiagramOverlay({
 
   // Selecting a comment in the panel pans its part into view; the ring
   // pulses through the selected class below.
-  const selectedRect = projected.find((entry) => entry.id === selectedCommentId)?.rect;
+  const selectedRect = projected.find(
+    (entry) => entry.id === selectedCommentId
+  )?.rect;
   const pannedForRef = useRef<string | null>(null);
   useEffect(() => {
     if (selectedRect === undefined || selectedCommentId === null) return;
@@ -140,14 +156,23 @@ export function DiagramOverlay({
   }, [selectedCommentId]);
 
   return (
-    <div data-diagram-overlay="" className="pointer-events-none absolute inset-0 z-[1]">
+    <div
+      data-diagram-overlay=""
+      className="pointer-events-none absolute inset-0 z-[1]"
+    >
       {projected.map((entry) => (
-        <div key={entry.id} data-diagram-mark={entry.id} data-number={entry.number}>
+        <div
+          key={entry.id}
+          data-diagram-mark={entry.id}
+          data-number={entry.number}
+        >
           <div
             className={cn(
-              'absolute rounded-sm border-2',
-              entry.resolved ? 'border-muted-foreground/50' : 'border-primary/70',
-              entry.id === selectedCommentId && 'animate-pulse border-primary',
+              "absolute rounded-sm border-2",
+              entry.resolved
+                ? "border-muted-foreground/50"
+                : "border-primary/70",
+              entry.id === selectedCommentId && "border-primary animate-pulse"
             )}
             style={ringStyle(entry.rect)}
             aria-hidden="true"
@@ -155,7 +180,7 @@ export function DiagramOverlay({
           {entry.additional.map((rect, index) => (
             <div
               key={index}
-              className="absolute rounded-sm border-2 border-dashed border-primary/60"
+              className="border-primary/60 absolute rounded-sm border-2 border-dashed"
               style={ringStyle(rect)}
               aria-hidden="true"
             />
@@ -164,16 +189,21 @@ export function DiagramOverlay({
             type="button"
             data-diagram-badge={entry.id}
             className={cn(
-              'pointer-events-auto absolute flex size-5 -translate-y-1/2 items-center justify-center rounded-full border font-mono text-[10px] font-medium tabular-nums',
+              "pointer-events-auto absolute flex size-5 -translate-y-1/2 items-center justify-center rounded-full border font-mono text-[10px] font-medium tabular-nums",
               // A part's badge rides its top-right corner; the whole
               // diagram's sits top-left, clear of the parts' badges.
-              entry.whole ? '-translate-x-1/2' : 'translate-x-1/2',
+              entry.whole ? "-translate-x-1/2" : "translate-x-1/2",
               entry.resolved
-                ? 'border-border bg-muted text-muted-foreground'
-                : 'border-primary-foreground/40 bg-primary text-primary-foreground',
-              entry.id === selectedCommentId && 'ring-2 ring-primary/40',
+                ? "border-border bg-muted text-muted-foreground"
+                : "border-primary-foreground/40 bg-primary text-primary-foreground",
+              entry.id === selectedCommentId && "ring-primary/40 ring-2"
             )}
-            style={{ left: entry.whole ? entry.rect.left : entry.rect.left + entry.rect.width, top: entry.rect.top }}
+            style={{
+              left: entry.whole
+                ? entry.rect.left
+                : entry.rect.left + entry.rect.width,
+              top: entry.rect.top,
+            }}
             aria-label={`Comment ${entry.number}: ${entry.label}`}
             title={entry.label}
             onClick={(event) => {
@@ -189,23 +219,41 @@ export function DiagramOverlay({
       ))}
       {hoverRect !== null && hover !== null && composer === null && (
         <div data-diagram-hover="">
-          <div className="absolute rounded-sm border-2 border-primary/50" style={ringStyle(hoverRect)} aria-hidden="true" />
+          <div
+            className="border-primary/50 absolute rounded-sm border-2"
+            style={ringStyle(hoverRect)}
+            aria-hidden="true"
+          />
           <span
-            className="absolute -translate-y-full whitespace-nowrap rounded-sm border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground"
+            className="border-border bg-card text-muted-foreground absolute -translate-y-full rounded-sm border px-1.5 py-0.5 text-[10px] whitespace-nowrap"
             style={{ left: hoverRect.left, top: hoverRect.top - 4 }}
           >
-            {hover.target.label !== '' ? hover.target.label : diagramTargetName(hover.target)}
-            {hover.target.label !== '' && (
-              <span className="text-muted-foreground/70"> · {diagramTargetName(hover.target)}</span>
+            {hover.target.label !== ""
+              ? hover.target.label
+              : diagramTargetName(hover.target)}
+            {hover.target.label !== "" && (
+              <span className="text-muted-foreground/70">
+                {" "}
+                · {diagramTargetName(hover.target)}
+              </span>
             )}
           </span>
         </div>
       )}
       {draftRects !== null && composer !== null && (
         <div data-diagram-draft="">
-          <div className="absolute rounded-sm border-2 border-primary" style={ringStyle(draftRects.primary)} aria-hidden="true" />
+          <div
+            className="border-primary absolute rounded-sm border-2"
+            style={ringStyle(draftRects.primary)}
+            aria-hidden="true"
+          />
           {draftRects.additional.map((rect, index) => (
-            <div key={index} className="absolute rounded-sm border-2 border-dashed border-primary" style={ringStyle(rect)} aria-hidden="true" />
+            <div
+              key={index}
+              className="border-primary absolute rounded-sm border-2 border-dashed"
+              style={ringStyle(rect)}
+              aria-hidden="true"
+            />
           ))}
           {renderComposer(draftRects.primary)}
         </div>

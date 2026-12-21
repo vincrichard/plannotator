@@ -1,6 +1,7 @@
-import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
+import * as React from "react";
+
 import { cn } from "../../lib/utils";
 
 const Dialog = DialogPrimitive.Root;
@@ -18,8 +19,8 @@ const DialogOverlay = React.forwardRef<
     className={cn(
       "fixed inset-0 z-[110] bg-black/55 backdrop-blur-[2px]",
       "transition-opacity duration-200",
-      "data-starting-style:opacity-0 data-ending-style:opacity-0",
-      className,
+      "data-ending-style:opacity-0 data-starting-style:opacity-0",
+      className
     )}
     {...props}
   />
@@ -37,19 +38,19 @@ const DialogContent = React.forwardRef<
 >(({ backdropClassName, className, children, hideClose, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay className={backdropClassName} />
-    <div className="pn-visible-viewport-overlay z-[110] pointer-events-none flex items-center justify-center">
+    <div className="pn-visible-viewport-overlay pointer-events-none z-[110] flex items-center justify-center">
       <DialogPrimitive.Popup
         ref={ref}
         className={cn(
-          "relative pointer-events-auto z-[110] w-full min-h-0",
-          "max-w-4xl max-h-[min(640px,85vh,100%)]",
+          "pointer-events-auto relative z-[110] min-h-0 w-full",
+          "max-h-[min(640px,85vh,100%)] max-w-4xl",
           "flex flex-col overflow-hidden",
-          "rounded-2xl border border-border bg-popover text-popover-foreground",
+          "border-border bg-popover text-popover-foreground rounded-2xl border",
           "shadow-[0_24px_80px_-36px_rgba(15,23,42,0.5)]",
           "transition-[opacity,scale] duration-200",
-          "data-starting-style:opacity-0 data-starting-style:scale-95",
-          "data-ending-style:opacity-0 data-ending-style:scale-95",
-          className,
+          "data-starting-style:scale-95 data-starting-style:opacity-0",
+          "data-ending-style:scale-95 data-ending-style:opacity-0",
+          className
         )}
         {...props}
       >
@@ -58,7 +59,7 @@ const DialogContent = React.forwardRef<
           <DialogPrimitive.Close
             data-pn-touch-target="true"
             data-pn-touch-target-icon="true"
-            className="absolute top-3.5 right-3.5 inline-flex items-center justify-center rounded-md p-1.5 text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring/50"
+            className="text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus:ring-ring/50 absolute top-3.5 right-3.5 inline-flex items-center justify-center rounded-md p-1.5 focus:ring-2 focus:outline-none"
           >
             <X className="size-4" />
             <span className="sr-only">Close</span>
@@ -70,10 +71,16 @@ const DialogContent = React.forwardRef<
 ));
 DialogContent.displayName = "DialogContent";
 
-function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+function DialogHeader({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex flex-col gap-1.5 border-b border-border px-5 py-4", className)}
+      className={cn(
+        "border-border flex flex-col gap-1.5 border-b px-5 py-4",
+        className
+      )}
       {...props}
     />
   );
@@ -97,7 +104,7 @@ const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("text-muted-foreground text-sm", className)}
     {...props}
   />
 ));

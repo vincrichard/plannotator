@@ -28,25 +28,25 @@ export const BUNDLED_SKILL_NAME = "plannotator";
 
 /** Where vendor.sh puts the skill inside the published package. */
 export const BUNDLED_SKILL_PATH = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"skills",
-	BUNDLED_SKILL_NAME,
-	"SKILL.md",
+  dirname(fileURLToPath(import.meta.url)),
+  "skills",
+  BUNDLED_SKILL_NAME,
+  "SKILL.md"
 );
 
 /** The slice of Pi's `SlashCommandInfo` this decision reads. */
 export interface LoadedCommand {
-	name: string;
-	source: string;
-	sourceInfo?: { path?: string };
+  name: string;
+  source: string;
+  sourceInfo?: { path?: string };
 }
 
 function canonical(path: string): string {
-	try {
-		return realpathSync(path);
-	} catch {
-		return path;
-	}
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
 }
 
 /**
@@ -56,17 +56,17 @@ function canonical(path: string): string {
  * the extension keeps providing it.
  */
 export function bundledSkillPaths(
-	loadedCommands: readonly LoadedCommand[],
-	skillPath: string = BUNDLED_SKILL_PATH,
-	skillName: string = BUNDLED_SKILL_NAME,
+  loadedCommands: readonly LoadedCommand[],
+  skillPath: string = BUNDLED_SKILL_PATH,
+  skillName: string = BUNDLED_SKILL_NAME
 ): string[] {
-	if (!existsSync(skillPath)) return [];
-	const own = canonical(skillPath);
-	const loadedElsewhere = loadedCommands.some(
-		(command) =>
-			command.source === "skill" &&
-			command.name === `skill:${skillName}` &&
-			canonical(command.sourceInfo?.path ?? "") !== own,
-	);
-	return loadedElsewhere ? [] : [skillPath];
+  if (!existsSync(skillPath)) return [];
+  const own = canonical(skillPath);
+  const loadedElsewhere = loadedCommands.some(
+    (command) =>
+      command.source === "skill" &&
+      command.name === `skill:${skillName}` &&
+      canonical(command.sourceInfo?.path ?? "") !== own
+  );
+  return loadedElsewhere ? [] : [skillPath];
 }

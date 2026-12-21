@@ -13,9 +13,17 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import {
   appendFeedbackRecord,
   countChangedFiles,
@@ -42,7 +50,9 @@ function projectDir(dataDir: string, project = PROJECT): string {
 }
 
 function readIndex(dataDir: string, project = PROJECT): FeedbackRecord[] {
-  return parseFeedbackIndex(readFileSync(join(projectDir(dataDir, project), "index.jsonl"), "utf-8"));
+  return parseFeedbackIndex(
+    readFileSync(join(projectDir(dataDir, project), "index.jsonl"), "utf-8")
+  );
 }
 
 beforeEach(() => {
@@ -52,7 +62,8 @@ beforeEach(() => {
 afterEach(() => {
   if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
   else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 describe("feedback archive: record shape", () => {
@@ -63,10 +74,24 @@ describe("feedback archive: record shape", () => {
       origin: "claude-code",
       surface: "review",
       decision: "feedback",
-      target: { review: { diffType: "since-base", base: "origin/main", gitRef: "abc1234" } },
+      target: {
+        review: {
+          diffType: "since-base",
+          base: "origin/main",
+          gitRef: "abc1234",
+        },
+      },
       feedback: "Please handle the null case in parse().",
       annotations: [
-        { id: "a1", type: "COMMENT", text: "null case", filePath: "src/parse.ts", lineStart: 12, lineEnd: 12, side: "new" },
+        {
+          id: "a1",
+          type: "COMMENT",
+          text: "null case",
+          filePath: "src/parse.ts",
+          lineStart: 12,
+          lineEnd: 12,
+          side: "new",
+        },
       ],
     });
     expect(indexPath).not.toBeNull();
@@ -80,11 +105,18 @@ describe("feedback archive: record shape", () => {
     expect(record.decision).toBe("feedback");
     expect(record.feedback).toContain("null case in parse()");
     expect(record.counts).toEqual({ annotations: 1, external: 0, images: 0 });
-    expect(record.annotations?.[0]).toMatchObject({ file: "src/parse.ts", lineStart: 12, side: "new" });
+    expect(record.annotations?.[0]).toMatchObject({
+      file: "src/parse.ts",
+      lineStart: 12,
+      side: "new",
+    });
 
     // The sidecar the index names must exist and carry the same feedback.
     expect(record.recordFile).toBeTruthy();
-    const sidecar = readFileSync(join(projectDir(dataDir), record.recordFile!), "utf-8");
+    const sidecar = readFileSync(
+      join(projectDir(dataDir), record.recordFile!),
+      "utf-8"
+    );
     expect(sidecar).toContain("Please handle the null case in parse().");
     expect(sidecar).toContain("since-base");
   });
@@ -101,14 +133,33 @@ describe("feedback archive: record shape", () => {
       decision: "feedback",
       feedback: "one general, one line",
       annotations: [
-        { id: "g1", type: "comment", scope: "general", filePath: "", lineStart: 0, lineEnd: 0, text: "overall: split this PR" },
-        { id: "l1", type: "comment", filePath: "src/parse.ts", lineStart: 3, lineEnd: 3, text: "null case" },
+        {
+          id: "g1",
+          type: "comment",
+          scope: "general",
+          filePath: "",
+          lineStart: 0,
+          lineEnd: 0,
+          text: "overall: split this PR",
+        },
+        {
+          id: "l1",
+          type: "comment",
+          filePath: "src/parse.ts",
+          lineStart: 3,
+          lineEnd: 3,
+          text: "null case",
+        },
       ],
     });
     const record = readIndex(dataDir)[0];
-    expect(record.annotations?.find((a) => a.id === "g1")?.scope).toBe("general");
+    expect(record.annotations?.find((a) => a.id === "g1")?.scope).toBe(
+      "general"
+    );
     // Absent scope stays absent (the pre-scope default), not defaulted-in.
-    expect(record.annotations?.find((a) => a.id === "l1")?.scope).toBeUndefined();
+    expect(
+      record.annotations?.find((a) => a.id === "l1")?.scope
+    ).toBeUndefined();
   });
 
   test("a comment made in a Markdown preview records the text it quotes", () => {
@@ -119,7 +170,16 @@ describe("feedback archive: record shape", () => {
       decision: "feedback",
       feedback: "preview comment",
       annotations: [
-        { id: "m1", type: "comment", scope: "file", filePath: "docs/a.md", lineStart: 1, lineEnd: 1, text: "Link it", markdownPreview: { originalText: "new installer", view: "diff" } },
+        {
+          id: "m1",
+          type: "comment",
+          scope: "file",
+          filePath: "docs/a.md",
+          lineStart: 1,
+          lineEnd: 1,
+          text: "Link it",
+          markdownPreview: { originalText: "new installer", view: "diff" },
+        },
       ],
     });
     const record = readIndex(dataDir)[0];
@@ -139,13 +199,25 @@ describe("feedback archive: record shape", () => {
       feedback: "mixed",
       annotations: [
         { id: "mine", type: "COMMENT", text: "rename this", author: "ramos" },
-        { id: "linter", type: "COMMENT", text: "no-unused-vars", source: "eslint" },
-        { id: "agent", type: "COMMENT", text: "consider a guard", source: "browser-agent" },
+        {
+          id: "linter",
+          type: "COMMENT",
+          text: "no-unused-vars",
+          source: "eslint",
+        },
+        {
+          id: "agent",
+          type: "COMMENT",
+          text: "consider a guard",
+          source: "browser-agent",
+        },
       ],
     });
     const record = readIndex(dataDir)[0];
     expect(record.counts).toEqual({ annotations: 3, external: 2, images: 0 });
-    const own = (record.annotations ?? []).filter((a) => a.source === undefined);
+    const own = (record.annotations ?? []).filter(
+      (a) => a.source === undefined
+    );
     expect(own.map((a) => a.id)).toEqual(["mine"]);
   });
 
@@ -153,7 +225,11 @@ describe("feedback archive: record shape", () => {
     // Approval and dismissal rates are the behavior data the archive exists
     // for; writing an empty markdown file for each would be noise.
     const dataDir = useTempDataDir();
-    appendFeedbackRecord({ project: PROJECT, surface: "annotate", decision: "dismissed" });
+    appendFeedbackRecord({
+      project: PROJECT,
+      surface: "annotate",
+      decision: "dismissed",
+    });
     const record = readIndex(dataDir)[0];
     expect(record.recordFile).toBeUndefined();
     expect(record.counts.annotations).toBe(0);
@@ -198,10 +274,19 @@ describe("feedback archive: append durability", () => {
     // legacy plans/ snapshot overwrites by slug; the archive must not).
     const dataDir = useTempDataDir();
     for (const decision of ["denied", "feedback", "approved"] as const) {
-      appendFeedbackRecord({ project: PROJECT, surface: "plan", decision, feedback: `note ${decision}` });
+      appendFeedbackRecord({
+        project: PROJECT,
+        surface: "plan",
+        decision,
+        feedback: `note ${decision}`,
+      });
     }
     const records = readIndex(dataDir);
-    expect(records.map((r) => r.decision)).toEqual(["denied", "feedback", "approved"]);
+    expect(records.map((r) => r.decision)).toEqual([
+      "denied",
+      "feedback",
+      "approved",
+    ]);
     expect(readdirSync(join(projectDir(dataDir), "records")).length).toBe(3);
   });
 
@@ -215,7 +300,11 @@ describe("feedback archive: append durability", () => {
       decision: "feedback",
       feedback: "## Heading\n\n- one\n- two\n\n```js\nconst a = 1;\n```\n",
     });
-    appendFeedbackRecord({ project: PROJECT, surface: "annotate", decision: "approved" });
+    appendFeedbackRecord({
+      project: PROJECT,
+      surface: "annotate",
+      decision: "approved",
+    });
     const raw = readFileSync(join(projectDir(dataDir), "index.jsonl"), "utf-8");
     expect(raw.trimEnd().split("\n").length).toBe(2);
     expect(readIndex(dataDir)[0].feedback).toContain("const a = 1;");
@@ -223,9 +312,17 @@ describe("feedback archive: append durability", () => {
 
   test("a torn last line is skipped, and the records before it still read", () => {
     const dataDir = useTempDataDir();
-    appendFeedbackRecord({ project: PROJECT, surface: "review", decision: "lgtm" });
+    appendFeedbackRecord({
+      project: PROJECT,
+      surface: "review",
+      decision: "lgtm",
+    });
     const indexPath = join(projectDir(dataDir), "index.jsonl");
-    writeFileSync(indexPath, readFileSync(indexPath, "utf-8") + '{"v":1,"ts":"2026', "utf-8");
+    writeFileSync(
+      indexPath,
+      readFileSync(indexPath, "utf-8") + '{"v":1,"ts":"2026',
+      "utf-8"
+    );
     const records = parseFeedbackIndex(readFileSync(indexPath, "utf-8"));
     expect(records.length).toBe(1);
     expect(records[0].decision).toBe("lgtm");
@@ -236,8 +333,20 @@ describe("feedback archive: append durability", () => {
     // one would lose a submitted review.
     const dataDir = useTempDataDir();
     const now = new Date("2026-08-31T14:22:07.511Z");
-    appendFeedbackRecord({ project: PROJECT, surface: "review", decision: "feedback", feedback: "first", now });
-    appendFeedbackRecord({ project: PROJECT, surface: "review", decision: "feedback", feedback: "second", now });
+    appendFeedbackRecord({
+      project: PROJECT,
+      surface: "review",
+      decision: "feedback",
+      feedback: "first",
+      now,
+    });
+    appendFeedbackRecord({
+      project: PROJECT,
+      surface: "review",
+      decision: "feedback",
+      feedback: "second",
+      now,
+    });
     const recordsDir = join(projectDir(dataDir), "records");
     const files = readdirSync(recordsDir).sort();
     expect(files.length).toBe(2);
@@ -252,13 +361,22 @@ describe("feedback archive: append durability", () => {
   test("an unwritable data dir reports failure instead of throwing", () => {
     // The module is called from inside request handlers; a throw would turn a
     // reviewer's submit into a 500.
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-feedback-archive-fail-"));
+    const dir = mkdtempSync(
+      join(tmpdir(), "plannotator-feedback-archive-fail-")
+    );
     tempDirs.push(dir);
     const blocker = join(dir, "blocker");
     writeFileSync(blocker, "not a directory", "utf-8");
     process.env.PLANNOTATOR_DATA_DIR = join(blocker, "nested");
     expect(() =>
-      expect(appendFeedbackRecord({ project: PROJECT, surface: "review", decision: "feedback", feedback: "x" })).toBeNull(),
+      expect(
+        appendFeedbackRecord({
+          project: PROJECT,
+          surface: "review",
+          decision: "feedback",
+          feedback: "x",
+        })
+      ).toBeNull()
     ).not.toThrow();
   });
 });
@@ -270,7 +388,11 @@ describe("feedback archive: shared index", () => {
     // parsed sidecar filenames would silently drop every line another tool
     // wrote. Fields are added and never repurposed, so tolerance is the rule.
     const dataDir = useTempDataDir();
-    appendFeedbackRecord({ project: PROJECT, surface: "review", decision: "lgtm" });
+    appendFeedbackRecord({
+      project: PROJECT,
+      surface: "review",
+      decision: "lgtm",
+    });
     const indexPath = join(projectDir(dataDir), "index.jsonl");
     const foreign = {
       v: 1,
@@ -280,17 +402,31 @@ describe("feedback archive: shared index", () => {
       project: PROJECT,
       surface: "annotate-last",
       decision: "feedback",
-      target: { agent: { host: "claude-code", session: "s-1", transcript: "/t/1.jsonl" } },
+      target: {
+        agent: {
+          host: "claude-code",
+          session: "s-1",
+          transcript: "/t/1.jsonl",
+        },
+      },
       feedback: "from the terminal client",
       counts: { annotations: 0, external: 0, images: 0 },
-      recordFile: "records/2026-09-01T09-00-00-000Z-annotate-last-feedback-plannotator-tui.md",
+      recordFile:
+        "records/2026-09-01T09-00-00-000Z-annotate-last-feedback-plannotator-tui.md",
       somethingWeHaveNeverHeardOf: { nested: true },
     };
-    writeFileSync(indexPath, readFileSync(indexPath, "utf-8") + JSON.stringify(foreign) + "\n", "utf-8");
+    writeFileSync(
+      indexPath,
+      readFileSync(indexPath, "utf-8") + JSON.stringify(foreign) + "\n",
+      "utf-8"
+    );
 
     const records = readIndex(dataDir);
     expect(records.length).toBe(2);
-    expect(records.map((r) => r.client)).toEqual(["plannotator", "plannotator-tui"]);
+    expect(records.map((r) => r.client)).toEqual([
+      "plannotator",
+      "plannotator-tui",
+    ]);
     // The suffixed sidecar name round-trips untouched: recordFile is a handle,
     // never something to parse.
     expect(records[1].recordFile).toEndWith("-plannotator-tui.md");
@@ -324,7 +460,9 @@ describe("feedback archive: project bucketing", () => {
     expect(normalizeFeedbackProject("_unknown")).toBe("_unknown");
     expect(normalizeFeedbackProject(null)).toBe("_unknown");
     expect(normalizeFeedbackProject("../../etc")).toBe("etc");
-    expect(deriveFeedbackProject("/Users/x/code/plannotator")).toBe("plannotator");
+    expect(deriveFeedbackProject("/Users/x/code/plannotator")).toBe(
+      "plannotator"
+    );
     expect(deriveFeedbackProject(undefined)).toBe("_unknown");
   });
 });
@@ -335,7 +473,14 @@ describe("feedback archive: diagram anchors", () => {
     // as the quote "Approve?" and the index cannot say WHICH node, in WHICH
     // fence line, the comment was about.
     const dataDir = useTempDataDir();
-    const anchor = { v: 1, family: "flowchart", kind: "node", id: "D", label: "Approve?", sourceLine: [7, 7] };
+    const anchor = {
+      v: 1,
+      family: "flowchart",
+      kind: "node",
+      id: "D",
+      label: "Approve?",
+      sourceLine: [7, 7],
+    };
     appendFeedbackRecord({
       project: PROJECT,
       origin: "claude-code",
@@ -344,9 +489,27 @@ describe("feedback archive: diagram anchors", () => {
       target: { slug: "plan-2026-09-17" },
       feedback: "rename",
       annotations: [
-        { id: "d1", type: "COMMENT", text: "rename", originalText: "Approve?", blockId: "block-4", diagramAnchor: anchor },
-        { id: "d2", type: "COMMENT", text: "junk", originalText: "x", diagramAnchor: { kind: "node" } },
-        { id: "t1", type: "COMMENT", text: "plain", originalText: "some words" },
+        {
+          id: "d1",
+          type: "COMMENT",
+          text: "rename",
+          originalText: "Approve?",
+          blockId: "block-4",
+          diagramAnchor: anchor,
+        },
+        {
+          id: "d2",
+          type: "COMMENT",
+          text: "junk",
+          originalText: "x",
+          diagramAnchor: { kind: "node" },
+        },
+        {
+          id: "t1",
+          type: "COMMENT",
+          text: "plain",
+          originalText: "some words",
+        },
       ],
     });
     const record = readIndex(dataDir)[0]!;
@@ -379,9 +542,27 @@ describe("feedback archive: question answers", () => {
       target: { filePath: "/tmp/plan.md" },
       feedback: "## Answers to your questions",
       annotations: [
-        { id: "ann-question-q-1a2b3c4d", type: "COMMENT", text: "Answer: Local only", originalText: answer.prompt, blockId: "block-3", questionAnswer: { ...answer, unknownField: "dropped" } },
-        { id: "ann-question-bad", type: "COMMENT", text: "x", originalText: "y", questionAnswer: { v: 2, key: "nope" } },
-        { id: "t1", type: "COMMENT", text: "plain", originalText: "some words" },
+        {
+          id: "ann-question-q-1a2b3c4d",
+          type: "COMMENT",
+          text: "Answer: Local only",
+          originalText: answer.prompt,
+          blockId: "block-3",
+          questionAnswer: { ...answer, unknownField: "dropped" },
+        },
+        {
+          id: "ann-question-bad",
+          type: "COMMENT",
+          text: "x",
+          originalText: "y",
+          questionAnswer: { v: 2, key: "nope" },
+        },
+        {
+          id: "t1",
+          type: "COMMENT",
+          text: "plain",
+          originalText: "some words",
+        },
       ],
     });
     const record = readIndex(dataDir)[0]!;
@@ -409,11 +590,26 @@ describe("feedback archive: element identity", () => {
       feedback: "this",
       annotations: [
         {
-          id: "a1", type: "COMMENT", text: "this", originalText: "[element: Navigation]", pageUrl: "/dashboard?tab=2",
+          id: "a1",
+          type: "COMMENT",
+          text: "this",
+          originalText: "[element: Navigation]",
+          pageUrl: "/dashboard?tab=2",
           htmlAnchor: { selector: "nav#site-nav", tagName: "nav", text: "" },
-          elementContext: { tag: "nav", path: "body > div#root > header.site-header > nav#site-nav", role: "navigation", name: "Primary", outline: "<nav>…</nav>" },
+          elementContext: {
+            tag: "nav",
+            path: "body > div#root > header.site-header > nav#site-nav",
+            role: "navigation",
+            name: "Primary",
+            outline: "<nav>…</nav>",
+          },
         },
-        { id: "a2", type: "COMMENT", text: "plain", originalText: "some words" },
+        {
+          id: "a2",
+          type: "COMMENT",
+          text: "plain",
+          originalText: "some words",
+        },
       ],
     });
     const record = readIndex(dataDir)[0]!;
@@ -428,7 +624,14 @@ describe("feedback archive: element identity", () => {
     // Identity only: the skeleton is feedback-sized, not index-sized.
     expect(JSON.stringify(record.annotations?.[0])).not.toContain("<nav>");
     const plain = record.annotations?.[1] as Record<string, unknown>;
-    for (const key of ["elementTag", "elementSelector", "elementPath", "elementRole", "elementName", "pageUrl"]) {
+    for (const key of [
+      "elementTag",
+      "elementSelector",
+      "elementPath",
+      "elementRole",
+      "elementName",
+      "pageUrl",
+    ]) {
       expect(key in plain).toBe(false);
     }
   });

@@ -15,42 +15,42 @@ on:
     branches:
       - main
     paths:
-      - 'apps/hook/hooks/mod/**'
-      - 'packages/server/inbox*'
-      - 'packages/shared/inbox/**'
-      - 'packages/core/inbox*'
-      - 'packages/shared/config.ts'
-      - 'apps/hook/server/index.ts'
-      - 'apps/hook/server/inbox*'
-      - 'tests/helpers/inbox-world.ts'
-      - 'tests/helpers/inbox-process.ts'
-      - 'tests/helpers/real-data-dir.ts'
-      - 'tests/helpers/hook-dist-stub.ts'
-      - 'tests/setup/sandbox-data-dir.ts'
-      - 'packages/shared/data-dir.ts'
-      - 'package.json'
-      - 'bun.lock'
-      - '.github/workflows/inbox-claude-code.yml'
+      - "apps/hook/hooks/mod/**"
+      - "packages/server/inbox*"
+      - "packages/shared/inbox/**"
+      - "packages/core/inbox*"
+      - "packages/shared/config.ts"
+      - "apps/hook/server/index.ts"
+      - "apps/hook/server/inbox*"
+      - "tests/helpers/inbox-world.ts"
+      - "tests/helpers/inbox-process.ts"
+      - "tests/helpers/real-data-dir.ts"
+      - "tests/helpers/hook-dist-stub.ts"
+      - "tests/setup/sandbox-data-dir.ts"
+      - "packages/shared/data-dir.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/inbox-claude-code.yml"
   push:
     branches:
       - main
     paths:
-      - 'apps/hook/hooks/mod/**'
-      - 'packages/server/inbox*'
-      - 'packages/shared/inbox/**'
-      - 'packages/core/inbox*'
-      - 'packages/shared/config.ts'
-      - 'apps/hook/server/index.ts'
-      - 'apps/hook/server/inbox*'
-      - 'tests/helpers/inbox-world.ts'
-      - 'tests/helpers/inbox-process.ts'
-      - 'tests/helpers/real-data-dir.ts'
-      - 'tests/helpers/hook-dist-stub.ts'
-      - 'tests/setup/sandbox-data-dir.ts'
-      - 'packages/shared/data-dir.ts'
-      - 'package.json'
-      - 'bun.lock'
-      - '.github/workflows/inbox-claude-code.yml'
+      - "apps/hook/hooks/mod/**"
+      - "packages/server/inbox*"
+      - "packages/shared/inbox/**"
+      - "packages/core/inbox*"
+      - "packages/shared/config.ts"
+      - "apps/hook/server/index.ts"
+      - "apps/hook/server/inbox*"
+      - "tests/helpers/inbox-world.ts"
+      - "tests/helpers/inbox-process.ts"
+      - "tests/helpers/real-data-dir.ts"
+      - "tests/helpers/hook-dist-stub.ts"
+      - "tests/setup/sandbox-data-dir.ts"
+      - "packages/shared/data-dir.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/inbox-claude-code.yml"
 
 permissions:
   contents: read
@@ -74,9 +74,7 @@ jobs:
 
       - name: Build the apps and compile the binary
         run: >-
-          bun run build:review && bun run build:hook &&
-          bun build apps/hook/server/index.ts --compile --no-compile-autoload-bunfig
-          --define '__CLI_VERSION__="0.0.0-dev"' --outfile .local/plannotator
+          bun run build:review && bun run build:hook && bun build apps/hook/server/index.ts --compile --no-compile-autoload-bunfig --define '__CLI_VERSION__="0.0.0-dev"' --outfile .local/plannotator
 
       - name: Run the connection proofs against the binary
         env:

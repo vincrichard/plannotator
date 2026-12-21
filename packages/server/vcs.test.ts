@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+
 import type { GitContext } from "@plannotator/shared/review-core";
+
 import { resolveInitialDiffType } from "./vcs";
 
 function context(overrides: Partial<GitContext>): GitContext {
@@ -19,11 +21,15 @@ function context(overrides: Partial<GitContext>): GitContext {
 
 describe("resolveInitialDiffType", () => {
   test("preserves configured Git diff modes when available", () => {
-    expect(resolveInitialDiffType(context({}), "merge-base")).toBe("merge-base");
+    expect(resolveInitialDiffType(context({}), "merge-base")).toBe(
+      "merge-base"
+    );
   });
 
   test("uses p4-default for P4 contexts", () => {
-    expect(resolveInitialDiffType(context({ vcsType: "p4" }), "merge-base")).toBe("p4-default");
+    expect(
+      resolveInitialDiffType(context({ vcsType: "p4" }), "merge-base")
+    ).toBe("p4-default");
   });
 
   test("ignores saved Git defaults for jj contexts", () => {
@@ -43,6 +49,8 @@ describe("resolveInitialDiffType", () => {
   });
 
   test("falls back to the first available option for unknown non-jj modes", () => {
-    expect(resolveInitialDiffType(context({}), "jj-current")).toBe("uncommitted");
+    expect(resolveInitialDiffType(context({}), "jj-current")).toBe(
+      "uncommitted"
+    );
   });
 });

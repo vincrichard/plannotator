@@ -10,11 +10,17 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { sanitizeTag } from "@plannotator/core/project";
+
 import { inboxProjectLabels } from "./project-name";
 import { InboxStore, inboxProjectKey } from "./store";
 
-const p = (id: string, root: string, name = sanitizeTag(root.split("/").pop() ?? "") ?? "project") => ({ id, root, name });
+const p = (
+  id: string,
+  root: string,
+  name = sanitizeTag(root.split("/").pop() ?? "") ?? "project"
+) => ({ id, root, name });
 
 describe("inboxProjectLabels", () => {
   test("the folder's own name, whatever its script, at its full length", () => {
@@ -37,21 +43,32 @@ describe("inboxProjectLabels", () => {
   });
 
   test("two folders with one name each name their parent folder", () => {
-    const labels = inboxProjectLabels([p("w", "/Users/me/work/api"), p("h", "/Users/me/personal/api"), p("x", "/Users/me/src/docs")]);
+    const labels = inboxProjectLabels([
+      p("w", "/Users/me/work/api"),
+      p("h", "/Users/me/personal/api"),
+      p("x", "/Users/me/src/docs"),
+    ]);
     expect(labels.get("w")).toBe("api · work");
     expect(labels.get("h")).toBe("api · personal");
     expect(labels.get("x")).toBe("docs");
   });
 
   test("as many parents as it takes when the parents match too, and names that differ only in case count as one", () => {
-    const labels = inboxProjectLabels([p("a", "/a/client/api"), p("b", "/b/client/api"), p("c", "/c/Api")]);
+    const labels = inboxProjectLabels([
+      p("a", "/a/client/api"),
+      p("b", "/b/client/api"),
+      p("c", "/c/Api"),
+    ]);
     expect(labels.get("a")).toBe("api · a/client");
     expect(labels.get("b")).toBe("api · b/client");
     expect(labels.get("c")).toBe("Api · c");
   });
 
   test("a filesystem root keeps the stored name; Windows separators split too", () => {
-    const labels = inboxProjectLabels([p("r", "/", "project"), p("w", "C:\\Users\\me\\repos\\ledger")]);
+    const labels = inboxProjectLabels([
+      p("r", "/", "project"),
+      p("w", "C:\\Users\\me\\repos\\ledger"),
+    ]);
     expect(labels.get("r")).toBe("project");
     expect(labels.get("w")).toBe("ledger");
   });
@@ -71,13 +88,27 @@ describe("the store reads the real name, without rewriting the project", () => {
     const project = store.ensureProject({ name: "project", root });
     expect(project.name).toBe("請求サービス");
     expect(project.key).toBe(inboxProjectKey("project", root));
-    const sent = store.sendMessage({ project_id: project.id, body: "Ready for review.", author: { kind: "agent", host: "claude-code", session: "ses_1", name: "Claude Code" } });
+    const sent = store.sendMessage({
+      project_id: project.id,
+      body: "Ready for review.",
+      author: {
+        kind: "agent",
+        host: "claude-code",
+        session: "ses_1",
+        name: "Claude Code",
+      },
+    });
     expect(store.listRows()[0]!.project.name).toBe("請求サービス");
-    expect(store.thread(sent.message.thread_id)!.project.name).toBe("請求サービス");
+    expect(store.thread(sent.message.thread_id)!.project.name).toBe(
+      "請求サービス"
+    );
     expect(store.listProjects()[0]!.name).toBe("請求サービス");
     expect(store.diskUsage().projects[0]!.name).toBe("請求サービス");
     // A second "api" relabels the first on the next read; a fresh read of the store does the same.
-    const work = store.ensureProject({ name: "api", root: "/Users/me/work/api" });
+    const work = store.ensureProject({
+      name: "api",
+      root: "/Users/me/work/api",
+    });
     expect(work.name).toBe("api");
     store.ensureProject({ name: "api", root: "/Users/me/personal/api" });
     expect(store.project(work.id)!.name).toBe("api · work");

@@ -19,8 +19,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startReviewServer as startBunReviewServer } from "./review";
+
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
+import { startReviewServer as startBunReviewServer } from "./review";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH = "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n";
@@ -45,7 +46,8 @@ afterEach(() => {
     else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
     dataDirSaved = false;
   }
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 interface RunningReview {
@@ -58,16 +60,29 @@ const runtimes: Array<{ name: string; start: () => Promise<RunningReview> }> = [
   {
     name: "Bun review",
     start: () =>
-      startBunReviewServer({ rawPatch: PATCH, gitRef: "HEAD", origin: "claude-code", htmlContent: MINIMAL_HTML }) as unknown as Promise<RunningReview>,
+      startBunReviewServer({
+        rawPatch: PATCH,
+        gitRef: "HEAD",
+        origin: "claude-code",
+        htmlContent: MINIMAL_HTML,
+      }) as unknown as Promise<RunningReview>,
   },
   {
     name: "Pi review",
     start: () =>
-      startPiReviewServer({ rawPatch: PATCH, gitRef: "HEAD", origin: "pi", htmlContent: MINIMAL_HTML }) as unknown as Promise<RunningReview>,
+      startPiReviewServer({
+        rawPatch: PATCH,
+        gitRef: "HEAD",
+        origin: "pi",
+        htmlContent: MINIMAL_HTML,
+      }) as unknown as Promise<RunningReview>,
   },
 ];
 
-async function decide(runtime: (typeof runtimes)[number], body: Record<string, unknown>) {
+async function decide(
+  runtime: (typeof runtimes)[number],
+  body: Record<string, unknown>
+) {
   useTempDataDir();
   const server = await runtime.start();
   try {
@@ -89,7 +104,8 @@ for (const runtime of runtimes) {
     test("the status post's platform: true rides onto the decision", async () => {
       const result = await decide(runtime, {
         approved: false,
-        feedback: "Pull request reviewed on GitHub: https://github.com/o/r/pull/1",
+        feedback:
+          "Pull request reviewed on GitHub: https://github.com/o/r/pull/1",
         annotations: [],
         platform: true,
       });
@@ -103,12 +119,22 @@ for (const runtime of runtimes) {
         annotations: [],
       });
       expect("platform" in result).toBe(false);
-      expect(result.feedback).toBe("## PR description\n\nExplain the fallback.");
+      expect(result.feedback).toBe(
+        "## PR description\n\nExplain the fallback."
+      );
     });
 
-    test.each([["true"], [1], [{}]])("a non-boolean platform value (%p) is not carried", async (value) => {
-      const result = await decide(runtime, { approved: false, feedback: "Fix it.", annotations: [], platform: value });
-      expect("platform" in result).toBe(false);
-    });
+    test.each([["true"], [1], [{}]])(
+      "a non-boolean platform value (%p) is not carried",
+      async (value) => {
+        const result = await decide(runtime, {
+          approved: false,
+          feedback: "Fix it.",
+          annotations: [],
+          platform: value,
+        });
+        expect("platform" in result).toBe(false);
+      }
+    );
   });
 }

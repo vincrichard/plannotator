@@ -34,16 +34,19 @@ describe("emitAnnotateDecision", () => {
         decision: "approved",
         feedback: "Ship it, but rename the flag before GA.",
       }),
-      "Markdown Annotations",
+      "Markdown Annotations"
     );
 
     expect(output()).toBe(
-      "# Approved with Notes\n\nThe artifact is approved. The notes below are non-blocking guidance, not a request for another revision.\n\nShip it, but rename the flag before GA.\n\nDo not revise or reopen the artifact solely because of these notes unless the user explicitly requests it. Carry the notes into subsequent work where applicable.\n",
+      "# Approved with Notes\n\nThe artifact is approved. The notes below are non-blocking guidance, not a request for another revision.\n\nShip it, but rename the flag before GA.\n\nDo not revise or reopen the artifact solely because of these notes unless the user explicitly requests it. Carry the notes into subsequent work where applicable.\n"
     );
   });
 
   test("approved with blank feedback prints Approved.", () => {
-    emitAnnotateDecision('{"decision":"approved","feedback":"   "}', "Markdown Annotations");
+    emitAnnotateDecision(
+      '{"decision":"approved","feedback":"   "}',
+      "Markdown Annotations"
+    );
     expect(output()).toBe("Approved.\n");
   });
 
@@ -55,10 +58,10 @@ describe("emitAnnotateDecision", () => {
   test("annotated decision wraps feedback under the heading", () => {
     emitAnnotateDecision(
       '{"decision":"annotated","feedback":"Comment: tighten this section."}',
-      "Markdown Annotations",
+      "Markdown Annotations"
     );
     expect(output()).toBe(
-      "# Markdown Annotations\n\nComment: tighten this section.\n\nPlease address the annotation feedback above.\n",
+      "# Markdown Annotations\n\nComment: tighten this section.\n\nPlease address the annotation feedback above.\n"
     );
   });
 
@@ -67,7 +70,7 @@ describe("emitAnnotateDecision", () => {
   test("a Done with nothing to send closes the session", () => {
     emitAnnotateDecision(
       '{"decision":"annotated","feedback":"User reviewed the document and has no feedback.","nothingToSend":true}',
-      "Markdown Annotations",
+      "Markdown Annotations"
     );
     expect(output()).toBe("Annotation session closed.\n");
   });

@@ -20,7 +20,8 @@ export interface PatchHunk {
 }
 
 /** Outside a hunk: the line a commit starts with in `git format-patch`, `git log -p` and `git log -p --oneline`. Ids may be cut to four digits. */
-export const COMMIT_HEADER = /^(?:(From|commit) [0-9a-f]{4,64}\b|[0-9a-f]{4,64} \S)/m;
+export const COMMIT_HEADER =
+  /^(?:(From|commit) [0-9a-f]{4,64}\b|[0-9a-f]{4,64} \S)/m;
 /** Outside a hunk: the next commit, or a mail's signature. */
 const NEXT_COMMIT = new RegExp(`${COMMIT_HEADER.source}|^(?:From |-- $)`, "m");
 
@@ -33,14 +34,24 @@ export function parsePatchHunks(filePatch: string): PatchHunk[] {
   const hunks: PatchHunk[] = [];
   const lines = filePatch.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(lines[i]!);
+    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(
+      lines[i]!
+    );
     if (!header) {
       if (NEXT_COMMIT.test(lines[i]!)) break;
       continue;
     }
     const hunk: PatchHunk = {
-      oldStart: Number(header[1]), newStart: Number(header[3]), rows: [], old: [], new: [],
-      oldNoEol: false, newNoEol: false, complete: false, header: i, end: i + 1,
+      oldStart: Number(header[1]),
+      newStart: Number(header[3]),
+      rows: [],
+      old: [],
+      new: [],
+      oldNoEol: false,
+      newNoEol: false,
+      complete: false,
+      header: i,
+      end: i + 1,
     };
     const oldCount = Number(header[2] ?? 1);
     const newCount = Number(header[4] ?? 1);
@@ -61,7 +72,8 @@ export function parsePatchHunks(filePatch: string): PatchHunk[] {
       if (last !== "+") hunk.old.push(text);
       if (last !== "-") hunk.new.push(text);
     }
-    hunk.complete = hunk.old.length === oldCount && hunk.new.length === newCount;
+    hunk.complete =
+      hunk.old.length === oldCount && hunk.new.length === newCount;
     hunk.end = i + 1;
     hunks.push(hunk);
   }
@@ -71,7 +83,9 @@ export function parsePatchHunks(filePatch: string): PatchHunk[] {
 /** One file's diff without what follows it in a patch of several commits: a mail signature, the next commit's message. */
 export function trimFilePatch(filePatch: string): string {
   const lines = filePatch.split("\n");
-  const end = parsePatchHunks(filePatch).at(-1)?.end ?? lines.findIndex((line) => NEXT_COMMIT.test(line));
+  const end =
+    parsePatchHunks(filePatch).at(-1)?.end ??
+    lines.findIndex((line) => NEXT_COMMIT.test(line));
   return end === -1 ? filePatch : lines.slice(0, end).join("\n");
 }
 
@@ -91,7 +105,9 @@ export function displayPatch(filePatch: string): string {
     }
     patch = lines.join("\n");
   }
-  return NEXT_COMMIT.test(patch) ? `${trimFilePatch(patch).replace(/\n+$/, "")}\n` : patch;
+  return NEXT_COMMIT.test(patch)
+    ? `${trimFilePatch(patch).replace(/\n+$/, "")}\n`
+    : patch;
 }
 
 /** Consecutive lines of one version of a file. */
@@ -102,10 +118,15 @@ export interface LineRun {
 }
 
 /** The first line a hunk covers on a side; a side with no lines names the line before it. */
-const firstLine = (start: number, lines: string[]) => (lines.length ? start : start + 1);
+const firstLine = (start: number, lines: string[]) =>
+  lines.length ? start : start + 1;
 
 /** Lines of a version that stay next to each other: shown ones, from `at` in `lines`, or a stretch not shown (`null`). */
-interface Piece { lines: string[] | null; at: number; count: number }
+interface Piece {
+  lines: string[] | null;
+  at: number;
+  count: number;
+}
 
 /** Pieces kept together; more are split, so finding or changing one never goes through them all. */
 const BLOCK_PIECES = 256;
@@ -121,7 +142,9 @@ class ShownText {
   constructor(runs: LineRun[]) {
     const pieces: Piece[] = [];
     let end = 1;
-    for (const { start, lines } of [...runs].sort((a, b) => a.start - b.start)) {
+    for (const { start, lines } of [...runs].sort(
+      (a, b) => a.start - b.start
+    )) {
       if (start > end) pieces.push({ lines: null, at: 0, count: start - end });
       const at = Math.max(0, end - start); // Numbers that overlap: the first to have one keeps it.
       if (at >= lines.length) continue;
@@ -129,7 +152,8 @@ class ShownText {
       end = start + lines.length;
     }
     pieces.push({ lines: null, at: 0, count: Infinity });
-    for (let i = 0; i < pieces.length; i += BLOCK_PIECES) this.blocks.push(blockOf(pieces.slice(i, i + BLOCK_PIECES)));
+    for (let i = 0; i < pieces.length; i += BLOCK_PIECES)
+      this.blocks.push(blockOf(pieces.slice(i, i + BLOCK_PIECES)));
   }
 
   /** Puts `lines` where `old` was, from the (0-based) line `from`; false when what is shown there is something else. */
@@ -138,10 +162,16 @@ class ShownText {
     for (; from > this.blocks[b]!.count; b++) from -= this.blocks[b]!.count;
     const block = this.blocks[b]!;
     let i = 0;
-    for (; from > 0 && from >= block.pieces[i]!.count; i++) from -= block.pieces[i]!.count;
+    for (; from > 0 && from >= block.pieces[i]!.count; i++)
+      from -= block.pieces[i]!.count;
     if (from > 0) {
       const piece = block.pieces[i]!;
-      block.pieces.splice(i++, 1, { ...piece, count: from }, { ...piece, at: piece.at + from, count: piece.count - from });
+      block.pieces.splice(
+        i++,
+        1,
+        { ...piece, count: from },
+        { ...piece, at: piece.at + from, count: piece.count - from }
+      );
     }
 
     for (let done = 0, next = b, first = i; done < old.length;) {
@@ -151,11 +181,17 @@ class ShownText {
         const piece = pieces[gone]!;
         const count = Math.min(piece.count, old.length - done);
         // A `git diff -w` context line may come from either version.
-        for (let n = 0; piece.lines && n < count; n++) if (!isSameIgnoringSpace(piece.lines[piece.at + n]!, old[done + n]!)) return false;
+        for (let n = 0; piece.lines && n < count; n++)
+          if (!isSameIgnoringSpace(piece.lines[piece.at + n]!, old[done + n]!))
+            return false;
         done += count;
         this.blocks[next]!.count -= count;
         if (count === piece.count) continue;
-        pieces[gone] = { ...piece, at: piece.at + count, count: piece.count - count };
+        pieces[gone] = {
+          ...piece,
+          at: piece.at + count,
+          count: piece.count - count,
+        };
         break;
       }
       pieces.splice(first, gone - first);
@@ -164,7 +200,8 @@ class ShownText {
       first = 0;
     }
 
-    if (lines.length) block.pieces.splice(i, 0, { lines, at: 0, count: lines.length });
+    if (lines.length)
+      block.pieces.splice(i, 0, { lines, at: 0, count: lines.length });
     block.count += lines.length;
     if (block.pieces.length > 2 * BLOCK_PIECES) {
       const rest = blockOf(block.pieces.splice(BLOCK_PIECES));
@@ -181,7 +218,7 @@ class ShownText {
       for (const { lines, at, count } of pieces) {
         if (!lines) open = undefined;
         else {
-          if (!open) runs.push(open = { start, lines: [] });
+          if (!open) runs.push((open = { start, lines: [] }));
           for (let n = 0; n < count; n++) open.lines.push(lines[at + n]!);
         }
         start += count;
@@ -191,7 +228,10 @@ class ShownText {
   }
 }
 
-const blockOf = (pieces: Piece[]) => ({ pieces, count: pieces.reduce((sum, piece) => sum + piece.count, 0) });
+const blockOf = (pieces: Piece[]) => ({
+  pieces,
+  count: pieces.reduce((sum, piece) => sum + piece.count, 0),
+});
 
 /**
  * The lines a file's changes show of the version the last of them leaves, at
@@ -204,9 +244,21 @@ export function carryLines(changes: PatchHunk[][]): LineRun[] {
   let text: ShownText | undefined;
   for (const hunks of changes) {
     text ??= new ShownText(shown);
-    if (areInOrder(hunks) && hunks.every((hunk) => text!.replace(firstLine(hunk.newStart, hunk.new) - 1, hunk.old, hunk.new))) continue;
+    if (
+      areInOrder(hunks) &&
+      hunks.every((hunk) =>
+        text!.replace(
+          firstLine(hunk.newStart, hunk.new) - 1,
+          hunk.old,
+          hunk.new
+        )
+      )
+    )
+      continue;
     text = undefined;
-    shown = hunks.filter((hunk) => hunk.new.length).map((hunk) => ({ start: hunk.newStart, lines: hunk.new.slice() }));
+    shown = hunks
+      .filter((hunk) => hunk.new.length)
+      .map((hunk) => ({ start: hunk.newStart, lines: hunk.new.slice() }));
   }
   return text?.runs() ?? shown;
 }
@@ -217,14 +269,18 @@ function areInOrder(hunks: PatchHunk[]): boolean {
   let shift = 0;
   return hunks.every((hunk) => {
     const from = firstLine(hunk.oldStart, hunk.old);
-    const fits = hunk.complete && from >= end && firstLine(hunk.newStart, hunk.new) === from + shift;
+    const fits =
+      hunk.complete &&
+      from >= end &&
+      firstLine(hunk.newStart, hunk.new) === from + shift;
     shift += hunk.new.length - hunk.old.length;
     end = from + hunk.old.length;
     return fits;
   });
 }
 
-const isSameIgnoringSpace = (a: string, b: string) => a === b || withoutSpace(a) === withoutSpace(b);
+const isSameIgnoringSpace = (a: string, b: string) =>
+  a === b || withoutSpace(a) === withoutSpace(b);
 
 const withoutSpace = (text: string) => text.replace(/\s+/g, "");
 
@@ -240,7 +296,7 @@ const withoutSpace = (text: string) => text.replace(/\s+/g, "");
 export function applyPatchHunks(
   lines: string[],
   hunks: PatchHunk[],
-  { ignoreContextSpace = false } = {},
+  { ignoreContextSpace = false } = {}
 ): string[] | null {
   // The empty string after a final newline is not a line of the file.
   const lineCount = lines.at(-1) === "" ? lines.length - 1 : lines.length;
@@ -250,13 +306,27 @@ export function applyPatchHunks(
   for (const hunk of hunks) {
     const start = hunk.old.length ? hunk.oldStart - 1 : hunk.oldStart;
     const newStart = hunk.new.length ? hunk.newStart - 1 : hunk.newStart;
-    if (!hunk.complete || start < end || start + hunk.old.length > lineCount || newStart !== start + shift) return null;
+    if (
+      !hunk.complete ||
+      start < end ||
+      start + hunk.old.length > lineCount ||
+      newStart !== start + shift
+    )
+      return null;
     let at = start;
     for (const row of hunk.rows) {
       if (row[0] === "+") continue;
       const line = lines[at++]!;
       const text = row.slice(1);
-      if (line !== text && !(ignoreContextSpace && row[0] === " " && withoutSpace(line) === withoutSpace(text))) return null;
+      if (
+        line !== text &&
+        !(
+          ignoreContextSpace &&
+          row[0] === " " &&
+          withoutSpace(line) === withoutSpace(text)
+        )
+      )
+        return null;
     }
     starts.push(start);
     end = start + hunk.old.length;
@@ -283,12 +353,21 @@ export function applyPatchHunks(
  * itself. Every added line must be in `after` exactly, at its own number, and
  * nothing but whitespace may differ anywhere else.
  */
-export function isPatchResultIgnoringSpace(before: string, hunks: PatchHunk[], after: string): boolean {
-  const applied = applyPatchHunks(before.split("\n"), hunks, { ignoreContextSpace: true });
-  if (!applied || withoutSpace(applied.join("\n")) !== withoutSpace(after)) return false;
+export function isPatchResultIgnoringSpace(
+  before: string,
+  hunks: PatchHunk[],
+  after: string
+): boolean {
+  const applied = applyPatchHunks(before.split("\n"), hunks, {
+    ignoreContextSpace: true,
+  });
+  if (!applied || withoutSpace(applied.join("\n")) !== withoutSpace(after))
+    return false;
   const lines = after.split("\n");
   return hunks.every((hunk) => {
     let at = hunk.newStart - 1;
-    return hunk.rows.every((row) => row[0] === "-" || lines[at++] === row.slice(1) || row[0] === " ");
+    return hunk.rows.every(
+      (row) => row[0] === "-" || lines[at++] === row.slice(1) || row[0] === " "
+    );
   });
 }

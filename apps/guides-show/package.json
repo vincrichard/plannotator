@@ -2,8 +2,8 @@
   "name": "@plannotator/guides-show",
   "version": "0.0.1",
   "private": true,
+  "description": "guides.show — the portable Guided Review viewer (CDN build) and its Cloudflare Worker.",
   "type": "module",
-  "description": "guides.show \u2014 the portable Guided Review viewer (CDN build) and its Cloudflare Worker.",
   "scripts": {
     "dev": "vite --config vite.viewer.config.ts",
     "build:viewer": "vite build --config vite.viewer.config.ts",
@@ -29,13 +29,13 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241218.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
     "@vitejs/plugin-react": "^5.0.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",
-    "@cloudflare/workers-types": "^4.20241218.0",
     "wrangler": "^4.127.1"
   }
 }

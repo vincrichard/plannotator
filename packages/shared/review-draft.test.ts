@@ -8,9 +8,17 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { contentHash, getDraftDir, loadDraft, saveDraft } from "./draft";
-import { createReviewDraftSession, deleteReviewDraft, loadReviewDraft, prDraftTargetKey, reviewDraftState, saveReviewDraft } from "./review-draft";
 import type { PRMetadata } from "./pr-types";
+import {
+  createReviewDraftSession,
+  deleteReviewDraft,
+  loadReviewDraft,
+  prDraftTargetKey,
+  reviewDraftState,
+  saveReviewDraft,
+} from "./review-draft";
 
 const github: PRMetadata = {
   platform: "github",
@@ -46,17 +54,29 @@ afterEach(() => {
 });
 
 function draft(generation: number, text = "note") {
-  return { codeAnnotations: [{ id: `a${generation}`, text }], draftGeneration: generation, ts: 1 };
+  return {
+    codeAnnotations: [{ id: `a${generation}`, text }],
+    draftGeneration: generation,
+    ts: 1,
+  };
 }
 
 describe("prDraftTargetKey", () => {
   test("is stable across metadata that is not identity, case-insensitive on repo, and distinct per scope and PR", () => {
     const layer = prDraftTargetKey(github, "layer");
-    expect(prDraftTargetKey({ ...github, headSha: "new", title: "renamed" }, "layer")).toBe(layer);
-    expect(prDraftTargetKey({ ...github, owner: "acme", repo: "widgets" }, "layer")).toBe(layer);
+    expect(
+      prDraftTargetKey({ ...github, headSha: "new", title: "renamed" }, "layer")
+    ).toBe(layer);
+    expect(
+      prDraftTargetKey({ ...github, owner: "acme", repo: "widgets" }, "layer")
+    ).toBe(layer);
     expect(prDraftTargetKey(github, "full-stack")).not.toBe(layer);
-    expect(prDraftTargetKey({ ...github, number: 43 }, "layer")).not.toBe(layer);
-    expect(prDraftTargetKey({ ...github, host: "ghe.example.com" }, "layer")).not.toBe(layer);
+    expect(prDraftTargetKey({ ...github, number: 43 }, "layer")).not.toBe(
+      layer
+    );
+    expect(
+      prDraftTargetKey({ ...github, host: "ghe.example.com" }, "layer")
+    ).not.toBe(layer);
     // Never collides with a content-hash key's shape.
     expect(layer).toMatch(/^pr-[0-9a-f]{16}$/);
   });
@@ -68,8 +88,14 @@ describe("without a target key (every non-PR review)", () => {
     expect(saveReviewDraft({ patchKey: P1 }, body)).toBe(true);
     expect(readdirSync(getDraftDir())).toEqual([`${P1}.json`]);
     expect(loadDraft(P1)).toEqual(body);
-    expect(loadReviewDraft({ patchKey: P1 })).toEqual({ found: true, draft: body });
-    expect(loadReviewDraft({ patchKey: P2 })).toEqual({ found: false, draftGeneration: null });
+    expect(loadReviewDraft({ patchKey: P1 })).toEqual({
+      found: true,
+      draft: body,
+    });
+    expect(loadReviewDraft({ patchKey: P2 })).toEqual({
+      found: false,
+      draftGeneration: null,
+    });
   });
 });
 
@@ -99,12 +125,18 @@ describe("with a target key (PR mode)", () => {
     saveReviewDraft({ patchKey: P1, targetKey: T }, draft(3, "old"));
     saveReviewDraft({ patchKey: P2, targetKey: T }, draft(5, "newer"));
     const loaded = loadReviewDraft({ patchKey: P1, targetKey: T });
-    expect(loaded.found && (loaded.draft.codeAnnotations as Array<{ text: string }>)[0].text).toBe("newer");
+    expect(
+      loaded.found &&
+        (loaded.draft.codeAnnotations as Array<{ text: string }>)[0].text
+    ).toBe("newer");
     expect(loaded.found && loaded.draft.patchChanged).toBe(true);
   });
 
   test("a client cannot forge the server's patchChanged / patchKey fields", () => {
-    saveReviewDraft({ patchKey: P1, targetKey: T }, { ...draft(2), patchChanged: true, patchKey: P2 });
+    saveReviewDraft(
+      { patchKey: P1, targetKey: T },
+      { ...draft(2), patchChanged: true, patchKey: P2 }
+    );
     const loaded = loadReviewDraft({ patchKey: P1, targetKey: T });
     expect(loaded.found && loaded.draft.patchChanged).toBeUndefined();
   });
@@ -123,10 +155,14 @@ describe("with a target key (PR mode)", () => {
     saveReviewDraft({ patchKey: P2, targetKey: T }, draft(3));
     deleteReviewDraft({ patchKey: P2, targetKey: T }, 4);
     // Stale tab still looking at the older patch P1, debounced save gen 4.
-    expect(saveReviewDraft({ patchKey: P1, targetKey: T }, draft(4))).toBe(false);
+    expect(saveReviewDraft({ patchKey: P1, targetKey: T }, draft(4))).toBe(
+      false
+    );
     expect(existsSync(join(getDraftDir(), `${P1}.json`))).toBe(false);
     // Stale tab on the current patch, gen 2.
-    expect(saveReviewDraft({ patchKey: P2, targetKey: T }, draft(2))).toBe(false);
+    expect(saveReviewDraft({ patchKey: P2, targetKey: T }, draft(2))).toBe(
+      false
+    );
     expect(loadReviewDraft({ patchKey: P1, targetKey: T }).found).toBe(false);
     expect(loadReviewDraft({ patchKey: P2, targetKey: T }).found).toBe(false);
   });
@@ -134,9 +170,14 @@ describe("with a target key (PR mode)", () => {
   test("the 404 carries the tombstone generation so the next client resumes past it", () => {
     saveReviewDraft({ patchKey: P1, targetKey: T }, draft(3));
     deleteReviewDraft({ patchKey: P1, targetKey: T }, 7);
-    expect(loadReviewDraft({ patchKey: P2, targetKey: T })).toEqual({ found: false, draftGeneration: 7 });
+    expect(loadReviewDraft({ patchKey: P2, targetKey: T })).toEqual({
+      found: false,
+      draftGeneration: 7,
+    });
     // A save past the tombstone is a new draft and is accepted.
-    expect(saveReviewDraft({ patchKey: P2, targetKey: T }, draft(8))).toBe(true);
+    expect(saveReviewDraft({ patchKey: P2, targetKey: T }, draft(8))).toBe(
+      true
+    );
     expect(loadReviewDraft({ patchKey: P2, targetKey: T }).found).toBe(true);
   });
 
@@ -151,7 +192,10 @@ describe("with a target key (PR mode)", () => {
 
   test("a pre-existing patch-key-only draft (written before this change) still restores on its unchanged patch", () => {
     saveDraft(P1, draft(2));
-    expect(loadReviewDraft({ patchKey: P1, targetKey: T })).toEqual({ found: true, draft: draft(2) });
+    expect(loadReviewDraft({ patchKey: P1, targetKey: T })).toEqual({
+      found: true,
+      draft: draft(2),
+    });
   });
 });
 
@@ -169,7 +213,11 @@ describe("older patch copies (#1590 review, item 5)", () => {
     for (const patchKey of [P1, P2, P3]) {
       expect(loadReviewDraft({ patchKey, targetKey: T }).found).toBe(false);
     }
-    expect(readdirSync(getDraftDir()).filter((f) => f.endsWith(".json") && !f.includes("deleted"))).toEqual([]);
+    expect(
+      readdirSync(getDraftDir()).filter(
+        (f) => f.endsWith(".json") && !f.includes("deleted")
+      )
+    ).toEqual([]);
   });
 
   test("the remembered patch list never reaches the client", () => {
@@ -197,7 +245,9 @@ describe("session bookkeeping across in-place target switches (#1590 review, ite
       expect(loadReviewDraft({ patchKey: P9, targetKey }).found).toBe(false);
     }
     // And each keeps a tombstone, so a stale tab cannot recreate it.
-    expect(saveReviewDraft({ patchKey: P9, targetKey: A }, draft(4))).toBe(false);
+    expect(saveReviewDraft({ patchKey: P9, targetKey: A }, draft(4))).toBe(
+      false
+    );
   });
 
   test("a target the session only restored from is cleared by the decision too", () => {
@@ -232,14 +282,24 @@ describe("reviewDraftState (#1590 review, item 2)", () => {
   test("reports the tombstone floor of a target submitted in an earlier session", () => {
     saveReviewDraft({ patchKey: P1, targetKey: B }, draft(39));
     deleteReviewDraft({ patchKey: P1, targetKey: B }, 40);
-    expect(reviewDraftState({ patchKey: P2, targetKey: B })).toEqual({ found: false, draftGeneration: 40 });
+    expect(reviewDraftState({ patchKey: P2, targetKey: B })).toEqual({
+      found: false,
+      draftGeneration: 40,
+    });
     // A client that adopts the floor saves successfully; one that does not is rejected.
-    expect(saveReviewDraft({ patchKey: P2, targetKey: B }, draft(5))).toBe(false);
-    expect(saveReviewDraft({ patchKey: P2, targetKey: B }, draft(41))).toBe(true);
+    expect(saveReviewDraft({ patchKey: P2, targetKey: B }, draft(5))).toBe(
+      false
+    );
+    expect(saveReviewDraft({ patchKey: P2, targetKey: B }, draft(41))).toBe(
+      true
+    );
   });
 
   test("reports a live draft and its generation", () => {
     saveReviewDraft({ patchKey: P1, targetKey: B }, draft(7));
-    expect(reviewDraftState({ patchKey: P2, targetKey: B })).toEqual({ found: true, draftGeneration: 7 });
+    expect(reviewDraftState({ patchKey: P2, targetKey: B })).toEqual({
+      found: true,
+      draftGeneration: 7,
+    });
   });
 });

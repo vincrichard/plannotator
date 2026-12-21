@@ -1,12 +1,8 @@
-import { dirname, join } from "node:path";
-import { tmpdir } from "node:os";
 import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
-import type { DiffType } from "../vcs";
-import { getPRPlatformCapabilities, type PRMetadata } from "../pr";
-import { buildWorkspacePromptContextLines, getLocalDiffInstruction, type WorkspaceReviewPromptContext } from "../agent-review-message";
-import { claudeJobIsolationArgs, claudeJobToolArgs, findClaudeStructuredOutput, type ClaudeJobCommandOptions } from "../claude-review";
-import { loadConfig, resolveClaudeSandbox } from "../config";
 import type {
   CodeTourOutput,
   TourDiffAnchor,
@@ -15,9 +11,31 @@ import type {
   TourQAItem,
 } from "@plannotator/shared/tour";
 
-export type { CodeTourOutput, TourDiffAnchor, TourKeyTakeaway, TourStop, TourQAItem };
+import {
+  buildWorkspacePromptContextLines,
+  getLocalDiffInstruction,
+  type WorkspaceReviewPromptContext,
+} from "../agent-review-message";
+import {
+  claudeJobIsolationArgs,
+  claudeJobToolArgs,
+  findClaudeStructuredOutput,
+  type ClaudeJobCommandOptions,
+} from "../claude-review";
+import { loadConfig, resolveClaudeSandbox } from "../config";
+import { getPRPlatformCapabilities, type PRMetadata } from "../pr";
+import type { DiffType } from "../vcs";
 
-export const TOUR_EMPTY_OUTPUT_ERROR = "Tour generation returned empty or malformed output";
+export type {
+  CodeTourOutput,
+  TourDiffAnchor,
+  TourKeyTakeaway,
+  TourStop,
+  TourQAItem,
+};
+
+export const TOUR_EMPTY_OUTPUT_ERROR =
+  "Tour generation returned empty or malformed output";
 
 export const TOUR_SCHEMA_JSON = JSON.stringify({
   type: "object",
@@ -81,7 +99,16 @@ export const TOUR_SCHEMA_JSON = JSON.stringify({
       },
     },
   },
-  required: ["title", "greeting", "intent", "before", "after", "key_takeaways", "stops", "qa_checklist"],
+  required: [
+    "title",
+    "greeting",
+    "intent",
+    "before",
+    "after",
+    "key_takeaways",
+    "stops",
+    "qa_checklist",
+  ],
   additionalProperties: false,
 });
 
@@ -301,8 +328,13 @@ callouts. The primary question is "what does this change do and why?" not
 export function buildTourUserMessage(
   patch: string,
   diffType: DiffType,
-  options?: { defaultBranch?: string; hasLocalAccess?: boolean; prDiffScope?: string; workspace?: WorkspaceReviewPromptContext },
-  prMetadata?: PRMetadata,
+  options?: {
+    defaultBranch?: string;
+    hasLocalAccess?: boolean;
+    prDiffScope?: string;
+    workspace?: WorkspaceReviewPromptContext;
+  },
+  prMetadata?: PRMetadata
 ): string {
   if (options?.workspace) {
     return buildWorkspaceTourUserMessage(patch, options.workspace);
@@ -345,7 +377,11 @@ export function buildTourUserMessage(
         "```",
       ].join("\n");
     }
-    return [prMetadata.url, "", "Walk the reviewer through this PR as a guided tour."].join("\n");
+    return [
+      prMetadata.url,
+      "",
+      "Walk the reviewer through this PR as a guided tour.",
+    ].join("\n");
   }
 
   const instruction = getLocalDiffInstruction(diffType, options?.defaultBranch);
@@ -364,7 +400,7 @@ export function buildTourUserMessage(
 
 function buildWorkspaceTourUserMessage(
   patch: string,
-  workspace: WorkspaceReviewPromptContext,
+  workspace: WorkspaceReviewPromptContext
 ): string {
   return [
     "Walk the reviewer through the local workspace changes across multiple nested VCS repositories.",
@@ -386,17 +422,22 @@ export function buildTourClaudeCommand(
   prompt: string,
   model: string = "sonnet",
   effort?: string,
-  opts?: ClaudeJobCommandOptions,
+  opts?: ClaudeJobCommandOptions
 ): TourClaudeCommandResult {
   return {
     command: [
-      "claude", "-p",
-      "--permission-mode", "dontAsk",
-      "--output-format", "stream-json",
+      "claude",
+      "-p",
+      "--permission-mode",
+      "dontAsk",
+      "--output-format",
+      "stream-json",
       "--verbose",
-      "--json-schema", TOUR_SCHEMA_JSON,
+      "--json-schema",
+      TOUR_SCHEMA_JSON,
       "--no-session-persistence",
-      "--model", model,
+      "--model",
+      model,
       ...(effort ? ["--effort", effort] : []),
       ...claudeJobToolArgs(),
       ...claudeJobIsolationArgs(opts),
@@ -446,13 +487,19 @@ export async function buildTourCodexCommand(options: {
     "codex",
     // Global flags must precede the "exec" subcommand for the Codex CLI.
     ...(model ? ["-m", model] : []),
-    ...(reasoningEffort ? ["-c", `model_reasoning_effort=${reasoningEffort}`] : []),
+    ...(reasoningEffort
+      ? ["-c", `model_reasoning_effort=${reasoningEffort}`]
+      : []),
     ...(fastMode ? ["-c", "service_tier=fast"] : []),
     "exec",
-    "--output-schema", schemaPath,
-    "-o", outputPath,
-    "--approve-for-me", "--ephemeral",
-    "-C", cwd,
+    "--output-schema",
+    schemaPath,
+    "-o",
+    outputPath,
+    "--approve-for-me",
+    "--ephemeral",
+    "-C",
+    cwd,
     prompt,
   ];
 
@@ -463,23 +510,39 @@ export function parseTourStreamOutput(stdout: string): CodeTourOutput | null {
   // A tour with no stops isn't a tour — treat as invalid so the UI error state
   // fires instead of rendering an empty walkthrough.
   return findClaudeStructuredOutput(stdout, (output) => {
-    const stops = output && typeof output === 'object' ? (output as { stops?: unknown }).stops : undefined;
-    return Array.isArray(stops) && stops.length > 0 ? (output as CodeTourOutput) : null;
+    const stops =
+      output && typeof output === "object"
+        ? (output as { stops?: unknown }).stops
+        : undefined;
+    return Array.isArray(stops) && stops.length > 0
+      ? (output as CodeTourOutput)
+      : null;
   });
 }
 
-export async function parseTourFileOutput(outputPath: string): Promise<CodeTourOutput | null> {
+export async function parseTourFileOutput(
+  outputPath: string
+): Promise<CodeTourOutput | null> {
   try {
     const text = await readFile(outputPath, "utf-8");
-    try { await unlink(outputPath); } catch { /* ignore */ }
+    try {
+      await unlink(outputPath);
+    } catch {
+      /* ignore */
+    }
     if (!text.trim()) return null;
     const parsed = JSON.parse(text);
     // A tour with no stops isn't a tour — treat as invalid so the UI
     // error state fires instead of rendering an empty walkthrough.
-    if (!parsed || !Array.isArray(parsed.stops) || parsed.stops.length === 0) return null;
+    if (!parsed || !Array.isArray(parsed.stops) || parsed.stops.length === 0)
+      return null;
     return parsed as CodeTourOutput;
   } catch {
-    try { await unlink(outputPath); } catch { /* ignore */ }
+    try {
+      await unlink(outputPath);
+    } catch {
+      /* ignore */
+    }
     return null;
   }
 }
@@ -488,7 +551,12 @@ export interface TourSessionBuildCommandOptions {
   cwd: string;
   patch: string;
   diffType: DiffType;
-  options?: { defaultBranch?: string; hasLocalAccess?: boolean; prDiffScope?: string; workspace?: WorkspaceReviewPromptContext };
+  options?: {
+    defaultBranch?: string;
+    hasLocalAccess?: boolean;
+    prDiffScope?: string;
+    workspace?: WorkspaceReviewPromptContext;
+  };
   prMetadata?: PRMetadata;
   config?: Record<string, unknown>;
 }
@@ -527,8 +595,12 @@ export interface TourSessionOnJobCompleteOptions {
 export interface TourSession {
   tourResults: Map<string, CodeTourOutput>;
   tourChecklists: Map<string, boolean[]>;
-  buildCommand(opts: TourSessionBuildCommandOptions): Promise<TourSessionBuildCommandResult>;
-  onJobComplete(opts: TourSessionOnJobCompleteOptions): Promise<{ summary: TourSessionJobSummary | null }>;
+  buildCommand(
+    opts: TourSessionBuildCommandOptions
+  ): Promise<TourSessionBuildCommandResult>;
+  onJobComplete(
+    opts: TourSessionOnJobCompleteOptions
+  ): Promise<{ summary: TourSessionJobSummary | null }>;
   getTour(jobId: string): (CodeTourOutput & { checklist: boolean[] }) | null;
   saveChecklist(jobId: string, checked: boolean[]): void;
 }
@@ -542,25 +614,70 @@ export function createTourSession(): TourSession {
     tourChecklists,
 
     async buildCommand({ cwd, patch, diffType, options, prMetadata, config }) {
-      const engine = (typeof config?.engine === "string" ? config.engine : "claude") as "claude" | "codex";
-      const explicitModel = typeof config?.model === "string" && config.model ? config.model : null;
+      const engine = (
+        typeof config?.engine === "string" ? config.engine : "claude"
+      ) as "claude" | "codex";
+      const explicitModel =
+        typeof config?.model === "string" && config.model ? config.model : null;
       // "sonnet" is a Claude model, so we must NOT pass it to Codex when no model
       // is explicitly selected. Leave Codex model blank and let its CLI default pick.
       const model = explicitModel ?? (engine === "codex" ? "" : "sonnet");
-      const reasoningEffort = typeof config?.reasoningEffort === "string" && config.reasoningEffort ? config.reasoningEffort : undefined;
-      const effort = typeof config?.effort === "string" && config.effort ? config.effort : undefined;
+      const reasoningEffort =
+        typeof config?.reasoningEffort === "string" && config.reasoningEffort
+          ? config.reasoningEffort
+          : undefined;
+      const effort =
+        typeof config?.effort === "string" && config.effort
+          ? config.effort
+          : undefined;
       const fastMode = config?.fastMode === true;
-      const userMessage = buildTourUserMessage(patch, diffType, options, prMetadata);
+      const userMessage = buildTourUserMessage(
+        patch,
+        diffType,
+        options,
+        prMetadata
+      );
       const prompt = TOUR_REVIEW_PROMPT + "\n\n---\n\n" + userMessage;
 
       if (engine === "codex") {
         const outputPath = generateTourOutputPath();
-        const command = await buildTourCodexCommand({ cwd, outputPath, prompt, model: model || undefined, reasoningEffort, fastMode });
-        return { command, outputPath, prompt, label: "Code Tour", engine: "codex", model, reasoningEffort, fastMode: fastMode || undefined };
+        const command = await buildTourCodexCommand({
+          cwd,
+          outputPath,
+          prompt,
+          model: model || undefined,
+          reasoningEffort,
+          fastMode,
+        });
+        return {
+          command,
+          outputPath,
+          prompt,
+          label: "Code Tour",
+          engine: "codex",
+          model,
+          reasoningEffort,
+          fastMode: fastMode || undefined,
+        };
       }
 
-      const { command, stdinPrompt } = buildTourClaudeCommand(prompt, model, effort, { sandbox: resolveClaudeSandbox(loadConfig()) });
-      return { command, stdinPrompt, prompt, cwd, label: "Code Tour", captureStdout: true, engine: "claude", model, effort };
+      const { command, stdinPrompt } = buildTourClaudeCommand(
+        prompt,
+        model,
+        effort,
+        { sandbox: resolveClaudeSandbox(loadConfig()) }
+      );
+      return {
+        command,
+        stdinPrompt,
+        prompt,
+        cwd,
+        label: "Code Tour",
+        captureStdout: true,
+        engine: "claude",
+        model,
+        effort,
+      };
     },
 
     async onJobComplete({ job, meta }) {

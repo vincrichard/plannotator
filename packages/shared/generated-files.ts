@@ -68,10 +68,10 @@ export const DEFAULT_GENERATED_PATTERNS: readonly string[] = [
 ];
 
 const DEFAULT_EXACT_NAMES = new Set(
-  DEFAULT_GENERATED_PATTERNS.filter((p) => !p.startsWith("*.")),
+  DEFAULT_GENERATED_PATTERNS.filter((p) => !p.startsWith("*."))
 );
 const DEFAULT_SUFFIXES = DEFAULT_GENERATED_PATTERNS.filter((p) =>
-  p.startsWith("*."),
+  p.startsWith("*.")
 ).map((p) => p.slice(1)); // "*.min.js" -> ".min.js"
 
 /**
@@ -85,7 +85,7 @@ export function isDefaultGeneratedPath(path: string): boolean {
   if (name.length === 0) return false;
   if (DEFAULT_EXACT_NAMES.has(name)) return true;
   return DEFAULT_SUFFIXES.some(
-    (suffix) => name.length > suffix.length && name.endsWith(suffix),
+    (suffix) => name.length > suffix.length && name.endsWith(suffix)
   );
 }
 
@@ -106,7 +106,7 @@ export function detectGeneratedFilesByName(paths: string[]): string[] {
  * value) expresses no opinion and falls through to the defaults.
  */
 export function parseCheckAttrStates(
-  stdout: string,
+  stdout: string
 ): Map<string, "set" | "unset" | "unspecified"> {
   const tokens = stdout.split("\0");
   const states = new Map<string, "set" | "unset" | "unspecified">();
@@ -131,7 +131,7 @@ export function parseCheckAttrStates(
 export async function detectGeneratedFiles(
   runtime: ReviewGitRuntime,
   cwd: string | undefined,
-  paths: string[],
+  paths: string[]
 ): Promise<string[]> {
   const unique = [...new Set(paths.filter((p) => p.length > 0))];
   if (unique.length === 0) return [];
@@ -146,7 +146,7 @@ export async function detectGeneratedFiles(
         stdin: unique.join("\0") + "\0",
         timeoutMs: CHECK_ATTR_TIMEOUT_MS,
         interaction: "forbid",
-      },
+      }
     );
     if (result.exitCode === 0 && !result.truncated) {
       for (const [path, state] of parseCheckAttrStates(result.stdout)) {

@@ -1,4 +1,5 @@
 import path from "node:path";
+
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 
 export interface PlanEdit {
@@ -14,7 +15,12 @@ export interface PlanEdit {
  * the agent never sees or touches this file directly.
  */
 export function getPlanBackingPath(project: string): string {
-  return path.join(getPlannotatorDataDir(), "active", project, "_active-plan.md");
+  return path.join(
+    getPlannotatorDataDir(),
+    "active",
+    project,
+    "_active-plan.md"
+  );
 }
 
 /**
@@ -28,16 +34,17 @@ export function getPlanBackingPath(project: string): string {
  *   - edits are applied in order; line numbers refer to the document
  *     state BEFORE any edits in this batch (offsets are adjusted internally)
  */
-export function applyEdits(existingLines: string[], edits: PlanEdit[]): string[] {
+export function applyEdits(
+  existingLines: string[],
+  edits: PlanEdit[]
+): string[] {
   const sorted = [...edits].sort((a, b) => a.start - b.start);
   const lines = [...existingLines];
   let offset = 0;
 
   for (const edit of sorted) {
     const start = edit.start - 1 + offset;
-    const end = edit.end != null
-      ? edit.end + offset
-      : lines.length;
+    const end = edit.end != null ? edit.end + offset : lines.length;
 
     const newLines = edit.content ? edit.content.split("\n") : [];
     const removedCount = end - start;
@@ -52,7 +59,10 @@ export function applyEdits(existingLines: string[], edits: PlanEdit[]): string[]
  * Validate a batch of edits against the current file state.
  * Returns an error string if invalid, or null if all edits are acceptable.
  */
-export function validateEdits(existingLines: string[], edits: PlanEdit[]): string | null {
+export function validateEdits(
+  existingLines: string[],
+  edits: PlanEdit[]
+): string | null {
   const lineCount = existingLines.length;
 
   for (const edit of edits) {

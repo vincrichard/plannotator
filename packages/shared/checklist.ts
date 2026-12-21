@@ -57,8 +57,14 @@ export function parseChecklist(content: string): ChecklistItem[] {
  * writes are upgrade-only (a real checked box is never uncheckable) and the
  * checklist is re-parsed from disk on the next turn, which realigns ordinals.
  */
-export function renderCompletedChecklist(content: string, items: ChecklistItem[]): string {
-  const pattern = new RegExp(checklistPattern.source, `${checklistPattern.flags}d`);
+export function renderCompletedChecklist(
+  content: string,
+  items: ChecklistItem[]
+): string {
+  const pattern = new RegExp(
+    checklistPattern.source,
+    `${checklistPattern.flags}d`
+  );
   let result = "";
   let last = 0;
   let step = 0;
@@ -83,7 +89,10 @@ export function extractDoneSteps(message: string): number[] {
   return steps;
 }
 
-export function markCompletedSteps(text: string, items: ChecklistItem[]): number {
+export function markCompletedSteps(
+  text: string,
+  items: ChecklistItem[]
+): number {
   const doneSteps = extractDoneSteps(text);
   for (const step of doneSteps) {
     const item = items.find((t) => t.step === step);

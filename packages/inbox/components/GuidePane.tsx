@@ -15,19 +15,36 @@
  * shows the guide read-only.
  */
 
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { parseGuideSnapshot, type GuideSnapshot } from '@plannotator/core/guide-format';
-import type { InboxAnnotationRecord, InboxMessageWire, InboxThread } from '@plannotator/core/inbox-types';
-import { AnnotationPanel } from '@plannotator/ui/components/AnnotationPanel';
-import type { CodeAnnotation } from '@plannotator/ui/types';
-import { InboxApiError, inboxApi } from '../api';
-import { guideCommentOf } from '../attachments';
-import { agentName, whenTime, plural } from '../format';
-import { Icon } from '../icons';
-import { useNarrowerThan } from '../narrower';
+import {
+  parseGuideSnapshot,
+  type GuideSnapshot,
+} from "@plannotator/core/guide-format";
+import type {
+  InboxAnnotationRecord,
+  InboxMessageWire,
+  InboxThread,
+} from "@plannotator/core/inbox-types";
+import { AnnotationPanel } from "@plannotator/ui/components/AnnotationPanel";
+import type { CodeAnnotation } from "@plannotator/ui/types";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { InboxApiError, inboxApi } from "../api";
+import { guideCommentOf } from "../attachments";
+import { agentName, whenTime, plural } from "../format";
+import { Icon } from "../icons";
+import { useNarrowerThan } from "../narrower";
 
 // `#guide-reader` is packages/inbox/guide/GuideReader.tsx (package.json `imports`).
-const GuideReader = lazy(() => import('#guide-reader'));
+const GuideReader = lazy(() => import("#guide-reader"));
 
 export interface GuidePaneProps {
   thread: InboxThread;
@@ -49,25 +66,40 @@ export const GUIDE_FOLD_PANEL_BELOW = 1200;
 const NO_BLOCKS: never[] = [];
 const NO_ANNOTATIONS: never[] = [];
 
-export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) {
+export function GuidePane({
+  thread,
+  message,
+  onBack,
+  onClose,
+}: GuidePaneProps) {
   const [snapshot, setSnapshot] = useState<GuideSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [reviewed, setReviewed] = useState<boolean[]>(() => message.guide_reviewed ?? []);
+  const [reviewed, setReviewed] = useState<boolean[]>(
+    () => message.guide_reviewed ?? []
+  );
   const [saveError, setSaveError] = useState<string | null>(null);
   // This guide's comments waiting for a Send, as the store keeps them.
   const [records, setRecords] = useState<InboxAnnotationRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [scrollTarget, setScrollTarget] = useState<{ id: string; token: number } | null>(null);
+  const [scrollTarget, setScrollTarget] = useState<{
+    id: string;
+    token: number;
+  } | null>(null);
   // Read only once archived, unless the guide arrived after the archive line (it behaves as an open thread's).
   const archiveSeq = thread.archive_seq ?? null;
-  const readOnly = thread.resolved_at !== null && !(archiveSeq !== null && (message.seq ?? 0) > archiveSeq);
+  const readOnly =
+    thread.resolved_at !== null &&
+    !(archiveSeq !== null && (message.seq ?? 0) > archiveSeq);
   /**
    * Bumped by every local save or removal: a read of the thread's annotations
    * that started before it answers with the store as it was, and must not put
    * back a comment just removed or drop one just saved.
    */
   const localWrites = useRef(0);
-  const [paneRef, folded] = useNarrowerThan<HTMLElement>(GUIDE_FOLD_PANEL_BELOW, false);
+  const [paneRef, folded] = useNarrowerThan<HTMLElement>(
+    GUIDE_FOLD_PANEL_BELOW,
+    false
+  );
   /** The folded panel, open over the guide. */
   const [sheet, setSheet] = useState(false);
   useEffect(() => {
@@ -82,7 +114,7 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
   };
   // Escape closes the open sheet before it closes the guide (App's handler skips a used Escape).
   const onSheetKey = (event: React.KeyboardEvent) => {
-    if (event.key === 'Escape' && folded && sheet && !event.defaultPrevented) {
+    if (event.key === "Escape" && folded && sheet && !event.defaultPrevented) {
       event.preventDefault();
       closeSheet();
     }
@@ -101,10 +133,18 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
         if (cancelled) return;
         const parsed = parseGuideSnapshot(answer.snapshot);
         if (parsed.ok) setSnapshot(parsed.value);
-        else setError(`This guided review could not be read (${parsed.error.path}: ${parsed.error.message}).`);
+        else
+          setError(
+            `This guided review could not be read (${parsed.error.path}: ${parsed.error.message}).`
+          );
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : 'The guided review did not load.');
+        if (!cancelled)
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "The guided review did not load."
+          );
       });
     return () => {
       cancelled = true;
@@ -121,7 +161,11 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
       .attachments(thread.thread_id)
       .then((model) => {
         if (cancelled || localWrites.current !== startedAt) return;
-        setRecords(model.annotations.filter((r) => r.message_id === message.id && r.guide));
+        setRecords(
+          model.annotations.filter(
+            (r) => r.message_id === message.id && r.guide
+          )
+        );
       })
       .catch(() => {
         // The thread went away; the pane closes with it.
@@ -136,11 +180,22 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
     setSaveError(null);
     inboxApi.saveGuideReviewed(message.id, next).then(
       (saved) => setReviewed(saved.reviewed),
-      (cause: unknown) => setSaveError(cause instanceof Error ? cause.message : 'The reviewed tick was not saved.'),
+      (cause: unknown) =>
+        setSaveError(
+          cause instanceof Error
+            ? cause.message
+            : "The reviewed tick was not saved."
+        )
     );
   };
 
-  const comments = useMemo(() => records.map(guideCommentOf).filter((c): c is CodeAnnotation => c !== null), [records]);
+  const comments = useMemo(
+    () =>
+      records
+        .map(guideCommentOf)
+        .filter((c): c is CodeAnnotation => c !== null),
+    [records]
+  );
 
   const save = useCallback(
     (annotation: CodeAnnotation) => {
@@ -150,12 +205,20 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
         (saved) => {
           // Again on the answer: a read that started while the write was in flight may not hold it.
           localWrites.current += 1;
-          setRecords((list) => [...list.filter((r) => r.id !== saved.annotation.id), saved.annotation]);
+          setRecords((list) => [
+            ...list.filter((r) => r.id !== saved.annotation.id),
+            saved.annotation,
+          ]);
         },
-        (cause: unknown) => setSaveError(cause instanceof InboxApiError ? cause.message : 'The comment was not saved.'),
+        (cause: unknown) =>
+          setSaveError(
+            cause instanceof InboxApiError
+              ? cause.message
+              : "The comment was not saved."
+          )
       );
     },
-    [message.id],
+    [message.id]
   );
   const remove = useCallback((id: string) => {
     setSaveError(null);
@@ -165,7 +228,12 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
         localWrites.current += 1;
         setRecords((list) => list.filter((r) => r.id !== id));
       },
-      (cause: unknown) => setSaveError(cause instanceof InboxApiError ? cause.message : 'The comment was not removed.'),
+      (cause: unknown) =>
+        setSaveError(
+          cause instanceof InboxApiError
+            ? cause.message
+            : "The comment was not removed."
+        )
     );
   }, []);
   const edit = (id: string, updates: Partial<CodeAnnotation>) => {
@@ -178,14 +246,24 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
   };
 
   const readerComments = useMemo(
-    () => (readOnly ? undefined : { annotations: comments, selectedId, onSelect: setSelectedId, onSave: save, onDelete: remove, scrollTarget }),
-    [readOnly, comments, selectedId, save, remove, scrollTarget],
+    () =>
+      readOnly
+        ? undefined
+        : {
+            annotations: comments,
+            selectedId,
+            onSelect: setSelectedId,
+            onSave: save,
+            onDelete: remove,
+            scrollTarget,
+          },
+    [readOnly, comments, selectedId, save, remove, scrollTarget]
   );
 
   return (
     <section
       ref={paneRef}
-      className={`ib-viewer${folded ? ' ib-fold' : ''}${folded && sheet ? ' ib-panel-open' : ''}`}
+      className={`ib-viewer${folded ? " ib-fold" : ""}${folded && sheet ? " ib-panel-open" : ""}`}
       aria-label="Guided review"
       data-guide-message={message.id}
     >
@@ -197,14 +275,15 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
         <span className="ib-vsep" />
         <span className="ib-fn">Guided review</span>
         <span className="ib-from">
-          from {agentName(message.author)} in {thread.project.name}, sent {whenTime(message.created_at)}
+          from {agentName(message.author)} in {thread.project.name}, sent{" "}
+          {whenTime(message.created_at)}
         </span>
         <span className="ib-sp" />
         {folded && (
           <button
             type="button"
             ref={sheetButtonRef}
-            className={`ib-btn ib-sm ib-vcomments${sheet ? ' ib-on' : ''}`}
+            className={`ib-btn ib-sm ib-vcomments${sheet ? " ib-on" : ""}`}
             onClick={() => setSheet((v) => !v)}
             onKeyDown={onSheetKey}
             aria-expanded={sheet}
@@ -217,7 +296,13 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
             {comments.length}
           </button>
         )}
-        <button type="button" className="ib-iconbtn" onClick={onClose} title="Close" aria-label="Close the guided review">
+        <button
+          type="button"
+          className="ib-iconbtn"
+          onClick={onClose}
+          title="Close"
+          aria-label="Close the guided review"
+        >
           <Icon name="x" />
         </button>
       </div>
@@ -234,7 +319,12 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
             </div>
           ) : snapshot ? (
             <Suspense fallback={null}>
-              <GuideReader snapshot={snapshot} reviewed={reviewed} onReviewedChange={changeReviewed} comments={readerComments} />
+              <GuideReader
+                snapshot={snapshot}
+                reviewed={reviewed}
+                onReviewedChange={changeReviewed}
+                comments={readerComments}
+              />
             </Suspense>
           ) : null}
         </div>
@@ -242,8 +332,8 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
           className="ib-apanel ib-gpanel"
           id={sheetId}
           onKeyDown={onSheetKey}
-          role={folded ? 'region' : undefined}
-          aria-label={folded ? 'Comments' : undefined}
+          role={folded ? "region" : undefined}
+          aria-label={folded ? "Comments" : undefined}
           data-guide-comments={comments.length}
         >
           {/* The folded panel's sheet: its own title and close. */}
@@ -252,16 +342,25 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
               <b>Comments</b>
               <span className="ib-mut">{comments.length}</span>
               <span className="ib-sp" />
-              <button type="button" className="ib-iconbtn" onClick={closeSheet} aria-label="Close the comments">
+              <button
+                type="button"
+                className="ib-iconbtn"
+                onClick={closeSheet}
+                aria-label="Close the comments"
+              >
                 <Icon name="x" />
               </button>
             </div>
           )}
           <AnnotationPanel
-            emptyHint={readOnly ? undefined : 'Click a line number, drag across lines, or select code to comment'}
+            emptyHint={
+              readOnly
+                ? undefined
+                : "Click a line number, drag across lines, or select code to comment"
+            }
             isOpen
             // A folded panel draws as a sheet of its own (the panel's window-wide overlay below 768 px has no close here).
-            presentation={folded ? 'embedded' : undefined}
+            presentation={folded ? "embedded" : undefined}
             annotations={NO_ANNOTATIONS}
             blocks={NO_BLOCKS}
             codeAnnotations={comments}
@@ -284,9 +383,11 @@ export function GuidePane({ thread, message, onBack, onClose }: GuidePaneProps) 
           {comments.length > 0 && (
             <div className="ib-gstrip">
               <span className="ib-rchip" data-strip-chip="">
-                {plural(comments.length, 'comment')}
+                {plural(comments.length, "comment")}
               </span>
-              <span className="ib-l">ride your next Send to {agentName(message.author)}.</span>
+              <span className="ib-l">
+                ride your next Send to {agentName(message.author)}.
+              </span>
               <span className="ib-sp" />
               <button type="button" className="ib-btn ib-sm" onClick={onBack}>
                 <Icon name="back" size={14} />

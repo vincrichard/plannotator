@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 
 /**
  * Obsidian icons.
@@ -13,7 +13,9 @@ interface IconProps {
   className?: string;
 }
 
-export const ObsidianIcon: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => (
+export const ObsidianIcon: React.FC<IconProps> = ({
+  className = "w-8 h-8",
+}) => (
   <svg
     className={className}
     width="512"
@@ -123,7 +125,10 @@ export const ObsidianIcon: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => 
       >
         <feFlood floodOpacity="0" result="BackgroundImageFix" />
         <feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape" />
-        <feGaussianBlur stdDeviation="6.5" result="effect1_foregroundBlur_744_9191" />
+        <feGaussianBlur
+          stdDeviation="6.5"
+          result="effect1_foregroundBlur_744_9191"
+        />
       </filter>
     </defs>
     <rect fill="#262626" width="512" height="512" rx="100" />
@@ -181,7 +186,9 @@ export const ObsidianIcon: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => 
   </svg>
 );
 
-export const ObsidianIconRaw: React.FC<IconProps> = ({ className = 'w-[14px] h-[16px]' }) => (
+export const ObsidianIconRaw: React.FC<IconProps> = ({
+  className = "w-[14px] h-[16px]",
+}) => (
   <svg
     className={className}
     viewBox="0 0 22 25"

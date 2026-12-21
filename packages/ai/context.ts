@@ -51,7 +51,9 @@ export function buildForkPreamble(ctx: AIContext): string {
     case "plan-review": {
       lines.push("## Current Plan Under Review");
       if (ctx.plan.version) {
-        const total = ctx.plan.totalVersions ? ` of ${ctx.plan.totalVersions}` : "";
+        const total = ctx.plan.totalVersions
+          ? ` of ${ctx.plan.totalVersions}`
+          : "";
         lines.push(`Plan version: ${ctx.plan.version}${total}`);
       }
       if (ctx.plan.project) {
@@ -96,7 +98,9 @@ export function buildForkPreamble(ctx: AIContext): string {
     case "annotate": {
       lines.push(`## Annotating: ${ctx.annotate.filePath}`);
       if (ctx.annotate.bundlePosition) {
-        lines.push(`File ${ctx.annotate.bundlePosition.index} of ${ctx.annotate.bundlePosition.total} in a review of several files.`);
+        lines.push(
+          `File ${ctx.annotate.bundlePosition.index} of ${ctx.annotate.bundlePosition.total} in a review of several files.`
+        );
       }
       if (ctx.annotate.sourceInfo) {
         lines.push(`Source: ${ctx.annotate.sourceInfo}`);
@@ -105,7 +109,9 @@ export function buildForkPreamble(ctx: AIContext): string {
         lines.push(`Render mode: ${ctx.annotate.renderAs}`);
       }
       if (ctx.annotate.sourceConverted) {
-        lines.push("Note: this content was converted before annotation, so source line numbers may not match the original document.");
+        lines.push(
+          "Note: this content was converted before annotation, so source line numbers may not match the original document."
+        );
       }
       lines.push("");
       lines.push(truncate(ctx.annotate.content, MAX_PLAN_CHARS));
@@ -129,7 +135,7 @@ export function buildForkPreamble(ctx: AIContext): string {
 export function buildEffectivePrompt(
   userPrompt: string,
   preamble: string | null,
-  firstQuerySent: boolean,
+  firstQuerySent: boolean
 ): string {
   if (!firstQuerySent && preamble) {
     return `${preamble}\n\n---\n\nUser question: ${userPrompt}`;
@@ -227,7 +233,9 @@ function buildAnnotatePrompt(
   ];
 
   if (ctx.annotate.bundlePosition) {
-    sections.push(`File ${ctx.annotate.bundlePosition.index} of ${ctx.annotate.bundlePosition.total} in a review of several files.`);
+    sections.push(
+      `File ${ctx.annotate.bundlePosition.index} of ${ctx.annotate.bundlePosition.total} in a review of several files.`
+    );
   }
 
   if (ctx.annotate.sourceInfo) {
@@ -239,7 +247,9 @@ function buildAnnotatePrompt(
   }
 
   if (ctx.annotate.sourceConverted) {
-    sections.push("Note: this content was converted before annotation, so source line numbers may not match the original document.");
+    sections.push(
+      "Note: this content was converted before annotation, so source line numbers may not match the original document."
+    );
   }
 
   sections.push("");

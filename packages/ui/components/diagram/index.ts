@@ -6,15 +6,32 @@
  * `graphviz`, `mermaid`, `diagram-anchor`, `diagram-anchor-graphviz`,
  * `diagram-projection`).
  */
-export { DiagramViewer, type DiagramAskAI, type DiagramHostDraft, type DiagramViewerProps } from './DiagramViewer';
-export { DiagramPopout } from './DiagramPopout';
-export { DiagramPending, DiagramInlineSource, DiagramBlockPending } from './DiagramPending';
-export { isDiagramControlEvent, DIAGRAM_CONTROL_SELECTOR } from './diagramControls';
-export { svgContentSize } from './svgContentSize';
-export { DiagramCanvas, KEY_PAN_PX, type DiagramCanvasHandle, type DiagramEscapeOutcome } from './DiagramCanvas';
-export { DiagramOverlay } from './DiagramOverlay';
-export { DiagramComposer } from './DiagramComposer';
-export { DiagramSourcePane } from './DiagramSourcePane';
+export {
+  DiagramViewer,
+  type DiagramAskAI,
+  type DiagramHostDraft,
+  type DiagramViewerProps,
+} from "./DiagramViewer";
+export { DiagramPopout } from "./DiagramPopout";
+export {
+  DiagramPending,
+  DiagramInlineSource,
+  DiagramBlockPending,
+} from "./DiagramPending";
+export {
+  isDiagramControlEvent,
+  DIAGRAM_CONTROL_SELECTOR,
+} from "./diagramControls";
+export { svgContentSize } from "./svgContentSize";
+export {
+  DiagramCanvas,
+  KEY_PAN_PX,
+  type DiagramCanvasHandle,
+  type DiagramEscapeOutcome,
+} from "./DiagramCanvas";
+export { DiagramOverlay } from "./DiagramOverlay";
+export { DiagramComposer } from "./DiagramComposer";
+export { DiagramSourcePane } from "./DiagramSourcePane";
 export {
   useDiagramComments,
   type DiagramComment,
@@ -22,9 +39,14 @@ export {
   type DiagramCreateComment,
   type DiagramHover,
   type ResolvedDiagramComment,
-} from './useDiagramComments';
-export { useDiagramRender, type DiagramRenderState } from './useDiagramRender';
-export { useDiagramSourceDraft, PREVIEW_DEBOUNCE_MS, type DiagramSourceDraft, type SaveResult } from './useDiagramSourceDraft';
+} from "./useDiagramComments";
+export { useDiagramRender, type DiagramRenderState } from "./useDiagramRender";
+export {
+  useDiagramSourceDraft,
+  PREVIEW_DEBOUNCE_MS,
+  type DiagramSourceDraft,
+  type SaveResult,
+} from "./useDiagramSourceDraft";
 export {
   useDiagramViewport,
   DRAG_THRESHOLD_PX,
@@ -36,4 +58,4 @@ export {
   ZOOM_STEP,
   type ContentSize,
   type Viewport,
-} from './useDiagramViewport';
+} from "./useDiagramViewport";

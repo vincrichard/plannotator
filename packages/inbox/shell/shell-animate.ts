@@ -20,21 +20,24 @@
  * shell never calls, so the chunk the first toggle may wait for is smaller.
  */
 import {
-	GroupAnimationWithThen,
-	animateSingleValue,
-	type MotionValue,
-	type ValueAnimationTransition,
+  GroupAnimationWithThen,
+  animateSingleValue,
+  type MotionValue,
+  type ValueAnimationTransition,
 } from "motion/react";
 
 export function animate(
-	value: MotionValue<number>,
-	target: number,
-	options: ValueAnimationTransition<number>,
+  value: MotionValue<number>,
+  target: number,
+  options: ValueAnimationTransition<number>
 ): GroupAnimationWithThen {
-	const { onComplete, ...rest } = options;
-	const animation = new GroupAnimationWithThen([animateSingleValue(value, target, rest)]);
-	if (typeof onComplete === "function") void animation.finished.then(onComplete);
-	return animation;
+  const { onComplete, ...rest } = options;
+  const animation = new GroupAnimationWithThen([
+    animateSingleValue(value, target, rest),
+  ]);
+  if (typeof onComplete === "function")
+    void animation.finished.then(onComplete);
+  return animation;
 }
 
 /** Its type, for shell-motion.ts's type-only import (erased at build). */

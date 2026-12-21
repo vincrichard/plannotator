@@ -82,15 +82,17 @@ The feedback that reaches Claude is structured — not a vague "make it better" 
 
 ```markdown
 ## 1. Change this
+
 **From:**
-> JWT token stored in localStorage
-**To:**
-> HTTP-only cookie with secure flag
+
+> JWT token stored in localStorage **To:** HTTP-only cookie with secure flag
 
 ## 2. Feedback on: "logging middleware for all routes"
+
 > This is unnecessary overhead. Only log auth-related routes.
 
 ## 3. Add this
+
 > Add a database rollback step before the migration runs.
 ```
 

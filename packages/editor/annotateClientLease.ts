@@ -10,7 +10,7 @@
  * inferred purely from the open connection.
  */
 
-import { ANNOTATE_CLIENT_LEASE_STREAM_PATH } from '@plannotator/shared/annotate-client-lease';
+import { ANNOTATE_CLIENT_LEASE_STREAM_PATH } from "@plannotator/shared/annotate-client-lease";
 
 export { ANNOTATE_CLIENT_LEASE_STREAM_PATH };
 
@@ -33,7 +33,7 @@ export interface ShouldConnectAnnotateClientLeaseInput {
  * server-advertised capability enabled should ever connect.
  */
 export function shouldConnectAnnotateClientLease(
-  input: ShouldConnectAnnotateClientLeaseInput,
+  input: ShouldConnectAnnotateClientLeaseInput
 ): boolean {
   return (
     input.annotateMode &&
@@ -54,7 +54,7 @@ export interface AnnotateClientLeaseStream {
  * the server's ready/heartbeat comments only keep the stream alive.
  */
 export function openAnnotateClientLeaseStream(
-  EventSourceCtor: typeof EventSource,
+  EventSourceCtor: typeof EventSource
 ): AnnotateClientLeaseStream {
   const source = new EventSourceCtor(ANNOTATE_CLIENT_LEASE_STREAM_PATH);
   let closed = false;

@@ -57,19 +57,43 @@ Strict JSON — unknown fields are rejected so a file is never silently misread.
   "version": 1,
   "exportedAt": "2026-08-15T20:00:00.000Z",
   "guide": {
-    "title": "…", "intent": "…",
-    "sections": [{ "title": "…", "overview": "…markdown…", "diffs": [{ "file": "src/auth.ts", "summary": "…" }] }],
+    "title": "…",
+    "intent": "…",
+    "sections": [
+      {
+        "title": "…",
+        "overview": "…markdown…",
+        "diffs": [{ "file": "src/auth.ts", "summary": "…" }],
+      },
+    ],
     "unplacedFiles": ["README.md"],
-    "reviewed": [true, false]
+    "reviewed": [true, false],
   },
-  "review": { "rawPatch": "diff --git a/… ", "gitRef": "origin/main..HEAD", "diffType": "since-base", "base": "origin/main" },
+  "review": {
+    "rawPatch": "diff --git a/… ",
+    "gitRef": "origin/main..HEAD",
+    "diffType": "since-base",
+    "base": "origin/main",
+  },
   "source": {
-    "kind": "pr",                                   // local | pr | workspace | commit
-    "repo": "owner/repo", "branch": "feat/x", "headSha": "…",
-    "pr": { "url": "https://github.com/owner/repo/pull/1", "number": 1, "title": "…", "platform": "github" }
+    "kind": "pr", // local | pr | workspace | commit
+    "repo": "owner/repo",
+    "branch": "feat/x",
+    "headSha": "…",
+    "pr": {
+      "url": "https://github.com/owner/repo/pull/1",
+      "number": 1,
+      "title": "…",
+      "platform": "github",
+    },
   },
-  "generator": { "engine": "claude", "model": "sonnet", "generatedAt": "…", "customInstructions": "…" },
-  "theme": { "palette": "plannotator" }
+  "generator": {
+    "engine": "claude",
+    "model": "sonnet",
+    "generatedAt": "…",
+    "customInstructions": "…",
+  },
+  "theme": { "palette": "plannotator" },
 }
 ```
 

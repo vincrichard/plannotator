@@ -103,12 +103,12 @@ This setting only applies to Codex — Claude, Pi, and OpenCode do not expose a 
 
 ## Available settings
 
-| Setting | Description | Provider |
-|---------|-------------|----------|
-| Provider | Claude, Codex, Pi, or OpenCode | All |
-| Model | Model selection per provider | All |
-| Reasoning effort | Low / Medium / High / Max | Codex only |
-| Default tools | Read, Glob, Grep, WebSearch | Claude only |
-| Sandbox mode | Read-only | Codex only |
-| Permission mode | Default | Claude only |
-| Max turns | 99 | Claude, Codex |
+| Setting          | Description                    | Provider      |
+| ---------------- | ------------------------------ | ------------- |
+| Provider         | Claude, Codex, Pi, or OpenCode | All           |
+| Model            | Model selection per provider   | All           |
+| Reasoning effort | Low / Medium / High / Max      | Codex only    |
+| Default tools    | Read, Glob, Grep, WebSearch    | Claude only   |
+| Sandbox mode     | Read-only                      | Codex only    |
+| Permission mode  | Default                        | Claude only   |
+| Max turns        | 99                             | Claude, Codex |

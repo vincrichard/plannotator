@@ -8,33 +8,51 @@
  * and rings the message.
  */
 
-import { inboxSearchRanges } from '@plannotator/core/inbox-search';
+import { inboxSearchRanges } from "@plannotator/core/inbox-search";
 
 /** The highlight's name in `CSS.highlights` (inbox.css styles `::highlight(ib-search-hit)`). */
-export const SEARCH_HIGHLIGHT = 'ib-search-hit';
+export const SEARCH_HIGHLIGHT = "ib-search-hit";
 
 interface HighlightRegistry {
   set(name: string, value: unknown): void;
   delete(name: string): void;
 }
 
-function registry(): { highlights: HighlightRegistry; Highlight: new (...ranges: Range[]) => unknown } | null {
+function registry(): {
+  highlights: HighlightRegistry;
+  Highlight: new (...ranges: Range[]) => unknown;
+} | null {
   const css = (globalThis as { CSS?: { highlights?: HighlightRegistry } }).CSS;
-  const Highlight = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
-  if (!css?.highlights || typeof Highlight !== 'function') return null;
+  const Highlight = (
+    globalThis as { Highlight?: new (...ranges: Range[]) => unknown }
+  ).Highlight;
+  if (!css?.highlights || typeof Highlight !== "function") return null;
   return { highlights: css.highlights, Highlight };
 }
 
 /** The ranges of `terms` in the text under `root`, skipping what `skip` matches (a message's header). */
-export function searchHitRanges(root: Node, terms: readonly string[], skip = '[data-fold-head], script, style, textarea'): Range[] {
+export function searchHitRanges(
+  root: Node,
+  terms: readonly string[],
+  skip = "[data-fold-head], script, style, textarea"
+): Range[] {
   const out: Range[] = [];
   if (terms.length === 0) return out;
   const doc = root.ownerDocument ?? document;
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => (node.parentElement?.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    acceptNode: (node) =>
+      node.parentElement?.closest(skip)
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
   });
-  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    for (const [start, end] of inboxSearchRanges(node.data, terms, { prefixAll: true })) {
+  for (
+    let node = walker.nextNode() as Text | null;
+    node;
+    node = walker.nextNode() as Text | null
+  ) {
+    for (const [start, end] of inboxSearchRanges(node.data, terms, {
+      prefixAll: true,
+    })) {
       const range = doc.createRange();
       range.setStart(node, start);
       range.setEnd(node, end);
@@ -45,10 +63,17 @@ export function searchHitRanges(root: Node, terms: readonly string[], skip = '[d
 }
 
 /** Paint the terms under `root`; returns how many ranges, and the way to clear them. */
-export function highlightSearchHits(root: Node, terms: readonly string[]): { count: number; clear: () => void } {
+export function highlightSearchHits(
+  root: Node,
+  terms: readonly string[]
+): { count: number; clear: () => void } {
   const api = registry();
   const ranges = searchHitRanges(root, terms);
-  if (!api || ranges.length === 0) return { count: ranges.length, clear: () => {} };
+  if (!api || ranges.length === 0)
+    return { count: ranges.length, clear: () => {} };
   api.highlights.set(SEARCH_HIGHLIGHT, new api.Highlight(...ranges));
-  return { count: ranges.length, clear: () => api.highlights.delete(SEARCH_HIGHLIGHT) };
+  return {
+    count: ranges.length,
+    clear: () => api.highlights.delete(SEARCH_HIGHLIGHT),
+  };
 }

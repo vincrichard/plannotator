@@ -1,7 +1,8 @@
-import React from 'react';
-import { useReviewDiscussions } from '../hooks/useReviewDiscussions';
-import { QuestionMarkIcon } from './QuestionMarkIcon';
-import { Tooltip } from '@plannotator/ui/components/Tooltip';
+import { Tooltip } from "@plannotator/ui/components/Tooltip";
+import React from "react";
+
+import { useReviewDiscussions } from "../hooks/useReviewDiscussions";
+import { QuestionMarkIcon } from "./QuestionMarkIcon";
 
 /**
  * Shared atoms for file rows — used by both the tree view (FileTreeNode) and
@@ -13,7 +14,10 @@ import { Tooltip } from '@plannotator/ui/components/Tooltip';
  * from @plannotator/ui (the same ones the embeddable DiffFileTree renders);
  * they are re-exported here so review call sites keep importing one module.
  */
-export { ChangeTypeLetter, DiffCounts } from '@plannotator/ui/components/DiffFileTree';
+export {
+  ChangeTypeLetter,
+  DiffCounts,
+} from "@plannotator/ui/components/DiffFileTree";
 
 /** Viewed checkbox — always visible: green check-circle when viewed, empty
  * circle otherwise. Fixed 16px slot, same as StageControl, so the two align
@@ -24,11 +28,15 @@ export const ViewedControl: React.FC<{
   /** Deprecated no-op — the control is always visible now. */
   forceVisible?: boolean;
 }> = ({ isViewed, onToggle }) => (
-  <Tooltip content={isViewed ? 'Viewed — click to unmark' : 'Mark as viewed'} side="bottom" delayDuration={300}>
+  <Tooltip
+    content={isViewed ? "Viewed — click to unmark" : "Mark as viewed"}
+    side="bottom"
+    delayDuration={300}
+  >
     <span
       role="checkbox"
       aria-checked={isViewed}
-      aria-label={isViewed ? 'Viewed — unmark' : 'Mark as viewed'}
+      aria-label={isViewed ? "Viewed — unmark" : "Mark as viewed"}
       // tabIndex + key handling: these controls live INSIDE the row <button>
       // (a real nested <button> is invalid HTML), so they need their own
       // focus stop and Enter/Space activation to be keyboard-operable.
@@ -38,20 +46,36 @@ export const ViewedControl: React.FC<{
         onToggle?.();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           e.stopPropagation();
           onToggle?.();
         }
       }}
-      className="w-4 h-4 flex items-center justify-center flex-shrink-0 rounded hover:bg-muted/50 cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary/60"
+      className="hover:bg-muted/50 focus-visible:outline-primary/60 flex h-4 w-4 flex-shrink-0 cursor-pointer items-center justify-center rounded focus-visible:outline focus-visible:outline-1"
     >
       {isViewed ? (
-        <svg className="w-3.5 h-3.5 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        <svg
+          className="text-success h-3.5 w-3.5"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+          />
         </svg>
       ) : (
-        <svg className="w-3.5 h-3.5 text-muted-foreground opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg
+          className="text-muted-foreground h-3.5 w-3.5 opacity-50"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
           <circle cx="12" cy="12" r="9" />
         </svg>
       )}
@@ -69,8 +93,12 @@ export const StageControl: React.FC<{
 }> = ({ isStaged, isStaging, onStage }) => {
   if (isStaged) {
     return (
-      <span className="w-4 h-4 flex items-center justify-center flex-shrink-0" title="Staged (git add)" aria-label="Staged">
-        <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+      <span
+        className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
+        title="Staged (git add)"
+        aria-label="Staged"
+      >
+        <span className="bg-primary h-1.5 w-1.5 rounded-full" />
       </span>
     );
   }
@@ -87,20 +115,30 @@ export const StageControl: React.FC<{
           if (!isStaging) onStage?.();
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+          if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             e.stopPropagation();
             if (!isStaging) onStage?.();
           }
         }}
-        className="stage-plus w-4 h-4 flex-shrink-0 rounded border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-muted-foreground/60 hover:bg-muted/50 transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary/60"
+        className="stage-plus border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/60 hover:bg-muted/50 focus-visible:outline-primary/60 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline focus-visible:outline-1"
         aria-label="Stage file"
       >
         {isStaging ? (
-          <span className="inline-block w-2 h-2 border border-current border-t-transparent rounded-full animate-spin" />
+          <span className="inline-block h-2 w-2 animate-spin rounded-full border border-current border-t-transparent" />
         ) : (
-          <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+          <svg
+            className="h-2.5 w-2.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 4v16m8-8H4"
+            />
           </svg>
         )}
       </span>
@@ -112,8 +150,12 @@ export const StageControl: React.FC<{
  * can't be staged, so the slot is otherwise empty). Mirrors StageControl's
  * primary staged dot: green = already committed, primary = staged. */
 export const CommittedDot: React.FC = () => (
-  <span className="w-4 h-4 flex items-center justify-center flex-shrink-0" title="Committed" aria-label="Committed">
-    <span className="w-1.5 h-1.5 rounded-full bg-success" />
+  <span
+    className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
+    title="Committed"
+    aria-label="Committed"
+  >
+    <span className="bg-success h-1.5 w-1.5 rounded-full" />
   </span>
 );
 
@@ -121,12 +163,14 @@ export const CommittedDot: React.FC = () => (
  * absorbs all truncation (ellipsis lands right before the final slash);
  * only a filename that alone exceeds the row truncates at its own end. */
 export const TruncatedPath: React.FC<{ path: string }> = ({ path }) => {
-  const slash = path.lastIndexOf('/');
+  const slash = path.lastIndexOf("/");
   if (slash === -1) return <span className="truncate">{path}</span>;
   return (
-    <span className="flex items-center min-w-0">
+    <span className="flex min-w-0 items-center">
       <span className="truncate">{path.slice(0, slash)}</span>
-      <span className="flex-shrink-0 max-w-full truncate">{path.slice(slash)}</span>
+      <span className="max-w-full flex-shrink-0 truncate">
+        {path.slice(slash)}
+      </span>
     </span>
   );
 };
@@ -135,9 +179,22 @@ export const TruncatedPath: React.FC<{ path: string }> = ({ path }) => {
 export const AnnotationBadge: React.FC<{ count: number }> = ({ count }) => {
   if (count <= 0) return null;
   return (
-    <span className="flex items-center gap-0.5 text-[10px] text-primary flex-shrink-0" title={`${count} annotation${count === 1 ? '' : 's'}`}>
-      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+    <span
+      className="text-primary flex flex-shrink-0 items-center gap-0.5 text-[10px]"
+      title={`${count} annotation${count === 1 ? "" : "s"}`}
+    >
+      <svg
+        className="h-3 w-3"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={2}
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"
+        />
       </svg>
       {count}
     </span>
@@ -147,19 +204,36 @@ export const AnnotationBadge: React.FC<{ count: number }> = ({ count }) => {
 /** Open discussions count once per thread, including answers awaiting resolution. */
 export const QuestionBadge: React.FC<{ filePath: string }> = ({ filePath }) => {
   const discussions = useReviewDiscussions();
-  const threads = discussions?.threads.filter(thread =>
-    thread.snapshotId === discussions.snapshotId && thread.anchor.filePath === filePath
-    && thread.status !== 'resolved' && thread.status !== 'converted') ?? [];
+  const threads =
+    discussions?.threads.filter(
+      (thread) =>
+        thread.snapshotId === discussions.snapshotId &&
+        thread.anchor.filePath === filePath &&
+        thread.status !== "resolved" &&
+        thread.status !== "converted"
+    ) ?? [];
   const count = threads.length;
   if (!count) return null;
-  const label = `${count} unresolved question${count === 1 ? '' : 's'}`;
-  const answered = threads.filter(thread => thread.status === 'answered').length;
-  const answering = threads.filter(thread => thread.status === 'answering').length;
+  const label = `${count} unresolved question${count === 1 ? "" : "s"}`;
+  const answered = threads.filter(
+    (thread) => thread.status === "answered"
+  ).length;
+  const answering = threads.filter(
+    (thread) => thread.status === "answering"
+  ).length;
   const failed = count - answered - answering;
-  const title = `${label}: ${answered} answered, ${answering} answering${failed ? `, ${failed} failed` : ''}`;
-  const color = answered ? 'text-orange-600 dark:text-orange-400' : answering ? 'text-muted-foreground' : 'text-primary';
+  const title = `${label}: ${answered} answered, ${answering} answering${failed ? `, ${failed} failed` : ""}`;
+  const color = answered
+    ? "text-orange-600 dark:text-orange-400"
+    : answering
+      ? "text-muted-foreground"
+      : "text-primary";
   return (
-    <span className={`flex items-center gap-0.5 text-[10px] flex-shrink-0 ${color}`} title={title} aria-label={title}>
+    <span
+      className={`flex flex-shrink-0 items-center gap-0.5 text-[10px] ${color}`}
+      title={title}
+      aria-label={title}
+    >
       <QuestionMarkIcon />
       {count}
     </span>

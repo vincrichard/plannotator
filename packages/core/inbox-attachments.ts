@@ -30,7 +30,11 @@
  * blob's sha256.
  */
 
-import { diagramRenderKindForPath, isAnnotatableDocPath, isDotenvFileName } from "./annotatable";
+import {
+  diagramRenderKindForPath,
+  isAnnotatableDocPath,
+  isDotenvFileName,
+} from "./annotatable";
 import { CODE_FILE_REGEX } from "./code-file";
 import { ulid } from "./inbox-types";
 
@@ -44,13 +48,34 @@ import { ulid } from "./inbox-types";
  * window reading a newer store, a newer kind on a phone) treats it as `file`,
  * a download (`readInboxAttachmentKind`).
  */
-export type InboxAttachmentKind = "markdown" | "text" | "html" | "mermaid" | "graphviz" | "code" | "image" | "pdf" | "file";
+export type InboxAttachmentKind =
+  | "markdown"
+  | "text"
+  | "html"
+  | "mermaid"
+  | "graphviz"
+  | "code"
+  | "image"
+  | "pdf"
+  | "file";
 
-const KNOWN_KINDS: ReadonlySet<string> = new Set(["markdown", "text", "html", "mermaid", "graphviz", "code", "image", "pdf", "file"]);
+const KNOWN_KINDS: ReadonlySet<string> = new Set([
+  "markdown",
+  "text",
+  "html",
+  "mermaid",
+  "graphviz",
+  "code",
+  "image",
+  "pdf",
+  "file",
+]);
 
 /** A kind as a reader should treat it: a value it does not know is `file` (a download). */
 export function readInboxAttachmentKind(kind: unknown): InboxAttachmentKind {
-  return typeof kind === "string" && KNOWN_KINDS.has(kind) ? (kind as InboxAttachmentKind) : "file";
+  return typeof kind === "string" && KNOWN_KINDS.has(kind)
+    ? (kind as InboxAttachmentKind)
+    : "file";
 }
 
 /** Kinds whose bytes are text, read through the `view` route. */
@@ -180,8 +205,13 @@ export function isInboxAnnotationId(value: unknown): value is string {
   return typeof value === "string" && ANNOTATION_ID_RE.test(value);
 }
 
-export function isInboxAnnotationVersion(value: unknown): value is InboxAnnotationVersion {
-  return value === INBOX_ANNOTATION_CURRENT || (typeof value === "string" && SHA256_RE.test(value));
+export function isInboxAnnotationVersion(
+  value: unknown
+): value is InboxAnnotationVersion {
+  return (
+    value === INBOX_ANNOTATION_CURRENT ||
+    (typeof value === "string" && SHA256_RE.test(value))
+  );
 }
 
 function baseName(path: string): string {
@@ -202,7 +232,8 @@ function isCodeName(name: string): boolean {
  */
 export function inboxAttachmentNameRefusal(path: string): string | null {
   const name = baseName(path);
-  if (isDotenvFileName(name)) return ".env files are never attached (they hold secrets).";
+  if (isDotenvFileName(name))
+    return ".env files are never attached (they hold secrets).";
   return null;
 }
 
@@ -250,7 +281,11 @@ const MEDIA_LABELS: Record<string, string> = {
 };
 
 /** The kind as a tile names it: "Markdown", "HTML", "PNG image", "PDF", "ZIP file". An unknown kind reads as a file. */
-export function inboxAttachmentKindLabel(kind: InboxAttachmentKind | string, name: string, mediaType?: string): string {
+export function inboxAttachmentKindLabel(
+  kind: InboxAttachmentKind | string,
+  name: string,
+  mediaType?: string
+): string {
   const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1];
   switch (readInboxAttachmentKind(kind)) {
     case "markdown":
@@ -266,7 +301,8 @@ export function inboxAttachmentKindLabel(kind: InboxAttachmentKind | string, nam
     case "code":
       return ext ? `Code (.${ext.toLowerCase()})` : `Code (${name})`;
     case "image": {
-      const label = (mediaType && MEDIA_LABELS[mediaType]) ?? ext?.toUpperCase();
+      const label =
+        (mediaType && MEDIA_LABELS[mediaType]) ?? ext?.toUpperCase();
       return label ? `${label} image` : "Image";
     }
     case "pdf":

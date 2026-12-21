@@ -1,15 +1,10 @@
 # LaTeX + Media Regression Test
 
-A manual fixture that exercises #878's math rendering **and** the QA regression
-fixes (unclosed delimiters, dollar-amount prose, media tags). Every `##` heading
-below must appear in the Table of Contents — if any go missing, a block is
-swallowing content.
+A manual fixture that exercises #878's math rendering **and** the QA regression fixes (unclosed delimiters, dollar-amount prose, media tags). Every `##` heading below must appear in the Table of Contents — if any go missing, a block is swallowing content.
 
 ## 1. Inline math (should render)
 
-The mass-energy relation is $E = mc^2$, and the Pythagorean theorem is
-$a^2 + b^2 = c^2$. A single variable like $x$ and a Greek one like $\alpha$
-should render too. Parenthesized form: \(A = \pi r^2\).
+The mass-energy relation is $E = mc^2$, and the Pythagorean theorem is $a^2 + b^2 = c^2$. A single variable like $x$ and a Greek one like $\alpha$ should render too. Parenthesized form: \(A = \pi r^2\).
 
 ## 2. Display math (should render)
 
@@ -33,9 +28,7 @@ $$E = mc^2$$ where $E$ is the energy.
 
 ## 3. Dollar amounts (must stay LITERAL — NOT math)
 
-This tier costs $5-$10 depending on usage. The annual budget is
-$50,000-$100,000 this year. Tier A is $5/mo and tier B is $10/mo. A single
-price like $42 in a sentence should also stay plain text.
+This tier costs $5-$10 depending on usage. The annual budget is $50,000-$100,000 this year. Tier A is $5/mo and tier B is $10/mo. A single price like $42 in a sentence should also stay plain text.
 
 ## 4. Unclosed math must NOT swallow this section
 
@@ -85,3 +78,4 @@ const price = "$5-$10";
 If you can see this heading in the Table of Contents, no block swallowed the
 document. Select this sentence and add an annotation to confirm annotation
 still works end-to-end.
+$$

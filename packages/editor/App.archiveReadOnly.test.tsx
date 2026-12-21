@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
+
+import type { SourceSaveCapability } from "@plannotator/core/source-save";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { SourceSaveCapability } from "@plannotator/core/source-save";
 
 const hasDom = typeof document !== "undefined";
 
@@ -12,10 +13,14 @@ if (hasDom) {
   document.cookie = "plannotator-plan-ai-announcement-seen=1; path=/";
 }
 
-const storageModule = hasDom ? await import("@plannotator/ui/utils/storage") : null;
-const fileTreeModule = hasDom ? await import("@plannotator/ui/hooks/useFileBrowser") : null;
+const storageModule = hasDom
+  ? await import("@plannotator/ui/utils/storage")
+  : null;
+const fileTreeModule = hasDom
+  ? await import("@plannotator/ui/hooks/useFileBrowser")
+  : null;
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 const originalMatchMedia = hasDom ? window.matchMedia : undefined;
@@ -28,12 +33,14 @@ interface PlanResponse {
   readonly sourceSave?: SourceSaveCapability;
   readonly gate?: boolean;
   readonly projectRoot?: string;
-  readonly archivePlans?: readonly [{
-    readonly filename: string;
-    readonly status: "approved";
-    readonly timestamp: string;
-    readonly title: string;
-  }];
+  readonly archivePlans?: readonly [
+    {
+      readonly filename: string;
+      readonly status: "approved";
+      readonly timestamp: string;
+      readonly title: string;
+    },
+  ];
   readonly sharingEnabled: false;
   readonly serverConfig: Record<string, never>;
 }
@@ -59,7 +66,9 @@ class SilentEventSource {
 
   addEventListener(): void {}
   close(): void {}
-  dispatchEvent(): boolean { return true; }
+  dispatchEvent(): boolean {
+    return true;
+  }
   removeEventListener(): void {}
 }
 
@@ -75,7 +84,9 @@ function configureNotesApps(): void {
   storageModule?.setStorageBackend({
     getItem: (key) => noteSettings.get(key) ?? null,
     setItem: (key, value) => noteSettings.set(key, value),
-    removeItem: (key) => { noteSettings.delete(key); },
+    removeItem: (key) => {
+      noteSettings.delete(key);
+    },
   });
   noteSettings.set("plannotator-obsidian-enabled", "true");
   noteSettings.set("plannotator-obsidian-vault", "TestVault");
@@ -101,28 +112,33 @@ function useCompactTouchMedia(): void {
 
 function useSingleFileTree(): void {
   fileTreeModule?.setFileTreeBackend({
-    loadTree: async () => Response.json({
-      tree: [{ name: "alpha.md", path: "alpha.md", type: "file" }],
-    }),
-    loadVaultTree: async () => Response.json({ error: "Unavailable" }, { status: 404 }),
+    loadTree: async () =>
+      Response.json({
+        tree: [{ name: "alpha.md", path: "alpha.md", type: "file" }],
+      }),
+    loadVaultTree: async () =>
+      Response.json({ error: "Unavailable" }, { status: 404 }),
     watchTrees: () => undefined,
   });
 }
 
 function findButton(label: string): HTMLButtonElement | undefined {
-  return Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent?.trim() === label);
+  return Array.from(document.querySelectorAll("button")).find(
+    (button) => button.textContent?.trim() === label
+  );
 }
 
 function findButtonContaining(label: string): HTMLButtonElement | undefined {
-  return Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent?.includes(label));
+  return Array.from(document.querySelectorAll("button")).find((button) =>
+    button.textContent?.includes(label)
+  );
 }
 
 function responseFor(planResponse: PlanResponse): typeof fetch {
   return async (input, init) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    const method = input instanceof Request ? input.method : init?.method ?? "GET";
+    const method =
+      input instanceof Request ? input.method : (init?.method ?? "GET");
     if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
     }
@@ -134,21 +150,33 @@ function responseFor(planResponse: PlanResponse): typeof fetch {
       return Response.json({ plans: planResponse.archivePlans ?? [] });
     }
     if (url.pathname === "/api/archive/plan") {
-      return Response.json({ markdown: planResponse.plan, filepath: "saved.md" });
+      return Response.json({
+        markdown: planResponse.plan,
+        filepath: "saved.md",
+      });
     }
     if (url.pathname === "/api/ai/capabilities") {
-      return Response.json(aiCapabilitiesAvailable
-        ? {
-            available: true,
-            defaultProvider: "codex",
-            providers: [{ id: "codex", name: "Codex", models: [] }],
-          }
-        : { available: false, providers: [] });
+      return Response.json(
+        aiCapabilitiesAvailable
+          ? {
+              available: true,
+              defaultProvider: "codex",
+              providers: [{ id: "codex", name: "Codex", models: [] }],
+            }
+          : { available: false, providers: [] }
+      );
     }
     if (url.pathname === "/api/open-in/apps") {
       return Response.json({
         available: true,
-        apps: [{ id: "reveal", label: "Finder", kind: "file-manager", icon: "finder" }],
+        apps: [
+          {
+            id: "reveal",
+            label: "Finder",
+            kind: "file-manager",
+            icon: "finder",
+          },
+        ],
       });
     }
     if (url.pathname === "/api/draft") {
@@ -189,8 +217,13 @@ async function mountApp(planResponse: PlanResponse): Promise<void> {
     root?.render(<App />);
   });
 
-  const expectedTitle = planResponse.plan.match(/^#\s+(.+)$/m)?.[1] ?? planResponse.plan;
-  for (let attempt = 0; attempt < 20 && !document.body.textContent?.includes(expectedTitle); attempt += 1) {
+  const expectedTitle =
+    planResponse.plan.match(/^#\s+(.+)$/m)?.[1] ?? planResponse.plan;
+  for (
+    let attempt = 0;
+    attempt < 20 && !document.body.textContent?.includes(expectedTitle);
+    attempt += 1
+  ) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -220,23 +253,30 @@ describe.if(hasDom)("App document permissions", () => {
       plan: "# Archived document\n\n```typescript\nconst archived = true;\n```",
       origin: "codex",
       mode: "archive",
-      archivePlans: [{
-        filename: "saved.md",
-        status: "approved",
-        timestamp: "2026-07-31T00:00:00.000Z",
-        title: "Archived document",
-      }],
+      archivePlans: [
+        {
+          filename: "saved.md",
+          status: "approved",
+          timestamp: "2026-07-31T00:00:00.000Z",
+          title: "Archived document",
+        },
+      ],
       sharingEnabled: false,
       serverConfig: {},
     });
 
     expect(document.body.textContent).toContain("Archived document");
-    expect(document.querySelector('button[title="Add global comment"]')).toBeNull();
+    expect(
+      document.querySelector('button[title="Add global comment"]')
+    ).toBeNull();
     expect(document.querySelector('button[title="Attachments"]')).toBeNull();
 
-    const codeBlock = document.querySelector<HTMLElement>('pre')?.closest<HTMLElement>('[data-block-id]');
-    const code = codeBlock?.querySelector('code');
-    if (!codeBlock || !code) throw new Error("Archived fenced code block did not render");
+    const codeBlock = document
+      .querySelector<HTMLElement>("pre")
+      ?.closest<HTMLElement>("[data-block-id]");
+    const code = codeBlock?.querySelector("code");
+    if (!codeBlock || !code)
+      throw new Error("Archived fenced code block did not render");
     // Text, NOT innerHTML: `applyHighlight` writes plain text first and swaps in
     // Shiki markup once the grammar attaches, so the fence's MARKUP legitimately
     // changes on its own schedule and an innerHTML comparison races that swap.
@@ -249,13 +289,15 @@ describe.if(hasDom)("App document permissions", () => {
       codeBlock.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
       codeBlock.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    expect(document.querySelector('.annotation-toolbar')).toBeNull();
-    expect(document.querySelector('textarea')).toBeNull();
-    expect(document.querySelector('[data-quick-label-picker]')).toBeNull();
-    expect(code.querySelector('mark')).toBeNull();
+    expect(document.querySelector(".annotation-toolbar")).toBeNull();
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(document.querySelector("[data-quick-label-picker]")).toBeNull();
+    expect(code.querySelector("mark")).toBeNull();
     expect(code.textContent).toBe(renderedCodeText);
 
-    const optionsButton = document.querySelector<HTMLButtonElement>('button[title="Options"]');
+    const optionsButton = document.querySelector<HTMLButtonElement>(
+      'button[title="Options"]'
+    );
     if (!optionsButton) throw new Error("Options menu trigger did not render");
     await act(async () => optionsButton.click());
     expect(findButton("Save to Obsidian")).toBeUndefined();
@@ -263,26 +305,34 @@ describe.if(hasDom)("App document permissions", () => {
     expect(findButton("Save to Octarine")).toBeUndefined();
 
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", {
-        key: "s",
-        metaKey: true,
-      }));
-      window.dispatchEvent(new KeyboardEvent("keydown", {
-        key: "s",
-        ctrlKey: true,
-      }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "s",
+          metaKey: true,
+        })
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "s",
+          ctrlKey: true,
+        })
+      );
     });
     expect(requestedRoutes).not.toContain("POST /api/save-notes");
 
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", {
-        key: "Enter",
-        metaKey: true,
-      }));
-      window.dispatchEvent(new KeyboardEvent("keydown", {
-        key: "Enter",
-        ctrlKey: true,
-      }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          metaKey: true,
+        })
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          ctrlKey: true,
+        })
+      );
     });
     expect(requestedRoutes).not.toContain("POST /api/approve");
     expect(requestedRoutes).not.toContain("POST /api/deny");
@@ -305,11 +355,19 @@ describe.if(hasDom)("App document permissions", () => {
     });
 
     expect(document.body.textContent).toContain("Writable document");
-    expect(document.querySelector("[data-pn-compact-plan-completion]")).toBeNull();
-    expect(document.querySelector('button[title="Add global comment"]')).not.toBeNull();
-    expect(document.querySelector('button[title="Attachments"]')).not.toBeNull();
+    expect(
+      document.querySelector("[data-pn-compact-plan-completion]")
+    ).toBeNull();
+    expect(
+      document.querySelector('button[title="Add global comment"]')
+    ).not.toBeNull();
+    expect(
+      document.querySelector('button[title="Attachments"]')
+    ).not.toBeNull();
 
-    const optionsButton = document.querySelector<HTMLButtonElement>('button[title="Options"]');
+    const optionsButton = document.querySelector<HTMLButtonElement>(
+      'button[title="Options"]'
+    );
     if (!optionsButton) throw new Error("Options menu trigger did not render");
     await act(async () => optionsButton.click());
     expect(findButton("Save to Obsidian")).not.toBeUndefined();
@@ -318,10 +376,12 @@ describe.if(hasDom)("App document permissions", () => {
 
     requestedRoutes = [];
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", {
-        key: "s",
-        metaKey: true,
-      }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "s",
+          metaKey: true,
+        })
+      );
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(requestedRoutes).toContain("POST /api/save-notes");
@@ -354,26 +414,49 @@ describe.if(hasDom)("App document permissions", () => {
       serverConfig: {},
     });
 
-    expect(document.querySelector("[data-pn-compact-document-title]")?.textContent).toBe("mobile.md");
-    expect(document.querySelector("[data-pn-compact-annotate-entry]")?.textContent).toContain("Pinpoint");
-    for (const label of ["Wide", "Focus", "Edit", "Markup", "Comment", "Redline", "Label"]) {
+    expect(
+      document.querySelector("[data-pn-compact-document-title]")?.textContent
+    ).toBe("mobile.md");
+    expect(
+      document.querySelector("[data-pn-compact-annotate-entry]")?.textContent
+    ).toContain("Pinpoint");
+    for (const label of [
+      "Wide",
+      "Focus",
+      "Edit",
+      "Markup",
+      "Comment",
+      "Redline",
+      "Label",
+    ]) {
       expect(findButton(label)).toBeUndefined();
     }
 
-    const annotateEntry = document.querySelector<HTMLButtonElement>("[data-pn-compact-annotate-entry]");
-    if (!annotateEntry) throw new Error("Compact annotation entry did not render");
+    const annotateEntry = document.querySelector<HTMLButtonElement>(
+      "[data-pn-compact-annotate-entry]"
+    );
+    if (!annotateEntry)
+      throw new Error("Compact annotation entry did not render");
     await act(async () => annotateEntry.click());
     expect(findButtonContaining("Select text")).not.toBeUndefined();
     expect(findButtonContaining("Pinpoint")).not.toBeUndefined();
 
     await act(async () => findButtonContaining("Select text")?.click());
-    expect(document.querySelector("[data-pn-compact-annotate-entry]")?.textContent).toContain("Select text");
+    expect(
+      document.querySelector("[data-pn-compact-annotate-entry]")?.textContent
+    ).toContain("Select text");
     expect(noteSettings.get("plannotator-input-method")).toBe("pinpoint");
 
-    const optionsButton = document.querySelector<HTMLButtonElement>('button[aria-label="Options"]');
+    const optionsButton = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Options"]'
+    );
     if (!optionsButton) throw new Error("Options menu trigger did not render");
     await act(async () => optionsButton.click());
-    for (let attempt = 0; attempt < 20 && !findButtonContaining("Ask AI"); attempt += 1) {
+    for (
+      let attempt = 0;
+      attempt < 20 && !findButtonContaining("Ask AI");
+      attempt += 1
+    ) {
       await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     }
     expect(findButtonContaining("Annotations")).not.toBeUndefined();
@@ -384,40 +467,76 @@ describe.if(hasDom)("App document permissions", () => {
     expect(findButtonContaining("Edit document")).not.toBeUndefined();
 
     await act(async () => findButtonContaining("Annotations")?.click());
-    expect(document.querySelector('[data-pn-compact-plan-stage="true"]')?.getAttribute("aria-label")).toBe("Annotations");
+    expect(
+      document
+        .querySelector('[data-pn-compact-plan-stage="true"]')
+        ?.getAttribute("aria-label")
+    ).toBe("Annotations");
     expect(document.body.textContent).toContain("No annotations yet");
-    const closeAnnotations = document.querySelector<HTMLButtonElement>('button[aria-label="Close Annotations"]');
-    if (!closeAnnotations) throw new Error("Compact Annotations close control did not render");
+    const closeAnnotations = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Close Annotations"]'
+    );
+    if (!closeAnnotations)
+      throw new Error("Compact Annotations close control did not render");
     await act(async () => closeAnnotations.click());
-    expect(document.querySelector('[data-pn-compact-plan-stage="true"]')).toBeNull();
+    expect(
+      document.querySelector('[data-pn-compact-plan-stage="true"]')
+    ).toBeNull();
 
     await act(async () => optionsButton.click());
     await act(async () => findButtonContaining("Ask AI")?.click());
-    expect(document.querySelector('[data-pn-compact-plan-stage="true"]')?.getAttribute("aria-label")).toBe("Ask AI");
-    expect(document.querySelector('textarea[placeholder="Ask about this document..."]')?.getAttribute("data-pn-mobile-editable")).toBe("true");
-    const closeAI = document.querySelector<HTMLButtonElement>('button[aria-label="Close Ask AI"]');
-    if (!closeAI) throw new Error("Compact Ask AI close control did not render");
+    expect(
+      document
+        .querySelector('[data-pn-compact-plan-stage="true"]')
+        ?.getAttribute("aria-label")
+    ).toBe("Ask AI");
+    expect(
+      document
+        .querySelector('textarea[placeholder="Ask about this document..."]')
+        ?.getAttribute("data-pn-mobile-editable")
+    ).toBe("true");
+    const closeAI = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Close Ask AI"]'
+    );
+    if (!closeAI)
+      throw new Error("Compact Ask AI close control did not render");
     await act(async () => closeAI.click());
 
-    const completion = document.querySelector("[data-pn-compact-plan-completion]");
+    const completion = document.querySelector(
+      "[data-pn-compact-plan-completion]"
+    );
     expect(completion?.textContent).toContain("Ready to finish?");
-    const reviewTrigger = document.querySelector<HTMLButtonElement>("#pn-compact-plan-review-trigger");
-    if (!reviewTrigger) throw new Error("End-of-document review trigger did not render");
+    const reviewTrigger = document.querySelector<HTMLButtonElement>(
+      "#pn-compact-plan-review-trigger"
+    );
+    if (!reviewTrigger)
+      throw new Error("End-of-document review trigger did not render");
     await act(async () => reviewTrigger.click());
-    expect(document.querySelector('[data-pn-compact-plan-stage="true"]')?.getAttribute("aria-label")).toBe("Review");
+    expect(
+      document
+        .querySelector('[data-pn-compact-plan-stage="true"]')
+        ?.getAttribute("aria-label")
+    ).toBe("Review");
     expect(findButton("Close session")).not.toBeUndefined();
     expect(findButton("Approve")).not.toBeUndefined();
-    const closeReview = document.querySelector<HTMLButtonElement>('button[aria-label="Close Review"]');
-    if (!closeReview) throw new Error("Compact Review close control did not render");
+    const closeReview = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Close Review"]'
+    );
+    if (!closeReview)
+      throw new Error("Compact Review close control did not render");
     await act(async () => closeReview.click());
 
     await act(async () => optionsButton.click());
     await act(async () => findButtonContaining("Edit document")?.click());
-    const editControls = document.querySelector("[data-pn-compact-edit-controls]");
+    const editControls = document.querySelector(
+      "[data-pn-compact-edit-controls]"
+    );
     expect(editControls?.textContent).toContain("Editing mobile.md");
     expect(findButton("Saved")).not.toBeUndefined();
     expect(findButton("Done")).not.toBeUndefined();
-    expect(document.querySelector("[data-pn-compact-plan-completion]")).toBeNull();
+    expect(
+      document.querySelector("[data-pn-compact-plan-completion]")
+    ).toBeNull();
   });
 
   test("compact review sends the incumbent approval request", async () => {
@@ -433,8 +552,11 @@ describe.if(hasDom)("App document permissions", () => {
       serverConfig: {},
     });
 
-    const reviewTrigger = document.querySelector<HTMLButtonElement>("#pn-compact-plan-review-trigger");
-    if (!reviewTrigger) throw new Error("Compact review trigger did not render");
+    const reviewTrigger = document.querySelector<HTMLButtonElement>(
+      "#pn-compact-plan-review-trigger"
+    );
+    if (!reviewTrigger)
+      throw new Error("Compact review trigger did not render");
     await act(async () => reviewTrigger.click());
     const approve = findButton("Approve");
     if (!approve) throw new Error("Compact review did not expose Approve");
@@ -460,14 +582,23 @@ describe.if(hasDom)("App document permissions", () => {
       serverConfig: {},
     });
 
-    for (let attempt = 0; attempt < 20 && !findButton("Choose a file"); attempt += 1) {
+    for (
+      let attempt = 0;
+      attempt < 20 && !findButton("Choose a file");
+      attempt += 1
+    ) {
       await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     }
     const chooseFile = findButton("Choose a file");
-    if (!chooseFile) throw new Error("Folder arrival did not expose Choose a file");
+    if (!chooseFile)
+      throw new Error("Folder arrival did not expose Choose a file");
     await act(async () => chooseFile.click());
 
-    for (let attempt = 0; attempt < 20 && !findButtonContaining("alpha"); attempt += 1) {
+    for (
+      let attempt = 0;
+      attempt < 20 && !findButtonContaining("alpha");
+      attempt += 1
+    ) {
       await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     }
     const alphaFile = findButtonContaining("alpha");
@@ -483,7 +614,9 @@ describe.if(hasDom)("App document permissions", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    const pendingNavigator = document.querySelector<HTMLElement>("[data-pn-plan-navigator]");
+    const pendingNavigator = document.querySelector<HTMLElement>(
+      "[data-pn-plan-navigator]"
+    );
     expect(pendingNavigator).not.toBeNull();
     expect(pendingNavigator?.textContent).toContain("Opening alpha.md…");
     expect(alphaFile.disabled).toBe(true);
@@ -496,6 +629,8 @@ describe.if(hasDom)("App document permissions", () => {
 
     expect(document.querySelector("[data-pn-plan-navigator]")).toBeNull();
     expect(document.body.textContent).toContain("Selected file");
-    expect(document.querySelector("[data-pn-compact-document-title]")?.textContent).toBe("alpha.md");
+    expect(
+      document.querySelector("[data-pn-compact-document-title]")?.textContent
+    ).toBe("alpha.md");
   });
 });

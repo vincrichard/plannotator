@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-  chmodSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,8 +24,12 @@ describe("createAIRuntime Codex discovery", () => {
     chmodSync(codex, 0o755);
 
     const runner = join(dir, "runner.ts");
-    const runtimeUrl = pathToFileURL(join(import.meta.dir, "ai-runtime.ts")).href;
-    writeFileSync(runner, `
+    const runtimeUrl = pathToFileURL(
+      join(import.meta.dir, "ai-runtime.ts")
+    ).href;
+    writeFileSync(
+      runner,
+      `
       import { existsSync } from "node:fs";
       import { createAIRuntime } from ${JSON.stringify(runtimeUrl)};
       const runtime = await createAIRuntime({ cwd: ${JSON.stringify(dir)} });
@@ -56,7 +55,8 @@ describe("createAIRuntime Codex discovery", () => {
         afterSession: existsSync(${JSON.stringify(marker)}),
       }));
       runtime.dispose();
-    `);
+    `
+    );
 
     const proc = Bun.spawn([process.execPath, runner], {
       cwd: import.meta.dir,
@@ -89,8 +89,12 @@ describe("createAIRuntime Codex discovery", () => {
     chmodSync(codex, 0o755);
 
     const runner = join(dir, "runner.ts");
-    const runtimeUrl = pathToFileURL(join(import.meta.dir, "ai-runtime.ts")).href;
-    writeFileSync(runner, `
+    const runtimeUrl = pathToFileURL(
+      join(import.meta.dir, "ai-runtime.ts")
+    ).href;
+    writeFileSync(
+      runner,
+      `
       import { existsSync, readFileSync } from "node:fs";
       import { createAIRuntime } from ${JSON.stringify(runtimeUrl)};
       const runs = () => existsSync(${JSON.stringify(marker)})
@@ -124,7 +128,8 @@ describe("createAIRuntime Codex discovery", () => {
         runsAfterSession: runs(),
       }));
       runtime.dispose();
-    `);
+    `
+    );
 
     const proc = Bun.spawn([process.execPath, runner], {
       cwd: import.meta.dir,
@@ -164,8 +169,12 @@ describe("createAIRuntime Pi discovery", () => {
     chmodSync(pi, 0o755);
 
     const runner = join(dir, "runner.ts");
-    const runtimeUrl = pathToFileURL(join(import.meta.dir, "ai-runtime.ts")).href;
-    writeFileSync(runner, `
+    const runtimeUrl = pathToFileURL(
+      join(import.meta.dir, "ai-runtime.ts")
+    ).href;
+    writeFileSync(
+      runner,
+      `
       import { existsSync } from "node:fs";
       import { createAIRuntime } from ${JSON.stringify(runtimeUrl)};
       const runtime = await createAIRuntime({ cwd: ${JSON.stringify(dir)} });
@@ -191,7 +200,8 @@ describe("createAIRuntime Pi discovery", () => {
         afterActivate,
       }));
       process.exit(0);
-    `);
+    `
+    );
 
     const proc = Bun.spawn([process.execPath, runner], {
       cwd: import.meta.dir,

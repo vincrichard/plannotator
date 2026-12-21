@@ -1,5 +1,6 @@
-import * as http from "http";
 import { EventEmitter } from "events";
+import * as http from "http";
+
 import { buildThemeListenerScript, THEME_MODE_COOKIE } from "./vscode-theme";
 
 export interface CookieProxyOptions {
@@ -16,7 +17,7 @@ export interface CookieProxy {
 }
 
 export function createCookieProxy(
-  options: CookieProxyOptions,
+  options: CookieProxyOptions
 ): Promise<CookieProxy> {
   return new Promise((resolve, reject) => {
     const events = new EventEmitter();
@@ -111,7 +112,7 @@ export function createCookieProxy(
                 res.writeHead(proxyRes.statusCode || 200, proxyRes.headers);
                 proxyRes.pipe(res);
               }
-            },
+            }
           );
 
           proxyReq.on("error", () => {
@@ -259,7 +260,7 @@ const LEGACY_AUTO_SEEDED_MODE = "dark";
  * every user who never chose at all, and it is paid at most once.
  */
 export function applyPanelCookieDefaults(
-  store: Record<string, string>,
+  store: Record<string, string>
 ): Record<string, string> {
   const seeded: Record<string, string> = {
     ...store,
@@ -267,7 +268,10 @@ export function applyPanelCookieDefaults(
   };
   const storedMode = seeded[THEME_MODE_COOKIE];
   const alreadyMarked = seeded[PANEL_SEED_COOKIE] !== undefined;
-  if (!storedMode || (!alreadyMarked && storedMode === LEGACY_AUTO_SEEDED_MODE)) {
+  if (
+    !storedMode ||
+    (!alreadyMarked && storedMode === LEGACY_AUTO_SEEDED_MODE)
+  ) {
     seeded[THEME_MODE_COOKIE] = "system";
   }
   // Unconditional, and unconditional on a fresh store too: a user who picks
@@ -279,13 +283,15 @@ export function applyPanelCookieDefaults(
 
 function injectScript(html: string, savedCookies: string): string {
   const initial = JSON.stringify(
-    applyPanelCookieDefaults(parseCookieString(savedCookies)),
+    applyPanelCookieDefaults(parseCookieString(savedCookies))
   );
   const themeListener = buildThemeListenerScript();
 
   // Virtual cookie jar: overrides document.cookie so plannotator works even
   // when the browser blocks third-party cookies inside the iframe.
-  const script = themeListener + `<script>(function(){
+  const script =
+    themeListener +
+    `<script>(function(){
       var S=${initial};
       Object.defineProperty(document,"cookie",{configurable:true,
         get:function(){return Object.keys(S).map(function(k){return k+"="+S[k]}).join("; ");},
@@ -362,7 +368,7 @@ function injectScript(html: string, savedCookies: string): string {
       });
     })();</script>`;
 
-  const headMatch = html.match(/<head(\s[^>]*)?>/) ;
+  const headMatch = html.match(/<head(\s[^>]*)?>/);
   if (headMatch) {
     const idx = html.indexOf(headMatch[0]) + headMatch[0].length;
     return html.slice(0, idx) + script + html.slice(idx);

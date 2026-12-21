@@ -11,8 +11,9 @@
  */
 
 import { diffLines, diffWordsWithSpace, type Change } from "diff";
-import { parseMarkdownToBlocks } from "./parser";
+
 import type { Block } from "../types";
+import { parseMarkdownToBlocks } from "./parser";
 
 export interface InlineDiffToken {
   type: "added" | "removed" | "unchanged";
@@ -93,12 +94,18 @@ function trimmedLineRange(
   return { start: start + first, end: start + last };
 }
 
-function oldRange(value: string, start: number): Pick<PlanDiffBlock, "oldStart" | "oldEnd"> {
+function oldRange(
+  value: string,
+  start: number
+): Pick<PlanDiffBlock, "oldStart" | "oldEnd"> {
   const r = trimmedLineRange(value, start);
   return r.start === undefined ? {} : { oldStart: r.start, oldEnd: r.end };
 }
 
-function newRange(value: string, start: number): Pick<PlanDiffBlock, "newStart" | "newEnd"> {
+function newRange(
+  value: string,
+  start: number
+): Pick<PlanDiffBlock, "newStart" | "newEnd"> {
   const r = trimmedLineRange(value, start);
   return r.start === undefined ? {} : { newStart: r.start, newEnd: r.end };
 }
@@ -114,9 +121,7 @@ function structuralFieldsMatch(a: Block, b: Block): boolean {
   if (a.type === "heading") return a.level === b.level;
   if (a.type === "list-item") {
     return (
-      a.ordered === b.ordered &&
-      a.level === b.level &&
-      a.checked === b.checked
+      a.ordered === b.ordered && a.level === b.level && a.checked === b.checked
     );
   }
   return true; // paragraph
@@ -163,10 +168,7 @@ function substituteCodeSpans(
   });
 }
 
-function restoreCodeSpans(
-  value: string,
-  codeMap: Map<string, string>
-): string {
+function restoreCodeSpans(value: string, codeMap: Map<string, string>): string {
   if (codeMap.size === 0) return value;
   return value.replace(SENTINEL_PATTERN, (m) => codeMap.get(m) ?? m);
 }
@@ -206,10 +208,7 @@ function substituteLinks(
   });
 }
 
-function restoreLinks(
-  value: string,
-  linkMap: Map<string, string>
-): string {
+function restoreLinks(value: string, linkMap: Map<string, string>): string {
   if (linkMap.size === 0) return value;
   return value.replace(LINK_SENTINEL_PATTERN, (m) => linkMap.get(m) ?? m);
 }
@@ -413,8 +412,7 @@ function restoreHyphens(value: string): string {
 // Coalesce when a dirty run has ≥2 change sites (asymmetric counts allowed).
 // Single-site dirty runs pass through so isolated swaps keep word-level
 // highlighting.
-const THIN_UNCHANGED_RE =
-  /^[\s,.;:—–"'‘’“”]+$/;
+const THIN_UNCHANGED_RE = /^[\s,.;:—–"'‘’“”]+$/;
 
 function isChangeToken(t: InlineDiffToken): boolean {
   return t.type !== "unchanged";
@@ -601,12 +599,12 @@ export function computePlanDiff(
   const substOld = substituteQuotedFenceRuns(
     substituteFencedBlocks(oldText, fenceMap, fenceToId),
     fenceMap,
-    fenceToId,
+    fenceToId
   );
   const substNew = substituteQuotedFenceRuns(
     substituteFencedBlocks(newText, fenceMap, fenceToId),
     fenceMap,
-    fenceToId,
+    fenceToId
   );
 
   const rawChanges: Change[] = diffLines(substOld, substNew);
@@ -637,7 +635,9 @@ export function computePlanDiff(
         content: next.value,
         oldContent: change.value,
         lines: countLines(next.value),
-        ...(inline ? { inlineTokens: inline.tokens, inlineWrap: inline.wrap } : {}),
+        ...(inline
+          ? { inlineTokens: inline.tokens, inlineWrap: inline.wrap }
+          : {}),
         ...oldRange(change.value, oldLine),
         ...newRange(next.value, newLine),
       });
@@ -732,7 +732,11 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
   const parsed = parseMarkdownToBlocks(content);
   if (parsed.length <= 1) {
     const only = parsed[0];
-    return [only?.type === "heading" ? { piece: block, heading: plainHeadingText(only.content) } : { piece: block }];
+    return [
+      only?.type === "heading"
+        ? { piece: block, heading: plainHeadingText(only.content) }
+        : { piece: block },
+    ];
   }
 
   // Character offset of the start of each 1-based line.
@@ -742,7 +746,11 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
   }
   const lineCount = countLines(content);
   const starts = Array.from(
-    new Set(parsed.map((b) => b.startLine).filter((line) => line >= 1 && line <= lineCount))
+    new Set(
+      parsed
+        .map((b) => b.startLine)
+        .filter((line) => line >= 1 && line <= lineCount)
+    )
   ).sort((a, b) => a - b);
   if (starts.length === 0) return [{ piece: block }];
   starts[0] = 1;
@@ -750,9 +758,15 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
   // The chunk's untrimmed first line on each side (its ranges are trimmed).
   const contentLines = content.split("\n");
   let leadingBlank = 0;
-  while (leadingBlank < contentLines.length && contentLines[leadingBlank].trim() === "") leadingBlank++;
-  const oldBase = block.oldStart !== undefined ? block.oldStart - leadingBlank : undefined;
-  const newBase = block.newStart !== undefined ? block.newStart - leadingBlank : undefined;
+  while (
+    leadingBlank < contentLines.length &&
+    contentLines[leadingBlank].trim() === ""
+  )
+    leadingBlank++;
+  const oldBase =
+    block.oldStart !== undefined ? block.oldStart - leadingBlank : undefined;
+  const newBase =
+    block.newStart !== undefined ? block.newStart - leadingBlank : undefined;
 
   const headingByStart = new Map<number, string>();
   for (const b of parsed) {
@@ -764,32 +778,49 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
   return starts.map((startLine, i) => {
     const nextStart = starts[i + 1];
     const from = lineOffsets[startLine - 1] ?? content.length;
-    const to = nextStart !== undefined ? lineOffsets[nextStart - 1] ?? content.length : content.length;
+    const to =
+      nextStart !== undefined
+        ? (lineOffsets[nextStart - 1] ?? content.length)
+        : content.length;
     const pieceContent = content.slice(from, to);
     const piece: PlanDiffBlock = {
       type: "unchanged",
       content: pieceContent,
       lines: countLines(pieceContent),
-      ...(oldBase !== undefined ? oldRange(pieceContent, oldBase + startLine - 1) : {}),
-      ...(newBase !== undefined ? newRange(pieceContent, newBase + startLine - 1) : {}),
+      ...(oldBase !== undefined
+        ? oldRange(pieceContent, oldBase + startLine - 1)
+        : {}),
+      ...(newBase !== undefined
+        ? newRange(pieceContent, newBase + startLine - 1)
+        : {}),
     };
     // A heading piece begins at the heading itself (i > 0), or the first
     // piece's parsed block is the heading.
-    const heading = headingByStart.get(i === 0 ? parsed[0].startLine : startLine);
+    const heading = headingByStart.get(
+      i === 0 ? parsed[0].startLine : startLine
+    );
     return heading !== undefined ? { piece, heading } : { piece };
   });
 }
 
 /** The span of several pieces' ranges on each side. */
-function spanOf(pieces: PlanDiffBlock[]): Pick<PlanDiffBlock, "oldStart" | "oldEnd" | "newStart" | "newEnd"> {
+function spanOf(
+  pieces: PlanDiffBlock[]
+): Pick<PlanDiffBlock, "oldStart" | "oldEnd" | "newStart" | "newEnd"> {
   const withOld = pieces.filter((p) => p.oldStart !== undefined);
   const withNew = pieces.filter((p) => p.newStart !== undefined);
   return {
     ...(withOld.length > 0
-      ? { oldStart: withOld[0].oldStart, oldEnd: withOld[withOld.length - 1].oldEnd }
+      ? {
+          oldStart: withOld[0].oldStart,
+          oldEnd: withOld[withOld.length - 1].oldEnd,
+        }
       : {}),
     ...(withNew.length > 0
-      ? { newStart: withNew[0].newStart, newEnd: withNew[withNew.length - 1].newEnd }
+      ? {
+          newStart: withNew[0].newStart,
+          newEnd: withNew[withNew.length - 1].newEnd,
+        }
       : {}),
   };
 }
@@ -798,7 +829,12 @@ function spanOf(pieces: PlanDiffBlock[]): Pick<PlanDiffBlock, "oldStart" | "oldE
 function joinPieces(pieces: PlanDiffBlock[]): PlanDiffBlock {
   if (pieces.length === 1) return pieces[0];
   const content = pieces.map((p) => p.content).join("");
-  return { type: "unchanged", content, lines: countLines(content), ...spanOf(pieces) };
+  return {
+    type: "unchanged",
+    content,
+    lines: countLines(content),
+    ...spanOf(pieces),
+  };
 }
 
 /**
@@ -825,14 +861,19 @@ export function foldUnchangedPlanDiff(
     }
     const pieces = splitUnchangedChunk(block);
     const head = index > 0 ? Math.min(context, pieces.length) : 0;
-    const tail = index < blocks.length - 1 ? Math.min(context, pieces.length - head) : 0;
+    const tail =
+      index < blocks.length - 1 ? Math.min(context, pieces.length - head) : 0;
     const hidden = pieces.length - head - tail;
     if (hidden < minHidden) {
       segments.push({ kind: "block", block, index });
       return;
     }
     if (head > 0) {
-      segments.push({ kind: "block", block: joinPieces(pieces.slice(0, head).map((p) => p.piece)), index });
+      segments.push({
+        kind: "block",
+        block: joinPieces(pieces.slice(0, head).map((p) => p.piece)),
+        index,
+      });
     }
     const folded = pieces.slice(head, head + hidden);
     const foldPieces = folded.map((p) => p.piece);

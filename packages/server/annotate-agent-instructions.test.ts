@@ -12,11 +12,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startAnnotateServer } from "./annotate";
+
 import {
   buildAnnotateAgentInstructions,
   type AnnotateInstructionsSurface,
 } from "../ui/utils/annotateAgentInstructions";
+import { startAnnotateServer } from "./annotate";
 
 const SHELL = "<html><body>Plannotator</body></html>";
 
@@ -25,7 +26,12 @@ const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "pn-agent-instr-"));
-  for (const key of ["PLANNOTATOR_PORT", "PLANNOTATOR_REMOTE", "PLANNOTATOR_DATA_DIR"]) saved[key] = process.env[key];
+  for (const key of [
+    "PLANNOTATOR_PORT",
+    "PLANNOTATOR_REMOTE",
+    "PLANNOTATOR_DATA_DIR",
+  ])
+    saved[key] = process.env[key];
   delete process.env.PLANNOTATOR_PORT;
   process.env.PLANNOTATOR_REMOTE = "0";
   process.env.PLANNOTATOR_DATA_DIR = join(dir, "data");
@@ -61,14 +67,19 @@ function jqOutput(call: CurlCall, json: any): string {
  *  (line continuations joined; single-quoted `-d` bodies may span lines). */
 function curlCalls(text: string): CurlCall[] {
   const joined = text.replace(/\\\n\s*/g, " ");
-  const chunks = joined.split(/(?=\bcurl -s )/).filter((chunk) => chunk.startsWith("curl -s "));
+  const chunks = joined
+    .split(/(?=\bcurl -s )/)
+    .filter((chunk) => chunk.startsWith("curl -s "));
   return chunks.map((chunk) => {
     const method = /-X (\w+)/.exec(chunk)?.[1];
-    const url = /(?:^curl -s (?:-X \w+ )?)"?(http[^\s"']+)"?/.exec(chunk)?.[1] ?? "";
+    const url =
+      /(?:^curl -s (?:-X \w+ )?)"?(http[^\s"']+)"?/.exec(chunk)?.[1] ?? "";
     const body = /-d '([\s\S]*?)'/.exec(chunk)?.[1];
     const filter = /\| jq -r (?:'([^']+)'|(\.\w+))/.exec(chunk.split("\n")[0]);
     const jqFields = filter
-      ? (filter[1] ?? filter[2]).split("//").map((part) => part.trim().replace(/^\./, ""))
+      ? (filter[1] ?? filter[2])
+          .split("//")
+          .map((part) => part.trim().replace(/^\./, ""))
       : undefined;
     return { method: method ?? (body ? "POST" : "GET"), url, body, jqFields };
   });
@@ -82,7 +93,7 @@ function jsonBlocks(text: string): string[] {
 async function runInstructions(
   url: string,
   surface: AnnotateInstructionsSurface,
-  substitutions: Record<string, string> = {},
+  substitutions: Record<string, string> = {}
 ) {
   const text = buildAnnotateAgentInstructions(url, surface);
   const calls = curlCalls(text);
@@ -90,12 +101,17 @@ async function runInstructions(
   const results: { call: CurlCall; status: number; json: any }[] = [];
   const posts = [
     ...calls.filter((c) => c.method === "POST"),
-    ...jsonBlocks(text).map((body) => ({ method: "POST", url: `${url}/api/external-annotations`, body })),
+    ...jsonBlocks(text).map((body) => ({
+      method: "POST",
+      url: `${url}/api/external-annotations`,
+      body,
+    })),
   ];
   const rest = calls.filter((c) => c.method !== "POST");
   for (const call of [...posts, ...rest]) {
     let target = call.url.replace("<uuid>", lastId);
-    for (const [from, to] of Object.entries(substitutions)) target = target.replace(from, encodeURIComponent(to));
+    for (const [from, to] of Object.entries(substitutions))
+      target = target.replace(from, encodeURIComponent(to));
     if (call.method === "DELETE") continue; // cleanup lines; run last by the caller if needed
     const res = await fetch(target, {
       method: call.method,
@@ -113,47 +129,86 @@ describe("annotate agent instructions, executed against a live annotate server",
   test("markdown: the read field is the document and every example body is accepted", async () => {
     const file = join(dir, "doc.md");
     writeFileSync(file, "# Notes\n\nadoption doubled last year\n");
-    const server = await startAnnotateServer({ markdown: "# Notes\n\nadoption doubled last year\n", filePath: file, htmlContent: SHELL });
+    const server = await startAnnotateServer({
+      markdown: "# Notes\n\nadoption doubled last year\n",
+      filePath: file,
+      htmlContent: SHELL,
+    });
     try {
       const { results } = await runInstructions(server.url, "markdown");
       const read = results.find((r) => r.call.jqFields);
-      expect(jqOutput(read!.call, read!.json)).toContain("adoption doubled last year");
+      expect(jqOutput(read!.call, read!.json)).toContain(
+        "adoption doubled last year"
+      );
       for (const r of results) expect(r.status).toBeLessThan(300);
-      const list = await (await fetch(`${server.url}/api/external-annotations`)).json();
-      expect(list.annotations.map((a: any) => a.type).sort()).toEqual(["COMMENT", "GLOBAL_COMMENT"]);
+      const list = await (
+        await fetch(`${server.url}/api/external-annotations`)
+      ).json();
+      expect(list.annotations.map((a: any) => a.type).sort()).toEqual([
+        "COMMENT",
+        "GLOBAL_COMMENT",
+      ]);
     } finally {
       server.stop();
     }
   });
 
   test("html: the read field carries the page and the element anchor survives the PATCH", async () => {
-    const html = '<html><body><section id="pricing"><h2>Pricing</h2></section></body></html>';
+    const html =
+      '<html><body><section id="pricing"><h2>Pricing</h2></section></body></html>';
     const file = join(dir, "page.html");
     writeFileSync(file, html);
-    const server = await startAnnotateServer({ markdown: "", filePath: file, htmlContent: SHELL, rawHtml: html, renderHtml: true });
+    const server = await startAnnotateServer({
+      markdown: "",
+      filePath: file,
+      htmlContent: SHELL,
+      rawHtml: html,
+      renderHtml: true,
+    });
     try {
       const { results } = await runInstructions(server.url, "html");
       const read = results.find((r) => r.call.jqFields);
       expect(jqOutput(read!.call, read!.json)).toContain('id="pricing"');
       for (const r of results) expect(r.status).toBeLessThan(300);
-      const patch = results.find((r) => r.call.method === "PATCH" && r.call.body?.includes("htmlAnchor"));
-      expect(patch?.json.annotation.htmlAnchor).toMatchObject({ selector: "#pricing > h2", tagName: "h2" });
+      const patch = results.find(
+        (r) => r.call.method === "PATCH" && r.call.body?.includes("htmlAnchor")
+      );
+      expect(patch?.json.annotation.htmlAnchor).toMatchObject({
+        selector: "#pricing > h2",
+        tagName: "h2",
+      });
     } finally {
       server.stop();
     }
   });
 
   test("html: POST alone drops an element anchor, which is why the instructions PATCH it", async () => {
-    const server = await startAnnotateServer({ markdown: "", filePath: join(dir, "p.html"), htmlContent: SHELL, rawHtml: "<p>x</p>", renderHtml: true });
+    const server = await startAnnotateServer({
+      markdown: "",
+      filePath: join(dir, "p.html"),
+      htmlContent: SHELL,
+      rawHtml: "<p>x</p>",
+      renderHtml: true,
+    });
     try {
       const res = await fetch(`${server.url}/api/external-annotations`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: "t", type: "COMMENT", text: "c", originalText: "x", htmlAnchor: { selector: "p", tagName: "p" } }),
+        body: JSON.stringify({
+          source: "t",
+          type: "COMMENT",
+          text: "c",
+          originalText: "x",
+          htmlAnchor: { selector: "p", tagName: "p" },
+        }),
       });
       const { ids } = await res.json();
-      const list = await (await fetch(`${server.url}/api/external-annotations`)).json();
-      expect(list.annotations.find((a: any) => a.id === ids[0]).htmlAnchor).toBeUndefined();
+      const list = await (
+        await fetch(`${server.url}/api/external-annotations`)
+      ).json();
+      expect(
+        list.annotations.find((a: any) => a.id === ids[0]).htmlAnchor
+      ).toBeUndefined();
     } finally {
       server.stop();
     }
@@ -163,12 +218,20 @@ describe("annotate agent instructions, executed against a live annotate server",
     const source = "flowchart TD\n  A[Start] --> B[Run]\n";
     const file = join(dir, "flow.mmd");
     writeFileSync(file, source);
-    const server = await startAnnotateServer({ markdown: source, filePath: file, htmlContent: SHELL });
+    const server = await startAnnotateServer({
+      markdown: source,
+      filePath: file,
+      htmlContent: SHELL,
+    });
     try {
       const { results } = await runInstructions(server.url, "diagram");
       for (const r of results) expect(r.status).toBeLessThan(300);
-      const list = await (await fetch(`${server.url}/api/external-annotations`)).json();
-      expect(list.annotations.some((a: any) => a.diagramAnchor?.id === "A")).toBe(true);
+      const list = await (
+        await fetch(`${server.url}/api/external-annotations`)
+      ).json();
+      expect(
+        list.annotations.some((a: any) => a.diagramAnchor?.id === "A")
+      ).toBe(true);
     } finally {
       server.stop();
     }
@@ -178,9 +241,18 @@ describe("annotate agent instructions, executed against a live annotate server",
     const folder = join(dir, "notes");
     mkdirSync(folder);
     writeFileSync(join(folder, "beta.md"), "# Beta\n\nrollout windows\n");
-    writeFileSync(join(folder, "page.html"), "<html><body><h1>Embedded pricing page</h1></body></html>");
+    writeFileSync(
+      join(folder, "page.html"),
+      "<html><body><h1>Embedded pricing page</h1></body></html>"
+    );
     writeFileSync(join(folder, "config.yaml"), "retries: 3\n");
-    const server = await startAnnotateServer({ markdown: "", filePath: folder, folderPath: folder, mode: "annotate-folder", htmlContent: SHELL });
+    const server = await startAnnotateServer({
+      markdown: "",
+      filePath: folder,
+      folderPath: folder,
+      mode: "annotate-folder",
+      htmlContent: SHELL,
+    });
     try {
       const cases: Array<[string, string]> = [
         ["beta.md", "rollout windows"],
@@ -188,7 +260,9 @@ describe("annotate agent instructions, executed against a live annotate server",
         ["config.yaml", "retries: 3"],
       ];
       for (const [file, expected] of cases) {
-        const { results } = await runInstructions(server.url, "folder", { "<path-relative-to-folder>": file });
+        const { results } = await runInstructions(server.url, "folder", {
+          "<path-relative-to-folder>": file,
+        });
         const read = results.find((r) => r.call.url.includes("/api/doc"));
         expect(read?.status).toBe(200);
         expect(jqOutput(read!.call, read!.json)).toContain(expected);

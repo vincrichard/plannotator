@@ -13,9 +13,7 @@
     "type": "commit"
   },
   "type": "commit_file",
-  "attributes": [
-    "binary"
-  ],
+  "attributes": ["binary"],
   "escaped_path": "dot.png",
   "size": 70,
   "mimetype": "image/png",

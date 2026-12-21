@@ -1,6 +1,7 @@
 import { describe, it, expect, mock, afterEach } from "bun:test";
-import { createIpcServer } from "./ipc-server";
 import type * as http from "http";
+
+import { createIpcServer } from "./ipc-server";
 
 describe("createIpcServer", () => {
   let server: http.Server | undefined;
@@ -24,7 +25,7 @@ describe("createIpcServer", () => {
     server = result.server;
 
     const res = await fetch(
-      `http://127.0.0.1:${result.port}/open?url=${encodeURIComponent("http://localhost:3000")}`,
+      `http://127.0.0.1:${result.port}/open?url=${encodeURIComponent("http://localhost:3000")}`
     );
 
     expect(res.status).toBe(200);
@@ -60,7 +61,7 @@ describe("createIpcServer", () => {
 
     const target = "http://localhost:3000?tab=review&id=123";
     const res = await fetch(
-      `http://127.0.0.1:${result.port}/open?url=${encodeURIComponent(target)}`,
+      `http://127.0.0.1:${result.port}/open?url=${encodeURIComponent(target)}`
     );
 
     expect(res.status).toBe(200);

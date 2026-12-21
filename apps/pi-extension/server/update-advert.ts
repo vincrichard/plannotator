@@ -11,21 +11,32 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { loadConfig, resolveUpdateCheck } from "../generated/config.ts";
-import { buildUpdateAdvert, readUpdateState, scheduleReleaseCheck, type UpdateAdvert } from "../generated/update-check.ts";
+import {
+  buildUpdateAdvert,
+  readUpdateState,
+  scheduleReleaseCheck,
+  type UpdateAdvert,
+} from "../generated/update-check.ts";
 
 let packageVersion: string | null | undefined;
 
 /** This extension's version (its package.json), or null when unreadable. */
 export function piExtensionVersion(): string | null {
-	if (packageVersion !== undefined) return packageVersion;
-	try {
-		const pkg = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf-8")) as { version?: unknown };
-		packageVersion = typeof pkg.version === "string" ? pkg.version : null;
-	} catch {
-		packageVersion = null;
-	}
-	return packageVersion;
+  if (packageVersion !== undefined) return packageVersion;
+  try {
+    const pkg = JSON.parse(
+      readFileSync(
+        join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"),
+        "utf-8"
+      )
+    ) as { version?: unknown };
+    packageVersion = typeof pkg.version === "string" ? pkg.version : null;
+  } catch {
+    packageVersion = null;
+  }
+  return packageVersion;
 }
 
 let scheduled = false;
@@ -37,19 +48,26 @@ let scheduled = false;
  * its window). Nothing for another origin (oh-my-pi updates differently) or
  * while update checks are off.
  */
-export function piUpdateAdvert(origin?: string | null): { updateAvailable?: UpdateAdvert } {
-	try {
-		if ((origin ?? "pi") !== "pi") return {};
-		if (!resolveUpdateCheck(loadConfig())) return {};
-		const current = piExtensionVersion();
-		if (!current) return {};
-		if (!scheduled) {
-			scheduled = true;
-			scheduleReleaseCheck({ enabled: () => resolveUpdateCheck(loadConfig()) });
-		}
-		const advert = buildUpdateAdvert({ state: readUpdateState(), current, action: "pi", platform: process.platform });
-		return advert ? { updateAvailable: advert } : {};
-	} catch {
-		return {};
-	}
+export function piUpdateAdvert(origin?: string | null): {
+  updateAvailable?: UpdateAdvert;
+} {
+  try {
+    if ((origin ?? "pi") !== "pi") return {};
+    if (!resolveUpdateCheck(loadConfig())) return {};
+    const current = piExtensionVersion();
+    if (!current) return {};
+    if (!scheduled) {
+      scheduled = true;
+      scheduleReleaseCheck({ enabled: () => resolveUpdateCheck(loadConfig()) });
+    }
+    const advert = buildUpdateAdvert({
+      state: readUpdateState(),
+      current,
+      action: "pi",
+      platform: process.platform,
+    });
+    return advert ? { updateAvailable: advert } : {};
+  } catch {
+    return {};
+  }
 }

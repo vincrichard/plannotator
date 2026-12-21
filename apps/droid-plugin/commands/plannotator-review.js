@@ -9,4 +9,6 @@ if (result.error || result.status !== 0) {
 }
 
 const output = result.stdout.trim();
-process.stdout.write(output ? `${output}\n` : "Review session closed without feedback.\n");
+process.stdout.write(
+  output ? `${output}\n` : "Review session closed without feedback.\n"
+);

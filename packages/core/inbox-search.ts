@@ -19,7 +19,7 @@
  *   the last one as a prefix.
  */
 
-import type { InboxDecision, InboxSectionId } from './inbox-types';
+import type { InboxDecision, InboxSectionId } from "./inbox-types";
 
 export const INBOX_SEARCH_QUERY_MAX = 200;
 export const INBOX_SEARCH_TERMS_MAX = 8;
@@ -33,16 +33,21 @@ export interface InboxSearchToken {
 
 const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
 const ACCENTS = /[̀-ͯ]/g;
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const CJK =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 /** Scripts written without spaces between words: only these need the segmenter. */
-const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const NO_SPACES =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const NON_ASCII = /[^\x00-\x7f]/;
 const WORD_RUN = /[\p{L}\p{N}\p{M}]+/gu;
 
 let wordSegmenter: Intl.Segmenter | null | undefined;
 function segmenter(): Intl.Segmenter | null {
   if (wordSegmenter === undefined) {
-    wordSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
+    wordSegmenter =
+      typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+        ? new Intl.Segmenter(undefined, { granularity: "word" })
+        : null;
   }
   return wordSegmenter;
 }
@@ -50,7 +55,10 @@ function segmenter(): Intl.Segmenter | null {
 let graphemeSegmenter: Intl.Segmenter | null | undefined;
 function graphemes(): Intl.Segmenter | null {
   if (graphemeSegmenter === undefined) {
-    graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+    graphemeSegmenter =
+      typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+        ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+        : null;
   }
   return graphemeSegmenter;
 }
@@ -58,7 +66,14 @@ function graphemes(): Intl.Segmenter | null {
 /** The folded form of one piece of text (matching only). */
 export function foldInboxSearchText(text: string): string {
   if (!NON_ASCII.test(text)) return text.toLowerCase();
-  return text.normalize('NFKC').replace(IGNORABLE, '').toUpperCase().toLowerCase().normalize('NFD').replace(ACCENTS, '').normalize('NFC');
+  return text
+    .normalize("NFKC")
+    .replace(IGNORABLE, "")
+    .toUpperCase()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(ACCENTS, "")
+    .normalize("NFC");
 }
 
 export function isCjkToken(token: string): boolean {
@@ -66,25 +81,52 @@ export function isCjkToken(token: string): boolean {
 }
 
 /** Visits each token: its folded form and where it sits in the original. */
-export type InboxSearchTokenVisitor = (token: string, start: number, end: number) => void;
+export type InboxSearchTokenVisitor = (
+  token: string,
+  start: number,
+  end: number
+) => void;
 
-function visitRun(text: string, start: number, end: number, visit: InboxSearchTokenVisitor): void {
+function visitRun(
+  text: string,
+  start: number,
+  end: number,
+  visit: InboxSearchTokenVisitor
+): void {
   const token = foldInboxSearchText(text.slice(start, end));
-  if (token.length >= 2 || (token.length > 0 && CJK.test(token))) visit(token, start, end);
+  if (token.length >= 2 || (token.length > 0 && CJK.test(token)))
+    visit(token, start, end);
 }
 
 /** A chunk with a character outside ASCII: word runs, cut where the segmenter cuts in scripts written without spaces. */
-function visitRich(text: string, from: number, to: number, visit: InboxSearchTokenVisitor): void {
+function visitRich(
+  text: string,
+  from: number,
+  to: number,
+  visit: InboxSearchTokenVisitor
+): void {
   const part = text.slice(from, to);
   const words = NO_SPACES.test(part) ? segmenter() : null;
   if (!words) {
-    for (const match of part.matchAll(WORD_RUN)) visitRun(text, from + match.index!, from + match.index! + match[0].length, visit);
+    for (const match of part.matchAll(WORD_RUN))
+      visitRun(
+        text,
+        from + match.index!,
+        from + match.index! + match[0].length,
+        visit
+      );
     return;
   }
   for (const segment of words.segment(part)) {
     if (!segment.isWordLike) continue;
     const base = from + segment.index;
-    for (const match of segment.segment.matchAll(WORD_RUN)) visitRun(text, base + match.index!, base + match.index! + match[0].length, visit);
+    for (const match of segment.segment.matchAll(WORD_RUN))
+      visitRun(
+        text,
+        base + match.index!,
+        base + match.index! + match[0].length,
+        visit
+      );
   }
 }
 
@@ -92,7 +134,18 @@ function visitRich(text: string, from: number, to: number, visit: InboxSearchTok
 function isSpace(c: number): boolean {
   if (c <= 0x20) return c === 0x20 || (c >= 0x09 && c <= 0x0d);
   if (c < 0x85) return false;
-  return c === 0x85 || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
+  return (
+    c === 0x85 ||
+    c === 0xa0 ||
+    c === 0x1680 ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000 ||
+    c === 0xfeff
+  );
 }
 
 /**
@@ -104,11 +157,18 @@ function isSpace(c: number): boolean {
  * script written without spaces (Chinese, Japanese, Korean, Thai, Lao, Khmer,
  * Myanmar).
  */
-export function forEachInboxSearchToken(text: string, visit: InboxSearchTokenVisitor): void {
-  scanInboxSearchTokens(text, (start, end, upper) => {
-    const raw = text.slice(start, end);
-    visit(upper ? raw.toLowerCase() : raw, start, end);
-  }, visit);
+export function forEachInboxSearchToken(
+  text: string,
+  visit: InboxSearchTokenVisitor
+): void {
+  scanInboxSearchTokens(
+    text,
+    (start, end, upper) => {
+      const raw = text.slice(start, end);
+      visit(upper ? raw.toLowerCase() : raw, start, end);
+    },
+    visit
+  );
 }
 
 /**
@@ -118,7 +178,11 @@ export function forEachInboxSearchToken(text: string, visit: InboxSearchTokenVis
  * a capital, so its folded form is the span lower-cased); every other token
  * comes folded through `other`.
  */
-export function scanInboxSearchTokens(text: string, ascii: (start: number, end: number, upper: boolean) => void, other: InboxSearchTokenVisitor): void {
+export function scanInboxSearchTokens(
+  text: string,
+  ascii: (start: number, end: number, upper: boolean) => void,
+  other: InboxSearchTokenVisitor
+): void {
   const n = text.length;
   let i = 0;
   while (i < n) {
@@ -163,7 +227,10 @@ export function scanInboxSearchTokens(text: string, ascii: (start: number, end: 
 /** A text's tokens with their places (see `forEachInboxSearchToken`). */
 export function tokenizeInboxSearchText(text: string): InboxSearchToken[] {
   const out: InboxSearchToken[] = [];
-  if (text) forEachInboxSearchToken(text, (token, start, end) => out.push({ token, start, end }));
+  if (text)
+    forEachInboxSearchToken(text, (token, start, end) =>
+      out.push({ token, start, end })
+    );
   return out;
 }
 
@@ -185,9 +252,14 @@ export function inboxSearchTerms(query: string): string[] {
  * Where in an original token a folded prefix of `length` characters ends: the
  * smallest original end whose folded form is at least that long.
  */
-function prefixEnd(text: string, start: number, end: number, length: number): number {
+function prefixEnd(
+  text: string,
+  start: number,
+  end: number,
+  length: number
+): number {
   let folded = 0;
-  for (let i = start; i < end; ) {
+  for (let i = start; i < end;) {
     const cp = text.codePointAt(i)!;
     const width = cp > 0xffff ? 2 : 1;
     folded += foldInboxSearchText(text.slice(i, i + width)).length;
@@ -203,7 +275,11 @@ function prefixEnd(text: string, start: number, end: number, length: number): nu
  * starts with the last term, which then marks only the typed part. Sorted,
  * never overlapping.
  */
-export function inboxSearchRanges(text: string, terms: readonly string[], options: { prefixLast?: boolean; prefixAll?: boolean } = {}): [number, number][] {
+export function inboxSearchRanges(
+  text: string,
+  terms: readonly string[],
+  options: { prefixLast?: boolean; prefixAll?: boolean } = {}
+): [number, number][] {
   if (!text || terms.length === 0) return [];
   const prefixLast = options.prefixLast ?? true;
   const last = terms[terms.length - 1]!;
@@ -214,18 +290,30 @@ export function inboxSearchRanges(text: string, terms: readonly string[], option
       out.push([t.start, t.end]);
       continue;
     }
-    const prefix = options.prefixAll ? terms.find((term) => t.token.startsWith(term)) : prefixLast && t.token.startsWith(last) ? last : undefined;
-    if (prefix) out.push([t.start, prefixEnd(text, t.start, t.end, prefix.length)]);
+    const prefix = options.prefixAll
+      ? terms.find((term) => t.token.startsWith(term))
+      : prefixLast && t.token.startsWith(last)
+        ? last
+        : undefined;
+    if (prefix)
+      out.push([t.start, prefixEnd(text, t.start, t.end, prefix.length)]);
   }
   return out;
 }
 
 /** Every term occurs in the text (the last one as a prefix). */
-export function inboxSearchMatchesAll(text: string, terms: readonly string[]): boolean {
+export function inboxSearchMatchesAll(
+  text: string,
+  terms: readonly string[]
+): boolean {
   if (terms.length === 0) return false;
   const tokens = tokenizeInboxSearchText(text).map((t) => t.token);
   const last = terms.length - 1;
-  return terms.every((term, i) => tokens.some((token) => token === term || (i === last && token.startsWith(term))));
+  return terms.every((term, i) =>
+    tokens.some(
+      (token) => token === term || (i === last && token.startsWith(term))
+    )
+  );
 }
 
 // ─────────────────────────────── Snippets ───────────────────────────────
@@ -238,14 +326,15 @@ export interface InboxSearchSnippet {
 
 /** The longest unbroken run a snippet keeps whole (a URL, a hash) unless it holds a mark. */
 export const INBOX_SEARCH_LONG_TOKEN = 48;
-const LONG_RUN = /[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Hebrew}]+/gu;
+const LONG_RUN =
+  /[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Hebrew}]+/gu;
 
 /** Grapheme starts of a text (every UTF-16 offset where a grapheme begins), plus its length. */
 function graphemeStarts(text: string): number[] {
   const g = graphemes();
   if (!g) {
     const out: number[] = [];
-    for (let i = 0; i < text.length; ) {
+    for (let i = 0; i < text.length;) {
       out.push(i);
       i += text.codePointAt(i)! > 0xffff ? 2 : 1;
     }
@@ -285,7 +374,11 @@ function snapUp(starts: readonly number[], at: number): number {
  * Japanese, Korean, Arabic or Hebrew are never cut that way. Whitespace runs
  * read as one space.
  */
-export function inboxSearchSnippet(source: string, ranges: readonly [number, number][], options: { before?: number; after?: number } = {}): InboxSearchSnippet {
+export function inboxSearchSnippet(
+  source: string,
+  ranges: readonly [number, number][],
+  options: { before?: number; after?: number } = {}
+): InboxSearchSnippet {
   const before = options.before ?? 40;
   const after = options.after ?? 110;
   // A long text is first narrowed to a window around the matches (with room
@@ -298,28 +391,52 @@ export function inboxSearchSnippet(source: string, ranges: readonly [number, num
       // Start the window after a space, so it never begins mid-word.
       while (from < first && !isSpace(source.charCodeAt(from - 1))) from++;
     }
-    const reach = ranges.filter(([a]) => a < first + before + after + 40).at(-1)?.[1] ?? first;
+    const reach =
+      ranges.filter(([a]) => a < first + before + after + 40).at(-1)?.[1] ??
+      first;
     let to = Math.min(source.length, Math.max(reach, first) + after + 200);
     // Never end inside a surrogate pair.
-    if (to < source.length && to > 0 && source.charCodeAt(to - 1) >= 0xd800 && source.charCodeAt(to - 1) <= 0xdbff) to++;
+    if (
+      to < source.length &&
+      to > 0 &&
+      source.charCodeAt(to - 1) >= 0xd800 &&
+      source.charCodeAt(to - 1) <= 0xdbff
+    )
+      to++;
     if (from > 0 || to < source.length) {
-      const inner = snippetOf(source.slice(from, to), ranges.filter(([a, b]) => a >= from && b <= to).map(([a, b]) => [a - from, b - from] as [number, number]), before, after, from > 0, to < source.length);
+      const inner = snippetOf(
+        source.slice(from, to),
+        ranges
+          .filter(([a, b]) => a >= from && b <= to)
+          .map(([a, b]) => [a - from, b - from] as [number, number]),
+        before,
+        after,
+        from > 0,
+        to < source.length
+      );
       return inner;
     }
   }
   return snippetOf(source, ranges, before, after, false, false);
 }
 
-function snippetOf(source: string, ranges: readonly [number, number][], before: number, after: number, headCut: boolean, tailCut: boolean): InboxSearchSnippet {
+function snippetOf(
+  source: string,
+  ranges: readonly [number, number][],
+  before: number,
+  after: number,
+  headCut: boolean,
+  tailCut: boolean
+): InboxSearchSnippet {
   // Collapse whitespace first, keeping a map back to the source offsets.
-  let text = '';
+  let text = "";
   const map: number[] = [];
   let space = false;
   for (let i = 0; i < source.length; i++) {
     const ch = source[i]!;
     if (isSpace(source.charCodeAt(i))) {
       if (!space && text.length > 0) {
-        text += ' ';
+        text += " ";
         map.push(i);
       }
       space = true;
@@ -329,7 +446,7 @@ function snippetOf(source: string, ranges: readonly [number, number][], before: 
     text += ch;
     map.push(i);
   }
-  if (text.endsWith(' ')) {
+  if (text.endsWith(" ")) {
     text = text.slice(0, -1);
     map.pop();
   }
@@ -344,24 +461,29 @@ function snippetOf(source: string, ranges: readonly [number, number][], before: 
     }
     return lo;
   };
-  const marks = ranges.map(([a, b]) => [toText(a), toText(b)] as [number, number]).filter(([a, b]) => b > a);
+  const marks = ranges
+    .map(([a, b]) => [toText(a), toText(b)] as [number, number])
+    .filter(([a, b]) => b > a);
   const starts = graphemeStarts(text);
   const first = marks[0]?.[0] ?? 0;
   let start = first <= before ? 0 : snapDown(starts, first - before);
   if (start > 0) {
-    const space = text.indexOf(' ', start);
+    const space = text.indexOf(" ", start);
     if (space >= 0 && space < first) start = space + 1;
   }
-  const lastShown = marks.filter(([a]) => a < start + before + after + 40).at(-1)?.[1] ?? first;
+  const lastShown =
+    marks.filter(([a]) => a < start + before + after + 40).at(-1)?.[1] ?? first;
   let end = Math.min(text.length, Math.max(lastShown, first) + after);
   if (end < text.length) {
-    const space = text.lastIndexOf(' ', end);
+    const space = text.lastIndexOf(" ", end);
     // A word end close by; inside a long unbroken run (a URL) the cut stays where it is, on a grapheme.
     end = space > lastShown && end - space <= 30 ? space : snapUp(starts, end);
   }
   let out = text.slice(start, end);
-  let shown = marks.filter(([a, b]) => a >= start && b <= end).map(([a, b]) => [a - start, b - start] as [number, number]);
-  const lead = start > 0 || headCut ? '…' : '';
+  let shown = marks
+    .filter(([a, b]) => a >= start && b <= end)
+    .map(([a, b]) => [a - start, b - start] as [number, number]);
+  const lead = start > 0 || headCut ? "…" : "";
   if (lead) shown = shown.map(([a, b]) => [a + 1, b + 1] as [number, number]);
   out = lead + out;
   // Long unbroken runs: head and tail around an ellipsis, unless a mark is in
@@ -369,7 +491,10 @@ function snippetOf(source: string, ranges: readonly [number, number][], before: 
   const runs = [...out.matchAll(LONG_RUN)].filter((match) => {
     const runStart = match.index!;
     const runEnd = runStart + match[0].length;
-    return match[0].length > INBOX_SEARCH_LONG_TOKEN && !shown.some(([a, b]) => a < runEnd && b > runStart);
+    return (
+      match[0].length > INBOX_SEARCH_LONG_TOKEN &&
+      !shown.some(([a, b]) => a < runEnd && b > runStart)
+    );
   });
   for (let i = runs.length - 1; i >= 0; i--) {
     const match = runs[i]!;
@@ -379,11 +504,19 @@ function snippetOf(source: string, ranges: readonly [number, number][], before: 
     const head = snapDown(runStarts, 30);
     const tail = snapUp(runStarts, match[0].length - 12);
     if (tail <= head + 1) continue;
-    out = out.slice(0, runStart) + match[0].slice(0, head) + '\u2026' + match[0].slice(tail) + out.slice(runEnd);
+    out =
+      out.slice(0, runStart) +
+      match[0].slice(0, head) +
+      "\u2026" +
+      match[0].slice(tail) +
+      out.slice(runEnd);
     const removed = tail - head - 1;
-    shown = shown.map(([a, b]) => (a >= runEnd ? [a - removed, b - removed] : [a, b]) as [number, number]);
+    shown = shown.map(
+      ([a, b]) =>
+        (a >= runEnd ? [a - removed, b - removed] : [a, b]) as [number, number]
+    );
   }
-  const trail = end < text.length || tailCut ? '…' : '';
+  const trail = end < text.length || tailCut ? "…" : "";
   return { text: out + trail, marks: shown.map(([a, b]) => [a, b - a]) };
 }
 
@@ -393,7 +526,11 @@ function snippetOf(source: string, ranges: readonly [number, number][], before: 
  * grapheme. `marks` ([start, length]) follow the cut; a mark inside the cut
  * is dropped.
  */
-export function middleCutInboxName(name: string, max: number, marks: readonly [number, number][] = []): { text: string; marks: [number, number][] } {
+export function middleCutInboxName(
+  name: string,
+  max: number,
+  marks: readonly [number, number][] = []
+): { text: string; marks: [number, number][] } {
   const starts = graphemeStarts(name);
   const count = starts.length - 1;
   if (count <= max) return { text: name, marks: marks.map(([a, l]) => [a, l]) };
@@ -413,10 +550,27 @@ export function middleCutInboxName(name: string, max: number, marks: readonly [n
 
 // ─────────────────────────────── Wire (GET /api/inbox/search) ───────────────────────────────
 
-export type InboxSearchGroupId = 'threads' | 'messages' | 'files' | 'decisions' | 'projects';
-export const INBOX_SEARCH_GROUPS: readonly InboxSearchGroupId[] = ['threads', 'messages', 'files', 'decisions', 'projects'];
+export type InboxSearchGroupId =
+  | "threads"
+  | "messages"
+  | "files"
+  | "decisions"
+  | "projects";
+export const INBOX_SEARCH_GROUPS: readonly InboxSearchGroupId[] = [
+  "threads",
+  "messages",
+  "files",
+  "decisions",
+  "projects",
+];
 /** Rows per group in a first answer (the brief's section 7). */
-export const INBOX_SEARCH_CAPS: Readonly<Record<InboxSearchGroupId, number>> = { threads: 5, messages: 8, files: 5, decisions: 5, projects: 3 };
+export const INBOX_SEARCH_CAPS: Readonly<Record<InboxSearchGroupId, number>> = {
+  threads: 5,
+  messages: 8,
+  files: 5,
+  decisions: 5,
+  projects: 3,
+};
 /** The most rows one group answers at a time ('Show all', 'Show 50 more'). */
 export const INBOX_SEARCH_LIMIT_MAX = 50;
 /** Threads listed for filters with no words. */
@@ -424,9 +578,20 @@ export const INBOX_SEARCH_BROWSE_LIMIT = 20;
 /** Threads under 'Recent' with an empty query. */
 export const INBOX_SEARCH_RECENT_THREADS = 6;
 
-export type InboxSearchStatus = 'waiting' | 'new' | 'sent' | 'quiet' | 'archived';
-export const INBOX_SEARCH_STATUSES: readonly InboxSearchStatus[] = ['waiting', 'new', 'sent', 'quiet', 'archived'];
-export type InboxSearchFrom = 'agent' | 'me';
+export type InboxSearchStatus =
+  | "waiting"
+  | "new"
+  | "sent"
+  | "quiet"
+  | "archived";
+export const INBOX_SEARCH_STATUSES: readonly InboxSearchStatus[] = [
+  "waiting",
+  "new",
+  "sent",
+  "quiet",
+  "archived",
+];
+export type InboxSearchFrom = "agent" | "me";
 
 export interface InboxSearchQuery {
   q: string;
@@ -458,7 +623,7 @@ interface RowBase {
 }
 
 export interface InboxSearchThreadRow extends RowBase {
-  type: 'thread';
+  type: "thread";
   id: string;
   thread_id: string;
   title: string;
@@ -468,10 +633,10 @@ export interface InboxSearchThreadRow extends RowBase {
 }
 
 export interface InboxSearchMessageRow extends RowBase {
-  type: 'message';
+  type: "message";
   id: string;
   thread_id: string;
-  author: { kind: 'agent' | 'me'; name: string };
+  author: { kind: "agent" | "me"; name: string };
   /** The thread's subject. */
   title: string;
   snippet: InboxSearchSnippet;
@@ -480,7 +645,7 @@ export interface InboxSearchMessageRow extends RowBase {
 }
 
 export interface InboxSearchFileRow extends RowBase {
-  type: 'file' | 'guide';
+  type: "file" | "guide";
   /** An attachment's id, or for a guide the message that carries it. */
   id: string;
   thread_id: string;
@@ -495,16 +660,16 @@ export interface InboxSearchFileRow extends RowBase {
 }
 
 export interface InboxSearchDecisionRow extends RowBase {
-  type: 'decision';
+  type: "decision";
   id: string;
   text: string;
   text_marks: [number, number][];
-  state: InboxDecision['state'];
+  state: InboxDecision["state"];
   from: InboxSearchFrom;
 }
 
 export interface InboxSearchProjectRow {
-  type: 'project';
+  type: "project";
   id: string;
   project: InboxSearchProjectRef;
   name: string;
@@ -513,7 +678,12 @@ export interface InboxSearchProjectRow {
   at: string;
 }
 
-export type InboxSearchRow = InboxSearchThreadRow | InboxSearchMessageRow | InboxSearchFileRow | InboxSearchDecisionRow | InboxSearchProjectRow;
+export type InboxSearchRow =
+  | InboxSearchThreadRow
+  | InboxSearchMessageRow
+  | InboxSearchFileRow
+  | InboxSearchDecisionRow
+  | InboxSearchProjectRow;
 
 export interface InboxSearchAnswer {
   q: string;

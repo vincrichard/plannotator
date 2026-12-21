@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { parseChecklist, renderCompletedChecklist } from "./checklist";
 
 describe("renderCompletedChecklist", () => {
@@ -16,15 +17,17 @@ describe("renderCompletedChecklist", () => {
     items[0]!.completed = true;
     items[2]!.completed = true;
 
-    expect(renderCompletedChecklist(content, items)).toBe([
-      "# Plan",
-      "",
-      "- [x] First step",
-      "  Supporting detail",
-      "* [x] Second step",
-      "- [x] Third step",
-      "",
-    ].join("\r\n"));
+    expect(renderCompletedChecklist(content, items)).toBe(
+      [
+        "# Plan",
+        "",
+        "- [x] First step",
+        "  Supporting detail",
+        "* [x] Second step",
+        "- [x] Third step",
+        "",
+      ].join("\r\n")
+    );
   });
 
   test("a whitespace-only checkbox line never receives another step's marker", () => {
@@ -46,26 +49,30 @@ describe("renderCompletedChecklist", () => {
     expect(items.map((item) => item.text)).toEqual(["Step one", "Step two"]);
 
     items[0]!.completed = true;
-    expect(renderCompletedChecklist(content, items)).toBe([
-      "# Plan",
-      "",
-      "- [ ]",
-      "- [x] Step one",
-      "- [ ]   ",
-      "- [ ] Step two",
-      "",
-    ].join("\n"));
+    expect(renderCompletedChecklist(content, items)).toBe(
+      [
+        "# Plan",
+        "",
+        "- [ ]",
+        "- [x] Step one",
+        "- [ ]   ",
+        "- [ ] Step two",
+        "",
+      ].join("\n")
+    );
 
     items[1]!.completed = true;
-    expect(renderCompletedChecklist(content, items)).toBe([
-      "# Plan",
-      "",
-      "- [ ]",
-      "- [x] Step one",
-      "- [ ]   ",
-      "- [x] Step two",
-      "",
-    ].join("\n"));
+    expect(renderCompletedChecklist(content, items)).toBe(
+      [
+        "# Plan",
+        "",
+        "- [ ]",
+        "- [x] Step one",
+        "- [ ]   ",
+        "- [x] Step two",
+        "",
+      ].join("\n")
+    );
   });
 
   test("does not clear existing completed items", () => {

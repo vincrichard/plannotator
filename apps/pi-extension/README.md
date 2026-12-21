@@ -35,19 +35,11 @@ This updates your installed Pi packages, Plannotator included. `pi update npm:@p
 
 ## Pi version and project trust
 
-Plannotator requires **Pi 0.79.1 or newer**. Updating only the Plannotator
-extension does not repair the security behavior of an older Pi host; update Pi
-itself before loading the extension.
+Plannotator requires **Pi 0.79.1 or newer**. Updating only the Plannotator extension does not repair the security behavior of an older Pi host; update Pi itself before loading the extension.
 
-Pi 0.79 introduced project trust for repository-local inputs. In interactive
-sessions, Pi asks before loading project settings, instructions, resources, and
-packages, and can save the decision for that working directory. Plannotator
-honors the same decision for `.pi/plannotator.json`.
+Pi 0.79 introduced project trust for repository-local inputs. In interactive sessions, Pi asks before loading project settings, instructions, resources, and packages, and can save the decision for that working directory. Plannotator honors the same decision for `.pi/plannotator.json`.
 
-Noninteractive sessions ignore project-local inputs unless the project already
-has a saved trust decision or Pi is started with `--approve` (`-a`). Use
-`--no-approve` (`-na`) to disable project inputs for a run even when the project
-was previously trusted.
+Noninteractive sessions ignore project-local inputs unless the project already has a saved trust decision or Pi is started with `--approve` (`-a`). Use `--no-approve` (`-na`) to disable project inputs for a run even when the project was previously trusted.
 
 ## Uninstall
 
@@ -57,45 +49,25 @@ Remove a standalone Pi installation with:
 pi remove npm:@plannotator/pi-extension
 ```
 
-If Pi was configured by the full Plannotator installer, `plannotator uninstall`
-also detects and removes the extension through Pi.
+If Pi was configured by the full Plannotator installer, `plannotator uninstall` also detects and removes the extension through Pi.
 
 ## Oh My Pi (OMP)
 
-[Oh My Pi](https://omp.sh) loads Pi extensions as OMP plugins, so this
-extension runs in OMP too. Install it, then restart OMP:
+[Oh My Pi](https://omp.sh) loads Pi extensions as OMP plugins, so this extension runs in OMP too. Install it, then restart OMP:
 
 ```bash
 omp plugin install @plannotator/pi-extension
 ```
 
-Update with `omp plugin upgrade @plannotator/pi-extension`. Remove with
-`omp plugin uninstall @plannotator/pi-extension`.
+Update with `omp plugin upgrade @plannotator/pi-extension`. Remove with `omp plugin uninstall @plannotator/pi-extension`.
 
-Open reviews with the extension's commands: `/plannotator-review`,
-`/plannotator-annotate`, `/plannotator-last`, and `/plannotator-plan-mode`.
-Reviews opened this way get [Ask this session](#ask-this-session): Ask AI sends
-the question to the OMP session and streams the answer back. The label reads
-"Ask this session · Pi".
+Open reviews with the extension's commands: `/plannotator-review`, `/plannotator-annotate`, `/plannotator-last`, and `/plannotator-plan-mode`. Reviews opened this way get [Ask this session](#ask-this-session): Ask AI sends the question to the OMP session and streams the answer back. The label reads "Ask this session · Pi".
 
-Reviews started by the `plannotator` CLI from OMP's shell do not get Ask this
-session. This includes the `/skill:plannotator-*` skills from the CLI installer
-and the agent running `plannotator` with its bash tool. The CLI has no
-connection back to OMP, so Ask AI offers only separate AI providers, and the
-header badge reads "Oh My Pi" instead of "Pi". For agent-opened reviews with Ask
-this session, the agent uses the [`plannotator` tool](#the-plannotator-tool),
-which is **on by default in OMP**. OMP lists extension tools as `xd://` devices,
-one short line each in its system prompt (about 50 tokens for this one), and
-loads the full description only when the agent reads it, so the agent finds it
-as `xd://plannotator`. To keep it out, set `PLANNOTATOR_AGENT_TOOL=0` or
-`{ "agentTool": false }` in `~/.plannotator/config.json`, then restart OMP.
+Reviews started by the `plannotator` CLI from OMP's shell do not get Ask this session. This includes the `/skill:plannotator-*` skills from the CLI installer and the agent running `plannotator` with its bash tool. The CLI has no connection back to OMP, so Ask AI offers only separate AI providers, and the header badge reads "Oh My Pi" instead of "Pi". For agent-opened reviews with Ask this session, the agent uses the [`plannotator` tool](#the-plannotator-tool), which is **on by default in OMP**. OMP lists extension tools as `xd://` devices, one short line each in its system prompt (about 50 tokens for this one), and loads the full description only when the agent reads it, so the agent finds it as `xd://plannotator`. To keep it out, set `PLANNOTATOR_AGENT_TOOL=0` or `{ "agentTool": false }` in `~/.plannotator/config.json`, then restart OMP.
 
-Start plan mode with `omp --plan` or `/plannotator-plan-mode`. With the
-extension loaded, `--plan` starts Plannotator's plan mode instead of choosing a
-plan model.
+Start plan mode with `omp --plan` or `/plannotator-plan-mode`. With the extension loaded, `--plan` starts Plannotator's plan mode instead of choosing a plan model.
 
-Checked with OMP 18.8.9 and 18.10.2 (commands, plan mode, the `plannotator`
-tool, and Ask this session).
+Checked with OMP 18.8.9 and 18.10.2 (commands, plan mode, the `plannotator` tool, and Ask this session).
 
 ## Build from source
 
@@ -207,7 +179,7 @@ Later layers overwrite earlier ones. If a field is omitted, it inherits the valu
 #### Option reference
 
 | Option | Type | Meaning |
-|--------|------|---------|
+| --- | --- | --- |
 | `executionMode` | `automatic` \| `external` | `automatic` executes approved plans in the current Pi session; `external` emits a handoff event and returns to idle |
 | `defaults` | object | Base values applied to every phase before phase-specific overrides |
 | `phases` | object | Phase-specific overrides |
@@ -240,7 +212,7 @@ Use these inside `instructions` strings. They render once, when the phase is ent
 - The old `systemPrompt` config key is obsolete and ignored; a warning at session start points to `instructions`.
 - Unknown template variables trigger a warning in the UI and are rendered as empty strings.
 - `activeTools` **replaces** the list it inherits — it does not merge with it. Defining `phases.planning.activeTools` in your own config supersedes the built-in `["grep", "find", "ls", "plannotator_submit_plan"]` entirely, so list every tool you want for that phase.
-- The resolved list is then turned on *alongside* whatever tools are already active in the session, so Plannotator still preserves tools provided by other extensions, and on phase exit it turns off only the tools it added.
+- The resolved list is then turned on _alongside_ whatever tools are already active in the session, so Plannotator still preserves tools provided by other extensions, and on phase exit it turns off only the tools it added.
 - `plannotator_submit_plan` is always enabled during planning even if your `activeTools` omits it — the planning instructions tell the model to call it, so the phase cannot complete without it.
 - Execution progress remains dynamic (`[DONE:n]` + checklist tracking), even if `statusLabel` is set.
 - `executionMode` defaults to `automatic`, preserving the existing approval-to-execution flow.
@@ -257,6 +229,7 @@ Use these inside `instructions` strings. They render once, when the phase is ent
 Durable suspension and resume currently support detached local Git text reviews in the Bun CLI only. Pi-hosted reviews do not advertise this lifecycle, and their lifecycle endpoints explicitly return an unsupported response without saving or closing the review.
 
 Run `/plannotator-review` to open your current VCS changes in the code review UI. Annotate specific lines, switch between the modes supported by the detected Git, GitButler, or JJ provider, and submit feedback that gets sent to the agent. Pass `--git` or `--gitbutler` to force that provider; GitButler requires `but` 0.21.0 or newer on `PATH`. Pass `--patch-file <path>` to review a static caller-supplied unified diff without a repository.
+
 ### Ask this session
 
 In plan review, code review, annotate and `/plannotator-last`, Ask AI is answered by your Pi session ("Ask this session"). It is the only Ask AI option there, so there is no provider picker. Your question shows in Pi's chat. If the agent is busy, choose **Ask when it finishes** or **Interrupt and ask now**. In remote mode you pick a separate provider instead. Review agents, Code Tour and Guided Review still run their own models.
@@ -271,10 +244,8 @@ Supported actions and payloads:
 - `review-status`: `{ reviewId }`
 - `code-review`: `{ cwd?, defaultBranch?, diffType?, vcsType?, useLocal?, prUrl?, patchFile? }`
 
-  Pass `patchFile` (path read at request time, resolved against `cwd`) to
-  review a caller-supplied patch without a local repository — the review opens
-  in static-patch mode with no file-system affordances that would need the
-  worktree. `patchFile` is mutually exclusive with `prUrl`.
+  Pass `patchFile` (path read at request time, resolved against `cwd`) to review a caller-supplied patch without a local repository — the review opens in static-patch mode with no file-system affordances that would need the worktree. `patchFile` is mutually exclusive with `prUrl`.
+
 - `annotate`: `{ filePath, markdown?, mode?, folderPath? }`
 - `annotate-last`: `{ markdown? }`
 - `archive`: `{ customPlanPath? }`
@@ -315,8 +286,9 @@ After approval, Plannotator returns to idle and emits `plannotator:plan-approved
 Companion extensions can subscribe through the shared event bus:
 
 ```ts
-import { PLANNOTATOR_PLAN_APPROVED_CHANNEL } from "@plannotator/pi-extension/plannotator-events";
 import { resolve } from "node:path";
+
+import { PLANNOTATOR_PLAN_APPROVED_CHANNEL } from "@plannotator/pi-extension/plannotator-events";
 
 pi.events.on(PLANNOTATOR_PLAN_APPROVED_CHANNEL, (event) => {
   const planPath = resolve(event.cwd, event.planFilePath);
@@ -367,7 +339,7 @@ During execution, the agent marks completed steps with `[DONE:n]` markers. Progr
 ## Commands
 
 | Command | Description |
-|---------|-------------|
+| --- | --- |
 | `/plannotator-plan-mode` | Toggle plan mode. The agent writes a markdown plan file anywhere in the working directory and submits its path |
 | `/plannotator-review [DIRECTORY \| PR_URL]` | Open code review UI for current changes, another repository/worktree, or a PR |
 | `/plannotator-annotate <file>` | Open markdown file in annotation UI |
@@ -377,14 +349,14 @@ When the `plannotator` tool is turned on, the agent opens, lists and closes revi
 
 ## Flags
 
-| Flag | Description |
-|------|-------------|
+| Flag     | Description        |
+| -------- | ------------------ |
 | `--plan` | Start in plan mode |
 
 ## Keyboard shortcuts
 
-| Shortcut | Description |
-|----------|-------------|
+| Shortcut     | Description      |
+| ------------ | ---------------- |
 | `Ctrl+Alt+P` | Toggle plan mode |
 
 ## How it works
@@ -392,11 +364,13 @@ When the `plannotator` tool is turned on, the agent opens, lists and closes revi
 By default, the extension manages a state machine: **idle** → **planning** → **executing** → **idle**. With external execution enabled, approval follows **idle** → **planning** → **idle** and emits the handoff event.
 
 During **planning**:
+
 - All tools from other extensions remain available
 - Bash is unrestricted — the agent is guided by the planning instructions not to run destructive commands
 - Writes and edits restricted to the plan file only
 
 During **executing**:
+
 - Full tool access: `read`, `bash`, `edit`, `write`
 - Progress tracked via `[DONE:n]` markers in agent responses
 - Plan re-read from disk each turn to stay current

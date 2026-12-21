@@ -20,7 +20,11 @@ export function corsHeaders(
   allowedOrigins: string[]
 ): Record<string, string> {
   const isLocalhost = /^https?:\/\/localhost(:\d+)?$/.test(requestOrigin);
-  if (isLocalhost || allowedOrigins.includes(requestOrigin) || allowedOrigins.includes("*")) {
+  if (
+    isLocalhost ||
+    allowedOrigins.includes(requestOrigin) ||
+    allowedOrigins.includes("*")
+  ) {
     return {
       ...BASE_CORS_HEADERS,
       "Access-Control-Allow-Origin": requestOrigin,

@@ -77,7 +77,9 @@ An empty string fails that check. The client therefore does not:
 The edit gate already supports empty source-backed files:
 
 ```ts
-activeEditableDocument?.sourceSave?.enabled || displayedMarkdown !== '' || editStats !== null
+activeEditableDocument?.sourceSave?.enabled ||
+  displayedMarkdown !== "" ||
+  editStats !== null;
 ```
 
 So the server and edit gate are ready; the init condition is the bug.

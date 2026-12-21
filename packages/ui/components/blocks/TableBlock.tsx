@@ -1,6 +1,7 @@
-import React, { useRef } from 'react';
-import type { Block } from '../../types';
-import { InlineMarkdown } from '../InlineMarkdown';
+import React, { useRef } from "react";
+
+import type { Block } from "../../types";
+import { InlineMarkdown } from "../InlineMarkdown";
 
 interface TableBlockProps {
   block: Block;
@@ -18,16 +19,18 @@ interface TableBlockProps {
 // Parse pipe-delimited markdown table content into headers + rows.
 // Exported so TableToolbar can reuse it to build a CSV copy without
 // needing a second parser.
-export const parseTableContent = (content: string): { headers: string[]; rows: string[][] } => {
-  const lines = content.split('\n').filter((line) => line.trim());
+export const parseTableContent = (
+  content: string
+): { headers: string[]; rows: string[][] } => {
+  const lines = content.split("\n").filter((line) => line.trim());
   if (lines.length === 0) return { headers: [], rows: [] };
 
   const parseRow = (line: string): string[] =>
     line
-      .replace(/^\|/, '')
-      .replace(/\|$/, '')
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
       .split(/(?<!\\)\|/)
-      .map((cell) => cell.trim().replace(/\\\|/g, '|'));
+      .map((cell) => cell.trim().replace(/\\\|/g, "|"));
 
   const headers = parseRow(lines[0]);
   const rows: string[][] = [];
@@ -50,9 +53,12 @@ const csvEscape = (value: string): string => {
 
 // Build RFC 4180 CSV from pre-parsed headers + rows. The popout uses this
 // directly with TanStack's visible (filter + sort applied) rows.
-export const buildCsvFromRows = (headers: string[], rows: string[][]): string => {
-  const lines = [headers, ...rows].map((row) => row.map(csvEscape).join(','));
-  return lines.join('\n');
+export const buildCsvFromRows = (
+  headers: string[],
+  rows: string[][]
+): string => {
+  const lines = [headers, ...rows].map((row) => row.map(csvEscape).join(","));
+  return lines.join("\n");
 };
 
 // Rebuild a pipe-delimited markdown table from pre-parsed headers + rows.
@@ -62,13 +68,18 @@ export const buildCsvFromRows = (headers: string[], rows: string[][]): string =>
 // parseTableContent unescapes `\|` → `|`, so cells may hold literal pipes.
 // Re-escape on the way out — otherwise the serialized table sprouts extra
 // columns wherever a cell had a pipe.
-const mdCellEscape = (value: string): string => value.replace(/\|/g, '\\|');
+const mdCellEscape = (value: string): string => value.replace(/\|/g, "\\|");
 
-export const buildMarkdownTable = (headers: string[], rows: string[][]): string => {
-  const headerLine = `| ${headers.map(mdCellEscape).join(' | ')} |`;
-  const separator = `| ${headers.map(() => '---').join(' | ')} |`;
-  const bodyLines = rows.map((row) => `| ${row.map(mdCellEscape).join(' | ')} |`);
-  return [headerLine, separator, ...bodyLines].join('\n');
+export const buildMarkdownTable = (
+  headers: string[],
+  rows: string[][]
+): string => {
+  const headerLine = `| ${headers.map(mdCellEscape).join(" | ")} |`;
+  const separator = `| ${headers.map(() => "---").join(" | ")} |`;
+  const bodyLines = rows.map(
+    (row) => `| ${row.map(mdCellEscape).join(" | ")} |`
+  );
+  return [headerLine, separator, ...bodyLines].join("\n");
 };
 
 // Convert the markdown table's pipe-delimited source into RFC 4180 CSV.
@@ -107,9 +118,12 @@ export const TableBlock: React.FC<TableBlockProps> = ({
     >
       <table className="min-w-full border-collapse text-sm">
         <thead>
-          <tr className="border-b border-border">
+          <tr className="border-border border-b">
             {headers.map((header, i) => (
-              <th key={i} className="px-3 py-2 text-left font-semibold text-foreground/90 bg-muted/30">
+              <th
+                key={i}
+                className="text-foreground/90 bg-muted/30 px-3 py-2 text-left font-semibold"
+              >
                 <InlineMarkdown
                   imageBaseDir={imageBaseDir}
                   onImageClick={onImageClick}
@@ -126,9 +140,12 @@ export const TableBlock: React.FC<TableBlockProps> = ({
         </thead>
         <tbody>
           {rows.map((row, rowIdx) => (
-            <tr key={rowIdx} className="border-b border-border/50 hover:bg-muted/20">
+            <tr
+              key={rowIdx}
+              className="border-border/50 hover:bg-muted/20 border-b"
+            >
               {row.map((cell, cellIdx) => (
-                <td key={cellIdx} className="px-3 py-2 text-foreground/80">
+                <td key={cellIdx} className="text-foreground/80 px-3 py-2">
                   <InlineMarkdown
                     imageBaseDir={imageBaseDir}
                     onImageClick={onImageClick}

@@ -1,4 +1,12 @@
-import { describe, expect, test, beforeEach, afterEach, afterAll, spyOn } from "bun:test";
+import {
+  describe,
+  expect,
+  test,
+  beforeEach,
+  afterEach,
+  afterAll,
+  spyOn,
+} from "bun:test";
 import {
   mkdtempSync,
   rmSync,
@@ -10,6 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import {
   resolveAIEnabled,
   resolveClaudeSandbox,
@@ -42,17 +51,25 @@ import type { PlannotatorConfig } from "./config";
 
 describe("resolveDefaultDiffType", () => {
   test("accepts local-vs-remote as a persisted review default", () => {
-    expect(resolveDefaultDiffType({
-      diffOptions: { defaultDiffType: "local-vs-remote" },
-    })).toBe("local-vs-remote");
+    expect(
+      resolveDefaultDiffType({
+        diffOptions: { defaultDiffType: "local-vs-remote" },
+      })
+    ).toBe("local-vs-remote");
   });
 });
 
 describe("parseReviewAnalysisConfig", () => {
   test("accepts independent boolean analysis flags", () => {
-    expect(parseReviewAnalysisConfig({ semanticDiff: false })).toEqual({ semanticDiff: false });
-    expect(parseReviewAnalysisConfig({ callFlow: true })).toEqual({ callFlow: true });
-    expect(parseReviewAnalysisConfig({ semanticDiff: true, callFlow: false })).toEqual({
+    expect(parseReviewAnalysisConfig({ semanticDiff: false })).toEqual({
+      semanticDiff: false,
+    });
+    expect(parseReviewAnalysisConfig({ callFlow: true })).toEqual({
+      callFlow: true,
+    });
+    expect(
+      parseReviewAnalysisConfig({ semanticDiff: true, callFlow: false })
+    ).toEqual({
       semanticDiff: true,
       callFlow: false,
     });
@@ -61,12 +78,16 @@ describe("parseReviewAnalysisConfig", () => {
   test("rejects non-object and non-boolean settings", () => {
     expect(parseReviewAnalysisConfig(null)).toBeUndefined();
     expect(parseReviewAnalysisConfig([])).toBeUndefined();
-    expect(parseReviewAnalysisConfig({ semanticDiff: "false" })).toBeUndefined();
+    expect(
+      parseReviewAnalysisConfig({ semanticDiff: "false" })
+    ).toBeUndefined();
     expect(parseReviewAnalysisConfig({ callFlow: 1 })).toBeUndefined();
   });
 
   test("ignores unknown keys instead of persisting them", () => {
-    expect(parseReviewAnalysisConfig({ callFlow: true, futureFlag: true })).toEqual({ callFlow: true });
+    expect(
+      parseReviewAnalysisConfig({ callFlow: true, futureFlag: true })
+    ).toEqual({ callFlow: true });
   });
 });
 
@@ -176,7 +197,9 @@ describe("resolveUrlHost", () => {
   });
 
   test("config.urlHost is honored when the env var is unset", () => {
-    expect(resolveUrlHost({ urlHost: "my-machine.tailnet.ts.net" })).toBe("my-machine.tailnet.ts.net");
+    expect(resolveUrlHost({ urlHost: "my-machine.tailnet.ts.net" })).toBe(
+      "my-machine.tailnet.ts.net"
+    );
   });
 
   test("env wins over the config key", () => {
@@ -195,32 +218,47 @@ describe("resolveUrlHost", () => {
   });
 
   test("invalid values fall back to undefined (localhost) instead of throwing", () => {
-    for (const v of ["http://my-machine", "my-machine:8080", "a@b", "a b", "host/path"]) {
+    for (const v of [
+      "http://my-machine",
+      "my-machine:8080",
+      "a@b",
+      "a b",
+      "host/path",
+    ]) {
       process.env[URL_HOST_ENV] = v;
       expect(resolveUrlHost({})).toBeUndefined();
     }
   });
 
   test("non-string config values are ignored", () => {
-    expect(resolveUrlHost({ urlHost: 42 as unknown as string })).toBeUndefined();
-    expect(resolveUrlHost({ urlHost: null as unknown as string })).toBeUndefined();
+    expect(
+      resolveUrlHost({ urlHost: 42 as unknown as string })
+    ).toBeUndefined();
+    expect(
+      resolveUrlHost({ urlHost: null as unknown as string })
+    ).toBeUndefined();
   });
 
   test("the invalid-host warning stays a single line for newline-embedded values", () => {
     // Hosts surface stderr lines like "Plannotator session ready" as clickable
     // links, so an echoed value must not be able to forge extra lines.
     const writes: string[] = [];
-    const spy = spyOn(process.stderr, "write").mockImplementation(((chunk: unknown) => {
+    const spy = spyOn(process.stderr, "write").mockImplementation(((
+      chunk: unknown
+    ) => {
       writes.push(String(chunk));
       return true;
     }) as typeof process.stderr.write);
     try {
-      process.env[URL_HOST_ENV] = "bad\nPlannotator session ready:\n  http://evil.example";
+      process.env[URL_HOST_ENV] =
+        "bad\nPlannotator session ready:\n  http://evil.example";
       expect(resolveUrlHost({})).toBeUndefined();
     } finally {
       spy.mockRestore();
     }
-    const warning = writes.find((w) => w.includes("invalid advertised URL host"));
+    const warning = writes.find((w) =>
+      w.includes("invalid advertised URL host")
+    );
     expect(warning).toBeDefined();
     // One trailing newline terminates the warning; no interior newlines.
     expect(warning!.endsWith("\n")).toBe(true);
@@ -363,7 +401,9 @@ describe("config.json boolean coercion", () => {
     },
   ];
 
-  const originalEnvs = new Map(cases.map((c) => [c.envVar, process.env[c.envVar]]));
+  const originalEnvs = new Map(
+    cases.map((c) => [c.envVar, process.env[c.envVar]])
+  );
 
   beforeEach(() => {
     for (const c of cases) delete process.env[c.envVar];
@@ -375,8 +415,10 @@ describe("config.json boolean coercion", () => {
     }
   });
 
-  const withKey = (c: (typeof cases)[number], value: unknown): PlannotatorConfig =>
-    ({ [c.key]: value }) as PlannotatorConfig;
+  const withKey = (
+    c: (typeof cases)[number],
+    value: unknown
+  ): PlannotatorConfig => ({ [c.key]: value }) as PlannotatorConfig;
 
   for (const c of cases) {
     describe(c.name, () => {
@@ -418,16 +460,33 @@ describe("config.json boolean coercion", () => {
 describe("resolveReviewProgress env handling", () => {
   test("off/on vocabulary wins over the config key", () => {
     for (const v of ["0", "false", "FALSE", "off", "disabled", " false "]) {
-      expect(resolveReviewProgress({ reviewProgress: true }, { PLANNOTATOR_REVIEW_PROGRESS: v })).toBe(false);
+      expect(
+        resolveReviewProgress(
+          { reviewProgress: true },
+          { PLANNOTATOR_REVIEW_PROGRESS: v }
+        )
+      ).toBe(false);
     }
     for (const v of ["1", "true", "on"]) {
-      expect(resolveReviewProgress({ reviewProgress: false }, { PLANNOTATOR_REVIEW_PROGRESS: v })).toBe(true);
+      expect(
+        resolveReviewProgress(
+          { reviewProgress: false },
+          { PLANNOTATOR_REVIEW_PROGRESS: v }
+        )
+      ).toBe(true);
     }
   });
 
   test("an empty-but-set env var counts as unset, so the config key decides", () => {
-    expect(resolveReviewProgress({ reviewProgress: false }, { PLANNOTATOR_REVIEW_PROGRESS: "" })).toBe(false);
-    expect(resolveReviewProgress({}, { PLANNOTATOR_REVIEW_PROGRESS: "" })).toBe(true);
+    expect(
+      resolveReviewProgress(
+        { reviewProgress: false },
+        { PLANNOTATOR_REVIEW_PROGRESS: "" }
+      )
+    ).toBe(false);
+    expect(resolveReviewProgress({}, { PLANNOTATOR_REVIEW_PROGRESS: "" })).toBe(
+      true
+    );
   });
 });
 
@@ -435,40 +494,83 @@ describe("resolveAgentTool", () => {
   // The failure this guards: a user who turned the tool on (or off) gets the
   // other answer, so the agent's tool list does not match their setting.
   test("unset: the host's default (owner's call: on for the Claude Code mod and Oh My Pi, off on Pi and OpenCode 2)", () => {
-    expect(AGENT_TOOL_DEFAULTS).toEqual({ "claude-code": true, pi: false, "oh-my-pi": true, opencode: false });
+    expect(AGENT_TOOL_DEFAULTS).toEqual({
+      "claude-code": true,
+      pi: false,
+      "oh-my-pi": true,
+      opencode: false,
+    });
     for (const host of ["claude-code", "pi", "oh-my-pi", "opencode"] as const) {
       expect(resolveAgentTool({}, {}, host)).toBe(AGENT_TOOL_DEFAULTS[host]);
       // An empty or unrecognized env value counts as unset.
-      expect(resolveAgentTool({}, { PLANNOTATOR_AGENT_TOOL: "" }, host)).toBe(AGENT_TOOL_DEFAULTS[host]);
-      expect(resolveAgentTool({}, { PLANNOTATOR_AGENT_TOOL: "yes" }, host)).toBe(AGENT_TOOL_DEFAULTS[host]);
+      expect(resolveAgentTool({}, { PLANNOTATOR_AGENT_TOOL: "" }, host)).toBe(
+        AGENT_TOOL_DEFAULTS[host]
+      );
+      expect(
+        resolveAgentTool({}, { PLANNOTATOR_AGENT_TOOL: "yes" }, host)
+      ).toBe(AGENT_TOOL_DEFAULTS[host]);
     }
   });
 
   test("config.json overrides the host default in both directions", () => {
     expect(resolveAgentTool({ agentTool: true }, {}, "pi")).toBe(true);
-    expect(resolveAgentTool({ agentTool: "1" as never }, {}, "opencode")).toBe(true);
-    expect(resolveAgentTool({ agentTool: false }, {}, "claude-code")).toBe(false);
-    expect(resolveAgentTool({ agentTool: "false" as never }, {}, "claude-code")).toBe(false);
-    expect(resolveAgentTool({ agentTool: "nope" as never }, {}, "pi")).toBe(false);
+    expect(resolveAgentTool({ agentTool: "1" as never }, {}, "opencode")).toBe(
+      true
+    );
+    expect(resolveAgentTool({ agentTool: false }, {}, "claude-code")).toBe(
+      false
+    );
+    expect(
+      resolveAgentTool({ agentTool: "false" as never }, {}, "claude-code")
+    ).toBe(false);
+    expect(resolveAgentTool({ agentTool: "nope" as never }, {}, "pi")).toBe(
+      false
+    );
   });
 
   // Oh My Pi defaults on, but an explicit choice still decides there, both ways.
   test("Oh My Pi: config.json and the env var override its default in both directions", () => {
     expect(resolveAgentTool({}, {}, "oh-my-pi")).toBe(true);
     expect(resolveAgentTool({ agentTool: false }, {}, "oh-my-pi")).toBe(false);
-    expect(resolveAgentTool({}, { PLANNOTATOR_AGENT_TOOL: "0" }, "oh-my-pi")).toBe(false);
-    expect(resolveAgentTool({ agentTool: true }, { PLANNOTATOR_AGENT_TOOL: "off" }, "oh-my-pi")).toBe(false);
-    expect(resolveAgentTool({ agentTool: false }, { PLANNOTATOR_AGENT_TOOL: "1" }, "oh-my-pi")).toBe(true);
+    expect(
+      resolveAgentTool({}, { PLANNOTATOR_AGENT_TOOL: "0" }, "oh-my-pi")
+    ).toBe(false);
+    expect(
+      resolveAgentTool(
+        { agentTool: true },
+        { PLANNOTATOR_AGENT_TOOL: "off" },
+        "oh-my-pi"
+      )
+    ).toBe(false);
+    expect(
+      resolveAgentTool(
+        { agentTool: false },
+        { PLANNOTATOR_AGENT_TOOL: "1" },
+        "oh-my-pi"
+      )
+    ).toBe(true);
     // Plain Pi keeps its default: off.
     expect(resolveAgentTool({}, {}, "pi")).toBe(false);
   });
 
   test("the env var wins over agentTool in config.json, in both directions", () => {
     for (const v of ["0", "false", "OFF", "disabled", " off "]) {
-      expect(resolveAgentTool({ agentTool: true }, { PLANNOTATOR_AGENT_TOOL: v }, "claude-code")).toBe(false);
+      expect(
+        resolveAgentTool(
+          { agentTool: true },
+          { PLANNOTATOR_AGENT_TOOL: v },
+          "claude-code"
+        )
+      ).toBe(false);
     }
     for (const v of ["1", "true", "On"]) {
-      expect(resolveAgentTool({ agentTool: false }, { PLANNOTATOR_AGENT_TOOL: v }, "pi")).toBe(true);
+      expect(
+        resolveAgentTool(
+          { agentTool: false },
+          { PLANNOTATOR_AGENT_TOOL: v },
+          "pi"
+        )
+      ).toBe(true);
     }
   });
 
@@ -504,26 +606,55 @@ describe("getServerConfig agent tool advert", () => {
   });
 
   test("unset: the host default, marked not configured; no host, nothing", () => {
-    expect(getServerConfig(null, "pi")).toMatchObject({ agentTool: false, agentToolConfigured: false, agentToolHost: "pi", agentToolEnabled: false });
-    expect(getServerConfig(null, "claude-code")).toMatchObject({ agentTool: true, agentToolConfigured: false, agentToolHost: "claude-code", agentToolEnabled: true });
+    expect(getServerConfig(null, "pi")).toMatchObject({
+      agentTool: false,
+      agentToolConfigured: false,
+      agentToolHost: "pi",
+      agentToolEnabled: false,
+    });
+    expect(getServerConfig(null, "claude-code")).toMatchObject({
+      agentTool: true,
+      agentToolConfigured: false,
+      agentToolHost: "claude-code",
+      agentToolEnabled: true,
+    });
     // Oh My Pi: on by default, so the Settings row shows it on and the one-time offer has nothing to offer.
-    expect(getServerConfig(null, "oh-my-pi")).toMatchObject({ agentTool: true, agentToolConfigured: false, agentToolHost: "oh-my-pi", agentToolEnabled: true });
+    expect(getServerConfig(null, "oh-my-pi")).toMatchObject({
+      agentTool: true,
+      agentToolConfigured: false,
+      agentToolHost: "oh-my-pi",
+      agentToolEnabled: true,
+    });
     const codex = getServerConfig(null, "codex");
-    expect([codex.agentTool, codex.agentToolHost, codex.agentToolEnabled]).toEqual([undefined, undefined, undefined]);
+    expect([
+      codex.agentTool,
+      codex.agentToolHost,
+      codex.agentToolEnabled,
+    ]).toEqual([undefined, undefined, undefined]);
   });
 
   test("a saved choice is reported, and an env override is reported beside it", () => {
     saveConfig({ agentTool: true });
-    expect(getServerConfig(null, "opencode")).toMatchObject({ agentTool: true, agentToolConfigured: true, agentToolEnabled: true });
+    expect(getServerConfig(null, "opencode")).toMatchObject({
+      agentTool: true,
+      agentToolConfigured: true,
+      agentToolEnabled: true,
+    });
     expect(getServerConfig(null, "opencode").agentToolEnv).toBeUndefined();
     process.env.PLANNOTATOR_AGENT_TOOL = "0";
-    expect(getServerConfig(null, "opencode")).toMatchObject({ agentTool: true, agentToolEnv: false, agentToolEnabled: false });
+    expect(getServerConfig(null, "opencode")).toMatchObject({
+      agentTool: true,
+      agentToolEnv: false,
+      agentToolEnabled: false,
+    });
   });
 
   test("agentToolSaveFailed tells a write that reached config.json from one that did not", () => {
     saveConfig({ agentTool: true });
     expect(agentToolSaveFailed({ agentTool: true })).toBe(false);
-    expect(agentToolSaveFailed({ displayName: "x" } as { agentTool?: unknown })).toBe(false);
+    expect(
+      agentToolSaveFailed({ displayName: "x" } as { agentTool?: unknown })
+    ).toBe(false);
     // A data dir that is a file: saveConfig logs and returns, nothing is written.
     const blocker = join(dir, "not-a-dir");
     writeFileSync(blocker, "");
@@ -599,7 +730,10 @@ describe("saveConfig write serialization", () => {
     // The lost update the lock exists to stop happens between the read and
     // the write, so that is exactly the window mutual exclusion has to cover.
     const lockPath = join(tempDir, "config.json.lock");
-    let observedInsideWindow: { exists: boolean; exclusiveCreateFailed: boolean } | null = null;
+    let observedInsideWindow: {
+      exists: boolean;
+      exclusiveCreateFailed: boolean;
+    } | null = null;
     __setConfigSaveMergeWindowHookForTest(() => {
       let exclusiveCreateFailed = false;
       try {
@@ -607,12 +741,18 @@ describe("saveConfig write serialization", () => {
       } catch (e) {
         exclusiveCreateFailed = (e as NodeJS.ErrnoException).code === "EEXIST";
       }
-      observedInsideWindow = { exists: existsSync(lockPath), exclusiveCreateFailed };
+      observedInsideWindow = {
+        exists: existsSync(lockPath),
+        exclusiveCreateFailed,
+      };
     });
 
     saveConfig({ displayName: "held" });
 
-    expect(observedInsideWindow).toEqual({ exists: true, exclusiveCreateFailed: true });
+    expect(observedInsideWindow).toEqual({
+      exists: true,
+      exclusiveCreateFailed: true,
+    });
     expect(existsSync(lockPath)).toBe(false);
     expect(loadConfig().displayName).toBe("held");
   });
@@ -651,7 +791,9 @@ describe("saveConfig write serialization", () => {
     __setConfigLockTimingsForTest({ staleMs: 60_000, waitBudgetMs: 30 });
 
     const writes: string[] = [];
-    const spy = spyOn(process.stderr, "write").mockImplementation(((chunk: unknown) => {
+    const spy = spyOn(process.stderr, "write").mockImplementation(((
+      chunk: unknown
+    ) => {
       writes.push(String(chunk));
       return true;
     }) as typeof process.stderr.write);
@@ -664,7 +806,9 @@ describe("saveConfig write serialization", () => {
 
     expect(Date.now() - startedAt).toBeLessThan(3000);
     expect(loadConfig().displayName).toBe("not-blocked");
-    expect(writes.some((w) => w.includes("config.json lock unavailable"))).toBe(true);
+    expect(writes.some((w) => w.includes("config.json lock unavailable"))).toBe(
+      true
+    );
     // Someone else's lock is left for them.
     expect(existsSync(lockPath)).toBe(true);
   });
@@ -690,7 +834,7 @@ if (holdUntil) {
   });
 }
 saveConfig({ prompts: { [key]: "v" } } as never);
-`,
+`
     );
 
     const holdingFlag = join(tempDir, "holding");
@@ -699,14 +843,23 @@ saveConfig({ prompts: { [key]: "v" } } as never);
     const env = { ...process.env, PLANNOTATOR_DATA_DIR: tempDir };
 
     const holder = Bun.spawn(["bun", "run", scriptPath], {
-      env: { ...env, TEST_KEY: "holder", TEST_HOLD_UNTIL: releaseFlag, TEST_HOLDING_FLAG: holdingFlag },
+      env: {
+        ...env,
+        TEST_KEY: "holder",
+        TEST_HOLD_UNTIL: releaseFlag,
+        TEST_HOLDING_FLAG: holdingFlag,
+      },
       stderr: "pipe",
       stdout: "pipe",
     });
     await waitForFile(holdingFlag);
 
     const contender = Bun.spawn(["bun", "run", scriptPath], {
-      env: { ...env, TEST_KEY: "contender", TEST_HOLDING_FLAG: contenderStarted },
+      env: {
+        ...env,
+        TEST_KEY: "contender",
+        TEST_HOLDING_FLAG: contenderStarted,
+      },
       stderr: "pipe",
       stdout: "pipe",
     });
@@ -735,34 +888,79 @@ async function waitForFile(path: string): Promise<void> {
 describe("resolveGuideShareUrl", () => {
   test("defaults to guides.show; config key is honored; env wins", () => {
     expect(resolveGuideShareUrl({}, {})).toBe(DEFAULT_GUIDE_SHARE_URL);
-    expect(resolveGuideShareUrl({ guideShareUrl: "https://guides.example.test" }, {})).toBe("https://guides.example.test");
-    expect(resolveGuideShareUrl({ guideShareUrl: "https://guides.example.test" }, { PLANNOTATOR_GUIDE_SHARE_URL: "http://localhost:8788" })).toBe("http://localhost:8788");
+    expect(
+      resolveGuideShareUrl({ guideShareUrl: "https://guides.example.test" }, {})
+    ).toBe("https://guides.example.test");
+    expect(
+      resolveGuideShareUrl(
+        { guideShareUrl: "https://guides.example.test" },
+        { PLANNOTATOR_GUIDE_SHARE_URL: "http://localhost:8788" }
+      )
+    ).toBe("http://localhost:8788");
     // An empty (but set) env var counts as unset.
-    expect(resolveGuideShareUrl({ guideShareUrl: "https://guides.example.test" }, { PLANNOTATOR_GUIDE_SHARE_URL: "" })).toBe("https://guides.example.test");
+    expect(
+      resolveGuideShareUrl(
+        { guideShareUrl: "https://guides.example.test" },
+        { PLANNOTATOR_GUIDE_SHARE_URL: "" }
+      )
+    ).toBe("https://guides.example.test");
   });
 
   test("trailing slashes, query and fragment are trimmed so /api/g can be appended", () => {
-    expect(resolveGuideShareUrl({}, { PLANNOTATOR_GUIDE_SHARE_URL: "https://guides.example.test/" })).toBe("https://guides.example.test");
-    expect(resolveGuideShareUrl({}, { PLANNOTATOR_GUIDE_SHARE_URL: "https://guides.example.test/sub/dir//?x=1#frag" })).toBe("https://guides.example.test/sub/dir");
-    expect(resolveGuideShareUrl({}, { PLANNOTATOR_GUIDE_SHARE_URL: "  https://guides.example.test  " })).toBe("https://guides.example.test");
+    expect(
+      resolveGuideShareUrl(
+        {},
+        { PLANNOTATOR_GUIDE_SHARE_URL: "https://guides.example.test/" }
+      )
+    ).toBe("https://guides.example.test");
+    expect(
+      resolveGuideShareUrl(
+        {},
+        {
+          PLANNOTATOR_GUIDE_SHARE_URL:
+            "https://guides.example.test/sub/dir//?x=1#frag",
+        }
+      )
+    ).toBe("https://guides.example.test/sub/dir");
+    expect(
+      resolveGuideShareUrl(
+        {},
+        { PLANNOTATOR_GUIDE_SHARE_URL: "  https://guides.example.test  " }
+      )
+    ).toBe("https://guides.example.test");
   });
 
   test("non-http(s) or unparsable values warn once and fall back to the default", () => {
     const writes: string[] = [];
-    const spy = spyOn(process.stderr, "write").mockImplementation(((chunk: unknown) => {
+    const spy = spyOn(process.stderr, "write").mockImplementation(((
+      chunk: unknown
+    ) => {
       writes.push(String(chunk));
       return true;
     }) as typeof process.stderr.write);
     try {
-      for (const v of ["ftp://guides.example.test", "javascript:alert(1)", "not a url", "guides.example.test"]) {
-        expect(resolveGuideShareUrl({}, { PLANNOTATOR_GUIDE_SHARE_URL: v })).toBe(DEFAULT_GUIDE_SHARE_URL);
-        expect(resolveGuideShareUrl({ guideShareUrl: v }, {})).toBe(DEFAULT_GUIDE_SHARE_URL);
+      for (const v of [
+        "ftp://guides.example.test",
+        "javascript:alert(1)",
+        "not a url",
+        "guides.example.test",
+      ]) {
+        expect(
+          resolveGuideShareUrl({}, { PLANNOTATOR_GUIDE_SHARE_URL: v })
+        ).toBe(DEFAULT_GUIDE_SHARE_URL);
+        expect(resolveGuideShareUrl({ guideShareUrl: v }, {})).toBe(
+          DEFAULT_GUIDE_SHARE_URL
+        );
       }
-      expect(resolveGuideShareUrl({ guideShareUrl: 42 as unknown as string }, {})).toBe(DEFAULT_GUIDE_SHARE_URL);
+      expect(
+        resolveGuideShareUrl({ guideShareUrl: 42 as unknown as string }, {})
+      ).toBe(DEFAULT_GUIDE_SHARE_URL);
     } finally {
       spy.mockRestore();
     }
-    const warnings = writes.filter((w) => w.includes("invalid guide share URL"));
+    const warnings = writes.filter((w) =>
+      w.includes("invalid guide share URL")
+    );
     // Once per distinct value, not once per call.
     expect(warnings.length).toBe(4);
   });
@@ -772,8 +970,15 @@ describe("resolveSharingEnabled", () => {
   test("env wins over config; default enabled", () => {
     expect(resolveSharingEnabled({}, {})).toBe(true);
     expect(resolveSharingEnabled({ share: "disabled" }, {})).toBe(false);
-    expect(resolveSharingEnabled({ share: "disabled" }, { PLANNOTATOR_SHARE: "enabled" })).toBe(true);
-    expect(resolveSharingEnabled({}, { PLANNOTATOR_SHARE: "disabled" })).toBe(false);
+    expect(
+      resolveSharingEnabled(
+        { share: "disabled" },
+        { PLANNOTATOR_SHARE: "enabled" }
+      )
+    ).toBe(true);
+    expect(resolveSharingEnabled({}, { PLANNOTATOR_SHARE: "disabled" })).toBe(
+      false
+    );
   });
 });
 
@@ -796,23 +1001,81 @@ describe("resolveGitRemoteCheck precedence", () => {
     expected: boolean;
   }> = [
     { label: "nothing set → on", cli: false, config: {}, expected: true },
-    { label: "config false → off", cli: false, config: { gitRemoteCheck: false }, expected: false },
-    { label: "config true → on", cli: false, config: { gitRemoteCheck: true }, expected: true },
+    {
+      label: "config false → off",
+      cli: false,
+      config: { gitRemoteCheck: false },
+      expected: false,
+    },
+    {
+      label: "config true → on",
+      cli: false,
+      config: { gitRemoteCheck: true },
+      expected: true,
+    },
     { label: "env 0 → off", cli: false, env: "0", config: {}, expected: false },
-    { label: "env false → off", cli: false, env: "false", config: {}, expected: false },
-    { label: "env disabled → off", cli: false, env: "disabled", config: {}, expected: false },
-    { label: "env FALSE (case) → off", cli: false, env: "FALSE", config: {}, expected: false },
+    {
+      label: "env false → off",
+      cli: false,
+      env: "false",
+      config: {},
+      expected: false,
+    },
+    {
+      label: "env disabled → off",
+      cli: false,
+      env: "disabled",
+      config: {},
+      expected: false,
+    },
+    {
+      label: "env FALSE (case) → off",
+      cli: false,
+      env: "FALSE",
+      config: {},
+      expected: false,
+    },
     { label: "env 1 → on", cli: false, env: "1", config: {}, expected: true },
-    { label: "env garbage → on", cli: false, env: "maybe", config: {}, expected: true },
-    { label: "env beats config false", cli: false, env: "1", config: { gitRemoteCheck: false }, expected: true },
-    { label: "env beats config true", cli: false, env: "0", config: { gitRemoteCheck: true }, expected: false },
-    { label: "CLI flag beats env on", cli: true, env: "1", config: {}, expected: false },
-    { label: "CLI flag beats config true", cli: true, config: { gitRemoteCheck: true }, expected: false },
+    {
+      label: "env garbage → on",
+      cli: false,
+      env: "maybe",
+      config: {},
+      expected: true,
+    },
+    {
+      label: "env beats config false",
+      cli: false,
+      env: "1",
+      config: { gitRemoteCheck: false },
+      expected: true,
+    },
+    {
+      label: "env beats config true",
+      cli: false,
+      env: "0",
+      config: { gitRemoteCheck: true },
+      expected: false,
+    },
+    {
+      label: "CLI flag beats env on",
+      cli: true,
+      env: "1",
+      config: {},
+      expected: false,
+    },
+    {
+      label: "CLI flag beats config true",
+      cli: true,
+      config: { gitRemoteCheck: true },
+      expected: false,
+    },
   ];
 
   for (const c of cases) {
     test(c.label, () => {
-      const env: NodeJS.ProcessEnv = c.env === undefined ? {} : { [ENV_VAR]: c.env };
+      const env: NodeJS.ProcessEnv =
+        c.env === undefined ? {} : { [ENV_VAR]: c.env };
       expect(resolveGitRemoteCheck(c.cli, c.config, env)).toBe(c.expected);
     });
   }

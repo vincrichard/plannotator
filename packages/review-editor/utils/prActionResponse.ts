@@ -4,7 +4,7 @@ import type {
   PRReviewRetry,
   PRReviewSubmissionPartial,
   PRReviewSubmissionResult,
-} from '@plannotator/shared/pr-types';
+} from "@plannotator/shared/pr-types";
 
 /** Parsed success payload returned by the review server's platform endpoint. */
 export interface PRActionSuccess {
@@ -13,22 +13,22 @@ export interface PRActionSuccess {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === "object" && value !== null;
 }
 
 function optionalString(value: unknown): string | undefined | null {
   if (value === undefined) return undefined;
-  return typeof value === 'string' ? value : null;
+  return typeof value === "string" ? value : null;
 }
 
 function parseFileComment(value: unknown): PRReviewFileComment | null {
   if (!isRecord(value)) return null;
   if (
-    typeof value.path !== 'string' ||
-    typeof value.line !== 'number' ||
+    typeof value.path !== "string" ||
+    typeof value.line !== "number" ||
     !Number.isInteger(value.line) ||
-    (value.side !== 'LEFT' && value.side !== 'RIGHT') ||
-    typeof value.body !== 'string'
+    (value.side !== "LEFT" && value.side !== "RIGHT") ||
+    typeof value.body !== "string"
   ) {
     return null;
   }
@@ -36,11 +36,9 @@ function parseFileComment(value: unknown): PRReviewFileComment | null {
   const startLine = value.start_line;
   const startSide = value.start_side;
   if (
-    (startLine !== undefined && (
-      typeof startLine !== 'number' ||
-      !Number.isInteger(startLine)
-    )) ||
-    (startSide !== undefined && startSide !== 'LEFT' && startSide !== 'RIGHT')
+    (startLine !== undefined &&
+      (typeof startLine !== "number" || !Number.isInteger(startLine))) ||
+    (startSide !== undefined && startSide !== "LEFT" && startSide !== "RIGHT")
   ) {
     return null;
   }
@@ -58,7 +56,9 @@ function parseFileComment(value: unknown): PRReviewFileComment | null {
 function parseRetry(value: unknown): PRReviewRetry | null {
   if (
     !isRecord(value) ||
-    (value.action !== 'approve' && value.action !== 'comment' && value.action !== 'request_changes') ||
+    (value.action !== "approve" &&
+      value.action !== "comment" &&
+      value.action !== "request_changes") ||
     !Array.isArray(value.fileComments)
   ) {
     return null;
@@ -67,28 +67,28 @@ function parseRetry(value: unknown): PRReviewRetry | null {
   if (fileComments.some((comment) => comment === null)) return null;
   if (
     value.body !== undefined &&
-    (typeof value.body !== 'string' || value.body.trim() === '')
+    (typeof value.body !== "string" || value.body.trim() === "")
   ) {
     return null;
   }
   return {
     action: value.action,
     fileComments: fileComments.filter(
-      (comment): comment is PRReviewFileComment => comment !== null,
+      (comment): comment is PRReviewFileComment => comment !== null
     ),
-    ...(typeof value.body === 'string' ? { body: value.body } : {}),
+    ...(typeof value.body === "string" ? { body: value.body } : {}),
   };
 }
 
 function parseCommentFailure(value: unknown): PRReviewCommentFailure | null {
-  if (!isRecord(value) || typeof value.error !== 'string') return null;
+  if (!isRecord(value) || typeof value.error !== "string") return null;
   const comment = parseFileComment(value.comment);
   return comment ? { comment, error: value.error } : null;
 }
 
 function sameFileComment(
   left: PRReviewFileComment,
-  right: PRReviewFileComment,
+  right: PRReviewFileComment
 ): boolean {
   return (
     left.path === right.path &&
@@ -102,19 +102,17 @@ function sameFileComment(
 
 /** Parse one server-issued partial submission and its exact retry contract. */
 export function parsePRReviewSubmissionPartial(
-  value: Record<string, unknown>,
+  value: Record<string, unknown>
 ): PRReviewSubmissionPartial | null {
   if (
-    typeof value.postedFileCommentCount !== 'number' ||
+    typeof value.postedFileCommentCount !== "number" ||
     !Number.isInteger(value.postedFileCommentCount) ||
     value.postedFileCommentCount < 0 ||
     !Array.isArray(value.failedFileComments) ||
-    typeof value.reviewBodyPosted !== 'boolean' ||
-    (
-      value.approval !== 'not-requested' &&
-      value.approval !== 'succeeded' &&
-      value.approval !== 'failed'
-    )
+    typeof value.reviewBodyPosted !== "boolean" ||
+    (value.approval !== "not-requested" &&
+      value.approval !== "succeeded" &&
+      value.approval !== "failed")
   ) {
     return null;
   }
@@ -125,9 +123,15 @@ export function parsePRReviewSubmissionPartial(
   const approvalError = optionalString(value.approvalError);
   const reviewBodyError = optionalString(value.reviewBodyError);
   const recoveryFile = optionalString(value.recoveryFile);
-  if (!retry || approvalError === null || reviewBodyError === null || recoveryFile === null) return null;
+  if (
+    !retry ||
+    approvalError === null ||
+    reviewBodyError === null ||
+    recoveryFile === null
+  )
+    return null;
   const failures = failedFileComments.filter(
-    (failure): failure is PRReviewCommentFailure => failure !== null,
+    (failure): failure is PRReviewCommentFailure => failure !== null
   );
   const retryMatchesFailures =
     retry.fileComments.length === failures.length &&
@@ -137,22 +141,25 @@ export function parsePRReviewSubmissionPartial(
   // A failed decision retries that decision: GitLab's approve, or Bitbucket's
   // approve / request-changes. Otherwise only inline comments remain.
   const retryActionMatchesApproval =
-    value.approval === 'failed'
-      ? retry.action !== 'comment' && approvalError !== undefined
-      : retry.action === 'comment' && approvalError === undefined;
+    value.approval === "failed"
+      ? retry.action !== "comment" && approvalError !== undefined
+      : retry.action === "comment" && approvalError === undefined;
   // A body to retry is only coherent when the platform says it was not posted.
-  const retryBodyMatches = retry.body === undefined || value.reviewBodyPosted === false;
+  const retryBodyMatches =
+    retry.body === undefined || value.reviewBodyPosted === false;
   if (
     !retryMatchesFailures ||
     !retryActionMatchesApproval ||
     !retryBodyMatches ||
-    (failures.length === 0 && value.approval !== 'failed' && retry.body === undefined)
+    (failures.length === 0 &&
+      value.approval !== "failed" &&
+      retry.body === undefined)
   ) {
     return null;
   }
 
   return {
-    status: 'partial',
+    status: "partial",
     postedFileCommentCount: value.postedFileCommentCount,
     failedFileComments: failures,
     reviewBodyPosted: value.reviewBodyPosted,
@@ -177,9 +184,9 @@ export function parsePRActionSuccess(value: unknown): PRActionSuccess | null {
   if (prUrl === null) return null;
 
   let submission: PRReviewSubmissionResult;
-  if (value.submission.status === 'complete') {
-    submission = { status: 'complete' };
-  } else if (value.submission.status === 'partial') {
+  if (value.submission.status === "complete") {
+    submission = { status: "complete" };
+  } else if (value.submission.status === "partial") {
     const partial = parsePRReviewSubmissionPartial(value.submission);
     if (!partial) return null;
     submission = partial;
@@ -195,7 +202,7 @@ export function parsePRActionSuccess(value: unknown): PRActionSuccess | null {
 
 /** Read a safe server error message from an unsuccessful platform response. */
 export function readPRActionError(value: unknown): string | undefined {
-  return isRecord(value) && typeof value.error === 'string'
+  return isRecord(value) && typeof value.error === "string"
     ? value.error
     : undefined;
 }

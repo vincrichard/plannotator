@@ -1,5 +1,5 @@
-import React, { useLayoutEffect } from 'react';
-import { OVERSIZED_REVIEW_STUB_LIMIT_LABEL } from '@plannotator/shared/diff-paths';
+import { OVERSIZED_REVIEW_STUB_LIMIT_LABEL } from "@plannotator/shared/diff-paths";
+import React, { useLayoutEffect } from "react";
 
 /**
  * Why an oversized file's card has no diff in it.
@@ -24,7 +24,7 @@ export const OversizedFileNotice: React.FC<{
   return (
     <div
       data-oversized-file-notice=""
-      className="px-4 py-2 text-xs leading-relaxed text-muted-foreground border-b border-border bg-muted/30"
+      className="text-muted-foreground border-border bg-muted/30 border-b px-4 py-2 text-xs leading-relaxed"
     >
       This file is over the {OVERSIZED_REVIEW_STUB_LIMIT_LABEL} review limit, so
       its contents were not diffed. Only this stub is shown.

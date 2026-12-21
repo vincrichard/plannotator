@@ -6,9 +6,17 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { encrypt, decrypt, decryptWithKey, deriveRelayKeys, encryptWithKey } from "./crypto";
-import vectors from "./fixtures/inbox-relay-vectors.json";
+
 import { deflateSync, inflateSync } from "bun";
+
+import {
+  encrypt,
+  decrypt,
+  decryptWithKey,
+  deriveRelayKeys,
+  encryptWithKey,
+} from "./crypto";
+import vectors from "./fixtures/inbox-relay-vectors.json";
 
 // Bun's test runner doesn't have CompressionStream (browser API).
 // Use Bun's native zlib for the same deflate-raw + base64url pipeline.
@@ -36,9 +44,26 @@ const PASTE_API = "https://plannotator-paste.plannotator.workers.dev";
 const SAMPLE_PAYLOAD = {
   p: "# Implementation Plan\n\n## Step 1: Add authentication\n\nWe'll use JWT tokens stored in httpOnly cookies.\n\n## Step 2: Create middleware\n\nAdd auth middleware to all protected routes.\n\n```typescript\nconst authMiddleware = async (req: Request) => {\n  const token = getCookie(req, 'auth');\n  if (!token) throw new UnauthorizedError();\n  return verify(token, SECRET);\n};\n```\n\n## Step 3: Update database schema\n\nAdd users table with email, password_hash, created_at columns.",
   a: [
-    ["C", "Add auth middleware", "Consider rate limiting on login endpoint", "reviewer", []],
-    ["R", "JWT tokens stored in httpOnly cookies", "Use refresh token rotation instead of single JWT", null, []],
-    ["D", "Add users table with email, password_hash, created_at columns.", null, []],
+    [
+      "C",
+      "Add auth middleware",
+      "Consider rate limiting on login endpoint",
+      "reviewer",
+      [],
+    ],
+    [
+      "R",
+      "JWT tokens stored in httpOnly cookies",
+      "Use refresh token rotation instead of single JWT",
+      null,
+      [],
+    ],
+    [
+      "D",
+      "Add users table with email, password_hash, created_at columns.",
+      null,
+      [],
+    ],
   ],
 };
 
@@ -77,8 +102,9 @@ describe("encrypt / decrypt round-trip", () => {
 
     // Flip a character in the middle of the ciphertext
     const mid = Math.floor(ciphertext.length / 2);
-    const tampered = ciphertext.slice(0, mid) +
-      (ciphertext[mid] === 'A' ? 'B' : 'A') +
+    const tampered =
+      ciphertext.slice(0, mid) +
+      (ciphertext[mid] === "A" ? "B" : "A") +
       ciphertext.slice(mid + 1);
 
     expect(decrypt(tampered, key)).rejects.toThrow();
@@ -180,35 +206,85 @@ describe("live paste service E2E", () => {
  */
 describe("the Inbox relay's vectors", () => {
   test("the pairing secret and device id derive the vectors' key and relay secret", async () => {
-    const derived = await deriveRelayKeys(vectors.pairing_secret, vectors.device_id);
-    expect(derived).toMatchObject({ key: vectors.derived.key, upKey: vectors.derived.up_key, relaySecret: vectors.derived.relay_secret });
+    const derived = await deriveRelayKeys(
+      vectors.pairing_secret,
+      vectors.device_id
+    );
+    expect(derived).toMatchObject({
+      key: vectors.derived.key,
+      upKey: vectors.derived.up_key,
+      relaySecret: vectors.derived.relay_secret,
+    });
     // The collapse id's HMAC key is the Inbox's alone (the phone never computes it), so it has no vector; it is its own key.
-    expect(new Set([derived.key, derived.upKey, derived.collapseKey, derived.relaySecret]).size).toBe(4);
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(derived.relaySecret)));
-    expect(Buffer.from(digest).toString("hex")).toBe(vectors.derived.relay_secret_sha256);
+    expect(
+      new Set([
+        derived.key,
+        derived.upKey,
+        derived.collapseKey,
+        derived.relaySecret,
+      ]).size
+    ).toBe(4);
+    const digest = new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(derived.relaySecret)
+      )
+    );
+    expect(Buffer.from(digest).toString("hex")).toBe(
+      vectors.derived.relay_secret_sha256
+    );
   });
 
   test("every vector envelope opens to its plaintext, and sealing it again with its IV gives the same bytes", async () => {
-    const key = await crypto.subtle.importKey("raw", Buffer.from(vectors.derived.key, "base64url"), "AES-GCM", false, ["encrypt"]);
+    const key = await crypto.subtle.importKey(
+      "raw",
+      Buffer.from(vectors.derived.key, "base64url"),
+      "AES-GCM",
+      false,
+      ["encrypt"]
+    );
     for (const { plaintext, envelope } of vectors.envelopes) {
-      expect(await decryptWithKey(envelope, vectors.derived.key)).toBe(plaintext);
+      expect(await decryptWithKey(envelope, vectors.derived.key)).toBe(
+        plaintext
+      );
       const bytes = Buffer.from(envelope, "base64url");
       const iv = bytes.subarray(0, 12);
-      const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plaintext)));
+      const sealed = new Uint8Array(
+        await crypto.subtle.encrypt(
+          { name: "AES-GCM", iv },
+          key,
+          new TextEncoder().encode(plaintext)
+        )
+      );
       expect(Buffer.concat([iv, sealed]).toString("base64url")).toBe(envelope);
     }
   });
 
   test("one vector is a push sealed with type push, as the Inbox sends it and the app opens it", async () => {
-    const pushes = vectors.envelopes.filter(({ plaintext }) => plaintext.includes('"type":"push"'));
+    const pushes = vectors.envelopes.filter(({ plaintext }) =>
+      plaintext.includes('"type":"push"')
+    );
     expect(pushes).toHaveLength(1);
-    expect(JSON.parse(await decryptWithKey(pushes[0]!.envelope, vectors.derived.key))).toMatchObject({ v: 1, type: "push", question: { choices: [{ label: "Yes" }, { label: "No" }] } });
+    expect(
+      JSON.parse(await decryptWithKey(pushes[0]!.envelope, vectors.derived.key))
+    ).toMatchObject({
+      v: 1,
+      type: "push",
+      question: { choices: [{ label: "Yes" }, { label: "No" }] },
+    });
   });
 
   test("each direction has its own key: a down envelope does not open as a command, nor a command as a down item", async () => {
-    for (const { plaintext, envelope } of vectors.up_envelopes) expect(await decryptWithKey(envelope, vectors.derived.up_key)).toBe(plaintext);
-    await expect(decryptWithKey(vectors.envelopes[0]!.envelope, vectors.derived.up_key)).rejects.toThrow();
-    await expect(decryptWithKey(vectors.up_envelopes[0]!.envelope, vectors.derived.key)).rejects.toThrow();
+    for (const { plaintext, envelope } of vectors.up_envelopes)
+      expect(await decryptWithKey(envelope, vectors.derived.up_key)).toBe(
+        plaintext
+      );
+    await expect(
+      decryptWithKey(vectors.envelopes[0]!.envelope, vectors.derived.up_key)
+    ).rejects.toThrow();
+    await expect(
+      decryptWithKey(vectors.up_envelopes[0]!.envelope, vectors.derived.key)
+    ).rejects.toThrow();
   });
 
   test("encryptWithKey makes a fresh IV each time, and a wrong key or a changed byte does not open", async () => {
@@ -217,10 +293,17 @@ describe("the Inbox relay's vectors", () => {
     const b = await encryptWithKey(plaintext, vectors.derived.key);
     expect(a).not.toBe(b);
     expect(await decryptWithKey(a, vectors.derived.key)).toBe(plaintext);
-    const other = (await deriveRelayKeys(vectors.pairing_secret, "dev_00000000000000000000000001")).key;
+    const other = (
+      await deriveRelayKeys(
+        vectors.pairing_secret,
+        "dev_00000000000000000000000001"
+      )
+    ).key;
     await expect(decryptWithKey(a, other)).rejects.toThrow();
     const flipped = Buffer.from(a, "base64url");
     flipped[20] ^= 1;
-    await expect(decryptWithKey(flipped.toString("base64url"), vectors.derived.key)).rejects.toThrow();
+    await expect(
+      decryptWithKey(flipped.toString("base64url"), vectors.derived.key)
+    ).rejects.toThrow();
   });
 });

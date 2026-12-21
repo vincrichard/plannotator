@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { normalizeTags } from "./bear";
 
 describe("normalizeTags", () => {
@@ -23,11 +24,15 @@ describe("normalizeTags", () => {
   });
 
   test("preserves deep nested tags", () => {
-    expect(normalizeTags("work/projects/frontend")).toBe("work/projects/frontend");
+    expect(normalizeTags("work/projects/frontend")).toBe(
+      "work/projects/frontend"
+    );
   });
 
   test("mixed nested and flat tags", () => {
-    expect(normalizeTags("plannotator/plans, work, code/review")).toBe("plannotator/plans, work, code/review");
+    expect(normalizeTags("plannotator/plans, work, code/review")).toBe(
+      "plannotator/plans, work, code/review"
+    );
   });
 
   test("collapses consecutive slashes", () => {

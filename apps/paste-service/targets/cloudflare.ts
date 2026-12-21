@@ -1,5 +1,5 @@
-import { handleRequest } from "../core/handler";
 import { corsHeaders, getAllowedOrigins } from "../core/cors";
+import { handleRequest } from "../core/handler";
 import { KvPasteStore } from "../stores/kv";
 
 interface Env {

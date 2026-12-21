@@ -1,12 +1,22 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createServer } from "node:net";
+
 import { NATIVE_COMMANDS } from "../native-commands";
 
 const [opencodeBin, pluginTarball] = Bun.argv.slice(2);
 if (!opencodeBin || !pluginTarball) {
-  throw new Error("Usage: bun fixtures/v2-installed-smoke.ts <opencode2-bin> <packed-plugin.tgz>");
+  throw new Error(
+    "Usage: bun fixtures/v2-installed-smoke.ts <opencode2-bin> <packed-plugin.tgz>"
+  );
 }
 
 // OpenCode 2 installs the configured plugin through the throwaway registry below before the
@@ -21,22 +31,36 @@ if (!opencodeBin || !pluginTarball) {
 // only have /api/health. The readiness poll tries them newest first, so the smoke runs against
 // either.
 const STATUS_ENDPOINTS = ["/api/info", "/api/health"] as const;
-const HEALTH_TIMEOUT_MS = readTimeout("PLANNOTATOR_SMOKE_HEALTH_TIMEOUT_MS", 120_000);
-const PLUGIN_TIMEOUT_MS = readTimeout("PLANNOTATOR_SMOKE_PLUGIN_TIMEOUT_MS", 300_000);
+const HEALTH_TIMEOUT_MS = readTimeout(
+  "PLANNOTATOR_SMOKE_HEALTH_TIMEOUT_MS",
+  120_000
+);
+const PLUGIN_TIMEOUT_MS = readTimeout(
+  "PLANNOTATOR_SMOKE_PLUGIN_TIMEOUT_MS",
+  300_000
+);
 // Per-request cap so one wedged request can never swallow the whole budget: the loop has to
 // keep polling (and keep reporting) instead of blocking on a single fetch that never settles.
-const REQUEST_TIMEOUT_MS = readTimeout("PLANNOTATOR_SMOKE_REQUEST_TIMEOUT_MS", 15_000);
+const REQUEST_TIMEOUT_MS = readTimeout(
+  "PLANNOTATOR_SMOKE_REQUEST_TIMEOUT_MS",
+  15_000
+);
 // The reclaim that takes the three command names back from the markdown stubs
 // runs on a bounded schedule AFTER setup, with its last tick landing about
 // 15.5s in (RECLAIM_SCHEDULE_MS in native-commands.ts). Reading ownership once,
 // the instant the plugin activates, races that window and reports a shadowing
 // failure that a moment later is not one. This budget has to clear the final
 // tick with headroom.
-const COMMAND_TIMEOUT_MS = readTimeout("PLANNOTATOR_SMOKE_COMMAND_TIMEOUT_MS", 30_000);
+const COMMAND_TIMEOUT_MS = readTimeout(
+  "PLANNOTATOR_SMOKE_COMMAND_TIMEOUT_MS",
+  30_000
+);
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 const PROGRESS_INTERVAL_MS = 15_000;
 
-const packageJson = JSON.parse(readFileSync(path.join(import.meta.dir, "..", "package.json"), "utf-8")) as {
+const packageJson = JSON.parse(
+  readFileSync(path.join(import.meta.dir, "..", "package.json"), "utf-8")
+) as {
   name: string;
   version: string;
   [key: string]: unknown;
@@ -59,12 +83,14 @@ const stubsDir = path.join(root, "config", "opencode", "commands");
 mkdirSync(stubsDir, { recursive: true });
 const stubSource = path.join(import.meta.dir, "..", "commands");
 for (const entry of readdirSync(stubSource)) {
-  if (entry.endsWith(".md")) copyFileSync(path.join(stubSource, entry), path.join(stubsDir, entry));
+  if (entry.endsWith(".md"))
+    copyFileSync(path.join(stubSource, entry), path.join(stubsDir, entry));
 }
 
 // Set when the host is known to ship the post-#44765 command API, including the
 // stable @opencode/cli used in CI. Older V2 hosts can still exercise the fallback.
-const expectNativeCommands = process.env.PLANNOTATOR_SMOKE_EXPECT_NATIVE === "1";
+const expectNativeCommands =
+  process.env.PLANNOTATOR_SMOKE_EXPECT_NATIVE === "1";
 
 const env = {
   ...process.env,
@@ -73,7 +99,12 @@ const env = {
   XDG_CACHE_HOME: path.join(root, "cache"),
   OPENCODE_DB: path.join(root, "opencode.db"),
   OPENCODE_CONFIG_CONTENT: JSON.stringify({
-    plugins: [{ package: `${packageJson.name}@${packageJson.version}`, options: { workflow: "plan-agent" } }],
+    plugins: [
+      {
+        package: `${packageJson.name}@${packageJson.version}`,
+        options: { workflow: "plan-agent" },
+      },
+    ],
   }),
   OPENCODE_LOG_LEVEL: "DEBUG",
   OPENCODE_PASSWORD: "plannotator-smoke",
@@ -104,7 +135,9 @@ const registry = Bun.serve({
       return new Response(Bun.file(path.resolve(pluginTarball)));
     }
 
-    const upstream = await fetch(`https://registry.npmjs.org${requestUrl.pathname}${requestUrl.search}`);
+    const upstream = await fetch(
+      `https://registry.npmjs.org${requestUrl.pathname}${requestUrl.search}`
+    );
     const headers = new Headers(upstream.headers);
     headers.delete("content-encoding");
     headers.delete("content-length");
@@ -118,24 +151,26 @@ const registry = Bun.serve({
 console.error(`opencode2 binary: ${opencodeBin} (${resolveOpencodeVersion()})`);
 console.error(`plugin tarball: ${path.resolve(pluginTarball)}`);
 console.error(`plugin package: ${packageJson.name}@${packageJson.version}`);
-console.error(`server ${url} · throwaway registry ${registryUrl} · sandbox ${root}`);
+console.error(
+  `server ${url} · throwaway registry ${registryUrl} · sandbox ${root}`
+);
 
 const startedAt = Date.now();
-const server = Bun.spawn([
-  opencodeBin,
-  "serve",
-  "--hostname",
-  "127.0.0.1",
-  "--port",
-  String(port),
-], {
-  cwd: process.cwd(),
-  env,
-  stdout: "pipe",
-  stderr: "pipe",
-});
-const serverStdout = new Response(server.stdout).text().catch((error) => `<stdout unavailable: ${error}>`);
-const serverStderr = new Response(server.stderr).text().catch((error) => `<stderr unavailable: ${error}>`);
+const server = Bun.spawn(
+  [opencodeBin, "serve", "--hostname", "127.0.0.1", "--port", String(port)],
+  {
+    cwd: process.cwd(),
+    env,
+    stdout: "pipe",
+    stderr: "pipe",
+  }
+);
+const serverStdout = new Response(server.stdout)
+  .text()
+  .catch((error) => `<stdout unavailable: ${error}>`);
+const serverStderr = new Response(server.stderr)
+  .text()
+  .catch((error) => `<stderr unavailable: ${error}>`);
 let failed = false;
 
 try {
@@ -148,10 +183,20 @@ try {
   throw error;
 } finally {
   await shutdown();
-  const stdout = await withTimeout(serverStdout, SHUTDOWN_TIMEOUT_MS, "<stdout drain timed out>");
-  const stderr = await withTimeout(serverStderr, SHUTDOWN_TIMEOUT_MS, "<stderr drain timed out>");
+  const stdout = await withTimeout(
+    serverStdout,
+    SHUTDOWN_TIMEOUT_MS,
+    "<stdout drain timed out>"
+  );
+  const stderr = await withTimeout(
+    serverStderr,
+    SHUTDOWN_TIMEOUT_MS,
+    "<stderr drain timed out>"
+  );
   if (failed) {
-    console.error(`--- opencode2 exit code: ${server.exitCode ?? "unknown"} ---`);
+    console.error(
+      `--- opencode2 exit code: ${server.exitCode ?? "unknown"} ---`
+    );
     console.error("--- opencode2 stdout ---");
     console.error(stdout);
     console.error("--- opencode2 stderr ---");
@@ -175,7 +220,7 @@ async function getFreePort(): Promise<number> {
         reject(new Error("Could not allocate a smoke-test port."));
         return;
       }
-      server.close((error) => error ? reject(error) : resolve(address.port));
+      server.close((error) => (error ? reject(error) : resolve(address.port)));
     });
   });
 }
@@ -199,19 +244,23 @@ async function waitForHealthyServer(url: string): Promise<void> {
         }
         attempts.push(`${endpoint} HTTP ${response.status}: ${body}`);
       } catch (error) {
-        attempts.push(`${endpoint} ${(error as Error).name}: ${(error as Error).message}`);
+        attempts.push(
+          `${endpoint} ${(error as Error).name}: ${(error as Error).message}`
+        );
       }
     }
     lastSeen = attempts.join(" | ");
     if (Date.now() - lastReport >= PROGRESS_INTERVAL_MS) {
       lastReport = Date.now();
-      console.error(`still waiting for ${STATUS_ENDPOINTS.join(" or ")} after ${elapsed()} — last: ${lastSeen}`);
+      console.error(
+        `still waiting for ${STATUS_ENDPOINTS.join(" or ")} after ${elapsed()} — last: ${lastSeen}`
+      );
     }
     await Bun.sleep(250);
   }
   throw new Error(
     `OpenCode 2 smoke server did not become healthy within ${HEALTH_TIMEOUT_MS}ms (waited ${elapsed()}). ` +
-      `Last status result: ${lastSeen}`,
+      `Last status result: ${lastSeen}`
   );
 }
 
@@ -236,21 +285,25 @@ async function waitForPlugin(url: string): Promise<unknown> {
     }
     lastOutput = await httpResponse.text();
     if (!httpResponse.ok) {
-      throw new Error(`OpenCode plugin API returned ${httpResponse.status}: ${lastOutput}`);
+      throw new Error(
+        `OpenCode plugin API returned ${httpResponse.status}: ${lastOutput}`
+      );
     }
     const response = JSON.parse(lastOutput) as {
       data?: Array<
         | {
-          id?: string;
-          status?: string;
-          error?: string;
-          state?: { status?: string; error?: string };
-        }
+            id?: string;
+            status?: string;
+            error?: string;
+            state?: { status?: string; error?: string };
+          }
         | string
       >;
     };
     const entry = response.data?.find((plugin) =>
-      typeof plugin === "string" ? plugin === "plannotator" : plugin.id === "plannotator"
+      typeof plugin === "string"
+        ? plugin === "plannotator"
+        : plugin.id === "plannotator"
     );
     if (entry) {
       // A plugin whose setup threw still LISTS here. Without this check the
@@ -262,7 +315,9 @@ async function waitForPlugin(url: string): Promise<unknown> {
       const status = info?.status ?? info?.state?.status;
       if (status === "failed") {
         const error = info?.error ?? info?.state?.error ?? "no error reported";
-        throw new Error(`Plannotator activated as failed in OpenCode 2: ${error}`);
+        throw new Error(
+          `Plannotator activated as failed in OpenCode 2: ${error}`
+        );
       }
       console.error(`plannotator activated after ${elapsed()}`);
       return response;
@@ -271,14 +326,14 @@ async function waitForPlugin(url: string): Promise<unknown> {
       lastReport = Date.now();
       console.error(
         `still installing/activating the plugin after ${elapsed()} — ` +
-          `${response.data?.length ?? 0} plugins registered so far`,
+          `${response.data?.length ?? 0} plugins registered so far`
       );
     }
     await Bun.sleep(250);
   }
   throw new Error(
     `Plannotator did not activate in OpenCode 2 within ${PLUGIN_TIMEOUT_MS}ms (waited ${elapsed()}). ` +
-      `Last response: ${lastOutput}`,
+      `Last response: ${lastOutput}`
   );
 }
 
@@ -292,13 +347,24 @@ interface CommandOwnership {
 /** One read of /api/command, classified by which definition owns each name. */
 async function readCommandOwnership(url: string): Promise<CommandOwnership> {
   const response = await fetch(`${url}/api/command`, {
-    headers: { ...authHeaders(), "x-opencode-directory": encodeURIComponent(process.cwd()) },
+    headers: {
+      ...authHeaders(),
+      "x-opencode-directory": encodeURIComponent(process.cwd()),
+    },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const body = await response.text();
-  if (!response.ok) throw new Error(`OpenCode command API returned ${response.status}: ${body}`);
+  if (!response.ok)
+    throw new Error(
+      `OpenCode command API returned ${response.status}: ${body}`
+    );
 
-  const commands = (JSON.parse(body) as { data?: Array<{ name?: string; description?: string }> }).data ?? [];
+  const commands =
+    (
+      JSON.parse(body) as {
+        data?: Array<{ name?: string; description?: string }>;
+      }
+    ).data ?? [];
   const missing: string[] = [];
   const shadowed: string[] = [];
   const owners: Array<{ name: string; native: boolean }> = [];
@@ -337,32 +403,42 @@ async function checkCommands(url: string): Promise<void> {
   let lastReport = Date.now();
   let state = await readCommandOwnership(url);
 
-  while (state.missing.length > 0 || (expectNativeCommands && state.shadowed.length > 0)) {
+  while (
+    state.missing.length > 0 ||
+    (expectNativeCommands && state.shadowed.length > 0)
+  ) {
     if (Date.now() >= deadline) break;
     if (Date.now() - lastReport >= PROGRESS_INTERVAL_MS) {
       lastReport = Date.now();
-      const pending = [...state.missing, ...(expectNativeCommands ? state.shadowed : [])];
-      console.error(`still waiting for the command reclaim after ${elapsed()} — pending: ${pending.join(", ")}`);
+      const pending = [
+        ...state.missing,
+        ...(expectNativeCommands ? state.shadowed : []),
+      ];
+      console.error(
+        `still waiting for the command reclaim after ${elapsed()} — pending: ${pending.join(", ")}`
+      );
     }
     await Bun.sleep(500);
     state = await readCommandOwnership(url);
   }
 
   for (const owner of state.owners) {
-    console.error(`/${owner.name}: ${owner.native ? "plugin definition" : "markdown stub"}`);
+    console.error(
+      `/${owner.name}: ${owner.native ? "plugin definition" : "markdown stub"}`
+    );
   }
 
   if (state.missing.length > 0) {
     throw new Error(
       `OpenCode 2 resolved no command for: ${state.missing.join(", ")} within ${COMMAND_TIMEOUT_MS}ms ` +
-        `(waited ${elapsed()}). Full list: ${state.body.slice(0, 800)}`,
+        `(waited ${elapsed()}). Full list: ${state.body.slice(0, 800)}`
     );
   }
   if (expectNativeCommands && state.shadowed.length > 0) {
     throw new Error(
       `The markdown stubs shadowed the plugin's native definitions for: ${state.shadowed.join(", ")} ` +
         `after ${COMMAND_TIMEOUT_MS}ms. ` +
-        "The command names must be reclaimed after OpenCode's ConfigCommandPlugin activates.",
+        "The command names must be reclaimed after OpenCode's ConfigCommandPlugin activates."
     );
   }
 }
@@ -371,23 +447,45 @@ async function checkCommands(url: string): Promise<void> {
 // hid the diagnostics behind the job timeout. Every step here is bounded and escalates.
 async function shutdown(): Promise<void> {
   server.kill();
-  if (await withTimeout(server.exited.then(() => true), SHUTDOWN_TIMEOUT_MS, false) === false) {
+  if (
+    (await withTimeout(
+      server.exited.then(() => true),
+      SHUTDOWN_TIMEOUT_MS,
+      false
+    )) === false
+  ) {
     console.error("opencode2 ignored SIGTERM; sending SIGKILL");
     server.kill("SIGKILL");
-    await withTimeout(server.exited.then(() => true), SHUTDOWN_TIMEOUT_MS, false);
+    await withTimeout(
+      server.exited.then(() => true),
+      SHUTDOWN_TIMEOUT_MS,
+      false
+    );
   }
   // `true` closes connections the in-flight plugin install may still be holding open.
-  await withTimeout(Promise.resolve(registry.stop(true)), SHUTDOWN_TIMEOUT_MS, undefined);
+  await withTimeout(
+    Promise.resolve(registry.stop(true)),
+    SHUTDOWN_TIMEOUT_MS,
+    undefined
+  );
 }
 
-async function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+async function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  fallback: T
+): Promise<T> {
   return await Promise.race([promise, Bun.sleep(ms).then(() => fallback)]);
 }
 
 function resolveOpencodeVersion(): string {
   try {
-    const result = Bun.spawnSync([opencodeBin, "--version"], { stdout: "pipe", stderr: "pipe" });
-    const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();
+    const result = Bun.spawnSync([opencodeBin, "--version"], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const output =
+      `${result.stdout.toString()}${result.stderr.toString()}`.trim();
     return output || `exit ${result.exitCode}`;
   } catch (error) {
     return `version lookup failed: ${(error as Error).message}`;

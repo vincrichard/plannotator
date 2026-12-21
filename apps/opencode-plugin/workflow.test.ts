@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import {
   applyWorkflowConfig,
   normalizeWorkflowOptions,
@@ -29,7 +30,9 @@ describe("normalizeWorkflowOptions", () => {
   test("defaults runtime to auto and accepts explicit runtime modes", () => {
     expect(normalizeWorkflowOptions(undefined).runtime).toBe("auto");
     expect(normalizeWorkflowOptions({ runtime: "cli" }).runtime).toBe("cli");
-    expect(normalizeWorkflowOptions({ runtime: "embedded" }).runtime).toBe("embedded");
+    expect(normalizeWorkflowOptions({ runtime: "embedded" }).runtime).toBe(
+      "embedded"
+    );
     expect(normalizeWorkflowOptions({ runtime: "wat" }).runtime).toBe("auto");
   });
 
@@ -83,15 +86,23 @@ describe("workflow gates", () => {
     expect(shouldInjectFullPlanningPrompt("plan", options)).toBe(true);
     expect(shouldInjectFullPlanningPrompt("planner", options)).toBe(true);
     expect(shouldInjectFullPlanningPrompt("build", options)).toBe(false);
-    expect(shouldInjectGenericPlanReminder("build", false, options)).toBe(false);
+    expect(shouldInjectGenericPlanReminder("build", false, options)).toBe(
+      false
+    );
   });
 
   test("all-agents mode keeps the generic primary-agent reminder", () => {
     const options = normalizeWorkflowOptions({ workflow: "all-agents" });
 
-    expect(shouldInjectGenericPlanReminder("reviewer", false, options)).toBe(true);
-    expect(shouldInjectGenericPlanReminder("build", false, options)).toBe(false);
-    expect(shouldInjectGenericPlanReminder("reviewer", true, options)).toBe(false);
+    expect(shouldInjectGenericPlanReminder("reviewer", false, options)).toBe(
+      true
+    );
+    expect(shouldInjectGenericPlanReminder("build", false, options)).toBe(
+      false
+    );
+    expect(shouldInjectGenericPlanReminder("reviewer", true, options)).toBe(
+      false
+    );
     expect(shouldInjectGenericPlanReminder("plan", false, options)).toBe(false);
   });
 
@@ -112,10 +123,18 @@ describe("workflow gates", () => {
       planningAgents: ["planner"],
     });
 
-    expect(shouldStartImplementationForAgent("build", defaultOptions)).toBe(true);
-    expect(shouldStartImplementationForAgent("reviewer", defaultOptions)).toBe(true);
-    expect(shouldStartImplementationForAgent("plan", defaultOptions)).toBe(false);
-    expect(shouldStartImplementationForAgent("planner", customPlannerOptions)).toBe(false);
+    expect(shouldStartImplementationForAgent("build", defaultOptions)).toBe(
+      true
+    );
+    expect(shouldStartImplementationForAgent("reviewer", defaultOptions)).toBe(
+      true
+    );
+    expect(shouldStartImplementationForAgent("plan", defaultOptions)).toBe(
+      false
+    );
+    expect(
+      shouldStartImplementationForAgent("planner", customPlannerOptions)
+    ).toBe(false);
   });
 });
 
@@ -123,7 +142,11 @@ describe("applyWorkflowConfig", () => {
   test("manual mode leaves OpenCode config untouched", () => {
     const config: any = {};
 
-    applyWorkflowConfig(config, normalizeWorkflowOptions({ workflow: "manual" }), false);
+    applyWorkflowConfig(
+      config,
+      normalizeWorkflowOptions({ workflow: "manual" }),
+      false
+    );
 
     expect(config).toEqual({});
   });
@@ -131,7 +154,11 @@ describe("applyWorkflowConfig", () => {
   test("user-managed mode leaves OpenCode config untouched", () => {
     const config: any = {};
 
-    applyWorkflowConfig(config, normalizeWorkflowOptions({ workflow: "user-managed" }), false);
+    applyWorkflowConfig(
+      config,
+      normalizeWorkflowOptions({ workflow: "user-managed" }),
+      false
+    );
 
     expect(config).toEqual({});
   });
@@ -204,7 +231,7 @@ describe("applyWorkflowConfig", () => {
         workflow: "plan-agent",
         planningAgents: ["planner"],
       }),
-      false,
+      false
     );
 
     expect(config.agent.planner.model).toBe("test-model");
@@ -227,7 +254,7 @@ describe("applyWorkflowConfig", () => {
         workflow: "plan-agent",
         planningAgents: ["planner"],
       }),
-      false,
+      false
     );
 
     expect(config.agent.plan.permission.submit_plan).toBe("allow");
@@ -257,7 +284,7 @@ describe("applyWorkflowConfig", () => {
         workflow: "plan-agent",
         planningAgents: ["prometheus", "sisyphus"],
       }),
-      false,
+      false
     );
 
     expect(config.agent[prometheusKey].permission.submit_plan).toBe("allow");
@@ -318,7 +345,11 @@ describe("applyWorkflowConfig", () => {
       },
     };
 
-    applyWorkflowConfig(config, normalizeWorkflowOptions({ workflow: "all-agents" }), false);
+    applyWorkflowConfig(
+      config,
+      normalizeWorkflowOptions({ workflow: "all-agents" }),
+      false
+    );
 
     expect(config.agent.plan.permission.submit_plan).toBe("allow");
     expect(config.agent.build.permission.submit_plan).toBeUndefined();

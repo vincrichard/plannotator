@@ -1,11 +1,17 @@
-import { useMemo, useState } from 'react';
-import type { DiffFile } from '../types';
-import { useFileContents } from './useFileContents';
-import { parsePatchHunks } from '@plannotator/shared/patch-hunks';
-import { unchangedReferenceFile } from '../utils/referencePreview';
+import { parsePatchHunks } from "@plannotator/shared/patch-hunks";
+import { useMemo, useState } from "react";
+
+import type { DiffFile } from "../types";
+import { unchangedReferenceFile } from "../utils/referencePreview";
+import { useFileContents } from "./useFileContents";
 
 /** Mounted per path/snapshot by the References panel; never caches working-tree bytes. */
-export function useCodeNavPreview(filePath: string, changedFile: DiffFile | undefined, reviewBase?: string, snapshotId?: string) {
+export function useCodeNavPreview(
+  filePath: string,
+  changedFile: DiffFile | undefined,
+  reviewBase?: string,
+  snapshotId?: string
+) {
   const [reloadToken, setReloadToken] = useState(0);
   const { fileContents, loading, stale } = useFileContents({
     filePath,
@@ -18,8 +24,13 @@ export function useCodeNavPreview(filePath: string, changedFile: DiffFile | unde
   // A file moved, copied or given another mode has nothing in its patch to show either.
   const wholeFile = useMemo(() => {
     if (changedFile && parsePatchHunks(changedFile.patch).length) return null;
-    if (!fileContents || fileContents.new == null || fileContents.old !== fileContents.new) return null;
-    if (fileContents.new.includes('\0')) return null;
+    if (
+      !fileContents ||
+      fileContents.new == null ||
+      fileContents.old !== fileContents.new
+    )
+      return null;
+    if (fileContents.new.includes("\0")) return null;
     return unchangedReferenceFile(filePath, fileContents.new);
   }, [filePath, changedFile, fileContents]);
   const file = wholeFile ?? changedFile ?? null;
@@ -28,13 +39,13 @@ export function useCodeNavPreview(filePath: string, changedFile: DiffFile | unde
     file,
     /** `file` is every line of the file as context, not a change. */
     isWholeFile: !!wholeFile,
-    retry: () => setReloadToken(token => token + 1),
+    retry: () => setReloadToken((token) => token + 1),
     fileContents,
     loading,
     error: stale
-      ? 'The review snapshot is stale. Refresh the review to load this file.'
+      ? "The review snapshot is stale. Refresh the review to load this file."
       : !loading && !file
-        ? 'This file is unavailable or differs from the selected review. Refresh or choose another diff.'
+        ? "This file is unavailable or differs from the selected review. Refresh or choose another diff."
         : null,
   };
 }

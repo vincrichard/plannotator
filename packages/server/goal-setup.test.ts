@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { FAVICON_PNG_BYTES } from "../core/favicon";
+
 import { normalizeGoalSetupBundle } from "@plannotator/shared/goal-setup";
+
+import { FAVICON_PNG_BYTES } from "../core/favicon";
 import { startGoalSetupServer, type GoalSetupServerResult } from "./goal-setup";
 
 let server: GoalSetupServerResult | null = null;
@@ -33,7 +35,7 @@ describe("goal setup server", () => {
     const faviconResponse = await fetch(`${server.url}/favicon.png`);
     expect(faviconResponse.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await faviconResponse.arrayBuffer())).toEqual(
-      FAVICON_PNG_BYTES,
+      FAVICON_PNG_BYTES
     );
 
     const decision = server.waitForDecision();
@@ -56,7 +58,8 @@ describe("goal setup server", () => {
     expect(submitted.ok).toBe(true);
     const result = await decision;
     expect(result.result?.stage).toBe("interview");
-    if (result.result?.stage !== "interview") throw new Error("expected interview");
+    if (result.result?.stage !== "interview")
+      throw new Error("expected interview");
     expect(result.result.answers[0].answer).toBe("UI, server, and skill text.");
   });
 });

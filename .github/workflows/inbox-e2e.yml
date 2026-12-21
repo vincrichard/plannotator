@@ -22,76 +22,76 @@ on:
     branches:
       - main
     paths:
-      - 'packages/inbox/**'
-      - 'apps/inbox/**'
-      - 'packages/server/inbox*'
-      - 'packages/shared/inbox/**'
-      - 'packages/core/inbox*'
-      - 'packages/shared/config.ts'
-      - 'packages/server/html-assets.ts'
-      - 'packages/server/tailscale-serve.ts'
-      - 'packages/server/request-host-guard.ts'
-      - 'packages/shared/tailscale.ts'
-      - 'packages/shared/html-assets.ts'
-      - 'packages/shared/html-assets-node.ts'
-      - 'packages/ui/**'
-      - 'packages/guide-viewer/**'
-      - 'packages/review-editor/**'
-      - 'packages/server/guide/**'
-      - 'packages/core/guide*'
-      - 'apps/hook/server/index.ts'
-      - 'apps/hook/package.json'
-      - 'apps/hook/server/inbox*'
-      - 'build/**'
-      - 'package.json'
-      - 'bun.lock'
-      - 'tests/e2e/**'
-      - 'tests/helpers/inbox-world.ts'
-      - 'tests/helpers/inbox-process.ts'
-      - 'tests/helpers/real-data-dir.ts'
-      - 'tests/helpers/hook-dist-stub.ts'
-      - 'tests/setup/sandbox-data-dir.ts'
-      - 'packages/shared/data-dir.ts'
-      - 'tests/helpers/pinned-phone.ts'
-      - 'scripts/inbox-sim.ts'
-      - '.github/workflows/inbox-e2e.yml'
+      - "packages/inbox/**"
+      - "apps/inbox/**"
+      - "packages/server/inbox*"
+      - "packages/shared/inbox/**"
+      - "packages/core/inbox*"
+      - "packages/shared/config.ts"
+      - "packages/server/html-assets.ts"
+      - "packages/server/tailscale-serve.ts"
+      - "packages/server/request-host-guard.ts"
+      - "packages/shared/tailscale.ts"
+      - "packages/shared/html-assets.ts"
+      - "packages/shared/html-assets-node.ts"
+      - "packages/ui/**"
+      - "packages/guide-viewer/**"
+      - "packages/review-editor/**"
+      - "packages/server/guide/**"
+      - "packages/core/guide*"
+      - "apps/hook/server/index.ts"
+      - "apps/hook/package.json"
+      - "apps/hook/server/inbox*"
+      - "build/**"
+      - "package.json"
+      - "bun.lock"
+      - "tests/e2e/**"
+      - "tests/helpers/inbox-world.ts"
+      - "tests/helpers/inbox-process.ts"
+      - "tests/helpers/real-data-dir.ts"
+      - "tests/helpers/hook-dist-stub.ts"
+      - "tests/setup/sandbox-data-dir.ts"
+      - "packages/shared/data-dir.ts"
+      - "tests/helpers/pinned-phone.ts"
+      - "scripts/inbox-sim.ts"
+      - ".github/workflows/inbox-e2e.yml"
   push:
     branches:
       - main
     paths:
-      - 'packages/inbox/**'
-      - 'apps/inbox/**'
-      - 'packages/server/inbox*'
-      - 'packages/shared/inbox/**'
-      - 'packages/core/inbox*'
-      - 'packages/shared/config.ts'
-      - 'packages/server/html-assets.ts'
-      - 'packages/server/tailscale-serve.ts'
-      - 'packages/server/request-host-guard.ts'
-      - 'packages/shared/tailscale.ts'
-      - 'packages/shared/html-assets.ts'
-      - 'packages/shared/html-assets-node.ts'
-      - 'packages/ui/**'
-      - 'packages/guide-viewer/**'
-      - 'packages/review-editor/**'
-      - 'packages/server/guide/**'
-      - 'packages/core/guide*'
-      - 'apps/hook/server/index.ts'
-      - 'apps/hook/package.json'
-      - 'apps/hook/server/inbox*'
-      - 'build/**'
-      - 'package.json'
-      - 'bun.lock'
-      - 'tests/e2e/**'
-      - 'tests/helpers/inbox-world.ts'
-      - 'tests/helpers/inbox-process.ts'
-      - 'tests/helpers/real-data-dir.ts'
-      - 'tests/helpers/hook-dist-stub.ts'
-      - 'tests/setup/sandbox-data-dir.ts'
-      - 'packages/shared/data-dir.ts'
-      - 'tests/helpers/pinned-phone.ts'
-      - 'scripts/inbox-sim.ts'
-      - '.github/workflows/inbox-e2e.yml'
+      - "packages/inbox/**"
+      - "apps/inbox/**"
+      - "packages/server/inbox*"
+      - "packages/shared/inbox/**"
+      - "packages/core/inbox*"
+      - "packages/shared/config.ts"
+      - "packages/server/html-assets.ts"
+      - "packages/server/tailscale-serve.ts"
+      - "packages/server/request-host-guard.ts"
+      - "packages/shared/tailscale.ts"
+      - "packages/shared/html-assets.ts"
+      - "packages/shared/html-assets-node.ts"
+      - "packages/ui/**"
+      - "packages/guide-viewer/**"
+      - "packages/review-editor/**"
+      - "packages/server/guide/**"
+      - "packages/core/guide*"
+      - "apps/hook/server/index.ts"
+      - "apps/hook/package.json"
+      - "apps/hook/server/inbox*"
+      - "build/**"
+      - "package.json"
+      - "bun.lock"
+      - "tests/e2e/**"
+      - "tests/helpers/inbox-world.ts"
+      - "tests/helpers/inbox-process.ts"
+      - "tests/helpers/real-data-dir.ts"
+      - "tests/helpers/hook-dist-stub.ts"
+      - "tests/setup/sandbox-data-dir.ts"
+      - "packages/shared/data-dir.ts"
+      - "tests/helpers/pinned-phone.ts"
+      - "scripts/inbox-sim.ts"
+      - ".github/workflows/inbox-e2e.yml"
 
 permissions:
   contents: read
@@ -134,9 +134,7 @@ jobs:
 
       - name: Build the apps and compile the binary
         run: >-
-          bun run build:review && bun run build:hook &&
-          bun build apps/hook/server/index.ts --compile --no-compile-autoload-bunfig
-          --define '__CLI_VERSION__="0.0.0-dev"' --outfile .local/plannotator
+          bun run build:review && bun run build:hook && bun build apps/hook/server/index.ts --compile --no-compile-autoload-bunfig --define '__CLI_VERSION__="0.0.0-dev"' --outfile .local/plannotator
 
       - name: Run the Inbox window proof
         run: bun run test:e2e:inbox

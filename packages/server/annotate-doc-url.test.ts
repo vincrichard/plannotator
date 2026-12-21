@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { applyAnnotateDocSessionParams } from "./annotate-doc-url";
 
 describe("applyAnnotateDocSessionParams", () => {
@@ -6,7 +7,7 @@ describe("applyAnnotateDocSessionParams", () => {
     const result = applyAnnotateDocSessionParams(
       "http://localhost/api/doc?path=linked.html",
       "/tmp/docs/page.html",
-      true,
+      true
     );
 
     const url = new URL(result.url);
@@ -19,7 +20,7 @@ describe("applyAnnotateDocSessionParams", () => {
     const result = applyAnnotateDocSessionParams(
       "http://localhost/api/doc?path=linked.html&base=/custom&convert=0",
       "/tmp/docs/page.html",
-      true,
+      true
     );
 
     const url = new URL(result.url);
@@ -32,7 +33,7 @@ describe("applyAnnotateDocSessionParams", () => {
     const result = applyAnnotateDocSessionParams(
       "http://localhost/api/doc?path=linked.html",
       "https://example.test/page.html",
-      true,
+      true
     );
 
     const url = new URL(result.url);

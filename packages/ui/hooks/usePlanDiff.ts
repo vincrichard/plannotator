@@ -6,6 +6,7 @@
  */
 
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+
 import {
   computePlanDiff,
   type PlanDiffBlock,
@@ -50,7 +51,9 @@ export interface UsePlanDiffReturn {
 
 export interface PlanDiffFetchers {
   /** Fetch a specific version's plan content. Default → GET /api/plan/version?v=N */
-  fetchVersion?: (version: number) => Promise<{ plan: string; version: number }>;
+  fetchVersion?: (
+    version: number
+  ) => Promise<{ plan: string; version: number }>;
   /** Fetch the version list. Default → GET /api/plan/versions */
   fetchVersions?: () => Promise<{
     project: string;
@@ -190,7 +193,9 @@ export function usePlanDiff(
   }, [docKey]);
 
   const hasPreviousVersion =
-    versionInfo !== null && versionInfo.totalVersions > 1 && diffBasePlan !== null;
+    versionInfo !== null &&
+    versionInfo.totalVersions > 1 &&
+    diffBasePlan !== null;
 
   // Compute diff whenever currentPlan or diffBasePlan changes
   const diffResult = useMemo(() => {

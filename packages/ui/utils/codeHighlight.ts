@@ -24,7 +24,7 @@
  * There is no auto-detection anywhere in this module.
  */
 
-type PierreModule = typeof import('@pierre/diffs');
+type PierreModule = typeof import("@pierre/diffs");
 
 /**
  * Structural class on every fenced-code `<code>` element.
@@ -35,10 +35,10 @@ type PierreModule = typeof import('@pierre/diffs');
  * only the name is. The `language-*` class alongside it is still how
  * `blockTargeting` reads a block's language back out of the DOM.
  */
-export const CODE_BLOCK_CLASS = 'pn-code';
+export const CODE_BLOCK_CLASS = "pn-code";
 
 export function codeBlockClassName(language?: string): string {
-  return `${CODE_BLOCK_CLASS} font-mono${language ? ` language-${language}` : ''}`;
+  return `${CODE_BLOCK_CLASS} font-mono${language ? ` language-${language}` : ""}`;
 }
 
 /**
@@ -77,21 +77,21 @@ const inflight = new Map<string, Promise<boolean>>();
 const pairKey = (lang: string, theme: string) => `${lang} ${theme}`;
 
 function loadPierre(): Promise<PierreModule | undefined> {
-  pierreLoad ??= import('@pierre/diffs').then(
+  pierreLoad ??= import("@pierre/diffs").then(
     (mod) => {
       pierre = mod;
       return mod;
     },
-    () => undefined,
+    () => undefined
   );
   return pierreLoad;
 }
 
 function escapeHtml(value: string): string {
   return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 interface ThemedTokenish {
@@ -103,23 +103,25 @@ interface ThemedTokenish {
 }
 
 function tokenStyle(token: ThemedTokenish): string {
-  if (typeof token.htmlStyle === 'string') return token.htmlStyle;
+  if (typeof token.htmlStyle === "string") return token.htmlStyle;
   const parts: string[] = [];
   if (token.htmlStyle) {
-    for (const [prop, value] of Object.entries(token.htmlStyle)) parts.push(`${prop}:${value}`);
+    for (const [prop, value] of Object.entries(token.htmlStyle))
+      parts.push(`${prop}:${value}`);
   }
   if (token.color) parts.push(`color:${token.color}`);
   if (token.bgColor) parts.push(`background-color:${token.bgColor}`);
   const fontStyle = token.fontStyle ?? 0;
   if (fontStyle > 0) {
-    if (fontStyle & FONT_STYLE_ITALIC) parts.push('font-style:italic');
-    if (fontStyle & FONT_STYLE_BOLD) parts.push('font-weight:bold');
+    if (fontStyle & FONT_STYLE_ITALIC) parts.push("font-style:italic");
+    if (fontStyle & FONT_STYLE_BOLD) parts.push("font-weight:bold");
     const decorations: string[] = [];
-    if (fontStyle & FONT_STYLE_UNDERLINE) decorations.push('underline');
-    if (fontStyle & FONT_STYLE_STRIKETHROUGH) decorations.push('line-through');
-    if (decorations.length) parts.push(`text-decoration:${decorations.join(' ')}`);
+    if (fontStyle & FONT_STYLE_UNDERLINE) decorations.push("underline");
+    if (fontStyle & FONT_STYLE_STRIKETHROUGH) decorations.push("line-through");
+    if (decorations.length)
+      parts.push(`text-decoration:${decorations.join(" ")}`);
   }
-  return parts.join(';');
+  return parts.join(";");
 }
 
 /**
@@ -131,7 +133,11 @@ function tokenStyle(token: ThemedTokenish): string {
  * block using it highlights during the same tick, so there is no flicker on
  * cached highlights.
  */
-export function highlightToHtml(code: string, lang: string, theme: string): string | null {
+export function highlightToHtml(
+  code: string,
+  lang: string,
+  theme: string
+): string | null {
   const mod = pierre;
   if (!mod || !ready.has(pairKey(lang, theme))) return null;
   const highlighter = mod.getHighlighterIfLoaded();
@@ -143,7 +149,8 @@ export function highlightToHtml(code: string, lang: string, theme: string): stri
   }
   let lines: ThemedTokenish[][];
   try {
-    lines = highlighter.codeToTokens(code, { lang, theme }).tokens as ThemedTokenish[][];
+    lines = highlighter.codeToTokens(code, { lang, theme })
+      .tokens as ThemedTokenish[][];
   } catch {
     ready.delete(pairKey(lang, theme));
     return null;
@@ -153,12 +160,12 @@ export function highlightToHtml(code: string, lang: string, theme: string): stri
   // annotation layer addresses these blocks by text offset, so a tokenizer that
   // normalised line endings (or dropped a trailing newline) would silently
   // misplace every highlight in the block. Bail to plain text instead.
-  let html = '';
-  let plain = '';
+  let html = "";
+  let plain = "";
   for (let i = 0; i < lines.length; i++) {
     if (i > 0) {
-      html += '\n';
-      plain += '\n';
+      html += "\n";
+      plain += "\n";
     }
     for (const token of lines[i]!) {
       plain += token.content;
@@ -189,7 +196,7 @@ export function ensureHighlight(lang: string, theme: string): Promise<boolean> {
       await mod.getSharedHighlighter({
         themes: [theme],
         langs: [lang],
-        preferredHighlighter: 'shiki-js',
+        preferredHighlighter: "shiki-js",
       });
       ready.add(key);
       return true;
@@ -228,7 +235,9 @@ const swapListeners = new Set<HighlightSwapListener>();
  *
  * Returns an unsubscribe function.
  */
-export function onCodeHighlightSwap(listener: HighlightSwapListener): () => void {
+export function onCodeHighlightSwap(
+  listener: HighlightSwapListener
+): () => void {
   swapListeners.add(listener);
   return () => {
     swapListeners.delete(listener);
@@ -258,7 +267,7 @@ export function applyHighlight(
   el: HTMLElement,
   code: string,
   lang: string | undefined,
-  theme: string,
+  theme: string
 ): void {
   const seq = ++seqCounter;
   renderSeq.set(el, seq);
@@ -302,7 +311,9 @@ export function __resetCodeHighlightCacheForTests(): void {
  * (including WHEN the async one lands) without loading Shiki's full bundle.
  * Pass `undefined` to go back to the real dynamic import.
  */
-export function __setCodeHighlightModuleForTests(mod: PierreModule | undefined): void {
+export function __setCodeHighlightModuleForTests(
+  mod: PierreModule | undefined
+): void {
   ready.clear();
   rejected.clear();
   inflight.clear();

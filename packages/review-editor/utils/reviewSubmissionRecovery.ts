@@ -1,12 +1,16 @@
-import type { PRReviewAction, PRReviewSubmissionPartial } from '@plannotator/shared/pr-types';
-import { parsePRReviewAction } from '@plannotator/shared/pr-types';
+import type {
+  PRReviewAction,
+  PRReviewSubmissionPartial,
+} from "@plannotator/shared/pr-types";
+import { parsePRReviewAction } from "@plannotator/shared/pr-types";
+
 import type {
   ReviewSubmission,
   SubmissionTarget,
-} from '../components/ReviewSubmissionDialog';
-import { parsePRReviewSubmissionPartial } from './prActionResponse';
+} from "../components/ReviewSubmissionDialog";
+import { parsePRReviewSubmissionPartial } from "./prActionResponse";
 
-const STORAGE_KEY_PREFIX = 'plannotator-pr-review-recovery-v1:';
+const STORAGE_KEY_PREFIX = "plannotator-pr-review-recovery-v1:";
 
 /** Minimal session-storage capability used by review recovery. */
 export interface ReviewRecoveryStorage {
@@ -25,14 +29,14 @@ interface RetainedTargetBase {
 }
 
 type RetainedSubmissionTarget =
-  | (RetainedTargetBase & { status: 'success' })
+  | (RetainedTargetBase & { status: "success" })
   | (RetainedTargetBase & {
-      status: 'partial';
+      status: "partial";
       partial: PRReviewSubmissionPartial;
       error?: string;
     })
   | (RetainedTargetBase & {
-      status: 'blocked';
+      status: "blocked";
       error: string;
       partial?: PRReviewSubmissionPartial;
     });
@@ -47,11 +51,11 @@ export interface ReviewSubmissionRecovery {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === "object" && value !== null;
 }
 
 function parseNonNegativeInteger(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+  return typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
     : null;
 }
@@ -62,9 +66,9 @@ function parseRetainedTarget(value: unknown): RetainedSubmissionTarget | null {
   const fileCount = parseNonNegativeInteger(value.fileCount);
   const annotationCount = parseNonNegativeInteger(value.annotationCount);
   if (
-    typeof value.prUrl !== 'string' ||
-    typeof value.prTitle !== 'string' ||
-    typeof value.prRepo !== 'string' ||
+    typeof value.prUrl !== "string" ||
+    typeof value.prTitle !== "string" ||
+    typeof value.prRepo !== "string" ||
     prNumber === null ||
     fileCount === null ||
     annotationCount === null
@@ -80,27 +84,30 @@ function parseRetainedTarget(value: unknown): RetainedSubmissionTarget | null {
     fileCount,
     annotationCount,
   };
-  if (value.status === 'success') return { ...base, status: 'success' };
-  if (value.status === 'blocked' && typeof value.error === 'string') {
+  if (value.status === "success") return { ...base, status: "success" };
+  if (value.status === "blocked" && typeof value.error === "string") {
     if (value.partial === undefined) {
-      return { ...base, status: 'blocked', error: value.error };
+      return { ...base, status: "blocked", error: value.error };
     }
     if (!isRecord(value.partial)) return null;
     const partial = parsePRReviewSubmissionPartial(value.partial);
     return partial
-      ? { ...base, status: 'blocked', error: value.error, partial }
+      ? { ...base, status: "blocked", error: value.error, partial }
       : null;
   }
-  if (value.status !== 'partial' || !isRecord(value.partial)) return null;
+  if (value.status !== "partial" || !isRecord(value.partial)) return null;
   const partial = parsePRReviewSubmissionPartial(value.partial);
-  if (!partial || (value.error !== undefined && typeof value.error !== 'string')) {
+  if (
+    !partial ||
+    (value.error !== undefined && typeof value.error !== "string")
+  ) {
     return null;
   }
   return {
     ...base,
-    status: 'partial',
+    status: "partial",
     partial,
-    ...(typeof value.error === 'string' ? { error: value.error } : {}),
+    ...(typeof value.error === "string" ? { error: value.error } : {}),
   };
 }
 
@@ -109,7 +116,7 @@ function parseRecovery(value: unknown): ReviewSubmissionRecovery | null {
   if (
     !isRecord(value) ||
     action === null ||
-    typeof value.generalComment !== 'string' ||
+    typeof value.generalComment !== "string" ||
     !Array.isArray(value.targets)
   ) {
     return null;
@@ -120,7 +127,7 @@ function parseRecovery(value: unknown): ReviewSubmissionRecovery | null {
     action,
     generalComment: value.generalComment,
     targets: targets.filter(
-      (target): target is RetainedSubmissionTarget => target !== null,
+      (target): target is RetainedSubmissionTarget => target !== null
     ),
   };
 }
@@ -131,25 +138,28 @@ function storageKey(rootPrUrl: string): string {
 
 function blockedCorruptRecovery(rootPrUrl: string): ReviewSubmissionRecovery {
   return {
-    action: 'comment',
-    generalComment: '',
-    targets: [{
-      prUrl: rootPrUrl,
-      prNumber: 0,
-      prTitle: 'Saved retry state unavailable',
-      prRepo: 'Platform review',
-      fileCount: 0,
-      annotationCount: 0,
-      status: 'blocked',
-      error: 'Plannotator found saved review progress but could not read its retry contract. Automatic replay is blocked to avoid duplicate comments; inspect the platform review before starting again.',
-    }],
+    action: "comment",
+    generalComment: "",
+    targets: [
+      {
+        prUrl: rootPrUrl,
+        prNumber: 0,
+        prTitle: "Saved retry state unavailable",
+        prRepo: "Platform review",
+        fileCount: 0,
+        annotationCount: 0,
+        status: "blocked",
+        error:
+          "Plannotator found saved review progress but could not read its retry contract. Automatic replay is blocked to avoid duplicate comments; inspect the platform review before starting again.",
+      },
+    ],
   };
 }
 
 /** Load retry-safe progress for one root PR URL from tab-scoped storage. */
 export function loadReviewSubmissionRecovery(
   storage: ReviewRecoveryStorage,
-  rootPrUrl: string,
+  rootPrUrl: string
 ): ReviewSubmissionRecovery | null {
   try {
     const raw = storage.getItem(storageKey(rootPrUrl));
@@ -171,13 +181,13 @@ export function loadReviewSubmissionRecovery(
 export function saveReviewSubmissionRecovery(
   storage: ReviewRecoveryStorage,
   rootPrUrl: string,
-  recovery: ReviewSubmissionRecovery | null,
+  recovery: ReviewSubmissionRecovery | null
 ): boolean {
   try {
     if (recovery && recovery.targets.length > 0) {
       storage.setItem(
         storageKey(rootPrUrl),
-        JSON.stringify({ version: 1, recovery }),
+        JSON.stringify({ version: 1, recovery })
       );
     } else {
       storage.removeItem(storageKey(rootPrUrl));
@@ -197,36 +207,44 @@ export function saveReviewSubmissionRecovery(
 export function buildReviewSubmissionRecovery(
   action: PRReviewAction,
   generalComment: string,
-  targets: SubmissionTarget[],
+  targets: SubmissionTarget[]
 ): ReviewSubmissionRecovery | null {
-  const retainedTargets = targets.flatMap((target): RetainedSubmissionTarget[] => {
-    const base: RetainedTargetBase = {
-      prUrl: target.prUrl,
-      prNumber: target.prNumber,
-      prTitle: target.prTitle,
-      prRepo: target.prRepo,
-      fileCount: target.fileCount,
-      annotationCount: target.annotationCount,
-    };
-    if (target.status === 'success') return [{ ...base, status: 'success' }];
-    if (target.status === 'blocked') {
-      return [{
-        ...base,
-        status: 'blocked',
-        error: target.error ?? 'Retry blocked because the platform result is ambiguous.',
-        ...(target.partial ? { partial: target.partial } : {}),
-      }];
+  const retainedTargets = targets.flatMap(
+    (target): RetainedSubmissionTarget[] => {
+      const base: RetainedTargetBase = {
+        prUrl: target.prUrl,
+        prNumber: target.prNumber,
+        prTitle: target.prTitle,
+        prRepo: target.prRepo,
+        fileCount: target.fileCount,
+        annotationCount: target.annotationCount,
+      };
+      if (target.status === "success") return [{ ...base, status: "success" }];
+      if (target.status === "blocked") {
+        return [
+          {
+            ...base,
+            status: "blocked",
+            error:
+              target.error ??
+              "Retry blocked because the platform result is ambiguous.",
+            ...(target.partial ? { partial: target.partial } : {}),
+          },
+        ];
+      }
+      if (target.status === "partial" && target.partial) {
+        return [
+          {
+            ...base,
+            status: "partial",
+            partial: target.partial,
+            ...(target.error ? { error: target.error } : {}),
+          },
+        ];
+      }
+      return [];
     }
-    if (target.status === 'partial' && target.partial) {
-      return [{
-        ...base,
-        status: 'partial',
-        partial: target.partial,
-        ...(target.error ? { error: target.error } : {}),
-      }];
-    }
-    return [];
-  });
+  );
   return retainedTargets.length > 0
     ? { action, generalComment, targets: retainedTargets }
     : null;
@@ -234,36 +252,35 @@ export function buildReviewSubmissionRecovery(
 
 function restoreTarget(
   freshTarget: SubmissionTarget | undefined,
-  retained: RetainedSubmissionTarget,
+  retained: RetainedSubmissionTarget
 ): SubmissionTarget {
   const base: SubmissionTarget = freshTarget ?? {
     prUrl: retained.prUrl,
     prNumber: retained.prNumber,
     prTitle: retained.prTitle,
     prRepo: retained.prRepo,
-    fileComments: retained.status === 'partial'
-      ? retained.partial.retry.fileComments
-      : [],
+    fileComments:
+      retained.status === "partial" ? retained.partial.retry.fileComments : [],
     fileLevelComments: [],
-    fileScopedBody: '',
+    fileScopedBody: "",
     fileCount: retained.fileCount,
     annotationCount: retained.annotationCount,
-    status: 'pending',
+    status: "pending",
   };
-  if (retained.status === 'success') {
-    return { ...base, status: 'success', error: undefined, partial: undefined };
+  if (retained.status === "success") {
+    return { ...base, status: "success", error: undefined, partial: undefined };
   }
-  if (retained.status === 'blocked') {
+  if (retained.status === "blocked") {
     return {
       ...base,
-      status: 'blocked',
+      status: "blocked",
       error: retained.error,
       partial: retained.partial,
     };
   }
   return {
     ...base,
-    status: 'partial',
+    status: "partial",
     partial: retained.partial,
     error: retained.error,
   };
@@ -272,13 +289,13 @@ function restoreTarget(
 /** Merge retained progress into a freshly rebuilt annotation submission. */
 export function restoreReviewSubmission(
   freshSubmission: ReviewSubmission,
-  recovery: ReviewSubmissionRecovery,
+  recovery: ReviewSubmissionRecovery
 ): ReviewSubmission {
   const freshByUrl = new Map(
-    freshSubmission.targets.map((target) => [target.prUrl, target]),
+    freshSubmission.targets.map((target) => [target.prUrl, target])
   );
   const retainedByUrl = new Map(
-    recovery.targets.map((target) => [target.prUrl, target]),
+    recovery.targets.map((target) => [target.prUrl, target])
   );
   const restoredTargets = freshSubmission.targets.map((target) => {
     const retained = retainedByUrl.get(target.prUrl);

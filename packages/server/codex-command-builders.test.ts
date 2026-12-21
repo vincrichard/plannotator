@@ -9,16 +9,21 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { createTestEnvironment } from "../../tests/helpers/environment";
 // Imported statically and BEFORE any PLANNOTATOR_DATA_DIR is set: these modules
 // used to capture the data directory at import, so changing the env var later
 // left every derived path (and the materialized schema) in the old location.
 import { buildCodexCommand, CODEX_REVIEW_SCHEMA } from "./codex-review";
-import { buildGuideCodexCommand, GUIDE_SCHEMA_JSON } from "./guide/guide-review";
+import {
+  buildGuideCodexCommand,
+  GUIDE_SCHEMA_JSON,
+} from "./guide/guide-review";
 import { buildTourCodexCommand, TOUR_SCHEMA_JSON } from "./tour/tour-review";
 
-import { createTestEnvironment } from "../../tests/helpers/environment";
-
-const env = createTestEnvironment(["PLANNOTATOR_DATA_DIR"], "plannotator-codex-builders-");
+const env = createTestEnvironment(
+  ["PLANNOTATOR_DATA_DIR"],
+  "plannotator-codex-builders-"
+);
 
 const OPTIONS = {
   cwd: "/tmp/project",
@@ -73,7 +78,7 @@ describe("Codex command builders", () => {
   test("re-materialize the schema after PLANNOTATOR_DATA_DIR changes", async () => {
     const first = process.env.PLANNOTATOR_DATA_DIR!;
     expect(schemaPath(await buildCodexCommand(OPTIONS))).toBe(
-      join(first, "codex-review-schema.json"),
+      join(first, "codex-review-schema.json")
     );
 
     const second = env.makeTempDir();

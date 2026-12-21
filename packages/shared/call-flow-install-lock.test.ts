@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { withCallFlowInstallLock } from "./call-flow-install-lock";
 
 let testDir: string | undefined;
@@ -21,20 +28,30 @@ describe("withCallFlowInstallLock", () => {
     const path = lockPath();
     const order: string[] = [];
     let releaseFirst: (() => void) | undefined;
-    const firstCanFinish = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const firstCanFinish = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
     let firstEntered: (() => void) | undefined;
-    const firstDidEnter = new Promise<void>((resolve) => { firstEntered = resolve; });
+    const firstDidEnter = new Promise<void>((resolve) => {
+      firstEntered = resolve;
+    });
 
-    const first = withCallFlowInstallLock(async () => {
-      order.push("first-enter");
-      firstEntered?.();
-      await firstCanFinish;
-      order.push("first-exit");
-    }, { lockPath: path, pollIntervalMs: 1, waitTimeoutMs: 1_000 });
+    const first = withCallFlowInstallLock(
+      async () => {
+        order.push("first-enter");
+        firstEntered?.();
+        await firstCanFinish;
+        order.push("first-exit");
+      },
+      { lockPath: path, pollIntervalMs: 1, waitTimeoutMs: 1_000 }
+    );
     await firstDidEnter;
-    const second = withCallFlowInstallLock(async () => {
-      order.push("second-enter");
-    }, { lockPath: path, pollIntervalMs: 1, waitTimeoutMs: 1_000 });
+    const second = withCallFlowInstallLock(
+      async () => {
+        order.push("second-enter");
+      },
+      { lockPath: path, pollIntervalMs: 1, waitTimeoutMs: 1_000 }
+    );
 
     await Bun.sleep(10);
     expect(order).toEqual(["first-enter"]);
@@ -51,12 +68,17 @@ describe("withCallFlowInstallLock", () => {
     utimesSync(path, old, old);
 
     let ran = false;
-    await withCallFlowInstallLock(async () => { ran = true; }, {
-      lockPath: path,
-      staleAfterMs: 1_000,
-      waitTimeoutMs: 100,
-      pollIntervalMs: 1,
-    });
+    await withCallFlowInstallLock(
+      async () => {
+        ran = true;
+      },
+      {
+        lockPath: path,
+        staleAfterMs: 1_000,
+        waitTimeoutMs: 100,
+        pollIntervalMs: 1,
+      }
+    );
     expect(ran).toBe(true);
   });
 
@@ -65,11 +87,15 @@ describe("withCallFlowInstallLock", () => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, "live-process", "utf8");
 
-    await expect(withCallFlowInstallLock(async () => {}, {
-      lockPath: path,
-      staleAfterMs: 60_000,
-      waitTimeoutMs: 5,
-      pollIntervalMs: 1,
-    })).rejects.toThrow("Timed out waiting for another Call flow runtime install");
+    await expect(
+      withCallFlowInstallLock(async () => {}, {
+        lockPath: path,
+        staleAfterMs: 60_000,
+        waitTimeoutMs: 5,
+        pollIntervalMs: 1,
+      })
+    ).rejects.toThrow(
+      "Timed out waiting for another Call flow runtime install"
+    );
   });
 });

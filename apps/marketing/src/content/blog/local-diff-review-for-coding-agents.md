@@ -53,11 +53,14 @@ Click **Send Feedback**. Plannotator formats your annotations into structured ma
 ## src/middleware/validate.ts
 
 ### Line 12 (new)
+
 This regex doesn't handle unicode characters in usernames.
 
 **Suggested code:**
 ```
+
 const USERNAME_REGEX = /^[\p{L}\p{N}_-]{3,32}$/u;
+
 ```
 
 ### Lines 28-31 (new)

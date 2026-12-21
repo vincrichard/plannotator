@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import {
   buildAnnotateAgentTerminalTheme,
   resolveAnnotateAgentTerminalMode,
@@ -38,7 +39,11 @@ describe("buildAnnotateAgentTerminalTheme", () => {
 
 describe("resolveAnnotateAgentTerminalTheme", () => {
   test("uses the active Plannotator palette instead of a separate terminal preset", () => {
-    const theme = resolveAnnotateAgentTerminalTheme("plannotator", "dark", palette);
+    const theme = resolveAnnotateAgentTerminalTheme(
+      "plannotator",
+      "dark",
+      palette
+    );
 
     expect(theme.background).toBe(palette.background);
     expect(theme.background).not.toBe("#282c34");
@@ -48,7 +53,11 @@ describe("resolveAnnotateAgentTerminalTheme", () => {
   });
 
   test("does not let curated terminal presets override the active app palette", () => {
-    const theme = resolveAnnotateAgentTerminalTheme("catppuccin", "dark", palette);
+    const theme = resolveAnnotateAgentTerminalTheme(
+      "catppuccin",
+      "dark",
+      palette
+    );
 
     expect(theme.background).toBe(palette.background);
     expect(theme.foreground).toBe(palette.foreground);
@@ -62,7 +71,11 @@ describe("resolveAnnotateAgentTerminalTheme", () => {
       foreground: "rgb(87, 82, 121)",
       primary: "rgb(144, 122, 169)",
     };
-    const theme = resolveAnnotateAgentTerminalTheme("rose-pine", "light", lightPalette);
+    const theme = resolveAnnotateAgentTerminalTheme(
+      "rose-pine",
+      "light",
+      lightPalette
+    );
 
     expect(theme.background).toBe(lightPalette.background);
     expect(theme.background).not.toBe("#191724");

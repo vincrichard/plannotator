@@ -12,12 +12,13 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "./guide";
 import {
   readGuideInstructions,
   resolveGuideLaunchInstructions,
   writeGuideInstructions,
 } from "./guide-instructions-store";
-import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "./guide";
 
 let dir: string;
 let priorDataDir: string | undefined;
@@ -36,7 +37,9 @@ afterEach(() => {
 
 describe("read/write round trip", () => {
   it("stores and returns the trimmed text", () => {
-    expect(writeGuideInstructions("  Never invent ticket IDs.  ")).toBe("Never invent ticket IDs.");
+    expect(writeGuideInstructions("  Never invent ticket IDs.  ")).toBe(
+      "Never invent ticket IDs."
+    );
     expect(readGuideInstructions()).toBe("Never invent ticket IDs.");
   });
 
@@ -54,8 +57,12 @@ describe("read/write round trip", () => {
 
   it("bounds stored text at the shared cap", () => {
     const long = "a".repeat(GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS + 500);
-    expect(writeGuideInstructions(long).length).toBe(GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS);
-    expect(readGuideInstructions().length).toBe(GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS);
+    expect(writeGuideInstructions(long).length).toBe(
+      GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS
+    );
+    expect(readGuideInstructions().length).toBe(
+      GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS
+    );
   });
 
   it("multi-byte text round-trips exactly (the failure mode cookies had)", () => {
@@ -68,12 +75,16 @@ describe("read/write round trip", () => {
 describe("resolveGuideLaunchInstructions (launch precedence)", () => {
   it("explicit launch-body text wins over the stored value", () => {
     writeGuideInstructions("stored standing text");
-    expect(resolveGuideLaunchInstructions("live textarea text")).toBe("live textarea text");
+    expect(resolveGuideLaunchInstructions("live textarea text")).toBe(
+      "live textarea text"
+    );
   });
 
   it("falls back to the stored value when the body carries none", () => {
     writeGuideInstructions("stored standing text");
-    expect(resolveGuideLaunchInstructions(undefined)).toBe("stored standing text");
+    expect(resolveGuideLaunchInstructions(undefined)).toBe(
+      "stored standing text"
+    );
     expect(resolveGuideLaunchInstructions("   ")).toBe("stored standing text");
   });
 
@@ -85,6 +96,8 @@ describe("resolveGuideLaunchInstructions (launch precedence)", () => {
   it("non-string body values never reach the prompt", () => {
     writeGuideInstructions("stored standing text");
     expect(resolveGuideLaunchInstructions(42)).toBe("stored standing text");
-    expect(resolveGuideLaunchInstructions({ evil: true })).toBe("stored standing text");
+    expect(resolveGuideLaunchInstructions({ evil: true })).toBe(
+      "stored standing text"
+    );
   });
 });

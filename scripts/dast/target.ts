@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+
 import { startAnnotateServer } from "../../packages/server/annotate";
 import { startInboxServer } from "../../packages/server/inbox";
 import { getPlannotatorDataDir } from "../../packages/shared/data-dir";
@@ -13,7 +14,7 @@ const INBOX_SCAN_PORT = 19435;
 if (process.env.PLANNOTATOR_DAST_ISOLATED !== "1") {
   throw new Error(
     "Refusing to start the DAST target without PLANNOTATOR_DAST_ISOLATED=1. " +
-      "Run it only inside the workflow's internal Docker network.",
+      "Run it only inside the workflow's internal Docker network."
   );
 }
 
@@ -133,7 +134,10 @@ const inbox = await startInboxServer({
   // The real window, built by build:hook like the plan page above.
   htmlContent: readFileSync(resolve("apps/hook/dist/inbox.html"), "utf8"),
 });
-const inboxProject = inbox.store.ensureProject({ name: "dast-fixture", root: "/workspace" });
+const inboxProject = inbox.store.ensureProject({
+  name: "dast-fixture",
+  root: "/workspace",
+});
 const inboxThread = inbox.store.sendMessage({
   project_id: inboxProject.id,
   author: { kind: "agent", host: "dast", session: null, name: "DAST fixture" },
@@ -165,9 +169,13 @@ const inboxScanTarget = Bun.serve({
   port: INBOX_SCAN_PORT,
   async fetch(request) {
     const sourceUrl = new URL(request.url);
-    if (!readOnlyMethods.has(request.method) || !inboxForwardedPaths.has(sourceUrl.pathname)) {
+    if (
+      !readOnlyMethods.has(request.method) ||
+      !inboxForwardedPaths.has(sourceUrl.pathname)
+    ) {
       return new Response("Not found", {
-        status: request.method === "GET" || request.method === "HEAD" ? 404 : 405,
+        status:
+          request.method === "GET" || request.method === "HEAD" ? 404 : 405,
         headers: {
           "Content-Type": "text/plain; charset=utf-8",
           "X-Plannotator-DAST-Guard": "blocked",
@@ -208,7 +216,7 @@ const sentinel = Bun.serve({
     return new Response(
       "<!doctype html><html><head><title>ZAP detector health</title></head>" +
         "<body><h1>Controlled passive-scan fixture</h1></body></html>",
-      { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      { headers: { "Content-Type": "text/html; charset=utf-8" } }
     );
   },
 });
@@ -222,7 +230,7 @@ console.log(
     inboxScanPort: inboxScanTarget.port,
     inboxPort: inbox.port,
     inboxThread: inboxThread.message.thread_id,
-  }),
+  })
 );
 
 await new Promise<void>((resolveShutdown) => {

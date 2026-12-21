@@ -7,13 +7,19 @@
  * and a double press going back twice, out of the Inbox, because the entry
  * changes only once the traversal lands.
  */
-import { describe, expect, test } from 'bun:test';
-import { backLanded, backTo, pushScreen, type HistoryLike } from './history';
+import { describe, expect, test } from "bun:test";
+
+import { backLanded, backTo, pushScreen, type HistoryLike } from "./history";
 
 /** A history whose Back lands only when `land()` is called, as a browser's traversal does a task later. */
-function fakeHistory(): HistoryLike & { entries: { state: unknown; url: string }[]; index: number; backs: number; land: () => void } {
+function fakeHistory(): HistoryLike & {
+  entries: { state: unknown; url: string }[];
+  index: number;
+  backs: number;
+  land: () => void;
+} {
   const h = {
-    entries: [{ state: null as unknown, url: '/' }],
+    entries: [{ state: null as unknown, url: "/" }],
     index: 0,
     backs: 0,
     queued: 0,
@@ -38,52 +44,62 @@ function fakeHistory(): HistoryLike & { entries: { state: unknown; url: string }
   return h as never;
 }
 
-describe('the history stack', () => {
-  test('a thread opened from the list goes back to it with Back, leaving no entry to reopen it', () => {
+describe("the history stack", () => {
+  test("a thread opened from the list goes back to it with Back, leaving no entry to reopen it", () => {
     const h = fakeHistory();
-    pushScreen('#thread=msg_1', '', '#thread=msg_1', h);
+    pushScreen("#thread=msg_1", "", "#thread=msg_1", h);
     expect(h.entries.length).toBe(2);
-    expect(backTo('', h)).toBe(true);
+    expect(backTo("", h)).toBe(true);
     h.land();
     expect(h.index).toBe(0);
-    expect(h.entries[h.index]!.url).toBe('/');
+    expect(h.entries[h.index]!.url).toBe("/");
   });
 
-  test('a file goes back to its thread, then the thread to the list', () => {
+  test("a file goes back to its thread, then the thread to the list", () => {
     const h = fakeHistory();
-    pushScreen('#thread=msg_1', '', '#thread=msg_1', h);
-    pushScreen('#thread=msg_1&file=att_1', '#thread=msg_1', '#thread=msg_1&file=att_1', h);
-    expect(backTo('#thread=msg_1', h)).toBe(true);
+    pushScreen("#thread=msg_1", "", "#thread=msg_1", h);
+    pushScreen(
+      "#thread=msg_1&file=att_1",
+      "#thread=msg_1",
+      "#thread=msg_1&file=att_1",
+      h
+    );
+    expect(backTo("#thread=msg_1", h)).toBe(true);
     h.land();
-    expect(backTo('', h)).toBe(true);
+    expect(backTo("", h)).toBe(true);
     h.land();
     expect(h.index).toBe(0);
   });
 
-  test('a second press before the first Back lands goes back once, not out of the Inbox', () => {
+  test("a second press before the first Back lands goes back once, not out of the Inbox", () => {
     const h = fakeHistory();
-    pushScreen('#thread=msg_1', '', '#thread=msg_1', h);
-    expect(backTo('', h)).toBe(true);
+    pushScreen("#thread=msg_1", "", "#thread=msg_1", h);
+    expect(backTo("", h)).toBe(true);
     // Still on the thread's entry: without the pending flag this would go back again.
-    expect(backTo('', h)).toBe(true);
+    expect(backTo("", h)).toBe(true);
     expect(h.backs).toBe(1);
     h.land();
     expect(h.index).toBe(0);
   });
 
-  test('a screen not opened from where it goes (a notification, a reload) is left to a new entry', () => {
+  test("a screen not opened from where it goes (a notification, a reload) is left to a new entry", () => {
     const h = fakeHistory();
     // Opened straight on the thread: no entry under it to go back to.
-    expect(backTo('', h)).toBe(false);
+    expect(backTo("", h)).toBe(false);
     expect(h.index).toBe(0);
     // Opened from another project's list: going to the list at rest is a new entry.
-    pushScreen('#project=prj_2&thread=msg_1', '#project=prj_2', '#project=prj_2&thread=msg_1', h);
-    expect(backTo('', h)).toBe(false);
+    pushScreen(
+      "#project=prj_2&thread=msg_1",
+      "#project=prj_2",
+      "#project=prj_2&thread=msg_1",
+      h
+    );
+    expect(backTo("", h)).toBe(false);
   });
 
-  test('the screen already on top is not pushed again', () => {
+  test("the screen already on top is not pushed again", () => {
     const h = fakeHistory();
-    pushScreen('', '', '/', h);
+    pushScreen("", "", "/", h);
     expect(h.entries.length).toBe(1);
   });
 });

@@ -22,9 +22,7 @@ compatibility_date = "2026-09-01"
 # Custom domain (top-level: must precede any [table] in TOML). Pending before
 # release: the relay.plannotator.ai custom domain is recommended but not yet
 # deployed.
-routes = [
-  { pattern = "relay.plannotator.ai", custom_domain = true }
-]
+routes = [{ pattern = "relay.plannotator.ai", custom_domain = true }]
 
 # One Durable Object per mailbox, on SQLite storage.
 [[durable_objects.bindings]]
@@ -44,7 +42,6 @@ new_sqlite_classes = ["Mailbox"]
 name = "MAILBOX_CREATE_LIMITER"
 namespace_id = "1002"
 
-  [ratelimits.simple]
-  limit = 20
-  period = 60
-
+[ratelimits.simple]
+limit = 20
+period = 60

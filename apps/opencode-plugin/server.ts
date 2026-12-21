@@ -1,12 +1,69 @@
-import type { Plugin } from "@opencode/plugin";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { loadConfig, resolveAgentTool, resolveInboxReminder, resolveSharingEnabled } from "@plannotator/shared/config";
-import { INBOX_REMINDER_TEXT, INBOX_TOOL_NAME, inboxReminderText } from "@plannotator/shared/inbox/connection";
+
+import type { Plugin } from "@opencode/plugin";
+import type { SessionBridge } from "@plannotator/ai/session-bridge";
+import {
+  loadConfig,
+  resolveAgentTool,
+  resolveInboxReminder,
+  resolveSharingEnabled,
+} from "@plannotator/shared/config";
 import { readImprovementHook } from "@plannotator/shared/improvement-hooks";
+import {
+  INBOX_REMINDER_TEXT,
+  INBOX_TOOL_NAME,
+  inboxReminderText,
+} from "@plannotator/shared/inbox/connection";
 import { composeImproveContext } from "@plannotator/shared/pfm-reminder";
-import { composeSystemPrompt, stripConflictingPlanModeRules } from "./plan-mode";
+import {
+  PLANNOTATOR_TOOL_DESCRIPTION,
+  PLANNOTATOR_TOOL_INPUT_SCHEMA,
+  PLANNOTATOR_TOOL_NAME,
+} from "@plannotator/shared/plannotator-tool";
+
+import { switchV2SessionAgent } from "./agent-switch";
+import {
+  runCliPlanReview,
+  type OpenCodeBridgeAgent,
+  type OpenCodeBridgeContext,
+  type OpenCodePlanReviewResult,
+} from "./cli-bridge";
+import {
+  findInboxConnection,
+  registerInboxOpenCode2,
+  type InboxToolDomainLike,
+} from "./inbox";
+import {
+  registerNativeCommands,
+  runNativeCommand,
+  type NativeCommandDeps,
+} from "./native-commands";
+import {
+  createOpenCodeSessionBridge,
+  markPlanReviewPending,
+} from "./opencode-session-bridge";
+import type { PlanEdit } from "./plan-edits";
+import {
+  composeSystemPrompt,
+  stripConflictingPlanModeRules,
+} from "./plan-mode";
+import { getPlanningPrompt } from "./planning-prompt";
+import {
+  OpenCodeLaunchRegistry,
+  runPlannotatorTool,
+  type LaunchHandle,
+  type PlannotatorToolDeps,
+} from "./plannotator-tool";
+import { executeSubmitPlan } from "./submit-plan-executor";
+import {
+  createV2BridgeClient,
+  dropSessionUrlNotices,
+  formatSessionUrlNotice,
+  normalizeAgentList,
+  type V2ContextLike,
+} from "./v2-client";
 import {
   isPlanningAgent,
   normalizeWorkflowOptions,
@@ -17,33 +74,6 @@ import {
   type PlannotatorOpenCodeOptions,
   type RuntimeMode,
 } from "./workflow";
-import {
-  runCliPlanReview,
-  type OpenCodeBridgeAgent,
-  type OpenCodeBridgeContext,
-  type OpenCodePlanReviewResult,
-} from "./cli-bridge";
-import { switchV2SessionAgent } from "./agent-switch";
-import { registerNativeCommands, runNativeCommand, type NativeCommandDeps } from "./native-commands";
-import {
-  PLANNOTATOR_TOOL_DESCRIPTION,
-  PLANNOTATOR_TOOL_INPUT_SCHEMA,
-  PLANNOTATOR_TOOL_NAME,
-} from "@plannotator/shared/plannotator-tool";
-import { OpenCodeLaunchRegistry, runPlannotatorTool, type LaunchHandle, type PlannotatorToolDeps } from "./plannotator-tool";
-import {
-  createV2BridgeClient,
-  dropSessionUrlNotices,
-  formatSessionUrlNotice,
-  normalizeAgentList,
-  type V2ContextLike,
-} from "./v2-client";
-import { executeSubmitPlan } from "./submit-plan-executor";
-import type { SessionBridge } from "@plannotator/ai/session-bridge";
-import { createOpenCodeSessionBridge, markPlanReviewPending } from "./opencode-session-bridge";
-import type { PlanEdit } from "./plan-edits";
-import { getPlanningPrompt } from "./planning-prompt";
-import { findInboxConnection, registerInboxOpenCode2, type InboxToolDomainLike } from "./inbox";
 
 const DEFAULT_PLAN_TIMEOUT_SECONDS = 345_600;
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
@@ -84,7 +114,9 @@ type EmbeddedRuntimeModule = {
 const serverPlugin = {
   id: "plannotator",
   setup: async (ctx) => {
-    const workflowOptions = normalizeWorkflowOptions(ctx.options as PlannotatorOpenCodeOptions);
+    const workflowOptions = normalizeWorkflowOptions(
+      ctx.options as PlannotatorOpenCodeOptions
+    );
     let cachedAgents: OpenCodeBridgeAgent[] | undefined;
 
     const getAgents = async (): Promise<OpenCodeBridgeAgent[]> => {
@@ -117,8 +149,12 @@ const serverPlugin = {
     // OpenCode 1.18 also runs this setup, with its Promise-plugin context that
     // has no `session` or `tool` domain (and posts no notices). Every use of
     // those domains is probed, so setup completes there instead of throwing.
-    const hasSessionHooks = typeof (ctx.session as { hook?: unknown } | undefined)?.hook === "function";
-    const hasToolTransform = typeof (ctx.tool as { transform?: unknown } | undefined)?.transform === "function";
+    const hasSessionHooks =
+      typeof (ctx.session as { hook?: unknown } | undefined)?.hook ===
+      "function";
+    const hasToolTransform =
+      typeof (ctx.tool as { transform?: unknown } | undefined)?.transform ===
+      "function";
     const nativeDeps: NativeCommandDeps = {
       ctx: v2,
       getAgents,
@@ -130,7 +166,9 @@ const serverPlugin = {
     try {
       await registerNativeCommands(nativeDeps);
     } catch (error) {
-      console.error(`[Plannotator] Could not register the OpenCode 2 slash commands: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(
+        `[Plannotator] Could not register the OpenCode 2 slash commands: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
 
     // The session-URL notice is for the person, never the model: once promoted
@@ -150,7 +188,9 @@ const serverPlugin = {
           dropSessionUrlNotices(event.messages as unknown[]);
         });
       } catch (error) {
-        console.error(`[Plannotator] Could not register the session-URL notice filter: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(
+          `[Plannotator] Could not register the session-URL notice filter: ${error instanceof Error ? error.message : String(error)}`
+        );
       }
     }
 
@@ -161,27 +201,51 @@ const serverPlugin = {
     // PLANNOTATOR_AGENT_TOOL=1 or `{ "agentTool": true }`, decided here once per
     // plugin setup: the tool list is part of the prompt, so a change applies
     // when OpenCode restarts.
-    if (hasToolTransform && resolveAgentTool(loadConfig(), process.env, "opencode")) {
+    if (
+      hasToolTransform &&
+      resolveAgentTool(loadConfig(), process.env, "opencode")
+    ) {
       try {
-        await registerPlannotatorTool(ctx.tool as unknown as ToolDomainLike, v2, {
-          registry: launches,
-          launch: (request) => runNativeCommand(
-            request.command,
-            { sessionID: request.sessionID, prompt: { text: request.rawArgs } },
-            nativeDeps,
-            { launch: request.launch, annotateArgs: request.annotateArgs, annotateBundle: request.annotateBundle, notice: request.notice },
-          ),
-          resolveOwner: (sessionID) => resolveRootSession(v2, sessionID),
-          reportLateFailure: async ({ sessionID, text }) => {
-            // The person sees it in the transcript (OpenCode 2's plugin
-            // context has no toast surface), and the agent reads it as a
-            // turn, so neither keeps waiting. "queue": a late arrival.
-            console.error(`[Plannotator] ${text.split("\n").find((line) => line.startsWith("Plannotator could not start")) ?? text}`);
-            await v2.session?.prompt?.({ sessionID, text, delivery: "queue" });
-          },
-        });
+        await registerPlannotatorTool(
+          ctx.tool as unknown as ToolDomainLike,
+          v2,
+          {
+            registry: launches,
+            launch: (request) =>
+              runNativeCommand(
+                request.command,
+                {
+                  sessionID: request.sessionID,
+                  prompt: { text: request.rawArgs },
+                },
+                nativeDeps,
+                {
+                  launch: request.launch,
+                  annotateArgs: request.annotateArgs,
+                  annotateBundle: request.annotateBundle,
+                  notice: request.notice,
+                }
+              ),
+            resolveOwner: (sessionID) => resolveRootSession(v2, sessionID),
+            reportLateFailure: async ({ sessionID, text }) => {
+              // The person sees it in the transcript (OpenCode 2's plugin
+              // context has no toast surface), and the agent reads it as a
+              // turn, so neither keeps waiting. "queue": a late arrival.
+              console.error(
+                `[Plannotator] ${text.split("\n").find((line) => line.startsWith("Plannotator could not start")) ?? text}`
+              );
+              await v2.session?.prompt?.({
+                sessionID,
+                text,
+                delivery: "queue",
+              });
+            },
+          }
+        );
       } catch (error) {
-        console.error(`[Plannotator] Could not register the plannotator tool: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(
+          `[Plannotator] Could not register the plannotator tool: ${error instanceof Error ? error.message : String(error)}`
+        );
       }
     }
 
@@ -195,10 +259,17 @@ const serverPlugin = {
         const inbox = await findInboxConnection();
         if (inbox) {
           inboxFound = true;
-          await registerInboxOpenCode2(ctx.tool as unknown as InboxToolDomainLike, v2, inbox, (sessionID) => resolveRootSession(v2, sessionID));
+          await registerInboxOpenCode2(
+            ctx.tool as unknown as InboxToolDomainLike,
+            v2,
+            inbox,
+            (sessionID) => resolveRootSession(v2, sessionID)
+          );
         }
       } catch (error) {
-        console.error(`[Plannotator] Could not register the plannotator_inbox tool: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(
+          `[Plannotator] Could not register the plannotator_inbox tool: ${error instanceof Error ? error.message : String(error)}`
+        );
       }
       // The Inbox reminder (INBOX_REMINDER_TEXT): one fixed system line on
       // every request of a primary agent that carries plannotator_inbox, so
@@ -208,7 +279,11 @@ const serverPlugin = {
       // answer: OpenCode 2 applies a tool transform lazily, per request, so
       // that answer is still false here; `addInboxReminder` checks each
       // request's own tool list instead.
-      if (inboxFound && hasSessionHooks && resolveInboxReminder(loadConfig(), process.env, "opencode")) {
+      if (
+        inboxFound &&
+        hasSessionHooks &&
+        resolveInboxReminder(loadConfig(), process.env, "opencode")
+      ) {
         try {
           // A host without session.prompt registers the tool without the wake
           // (registerInboxOpenCode2): its line names wait_for_reply instead.
@@ -217,7 +292,9 @@ const serverPlugin = {
             await addInboxReminder(event, getAgents, reminder);
           });
         } catch (error) {
-          console.error(`[Plannotator] Could not register the Inbox reminder: ${error instanceof Error ? error.message : String(error)}`);
+          console.error(
+            `[Plannotator] Could not register the Inbox reminder: ${error instanceof Error ? error.message : String(error)}`
+          );
         }
       }
     }
@@ -225,16 +302,19 @@ const serverPlugin = {
     if (hasSessionHooks && shouldModifyPrompts(workflowOptions)) {
       await ctx.session.hook("context", async (event) => {
         if (
-          workflowOptions.workflow === "plan-agent"
-          && !isPlanningAgent(event.agent, workflowOptions)
+          workflowOptions.workflow === "plan-agent" &&
+          !isPlanningAgent(event.agent, workflowOptions)
         ) {
           delete event.tools.submit_plan;
           return;
         }
 
-        const currentAgent = workflowOptions.workflow === "all-agents"
-          ? (await getAgents()).find((candidate) => candidate.name === event.agent)
-          : undefined;
+        const currentAgent =
+          workflowOptions.workflow === "all-agents"
+            ? (await getAgents()).find(
+                (candidate) => candidate.name === event.agent
+              )
+            : undefined;
         if (!allowSubagents() && currentAgent?.mode === "subagent") {
           delete event.tools.submit_plan;
           return;
@@ -251,8 +331,15 @@ const serverPlugin = {
 
         replaceStrictPlanReminder(event.messages);
 
-        const systemText = event.system.map((part) => part.text).join("\n").toLowerCase();
-        if (systemText.includes("title generator") || systemText.includes("generate a title")) return;
+        const systemText = event.system
+          .map((part) => part.text)
+          .join("\n")
+          .toLowerCase();
+        if (
+          systemText.includes("title generator") ||
+          systemText.includes("generate a title")
+        )
+          return;
 
         if (shouldInjectFullPlanningPrompt(event.agent, workflowOptions)) {
           const additions = [getPlanningPrompt()];
@@ -262,18 +349,18 @@ const serverPlugin = {
             improvementHookContent: hook?.content ?? null,
           });
           if (improveContext) additions.push(improveContext);
-          replacePlanningSystemParts(
-            event.system,
-            additions,
-          );
+          replacePlanningSystemParts(event.system, additions);
           return;
         }
 
-        if (!shouldInjectGenericPlanReminder(
-          event.agent,
-          currentAgent?.mode === "subagent",
-          workflowOptions,
-        )) return;
+        if (
+          !shouldInjectGenericPlanReminder(
+            event.agent,
+            currentAgent?.mode === "subagent",
+            workflowOptions
+          )
+        )
+          return;
 
         pushComposedSystemReminder(event.system, getGenericPlanReminder());
       });
@@ -300,11 +387,13 @@ const serverPlugin = {
                   },
                   end: {
                     type: "number",
-                    description: "1-indexed end line (inclusive). Omit to replace from start through end of file.",
+                    description:
+                      "1-indexed end line (inclusive). Omit to replace from start through end of file.",
                   },
                   content: {
                     type: "string",
-                    description: "Replacement content. Empty string deletes the line range.",
+                    description:
+                      "Replacement content. Empty string deletes the line range.",
                   },
                 },
                 required: ["start", "content"],
@@ -318,7 +407,9 @@ const serverPlugin = {
         },
         options: { codemode: false },
         execute: async (input, toolContext) => {
-          const session = await ctx.session.get({ sessionID: toolContext.sessionID });
+          const session = await ctx.session.get({
+            sessionID: toolContext.sessionID,
+          });
           const directory = session.location.directory;
           const bridge = await getBridgeContext(getAgents, hasToolTransform);
           // Same client the native command path uses, and for the same reason:
@@ -333,50 +424,62 @@ const serverPlugin = {
           // turn cannot run (and interrupting would kill the review), so every
           // bridge on this session reports `blocked`, and the plan review's own
           // bridge answers from context only ("Quick answer", session.generate).
-          const releasePlanPending = markPlanReviewPending(toolContext.sessionID);
-          const planBridge = typeof v2.session?.generate === "function"
-            ? createOpenCodeSessionBridge({
-              ctx: v2,
-              sessionID: toolContext.sessionID,
-              modes: { turn: false, transient: true },
-            })
-            : undefined;
+          const releasePlanPending = markPlanReviewPending(
+            toolContext.sessionID
+          );
+          const planBridge =
+            typeof v2.session?.generate === "function"
+              ? createOpenCodeSessionBridge({
+                  ctx: v2,
+                  sessionID: toolContext.sessionID,
+                  modes: { turn: false, transient: true },
+                })
+              : undefined;
           // Listed by the tool's `list` while it waits (never closable there:
           // a plan review ends with the reviewer's decision).
-          const planLaunch = launches.begin(toolContext.sessionID, "plan", "Plan");
+          const planLaunch = launches.begin(
+            toolContext.sessionID,
+            "plan",
+            "Plan"
+          );
           try {
-            const result = await executeSubmitPlan({
-              edits: getPlanEdits(input),
-              invokingAgent: toolContext.agent,
-              sessionId: toolContext.sessionID,
-              directory,
-              workflowOptions,
-            }, {
-              reviewPlan: async ({ planContent }) => await runPlanReview({
-                client,
-                runtime: workflowOptions.runtime,
-                planContent,
-                sharingEnabled: bridge.sharingEnabled ?? true,
-                shareBaseUrl: bridge.shareBaseUrl,
-                pasteApiUrl: bridge.pasteApiUrl,
-                timeoutSeconds: getPlanTimeoutSeconds(),
+            const result = await executeSubmitPlan(
+              {
+                edits: getPlanEdits(input),
+                invokingAgent: toolContext.agent,
+                sessionId: toolContext.sessionID,
                 directory,
-                bridge,
-                sessionBridge: planBridge,
-                launch: planLaunch,
-              }),
-              resolveTargetAgent: async ({ requestedAgent }) => await switchV2SessionAgent({
-                ctx: v2,
-                sessionID: toolContext.sessionID,
-                requestedAgent,
-                getAgents,
-              }),
-              // The switch above is the whole handoff on V2. Its session.prompt
-              // has no `noReply` equivalent, so an injected approval note would
-              // start a model turn the reviewer never asked for; the submit_plan
-              // tool result already carries the approval text.
-              sendApprovalHandoff: async () => {},
-            });
+                workflowOptions,
+              },
+              {
+                reviewPlan: async ({ planContent }) =>
+                  await runPlanReview({
+                    client,
+                    runtime: workflowOptions.runtime,
+                    planContent,
+                    sharingEnabled: bridge.sharingEnabled ?? true,
+                    shareBaseUrl: bridge.shareBaseUrl,
+                    pasteApiUrl: bridge.pasteApiUrl,
+                    timeoutSeconds: getPlanTimeoutSeconds(),
+                    directory,
+                    bridge,
+                    sessionBridge: planBridge,
+                    launch: planLaunch,
+                  }),
+                resolveTargetAgent: async ({ requestedAgent }) =>
+                  await switchV2SessionAgent({
+                    ctx: v2,
+                    sessionID: toolContext.sessionID,
+                    requestedAgent,
+                    getAgents,
+                  }),
+                // The switch above is the whole handoff on V2. Its session.prompt
+                // has no `noReply` equivalent, so an injected approval note would
+                // start a model turn the reviewer never asked for; the submit_plan
+                // tool result already carries the approval text.
+                sendApprovalHandoff: async () => {},
+              }
+            );
 
             return { content: result };
           } finally {
@@ -396,7 +499,7 @@ const serverPlugin = {
 function getPlanEdits(input: unknown): PlanEdit[] | undefined {
   if (!input || typeof input !== "object") return undefined;
   const edits = Reflect.get(input, "edits");
-  return Array.isArray(edits) ? edits as PlanEdit[] : undefined;
+  return Array.isArray(edits) ? (edits as PlanEdit[]) : undefined;
 }
 
 function getPlanTimeoutSeconds(): number | null {
@@ -404,7 +507,9 @@ function getPlanTimeoutSeconds(): number | null {
   if (!raw) return DEFAULT_PLAN_TIMEOUT_SECONDS;
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isFinite(parsed) || parsed < 0) {
-    console.error(`[Plannotator] Invalid PLANNOTATOR_PLAN_TIMEOUT_SECONDS="${raw}". Using default ${DEFAULT_PLAN_TIMEOUT_SECONDS}s.`);
+    console.error(
+      `[Plannotator] Invalid PLANNOTATOR_PLAN_TIMEOUT_SECONDS="${raw}". Using default ${DEFAULT_PLAN_TIMEOUT_SECONDS}s.`
+    );
     return DEFAULT_PLAN_TIMEOUT_SECONDS;
   }
   return parsed === 0 ? null : parsed;
@@ -418,7 +523,7 @@ function allowSubagents(): boolean {
 async function getBridgeContext(
   getAgents: () => Promise<OpenCodeBridgeAgent[]>,
   /** The host has a tool domain, so it can register the `plannotator` tool. */
-  toolCapable: boolean,
+  toolCapable: boolean
 ): Promise<OpenCodeBridgeContext> {
   return {
     sharingEnabled: resolveSharingEnabled(loadConfig()),
@@ -430,16 +535,21 @@ async function getBridgeContext(
 }
 
 function hasEmbeddedRuntime(): boolean {
-  return typeof (globalThis as typeof globalThis & { Bun?: { serve?: unknown } }).Bun?.serve === "function";
+  return (
+    typeof (globalThis as typeof globalThis & { Bun?: { serve?: unknown } }).Bun
+      ?.serve === "function"
+  );
 }
 
 async function importEmbeddedRuntime(): Promise<EmbeddedRuntimeModule> {
   const builtPath = path.join(moduleDir, "embedded.js");
   if (existsSync(builtPath)) {
-    return await import(pathToFileURL(builtPath).href) as EmbeddedRuntimeModule;
+    return (await import(
+      pathToFileURL(builtPath).href
+    )) as EmbeddedRuntimeModule;
   }
   const sourceSpecifier = "./embedded";
-  return await import(sourceSpecifier) as EmbeddedRuntimeModule;
+  return (await import(sourceSpecifier)) as EmbeddedRuntimeModule;
 }
 
 function getPlanHtml(): string {
@@ -449,7 +559,8 @@ function getPlanHtml(): string {
     path.join(moduleDir, "..", "plannotator.html"),
   ];
   const htmlPath = candidates.find((candidate) => existsSync(candidate));
-  if (!htmlPath) throw new Error("Could not find bundled HTML asset: plannotator.html");
+  if (!htmlPath)
+    throw new Error("Could not find bundled HTML asset: plannotator.html");
   planHtml = readFileSync(htmlPath, "utf-8");
   return planHtml;
 }
@@ -472,11 +583,15 @@ function getPlanHtml(): string {
 export function createPlanReadyNotifier(
   client: V2Client,
   /** Also told the server is up: the tool's `list` entry for this plan review. */
-  onServer?: (info: { url: string; port?: number; isRemote: boolean }) => void,
+  onServer?: (info: { url: string; port?: number; isRemote: boolean }) => void
 ): (url: string, isRemote?: boolean, port?: number) => void {
   return (url: string, isRemote?: boolean, port?: number) => {
     try {
-      onServer?.({ url, ...(port !== undefined ? { port } : {}), isRemote: isRemote === true });
+      onServer?.({
+        url,
+        ...(port !== undefined ? { port } : {}),
+        isRemote: isRemote === true,
+      });
     } catch {
       // The list entry is best-effort.
     }
@@ -509,7 +624,9 @@ async function runPlanReview(input: {
   launch?: LaunchHandle;
 }): Promise<OpenCodePlanReviewResult> {
   if (input.runtime === "embedded" && !hasEmbeddedRuntime()) {
-    throw new Error('runtime "embedded" requires a Bun-hosted OpenCode plugin runtime. Use runtime "auto" or "cli" with this OpenCode host.');
+    throw new Error(
+      'runtime "embedded" requires a Bun-hosted OpenCode plugin runtime. Use runtime "auto" or "cli" with this OpenCode host.'
+    );
   }
 
   if (input.runtime !== "cli" && hasEmbeddedRuntime()) {
@@ -524,13 +641,18 @@ async function runPlanReview(input: {
         htmlContent: getPlanHtml(),
         timeoutSeconds: input.timeoutSeconds,
         abortSignal: input.abortSignal,
-        logReady: createPlanReadyNotifier(input.client, input.launch?.observer.onServer),
+        logReady: createPlanReadyNotifier(
+          input.client,
+          input.launch?.observer.onServer
+        ),
         sessionBridge: input.sessionBridge,
         ...(input.bridge.toolCapable ? { opencodeToolCapable: true } : {}),
       });
     } catch (error) {
       if (input.runtime === "embedded") throw error;
-      console.error(`[Plannotator] Embedded runtime unavailable; falling back to CLI: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(
+        `[Plannotator] Embedded runtime unavailable; falling back to CLI: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   }
 
@@ -552,14 +674,20 @@ async function runPlanReview(input: {
  * person is, as on the Claude Code mod. A chain that cannot be read stops
  * where it is.
  */
-export async function resolveRootSession(v2: V2ContextLike, sessionID: string): Promise<{ root: string; subagent: boolean }> {
+export async function resolveRootSession(
+  v2: V2ContextLike,
+  sessionID: string
+): Promise<{ root: string; subagent: boolean }> {
   let current = sessionID;
   const seen = new Set<string>([current]);
   for (let depth = 0; depth < 16; depth++) {
     let parentID: unknown;
     try {
       const session: unknown = await v2.session?.get?.({ sessionID: current });
-      parentID = session && typeof session === "object" ? Reflect.get(session, "parentID") : undefined;
+      parentID =
+        session && typeof session === "object"
+          ? Reflect.get(session, "parentID")
+          : undefined;
     } catch {
       break;
     }
@@ -572,7 +700,9 @@ export async function resolveRootSession(v2: V2ContextLike, sessionID: string): 
 
 /** The part of OpenCode 2's tool domain the `plannotator` tool needs (probed: older hosts differ). */
 export interface ToolDomainLike {
-  transform?: (apply: (tools: { add?: (tool: Record<string, unknown>) => void }) => void) => Promise<unknown> | unknown;
+  transform?: (
+    apply: (tools: { add?: (tool: Record<string, unknown>) => void }) => void
+  ) => Promise<unknown> | unknown;
 }
 
 /**
@@ -586,7 +716,7 @@ export interface ToolDomainLike {
 export async function registerPlannotatorTool(
   toolDomain: ToolDomainLike | undefined,
   v2: V2ContextLike,
-  deps: PlannotatorToolDeps,
+  deps: PlannotatorToolDeps
 ): Promise<boolean> {
   const transform = toolDomain?.transform;
   if (typeof transform !== "function") return false;
@@ -601,7 +731,11 @@ export async function registerPlannotatorTool(
       input: PLANNOTATOR_TOOL_INPUT_SCHEMA,
       options: { codemode: false },
       execute: async (input: unknown, toolContext: { sessionID: string }) => ({
-        content: await runPlannotatorTool(input, { sessionID: toolContext.sessionID }, deps),
+        content: await runPlannotatorTool(
+          input,
+          { sessionID: toolContext.sessionID },
+          deps
+        ),
       }),
     });
   });
@@ -625,10 +759,15 @@ type SystemPart = { type: "text"; text: string; [key: string]: unknown };
  */
 export function replacePlanningSystemParts(
   system: SystemPart[],
-  additions: string[],
+  additions: string[]
 ): void {
-  const stripped = stripConflictingPlanModeRules(system.map((part) => part.text));
-  const composed = composeSystemPrompt([], [...stripped, ...additions.filter(Boolean)]);
+  const stripped = stripConflictingPlanModeRules(
+    system.map((part) => part.text)
+  );
+  const composed = composeSystemPrompt(
+    [],
+    [...stripped, ...additions.filter(Boolean)]
+  );
   system.length = 0;
   system.push(...composed.map((text) => ({ type: "text" as const, text })));
 }
@@ -640,9 +779,12 @@ export function replacePlanningSystemParts(
  */
 export function pushComposedSystemReminder(
   system: SystemPart[],
-  reminder: string,
+  reminder: string
 ): void {
-  const composed = composeSystemPrompt(system.map((part) => part.text), [reminder]);
+  const composed = composeSystemPrompt(
+    system.map((part) => part.text),
+    [reminder]
+  );
   system.length = 0;
   system.push(...composed.map((text) => ({ type: "text" as const, text })));
 }
@@ -652,8 +794,12 @@ export function pushComposedSystemReminder(
  * host can deliver a reply as a turn (`session.prompt`), else the no-wake one,
  * as `registerInboxOpenCode2` registers the tool `wakes: false` there.
  */
-export function openCode2InboxReminder(v2: { session?: { prompt?: unknown } }): string {
-  return inboxReminderText(INBOX_TOOL_NAME, { wakes: typeof v2.session?.prompt === "function" });
+export function openCode2InboxReminder(v2: {
+  session?: { prompt?: unknown };
+}): string {
+  return inboxReminderText(INBOX_TOOL_NAME, {
+    wakes: typeof v2.session?.prompt === "function",
+  });
 }
 
 /**
@@ -663,14 +809,27 @@ export function openCode2InboxReminder(v2: { session?: { prompt?: unknown } }): 
  * Fixed text, so every request of a session carries the same bytes.
  */
 export async function addInboxReminder(
-  event: { agent?: string; system: SystemPart[]; tools?: Record<string, unknown> },
+  event: {
+    agent?: string;
+    system: SystemPart[];
+    tools?: Record<string, unknown>;
+  },
   getAgents: () => Promise<OpenCodeBridgeAgent[]>,
-  reminder: string = INBOX_REMINDER_TEXT,
+  reminder: string = INBOX_REMINDER_TEXT
 ): Promise<void> {
   if (!event.tools?.[INBOX_TOOL_NAME]) return;
-  const systemText = event.system.map((part) => part.text).join("\n").toLowerCase();
-  if (systemText.includes("title generator") || systemText.includes("generate a title")) return;
-  const agent = (await getAgents()).find((candidate) => candidate.name === event.agent);
+  const systemText = event.system
+    .map((part) => part.text)
+    .join("\n")
+    .toLowerCase();
+  if (
+    systemText.includes("title generator") ||
+    systemText.includes("generate a title")
+  )
+    return;
+  const agent = (await getAgents()).find(
+    (candidate) => candidate.name === event.agent
+  );
   if (agent?.mode === "subagent") return;
   if (systemText.includes(reminder.toLowerCase())) return;
   pushComposedSystemReminder(event.system, reminder);
@@ -678,14 +837,28 @@ export async function addInboxReminder(
 
 function replaceStrictPlanReminder(messages: unknown[]): void {
   for (const message of messages) {
-    if (!message || typeof message !== "object" || Reflect.get(message, "role") !== "user") continue;
+    if (
+      !message ||
+      typeof message !== "object" ||
+      Reflect.get(message, "role") !== "user"
+    )
+      continue;
     const content = Reflect.get(message, "content");
     if (!Array.isArray(content)) continue;
     for (const part of content) {
-      if (!part || typeof part !== "object" || Reflect.get(part, "type") !== "text") continue;
+      if (
+        !part ||
+        typeof part !== "object" ||
+        Reflect.get(part, "type") !== "text"
+      )
+        continue;
       const text = Reflect.get(part, "text");
-      if (typeof text !== "string" || !text.includes("STRICTLY FORBIDDEN")) continue;
-      Reflect.set(part, "text", `<system-reminder>
+      if (typeof text !== "string" || !text.includes("STRICTLY FORBIDDEN"))
+        continue;
+      Reflect.set(
+        part,
+        "text",
+        `<system-reminder>
 # Plan Mode - System Reminder
 
 CRITICAL: Plan mode ACTIVE. You are in a PLANNING phase. The ONLY file modifications
@@ -695,7 +868,8 @@ Do NOT use shell commands to manipulate non-markdown files. Commands may ONLY re
 
 Use submit_plan to submit the completed plan for user review. Do not proceed with
 implementation until the plan is approved.
-</system-reminder>`);
+</system-reminder>`
+      );
     }
   }
 }

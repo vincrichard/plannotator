@@ -9,6 +9,7 @@ The how, server side: add a `since-base` case to `runGitDiff` (`git merge-base <
 The how, client side: a new Sections panel component sharing the FileTree's slot, with three sections sized viewport-adaptively (Changes and Untracked always fully rendered, Committed filling remaining room with a minimum-rows floor and an "N more files" expand), rows carrying viewed checkbox / staged dot / quiet stage button / status letter per the mockup; a persisted Sections|Tree toggle in the panel header (Commits slot reserved); zero pickers on the default screen with "vs origin/main" opening the existing BaseBranchPicker and a quiet footer "Advanced" row exposing today's DiffTypePicker (advanced modes render Tree-only); a "Baseline is behind GitHub · Fetch" banner wired to fetch-base; `since-base` added to `STAGEABLE_DIFF_TYPES`, `OPTION_HINTS`, the App.tsx worktree-subtype parse, and `DiffTypeSetupDialog` as the recommended option. Git only — jj, Perforce, workspace, and PR modes unchanged; nothing existing is removed.
 
 References:
+
 - adr/research/code_review_panel_three_stack_mockup.svg
 - adr/research/SPIKE-github-view-composite-diff-20260701-222935.md
 - adr/research/synthesis-github-view-20260701-222935.md

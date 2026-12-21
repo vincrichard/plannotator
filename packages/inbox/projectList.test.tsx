@@ -9,31 +9,54 @@
  *
  * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from the test.yml DOM list.
  */
-import { afterEach, describe, expect, test } from 'bun:test';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import type { InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
+import { afterEach, describe, expect, test } from "bun:test";
 
-const hasDom = typeof document !== 'undefined';
-const { InboxList, WIDE_ROWS_MIN_LIST_WIDTH } = (hasDom ? await import('./components/InboxList') : {}) as typeof import('./components/InboxList');
-const { SidebarProvider } = (hasDom ? await import('./shell/sidebar') : {}) as typeof import('./shell/sidebar');
+import type {
+  InboxListRow,
+  InboxListSection,
+} from "@plannotator/core/inbox-types";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
-const AGENT = { kind: 'agent' as const, host: 'claude-code', session: 'ses_a', name: null };
+const hasDom = typeof document !== "undefined";
+const { InboxList, WIDE_ROWS_MIN_LIST_WIDTH } = (
+  hasDom ? await import("./components/InboxList") : {}
+) as typeof import("./components/InboxList");
+const { SidebarProvider } = (
+  hasDom ? await import("./shell/sidebar") : {}
+) as typeof import("./shell/sidebar");
 
-function row(id: string, section: InboxListRow['section'], extra: Partial<InboxListRow> = {}): InboxListRow {
+const AGENT = {
+  kind: "agent" as const,
+  host: "claude-code",
+  session: "ses_a",
+  name: null,
+};
+
+function row(
+  id: string,
+  section: InboxListRow["section"],
+  extra: Partial<InboxListRow> = {}
+): InboxListRow {
   return {
     thread_id: id,
-    project_id: 'prj_1',
+    project_id: "prj_1",
     subject: `Subject ${id}`,
     author: AGENT,
-    created_at: '2026-10-10T10:00:00.000Z',
-    last_at: '2026-10-10T10:00:00.000Z',
-    last_author: 'agent',
+    created_at: "2026-10-10T10:00:00.000Z",
+    last_at: "2026-10-10T10:00:00.000Z",
+    last_author: "agent",
     message_count: 1,
     resolved_at: null,
-    questions: { open: 1, picked: 0, stopped: section === 'stopped', holds_up: section === 'holding' ? ['a', 'b'] : [], prompt: null },
+    questions: {
+      open: 1,
+      picked: 0,
+      stopped: section === "stopped",
+      holds_up: section === "holding" ? ["a", "b"] : [],
+      prompt: null,
+    },
     waiting_on_person: true,
-    project: { id: 'prj_1', name: 'billing-svc' },
+    project: { id: "prj_1", name: "billing-svc" },
     thread_name: null,
     section,
     unread: true,
@@ -47,10 +70,37 @@ function row(id: string, section: InboxListRow['section'], extra: Partial<InboxL
 }
 
 const SECTIONS: InboxListSection[] = [
-  { id: 'stopped', label: 'Stopped on you', threads: [row('msg_stop', 'stopped')] },
-  { id: 'holding', label: 'Holding up work', threads: [row('msg_hold', 'holding')] },
-  { id: 'waiting', label: 'Waiting on you', threads: [row('msg_wait', 'waiting', { thread_name: 'refund-webhooks', guide: true })] },
-  { id: 'sent', label: 'Sent', threads: [row('msg_sent', 'sent', { author: { kind: 'agent', host: 'pi', session: 'ses_b', name: null }, unread: false, sent: { at: '2026-10-10T10:01:00.000Z', checked_at: null } })] },
+  {
+    id: "stopped",
+    label: "Stopped on you",
+    threads: [row("msg_stop", "stopped")],
+  },
+  {
+    id: "holding",
+    label: "Holding up work",
+    threads: [row("msg_hold", "holding")],
+  },
+  {
+    id: "waiting",
+    label: "Waiting on you",
+    threads: [
+      row("msg_wait", "waiting", {
+        thread_name: "refund-webhooks",
+        guide: true,
+      }),
+    ],
+  },
+  {
+    id: "sent",
+    label: "Sent",
+    threads: [
+      row("msg_sent", "sent", {
+        author: { kind: "agent", host: "pi", session: "ses_b", name: null },
+        unread: false,
+        sent: { at: "2026-10-10T10:01:00.000Z", checked_at: null },
+      }),
+    ],
+  },
 ];
 
 let root: Root | null = null;
@@ -65,15 +115,15 @@ afterEach(() => {
 });
 
 function render(filtered: boolean, narrow = false): HTMLElement {
-  host = document.createElement('div');
+  host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() => {
     root!.render(
       <SidebarProvider>
         <InboxList
-          title={filtered ? 'billing-svc' : 'Inbox'}
-          path={filtered ? '~/src/billing-svc' : null}
+          title={filtered ? "billing-svc" : "Inbox"}
+          path={filtered ? "~/src/billing-svc" : null}
           sections={SECTIONS}
           filtered={filtered}
           narrow={narrow}
@@ -82,74 +132,98 @@ function render(filtered: boolean, narrow = false): HTMLElement {
           onShowNew={() => {}}
           onOpen={() => {}}
         />
-      </SidebarProvider>,
+      </SidebarProvider>
     );
   });
   return host;
 }
 
 function rowEl(el: HTMLElement, id: string): HTMLElement {
-  const found = el.querySelector<HTMLElement>(`.ib-row[data-thread-id="${id}"]`);
+  const found = el.querySelector<HTMLElement>(
+    `.ib-row[data-thread-id="${id}"]`
+  );
   expect(found).not.toBeNull();
   return found!;
 }
 
-describe.if(hasDom)('the wide list', () => {
-  test('every project: each row has the project cell and the badge cell before the subject', () => {
+describe.if(hasDom)("the wide list", () => {
+  test("every project: each row has the project cell and the badge cell before the subject", () => {
     const el = render(false);
-    expect(el.querySelector('.ib-listcol')!.classList.contains('ib-noproj')).toBe(false);
-    for (const id of ['msg_stop', 'msg_hold', 'msg_wait', 'msg_sent']) {
+    expect(
+      el.querySelector(".ib-listcol")!.classList.contains("ib-noproj")
+    ).toBe(false);
+    for (const id of ["msg_stop", "msg_hold", "msg_wait", "msg_sent"]) {
       const r = rowEl(el, id);
       const cells = [...r.children];
       expect(cells.length).toBe(5);
-      expect(cells[0]!.className).toBe('ib-p');
-      expect(cells[0]!.textContent).toBe('billing-svc');
-      expect(cells[2]!.className).toBe('ib-subj');
+      expect(cells[0]!.className).toBe("ib-p");
+      expect(cells[0]!.textContent).toBe("billing-svc");
+      expect(cells[2]!.className).toBe("ib-subj");
       // The badge sits in its own column, never inside the subject cell.
-      expect(cells[2]!.querySelector('.ib-badge')).toBeNull();
+      expect(cells[2]!.querySelector(".ib-badge")).toBeNull();
     }
-    expect(rowEl(el, 'msg_stop').children[1]!.querySelector('.ib-badge')!.textContent).toBe('Stopped');
+    expect(
+      rowEl(el, "msg_stop").children[1]!.querySelector(".ib-badge")!.textContent
+    ).toBe("Stopped");
   });
 
   test("one project: no project cell and no badge cell; the subject cell starts the row", () => {
     const el = render(true);
-    expect(el.querySelector('.ib-listcol')!.classList.contains('ib-noproj')).toBe(true);
-    expect(el.querySelectorAll('.ib-row .ib-p').length).toBe(0);
-    for (const id of ['msg_stop', 'msg_hold', 'msg_wait', 'msg_sent']) {
+    expect(
+      el.querySelector(".ib-listcol")!.classList.contains("ib-noproj")
+    ).toBe(true);
+    expect(el.querySelectorAll(".ib-row .ib-p").length).toBe(0);
+    for (const id of ["msg_stop", "msg_hold", "msg_wait", "msg_sent"]) {
       const cells = [...rowEl(el, id).children];
-      expect(cells.map((c) => c.className)).toEqual(['ib-subj', 'ib-c', 'ib-t']);
+      expect(cells.map((c) => c.className)).toEqual([
+        "ib-subj",
+        "ib-c",
+        "ib-t",
+      ]);
     }
     // No badge: the agent mark is the subject cell's first child.
-    expect(rowEl(el, 'msg_wait').querySelector('.ib-subj')!.firstElementChild!.className).toBe('ib-mk');
-    expect(rowEl(el, 'msg_sent').querySelector('.ib-subj')!.firstElementChild!.className).toBe('ib-mk');
+    expect(
+      rowEl(el, "msg_wait").querySelector(".ib-subj")!.firstElementChild!
+        .className
+    ).toBe("ib-mk");
+    expect(
+      rowEl(el, "msg_sent").querySelector(".ib-subj")!.firstElementChild!
+        .className
+    ).toBe("ib-mk");
     // A badge leads the subject cell, the mark follows it.
-    for (const [id, badge] of [['msg_stop', 'Stopped'], ['msg_hold', 'Holds up 2']] as const) {
-      const subj = rowEl(el, id).querySelector('.ib-subj')!;
-      expect(subj.children[0]!.className).toBe('ib-badge');
+    for (const [id, badge] of [
+      ["msg_stop", "Stopped"],
+      ["msg_hold", "Holds up 2"],
+    ] as const) {
+      const subj = rowEl(el, id).querySelector(".ib-subj")!;
+      expect(subj.children[0]!.className).toBe("ib-badge");
       expect(subj.children[0]!.textContent).toBe(badge);
-      expect(subj.children[1]!.className).toBe('ib-mk');
+      expect(subj.children[1]!.className).toBe("ib-mk");
     }
     // The thread chip and the guided review mark stay in the subject cell.
-    const wait = rowEl(el, 'msg_wait').querySelector('.ib-subj')!;
-    expect(wait.querySelector('.ib-key')!.textContent).toBe('refund-webhooks');
-    const mark = wait.querySelector('[data-guide-mark]')!;
-    expect(mark.getAttribute('aria-label')).toBe('Guided review');
+    const wait = rowEl(el, "msg_wait").querySelector(".ib-subj")!;
+    expect(wait.querySelector(".ib-key")!.textContent).toBe("refund-webhooks");
+    const mark = wait.querySelector("[data-guide-mark]")!;
+    expect(mark.getAttribute("aria-label")).toBe("Guided review");
   });
 
   test("beside an open thread: a narrow row's first line names its agent in one project, the project in all", () => {
     let el = render(true, true);
-    const l1 = (id: string) => el.querySelector<HTMLElement>(`.ib-nrow[data-thread-id="${id}"] .ib-l1 .ib-p`)!.textContent;
-    expect(el.querySelectorAll('.ib-row').length).toBe(0);
-    expect(l1('msg_wait')).toBe('Claude Code');
-    expect(l1('msg_sent')).toBe('Pi');
+    const l1 = (id: string) =>
+      el.querySelector<HTMLElement>(
+        `.ib-nrow[data-thread-id="${id}"] .ib-l1 .ib-p`
+      )!.textContent;
+    expect(el.querySelectorAll(".ib-row").length).toBe(0);
+    expect(l1("msg_wait")).toBe("Claude Code");
+    expect(l1("msg_sent")).toBe("Pi");
     act(() => root?.unmount());
     host?.remove();
     el = render(false, true);
-    expect(l1('msg_wait')).toBe('billing-svc');
-    expect(l1('msg_sent')).toBe('billing-svc');
+    expect(l1("msg_wait")).toBe("billing-svc");
+    expect(l1("msg_sent")).toBe("billing-svc");
   });
 
-  test('every project, in a list narrower than the wide row needs: two-line rows; one project keeps its wide rows', () => {
+  test("every project, in a list narrower than the wide row needs: two-line rows; one project keeps its wide rows", () => {
     const saved = globalThis.ResizeObserver;
     let width = 800;
     // happy-dom lays nothing out: report the list's width the way a browser's observer would.
@@ -157,32 +231,44 @@ describe.if(hasDom)('the wide list', () => {
       constructor(private readonly callback: ResizeObserverCallback) {}
       observe() {
         // A browser's entry: the border box, and a content box 1px narrower (the column's border).
-        this.callback([{ contentRect: { width: width - 1 }, borderBoxSize: [{ inlineSize: width, blockSize: 0 }] } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+        this.callback(
+          [
+            {
+              contentRect: { width: width - 1 },
+              borderBoxSize: [{ inlineSize: width, blockSize: 0 }],
+            } as unknown as ResizeObserverEntry,
+          ],
+          this as unknown as ResizeObserver
+        );
       }
       unobserve() {}
       disconnect() {}
     } as unknown as typeof ResizeObserver;
     try {
       let el = render(false);
-      expect(el.querySelectorAll('.ib-row').length).toBe(0);
-      expect(el.querySelectorAll('.ib-nrow').length).toBe(4);
+      expect(el.querySelectorAll(".ib-row").length).toBe(0);
+      expect(el.querySelectorAll(".ib-nrow").length).toBe(4);
       // The guided review mark stays on the two-line row.
-      expect(el.querySelector('.ib-nrow[data-thread-id="msg_wait"] [data-guide-mark]')).not.toBeNull();
+      expect(
+        el.querySelector(
+          '.ib-nrow[data-thread-id="msg_wait"] [data-guide-mark]'
+        )
+      ).not.toBeNull();
       act(() => root?.unmount());
       host?.remove();
       el = render(true);
-      expect(el.querySelectorAll('.ib-row').length).toBe(4);
+      expect(el.querySelectorAll(".ib-row").length).toBe(4);
       act(() => root?.unmount());
       host?.remove();
       width = WIDE_ROWS_MIN_LIST_WIDTH;
       el = render(false);
-      expect(el.querySelectorAll('.ib-row').length).toBe(4);
+      expect(el.querySelectorAll(".ib-row").length).toBe(4);
     } finally {
       globalThis.ResizeObserver = saved;
     }
   });
 
-  test('a focused row keeps focus when the list crosses the two-line width, both ways', () => {
+  test("a focused row keeps focus when the list crosses the two-line width, both ways", () => {
     const saved = globalThis.ResizeObserver;
     let resize: (width: number) => void = () => {};
     // happy-dom lays nothing out: the stub reports the widths a browser's observer would.
@@ -190,7 +276,15 @@ describe.if(hasDom)('the wide list', () => {
       constructor(private readonly callback: ResizeObserverCallback) {}
       observe() {
         resize = (width) =>
-          this.callback([{ contentRect: { width: width - 1 }, borderBoxSize: [{ inlineSize: width, blockSize: 0 }] } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+          this.callback(
+            [
+              {
+                contentRect: { width: width - 1 },
+                borderBoxSize: [{ inlineSize: width, blockSize: 0 }],
+              } as unknown as ResizeObserverEntry,
+            ],
+            this as unknown as ResizeObserver
+          );
         resize(1200);
       }
       unobserve() {}
@@ -198,17 +292,23 @@ describe.if(hasDom)('the wide list', () => {
     } as unknown as typeof ResizeObserver;
     try {
       const el = render(false);
-      const wide = el.querySelector<HTMLElement>('.ib-row[data-thread-id="msg_hold"]')!;
+      const wide = el.querySelector<HTMLElement>(
+        '.ib-row[data-thread-id="msg_hold"]'
+      )!;
       wide.focus();
       expect(document.activeElement).toBe(wide);
       act(() => resize(800));
-      const narrow = el.querySelector<HTMLElement>('.ib-nrow[data-thread-id="msg_hold"]');
+      const narrow = el.querySelector<HTMLElement>(
+        '.ib-nrow[data-thread-id="msg_hold"]'
+      );
       expect(narrow).not.toBeNull();
       expect(document.activeElement).toBe(narrow);
       act(() => resize(1000));
-      expect(document.activeElement).toBe(el.querySelector('.ib-row[data-thread-id="msg_hold"]'));
+      expect(document.activeElement).toBe(
+        el.querySelector('.ib-row[data-thread-id="msg_hold"]')
+      );
       // Focus outside the list is left alone.
-      const outside = document.createElement('button');
+      const outside = document.createElement("button");
       document.body.append(outside);
       outside.focus();
       act(() => resize(800));

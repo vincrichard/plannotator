@@ -1,6 +1,8 @@
 import React from "react";
 
-export const PullRequestIcon: React.FC<{ className?: string }> = ({ className }) => (
+export const PullRequestIcon: React.FC<{ className?: string }> = ({
+  className,
+}) => (
   <svg
     className={className}
     viewBox="0 0 768 1024"

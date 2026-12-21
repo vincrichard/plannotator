@@ -1,3 +1,5 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
 /**
  * Locally minted annotation ids are per viewer instance (DOM-gated).
  *
@@ -6,14 +8,14 @@
  * fresh instance started with a populated `createdAnnotationIds`. Mount A,
  * mint, unmount, mount B: B must start empty.
  */
-import React from 'react';
-import { afterEach, describe, expect, test } from 'bun:test';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import type { Annotation } from '../../types';
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
-const hasDom = typeof document !== 'undefined';
-const hookModule = hasDom ? await import('./useHtmlAnnotation') : null;
+import type { Annotation } from "../../types";
+
+const hasDom = typeof document !== "undefined";
+const hookModule = hasDom ? await import("./useHtmlAnnotation") : null;
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -25,9 +27,17 @@ afterEach(() => {
   host = null;
 });
 
-type HookResult = ReturnType<NonNullable<typeof hookModule>['useHtmlAnnotation']>;
+type HookResult = ReturnType<
+  NonNullable<typeof hookModule>["useHtmlAnnotation"]
+>;
 
-function Harness({ onResult, onAdd }: { onResult: (r: HookResult, iframe: HTMLIFrameElement) => void; onAdd: (a: Annotation) => void }) {
+function Harness({
+  onResult,
+  onAdd,
+}: {
+  onResult: (r: HookResult, iframe: HTMLIFrameElement) => void;
+  onAdd: (a: Annotation) => void;
+}) {
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
   const result = hookModule!.useHtmlAnnotation({
     iframeRef,
@@ -36,7 +46,7 @@ function Harness({ onResult, onAdd }: { onResult: (r: HookResult, iframe: HTMLIF
     onAddAnnotation: onAdd,
     onSelectAnnotation: () => {},
     selectedAnnotationId: null,
-    mode: 'comment',
+    mode: "comment",
   });
   React.useEffect(() => {
     if (iframeRef.current) onResult(result, iframeRef.current);
@@ -44,33 +54,46 @@ function Harness({ onResult, onAdd }: { onResult: (r: HookResult, iframe: HTMLIF
   return <iframe ref={iframeRef} title="t" />;
 }
 
-function mount(onAdd: (a: Annotation) => void): Promise<{ result: HookResult; iframe: HTMLIFrameElement }> {
-  host = document.createElement('div');
+function mount(
+  onAdd: (a: Annotation) => void
+): Promise<{ result: HookResult; iframe: HTMLIFrameElement }> {
+  host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   return new Promise((resolve) => {
     act(() => {
-      root!.render(<Harness onAdd={onAdd} onResult={(result, iframe) => resolve({ result, iframe })} />);
+      root!.render(
+        <Harness
+          onAdd={onAdd}
+          onResult={(result, iframe) => resolve({ result, iframe })}
+        />
+      );
     });
   });
 }
 
 function fireSelection(iframe: HTMLIFrameElement, text: string) {
   act(() => {
-    window.dispatchEvent(new MessageEvent('message', {
-      data: { type: 'plannotator-bridge-selection', text, rect: { top: 0, left: 0, width: 10, height: 10 } },
-      source: iframe.contentWindow,
-    }));
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          type: "plannotator-bridge-selection",
+          text,
+          rect: { top: 0, left: 0, width: 10, height: 10 },
+        },
+        source: iframe.contentWindow,
+      })
+    );
   });
 }
 
-describe.if(hasDom)('useHtmlAnnotation minted ids', () => {
-  test('ids minted by one instance do not leak into a later, unrelated instance', async () => {
+describe.if(hasDom)("useHtmlAnnotation minted ids", () => {
+  test("ids minted by one instance do not leak into a later, unrelated instance", async () => {
     const added: Annotation[] = [];
     const first = await mount((a) => added.push(a));
-    fireSelection(first.iframe, 'first selection');
+    fireSelection(first.iframe, "first selection");
     act(() => {
-      first.result.handleCommentSubmit('minted');
+      first.result.handleCommentSubmit("minted");
     });
     expect(added.length).toBe(1);
     expect(first.result.createdAnnotationIds.has(added[0].id)).toBe(true);

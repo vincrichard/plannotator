@@ -1,8 +1,6 @@
 # SPIKE: Mobile web compatibility for plan, document, and code review
 
-Date: 2026-08-12
-Status: research synthesis, not a product specification
-Baseline: `origin/main` / `ef49c701c23b867cec2a5d78343813ba89d2a025` (`v0.27.1`)
+Date: 2026-08-12 Status: research synthesis, not a product specification Baseline: `origin/main` / `ef49c701c23b867cec2a5d78343813ba89d2a025` (`v0.27.1`)
 
 Method: dual-agent (A: independent design and usability assessment · B: independent detector and browser-evidence assessment)
 
@@ -92,7 +90,7 @@ For code review, add staging, viewed state, file navigation, diff mode, Guide na
 Minimum render matrix:
 
 | Class | Reference viewport | Input circumstance | Purpose |
-|---|---:|---|---|
+| --- | --: | --- | --- |
 | Compact phone portrait | 320×568 | touch | smallest realistic layout pressure |
 | Current phone portrait | 390×844 | touch | primary one-handed audit |
 | Phone landscape | 844×390 | touch | notch/safe-edge and vertical compression |
@@ -127,7 +125,7 @@ The Apple-design lens contributed physical directness, one-stage focus, thumb re
 ### 7. Score severity and confidence independently
 
 | Priority | Meaning |
-|---|---|
+| --- | --- |
 | P0 | A supported mobile journey cannot be completed. |
 | P1 | Core review or feedback is unusable, unreliable, or dangerously error-prone. |
 | P2 | Material friction, noise, accessibility risk, or avoidable inefficiency. |
@@ -192,7 +190,7 @@ The published documentation was checked on 2026-08-12: `https://docs.plannotator
 ### Rendering circumstances matrix
 
 | Circumstance | Frontend | Reachability | Mobile implication |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Claude/Gemini plan hook | plan/editor HTML | local browser by default | existing automatic plan flow is not tailnet-published by the flag |
 | `annotate --tailscale` | plan/editor HTML in annotate mode | Tailscale Serve HTTPS | primary mobile document/plan path; folder, HTML, versions, edit, and gate variants matter |
 | `review --tailscale` | review-editor HTML | Tailscale Serve HTTPS | full code-review workspace reaches phone unchanged |
@@ -238,7 +236,7 @@ The published documentation was checked on 2026-08-12: `https://docs.plannotator
 ## Nielsen heuristic assessment
 
 | Heuristic | Score | Mobile assessment |
-|---|---:|---|
+| --- | --: | --- |
 | Visibility of system status | 3/4 | Loading, counts, staging, viewed, submission, and recovery states are strong; panels can obscure the artifact those states describe. |
 | Match with the real world | 3/4 | Review language is domain-correct; icon-only tools and advanced Git concepts cost recognition on phone. |
 | User control and freedom | 3/4 | Panels, cancel paths, drafts, and recovery are thoughtful; mobile escape and panel controls are small. |
@@ -270,7 +268,7 @@ Five of eight checks fail clearly on phone:
 ### Critical journey and layout issues
 
 | ID | Priority | Evidence | Finding | Impact | Direction, not specification |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | MOB-001 | P0 | Source-confirmed, High | Folder/multi-file annotation opens the Files sidebar, but `SidebarTabs` and `SidebarContainer` are `hidden lg`; the empty state still says to pick from the sidebar. | The mobile reviewer cannot select a file, so a documented `annotate folder/ --tailscale` journey is blocked. | Introduce a mobile Contents/Files/Versions navigator as a sheet or full-screen route, reachable even from the empty state. |
 | MOB-002 | P1 | Physical iPhone + measured + source-confirmed, High | Review opens its desktop multi-pane default composition at phone width with both the tree and file content competing for the screen; a later GitHub-PR pass compounded this by opening PR panels beside the tree. The live device pass described the arrival as extremely messy and effectively inoperable. Closing the files/tree helps, but only after the reviewer repairs the composition. In the measured 390 px composition, a 256 px tree leaves 134 px for the diff. | Code becomes unreadable and the reviewer cannot perform useful review before reconfiguring the shell. | Default phone to one full-width primary surface—Guide or All Files—with navigation transient. This phone presentation override must not replace Tree as the best new-user desktop panel default. |
 | MOB-003 | P1 | Physical iPhone + measured + source-confirmed, High | Review’s fixed annotation/AI/agents and GitHub PR panels remain flex siblings. The PR summary is marginally clearer than the rest, but the panels are still cramped; with the tree open they become effectively unusable. The measured 288 px right rail leaves a 102 px diff even after the tree is hidden. | Opening feedback or PR context destroys the artifact context. | Reuse the plan overlay/sheet pattern; never squeeze the phone canvas. |
@@ -279,7 +277,7 @@ Five of eight checks fail clearly on phone:
 ### Touch and direct-manipulation issues
 
 | ID | Priority | Evidence | Finding | Impact | Direction, not specification |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | MOB-005 | P1 | Measured, High; shared foundation implemented, physical gate pending | 30/32 visible plan interactives and 46/46 review interactives at 390×844 originally had at least one dimension below 44 px. Both shared button primitives and the shared dialog close control now opt into a coarse-pointer-only 44 px floor without changing fine-pointer geometry; hand-authored surface controls remain inventoried for their owning layout phases. | Shared consumers gain safer touch targets immediately, but dense bespoke Plan and Review toolstrips still need deliberate surface composition instead of indiscriminate expansion. | Physically verify the shared target/press contract on iPhone and hybrid iPad, then migrate hand-authored controls as each owning surface is redesigned. |
 | MOB-006 | P1 | Physical iPhone + source-confirmed, High | The live phone pass could select individual diff lines for feedback but found no workable touch gesture for extending or click-dragging a multi-line range. Review’s extra native text-selection bridge also listens only to `mouseup`; toolbar placement tracks only `mousemove` and begins at `(0,0)`. | Mobile feedback is limited to isolated lines even when the finding concerns a code range, and the composer anchor can still fail or misplace. | Preserve reliable tap-to-select, then add an explicit touch range/accumulation model with pointer/touch/selection-change evidence and an anchor derived from selection geometry; test it against Pierre on physical Safari. |
 | MOB-007 | P2 | Source-confirmed, High | Split-diff divider is a 9 px pointer target and sidebar resize handles are desktop drag affordances. | Precision dragging is incompatible with touch and can hijack scrolling. | Do not require resizing on phone; make any tablet divider hit region ≥44 px while keeping the visual stroke thin. |
@@ -290,7 +288,7 @@ Five of eight checks fail clearly on phone:
 ### Viewport, keyboard, and platform issues
 
 | ID | Priority | Evidence | Finding | Impact | Direction, not specification |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | MOB-010 | P1 | Physical iPhone + WebKit-confirmed; Checkpoint 1B passed | Roots follow the observed visual viewport and the primary composers consume shared reactive bounds. Compact coarse-pointer Plan uses the actual document scroller, propagates that viewport through navigation/selection consumers, and allows the document to continue behind Safari's collapsing controls. The compact touch header now scrolls in normal flow and both duplicate sticky Plan action treatments are disabled; desktop keeps all incumbent sticky behavior. The final physical pass confirmed that both Safari chrome regions contract normally, the prior bottom cutoff is gone, the top is no longer obscured by a sticky application edge, and the artifact remains visible beneath the browser's translucent controls. This matches WebKit's documented distinction between body scrolling and nested scrolling ([WebKit #240861](https://bugs.webkit.org/show_bug.cgi?id=240861)) and its solid extension around fixed/sticky edge content ([WebKit #301756](https://bugs.webkit.org/show_bug.cgi?id=301756#c2)). | The Plan reading surface now behaves like an ordinary Mobile Safari page instead of a fixed desktop application viewport. Code Review remains a separate phase because its multi-panel workspace cannot inherit Plan's reading-page composition unchanged. | Preserve the document-scroll/sticky-edge contract during later Plan work; apply an independently designed mobile workspace contract to Code Review. |
 | MOB-011 | P1 | Measured platform risk, Medium; primary fix implemented, physical gate pending | `data-pn-mobile-editable` now makes the primary Plan and Code Review authoring inputs compute to 16 px on compact/coarse surfaces without enlarging desktop labels or diff text. Deferred search, Settings, Ask AI, prompts, and source editing remain inventoried. | The primary Safari focus-zoom trigger is removed; unconverted secondary authoring inputs can still destabilize their later flows. | Verify no focus zoom on iPhone/iPad, then adopt the same marker as each deferred surface is implemented. |
 | MOB-012 | P2 | Source-confirmed platform risk, Medium; shared contract implemented, physical gate pending | Entry viewports now opt into `viewport-fit=cover`; CSS-owned safe-area variables protect the application stage and the primary portaled comment overlays. Historical secondary fixed panels remain inventoried for their owning phases. | Converted primary paths have one inset owner; unconverted secondary chrome can still overlap landscape notches or the home indicator. | Verify the primary overlays on notched iPhone/iPad hardware, then migrate later bottom-edge surfaces without double-counting root insets. |
@@ -301,7 +299,7 @@ Five of eight checks fail clearly on phone:
 ### Hierarchy and noise issues
 
 | ID | Priority | Evidence | Finding | Impact | Direction, not specification |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | MOB-015 | P2 | Physical iPhone + source-confirmed, High | Touch devices force every full plan toolstrip button to expand its label; wrapping creates a dense band. A second pinned/sticky action strip appears after scrolling and was judged visually overwhelming in the physical-device pass. | The annotation mechanism outranks the document and causes layout churn. | Mobile starts in reading/native-selection mode; move the full mode matrix into a deliberate chooser and keep one contextual action visible. |
 | MOB-016 | P2 | Observed + measured, High | Wide / Focus / Edit, diff badge, attachments, global comment, copy, two annotation groups, approval, feedback, annotations, AI, and options cluster at the top of the phone document. | Arrival feels like operating a tool before reading the plan. | Separate reading, annotation, and completion phases; move persistent completion actions to mobile shell chrome. |
 | MOB-028 | P1 | Physical iPhone, High | Plan Review arrived with the Ask AI sidebar already open, making an auxiliary task the first visible surface and requiring a manual close before the reviewer could read. | The product hides its core artifact on first contact and makes mobile arrival feel stateful and unpredictable. | Phone Plan Review must arrive reading-first with auxiliary surfaces closed unless the session was explicitly deep-linked into one; opening AI later should be transient and must not overwrite the reviewer’s desktop rail preference. |
@@ -315,7 +313,7 @@ Five of eight checks fail clearly on phone:
 ### Code, Guide, HTML, and performance issues
 
 | ID | Priority | Evidence | Finding | Impact | Direction, not specification |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | MOB-020 | P2 | Physical iPhone + source-confirmed, High | Pierre starts Split on the phone. Switching to Unified helps but still did not produce a polished or comfortably readable diff in the live pass; by contrast, All Files looked clean. | A persisted desktop preference can make every mobile session start unusably, and a mode toggle alone is insufficient to create a good phone composition. | Allow a device/session presentation override without corrupting the reviewer’s desktop preference, then tune the owning full-width diff container rather than changing Pierre’s rendering contract blindly. |
 | MOB-021 | P2 | Observed + source-confirmed, High | Guide is strong on phone, but uses fixed `px-10 py-8`; its review/collapse/file actions remain 17–31 px. At `md`, each chapter becomes `440px + diff`, which can squeeze iPad portrait diffs. | The best mobile concept still inherits desktop density and an early two-column breakpoint. | Give Guide responsive content padding and choose stacked/two-column layout from available diff width. |
 | MOB-022 | P2 | Source-confirmed, High | HTML annotate renders arbitrary author HTML in a sandbox and intentionally preserves author styling. | Plannotator cannot guarantee the annotated page itself is responsive; controls can be mobile-safe while the artifact is not. | Define host-chrome guarantees, detect/communicate artifact overflow, and provide an escape such as fit/actual-size—not destructive author CSS. |
@@ -325,7 +323,7 @@ Five of eight checks fail clearly on phone:
 ### Tailscale and session-boundary issues
 
 | ID | Priority | Evidence | Finding | Impact | Direction, not specification |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | MOB-025 | P2 | Source + docs confirmed, High | Tailscale makes the same unauthenticated local API reachable to every permitted tailnet peer. | A mobile link can be opened on shared devices or by broader tailnet groups than intended; review actions are consequential. | Make the trust boundary explicit in mobile onboarding and research optional session confirmation/auth without misrepresenting the current boundary. |
 | MOB-026 | P2 | Source + docs confirmed, High | `--tailscale` does not apply to automatic plan hooks; the mobile plan path is a direct annotate gate. | “Review my plan on phone” is not one consistent invocation/mental model today. | Decide whether mobile plan review stays an explicit gate or needs an intentional hook-to-tailnet handoff. |
 | MOB-027 | P3 | Source-confirmed, High | Hard kills/reboots can leave a Serve mapping and sessions must remain alive while the reviewer is on another device. | Mobile reviewers are more likely to be interrupted, lock the phone, or return late. | Include reconnect/expired-session/host-ended states in the mobile journey and usability tests. |
@@ -335,7 +333,7 @@ Five of eight checks fail clearly on phone:
 “Noise” here means a useful desktop control that is overexposed in a touch-first circumstance, not a feature that should be deleted globally.
 
 | Surface | Current exposed noise | Keep visible on phone | Move behind context/sheet/menu | Hide by default |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Plan header | brand, Send Feedback, Approve, annotations, AI, options | session identity/status; one review action entry | annotations, AI, overflow, destination | desktop labels/shortcuts |
 | Plan document top | Select, Pinpoint, Markup, Comment, Redline, Label, help | active contextual action only | full mode chooser and help | duplicate idle toolstrip |
 | Plan card | Wide, Focus, Edit, diff, attachments, global comment, copy | edit state when editing; change status when relevant | attachments, copy, view modes | Wide/Focus as persistent micro-links |
@@ -464,7 +462,7 @@ Each prototype should be tested with a realistic long plan, 50+ changed files, a
 Measured production build artifacts at the baseline:
 
 | Surface | Raw single HTML | gzip reference | Brotli reference |
-|---|---:|---:|---:|
+| --- | --: | --: | --: |
 | Plan/document | 21,848,875 bytes | 6,868,745 bytes | 6,055,565 bytes at quality 8 |
 | Code review | 17,503,379 bytes | 5,596,476 bytes | 4,635,466 bytes at quality 11 |
 

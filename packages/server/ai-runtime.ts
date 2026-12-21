@@ -16,6 +16,7 @@ import {
 } from "@plannotator/ai";
 import { resolveWindowsCommandShim } from "@plannotator/ai/providers/command-path";
 import { isLoopbackHostHeader } from "@plannotator/shared/loopback-host";
+
 import { isRemoteSession } from "./remote";
 
 export interface AIRuntime {
@@ -63,7 +64,9 @@ let envLaunchingHost: SessionBridgeHost | undefined;
  * it also deletes the variables, so agent jobs and terminals spawned later
  * never inherit the token.
  */
-export function takeEnvPullSessionBridgeConfig(): PullSessionBridgeConfig | undefined {
+export function takeEnvPullSessionBridgeConfig():
+  | PullSessionBridgeConfig
+  | undefined {
   if (!envPullBridgeTaken) {
     envPullBridgeTaken = true;
     envPullBridge = takePullSessionBridgeConfig(process.env);
@@ -105,11 +108,15 @@ export const OPENCODE_TOOL_CAPABLE_ENV = "PLANNOTATOR_OPENCODE_TOOL_CAPABLE";
  */
 export function agentToolHostForServer(
   sessionBridge?: { host: SessionBridgeHost } | null,
-  opencodeToolCapable?: boolean,
+  opencodeToolCapable?: boolean
 ): SessionBridgeHost | undefined {
   const host = sessionBridge?.host ?? launchingSessionHost();
   if (host === "t3") return undefined;
-  if (host === "opencode" && !(opencodeToolCapable ?? process.env[OPENCODE_TOOL_CAPABLE_ENV] === "1")) return undefined;
+  if (
+    host === "opencode" &&
+    !(opencodeToolCapable ?? process.env[OPENCODE_TOOL_CAPABLE_ENV] === "1")
+  )
+    return undefined;
   return host;
 }
 
@@ -123,7 +130,9 @@ export function discardEnvPullSessionBridgeConfig(): void {
   envPullBridge = undefined;
 }
 
-export async function createAIRuntime(options: CreateAIRuntimeOptions = {}): Promise<AIRuntime> {
+export async function createAIRuntime(
+  options: CreateAIRuntimeOptions = {}
+): Promise<AIRuntime> {
   const cwd = options.cwd ?? process.cwd();
   const registry = new ProviderRegistry();
   const sessionManager = new SessionManager();
@@ -133,7 +142,9 @@ export async function createAIRuntime(options: CreateAIRuntimeOptions = {}): Pro
   const discovery = createDeferredModelDiscovery();
   const deferModelDiscovery = discovery.defer;
 
-  const registerSdkProviders = async (registry: ProviderRegistry): Promise<void> => {
+  const registerSdkProviders = async (
+    registry: ProviderRegistry
+  ): Promise<void> => {
     try {
       await import("@plannotator/ai/providers/claude-agent-sdk");
       const claudePath = Bun.which("claude");
@@ -214,11 +225,19 @@ export async function createAIRuntime(options: CreateAIRuntimeOptions = {}): Pro
   // agent terminal).
   const remote = isRemoteSession();
   const inProcessBridge = remote ? undefined : options.sessionBridge;
-  const envPull = options.pullSessionBridge === undefined ? takeEnvPullSessionBridgeConfig() : undefined;
-  const pullConfig = remote || inProcessBridge ? undefined : (options.pullSessionBridge ?? envPull);
+  const envPull =
+    options.pullSessionBridge === undefined
+      ? takeEnvPullSessionBridgeConfig()
+      : undefined;
+  const pullConfig =
+    remote || inProcessBridge
+      ? undefined
+      : (options.pullSessionBridge ?? envPull);
   const pullBridge = pullConfig ? createPullSessionBridge(pullConfig) : null;
   const sessionBridge = inProcessBridge ?? pullBridge?.bridge;
-  const bridgeProvider = sessionBridge ? new SessionBridgeProvider(sessionBridge) : null;
+  const bridgeProvider = sessionBridge
+    ? new SessionBridgeProvider(sessionBridge)
+    : null;
 
   // A host session is attached: Ask AI goes to that session and nowhere else.
   // The bridge is the only Ask AI provider, so /api/ai/capabilities lists only
@@ -227,7 +246,8 @@ export async function createAIRuntime(options: CreateAIRuntimeOptions = {}): Pro
   // catalog-only registry, so the agent-job launchers keep their discovered
   // model lists (`?activate=<id>` reports them under `catalogProviders`).
   const catalogRegistry = bridgeProvider ? new ProviderRegistry() : null;
-  if (bridgeProvider) registry.register(bridgeProvider, SESSION_BRIDGE_PROVIDER_NAME);
+  if (bridgeProvider)
+    registry.register(bridgeProvider, SESSION_BRIDGE_PROVIDER_NAME);
   await registerSdkProviders(catalogRegistry ?? registry);
 
   const endpoints = createAIEndpoints({

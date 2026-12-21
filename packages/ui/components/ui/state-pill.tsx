@@ -9,7 +9,7 @@ import { cn } from "../../lib/utils";
  * legible state rather than theme accent tokens.
  */
 const statePillVariants = cva(
-  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
+  "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
   {
     variants: {
       tone: {
@@ -23,10 +23,12 @@ const statePillVariants = cva(
     defaultVariants: {
       tone: "muted",
     },
-  },
+  }
 );
 
-export type StatePillTone = NonNullable<VariantProps<typeof statePillVariants>["tone"]>;
+export type StatePillTone = NonNullable<
+  VariantProps<typeof statePillVariants>["tone"]
+>;
 
 function StatePill({
   className,

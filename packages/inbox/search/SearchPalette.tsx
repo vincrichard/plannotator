@@ -16,11 +16,26 @@
  * dimmed while the next are on their way.
  */
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { middleCutInboxName, type InboxSearchGroupId, type InboxSearchRow } from '@plannotator/core/inbox-search';
-import { saveRecentSearch, searchInbox, type SearchModel } from '../api';
+import {
+  middleCutInboxName,
+  type InboxSearchGroupId,
+  type InboxSearchRow,
+} from "@plannotator/core/inbox-search";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 
-import { Icon } from '../icons';
+import { saveRecentSearch, searchInbox, type SearchModel } from "../api";
+import { Icon } from "../icons";
 import {
   FROM_OPTIONS,
   NO_FILTERS,
@@ -39,7 +54,7 @@ import {
   type SearchFilters,
   type SearchGroupView,
   type SearchOption,
-} from './model';
+} from "./model";
 
 /** How long typing settles before a query goes out. */
 export const SEARCH_DEBOUNCE_MS = 120;
@@ -61,7 +76,7 @@ export interface SearchPaletteProps {
   /** The projects for the Project chip, with their names as the person reads them. */
   projects: readonly { id: string; name: string; root: string }[];
   /** `opened`: a result opened here (focus goes to it); `dismissed`: focus goes back to what opened the palette. */
-  onClose: (reason: 'dismissed' | 'opened') => void;
+  onClose: (reason: "dismissed" | "opened") => void;
   /** Open a result in this tab: the window writes the hash (a new history entry) and lands on the message. */
   onOpenResult: (hash: string, land: SearchLanding | null) => void;
 }
@@ -75,22 +90,34 @@ interface Answered {
   model: SearchModel;
 }
 
-const FOCUSABLE = 'input:not([disabled]), button:not([disabled]):not([tabindex="-1"])';
+const FOCUSABLE =
+  'input:not([disabled]), button:not([disabled]):not([tabindex="-1"])';
 
 /** Project names as the person reads them: a second project with the same name gets its parent folder ("api · work"). */
-function projectNames(projects: readonly { id: string; name: string; root: string }[]): Map<string, string> {
+function projectNames(
+  projects: readonly { id: string; name: string; root: string }[]
+): Map<string, string> {
   const counts = new Map<string, number>();
   for (const p of projects) counts.set(p.name, (counts.get(p.name) ?? 0) + 1);
   const out = new Map<string, string>();
   for (const p of projects) {
     const parts = p.root.split(/[\\/]+/).filter(Boolean);
     const parent = parts.length >= 2 ? parts[parts.length - 2] : null;
-    out.set(p.id, (counts.get(p.name) ?? 0) > 1 && parent ? `${p.name} · ${parent}` : p.name);
+    out.set(
+      p.id,
+      (counts.get(p.name) ?? 0) > 1 && parent ? `${p.name} · ${parent}` : p.name
+    );
   }
   return out;
 }
 
-function Marked({ text, marks }: { text: string; marks: readonly [number, number][] }) {
+function Marked({
+  text,
+  marks,
+}: {
+  text: string;
+  marks: readonly [number, number][];
+}) {
   return (
     <>
       {markedRuns(text, marks).map((run, i) =>
@@ -100,20 +127,26 @@ function Marked({ text, marks }: { text: string; marks: readonly [number, number
           </strong>
         ) : (
           <span key={i}>{run.text}</span>
-        ),
+        )
       )}
     </>
   );
 }
 
 /** A composed secondary line: each part apart, user-written parts in <bdi> that truncate on their own. */
-function Secondary({ parts }: { parts: readonly (ReactNode | null | false)[] }) {
-  const shown = parts.filter((p): p is ReactNode => p !== null && p !== false && p !== '');
+function Secondary({
+  parts,
+}: {
+  parts: readonly (ReactNode | null | false)[];
+}) {
+  const shown = parts.filter(
+    (p): p is ReactNode => p !== null && p !== false && p !== ""
+  );
   return (
     <span className="ib-sp-s">
       {shown.map((part, i) => (
         <span key={i}>
-          {i > 0 && ' · '}
+          {i > 0 && " · "}
           {part}
         </span>
       ))}
@@ -121,39 +154,76 @@ function Secondary({ parts }: { parts: readonly (ReactNode | null | false)[] }) 
   );
 }
 
-function RowBody({ row, phone, projectName }: { row: InboxSearchRow; phone: boolean; projectName: string }) {
+function RowBody({
+  row,
+  phone,
+  projectName,
+}: {
+  row: InboxSearchRow;
+  phone: boolean;
+  projectName: string;
+}) {
   const project = <bdi title={projectName}>{projectName}</bdi>;
   switch (row.type) {
-    case 'thread': {
-      const label = row.archived || row.section === 'stopped' ? null : sectionLabel(row.section);
+    case "thread": {
+      const label =
+        row.archived || row.section === "stopped"
+          ? null
+          : sectionLabel(row.section);
       return (
         <>
           <span className="ib-sp-rs">
             <span className="ib-sp-p" dir="auto" title={row.title}>
               <Marked text={row.title} marks={row.title_marks} />
             </span>
-            <Secondary parts={[project, row.thread_name && <bdi title={row.thread_name}>{row.thread_name}</bdi>, label, searchTime(row.at)]} />
+            <Secondary
+              parts={[
+                project,
+                row.thread_name && (
+                  <bdi title={row.thread_name}>{row.thread_name}</bdi>
+                ),
+                label,
+                searchTime(row.at),
+              ]}
+            />
           </span>
-          {row.archived ? <span className="ib-sp-chip">Archived</span> : row.section === 'stopped' ? <span className="ib-sp-chip ib-sp-warn">Stopped</span> : null}
+          {row.archived ? (
+            <span className="ib-sp-chip">Archived</span>
+          ) : row.section === "stopped" ? (
+            <span className="ib-sp-chip ib-sp-warn">Stopped</span>
+          ) : null}
         </>
       );
     }
-    case 'message':
+    case "message":
       return (
         <>
           <span className="ib-sp-rs">
-            <span className="ib-sp-p ib-sp-snip" dir="auto" title={row.snippet.text}>
+            <span
+              className="ib-sp-p ib-sp-snip"
+              dir="auto"
+              title={row.snippet.text}
+            >
               <Marked text={row.snippet.text} marks={row.snippet.marks} />
             </span>
-            <Secondary parts={[row.author.kind === 'me' ? 'You' : row.author.name, <bdi title={row.title}>{row.title}</bdi>, project, searchTime(row.at)]} />
+            <Secondary
+              parts={[
+                row.author.kind === "me" ? "You" : row.author.name,
+                <bdi title={row.title}>{row.title}</bdi>,
+                project,
+                searchTime(row.at),
+              ]}
+            />
           </span>
           {row.question && <span className="ib-sp-chip">Question</span>}
-          {row.question?.replaced && <span className="ib-sp-chip">Replaced</span>}
+          {row.question?.replaced && (
+            <span className="ib-sp-chip">Replaced</span>
+          )}
           {row.archived && <span className="ib-sp-chip">Archived</span>}
         </>
       );
-    case 'file':
-    case 'guide': {
+    case "file":
+    case "guide": {
       const cut = middleCutInboxName(row.name, phone ? 30 : 46, row.name_marks);
       return (
         <>
@@ -161,32 +231,60 @@ function RowBody({ row, phone, projectName }: { row: InboxSearchRow; phone: bool
             <span className="ib-sp-p" dir="auto" title={row.name}>
               <Marked text={cut.text} marks={cut.marks} />
             </span>
-            <Secondary parts={[<bdi>{row.type === 'guide' ? 'Guided review' : row.folder ? `${row.folder}/` : 'File'}</bdi>, <bdi title={row.title}>{row.title}</bdi>, project]} />
+            <Secondary
+              parts={[
+                <bdi>
+                  {row.type === "guide"
+                    ? "Guided review"
+                    : row.folder
+                      ? `${row.folder}/`
+                      : "File"}
+                </bdi>,
+                <bdi title={row.title}>{row.title}</bdi>,
+                project,
+              ]}
+            />
           </span>
           <span className="ib-sp-chip ib-sp-kind">{row.kind}</span>
           {row.archived && <span className="ib-sp-chip">Archived</span>}
         </>
       );
     }
-    case 'decision':
+    case "decision":
       return (
         <>
           <span className="ib-sp-rs">
             <span className="ib-sp-p" dir="auto" title={row.text}>
               <Marked text={row.text} marks={row.text_marks} />
             </span>
-            <Secondary parts={[row.state === 'current' ? 'Settled' : row.state === 'replaced' ? 'Replaced' : 'Retired', project, searchTime(row.at)]} />
+            <Secondary
+              parts={[
+                row.state === "current"
+                  ? "Settled"
+                  : row.state === "replaced"
+                    ? "Replaced"
+                    : "Retired",
+                project,
+                searchTime(row.at),
+              ]}
+            />
           </span>
-          {row.state !== 'current' && <span className="ib-sp-chip">{row.state === 'replaced' ? 'Replaced' : 'Retired'}</span>}
+          {row.state !== "current" && (
+            <span className="ib-sp-chip">
+              {row.state === "replaced" ? "Replaced" : "Retired"}
+            </span>
+          )}
         </>
       );
-    case 'project':
+    case "project":
       return (
         <span className="ib-sp-rs">
           <span className="ib-sp-p" dir="auto" title={row.root}>
             <Marked text={row.name} marks={row.name_marks} />
           </span>
-          <Secondary parts={['Project', <bdi title={row.root}>{row.root}</bdi>]} />
+          <Secondary
+            parts={["Project", <bdi title={row.root}>{row.root}</bdi>]}
+          />
         </span>
       );
   }
@@ -198,26 +296,31 @@ function keepInputFocus(event: ReactMouseEvent): void {
 }
 
 export default function SearchPalette(props: SearchPaletteProps) {
-  const { open, phone, currentProject, projects, onClose, onOpenResult } = props;
+  const { open, phone, currentProject, projects, onClose, onOpenResult } =
+    props;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   /** An IME composition is under way in the input (its Escape is not the palette's). */
   const composing = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
-  const uid = useId().replace(/[^A-Za-z0-9_-]/g, '');
+  const uid = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const listId = `ib-sp-list-${uid}`;
   const optionId = (i: number) => `ib-sp-o-${uid}-${i}`;
 
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState("");
   const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
   const [answered, setAnswered] = useState<Answered | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
-  const [expanded, setExpanded] = useState<Partial<Record<InboxSearchGroupId, InboxSearchRow[]>>>({});
+  const [expanded, setExpanded] = useState<
+    Partial<Record<InboxSearchGroupId, InboxSearchRow[]>>
+  >({});
   const [hl, setHl] = useState<number | null>(null);
-  const [menu, setMenu] = useState<{ kind: FilterKind; hl: number } | null>(null);
-  const [live, setLive] = useState('');
+  const [menu, setMenu] = useState<{ kind: FilterKind; hl: number } | null>(
+    null
+  );
+  const [live, setLive] = useState("");
   const [fades, setFades] = useState({ top: false, bottom: false });
 
   const names = useMemo(() => projectNames(projects), [projects]);
@@ -228,32 +331,35 @@ export default function SearchPalette(props: SearchPaletteProps) {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
-      if (typeof dialog.showModal === 'function') {
+      if (typeof dialog.showModal === "function") {
         try {
           dialog.showModal();
         } catch {
-          dialog.setAttribute('open', '');
+          dialog.setAttribute("open", "");
         }
-      } else dialog.setAttribute('open', '');
+      } else dialog.setAttribute("open", "");
       inputRef.current?.focus();
     } else if (!open && dialog.open) {
-      if (typeof dialog.close === 'function') dialog.close();
-      else dialog.removeAttribute('open');
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
     }
   }, [open]);
 
   // Every open starts from an empty query, with the Project chip on the project open in the list.
-  const startFilters = useMemo<SearchFilters>(() => ({ ...NO_FILTERS, project: currentProject }), [currentProject]);
+  const startFilters = useMemo<SearchFilters>(
+    () => ({ ...NO_FILTERS, project: currentProject }),
+    [currentProject]
+  );
   useLayoutEffect(() => {
     if (!open) return;
-    setQ('');
+    setQ("");
     setFilters(startFilters);
     setExpanded({});
     setMenu(null);
     setError(false);
     setHl(null);
     setAnswered(null);
-    setLive('');
+    setLive("");
     // startFilters is read at the open only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -283,13 +389,19 @@ export default function SearchPalette(props: SearchPaletteProps) {
       const key = JSON.stringify([query.trim(), nextFilters]);
       setPending(true);
       setError(false);
-      searchInbox({ q: query, ...nextFilters, current: currentProject }, controller.signal)
+      searchInbox(
+        { q: query, ...nextFilters, current: currentProject },
+        controller.signal
+      )
         .then((model) => {
           if (seq !== requestSeq.current) return;
           if (model.indexing) {
             // Skeletons and the indexing line until the index is built; ask again.
             setAnswered({ key, q: query.trim(), model });
-            retryTimer.current = setTimeout(() => run(query, nextFilters), SEARCH_INDEXING_RETRY_MS);
+            retryTimer.current = setTimeout(
+              () => run(query, nextFilters),
+              SEARCH_INDEXING_RETRY_MS
+            );
             return;
           }
           setPending(false);
@@ -298,20 +410,24 @@ export default function SearchPalette(props: SearchPaletteProps) {
           setLive(countWords(model, query, filtersSet(nextFilters)));
         })
         .catch((cause) => {
-          if (seq !== requestSeq.current || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+          if (
+            seq !== requestSeq.current ||
+            (cause instanceof DOMException && cause.name === "AbortError")
+          )
+            return;
           setPending(false);
           setError(true);
-          setLive('Search is not answering.');
+          setLive("Search is not answering.");
           openWhenSettled.current = false;
         });
     },
-    [currentProject],
+    [currentProject]
   );
 
   // The first answer of an open: at once.
   useEffect(() => {
     if (!open) return;
-    run('', startFilters);
+    run("", startFilters);
     return () => {
       clearTimers();
       inflight.current?.abort();
@@ -325,7 +441,10 @@ export default function SearchPalette(props: SearchPaletteProps) {
     setQ(value);
     setPending(true);
     clearTimers();
-    debounceTimer.current = setTimeout(() => run(value, filters), SEARCH_DEBOUNCE_MS);
+    debounceTimer.current = setTimeout(
+      () => run(value, filters),
+      SEARCH_DEBOUNCE_MS
+    );
   };
 
   const changeFilters = (next: SearchFilters) => {
@@ -339,9 +458,15 @@ export default function SearchPalette(props: SearchPaletteProps) {
   };
 
   // ── options ──
-  const groups: SearchGroupView[] = useMemo(() => (answered && !answered.model.indexing ? searchGroups(answered.model, expanded) : []), [answered, expanded]);
+  const groups: SearchGroupView[] = useMemo(
+    () =>
+      answered && !answered.model.indexing
+        ? searchGroups(answered.model, expanded)
+        : [],
+    [answered, expanded]
+  );
   const options = useMemo(() => groups.flatMap((g) => g.options), [groups]);
-  const optionsKey = answered?.key ?? '';
+  const optionsKey = answered?.key ?? "";
   // The highlight snaps to the first row when the rows change (a new answer), never while arrowing.
   useLayoutEffect(() => {
     setHl(options.length > 0 ? 0 : null);
@@ -349,7 +474,13 @@ export default function SearchPalette(props: SearchPaletteProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optionsKey]);
   useEffect(() => {
-    if (!openWhenSettled.current || pending || !answered || answered.model.indexing) return;
+    if (
+      !openWhenSettled.current ||
+      pending ||
+      !answered ||
+      answered.model.indexing
+    )
+      return;
     openWhenSettled.current = false;
     if (options.length > 0) activate(0, false);
     // activate reads the settled answer.
@@ -358,7 +489,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
 
   useLayoutEffect(() => {
     if (hl === null) return;
-    document.getElementById(optionId(hl))?.scrollIntoView?.({ block: 'nearest' });
+    document
+      .getElementById(optionId(hl))
+      ?.scrollIntoView?.({ block: "nearest" });
     // optionId is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hl]);
@@ -369,31 +502,46 @@ export default function SearchPalette(props: SearchPaletteProps) {
     if (!list) return;
     const top = list.scrollTop > 1;
     const bottom = list.scrollTop + list.clientHeight < list.scrollHeight - 1;
-    setFades((f) => (f.top === top && f.bottom === bottom ? f : { top, bottom }));
+    setFades((f) =>
+      f.top === top && f.bottom === bottom ? f : { top, bottom }
+    );
   }, []);
   useLayoutEffect(measure);
   useEffect(() => {
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
   }, [measure]);
 
-  const expand = async (option: Extract<SearchOption, { kind: 'more' }>, index: number) => {
+  const expand = async (
+    option: Extract<SearchOption, { kind: "more" }>,
+    index: number
+  ) => {
     if (!answered) return;
     // Focus stays in the input, so the arrows go on from the expanded group.
     inputRef.current?.focus();
     const already = expanded[option.group] ?? null;
     const offset = already ? already.length : 0;
     try {
-      const model = await searchInbox({ q: answered.q, ...filters, current: currentProject, group: option.group, offset, limit: SEARCH_PAGE });
+      const model = await searchInbox({
+        q: answered.q,
+        ...filters,
+        current: currentProject,
+        group: option.group,
+        offset,
+        limit: SEARCH_PAGE,
+      });
       const more = model.groups?.[option.group] ?? [];
-      setExpanded((current) => ({ ...current, [option.group]: [...(already ?? []), ...more] }));
+      setExpanded((current) => ({
+        ...current,
+        [option.group]: [...(already ?? []), ...more],
+      }));
       setHl(index);
     } catch {
       setError(true);
     }
   };
 
-  const close = (reason: 'dismissed' | 'opened') => {
+  const close = (reason: "dismissed" | "opened") => {
     setMenu(null);
     clearTimers();
     inflight.current?.abort();
@@ -403,11 +551,11 @@ export default function SearchPalette(props: SearchPaletteProps) {
   function activate(index: number, newTab: boolean) {
     const option = options[index];
     if (!option || !answered) return;
-    if (option.kind === 'more') {
+    if (option.kind === "more") {
       void expand(option, index);
       return;
     }
-    if (option.kind === 'recent-q') {
+    if (option.kind === "recent-q") {
       setQ(option.q);
       run(option.q, filters);
       inputRef.current?.focus();
@@ -416,12 +564,17 @@ export default function SearchPalette(props: SearchPaletteProps) {
     const target = resultTarget(option.row, answered.model.terms ?? []);
     if (newTab) {
       // A new tab opens the same place; this palette stays open (as Workspaces').
-      window.open(`${window.location.pathname}${window.location.search}${target.hash}`, '_blank', 'noopener');
+      window.open(
+        `${window.location.pathname}${window.location.search}${target.hash}`,
+        "_blank",
+        "noopener"
+      );
       return;
     }
     // Recent searches: written only when a result is opened, and only for words.
-    if (answered.q && (answered.model.terms ?? []).length > 0) void saveRecentSearch({ q: answered.q }).catch(() => {});
-    close('opened');
+    if (answered.q && (answered.model.terms ?? []).length > 0)
+      void saveRecentSearch({ q: answered.q }).catch(() => {});
+    close("opened");
     onOpenResult(target.hash, target.land);
   }
 
@@ -431,7 +584,11 @@ export default function SearchPalette(props: SearchPaletteProps) {
     } catch {
       return;
     }
-    setAnswered((current) => (current ? { ...current, model: { ...current.model, recent_searches: [] } } : current));
+    setAnswered((current) =>
+      current
+        ? { ...current, model: { ...current.model, recent_searches: [] } }
+        : current
+    );
     inputRef.current?.focus();
   };
 
@@ -439,14 +596,20 @@ export default function SearchPalette(props: SearchPaletteProps) {
   const onInputKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     // While an IME composes, its keys are its own (candidate lists use the arrows, Escape cancels the composition).
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (options.length === 0) return;
-      const down = event.key === 'ArrowDown';
-      setHl((current) => (current === null ? (down ? 0 : options.length - 1) : (current + (down ? 1 : -1) + options.length) % options.length));
+      const down = event.key === "ArrowDown";
+      setHl((current) =>
+        current === null
+          ? down
+            ? 0
+            : options.length - 1
+          : (current + (down ? 1 : -1) + options.length) % options.length
+      );
       return;
     }
-    if (event.key === 'Enter') {
+    if (event.key === "Enter") {
       // (An IME's Enter, which commits text, returned above: it never opens a result.)
       event.preventDefault();
       const newTab = event.metaKey || event.ctrlKey;
@@ -463,31 +626,42 @@ export default function SearchPalette(props: SearchPaletteProps) {
   const onDialogKey = (event: ReactKeyboardEvent<HTMLDialogElement>) => {
     // The open palette's keys are its own: nothing reaches the window's shortcuts behind it.
     event.stopPropagation();
-    if (event.key === 'Escape') {
+    if (event.key === "Escape") {
       if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       if (menu) {
         const kind = menu.kind;
         setMenu(null);
-        filtersRef.current?.querySelector<HTMLElement>(`[data-chip="${kind}"]`)?.focus();
-      } else close('dismissed');
+        filtersRef.current
+          ?.querySelector<HTMLElement>(`[data-chip="${kind}"]`)
+          ?.focus();
+      } else close("dismissed");
       return;
     }
-    if (event.key === 'Tab') {
+    if (event.key === "Tab") {
       if (menu) setMenu(null);
-      const items = [...(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((el) => el.getClientRects().length > 0);
+      const items = [
+        ...(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []),
+      ].filter((el) => el.getClientRects().length > 0);
       if (items.length === 0) return;
       const at = items.indexOf(document.activeElement as HTMLElement);
       event.preventDefault();
-      items[(at + (event.shiftKey ? -1 : 1) + items.length) % items.length]!.focus();
+      items[
+        (at + (event.shiftKey ? -1 : 1) + items.length) % items.length
+      ]!.focus();
     }
   };
 
   // ── filter chips and their menus ──
-  const menuOptions = (kind: FilterKind): { value: string | null; label: string }[] =>
-    kind === 'project'
-      ? [{ value: null, label: 'All projects' }, ...projects.map((p) => ({ value: p.id, label: projectName(p.id) }))]
-      : kind === 'status'
+  const menuOptions = (
+    kind: FilterKind
+  ): { value: string | null; label: string }[] =>
+    kind === "project"
+      ? [
+          { value: null, label: "All projects" },
+          ...projects.map((p) => ({ value: p.id, label: projectName(p.id) })),
+        ]
+      : kind === "status"
         ? STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
         : FROM_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
 
@@ -502,24 +676,30 @@ export default function SearchPalette(props: SearchPaletteProps) {
   const pick = (kind: FilterKind, value: string | null) => {
     setMenu(null);
     changeFilters({ ...filters, [kind]: value } as SearchFilters);
-    requestAnimationFrame(() => filtersRef.current?.querySelector<HTMLElement>(`[data-chip="${kind}"]`)?.focus());
+    requestAnimationFrame(() =>
+      filtersRef.current
+        ?.querySelector<HTMLElement>(`[data-chip="${kind}"]`)
+        ?.focus()
+    );
   };
   const menuRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!menu) return;
-    menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[menu.hl]?.focus();
+    menuRef.current
+      ?.querySelectorAll<HTMLElement>('[role="menuitemradio"]')
+      [menu.hl]?.focus();
   }, [menu]);
   const onMenuKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!menu) return;
     const items = menuOptions(menu.kind);
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const step = event.key === "ArrowDown" ? 1 : -1;
       setMenu({ ...menu, hl: (menu.hl + step + items.length) % items.length });
-    } else if (event.key === 'Home' || event.key === 'End') {
+    } else if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
-      setMenu({ ...menu, hl: event.key === 'Home' ? 0 : items.length - 1 });
-    } else if (event.key === 'Enter' || event.key === ' ') {
+      setMenu({ ...menu, hl: event.key === "Home" ? 0 : items.length - 1 });
+    } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       pick(menu.kind, items[menu.hl]!.value);
     }
@@ -529,10 +709,15 @@ export default function SearchPalette(props: SearchPaletteProps) {
     if (!menu) return;
     const onDown = (event: PointerEvent) => {
       const target = event.target as Element | null;
-      if (target && !target.closest('.ib-sp-menu') && !target.closest('[data-chip]')) setMenu(null);
+      if (
+        target &&
+        !target.closest(".ib-sp-menu") &&
+        !target.closest("[data-chip]")
+      )
+        setMenu(null);
     };
-    document.addEventListener('pointerdown', onDown, true);
-    return () => document.removeEventListener('pointerdown', onDown, true);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
   }, [menu]);
 
   const chip = (kind: FilterKind) => {
@@ -543,7 +728,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
         type="button"
         className="ib-sp-fchip"
         data-chip={kind}
-        data-set={set ? '' : undefined}
+        data-set={set ? "" : undefined}
         aria-haspopup="menu"
         aria-expanded={menu?.kind === kind}
         title={label}
@@ -555,14 +740,29 @@ export default function SearchPalette(props: SearchPaletteProps) {
         <Icon name="chevD" />
       </button>
     );
-    if (!set) return <span key={kind} className="ib-sp-fcell">{button}</span>;
+    if (!set)
+      return (
+        <span key={kind} className="ib-sp-fcell">
+          {button}
+        </span>
+      );
     return (
       <span key={kind} className="ib-sp-fcell ib-sp-fwrap">
         {button}
-        <button type="button" className="ib-sp-fx" data-unset={kind} aria-label={`Clear the ${kind} filter`} onClick={() => {
-          changeFilters({ ...filters, [kind]: null } as SearchFilters);
-          requestAnimationFrame(() => filtersRef.current?.querySelector<HTMLElement>(`[data-chip="${kind}"]`)?.focus());
-        }}>
+        <button
+          type="button"
+          className="ib-sp-fx"
+          data-unset={kind}
+          aria-label={`Clear the ${kind} filter`}
+          onClick={() => {
+            changeFilters({ ...filters, [kind]: null } as SearchFilters);
+            requestAnimationFrame(() =>
+              filtersRef.current
+                ?.querySelector<HTMLElement>(`[data-chip="${kind}"]`)
+                ?.focus()
+            );
+          }}
+        >
           <Icon name="x" />
         </button>
       </span>
@@ -572,25 +772,41 @@ export default function SearchPalette(props: SearchPaletteProps) {
   const menuEl = (() => {
     if (!menu) return null;
     const items = menuOptions(menu.kind);
-    const chipEl = filtersRef.current?.querySelector<HTMLElement>(`[data-chip="${menu.kind}"]`);
-    const left = chipEl?.closest<HTMLElement>('.ib-sp-fcell')?.offsetLeft ?? 10;
-    const label = menu.kind === 'project' ? 'Project' : menu.kind === 'status' ? 'Status' : 'From';
+    const chipEl = filtersRef.current?.querySelector<HTMLElement>(
+      `[data-chip="${menu.kind}"]`
+    );
+    const left = chipEl?.closest<HTMLElement>(".ib-sp-fcell")?.offsetLeft ?? 10;
+    const label =
+      menu.kind === "project"
+        ? "Project"
+        : menu.kind === "status"
+          ? "Status"
+          : "From";
     return (
-      <div ref={menuRef} className="ib-sp-menu" role="menu" aria-label={label} style={phone ? undefined : { left }} onKeyDown={onMenuKey}>
+      <div
+        ref={menuRef}
+        className="ib-sp-menu"
+        role="menu"
+        aria-label={label}
+        style={phone ? undefined : { left }}
+        onKeyDown={onMenuKey}
+      >
         {items.map((item, i) => {
           const checked = filters[menu.kind] === item.value;
           return (
             <div
-              key={item.value ?? 'any'}
+              key={item.value ?? "any"}
               className="ib-sp-mi"
               role="menuitemradio"
               tabIndex={-1}
               aria-checked={checked}
-              data-hl={menu.hl === i ? '' : undefined}
+              data-hl={menu.hl === i ? "" : undefined}
               onPointerMove={() => menu.hl !== i && setMenu({ ...menu, hl: i })}
               onClick={() => pick(menu.kind, item.value)}
             >
-              <span className="ib-sp-mck">{checked && <Icon name="check" />}</span>
+              <span className="ib-sp-mck">
+                {checked && <Icon name="check" />}
+              </span>
               <span className="ib-sp-ml" dir="auto" title={item.label}>
                 {item.label}
               </span>
@@ -611,7 +827,11 @@ export default function SearchPalette(props: SearchPaletteProps) {
         <div className="ib-sp-empty">
           <span>Search isn&rsquo;t answering.</span>
           <span className="ib-sp-e2">
-            <button type="button" data-search-retry="" onClick={() => run(q, filters)}>
+            <button
+              type="button"
+              data-search-retry=""
+              onClick={() => run(q, filters)}
+            >
               Try again
             </button>
           </span>
@@ -625,21 +845,46 @@ export default function SearchPalette(props: SearchPaletteProps) {
         <>
           <div className="ib-sp-group">
             <div className="ib-sp-gh">Threads</div>
-            <div className="ib-sp-skel"><i style={{ width: '62%' }} /><i /></div>
-            <div className="ib-sp-skel"><i style={{ width: '48%' }} /><i /></div>
+            <div className="ib-sp-skel">
+              <i style={{ width: "62%" }} />
+              <i />
+            </div>
+            <div className="ib-sp-skel">
+              <i style={{ width: "48%" }} />
+              <i />
+            </div>
           </div>
           <div className="ib-sp-group">
             <div className="ib-sp-gh">Messages</div>
-            {indexing && <div className="ib-sp-indexing" data-search-indexing="">Indexing {answered!.model.threads.toLocaleString('en-US')} threads&hellip;</div>}
-            <div className="ib-sp-skel"><i style={{ width: '78%' }} /><i /></div>
-            <div className="ib-sp-skel"><i style={{ width: '70%' }} /><i /></div>
-            <div className="ib-sp-skel"><i style={{ width: '56%' }} /><i /></div>
+            {indexing && (
+              <div className="ib-sp-indexing" data-search-indexing="">
+                Indexing {answered!.model.threads.toLocaleString("en-US")}{" "}
+                threads&hellip;
+              </div>
+            )}
+            <div className="ib-sp-skel">
+              <i style={{ width: "78%" }} />
+              <i />
+            </div>
+            <div className="ib-sp-skel">
+              <i style={{ width: "70%" }} />
+              <i />
+            </div>
+            <div className="ib-sp-skel">
+              <i style={{ width: "56%" }} />
+              <i />
+            </div>
           </div>
         </>
       );
     }
     if (options.length === 0) {
-      if (!answered.q && !filtered) return <div className="ib-sp-empty ib-sp-quiet">Type to search threads, messages, files and decisions.</div>;
+      if (!answered.q && !filtered)
+        return (
+          <div className="ib-sp-empty ib-sp-quiet">
+            Type to search threads, messages, files and decisions.
+          </div>
+        );
       const scope = scopeWords(filters, projectName);
       return (
         <div className="ib-sp-empty" data-search-none="">
@@ -649,20 +894,24 @@ export default function SearchPalette(props: SearchPaletteProps) {
                 No matches for &ldquo;<bdi>{answered.q}</bdi>&rdquo;
               </>
             ) : (
-              'No threads match these filters'
+              "No threads match these filters"
             )}
           </span>
           {scope.length > 0 && (
             <span className="ib-sp-e2">
-              Searched only{' '}
+              Searched only{" "}
               {scope.map((s, i) => (
                 <span key={i}>
-                  {i > 0 && ', '}
+                  {i > 0 && ", "}
                   <bdi>{s}</bdi>
                 </span>
               ))}
-              .{' '}
-              <button type="button" data-clear-filters="" onClick={clearFilters}>
+              .{" "}
+              <button
+                type="button"
+                data-clear-filters=""
+                onClick={clearFilters}
+              >
                 Search everywhere
               </button>
             </span>
@@ -673,12 +922,27 @@ export default function SearchPalette(props: SearchPaletteProps) {
     return groups.map((group) => {
       const headingId = `ib-sp-g-${uid}-${group.id}`;
       return (
-        <div key={group.id} className="ib-sp-group" role="group" aria-labelledby={headingId} data-search-group={group.id}>
+        <div
+          key={group.id}
+          className="ib-sp-group"
+          role="group"
+          aria-labelledby={headingId}
+          data-search-group={group.id}
+        >
           <div className="ib-sp-gh" id={headingId} onMouseDown={keepInputFocus}>
             {group.heading}
-            {group.total !== null && <span className="ib-sp-gn">{group.total.toLocaleString('en-US')}</span>}
-            {group.id === 'recent-searches' && (
-              <button type="button" className="ib-sp-gclear" data-clear-recent="" onClick={() => void clearRecent()}>
+            {group.total !== null && (
+              <span className="ib-sp-gn">
+                {group.total.toLocaleString("en-US")}
+              </span>
+            )}
+            {group.id === "recent-searches" && (
+              <button
+                type="button"
+                className="ib-sp-gclear"
+                data-clear-recent=""
+                onClick={() => void clearRecent()}
+              >
                 Clear
               </button>
             )}
@@ -689,16 +953,22 @@ export default function SearchPalette(props: SearchPaletteProps) {
             const selected = hl === i;
             const common = {
               id: optionId(i),
-              role: 'option' as const,
-              'aria-selected': selected,
-              'data-option': i,
+              role: "option" as const,
+              "aria-selected": selected,
+              "data-option": i,
               onPointerMove: () => hl !== i && setHl(i),
               onMouseDown: keepInputFocus,
-              onClick: (event: ReactMouseEvent) => activate(i, event.metaKey || event.ctrlKey),
+              onClick: (event: ReactMouseEvent) =>
+                activate(i, event.metaKey || event.ctrlKey),
             };
-            if (option.kind === 'recent-q') {
+            if (option.kind === "recent-q") {
               return (
-                <div key={`q-${option.q}`} className="ib-sp-row" {...common} data-recent-search="">
+                <div
+                  key={`q-${option.q}`}
+                  className="ib-sp-row"
+                  {...common}
+                  data-recent-search=""
+                >
                   <Icon name="clock" className="ib-sp-mk" />
                   <span className="ib-sp-rs">
                     <span className="ib-sp-p" dir="auto" title={option.q}>
@@ -708,9 +978,14 @@ export default function SearchPalette(props: SearchPaletteProps) {
                 </div>
               );
             }
-            if (option.kind === 'more') {
+            if (option.kind === "more") {
               return (
-                <div key={`more-${option.group}`} className="ib-sp-row ib-sp-more" {...common} data-show-more={option.group}>
+                <div
+                  key={`more-${option.group}`}
+                  className="ib-sp-row ib-sp-more"
+                  {...common}
+                  data-show-more={option.group}
+                >
                   <Icon name="chevD" className="ib-sp-mk" />
                   <span className="ib-sp-rs">
                     <span className="ib-sp-p">{moreLabel(option)}</span>
@@ -720,8 +995,18 @@ export default function SearchPalette(props: SearchPaletteProps) {
             }
             const row = option.row;
             return (
-              <div key={`${row.type}-${row.id}`} className="ib-sp-row" {...common} data-result={row.type} data-result-id={row.id}>
-                <RowBody row={row} phone={phone} projectName={projectName(row.project.id)} />
+              <div
+                key={`${row.type}-${row.id}`}
+                className="ib-sp-row"
+                {...common}
+                data-result={row.type}
+                data-result-id={row.id}
+              >
+                <RowBody
+                  row={row}
+                  phone={phone}
+                  projectName={projectName(row.project.id)}
+                />
               </div>
             );
           })}
@@ -739,7 +1024,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
       aria-modal="true"
       aria-label="Search the Inbox"
       data-search-palette=""
-      data-phone={phone ? '' : undefined}
+      data-phone={phone ? "" : undefined}
       onKeyDown={onDialogKey}
       onCancel={(event) => {
         // Escape on a control is handled above (a menu first); this is Escape with focus nowhere in particular.
@@ -747,14 +1032,20 @@ export default function SearchPalette(props: SearchPaletteProps) {
         // An Escape that cancelled an IME composition closes nothing.
         if (composing.current) return;
         if (menu) setMenu(null);
-        else close('dismissed');
+        else close("dismissed");
       }}
       onClick={(event) => {
         // A click on the backdrop (outside the panel's box) closes it.
         const dialog = dialogRef.current;
         if (!dialog || event.target !== dialog) return;
         const r = dialog.getBoundingClientRect();
-        if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) close('dismissed');
+        if (
+          event.clientX < r.left ||
+          event.clientX > r.right ||
+          event.clientY < r.top ||
+          event.clientY > r.bottom
+        )
+          close("dismissed");
       }}
     >
       <div className="ib-sp-inrow">
@@ -771,7 +1062,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
           aria-expanded="true"
           aria-autocomplete="list"
           aria-controls={listId}
-          aria-activedescendant={hl !== null && options[hl] ? optionId(hl) : undefined}
+          aria-activedescendant={
+            hl !== null && options[hl] ? optionId(hl) : undefined
+          }
           placeholder="Search threads, messages, files and decisions"
           aria-label="Search threads, messages, files and decisions"
           dir="auto"
@@ -789,37 +1082,58 @@ export default function SearchPalette(props: SearchPaletteProps) {
             }, 0);
           }}
         />
-        <button type="button" className="ib-sp-cancel" data-search-cancel="" onClick={() => close('dismissed')}>
+        <button
+          type="button"
+          className="ib-sp-cancel"
+          data-search-cancel=""
+          onClick={() => close("dismissed")}
+        >
           Cancel
         </button>
       </div>
       <div className="ib-sp-filters" ref={filtersRef}>
-        {chip('project')}
-        {chip('status')}
-        {chip('from')}
+        {chip("project")}
+        {chip("status")}
+        {chip("from")}
         {anyFilter && (
-          <button type="button" className="ib-sp-clear" data-clear-filters="" onClick={clearFilters}>
+          <button
+            type="button"
+            className="ib-sp-clear"
+            data-clear-filters=""
+            onClick={clearFilters}
+          >
             Clear filters
           </button>
         )}
         {menuEl}
       </div>
       <div className="ib-sp-frame">
-        <div className="ib-sp-fade ib-sp-top" data-on={fades.top ? '' : undefined} />
+        <div
+          className="ib-sp-fade ib-sp-top"
+          data-on={fades.top ? "" : undefined}
+        />
         <div
           ref={listRef}
           id={listId}
           className="ib-sp-list"
           role="listbox"
           aria-label="Search results"
-          data-dim={pending && answered && !indexing ? '' : undefined}
+          data-dim={pending && answered && !indexing ? "" : undefined}
           onScroll={measure}
         >
           {body}
         </div>
-        <div className="ib-sp-fade ib-sp-bot" data-on={fades.bottom ? '' : undefined} />
+        <div
+          className="ib-sp-fade ib-sp-bot"
+          data-on={fades.bottom ? "" : undefined}
+        />
       </div>
-      <div className="ib-sr" role="status" aria-live="polite" data-search-live="">
+      <div
+        className="ib-sr"
+        role="status"
+        aria-live="polite"
+        data-search-live=""
+      >
         {live}
       </div>
     </dialog>

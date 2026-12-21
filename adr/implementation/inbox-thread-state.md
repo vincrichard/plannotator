@@ -23,7 +23,7 @@ Where the rules live: the store (`packages/shared/inbox/store.ts`: `listRow`, `r
 Derived, never stored, in this order:
 
 | State | When |
-|---|---|
+| --- | --- |
 | `superseded` | A later agent message in the thread replaced it (`superseded_by`) |
 | `closed` | Its message is closed by the archive, or a Mark read set it aside (`set_aside`) |
 | `open` | No answer |
@@ -35,7 +35,7 @@ Derived, never stored, in this order:
 The six sections, shown in this fixed order: Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet. A thread is in exactly one. The first rule that holds wins:
 
 | # | Rule | Section |
-|---|---|---|
+| --- | --- | --- |
 | 1 | Archived: resolved and not came back | Quiet |
 | 2 | Mark read stands (made after the archive line when the thread is resolved) | Quiet ("Read") |
 | 3 | An open question carries `Stopped:` | Stopped on you |
@@ -53,7 +53,7 @@ Inside a section, newest first by the thread's latest message (`last_at`), ties 
 ## The two list views
 
 | View | Route | Archived threads |
-|---|---|---|
+| --- | --- | --- |
 | Default | `GET /api/inbox/threads` (`archived=include`) | In Quiet, like any quiet thread. The phone's door forwards this route as it is, so a phone that draws the sections keeps every thread |
 | The window's | `GET /api/inbox/threads?archived=exclude` plus `GET /api/inbox/threads/archived` | Out of every section; listed newest archived first (`resolved_at`, ties on the thread id) by the archived route, which Settings' Archived block reads |
 
@@ -62,7 +62,7 @@ A came-back thread is in the sections in both views and is not in the archived l
 ## Events
 
 | Event | Route (window) | What it writes |
-|---|---|---|
+| --- | --- | --- |
 | Agent message, new thread | `send_message` without `reply_to` | A root. Routing: with a `thread` name, the newest open thread of that name in the project, else a new thread. Without one, the newest unnamed thread the sender session started in the project, only while that one is open; it never falls back to an older open thread. Otherwise, and for a sender with no session, a new thread. An archived thread is never joined |
 | Agent reply | `send_message` with `reply_to` | A message in that thread, archived or not. Archived: it lands after the line |
 | Agent question | either of the above, with `:::question` blocks | The message and one question record per block |
@@ -83,7 +83,7 @@ A came-back thread is in the sections in both views and is not in the archived l
 Columns are the state before the event: **Asks** (Stopped, Holding or Waiting), **New**, **Sent**, **Read** (Quiet by Mark read), **Quiet**, **Archived**, **Came back**. A cell names the state after it. "Asks" means the section of the strongest open question. **Archived** covers two cases that answer the person's writes differently: no agent wrote after the archive line (every write is refused, `409 thread_resolved`), and a thread that came back and returned to the archive once handled (its later messages behave as an open thread's; its earlier ones stay closed). An archived thread has no open or picked question, or it would have come back. The Archived cells are proved on a real store by "the Archived column" tests in `store.test.ts`.
 
 | Event | Asks | New | Sent | Read | Quiet | Archived | Came back |
-|---|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- | --- |
 | Agent message, asks nothing | Asks (moves up) | New | New | New; the questions it closed stay closed | New | `reply_to`: Came back, New. Without it: a new thread starts; this one stays Archived | Came back |
 | Agent question | Asks | Asks | Asks | Asks | Asks | `reply_to`: Came back, Asks | Came back, Asks |
 | Supersede | Asks if anything is still open, else New | Asks or New | Asks or New | Asks or New | Asks or New | Refused (`invalid_supersedes`): nothing in it is open or picked | as for an open thread |

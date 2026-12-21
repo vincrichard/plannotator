@@ -1,50 +1,79 @@
-import { useState } from 'react';
-import { inboxAttachmentKindLabel, isInboxAnnotatableKind, readInboxAttachmentKind, type InboxAttachmentState } from '@plannotator/core/inbox-types';
-import { attachmentDownloadUrl, attachmentImageUrl, imageFitsWithin, readableVersion, WIDE_IMAGE_RATIO } from '../attachments';
-import { formatBytes, plural, shortTime, whenTime } from '../format';
-import { Icon, type IconName } from '../icons';
-import { FileName } from './FileName';
+import {
+  inboxAttachmentKindLabel,
+  isInboxAnnotatableKind,
+  readInboxAttachmentKind,
+  type InboxAttachmentState,
+} from "@plannotator/core/inbox-types";
+import { useState } from "react";
+
+import {
+  attachmentDownloadUrl,
+  attachmentImageUrl,
+  imageFitsWithin,
+  readableVersion,
+  WIDE_IMAGE_RATIO,
+} from "../attachments";
+import { formatBytes, plural, shortTime, whenTime } from "../format";
+import { Icon, type IconName } from "../icons";
+import { FileName } from "./FileName";
 
 /** The icon a tile (and the stepper's list) shows for a file of this kind. */
 export function iconOf(attachment: InboxAttachmentState): IconName {
   switch (readInboxAttachmentKind(attachment.kind)) {
-    case 'html':
-    case 'code':
-      return 'code';
-    case 'mermaid':
-    case 'graphviz':
-      return 'diagram';
-    case 'image':
-      return 'photo';
-    case 'file':
-      return 'cube';
+    case "html":
+    case "code":
+      return "code";
+    case "mermaid":
+    case "graphviz":
+      return "diagram";
+    case "image":
+      return "photo";
+    case "file":
+      return "cube";
     default:
-      return 'doc';
+      return "doc";
   }
 }
 
 /** "1280 × 800, 79 KB" for an image; "PDF, 2.3 MB" otherwise. */
 function sizeLine(attachment: InboxAttachmentState): string {
   const size = formatBytes(attachment.current?.size ?? attachment.size);
-  if (readInboxAttachmentKind(attachment.kind) === 'image' && attachment.width && attachment.height) return `${attachment.width} × ${attachment.height}, ${size}`;
+  if (
+    readInboxAttachmentKind(attachment.kind) === "image" &&
+    attachment.width &&
+    attachment.height
+  )
+    return `${attachment.width} × ${attachment.height}, ${size}`;
   return `${inboxAttachmentKindLabel(attachment.kind, attachment.name, attachment.media_type)}, ${size}`;
 }
 
 /** The changed line a tile or caption shows, or null when the file on disk is what was sent. */
-export function changedLine(attachment: InboxAttachmentState, short = false): string | null {
+export function changedLine(
+  attachment: InboxAttachmentState,
+  short = false
+): string | null {
   if (attachment.unavailable) {
-    if (short) return attachment.unavailable.code === 'attachment_missing' ? 'No longer on disk' : 'Changed type';
-    return attachment.unavailable.code === 'attachment_missing' ? 'No longer on disk; the sent version opens' : 'Changed type; the sent version opens';
+    if (short)
+      return attachment.unavailable.code === "attachment_missing"
+        ? "No longer on disk"
+        : "Changed type";
+    return attachment.unavailable.code === "attachment_missing"
+      ? "No longer on disk; the sent version opens"
+      : "Changed type; the sent version opens";
   }
   if (attachment.changed_since_sent && attachment.current) {
     // Short (a tile, a caption, the step list): the time today, else the day, so the count beside it keeps its room.
-    return short ? `Changed ${shortTime(attachment.current.mtime)}` : `Changed since it was sent, edited ${whenTime(attachment.current.mtime)}`;
+    return short
+      ? `Changed ${shortTime(attachment.current.mtime)}`
+      : `Changed since it was sent, edited ${whenTime(attachment.current.mtime)}`;
   }
   return null;
 }
 
 /** Whether the window opens this attachment in its pane (every viewer kind), or offers it as a download (a PDF, any other file, and a kind it does not know). */
-export function opensInWindow(attachment: Pick<InboxAttachmentState, 'kind'>): boolean {
+export function opensInWindow(
+  attachment: Pick<InboxAttachmentState, "kind">
+): boolean {
   return isInboxAnnotatableKind(attachment.kind);
 }
 
@@ -68,7 +97,12 @@ export function ImageGallery({
   return (
     <div className="ib-gallery" data-image-gallery="">
       {images.map((image) => (
-        <GalleryImage key={image.id} image={image} count={annotationCounts.get(image.path) ?? 0} onOpen={onOpen} />
+        <GalleryImage
+          key={image.id}
+          image={image}
+          count={annotationCounts.get(image.path) ?? 0}
+          onOpen={onOpen}
+        />
       ))}
     </div>
   );
@@ -77,8 +111,19 @@ export function ImageGallery({
 /** Tall images are cropped to this width-to-height ratio in the row. */
 const TALL_RATIO = 0.62;
 
-function GalleryImage({ image, count, onOpen }: { image: InboxAttachmentState; count: number; onOpen: (attachment: InboxAttachmentState) => void }) {
-  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+function GalleryImage({
+  image,
+  count,
+  onOpen,
+}: {
+  image: InboxAttachmentState;
+  count: number;
+  onOpen: (attachment: InboxAttachmentState) => void;
+}) {
+  const [natural, setNatural] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const [failed, setFailed] = useState(false);
   const width = natural?.width ?? image.width ?? 4;
   const height = natural?.height ?? image.height ?? 3;
@@ -89,19 +134,26 @@ function GalleryImage({ image, count, onOpen }: { image: InboxAttachmentState; c
   const src = attachmentImageUrl(image, readableVersion(image));
   const changed = changedLine(image, true);
   // A changed image keeps its comment count beside the changed line.
-  const detail = `${changed ?? sizeLine(image)}${count > 0 ? `, ${plural(count, 'comment')}` : ''}`;
-  const label = `View ${image.name}, ${inboxAttachmentKindLabel(image.kind, image.name, image.media_type)}${changed ? `, ${changed.toLowerCase()}` : ''}${count > 0 ? `, ${plural(count, 'comment')}` : ''}`;
+  const detail = `${changed ?? sizeLine(image)}${count > 0 ? `, ${plural(count, "comment")}` : ""}`;
+  const label = `View ${image.name}, ${inboxAttachmentKindLabel(image.kind, image.name, image.media_type)}${changed ? `, ${changed.toLowerCase()}` : ""}${count > 0 ? `, ${plural(count, "comment")}` : ""}`;
   return (
     <button
       type="button"
       className="ib-gal-item"
-      style={{ flex: `${shown} 1 ${Math.round(shown * 160)}px`, maxWidth: `min(100%, ${Math.round(shown * 230)}px)` }}
+      style={{
+        flex: `${shown} 1 ${Math.round(shown * 160)}px`,
+        maxWidth: `min(100%, ${Math.round(shown * 230)}px)`,
+      }}
       onClick={() => onOpen(image)}
       aria-label={label}
       data-gallery-image={image.id}
       data-attachment-name={image.name}
     >
-      <span className={`ib-gal-frame${tall ? ' ib-tall' : ''}${wide ? ' ib-wide' : ''}`} style={{ aspectRatio: String(shown) }} data-src={src}>
+      <span
+        className={`ib-gal-frame${tall ? " ib-tall" : ""}${wide ? " ib-wide" : ""}`}
+        style={{ aspectRatio: String(shown) }}
+        data-src={src}
+      >
         {failed ? (
           <span className="ib-gal-fail">
             <Icon name="photo" size={20} />
@@ -116,7 +168,11 @@ function GalleryImage({ image, count, onOpen }: { image: InboxAttachmentState; c
             draggable={false}
             onLoad={(event) => {
               const img = event.currentTarget;
-              if (img.naturalWidth > 0 && img.naturalHeight > 0) setNatural({ width: img.naturalWidth, height: img.naturalHeight });
+              if (img.naturalWidth > 0 && img.naturalHeight > 0)
+                setNatural({
+                  width: img.naturalWidth,
+                  height: img.naturalHeight,
+                });
             }}
             onError={() => setFailed(true)}
           />
@@ -125,7 +181,7 @@ function GalleryImage({ image, count, onOpen }: { image: InboxAttachmentState; c
       </span>
       <span className="ib-gal-cap">
         <FileName name={image.name} className="ib-nm" />
-        <span className={changed ? 'ib-ch' : 'ib-kd'}>{detail}</span>
+        <span className={changed ? "ib-ch" : "ib-kd"}>{detail}</span>
       </span>
     </button>
   );
@@ -147,7 +203,7 @@ export function AttachmentTiles({
   annotationCounts,
   onOpen,
   openId = null,
-  placement = 'foot',
+  placement = "foot",
 }: {
   attachments: readonly InboxAttachmentState[];
   annotationCounts: ReadonlyMap<string, number>;
@@ -155,20 +211,28 @@ export function AttachmentTiles({
   /** The file open beside the thread: its tile says "Open beside" (`aria-current`); the thread does not scroll to it. */
   openId?: string | null;
   /** Where the tiles sit: at the foot of the message (with their heading and the image gallery), or in the header's band. */
-  placement?: 'foot' | 'header';
+  placement?: "foot" | "header";
 }) {
   if (attachments.length === 0) return null;
-  const header = placement === 'header';
-  const images = header ? [] : attachments.filter((a) => readInboxAttachmentKind(a.kind) === 'image');
+  const header = placement === "header";
+  const images = header
+    ? []
+    : attachments.filter((a) => readInboxAttachmentKind(a.kind) === "image");
   return (
-    <div className={header ? 'ib-attachments ib-hatts-tiles' : 'ib-attachments'}>
+    <div
+      className={header ? "ib-attachments ib-hatts-tiles" : "ib-attachments"}
+    >
       {!header && (
         <div className="ib-attach-h">
           <Icon name="clip" size={13} />
-          {plural(attachments.length, 'attachment')}
+          {plural(attachments.length, "attachment")}
         </div>
       )}
-      <ImageGallery images={images} annotationCounts={annotationCounts} onOpen={onOpen} />
+      <ImageGallery
+        images={images}
+        annotationCounts={annotationCounts}
+        onOpen={onOpen}
+      />
       <div className="ib-atts ib-tiles">
         {attachments.map((attachment) => {
           const count = annotationCounts.get(attachment.path) ?? 0;
@@ -177,15 +241,25 @@ export function AttachmentTiles({
           // text and what a screen reader hears.
           const changed = changedLine(attachment, true);
           const changedLong = changedLine(attachment);
-          const counted = count > 0 ? `, ${plural(count, 'annotation')}` : '';
+          const counted = count > 0 ? `, ${plural(count, "annotation")}` : "";
           const detail = `${changed ?? sizeLine(attachment)}${counted}`;
           const detailLong = `${changedLong ?? sizeLine(attachment)}${counted}`;
           // The header's band shows the same tiles while the foot's are on the page: ids stay unique.
-          const detailId = `ib-${header ? 'hatt' : 'att'}-detail-${attachment.id}`;
-          const isImage = readInboxAttachmentKind(attachment.kind) === 'image';
+          const detailId = `ib-${header ? "hatt" : "att"}-detail-${attachment.id}`;
+          const isImage = readInboxAttachmentKind(attachment.kind) === "image";
           const icon = isImage ? (
             <span className="ib-fi ib-thumb">
-              <img src={attachmentImageUrl(attachment, readableVersion(attachment))} alt="" loading="lazy" decoding="async" draggable={false} data-small={imageFitsWithin(attachment, 30) ? '' : undefined} />
+              <img
+                src={attachmentImageUrl(
+                  attachment,
+                  readableVersion(attachment)
+                )}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                data-small={imageFitsWithin(attachment, 30) ? "" : undefined}
+              />
             </span>
           ) : (
             <span className="ib-fi">
@@ -215,7 +289,10 @@ export function AttachmentTiles({
               <a
                 className="ib-att-t ib-dl"
                 key={attachment.id}
-                href={attachmentDownloadUrl(attachment, readableVersion(attachment))}
+                href={attachmentDownloadUrl(
+                  attachment,
+                  readableVersion(attachment)
+                )}
                 download={attachment.name}
                 aria-label={`Download ${attachment.name}`}
                 aria-describedby={detailId}
@@ -238,11 +315,15 @@ export function AttachmentTiles({
           return (
             <button
               type="button"
-              className={`ib-att-t${isOpen ? ' ib-open-beside' : ''}`}
+              className={`ib-att-t${isOpen ? " ib-open-beside" : ""}`}
               key={attachment.id}
               onClick={() => onOpen(attachment)}
-              aria-label={isOpen ? `${attachment.name}, open beside the thread` : `Open ${attachment.name}`}
-              aria-current={isOpen ? 'true' : undefined}
+              aria-label={
+                isOpen
+                  ? `${attachment.name}, open beside the thread`
+                  : `Open ${attachment.name}`
+              }
+              aria-current={isOpen ? "true" : undefined}
               aria-describedby={detailId}
               data-attachment-id={attachment.id}
               data-attachment-name={attachment.name}
@@ -251,7 +332,7 @@ export function AttachmentTiles({
               {icon}
               {text}
               <span className="ib-open" aria-hidden="true">
-                {isOpen ? 'Open beside' : 'Open'}
+                {isOpen ? "Open beside" : "Open"}
               </span>
             </button>
           );
@@ -262,8 +343,11 @@ export function AttachmentTiles({
 }
 
 /** How many of these files changed since they were sent: the same truth as the tiles' changed line. */
-export function changedCount(attachments: readonly InboxAttachmentState[]): number {
-  return attachments.filter((attachment) => changedLine(attachment) !== null).length;
+export function changedCount(
+  attachments: readonly InboxAttachmentState[]
+): number {
+  return attachments.filter((attachment) => changedLine(attachment) !== null)
+    .length;
 }
 
 /**
@@ -302,12 +386,12 @@ export function AttachmentsCount({
         data-header-files={messageId}
         aria-expanded={open}
         aria-controls={controls}
-        aria-label={`${plural(count, 'attachment')}${changed > 0 ? `, ${changed} changed` : ''}`}
+        aria-label={`${plural(count, "attachment")}${changed > 0 ? `, ${changed} changed` : ""}`}
         onClick={onToggle}
         onKeyDown={onKeyDown}
       >
         <Icon name="clip" size={13} />
-        <span>{plural(count, 'attachment')}</span>
+        <span>{plural(count, "attachment")}</span>
         {changed > 0 && (
           <>
             <span className="ib-to-sep" aria-hidden="true">

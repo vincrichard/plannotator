@@ -11,7 +11,9 @@ export interface PlanReviewWaitOptions<T> {
 }
 
 function abortReason(signal: AbortSignal): unknown {
-  return signal.reason ?? new DOMException("The operation was aborted", "AbortError");
+  return (
+    signal.reason ?? new DOMException("The operation was aborted", "AbortError")
+  );
 }
 
 /**
@@ -21,7 +23,7 @@ function abortReason(signal: AbortSignal): unknown {
  * This function owns and removes the timeout and abort listener it creates.
  */
 export async function waitForPlanReviewDecision<T>(
-  options: PlanReviewWaitOptions<T>,
+  options: PlanReviewWaitOptions<T>
 ): Promise<T> {
   const { signal } = options;
   if (signal?.aborted) throw abortReason(signal);
@@ -32,24 +34,29 @@ export async function waitForPlanReviewDecision<T>(
 
   const timeoutMs = options.timeoutMs;
   if (timeoutMs !== null) {
-    contenders.push(new Promise<T>((resolve) => {
-      timeoutId = setTimeout(() => resolve(options.timeoutResult), timeoutMs);
-    }));
+    contenders.push(
+      new Promise<T>((resolve) => {
+        timeoutId = setTimeout(() => resolve(options.timeoutResult), timeoutMs);
+      })
+    );
   }
 
   if (signal) {
-    contenders.push(new Promise<T>((_resolve, reject) => {
-      abortListener = () => reject(abortReason(signal));
-      signal.addEventListener("abort", abortListener, { once: true });
-      if (signal.aborted) abortListener();
-    }));
+    contenders.push(
+      new Promise<T>((_resolve, reject) => {
+        abortListener = () => reject(abortReason(signal));
+        signal.addEventListener("abort", abortListener, { once: true });
+        if (signal.aborted) abortListener();
+      })
+    );
   }
 
   try {
     return await Promise.race(contenders);
   } finally {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
-    if (signal && abortListener) signal.removeEventListener("abort", abortListener);
+    if (signal && abortListener)
+      signal.removeEventListener("abort", abortListener);
   }
 }
 
@@ -59,7 +66,7 @@ export async function waitForPlanReviewDecision<T>(
  */
 export async function waitForPlanReviewCloseDelay(
   delayMs: number,
-  signal?: AbortSignal,
+  signal?: AbortSignal
 ): Promise<void> {
   if (signal?.aborted) throw abortReason(signal);
 
@@ -76,6 +83,7 @@ export async function waitForPlanReviewCloseDelay(
     });
   } finally {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
-    if (signal && abortListener) signal.removeEventListener("abort", abortListener);
+    if (signal && abortListener)
+      signal.removeEventListener("abort", abortListener);
   }
 }

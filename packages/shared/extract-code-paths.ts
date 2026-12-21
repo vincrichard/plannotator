@@ -1,1 +1,1 @@
-export * from '@plannotator/core/extract-code-paths';
+export * from "@plannotator/core/extract-code-paths";

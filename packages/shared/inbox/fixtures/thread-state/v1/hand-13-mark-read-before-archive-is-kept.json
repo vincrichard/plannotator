@@ -20,18 +20,14 @@
         "body": "The nightly build is green."
       },
       "outcome": "ok",
-      "created": [
-        "m1"
-      ],
+      "created": ["m1"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -39,9 +35,7 @@
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -80,9 +74,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -90,9 +82,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "archived": [],
         "counts": {
@@ -129,9 +119,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -141,9 +129,7 @@
           "sent": [],
           "quiet": []
         },
-        "archived": [
-          "t1"
-        ],
+        "archived": ["t1"],
         "counts": {
           "waiting": 0,
           "unread": 0,
@@ -178,9 +164,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "sections_exclude_archived": {
           "stopped": [],
@@ -188,9 +172,7 @@
           "waiting": [],
           "new": [],
           "sent": [],
-          "quiet": [
-            "t1"
-          ]
+          "quiet": ["t1"]
         },
         "archived": [],
         "counts": {
@@ -221,18 +203,14 @@
         "body": "The nightly build is green."
       },
       "outcome": "ok",
-      "created": [
-        "m2"
-      ],
+      "created": ["m2"],
       "lands_in": "t1",
       "expect": {
         "sections": {
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },
@@ -240,9 +218,7 @@
           "stopped": [],
           "holding": [],
           "waiting": [],
-          "new": [
-            "t1"
-          ],
+          "new": ["t1"],
           "sent": [],
           "quiet": []
         },

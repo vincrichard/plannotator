@@ -8,7 +8,10 @@ const BASE_CORS_HEADERS = {
 // wrangler.toml or via `wrangler secret put` for self-hosted deployments.
 export function getAllowedOrigins(envValue?: string): string[] {
   if (envValue) {
-    return envValue.split(",").map((o) => o.trim()).filter(Boolean);
+    return envValue
+      .split(",")
+      .map((o) => o.trim())
+      .filter(Boolean);
   }
   return ["https://plannotator.ai", "http://localhost:3002"];
 }

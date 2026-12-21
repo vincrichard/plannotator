@@ -19,12 +19,23 @@
     "color": "#1e1e2e",
     "theme": "dark"
   },
-  "categories": ["AI"],
-  "keywords": ["plannotator", "plan review", "claude", "ai", "webview"],
+  "categories": [
+    "AI"
+  ],
+  "keywords": [
+    "plannotator",
+    "plan review",
+    "claude",
+    "ai",
+    "webview"
+  ],
   "engines": {
     "vscode": "^1.85.0"
   },
-  "extensionKind": ["workspace", "ui"],
+  "extensionKind": [
+    "workspace",
+    "ui"
+  ],
   "main": "./dist/extension.cjs",
   "activationEvents": [
     "onStartupFinished"

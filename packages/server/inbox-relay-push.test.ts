@@ -11,9 +11,11 @@ import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { decryptWithKey, deriveRelayKeys } from "@plannotator/core/crypto";
 import { InboxDevices } from "@plannotator/shared/inbox/devices";
 import { InboxStore } from "@plannotator/shared/inbox/store";
+
 import { createInboxRelay } from "./inbox-relay";
 
 const cleanup: (() => void)[] = [];
@@ -21,9 +23,22 @@ afterEach(() => {
   for (const run of cleanup.splice(0).reverse()) run();
 });
 
-const AGENT = { kind: "agent" as const, host: "claude-code", session: "ses_a", name: null };
+const AGENT = {
+  kind: "agent" as const,
+  host: "claude-code",
+  session: "ses_a",
+  name: null,
+};
 const QUESTION = (prompt: string, replaces?: string) =>
-  [":::question", ...(replaces ? [`Replaces: ${replaces}`] : []), prompt, "", "- [ ] Yes", "- [ ] No", ":::"].join("\n");
+  [
+    ":::question",
+    ...(replaces ? [`Replaces: ${replaces}`] : []),
+    prompt,
+    "",
+    "- [ ] Yes",
+    "- [ ] No",
+    ":::",
+  ].join("\n");
 
 async function world() {
   const dataDir = mkdtempSync(join(tmpdir(), "plannotator-inbox-relay-push-"));
@@ -34,9 +49,12 @@ async function world() {
     port: 0,
     async fetch(req) {
       const path = new URL(req.url).pathname;
-      if (req.method === "POST" && path === "/v1/mailboxes") return Response.json({ mailbox_id: "mbx_test" }, { status: 201 });
+      if (req.method === "POST" && path === "/v1/mailboxes")
+        return Response.json({ mailbox_id: "mbx_test" }, { status: 201 });
       if (req.method === "POST" && path.endsWith("/push")) {
-        pushes.push((await req.json()) as { collapse_id: string; ciphertext: string });
+        pushes.push(
+          (await req.json()) as { collapse_id: string; ciphertext: string }
+        );
         return Response.json({});
       }
       if (req.method === "PUT") return Response.json({});
@@ -47,7 +65,14 @@ async function world() {
   const store = InboxStore.open(dataDir);
   const devices = InboxDevices.open(dataDir);
   const secret = randomBytes(32).toString("base64url");
-  const device = devices.add({ id: "dev_01M4H6G73M9H3Z32T859E72DPY", name: "Phone", platform: "ios", token: "tok_x", secret, at: new Date().toISOString() });
+  const device = devices.add({
+    id: "dev_01M4H6G73M9H3Z32T859E72DPY",
+    name: "Phone",
+    platform: "ios",
+    token: "tok_x",
+    secret,
+    at: new Date().toISOString(),
+  });
   const client = createInboxRelay({
     dataDir,
     store,
@@ -61,25 +86,51 @@ async function world() {
   client.start();
   cleanup.push(() => client.stop());
   const keys = await deriveRelayKeys(secret, device.id);
-  const project = store.ensureProject({ name: "billing-svc", root: "/work/billing-svc" });
+  const project = store.ensureProject({
+    name: "billing-svc",
+    root: "/work/billing-svc",
+  });
   /** The next push, opened with the phone's key. */
   const nextPush = async (after: number) => {
     for (let i = 0; i < 200 && pushes.length <= after; i++) await Bun.sleep(10);
     const push = pushes[after];
     if (!push) throw new Error("no push");
-    return { collapse_id: push.collapse_id, summary: JSON.parse(await decryptWithKey(push.ciphertext, keys.key)) as Record<string, any> };
+    return {
+      collapse_id: push.collapse_id,
+      summary: JSON.parse(
+        await decryptWithKey(push.ciphertext, keys.key)
+      ) as Record<string, any>,
+    };
   };
-  const collapseOf = (threadId: string) => createHmac("sha256", Buffer.from(keys.collapseKey, "base64url")).update(threadId).digest("hex");
+  const collapseOf = (threadId: string) =>
+    createHmac("sha256", Buffer.from(keys.collapseKey, "base64url"))
+      .update(threadId)
+      .digest("hex");
   return { store, project, pushes, nextPush, collapseOf };
 }
 
 test("a withdrawal that asks nothing pushes on the thread's collapse id with no question; plain news still does not", async () => {
   const w = await world();
-  const first = w.store.sendMessage({ project_id: w.project.id, author: AGENT, body: QUESTION("Retry a 409?") }).message;
+  const first = w.store.sendMessage({
+    project_id: w.project.id,
+    author: AGENT,
+    body: QUESTION("Retry a 409?"),
+  }).message;
   const asked = await w.nextPush(0);
   expect(asked.summary.question?.prompt).toBe("Retry a 409?");
-  w.store.sendMessage({ project_id: w.project.id, author: AGENT, body: "Just a note.", reply_to: first.id });
-  w.store.sendMessage({ project_id: w.project.id, author: AGENT, body: "No longer needed.", reply_to: first.id, supersedes: [first.id] });
+  w.store.sendMessage({
+    project_id: w.project.id,
+    author: AGENT,
+    body: "Just a note.",
+    reply_to: first.id,
+  });
+  w.store.sendMessage({
+    project_id: w.project.id,
+    author: AGENT,
+    body: "No longer needed.",
+    reply_to: first.id,
+    supersedes: [first.id],
+  });
   const withdrawn = await w.nextPush(1);
   // The note sent no push: the withdrawal is the second one.
   expect(w.pushes.length).toBe(2);
@@ -92,14 +143,29 @@ test("a withdrawal that asks nothing pushes on the thread's collapse id with no 
 
 test("a replacement pushes the new open question on the same collapse id", async () => {
   const w = await world();
-  const first = w.store.sendMessage({ project_id: w.project.id, author: AGENT, body: QUESTION("Retry a 409?") }).message;
+  const first = w.store.sendMessage({
+    project_id: w.project.id,
+    author: AGENT,
+    body: QUESTION("Retry a 409?"),
+  }).message;
   const asked = await w.nextPush(0);
   const key = first.questions![0]!.key;
-  const second = w.store.sendMessage({ project_id: w.project.id, author: AGENT, body: QUESTION("How many retries before dead-letter?", `${first.id}/${key}`), reply_to: first.id }).message;
+  const second = w.store.sendMessage({
+    project_id: w.project.id,
+    author: AGENT,
+    body: QUESTION(
+      "How many retries before dead-letter?",
+      `${first.id}/${key}`
+    ),
+    reply_to: first.id,
+  }).message;
   const replaced = await w.nextPush(1);
   expect(replaced.collapse_id).toBe(asked.collapse_id);
   expect(replaced.summary.message_id).toBe(second.id);
-  expect(replaced.summary.question).toMatchObject({ key: second.questions![0]!.key, prompt: "How many retries before dead-letter?" });
+  expect(replaced.summary.question).toMatchObject({
+    key: second.questions![0]!.key,
+    prompt: "How many retries before dead-letter?",
+  });
   expect(replaced.summary.subject).toBe("How many retries before dead-letter?");
 });
 
@@ -108,16 +174,40 @@ test("a replacement pushes the new open question on the same collapse id", async
 // the push offers it on the lock screen; the archive-closed question never is.
 test("a question asked after the archive line is pushed answerable; the archive-closed one is not offered", async () => {
   const w = await world();
-  const first = w.store.sendMessage({ project_id: w.project.id, author: AGENT, body: QUESTION("Retry a 409?") }).message;
+  const first = w.store.sendMessage({
+    project_id: w.project.id,
+    author: AGENT,
+    body: QUESTION("Retry a 409?"),
+  }).message;
   await w.nextPush(0);
   w.store.resolveThread(first.id, true);
-  const later = w.store.sendMessage({ project_id: w.project.id, author: AGENT, body: QUESTION("Ship it today?"), reply_to: first.id }).message;
+  const later = w.store.sendMessage({
+    project_id: w.project.id,
+    author: AGENT,
+    body: QUESTION("Ship it today?"),
+    reply_to: first.id,
+  }).message;
   const pushed = await w.nextPush(1);
   expect(pushed.summary.message_id).toBe(later.id);
-  expect(pushed.summary.question).toMatchObject({ prompt: "Ship it today?", key: later.questions![0]!.key });
+  expect(pushed.summary.question).toMatchObject({
+    prompt: "Ship it today?",
+    key: later.questions![0]!.key,
+  });
   // The lock-screen answer goes through: the message is answerable while the thread stays resolved.
   const q = w.store.questionsOf(later.id)[0]!;
-  w.store.savePicks(later.id, [{ key: q.key, revision: 0, answer: { v: 1, key: q.key, kind: q.kind, prompt: q.prompt, selected: ["Yes"] } }]);
+  w.store.savePicks(later.id, [
+    {
+      key: q.key,
+      revision: 0,
+      answer: {
+        v: 1,
+        key: q.key,
+        kind: q.kind,
+        prompt: q.prompt,
+        selected: ["Yes"],
+      },
+    },
+  ]);
   expect(w.store.questionsOf(later.id)[0]!.state).toBe("picked");
   expect(w.store.questionsOf(first.id)[0]!.state).toBe("closed");
   expect(w.store.message(first.id)!.resolved_at).not.toBeNull();

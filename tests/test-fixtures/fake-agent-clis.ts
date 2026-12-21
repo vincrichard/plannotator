@@ -41,14 +41,20 @@ process.stdin.on("data", (d) => {
     process.stdout.write(JSON.stringify(reply) + "\\n");
   }
 });
-`,
+`
   );
   const codex = join(dir, "codex");
-  writeFileSync(codex, `#!/bin/sh\nexec '${process.execPath}' '${server}' "$@"\n`);
+  writeFileSync(
+    codex,
+    `#!/bin/sh\nexec '${process.execPath}' '${server}' "$@"\n`
+  );
   chmodSync(codex, 0o755);
 
   const claude = join(dir, "claude");
-  writeFileSync(claude, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "2.1.999 (Claude Code)"; exit 0; fi\nexit 1\n');
+  writeFileSync(
+    claude,
+    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "2.1.999 (Claude Code)"; exit 0; fi\nexit 1\n'
+  );
   chmodSync(claude, 0o755);
 
   return { codexMarker };

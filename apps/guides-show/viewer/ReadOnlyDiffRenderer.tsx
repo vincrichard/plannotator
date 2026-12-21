@@ -1,7 +1,7 @@
-import React from 'react';
-import { AllFilesCodeView } from '@plannotator/review-editor/components/AllFilesCodeView';
-import { useConfigValue } from '@plannotator/ui/config';
-import type { GuideDiffRendererProps } from '@plannotator/guide-viewer/host';
+import type { GuideDiffRendererProps } from "@plannotator/guide-viewer/host";
+import { AllFilesCodeView } from "@plannotator/review-editor/components/AllFilesCodeView";
+import { useConfigValue } from "@plannotator/ui/config";
+import React from "react";
 
 const EMPTY_ANNOTATIONS: never[] = [];
 const noop = () => {};
@@ -22,34 +22,43 @@ const noop = () => {};
  * there. The setting itself is untouched: widen the window past 1024px and the
  * configured style applies again. Desktop layouts are unaffected.
  */
-const NARROW_VIEWPORT = '(max-width: 1023px)';
+const NARROW_VIEWPORT = "(max-width: 1023px)";
 
 function useNarrowViewport(): boolean {
   const [narrow, setNarrow] = React.useState<boolean>(
-    () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NARROW_VIEWPORT).matches,
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(NARROW_VIEWPORT).matches
   );
   React.useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    )
+      return;
     const mql = window.matchMedia(NARROW_VIEWPORT);
     const onChange = () => setNarrow(mql.matches);
     onChange();
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
   }, []);
   return narrow;
 }
 
-export const ReadOnlyDiffRenderer: React.FC<GuideDiffRendererProps> = (props) => {
-  const configuredDiffStyle = useConfigValue('diffStyle');
-  const diffStyle = useNarrowViewport() ? 'unified' : configuredDiffStyle;
-  const diffOverflow = useConfigValue('diffOverflow');
-  const diffIndicators = useConfigValue('diffIndicators');
-  const lineDiffType = useConfigValue('diffLineDiffType');
-  const showLineNumbers = useConfigValue('diffShowLineNumbers');
-  const showBackground = useConfigValue('diffShowBackground');
-  const expandUnchanged = useConfigValue('diffExpandUnchanged');
-  const fontFamily = useConfigValue('diffFontFamily');
-  const fontSize = useConfigValue('diffFontSize');
+export const ReadOnlyDiffRenderer: React.FC<GuideDiffRendererProps> = (
+  props
+) => {
+  const configuredDiffStyle = useConfigValue("diffStyle");
+  const diffStyle = useNarrowViewport() ? "unified" : configuredDiffStyle;
+  const diffOverflow = useConfigValue("diffOverflow");
+  const diffIndicators = useConfigValue("diffIndicators");
+  const lineDiffType = useConfigValue("diffLineDiffType");
+  const showLineNumbers = useConfigValue("diffShowLineNumbers");
+  const showBackground = useConfigValue("diffShowBackground");
+  const expandUnchanged = useConfigValue("diffExpandUnchanged");
+  const fontFamily = useConfigValue("diffFontFamily");
+  const fontSize = useConfigValue("diffFontSize");
 
   return (
     <AllFilesCodeView

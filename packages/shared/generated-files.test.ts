@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
-import { readFileSync } from "node:fs";
+
 import {
   detectGeneratedFiles,
   detectGeneratedFilesByName,
@@ -59,7 +60,9 @@ function makeRuntime(baseCwd: string): ReviewGitRuntime {
     },
     async readTextFile(path: string) {
       try {
-        const fullPath = path.startsWith("/") ? path : resolvePath(baseCwd, path);
+        const fullPath = path.startsWith("/")
+          ? path
+          : resolvePath(baseCwd, path);
         return readFileSync(fullPath, "utf-8");
       } catch {
         return null;
@@ -86,7 +89,7 @@ describe("detectGeneratedFiles", () => {
         // not a naive first-match parser.
         "gen/keep.ts -linguist-generated",
         "docs/api.md linguist-generated=false",
-      ].join("\n") + "\n",
+      ].join("\n") + "\n"
     );
     mkdirSync(join(repo, "gen"), { recursive: true });
 
@@ -118,7 +121,10 @@ describe("detectGeneratedFiles", () => {
     const repo = initRepo();
     // Quoted-pattern support for spaces in .gitattributes is inconsistent
     // across git versions; a directory rule covers the spaced filename.
-    writeFileSync(join(repo, ".gitattributes"), "generated/** linguist-generated\n");
+    writeFileSync(
+      join(repo, ".gitattributes"),
+      "generated/** linguist-generated\n"
+    );
 
     const generated = await detectGeneratedFiles(makeRuntime(repo), repo, [
       "generated/weird name.md",
@@ -130,10 +136,11 @@ describe("detectGeneratedFiles", () => {
 
   test("outside a git work tree the name-based defaults still apply", async () => {
     const plainDir = makeTempDir("plannotator-generated-nogit-");
-    const generated = await detectGeneratedFiles(makeRuntime(plainDir), plainDir, [
-      "a.md",
-      "bun.lock",
-    ]);
+    const generated = await detectGeneratedFiles(
+      makeRuntime(plainDir),
+      plainDir,
+      ["a.md", "bun.lock"]
+    );
     // check-attr fails (not a work tree) — the built-in list stands alone.
     expect(generated).toEqual(["bun.lock"]);
   });
@@ -148,7 +155,7 @@ describe("detectGeneratedFiles", () => {
         "package-lock.json linguist-generated=false",
         // Mark a file the built-in list knows nothing about.
         "src/schema.ts linguist-generated",
-      ].join("\n") + "\n",
+      ].join("\n") + "\n"
     );
 
     const generated = await detectGeneratedFiles(makeRuntime(repo), repo, [
@@ -179,20 +186,33 @@ describe("detectGeneratedFiles", () => {
         return null;
       },
     };
-    expect(await detectGeneratedFiles(runtime, undefined, ["", ""])).toEqual([]);
+    expect(await detectGeneratedFiles(runtime, undefined, ["", ""])).toEqual(
+      []
+    );
     expect(spawned).toBe(false);
   });
 });
 
 describe("parseCheckAttrStates", () => {
   test("maps set/true to set, unset/false to unset, everything else to unspecified", () => {
-    const stdout = [
-      "a.md", "linguist-generated", "true",
-      "b.sql", "linguist-generated", "set",
-      "c.ts", "linguist-generated", "unset",
-      "d.md", "linguist-generated", "false",
-      "e.ts", "linguist-generated", "unspecified",
-    ].join("\0") + "\0";
+    const stdout =
+      [
+        "a.md",
+        "linguist-generated",
+        "true",
+        "b.sql",
+        "linguist-generated",
+        "set",
+        "c.ts",
+        "linguist-generated",
+        "unset",
+        "d.md",
+        "linguist-generated",
+        "false",
+        "e.ts",
+        "linguist-generated",
+        "unspecified",
+      ].join("\0") + "\0";
     expect(parseCheckAttrStates(stdout)).toEqual(
       new Map([
         ["a.md", "set"],
@@ -200,7 +220,7 @@ describe("parseCheckAttrStates", () => {
         ["c.ts", "unset"],
         ["d.md", "unset"],
         ["e.ts", "unspecified"],
-      ]),
+      ])
     );
   });
 });
@@ -228,7 +248,7 @@ describe("built-in generated defaults", () => {
         "src/app.ts",
         "bun.lock",
         "folder/yarn.lock",
-      ]),
+      ])
     ).toEqual(["folder/yarn.lock", "bun.lock"]);
   });
 });

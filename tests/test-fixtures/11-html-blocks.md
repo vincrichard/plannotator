@@ -1,22 +1,17 @@
 # Raw HTML Block Test Fixture
 
-This fixture exercises the new CommonMark Type 6 HTML block detection plus the
-sanitized renderer. Headings and paragraphs around each block should render as
-normal markdown — the HTML blocks should render as real HTML.
+This fixture exercises the new CommonMark Type 6 HTML block detection plus the sanitized renderer. Headings and paragraphs around each block should render as normal markdown — the HTML blocks should render as real HTML.
 
 ## 1. GitHub-style collapsible section
 
 <details>
 <summary>Prerequisites</summary>
 
-Install **bun** and clone the repo. The summary row is always visible; the
-body renders only when expanded. Selecting text inside this expanded block
-should trigger the annotation toolbar via web-highlighter.
+Install **bun** and clone the repo. The summary row is always visible; the body renders only when expanded. Selecting text inside this expanded block should trigger the annotation toolbar via web-highlighter.
 
 </details>
 
-A regular paragraph after the collapsible. This should render as plain
-markdown with **bold** and *italic* formatting intact.
+A regular paragraph after the collapsible. This should render as plain markdown with **bold** and _italic_ formatting intact.
 
 ## 2. Nested collapsibles
 
@@ -26,8 +21,7 @@ markdown with **bold** and *italic* formatting intact.
 <details>
 <summary>Inner section</summary>
 
-Nested details render as one HTML block (CommonMark Type 6 terminates on blank
-line, not on matching close tag).
+Nested details render as one HTML block (CommonMark Type 6 terminates on blank line, not on matching close tag).
 
 </details>
 
@@ -46,8 +40,7 @@ left border and italic muted foreground.
 <section>
 <header><strong>Section header</strong></header>
 
-The section/article/aside/header/footer tags are in the allowlist and should
-render as generic block containers.
+The section/article/aside/header/footer tags are in the allowlist and should render as generic block containers.
 
 <footer>Section footer</footer>
 </section>

@@ -50,7 +50,7 @@ const TOKEN_RE = new RegExp(
     `<!--[\\s\\S]*?-->|` +
     `<${TAG_INNER}>|` +
     `\\s+|[^<\\s]+`,
-  "gi",
+  "gi"
 );
 
 /**

@@ -40,7 +40,9 @@ export const TOKEN_HOVER_TRIGGERS = [
   "off",
 ] as const satisfies readonly TokenHoverTrigger[];
 
-export function isTokenHoverTrigger(value: unknown): value is TokenHoverTrigger {
+export function isTokenHoverTrigger(
+  value: unknown
+): value is TokenHoverTrigger {
   return value === "hover" || value === "modifier" || value === "off";
 }
 
@@ -56,9 +58,7 @@ export const DEFAULT_TOKEN_HOVER_DELAY_MS = 300 satisfies TokenHoverDelay;
 
 /** Every delay, fastest first, in the order the Settings control presents them. */
 export const TOKEN_HOVER_DELAYS = [
-  150,
-  300,
-  700,
+  150, 300, 700,
 ] as const satisfies readonly TokenHoverDelay[];
 
 export function isTokenHoverDelay(value: unknown): value is TokenHoverDelay {
@@ -79,7 +79,7 @@ export function isTokenHoverDelay(value: unknown): value is TokenHoverDelay {
  */
 export function resolveStoredTokenHoverTrigger(
   stored: string | null | undefined,
-  legacyEnabled: string | null | undefined,
+  legacyEnabled: string | null | undefined
 ): TokenHoverTrigger | undefined {
   if (isTokenHoverTrigger(stored)) return stored;
   if (legacyEnabled === "false") return "off";

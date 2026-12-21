@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+
+import { getPRDiffScopeOptions, getPRStackInfo } from "./pr-stack";
 import {
   getCliInstallUrl,
   getCliName,
@@ -12,14 +14,12 @@ import {
   type PRMetadata,
   type PRRef,
 } from "./pr-types";
-import {
-  getPRDiffScopeOptions,
-  getPRStackInfo,
-} from "./pr-stack";
 
 describe("pr-provider platform helpers", () => {
   test("parses GitHub PR URLs including nested suffixes", () => {
-    const ref = parsePRUrl("https://github.com/backnotprop/plannotator/pull/364/files");
+    const ref = parsePRUrl(
+      "https://github.com/backnotprop/plannotator/pull/364/files"
+    );
 
     expect(ref).toEqual({
       platform: "github",
@@ -55,7 +55,9 @@ describe("pr-provider platform helpers", () => {
   });
 
   test("parses GitLab.com MR URLs", () => {
-    const ref = parsePRUrl("https://gitlab.com/group/project/-/merge_requests/42/diffs");
+    const ref = parsePRUrl(
+      "https://gitlab.com/group/project/-/merge_requests/42/diffs"
+    );
 
     expect(ref).toEqual({
       platform: "gitlab",
@@ -66,7 +68,9 @@ describe("pr-provider platform helpers", () => {
   });
 
   test("parses self-hosted GitLab MR URLs with nested groups", () => {
-    const ref = parsePRUrl("https://gitlab.example.com/group/subgroup/project/-/merge_requests/7");
+    const ref = parsePRUrl(
+      "https://gitlab.example.com/group/subgroup/project/-/merge_requests/7"
+    );
 
     expect(ref).toEqual({
       platform: "gitlab",
@@ -172,7 +176,9 @@ describe("pr-provider platform helpers", () => {
     expect(getCliName(githubRef)).toBe("gh");
     expect(getCliInstallUrl(githubRef)).toBe("https://cli.github.com");
     expect(getCliName(gitlabRef)).toBe("glab");
-    expect(getCliInstallUrl(gitlabRef)).toBe("https://gitlab.com/gitlab-org/cli");
+    expect(getCliInstallUrl(gitlabRef)).toBe(
+      "https://gitlab.com/gitlab-org/cli"
+    );
   });
 });
 
@@ -204,12 +210,14 @@ describe("PR stack helpers", () => {
   });
 
   test("does not infer a stack for the bottom PR targeting the default branch", () => {
-    expect(getPRStackInfo({
-      ...stackedMeta,
-      number: 1,
-      baseBranch: "main",
-      headBranch: "stack/base-cleanup",
-    })).toBeNull();
+    expect(
+      getPRStackInfo({
+        ...stackedMeta,
+        number: 1,
+        baseBranch: "main",
+        headBranch: "stack/base-cleanup",
+      })
+    ).toBeNull();
   });
 
   test("only enables full-stack scope when stacked metadata has a local checkout", () => {
@@ -233,8 +241,19 @@ describe("PR stack helpers", () => {
 });
 
 describe("isSameProject", () => {
-  const ghRef: PRRef = { platform: "github", host: "github.com", owner: "acme", repo: "widgets", number: 1 };
-  const glRef: PRRef = { platform: "gitlab", host: "gitlab.com", projectPath: "acme/widgets", iid: 1 };
+  const ghRef: PRRef = {
+    platform: "github",
+    host: "github.com",
+    owner: "acme",
+    repo: "widgets",
+    number: 1,
+  };
+  const glRef: PRRef = {
+    platform: "gitlab",
+    host: "gitlab.com",
+    projectPath: "acme/widgets",
+    iid: 1,
+  };
 
   test("same GitHub project", () => {
     expect(isSameProject(ghRef, { ...ghRef, number: 99 })).toBe(true);
@@ -249,7 +268,9 @@ describe("isSameProject", () => {
   });
 
   test("different GitHub host", () => {
-    expect(isSameProject(ghRef, { ...ghRef, host: "ghe.corp.com" })).toBe(false);
+    expect(isSameProject(ghRef, { ...ghRef, host: "ghe.corp.com" })).toBe(
+      false
+    );
   });
 
   test("same GitLab project", () => {
@@ -257,7 +278,9 @@ describe("isSameProject", () => {
   });
 
   test("different GitLab projectPath", () => {
-    expect(isSameProject(glRef, { ...glRef, projectPath: "other/repo" })).toBe(false);
+    expect(isSameProject(glRef, { ...glRef, projectPath: "other/repo" })).toBe(
+      false
+    );
   });
 
   test("GitHub vs GitLab", () => {

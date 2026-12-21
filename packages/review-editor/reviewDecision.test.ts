@@ -8,10 +8,12 @@
  * compact row mapper) returns `undefined` and fails these sweeps.
  */
 import { describe, expect, test } from "bun:test";
+
 import {
   buildDecisionSpec,
   type DecisionSpecInput,
 } from "@plannotator/ui/utils/decisionSpec";
+
 import {
   buildReviewApprovalBody,
   compactPrimaryIdForReviewDecision,
@@ -45,7 +47,10 @@ function reviewInputs(): DecisionSpecInput[] {
  *  self-authorship swept both ways (PR6, §3.4). */
 function platformInputs(): DecisionSpecInput[] {
   const inputs: DecisionSpecInput[] = [];
-  for (const [label, requestChangesSupported] of [["GitHub", true], ["GitLab", false]] as const)
+  for (const [label, requestChangesSupported] of [
+    ["GitHub", true],
+    ["GitLab", false],
+  ] as const)
     for (const selfAuthored of [false, true])
       for (const count of [0, 1, 3])
         inputs.push({
@@ -54,7 +59,12 @@ function platformInputs(): DecisionSpecInput[] {
           count,
           hasFeedback: count > 0,
           approvalNotesSupported: false, // ignored by the platform arm
-          platform: { label, mrLabel: label === "GitHub" ? "PR" : "MR", selfAuthored, requestChangesSupported },
+          platform: {
+            label,
+            mrLabel: label === "GitHub" ? "PR" : "MR",
+            selfAuthored,
+            requestChangesSupported,
+          },
         });
   return inputs;
 }
@@ -86,14 +96,21 @@ describe("review decision handler exhaustiveness", () => {
   // path — routing one to the plain-note flow would misdeliver an approval as
   // a change request — and fork only on WHAT rides the approval.
   test("the routes fork only on approved, never on which menu state emitted them", () => {
-    expect(resolveReviewDecisionAction("note-with-feedback"))
-      .toEqual(resolveReviewDecisionAction("request-changes"));
+    expect(resolveReviewDecisionAction("note-with-feedback")).toEqual(
+      resolveReviewDecisionAction("request-changes")
+    );
     expect(resolveReviewDecisionAction("request-changes").kind).toBe("note");
-    expect(resolveReviewDecisionAction("discard-and-finish").kind).toBe("discard");
-    expect(resolveReviewDecisionAction("note-with-approval"))
-      .toEqual({ kind: "approve-with-notes", withAnnotations: false });
-    expect(resolveReviewDecisionAction("approve-with-notes"))
-      .toEqual({ kind: "approve-with-notes", withAnnotations: true });
+    expect(resolveReviewDecisionAction("discard-and-finish").kind).toBe(
+      "discard"
+    );
+    expect(resolveReviewDecisionAction("note-with-approval")).toEqual({
+      kind: "approve-with-notes",
+      withAnnotations: false,
+    });
+    expect(resolveReviewDecisionAction("approve-with-notes")).toEqual({
+      kind: "approve-with-notes",
+      withAnnotations: true,
+    });
   });
 
   // The PR5 contract (spec §6.4), extended from PR3's tripwire exactly as its
@@ -115,7 +132,8 @@ describe("review decision handler exhaustiveness", () => {
         approvalNotesSupported: true,
       });
       const approveCarrying = spec.items.filter(
-        (item) => resolveReviewDecisionAction(item.id).kind === "approve-with-notes",
+        (item) =>
+          resolveReviewDecisionAction(item.id).kind === "approve-with-notes"
       );
       // A true advert must actually light an approve-carrying item in both
       // states — otherwise delivery shipped but the menu never offers it.
@@ -166,7 +184,9 @@ describe("review decision handler exhaustiveness", () => {
       approvalNotesSupported: readApprovalNotesAdvert(undefined),
     });
     for (const item of spec.items) {
-      expect(resolveReviewDecisionAction(item.id).kind).not.toBe("approve-with-notes");
+      expect(resolveReviewDecisionAction(item.id).kind).not.toBe(
+        "approve-with-notes"
+      );
     }
 
     const bare = buildReviewApprovalBody({
@@ -175,7 +195,12 @@ describe("review decision handler exhaustiveness", () => {
       feedbackMarkdown: "# Code Review Feedback\n",
       annotations: [createGeneralReviewComment("x")!],
     });
-    expect(bare).toEqual({ draftGeneration: 3, approved: true, feedback: "", annotations: [] });
+    expect(bare).toEqual({
+      draftGeneration: 3,
+      approved: true,
+      feedback: "",
+      annotations: [],
+    });
   });
 
   // Stage-review m2: a note must never be silently discarded because
@@ -198,8 +223,14 @@ describe("review decision handler exhaustiveness", () => {
   // review flagged (E16-review).
   test("compact row ids are unique per spec and never collide with the primary row", () => {
     const cases = [
-      ...reviewInputs().map((input) => ({ input, rowId: compactRowIdForReviewDecisionItem })),
-      ...platformInputs().map((input) => ({ input, rowId: compactRowIdForPlatformDecisionItem })),
+      ...reviewInputs().map((input) => ({
+        input,
+        rowId: compactRowIdForReviewDecisionItem,
+      })),
+      ...platformInputs().map((input) => ({
+        input,
+        rowId: compactRowIdForPlatformDecisionItem,
+      })),
     ];
     for (const { input, rowId } of cases) {
       const spec = buildDecisionSpec(input);
@@ -221,16 +252,27 @@ describe("review decision handler exhaustiveness", () => {
     for (const input of platformInputs()) {
       const supported = input.platform!.requestChangesSupported === true;
       const spec = buildDecisionSpec(input);
-      expect(resolvePlatformDecisionAction("primary", input.count > 0, supported))
-        .toEqual({ action: input.count > 0 ? "comment" : "approve", chooseEvent: false });
+      expect(
+        resolvePlatformDecisionAction("primary", input.count > 0, supported)
+      ).toEqual({
+        action: input.count > 0 ? "comment" : "approve",
+        chooseEvent: false,
+      });
       for (const item of spec.items) {
-        const mode = resolvePlatformDecisionAction(item.id, input.count > 0, supported);
+        const mode = resolvePlatformDecisionAction(
+          item.id,
+          input.count > 0,
+          supported
+        );
         if (item.tone === "success") {
           expect(mode).toEqual({ action: "approve", chooseEvent: false });
         } else if (item.id === "request-changes") {
           // #1611: "Request changes…" preselects a real REQUEST_CHANGES review
           // where the platform has one, and never where it does not.
-          expect(mode).toEqual({ action: supported ? "request_changes" : "comment", chooseEvent: true });
+          expect(mode).toEqual({
+            action: supported ? "request_changes" : "comment",
+            chooseEvent: true,
+          });
         } else {
           // "Post comments, then…" / "Comment…": the dialog offers the choice,
           // starting on the neutral comment.
@@ -239,7 +281,6 @@ describe("review decision handler exhaustiveness", () => {
       }
     }
   });
-
 });
 
 describe("createGeneralReviewComment — the one review-level comment shape", () => {
@@ -247,7 +288,10 @@ describe("createGeneralReviewComment — the one review-level comment shape", ()
   // "+ General comment") depend on: the ''/0/0 sentinels keep it out of every
   // file group and the payload tests pin the same shape on the wire.
   test("commits a trimmed scope:'general' comment with the sentinel anchor", () => {
-    const note = createGeneralReviewComment("  Split this into two PRs.  ", "ramos");
+    const note = createGeneralReviewComment(
+      "  Split this into two PRs.  ",
+      "ramos"
+    );
     expect(note).toMatchObject({
       type: "comment",
       scope: "general",
@@ -260,7 +304,9 @@ describe("createGeneralReviewComment — the one review-level comment shape", ()
     });
     // Two commits in one millisecond must not collide: the deferred-submit
     // effect keys on the id (spec §9 — why randomUUID, not Date.now()).
-    expect(createGeneralReviewComment("a")!.id).not.toBe(createGeneralReviewComment("a")!.id);
+    expect(createGeneralReviewComment("a")!.id).not.toBe(
+      createGeneralReviewComment("a")!.id
+    );
   });
 
   test("a whitespace-only note never commits, and a missing identity omits author", () => {
@@ -276,7 +322,9 @@ describe("createGeneralReviewComment — the one review-level comment shape", ()
     const note = createGeneralReviewComment("overall note")!;
     expect(note.prUrl).toBeUndefined();
     expect(note.diffScope).toBeUndefined();
-    expect(annotationMatchesPrScope(note, "https://github.com/o/r/pull/7", "layer")).toBe(true);
+    expect(
+      annotationMatchesPrScope(note, "https://github.com/o/r/pull/7", "layer")
+    ).toBe(true);
     expect(annotationMatchesPrScope(note, undefined, undefined)).toBe(true);
   });
 });

@@ -37,14 +37,19 @@ export function resolveTargetAgent(agentSwitch?: string): string | undefined {
 function warnAgentUnavailable(
   client: OpenCodeClientLike,
   targetAgent: string,
-  delivery: AgentSwitchDelivery,
+  delivery: AgentSwitchDelivery
 ): void {
-  const action = delivery === "plan-approval" ? "approving the plan" : "sending feedback";
-  const message = `Configured OpenCode agent "${targetAgent}" is not available; `
-    + `${action} without switching agents.`;
+  const action =
+    delivery === "plan-approval" ? "approving the plan" : "sending feedback";
+  const message =
+    `Configured OpenCode agent "${targetAgent}" is not available; ` +
+    `${action} without switching agents.`;
 
   try {
-    void client.app?.log?.({ level: "info", message: `[Plannotator] ${message}` });
+    void client.app?.log?.({
+      level: "info",
+      message: `[Plannotator] ${message}`,
+    });
   } catch {
     // OpenCode logging is best-effort.
   }
@@ -110,28 +115,35 @@ export async function switchV2SessionAgent(input: {
   const targetAgent = resolveTargetAgent(input.requestedAgent);
   if (!targetAgent) return undefined;
 
-  const selected = (await input.getAgents()).find((agent) => agent.name === targetAgent);
+  const selected = (await input.getAgents()).find(
+    (agent) => agent.name === targetAgent
+  );
   if (!selected) {
     warn(
-      `[Plannotator] Configured OpenCode agent "${targetAgent}" is not available; `
-      + "approving the plan without switching agents.",
+      `[Plannotator] Configured OpenCode agent "${targetAgent}" is not available; ` +
+        "approving the plan without switching agents."
     );
     return undefined;
   }
 
   if (!supportsSwitchAgent(input.ctx)) {
     warn(
-      "[Plannotator] This OpenCode 2 host does not expose agent switching to plugins; "
-      + "approving the plan without switching agents.",
+      "[Plannotator] This OpenCode 2 host does not expose agent switching to plugins; " +
+        "approving the plan without switching agents."
     );
     return undefined;
   }
 
   try {
-    await input.ctx.session!.switchAgent!({ sessionID: input.sessionID, agent: targetAgent });
+    await input.ctx.session!.switchAgent!({
+      sessionID: input.sessionID,
+      agent: targetAgent,
+    });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    warn(`[Plannotator] Could not switch the OpenCode session to "${targetAgent}": ${detail}`);
+    warn(
+      `[Plannotator] Could not switch the OpenCode session to "${targetAgent}": ${detail}`
+    );
     return undefined;
   }
 
@@ -139,8 +151,8 @@ export async function switchV2SessionAgent(input: {
 
   if (!supportsSwitchModel(input.ctx)) {
     warn(
-      `[Plannotator] Switched the OpenCode session to "${targetAgent}", but this host cannot `
-      + "select its configured model.",
+      `[Plannotator] Switched the OpenCode session to "${targetAgent}", but this host cannot ` +
+        "select its configured model."
     );
     return targetAgent;
   }
@@ -152,8 +164,8 @@ export async function switchV2SessionAgent(input: {
     });
   } catch (error) {
     warn(
-      `[Plannotator] Switched the OpenCode session to "${targetAgent}", but could not select `
-      + `its configured model: ${error instanceof Error ? error.message : String(error)}`,
+      `[Plannotator] Switched the OpenCode session to "${targetAgent}", but could not select ` +
+        `its configured model: ${error instanceof Error ? error.message : String(error)}`
     );
   }
 

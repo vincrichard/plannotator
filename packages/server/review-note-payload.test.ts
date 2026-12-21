@@ -20,14 +20,17 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startReviewServer as startBunReviewServer } from "./review";
-import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
+
 import { parseFeedbackIndex } from "@plannotator/shared/feedback-archive";
+
+import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
+import { startReviewServer as startBunReviewServer } from "./review";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH = "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n";
 
-const NOTE_TEXT = "Rebase on main before merging; the migration should be its own PR.";
+const NOTE_TEXT =
+  "Rebase on main before merging; the migration should be its own PR.";
 const FEEDBACK = `# Code Review Feedback\n\n## src/parse.ts\n\n- L1: still drops null\n\n## General\n\n${NOTE_TEXT}\n`;
 
 /** Exactly what the client commits for a review-level note. */
@@ -81,7 +84,8 @@ afterEach(() => {
     else process.env[key] = value;
     delete savedEnv[key];
   }
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 interface RunningReview {
@@ -154,13 +158,18 @@ for (const runtime of runtimes) {
       const server = await runtime.start();
       try {
         const decision = server.waitForDecision();
-        expect((await postFeedback(server.url, [LINE_COMMENT, NOTE])).status).toBe(200);
+        expect(
+          (await postFeedback(server.url, [LINE_COMMENT, NOTE])).status
+        ).toBe(200);
         await decision;
 
         const projects = readdirSync(join(dataDir, "feedback"));
         expect(projects.length).toBe(1);
         const records = parseFeedbackIndex(
-          readFileSync(join(dataDir, "feedback", projects[0], "index.jsonl"), "utf-8"),
+          readFileSync(
+            join(dataDir, "feedback", projects[0], "index.jsonl"),
+            "utf-8"
+          )
         );
         expect(records.length).toBe(1);
         expect(records[0].decision).toBe("feedback");
@@ -171,13 +180,20 @@ for (const runtime of runtimes) {
         // the line comment stays scope-free (the pre-scope default).
         const archived = records[0].annotations ?? [];
         expect(archived.find((a) => a.id === NOTE.id)?.scope).toBe("general");
-        expect(archived.find((a) => a.id === LINE_COMMENT.id)?.scope).toBeUndefined();
+        expect(
+          archived.find((a) => a.id === LINE_COMMENT.id)?.scope
+        ).toBeUndefined();
         // The sidecar exists and carries the note's text, so a submission whose
         // only content is a review-level note is recoverable from disk.
         expect(records[0].recordFile).toBeTruthy();
         const sidecar = readFileSync(
-          join(dataDir, "feedback", projects[0], records[0].recordFile as string),
-          "utf-8",
+          join(
+            dataDir,
+            "feedback",
+            projects[0],
+            records[0].recordFile as string
+          ),
+          "utf-8"
         );
         expect(sidecar).toContain(NOTE_TEXT);
       } finally {

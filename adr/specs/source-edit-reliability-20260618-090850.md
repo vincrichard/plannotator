@@ -45,14 +45,17 @@ useEffect(() => {
 }, [reconcileOpenSourceDocuments]);
 
 useEffect(() => {
-  if (!sourceWatchDirsKey || typeof EventSource === 'undefined') return;
+  if (!sourceWatchDirsKey || typeof EventSource === "undefined") return;
 
   // create EventSource and timers
   // ...
-  timers.set(key, setTimeout(() => {
-    timers.delete(key);
-    void reconcileOpenSourceDocumentsRef.current(dir);
-  }, 120));
+  timers.set(
+    key,
+    setTimeout(() => {
+      timers.delete(key);
+      void reconcileOpenSourceDocumentsRef.current(dir);
+    }, 120)
+  );
 
   return () => {
     for (const timer of timers.values()) clearTimeout(timer);
@@ -153,14 +156,16 @@ Do not build a separate background overwrite flow. Only show "Overwrite disk" wh
 Implementation shape in `packages/editor/App.tsx`:
 
 ```tsx
-{isEditingMarkdown && (
-  <button type="button" onClick={handleOverwriteDiskConflict}>
-    Overwrite disk
-  </button>
-)}
+{
+  isEditingMarkdown && (
+    <button type="button" onClick={handleOverwriteDiskConflict}>
+      Overwrite disk
+    </button>
+  );
+}
 <button type="button" onClick={handleReloadDiskConflict}>
   Reload from disk
-</button>
+</button>;
 ```
 
 Optional copy adjustment:

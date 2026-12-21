@@ -62,23 +62,25 @@ Review code changes with a full diff viewer, file tree, inline annotations, and 
 ## Configuration
 
 | Setting | Default | Description |
-|---------|---------|-------------|
+| --- | --- | --- |
 | `plannotatorWebview.injectBrowser` | `true` | Redirect Plannotator to open in VS Code instead of an external browser |
 
 ## Commands
 
 | Command | Keybinding | Description |
-|---------|------------|-------------|
+| --- | --- | --- |
 | **Plannotator: Open URL** | — | Manually open a Plannotator URL in a panel |
 | **Plannotator: Add Annotation** | `Cmd+Shift+.` | Annotate selected code in the editor |
 
 ## Troubleshooting
 
 ### URL opens in external browser instead of VS Code
+
 - Ensure `plannotatorWebview.injectBrowser` is enabled
 - Open a **new** terminal after installing the extension (existing terminals won't have the env var)
 
 ### Panel shows a blank page
+
 - Check if Plannotator's server is still running
 - Some network configurations may block localhost access from the webview
 

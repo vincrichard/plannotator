@@ -2,6 +2,10 @@
   "name": "@plannotator/core",
   "version": "0.25.13",
   "license": "Apache-2.0",
+  "files": [
+    "**/*.ts",
+    "!**/*.test.ts"
+  ],
   "type": "module",
   "exports": {
     "./agents": "./agents.ts",
@@ -56,10 +60,6 @@
     "./patch-hunks": "./patch-hunks.ts",
     "./patch-sections": "./patch-sections.ts"
   },
-  "files": [
-    "**/*.ts",
-    "!**/*.test.ts"
-  ],
   "dependencies": {},
   "devDependencies": {
     "typescript": "~5.8.2"

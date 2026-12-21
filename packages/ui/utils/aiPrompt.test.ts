@@ -1,6 +1,7 @@
 import { describe, test, expect } from "bun:test";
-import { buildReviewContextPreamble } from "./aiPrompt.ts";
+
 import { buildDefaultPrompt } from "../hooks/useAIChat.ts";
+import { buildReviewContextPreamble } from "./aiPrompt.ts";
 import { elementIdentityForAskAI } from "./parser";
 
 describe("buildReviewContextPreamble", () => {
@@ -15,11 +16,15 @@ describe("buildReviewContextPreamble", () => {
   });
 
   test("changed → full context (command)", () => {
-    expect(buildReviewContextPreamble(command, { changed: true })).toBe(command);
+    expect(buildReviewContextPreamble(command, { changed: true })).toBe(
+      command
+    );
   });
 
   test("changed → full context even when pasted (e.g. switched to full-stack mid-chat)", () => {
-    expect(buildReviewContextPreamble(pasted, { changed: true })).toContain("```diff");
+    expect(buildReviewContextPreamble(pasted, { changed: true })).toContain(
+      "```diff"
+    );
   });
 
   test("unchanged + pasted → short reminder, never re-pastes the diff", () => {
@@ -33,14 +38,17 @@ describe("buildReviewContextPreamble", () => {
     // Command contexts are short and the agent benefits from the reminder of
     // exactly what to run, so they are restated rather than dropped.
     expect(buildReviewContextPreamble(command, { changed: false })).toContain(
-      "git diff main..HEAD",
+      "git diff main..HEAD"
     );
   });
 });
 
 describe("buildDefaultPrompt with contextPreamble", () => {
   test("prepends the preamble before the question", () => {
-    const out = buildDefaultPrompt({ prompt: "why is this async?", contextPreamble: "CTX" });
+    const out = buildDefaultPrompt({
+      prompt: "why is this async?",
+      contextPreamble: "CTX",
+    });
     expect(out.startsWith("CTX")).toBe(true);
     expect(out).toContain("why is this async?");
     expect(out.indexOf("CTX")).toBeLessThan(out.indexOf("why is this async?"));
@@ -64,12 +72,16 @@ describe("buildDefaultPrompt with contextPreamble", () => {
       contextPreamble: "CTX",
       viewing: { scope: "file", filePath: "src/b.ts" },
     });
-    expect(out.indexOf("CTX")).toBeLessThan(out.indexOf("currently viewing src/b.ts"));
+    expect(out.indexOf("CTX")).toBeLessThan(
+      out.indexOf("currently viewing src/b.ts")
+    );
   });
 
   test("no preamble → unchanged behavior", () => {
     expect(buildDefaultPrompt({ prompt: "hi" })).toBe("hi");
-    expect(buildDefaultPrompt({ prompt: "hi", contextPreamble: "   " })).toBe("hi");
+    expect(buildDefaultPrompt({ prompt: "hi", contextPreamble: "   " })).toBe(
+      "hi"
+    );
   });
 });
 
@@ -85,7 +97,10 @@ describe("buildDefaultPrompt — pinpointed element identity", () => {
       path: "body > main > div.gallery > img:nth-of-type(2)",
       role: "img",
       name: "Team photo",
-      attrs: [["src", "https://cdn.test/img/team.jpg?…"], ["alt", "Team photo"]],
+      attrs: [
+        ["src", "https://cdn.test/img/team.jpg?…"],
+        ["alt", "Team photo"],
+      ],
       outline: '<img src="https://cdn.test/img/team.jpg?…" alt="Team photo">',
     },
   };
@@ -94,14 +109,21 @@ describe("buildDefaultPrompt — pinpointed element identity", () => {
     const detail = elementIdentityForAskAI([imageTarget]);
     const out = buildDefaultPrompt({
       prompt: "which photo is this?",
-      scope: { kind: "selection", label: "Selected HTML", text: imageTarget.text, detail },
+      scope: {
+        kind: "selection",
+        label: "Selected HTML",
+        text: imageTarget.text,
+        detail,
+      },
     });
     expect(out).toContain('img[alt="Team photo"]');
     expect(out).toContain("body > main > div.gallery > img:nth-of-type(2)");
     expect(out).toContain("team.jpg");
     expect(out).toContain('**name** "Team photo"');
     expect(out).not.toContain("````html");
-    expect(out.indexOf("team.jpg")).toBeLessThan(out.indexOf("which photo is this?"));
+    expect(out.indexOf("team.jpg")).toBeLessThan(
+      out.indexOf("which photo is this?")
+    );
   });
 
   test("several pinpointed elements are numbered so each stays distinguishable", () => {
@@ -134,11 +156,17 @@ describe("buildDefaultPrompt — pinpointed element identity", () => {
   });
 
   test("a selection with no element context asks exactly what it asked before", () => {
-    expect(elementIdentityForAskAI([{ text: "plain words", anchor: null }])).toBe("");
-    const scope = { kind: "selection" as const, label: "Selected HTML", text: "plain words" };
-    expect(buildDefaultPrompt({ prompt: "q", scope: { ...scope, detail: "" } })).toBe(
-      buildDefaultPrompt({ prompt: "q", scope }),
-    );
+    expect(
+      elementIdentityForAskAI([{ text: "plain words", anchor: null }])
+    ).toBe("");
+    const scope = {
+      kind: "selection" as const,
+      label: "Selected HTML",
+      text: "plain words",
+    };
+    expect(
+      buildDefaultPrompt({ prompt: "q", scope: { ...scope, detail: "" } })
+    ).toBe(buildDefaultPrompt({ prompt: "q", scope }));
   });
 });
 
@@ -146,28 +174,49 @@ describe("buildDefaultPrompt — pinpointed element identity", () => {
 // once in the document reaching the agent as a bare path, so it cannot tell
 // which occurrence the question is about.
 describe("buildDefaultPrompt — source lines of a text selection", () => {
-  const scope = { kind: "selection" as const, label: "Selected text", text: "retry the job", sourcePath: "/docs/plan.md" };
+  const scope = {
+    kind: "selection" as const,
+    label: "Selected text",
+    text: "retry the job",
+    sourcePath: "/docs/plan.md",
+  };
 
   test("the Source line names the selection's line", () => {
-    const out = buildDefaultPrompt({ prompt: "why?", scope: { ...scope, lineStart: 41, lineEnd: 41 } });
+    const out = buildDefaultPrompt({
+      prompt: "why?",
+      scope: { ...scope, lineStart: 41, lineEnd: 41 },
+    });
     expect(out).toContain("\nSource: /docs/plan.md, line 41\n");
   });
 
   test("a selection over several lines names the range", () => {
-    const out = buildDefaultPrompt({ prompt: "why?", scope: { ...scope, lineStart: 41, lineEnd: 44 } });
+    const out = buildDefaultPrompt({
+      prompt: "why?",
+      scope: { ...scope, lineStart: 41, lineEnd: 44 },
+    });
     expect(out).toContain("\nSource: /docs/plan.md, lines 41–44\n");
   });
 
   test("lines without a path still name the location", () => {
     const { sourcePath: _omit, ...noPath } = scope;
-    const out = buildDefaultPrompt({ prompt: "why?", scope: { ...noPath, lineStart: 7 } });
+    const out = buildDefaultPrompt({
+      prompt: "why?",
+      scope: { ...noPath, lineStart: 7 },
+    });
     expect(out).toContain("\nSource: line 7\n");
   });
 
   test("a scope without lines (or with an invalid one) asks exactly what it asked before", () => {
     const before = buildDefaultPrompt({ prompt: "q", scope });
     expect(before).toContain("\nSource: /docs/plan.md\n");
-    expect(buildDefaultPrompt({ prompt: "q", scope: { ...scope, lineStart: 0 } })).toBe(before);
-    expect(buildDefaultPrompt({ prompt: "q", scope: { ...scope, lineStart: Number.NaN } })).toBe(before);
+    expect(
+      buildDefaultPrompt({ prompt: "q", scope: { ...scope, lineStart: 0 } })
+    ).toBe(before);
+    expect(
+      buildDefaultPrompt({
+        prompt: "q",
+        scope: { ...scope, lineStart: Number.NaN },
+      })
+    ).toBe(before);
   });
 });

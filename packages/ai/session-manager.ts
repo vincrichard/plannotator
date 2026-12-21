@@ -147,9 +147,7 @@ export class SessionManager {
    * List sessions forked from a specific parent.
    */
   forksOf(parentSessionId: string): SessionEntry[] {
-    return this.list().filter(
-      (e) => e.parentSessionId === parentSessionId
-    );
+    return this.list().filter((e) => e.parentSessionId === parentSessionId);
   }
 
   /**

@@ -18,6 +18,7 @@
  */
 
 import type { ParsedAnnotateArgs } from "@plannotator/shared/annotate-args";
+
 import {
   handleCliCommand,
   type CliLaunch,
@@ -25,8 +26,11 @@ import {
   type OpenCodeBridgeAgent,
   type OpenCodeBridgeContext,
 } from "./cli-bridge";
-import { commandSubject, type OpenCodeLaunchRegistry } from "./plannotator-tool";
 import { createOpenCodeSessionBridge } from "./opencode-session-bridge";
+import {
+  commandSubject,
+  type OpenCodeLaunchRegistry,
+} from "./plannotator-tool";
 import {
   createV2BridgeClient,
   readListPayload,
@@ -41,7 +45,10 @@ import {
  * `ctx.command.list()` to tell our definition from the config-loaded stub, and
  * `native-commands.test.ts` pins that they stay distinct.
  */
-export const NATIVE_COMMANDS: ReadonlyArray<{ name: string; description: string }> = [
+export const NATIVE_COMMANDS: ReadonlyArray<{
+  name: string;
+  description: string;
+}> = [
   {
     name: "plannotator-review",
     description:
@@ -49,7 +56,8 @@ export const NATIVE_COMMANDS: ReadonlyArray<{ name: string; description: string 
   },
   {
     name: "plannotator-annotate",
-    description: "Open the Plannotator annotation UI for a file, folder, or URL",
+    description:
+      "Open the Plannotator annotation UI for a file, folder, or URL",
   },
   {
     name: "plannotator-last",
@@ -90,7 +98,7 @@ export interface CliCommandRequest {
  */
 export function createNativeCommandSessionBridge(
   ctx: V2ContextLike,
-  sessionID: string,
+  sessionID: string
 ): DisposableSessionBridge | undefined {
   if (!sessionID || typeof ctx.session?.prompt !== "function") return undefined;
   return createOpenCodeSessionBridge({ ctx, sessionID });
@@ -117,7 +125,10 @@ export interface NativeCommandDeps {
 }
 
 /** Resolve the invocation's working directory, session location first. */
-async function resolveDirectory(ctx: V2ContextLike, sessionID: string): Promise<string> {
+async function resolveDirectory(
+  ctx: V2ContextLike,
+  sessionID: string
+): Promise<string> {
   try {
     const session = await ctx.session?.get?.({ sessionID });
     const directory = session?.location?.directory;
@@ -139,13 +150,14 @@ export async function runNativeCommand(
     annotateBundle?: readonly string[];
     /** Where and while the tool's session-URL notice may be posted. */
     notice?: { sessionID: string; open: () => boolean };
-  },
+  }
 ): Promise<void> {
   const sessionID = invocation.sessionID;
   // The raw argument tail, exactly as OpenCode 1 forwards it. The CLI's own
   // tolerant argument resolution takes it from here: nothing is parsed or
   // rewritten on the way through.
-  const rawArgs = typeof invocation.prompt?.text === "string" ? invocation.prompt.text : "";
+  const rawArgs =
+    typeof invocation.prompt?.text === "string" ? invocation.prompt.text : "";
   // `sessionID` is what lets the bridge put the session URL where the user can
   // actually see it. Without it (and on a host with no `session.synthetic`) a
   // remote review would only print its URL into a stream OpenCode discards.
@@ -169,11 +181,19 @@ export async function runNativeCommand(
 
   // A slash command's own review is recorded like a tool launch, so the
   // tool's list/close cover it ("opened in this conversation").
-  const described = !tool && deps.launches && sessionID ? commandSubject(command, rawArgs) : null;
-  const tracked = described && deps.launches ? deps.launches.begin(sessionID, described.kind, described.subject) : undefined;
+  const described =
+    !tool && deps.launches && sessionID
+      ? commandSubject(command, rawArgs)
+      : null;
+  const tracked =
+    described && deps.launches
+      ? deps.launches.begin(sessionID, described.kind, described.subject)
+      : undefined;
   const launch = tool?.launch ?? tracked?.observer;
 
-  const run = deps.runCommand ?? ((request: CliCommandRequest) => handleCliCommand(request as never));
+  const run =
+    deps.runCommand ??
+    ((request: CliCommandRequest) => handleCliCommand(request as never));
   try {
     await run({
       command,
@@ -182,7 +202,8 @@ export async function runNativeCommand(
       rawArgs,
       cwd: await resolveDirectory(deps.ctx, sessionID),
       bridge: await deps.getBridgeContext(),
-      createSessionBridge: () => createNativeCommandSessionBridge(deps.ctx, sessionID),
+      createSessionBridge: () =>
+        createNativeCommandSessionBridge(deps.ctx, sessionID),
       ...(tool?.annotateArgs ? { annotateArgs: tool.annotateArgs } : {}),
       ...(tool?.annotateBundle ? { annotateBundle: tool.annotateBundle } : {}),
       ...(launch ? { launch } : {}),
@@ -215,8 +236,12 @@ function defaultWait(ms: number): Promise<void> {
 async function ownsNativeCommands(ctx: V2ContextLike): Promise<boolean> {
   const list = await ctx.command?.list?.();
   const commands = readListPayload(list);
-  return NATIVE_COMMANDS.every((command) => commands.some((entry) =>
-    entry.name === command.name && entry.description === command.description));
+  return NATIVE_COMMANDS.every((command) =>
+    commands.some(
+      (entry) =>
+        entry.name === command.name && entry.description === command.description
+    )
+  );
 }
 
 /**
@@ -308,7 +333,9 @@ export async function reclaimNativeCommands(input: {
  * into one batched reload, so the honest answer arrives a tick later. The
  * reclaim loop re-reads the same flag rather than trusting this snapshot.
  */
-export async function registerNativeCommands(deps: NativeCommandDeps): Promise<boolean> {
+export async function registerNativeCommands(
+  deps: NativeCommandDeps
+): Promise<boolean> {
   const transform = deps.ctx.command?.transform;
   if (typeof transform !== "function") return false;
 
@@ -334,7 +361,7 @@ export async function registerNativeCommands(deps: NativeCommandDeps): Promise<b
               // would surface an OpenCode command execution error for feedback
               // the reviewer has already given.
               console.error(
-                `[Plannotator] /${command.name} failed: ${error instanceof Error ? error.message : String(error)}`,
+                `[Plannotator] /${command.name} failed: ${error instanceof Error ? error.message : String(error)}`
               );
             }
           },

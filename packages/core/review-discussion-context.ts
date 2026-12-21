@@ -1,51 +1,81 @@
-import { parsePatchHunks } from './patch-hunks';
-import type { ReviewDiscussionAnchor } from './review-discussions';
+import { parsePatchHunks } from "./patch-hunks";
+import type { ReviewDiscussionAnchor } from "./review-discussions";
 
 export function limitDiscussionContext(value: string, max = 8_000): string {
-  return value.length > max ? `${value.slice(0, max)}\n[Excerpt shortened; select fewer lines for more detail.]` : value;
+  return value.length > max
+    ? `${value.slice(0, max)}\n[Excerpt shortened; select fewer lines for more detail.]`
+    : value;
 }
 
 /** Preserve both sides' source coordinates without attaching unrelated hunks or files. */
-export function selectedDiffContext(patch: string, anchor: ReviewDiscussionAnchor): string {
-  const rows: { text: string; old?: number; new?: number; hunk: number; selected: boolean }[] = [];
+export function selectedDiffContext(
+  patch: string,
+  anchor: ReviewDiscussionAnchor
+): string {
+  const rows: {
+    text: string;
+    old?: number;
+    new?: number;
+    hunk: number;
+    selected: boolean;
+  }[] = [];
   for (const [index, hunk] of parsePatchHunks(patch).entries()) {
-    let old = hunk.oldStart, next = hunk.newStart;
+    let old = hunk.oldStart,
+      next = hunk.newStart;
     for (const text of hunk.rows) {
-      const oldLine = text[0] === '+' ? undefined : old++;
-      const newLine = text[0] === '-' ? undefined : next++;
-      const line = anchor.side === 'old' ? oldLine : newLine;
-      rows.push({ text, old: oldLine, new: newLine, hunk: index,
-        selected: line !== undefined && line >= anchor.lineStart && line <= anchor.lineEnd });
+      const oldLine = text[0] === "+" ? undefined : old++;
+      const newLine = text[0] === "-" ? undefined : next++;
+      const line = anchor.side === "old" ? oldLine : newLine;
+      rows.push({
+        text,
+        old: oldLine,
+        new: newLine,
+        hunk: index,
+        selected:
+          line !== undefined &&
+          line >= anchor.lineStart &&
+          line <= anchor.lineEnd,
+      });
     }
   }
   const included = new Set<number>();
   rows.forEach((row, index) => {
-    if (row.selected) for (let i = Math.max(0, index - 3); i <= Math.min(rows.length - 1, index + 3); i++) {
-      if (rows[i].hunk === row.hunk) included.add(i);
-    }
+    if (row.selected)
+      for (
+        let i = Math.max(0, index - 3);
+        i <= Math.min(rows.length - 1, index + 3);
+        i++
+      ) {
+        if (rows[i].hunk === row.hunk) included.add(i);
+      }
   });
-  if (!included.size) return '';
+  if (!included.size) return "";
   const indices = [...included].sort((a, b) => a - b);
-  const lines = indices.slice(0, 80).map(index => {
+  const lines = indices.slice(0, 80).map((index) => {
     const row = rows[index];
-    return `${row.old ?? '-'} ${row.new ?? '-'} | ${row.text}`;
+    return `${row.old ?? "-"} ${row.new ?? "-"} | ${row.text}`;
   });
-  if (indices.length > 80) lines.push('[Excerpt shortened to 80 diff lines.]');
-  return limitDiscussionContext(`old new | diff\n${lines.join('\n')}`);
+  if (indices.length > 80) lines.push("[Excerpt shortened to 80 diff lines.]");
+  return limitDiscussionContext(`old new | diff\n${lines.join("\n")}`);
 }
 
 /**
  * Selected lines of a whole file, for a question about code outside the
  * patch's hunks: the agent may have no file on disk that reads like this.
  */
-export function selectedFileContext(content: string, anchor: Pick<ReviewDiscussionAnchor, 'lineStart' | 'lineEnd'>): string {
-  const lines = content.split('\n');
-  if (anchor.lineStart < 1 || anchor.lineStart > lines.length) return '';
+export function selectedFileContext(
+  content: string,
+  anchor: Pick<ReviewDiscussionAnchor, "lineStart" | "lineEnd">
+): string {
+  const lines = content.split("\n");
+  if (anchor.lineStart < 1 || anchor.lineStart > lines.length) return "";
   const start = Math.max(1, anchor.lineStart - 3);
   const end = Math.min(lines.length, anchor.lineEnd + 3);
-  const shown = lines.slice(start - 1, Math.min(end, start + 79)).map((text, i) => `${start + i} | ${text}`);
-  if (end - start >= 80) shown.push('[Excerpt shortened to 80 lines.]');
-  return limitDiscussionContext(`line | reviewed file\n${shown.join('\n')}`);
+  const shown = lines
+    .slice(start - 1, Math.min(end, start + 79))
+    .map((text, i) => `${start + i} | ${text}`);
+  if (end - start >= 80) shown.push("[Excerpt shortened to 80 lines.]");
+  return limitDiscussionContext(`line | reviewed file\n${shown.join("\n")}`);
 }
 
 /**
@@ -53,19 +83,35 @@ export function selectedFileContext(content: string, anchor: Pick<ReviewDiscussi
  * the reviewed code from disk. A patch over `max` keeps the part around the
  * anchored lines, not its first lines.
  */
-export function patchAroundAnchor(patch: string, anchor: Pick<ReviewDiscussionAnchor, 'side' | 'lineStart'>, max = 8_000): string {
+export function patchAroundAnchor(
+  patch: string,
+  anchor: Pick<ReviewDiscussionAnchor, "side" | "lineStart">,
+  max = 8_000
+): string {
   if (patch.length <= max) return patch;
-  const lines = patch.split('\n');
-  const offSide = anchor.side === 'old' ? '+' : '-';
+  const lines = patch.split("\n");
+  const offSide = anchor.side === "old" ? "+" : "-";
   let center = 0;
   for (const hunk of parsePatchHunks(patch)) {
-    let line = anchor.side === 'old' ? hunk.oldStart : hunk.newStart;
-    const row = hunk.rows.findIndex(text => text[0] !== offSide && line++ === anchor.lineStart);
-    if (row !== -1) { center = hunk.header + 1 + row; break; }
+    let line = anchor.side === "old" ? hunk.oldStart : hunk.newStart;
+    const row = hunk.rows.findIndex(
+      (text) => text[0] !== offSide && line++ === anchor.lineStart
+    );
+    if (row !== -1) {
+      center = hunk.header + 1 + row;
+      break;
+    }
   }
-  let start = center, end = center, size = 0;
+  let start = center,
+    end = center,
+    size = 0;
   const add = (index: number) => {
-    if (index < 0 || index >= lines.length || size + lines[index].length + 1 > max) return false;
+    if (
+      index < 0 ||
+      index >= lines.length ||
+      size + lines[index].length + 1 > max
+    )
+      return false;
     size += lines[index].length + 1;
     return true;
   };
@@ -73,12 +119,18 @@ export function patchAroundAnchor(patch: string, anchor: Pick<ReviewDiscussionAn
   if (add(end)) end++;
   for (let grew = true; grew;) {
     grew = false;
-    if (add(start - 1)) { start--; grew = true; }
-    if (add(end)) { end++; grew = true; }
+    if (add(start - 1)) {
+      start--;
+      grew = true;
+    }
+    if (add(end)) {
+      end++;
+      grew = true;
+    }
   }
   return [
-    ...(start > 0 ? ['[Earlier patch lines omitted.]'] : []),
+    ...(start > 0 ? ["[Earlier patch lines omitted.]"] : []),
     ...lines.slice(start, end),
-    ...(end < lines.length ? ['[Later patch lines omitted.]'] : []),
-  ].join('\n');
+    ...(end < lines.length ? ["[Later patch lines omitted.]"] : []),
+  ].join("\n");
 }

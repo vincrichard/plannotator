@@ -23,22 +23,9 @@ plannotator review ../feature-worktree
 plannotator review "../my repo" --base main
 ```
 
-The slash command accepts the same target: `/plannotator-review ./backend`.
-Paths resolve relative to the invoking terminal or agent session. A directory
-inside a repository selects its root; a non-repository parent reviews its nested
-repositories together. The target selects the review workspace, not a file filter.
-Feedback returns to the invoking session and names the directory active at submission,
-including after switching worktrees.
+The slash command accepts the same target: `/plannotator-review ./backend`. Paths resolve relative to the invoking terminal or agent session. A directory inside a repository selects its root; a non-repository parent reviews its nested repositories together. The target selects the review workspace, not a file filter. Feedback returns to the invoking session and names the directory active at submission, including after switching worktrees.
 
-Supply one directory or PR URL. A sole word is a directory target: a file, or a
-missing path-shaped word (containing `/`, or starting with `.` or `~`), is an error.
-Inside a sentence, a path-shaped word that names an existing directory is the target;
-one that names nothing or a file is prose. Two directories, or a directory combined
-with `--patch-file`, is an error. Other words are ignored as prose with a notice, so
-`/plannotator-review review the frontend/backend split` still reviews the current
-workspace; write `./backend` rather than a bare `backend` inside a sentence. OpenCode directory
-targets require an updated Plannotator CLI; an older binary is rejected instead of
-opening the wrong repo.
+Supply one directory or PR URL. A sole word is a directory target: a file, or a missing path-shaped word (containing `/`, or starting with `.` or `~`), is an error. Inside a sentence, a path-shaped word that names an existing directory is the target; one that names nothing or a file is prose. Two directories, or a directory combined with `--patch-file`, is an error. Other words are ignored as prose with a notice, so `/plannotator-review review the frontend/backend split` still reviews the current workspace; write `./backend` rather than a bare `backend` inside a sentence. OpenCode directory targets require an updated Plannotator CLI; an older binary is rejected instead of opening the wrong repo.
 
 **Review a GitHub pull request:**
 
@@ -59,35 +46,18 @@ plannotator review --patch-file reading.diff
 curl -s https://example.com/change.diff | plannotator review --patch-file -
 ```
 
-`--patch-file` opens the review UI against a caller-supplied unified diff — a
-patch from an email, a paste, a CI artifact, or a remote agent — with no Git
-repo, no worktree and no VCS detection. Use `-` to read the patch from stdin.
+`--patch-file` opens the review UI against a caller-supplied unified diff — a patch from an email, a paste, a CI artifact, or a remote agent — with no Git repo, no worktree and no VCS detection. Use `-` to read the patch from stdin.
 
-The patch is the whole session, so everything that would act on a working tree is
-switched off: no staging, no hunk-context expansion, no "Open in editor", no
-diff-type or base switching, no Git status or commit panels, and no
-diff-staleness refresh. Annotating, asking the agent about a line, Guided Review
-and submitting feedback all work as usual, and the header names the patch instead
-of a branch.
+The patch is the whole session, so everything that would act on a working tree is switched off: no staging, no hunk-context expansion, no "Open in editor", no diff-type or base switching, no Git status or commit panels, and no diff-staleness refresh. Annotating, asking the agent about a line, Guided Review and submitting feedback all work as usual, and the header names the patch instead of a branch.
 
-Code references search the lines in the patch. They also cover the rest of the
-repository, whether or not the patch is applied there, when `ripgrep` is installed
-and you run the command inside a checkout that Plannotator can verify:
+Code references search the lines in the patch. They also cover the rest of the repository, whether or not the patch is applied there, when `ripgrep` is installed and you run the command inside a checkout that Plannotator can verify:
 
 - It has the versions the patch starts from, which the patch's `index` lines name.
-- The patch shows at least one nonblank removed or context line to compare with
-  them. A patch that only adds files, or only inserts lines with no context
-  (`-U0`), shows none.
+- The patch shows at least one nonblank removed or context line to compare with them. A patch that only adds files, or only inserts lines with no context (`-U0`), shows none.
 
-Otherwise the search covers the patch alone. A file the patch only moves, copies
-or changes the mode of is searched when an earlier commit of the same patch wrote
-its content. If none did, the patch does not say which version the file holds, so
-the search leaves it out and References says how many files it did not search.
+Otherwise the search covers the patch alone. A file the patch only moves, copies or changes the mode of is searched when an earlier commit of the same patch wrote its content. If none did, the patch does not say which version the file holds, so the search leaves it out and References says how many files it did not search.
 
-Because it replaces VCS detection entirely, `--patch-file` cannot be combined
-with a directory, a PR/MR URL, `--base`, `--diff-type`, `--git`/`--gitbutler`, or
-`--local`/`--no-local`; each combination is a startup error naming the conflict,
-as is an empty or unreadable patch.
+Because it replaces VCS detection entirely, `--patch-file` cannot be combined with a directory, a PR/MR URL, `--base`, `--diff-type`, `--git`/`--gitbutler`, or `--local`/`--no-local`; each combination is a startup error naming the conflict, as is an empty or unreadable patch.
 
 ## How it works
 
@@ -192,19 +162,9 @@ In a jj workspace, the diff type picker shows jj-native options instead of git m
 - **All** - all local changes not yet on the remote
 - **Evolution** - amendment history for the current change (requires 2+ evolog entries)
 
-The base for **Line** is named after the bookmark on the commit the line forked
-from, preferring its remote bookmark. Bookmarks generated by `jj git push
---change` are skipped, because they name a single change rather than a line of
-work; the commit id is used instead. When jj cannot resolve a fork point at all,
-the base falls back to `trunk()`.
+The base for **Line** is named after the bookmark on the commit the line forked from, preferring its remote bookmark. Bookmarks generated by `jj git push --change` are skipped, because they name a single change rather than a line of work; the commit id is used instead. When jj cannot resolve a fork point at all, the base falls back to `trunk()`.
 
-The **Commits** panel view works in jj workspaces too (pure jj and colocated
-with git). The rail starts at the working copy `@` and follows first parents;
-a fresh, empty working copy with no description is left out. The badge on the
-working copy reads `@`, and each row shows its change id. The divider sits
-where the line of work meets its base (the **Line** base, or the revision you
-picked for it). Clicking a revision opens its diff against its first parent.
-It needs jj 0.33 or newer.
+The **Commits** panel view works in jj workspaces too (pure jj and colocated with git). The rail starts at the working copy `@` and follows first parents; a fresh, empty working copy with no description is left out. The badge on the working copy reads `@`, and each row shows its change id. The divider sits where the line of work meets its base (the **Line** base, or the revision you picked for it). Clicking a revision opens its diff against its first parent. It needs jj 0.33 or newer.
 
 ### GitButler diff modes
 
@@ -235,40 +195,19 @@ The review UI shows your changes in a familiar diff format:
 
 ### Viewed tracking
 
-For local Git and pull-request reviews, viewed marks are saved independently of
-annotation drafts. They survive feedback submission, server restarts, and reopening
-the same review—even with **Auto-mark viewed** turned off. Unchanged files keep
-their marks; changed files become unviewed. Local Git progress is scoped to the
-worktree, branch, and comparison selection; pull-request progress is scoped to the
-PR and its Layer or Full-stack view.
+For local Git and pull-request reviews, viewed marks are saved independently of annotation drafts. They survive feedback submission, server restarts, and reopening the same review—even with **Auto-mark viewed** turned off. Unchanged files keep their marks; changed files become unviewed. Local Git progress is scoped to the worktree, branch, and comparison selection; pull-request progress is scoped to the PR and its Layer or Full-stack view.
 
-Files whose content cannot be reliably identified, such as oversized untracked
-files, do not restore as viewed. Workspace, non-Git, and piped-patch reviews retain
-their existing draft-based viewed tracking.
+Files whose content cannot be reliably identified, such as oversized untracked files, do not restore as viewed. Workspace, non-Git, and piped-patch reviews retain their existing draft-based viewed tracking.
 
-Progress is stored under `~/.plannotator/review-progress/` (or
-`PLANNOTATOR_DATA_DIR`), one small record per file that includes the file's path.
-Nothing prunes it; `plannotator uninstall --purge` removes it. To turn it off, set
-`PLANNOTATOR_REVIEW_PROGRESS=0` or add `{ "reviewProgress": false }` to
-`~/.plannotator/config.json`; viewed marks then use the draft-based tracking.
+Progress is stored under `~/.plannotator/review-progress/` (or `PLANNOTATOR_DATA_DIR`), one small record per file that includes the file's path. Nothing prunes it; `plannotator uninstall --purge` removes it. To turn it off, set `PLANNOTATOR_REVIEW_PROGRESS=0` or add `{ "reviewProgress": false }` to `~/.plannotator/config.json`; viewed marks then use the draft-based tracking.
 
 ### Auto-mark viewed
 
-Files check themselves off as you read. On the all-files surface a file is
-marked viewed when you scroll past it, and in the single-file panel when you
-move on to another file; in both cases only after it was actually on screen
-long enough to have been read, so a fast flick to the bottom marks nothing.
-Collapsed cards never mark, which means generated files stay unchecked until
-you deliberately expand them.
+Files check themselves off as you read. On the all-files surface a file is marked viewed when you scroll past it, and in the single-file panel when you move on to another file; in both cases only after it was actually on screen long enough to have been read, so a fast flick to the bottom marks nothing. Collapsed cards never mark, which means generated files stay unchecked until you deliberately expand them.
 
-Un-viewing a file is a "come back to this" gesture: auto-view never re-marks a
-file you un-checked, until you mark it viewed by hand again. A file whose
-content changes under a refresh loses its checkmark, because a check on code
-the agent just rewrote is misleading.
+Un-viewing a file is a "come back to this" gesture: auto-view never re-marks a file you un-checked, until you mark it viewed by hand again. A file whose content changes under a refresh loses its checkmark, because a check on code the agent just rewrote is misleading.
 
-It is on by default, and there are two off switches: **Settings → Git →
-Auto-mark viewed**, and the **Auto-mark viewed** row in the gear popover above
-the file list. The first time it fires, a toast points at both.
+It is on by default, and there are two off switches: **Settings → Git → Auto-mark viewed**, and the **Auto-mark viewed** row in the gear popover above the file list. The first time it fires, a toast points at both.
 
 ### Optional analysis layers
 
@@ -381,7 +320,7 @@ Runtime keys use Plannotator's runtime identifiers. For code review, the current
 ## Server API
 
 | Endpoint | Method | Purpose |
-|----------|--------|---------|
+| --- | --- | --- |
 | `/api/diff` | GET | Returns diff data including `rawPatch`, `gitRef`, `origin`, `diffType`, `base`, `hideWhitespace`, `gitContext`, plus the git-status `sections` and commit-metadata sidecars |
 | `/api/diff/switch` | POST | Switch diff type (including `commit:<sha>`), base branch/commit, or whitespace mode |
 | `/api/diff/fresh` | GET | Cheap staleness probe backing the "Diff out of date" notice |

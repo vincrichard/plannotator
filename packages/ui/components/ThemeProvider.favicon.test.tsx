@@ -1,15 +1,17 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { configStore } from '../config/configStore';
-import { resetStorageBackend, setStorageBackend } from '../utils/storage';
-import { ThemeProvider } from './ThemeProvider';
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
 import {
   CLASSIC_FAVICON_DATA_URL,
   FAVICON_PNG_DATA_URL,
-} from '@plannotator/core/favicon';
+} from "@plannotator/core/favicon";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
-const hasDom = typeof document !== 'undefined';
+import { configStore } from "../config/configStore";
+import { resetStorageBackend, setStorageBackend } from "../utils/storage";
+import { ThemeProvider } from "./ThemeProvider";
+
+const hasDom = typeof document !== "undefined";
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -22,14 +24,14 @@ function getFaviconLink(): HTMLLinkElement | null {
 
 async function mount(manageFavicon = true): Promise<void> {
   if (!hasDom) return;
-  host = document.createElement('div');
+  host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(
       <ThemeProvider manageFavicon={manageFavicon}>
         <div>App</div>
-      </ThemeProvider>,
+      </ThemeProvider>
     );
   });
 }
@@ -45,7 +47,7 @@ async function unmount(): Promise<void> {
   host = null;
 }
 
-describe('ThemeProvider favicon synchronization', () => {
+describe("ThemeProvider favicon synchronization", () => {
   beforeEach(() => {
     stored.clear();
     setStorageBackend({
@@ -72,49 +74,55 @@ describe('ThemeProvider favicon synchronization', () => {
     resetStorageBackend();
   });
 
-  test.skipIf(!hasDom)('updates document link[rel="icon"] href, type, and sizes when faviconStyle changes', async () => {
-    stored.set('plannotator-favicon', 'totman');
-    configStore.loadFromBackend();
+  test.skipIf(!hasDom)(
+    'updates document link[rel="icon"] href, type, and sizes when faviconStyle changes',
+    async () => {
+      stored.set("plannotator-favicon", "totman");
+      configStore.loadFromBackend();
 
-    await mount();
+      await mount();
 
-    const link = getFaviconLink();
-    expect(link).not.toBeNull();
-    expect(link?.href).toBe(FAVICON_PNG_DATA_URL);
-    expect(link?.type).toBe('image/png');
-    expect(link?.getAttribute('sizes')).toBe('64x64');
+      const link = getFaviconLink();
+      expect(link).not.toBeNull();
+      expect(link?.href).toBe(FAVICON_PNG_DATA_URL);
+      expect(link?.type).toBe("image/png");
+      expect(link?.getAttribute("sizes")).toBe("64x64");
 
-    await act(async () => {
-      configStore.set('faviconStyle', 'classic');
-    });
+      await act(async () => {
+        configStore.set("faviconStyle", "classic");
+      });
 
-    const updatedLink = getFaviconLink();
-    expect(updatedLink?.href).toBe(CLASSIC_FAVICON_DATA_URL);
-    expect(updatedLink?.type).toBe('image/svg+xml');
-    expect(updatedLink?.hasAttribute('sizes')).toBe(false);
+      const updatedLink = getFaviconLink();
+      expect(updatedLink?.href).toBe(CLASSIC_FAVICON_DATA_URL);
+      expect(updatedLink?.type).toBe("image/svg+xml");
+      expect(updatedLink?.hasAttribute("sizes")).toBe(false);
 
-    await act(async () => {
-      configStore.set('faviconStyle', 'totman');
-    });
+      await act(async () => {
+        configStore.set("faviconStyle", "totman");
+      });
 
-    const revertedLink = getFaviconLink();
-    expect(revertedLink?.href).toBe(FAVICON_PNG_DATA_URL);
-    expect(revertedLink?.type).toBe('image/png');
-    expect(revertedLink?.getAttribute('sizes')).toBe('64x64');
-  });
+      const revertedLink = getFaviconLink();
+      expect(revertedLink?.href).toBe(FAVICON_PNG_DATA_URL);
+      expect(revertedLink?.type).toBe("image/png");
+      expect(revertedLink?.getAttribute("sizes")).toBe("64x64");
+    }
+  );
 
-  test.skipIf(!hasDom)('initializes with classic style when stored in backend', async () => {
-    stored.set('plannotator-favicon', 'classic');
-    configStore.loadFromBackend();
+  test.skipIf(!hasDom)(
+    "initializes with classic style when stored in backend",
+    async () => {
+      stored.set("plannotator-favicon", "classic");
+      configStore.loadFromBackend();
 
-    await mount();
+      await mount();
 
-    const link = getFaviconLink();
-    expect(link).not.toBeNull();
-    expect(link?.href).toBe(CLASSIC_FAVICON_DATA_URL);
-    expect(link?.type).toBe('image/svg+xml');
-    expect(link?.hasAttribute('sizes')).toBe(false);
-  });
+      const link = getFaviconLink();
+      expect(link).not.toBeNull();
+      expect(link?.href).toBe(CLASSIC_FAVICON_DATA_URL);
+      expect(link?.type).toBe("image/svg+xml");
+      expect(link?.hasAttribute("sizes")).toBe(false);
+    }
+  );
 });
 
 /**
@@ -123,7 +131,7 @@ describe('ThemeProvider favicon synchronization', () => {
  * ownership is opt-in and these two cases are the contract: the default mount
  * leaves document.head exactly as it found it, the opt-in mount does not.
  */
-describe('ThemeProvider favicon ownership is opt-in', () => {
+describe("ThemeProvider favicon ownership is opt-in", () => {
   beforeEach(() => {
     stored.clear();
     setStorageBackend({
@@ -136,20 +144,22 @@ describe('ThemeProvider favicon ownership is opt-in', () => {
       },
     });
     if (hasDom) {
-      for (const link of document.head.querySelectorAll('link[rel="icon"]')) link.remove();
+      for (const link of document.head.querySelectorAll('link[rel="icon"]'))
+        link.remove();
     }
   });
 
   afterEach(async () => {
     if (hasDom) {
       await unmount();
-      for (const link of document.head.querySelectorAll('link[rel="icon"]')) link.remove();
+      for (const link of document.head.querySelectorAll('link[rel="icon"]'))
+        link.remove();
     }
     resetStorageBackend();
   });
 
-  test.skipIf(!hasDom)('a default mount creates no favicon link', async () => {
-    stored.set('plannotator-favicon', 'classic');
+  test.skipIf(!hasDom)("a default mount creates no favicon link", async () => {
+    stored.set("plannotator-favicon", "classic");
     configStore.loadFromBackend();
 
     await mount(false);
@@ -157,40 +167,46 @@ describe('ThemeProvider favicon ownership is opt-in', () => {
     expect(getFaviconLink()).toBeNull();
   });
 
-  test.skipIf(!hasDom)("a default mount leaves a host's own favicon link untouched", async () => {
-    const hostLink = document.createElement('link');
-    hostLink.rel = 'icon';
-    hostLink.type = 'image/png';
-    hostLink.href = 'https://host.example/brand.png';
-    document.head.appendChild(hostLink);
+  test.skipIf(!hasDom)(
+    "a default mount leaves a host's own favicon link untouched",
+    async () => {
+      const hostLink = document.createElement("link");
+      hostLink.rel = "icon";
+      hostLink.type = "image/png";
+      hostLink.href = "https://host.example/brand.png";
+      document.head.appendChild(hostLink);
 
-    stored.set('plannotator-favicon', 'classic');
-    configStore.loadFromBackend();
+      stored.set("plannotator-favicon", "classic");
+      configStore.loadFromBackend();
 
-    await mount(false);
+      await mount(false);
 
-    expect(getFaviconLink()?.href).toBe('https://host.example/brand.png');
-    expect(getFaviconLink()?.type).toBe('image/png');
+      expect(getFaviconLink()?.href).toBe("https://host.example/brand.png");
+      expect(getFaviconLink()?.type).toBe("image/png");
 
-    // And a later preference change is still ignored while ownership is off.
-    await act(async () => {
-      configStore.set('faviconStyle', 'totman');
-    });
-    expect(getFaviconLink()?.href).toBe('https://host.example/brand.png');
-  });
+      // And a later preference change is still ignored while ownership is off.
+      await act(async () => {
+        configStore.set("faviconStyle", "totman");
+      });
+      expect(getFaviconLink()?.href).toBe("https://host.example/brand.png");
+    }
+  );
 
-  test.skipIf(!hasDom)("an opt-in mount does take over the host's favicon link", async () => {
-    const hostLink = document.createElement('link');
-    hostLink.rel = 'icon';
-    hostLink.type = 'image/png';
-    hostLink.href = 'https://host.example/brand.png';
-    document.head.appendChild(hostLink);
+  test.skipIf(!hasDom)(
+    "an opt-in mount does take over the host's favicon link",
+    async () => {
+      const hostLink = document.createElement("link");
+      hostLink.rel = "icon";
+      hostLink.type = "image/png";
+      hostLink.href = "https://host.example/brand.png";
+      document.head.appendChild(hostLink);
 
-    stored.set('plannotator-favicon', 'classic');
-    configStore.loadFromBackend();
+      stored.set("plannotator-favicon", "classic");
+      configStore.loadFromBackend();
 
-    await mount(true);
+      await mount(true);
 
-    expect(getFaviconLink()?.href).toBe(CLASSIC_FAVICON_DATA_URL);
-  });
+      expect(getFaviconLink()?.href).toBe(CLASSIC_FAVICON_DATA_URL);
+    }
+  );
 });

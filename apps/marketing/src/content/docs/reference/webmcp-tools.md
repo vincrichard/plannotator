@@ -21,7 +21,7 @@ Your answers to the document's questions are yours too. The agent can read them 
 All tools are registered under the `plannotator.` prefix.
 
 | Tool | What it does |
-|---|---|
+| --- | --- |
 | `read_document` | The whole situation in one call: the session (mode, whether you are editing, whether you already decided), the document text (windowed at 16,000 characters, cut at a block boundary, with `nextOffset` to continue), an outline with per-section comment counts, every comment with its quote, surrounding context and whether it is new since the agent last read, the document's [questions](/docs/guides/questions/) with your answers (see below), the other documents you are active on in a folder session, and nudges. Marked read-only and untrusted-content. |
 | `add_comments` | One to twenty comments in one call. Each anchors on an exact quote from the text (with a section id to disambiguate), on a section heading, as a reply to an existing comment, or as a document-level note. Returns the created comments with their resolved anchors. Idempotent by `requestId`. |
 | `update_comment` | Reword a comment the agent created. |
@@ -50,7 +50,7 @@ From the page's own console you can inspect what is registered and call a tool t
 
 ```js
 const tools = await document.modelContext.getTools();
-const read = tools.find((t) => t.name === 'plannotator.read_document');
+const read = tools.find((t) => t.name === "plannotator.read_document");
 JSON.parse(await document.modelContext.executeTool(read, {}));
 ```
 

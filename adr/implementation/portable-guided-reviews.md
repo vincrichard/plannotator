@@ -1,8 +1,6 @@
 # Portable Guided Reviews — Implementation Spec
 
-Status: implemented on branch `portable-guides` (see §11); first Cloudflare deploy pending
-Decision record: `adr/decisions/007-portable-guided-reviews-20260815.md` (D1–D12 referenced throughout)
-Salvage source: branch `guided-review-html-export` (`2cf18cc3`), in a local worktree
+Status: implemented on branch `portable-guides` (see §11); first Cloudflare deploy pending Decision record: `adr/decisions/007-portable-guided-reviews-20260815.md` (D1–D12 referenced throughout) Salvage source: branch `guided-review-html-export` (`2cf18cc3`), in a local worktree
 
 ## 1. Goal
 
@@ -41,7 +39,7 @@ Non-goals (D11, D12) at the time of writing: share links / upload, annotations o
 Repo layout (new / changed):
 
 | Path | Role |
-|---|---|
+| --- | --- |
 | `packages/core/guide-format/` | **new** — snapshot types, `parseGuideSnapshot`, `toPortableHtml`, `estimateBytes`, filename slug, fixtures. Browser-safe, zero deps (D5, D9). |
 | `packages/guide-viewer/` | **new** — the renderer package `@plannotator/guide-viewer` (D2). Ships TS source + prebuilt `styles.css` like `@plannotator/ui`. |
 | `apps/guides-show/` | **new** — Cloudflare Worker with static assets + `wrangler.toml` + the viewer CDN build config (D7, D8). No relationship to `apps/paste-service`. |
@@ -60,24 +58,48 @@ Repo layout (new / changed):
   "guide": {
     "title": "Auth token refresh",
     "intent": "…markdown…",
-    "sections": [{ "title": "…", "overview": "…markdown…", "diffs": [{ "file": "src/auth.ts", "summary": "…" }] }],
+    "sections": [
+      {
+        "title": "…",
+        "overview": "…markdown…",
+        "diffs": [{ "file": "src/auth.ts", "summary": "…" }],
+      },
+    ],
     "unplacedFiles": ["README.md"],
-    "reviewed": [true, false]
+    "reviewed": [true, false],
   },
-  "review": { "rawPatch": "diff --git a/… ", "gitRef": "main..HEAD", "diffType": "since-base", "base": "origin/main" },
+  "review": {
+    "rawPatch": "diff --git a/… ",
+    "gitRef": "main..HEAD",
+    "diffType": "since-base",
+    "base": "origin/main",
+  },
   "source": {
-    "kind": "pr",                              // local | pr | workspace | commit
-    "repo": "backnotprop/plannotator", "branch": "feat/auth", "headSha": "…",
-    "pr": { "url": "https://github.com/…/pull/1082", "number": 1082, "title": "…", "platform": "github" },
-    "commitSha": null
+    "kind": "pr", // local | pr | workspace | commit
+    "repo": "backnotprop/plannotator",
+    "branch": "feat/auth",
+    "headSha": "…",
+    "pr": {
+      "url": "https://github.com/…/pull/1082",
+      "number": 1082,
+      "title": "…",
+      "platform": "github",
+    },
+    "commitSha": null,
   },
-  "generator": { "engine": "claude", "model": "sonnet", "generatedAt": "…", "customInstructions": "…or null" },
-  "theme": { "palette": "plannotator" }        // optional hint
+  "generator": {
+    "engine": "claude",
+    "model": "sonnet",
+    "generatedAt": "…",
+    "customInstructions": "…or null",
+  },
+  "theme": { "palette": "plannotator" }, // optional hint
   // "annotations": reserved for v2 (D3) — parser rejects it in v1
 }
 ```
 
 Rules:
+
 - Strict: unknown fields rejected at every level with a JSON-path error (salvaged parser). `reviewed` normalized to `sections.length`. `guide` is `CodeGuideOutput & { reviewed }` — never `saved`/`moved`.
 - No size caps (D1). Structural sanity caps only (sections ≤ 100, refs ≤ 50 000) to keep parsing total.
 - `languages` are **derived**, not stored: `detectLanguages(rawPatch)` maps file extensions → grammar ids (reuse `getCallFlowPatchFiles`-style path extraction + a small ext→lang map).
@@ -86,20 +108,46 @@ Rules:
 `toPortableHtml(snapshot, { viewer: { base, jsHash, cssHash, jsIntegrity, cssIntegrity, version } })` emits:
 
 ```html
-<!doctype html><html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="plannotator-guided-review" content="v1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://guides.show 'wasm-unsafe-eval' blob:; style-src https://guides.show 'unsafe-inline'; font-src https://guides.show; img-src data: blob:; connect-src https://guides.show; worker-src blob:; base-uri 'none'; form-action 'none'">
-<title>{title} · Guided Review</title>
-<link rel="stylesheet" href="https://guides.show/v1/viewer.{cssHash}.css" integrity="sha384-…" crossorigin="anonymous">
-<link rel="modulepreload" href="https://guides.show/v1/langs/typescript.{hash}.js" crossorigin="anonymous"> <!-- one per detected language -->
-</head><body>
-<div id="root">
-  <!-- D1/D6 fallback: title, intent, per-section title + overview + file list + summaries, rendered as simple HTML. Readable with no network. -->
-</div>
-<script id="plannotator-guided-review" type="application/json">{escaped snapshot}</script>
-<script type="module" src="https://guides.show/v1/viewer.{jsHash}.js" integrity="sha384-…" crossorigin="anonymous"></script>
-</body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="plannotator-guided-review" content="v1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src https://guides.show 'wasm-unsafe-eval' blob:; style-src https://guides.show 'unsafe-inline'; font-src https://guides.show; img-src data: blob:; connect-src https://guides.show; worker-src blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>{title} · Guided Review</title>
+    <link
+      rel="stylesheet"
+      href="https://guides.show/v1/viewer.{cssHash}.css"
+      integrity="sha384-…"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="modulepreload"
+      href="https://guides.show/v1/langs/typescript.{hash}.js"
+      crossorigin="anonymous"
+    />
+    <!-- one per detected language -->
+  </head>
+  <body>
+    <div id="root">
+      <!-- D1/D6 fallback: title, intent, per-section title + overview + file list + summaries, rendered as simple HTML. Readable with no network. -->
+    </div>
+    <script
+      id="plannotator-guided-review"
+      type="application/json"
+    >{escaped snapshot}</script>
+    <script
+      type="module"
+      src="https://guides.show/v1/viewer.{jsHash}.js"
+      integrity="sha384-…"
+      crossorigin="anonymous"
+    ></script>
+  </body>
+</html>
 ```
 
 - Escaping: `&`, `<`, `>`, U+2028/9 → `\uXXXX` inside the JSON script (salvaged, tested with a literal `</script>` in a patch line).
@@ -109,16 +157,27 @@ Rules:
 ## 4. Viewer package (`@plannotator/guide-viewer`) — D2, D3, D4, D8
 
 ### 4.1 Public surface
+
 ```ts
-export function GuideViewer(props: { snapshot: GuideSnapshot; theme?: 'light'|'dark'|'system'; palette?: string }): JSX.Element
-export function mountGuideViewer(el: HTMLElement, snapshot: GuideSnapshot, opts?): { unmount(): void }
-export { GuideView, GuideSectionCard, GuideFileCard, GuideViewportProvider } // used by review-editor
+export function GuideViewer(props: {
+  snapshot: GuideSnapshot;
+  theme?: "light" | "dark" | "system";
+  palette?: string;
+}): JSX.Element;
+export function mountGuideViewer(
+  el: HTMLElement,
+  snapshot: GuideSnapshot,
+  opts?
+): { unmount(): void };
+export { GuideView, GuideSectionCard, GuideFileCard, GuideViewportProvider }; // used by review-editor
 ```
+
 `GuideViewer` = parse patch (`parseDiffToFiles`) → `ThemeProvider` (palette from `theme` hint → cookie/system) → `GuideViewportProvider` → `GuideView` with a `codeViewProps` bundle in **read-only** shape. No fetch anywhere; `configStore` given an in-memory storage backend so nothing writes cookies on `file://`.
 
 ### 4.2 Refactors (from the coupling audit; S/M sizes)
+
 | # | Change | Where | Size |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | R1 | `GuideView` takes `files`, optional `revealFile`, optional `activeSearchMatch` as props (local reveal token fallback already exists) | `GuideView.tsx:65,79-83,107` | S |
 | R2 | `GuideSectionCard` takes `allFiles` prop instead of `state.files` | `GuideSectionCard.tsx:100` | S |
 | R3 | `GuideFileCard` takes one `codeViewProps` bundle instead of 46 `useReviewState` reads | `GuideFileCard.tsx:112-160` | M |
@@ -136,6 +195,7 @@ export { GuideView, GuideSectionCard, GuideFileCard, GuideViewportProvider } // 
 Parity gate: existing `GuideView.test.tsx` / `GuideSectionCard.test.tsx` keep passing against the package; the app renders the guide byte-identically (manual browser check + a Playwright/DOM snapshot of the guide screen before/after the move on the demo guide).
 
 ### 4.3 CDN build (`apps/guides-show/viewer.vite.config.ts`) — D8
+
 - Entry `viewer.tsx`: read `#plannotator-guided-review`, `parseGuideSnapshot`, `mountGuideViewer(#root)`; on parse failure render an error card over the fallback body.
 - **Multi-file build, not single-file**: `inlineDynamicImports: false`. Shiki's `bundledLanguages` entries are already lazy `() => import(...)` loaders, so Rollup emits **one chunk per grammar** automatically → `/v1/langs/<lang>.<hash>.js`. The `shiki/wasm` alias from `apps/review/vite.config.ts` is reused. **Spike (Phase 2 gate):** confirm `@pierre/diffs`' static `bundledLanguages` import keeps the map tiny and grammars in chunks; if not, alias `shiki` to a narrowed shim exporting the same map shape.
 - Fonts: `@fontsource-variable/inter` + `geist-mono` latin subsets emitted as files under `/v1/fonts/`, referenced from the CSS; `font-display: swap` with system fallback (D8).
@@ -154,6 +214,7 @@ Parity gate: existing `GuideView.test.tsx` / `GuideSectionCard.test.tsx` keep pa
 ## 6. Plannotator producer — D6, D9, D11
 
 ### 6.1 Patch capture at launch (Bun + Pi)
+
 - `buildCommand` guide branch (`review.ts:~1060-1198`) returns `launchReview: { rawPatch, gitRef, diffType, base, source }` next to `changedFilesSnapshot`/`guideContext`. **Repairs reuse the failed job's `launchReview`.**
 - `agent-jobs.ts` keeps it in a server-side map (`jobLaunchReviews`, like `jobChangedFilesSnapshots`) — **never on `AgentJobInfo`** (that object is broadcast over SSE). Handed to `onJobComplete` in `meta`; cleared from the map after completion.
 - `guide-review.ts` `GuideSession` keeps `launchReviews: Map<jobId, LaunchReview>` **only for successful guides** (set in `onJobComplete` on success), evicted with the job. This is the in-session source for live ids and the fallback when history is off.
@@ -161,11 +222,13 @@ Parity gate: existing `GuideView.test.tsx` / `GuideSectionCard.test.tsx` keep pa
 - `buildSnapshot(jobId|savedId)` in `guide-review.ts`: guide (+ current reviewed state) + launchReview + generator (job engine/model, `guideContext`, custom instructions used) → `GuideSnapshot`.
 
 ### 6.2 Endpoints (Bun `review.ts` + Pi `serverReview.ts`, byte-parity)
+
 - `GET /api/guide/:jobId/export-info` → `{ bytes, languages[] }` (`saved:{id}` and live ids; `decodeURIComponent` like siblings).
 - `GET /api/guide/:jobId/export` → `text/html`, `Content-Disposition: attachment; filename="guided-review-{slug}.html"`, `Cache-Control: no-store`. 404 when no guide/patch; **no 409 large-file gate** (D1).
 - Both stay live under `PLANNOTATOR_AI=disabled` like the other `/api/guide/*` reads.
 
 ### 6.3 CLI (`apps/hook/server/index.ts`) — D9
+
 - `plannotator guide export --id <savedGuideId> [--out <file>]` — reads `${DATA_DIR}/guides/**/{id}.json` + `.patch`.
 - `plannotator guide export --snapshot <snapshot.json> [--out <file>]` — the pure form (a complete snapshot document, wrapped as-is).
 - `plannotator guide export --guide <guide.json> --patch <diff.patch | -> [--out <file>]` — the agent form (D9 caller 3: the standalone `plannotator-guide` skill, its own repo). The agent writes only the guide (`title/intent/sections[/unplacedFiles]` + optional `review{gitRef,base}`/`source`/`generator`) and hands over the `git diff`; the CLI validates strictly against the patch (unknown or duplicate files are errors that list the patch's files), infers `source` from git in cwd, builds the snapshot, and round-trips it through the strict parser before writing HTML.
@@ -173,23 +236,24 @@ Parity gate: existing `GuideView.test.tsx` / `GuideSectionCard.test.tsx` keep pa
 - Exit codes: 0 ok, 1 not found / invalid snapshot, 2 usage.
 
 ### 6.4 UI
+
 - `GuideView` header **Share** menu (adapt salvaged `GuideShareMenu`): one item, "Download portable guide (N KB)"; preflight `export-info`; anchor download; toast on failure. No placeholders (D11). Hidden when `export-info` 404s (v1 envelope without patch).
 
 ## 7. Phases and gates
 
 | Phase | Work | Gate (must pass to proceed) |
-|---|---|---|
+| --- | --- | --- |
 | 0 | Branch `portable-guides` off main. Salvage `guide-export.ts`+test, `portableGuideSnapshot.ts`+test, `workerPool` split (restore deleted comments), portable Vite/entry as references. Create `packages/core/guide-format` with schema v1, parser, `toPortableHtml`, fixtures, `compat.test.ts`. | Tests green; fixture parses; escaping test with `</script>`; `bun run typecheck`. |
 | 1 | Viewer carve-out R1–R13; `packages/guide-viewer` with CSS build; review-editor imports it. | Existing guide tests green; app parity check (demo guide before/after screenshots identical, no new network calls in app); `AllFilesCodeView` read-only renders demo diff with no `/api/*` requests. |
 | 2 | CDN build + size budgets; grammar-chunk spike; worker/file:// switch; local `file://` and `http://localhost` smoke on a real exported guide. | Budgets met; grammars are chunks; `file://` opens with highlighting; hosted opens with worker; fallback body readable with network blocked. |
 | 3 | `apps/guides-show` Worker, wrangler, immutability check, deploy workflow (dry-run to a staging project first). | `curl` headers correct; second deploy refuses to overwrite; a Phase-2 HTML pointed at the real domain renders. |
-| 4 | Producer: launch capture, guide-store v2, endpoints (Bun+Pi), CLI, Share menu. | `guide-persistence.test.ts` extended for both runtimes (export-info/export, `saved:` id, v1-envelope 404); CLI tests (`--id`, `--snapshot`, exit codes); Pi vendor parity check; manual: generate → switch diff → export → HTML shows the *launch-time* diff. |
+| 4 | Producer: launch capture, guide-store v2, endpoints (Bun+Pi), CLI, Share menu. | `guide-persistence.test.ts` extended for both runtimes (export-info/export, `saved:` id, v1-envelope 404); CLI tests (`--id`, `--snapshot`, exit codes); Pi vendor parity check; manual: generate → switch diff → export → HTML shows the _launch-time_ diff. |
 | 5 | Docs (`docs/commands/code-review.md`, CLAUDE.md env/endpoints tables), release notes, first tagged deploy. | Release pipeline publishes viewer; a guide exported by the release binary opens from disk on a machine without Plannotator. |
 
 ## 8. Verification matrix (decision → check)
 
 | Decision | Verified by |
-|---|---|
+| --- | --- |
 | D1 size ≈ diff, no caps | HTML overhead budget in CI; no size gate in export path; test exporting a 20 MB synthetic diff succeeds |
 | D2 one renderer | `packages/review-editor` has **no** copy of the guide chain (lint: import from `@plannotator/guide-viewer` only); parity screenshots |
 | D3 read-only, slot preserved | `codeViewProps` type still carries annotation fields; read-only render shows no toolbar/popover; `annotations` block rejected by v1 parser (test) but documented as reserved |
@@ -205,7 +269,7 @@ Parity gate: existing `GuideView.test.tsx` / `GuideSectionCard.test.tsx` keep pa
 ## 9. Salvage from `guided-review-html-export`
 
 | Keep (adapt) | Rewrite / drop |
-|---|---|
+| --- | --- |
 | `packages/shared/guide-export.ts` → `core/guide-format` (parser, escaping, URL sanitizer, filename slug, HTML renderer skeleton) | in-memory `launchSnapshots` map + `buildCommand(jobId)` signature change |
 | `guide-export.test.ts` (unknown-field, `</script>`, `javascript:` URL, slug tests) | `estimatePortableGuidedReviewExportBytes` building HTML on every menu open |
 | `portableGuideSnapshot.ts` + test | mutable `v1/viewer.js` on the marketing CDN + `deploy.yml` changes |
@@ -229,7 +293,7 @@ Status: implemented on branch `portable-guides` (2026-08-15); awaiting the one-t
 
 - [x] Phase 0 — branch, salvage, `core/guide-format` + fixtures + compat test (33 tests)
 - [x] Phase 1 — guide chain carved into `packages/guide-viewer` behind `GuideHost`; `ReviewGuideHost` adapter; `AllFilesCodeView` `readOnly` + `enableKeyboardShortcuts`; parity gate 0/1,440,000 px vs main on the demo guide. Deviation from §4.2: the package injects the diff renderer (host contract) instead of moving `AllFilesCodeView` and its tail into the package; the CDN build imports it from review-editor and stubs annotation-only modules at resolve time (R10 package CSS build deferred — the CDN build reuses the review stylesheet).
-- [x] Phase 2 — `apps/guides-show` multi-file build: 235 grammar chunks split automatically (spike confirmed, no shim), entry 378 KB gz (budget 400), worker fetched → blob/data with a live construction probe (Chrome `file://` needs a *classic* blob worker; the earlier blob-module check only passed under `--allow-file-access-from-files`), pool watchdog → main-thread, fonts as files, KaTeX stubbed, `manifest.json` (SRI from bytes on disk), budgets script; smoke: file://, hosted, offline fallback.
+- [x] Phase 2 — `apps/guides-show` multi-file build: 235 grammar chunks split automatically (spike confirmed, no shim), entry 378 KB gz (budget 400), worker fetched → blob/data with a live construction probe (Chrome `file://` needs a _classic_ blob worker; the earlier blob-module check only passed under `--allow-file-access-from-files`), pool watchdog → main-thread, fonts as files, KaTeX stubbed, `manifest.json` (SRI from bytes on disk), budgets script; smoke: file://, hosted, offline fallback.
 - [x] Phase 3 — Worker (R2 for `/v1/`, assets for landing, `/g` + `/api` reserved), add-only R2 publish script, deterministic manifest + checked-in `packages/core/guide-viewer-manifest.ts` with sync/check, `guides-show-deploy.yml` on `v*` tags. Verified locally with `wrangler dev` + local R2. **Not yet run against Cloudflare** — needs bucket, domain, secrets (README checklist).
 - [x] Phase 4 — `GuideLaunchReview` captured in `buildCommand`, carried server-side through agent-jobs (Bun + Pi), memoized in `GuideSession`, persisted as `{id}.patch` beside the envelope; `/api/guide/:id/export` + `/export-info` on both servers; `plannotator guide list|export`; `GuideExportButton`; e2e test with a fake engine; docs.
 - [ ] Phase 5 — first tagged viewer deploy to guides.show, then export from a release binary and open on a machine without Plannotator.

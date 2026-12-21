@@ -124,9 +124,32 @@ const MAX_CONTEXT_SOURCE_NAME_LENGTH = 80;
 
 /** Attribute names the context may carry (mirrors CONTEXT_ATTRS in the bridge). */
 export const CONTEXT_ATTR_ALLOWLIST = new Set([
-  "href", "src", "alt", "title", "type", "name", "role", "placeholder", "for", "target", "rel",
-  "aria-label", "aria-labelledby", "aria-describedby", "aria-current", "aria-expanded", "aria-hidden", "aria-controls",
-  "data-annotate", "data-testid", "data-test", "data-test-id", "data-cy", "data-qa", "data-component", "data-id",
+  "href",
+  "src",
+  "alt",
+  "title",
+  "type",
+  "name",
+  "role",
+  "placeholder",
+  "for",
+  "target",
+  "rel",
+  "aria-label",
+  "aria-labelledby",
+  "aria-describedby",
+  "aria-current",
+  "aria-expanded",
+  "aria-hidden",
+  "aria-controls",
+  "data-annotate",
+  "data-testid",
+  "data-test",
+  "data-test-id",
+  "data-cy",
+  "data-qa",
+  "data-component",
+  "data-id",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -159,31 +182,43 @@ function parseHtmlAnchorPoint(value: unknown): HtmlAnchorPoint | undefined {
  * (the marker then falls back to the element rect's center), the same
  * additive rule the viewer applies to bridge messages.
  */
-export function parseHtmlElementAnchor(value: unknown): HtmlElementAnchor | null {
+export function parseHtmlElementAnchor(
+  value: unknown
+): HtmlElementAnchor | null {
   if (!isRecord(value)) return null;
   const { selector, tagName, text } = value;
   if (
-    typeof selector !== "string"
-    || selector.length === 0
-    || selector.length > MAX_HTML_ANCHOR_SELECTOR_LENGTH
-    || typeof tagName !== "string"
-    || tagName.length === 0
-    || tagName.length > MAX_HTML_ANCHOR_TAG_LENGTH
+    typeof selector !== "string" ||
+    selector.length === 0 ||
+    selector.length > MAX_HTML_ANCHOR_SELECTOR_LENGTH ||
+    typeof tagName !== "string" ||
+    tagName.length === 0 ||
+    tagName.length > MAX_HTML_ANCHOR_TAG_LENGTH
   ) {
     return null;
   }
   const point = parseHtmlAnchorPoint(value.point);
-  if (text === undefined) return { selector, tagName, ...(point ? { point } : {}) };
-  if (typeof text !== "string" || text.length > MAX_HTML_ANCHOR_TEXT_LENGTH) return null;
+  if (text === undefined)
+    return { selector, tagName, ...(point ? { point } : {}) };
+  if (typeof text !== "string" || text.length > MAX_HTML_ANCHOR_TEXT_LENGTH)
+    return null;
   return { selector, tagName, text, ...(point ? { point } : {}) };
 }
 
 /** Collapse control characters and whitespace runs, then cap. */
-function collapseContextScalar(value: unknown, max: number): string | undefined {
+function collapseContextScalar(
+  value: unknown,
+  max: number
+): string | undefined {
   if (typeof value !== "string") return undefined;
-  const collapsed = value.replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim();
+  const collapsed = value
+    .replace(/[\x00-\x1f\x7f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!collapsed) return undefined;
-  return collapsed.length > max ? truncateSurrogateSafe(collapsed, max) : collapsed;
+  return collapsed.length > max
+    ? truncateSurrogateSafe(collapsed, max)
+    : collapsed;
 }
 
 /** The outline keeps its line breaks (it is fenced on export) but nothing
@@ -204,7 +239,9 @@ function collapseContextOutline(value: unknown): string | undefined {
     .slice(0, MAX_CONTEXT_OUTLINE_LINES);
   const joined = lines.join("\n").trim();
   if (!joined) return undefined;
-  return joined.length > MAX_CONTEXT_OUTLINE_LENGTH ? truncateSurrogateSafe(joined, MAX_CONTEXT_OUTLINE_LENGTH) : joined;
+  return joined.length > MAX_CONTEXT_OUTLINE_LENGTH
+    ? truncateSurrogateSafe(joined, MAX_CONTEXT_OUTLINE_LENGTH)
+    : joined;
 }
 
 function contextBytes(value: unknown): number {
@@ -217,8 +254,18 @@ function contextBytes(value: unknown): number {
  * export heading falls back to the `src` attribute without it, and shedding it
  * is still better than losing the whole context.
  */
-export const ELEMENT_CONTEXT_SHED_ORDER: ReadonlyArray<keyof HtmlElementContext> = [
-  "outline", "text", "attrs", "classes", "path", "heading", "landmark", "component", "sourceName",
+export const ELEMENT_CONTEXT_SHED_ORDER: ReadonlyArray<
+  keyof HtmlElementContext
+> = [
+  "outline",
+  "text",
+  "attrs",
+  "classes",
+  "path",
+  "heading",
+  "landmark",
+  "component",
+  "sourceName",
 ];
 
 /**
@@ -229,7 +276,9 @@ export const ELEMENT_CONTEXT_SHED_ORDER: ReadonlyArray<keyof HtmlElementContext>
  * If the serialized context exceeds MAX_ELEMENT_CONTEXT_BYTES, expendable
  * fields are shed in order until it fits.
  */
-export function parseHtmlElementContext(value: unknown): HtmlElementContext | undefined {
+export function parseHtmlElementContext(
+  value: unknown
+): HtmlElementContext | undefined {
   if (!isRecord(value)) return undefined;
   const tag = collapseContextScalar(value.tag, MAX_CONTEXT_TAG_LENGTH);
   if (!tag) return undefined;
@@ -256,10 +305,17 @@ export function parseHtmlElementContext(value: unknown): HtmlElementContext | un
     for (const entry of value.attrs) {
       if (attrs.length >= MAX_CONTEXT_ATTRS) break;
       if (!Array.isArray(entry) || entry.length !== 2) continue;
-      const attrName = collapseContextScalar(entry[0], MAX_CONTEXT_ATTR_NAME_LENGTH);
-      if (!attrName || !CONTEXT_ATTR_ALLOWLIST.has(attrName.toLowerCase())) continue;
+      const attrName = collapseContextScalar(
+        entry[0],
+        MAX_CONTEXT_ATTR_NAME_LENGTH
+      );
+      if (!attrName || !CONTEXT_ATTR_ALLOWLIST.has(attrName.toLowerCase()))
+        continue;
       if (typeof entry[1] !== "string") continue;
-      attrs.push([attrName.toLowerCase(), collapseContextScalar(entry[1], MAX_CONTEXT_ATTR_VALUE_LENGTH) ?? ""]);
+      attrs.push([
+        attrName.toLowerCase(),
+        collapseContextScalar(entry[1], MAX_CONTEXT_ATTR_VALUE_LENGTH) ?? "",
+      ]);
     }
     if (attrs.length) context.attrs = attrs;
   }
@@ -267,33 +323,54 @@ export function parseHtmlElementContext(value: unknown): HtmlElementContext | un
   if (text) context.text = text;
   const outline = collapseContextOutline(value.outline);
   if (outline) context.outline = outline;
-  if (typeof value.children === "number" && Number.isFinite(value.children) && value.children >= 0) {
+  if (
+    typeof value.children === "number" &&
+    Number.isFinite(value.children) &&
+    value.children >= 0
+  ) {
     context.children = Math.min(100000, Math.floor(value.children));
   }
   if (isRecord(value.rect)) {
     const rect = value.rect;
     const nums = ["x", "y", "w", "h", "vw", "vh"].map((key) => {
       const n = rect[key];
-      return typeof n === "number" && Number.isFinite(n) ? Math.round(Math.max(-1e6, Math.min(1e6, n))) : null;
+      return typeof n === "number" && Number.isFinite(n)
+        ? Math.round(Math.max(-1e6, Math.min(1e6, n)))
+        : null;
     });
     if (nums.every((n) => n !== null)) {
       const [x, y, w, h, vw, vh] = nums as number[];
       context.rect = { x: x!, y: y!, w: w!, h: h!, vw: vw!, vh: vh! };
     }
   }
-  const landmark = collapseContextScalar(value.landmark, MAX_CONTEXT_LANDMARK_LENGTH);
+  const landmark = collapseContextScalar(
+    value.landmark,
+    MAX_CONTEXT_LANDMARK_LENGTH
+  );
   if (landmark) context.landmark = landmark;
-  const heading = collapseContextScalar(value.heading, MAX_CONTEXT_HEADING_LENGTH);
+  const heading = collapseContextScalar(
+    value.heading,
+    MAX_CONTEXT_HEADING_LENGTH
+  );
   if (heading) context.heading = heading;
-  const component = collapseContextScalar(value.component, MAX_CONTEXT_COMPONENT_LENGTH);
+  const component = collapseContextScalar(
+    value.component,
+    MAX_CONTEXT_COMPONENT_LENGTH
+  );
   if (component) context.component = component;
-  const sourceName = collapseContextScalar(value.sourceName, MAX_CONTEXT_SOURCE_NAME_LENGTH);
+  const sourceName = collapseContextScalar(
+    value.sourceName,
+    MAX_CONTEXT_SOURCE_NAME_LENGTH
+  );
   if (sourceName) context.sourceName = sourceName;
   if (isRecord(value.page)) {
     const url = collapseContextScalar(value.page.url, MAX_PAGE_URL_LENGTH);
     if (url) {
       context.page = { url };
-      const title = collapseContextScalar(value.page.title, MAX_CONTEXT_PAGE_TITLE_LENGTH);
+      const title = collapseContextScalar(
+        value.page.title,
+        MAX_CONTEXT_PAGE_TITLE_LENGTH
+      );
       if (title) context.page.title = title;
     }
   }
@@ -302,7 +379,9 @@ export function parseHtmlElementContext(value: unknown): HtmlElementContext | un
     if (contextBytes(context) <= MAX_ELEMENT_CONTEXT_BYTES) break;
     delete context[field];
   }
-  return contextBytes(context) <= MAX_ELEMENT_CONTEXT_BYTES ? context : undefined;
+  return contextBytes(context) <= MAX_ELEMENT_CONTEXT_BYTES
+    ? context
+    : undefined;
 }
 
 /**
@@ -314,7 +393,7 @@ export function parseHtmlElementContext(value: unknown): HtmlElementContext | un
  */
 export function parseHtmlAdditionalTargets(
   value: unknown,
-  maxTargets: number = MAX_HTML_ADDITIONAL_TARGETS,
+  maxTargets: number = MAX_HTML_ADDITIONAL_TARGETS
 ): HtmlAnnotationTarget[] {
   if (!Array.isArray(value)) return [];
   const targets: HtmlAnnotationTarget[] = [];
@@ -326,7 +405,9 @@ export function parseHtmlAdditionalTargets(
     const parsedAnchor = parseHtmlElementAnchor(anchor);
     const parsedContext = parseHtmlElementContext(context);
     const validLabel =
-      typeof label === "string" && label.length > 0 && label.length <= MAX_HTML_TARGET_LABEL_LENGTH
+      typeof label === "string" &&
+      label.length > 0 &&
+      label.length <= MAX_HTML_TARGET_LABEL_LENGTH
         ? label
         : undefined;
     targets.push({
@@ -404,7 +485,7 @@ export function buildPersistedHtmlAnchor(
     htmlAdditionalTargets?: readonly HtmlAnnotationTarget[] | null;
     elementContext?: HtmlElementContext | null;
   },
-  options: BuildPersistedHtmlAnchorOptions = {},
+  options: BuildPersistedHtmlAnchorOptions = {}
 ): PersistedHtmlAnchorResult {
   const maxBytes = options.maxBytes ?? DEFAULT_HTML_ANCHOR_MAX_BYTES;
   const maxTargets = options.maxTargets ?? MAX_HTML_ADDITIONAL_TARGETS;
@@ -421,7 +502,10 @@ export function buildPersistedHtmlAnchor(
       text: truncateSurrogateSafe(target.text, MAX_HTML_TARGET_TEXT_LENGTH),
     };
     if (target.label !== undefined) {
-      entry.label = truncateSurrogateSafe(target.label, MAX_HTML_TARGET_LABEL_LENGTH);
+      entry.label = truncateSurrogateSafe(
+        target.label,
+        MAX_HTML_TARGET_LABEL_LENGTH
+      );
     }
     const targetAnchor = parseHtmlElementAnchor(target.anchor);
     if (targetAnchor !== null) entry.anchor = targetAnchor;
@@ -442,33 +526,48 @@ export function buildPersistedHtmlAnchor(
   let anchor = compose();
 
   const truncateQuoteWhileOver = (floor: number): void => {
-    while (serializedAnchorBytes(anchor) > maxBytes && originalText.length > floor) {
+    while (
+      serializedAnchorBytes(anchor) > maxBytes &&
+      originalText.length > floor
+    ) {
       const over = serializedAnchorBytes(anchor) - maxBytes;
       // Each removed UTF-16 unit frees at least one byte; remove in honest
       // chunks and re-measure (escaping and multi-byte make exact math
       // per-character; the loop converges in a handful of passes).
       const cut = Math.min(
         originalText.length - floor,
-        Math.max(1, Math.ceil(over / 4)),
+        Math.max(1, Math.ceil(over / 4))
       );
-      originalText = truncateSurrogateSafe(originalText, originalText.length - cut);
+      originalText = truncateSurrogateSafe(
+        originalText,
+        originalText.length - cut
+      );
       anchor = compose();
     }
   };
 
   // Byte budget, exact over the serialized JSON, in four stages:
   // 1. Quote down to its useful floor.
-  truncateQuoteWhileOver(Math.min(MIN_USEFUL_QUOTE_LENGTH, originalText.length));
+  truncateQuoteWhileOver(
+    Math.min(MIN_USEFUL_QUOTE_LENGTH, originalText.length)
+  );
 
   // 2. Shed contexts (per-target first from the end, then primary) before dropping targets.
-  for (let i = kept.length - 1; i >= 0 && serializedAnchorBytes(anchor) > maxBytes; i--) {
+  for (
+    let i = kept.length - 1;
+    i >= 0 && serializedAnchorBytes(anchor) > maxBytes;
+    i--
+  ) {
     if (kept[i]?.context !== undefined) {
       const { context: _, ...rest } = kept[i]!;
       kept[i] = rest;
       anchor = compose();
     }
   }
-  if (serializedAnchorBytes(anchor) > maxBytes && elementContext !== undefined) {
+  if (
+    serializedAnchorBytes(anchor) > maxBytes &&
+    elementContext !== undefined
+  ) {
     elementContext = undefined;
     anchor = compose();
   }
@@ -483,7 +582,9 @@ export function buildPersistedHtmlAnchor(
   // overflow, which validated bounds make unreachable with the default budget).
   truncateQuoteWhileOver(0);
   const sizeDroppedTargets =
-    drafted.length - capDroppedTargets - (anchor.htmlAdditionalTargets?.length ?? 0);
+    drafted.length -
+    capDroppedTargets -
+    (anchor.htmlAdditionalTargets?.length ?? 0);
   return {
     anchor,
     droppedTargets: capDroppedTargets + sizeDroppedTargets,
@@ -522,7 +623,7 @@ export interface ProjectHostThreadsOptions {
    * (the panel renders it with an empty quote line), for hosts that treat
    * such rows as comments that lost their place.
    */
-  documentLevel?: 'global' | 'unanchored';
+  documentLevel?: "global" | "unanchored";
   /**
    * Read-side cap on additional targets per row. Default undefined: the
    * viewer's own 16 applies (rows from arbitrary API clients can carry
@@ -582,29 +683,44 @@ export interface ProjectedHostAnnotation {
  */
 export function projectHostThreads(
   threads: readonly HostThread[],
-  options: ProjectHostThreadsOptions = {},
+  options: ProjectHostThreadsOptions = {}
 ): ProjectedHostAnnotation[] {
   const out: ProjectedHostAnnotation[] = [];
   const documentLevel = options.documentLevel ?? "global";
   const maxTargets = options.maxTargets ?? MAX_HTML_ADDITIONAL_TARGETS;
   for (const thread of threads) {
-    if (options.openOnly && thread.state !== undefined && thread.state !== "open") continue;
+    if (
+      options.openOnly &&
+      thread.state !== undefined &&
+      thread.state !== "open"
+    )
+      continue;
     const htmlAnchor = parseHtmlElementAnchor(thread.htmlAnchor);
-    const htmlAdditionalTargets = parseHtmlAdditionalTargets(thread.htmlAdditionalTargets, maxTargets);
+    const htmlAdditionalTargets = parseHtmlAdditionalTargets(
+      thread.htmlAdditionalTargets,
+      maxTargets
+    );
     const elementContext = parseHtmlElementContext(thread.elementContext);
-    const originalText = typeof thread.originalText === "string" ? thread.originalText : "";
+    const originalText =
+      typeof thread.originalText === "string" ? thread.originalText : "";
     const anchorless = originalText === "" && htmlAnchor === null;
     out.push({
       id: thread.id,
       blockId: "",
       startOffset: 0,
       endOffset: 0,
-      type: anchorless && documentLevel === "global" ? "GLOBAL_COMMENT" : "COMMENT",
+      type:
+        anchorless && documentLevel === "global" ? "GLOBAL_COMMENT" : "COMMENT",
       ...(thread.text !== undefined ? { text: thread.text } : {}),
       originalText,
-      createdA: typeof thread.createdA === "number" && Number.isFinite(thread.createdA) ? thread.createdA : 0,
+      createdA:
+        typeof thread.createdA === "number" && Number.isFinite(thread.createdA)
+          ? thread.createdA
+          : 0,
       ...(thread.author !== undefined ? { author: thread.author } : {}),
-      ...(thread.images && thread.images.length > 0 ? { images: thread.images.map((image) => ({ ...image })) } : {}),
+      ...(thread.images && thread.images.length > 0
+        ? { images: thread.images.map((image) => ({ ...image })) }
+        : {}),
       ...(htmlAnchor !== null ? { htmlAnchor } : {}),
       ...(htmlAdditionalTargets.length > 0 ? { htmlAdditionalTargets } : {}),
       ...(elementContext !== undefined ? { elementContext } : {}),

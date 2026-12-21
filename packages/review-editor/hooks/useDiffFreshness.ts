@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -51,7 +51,9 @@ export function useDiffFreshness({
   onBaseBehindRemote?: (behind: boolean) => void;
 }): DiffFreshness {
   const [staleFingerprint, setStaleFingerprint] = useState<string | null>(null);
-  const [dismissedFingerprint, setDismissedFingerprint] = useState<string | null>(null);
+  const [dismissedFingerprint, setDismissedFingerprint] = useState<
+    string | null
+  >(null);
   // Latest callback in a ref so the polling effect never resubscribes for it.
   const onAgentCwdRef = useRef(onAgentCwd);
   onAgentCwdRef.current = onAgentCwd;
@@ -86,7 +88,7 @@ export function useDiffFreshness({
         const res = await fetch(
           snapshotId
             ? `/api/diff/fresh?snapshot=${encodeURIComponent(snapshotId)}`
-            : '/api/diff/fresh',
+            : "/api/diff/fresh"
         );
         if (!cancelled && res.ok) {
           const data = (await res.json()) as {
@@ -98,10 +100,13 @@ export function useDiffFreshness({
           // Keep polling even while stale: a reverted edit flips back to
           // fresh, and a FURTHER change updates the fingerprint so a
           // dismissed notice can reappear.
-          setStaleFingerprint(data.fresh ? null : data.fingerprint ?? 'stale');
+          setStaleFingerprint(
+            data.fresh ? null : (data.fingerprint ?? "stale")
+          );
           // PR mode re-advertises the live local checkout each probe; non-PR
           // probes omit the field entirely (leave agentCwd untouched).
-          if ('agentCwd' in data) onAgentCwdRef.current?.(data.agentCwd ?? null);
+          if ("agentCwd" in data)
+            onAgentCwdRef.current?.(data.agentCwd ?? null);
           // Baseline-behind flag: emitted as true or omitted (= false).
           onBaseBehindRemoteRef.current?.(data.baseBehindRemote === true);
         }
@@ -123,7 +128,8 @@ export function useDiffFreshness({
   }, [staleFingerprint]);
 
   return {
-    isStale: staleFingerprint != null && staleFingerprint !== dismissedFingerprint,
+    isStale:
+      staleFingerprint != null && staleFingerprint !== dismissedFingerprint,
     dismiss,
   };
 }

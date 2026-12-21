@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { AnnotationType, type Annotation, type CodeAnnotation, type EditorAnnotation } from "@plannotator/ui/types";
-import { parseMarkdownToBlocks, type LinkedDocAnnotationEntry } from "@plannotator/ui/utils/parser";
+
+import {
+  AnnotationType,
+  type Annotation,
+  type CodeAnnotation,
+  type EditorAnnotation,
+} from "@plannotator/ui/types";
+import {
+  parseMarkdownToBlocks,
+  type LinkedDocAnnotationEntry,
+} from "@plannotator/ui/utils/parser";
+
 import {
   ANNOTATE_NO_FEEDBACK_SENTENCE,
   buildAnnotateApprovalBody,
@@ -16,7 +26,9 @@ describe("annotate approval submission", () => {
       codeAnnotations: [{ id: "c1" }],
     };
 
-    expect(buildAnnotateApprovalBody({ supported: true, ...input })).toEqual(input);
+    expect(buildAnnotateApprovalBody({ supported: true, ...input })).toEqual(
+      input
+    );
     expect(buildAnnotateApprovalBody({ supported: false, ...input })).toEqual({
       draftGeneration: 4,
     });
@@ -31,26 +43,32 @@ describe("annotate approval submission", () => {
       codeAnnotations: [],
     };
 
-    expect(buildAnnotateApprovalBody({
-      supported: true,
-      ...input,
-      selectedMessageId: "message-2",
-      feedbackScope: "messages" as const,
-    })).toEqual({
+    expect(
+      buildAnnotateApprovalBody({
+        supported: true,
+        ...input,
+        selectedMessageId: "message-2",
+        feedbackScope: "messages" as const,
+      })
+    ).toEqual({
       ...input,
       selectedMessageId: "message-2",
       feedbackScope: "messages",
     });
 
     // Omitted entirely when there is no message scope (ordinary file annotate).
-    expect(buildAnnotateApprovalBody({ supported: true, ...input })).toEqual(input);
+    expect(buildAnnotateApprovalBody({ supported: true, ...input })).toEqual(
+      input
+    );
 
     // Incapable transports still send nothing but the draft generation.
-    expect(buildAnnotateApprovalBody({
-      supported: false,
-      ...input,
-      selectedMessageId: "message-2",
-    })).toEqual({ draftGeneration: 4 });
+    expect(
+      buildAnnotateApprovalBody({
+        supported: false,
+        ...input,
+        selectedMessageId: "message-2",
+      })
+    ).toEqual({ draftGeneration: 4 });
   });
 
   test("composes every annotate feedback source into approval notes", () => {
@@ -78,11 +96,14 @@ describe("annotate approval submission", () => {
       images: undefined,
     };
     const linkedDocuments = new Map<string, LinkedDocAnnotationEntry>([
-      ["/docs/runbook.md", {
-        annotations: [linkedAnnotation],
-        globalAttachments: [],
-        markdown: "# Runbook\n\nRunbook",
-      }],
+      [
+        "/docs/runbook.md",
+        {
+          annotations: [linkedAnnotation],
+          globalAttachments: [],
+          markdown: "# Runbook\n\nRunbook",
+        },
+      ],
     ]);
     const codeAnnotation: CodeAnnotation = {
       id: "c1",
@@ -108,7 +129,9 @@ describe("annotate approval submission", () => {
     const feedback = buildCompleteAnnotateFeedback({
       blocks,
       annotations: [annotation],
-      globalAttachments: [{ path: "/tmp/global.png", name: "global-reference" }],
+      globalAttachments: [
+        { path: "/tmp/global.png", name: "global-reference" },
+      ],
       linkedDocuments,
       editorAnnotations: [editorAnnotation],
       codeAnnotations: [codeAnnotation],
@@ -127,13 +150,15 @@ describe("annotate approval submission", () => {
     expect(feedback).toContain("# Editor File Annotations");
     expect(feedback).toContain("# Saved File Changes");
 
-    expect(buildAnnotateApprovalBody({
-      supported: true,
-      draftGeneration: 4,
-      feedback,
-      annotations: [annotation],
-      codeAnnotations: [codeAnnotation],
-    })).toMatchObject({
+    expect(
+      buildAnnotateApprovalBody({
+        supported: true,
+        draftGeneration: 4,
+        feedback,
+        annotations: [annotation],
+        codeAnnotations: [codeAnnotation],
+      })
+    ).toMatchObject({
       draftGeneration: 4,
       feedback,
       annotations: [annotation],
@@ -147,12 +172,15 @@ describe("annotate approval submission", () => {
   // it here shifted every block id, so the line labels came out wrong (or the
   // annotation's block vanished and the label was dropped entirely).
   test("keeps linked-doc line labels correct for plain-text sources that open with ---", () => {
-    const yaml = "---\napiVersion: v1\nkind: Service\n---\napiVersion: v1\nkind: ConfigMap\n";
+    const yaml =
+      "---\napiVersion: v1\nkind: Service\n---\napiVersion: v1\nkind: ConfigMap\n";
     const yamlBlocks = parseMarkdownToBlocks(yaml, { frontmatter: false });
     const firstDocument = yamlBlocks.find(
-      (block) => block.type === "paragraph" && block.content.startsWith("apiVersion: v1"),
+      (block) =>
+        block.type === "paragraph" && block.content.startsWith("apiVersion: v1")
     );
-    if (!firstDocument) throw new Error("expected the first YAML document to parse as a block");
+    if (!firstDocument)
+      throw new Error("expected the first YAML document to parse as a block");
     expect(firstDocument.startLine).toBe(2);
 
     const linkedAnnotation: Annotation = {
@@ -171,11 +199,14 @@ describe("annotate approval submission", () => {
       annotations: [],
       globalAttachments: [],
       linkedDocuments: new Map<string, LinkedDocAnnotationEntry>([
-        ["/infra/deploy.yaml", {
-          annotations: [linkedAnnotation],
-          globalAttachments: [],
-          markdown: yaml,
-        }],
+        [
+          "/infra/deploy.yaml",
+          {
+            annotations: [linkedAnnotation],
+            globalAttachments: [],
+            markdown: yaml,
+          },
+        ],
       ]),
       editorAnnotations: [],
       codeAnnotations: [],
@@ -204,20 +235,25 @@ describe("annotate approval submission", () => {
       annotations: [],
       globalAttachments: [],
       linkedDocuments: new Map<string, LinkedDocAnnotationEntry>([
-        ["/docs/runbook.md", {
-          annotations: [{
-            id: "md-1",
-            blockId: body.id,
-            startOffset: 0,
-            endOffset: 7,
-            type: AnnotationType.COMMENT,
-            text: "Say which worker.",
-            originalText: "Restart",
-            createdA: 1,
-          }],
-          globalAttachments: [],
-          markdown,
-        }],
+        [
+          "/docs/runbook.md",
+          {
+            annotations: [
+              {
+                id: "md-1",
+                blockId: body.id,
+                startOffset: 0,
+                endOffset: 7,
+                type: AnnotationType.COMMENT,
+                text: "Say which worker.",
+                originalText: "Restart",
+                createdA: 1,
+              },
+            ],
+            globalAttachments: [],
+            markdown,
+          },
+        ],
       ]),
       editorAnnotations: [],
       codeAnnotations: [],
@@ -261,7 +297,10 @@ describe("annotate approval submission", () => {
     };
 
     const changeRequest = buildCompleteAnnotateFeedback(base);
-    const approval = buildCompleteAnnotateFeedback({ ...base, approvalFraming: true });
+    const approval = buildCompleteAnnotateFeedback({
+      ...base,
+      approvalFraming: true,
+    });
 
     expect(changeRequest).toContain("watch the migration");
     expect(changeRequest.startsWith(ANNOTATE_NO_FEEDBACK_SENTENCE)).toBe(false);

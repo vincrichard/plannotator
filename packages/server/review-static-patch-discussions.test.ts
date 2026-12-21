@@ -10,9 +10,17 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+
 import { startReviewServer } from "./review";
 import { getVcsContext } from "./vcs";
 
@@ -40,14 +48,17 @@ const ENV_KEYS = [
   "PLANNOTATOR_DISCUSSION_SESSION_ID",
   "PLANNOTATOR_REMOTE",
 ];
-const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+const savedEnv = Object.fromEntries(
+  ENV_KEYS.map((key) => [key, process.env[key]])
+);
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 function tempDir(): string {
@@ -57,11 +68,15 @@ function tempDir(): string {
 }
 
 /** A launching Claude session whose fork answers once and records its input. */
-function launchFromClaude(): { asked(): { prompt: string; cwd: string; args: string[] } } {
+function launchFromClaude(): {
+  asked(): { prompt: string; cwd: string; args: string[] };
+} {
   const root = tempDir();
   const record = join(root, "asked.json");
   mkdirSync(join(root, "bin"));
-  writeFileSync(join(root, "bin", "claude"), `#!/usr/bin/env node
+  writeFileSync(
+    join(root, "bin", "claude"),
+    `#!/usr/bin/env node
 let prompt = '';
 process.stdin.on('data', chunk => { prompt += chunk; }).on('end', () => {
   require('node:fs').writeFileSync(${JSON.stringify(record)}, JSON.stringify({ prompt, cwd: process.cwd(), args: process.argv.slice(2) }));
@@ -70,7 +85,9 @@ process.stdin.on('data', chunk => { prompt += chunk; }).on('end', () => {
     { type: 'result', subtype: 'success', session_id: '${FORK_ID}', result: 'It now takes the amount.' },
   ]) process.stdout.write(JSON.stringify(event) + '\\n');
 });
-`, { mode: 0o700 });
+`,
+    { mode: 0o700 }
+  );
   process.env.PATH = `${join(root, "bin")}${delimiter}${savedEnv.PATH}`;
   process.env.PLANNOTATOR_DATA_DIR = join(root, "data");
   process.env.PLANNOTATOR_DISCUSSION_PROVIDER = "claude";
@@ -99,7 +116,9 @@ async function discussionsOf(server: Server) {
 }
 
 async function ask(server: Server, body: Record<string, unknown> = {}) {
-  const { serverSession, snapshotId } = await (await fetch(`${server.url}/api/diff`)).json();
+  const { serverSession, snapshotId } = await (
+    await fetch(`${server.url}/api/diff`)
+  ).json();
   const created = await fetch(`${server.url}/api/review-discussions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -114,10 +133,13 @@ async function ask(server: Server, body: Record<string, unknown> = {}) {
   });
   for (let attempt = 0; attempt < 200; attempt++) {
     const { threads } = await discussionsOf(server);
-    if (threads[0] && threads[0].status !== "answering") return { status: created.status, thread: threads[0] };
+    if (threads[0] && threads[0].status !== "answering")
+      return { status: created.status, thread: threads[0] };
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  throw new Error(`No answer: ${created.status} ${JSON.stringify(await discussionsOf(server))}`);
+  throw new Error(
+    `No answer: ${created.status} ${JSON.stringify(await discussionsOf(server))}`
+  );
 }
 
 describe("static patch review discussions", () => {
@@ -127,17 +149,25 @@ describe("static patch review discussions", () => {
     const gitContext = await getVcsContext(repo, "git");
 
     const availability = async (server: Server) => {
-      const { supported, available, provider, reason } = await discussionsOf(server);
+      const { supported, available, provider, reason } =
+        await discussionsOf(server);
       return { supported, available, provider, reason };
     };
     const compare = async () => {
       const gitReview = await startReviewServer({
-        rawPatch: PATCH, gitRef: "Working tree", diffType: "uncommitted", gitContext,
-        origin: "claude-code", htmlContent: "<html></html>",
+        rawPatch: PATCH,
+        gitRef: "Working tree",
+        diffType: "uncommitted",
+        gitContext,
+        origin: "claude-code",
+        htmlContent: "<html></html>",
       });
       const patchReview = await startPatchReview();
       try {
-        return { git: await availability(gitReview), patch: await availability(patchReview) };
+        return {
+          git: await availability(gitReview),
+          patch: await availability(patchReview),
+        };
       } finally {
         gitReview.stop();
         patchReview.stop();
@@ -146,7 +176,12 @@ describe("static patch review discussions", () => {
 
     launchFromClaude();
     const launched = await compare();
-    expect(launched.patch).toEqual({ supported: true, available: true, provider: "claude", reason: undefined });
+    expect(launched.patch).toEqual({
+      supported: true,
+      available: true,
+      provider: "claude",
+      reason: undefined,
+    });
     expect(launched.patch).toEqual(launched.git);
 
     // Without a parent session both stay `supported` (so neither falls back to
@@ -165,7 +200,12 @@ describe("static patch review discussions", () => {
       const { status, thread } = await ask(server);
       expect(status).toBe(201);
       expect(thread.status).toBe("answered");
-      expect(thread.messages.map((message: { role: string; text: string }) => [message.role, message.text])).toEqual([
+      expect(
+        thread.messages.map((message: { role: string; text: string }) => [
+          message.role,
+          message.text,
+        ])
+      ).toEqual([
         ["user", "Why does charge take an amount?"],
         ["assistant", "It now takes the amount."],
       ]);
@@ -174,7 +214,9 @@ describe("static patch review discussions", () => {
       expect(asked.args[asked.args.indexOf("--resume") + 1]).toBe(PARENT_ID);
       // Agent CLIs find a session by the directory it was launched from.
       expect(realpathSync(asked.cwd)).toBe(realpathSync(process.cwd()));
-      expect(asked.prompt).toContain("export function charge(amount: number) {");
+      expect(asked.prompt).toContain(
+        "export function charge(amount: number) {"
+      );
       // Nothing on disk was verified, so the fork must not be sent to read it.
       expect(asked.prompt).toContain("NOT the reviewed code");
       expect(asked.prompt).not.toContain("Read code if needed");
@@ -186,7 +228,9 @@ describe("static patch review discussions", () => {
   test("a verified checkout is named to the fork without becoming its directory or the review's", async () => {
     const claude = launchFromClaude();
     const checkout = tempDir();
-    const server = await startPatchReview({ patchBacking: { kind: "checkout", root: checkout } });
+    const server = await startPatchReview({
+      patchBacking: { kind: "checkout", root: checkout },
+    });
     try {
       const diff = await (await fetch(`${server.url}/api/diff`)).json();
       // agentCwd is what turns on open-in-app and the other live-workspace actions.

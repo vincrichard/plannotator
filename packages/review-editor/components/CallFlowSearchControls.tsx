@@ -1,5 +1,5 @@
-import React from 'react';
-import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import React from "react";
 
 export function CallFlowSearchControls({
   inputRef,
@@ -40,10 +40,10 @@ export function CallFlowSearchControls({
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') {
+            if (event.key === "Escape") {
               event.preventDefault();
               onClose();
-            } else if (event.key === 'Enter') {
+            } else if (event.key === "Enter") {
               event.preventDefault();
               onMoveMatch(event.shiftKey ? -1 : 1);
             }
@@ -56,7 +56,9 @@ export function CallFlowSearchControls({
         />
       </label>
       <span className="call-flow-search-count" aria-live="polite">
-        {matchCount === 0 ? '0/0' : `${Math.min(currentMatchIndex + 1, matchCount)}/${matchCount}`}
+        {matchCount === 0
+          ? "0/0"
+          : `${Math.min(currentMatchIndex + 1, matchCount)}/${matchCount}`}
       </span>
       <button
         type="button"

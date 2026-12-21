@@ -1,4 +1,4 @@
-import { diffLines } from 'diff';
+import { diffLines } from "diff";
 
 /**
  * Anchor mapping for "Make annotation" selections made INSIDE an edit session.
@@ -40,18 +40,18 @@ export interface PristineAnchor {
 }
 
 function normalize(content: string): string {
-  return content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  return content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
 
 function countLines(content: string): number {
-  if (content === '') return 0;
-  const lines = content.split('\n');
-  if (lines[lines.length - 1] === '') lines.pop();
+  if (content === "") return 0;
+  const lines = content.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
   return lines.length;
 }
 
 interface SameSegment {
-  kind: 'same';
+  kind: "same";
   editStart: number;
   editEnd: number;
   /** Pristine line corresponding to editStart. */
@@ -59,7 +59,7 @@ interface SameSegment {
 }
 
 interface ChangedSegment {
-  kind: 'changed';
+  kind: "changed";
   /** Edited lines this region occupies (empty for pure deletions: editEnd < editStart). */
   editStart: number;
   editEnd: number;
@@ -92,7 +92,7 @@ function buildSegments(original: string, edited: string): Segment[] {
     if (n === 0) continue;
     if (part.added) {
       pending ??= {
-        kind: 'changed',
+        kind: "changed",
         editStart: editLine,
         editEnd: editLine - 1,
         origStart: origLine,
@@ -102,7 +102,7 @@ function buildSegments(original: string, edited: string): Segment[] {
       editLine += n;
     } else if (part.removed) {
       pending ??= {
-        kind: 'changed',
+        kind: "changed",
         editStart: editLine,
         editEnd: editLine - 1,
         origStart: origLine,
@@ -112,7 +112,12 @@ function buildSegments(original: string, edited: string): Segment[] {
       origLine += n;
     } else {
       flush();
-      segments.push({ kind: 'same', editStart: editLine, editEnd: editLine + n - 1, origStart: origLine });
+      segments.push({
+        kind: "same",
+        editStart: editLine,
+        editEnd: editLine + n - 1,
+        origStart: origLine,
+      });
       origLine += n;
       editLine += n;
     }
@@ -129,7 +134,7 @@ export function mapEditedRangeToPristine(
   preEditContent: string,
   editedContent: string,
   editedLineStart: number,
-  editedLineEnd: number,
+  editedLineEnd: number
 ): PristineAnchor {
   const original = normalize(preEditContent);
   const edited = normalize(editedContent);
@@ -140,7 +145,10 @@ export function mapEditedRangeToPristine(
 
   const clamp = (line: number) => Math.min(Math.max(line, 1), origCount);
   let s = Math.max(1, Math.min(editedLineStart, editedLineEnd));
-  let e = Math.min(Math.max(editedLineStart, editedLineEnd), Math.max(editCount, 1));
+  let e = Math.min(
+    Math.max(editedLineStart, editedLineEnd),
+    Math.max(editCount, 1)
+  );
   if (s > e) s = e;
 
   if (original === edited) {
@@ -157,11 +165,14 @@ export function mapEditedRangeToPristine(
   };
 
   for (const seg of segments) {
-    if (seg.kind === 'same') {
+    if (seg.kind === "same") {
       const from = Math.max(s, seg.editStart);
       const to = Math.min(e, seg.editEnd);
       if (from > to) continue;
-      extend(seg.origStart + (from - seg.editStart), seg.origStart + (to - seg.editStart));
+      extend(
+        seg.origStart + (from - seg.editStart),
+        seg.origStart + (to - seg.editStart)
+      );
       continue;
     }
     const hasEditedLines = seg.editEnd >= seg.editStart;
@@ -175,7 +186,8 @@ export function mapEditedRangeToPristine(
       } else {
         // Pure insert: anchor to the adjacent pristine line, preferring the
         // preceding one (mirrors deriveSuggestionHunks' anchor preference).
-        const anchor = seg.origStart > 1 ? seg.origStart - 1 : clamp(seg.origStart);
+        const anchor =
+          seg.origStart > 1 ? seg.origStart - 1 : clamp(seg.origStart);
         extend(anchor, anchor);
       }
     } else if (hasOrigLines) {

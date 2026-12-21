@@ -1,4 +1,4 @@
-import type { FileDiffMetadata } from '@pierre/diffs';
+import type { FileDiffMetadata } from "@pierre/diffs";
 
 /**
  * Deep-clone a FileDiffMetadata BEFORE handing it to Pierre's editor.

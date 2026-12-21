@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -89,8 +97,12 @@ test("bun test isolates imported stores, inherits runtime writes, and cleans onl
   const tempRoot = join(fakeHome, "tmp");
   const contributor = join(fakeHome, "contributor-data");
   const override = join(fakeHome, "explicit-override");
-  for (const dir of [home, xdg, tempRoot, contributor, override]) mkdirSync(dir);
-  const contributorConfig = JSON.stringify({ displayName: "contributor", feedbackHistory: true });
+  for (const dir of [home, xdg, tempRoot, contributor, override])
+    mkdirSync(dir);
+  const contributorConfig = JSON.stringify({
+    displayName: "contributor",
+    feedbackHistory: true,
+  });
   writeFileSync(join(contributor, "config.json"), contributorConfig);
   writeFileSync(join(override, "keep"), "caller-owned");
 
@@ -104,7 +116,9 @@ test("bun test isolates imported stores, inherits runtime writes, and cleans onl
   const runtimeReport = join(fakeHome, "runtime.json");
   const nestedReport = join(fakeHome, "nested.json");
 
-  writeFileSync(storesFile, `
+  writeFileSync(
+    storesFile,
+    `
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, sep } from "node:path";
@@ -147,17 +161,23 @@ export async function runChild(args: string[], env = process.env) {
     clearTimeout(timer);
   }
 }
-`);
+`
+  );
 
-  writeFileSync(runtimeFile, `
+  writeFileSync(
+    runtimeFile,
+    `
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { writeStores, resolveFeedbackHistory } from ${JSON.stringify(storesFile)};
 assert.equal(resolveFeedbackHistory({ feedbackHistory: true }), false);
 writeFileSync(${JSON.stringify(runtimeReport)}, JSON.stringify(writeStores("runtime")));
-`);
+`
+  );
 
-  writeFileSync(nestedFile, `
+  writeFileSync(
+    nestedFile,
+    `
 import { afterAll, test } from "bun:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -175,9 +195,12 @@ afterAll(() => {
   assert.ok(existsSync(process.env.PARENT_DATA_DIR!));
   writeFileSync(${JSON.stringify(nestedReport)}, JSON.stringify(writes));
 });
-`);
+`
+  );
 
-  writeFileSync(fixtureFile, `
+  writeFileSync(
+    fixtureFile,
+    `
 import { afterAll, test } from "bun:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -248,7 +271,8 @@ afterAll(async () => {
   // the preload's captured path, not whichever env value a test leaves behind.
   process.env.PLANNOTATOR_DATA_DIR = override;
 });
-`);
+`
+  );
 
   const child = Bun.spawn({
     cmd: [process.execPath, "test", "--timeout", "15000", fixtureFile],
@@ -276,16 +300,30 @@ afterAll(async () => {
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
     ]);
-    if (exitCode !== 0) throw new Error(`preload regression subprocess failed:\n${stdout}${stderr}`);
+    if (exitCode !== 0)
+      throw new Error(
+        `preload regression subprocess failed:\n${stdout}${stderr}`
+      );
 
     const report = JSON.parse(readFileSync(reportFile, "utf-8"));
     expect(existsSync(report.dataDir)).toBe(false);
     expect(readdirSync(contributor)).toEqual(["config.json"]);
-    expect(readFileSync(join(contributor, "config.json"), "utf-8")).toBe(contributorConfig);
+    expect(readFileSync(join(contributor, "config.json"), "utf-8")).toBe(
+      contributorConfig
+    );
     expect(readFileSync(join(override, "keep"), "utf-8")).toBe("caller-owned");
-    expect(JSON.parse(readFileSync(join(override, "config.json"), "utf-8")).displayName).toBe("override");
-    expect(JSON.parse(readFileSync(join(override, "feedback", "preload", "index.jsonl"), "utf-8")).feedback)
-      .toBe("override feedback");
+    expect(
+      JSON.parse(readFileSync(join(override, "config.json"), "utf-8"))
+        .displayName
+    ).toBe("override");
+    expect(
+      JSON.parse(
+        readFileSync(
+          join(override, "feedback", "preload", "index.jsonl"),
+          "utf-8"
+        )
+      ).feedback
+    ).toBe("override feedback");
     expect(existsSync(join(home, ".plannotator"))).toBe(false);
     expect(existsSync(join(xdg, "plannotator"))).toBe(false);
   } finally {

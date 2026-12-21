@@ -9,7 +9,7 @@ export const VSCodeIcon: React.FC<{ className?: string }> = ({ className }) => (
   >
     <mask
       id="mask0"
-      {...{ 'mask-type': 'alpha' }}
+      {...{ "mask-type": "alpha" }}
       maskUnits="userSpaceOnUse"
       x="0"
       y="0"

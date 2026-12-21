@@ -27,13 +27,13 @@ export const AUTO_VIEW_DWELL_MS = 1000;
 /** Why a pass attempt did not mark, for callers that want to react. */
 export type AutoViewOutcome =
   /** Marked — the caller should apply the viewed state. */
-  | 'marked'
+  | "marked"
   /** Off switch: the pipeline is severed. */
-  | 'disabled'
+  | "disabled"
   /** The reviewer un-viewed this file; auto-view never re-marks it. */
-  | 'suppressed'
+  | "suppressed"
   /** Seen, but not for long enough yet. */
-  | 'dwell';
+  | "dwell";
 
 export interface AutoViewedTrackerOptions {
   enabled?: boolean;
@@ -101,7 +101,7 @@ export class AutoViewedTracker {
   readingFileChanged(
     path: string | null,
     nowMs: number,
-    options: { countable?: boolean } = {},
+    options: { countable?: boolean } = {}
   ): void {
     this.commit(nowMs);
     this.activePath = path;
@@ -195,18 +195,26 @@ export class AutoViewedTracker {
     // current file off instantly, on time the reviewer spent with the feature
     // deliberately disabled. activeSince still advances, so enabling starts a
     // fresh clock rather than replaying the gap.
-    if (this.enabled && this.activePath !== null && this.activeCountable && nowMs > this.activeSince) {
-      this.dwell.set(this.activePath, this.dwellFor(this.activePath) + (nowMs - this.activeSince));
+    if (
+      this.enabled &&
+      this.activePath !== null &&
+      this.activeCountable &&
+      nowMs > this.activeSince
+    ) {
+      this.dwell.set(
+        this.activePath,
+        this.dwellFor(this.activePath) + (nowMs - this.activeSince)
+      );
     }
     this.activeSince = nowMs;
   }
 
   private tryMark(path: string, nowMs: number): AutoViewOutcome {
     this.commit(nowMs);
-    if (!this.enabled) return 'disabled';
-    if (this.suppressed.has(path)) return 'suppressed';
-    if (this.dwellFor(path) < this.dwellMs) return 'dwell';
-    return 'marked';
+    if (!this.enabled) return "disabled";
+    if (this.suppressed.has(path)) return "suppressed";
+    if (this.dwellFor(path) < this.dwellMs) return "dwell";
+    return "marked";
   }
 }
 
@@ -227,7 +235,7 @@ export interface ViewedSyncBatcher {
 
 export function createViewedSyncBatcher(
   send: (paths: string[]) => void,
-  options: { windowMs?: number } = {},
+  options: { windowMs?: number } = {}
 ): ViewedSyncBatcher {
   const windowMs = options.windowMs ?? AUTO_VIEW_SYNC_BATCH_MS;
   const pending = new Set<string>();
@@ -261,7 +269,6 @@ export function createViewedSyncBatcher(
   };
 }
 
-
 /**
  * Rule 5 — which viewed files a newly applied patch should UN-view.
  *
@@ -287,7 +294,8 @@ export function resolveContentChangedUnviews(input: {
   if (!input.enabled || input.viewedFiles.size === 0) return [];
   const previousByPath = new Map<string, string>();
   for (const file of input.previousFiles) {
-    if (!previousByPath.has(file.path)) previousByPath.set(file.path, file.patch);
+    if (!previousByPath.has(file.path))
+      previousByPath.set(file.path, file.patch);
   }
   const changed: string[] = [];
   for (const file of input.nextFiles) {

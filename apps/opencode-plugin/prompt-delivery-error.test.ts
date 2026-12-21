@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import {
   deliverOpenCodePrompt,
   OpenCodePromptDeliveryError,
@@ -10,7 +11,9 @@ describe("OpenCode prompt-delivery errors", () => {
     const deliveryError = new OpenCodePromptDeliveryError("delivery failed");
 
     expect(shouldFallbackAfterEmbeddedError("auto", deliveryError)).toBe(false);
-    expect(shouldFallbackAfterEmbeddedError("embedded", deliveryError)).toBe(false);
+    expect(shouldFallbackAfterEmbeddedError("embedded", deliveryError)).toBe(
+      false
+    );
   });
 
   test("recognizes delivery errors across separately bundled runtimes", () => {
@@ -26,7 +29,9 @@ describe("OpenCode prompt-delivery errors", () => {
     const startupError = new Error("embedded bundle unavailable");
 
     expect(shouldFallbackAfterEmbeddedError("auto", startupError)).toBe(true);
-    expect(shouldFallbackAfterEmbeddedError("embedded", startupError)).toBe(false);
+    expect(shouldFallbackAfterEmbeddedError("embedded", startupError)).toBe(
+      false
+    );
   });
 
   test("treats a missing session prompt API as a delivery failure", async () => {
@@ -35,10 +40,12 @@ describe("OpenCode prompt-delivery errors", () => {
       session: {},
     };
 
-    await expect(deliverOpenCodePrompt({
-      client,
-      prompt: { path: { id: "session-1" } },
-      failureMessage: "Could not deliver notes.",
-    })).rejects.toBeInstanceOf(OpenCodePromptDeliveryError);
+    await expect(
+      deliverOpenCodePrompt({
+        client,
+        prompt: { path: { id: "session-1" } },
+        failureMessage: "Could not deliver notes.",
+      })
+    ).rejects.toBeInstanceOf(OpenCodePromptDeliveryError);
   });
 });

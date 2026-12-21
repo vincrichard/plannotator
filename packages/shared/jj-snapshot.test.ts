@@ -15,17 +15,21 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
-import type { GitCommandResult, ReviewGitRuntime } from "./review-core";
+import { join } from "node:path";
+
 import type { ReviewJjRuntime } from "./jj-core";
+import type { GitCommandResult, ReviewGitRuntime } from "./review-core";
 import { createJjProvider, createVcsApi } from "./vcs-core";
 
 function hasJj(): boolean {
   // Bun.spawnSync throws when the executable is missing entirely (ENOENT),
   // which is exactly the case this gate exists for on CI runners without jj.
   try {
-    return Bun.spawnSync(["jj", "--version"], { stdout: "pipe", stderr: "pipe" }).exitCode === 0;
+    return (
+      Bun.spawnSync(["jj", "--version"], { stdout: "pipe", stderr: "pipe" })
+        .exitCode === 0
+    );
   } catch {
     return false;
   }
@@ -35,7 +39,8 @@ const gitRuntime: ReviewGitRuntime = {
   async runGit(args, options): Promise<GitCommandResult> {
     const result = Bun.spawnSync(["git", ...args], {
       cwd: options?.cwd,
-      stdin: options?.stdin === undefined ? undefined : Buffer.from(options.stdin),
+      stdin:
+        options?.stdin === undefined ? undefined : Buffer.from(options.stdin),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -45,9 +50,15 @@ const gitRuntime: ReviewGitRuntime = {
       exitCode: result.exitCode,
     };
   },
-  async readTextFile() { return null; },
-  async getFileInfo() { return null; },
-  async readLink() { return null; },
+  async readTextFile() {
+    return null;
+  },
+  async getFileInfo() {
+    return null;
+  },
+  async readLink() {
+    return null;
+  },
 };
 
 const jjRuntime: ReviewJjRuntime = {
@@ -70,8 +81,13 @@ const vcs = createVcsApi([createJjProvider(jjRuntime, gitRuntime)]);
 let workspace = "";
 
 function jj(args: string[]): string {
-  const result = Bun.spawnSync(["jj", ...args], { cwd: workspace, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString() || `jj ${args.join(" ")} failed`);
+  const result = Bun.spawnSync(["jj", ...args], {
+    cwd: workspace,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (result.exitCode !== 0)
+    throw new Error(result.stderr.toString() || `jj ${args.join(" ")} failed`);
   return result.stdout.toString().trim();
 }
 
@@ -91,7 +107,13 @@ function initMergeWorkspace(): void {
   workspace = mkdtempSync(join(tmpdir(), "plannotator-jj-snapshot-"));
   jj(["git", "init", "."]);
   jj(["config", "set", "--repo", "user.name", "Snapshot Test"]);
-  jj(["config", "set", "--repo", "user.email", "snapshot-test@example.invalid"]);
+  jj([
+    "config",
+    "set",
+    "--repo",
+    "user.email",
+    "snapshot-test@example.invalid",
+  ]);
 
   mkdirSync(join(workspace, "sub"), { recursive: true });
   writeFileSync(join(workspace, "base.ts"), "export const base = 1;\n");
@@ -116,11 +138,14 @@ function initMergeWorkspace(): void {
 }
 
 function treeOf(snapshotCwd: string, commit: string): string[] {
-  const result = Bun.spawnSync(["git", "ls-tree", "-r", "--name-only", commit], {
-    cwd: snapshotCwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const result = Bun.spawnSync(
+    ["git", "ls-tree", "-r", "--name-only", commit],
+    {
+      cwd: snapshotCwd,
+      stdout: "pipe",
+      stderr: "pipe",
+    }
+  );
   if (result.exitCode !== 0) throw new Error(result.stderr.toString());
   return result.stdout.toString().split("\n").filter(Boolean).sort();
 }
@@ -146,51 +171,80 @@ describe("Jujutsu Call flow snapshots against a real repository", () => {
     });
     try {
       // The base side is the FIRST parent (side A), not both merge parents.
-      expect(treeOf(snapshot.cwd, snapshot.from)).toEqual(["a.ts", "base.ts", "sub/deep.ts"]);
-      expect(treeOf(snapshot.cwd, snapshot.to))
-        .toEqual(["a.ts", "b.ts", "base.ts", "merged.ts", "sub/deep.ts"]);
+      expect(treeOf(snapshot.cwd, snapshot.from)).toEqual([
+        "a.ts",
+        "base.ts",
+        "sub/deep.ts",
+      ]);
+      expect(treeOf(snapshot.cwd, snapshot.to)).toEqual([
+        "a.ts",
+        "b.ts",
+        "base.ts",
+        "merged.ts",
+        "sub/deep.ts",
+      ]);
     } finally {
       snapshot.cleanup();
     }
 
     // Materialization must not move the reviewed working copy.
-    expect(jj(["log", "--no-graph", "-r", "@", "-T", "commit_id"])).toBe(before);
+    expect(jj(["log", "--no-graph", "-r", "@", "-T", "commit_id"])).toBe(
+      before
+    );
   });
 
-  testIfJj("snapshots jj-last when the last change is reached through a merge", async () => {
-    initMergeWorkspace();
+  testIfJj(
+    "snapshots jj-last when the last change is reached through a merge",
+    async () => {
+      initMergeWorkspace();
 
-    const snapshot = await vcs.materializeVcsSnapshot("jj", {
-      cwd: workspace,
-      diffType: "jj-last",
-      base: "",
-      rawPatch: "",
-      includedExtensions: [".ts"],
-    });
-    try {
-      expect(treeOf(snapshot.cwd, snapshot.from)).toEqual(["base.ts", "sub/deep.ts"]);
-      expect(treeOf(snapshot.cwd, snapshot.to)).toEqual(["a.ts", "base.ts", "sub/deep.ts"]);
-    } finally {
-      snapshot.cleanup();
+      const snapshot = await vcs.materializeVcsSnapshot("jj", {
+        cwd: workspace,
+        diffType: "jj-last",
+        base: "",
+        rawPatch: "",
+        includedExtensions: [".ts"],
+      });
+      try {
+        expect(treeOf(snapshot.cwd, snapshot.from)).toEqual([
+          "base.ts",
+          "sub/deep.ts",
+        ]);
+        expect(treeOf(snapshot.cwd, snapshot.to)).toEqual([
+          "a.ts",
+          "base.ts",
+          "sub/deep.ts",
+        ]);
+      } finally {
+        snapshot.cleanup();
+      }
     }
-  });
+  );
 
-  testIfJj("selects the same source files from a subdirectory as from the workspace root", async () => {
-    initMergeWorkspace();
+  testIfJj(
+    "selects the same source files from a subdirectory as from the workspace root",
+    async () => {
+      initMergeWorkspace();
 
-    const fromSubdirectory = await vcs.materializeVcsSnapshot("jj", {
-      cwd: join(workspace, "sub"),
-      diffType: "jj-current",
-      base: "",
-      rawPatch: "",
-      includedExtensions: [".ts"],
-    });
-    try {
-      // Every path stays workspace-relative, including the ones ABOVE the cwd.
-      expect(treeOf(fromSubdirectory.cwd, fromSubdirectory.to))
-        .toEqual(["a.ts", "b.ts", "base.ts", "merged.ts", "sub/deep.ts"]);
-    } finally {
-      fromSubdirectory.cleanup();
+      const fromSubdirectory = await vcs.materializeVcsSnapshot("jj", {
+        cwd: join(workspace, "sub"),
+        diffType: "jj-current",
+        base: "",
+        rawPatch: "",
+        includedExtensions: [".ts"],
+      });
+      try {
+        // Every path stays workspace-relative, including the ones ABOVE the cwd.
+        expect(treeOf(fromSubdirectory.cwd, fromSubdirectory.to)).toEqual([
+          "a.ts",
+          "b.ts",
+          "base.ts",
+          "merged.ts",
+          "sub/deep.ts",
+        ]);
+      } finally {
+        fromSubdirectory.cleanup();
+      }
     }
-  });
+  );
 });

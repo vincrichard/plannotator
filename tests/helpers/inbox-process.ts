@@ -28,6 +28,7 @@ import "../setup/sandbox-data-dir";
 import { spawnSync } from "node:child_process";
 import { readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+
 import { isScratchDataDir } from "./real-data-dir";
 
 /** What an Inbox wrote about itself: enough to recognise it again. */
@@ -41,9 +42,22 @@ export interface InboxEntry {
 export function readInboxEntry(file: string): InboxEntry | null {
   try {
     const value = JSON.parse(readFileSync(file, "utf8")) as Partial<InboxEntry>;
-    if (typeof value.pid !== "number" || !Number.isSafeInteger(value.pid) || value.pid <= 1) return null;
-    if (typeof value.port !== "number" || typeof value.serverSession !== "string") return null;
-    return { pid: value.pid, port: value.port, serverSession: value.serverSession };
+    if (
+      typeof value.pid !== "number" ||
+      !Number.isSafeInteger(value.pid) ||
+      value.pid <= 1
+    )
+      return null;
+    if (
+      typeof value.port !== "number" ||
+      typeof value.serverSession !== "string"
+    )
+      return null;
+    return {
+      pid: value.pid,
+      port: value.port,
+      serverSession: value.serverSession,
+    };
   } catch {
     return null;
   }
@@ -51,7 +65,10 @@ export function readInboxEntry(file: string): InboxEntry | null {
 
 /** The entry in `<dataDir>/inbox/inbox.json`. Refuses the real data directory outright. */
 export function inboxEntryOf(dataDir: string): InboxEntry | null {
-  if (!isScratchDataDir(dataDir)) throw new Error(`refusing to read ${dataDir}: not a scratch data dir (it may be a real Inbox)`);
+  if (!isScratchDataDir(dataDir))
+    throw new Error(
+      `refusing to read ${dataDir}: not a scratch data dir (it may be a real Inbox)`
+    );
   return readInboxEntry(join(dataDir, "inbox", "inbox.json"));
 }
 
@@ -66,16 +83,31 @@ export function isAlive(pid: number): boolean {
 
 /** The command line runs the Inbox server, never `inbox mcp`. */
 function runsInbox(pid: number): boolean {
-  const args = spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" }).stdout ?? "";
-  return /(?:^|[\s/])(?:plannotator|index\.ts) inbox(?:\s|$)/.test(args) && !/ inbox mcp(?:\s|$)/.test(args);
+  const args =
+    spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" })
+      .stdout ?? "";
+  return (
+    /(?:^|[\s/])(?:plannotator|index\.ts) inbox(?:\s|$)/.test(args) &&
+    !/ inbox mcp(?:\s|$)/.test(args)
+  );
 }
 
 /** What the port says: the Inbox's own health answer, nothing (refused or no answer), or something else. */
-async function health(port: number): Promise<{ pid: number; serverSession: string } | "nothing" | "other"> {
+async function health(
+  port: number
+): Promise<{ pid: number; serverSession: string } | "nothing" | "other"> {
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/inbox/health`, { signal: AbortSignal.timeout(2000) });
-    const body = (await response.json()) as { pid?: unknown; serverSession?: unknown };
-    return typeof body.pid === "number" && typeof body.serverSession === "string" ? { pid: body.pid, serverSession: body.serverSession } : "other";
+    const response = await fetch(`http://127.0.0.1:${port}/api/inbox/health`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    const body = (await response.json()) as {
+      pid?: unknown;
+      serverSession?: unknown;
+    };
+    return typeof body.pid === "number" &&
+      typeof body.serverSession === "string"
+      ? { pid: body.pid, serverSession: body.serverSession }
+      : "other";
   } catch (error) {
     // A refused connection or a timeout is "nothing answers"; a page that is not JSON is someone else.
     return error instanceof SyntaxError ? "other" : "nothing";
@@ -89,7 +121,10 @@ function cwdOf(pid: number): string | null {
   } catch {
     // Not Linux, or gone.
   }
-  const out = spawnSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { encoding: "utf8" }).stdout ?? "";
+  const out =
+    spawnSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], {
+      encoding: "utf8",
+    }).stdout ?? "";
   const line = out.split("\n").find((l) => l.startsWith("n"));
   return line ? line.slice(1).replace(/ \(deleted\)$/, "") : null;
 }
@@ -102,16 +137,25 @@ function realOrResolved(path: string): string {
   }
 }
 
-const inside = (path: string, root: string) => path === root || path.startsWith(`${root}${sep}`);
+const inside = (path: string, root: string) =>
+  path === root || path.startsWith(`${root}${sep}`);
 
 /** This entry's process is the Inbox the scratch folder `root` started (see the header). */
-export async function provenInbox(entry: InboxEntry, root: string): Promise<boolean> {
+export async function provenInbox(
+  entry: InboxEntry,
+  root: string
+): Promise<boolean> {
   // The test's own folder: a scratch folder, never the person's data dir or a folder holding it.
   if (!isScratchDataDir(root)) return false;
-  if (entry.pid === process.pid || !isAlive(entry.pid) || !runsInbox(entry.pid)) return false;
+  if (entry.pid === process.pid || !isAlive(entry.pid) || !runsInbox(entry.pid))
+    return false;
   const answer = await health(entry.port);
   if (answer === "other") return false;
-  if (answer !== "nothing" && (answer.pid !== entry.pid || answer.serverSession !== entry.serverSession)) return false;
+  if (
+    answer !== "nothing" &&
+    (answer.pid !== entry.pid || answer.serverSession !== entry.serverSession)
+  )
+    return false;
   // Its working directory, whenever it can be read, must be inside the test's folder; with nothing
   // answering on the port it is the only evidence left, so it must be readable then.
   const cwd = cwdOf(entry.pid);
@@ -125,7 +169,11 @@ export async function provenInbox(entry: InboxEntry, root: string): Promise<bool
  * whether it was sent; a process that is already gone, or cannot be proven,
  * is left alone.
  */
-export async function signalProvenInbox(entry: InboxEntry | null, root: string, signal: NodeJS.Signals): Promise<boolean> {
+export async function signalProvenInbox(
+  entry: InboxEntry | null,
+  root: string,
+  signal: NodeJS.Signals
+): Promise<boolean> {
   if (!entry || !(await provenInbox(entry, root))) return false;
   try {
     process.kill(entry.pid, signal);
@@ -136,10 +184,16 @@ export async function signalProvenInbox(entry: InboxEntry | null, root: string, 
 }
 
 /** Like `signalProvenInbox`, but a test that means to signal its own Inbox fails when it cannot. */
-export async function mustSignalInbox(entry: InboxEntry | null, root: string, signal: NodeJS.Signals): Promise<InboxEntry> {
+export async function mustSignalInbox(
+  entry: InboxEntry | null,
+  root: string,
+  signal: NodeJS.Signals
+): Promise<InboxEntry> {
   if (!entry) throw new Error(`no Inbox entry to ${signal}`);
   if (!(await signalProvenInbox(entry, root, signal))) {
-    throw new Error(`pid ${entry.pid} is not provably the Inbox started under ${root}; not sending ${signal}`);
+    throw new Error(
+      `pid ${entry.pid} is not provably the Inbox started under ${root}; not sending ${signal}`
+    );
   }
   return entry;
 }
@@ -161,11 +215,15 @@ export async function waitGone(pids: number[], ms: number): Promise<number[]> {
  */
 export async function stopProvenInboxes(
   targets: readonly { entry: InboxEntry; root: string }[],
-  options: { graceMs?: number; signal?: "SIGTERM" | "SIGKILL" } = {},
+  options: { graceMs?: number; signal?: "SIGTERM" | "SIGKILL" } = {}
 ): Promise<void> {
   const proven = new Map<number, { entry: InboxEntry; root: string }>();
   for (const target of targets) {
-    if (!proven.has(target.entry.pid) && (await provenInbox(target.entry, target.root))) proven.set(target.entry.pid, target);
+    if (
+      !proven.has(target.entry.pid) &&
+      (await provenInbox(target.entry, target.root))
+    )
+      proven.set(target.entry.pid, target);
   }
   const pids = [...proven.keys()];
   const first = options.signal ?? "SIGTERM";

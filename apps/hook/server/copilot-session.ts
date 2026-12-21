@@ -23,10 +23,11 @@
  *   session.*         — Session lifecycle events
  */
 
-import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join, basename } from "node:path";
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { join, basename } from "node:path";
+
 import { getAncestorPids, createDefaultGetParentPid } from "./session-log";
 
 // --- Types ---
@@ -75,7 +76,7 @@ export function findCopilotSessionForCwd(cwd: string): string | null {
 
         const dirFiles = readdirSync(dirPath);
         const hasLock = dirFiles.some(
-          (f) => f.startsWith("inuse.") && f.endsWith(".lock"),
+          (f) => f.startsWith("inuse.") && f.endsWith(".lock")
         );
 
         return {
@@ -124,7 +125,7 @@ export function findCopilotSessionForCwd(cwd: string): string | null {
  */
 export function matchCopilotSessionLockToPids(
   sessionStateDir: string,
-  pids: number[],
+  pids: number[]
 ): { sessionDir: string; pid: number } | null {
   if (pids.length === 0) return null;
 
@@ -176,7 +177,7 @@ export function findCopilotSessionByAncestorPids(
     getParentPid?: (pid: number) => number | null;
     getProcessName?: (pid: number) => string | null;
     maxHops?: number;
-  } = {},
+  } = {}
 ): string | null {
   const startPid = opts.startPid ?? process.pid;
   if (!startPid) return null;
@@ -272,7 +273,7 @@ export function findCopilotPlanContent(sessionId?: string): string | null {
  */
 export function getRecentCopilotMessages(
   sessionDir: string,
-  limit: number,
+  limit: number
 ): { messageId: string; text: string; timestamp?: string }[] {
   const eventsPath = join(sessionDir, "events.jsonl");
   if (!existsSync(eventsPath)) return [];

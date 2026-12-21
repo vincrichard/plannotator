@@ -9,18 +9,27 @@
  * the route answers with the real discovered catalog as JSON.
  */
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-// Distinct module key so unrelated mock.module() tests cannot replace the
-// real server (same pattern as api-404-guard.test.ts).
-import { startAnnotateServer as startBunAnnotateServer } from "./annotate.ts?skills-endpoint";
-import { startPlannotatorServer as startBunPlanServer } from "./index";
+
 import {
   startAnnotateServer as startPiAnnotateServer,
   startPlanReviewServer as startPiPlanServer,
 } from "../../apps/pi-extension/server";
+// Distinct module key so unrelated mock.module() tests cannot replace the
+// real server (same pattern as api-404-guard.test.ts).
+import { startAnnotateServer as startBunAnnotateServer } from "./annotate.ts?skills-endpoint";
+import { startPlannotatorServer as startBunPlanServer } from "./index";
 
 const SPA_HTML = "<!doctype html><html><body>SPA fallback</body></html>";
 
@@ -41,7 +50,8 @@ const ENV_KEYS = [
   "PLANNOTATOR_PORT",
   "PLANNOTATOR_REMOTE",
 ] as const;
-const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
+const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> =
+  {};
 
 beforeAll(() => {
   base = mkdtempSync(join(tmpdir(), "plannotator-skills-endpoint-"));
@@ -58,7 +68,10 @@ beforeAll(() => {
   ] as const) {
     const dir = join(root, name);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\n${fm}\n---\n# ${name}\n`);
+    writeFileSync(
+      join(dir, "SKILL.md"),
+      `---\nname: ${name}\n${fm}\n---\n# ${name}\n`
+    );
   }
   // A real file outside every skill root, for the traversal probe below.
   writeFileSync(join(home, "outside.md"), "must never be served");
@@ -139,7 +152,9 @@ describe("GET /api/skills route wiring", () => {
       try {
         const response = await fetch(`${server.url}/api/skills`);
         expect(response.status).toBe(200);
-        expect(response.headers.get("content-type")).toContain("application/json");
+        expect(response.headers.get("content-type")).toContain(
+          "application/json"
+        );
 
         const body = (await response.json()) as {
           skills: Array<{ name: string; root: string; humanOnly: boolean }>;
@@ -171,7 +186,7 @@ describe("GET /api/skills/content route wiring", () => {
       try {
         const dir = join(home, ".claude", "skills", "endpoint-human-only");
         const ok = await fetch(
-          `${server.url}/api/skills/content?name=endpoint-human-only`,
+          `${server.url}/api/skills/content?name=endpoint-human-only`
         );
         expect(ok.status).toBe(200);
         expect(ok.headers.get("content-type")).toContain("application/json");
@@ -185,14 +200,20 @@ describe("GET /api/skills/content route wiring", () => {
           humanOnly: true,
         });
 
-        const missing = await fetch(`${server.url}/api/skills/content?name=nope`);
+        const missing = await fetch(
+          `${server.url}/api/skills/content?name=nope`
+        );
         expect(missing.status).toBe(404);
 
         // Traversal: a name is only ever MATCHED against discovered skills,
         // never used as a path — outside.md must be unreachable.
-        for (const name of ["../../outside.md", "..%2F..%2Foutside.md", "/etc/hosts"]) {
+        for (const name of [
+          "../../outside.md",
+          "..%2F..%2Foutside.md",
+          "/etc/hosts",
+        ]) {
           const res = await fetch(
-            `${server.url}/api/skills/content?name=${encodeURIComponent(name)}`,
+            `${server.url}/api/skills/content?name=${encodeURIComponent(name)}`
           );
           expect(res.status).toBe(404);
           expect(await res.text()).not.toContain("must never be served");

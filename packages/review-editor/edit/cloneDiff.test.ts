@@ -1,6 +1,8 @@
-import { describe, expect, test } from 'bun:test';
-import { getSingularPatch } from '@pierre/diffs';
-import { cloneFileDiff } from './cloneDiff';
+import { describe, expect, test } from "bun:test";
+
+import { getSingularPatch } from "@pierre/diffs";
+
+import { cloneFileDiff } from "./cloneDiff";
 
 const PATCH = `diff --git a/calc.ts b/calc.ts
 index 111..222 100644
@@ -14,8 +16,8 @@ index 111..222 100644
  }
 `;
 
-describe('cloneFileDiff', () => {
-  test('clone is byte-identical to the source and fully detached', () => {
+describe("cloneFileDiff", () => {
+  test("clone is byte-identical to the source and fully detached", () => {
     const original = getSingularPatch(PATCH);
     const reference = JSON.stringify(original);
     const clone = cloneFileDiff(original);
@@ -26,17 +28,19 @@ describe('cloneFileDiff', () => {
     // Simulate what Pierre's edit session does to the live object: replace
     // additionLines, clobber hunks, stamp the session flag.
     const live = original as unknown as Record<string, unknown>;
-    (live.additionLines as string[]).push('// injected by editor\n');
+    (live.additionLines as string[]).push("// injected by editor\n");
     live.hunks = [];
     live.editSessionDirty = true;
-    live.cacheKey = 'mutated';
+    live.cacheKey = "mutated";
 
     // The pristine clone must be unaffected (the restore invariant).
     expect(JSON.stringify(clone)).toBe(reference);
-    expect((clone as unknown as Record<string, unknown>).editSessionDirty).toBeUndefined();
+    expect(
+      (clone as unknown as Record<string, unknown>).editSessionDirty
+    ).toBeUndefined();
   });
 
-  test('nested arrays are deep-cloned, not shared', () => {
+  test("nested arrays are deep-cloned, not shared", () => {
     const original = getSingularPatch(PATCH);
     const clone = cloneFileDiff(original);
     expect(clone.additionLines).not.toBe(original.additionLines);

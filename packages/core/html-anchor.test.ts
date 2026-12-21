@@ -12,6 +12,7 @@
  * and an anchor-only row being demoted to a document-level comment.
  */
 import { describe, expect, test } from "bun:test";
+
 import {
   buildPersistedHtmlAnchor,
   DEFAULT_HTML_ANCHOR_MAX_BYTES,
@@ -22,7 +23,8 @@ import {
   type HostThread,
 } from "./html-anchor";
 
-const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+const bytes = (value: unknown) =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
 
 describe("buildPersistedHtmlAnchor", () => {
   test("an anchor already within every bound comes back byte-identical", () => {
@@ -30,9 +32,22 @@ describe("buildPersistedHtmlAnchor", () => {
     // wire order), so a stored anchor's serialization is stable on adoption.
     const input = {
       originalText: "Quoted text with an emoji \u{1F600}",
-      htmlAnchor: { selector: "#hero > p:nth-of-type(2)", tagName: "p", text: "Quoted", point: { x: 0.25, y: 0.75 } },
+      htmlAnchor: {
+        selector: "#hero > p:nth-of-type(2)",
+        tagName: "p",
+        text: "Quoted",
+        point: { x: 0.25, y: 0.75 },
+      },
       htmlAdditionalTargets: [
-        { text: "Save", label: "Button", anchor: { selector: "button[data-testid=\"save\"]", tagName: "button", text: "Save" } },
+        {
+          text: "Save",
+          label: "Button",
+          anchor: {
+            selector: 'button[data-testid="save"]',
+            tagName: "button",
+            text: "Save",
+          },
+        },
         { text: "[element: img]" },
       ],
     };
@@ -44,9 +59,19 @@ describe("buildPersistedHtmlAnchor", () => {
     // A composer-ordered target (label first) is re-keyed to the wire order.
     const reordered = buildPersistedHtmlAnchor({
       originalText: "q",
-      htmlAdditionalTargets: [{ label: "Button", text: "Go", anchor: { selector: "#go", tagName: "button" } }],
+      htmlAdditionalTargets: [
+        {
+          label: "Button",
+          text: "Go",
+          anchor: { selector: "#go", tagName: "button" },
+        },
+      ],
     });
-    expect(Object.keys(reordered.anchor.htmlAdditionalTargets![0]!)).toEqual(["text", "label", "anchor"]);
+    expect(Object.keys(reordered.anchor.htmlAdditionalTargets![0]!)).toEqual([
+      "text",
+      "label",
+      "anchor",
+    ]);
   });
 
   test("rows without elementContext serialize byte-identically and pin wire fingerprint", () => {
@@ -56,12 +81,20 @@ describe("buildPersistedHtmlAnchor", () => {
       originalText: "Text quote",
       htmlAnchor: { selector: "p.lead", tagName: "p", text: "Text" },
       htmlAdditionalTargets: [
-        { text: "Target", label: "Label", anchor: { selector: "#t1", tagName: "div" } },
+        {
+          text: "Target",
+          label: "Label",
+          anchor: { selector: "#t1", tagName: "div" },
+        },
       ],
     };
     const result = buildPersistedHtmlAnchor(withoutContext);
     expect(JSON.stringify(result.anchor)).toBe(JSON.stringify(withoutContext));
-    expect(Object.keys(result.anchor)).toEqual(["originalText", "htmlAnchor", "htmlAdditionalTargets"]);
+    expect(Object.keys(result.anchor)).toEqual([
+      "originalText",
+      "htmlAnchor",
+      "htmlAdditionalTargets",
+    ]);
     expect("elementContext" in result.anchor).toBe(false);
 
     // When elementContext IS present, it serializes strictly after htmlAdditionalTargets
@@ -81,16 +114,36 @@ describe("buildPersistedHtmlAnchor", () => {
   test("shed order: per-target contexts shed first, then primary context, before dropping targets under small maxBytes", () => {
     // Failure caught: dropping targets prematurely while expendable contexts remain,
     // losing user-selected targets instead of shedding descriptive context.
-    const targetContext1 = { tag: "button", path: "body > form > button:nth-of-type(1)", outline: "<button>1</button>" };
-    const targetContext2 = { tag: "button", path: "body > form > button:nth-of-type(2)", outline: "<button>2</button>" };
-    const primaryContext = { tag: "form", path: "body > form#action-form", outline: "<form>…</form>" };
+    const targetContext1 = {
+      tag: "button",
+      path: "body > form > button:nth-of-type(1)",
+      outline: "<button>1</button>",
+    };
+    const targetContext2 = {
+      tag: "button",
+      path: "body > form > button:nth-of-type(2)",
+      outline: "<button>2</button>",
+    };
+    const primaryContext = {
+      tag: "form",
+      path: "body > form#action-form",
+      outline: "<form>…</form>",
+    };
 
     const source = {
       originalText: "Save changes",
       htmlAnchor: { selector: "form#action-form", tagName: "form" },
       htmlAdditionalTargets: [
-        { text: "Btn 1", anchor: { selector: "button.save", tagName: "button" }, context: targetContext1 },
-        { text: "Btn 2", anchor: { selector: "button.cancel", tagName: "button" }, context: targetContext2 },
+        {
+          text: "Btn 1",
+          anchor: { selector: "button.save", tagName: "button" },
+          context: targetContext1,
+        },
+        {
+          text: "Btn 2",
+          anchor: { selector: "button.cancel", tagName: "button" },
+          context: targetContext2,
+        },
       ],
       elementContext: primaryContext,
     };
@@ -119,12 +172,20 @@ describe("buildPersistedHtmlAnchor", () => {
       originalText: source.originalText,
       htmlAnchor: source.htmlAnchor,
       htmlAdditionalTargets: [
-        { text: "Btn 1", anchor: { selector: "button.save", tagName: "button" } },
-        { text: "Btn 2", anchor: { selector: "button.cancel", tagName: "button" } },
+        {
+          text: "Btn 1",
+          anchor: { selector: "button.save", tagName: "button" },
+        },
+        {
+          text: "Btn 2",
+          anchor: { selector: "button.cancel", tagName: "button" },
+        },
       ],
     });
     const budgetNoContexts = bytes(baseWithoutContexts.anchor) + 10;
-    const res2 = buildPersistedHtmlAnchor(source, { maxBytes: budgetNoContexts });
+    const res2 = buildPersistedHtmlAnchor(source, {
+      maxBytes: budgetNoContexts,
+    });
     expect(bytes(res2.anchor)).toBeLessThanOrEqual(budgetNoContexts);
     // Both target contexts and primary context shed, but targets remain
     expect(res2.anchor.htmlAdditionalTargets?.length).toBe(2);
@@ -135,7 +196,9 @@ describe("buildPersistedHtmlAnchor", () => {
 
     // Even smaller budget: now targets are dropped from the end
     const budgetDropTarget = bytes(baseWithoutContexts.anchor) - 20;
-    const res3 = buildPersistedHtmlAnchor(source, { maxBytes: budgetDropTarget });
+    const res3 = buildPersistedHtmlAnchor(source, {
+      maxBytes: budgetDropTarget,
+    });
     expect(bytes(res3.anchor)).toBeLessThanOrEqual(budgetDropTarget);
     expect(res3.anchor.htmlAdditionalTargets?.length).toBe(1);
     expect(res3.sizeDroppedTargets).toBe(1);
@@ -156,17 +219,31 @@ describe("buildPersistedHtmlAnchor", () => {
   });
 
   test("targets past maxTargets are dropped in draft order and counted against the cap only", () => {
-    const targets = Array.from({ length: 10 }, (_, i) => ({ text: `Target ${i}` }));
-    const result = buildPersistedHtmlAnchor({ originalText: "q", htmlAdditionalTargets: targets }, { maxTargets: 7 });
-    expect(result.anchor.htmlAdditionalTargets?.map((t) => t.text)).toEqual(targets.slice(0, 7).map((t) => t.text));
+    const targets = Array.from({ length: 10 }, (_, i) => ({
+      text: `Target ${i}`,
+    }));
+    const result = buildPersistedHtmlAnchor(
+      { originalText: "q", htmlAdditionalTargets: targets },
+      { maxTargets: 7 }
+    );
+    expect(result.anchor.htmlAdditionalTargets?.map((t) => t.text)).toEqual(
+      targets.slice(0, 7).map((t) => t.text)
+    );
     expect(result.capDroppedTargets).toBe(3);
     expect(result.sizeDroppedTargets).toBe(0);
   });
 
   test("the default cap is the viewer's 16", () => {
-    const targets = Array.from({ length: 20 }, (_, i) => ({ text: `Target ${i}` }));
-    const result = buildPersistedHtmlAnchor({ originalText: "q", htmlAdditionalTargets: targets });
-    expect(result.anchor.htmlAdditionalTargets?.length).toBe(MAX_HTML_ADDITIONAL_TARGETS);
+    const targets = Array.from({ length: 20 }, (_, i) => ({
+      text: `Target ${i}`,
+    }));
+    const result = buildPersistedHtmlAnchor({
+      originalText: "q",
+      htmlAdditionalTargets: targets,
+    });
+    expect(result.anchor.htmlAdditionalTargets?.length).toBe(
+      MAX_HTML_ADDITIONAL_TARGETS
+    );
     expect(result.capDroppedTargets).toBe(4);
   });
 
@@ -177,30 +254,42 @@ describe("buildPersistedHtmlAnchor", () => {
     const targets = Array.from({ length: 16 }, (_, i) => ({
       label: `Target ${i}`,
       text: "t".repeat(400),
-      anchor: { selector: `#target-${i}`, tagName: "div", text: "t".repeat(40) },
+      anchor: {
+        selector: `#target-${i}`,
+        tagName: "div",
+        text: "t".repeat(40),
+      },
     }));
     const result = buildPersistedHtmlAnchor({
       originalText: "q".repeat(12_000),
       htmlAdditionalTargets: targets,
     });
-    expect(bytes(result.anchor)).toBeLessThanOrEqual(DEFAULT_HTML_ANCHOR_MAX_BYTES);
+    expect(bytes(result.anchor)).toBeLessThanOrEqual(
+      DEFAULT_HTML_ANCHOR_MAX_BYTES
+    );
     expect(result.anchor.htmlAdditionalTargets?.length).toBe(16);
     expect(result.sizeDroppedTargets).toBe(0);
     expect(result.capDroppedTargets).toBe(0);
     // A prefix, so text-search restore still matches it in the document.
     expect(result.anchor.originalText.length).toBeGreaterThanOrEqual(400);
-    expect("q".repeat(12_000).startsWith(result.anchor.originalText)).toBe(true);
+    expect("q".repeat(12_000).startsWith(result.anchor.originalText)).toBe(
+      true
+    );
   });
 
   test("below the quote floor, targets are shed from the end and counted as size drops", () => {
     const targets = Array.from({ length: 16 }, (_, i) => ({
       label: `Target ${i}`,
       text: "t".repeat(400),
-      anchor: { selector: `#target-${i}`, tagName: "div", text: "t".repeat(400) },
+      anchor: {
+        selector: `#target-${i}`,
+        tagName: "div",
+        text: "t".repeat(400),
+      },
     }));
     const result = buildPersistedHtmlAnchor(
       { originalText: "q".repeat(400), htmlAdditionalTargets: targets },
-      { maxBytes: 4096 },
+      { maxBytes: 4096 }
     );
     expect(bytes(result.anchor)).toBeLessThanOrEqual(4096);
     // The quote survives at its floor: the squeeze cost targets, not the quote.
@@ -208,7 +297,9 @@ describe("buildPersistedHtmlAnchor", () => {
     const kept = result.anchor.htmlAdditionalTargets ?? [];
     expect(kept.length).toBeGreaterThan(0);
     expect(kept.length).toBeLessThan(16);
-    expect(kept.map((t) => t.label)).toEqual(targets.slice(0, kept.length).map((t) => t.label));
+    expect(kept.map((t) => t.label)).toEqual(
+      targets.slice(0, kept.length).map((t) => t.label)
+    );
     expect(result.sizeDroppedTargets).toBe(16 - kept.length);
     expect(result.capDroppedTargets).toBe(0);
   });
@@ -216,24 +307,37 @@ describe("buildPersistedHtmlAnchor", () => {
   test("a cap drop and a size drop are reported separately on the same anchor", () => {
     const targets = Array.from({ length: 12 }, (_, i) => ({
       text: "t".repeat(400),
-      anchor: { selector: `#target-${i}`, tagName: "div", text: "t".repeat(400) },
+      anchor: {
+        selector: `#target-${i}`,
+        tagName: "div",
+        text: "t".repeat(400),
+      },
     }));
     const result = buildPersistedHtmlAnchor(
       { originalText: "q".repeat(400), htmlAdditionalTargets: targets },
-      { maxTargets: 7, maxBytes: 3000 },
+      { maxTargets: 7, maxBytes: 3000 }
     );
     expect(result.capDroppedTargets).toBe(5);
     expect(result.sizeDroppedTargets).toBeGreaterThan(0);
-    expect((result.anchor.htmlAdditionalTargets?.length ?? 0) + result.sizeDroppedTargets).toBe(7);
-    expect(result.droppedTargets).toBe(result.capDroppedTargets + result.sizeDroppedTargets);
+    expect(
+      (result.anchor.htmlAdditionalTargets?.length ?? 0) +
+        result.sizeDroppedTargets
+    ).toBe(7);
+    expect(result.droppedTargets).toBe(
+      result.capDroppedTargets + result.sizeDroppedTargets
+    );
     expect(bytes(result.anchor)).toBeLessThanOrEqual(3000);
   });
 
   test("quote truncation never splits a surrogate pair", () => {
     const quote = "\u{1F600}".repeat(9_000); // 18,000 UTF-16 units, 4 bytes each
     const result = buildPersistedHtmlAnchor({ originalText: quote });
-    expect(bytes(result.anchor)).toBeLessThanOrEqual(DEFAULT_HTML_ANCHOR_MAX_BYTES);
-    const last = result.anchor.originalText.charCodeAt(result.anchor.originalText.length - 1);
+    expect(bytes(result.anchor)).toBeLessThanOrEqual(
+      DEFAULT_HTML_ANCHOR_MAX_BYTES
+    );
+    const last = result.anchor.originalText.charCodeAt(
+      result.anchor.originalText.length - 1
+    );
     expect(last >= 0xd800 && last <= 0xdbff).toBe(false);
   });
 });
@@ -241,26 +345,75 @@ describe("buildPersistedHtmlAnchor", () => {
 describe("projectHostThreads", () => {
   const anchor = { selector: "#a", tagName: "p", text: "Alpha" };
   const rows: HostThread[] = [
-    { id: "t1", originalText: "Alpha", htmlAnchor: anchor, state: "open", text: "first", createdA: 10 },
-    { id: "t2", originalText: "Beta", state: "resolved", text: "second", createdA: 20 },
-    { id: "t3", originalText: "", htmlAnchor: { selector: "img#chart", tagName: "img", text: "" }, state: "open", createdA: 30 },
-    { id: "t4", originalText: "", state: "open", text: "document-level note", createdA: 40 },
-    { id: "t5", originalText: "Gamma", state: "open", htmlAdditionalTargets: [{ label: "Button", text: "Go", anchor: { selector: "#go", tagName: "button", text: "Go" } }] },
+    {
+      id: "t1",
+      originalText: "Alpha",
+      htmlAnchor: anchor,
+      state: "open",
+      text: "first",
+      createdA: 10,
+    },
+    {
+      id: "t2",
+      originalText: "Beta",
+      state: "resolved",
+      text: "second",
+      createdA: 20,
+    },
+    {
+      id: "t3",
+      originalText: "",
+      htmlAnchor: { selector: "img#chart", tagName: "img", text: "" },
+      state: "open",
+      createdA: 30,
+    },
+    {
+      id: "t4",
+      originalText: "",
+      state: "open",
+      text: "document-level note",
+      createdA: 40,
+    },
+    {
+      id: "t5",
+      originalText: "Gamma",
+      state: "open",
+      htmlAdditionalTargets: [
+        {
+          label: "Button",
+          text: "Go",
+          anchor: { selector: "#go", tagName: "button", text: "Go" },
+        },
+      ],
+    },
   ];
 
   test("output order is input order, which is the marker numbering", () => {
-    expect(projectHostThreads(rows).map((a) => a.id)).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+    expect(projectHostThreads(rows).map((a) => a.id)).toEqual([
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+    ]);
   });
 
   test("openOnly drops resolved rows and keeps rows without a state", () => {
-    const projected = projectHostThreads([...rows, { id: "t6", originalText: "no state" }], { openOnly: true });
+    const projected = projectHostThreads(
+      [...rows, { id: "t6", originalText: "no state" }],
+      { openOnly: true }
+    );
     expect(projected.map((a) => a.id)).toEqual(["t1", "t3", "t4", "t5", "t6"]);
   });
 
   test("an element anchor without quoted text stays a page COMMENT; nothing restorable projects GLOBAL by default", () => {
     const byId = new Map(projectHostThreads(rows).map((a) => [a.id, a]));
     expect(byId.get("t3")?.type).toBe("COMMENT");
-    expect(byId.get("t3")?.htmlAnchor).toEqual({ selector: "img#chart", tagName: "img", text: "" });
+    expect(byId.get("t3")?.htmlAnchor).toEqual({
+      selector: "img#chart",
+      tagName: "img",
+      text: "",
+    });
     expect(byId.get("t4")?.type).toBe("GLOBAL_COMMENT");
     expect(byId.get("t4")?.htmlAnchor).toBeUndefined();
     expect(byId.get("t1")?.type).toBe("COMMENT");
@@ -270,22 +423,38 @@ describe("projectHostThreads", () => {
     // The host that treats a document-level note as a comment that lost its
     // place opts in; the row then has an empty quote and no anchor, which is
     // exactly what the viewer's unanchored union reports.
-    const byId = new Map(projectHostThreads(rows, { documentLevel: "unanchored" }).map((a) => [a.id, a]));
+    const byId = new Map(
+      projectHostThreads(rows, { documentLevel: "unanchored" }).map((a) => [
+        a.id,
+        a,
+      ])
+    );
     expect(byId.get("t4")).toMatchObject({ type: "COMMENT", originalText: "" });
     expect(byId.get("t4")?.htmlAnchor).toBeUndefined();
     // Anchored and quoted rows are untouched by the mode.
     expect(byId.get("t3")?.type).toBe("COMMENT");
     expect(byId.get("t1")?.type).toBe("COMMENT");
     // The default and the explicit 'global' agree.
-    expect(projectHostThreads(rows, { documentLevel: "global" })).toEqual(projectHostThreads(rows));
+    expect(projectHostThreads(rows, { documentLevel: "global" })).toEqual(
+      projectHostThreads(rows)
+    );
   });
 
   test("maxTargets caps additional targets on read; absent applies the viewer's 16", () => {
     const many = Array.from({ length: 20 }, (_, i) => ({ text: `T${i}` }));
-    const row: HostThread = { id: "m", originalText: "q", htmlAdditionalTargets: many };
-    expect(projectHostThreads([row])[0]?.htmlAdditionalTargets?.length).toBe(16);
-    expect(projectHostThreads([row], { maxTargets: 7 })[0]?.htmlAdditionalTargets?.map((t) => t.text))
-      .toEqual(many.slice(0, 7).map((t) => t.text));
+    const row: HostThread = {
+      id: "m",
+      originalText: "q",
+      htmlAdditionalTargets: many,
+    };
+    expect(projectHostThreads([row])[0]?.htmlAdditionalTargets?.length).toBe(
+      16
+    );
+    expect(
+      projectHostThreads([row], {
+        maxTargets: 7,
+      })[0]?.htmlAdditionalTargets?.map((t) => t.text)
+    ).toEqual(many.slice(0, 7).map((t) => t.text));
   });
 
   test("anchors and targets validate fail-closed; presentational fields ride through", () => {
@@ -294,7 +463,10 @@ describe("projectHostThreads", () => {
         id: "bad",
         originalText: "kept",
         htmlAnchor: { selector: "x".repeat(2000), tagName: "p" },
-        htmlAdditionalTargets: [{ text: "" }, { text: "ok", anchor: { selector: "", tagName: "" } }],
+        htmlAdditionalTargets: [
+          { text: "" },
+          { text: "ok", anchor: { selector: "", tagName: "" } },
+        ],
         text: "body",
         author: "ramos",
         createdA: 5,
@@ -315,7 +487,13 @@ describe("projectHostThreads", () => {
       htmlAdditionalTargets: [{ text: "ok" }],
     });
     const gamma = projectHostThreads(rows).find((a) => a.id === "t5");
-    expect(gamma?.htmlAdditionalTargets).toEqual([{ label: "Button", text: "Go", anchor: { selector: "#go", tagName: "button", text: "Go" } }]);
+    expect(gamma?.htmlAdditionalTargets).toEqual([
+      {
+        label: "Button",
+        text: "Go",
+        anchor: { selector: "#go", tagName: "button", text: "Go" },
+      },
+    ]);
   });
 
   test("projection carries validated primary elementContext and target contexts", () => {
@@ -358,13 +536,13 @@ describe("projectHostThreads", () => {
       id: "ctx2",
       originalText: "Quoted 2",
       elementContext: { tag: "" } as any,
-      htmlAdditionalTargets: [
-        { text: "Extra", context: null as any },
-      ],
+      htmlAdditionalTargets: [{ text: "Extra", context: null as any }],
     };
     const projectedGarbage = projectHostThreads([threadWithGarbage]);
     expect(projectedGarbage[0]?.elementContext).toBeUndefined();
-    expect(projectedGarbage[0]?.htmlAdditionalTargets?.[0]?.context).toBeUndefined();
+    expect(
+      projectedGarbage[0]?.htmlAdditionalTargets?.[0]?.context
+    ).toBeUndefined();
     expect(projectedGarbage[0]?.originalText).toBe("Quoted 2");
   });
 
@@ -396,13 +574,17 @@ describe("parseHtmlElementContext", () => {
       path: "body > form > button",
       role: "button",
       name: "Submit form",
-      attrs: [["type", "submit"], ["aria-label", "Submit form"], ["onclick", "steal()"]],
+      attrs: [
+        ["type", "submit"],
+        ["aria-label", "Submit form"],
+        ["onclick", "steal()"],
+      ],
       text: "Submit",
-      outline: "<button type=\"submit\">\n```\nSubmit\n</button>",
+      outline: '<button type="submit">\n```\nSubmit\n</button>',
       children: 1.9,
       rect: { x: 10, y: 20, w: 100, h: 40, vw: 1280, vh: 800 },
       landmark: "main",
-      heading: "h1 \"Checkout\"",
+      heading: 'h1 "Checkout"',
       component: "data-component=SubmitBtn",
       page: { url: "/checkout?step=2", title: "Checkout" },
     });
@@ -414,25 +596,42 @@ describe("parseHtmlElementContext", () => {
     expect(valid?.role).toBe("button");
     expect(valid?.name).toBe("Submit form");
     // Non-allowlisted attribute onclick was dropped
-    expect(valid?.attrs).toEqual([["type", "submit"], ["aria-label", "Submit form"]]);
+    expect(valid?.attrs).toEqual([
+      ["type", "submit"],
+      ["aria-label", "Submit form"],
+    ]);
     expect(valid?.text).toBe("Submit");
     // Fenced backticks defused
     expect(valid?.outline).not.toContain("```");
     expect(valid?.outline).toContain("'''");
     // Children floored
     expect(valid?.children).toBe(1);
-    expect(valid?.rect).toEqual({ x: 10, y: 20, w: 100, h: 40, vw: 1280, vh: 800 });
+    expect(valid?.rect).toEqual({
+      x: 10,
+      y: 20,
+      w: 100,
+      h: 40,
+      vw: 1280,
+      vh: 800,
+    });
     expect(valid?.landmark).toBe("main");
-    expect(valid?.heading).toBe("h1 \"Checkout\"");
+    expect(valid?.heading).toBe('h1 "Checkout"');
     expect(valid?.component).toBe("data-component=SubmitBtn");
     expect(valid?.page).toEqual({ url: "/checkout?step=2", title: "Checkout" });
 
     // Non-finite rect is dropped whole
-    const badRect = parseHtmlElementContext({ tag: "div", rect: { x: NaN, y: 0, w: 10, h: 10, vw: 100, vh: 100 } });
+    const badRect = parseHtmlElementContext({
+      tag: "div",
+      rect: { x: NaN, y: 0, w: 10, h: 10, vw: 100, vh: 100 },
+    });
     expect(badRect?.rect).toBeUndefined();
 
     // Unknown keys dropped
-    const extraKeys = parseHtmlElementContext({ tag: "div", unknownKey: "evil", innerHTML: "<script>" });
+    const extraKeys = parseHtmlElementContext({
+      tag: "div",
+      unknownKey: "evil",
+      innerHTML: "<script>",
+    });
     expect(extraKeys).toEqual({ tag: "div" });
     expect("unknownKey" in (extraKeys ?? {})).toBe(false);
 
@@ -459,10 +658,15 @@ describe("parseHtmlElementContext", () => {
     // A route sized so the context fits with a few bytes to spare, then
     // overflows once sourceName rides along.
     const slack = 8;
-    const urlLength = MAX_ELEMENT_CONTEXT_BYTES - bytes({ ...base, page: { url: "" } }) - slack;
+    const urlLength =
+      MAX_ELEMENT_CONTEXT_BYTES - bytes({ ...base, page: { url: "" } }) - slack;
     const page = { url: `/${"r".repeat(urlLength - 1)}` };
-    expect(bytes({ ...base, page })).toBeLessThanOrEqual(MAX_ELEMENT_CONTEXT_BYTES);
-    expect(bytes({ ...base, sourceName, page })).toBeGreaterThan(MAX_ELEMENT_CONTEXT_BYTES);
+    expect(bytes({ ...base, page })).toBeLessThanOrEqual(
+      MAX_ELEMENT_CONTEXT_BYTES
+    );
+    expect(bytes({ ...base, sourceName, page })).toBeGreaterThan(
+      MAX_ELEMENT_CONTEXT_BYTES
+    );
 
     const shed = parseHtmlElementContext({ ...base, sourceName, page });
     expect(shed).toBeDefined();
@@ -471,6 +675,9 @@ describe("parseHtmlElementContext", () => {
     expect(shed?.name).toBe("Hero");
 
     // With room to spare it is kept.
-    expect(parseHtmlElementContext({ ...base, sourceName, page: { url: "/home" } })?.sourceName).toBe(sourceName);
+    expect(
+      parseHtmlElementContext({ ...base, sourceName, page: { url: "/home" } })
+        ?.sourceName
+    ).toBe(sourceName);
   });
 });

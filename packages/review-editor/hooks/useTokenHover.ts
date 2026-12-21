@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   CodeNavHoverResponse,
   CodeNavRequest,
-} from '@plannotator/shared/code-nav';
-import { DEFAULT_TOKEN_HOVER_DELAY_MS } from '@plannotator/shared/token-hover';
-import { isModKeyHeld, modEventKey } from '@plannotator/ui/utils/platform';
+} from "@plannotator/shared/code-nav";
+import { DEFAULT_TOKEN_HOVER_DELAY_MS } from "@plannotator/shared/token-hover";
+import { isModKeyHeld, modEventKey } from "@plannotator/ui/utils/platform";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type { CodeNavHoverResponse };
 
@@ -20,7 +20,7 @@ const MAX_CACHE_ENTRIES = 30;
  * behavior and the modifier-held gate, which is Cmd on macOS and Ctrl
  * elsewhere.
  */
-export type TokenHoverMode = 'hover' | 'modifier';
+export type TokenHoverMode = "hover" | "modifier";
 
 /**
  * How an answer is obtained for a request. The default posts to
@@ -34,13 +34,13 @@ export type TokenHoverMode = 'hover' | 'modifier';
  */
 export type TokenHoverResolver = (
   request: CodeNavRequest,
-  signal: AbortSignal,
+  signal: AbortSignal
 ) => Promise<CodeNavHoverResponse | null>;
 
 const fetchResolver: TokenHoverResolver = async (request, signal) => {
-  const res = await fetch('/api/code-nav/hover', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+  const res = await fetch("/api/code-nav/hover", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
     signal,
   });
@@ -80,7 +80,7 @@ export interface UseTokenHoverOptions {
  * Marks the card's own subtree. The card carries this attribute and the scroll
  * cancel reads it, so the two stay in step through one name.
  */
-export const TOKEN_HOVER_CARD_SELECTOR = '[data-token-hover-card]';
+export const TOKEN_HOVER_CARD_SELECTOR = "[data-token-hover-card]";
 
 export interface TokenHoverState {
   request: CodeNavRequest;
@@ -92,7 +92,10 @@ export interface TokenHoverState {
 export interface UseTokenHoverResult {
   hover: TokenHoverState | null;
   /** Wire to the diff views' `onTokenHoverEnter`. */
-  onTokenHoverEnter: (request: CodeNavRequest, tokenElement: HTMLElement) => void;
+  onTokenHoverEnter: (
+    request: CodeNavRequest,
+    tokenElement: HTMLElement
+  ) => void;
   /** Wire to the diff views' `onTokenHoverLeave`. */
   onTokenHoverLeave: () => void;
   /** Pointer entered the card: cancel the pending close. */
@@ -127,9 +130,9 @@ function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
     target.isContentEditable
   );
 }
@@ -143,7 +146,7 @@ function cacheKey(request: CodeNavRequest): string {
  * is noise, and an empty card flashing on every hover is worse than no card.
  */
 function meetsRenderThreshold(data: CodeNavHoverResponse): boolean {
-  if (data.backend !== 'search') return false;
+  if (data.backend !== "search") return false;
   return data.definition != null || data.references.length >= 2;
 }
 
@@ -162,10 +165,10 @@ function meetsRenderThreshold(data: CodeNavHoverResponse): boolean {
  */
 export function useTokenHover(
   snapshotId?: string,
-  options: UseTokenHoverOptions = {},
+  options: UseTokenHoverOptions = {}
 ): UseTokenHoverResult {
   const {
-    mode = 'hover',
+    mode = "hover",
     delayMs = DEFAULT_TOKEN_HOVER_DELAY_MS,
     resolve = fetchResolver,
     onModifierGate,
@@ -191,7 +194,10 @@ export function useTokenHover(
    * gesture in modifier mode — park on a symbol, THEN hold the modifier — would do
    * nothing at all.
    */
-  const lastEnterRef = useRef<{ request: CodeNavRequest; element: HTMLElement } | null>(null);
+  const lastEnterRef = useRef<{
+    request: CodeNavRequest;
+    element: HTMLElement;
+  } | null>(null);
   /** Pointer is inside the card, so a key release must not close it. */
   const pointerInCardRef = useRef(false);
 
@@ -238,16 +244,19 @@ export function useTokenHover(
     setEngaged(false);
   }, [abortInFlight, clearDwell, clearGrace]);
 
-  const readCache = useCallback((key: string): CodeNavHoverResponse | undefined => {
-    const cache = cacheRef.current;
-    const cached = cache.get(key);
-    if (cached) {
-      // Refresh recency.
-      cache.delete(key);
-      cache.set(key, cached);
-    }
-    return cached;
-  }, []);
+  const readCache = useCallback(
+    (key: string): CodeNavHoverResponse | undefined => {
+      const cache = cacheRef.current;
+      const cached = cache.get(key);
+      if (cached) {
+        // Refresh recency.
+        cache.delete(key);
+        cache.set(key, cached);
+      }
+      return cached;
+    },
+    []
+  );
 
   const writeCache = useCallback((key: string, data: CodeNavHoverResponse) => {
     const cache = cacheRef.current;
@@ -259,7 +268,12 @@ export function useTokenHover(
   }, []);
 
   const open = useCallback(
-    (key: string, request: CodeNavRequest, data: CodeNavHoverResponse, element: HTMLElement) => {
+    (
+      key: string,
+      request: CodeNavRequest,
+      data: CodeNavHoverResponse,
+      element: HTMLElement
+    ) => {
       if (!meetsRenderThreshold(data)) {
         // The answer for the token the pointer is on NOW says nothing. A card
         // still standing for an earlier token is stale the moment that is
@@ -282,7 +296,7 @@ export function useTokenHover(
       openKeyRef.current = key;
       setHover({ request, data, rect: element.getBoundingClientRect() });
     },
-    [close],
+    [close]
   );
 
   const beginHover = useCallback(
@@ -340,7 +354,8 @@ export function useTokenHover(
           try {
             const data = await resolveRef.current(request, controller.signal);
             if (data == null) return;
-            if (controller.signal.aborted || activeKeyRef.current !== key) return;
+            if (controller.signal.aborted || activeKeyRef.current !== key)
+              return;
             writeCache(key, data);
             open(key, request, data, activeElementRef.current ?? tokenElement);
           } catch {
@@ -354,7 +369,15 @@ export function useTokenHover(
         })();
       }, delayMs);
     },
-    [abortInFlight, clearDwell, clearGrace, delayMs, open, readCache, writeCache],
+    [
+      abortInFlight,
+      clearDwell,
+      clearGrace,
+      delayMs,
+      open,
+      readCache,
+      writeCache,
+    ]
   );
 
   const onTokenHoverEnter = useCallback(
@@ -364,10 +387,10 @@ export function useTokenHover(
       // The gate sits HERE, ahead of the dwell timer, the cache read and every
       // piece of state: in modifier mode with the key up, a hover costs one
       // boolean read and nothing else.
-      if (mode === 'modifier' && !modifierHeldRef.current) return;
+      if (mode === "modifier" && !modifierHeldRef.current) return;
       beginHover(request, tokenElement);
     },
-    [beginHover, mode],
+    [beginHover, mode]
   );
 
   const startGrace = useCallback(() => {
@@ -399,7 +422,7 @@ export function useTokenHover(
   // in hover mode this effect never runs, so the pipeline is exactly what
   // #1461 shipped.
   useEffect(() => {
-    if (mode !== 'modifier') {
+    if (mode !== "modifier") {
       modifierHeldRef.current = false;
       return;
     }
@@ -470,13 +493,13 @@ export function useTokenHover(
       modifierHeldRef.current = false;
       close();
     };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
       // Leaving modifier mode (the reviewer picked another trigger, or the app
       // unmounted) with the key still down would strand the affordance on the
       // token, with no listener left to take it off.
@@ -506,11 +529,14 @@ export function useTokenHover(
       if (element?.closest(TOKEN_HOVER_CARD_SELECTOR)) return;
       close();
     };
-    document.addEventListener('scroll', cancel, true);
-    document.addEventListener('wheel', cancel, { capture: true, passive: true });
+    document.addEventListener("scroll", cancel, true);
+    document.addEventListener("wheel", cancel, {
+      capture: true,
+      passive: true,
+    });
     return () => {
-      document.removeEventListener('scroll', cancel, true);
-      document.removeEventListener('wheel', cancel, true);
+      document.removeEventListener("scroll", cancel, true);
+      document.removeEventListener("wheel", cancel, true);
     };
   }, [engaged, close]);
 

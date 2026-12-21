@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Whether an element is narrower than `min`, read before paint and on every
@@ -12,7 +12,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
  * `[data-decision-id]`) is noted just before the swap and focused again
  * (without scrolling) once the new rows are in the DOM.
  */
-export function useNarrowerThan<T extends HTMLElement = HTMLElement>(min: number, unmeasured: boolean) {
+export function useNarrowerThan<T extends HTMLElement = HTMLElement>(
+  min: number,
+  unmeasured: boolean
+) {
   const ref = useRef<T>(null);
   const [narrower, setNarrower] = useState(unmeasured);
   const current = useRef(unmeasured);
@@ -38,10 +41,15 @@ export function useNarrowerThan<T extends HTMLElement = HTMLElement>(min: number
       setNarrower(next);
     };
     read(el.getBoundingClientRect().width);
-    if (typeof ResizeObserver === 'undefined') return;
+    if (typeof ResizeObserver === "undefined") return;
     // The border box, as getBoundingClientRect reads it: contentRect leaves out
     // the column's 1px border, so a 900px column would read 899 here.
-    const observer = new ResizeObserver((entries) => read(entries[0]?.borderBoxSize?.[0]?.inlineSize ?? el.getBoundingClientRect().width));
+    const observer = new ResizeObserver((entries) =>
+      read(
+        entries[0]?.borderBoxSize?.[0]?.inlineSize ??
+          el.getBoundingClientRect().width
+      )
+    );
     observer.observe(el);
     return () => observer.disconnect();
   }, [min, unmeasured]);
@@ -49,11 +57,17 @@ export function useNarrowerThan<T extends HTMLElement = HTMLElement>(min: number
     const target = focused.current;
     focused.current = null;
     if (!target || !ref.current) return;
-    const row = [...ref.current.querySelectorAll<HTMLElement>(`[${target.attr}]`)].find((r) => r.getAttribute(target.attr) === target.id);
+    const row = [
+      ...ref.current.querySelectorAll<HTMLElement>(`[${target.attr}]`),
+    ].find((r) => r.getAttribute(target.attr) === target.id);
     row?.focus({ preventScroll: true });
   }, [narrower]);
   return [ref, narrower] as const;
 }
 
 /** The attributes that name a row whose focus a layout swap keeps. */
-const ROW_ATTRS = ['data-thread-id', 'data-decision-id', 'data-waiting-question'];
+const ROW_ATTRS = [
+  "data-thread-id",
+  "data-decision-id",
+  "data-waiting-question",
+];

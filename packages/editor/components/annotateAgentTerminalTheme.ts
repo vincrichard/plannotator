@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useTheme } from "@plannotator/ui/components/ThemeProvider";
 import { BUILT_IN_THEMES } from "@plannotator/ui/utils/themeRegistry";
 import type { CreateAgentTerminalSessionOptions } from "@plannotator/webtui/browser";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
-type TerminalOptions = NonNullable<CreateAgentTerminalSessionOptions["terminalOptions"]>;
+type TerminalOptions = NonNullable<
+  CreateAgentTerminalSessionOptions["terminalOptions"]
+>;
 export type AnnotateAgentTerminalTheme = NonNullable<TerminalOptions["theme"]>;
 
 export type AnnotateAgentTerminalShellStyle = CSSProperties & {
@@ -39,7 +41,10 @@ type ResolvedTerminalPalette = {
   terminalTheme?: AnnotateAgentTerminalTheme;
 };
 
-type ResolvedTerminalPaletteColorKey = Exclude<keyof ResolvedTerminalPalette, "terminalTheme">;
+type ResolvedTerminalPaletteColorKey = Exclude<
+  keyof ResolvedTerminalPalette,
+  "terminalTheme"
+>;
 
 const FALLBACK_MONO_FONT =
   '"SF Mono", "Menlo", "Monaco", "Cascadia Mono", "Consolas", ui-monospace, monospace';
@@ -98,7 +103,10 @@ const PLANNOTATOR_LIGHT_TERMINAL_THEME: AnnotateAgentTerminalTheme = {
 
 // Browser sessions read Plannotator's live CSS variables. These presets are only
 // fallback data for non-DOM startup paths where computed CSS is unavailable.
-const TERMINAL_THEME_PRESETS: Record<string, Partial<Record<TerminalThemeMode, AnnotateAgentTerminalTheme>>> = {
+const TERMINAL_THEME_PRESETS: Record<
+  string,
+  Partial<Record<TerminalThemeMode, AnnotateAgentTerminalTheme>>
+> = {
   plannotator: {
     dark: PLANNOTATOR_DARK_TERMINAL_THEME,
     light: PLANNOTATOR_LIGHT_TERMINAL_THEME,
@@ -451,7 +459,12 @@ const TERMINAL_THEME_PRESETS: Record<string, Partial<Record<TerminalThemeMode, A
 for (const themeId of ["everforest", "everforest-hard", "everforest-soft"]) {
   TERMINAL_THEME_PRESETS[themeId] = {
     dark: {
-      background: themeId === "everforest-hard" ? "#272e33" : themeId === "everforest-soft" ? "#333c43" : "#2d353b",
+      background:
+        themeId === "everforest-hard"
+          ? "#272e33"
+          : themeId === "everforest-soft"
+            ? "#333c43"
+            : "#2d353b",
       foreground: "#d3c6aa",
       cursor: "#d3c6aa",
       cursorAccent: "#2d353b",
@@ -476,7 +489,12 @@ for (const themeId of ["everforest", "everforest-hard", "everforest-soft"]) {
       brightWhite: "#fff9e8",
     },
     light: {
-      background: themeId === "everforest-hard" ? "#fffbef" : themeId === "everforest-soft" ? "#f3ead3" : "#fdf6e3",
+      background:
+        themeId === "everforest-hard"
+          ? "#fffbef"
+          : themeId === "everforest-soft"
+            ? "#f3ead3"
+            : "#fdf6e3",
       foreground: "#5c6a72",
       cursor: "#5c6a72",
       cursorAccent: "#fdf6e3",
@@ -505,9 +523,12 @@ for (const themeId of ["everforest", "everforest-hard", "everforest-soft"]) {
 
 export function useAnnotateAgentTerminalTheme(): AnnotateAgentTerminalThemeState {
   const { colorTheme, resolvedMode } = useTheme();
-  const terminalMode = resolveActiveAnnotateAgentTerminalMode(colorTheme, resolvedMode);
+  const terminalMode = resolveActiveAnnotateAgentTerminalMode(
+    colorTheme,
+    resolvedMode
+  );
   const [palette, setPalette] = useState<ResolvedTerminalPalette>(() =>
-    readResolvedTerminalPalette(terminalMode, colorTheme),
+    readResolvedTerminalPalette(terminalMode, colorTheme)
   );
 
   useEffect(() => {
@@ -518,7 +539,11 @@ export function useAnnotateAgentTerminalTheme(): AnnotateAgentTerminalThemeState
   }, [colorTheme, terminalMode]);
 
   return useMemo(() => {
-    const theme = resolveAnnotateAgentTerminalTheme(colorTheme, terminalMode, palette);
+    const theme = resolveAnnotateAgentTerminalTheme(
+      colorTheme,
+      terminalMode,
+      palette
+    );
     return {
       theme,
       terminalOptions: {
@@ -530,10 +555,13 @@ export function useAnnotateAgentTerminalTheme(): AnnotateAgentTerminalThemeState
       },
       colorScheme: terminalMode,
       shellStyle: {
-        "--webtui-background": theme.background ?? PLANNOTATOR_DARK_TERMINAL_THEME.background!,
-        "--webtui-foreground": theme.foreground ?? PLANNOTATOR_DARK_TERMINAL_THEME.foreground!,
+        "--webtui-background":
+          theme.background ?? PLANNOTATOR_DARK_TERMINAL_THEME.background!,
+        "--webtui-foreground":
+          theme.foreground ?? PLANNOTATOR_DARK_TERMINAL_THEME.foreground!,
         "--webtui-border": palette.border,
-        backgroundColor: theme.background ?? PLANNOTATOR_DARK_TERMINAL_THEME.background,
+        backgroundColor:
+          theme.background ?? PLANNOTATOR_DARK_TERMINAL_THEME.background,
       },
     };
   }, [colorTheme, palette, terminalMode]);
@@ -541,7 +569,7 @@ export function useAnnotateAgentTerminalTheme(): AnnotateAgentTerminalThemeState
 
 export function resolveAnnotateAgentTerminalMode(
   colorTheme: string,
-  requestedMode: TerminalThemeMode,
+  requestedMode: TerminalThemeMode
 ): TerminalThemeMode {
   const themeInfo = BUILT_IN_THEMES.find((theme) => theme.id === colorTheme);
   if (themeInfo?.modeSupport === "dark-only") return "dark";
@@ -552,24 +580,29 @@ export function resolveAnnotateAgentTerminalMode(
 export function resolveAnnotateAgentTerminalTheme(
   _colorTheme: string,
   mode: TerminalThemeMode,
-  palette: ResolvedTerminalPalette,
+  palette: ResolvedTerminalPalette
 ): AnnotateAgentTerminalTheme {
-  return palette.terminalTheme ?? buildAnnotateAgentTerminalTheme(palette, mode);
+  return (
+    palette.terminalTheme ?? buildAnnotateAgentTerminalTheme(palette, mode)
+  );
 }
 
 function resolveActiveAnnotateAgentTerminalMode(
   colorTheme: string,
-  resolvedMode: TerminalThemeMode,
+  resolvedMode: TerminalThemeMode
 ): TerminalThemeMode {
-  const domMode = typeof document !== "undefined"
-    ? (document.documentElement.classList.contains("light") ? "light" : "dark")
-    : resolvedMode;
+  const domMode =
+    typeof document !== "undefined"
+      ? document.documentElement.classList.contains("light")
+        ? "light"
+        : "dark"
+      : resolvedMode;
   return resolveAnnotateAgentTerminalMode(colorTheme, domMode);
 }
 
 export function buildAnnotateAgentTerminalTheme(
   palette: ResolvedTerminalPalette,
-  mode: TerminalThemeMode,
+  mode: TerminalThemeMode
 ): AnnotateAgentTerminalTheme {
   const brightTarget = mode === "light" ? "black" : "white";
   const brightMix = mode === "light" ? "84%" : "78%";
@@ -593,19 +626,49 @@ export function buildAnnotateAgentTerminalTheme(
     cyan: palette.secondary,
     white,
     brightBlack: palette.mutedForeground,
-    brightRed: mixResolvedColor(palette.destructive, brightMix, brightTarget, palette.destructive),
-    brightGreen: mixResolvedColor(palette.success, brightMix, brightTarget, palette.success),
-    brightYellow: mixResolvedColor(palette.warning, brightMix, brightTarget, palette.warning),
-    brightBlue: mixResolvedColor(palette.primary, brightMix, brightTarget, palette.primary),
-    brightMagenta: mixResolvedColor(palette.accent, brightMix, brightTarget, palette.accent),
-    brightCyan: mixResolvedColor(palette.focus, brightMix, brightTarget, palette.focus),
+    brightRed: mixResolvedColor(
+      palette.destructive,
+      brightMix,
+      brightTarget,
+      palette.destructive
+    ),
+    brightGreen: mixResolvedColor(
+      palette.success,
+      brightMix,
+      brightTarget,
+      palette.success
+    ),
+    brightYellow: mixResolvedColor(
+      palette.warning,
+      brightMix,
+      brightTarget,
+      palette.warning
+    ),
+    brightBlue: mixResolvedColor(
+      palette.primary,
+      brightMix,
+      brightTarget,
+      palette.primary
+    ),
+    brightMagenta: mixResolvedColor(
+      palette.accent,
+      brightMix,
+      brightTarget,
+      palette.accent
+    ),
+    brightCyan: mixResolvedColor(
+      palette.focus,
+      brightMix,
+      brightTarget,
+      palette.focus
+    ),
     brightWhite: palette.foreground,
   };
 }
 
 function readResolvedTerminalPalette(
   mode: TerminalThemeMode,
-  colorTheme: string,
+  colorTheme: string
 ): ResolvedTerminalPalette {
   const fallbackPalette = createFallbackTerminalPalette(colorTheme, mode);
   if (typeof document === "undefined") return fallbackPalette;
@@ -621,24 +684,33 @@ function readResolvedTerminalPalette(
   document.documentElement.appendChild(probe);
 
   try {
-    const readToken = (token: ResolvedTerminalPaletteColorKey, cssVar: string) =>
-      resolveTokenColor(style, probe, cssVar, fallbackPalette[token]);
+    const readToken = (
+      token: ResolvedTerminalPaletteColorKey,
+      cssVar: string
+    ) => resolveTokenColor(style, probe, cssVar, fallbackPalette[token]);
     const card = readToken("card", "--card");
     const foreground = resolveTokenColor(
       style,
       probe,
       "--terminal-foreground",
-      readToken("foreground", "--foreground"),
+      readToken("foreground", "--foreground")
     );
     const mutedForeground = readToken("mutedForeground", "--muted-foreground");
     const themedBackground = resolveTokenColor(
       style,
       probe,
       "--terminal-background",
-      readToken("background", "--background"),
+      readToken("background", "--background")
     );
-    const terminalBackground = resolveTerminalBackground(themedBackground, fallbackPalette.background);
-    const terminalForeground = resolveTerminalForeground(foreground, terminalBackground, fallbackPalette.foreground);
+    const terminalBackground = resolveTerminalBackground(
+      themedBackground,
+      fallbackPalette.background
+    );
+    const terminalForeground = resolveTerminalForeground(
+      foreground,
+      terminalBackground,
+      fallbackPalette.foreground
+    );
 
     const resolvedPalette: ResolvedTerminalPalette = {
       background: terminalBackground,
@@ -648,7 +720,7 @@ function readResolvedTerminalPalette(
       mutedForeground: resolveTerminalMutedForeground(
         mutedForeground,
         terminalBackground,
-        fallbackPalette.mutedForeground,
+        fallbackPalette.mutedForeground
       ),
       border: readToken("border", "--border"),
       primary: readToken("primary", "--primary"),
@@ -657,15 +729,22 @@ function readResolvedTerminalPalette(
       destructive: readToken("destructive", "--destructive"),
       success: readToken("success", "--success"),
       warning: readToken("warning", "--warning"),
-      focus: resolveTokenColor(style, probe, "--focus-highlight", readToken("secondary", "--secondary")),
-      fontMono: style.getPropertyValue("--font-mono").trim() || FALLBACK_MONO_FONT,
+      focus: resolveTokenColor(
+        style,
+        probe,
+        "--focus-highlight",
+        readToken("secondary", "--secondary")
+      ),
+      fontMono:
+        style.getPropertyValue("--font-mono").trim() || FALLBACK_MONO_FONT,
     };
 
     const derivedTheme = buildAnnotateAgentTerminalTheme(resolvedPalette, mode);
     const readTerminalColor = (
       cssVar: string,
-      fallback: string | undefined,
-    ): string => resolveTokenColor(style, probe, cssVar, fallback ?? terminalForeground);
+      fallback: string | undefined
+    ): string =>
+      resolveTokenColor(style, probe, cssVar, fallback ?? terminalForeground);
 
     return {
       ...resolvedPalette,
@@ -673,18 +752,21 @@ function readResolvedTerminalPalette(
         background: terminalBackground,
         foreground: terminalForeground,
         cursor: readTerminalColor("--terminal-cursor", derivedTheme.cursor),
-        cursorAccent: readTerminalColor("--terminal-cursor-accent", derivedTheme.cursorAccent),
+        cursorAccent: readTerminalColor(
+          "--terminal-cursor-accent",
+          derivedTheme.cursorAccent
+        ),
         selectionBackground: readTerminalColor(
           "--terminal-selection-background",
-          derivedTheme.selectionBackground,
+          derivedTheme.selectionBackground
         ),
         selectionForeground: readTerminalColor(
           "--terminal-selection-foreground",
-          derivedTheme.selectionForeground,
+          derivedTheme.selectionForeground
         ),
         selectionInactiveBackground: readTerminalColor(
           "--terminal-selection-inactive-background",
-          derivedTheme.selectionInactiveBackground,
+          derivedTheme.selectionInactiveBackground
         ),
         black: readTerminalColor("--terminal-black", derivedTheme.black),
         red: readTerminalColor("--terminal-red", derivedTheme.red),
@@ -694,14 +776,38 @@ function readResolvedTerminalPalette(
         magenta: readTerminalColor("--terminal-magenta", derivedTheme.magenta),
         cyan: readTerminalColor("--terminal-cyan", derivedTheme.cyan),
         white: readTerminalColor("--terminal-white", derivedTheme.white),
-        brightBlack: readTerminalColor("--terminal-bright-black", derivedTheme.brightBlack),
-        brightRed: readTerminalColor("--terminal-bright-red", derivedTheme.brightRed),
-        brightGreen: readTerminalColor("--terminal-bright-green", derivedTheme.brightGreen),
-        brightYellow: readTerminalColor("--terminal-bright-yellow", derivedTheme.brightYellow),
-        brightBlue: readTerminalColor("--terminal-bright-blue", derivedTheme.brightBlue),
-        brightMagenta: readTerminalColor("--terminal-bright-magenta", derivedTheme.brightMagenta),
-        brightCyan: readTerminalColor("--terminal-bright-cyan", derivedTheme.brightCyan),
-        brightWhite: readTerminalColor("--terminal-bright-white", derivedTheme.brightWhite),
+        brightBlack: readTerminalColor(
+          "--terminal-bright-black",
+          derivedTheme.brightBlack
+        ),
+        brightRed: readTerminalColor(
+          "--terminal-bright-red",
+          derivedTheme.brightRed
+        ),
+        brightGreen: readTerminalColor(
+          "--terminal-bright-green",
+          derivedTheme.brightGreen
+        ),
+        brightYellow: readTerminalColor(
+          "--terminal-bright-yellow",
+          derivedTheme.brightYellow
+        ),
+        brightBlue: readTerminalColor(
+          "--terminal-bright-blue",
+          derivedTheme.brightBlue
+        ),
+        brightMagenta: readTerminalColor(
+          "--terminal-bright-magenta",
+          derivedTheme.brightMagenta
+        ),
+        brightCyan: readTerminalColor(
+          "--terminal-bright-cyan",
+          derivedTheme.brightCyan
+        ),
+        brightWhite: readTerminalColor(
+          "--terminal-bright-white",
+          derivedTheme.brightWhite
+        ),
       },
     };
   } finally {
@@ -711,16 +817,24 @@ function readResolvedTerminalPalette(
 
 function createFallbackTerminalPalette(
   colorTheme: string,
-  mode: TerminalThemeMode,
+  mode: TerminalThemeMode
 ): ResolvedTerminalPalette {
-  const themeInfo = BUILT_IN_THEMES.find((theme) => theme.id === colorTheme)
-    ?? BUILT_IN_THEMES.find((theme) => theme.id === "plannotator");
+  const themeInfo =
+    BUILT_IN_THEMES.find((theme) => theme.id === colorTheme) ??
+    BUILT_IN_THEMES.find((theme) => theme.id === "plannotator");
   const colors = themeInfo?.colors[mode] ?? themeInfo?.colors.dark;
-  const defaultTheme = mode === "light"
-    ? PLANNOTATOR_LIGHT_TERMINAL_THEME
-    : PLANNOTATOR_DARK_TERMINAL_THEME;
-  const background = normalizeStaticColor(colors?.background, defaultTheme.background!);
-  const foreground = normalizeStaticColor(colors?.foreground, defaultTheme.foreground!);
+  const defaultTheme =
+    mode === "light"
+      ? PLANNOTATOR_LIGHT_TERMINAL_THEME
+      : PLANNOTATOR_DARK_TERMINAL_THEME;
+  const background = normalizeStaticColor(
+    colors?.background,
+    defaultTheme.background!
+  );
+  const foreground = normalizeStaticColor(
+    colors?.foreground,
+    defaultTheme.foreground!
+  );
   const primary = normalizeStaticColor(colors?.primary, defaultTheme.blue!);
   const secondary = normalizeStaticColor(colors?.secondary, defaultTheme.cyan!);
   const accent = normalizeStaticColor(colors?.accent, defaultTheme.magenta!);
@@ -756,7 +870,10 @@ function createFallbackTerminalPalette(
   };
 }
 
-function normalizeStaticColor(value: string | undefined, fallback: string): string {
+function normalizeStaticColor(
+  value: string | undefined,
+  fallback: string
+): string {
   if (!value) return fallback;
   return normalizeKnownCssColor(value) ?? value;
 }
@@ -765,7 +882,7 @@ function resolveTokenColor(
   style: CSSStyleDeclaration,
   probe: HTMLElement,
   cssVar: string,
-  fallback: string,
+  fallback: string
 ): string {
   const rawValue = style.getPropertyValue(cssVar).trim();
   if (!rawValue) return fallback;
@@ -778,7 +895,7 @@ function mixResolvedColor(
   color: string,
   colorMix: string,
   target: "black" | "white",
-  fallback: string,
+  fallback: string
 ): string {
   if (typeof document === "undefined") return fallback;
 
@@ -790,13 +907,21 @@ function mixResolvedColor(
   document.documentElement.appendChild(probe);
 
   try {
-    return resolveCssColor(probe, `color-mix(in srgb, ${color} ${colorMix}, ${target})`, fallback);
+    return resolveCssColor(
+      probe,
+      `color-mix(in srgb, ${color} ${colorMix}, ${target})`,
+      fallback
+    );
   } finally {
     probe.remove();
   }
 }
 
-function resolveCssColor(probe: HTMLElement, value: string, fallback: string): string {
+function resolveCssColor(
+  probe: HTMLElement,
+  value: string,
+  fallback: string
+): string {
   probe.style.color = fallback;
   probe.style.color = value;
   const resolved = window.getComputedStyle(probe).color.trim();
@@ -817,11 +942,13 @@ function normalizeWithCanvas(value: string, fallback: string): string {
   const sentinel = "#010203";
   context.fillStyle = sentinel;
   context.fillStyle = value;
-  if (context.fillStyle === sentinel && !isSentinelColor(value)) return fallback;
+  if (context.fillStyle === sentinel && !isSentinelColor(value))
+    return fallback;
   context.fillRect(0, 0, 1, 1);
   const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
   if (a === 0) return fallback;
-  if (a < 255) return `rgb(${blendChannel(r, a)}, ${blendChannel(g, a)}, ${blendChannel(b, a)})`;
+  if (a < 255)
+    return `rgb(${blendChannel(r, a)}, ${blendChannel(g, a)}, ${blendChannel(b, a)})`;
   return `rgb(${r}, ${g}, ${b})`;
 }
 
@@ -848,14 +975,22 @@ function resolveTerminalBackground(color: string, fallback: string): string {
   return color;
 }
 
-function resolveTerminalForeground(color: string, background: string, fallback: string): string {
+function resolveTerminalForeground(
+  color: string,
+  background: string,
+  fallback: string
+): string {
   const foreground = parseRgb(color);
   const bg = parseRgb(background);
   if (!foreground || !bg) return fallback;
   return color;
 }
 
-function resolveTerminalMutedForeground(color: string, background: string, fallback: string): string {
+function resolveTerminalMutedForeground(
+  color: string,
+  background: string,
+  fallback: string
+): string {
   const foreground = parseRgb(color);
   const bg = parseRgb(background);
   if (!foreground || !bg) return fallback;
@@ -863,7 +998,9 @@ function resolveTerminalMutedForeground(color: string, background: string, fallb
 }
 
 function parseRgb(color: string): [number, number, number] | null {
-  const match = color.match(/rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/i);
+  const match = color.match(
+    /rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/i
+  );
   if (!match) return null;
   return [
     clampColorChannel(Number(match[1])),
@@ -890,7 +1027,9 @@ function parseHex(color: string): [number, number, number] | null {
 function parseOklch(color: string): [number, number, number] | null {
   const match = color
     .trim()
-    .match(/^oklch\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+)(?:deg)?(?:\s*\/\s*[\d.]+%?)?\s*\)$/i);
+    .match(
+      /^oklch\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+)(?:deg)?(?:\s*\/\s*[\d.]+%?)?\s*\)$/i
+    );
   if (!match) return null;
   const l = parseCssNumber(match[1], 1);
   const c = parseCssNumber(match[2], 0.4);
@@ -902,7 +1041,9 @@ function parseOklch(color: string): [number, number, number] | null {
 function parseOklab(color: string): [number, number, number] | null {
   const match = color
     .trim()
-    .match(/^oklab\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)(?:\s*\/\s*[\d.]+%?)?\s*\)$/i);
+    .match(
+      /^oklab\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)(?:\s*\/\s*[\d.]+%?)?\s*\)$/i
+    );
   if (!match) return null;
   const l = parseCssNumber(match[1], 1);
   const a = parseCssNumber(match[2], 0.4);
@@ -912,7 +1053,8 @@ function parseOklab(color: string): [number, number, number] | null {
 }
 
 function parseCssNumber(value: string, percentScale: number): number {
-  if (value.endsWith("%")) return (Number(value.slice(0, -1)) / 100) * percentScale;
+  if (value.endsWith("%"))
+    return (Number(value.slice(0, -1)) / 100) * percentScale;
   return Number(value);
 }
 
@@ -934,17 +1076,24 @@ function oklabToRgb(l: number, a: number, b: number): [number, number, number] {
   const sCubed = sPrime ** 3;
 
   return [
-    linearSrgbToByte(4.0767416621 * lCubed - 3.3077115913 * mCubed + 0.2309699292 * sCubed),
-    linearSrgbToByte(-1.2684380046 * lCubed + 2.6097574011 * mCubed - 0.3413193965 * sCubed),
-    linearSrgbToByte(-0.0041960863 * lCubed - 0.7034186147 * mCubed + 1.707614701 * sCubed),
+    linearSrgbToByte(
+      4.0767416621 * lCubed - 3.3077115913 * mCubed + 0.2309699292 * sCubed
+    ),
+    linearSrgbToByte(
+      -1.2684380046 * lCubed + 2.6097574011 * mCubed - 0.3413193965 * sCubed
+    ),
+    linearSrgbToByte(
+      -0.0041960863 * lCubed - 0.7034186147 * mCubed + 1.707614701 * sCubed
+    ),
   ];
 }
 
 function linearSrgbToByte(value: number): number {
   const clamped = Math.min(1, Math.max(0, value));
-  const srgb = clamped <= 0.0031308
-    ? 12.92 * clamped
-    : 1.055 * clamped ** (1 / 2.4) - 0.055;
+  const srgb =
+    clamped <= 0.0031308
+      ? 12.92 * clamped
+      : 1.055 * clamped ** (1 / 2.4) - 0.055;
   return clampColorChannel(srgb * 255);
 }
 

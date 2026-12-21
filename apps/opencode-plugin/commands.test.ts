@@ -1,11 +1,23 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { spawnSync } from "child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "fs";
 import { tmpdir } from "os";
 import path from "path";
-import { spawnSync } from "child_process";
-import { handleAnnotateCommand, handleAnnotateLastCommand, handleReviewCommand } from "./commands";
-import { OpenCodePromptDeliveryError } from "./prompt-delivery-error";
+
 import { getReviewDeniedSuffix } from "@plannotator/shared/prompts";
+
+import {
+  handleAnnotateCommand,
+  handleAnnotateLastCommand,
+  handleReviewCommand,
+} from "./commands";
+import { OpenCodePromptDeliveryError } from "./prompt-delivery-error";
 
 // Inject the annotate-server stub through CommandDeps rather than
 // `mock.module`. Bun's module mocks are process-global and cannot be unset,
@@ -24,7 +36,9 @@ const tempDirs: string[] = [];
 
 function makeTempDir(): string {
   // realpath: macOS tmpdir is a symlink, and git reports the resolved toplevel.
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "plannotator-opencode-commands-")));
+  const dir = realpathSync(
+    mkdtempSync(path.join(tmpdir(), "plannotator-opencode-commands-"))
+  );
   tempDirs.push(dir);
   return dir;
 }
@@ -107,14 +121,19 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
       port: 0,
       url: "http://localhost",
       isRemote: false,
-      waitForDecision: async () => ({ approved: false, feedback: "", annotations: [], exit: true }),
+      waitForDecision: async () => ({
+        approved: false,
+        feedback: "",
+        annotations: [],
+        exit: true,
+      }),
       stop: () => {},
     }));
     deps.startReviewServer = startReviewServerMock;
 
     await handleReviewCommand(
       { properties: { arguments: "--base develop", sessionID: "session-123" } },
-      deps,
+      deps
     );
 
     expect(startReviewServerMock).toHaveBeenCalledTimes(1);
@@ -141,12 +160,19 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
     deps.startReviewServer = startReviewServerMock;
 
     await handleReviewCommand(
-      { properties: { arguments: "--base nope-missing", sessionID: "session-123" } },
-      deps,
+      {
+        properties: {
+          arguments: "--base nope-missing",
+          sessionID: "session-123",
+        },
+      },
+      deps
     );
 
     expect(startReviewServerMock).not.toHaveBeenCalled();
-    const logged = deps.client.app.log.mock.calls.map((c: any[]) => c[0]?.message ?? "").join("\n");
+    const logged = deps.client.app.log.mock.calls
+      .map((c: any[]) => c[0]?.message ?? "")
+      .join("\n");
     expect(logged).toContain("Base ref not found: nope-missing");
   });
 
@@ -163,12 +189,28 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
       ...makeDeps(),
       directory: caller,
       startReviewServer: mock(async (_options: any) => ({
-        port: 0, url: "http://localhost", isRemote: false,
-        waitForDecision: async () => ({ feedback: "Please check target.ts.", annotations: [], reviewDirectory: path.join(target, "switched-worktree") }),
+        port: 0,
+        url: "http://localhost",
+        isRemote: false,
+        waitForDecision: async () => ({
+          feedback: "Please check target.ts.",
+          annotations: [],
+          reviewDirectory: path.join(target, "switched-worktree"),
+        }),
         stop: () => {},
       })),
     };
-    await handleReviewCommand({ properties: { arguments: JSON.stringify(path.relative(caller, path.join(target, "src"))), sessionID: "original-session" } }, deps as any);
+    await handleReviewCommand(
+      {
+        properties: {
+          arguments: JSON.stringify(
+            path.relative(caller, path.join(target, "src"))
+          ),
+          sessionID: "original-session",
+        },
+      },
+      deps as any
+    );
     const options = deps.startReviewServer.mock.calls[0]?.[0];
     expect(options.rawPatch).toContain("target-only");
     expect(options.rawPatch).not.toContain("caller-only");
@@ -177,23 +219,53 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
     expect(options.includeReviewDirectory).toBe(true);
     const prompt = deps.client.session.prompt.mock.calls[0]?.[0] as any;
     expect(prompt.path.id).toBe("original-session");
-    expect(prompt.body.parts[0].text).toContain(`Review directory: ${path.join(target, "switched-worktree")}`);
+    expect(prompt.body.parts[0].text).toContain(
+      `Review directory: ${path.join(target, "switched-worktree")}`
+    );
     expect(process.cwd()).toBe(hostCwd);
 
     deps.startReviewServer.mockClear();
-    await handleReviewCommand({ properties: { arguments: "./missing-directory", sessionID: "original-session" } }, deps as any);
+    await handleReviewCommand(
+      {
+        properties: {
+          arguments: "./missing-directory",
+          sessionID: "original-session",
+        },
+      },
+      deps as any
+    );
     expect(deps.startReviewServer).not.toHaveBeenCalled();
-    expect(deps.client.app.log.mock.calls.map((call: any[]) => call[0].message).join("\n")).toContain("does not exist");
+    expect(
+      deps.client.app.log.mock.calls
+        .map((call: any[]) => call[0].message)
+        .join("\n")
+    ).toContain("does not exist");
     // app.log never reaches the TUI, so the refusal must also be toasted.
-    expect(deps.client.tui.showToast.mock.calls.map((call: any[]) => call[0].body.message).join("\n")).toContain("does not exist");
+    expect(
+      deps.client.tui.showToast.mock.calls
+        .map((call: any[]) => call[0].body.message)
+        .join("\n")
+    ).toContain("does not exist");
 
     // Prose that names no directory keeps the pre-directory behavior (#1483):
     // the invoking repo is reviewed and the ignored words are reported.
-    await handleReviewCommand({ properties: { arguments: "please review my changes", sessionID: "original-session" } }, deps as any);
+    await handleReviewCommand(
+      {
+        properties: {
+          arguments: "please review my changes",
+          sessionID: "original-session",
+        },
+      },
+      deps as any
+    );
     const proseOptions = deps.startReviewServer.mock.calls[0]?.[0];
     expect(proseOptions.rawPatch).toContain("caller-only");
     expect(proseOptions.includeReviewDirectory).toBe(false);
-    expect(deps.client.app.log.mock.calls.map((call: any[]) => call[0].message).join("\n")).toContain("please review my changes");
+    expect(
+      deps.client.app.log.mock.calls
+        .map((call: any[]) => call[0].message)
+        .join("\n")
+    ).toContain("please review my changes");
   });
 
   test("path-shaped prose among several words reviews the invoking repo (v0.27.23 regression)", async () => {
@@ -204,12 +276,19 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
       ...makeDeps(),
       directory: caller,
       startReviewServer: mock(async (_options: any) => ({
-        port: 0, url: "http://localhost", isRemote: false,
+        port: 0,
+        url: "http://localhost",
+        isRemote: false,
         waitForDecision: async () => ({ feedback: "", annotations: [] }),
         stop: () => {},
       })),
     };
-    await handleReviewCommand({ properties: { arguments: "look at the api/users code", sessionID: "s" } }, deps as any);
+    await handleReviewCommand(
+      {
+        properties: { arguments: "look at the api/users code", sessionID: "s" },
+      },
+      deps as any
+    );
     const options = deps.startReviewServer.mock.calls[0]?.[0];
     expect(options.rawPatch).toContain("caller-only");
     expect(options.includeReviewDirectory).toBe(false);
@@ -231,24 +310,38 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
           ...makeDeps(),
           directory: caller,
           startReviewServer: mock(async (_options: any) => ({
-            port: 0, url: "http://localhost", isRemote: false,
-            waitForDecision: async () => ({ approved: false, annotations: [], ...decision }),
+            port: 0,
+            url: "http://localhost",
+            isRemote: false,
+            waitForDecision: async () => ({
+              approved: false,
+              annotations: [],
+              ...decision,
+            }),
             stop: () => {},
           })),
         };
-        await handleReviewCommand({ properties: { arguments: "", sessionID: "s" } }, deps as any);
+        await handleReviewCommand(
+          { properties: { arguments: "", sessionID: "s" } },
+          deps as any
+        );
         expect(deps.client.session.prompt).toHaveBeenCalledTimes(1);
-        return (deps.client.session.prompt.mock.calls[0]?.[0] as any).body.parts[0].text as string;
+        return (deps.client.session.prompt.mock.calls[0]?.[0] as any).body
+          .parts[0].text as string;
       };
 
-      const descriptionOnly = await runWith({ feedback: "## PR description\n\nExplain the fallback." });
+      const descriptionOnly = await runWith({
+        feedback: "## PR description\n\nExplain the fallback.",
+      });
       expect(descriptionOnly).toContain("Explain the fallback.");
       expect(descriptionOnly).toContain(getReviewDeniedSuffix("opencode"));
 
-      const status = "Pull request reviewed on GitHub: https://github.com/o/r/pull/1";
+      const status =
+        "Pull request reviewed on GitHub: https://github.com/o/r/pull/1";
       expect(await runWith({ feedback: status, platform: true })).toBe(status);
     } finally {
-      if (previousDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
+      if (previousDataDir === undefined)
+        delete process.env.PLANNOTATOR_DATA_DIR;
       else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
     }
   });
@@ -264,18 +357,22 @@ describe("handleAnnotateCommand", () => {
     withSession.directory = projectRoot;
     await handleAnnotateCommand(
       { properties: { arguments: "plan.md --gate", sessionID: "session-123" } },
-      withSession,
+      withSession
     );
-    expect(startAnnotateServerMock.mock.calls[0]?.[0].approvalNotesSupported).toBe(true);
+    expect(
+      startAnnotateServerMock.mock.calls[0]?.[0].approvalNotesSupported
+    ).toBe(true);
 
     startAnnotateServerMock.mockClear();
     const withoutSession = makeDeps();
     withoutSession.directory = projectRoot;
     await handleAnnotateCommand(
       { properties: { arguments: "plan.md --gate" } },
-      withoutSession,
+      withoutSession
     );
-    expect(startAnnotateServerMock.mock.calls[0]?.[0].approvalNotesSupported).toBe(false);
+    expect(
+      startAnnotateServerMock.mock.calls[0]?.[0].approvalNotesSupported
+    ).toBe(false);
   });
 
   // Several existing file paths are one review of all of them (the shared
@@ -294,11 +391,22 @@ describe("handleAnnotateCommand", () => {
       url: "http://localhost",
       isRemote: false,
       options,
-      waitForDecision: async () => ({ feedback: "Two notes.", annotations: [{ id: "a1" }] }),
+      waitForDecision: async () => ({
+        feedback: "Two notes.",
+        annotations: [{ id: "a1" }],
+      }),
       stop: () => {},
     }));
 
-    await handleAnnotateCommand({ properties: { arguments: "mock.html spec.md", sessionID: "session-123" } }, deps);
+    await handleAnnotateCommand(
+      {
+        properties: {
+          arguments: "mock.html spec.md",
+          sessionID: "session-123",
+        },
+      },
+      deps
+    );
 
     const options = deps.startAnnotateServer.mock.calls[0]?.[0];
     expect(options.mode).toBe("annotate-bundle");
@@ -306,7 +414,8 @@ describe("handleAnnotateCommand", () => {
       { path: mock_, renderAs: "html" },
       { path: spec, renderAs: "markdown" },
     ]);
-    const prompt = deps.client.session.prompt.mock.calls[0]?.[0].body.parts[0].text;
+    const prompt =
+      deps.client.session.prompt.mock.calls[0]?.[0].body.parts[0].text;
     expect(prompt).toContain(`Files: ${mock_}, ${spec}`);
   });
 
@@ -315,10 +424,17 @@ describe("handleAnnotateCommand", () => {
     writeFileSync(path.join(projectRoot, "spec.md"), "# Spec\n");
     const deps: any = makeDeps();
     deps.directory = projectRoot;
-    deps.startAnnotateServer = mock(async () => { throw new Error("must not start"); });
-    await handleAnnotateCommand({ properties: { arguments: "spec.md typo.md", sessionID: "s" } }, deps);
+    deps.startAnnotateServer = mock(async () => {
+      throw new Error("must not start");
+    });
+    await handleAnnotateCommand(
+      { properties: { arguments: "spec.md typo.md", sessionID: "s" } },
+      deps
+    );
     expect(deps.startAnnotateServer).not.toHaveBeenCalled();
-    const logged = deps.client.app.log.mock.calls.map(([entry]: [{ message: string }]) => entry.message).join("\n");
+    const logged = deps.client.app.log.mock.calls
+      .map(([entry]: [{ message: string }]) => entry.message)
+      .join("\n");
     expect(logged).toContain("File not found: typo.md");
   });
 
@@ -343,11 +459,12 @@ describe("handleAnnotateCommand", () => {
 
     await handleAnnotateCommand(
       { properties: { arguments: "plan.md --gate", sessionID: "session-123" } },
-      deps,
+      deps
     );
 
     expect(deps.client.session.prompt).toHaveBeenCalledTimes(1);
-    const prompt = deps.client.session.prompt.mock.calls[0]?.[0].body.parts[0].text;
+    const prompt =
+      deps.client.session.prompt.mock.calls[0]?.[0].body.parts[0].text;
     expect(prompt).toContain("artifact is approved");
     expect(prompt).toContain("non-blocking guidance");
     expect(prompt).toContain(`File: ${filePath}`);
@@ -378,20 +495,24 @@ describe("handleAnnotateCommand", () => {
 
     try {
       await handleAnnotateCommand(
-        { properties: { arguments: "plan.md --gate", sessionID: "session-123" } },
-        deps,
+        {
+          properties: { arguments: "plan.md --gate", sessionID: "session-123" },
+        },
+        deps
       );
       throw new Error("Expected prompt delivery to fail");
     } catch (error) {
       expect(error).toBeInstanceOf(OpenCodePromptDeliveryError);
       expect(error).toHaveProperty(
         "message",
-        "Could not deliver approved annotation notes to the OpenCode session.",
+        "Could not deliver approved annotation notes to the OpenCode session."
       );
     }
     expect(deps.client.app.log).toHaveBeenCalledWith({
       level: "error",
-      message: expect.stringContaining("Could not deliver approved annotation notes"),
+      message: expect.stringContaining(
+        "Could not deliver approved annotation notes"
+      ),
     });
   });
 
@@ -406,8 +527,8 @@ describe("handleAnnotateCommand", () => {
     deps.directory = projectRoot;
 
     await handleAnnotateCommand(
-      { properties: { arguments: "\"docs/Design Spec.html\"" } },
-      deps,
+      { properties: { arguments: '"docs/Design Spec.html"' } },
+      deps
     );
 
     expect(startAnnotateServerMock).toHaveBeenCalledTimes(1);
@@ -434,8 +555,8 @@ describe("handleAnnotateCommand", () => {
     deps.directory = projectRoot;
 
     await handleAnnotateCommand(
-      { properties: { arguments: "\"docs/Design Spec.html\" --markdown" } },
-      deps,
+      { properties: { arguments: '"docs/Design Spec.html" --markdown' } },
+      deps
     );
 
     expect(startAnnotateServerMock).toHaveBeenCalledTimes(1);
@@ -458,8 +579,8 @@ describe("handleAnnotateCommand", () => {
     deps.directory = projectRoot;
 
     await handleAnnotateCommand(
-      { properties: { arguments: "\"docs/Specs Folder\"" } },
-      deps,
+      { properties: { arguments: '"docs/Specs Folder"' } },
+      deps
     );
 
     expect(startAnnotateServerMock).toHaveBeenCalledTimes(1);
@@ -498,10 +619,12 @@ describe("handleAnnotateLastCommand", () => {
 
     const outcome = await handleAnnotateLastCommand(
       { properties: { sessionID: "session-123", arguments: "--gate" } },
-      deps,
+      deps
     );
 
-    expect(deps.startAnnotateServer.mock.calls[0]?.[0].approvalNotesSupported).toBe(true);
+    expect(
+      deps.startAnnotateServer.mock.calls[0]?.[0].approvalNotesSupported
+    ).toBe(true);
     expect(outcome).toEqual({
       approved: true,
       feedback: "Retain this caveat.",
@@ -521,7 +644,7 @@ describe("handleAnnotateLastCommand", () => {
 
     await handleAnnotateLastCommand(
       { properties: { sessionID: "session-123" } },
-      deps,
+      deps
     );
 
     expect(startAnnotateServerMock).toHaveBeenCalledTimes(1);
@@ -538,33 +661,59 @@ describe("handleAnnotateLastCommand", () => {
 // OpenCode's default agent.
 describe("annotate feedback agent routing (embedded runtime)", () => {
   const MESSAGES = [
-    { info: { role: "user", id: "u1", agent: "agent-engineer" }, parts: [{ type: "text", text: "q" }] },
-    { info: { role: "assistant", id: "a1", agent: "agent-engineer" }, parts: [{ type: "text", text: "Engineer answer" }] },
-    { info: { role: "user", id: "u2", agent: "build" }, parts: [{ type: "text", text: "q2" }] },
-    { info: { role: "assistant", id: "a2", agent: "build" }, parts: [{ type: "text", text: "Build answer" }] },
+    {
+      info: { role: "user", id: "u1", agent: "agent-engineer" },
+      parts: [{ type: "text", text: "q" }],
+    },
+    {
+      info: { role: "assistant", id: "a1", agent: "agent-engineer" },
+      parts: [{ type: "text", text: "Engineer answer" }],
+    },
+    {
+      info: { role: "user", id: "u2", agent: "build" },
+      parts: [{ type: "text", text: "q2" }],
+    },
+    {
+      info: { role: "assistant", id: "a2", agent: "build" },
+      parts: [{ type: "text", text: "Build answer" }],
+    },
   ];
 
   function routingDeps(messages: unknown[], decision: Record<string, unknown>) {
     const deps: any = makeDeps();
-    deps.client.session.messages = mock(async (_input: unknown) => ({ data: messages }));
+    deps.client.session.messages = mock(async (_input: unknown) => ({
+      data: messages,
+    }));
     deps.client.app.agents = mock(async (_input?: unknown) => ({
-      data: [{ name: "build", mode: "primary" }, { name: "agent-engineer", mode: "primary" }],
+      data: [
+        { name: "build", mode: "primary" },
+        { name: "agent-engineer", mode: "primary" },
+      ],
     }));
     deps.startAnnotateServer = mock(async (options: any) => ({
       port: 0,
       url: "http://localhost",
       isRemote: false,
       options,
-      waitForDecision: async () => ({ annotations: [{ id: "x" }], ...decision }),
+      waitForDecision: async () => ({
+        annotations: [{ id: "x" }],
+        ...decision,
+      }),
       stop: () => {},
     }));
     return deps;
   }
 
   test("/plannotator-last returns the picked message's agent", async () => {
-    const deps = routingDeps(MESSAGES, { feedback: "Tighten this.", selectedMessageId: "a1" });
+    const deps = routingDeps(MESSAGES, {
+      feedback: "Tighten this.",
+      selectedMessageId: "a1",
+    });
 
-    const outcome = await handleAnnotateLastCommand({ properties: { sessionID: "session-123" } }, deps);
+    const outcome = await handleAnnotateLastCommand(
+      { properties: { sessionID: "session-123" } },
+      deps
+    );
 
     expect(outcome?.agent).toBe("agent-engineer");
   });
@@ -572,10 +721,13 @@ describe("annotate feedback agent routing (embedded runtime)", () => {
   test("/plannotator-last with no recorded writer returns no agent", async () => {
     const deps = routingDeps(
       MESSAGES.map((m) => ({ ...m, info: { ...m.info, agent: undefined } })),
-      { feedback: "Tighten this.", selectedMessageId: "a1" },
+      { feedback: "Tighten this.", selectedMessageId: "a1" }
     );
 
-    const outcome = await handleAnnotateLastCommand({ properties: { sessionID: "session-123" } }, deps);
+    const outcome = await handleAnnotateLastCommand(
+      { properties: { sessionID: "session-123" } },
+      deps
+    );
 
     expect(outcome).not.toBeNull();
     expect("agent" in outcome!).toBe(false);
@@ -584,12 +736,19 @@ describe("annotate feedback agent routing (embedded runtime)", () => {
   test("/plannotator-annotate names the session's current agent", async () => {
     const projectRoot = makeTempDir();
     writeFileSync(path.join(projectRoot, "plan.md"), "# Plan\n");
-    const deps = routingDeps(MESSAGES.slice(0, 2), { feedback: "Rename section 2." });
+    const deps = routingDeps(MESSAGES.slice(0, 2), {
+      feedback: "Rename section 2.",
+    });
     deps.directory = projectRoot;
 
-    await handleAnnotateCommand({ properties: { arguments: "plan.md", sessionID: "session-123" } }, deps);
+    await handleAnnotateCommand(
+      { properties: { arguments: "plan.md", sessionID: "session-123" } },
+      deps
+    );
 
-    expect(deps.client.session.prompt.mock.calls[0]?.[0].body.agent).toBe("agent-engineer");
+    expect(deps.client.session.prompt.mock.calls[0]?.[0].body.agent).toBe(
+      "agent-engineer"
+    );
   });
 
   // #1701: the editor's bare Done posts the zero-state sentence marked
@@ -598,14 +757,29 @@ describe("annotate feedback agent routing (embedded runtime)", () => {
   test("a Done with nothing to send prompts nothing", async () => {
     const projectRoot = makeTempDir();
     writeFileSync(path.join(projectRoot, "plan.md"), "# Plan\n");
-    const done = { feedback: "User reviewed the document and has no feedback.", annotations: [], nothingToSend: true };
+    const done = {
+      feedback: "User reviewed the document and has no feedback.",
+      annotations: [],
+      nothingToSend: true,
+    };
     const fileDeps = routingDeps(MESSAGES.slice(0, 2), done);
     fileDeps.directory = projectRoot;
-    await handleAnnotateCommand({ properties: { arguments: "plan.md", sessionID: "session-123" } }, fileDeps);
+    await handleAnnotateCommand(
+      { properties: { arguments: "plan.md", sessionID: "session-123" } },
+      fileDeps
+    );
     expect(fileDeps.client.session.prompt).not.toHaveBeenCalled();
 
-    const lastDeps = routingDeps(MESSAGES, { ...done, feedback: "User reviewed the messages and has no feedback." });
-    expect(await handleAnnotateLastCommand({ properties: { sessionID: "session-123" } }, lastDeps)).toBeNull();
+    const lastDeps = routingDeps(MESSAGES, {
+      ...done,
+      feedback: "User reviewed the messages and has no feedback.",
+    });
+    expect(
+      await handleAnnotateLastCommand(
+        { properties: { sessionID: "session-123" } },
+        lastDeps
+      )
+    ).toBeNull();
   });
 });
 
@@ -632,7 +806,9 @@ describe("embedded commands toast the session URL", () => {
   }
 
   function toastedMessages(deps: any): string[] {
-    return deps.client.tui.showToast.mock.calls.map((call: any[]) => call[0].body.message);
+    return deps.client.tui.showToast.mock.calls.map(
+      (call: any[]) => call[0].body.message
+    );
   }
 
   async function withoutBrowser(run: () => Promise<void>): Promise<void> {
@@ -649,7 +825,8 @@ describe("embedded commands toast the session URL", () => {
     } finally {
       if (skip === undefined) delete process.env.PLANNOTATOR_SKIP_BROWSER_OPEN;
       else process.env.PLANNOTATOR_SKIP_BROWSER_OPEN = skip;
-      if (readyFile !== undefined) process.env.PLANNOTATOR_READY_FILE = readyFile;
+      if (readyFile !== undefined)
+        process.env.PLANNOTATOR_READY_FILE = readyFile;
       if (dataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
       else process.env.PLANNOTATOR_DATA_DIR = dataDir;
     }
@@ -663,9 +840,14 @@ describe("embedded commands toast the session URL", () => {
       deps.directory = repoDir;
       deps.startReviewServer = readyThenDecide({ exit: true });
 
-      await handleReviewCommand({ properties: { arguments: "", sessionID: "s" } }, deps);
+      await handleReviewCommand(
+        { properties: { arguments: "", sessionID: "s" } },
+        deps
+      );
 
-      expect(toastedMessages(deps).some((message) => message.includes(REMOTE_URL))).toBe(true);
+      expect(
+        toastedMessages(deps).some((message) => message.includes(REMOTE_URL))
+      ).toBe(true);
     });
   });
 
@@ -677,9 +859,14 @@ describe("embedded commands toast the session URL", () => {
       deps.directory = projectRoot;
       deps.startAnnotateServer = readyThenDecide({ exit: true });
 
-      await handleAnnotateCommand({ properties: { arguments: "notes.md", sessionID: "s" } }, deps);
+      await handleAnnotateCommand(
+        { properties: { arguments: "notes.md", sessionID: "s" } },
+        deps
+      );
 
-      expect(toastedMessages(deps).some((message) => message.includes(REMOTE_URL))).toBe(true);
+      expect(
+        toastedMessages(deps).some((message) => message.includes(REMOTE_URL))
+      ).toBe(true);
     });
   });
 
@@ -687,13 +874,20 @@ describe("embedded commands toast the session URL", () => {
     await withoutBrowser(async () => {
       const deps: any = makeDeps();
       deps.client.session.messages = mock(async (_input: unknown) => ({
-        data: [{ info: { role: "assistant" }, parts: [{ type: "text", text: "Answer" }] }],
+        data: [
+          {
+            info: { role: "assistant" },
+            parts: [{ type: "text", text: "Answer" }],
+          },
+        ],
       }));
       deps.startAnnotateServer = readyThenDecide({ exit: true });
 
       await handleAnnotateLastCommand({ properties: { sessionID: "s" } }, deps);
 
-      expect(toastedMessages(deps).some((message) => message.includes(REMOTE_URL))).toBe(true);
+      expect(
+        toastedMessages(deps).some((message) => message.includes(REMOTE_URL))
+      ).toBe(true);
     });
   });
 });

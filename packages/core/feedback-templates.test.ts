@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+
 import {
   annotateFileFeedback,
   annotateMessageFeedback,
@@ -15,7 +16,10 @@ describe("feedback-templates", () => {
    */
   test("plan deny is identical across integrations (modulo tool name)", () => {
     const normalize = (s: string) =>
-      s.replace(/ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/g, "TOOL");
+      s.replace(
+        /ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/g,
+        "TOOL"
+      );
 
     const feedback = "## 1. Remove auth section\n> Not needed anymore.";
     const hook = normalize(planDenyFeedback(feedback, "ExitPlanMode"));
@@ -31,7 +35,8 @@ describe("feedback-templates", () => {
    * no escaping, no wrapping. The agent needs the raw annotation output.
    */
   test("plan deny preserves feedback content verbatim", () => {
-    const feedback = "## 1. Change auth\n**From:**\n```\nold code\n```\n**To:**\n```\nnew code\n```";
+    const feedback =
+      "## 1. Change auth\n**From:**\n```\nold code\n```\n**To:**\n```\nnew code\n```";
     const result = planDenyFeedback(feedback);
     expect(result).toContain(feedback);
   });
@@ -87,7 +92,6 @@ describe("feedback-templates", () => {
     expect(result).toContain("Wrong conclusion");
     expect(result).toContain("Please address the annotation feedback above.");
   });
-
 });
 
 describe("applyFeedbackTemplate", () => {
@@ -114,7 +118,9 @@ describe("applyFeedbackTemplate", () => {
  */
 describe("wrapFeedbackForClipboard", () => {
   test("plan-review mode keeps the plan-deny wrap (unchanged behavior)", () => {
-    const result = wrapFeedbackForClipboard("Fix auth", { mode: "plan-review" });
+    const result = wrapFeedbackForClipboard("Fix auth", {
+      mode: "plan-review",
+    });
     expect(result).toBe(planDenyFeedback("Fix auth"));
     expect(result).toContain("YOUR PLAN WAS NOT APPROVED.");
   });
@@ -126,7 +132,10 @@ describe("wrapFeedbackForClipboard", () => {
       fileHeader: "File",
     });
     expect(result).toBe(
-      annotateFileFeedback("Fix the intro", { filePath: "/repo/README.md", fileHeader: "File" }),
+      annotateFileFeedback("Fix the intro", {
+        filePath: "/repo/README.md",
+        fileHeader: "File",
+      })
     );
     expect(result).not.toContain("YOUR PLAN WAS NOT APPROVED.");
   });
@@ -134,12 +143,13 @@ describe("wrapFeedbackForClipboard", () => {
   test("annotate-file applies the server-resolved template with substitution", () => {
     const result = wrapFeedbackForClipboard("Fix the intro", {
       mode: "annotate-file",
-      template: "{{fileHeader}} {{filePath}} notes:\n\n{{feedback}}\n\nAnswer questions directly.",
+      template:
+        "{{fileHeader}} {{filePath}} notes:\n\n{{feedback}}\n\nAnswer questions directly.",
       filePath: "/repo/README.md",
       fileHeader: "File",
     });
     expect(result).toBe(
-      "File /repo/README.md notes:\n\nFix the intro\n\nAnswer questions directly.",
+      "File /repo/README.md notes:\n\nFix the intro\n\nAnswer questions directly."
     );
   });
 
@@ -153,7 +163,9 @@ describe("wrapFeedbackForClipboard", () => {
   });
 
   test("annotate-message without a server template uses the default message wrap", () => {
-    const result = wrapFeedbackForClipboard("Wrong conclusion", { mode: "annotate-message" });
+    const result = wrapFeedbackForClipboard("Wrong conclusion", {
+      mode: "annotate-message",
+    });
     expect(result).toBe(annotateMessageFeedback("Wrong conclusion"));
     expect(result).not.toContain("YOUR PLAN WAS NOT APPROVED.");
   });

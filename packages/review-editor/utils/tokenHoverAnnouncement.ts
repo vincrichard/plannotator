@@ -1,14 +1,14 @@
-import { storage } from '@plannotator/ui/utils/storage';
-import { configStore } from '@plannotator/ui/config';
+import { configStore } from "@plannotator/ui/config";
+import { storage } from "@plannotator/ui/utils/storage";
 
 /**
  * One-time gate for the token hover card announcement dialog. Cookie-backed
  * like the other announcement gates, so the dismissal survives Plannotator's
  * random localhost ports.
  */
-const STORAGE_KEY = 'plannotator-token-hover-announcement-seen';
+const STORAGE_KEY = "plannotator-token-hover-announcement-seen";
 // Bump to re-show the announcement after a meaningful revision.
-const CURRENT_VERSION = '1';
+const CURRENT_VERSION = "1";
 
 export function needsTokenHoverAnnouncement(): boolean {
   return storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
@@ -31,7 +31,10 @@ export function markTokenHoverAnnouncementSeen(): void {
  * about a feature they already declined is the worst version of this dialog.
  */
 export function resolveTokenHoverAnnouncementPending(): boolean {
-  return needsTokenHoverAnnouncement() && configStore.get('tokenHoverTrigger') === 'hover';
+  return (
+    needsTokenHoverAnnouncement() &&
+    configStore.get("tokenHoverTrigger") === "hover"
+  );
 }
 
 /**
@@ -43,7 +46,10 @@ export function resolveTokenHoverAnnouncementPending(): boolean {
  * stack view), which skips the dialog while deliberately keeping the cookie.
  */
 export function shouldConsumeTokenHoverAnnouncement(): boolean {
-  return needsTokenHoverAnnouncement() && configStore.get('tokenHoverTrigger') !== 'hover';
+  return (
+    needsTokenHoverAnnouncement() &&
+    configStore.get("tokenHoverTrigger") !== "hover"
+  );
 }
 
 export interface TokenHoverAnnouncementGateState {
@@ -74,7 +80,7 @@ export interface TokenHoverAnnouncementGateState {
  * this dialog under a chain that is about to open.
  */
 export function tokenHoverAnnouncementCanShow(
-  state: TokenHoverAnnouncementGateState,
+  state: TokenHoverAnnouncementGateState
 ): boolean {
   return (
     state.announcementPending &&

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+
 import {
   formatInteractiveNoArgClarification,
   formatSubcommandHelp,
@@ -32,15 +33,25 @@ describe("CLI top-level help", () => {
     expect(output).toContain("plannotator [--browser <name>]");
     // Deliberate literal: the review usage line is API surface for agents
     // probing --help (and for the knowledge-skill freshness guard).
-    expect(output).toContain("plannotator review [--git | --gitbutler] [--base <ref>] [--diff-type <type>] [--patch-file <path | ->] [--tailscale] [DIRECTORY | PR_URL]");
-    expect(output).toContain("plannotator annotate <file.md | file.txt | file.html | https://... | folder/>");
+    expect(output).toContain(
+      "plannotator review [--git | --gitbutler] [--base <ref>] [--diff-type <type>] [--patch-file <path | ->] [--tailscale] [DIRECTORY | PR_URL]"
+    );
+    expect(output).toContain(
+      "plannotator annotate <file.md | file.txt | file.html | https://... | folder/>"
+    );
     expect(output).toContain("[--markdown] [--no-jina]");
     expect(output).toContain("plannotator annotate-last [--stdin]");
-    expect(output).toContain("plannotator copilot-last [--gate] [--json] [--hook]");
+    expect(output).toContain(
+      "plannotator copilot-last [--gate] [--json] [--hook]"
+    );
     expect(output).toContain("plannotator setup-goal <interview|facts>");
     expect(output).toContain("plannotator uninstall [--purge] [--yes]");
-    expect(output).toContain("Run 'plannotator <command> --help' for command-specific usage.");
-    expect(output).toContain("running 'plannotator' without arguments is for hook integration");
+    expect(output).toContain(
+      "Run 'plannotator <command> --help' for command-specific usage."
+    );
+    expect(output).toContain(
+      "running 'plannotator' without arguments is for hook integration"
+    );
   });
 });
 
@@ -58,7 +69,7 @@ describe("CLI subcommand help", () => {
     expect(isSubcommandHelpInvocation(["review", "-h"])).toBe("review");
     // help flag may appear after other args (agents probe in various ways)
     expect(isSubcommandHelpInvocation(["annotate", "file.md", "--help"])).toBe(
-      "annotate",
+      "annotate"
     );
   });
 
@@ -70,14 +81,16 @@ describe("CLI subcommand help", () => {
       isSubcommandHelpInvocation([
         "review",
         "https://github.com/owner/repo/pull/1",
-      ]),
+      ])
     ).toBeNull();
   });
 
   test("resolves the `last` alias to annotate-last help", () => {
-    expect(isSubcommandHelpInvocation(["last", "--help"])).toBe("annotate-last");
+    expect(isSubcommandHelpInvocation(["last", "--help"])).toBe(
+      "annotate-last"
+    );
     expect(isSubcommandHelpInvocation(["annotate-last", "--help"])).toBe(
-      "annotate-last",
+      "annotate-last"
     );
   });
 
@@ -99,15 +112,19 @@ describe("CLI subcommand help", () => {
   });
 
   test("ignores help flags for unknown / internal subcommands", () => {
-    expect(isSubcommandHelpInvocation(["opencode-review", "--help"])).toBeNull();
-    expect(isSubcommandHelpInvocation(["install-runtime", "--help"])).toBeNull();
+    expect(
+      isSubcommandHelpInvocation(["opencode-review", "--help"])
+    ).toBeNull();
+    expect(
+      isSubcommandHelpInvocation(["install-runtime", "--help"])
+    ).toBeNull();
     expect(isSubcommandHelpInvocation(["--help"])).toBeNull();
     expect(isSubcommandHelpInvocation([])).toBeNull();
   });
 
   test("renders subcommand-specific usage", () => {
     expect(formatSubcommandHelp("review")).toContain(
-      "plannotator review [--git | --gitbutler]",
+      "plannotator review [--git | --gitbutler]"
     );
     expect(formatSubcommandHelp("review")).toContain("--gitbutler");
     // Deliberate literals: the open-state flag tokens are API surface.
@@ -119,14 +136,14 @@ describe("CLI subcommand help", () => {
     expect(formatSubcommandHelp("annotate")).toContain("--require-approval");
     expect(formatSubcommandHelp("annotate")).toContain("--result-file <path>");
     expect(formatSubcommandHelp("annotate-last")).not.toContain(
-      "--require-approval",
+      "--require-approval"
     );
     expect(formatSubcommandHelp("sessions")).toContain("--open [N]");
     expect(formatSubcommandHelp("uninstall")).toContain(
-      "Local plans, history, drafts",
+      "Local plans, history, drafts"
     );
     expect(formatSubcommandHelp("uninstall")).toContain(
-      "not stored on a Plannotator server",
+      "not stored on a Plannotator server"
     );
     // unknown key falls back to top-level help
     expect(formatSubcommandHelp("nope")).toBe(formatTopLevelHelp());
@@ -143,9 +160,7 @@ describe("uninstall CLI options", () => {
   });
 
   test("parses purge, automation, and preview flags", () => {
-    expect(
-      parseUninstallOptions(["--dry-run", "--purge", "-y"]),
-    ).toEqual({
+    expect(parseUninstallOptions(["--dry-run", "--purge", "-y"])).toEqual({
       purge: true,
       yes: true,
       dryRun: true,
@@ -154,16 +169,16 @@ describe("uninstall CLI options", () => {
 
   test("rejects unknown and duplicate options", () => {
     expect(() => parseUninstallOptions(["--force"])).toThrow(
-      "Unknown uninstall option",
+      "Unknown uninstall option"
     );
     expect(() => parseUninstallOptions(["--purge", "--purge"])).toThrow(
-      "--purge may only be specified once",
+      "--purge may only be specified once"
     );
     expect(() => parseUninstallOptions(["--yes", "-y"])).toThrow(
-      "--yes/-y may only be specified once",
+      "--yes/-y may only be specified once"
     );
     expect(() => parseUninstallOptions(["--dry-run", "--dry-run"])).toThrow(
-      "--dry-run may only be specified once",
+      "--dry-run may only be specified once"
     );
   });
 
@@ -194,7 +209,7 @@ describe("strict annotate CLI options", () => {
           ...ordering,
           "--gate",
           "--json",
-        ]),
+        ])
       ).toEqual({
         requireApproval: true,
         resultFile: "result.json",
@@ -211,7 +226,7 @@ describe("strict annotate CLI options", () => {
         "--gate",
         "--json",
         "--require-approval",
-      ]),
+      ])
     ).toEqual({
       requireApproval: true,
       remainingArgs: ["annotate", "plan.md", "--gate", "--json"],
@@ -224,7 +239,7 @@ describe("strict annotate CLI options", () => {
         "plan.md",
         "--gate",
         "--json",
-      ]),
+      ])
     ).toEqual({
       requireApproval: false,
       resultFile: "result.json",
@@ -233,13 +248,7 @@ describe("strict annotate CLI options", () => {
   });
 
   test("leaves ordinary direct arguments unchanged", () => {
-    const args = [
-      "annotate",
-      "plan.md",
-      "--gate",
-      "--json",
-      "--markdown",
-    ];
+    const args = ["annotate", "plan.md", "--gate", "--json", "--markdown"];
     expect(parseStrictAnnotateOptions(args)).toEqual({
       requireApproval: false,
       remainingArgs: args,
@@ -273,7 +282,7 @@ describe("strict annotate CLI options", () => {
         "--gate",
         "--json",
         "--result-file",
-      ]),
+      ])
     ).toThrow("Missing value for --result-file");
     expect(() =>
       parseStrictAnnotateOptions([
@@ -285,7 +294,7 @@ describe("strict annotate CLI options", () => {
         "first.json",
         "--result-file",
         "second.json",
-      ]),
+      ])
     ).toThrow("--result-file may only be specified once");
     expect(() =>
       parseStrictAnnotateOptions([
@@ -295,7 +304,7 @@ describe("strict annotate CLI options", () => {
         "--json",
         "--require-approval",
         "--require-approval",
-      ]),
+      ])
     ).toThrow("--require-approval may only be specified once");
   });
 });
@@ -325,10 +334,14 @@ describe("interactive no-arg invocation", () => {
   test("renders clarification for interactive users", () => {
     const output = formatInteractiveNoArgClarification();
 
-    expect(output).toContain("usually launched automatically by Claude Code hooks");
+    expect(output).toContain(
+      "usually launched automatically by Claude Code hooks"
+    );
     expect(output).toContain("It expects hook JSON on stdin.");
     expect(output).toContain("plannotator review");
-    expect(output).toContain("plannotator setup-goal interview bundle.json --json");
+    expect(output).toContain(
+      "plannotator setup-goal interview bundle.json --json"
+    );
     expect(output).toContain("plannotator sessions");
     expect(output).toContain("plannotator uninstall");
     expect(output).toContain("Run 'plannotator --help' for top-level usage.");
@@ -350,8 +363,10 @@ describe("guide subcommand through the entrypoint", () => {
     const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    const { FIXTURE_V1_PR } = await import("@plannotator/shared/guide-format-fixtures");
-    const { removeStubbedHtml, stubHookDistHtml } = await import("../../../tests/helpers/hook-dist-stub");
+    const { FIXTURE_V1_PR } =
+      await import("@plannotator/shared/guide-format-fixtures");
+    const { removeStubbedHtml, stubHookDistHtml } =
+      await import("../../../tests/helpers/hook-dist-stub");
     const workDir = mkdtempSync(join(tmpdir(), "plannotator-guide-entry-"));
     const stubbed = stubHookDistHtml();
     const host = Bun.serve({
@@ -360,7 +375,14 @@ describe("guide subcommand through the entrypoint", () => {
       fetch(req) {
         const u = new URL(req.url);
         if (u.pathname === "/api/g" && req.method === "POST") {
-          return Response.json({ id: "HostId0123456789abcdef", url: `${u.origin}/g/HostId0123456789abcdef`, deleteToken: "host-del-tok" }, { status: 201 });
+          return Response.json(
+            {
+              id: "HostId0123456789abcdef",
+              url: `${u.origin}/g/HostId0123456789abcdef`,
+              deleteToken: "host-del-tok",
+            },
+            { status: 201 }
+          );
         }
         return new Response("nope", { status: 404 });
       },
@@ -368,20 +390,39 @@ describe("guide subcommand through the entrypoint", () => {
     try {
       writeFileSync(join(workDir, "snap.json"), JSON.stringify(FIXTURE_V1_PR));
       const entry = resolve(import.meta.dir, "index.ts");
-      const env = { ...process.env, PLANNOTATOR_DATA_DIR: join(workDir, "data"), PLANNOTATOR_GUIDE_SHARE_URL: `http://127.0.0.1:${host.port}` };
+      const env = {
+        ...process.env,
+        PLANNOTATOR_DATA_DIR: join(workDir, "data"),
+        PLANNOTATOR_GUIDE_SHARE_URL: `http://127.0.0.1:${host.port}`,
+      };
       delete env.PLANNOTATOR_SHARE;
       for (const argv of [
         ["guide", "share", "--snapshot", "snap.json", "--json"],
         ["guide", "share", "--json", "--snapshot", "snap.json"],
       ]) {
-        const proc = Bun.spawn(["bun", "run", entry, ...argv], { cwd: workDir, env, stdout: "pipe", stderr: "pipe" });
-        const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+        const proc = Bun.spawn(["bun", "run", entry, ...argv], {
+          cwd: workDir,
+          env,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [stdout, stderr, code] = await Promise.all([
+          new Response(proc.stdout).text(),
+          new Response(proc.stderr).text(),
+          proc.exited,
+        ]);
         expect(code, stderr).toBe(0);
-        const record = JSON.parse(stdout) as { id: string; url: string; deleteToken: string };
+        const record = JSON.parse(stdout) as {
+          id: string;
+          url: string;
+          deleteToken: string;
+        };
         expect(record.id).toBe("HostId0123456789abcdef");
         expect(record.deleteToken).toBe("host-del-tok");
         expect(record.url).toContain("#key=");
-        expect(stderr).toContain("plannotator guide unshare HostId0123456789abcdef --token host-del-tok");
+        expect(stderr).toContain(
+          "plannotator guide unshare HostId0123456789abcdef --token host-del-tok"
+        );
       }
     } finally {
       host.stop(true);

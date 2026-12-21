@@ -16,10 +16,56 @@
  * browser-safe.
  */
 
-import { checkGhAuth, getGhUser, fetchGhPR, fetchGhPRContext, fetchGhPRFileContent, fetchGhPRFileBytes, submitGhPRReview, foldFileLevelComments, fetchGhPRViewedFiles, markGhFilesViewed, fetchGhPRStack, fetchGhPRList } from "./pr-github";
-import { checkGlAuth, getGlUser, fetchGlMR, fetchGlMRContext, fetchGlFileContent, fetchGlFileBytes, submitGlMRReview } from "./pr-gitlab";
-import { checkBbAuth, getBbUser, fetchBbPR, fetchBbPRContext, fetchBbFileContent, fetchBbFileBytes, submitBbPRReview, fetchBbPRList } from "./pr-bitbucket";
-import type { BitbucketPRRef, GithubPRRef, GitlabMRRef, Platform, PRFileBytesResult, PRRuntime, PRRef, PRMetadata, PRContext, PRReviewFileComment, PRReviewFileLevelComment, PRReviewAction, PRReviewSubmissionResult, PRStackTree, PRListItem } from "./pr-types";
+import {
+  checkBbAuth,
+  getBbUser,
+  fetchBbPR,
+  fetchBbPRContext,
+  fetchBbFileContent,
+  fetchBbFileBytes,
+  submitBbPRReview,
+  fetchBbPRList,
+} from "./pr-bitbucket";
+import {
+  checkGhAuth,
+  getGhUser,
+  fetchGhPR,
+  fetchGhPRContext,
+  fetchGhPRFileContent,
+  fetchGhPRFileBytes,
+  submitGhPRReview,
+  foldFileLevelComments,
+  fetchGhPRViewedFiles,
+  markGhFilesViewed,
+  fetchGhPRStack,
+  fetchGhPRList,
+} from "./pr-github";
+import {
+  checkGlAuth,
+  getGlUser,
+  fetchGlMR,
+  fetchGlMRContext,
+  fetchGlFileContent,
+  fetchGlFileBytes,
+  submitGlMRReview,
+} from "./pr-gitlab";
+import type {
+  BitbucketPRRef,
+  GithubPRRef,
+  GitlabMRRef,
+  Platform,
+  PRFileBytesResult,
+  PRRuntime,
+  PRRef,
+  PRMetadata,
+  PRContext,
+  PRReviewFileComment,
+  PRReviewFileLevelComment,
+  PRReviewAction,
+  PRReviewSubmissionResult,
+  PRStackTree,
+  PRListItem,
+} from "./pr-types";
 
 // Re-export the browser-safe surface so server callers can keep using
 // pr-provider as a single facade. Browser code imports from pr-types
@@ -32,10 +78,28 @@ export * from "./pr-types";
 export interface PRProvider<R extends PRRef = PRRef> {
   checkAuth(runtime: PRRuntime, ref: R): Promise<void>;
   getUser(runtime: PRRuntime, ref: R): Promise<string | null>;
-  fetchPR(runtime: PRRuntime, ref: R): Promise<{ metadata: PRMetadata; rawPatch: string; patchIncomplete?: boolean }>;
+  fetchPR(
+    runtime: PRRuntime,
+    ref: R
+  ): Promise<{
+    metadata: PRMetadata;
+    rawPatch: string;
+    patchIncomplete?: boolean;
+  }>;
   fetchContext(runtime: PRRuntime, ref: R): Promise<PRContext>;
-  fetchFileContent(runtime: PRRuntime, ref: R, sha: string, filePath: string): Promise<string | null>;
-  fetchFileBytes(runtime: PRRuntime, ref: R, sha: string, filePath: string, maxBytes: number): Promise<PRFileBytesResult>;
+  fetchFileContent(
+    runtime: PRRuntime,
+    ref: R,
+    sha: string,
+    filePath: string
+  ): Promise<string | null>;
+  fetchFileBytes(
+    runtime: PRRuntime,
+    ref: R,
+    sha: string,
+    filePath: string,
+    maxBytes: number
+  ): Promise<PRFileBytesResult>;
   submitReview(
     runtime: PRRuntime,
     ref: R,
@@ -43,13 +107,26 @@ export interface PRProvider<R extends PRRef = PRRef> {
     action: PRReviewAction,
     body: string,
     fileComments: PRReviewFileComment[],
-    fileLevelComments: PRReviewFileLevelComment[],
+    fileLevelComments: PRReviewFileLevelComment[]
   ): Promise<PRReviewSubmissionResult>;
   /** Server-side per-file viewed state. Absent: no viewed sync. */
-  fetchViewedFiles?(runtime: PRRuntime, ref: R): Promise<Record<string, boolean>>;
-  markFilesViewed?(runtime: PRRuntime, ref: R, prNodeId: string, filePaths: string[], viewed: boolean): Promise<void>;
+  fetchViewedFiles?(
+    runtime: PRRuntime,
+    ref: R
+  ): Promise<Record<string, boolean>>;
+  markFilesViewed?(
+    runtime: PRRuntime,
+    ref: R,
+    prNodeId: string,
+    filePaths: string[],
+    viewed: boolean
+  ): Promise<void>;
   /** Stack discovery. Absent: the client falls back to a branch-inferred stack. */
-  fetchStack?(runtime: PRRuntime, ref: R, metadata: PRMetadata): Promise<PRStackTree | null>;
+  fetchStack?(
+    runtime: PRRuntime,
+    ref: R,
+    metadata: PRMetadata
+  ): Promise<PRStackTree | null>;
   /** Recent PRs for the switcher. Absent: an empty list. */
   fetchList?(runtime: PRRuntime, ref: R): Promise<PRListItem[]>;
 }
@@ -76,8 +153,23 @@ const gitlabProvider: PRProvider<GitlabMRRef> = {
   fetchFileContent: fetchGlFileContent,
   fetchFileBytes: fetchGlFileBytes,
   // GitLab has no file-level discussion: file comments ride the body (#1599).
-  submitReview: (runtime, ref, headSha, action, body, fileComments, fileLevelComments) =>
-    submitGlMRReview(runtime, ref, headSha, action, foldFileLevelComments(body, fileLevelComments), fileComments),
+  submitReview: (
+    runtime,
+    ref,
+    headSha,
+    action,
+    body,
+    fileComments,
+    fileLevelComments
+  ) =>
+    submitGlMRReview(
+      runtime,
+      ref,
+      headSha,
+      action,
+      foldFileLevelComments(body, fileLevelComments),
+      fileComments
+    ),
 };
 
 const bitbucketProvider: PRProvider<BitbucketPRRef> = {
@@ -88,12 +180,29 @@ const bitbucketProvider: PRProvider<BitbucketPRRef> = {
   fetchFileContent: fetchBbFileContent,
   fetchFileBytes: fetchBbFileBytes,
   // File comments fold into the body like GitLab (see the capability note).
-  submitReview: (runtime, ref, headSha, action, body, fileComments, fileLevelComments) =>
-    submitBbPRReview(runtime, ref, headSha, action, foldFileLevelComments(body, fileLevelComments), fileComments),
+  submitReview: (
+    runtime,
+    ref,
+    headSha,
+    action,
+    body,
+    fileComments,
+    fileLevelComments
+  ) =>
+    submitBbPRReview(
+      runtime,
+      ref,
+      headSha,
+      action,
+      foldFileLevelComments(body, fileLevelComments),
+      fileComments
+    ),
   fetchList: fetchBbPRList,
 };
 
-type ProviderRegistry = { [P in Platform]: PRProvider<Extract<PRRef, { platform: P }>> };
+type ProviderRegistry = {
+  [P in Platform]: PRProvider<Extract<PRRef, { platform: P }>>;
+};
 
 const PROVIDERS: ProviderRegistry = {
   github: githubProvider,
@@ -112,20 +221,27 @@ export async function checkAuth(runtime: PRRuntime, ref: PRRef): Promise<void> {
   return getPRProvider(ref).checkAuth(runtime, ref);
 }
 
-export async function getUser(runtime: PRRuntime, ref: PRRef): Promise<string | null> {
+export async function getUser(
+  runtime: PRRuntime,
+  ref: PRRef
+): Promise<string | null> {
   return getPRProvider(ref).getUser(runtime, ref);
 }
 
 export async function fetchPR(
   runtime: PRRuntime,
-  ref: PRRef,
-): Promise<{ metadata: PRMetadata; rawPatch: string; patchIncomplete?: boolean }> {
+  ref: PRRef
+): Promise<{
+  metadata: PRMetadata;
+  rawPatch: string;
+  patchIncomplete?: boolean;
+}> {
   return getPRProvider(ref).fetchPR(runtime, ref);
 }
 
 export async function fetchPRContext(
   runtime: PRRuntime,
-  ref: PRRef,
+  ref: PRRef
 ): Promise<PRContext> {
   return getPRProvider(ref).fetchContext(runtime, ref);
 }
@@ -134,7 +250,7 @@ export async function fetchPRFileContent(
   runtime: PRRuntime,
   ref: PRRef,
   sha: string,
-  filePath: string,
+  filePath: string
 ): Promise<string | null> {
   return getPRProvider(ref).fetchFileContent(runtime, ref, sha, filePath);
 }
@@ -145,9 +261,15 @@ export async function fetchPRFileBytes(
   ref: PRRef,
   sha: string,
   filePath: string,
-  maxBytes: number,
+  maxBytes: number
 ): Promise<PRFileBytesResult> {
-  return getPRProvider(ref).fetchFileBytes(runtime, ref, sha, filePath, maxBytes);
+  return getPRProvider(ref).fetchFileBytes(
+    runtime,
+    ref,
+    sha,
+    filePath,
+    maxBytes
+  );
 }
 
 /** Submit a platform review and preserve any provider-specific partial result. */
@@ -158,9 +280,17 @@ export async function submitPRReview(
   action: PRReviewAction,
   body: string,
   fileComments: PRReviewFileComment[],
-  fileLevelComments: PRReviewFileLevelComment[] = [],
+  fileLevelComments: PRReviewFileLevelComment[] = []
 ): Promise<PRReviewSubmissionResult> {
-  return getPRProvider(ref).submitReview(runtime, ref, headSha, action, body, fileComments, fileLevelComments);
+  return getPRProvider(ref).submitReview(
+    runtime,
+    ref,
+    headSha,
+    action,
+    body,
+    fileComments,
+    fileLevelComments
+  );
 }
 
 /**
@@ -170,10 +300,12 @@ export async function submitPRReview(
  */
 export async function fetchPRViewedFiles(
   runtime: PRRuntime,
-  ref: PRRef,
+  ref: PRRef
 ): Promise<Record<string, boolean>> {
   const provider = getPRProvider(ref);
-  return provider.fetchViewedFiles ? provider.fetchViewedFiles(runtime, ref) : {};
+  return provider.fetchViewedFiles
+    ? provider.fetchViewedFiles(runtime, ref)
+    : {};
 }
 
 /**
@@ -186,10 +318,11 @@ export async function markPRFilesViewed(
   ref: PRRef,
   prNodeId: string,
   filePaths: string[],
-  viewed: boolean,
+  viewed: boolean
 ): Promise<void> {
   const provider = getPRProvider(ref);
-  if (provider.markFilesViewed) return provider.markFilesViewed(runtime, ref, prNodeId, filePaths, viewed);
+  if (provider.markFilesViewed)
+    return provider.markFilesViewed(runtime, ref, prNodeId, filePaths, viewed);
 }
 
 /**
@@ -202,15 +335,17 @@ export async function markPRFilesViewed(
 export async function fetchPRStack(
   runtime: PRRuntime,
   ref: PRRef,
-  metadata: PRMetadata,
+  metadata: PRMetadata
 ): Promise<PRStackTree | null> {
   const provider = getPRProvider(ref);
-  return provider.fetchStack ? provider.fetchStack(runtime, ref, metadata) : null;
+  return provider.fetchStack
+    ? provider.fetchStack(runtime, ref, metadata)
+    : null;
 }
 
 export async function fetchPRList(
   runtime: PRRuntime,
-  ref: PRRef,
+  ref: PRRef
 ): Promise<PRListItem[]> {
   const provider = getPRProvider(ref);
   return provider.fetchList ? provider.fetchList(runtime, ref) : [];

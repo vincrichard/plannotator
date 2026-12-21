@@ -1,11 +1,15 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { FileDiff } from '@pierre/diffs/react';
-import { getSingularPatch } from '@pierre/diffs';
-import type { DiffLineBgIntensity } from '@plannotator/shared/config';
-import { useTheme } from '@plannotator/ui/components/ThemeProvider';
-import { useConfigValue } from '@plannotator/ui/config';
-import { useReviewState } from '../dock/ReviewStateContext';
-import { resolveSyntaxTheme, buildLineBgOverrides } from '../hooks/usePierreTheme';
+import { getSingularPatch } from "@pierre/diffs";
+import { FileDiff } from "@pierre/diffs/react";
+import type { DiffLineBgIntensity } from "@plannotator/shared/config";
+import { useTheme } from "@plannotator/ui/components/ThemeProvider";
+import { useConfigValue } from "@plannotator/ui/config";
+import React, { useMemo, useState, useEffect } from "react";
+
+import { useReviewState } from "../dock/ReviewStateContext";
+import {
+  resolveSyntaxTheme,
+  buildLineBgOverrides,
+} from "../hooks/usePierreTheme";
 
 interface DiffHunkPreviewProps {
   /** Raw diff hunk string (unified diff format). */
@@ -25,22 +29,25 @@ interface DiffHunkPreviewProps {
  * Called synchronously so the first render is already themed (no flash on tooltip open).
  */
 function buildPierreCSS(
-  mode: 'light' | 'dark',
+  mode: "light" | "dark",
   fontFamily: string,
   fontSize: string,
-  lineBgIntensity: DiffLineBgIntensity,
+  lineBgIntensity: DiffLineBgIntensity
 ): string {
   try {
     const styles = getComputedStyle(document.documentElement);
-    const bg = styles.getPropertyValue('--background').trim();
-    const fg = styles.getPropertyValue('--foreground').trim();
-    if (!bg || !fg) return '';
+    const bg = styles.getPropertyValue("--background").trim();
+    const fg = styles.getPropertyValue("--foreground").trim();
+    if (!bg || !fg) return "";
 
-    const fontCSS = (fontFamily || fontSize) ? `
+    const fontCSS =
+      fontFamily || fontSize
+        ? `
       pre, code, [data-line-content], [data-column-number] {
-        ${fontFamily ? `font-family: '${fontFamily}', monospace !important;` : ''}
-        ${fontSize ? `font-size: ${fontSize} !important; line-height: 1.5 !important;` : ''}
-      }` : '';
+        ${fontFamily ? `font-family: '${fontFamily}', monospace !important;` : ""}
+        ${fontSize ? `font-size: ${fontSize} !important; line-height: 1.5 !important;` : ""}
+      }`
+        : "";
 
     return `
       :host, [data-diff], [data-file], [data-diffs-header], [data-error-wrapper], [data-virtualizer-buffer] {
@@ -59,7 +66,7 @@ function buildPierreCSS(
       ${buildLineBgOverrides(lineBgIntensity, mode)}
     `;
   } catch {
-    return '';
+    return "";
   }
 }
 
@@ -76,7 +83,7 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
 }) => {
   const { resolvedMode, colorTheme } = useTheme();
   const state = useReviewState();
-  const lineBgIntensity = useConfigValue('diffLineBgIntensity');
+  const lineBgIntensity = useConfigValue("diffLineBgIntensity");
   const [expanded, setExpanded] = useState(false);
 
   const shown = !expanded && collapsedHunk ? collapsedHunk : hunk;
@@ -87,9 +94,9 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
       //   1. Full git diff: starts with "diff --git" — use as-is
       //   2. File-level diff: starts with "--- " — prepend "diff --git" line only
       //   3. Bare hunk: starts with "@@ " — prepend full synthetic headers
-      const patch = shown.startsWith('diff --git')
+      const patch = shown.startsWith("diff --git")
         ? shown
-        : shown.startsWith('--- ')
+        : shown.startsWith("--- ")
           ? `diff --git a/file b/file\n${shown}`
           : `diff --git a/file b/file\n--- a/file\n+++ b/file\n${shown}`;
       return getSingularPatch(patch);
@@ -100,34 +107,55 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
 
   // Initialize synchronously so the very first render (inside a tooltip) is already themed.
   // The lazy initializer reads computed CSS variables from the document root.
-  const [pierreTheme, setPierreTheme] = useState<{ type: 'dark' | 'light'; css: string }>(() => ({
-    type: resolvedMode ?? 'dark',
-    css: buildPierreCSS(resolvedMode ?? 'dark', state.fontFamily, state.fontSize, lineBgIntensity),
+  const [pierreTheme, setPierreTheme] = useState<{
+    type: "dark" | "light";
+    css: string;
+  }>(() => ({
+    type: resolvedMode ?? "dark",
+    css: buildPierreCSS(
+      resolvedMode ?? "dark",
+      state.fontFamily,
+      state.fontSize,
+      lineBgIntensity
+    ),
   }));
 
   // Re-compute on theme / font / intensity changes
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
       setPierreTheme({
-        type: resolvedMode ?? 'dark',
-        css: buildPierreCSS(resolvedMode ?? 'dark', state.fontFamily, state.fontSize, lineBgIntensity),
+        type: resolvedMode ?? "dark",
+        css: buildPierreCSS(
+          resolvedMode ?? "dark",
+          state.fontFamily,
+          state.fontSize,
+          lineBgIntensity
+        ),
       });
     });
     return () => cancelAnimationFrame(rafId);
-  }, [resolvedMode, colorTheme, state.fontFamily, state.fontSize, lineBgIntensity]);
+  }, [
+    resolvedMode,
+    colorTheme,
+    state.fontFamily,
+    state.fontSize,
+    lineBgIntensity,
+  ]);
 
-  const syntaxTheme = resolveSyntaxTheme(colorTheme, resolvedMode ?? 'dark');
+  const syntaxTheme = resolveSyntaxTheme(colorTheme, resolvedMode ?? "dark");
 
   if (!fileDiff) {
     return (
-      <div className="px-3 py-2 text-[11px] text-muted-foreground/30 italic">
+      <div className="text-muted-foreground/30 px-3 py-2 text-[11px] italic">
         Diff not available
       </div>
     );
   }
 
   return (
-    <div className={`rounded overflow-hidden border border-border/20 ${className ?? ''}`}>
+    <div
+      className={`border-border/20 overflow-hidden rounded border ${className ?? ""}`}
+    >
       <div
         className="overflow-hidden"
         style={expanded ? undefined : { maxHeight }}
@@ -138,20 +166,23 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
             themeType: pierreTheme.type,
             unsafeCSS: pierreTheme.css,
             ...(syntaxTheme && { theme: syntaxTheme }),
-            diffStyle: 'unified',
+            diffStyle: "unified",
             disableLineNumbers: true,
-            overflow: 'wrap',
+            overflow: "wrap",
             // A narrowed hunk starts mid-file; Pierre would otherwise spend a
             // row on an "N unmodified lines" separator for the lines it cut
             // (which are not even unmodified on a new file).
-            ...(shown !== hunk ? { hunkSeparators: 'simple' as const } : {}),
+            ...(shown !== hunk ? { hunkSeparators: "simple" as const } : {}),
           }}
         />
       </div>
       {!expanded && (
         <button
-          onClick={(e) => { e.stopPropagation(); setExpanded(true); }}
-          className="w-full text-[10px] text-muted-foreground hover:text-foreground py-1 bg-muted/20 border-t border-border/20 transition-colors"
+          onClick={(e) => {
+            e.stopPropagation();
+            setExpanded(true);
+          }}
+          className="text-muted-foreground hover:text-foreground bg-muted/20 border-border/20 w-full border-t py-1 text-[10px] transition-colors"
         >
           Show full context
         </button>

@@ -1,28 +1,33 @@
-import { useEffect, useRef } from 'react';
-import type { ShortcutDefinition, ShortcutScopeDefinition } from './core';
+import { useEffect, useRef } from "react";
+
+import type { ShortcutDefinition, ShortcutScopeDefinition } from "./core";
 import {
   matchesKeyName,
   matchesShortcutBinding,
   matchesShortcutBindingGroup,
   parseDoubleTapBinding,
-} from './core';
+} from "./core";
 
-type ShortcutActionId<TScope extends ShortcutScopeDefinition<any>> = keyof TScope['shortcuts'] & string;
+type ShortcutActionId<TScope extends ShortcutScopeDefinition<any>> =
+  keyof TScope["shortcuts"] & string;
 
 export interface ShortcutHandlerConfig {
   when?: (event: KeyboardEvent) => boolean;
   handle: (event: KeyboardEvent) => void;
 }
 
-export type ShortcutHandler = ((event: KeyboardEvent) => void) | ShortcutHandlerConfig;
+export type ShortcutHandler =
+  | ((event: KeyboardEvent) => void)
+  | ShortcutHandlerConfig;
 
-export type ShortcutHandlers<TScope extends ShortcutScopeDefinition<any>> = Partial<
-  Record<ShortcutActionId<TScope>, ShortcutHandler>
->;
+export type ShortcutHandlers<TScope extends ShortcutScopeDefinition<any>> =
+  Partial<Record<ShortcutActionId<TScope>, ShortcutHandler>>;
 
-type ShortcutEventTarget = 'window' | 'document' | EventTarget | null;
+type ShortcutEventTarget = "window" | "document" | EventTarget | null;
 
-export interface UseShortcutScopeOptions<TScope extends ShortcutScopeDefinition<any>> {
+export interface UseShortcutScopeOptions<
+  TScope extends ShortcutScopeDefinition<any>,
+> {
   scope: TScope;
   handlers: ShortcutHandlers<TScope>;
   target?: ShortcutEventTarget;
@@ -42,8 +47,10 @@ interface ShortcutSequenceState {
 
 const SHORTCUT_SEQUENCE_WINDOW_MS = 500;
 
-function normalizeShortcutHandler(handler: ShortcutHandler): ShortcutHandlerConfig {
-  if (typeof handler === 'function') {
+function normalizeShortcutHandler(
+  handler: ShortcutHandler
+): ShortcutHandlerConfig {
+  if (typeof handler === "function") {
     return { handle: handler };
   }
 
@@ -51,14 +58,13 @@ function normalizeShortcutHandler(handler: ShortcutHandler): ShortcutHandlerConf
 }
 
 function getShortcutEntries<TScope extends ShortcutScopeDefinition<any>>(
-  scope: TScope,
+  scope: TScope
 ): Array<[ShortcutActionId<TScope>, ShortcutDefinition]> {
   // SAFETY: ShortcutScopeDefinition constrains every own value in `shortcuts`
   // to ShortcutDefinition; Object.entries preserves those own keys and values.
-  return Object.entries(scope.shortcuts) as Array<[
-    ShortcutActionId<TScope>,
-    ShortcutDefinition,
-  ]>;
+  return Object.entries(scope.shortcuts) as Array<
+    [ShortcutActionId<TScope>, ShortcutDefinition]
+  >;
 }
 
 // TODO(migration): no cross-scope arbitration. When two scopes bind the
@@ -68,11 +74,13 @@ function getShortcutEntries<TScope extends ShortcutScopeDefinition<any>>(
 // of this function once shortcut definitions consistently set
 // `preventDefault: true` (or once we flip the default). Until then,
 // callers must guard with `when` to prevent double-handling.
-export function dispatchShortcutEvent<TScope extends ShortcutScopeDefinition<any>>(
+export function dispatchShortcutEvent<
+  TScope extends ShortcutScopeDefinition<any>,
+>(
   scope: TScope,
   handlers: ShortcutHandlers<TScope>,
   event: KeyboardEvent,
-  options?: { stopOnMatch?: boolean },
+  options?: { stopOnMatch?: boolean }
 ): boolean {
   const stopOnMatch = options?.stopOnMatch ?? true;
   let handled = false;
@@ -80,7 +88,12 @@ export function dispatchShortcutEvent<TScope extends ShortcutScopeDefinition<any
   for (const [actionId, shortcut] of getShortcutEntries(scope)) {
     const handler = handlers[actionId];
     if (!handler) continue;
-    if (!shortcut.bindings.some(binding => matchesShortcutBinding(event, binding))) continue;
+    if (
+      !shortcut.bindings.some((binding) =>
+        matchesShortcutBinding(event, binding)
+      )
+    )
+      continue;
 
     const { when, handle } = normalizeShortcutHandler(handler);
     if (when && !when(event)) continue;
@@ -101,11 +114,11 @@ export function dispatchShortcutEvent<TScope extends ShortcutScopeDefinition<any
 }
 
 function getEventTarget(target: ShortcutEventTarget): EventTarget | null {
-  if (target === 'window') {
-    return typeof window === 'undefined' ? null : window;
+  if (target === "window") {
+    return typeof window === "undefined" ? null : window;
   }
-  if (target === 'document') {
-    return typeof document === 'undefined' ? null : document;
+  if (target === "document") {
+    return typeof document === "undefined" ? null : document;
   }
   return target;
 }
@@ -121,7 +134,7 @@ function getEventTarget(target: ShortcutEventTarget): EventTarget | null {
 export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
   scope,
   handlers,
-  target = 'window',
+  target = "window",
   stopOnMatch = true,
 }: UseShortcutScopeOptions<TScope>) {
   const handlersRef = useRef(handlers);
@@ -133,25 +146,31 @@ export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
 
   useEffect(() => {
     const eventTarget = getEventTarget(target);
-    if (!eventTarget || !('addEventListener' in eventTarget)) return;
+    if (!eventTarget || !("addEventListener" in eventTarget)) return;
 
     const handleKeyDown = (event: Event) => {
       if (!(event instanceof KeyboardEvent)) return;
       const keyboardEvent = event;
-      if (dispatchShortcutEvent(scope, handlersRef.current, keyboardEvent, { stopOnMatch })) {
+      if (
+        dispatchShortcutEvent(scope, handlersRef.current, keyboardEvent, {
+          stopOnMatch,
+        })
+      ) {
         sequenceRef.current = null;
         return;
       }
 
       const now = Date.now();
-      const active = sequenceRef.current && sequenceRef.current.expiresAt >= now
-        ? sequenceRef.current.candidates
-        : [];
+      const active =
+        sequenceRef.current && sequenceRef.current.expiresAt >= now
+          ? sequenceRef.current.candidates
+          : [];
       const advanced: ShortcutSequenceCandidate[] = [];
 
       for (const candidate of active) {
         const group = candidate.groups[candidate.nextIndex];
-        if (!group || !matchesShortcutBindingGroup(keyboardEvent, group)) continue;
+        if (!group || !matchesShortcutBindingGroup(keyboardEvent, group))
+          continue;
         if (candidate.nextIndex === candidate.groups.length - 1) {
           const shortcut = scope.shortcuts[candidate.actionId];
           const handler = handlersRef.current[candidate.actionId];
@@ -186,10 +205,11 @@ export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
           const groups = binding.trim().split(/\s+/).filter(Boolean);
           const doubleTapKey = parseDoubleTapBinding(binding);
           if (
-            groups.length < 2
-            || groups.includes('hold')
-            || (doubleTapKey !== null && ['Alt', 'Shift', 'Mod'].includes(doubleTapKey))
-            || !matchesShortcutBindingGroup(keyboardEvent, groups[0] ?? '')
+            groups.length < 2 ||
+            groups.includes("hold") ||
+            (doubleTapKey !== null &&
+              ["Alt", "Shift", "Mod"].includes(doubleTapKey)) ||
+            !matchesShortcutBindingGroup(keyboardEvent, groups[0] ?? "")
           ) {
             continue;
           }
@@ -197,24 +217,29 @@ export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
         }
       }
 
-      sequenceRef.current = started.length > 0
-        ? {
-            candidates: started,
-            expiresAt: now + SHORTCUT_SEQUENCE_WINDOW_MS,
-          }
-        : null;
+      sequenceRef.current =
+        started.length > 0
+          ? {
+              candidates: started,
+              expiresAt: now + SHORTCUT_SEQUENCE_WINDOW_MS,
+            }
+          : null;
       if (started.length > 0) keyboardEvent.preventDefault();
     };
 
-    eventTarget.addEventListener('keydown', handleKeyDown);
+    eventTarget.addEventListener("keydown", handleKeyDown);
     return () => {
-      eventTarget.removeEventListener('keydown', handleKeyDown);
+      eventTarget.removeEventListener("keydown", handleKeyDown);
     };
   }, [scope, stopOnMatch, target]);
 }
 
-export function createShortcutScopeHook<TScope extends ShortcutScopeDefinition<any>>(scope: TScope) {
-  return function useScopedShortcutScope(options: Omit<UseShortcutScopeOptions<TScope>, 'scope'>) {
+export function createShortcutScopeHook<
+  TScope extends ShortcutScopeDefinition<any>,
+>(scope: TScope) {
+  return function useScopedShortcutScope(
+    options: Omit<UseShortcutScopeOptions<TScope>, "scope">
+  ) {
     useShortcutScope({ scope, ...options });
   };
 }
@@ -238,11 +263,12 @@ export function createShortcutScopeHook<TScope extends ShortcutScopeDefinition<a
 
 // --- Double-tap shortcut support ---
 
-export type DoubleTapHandlers<TScope extends ShortcutScopeDefinition<any>> = Partial<
-  Record<ShortcutActionId<TScope>, ShortcutHandler>
->;
+export type DoubleTapHandlers<TScope extends ShortcutScopeDefinition<any>> =
+  Partial<Record<ShortcutActionId<TScope>, ShortcutHandler>>;
 
-export interface UseDoubleTapShortcutsOptions<TScope extends ShortcutScopeDefinition<any>> {
+export interface UseDoubleTapShortcutsOptions<
+  TScope extends ShortcutScopeDefinition<any>,
+> {
   scope: TScope;
   handlers: DoubleTapHandlers<TScope>;
   /** Max gap between two key releases to count as a double-tap (default: 300ms). */
@@ -256,22 +282,34 @@ export interface UseDoubleTapShortcutsOptions<TScope extends ShortcutScopeDefini
  * within `window` ms, the handler fires. Regular (keydown) bindings
  * in the same scope are ignored — use `useShortcutScope` for those.
  */
-export function useDoubleTapShortcuts<TScope extends ShortcutScopeDefinition<any>>({
+export function useDoubleTapShortcuts<
+  TScope extends ShortcutScopeDefinition<any>,
+>({
   scope,
   handlers,
   window: tapWindow = 300,
 }: UseDoubleTapShortcutsOptions<TScope>) {
   const handlersRef = useRef(handlers);
-  useEffect(() => { handlersRef.current = handlers; }, [handlers]);
+  useEffect(() => {
+    handlersRef.current = handlers;
+  }, [handlers]);
 
   useEffect(() => {
     // Pre-parse which actions have double-tap bindings
-    const doubleTapActions: Array<{ actionId: ShortcutActionId<TScope>; keyName: string; preventDefault: boolean }> = [];
+    const doubleTapActions: Array<{
+      actionId: ShortcutActionId<TScope>;
+      keyName: string;
+      preventDefault: boolean;
+    }> = [];
     for (const [actionId, shortcut] of getShortcutEntries(scope)) {
       for (const binding of shortcut.bindings) {
         const keyName = parseDoubleTapBinding(binding);
         if (keyName) {
-          doubleTapActions.push({ actionId, keyName, preventDefault: shortcut.preventDefault === true });
+          doubleTapActions.push({
+            actionId,
+            keyName,
+            preventDefault: shortcut.preventDefault === true,
+          });
         }
       }
     }
@@ -286,7 +324,7 @@ export function useDoubleTapShortcuts<TScope extends ShortcutScopeDefinition<any
     // pressing a Mod+Shift+<key> chord twice. cleanPress marks a press as solo
     // until any other key or pointer interaction intervenes.
     const cleanPress = new Map<string, boolean>();
-    const MODIFIER_KEYS = ['Meta', 'Control', 'Alt', 'Shift'];
+    const MODIFIER_KEYS = ["Meta", "Control", "Alt", "Shift"];
 
     const invalidateSequence = () => {
       cleanPress.clear();
@@ -312,7 +350,7 @@ export function useDoubleTapShortcuts<TScope extends ShortcutScopeDefinition<any
         // Release with another modifier still held (Mod+Shift+B) or after a
         // non-solo press: not a tap, and it resets the sequence.
         const otherModifierHeld = MODIFIER_KEYS.some(
-          (m) => m !== keyName && event.getModifierState(m),
+          (m) => m !== keyName && event.getModifierState(m)
         );
         if (otherModifierHeld || cleanPress.get(keyName) !== true) {
           lastKeyUp.delete(keyName);
@@ -339,20 +377,24 @@ export function useDoubleTapShortcuts<TScope extends ShortcutScopeDefinition<any
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown, true);
-    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("keyup", handleKeyUp);
     // Pointer interaction mid-press (Shift+Click selection) breaks the tap.
-    window.addEventListener('mousedown', invalidateSequence, true);
+    window.addEventListener("mousedown", invalidateSequence, true);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown, true);
-      window.removeEventListener('keyup', handleKeyUp);
-      window.removeEventListener('mousedown', invalidateSequence, true);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("mousedown", invalidateSequence, true);
     };
   }, [scope, tapWindow]);
 }
 
-export function createDoubleTapShortcutsHook<TScope extends ShortcutScopeDefinition<any>>(scope: TScope) {
-  return function useScopedDoubleTap(options: Omit<UseDoubleTapShortcutsOptions<TScope>, 'scope'>) {
+export function createDoubleTapShortcutsHook<
+  TScope extends ShortcutScopeDefinition<any>,
+>(scope: TScope) {
+  return function useScopedDoubleTap(
+    options: Omit<UseDoubleTapShortcutsOptions<TScope>, "scope">
+  ) {
     useDoubleTapShortcuts({ scope, ...options });
   };
 }

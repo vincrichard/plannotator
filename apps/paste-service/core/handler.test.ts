@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  createPaste,
-  DEFAULT_PASTE_MAX_SIZE,
-} from "./handler";
+
+import { createPaste, DEFAULT_PASTE_MAX_SIZE } from "./handler";
 import type { PasteStore } from "./storage";
 
 class MemoryPasteStore implements PasteStore {
@@ -30,11 +28,11 @@ describe("paste payload limits", () => {
   test("rejects payloads above the default encrypted payload limit", async () => {
     const store = new MemoryPasteStore();
 
-    await expect(createPaste("x".repeat(DEFAULT_PASTE_MAX_SIZE + 1), store))
-      .rejects
-      .toMatchObject({
-        status: 413,
-        message: "Payload too large (max 5 MB encrypted)",
-      });
+    await expect(
+      createPaste("x".repeat(DEFAULT_PASTE_MAX_SIZE + 1), store)
+    ).rejects.toMatchObject({
+      status: 413,
+      message: "Payload too large (max 5 MB encrypted)",
+    });
   });
 });

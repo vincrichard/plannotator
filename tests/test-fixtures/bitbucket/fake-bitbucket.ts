@@ -77,7 +77,9 @@ function truncatePatch(patch: string, files: number): string {
   return parts.slice(0, files).join("");
 }
 
-export function startFakeBitbucket(options: FakeBitbucketOptions): FakeBitbucket {
+export function startFakeBitbucket(
+  options: FakeBitbucketOptions
+): FakeBitbucket {
   const requests: RecordedRequest[] = [];
   const pr = JSON.parse(fixture("pullrequest.json"));
   const comments: any[] = JSON.parse(fixture("comments.json")).values;
@@ -108,65 +110,105 @@ export function startFakeBitbucket(options: FakeBitbucketOptions): FakeBitbucket
       let body: unknown;
       if (req.method === "POST") {
         const text = await req.text();
-        try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }
+        try {
+          body = text ? JSON.parse(text) : undefined;
+        } catch {
+          body = text;
+        }
       }
-      requests.push({ method: req.method, path: `${path}${url.search}`, auth, ...(body !== undefined ? { body } : {}) });
+      requests.push({
+        method: req.method,
+        path: `${path}${url.search}`,
+        auth,
+        ...(body !== undefined ? { body } : {}),
+      });
 
       if (auth === "none" || auth === "invalid") {
-        return new Response("", { status: 401, headers: { "www-authenticate": 'Basic realm="Bitbucket.org HTTP"' } });
+        return new Response("", {
+          status: 401,
+          headers: { "www-authenticate": 'Basic realm="Bitbucket.org HTTP"' },
+        });
       }
 
       const origin = url.origin;
       if (req.method === "GET" && path === "/2.0/user") return json(user);
-      if (!path.startsWith(REPO_PREFIX)) return error("Resource not found", 404);
+      if (!path.startsWith(REPO_PREFIX))
+        return error("Resource not found", 404);
       const rest = path.slice(REPO_PREFIX.length);
 
-      if (req.method === "GET" && rest === "") return json(JSON.parse(fixture("repository.json")));
-      if (req.method === "GET" && rest === "/pullrequests") return json(JSON.parse(fixture("pullrequests.json")));
+      if (req.method === "GET" && rest === "")
+        return json(JSON.parse(fixture("repository.json")));
+      if (req.method === "GET" && rest === "/pullrequests")
+        return json(JSON.parse(fixture("pullrequests.json")));
       if (req.method === "GET" && rest === "/pullrequests/1") return json(pr);
 
       // Same redirect shape Bitbucket answers with for a PR's diff and diffstat.
       const spec = `ws/repo:${HEAD.slice(0, 12)}%0D${BASE.slice(0, 12)}?from_pullrequest_id=1&topic=true`;
       if (req.method === "GET" && rest === "/pullrequests/1/diff") {
-        return new Response("", { status: 302, headers: { location: `${origin}${REPO_PREFIX}/diff/${spec}` } });
+        return new Response("", {
+          status: 302,
+          headers: { location: `${origin}${REPO_PREFIX}/diff/${spec}` },
+        });
       }
       if (req.method === "GET" && rest === "/pullrequests/1/diffstat") {
-        return new Response("", { status: 302, headers: { location: `${origin}${REPO_PREFIX}/diffstat/${spec}` } });
+        return new Response("", {
+          status: 302,
+          headers: { location: `${origin}${REPO_PREFIX}/diffstat/${spec}` },
+        });
       }
       if (req.method === "GET" && rest.startsWith("/diff/")) {
         const patch = fixture("diff.txt");
         return new Response(
-          options.truncateDiffToFiles !== undefined ? truncatePatch(patch, options.truncateDiffToFiles) : patch,
-          { headers: { "content-type": "text/plain" } },
+          options.truncateDiffToFiles !== undefined
+            ? truncatePatch(patch, options.truncateDiffToFiles)
+            : patch,
+          { headers: { "content-type": "text/plain" } }
         );
       }
-      if (req.method === "GET" && rest.startsWith("/diffstat/")) return json(JSON.parse(fixture("diffstat.json")));
+      if (req.method === "GET" && rest.startsWith("/diffstat/"))
+        return json(JSON.parse(fixture("diffstat.json")));
 
       const commitMatch = rest.match(/^\/commit\/([0-9a-f]+)$/);
       if (req.method === "GET" && commitMatch) {
-        if (HEAD.startsWith(commitMatch[1])) return json(JSON.parse(fixture("commit-head.json")));
-        if (BASE.startsWith(commitMatch[1])) return json(JSON.parse(fixture("commit-base.json")));
+        if (HEAD.startsWith(commitMatch[1]))
+          return json(JSON.parse(fixture("commit-head.json")));
+        if (BASE.startsWith(commitMatch[1]))
+          return json(JSON.parse(fixture("commit-base.json")));
         return error(`Commit not found`, 404);
       }
-      if (req.method === "GET" && rest.startsWith("/merge-base/")) return json(JSON.parse(fixture("merge-base.json")));
+      if (req.method === "GET" && rest.startsWith("/merge-base/"))
+        return json(JSON.parse(fixture("merge-base.json")));
 
       const srcMatch = rest.match(/^\/src\/([0-9a-f]{40})\/(.+)$/);
       if (req.method === "GET" && srcMatch) {
         const [, sha, rawPath] = srcMatch;
         const filePath = decodeURIComponent(rawPath);
         const local = join(DIR, "src", sha, filePath);
-        if (filePath.includes("..") || !existsSync(local) || !statSync(local).isFile()) {
+        if (
+          filePath.includes("..") ||
+          !existsSync(local) ||
+          !statSync(local).isFile()
+        ) {
           return error(`No such file or directory: ${filePath}`, 404);
         }
         if (url.searchParams.get("format") === "meta") {
           const meta = JSON.parse(fixture("src-meta-dot-png.json"));
-          return json({ ...meta, path: filePath, escaped_path: filePath, size: statSync(local).size });
+          return json({
+            ...meta,
+            path: filePath,
+            escaped_path: filePath,
+            size: statSync(local).size,
+          });
         }
-        return new Response(readFileSync(local), { headers: { "content-type": "application/octet-stream" } });
+        return new Response(readFileSync(local), {
+          headers: { "content-type": "application/octet-stream" },
+        });
       }
 
       if (req.method === "GET" && rest === "/pullrequests/1/comments") {
-        const pagelen = options.commentsPageLen ?? Number(url.searchParams.get("pagelen") ?? 10);
+        const pagelen =
+          options.commentsPageLen ??
+          Number(url.searchParams.get("pagelen") ?? 10);
         const page = Number(url.searchParams.get("page") ?? 1);
         const values = comments.slice((page - 1) * pagelen, page * pagelen);
         const hasNext = page * pagelen < comments.length;
@@ -175,13 +217,27 @@ export function startFakeBitbucket(options: FakeBitbucketOptions): FakeBitbucket
           pagelen,
           size: comments.length,
           page,
-          ...(hasNext ? { next: `${origin}${REPO_PREFIX}/pullrequests/1/comments?pagelen=${pagelen}&page=${page + 1}` } : {}),
+          ...(hasNext
+            ? {
+                next: `${origin}${REPO_PREFIX}/pullrequests/1/comments?pagelen=${pagelen}&page=${page + 1}`,
+              }
+            : {}),
         });
       }
       if (req.method === "POST" && rest === "/pullrequests/1/comments") {
-        const b = body as { content?: { raw?: string }; inline?: Record<string, unknown>; parent?: { id: number } } | undefined;
-        if (!b?.content?.raw) return error("content: This field is required.", 400);
-        if (b.inline && options.failInlinePaths?.includes(String(b.inline.path))) {
+        const b = body as
+          | {
+              content?: { raw?: string };
+              inline?: Record<string, unknown>;
+              parent?: { id: number };
+            }
+          | undefined;
+        if (!b?.content?.raw)
+          return error("content: This field is required.", 400);
+        if (
+          b.inline &&
+          options.failInlinePaths?.includes(String(b.inline.path))
+        ) {
           return error("Invalid inline comment anchor", 400);
         }
         if (!b.inline && !b.parent && options.failGeneralComments) {
@@ -191,14 +247,26 @@ export function startFakeBitbucket(options: FakeBitbucketOptions): FakeBitbucket
         const created = {
           ...createdTemplate,
           id,
-          content: { ...createdTemplate.content, raw: b.content.raw, html: `<p>${b.content.raw}</p>` },
+          content: {
+            ...createdTemplate.content,
+            raw: b.content.raw,
+            html: `<p>${b.content.raw}</p>`,
+          },
           inline: b.inline
-            ? { from: null, to: null, start_from: null, start_to: null, ...b.inline }
+            ? {
+                from: null,
+                to: null,
+                start_from: null,
+                start_to: null,
+                ...b.inline,
+              }
             : undefined,
           parent: b.parent ? { id: b.parent.id } : undefined,
           links: {
             ...createdTemplate.links,
-            html: { href: `https://bitbucket.org/ws/repo/pull-requests/1/_/diff#comment-${id}` },
+            html: {
+              href: `https://bitbucket.org/ws/repo/pull-requests/1/_/diff#comment-${id}`,
+            },
           },
         };
         if (!b.inline) delete created.inline;
@@ -207,11 +275,19 @@ export function startFakeBitbucket(options: FakeBitbucketOptions): FakeBitbucket
         return json(created, 201);
       }
 
-      if (req.method === "GET" && rest === "/pullrequests/1/statuses") return json(JSON.parse(fixture("statuses.json")));
+      if (req.method === "GET" && rest === "/pullrequests/1/statuses")
+        return json(JSON.parse(fixture("statuses.json")));
 
-      if (req.method === "POST" && (rest === "/pullrequests/1/approve" || rest === "/pullrequests/1/request-changes")) {
+      if (
+        req.method === "POST" &&
+        (rest === "/pullrequests/1/approve" ||
+          rest === "/pullrequests/1/request-changes")
+      ) {
         if (options.decisionStatus && options.decisionStatus >= 400) {
-          return error("Pull request changes cannot be requested because the pull request has already been merged.", options.decisionStatus);
+          return error(
+            "Pull request changes cannot be requested because the pull request has already been merged.",
+            options.decisionStatus
+          );
         }
         const approved = rest.endsWith("/approve");
         const participant = {
@@ -238,7 +314,9 @@ export function startFakeBitbucket(options: FakeBitbucketOptions): FakeBitbucket
 if (import.meta.main) {
   const token = process.env.PLANNOTATOR_BITBUCKET_TOKEN;
   if (!token) {
-    console.error("Set PLANNOTATOR_BITBUCKET_TOKEN (and optionally PLANNOTATOR_BITBUCKET_EMAIL) to the fake credentials.");
+    console.error(
+      "Set PLANNOTATOR_BITBUCKET_TOKEN (and optionally PLANNOTATOR_BITBUCKET_EMAIL) to the fake credentials."
+    );
     process.exit(2);
   }
   const fake = startFakeBitbucket({
@@ -248,7 +326,13 @@ if (import.meta.main) {
   });
   console.log(fake.apiUrl);
   process.on("SIGINT", () => {
-    console.error(JSON.stringify(fake.requests.filter((r) => r.method === "POST"), null, 2));
+    console.error(
+      JSON.stringify(
+        fake.requests.filter((r) => r.method === "POST"),
+        null,
+        2
+      )
+    );
     fake.stop();
     process.exit(0);
   });

@@ -18,15 +18,20 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseDiffToFiles } from "../core/diff-files";
+
 import { gitColorFreeEnvironment } from "@plannotator/shared/review-core";
-import { startReviewServer as startBunReviewServer } from "./review";
-import { getVcsContext as getBunVcsContext, runVcsDiff as runBunVcsDiff } from "./vcs";
+
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import {
   getVcsContext as getPiVcsContext,
   runVcsDiff as runPiVcsDiff,
 } from "../../apps/pi-extension/server/vcs";
+import { parseDiffToFiles } from "../core/diff-files";
+import { startReviewServer as startBunReviewServer } from "./review";
+import {
+  getVcsContext as getBunVcsContext,
+  runVcsDiff as runBunVcsDiff,
+} from "./vcs";
 
 const HOSTILE_GIT_CONFIG = `[user]
   name = Color Test
@@ -68,8 +73,18 @@ const savedEnv = new Map<string, string | undefined>();
 const tempDirs: string[] = [];
 
 const RUNTIMES = [
-  { name: "Bun", start: startBunReviewServer, getVcsContext: getBunVcsContext, runVcsDiff: runBunVcsDiff },
-  { name: "Pi", start: startPiReviewServer, getVcsContext: getPiVcsContext, runVcsDiff: runPiVcsDiff },
+  {
+    name: "Bun",
+    start: startBunReviewServer,
+    getVcsContext: getBunVcsContext,
+    runVcsDiff: runBunVcsDiff,
+  },
+  {
+    name: "Pi",
+    start: startPiReviewServer,
+    getVcsContext: getPiVcsContext,
+    runVcsDiff: runPiVcsDiff,
+  },
 ] as const;
 
 function makeTempDir(prefix: string): string {
@@ -98,12 +113,18 @@ afterEach(() => {
     else process.env[key] = value;
   }
   savedEnv.clear();
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 function run(cmd: string, cwd: string, args: string[]): string {
-  const result = spawnSync(cmd, args, { cwd, encoding: "utf-8", env: process.env });
-  if (result.status !== 0) throw new Error(result.stderr || `${cmd} ${args.join(" ")} failed`);
+  const result = spawnSync(cmd, args, {
+    cwd,
+    encoding: "utf-8",
+    env: process.env,
+  });
+  if (result.status !== 0)
+    throw new Error(result.stderr || `${cmd} ${args.join(" ")} failed`);
   return result.stdout;
 }
 
@@ -142,7 +163,9 @@ async function reservePort(): Promise<number> {
 }
 
 function fileSummary(rawPatch: string): string[] {
-  return parseDiffToFiles(rawPatch).map((f) => `${f.path} +${f.additions}/-${f.deletions}`);
+  return parseDiffToFiles(rawPatch).map(
+    (f) => `${f.path} +${f.additions}/-${f.deletions}`
+  );
 }
 
 function hasJj(): boolean {
@@ -168,7 +191,11 @@ describe("code review with color forced on in the user's git config (#1661)", ()
     sandboxConfig();
     const repo = initGitRepo();
     const env = { ...process.env, ...gitColorFreeEnvironment(process.env) };
-    const result = spawnSync("git", ["diff", "main"], { cwd: repo, encoding: "utf-8", env });
+    const result = spawnSync("git", ["diff", "main"], {
+      cwd: repo,
+      encoding: "utf-8",
+      env,
+    });
     expect(result.stdout).toContain("diff --git a.txt a.txt");
     expect(result.stdout).not.toContain("\x1b");
   });
@@ -176,14 +203,27 @@ describe("code review with color forced on in the user's git config (#1661)", ()
   for (const runtime of RUNTIMES) {
     test(`${runtime.name}: files, identities, commits, sections and expansion all work`, async () => {
       sandboxConfig();
-      if (runtime.name === "Pi") process.env.PLANNOTATOR_PORT = String(await reservePort());
+      if (runtime.name === "Pi")
+        process.env.PLANNOTATOR_PORT = String(await reservePort());
       const repo = initGitRepo();
 
       const gitContext = await runtime.getVcsContext(repo, "git");
-      const diff = await runtime.runVcsDiff("since-base", "main", repo, { captureFileIdentities: true });
+      const diff = await runtime.runVcsDiff("since-base", "main", repo, {
+        captureFileIdentities: true,
+      });
       expect(diff.patch).not.toContain("\x1b");
-      expect(fileSummary(diff.patch)).toEqual(["a.txt +1/-1", "b.txt +1/-0", "c.txt +1/-0", "d.txt +1/-0"]);
-      expect(Object.keys(diff.fileIdentities ?? {}).sort()).toEqual(["a.txt", "b.txt", "c.txt", "d.txt"]);
+      expect(fileSummary(diff.patch)).toEqual([
+        "a.txt +1/-1",
+        "b.txt +1/-0",
+        "c.txt +1/-0",
+        "d.txt +1/-0",
+      ]);
+      expect(Object.keys(diff.fileIdentities ?? {}).sort()).toEqual([
+        "a.txt",
+        "b.txt",
+        "c.txt",
+        "d.txt",
+      ]);
 
       const server = await runtime.start({
         rawPatch: diff.patch,
@@ -199,17 +239,22 @@ describe("code review with color forced on in the user's git config (#1661)", ()
       try {
         // A switch recomputes the patch, the sections and the identities
         // server-side, through the same runtime the session uses.
-        const switched = await fetch(`${server.url}/api/diff/switch`, {
+        const switched = (await fetch(`${server.url}/api/diff/switch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ diffType: "since-base", base: "main" }),
-        }).then((r) => r.json()) as {
+        }).then((r) => r.json())) as {
           rawPatch: string;
           snapshotId: string;
           sections?: { files: Record<string, { group: string }> };
         };
         expect(switched.rawPatch).not.toContain("\x1b");
-        expect(fileSummary(switched.rawPatch)).toEqual(["a.txt +1/-1", "b.txt +1/-0", "c.txt +1/-0", "d.txt +1/-0"]);
+        expect(fileSummary(switched.rawPatch)).toEqual([
+          "a.txt +1/-1",
+          "b.txt +1/-0",
+          "c.txt +1/-0",
+          "d.txt +1/-0",
+        ]);
         expect(switched.sections?.files).toMatchObject({
           "a.txt": { group: "committed" },
           "c.txt": { group: "committed" },
@@ -217,24 +262,51 @@ describe("code review with color forced on in the user's git config (#1661)", ()
           "d.txt": { group: "untracked" },
         });
 
-        const progress = await fetch(`${server.url}/api/review-progress?snapshot=${switched.snapshotId}`)
-          .then((r) => r.json()) as { available: boolean; fingerprints?: Record<string, string> };
+        const progress = (await fetch(
+          `${server.url}/api/review-progress?snapshot=${switched.snapshotId}`
+        ).then((r) => r.json())) as {
+          available: boolean;
+          fingerprints?: Record<string, string>;
+        };
         expect(progress.available).toBe(true);
-        expect(Object.keys(progress.fingerprints ?? {}).sort()).toEqual(["a.txt", "b.txt", "c.txt", "d.txt"]);
+        expect(Object.keys(progress.fingerprints ?? {}).sort()).toEqual([
+          "a.txt",
+          "b.txt",
+          "c.txt",
+          "d.txt",
+        ]);
 
-        const commits = await fetch(`${server.url}/api/commits?limit=10`)
-          .then((r) => r.json()) as { commits: Array<{ subject: string; shortSha: string }> };
-        expect(commits.commits.map((c) => c.subject)).toEqual(["feat: add c", "feat: change a", "init"]);
-        expect(commits.commits.every((c) => /^[0-9a-f]+$/.test(c.shortSha))).toBe(true);
+        const commits = (await fetch(`${server.url}/api/commits?limit=10`).then(
+          (r) => r.json()
+        )) as { commits: Array<{ subject: string; shortSha: string }> };
+        expect(commits.commits.map((c) => c.subject)).toEqual([
+          "feat: add c",
+          "feat: change a",
+          "init",
+        ]);
+        expect(
+          commits.commits.every((c) => /^[0-9a-f]+$/.test(c.shortSha))
+        ).toBe(true);
 
-        const expanded = await fetch(`${server.url}/api/file-content?path=a.txt`)
-          .then((r) => r.json()) as { oldContent: string | null; newContent: string | null };
-        expect(expanded).toEqual({ oldContent: "line1\nline2\nline3\n", newContent: "line1\nline2 changed\nline3\n" });
+        const expanded = (await fetch(
+          `${server.url}/api/file-content?path=a.txt`
+        ).then((r) => r.json())) as {
+          oldContent: string | null;
+          newContent: string | null;
+        };
+        expect(expanded).toEqual({
+          oldContent: "line1\nline2\nline3\n",
+          newContent: "line1\nline2 changed\nline3\n",
+        });
       } finally {
         await fetch(`${server.url}/api/feedback`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ approved: false, feedback: "done", annotations: [] }),
+          body: JSON.stringify({
+            approved: false,
+            feedback: "done",
+            annotations: [],
+          }),
         });
         await server.waitForDecision();
         server.stop();
@@ -249,27 +321,34 @@ describe("code review with color forced on in the user's git config (#1661)", ()
   ] as const;
   for (const [name, modulePath] of JJ_MODULES) {
     // Skipped when jj is not installed (CI runners do not ship it).
-    testIfJj(`${name}: a jj diff stays parseable with ui.color = "always"`, () => {
-      sandboxConfig();
-      const repo = makeTempDir("plannotator-color-jj-");
-      run("jj", repo, ["git", "init", "--no-colocate", "."]);
-      writeFileSync(join(repo, "base.txt"), "base\n");
-      run("jj", repo, ["commit", "-m", "base"]);
-      writeFileSync(join(repo, "base.txt"), "base\nchanged\n");
-      expect(run("jj", repo, ["diff", "--git"])).toContain("\x1b[");
+    testIfJj(
+      `${name}: a jj diff stays parseable with ui.color = "always"`,
+      () => {
+        sandboxConfig();
+        const repo = makeTempDir("plannotator-color-jj-");
+        run("jj", repo, ["git", "init", "--no-colocate", "."]);
+        writeFileSync(join(repo, "base.txt"), "base\n");
+        run("jj", repo, ["commit", "-m", "base"]);
+        writeFileSync(join(repo, "base.txt"), "base\nchanged\n");
+        expect(run("jj", repo, ["diff", "--git"])).toContain("\x1b[");
 
-      // A child process, so the runtime's own jj spawns start from the
-      // sandboxed environment (Bun.spawn without `env` does not see variables
-      // this process set after it started).
-      const script = `const m = await import(${JSON.stringify(pathToFileURL(modulePath).href)});
+        // A child process, so the runtime's own jj spawns start from the
+        // sandboxed environment (Bun.spawn without `env` does not see variables
+        // this process set after it started).
+        const script = `const m = await import(${JSON.stringify(pathToFileURL(modulePath).href)});
 await m.getVcsContext(${JSON.stringify(repo)}, "jj");
 const d = await m.runVcsDiff("jj-current", "main", ${JSON.stringify(repo)});
 process.stdout.write(JSON.stringify(d.patch));`;
-      const child = spawnSync(process.execPath, ["-e", script], { encoding: "utf-8", env: process.env });
-      expect(child.stderr).toBe("");
-      const patch = JSON.parse(child.stdout) as string;
-      expect(patch).not.toContain("\x1b");
-      expect(fileSummary(patch)).toEqual(["base.txt +1/-0"]);
-    }, 30_000);
+        const child = spawnSync(process.execPath, ["-e", script], {
+          encoding: "utf-8",
+          env: process.env,
+        });
+        expect(child.stderr).toBe("");
+        const patch = JSON.parse(child.stdout) as string;
+        expect(patch).not.toContain("\x1b");
+        expect(fileSummary(patch)).toEqual(["base.txt +1/-0"]);
+      },
+      30_000
+    );
   }
 });

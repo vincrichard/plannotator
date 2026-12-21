@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { diagramTargetName, diagramTargetText } from '@plannotator/core/diagram-anchor';
-import { cn } from '../../lib/utils';
-import type { ScreenRect } from '../../utils/diagram-projection';
-import { SparklesIcon } from '../SparklesIcon';
-import { Button } from '../ui/button';
-import type { DiagramComposerDraft } from './useDiagramComments';
+import {
+  diagramTargetName,
+  diagramTargetText,
+} from "@plannotator/core/diagram-anchor";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+
+import { cn } from "../../lib/utils";
+import type { ScreenRect } from "../../utils/diagram-projection";
+import { SparklesIcon } from "../SparklesIcon";
+import { Button } from "../ui/button";
+import type { DiagramComposerDraft } from "./useDiagramComments";
 
 /**
  * The inline composer beside the ring: the part's label as the context
@@ -54,7 +58,7 @@ export function DiagramComposer({
    * Absent: no Ask AI button. */
   onAskAI?: (question: string) => Promise<boolean>;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
@@ -70,13 +74,17 @@ export function DiagramComposer({
   const target = draft.primary.target;
   const unsavedPart = draft.sourceLine === null && sourceDirty;
   const canWrite = disabledReason === undefined && !unsavedPart;
-  const rightFits = anchorRect.left + anchorRect.width + 12 + COMPOSER_WIDTH_PX <= hostWidth;
-  const left = rightFits ? anchorRect.left + anchorRect.width + 12 : Math.max(0, anchorRect.left - COMPOSER_WIDTH_PX - 12);
+  const rightFits =
+    anchorRect.left + anchorRect.width + 12 + COMPOSER_WIDTH_PX <= hostWidth;
+  const left = rightFits
+    ? anchorRect.left + anchorRect.width + 12
+    : Math.max(0, anchorRect.left - COMPOSER_WIDTH_PX - 12);
 
-  const canAskAI = onAskAI !== undefined && !asking && !submitting && text.trim() !== '';
+  const canAskAI =
+    onAskAI !== undefined && !asking && !submitting && text.trim() !== "";
   const askAI = async () => {
     const question = text.trim();
-    if (onAskAI === undefined || question === '' || asking) {
+    if (onAskAI === undefined || question === "" || asking) {
       textareaRef.current?.focus();
       return;
     }
@@ -85,7 +93,7 @@ export function DiagramComposer({
     try {
       accepted = await onAskAI(question);
     } catch (error) {
-      console.error('Ask AI action failed:', error);
+      console.error("Ask AI action failed:", error);
     } finally {
       setAsking(false);
     }
@@ -93,7 +101,7 @@ export function DiagramComposer({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Escape') {
+    if (event.key === "Escape") {
       // Ours: the canvas and whatever holds it (a popout) must not also
       // act on this Escape.
       event.preventDefault();
@@ -101,9 +109,13 @@ export function DiagramComposer({
       onCancel();
       return;
     }
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault();
-      if (canWrite && !asking && text.trim() !== '') onSubmit(text);
+      if (canWrite && !asking && text.trim() !== "") onSubmit(text);
     }
   };
 
@@ -112,7 +124,7 @@ export function DiagramComposer({
       data-diagram-composer=""
       role="dialog"
       aria-label={`Comment on ${diagramTargetText(target)}`}
-      className="pointer-events-auto absolute z-10 flex w-72 flex-col gap-1.5 rounded-md border border-border bg-card p-2 shadow-lg"
+      className="border-border bg-card pointer-events-auto absolute z-10 flex w-72 flex-col gap-1.5 rounded-md border p-2 shadow-lg"
       style={{ left, top: Math.max(0, anchorRect.top) }}
       onPointerDown={(event) => event.stopPropagation()}
       onPointerUp={(event) => event.stopPropagation()}
@@ -121,15 +133,22 @@ export function DiagramComposer({
         event.stopPropagation();
       }}
     >
-      <div className="text-[10px] text-muted-foreground">
-        On <span className="font-medium text-foreground">{diagramTargetText(target)}</span> ({diagramTargetName(target)})
+      <div className="text-muted-foreground text-[10px]">
+        On{" "}
+        <span className="text-foreground font-medium">
+          {diagramTargetText(target)}
+        </span>{" "}
+        ({diagramTargetName(target)})
         {draft.sourceLine !== null && ` · line ${draft.sourceLine[0]}`}
         {draft.additional.length > 0 && ` · +${draft.additional.length} more`}
       </div>
       {disabledReason === undefined ? (
         <>
           {unsavedPart && (
-            <p className="text-[10px] text-warning">This part is only in your unsaved draft. Save the diagram to comment on it.</p>
+            <p className="text-warning text-[10px]">
+              This part is only in your unsaved draft. Save the diagram to
+              comment on it.
+            </p>
           )}
           <textarea
             ref={textareaRef}
@@ -140,12 +159,12 @@ export function DiagramComposer({
             rows={3}
             disabled={submitting || asking}
             className={cn(
-              'w-full resize-none rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground placeholder:text-muted-foreground',
-              'outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              "border-input bg-background text-foreground placeholder:text-muted-foreground w-full resize-none rounded-md border px-2 py-1.5 text-xs",
+              "focus-visible:border-ring focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]"
             )}
           />
           {error !== null && (
-            <p role="alert" className="text-[10px] text-destructive">
+            <p role="alert" className="text-destructive text-[10px]">
               {error}
             </p>
           )}
@@ -156,8 +175,12 @@ export function DiagramComposer({
                 data-diagram-ask-ai=""
                 onClick={() => void askAI()}
                 disabled={!canAskAI}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
-                title={canAskAI ? 'Ask AI this question' : 'Type a question to ask AI'}
+                className="text-muted-foreground hover:bg-muted hover:text-primary inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                title={
+                  canAskAI
+                    ? "Ask AI this question"
+                    : "Type a question to ask AI"
+                }
               >
                 <SparklesIcon className="h-3 w-3" />
                 Ask AI
@@ -166,14 +189,19 @@ export function DiagramComposer({
             <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
               Cancel
             </Button>
-            <Button type="button" size="xs" disabled={!canWrite || submitting || asking || text.trim() === ''} onClick={() => onSubmit(text)}>
+            <Button
+              type="button"
+              size="xs"
+              disabled={!canWrite || submitting || asking || text.trim() === ""}
+              onClick={() => onSubmit(text)}
+            >
               Comment
             </Button>
           </div>
         </>
       ) : (
         <>
-          <p className="text-xs text-muted-foreground">{disabledReason}</p>
+          <p className="text-muted-foreground text-xs">{disabledReason}</p>
           <div className="flex justify-end">
             <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
               Close

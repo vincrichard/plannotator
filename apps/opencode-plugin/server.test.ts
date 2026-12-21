@@ -1,17 +1,25 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import serverPlugin, {
   createPlanReadyNotifier,
   pushComposedSystemReminder,
   replacePlanningSystemParts,
 } from "./server";
-import { commandFailureNoticeText, createV2BridgeClient, dropSessionUrlNotices, formatCommandFailureNotice, formatSessionUrlNotice } from "./v2-client";
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import {
+  commandFailureNoticeText,
+  createV2BridgeClient,
+  dropSessionUrlNotices,
+  formatCommandFailureNotice,
+  formatSessionUrlNotice,
+} from "./v2-client";
 
 const originalAllowSubagents = process.env.PLANNOTATOR_ALLOW_SUBAGENTS;
 
 afterEach(() => {
-  if (originalAllowSubagents === undefined) delete process.env.PLANNOTATOR_ALLOW_SUBAGENTS;
+  if (originalAllowSubagents === undefined)
+    delete process.env.PLANNOTATOR_ALLOW_SUBAGENTS;
   else process.env.PLANNOTATOR_ALLOW_SUBAGENTS = originalAllowSubagents;
 });
 
@@ -19,34 +27,45 @@ type SessionContextHook = (event: {
   agent: string;
   system: Array<{ type: "text"; text: string }>;
   messages: unknown[];
-  tools: Record<string, { description: string; input: Record<string, unknown> }>;
+  tools: Record<
+    string,
+    { description: string; input: Record<string, unknown> }
+  >;
 }) => Promise<void> | void;
 
 function createContext(
   options: Record<string, unknown> = {},
-  agents: Array<{ id: string; description?: string; mode: string; hidden: boolean }> = [],
+  agents: Array<{
+    id: string;
+    description?: string;
+    mode: string;
+    hidden: boolean;
+  }> = [],
   hostOverrides: {
     // Pre-#44765 hosts DO expose command.transform, but hand the callback a
     // draft with no `add`. The adapter must then register nothing, throw
     // nothing, and behave exactly as it did before.
     command?: { transform: (apply: (draft: any) => void) => Promise<unknown> };
     agentListShape?: "envelope" | "array";
-  } = {},
+  } = {}
 ) {
   let toolDefinition: Record<string, any> | undefined;
   let sessionContextHook: SessionContextHook | undefined;
   const contextHooks: SessionContextHook[] = [];
   const generateHooks: SessionContextHook[] = [];
-  const sessionGet = mock(async () => ({ location: { directory: "/project" } }));
+  const sessionGet = mock(async () => ({
+    location: { directory: "/project" },
+  }));
 
   return {
     context: {
       options,
       ...(hostOverrides.command ? { command: hostOverrides.command } : {}),
       agent: {
-        list: async () => (hostOverrides.agentListShape === "array"
-          ? agents
-          : { location: { directory: "/project" }, data: agents }),
+        list: async () =>
+          hostOverrides.agentListShape === "array"
+            ? agents
+            : { location: { directory: "/project" }, data: agents },
         transform: async () => ({ dispose: async () => {} }),
       },
       session: {
@@ -61,7 +80,11 @@ function createContext(
         },
       },
       tool: {
-        transform: async (callback: (draft: { add: (tool: Record<string, any>) => void }) => void) => {
+        transform: async (
+          callback: (draft: {
+            add: (tool: Record<string, any>) => void;
+          }) => void
+        ) => {
           callback({
             add(tool) {
               toolDefinition = tool;
@@ -95,7 +118,9 @@ describe("OpenCode V2 server plugin", () => {
   // an unguarded `ctx.session.hook` / `ctx.tool.transform` there.
   for (const workflow of ["plan-agent", "all-agents", "manual"] as const) {
     test(`${workflow}: setup completes on a context without session or tool domains`, async () => {
-      await expect(serverPlugin.setup({ options: { workflow } } as never)).resolves.toBeUndefined();
+      await expect(
+        serverPlugin.setup({ options: { workflow } } as never)
+      ).resolves.toBeUndefined();
     });
   }
 
@@ -113,12 +138,20 @@ describe("OpenCode V2 server plugin", () => {
           items: {
             type: "object",
             properties: {
-              start: { type: "number", description: "1-indexed start line (inclusive)" },
+              start: {
+                type: "number",
+                description: "1-indexed start line (inclusive)",
+              },
               end: {
                 type: "number",
-                description: "1-indexed end line (inclusive). Omit to replace from start through end of file.",
+                description:
+                  "1-indexed end line (inclusive). Omit to replace from start through end of file.",
               },
-              content: { type: "string", description: "Replacement content. Empty string deletes the line range." },
+              content: {
+                type: "string",
+                description:
+                  "Replacement content. Empty string deletes the line range.",
+              },
             },
             required: ["start", "content"],
             additionalProperties: false,
@@ -145,12 +178,15 @@ describe("OpenCode V2 server plugin", () => {
         messageID: "message-1",
         callID: "call-1",
         progress: async () => {},
-      },
+      }
     );
 
-    expect(testContext.sessionGet).toHaveBeenCalledWith({ sessionID: "session-1" });
+    expect(testContext.sessionGet).toHaveBeenCalledWith({
+      sessionID: "session-1",
+    });
     expect(result).toEqual({
-      content: "Error: No edits provided. Pass at least one edit with start and content.",
+      content:
+        "Error: No edits provided. Pass at least one edit with start and content.",
     });
   });
 
@@ -163,8 +199,16 @@ describe("OpenCode V2 server plugin", () => {
     const planningEvent = {
       agent: "plan",
       system: [
-        { type: "text" as const, text: "Base system prompt", metadata: { source: "base" } },
-        { type: "text" as const, text: "Earlier plugin prompt", cache: { type: "ephemeral" } },
+        {
+          type: "text" as const,
+          text: "Base system prompt",
+          metadata: { source: "base" },
+        },
+        {
+          type: "text" as const,
+          text: "Earlier plugin prompt",
+          cache: { type: "ephemeral" },
+        },
       ],
       messages: [],
       tools: {
@@ -183,12 +227,18 @@ describe("OpenCode V2 server plugin", () => {
     expect(composedText).toContain("Base system prompt");
     expect(composedText).toContain("Earlier plugin prompt");
     expect(composedText).toContain("## Plannotator");
-    expect(composedText.indexOf("Base system prompt"))
-      .toBeLessThan(composedText.indexOf("Earlier plugin prompt"));
-    expect(composedText.indexOf("Earlier plugin prompt"))
-      .toBeLessThan(composedText.indexOf("## Plannotator"));
-    expect(planningEvent.tools.plan_exit.description).toContain("Use submit_plan instead");
-    expect(planningEvent.tools.todowrite.description).toContain("use submit_plan instead");
+    expect(composedText.indexOf("Base system prompt")).toBeLessThan(
+      composedText.indexOf("Earlier plugin prompt")
+    );
+    expect(composedText.indexOf("Earlier plugin prompt")).toBeLessThan(
+      composedText.indexOf("## Plannotator")
+    );
+    expect(planningEvent.tools.plan_exit.description).toContain(
+      "Use submit_plan instead"
+    );
+    expect(planningEvent.tools.todowrite.description).toContain(
+      "use submit_plan instead"
+    );
 
     const buildEvent = {
       agent: "build",
@@ -200,7 +250,9 @@ describe("OpenCode V2 server plugin", () => {
     };
     await hook?.(buildEvent);
     expect(buildEvent.tools.submit_plan).toBeUndefined();
-    expect(buildEvent.system).toEqual([{ type: "text", text: "Base system prompt" }]);
+    expect(buildEvent.system).toEqual([
+      { type: "text", text: "Base system prompt" },
+    ]);
 
     const strippedEvent = {
       agent: "plan",
@@ -212,16 +264,17 @@ describe("OpenCode V2 server plugin", () => {
     };
     await hook?.(strippedEvent);
     const strippedSystemText = strippedEvent.system.map((part) => part.text);
-    expect(strippedSystemText.some((text) => text.startsWith("## Plannotator"))).toBe(true);
+    expect(
+      strippedSystemText.some((text) => text.startsWith("## Plannotator"))
+    ).toBe(true);
     expect(strippedSystemText.join("\n")).not.toContain("undefined");
   });
 
   test("keeps all-agents mode scoped to primary agents by default", async () => {
     delete process.env.PLANNOTATOR_ALLOW_SUBAGENTS;
-    const testContext = createContext(
-      { workflow: "all-agents" },
-      [{ id: "researcher", mode: "subagent", hidden: false }],
-    );
+    const testContext = createContext({ workflow: "all-agents" }, [
+      { id: "researcher", mode: "subagent", hidden: false },
+    ]);
     await serverPlugin.setup(testContext.context as never);
     const event = {
       agent: "researcher",
@@ -241,7 +294,10 @@ describe("OpenCode V2 server plugin", () => {
     const withCommands = createContext({}, [], {
       command: {
         transform: async (apply) => {
-          apply({ add: (definition: { name: string }) => registered.push(definition.name) });
+          apply({
+            add: (definition: { name: string }) =>
+              registered.push(definition.name),
+          });
           return { dispose: async () => {} };
         },
       },
@@ -269,7 +325,12 @@ describe("OpenCode V2 server plugin", () => {
       command: {
         transform: async (apply) => {
           applied = true;
-          apply({ list: () => [], get: () => undefined, update: () => {}, remove: () => {} });
+          apply({
+            list: () => [],
+            get: () => undefined,
+            update: () => {},
+            remove: () => {},
+          });
           return { dispose: async () => {} };
         },
       },
@@ -284,7 +345,11 @@ describe("OpenCode V2 server plugin", () => {
     // A slash command has a working markdown fallback; the whole Plannotator
     // integration going down for it would not.
     const testContext = createContext({}, [], {
-      command: { transform: async () => { throw new Error("command domain unavailable"); } },
+      command: {
+        transform: async () => {
+          throw new Error("command domain unavailable");
+        },
+      },
     });
     const originalError = console.error;
     console.error = () => {};
@@ -303,7 +368,10 @@ describe("OpenCode V2 server plugin", () => {
     const testContext = createContext({ workflow: "manual" }, [], {
       command: {
         transform: async (apply) => {
-          apply({ add: (definition: { name: string }) => registered.push(definition.name) });
+          apply({
+            add: (definition: { name: string }) =>
+              registered.push(definition.name),
+          });
           return { dispose: async () => {} };
         },
       },
@@ -322,7 +390,7 @@ describe("OpenCode V2 server plugin", () => {
     const testContext = createContext(
       { workflow: "all-agents" },
       [{ id: "researcher", mode: "subagent", hidden: false }],
-      { agentListShape: "array" },
+      { agentListShape: "array" }
     );
     await serverPlugin.setup(testContext.context as never);
     const event = {
@@ -338,10 +406,9 @@ describe("OpenCode V2 server plugin", () => {
 
   test("generic reminder composes into the existing part instead of pushing a second one", async () => {
     process.env.PLANNOTATOR_ALLOW_SUBAGENTS = "1";
-    const testContext = createContext(
-      { workflow: "all-agents" },
-      [{ id: "helper", mode: "primary", hidden: false }],
-    );
+    const testContext = createContext({ workflow: "all-agents" }, [
+      { id: "helper", mode: "primary", hidden: false },
+    ]);
     await serverPlugin.setup(testContext.context as never);
     const event = {
       agent: "helper",
@@ -357,8 +424,9 @@ describe("OpenCode V2 server plugin", () => {
     expect(event.system.length).toBe(1);
     expect(event.system[0]!.text).toContain("Base system prompt");
     expect(event.system[0]!.text).toContain("## Plan Submission");
-    expect(event.system[0]!.text.indexOf("Base system prompt"))
-      .toBeLessThan(event.system[0]!.text.indexOf("## Plan Submission"));
+    expect(event.system[0]!.text.indexOf("Base system prompt")).toBeLessThan(
+      event.system[0]!.text.indexOf("## Plan Submission")
+    );
   });
 });
 
@@ -370,7 +438,10 @@ describe("system part consolidation (#1114 regression class)", () => {
   test("replacePlanningSystemParts composes existing text before truncating", () => {
     const system = [
       { type: "text" as const, text: "Host base rules" },
-      { type: "text" as const, text: "STRICTLY FORBIDDEN: ANY file edits.\nKeep plans concise." },
+      {
+        type: "text" as const,
+        text: "STRICTLY FORBIDDEN: ANY file edits.\nKeep plans concise.",
+      },
     ];
     replacePlanningSystemParts(system, ["## Plannotator planning prompt"]);
     expect(system.length).toBe(1);
@@ -379,8 +450,12 @@ describe("system part consolidation (#1114 regression class)", () => {
     expect(text).toContain("Host base rules");
     expect(text).toContain("Keep plans concise.");
     expect(text).toContain("## Plannotator planning prompt");
-    expect(text.indexOf("Host base rules")).toBeLessThan(text.indexOf("Keep plans concise."));
-    expect(text.indexOf("Keep plans concise.")).toBeLessThan(text.indexOf("## Plannotator planning prompt"));
+    expect(text.indexOf("Host base rules")).toBeLessThan(
+      text.indexOf("Keep plans concise.")
+    );
+    expect(text.indexOf("Keep plans concise.")).toBeLessThan(
+      text.indexOf("## Plannotator planning prompt")
+    );
     // Conflicting plan-mode rules are still stripped.
     expect(text).not.toContain("STRICTLY FORBIDDEN");
   });
@@ -396,7 +471,9 @@ describe("system part consolidation (#1114 regression class)", () => {
     expect(text).toContain("Host base rules");
     expect(text).toContain("Second host part");
     expect(text.endsWith("## Plan Submission reminder")).toBe(true);
-    expect(text.indexOf("Host base rules")).toBeLessThan(text.indexOf("Second host part"));
+    expect(text.indexOf("Host base rules")).toBeLessThan(
+      text.indexOf("Second host part")
+    );
   });
 });
 
@@ -457,7 +534,10 @@ describe("V2 plan review URL delivery", () => {
   // without the ready hook nothing ever calls it. Either one silently restores
   // the invisible URL with no other symptom.
   test("the plan path threads the session id and drives the ready hook", () => {
-    const source = readFileSync(path.join(import.meta.dir, "server.ts"), "utf-8");
+    const source = readFileSync(
+      path.join(import.meta.dir, "server.ts"),
+      "utf-8"
+    );
 
     // Booleans, not toMatch: a failing regex against a whole source file dumps
     // the file into the report and buries the one line that matters.
@@ -473,16 +553,27 @@ describe("V2 plan review URL delivery", () => {
   // the same reason as the two facts above: reaching the real wiring means
   // running a plan review.
   test("the plan path releases the notice watch when the review ends", () => {
-    const source = readFileSync(path.join(import.meta.dir, "server.ts"), "utf-8");
+    const source = readFileSync(
+      path.join(import.meta.dir, "server.ts"),
+      "utf-8"
+    );
 
-    expect(/\}\s*finally\s*\{[^}]*client\.dispose\(\);/.test(source)).toBe(true);
+    expect(/\}\s*finally\s*\{[^}]*client\.dispose\(\);/.test(source)).toBe(
+      true
+    );
   });
 
   // Regression: a rejected notice must not surface as an unhandled rejection
   // and must not take the plan review down with it.
   test("a rejecting notice is caught", async () => {
     const client = createV2BridgeClient({
-      ctx: { session: { synthetic: async () => { throw new Error("session gone"); } } } as never,
+      ctx: {
+        session: {
+          synthetic: async () => {
+            throw new Error("session gone");
+          },
+        },
+      } as never,
       getAgents: async () => [],
       sessionID: "session-1",
     });
@@ -498,10 +589,29 @@ describe("V2 plan review URL delivery", () => {
 // notice LAST and could answer it instead of the decision (seen live on
 // 2.0.22). The notice is for the person; the model never needs it.
 describe("session-URL notices stay out of the model context", () => {
-  const notice = (url = "http://localhost:19432") => ({ role: "user", content: [{ type: "text", text: formatSessionUrlNotice(url) }] });
-  const user = (text: string) => ({ role: "user", content: [{ type: "text", text }] });
-  const assistant = (text: string) => ({ role: "assistant", content: [{ type: "text", text }] });
-  const toolResult = (text: string) => ({ role: "tool", content: [{ type: "tool-result", id: "call_1", name: "submit_plan", result: { type: "text", value: text } }] });
+  const notice = (url = "http://localhost:19432") => ({
+    role: "user",
+    content: [{ type: "text", text: formatSessionUrlNotice(url) }],
+  });
+  const user = (text: string) => ({
+    role: "user",
+    content: [{ type: "text", text }],
+  });
+  const assistant = (text: string) => ({
+    role: "assistant",
+    content: [{ type: "text", text }],
+  });
+  const toolResult = (text: string) => ({
+    role: "tool",
+    content: [
+      {
+        type: "tool-result",
+        id: "call_1",
+        name: "submit_plan",
+        result: { type: "text", value: text },
+      },
+    ],
+  });
 
   test("a notice promoted after the decision is dropped, so the decision is read last", () => {
     const messages: unknown[] = [
@@ -522,9 +632,19 @@ describe("session-URL notices stay out of the model context", () => {
   });
 
   test("older notices in history and notices beside feedback are dropped too", () => {
-    const messages: unknown[] = [notice("http://localhost:1"), user("q"), assistant("a"), notice("http://localhost:2"), user("# Code Review Feedback")];
+    const messages: unknown[] = [
+      notice("http://localhost:1"),
+      user("q"),
+      assistant("a"),
+      notice("http://localhost:2"),
+      user("# Code Review Feedback"),
+    ];
     expect(dropSessionUrlNotices(messages)).toBe(2);
-    expect(messages).toEqual([user("q"), assistant("a"), user("# Code Review Feedback")]);
+    expect(messages).toEqual([
+      user("q"),
+      assistant("a"),
+      user("# Code Review Feedback"),
+    ]);
   });
 
   test("a lone notice after the model's reply is kept rather than ending the request on the assistant", () => {
@@ -536,18 +656,41 @@ describe("session-URL notices stay out of the model context", () => {
   // Failure caught: a slash command's failure notice (for the person) read by
   // the model alongside the next message it answers.
   test("a slash command's failure notice is dropped like the URL notice", () => {
-    const failure = user(commandFailureNoticeText("plannotator-annotate", "File not found: nothere.md"));
-    const messages: unknown[] = [user("q"), assistant("a"), failure, user("annotate notes.md instead")];
+    const failure = user(
+      commandFailureNoticeText(
+        "plannotator-annotate",
+        "File not found: nothere.md"
+      )
+    );
+    const messages: unknown[] = [
+      user("q"),
+      assistant("a"),
+      failure,
+      user("annotate notes.md instead"),
+    ];
     expect(dropSessionUrlNotices(messages)).toBe(1);
-    expect(messages).toEqual([user("q"), assistant("a"), user("annotate notes.md instead")]);
+    expect(messages).toEqual([
+      user("q"),
+      assistant("a"),
+      user("annotate notes.md instead"),
+    ]);
   });
 
   // Failure caught: the person pasting the failure line they SAW (the
   // notice's description) to ask about it, and that message vanishing from
   // every later model request.
   test("a typed or pasted copy of the failure line is never dropped", () => {
-    const seen = formatCommandFailureNotice("plannotator-annotate", "File not found: nothere.md");
-    const messages: unknown[] = [user(seen), assistant("a"), user(`${seen}\n\nwhy?`), assistant("b"), user("next")];
+    const seen = formatCommandFailureNotice(
+      "plannotator-annotate",
+      "File not found: nothere.md"
+    );
+    const messages: unknown[] = [
+      user(seen),
+      assistant("a"),
+      user(`${seen}\n\nwhy?`),
+      assistant("b"),
+      user("next"),
+    ];
     expect(dropSessionUrlNotices(messages)).toBe(0);
     expect(messages).toHaveLength(5);
   });
@@ -555,8 +698,19 @@ describe("session-URL notices stay out of the model context", () => {
   test("text that only resembles a notice is left alone", () => {
     const messages: unknown[] = [
       user("Plannotator session ready: http://localhost:1 — what is this?"),
-      { role: "assistant", content: [{ type: "text", text: formatSessionUrlNotice("http://localhost:1") }] },
-      { role: "user", content: [{ type: "text", text: formatSessionUrlNotice("http://localhost:1") }, { type: "text", text: "more" }] },
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: formatSessionUrlNotice("http://localhost:1") },
+        ],
+      },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: formatSessionUrlNotice("http://localhost:1") },
+          { type: "text", text: "more" },
+        ],
+      },
     ];
     expect(dropSessionUrlNotices(messages)).toBe(0);
   });
@@ -568,13 +722,22 @@ describe("session-URL notices stay out of the model context", () => {
       const event = {
         agent: "build",
         system: [{ type: "text" as const, text: "system" }],
-        messages: [user("q"), assistant("calling"), toolResult("Plan approved!"), notice()] as unknown[],
+        messages: [
+          user("q"),
+          assistant("calling"),
+          toolResult("Plan approved!"),
+          notice(),
+        ] as unknown[],
         tools: {},
       };
 
       await testContext.runContextHooks(event);
 
-      expect(event.messages).toEqual([user("q"), assistant("calling"), toolResult("Plan approved!")]);
+      expect(event.messages).toEqual([
+        user("q"),
+        assistant("calling"),
+        toolResult("Plan approved!"),
+      ]);
     });
   }
 
@@ -586,12 +749,21 @@ describe("session-URL notices stay out of the model context", () => {
     const event = {
       agent: "plan",
       system: [{ type: "text" as const, text: "system" }],
-      messages: [user("make a plan"), assistant("calling submit_plan"), notice(), user("[Plannotator Ask AI] why step 2?")] as unknown[],
+      messages: [
+        user("make a plan"),
+        assistant("calling submit_plan"),
+        notice(),
+        user("[Plannotator Ask AI] why step 2?"),
+      ] as unknown[],
       tools: {},
     };
 
     await testContext.runGenerateHooks(event);
 
-    expect(event.messages).toEqual([user("make a plan"), assistant("calling submit_plan"), user("[Plannotator Ask AI] why step 2?")]);
+    expect(event.messages).toEqual([
+      user("make a plan"),
+      assistant("calling submit_plan"),
+      user("[Plannotator Ask AI] why step 2?"),
+    ]);
   });
 });

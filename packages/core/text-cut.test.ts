@@ -5,9 +5,11 @@
  * emoji's surrogate pair.
  */
 import { describe, expect, test } from "bun:test";
+
 import { cutText, sliceText } from "./text-cut";
 
-const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const lone =
+  /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 
 describe("sliceText", () => {
   test("never ends on half a surrogate pair", () => {
@@ -21,7 +23,8 @@ describe("sliceText", () => {
   test("keeps a joined emoji (a family, a flag) whole or drops it whole", () => {
     const family = "👨‍👩‍👧‍👦";
     const text = `ab${family}cd`;
-    for (let max = 2; max < 2 + family.length; max++) expect(sliceText(text, max)).toBe("ab");
+    for (let max = 2; max < 2 + family.length; max++)
+      expect(sliceText(text, max)).toBe("ab");
     expect(sliceText(text, 2 + family.length)).toBe(`ab${family}`);
     expect(sliceText("🇯🇵🇫🇷", 3)).toBe("");
     expect(sliceText("🇯🇵🇫🇷", 6)).toBe("🇯🇵");
@@ -60,7 +63,11 @@ describe("cutText", () => {
   });
 
   test("Arabic, Japanese and Vietnamese are cut between characters", () => {
-    for (const text of ["مرحبا بالعالم ".repeat(20), "日本語のテキスト".repeat(20), "Tiếng Việt có dấu ".repeat(20)]) {
+    for (const text of [
+      "مرحبا بالعالم ".repeat(20),
+      "日本語のテキスト".repeat(20),
+      "Tiếng Việt có dấu ".repeat(20),
+    ]) {
       const cut = cutText(text, 50);
       expect(cut.length).toBeLessThanOrEqual(50);
       expect(cut.endsWith("…")).toBe(true);

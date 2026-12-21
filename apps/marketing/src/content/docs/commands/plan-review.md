@@ -64,7 +64,7 @@ The macOS, Linux, and WSL installer enables this hook automatically when Codex i
 When you select text in the plan, the annotation toolbar appears with these options:
 
 | Type | What it does | Example |
-|------|-------------|---------|
+| --- | --- | --- |
 | **Deletion** | Marks text for removal | "Remove this section" |
 | **Comment** | Adds feedback on a section | "This needs error handling" |
 | **Quick label** | Applies a preset label (⚡) | "Clarify this", "Needs tests", "Out of scope" |
@@ -78,6 +78,7 @@ If you want a replacement or an insertion, ask for it in a comment ("Change `Web
 You can paste or upload images and attach them to annotations. Images are given human-readable names (e.g., "login-mockup") and referenced in the exported feedback. This is useful for sharing mockups, screenshots, or diagrams alongside your annotations.
 
 To attach an image:
+
 1. Copy an image to your clipboard
 2. Paste anywhere in the Plannotator UI
 3. Optionally draw on the image to highlight areas
@@ -88,20 +89,24 @@ Images are stored as temporary files and referenced by name in the feedback sent
 ## Approval flow
 
 **Approve** (no annotations):
+
 - Click "Approve" or press `Cmd/Ctrl+Enter`
 - Optionally saves plan to disk or Obsidian/Bear
 - Agent proceeds through its normal post-plan workflow
 
 **Approve with annotations** (Claude Code):
+
 - Claude Code doesn't yet support feedback on approval
 - A warning dialog explains that annotations will be lost
 - Use "Send Feedback" instead to include your annotations
 
 **Approve with annotations** (OpenCode):
+
 - OpenCode supports "approve with notes"
 - Annotations are included in the approval response
 
 **Send Feedback** (with annotations):
+
 - Click "Send Feedback" or press `Cmd/Ctrl+Enter`
 - Annotations are exported as structured markdown
 - Agent receives feedback and revises the plan
@@ -114,11 +119,11 @@ If the configured agent isn't found in the current OpenCode session, Plannotator
 
 ## Server API
 
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/api/plan` | GET | Returns `{ plan, origin }` |
-| `/api/approve` | POST | Approve plan |
-| `/api/deny` | POST | Deny plan with feedback |
-| `/api/image` | GET | Serve image by path |
-| `/api/upload` | POST | Upload image attachment |
-| `/api/obsidian/vaults` | GET | Detect Obsidian vaults |
+| Endpoint               | Method | Purpose                    |
+| ---------------------- | ------ | -------------------------- |
+| `/api/plan`            | GET    | Returns `{ plan, origin }` |
+| `/api/approve`         | POST   | Approve plan               |
+| `/api/deny`            | POST   | Deny plan with feedback    |
+| `/api/image`           | GET    | Serve image by path        |
+| `/api/upload`          | POST   | Upload image attachment    |
+| `/api/obsidian/vaults` | GET    | Detect Obsidian vaults     |

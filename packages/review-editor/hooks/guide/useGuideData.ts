@@ -1,8 +1,14 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { DEMO_GUIDE, DEMO_GUIDE_ID } from '../../demoGuide';
-import type { CodeGuideData } from '@plannotator/shared/guide';
+import type { CodeGuideData } from "@plannotator/shared/guide";
+import { useState, useEffect, useCallback, useRef } from "react";
 
-export type { GuideDiffRef, GuideSection, CodeGuideOutput, CodeGuideData } from '@plannotator/shared/guide';
+import { DEMO_GUIDE, DEMO_GUIDE_ID } from "../../demoGuide";
+
+export type {
+  GuideDiffRef,
+  GuideSection,
+  CodeGuideOutput,
+  CodeGuideData,
+} from "@plannotator/shared/guide";
 
 export interface UseGuideDataReturn {
   guide: CodeGuideData | null;
@@ -16,7 +22,10 @@ export interface UseGuideDataReturn {
 /** Pad/truncate a persisted reviewed array to the current section count — a
  *  regenerated guide (new jobId) starts fresh, but a stale array shorter or
  *  longer than `sections.length` (server restart, schema drift) shouldn't crash. */
-function normalizeReviewed(reviewed: boolean[] | undefined, sectionCount: number): boolean[] {
+function normalizeReviewed(
+  reviewed: boolean[] | undefined,
+  sectionCount: number
+): boolean[] {
   const next = new Array(sectionCount).fill(false);
   if (!reviewed) return next;
   for (let i = 0; i < sectionCount; i++) next[i] = !!reviewed[i];
@@ -57,7 +66,9 @@ export function useGuideData(jobId: string): UseGuideDataReturn {
     if (jobId === DEMO_GUIDE_ID) {
       skipNextSaveRef.current = true;
       setGuide(DEMO_GUIDE);
-      setReviewed(normalizeReviewed(DEMO_GUIDE.reviewed, DEMO_GUIDE.sections.length));
+      setReviewed(
+        normalizeReviewed(DEMO_GUIDE.reviewed, DEMO_GUIDE.sections.length)
+      );
       setLoading(false);
       return;
     }
@@ -71,7 +82,10 @@ export function useGuideData(jobId: string): UseGuideDataReturn {
 
     fetch(`/api/guide/${jobId}`)
       .then((res) => {
-        if (!res.ok) throw new Error(res.status === 404 ? 'Guide not found' : `HTTP ${res.status}`);
+        if (!res.ok)
+          throw new Error(
+            res.status === 404 ? "Guide not found" : `HTTP ${res.status}`
+          );
         return res.json();
       })
       .then((data: CodeGuideData) => {
@@ -111,13 +125,13 @@ export function useGuideData(jobId: string): UseGuideDataReturn {
         saveTimerRef.current = null;
         if (!payload) return;
         fetch(`/api/guide/${jobId}/reviewed`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reviewed: payload }),
         }).catch(() => {});
       }, 500);
     },
-    [jobId],
+    [jobId]
   );
 
   // Pure functional updater — safe under React StrictMode's dev-only
@@ -151,8 +165,8 @@ export function useGuideData(jobId: string): UseGuideDataReturn {
       if (!payload || jobId === DEMO_GUIDE_ID) return;
       // keepalive lets the request survive if this unmount is part of a tab close.
       fetch(`/api/guide/${jobId}/reviewed`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reviewed: payload }),
         keepalive: true,
       }).catch(() => {});

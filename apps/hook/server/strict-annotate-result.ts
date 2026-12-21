@@ -1,11 +1,6 @@
-import { existsSync, lstatSync, statSync } from "node:fs";
-import {
-  link,
-  open,
-  unlink,
-  type FileHandle,
-} from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { existsSync, lstatSync, statSync } from "node:fs";
+import { link, open, unlink, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 
 export interface AnnotateOutcome {
@@ -46,7 +41,7 @@ export interface StrictAnnotateFlags {
  * and the tolerance bypass read, so the two can never drift.
  */
 export function isStrictAnnotateInvocation(
-  flags: StrictAnnotateFlags,
+  flags: StrictAnnotateFlags
 ): boolean {
   return flags.requireApproval || !!flags.resultFile;
 }
@@ -60,14 +55,12 @@ export function isStrictAnnotateInvocation(
  * error code instead — otherwise automation reads a typo'd path as a rejection.
  */
 export function annotateStartupFailureExitCode(
-  strict: StrictAnnotateFlags,
+  strict: StrictAnnotateFlags
 ): number {
   return isStrictAnnotateInvocation(strict) ? STRICT_GATE_ERROR_EXIT_CODE : 1;
 }
 
-export function serializeStrictAnnotateResult(
-  result: AnnotateOutcome,
-): string {
+export function serializeStrictAnnotateResult(result: AnnotateOutcome): string {
   if (result.approved) {
     return JSON.stringify({
       decision: "approved",
@@ -83,20 +76,20 @@ export function serializeStrictAnnotateResult(
 
 export function annotateOutcomeExitCode(
   result: AnnotateOutcome,
-  requireApproval: boolean,
+  requireApproval: boolean
 ): number {
   return requireApproval && !result.approved ? 1 : 0;
 }
 
 export function resolveResultFilePath(
   resultFile: string,
-  invocationCwd: string,
+  invocationCwd: string
 ): string {
   return resolve(invocationCwd, resultFile);
 }
 
 export async function assertResultPathAvailable(
-  resultFile: string,
+  resultFile: string
 ): Promise<void> {
   let destinationExists = existsSync(resultFile);
   if (!destinationExists) {
@@ -139,11 +132,11 @@ const defaultResultFileOperations: ResultFileOperations = {
 export async function writeAnnotateResultFile(
   resultFile: string,
   serialized: string,
-  operations: ResultFileOperations = defaultResultFileOperations,
+  operations: ResultFileOperations = defaultResultFileOperations
 ): Promise<void> {
   const temporary = join(
     dirname(resultFile),
-    `.${basename(resultFile)}.${process.pid}.${randomUUID()}.tmp`,
+    `.${basename(resultFile)}.${process.pid}.${randomUUID()}.tmp`
   );
   let handle: FileHandle | null = null;
   try {

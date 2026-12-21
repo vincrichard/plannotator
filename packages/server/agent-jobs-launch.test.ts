@@ -13,16 +13,25 @@
  * regardless of whether the host has the CLIs installed (CI parity).
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { buildMarkerCommand, MARKER_ENGINES } from "./marker-review";
 
 const realWhich = Bun.which;
 beforeEach(() => {
   // Make every provider "available" so the capability gate doesn't depend on
   // the host having claude/codex installed.
-  (Bun as { which: typeof Bun.which }).which = (() => "/fake/bin") as typeof Bun.which;
+  (Bun as { which: typeof Bun.which }).which = (() =>
+    "/fake/bin") as typeof Bun.which;
 });
 afterEach(() => {
   (Bun as { which: typeof Bun.which }).which = realWhich;
@@ -54,11 +63,18 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
       async buildCommand(_provider, config) {
         seenConfig = config;
         // Return a no-op command that won't actually spawn anything useful.
-        return { command: ["true"], reviewProfileId: "user:security", reviewProfileLabel: "Security" };
+        return {
+          command: ["true"],
+          reviewProfileId: "user:security",
+          reviewProfileLabel: "Security",
+        };
       },
     });
 
-    const res = await handler.handle(post({ provider: "codex", reviewProfileId: "user:security" }), JOBS_URL);
+    const res = await handler.handle(
+      post({ provider: "codex", reviewProfileId: "user:security" }),
+      JOBS_URL
+    );
 
     expect(res?.status).toBe(201);
     expect(seenConfig?.reviewProfileId).toBe("user:security");
@@ -75,7 +91,10 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
       },
     });
 
-    const res = await handler.handle(post({ provider: "codex", reviewPrompt: "inline" }), JOBS_URL);
+    const res = await handler.handle(
+      post({ provider: "codex", reviewPrompt: "inline" }),
+      JOBS_URL
+    );
 
     expect(res?.status).toBe(400);
     const json = await res!.json();
@@ -121,7 +140,10 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
       },
     });
 
-    const res = await handler.handle(post({ provider: "claude", reviewProfileId: "user:api-contracts" }), JOBS_URL);
+    const res = await handler.handle(
+      post({ provider: "claude", reviewProfileId: "user:api-contracts" }),
+      JOBS_URL
+    );
 
     expect(res?.status).toBe(201);
     const { job } = await res!.json();
@@ -152,10 +174,16 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
 
 describe("POST /api/agents/jobs — guide launch review plumbing (portable export)", () => {
   test("launchReview is handed to onJobComplete but never appears on the broadcast job", async () => {
-    const launchReview = { rawPatch: "diff --git a/x b/x\n", gitRef: "HEAD", source: { kind: "local" as const } };
+    const launchReview = {
+      rawPatch: "diff --git a/x b/x\n",
+      gitRef: "HEAD",
+      source: { kind: "local" as const },
+    };
     let seenMeta: Record<string, unknown> | undefined;
     let done: (() => void) | undefined;
-    const completed = new Promise<void>((resolve) => { done = resolve; });
+    const completed = new Promise<void>((resolve) => {
+      done = resolve;
+    });
     const handler = createAgentJobHandler({
       mode: "review",
       getServerUrl: () => "http://localhost:1234",
@@ -202,7 +230,7 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
         'console.log("CWD:" + require("node:fs").realpathSync(process.cwd()));',
         'console.log("PWD:" + process.env.PWD);',
         'for (const a of process.argv.slice(2)) console.log("ARG:" + a);',
-      ].join("\n"),
+      ].join("\n")
     );
     chmodSync(fake, 0o755);
 
@@ -216,15 +244,27 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
     try {
       let stdout: string | undefined;
       let done: (() => void) | undefined;
-      const completed = new Promise<void>((resolve) => { done = resolve; });
+      const completed = new Promise<void>((resolve) => {
+        done = resolve;
+      });
       const handler = createAgentJobHandler({
         mode: "review",
         getServerUrl: () => "http://localhost:1234",
         getCwd: () => serverCwd,
         async buildCommand() {
           // The shape review.ts's marker-engine branch returns.
-          const { command } = buildMarkerCommand(MARKER_ENGINES.opencode, "review this", undefined, reviewCwd);
-          return { command, prompt: "review this", cwd: reviewCwd, captureStdout: true };
+          const { command } = buildMarkerCommand(
+            MARKER_ENGINES.opencode,
+            "review this",
+            undefined,
+            reviewCwd
+          );
+          return {
+            command,
+            prompt: "review this",
+            cwd: reviewCwd,
+            captureStdout: true,
+          };
         },
         async onJobComplete(_job, meta) {
           stdout = meta.stdout;
@@ -232,7 +272,10 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
         },
       });
 
-      const res = await handler.handle(post({ provider: "opencode" }), JOBS_URL);
+      const res = await handler.handle(
+        post({ provider: "opencode" }),
+        JOBS_URL
+      );
       expect(res?.status).toBe(201);
       await completed;
       const lines = (stdout ?? "").trim().split("\n");
@@ -254,26 +297,96 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
 
 describe("Claude blocked-shell warning (#1627)", () => {
   const line = (o: unknown) => JSON.stringify(o);
-  const denied = "Permission to use Bash has been denied because Claude Code is running in don't ask mode.";
-  const streamFor = (secondOk: boolean) => [
-    line({ type: "assistant", message: { content: [{ type: "tool_use", id: "a", name: "Bash", input: { command: "git merge-base main HEAD" } }] } }),
-    line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a", content: denied, is_error: true }] } }),
-    line({ type: "assistant", message: { content: [{ type: "tool_use", id: "b", name: "Bash", input: { command: "git diff" } }] } }),
-    line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "b", content: secondOk ? "diff --git a/x b/x" : denied, is_error: !secondOk }] } }),
-    line({ type: "result", is_error: false, permission_denials: secondOk ? [{ tool_name: "Bash", tool_use_id: "a" }] : [{ tool_name: "Bash", tool_use_id: "a" }, { tool_name: "Bash", tool_use_id: "b" }] }),
-  ].join("\n");
+  const denied =
+    "Permission to use Bash has been denied because Claude Code is running in don't ask mode.";
+  const streamFor = (secondOk: boolean) =>
+    [
+      line({
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "a",
+              name: "Bash",
+              input: { command: "git merge-base main HEAD" },
+            },
+          ],
+        },
+      }),
+      line({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "a",
+              content: denied,
+              is_error: true,
+            },
+          ],
+        },
+      }),
+      line({
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "b",
+              name: "Bash",
+              input: { command: "git diff" },
+            },
+          ],
+        },
+      }),
+      line({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "b",
+              content: secondOk ? "diff --git a/x b/x" : denied,
+              is_error: !secondOk,
+            },
+          ],
+        },
+      }),
+      line({
+        type: "result",
+        is_error: false,
+        permission_denials: secondOk
+          ? [{ tool_name: "Bash", tool_use_id: "a" }]
+          : [
+              { tool_name: "Bash", tool_use_id: "a" },
+              { tool_name: "Bash", tool_use_id: "b" },
+            ],
+      }),
+    ].join("\n");
 
   async function runClaudeJob(stream: string, provider = "claude") {
     let seen: { warning?: string } | undefined;
     let done: (() => void) | undefined;
-    const completed = new Promise<void>((resolve) => { done = resolve; });
+    const completed = new Promise<void>((resolve) => {
+      done = resolve;
+    });
     const handler = createAgentJobHandler({
       mode: "review",
       getServerUrl: () => "http://localhost:1234",
       getCwd: () => tmpdir(),
       async buildCommand() {
         // Trailing flags are ignored by `bun -e`; the runner reads the allowlist from them.
-        return { command: [process.execPath, "-e", `process.stdout.write(${JSON.stringify(stream)})`, "--allowedTools", "Bash(git merge-base:*),Bash(git diff:*)"], captureStdout: true };
+        return {
+          command: [
+            process.execPath,
+            "-e",
+            `process.stdout.write(${JSON.stringify(stream)})`,
+            "--allowedTools",
+            "Bash(git merge-base:*),Bash(git diff:*)",
+          ],
+          captureStdout: true,
+        };
       },
       async onJobComplete(job) {
         seen = { warning: job.warning };

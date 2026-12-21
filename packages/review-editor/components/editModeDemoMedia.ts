@@ -1,3 +1,4 @@
+import demoPoster from "../assets/edit-mode-demo-poster.png";
 /// <reference path="../../ui/globals.d.ts" />
 /**
  * Demo media for the Edit Mode announcement dialog.
@@ -13,8 +14,7 @@
  * Setting EDIT_MODE_DEMO_VIDEO_SRC to null falls back to the dialog's static
  * placeholder panel (kept as a test seam and safety net).
  */
-import demoVideo from '../assets/edit-mode-demo.webm';
-import demoPoster from '../assets/edit-mode-demo-poster.png';
+import demoVideo from "../assets/edit-mode-demo.webm";
 
 export const EDIT_MODE_DEMO_VIDEO_SRC: string | null = demoVideo;
 export const EDIT_MODE_DEMO_POSTER_SRC: string = demoPoster;

@@ -1,5 +1,6 @@
-import React from 'react';
-import { fileBasename } from '../utils/fileName';
+import React from "react";
+
+import { fileBasename } from "../utils/fileName";
 
 /**
  * Compact chip showing a file's name (basename) with the full path on hover.
@@ -8,7 +9,7 @@ import { fileBasename } from '../utils/fileName';
  */
 export const FileNameChip: React.FC<{ path: string }> = ({ path }) => (
   <span
-    className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary truncate max-w-[180px]"
+    className="bg-primary/10 text-primary max-w-[180px] truncate rounded px-1.5 py-0.5 font-mono text-[10px]"
     title={path}
   >
     {fileBasename(path)}

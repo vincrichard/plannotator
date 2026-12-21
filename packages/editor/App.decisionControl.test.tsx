@@ -23,13 +23,15 @@
  *    #1436 review's silent-data-loss finding: touch has no Mod+Enter).
  */
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+
 import {
   resetStorageBackend,
   setStorageBackend,
   type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
 import { ANNOTATE_NO_FEEDBACK_SENTENCE } from "./annotateSubmission";
 
 const hasDom = typeof document !== "undefined";
@@ -42,8 +44,10 @@ if (hasDom) {
 }
 
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
-const fileBrowserModule = hasDom ? await import("@plannotator/ui/hooks/useFileBrowser") : null;
+const App = appModule?.default as (typeof import("./App"))["default"];
+const fileBrowserModule = hasDom
+  ? await import("@plannotator/ui/hooks/useFileBrowser")
+  : null;
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 const originalMatchMedia = hasDom ? window.matchMedia : undefined;
@@ -99,7 +103,9 @@ class StubEventSource {
 
   addEventListener(): void {}
   close(): void {}
-  dispatchEvent(): boolean { return true; }
+  dispatchEvent(): boolean {
+    return true;
+  }
   removeEventListener(): void {}
 }
 
@@ -135,28 +141,40 @@ function makeFetch(plan: unknown): typeof fetch {
   // that call signature and not `fetch.preconnect`.
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/")) return new Response(null, { status: 404 });
+    if (rawUrl.startsWith("https://api.github.com/"))
+      return new Response(null, { status: 404 });
 
     const url = new URL(rawUrl, "http://localhost");
     if (url.pathname === "/api/plan") return Response.json(plan);
-    if (url.pathname === "/api/ai/capabilities") return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft") return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/ai/capabilities")
+      return Response.json({ available: false, providers: [] });
+    if (url.pathname === "/api/draft")
+      return Response.json({ error: "Not found" }, { status: 404 });
     if (url.pathname === "/api/draft/document") {
       const saved = savedDocumentDrafts.get(url.searchParams.get("path") ?? "");
       if (!saved || (init?.method ?? "GET") !== "GET") {
-        return saved ? Response.json({ ok: true }) : Response.json({ error: "Not found" }, { status: 404 });
+        return saved
+          ? Response.json({ ok: true })
+          : Response.json({ error: "Not found" }, { status: 404 });
       }
       return Response.json({ annotations: saved, globalAttachments: [] });
     }
     if (url.pathname === "/api/doc") {
       const filepath = url.searchParams.get("path") ?? "";
       const name = filepath.split("/").pop() ?? filepath;
-      return Response.json({ markdown: `# ${name}\n\nBody of ${name}.\n`, filepath, renderAs: "markdown" });
+      return Response.json({
+        markdown: `# ${name}\n\nBody of ${name}.\n`,
+        filepath,
+        renderAs: "markdown",
+      });
     }
     if (url.pathname === "/api/feedback" || url.pathname === "/api/approve") {
       submissions.push({
         endpoint: url.pathname === "/api/feedback" ? "feedback" : "approve",
-        ...(JSON.parse(String(init?.body ?? "{}")) as Omit<SubmittedBody, "endpoint">),
+        ...(JSON.parse(String(init?.body ?? "{}")) as Omit<
+          SubmittedBody,
+          "endpoint"
+        >),
       });
       if (url.pathname === "/api/feedback" && failFeedbackPosts > 0) {
         failFeedbackPosts -= 1;
@@ -181,12 +199,15 @@ function caretButton(): HTMLButtonElement | null {
 }
 
 function noteInput(): HTMLTextAreaElement | null {
-  return document.querySelector<HTMLTextAreaElement>("[data-decision-note-input]");
+  return document.querySelector<HTMLTextAreaElement>(
+    "[data-decision-note-input]"
+  );
 }
 
 function menuItem(labelPart: string): HTMLButtonElement | undefined {
-  return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
-    .find((el) => el.textContent?.includes(labelPart));
+  return Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+  ).find((el) => el.textContent?.includes(labelPart));
 }
 
 async function settle(): Promise<void> {
@@ -227,17 +248,30 @@ async function typeNote(text: string): Promise<void> {
   const input = noteInput();
   if (!input) throw new Error("note field is not open");
   await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )!.set!;
     setter.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
-async function pressNoteKey(key: string, init: KeyboardEventInit = {}): Promise<void> {
+async function pressNoteKey(
+  key: string,
+  init: KeyboardEventInit = {}
+): Promise<void> {
   const input = noteInput();
   if (!input) throw new Error("note field is not open");
   await act(async () => {
-    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      })
+    );
   });
   await settle();
 }
@@ -293,7 +327,14 @@ describe.if(hasDom)("annotate decision control", () => {
     await mountAnnotate();
 
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
     });
     await settle();
 
@@ -318,7 +359,9 @@ describe.if(hasDom)("annotate decision control", () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]!.text).toBe("tighten the intro");
     expect(body.feedback).toContain("tighten the intro");
-    expect(body.feedback!.startsWith(ANNOTATE_NO_FEEDBACK_SENTENCE)).toBe(false);
+    expect(body.feedback!.startsWith(ANNOTATE_NO_FEEDBACK_SENTENCE)).toBe(
+      false
+    );
     expect(body.nothingToSend).toBeUndefined();
   });
 
@@ -333,7 +376,9 @@ describe.if(hasDom)("annotate decision control", () => {
     await act(async () => caretButton()!.click());
     await settle();
 
-    const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    const items = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+    );
     expect(items).toHaveLength(1);
     expect(menuItem("Done with a note")).toBeUndefined();
   });
@@ -341,17 +386,19 @@ describe.if(hasDom)("annotate decision control", () => {
   test("the note rides alongside annotations already in the session", async () => {
     setStorageBackend(memoryBackend);
     seedAnnouncementsSeen();
-    seededExternalAnnotations = [{
-      id: "ext-1",
-      blockId: "",
-      startOffset: 0,
-      endOffset: 0,
-      type: "COMMENT",
-      text: "existing finding",
-      originalText: "Some body text.",
-      createdA: 1,
-      source: "eslint",
-    }];
+    seededExternalAnnotations = [
+      {
+        id: "ext-1",
+        blockId: "",
+        startOffset: 0,
+        endOffset: 0,
+        type: "COMMENT",
+        text: "existing finding",
+        originalText: "Some body text.",
+        createdA: 1,
+        source: "eslint",
+      },
+    ];
     await mountAnnotate();
     await settle();
     await settle();
@@ -363,7 +410,11 @@ describe.if(hasDom)("annotate decision control", () => {
     expect(submissions).toHaveLength(1);
     const annotations = submissions[0]!.annotations ?? [];
     expect(annotations.some((a) => a.text === "existing finding")).toBe(true);
-    expect(annotations.some((a) => a.type === "GLOBAL_COMMENT" && a.text === "also: ship it")).toBe(true);
+    expect(
+      annotations.some(
+        (a) => a.type === "GLOBAL_COMMENT" && a.text === "also: ship it"
+      )
+    ).toBe(true);
     expect(submissions[0]!.feedback).toContain("existing finding");
     expect(submissions[0]!.feedback).toContain("also: ship it");
   });
@@ -383,17 +434,19 @@ describe.if(hasDom)("annotate decision control", () => {
   test("discard confirm drops the annotations from the posted body", async () => {
     setStorageBackend(memoryBackend);
     seedAnnouncementsSeen();
-    seededExternalAnnotations = [{
-      id: "ext-1",
-      blockId: "",
-      startOffset: 0,
-      endOffset: 0,
-      type: "COMMENT",
-      text: "existing finding",
-      originalText: "Some body text.",
-      createdA: 1,
-      source: "eslint",
-    }];
+    seededExternalAnnotations = [
+      {
+        id: "ext-1",
+        blockId: "",
+        startOffset: 0,
+        endOffset: 0,
+        type: "COMMENT",
+        text: "existing finding",
+        originalText: "Some body text.",
+        createdA: 1,
+        source: "eslint",
+      },
+    ];
     await mountAnnotate();
     await settle();
     await settle();
@@ -406,8 +459,9 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
 
     // Frozen copy (maintainer-approved): 'Discard & finish' is the confirm.
-    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
-      .find((el) => el.textContent === "Discard & finish");
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((el) => el.textContent === "Discard & finish");
     if (!confirm) throw new Error("discard confirm did not open");
     expect(submissions).toHaveLength(0); // nothing sent before the confirm
     await act(async () => confirm.click());
@@ -494,14 +548,26 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
     expect(document.querySelector("[data-decision-popover]")).not.toBeNull();
 
-    const whileOpen = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    await act(async () => { document.body.dispatchEvent(whileOpen); });
+    const whileOpen = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      document.body.dispatchEvent(whileOpen);
+    });
     await settle();
     expect(whileOpen.defaultPrevented).toBe(true); // the popover's rung
     expect(document.querySelector("[data-decision-popover]")).toBeNull();
 
-    const whileClosed = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    await act(async () => { document.body.dispatchEvent(whileClosed); });
+    const whileClosed = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      document.body.dispatchEvent(whileClosed);
+    });
     // Not consumed by the decision layer: the annotate Esc ladder (bridge /
     // vim / draft rungs) still sees it.
     expect(whileClosed.defaultPrevented).toBe(false);
@@ -528,7 +594,8 @@ describe.if(hasDom)("annotate decision control", () => {
     })) as unknown as typeof window.matchMedia;
 
     await mount(annotatePlan(), () =>
-      document.getElementById("pn-compact-plan-review-trigger"));
+      document.getElementById("pn-compact-plan-review-trigger")
+    );
 
     await act(async () => {
       document.getElementById("pn-compact-plan-review-trigger")!.click();
@@ -536,7 +603,7 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
 
     const positive = document.querySelector<HTMLButtonElement>(
-      '[data-pn-compact-review-action="approve"]',
+      '[data-pn-compact-review-action="approve"]'
     );
     expect(positive).not.toBeNull();
     await act(async () => positive!.click());
@@ -551,17 +618,24 @@ describe.if(hasDom)("annotate decision control", () => {
 
 /** A file row in the folder session's sidebar tree (labelled without `.md`). */
 function fileButton(name: string): HTMLButtonElement | undefined {
-  return Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
-    .find((button) => button.textContent?.trim() === name);
+  return Array.from(
+    document.querySelectorAll<HTMLButtonElement>("button")
+  ).find((button) => button.textContent?.trim() === name);
 }
 
 /** The completion overlay's state attribute, or null while no overlay shows. */
 function completionState(): string | null {
-  return document.querySelector("[data-completion-state]")?.getAttribute("data-completion-state") ?? null;
+  return (
+    document
+      .querySelector("[data-completion-state]")
+      ?.getAttribute("data-completion-state") ?? null
+  );
 }
 
 function completionTitle(): string | null {
-  return document.querySelector("[data-completion-state] h2")?.textContent ?? null;
+  return (
+    document.querySelector("[data-completion-state] h2")?.textContent ?? null
+  );
 }
 
 /**
@@ -644,7 +718,7 @@ describe.if(hasDom)("annotate completion screen", () => {
     await mountAnnotate();
 
     const close = document.querySelector<HTMLButtonElement>(
-      'button[aria-label^="Close session without sending"]',
+      'button[aria-label^="Close session without sending"]'
     );
     if (!close) throw new Error("Close button not found");
     await act(async () => close.click());
@@ -661,33 +735,40 @@ describe.if(hasDom)("annotate completion screen", () => {
     seedAnnouncementsSeen();
     useImmediateHostClose();
     fileBrowserModule!.setFileTreeBackend({
-      loadTree: async () => Response.json({
-        tree: [
-          { name: "alpha.md", path: "alpha.md", type: "file" },
-          { name: "beta.md", path: "beta.md", type: "file" },
-        ],
-      }),
-      loadVaultTree: async () => Response.json({ error: "Unavailable" }, { status: 404 }),
+      loadTree: async () =>
+        Response.json({
+          tree: [
+            { name: "alpha.md", path: "alpha.md", type: "file" },
+            { name: "beta.md", path: "beta.md", type: "file" },
+          ],
+        }),
+      loadVaultTree: async () =>
+        Response.json({ error: "Unavailable" }, { status: 404 }),
       watchTrees: () => undefined,
     });
     // alpha.md carries a saved comment, merged in when the file opens.
-    savedDocumentDrafts.set("/repo/alpha.md", [{
-      id: "alpha-1",
-      blockId: "",
-      startOffset: 0,
-      endOffset: 0,
-      type: "COMMENT",
-      text: "alpha needs work",
-      originalText: "Body of alpha.md.",
-      createdA: 1,
-    }]);
-    await mount(annotatePlan({
-      plan: "",
-      mode: "annotate-folder",
-      filePath: "/repo",
-      projectRoot: "/repo",
-      documentDrafts: true,
-    }), () => fileButton("alpha"));
+    savedDocumentDrafts.set("/repo/alpha.md", [
+      {
+        id: "alpha-1",
+        blockId: "",
+        startOffset: 0,
+        endOffset: 0,
+        type: "COMMENT",
+        text: "alpha needs work",
+        originalText: "Body of alpha.md.",
+        createdA: 1,
+      },
+    ]);
+    await mount(
+      annotatePlan({
+        plan: "",
+        mode: "annotate-folder",
+        filePath: "/repo",
+        projectRoot: "/repo",
+        documentDrafts: true,
+      }),
+      () => fileButton("alpha")
+    );
 
     async function openFile(name: string): Promise<void> {
       await act(async () => fileButton(name)!.click());
@@ -710,17 +791,19 @@ describe.if(hasDom)("annotate completion screen", () => {
   test("discarding every annotation finishes on the Done screen", async () => {
     setStorageBackend(memoryBackend);
     seedAnnouncementsSeen();
-    seededExternalAnnotations = [{
-      id: "ext-1",
-      blockId: "",
-      startOffset: 0,
-      endOffset: 0,
-      type: "COMMENT",
-      text: "existing finding",
-      originalText: "Some body text.",
-      createdA: 1,
-      source: "eslint",
-    }];
+    seededExternalAnnotations = [
+      {
+        id: "ext-1",
+        blockId: "",
+        startOffset: 0,
+        endOffset: 0,
+        type: "COMMENT",
+        text: "existing finding",
+        originalText: "Some body text.",
+        createdA: 1,
+        source: "eslint",
+      },
+    ];
     await mountAnnotate();
     await settle();
     await settle();
@@ -729,8 +812,9 @@ describe.if(hasDom)("annotate completion screen", () => {
     await settle();
     await act(async () => menuItem("discard 1 annotation")!.click());
     await settle();
-    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
-      .find((el) => el.textContent === "Discard & finish");
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((el) => el.textContent === "Discard & finish");
     await act(async () => confirm!.click());
     await settle();
 

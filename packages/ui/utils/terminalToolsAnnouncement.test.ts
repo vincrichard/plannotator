@@ -1,11 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from "bun:test";
+
+import {
+  resetStorageBackend,
+  setStorageBackend,
+  type StorageBackend,
+} from "./storage";
 import {
   markTerminalToolsAnnouncementSeen,
   needsTerminalToolsAnnouncement,
   terminalToolsAnnouncementCanShow,
   type TerminalToolsAnnouncementGateState,
-} from './terminalToolsAnnouncement';
-import { resetStorageBackend, setStorageBackend, type StorageBackend } from './storage';
+} from "./terminalToolsAnnouncement";
 
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
@@ -30,8 +35,8 @@ afterEach(() => {
   resetStorageBackend();
 });
 
-describe('terminal tools announcement gate', () => {
-  test('marking it seen is what retires it, and nothing else writes', () => {
+describe("terminal tools announcement gate", () => {
+  test("marking it seen is what retires it, and nothing else writes", () => {
     setStorageBackend(memoryBackend);
 
     expect(needsTerminalToolsAnnouncement()).toBe(true);
@@ -43,16 +48,16 @@ describe('terminal tools announcement gate', () => {
     expect(needsTerminalToolsAnnouncement()).toBe(false);
   });
 
-  test('a value from a different announcement version does not count as seen', () => {
+  test("a value from a different announcement version does not count as seen", () => {
     setStorageBackend(memoryBackend);
-    memory.set('plannotator-announce-tui-herdr-seen', 'true');
+    memory.set("plannotator-announce-tui-herdr-seen", "true");
 
     // The house pattern is an exact version match, so bumping the version in
     // the module re-announces rather than silently staying dismissed.
     expect(needsTerminalToolsAnnouncement()).toBe(true);
   });
 
-  test('every suppressing condition independently withholds the dialog', () => {
+  test("every suppressing condition independently withholds the dialog", () => {
     expect(showable()).toBe(true);
     expect(showable({ announcementPending: false })).toBe(false);
     expect(showable({ isLoading: true })).toBe(false);
@@ -61,7 +66,7 @@ describe('terminal tools announcement gate', () => {
     expect(showable({ otherFirstRunDialogVisible: true })).toBe(false);
   });
 
-  test('suppression is deferral: the gate never touches the cookie', () => {
+  test("suppression is deferral: the gate never touches the cookie", () => {
     setStorageBackend(memoryBackend);
 
     showable({ readOnlySession: true });

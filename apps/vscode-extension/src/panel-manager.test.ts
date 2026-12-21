@@ -1,5 +1,7 @@
 import { describe, it, expect, spyOn, beforeEach, afterEach } from "bun:test";
+
 import * as vscode from "vscode";
+
 import { PanelManager } from "./panel-manager";
 
 describe("PanelManager", () => {
@@ -24,13 +26,23 @@ describe("PanelManager", () => {
       let disposeListener: (() => void) | null = null;
       return {
         webview: {
-          get html() { return captured.html; },
-          set html(v: string) { captured.html = v; },
-          onDidReceiveMessage() { return { dispose() {} }; },
-          postMessage() { return Promise.resolve(true); },
+          get html() {
+            return captured.html;
+          },
+          set html(v: string) {
+            captured.html = v;
+          },
+          onDidReceiveMessage() {
+            return { dispose() {} };
+          },
+          postMessage() {
+            return Promise.resolve(true);
+          },
         },
         reveal() {},
-        dispose() { disposeListener?.(); },
+        dispose() {
+          disposeListener?.();
+        },
         onDidDispose(listener: () => void) {
           disposeListener = listener;
           return { dispose() {} };
@@ -46,9 +58,7 @@ describe("PanelManager", () => {
 
     await manager.open("http://127.0.0.1:9999/review?id=42");
 
-    expect(captured.html).toContain(
-      'src="http://127.0.0.1:9999/review?id=42"',
-    );
+    expect(captured.html).toContain('src="http://127.0.0.1:9999/review?id=42"');
   });
 
   it("re-dispatches keystrokes forwarded from the app iframe", async () => {
@@ -83,9 +93,13 @@ describe("PanelManager", () => {
           onMessage = listener;
           return { dispose() {} };
         },
-        postMessage() { return Promise.resolve(true); },
+        postMessage() {
+          return Promise.resolve(true);
+        },
       },
-      onDidDispose() { return { dispose() {} }; },
+      onDidDispose() {
+        return { dispose() {} };
+      },
       dispose() {},
     })) as unknown as typeof vscode.window.createWebviewPanel);
     spies.push(spy);
@@ -98,9 +112,18 @@ describe("PanelManager", () => {
     spies.push(openSpy);
 
     await manager.open("http://127.0.0.1:9999/review?id=42");
-    await onMessage!({ type: "plannotator-open-external", url: "https://bitbucket.org/ws/repo/pull-requests/1" });
-    await onMessage!({ type: "plannotator-open-external", url: "javascript:alert(1)" });
-    await onMessage!({ type: "plannotator-open-external", url: "file:///etc/passwd" });
+    await onMessage!({
+      type: "plannotator-open-external",
+      url: "https://bitbucket.org/ws/repo/pull-requests/1",
+    });
+    await onMessage!({
+      type: "plannotator-open-external",
+      url: "javascript:alert(1)",
+    });
+    await onMessage!({
+      type: "plannotator-open-external",
+      url: "file:///etc/passwd",
+    });
 
     expect(opened).toEqual(["https://bitbucket.org/ws/repo/pull-requests/1"]);
   });
@@ -108,7 +131,7 @@ describe("PanelManager", () => {
   it("accepts open-external requests only from the app frame itself", async () => {
     const captured = stubWebviewPanel();
     await manager.open("http://127.0.0.1:9999/review?id=42");
-    expect(captured.html).toContain('e.source === app.contentWindow');
+    expect(captured.html).toContain("e.source === app.contentWindow");
   });
 
   it("uses asExternalUri resolved URL in iframe and CSP", async () => {
@@ -124,7 +147,7 @@ describe("PanelManager", () => {
 
     expect(envSpy).toHaveBeenCalled();
     expect(captured.html).toContain(
-      'src="https://localhost:8443/review?id=42"',
+      'src="https://localhost:8443/review?id=42"'
     );
     expect(captured.html).toContain("frame-src https://localhost:8443;");
   });

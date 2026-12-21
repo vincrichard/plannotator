@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { TextShimmer } from '@plannotator/ui/components/TextShimmer';
+import { TextShimmer } from "@plannotator/ui/components/TextShimmer";
+import React, { useState } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * One-time "Introducing Guided Reviews" announcement — same shell as
@@ -14,58 +14,63 @@ interface GuideIntroDialogProps {
   onDismiss: () => void;
 }
 
-const HERO_IMAGE_URL = 'https://plannotator.ai/assets/guided-review.webp';
+const HERO_IMAGE_URL = "https://plannotator.ai/assets/guided-review.webp";
 
-export const GuideIntroDialog: React.FC<GuideIntroDialogProps> = ({ isOpen, onDismiss }) => {
+export const GuideIntroDialog: React.FC<GuideIntroDialogProps> = ({
+  isOpen,
+  onDismiss,
+}) => {
   const [imageFailed, setImageFailed] = useState(false);
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/90 backdrop-blur-sm p-4">
+    <div className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
       {/* max-h clamp + scrollable body: the hero makes this panel taller
           than short viewports. */}
-      <div className="bg-card border border-border rounded-xl w-full max-w-5xl max-h-[calc(100vh-2rem)] shadow-2xl flex flex-col">
+      <div className="bg-card border-border flex max-h-[calc(100vh-2rem)] w-full max-w-5xl flex-col rounded-xl border shadow-2xl">
         {/* Header */}
-        <div className="p-7 border-b border-border">
-          <h3 className="font-semibold text-2xl">Introducing Guided Reviews</h3>
+        <div className="border-border border-b p-7">
+          <h3 className="text-2xl font-semibold">Introducing Guided Reviews</h3>
         </div>
 
-        <div className="p-7 flex flex-col gap-5 overflow-y-auto">
+        <div className="flex flex-col gap-5 overflow-y-auto p-7">
           {/* Hero. aspect ratio reserved so the panel doesn't jump on load. */}
           {!imageFailed && (
             <div className="aspect-[3476/2160] w-full">
               <img
                 src={HERO_IMAGE_URL}
                 alt="Guided review: chaptered changes with per-file summaries"
-                className="w-full h-full object-cover rounded-lg border border-border select-none"
+                className="border-border h-full w-full rounded-lg border object-cover select-none"
                 draggable={false}
                 onError={() => setImageFailed(true)}
               />
             </div>
           )}
 
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            A guided review organizes your changeset into ordered chapters, with the most
-            important changes first. Every file gets a brief summary of what changed. It is
-            generated on demand by your local agent CLI.
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            A guided review organizes your changeset into ordered chapters, with
+            the most important changes first. Every file gets a brief summary of
+            what changed. It is generated on demand by your local agent CLI.
           </p>
 
           {/* Launch hint: a compact mock of the app header with the Guide pill. */}
-          <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
-            <span className="bg-muted rounded-md text-xs font-medium px-2 py-1 select-none">
-              <TextShimmer duration={2.5} spread={1.5}>Guide</TextShimmer>
+          <div className="border-border bg-muted/40 flex items-center gap-3 rounded-lg border px-3 py-2">
+            <span className="bg-muted rounded-md px-2 py-1 text-xs font-medium select-none">
+              <TextShimmer duration={2.5} spread={1.5}>
+                Guide
+              </TextShimmer>
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-muted-foreground text-xs">
               Find Guide in the top left of the app header.
             </span>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-7 py-5 border-t border-border flex justify-end">
+        <div className="border-border flex justify-end border-t px-7 py-5">
           <button
             onClick={onDismiss}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
+            className="bg-primary text-primary-foreground rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
           >
             Got it
           </button>

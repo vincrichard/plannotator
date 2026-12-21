@@ -1,20 +1,23 @@
-import { useState, useEffect } from 'react';
-import type { DiffLineBgIntensity } from '@plannotator/shared/config';
-import { useTheme } from '@plannotator/ui/components/ThemeProvider';
-import { useConfigValue } from '@plannotator/ui/config';
-
+import type { DiffLineBgIntensity } from "@plannotator/shared/config";
+import { useTheme } from "@plannotator/ui/components/ThemeProvider";
+import { useConfigValue } from "@plannotator/ui/config";
 /**
  * The (colorTheme, mode) -> Shiki theme mapping moved to
  * `@plannotator/ui/utils/syntaxTheme` so the plan editor's markdown fences
  * resolve the same theme this diff pane does. Re-exported here because it is
  * the import path the review editor has always used.
  */
-import { resolveSyntaxTheme } from '@plannotator/ui/utils/syntaxTheme';
-import { tokenHoverUnderlineCss } from '../components/tokenHoverStyles';
-export { SHIKI_THEME_MAP, resolveSyntaxTheme } from '@plannotator/ui/utils/syntaxTheme';
+import { resolveSyntaxTheme } from "@plannotator/ui/utils/syntaxTheme";
+import { useState, useEffect } from "react";
+
+import { tokenHoverUnderlineCss } from "../components/tokenHoverStyles";
+export {
+  SHIKI_THEME_MAP,
+  resolveSyntaxTheme,
+} from "@plannotator/ui/utils/syntaxTheme";
 
 export interface PierreTheme {
-  type: 'dark' | 'light';
+  type: "dark" | "light";
   css: string;
   syntaxTheme?: { dark: string; light: string };
 }
@@ -50,9 +53,22 @@ interface IntensityConfig {
   hoverMixDark: number;
 }
 
-const INTENSITY_CONFIG: Record<Exclude<DiffLineBgIntensity, 'subtle'>, IntensityConfig> = {
-  normal: { restMixLight: 55, restMixDark: 45, hoverMixLight: 45, hoverMixDark: 35 },
-  strong: { restMixLight: 35, restMixDark: 25, hoverMixLight: 25, hoverMixDark: 15 },
+const INTENSITY_CONFIG: Record<
+  Exclude<DiffLineBgIntensity, "subtle">,
+  IntensityConfig
+> = {
+  normal: {
+    restMixLight: 55,
+    restMixDark: 45,
+    hoverMixLight: 45,
+    hoverMixDark: 35,
+  },
+  strong: {
+    restMixLight: 35,
+    restMixDark: 25,
+    hoverMixLight: 25,
+    hoverMixDark: 15,
+  },
 };
 
 /** Pierre's central hover rule mixes the rest bg by these shares toward the
@@ -102,7 +118,10 @@ const EMPHASIS_LIGHTNESS_SHIFT = 0.07;
  * "hide emphasis when diff bg is off" rule so that toggle behaves consistently
  * at every intensity.
  */
-export function buildLineBgOverrides(intensity: DiffLineBgIntensity, mode: 'light' | 'dark'): string {
+export function buildLineBgOverrides(
+  intensity: DiffLineBgIntensity,
+  mode: "light" | "dark"
+): string {
   // The library's word-emphasis rule (`[data-line-type=…] [data-diff-span] {
   // background-color: var(--diffs-bg-addition-emphasis); }`) is NOT gated on
   // `[data-background]`, so disabling diff backgrounds still leaves chips
@@ -131,7 +150,7 @@ export function buildLineBgOverrides(intensity: DiffLineBgIntensity, mode: 'ligh
   const changedLine =
     "[data-background] :is([data-line-type='change-addition'], [data-line-type='change-deletion'])" +
     ":is([data-line], [data-no-newline])";
-  if (intensity === 'subtle') {
+  if (intensity === "subtle") {
     // Keep Pierre's rest bg untouched, but pin the hovered finals to the
     // 1.2.x values (see SUBTLE_HOVER_FINALS). Per-type split preserved:
     // 1.2.x deletion hover was 80/75, addition 80/70.
@@ -150,9 +169,10 @@ export function buildLineBgOverrides(intensity: DiffLineBgIntensity, mode: 'ligh
     `;
   }
   const cfg = INTENSITY_CONFIG[intensity];
-  const lShift = mode === 'dark'
-    ? `+ ${EMPHASIS_LIGHTNESS_SHIFT}`
-    : `- ${EMPHASIS_LIGHTNESS_SHIFT}`;
+  const lShift =
+    mode === "dark"
+      ? `+ ${EMPHASIS_LIGHTNESS_SHIFT}`
+      : `- ${EMPHASIS_LIGHTNESS_SHIFT}`;
   return `
     ${changedLine}:not([data-hovered]) {
       --mix-light: ${cfg.restMixLight}%;
@@ -215,15 +235,25 @@ export function usePierreTheme(options?: {
   const fontSize = options?.fontSize;
   const showFileHeader = options?.showFileHeader ?? false;
   const compactTouchLayout = options?.compactTouchLayout === true;
-  const compactTouchCSS = compactTouchLayout ? COMPACT_TOUCH_GUTTER_UTILITY_CSS : '';
-  const lineBgIntensity = useConfigValue('diffLineBgIntensity');
+  const compactTouchCSS = compactTouchLayout
+    ? COMPACT_TOUCH_GUTTER_UTILITY_CSS
+    : "";
+  const lineBgIntensity = useConfigValue("diffLineBgIntensity");
 
   const [pierreTheme, setPierreTheme] = useState<PierreTheme>(() => {
     const styles = getComputedStyle(document.documentElement);
-    const bg = styles.getPropertyValue('--background').trim();
-    const fg = styles.getPropertyValue('--foreground').trim();
-    if (!bg || !fg) return { type: resolvedMode ?? 'dark', css: '', syntaxTheme: resolveSyntaxTheme(colorTheme, resolvedMode ?? 'dark') };
-    return { type: resolvedMode ?? 'dark', syntaxTheme: resolveSyntaxTheme(colorTheme, resolvedMode ?? 'dark'), css: `
+    const bg = styles.getPropertyValue("--background").trim();
+    const fg = styles.getPropertyValue("--foreground").trim();
+    if (!bg || !fg)
+      return {
+        type: resolvedMode ?? "dark",
+        css: "",
+        syntaxTheme: resolveSyntaxTheme(colorTheme, resolvedMode ?? "dark"),
+      };
+    return {
+      type: resolvedMode ?? "dark",
+      syntaxTheme: resolveSyntaxTheme(colorTheme, resolvedMode ?? "dark"),
+      css: `
       :host, [data-diff], [data-file], [data-diffs-header], [data-error-wrapper], [data-virtualizer-buffer] {
         --diffs-bg: ${bg} !important; --diffs-fg: ${fg} !important;
         --diffs-dark-bg: ${bg}; --diffs-light-bg: ${bg}; --diffs-dark: ${fg}; --diffs-light: ${fg};
@@ -232,28 +262,32 @@ export function usePierreTheme(options?: {
       :host { --diffs-bg-separator-override: color-mix(in srgb, ${fg} 8%, ${bg}); }
       [data-separator='line-info'], [data-separator='line-info-basic'] { height: 24px !important; }
       [data-separator='line-info'] { margin-block: 4px !important; }
-      ${buildLineBgOverrides(lineBgIntensity, resolvedMode ?? 'dark')}
+      ${buildLineBgOverrides(lineBgIntensity, resolvedMode ?? "dark")}
       ${reviewRowCSS}
       ${compactTouchCSS}
-    `};
+    `,
+    };
   });
 
   useEffect(() => {
     requestAnimationFrame(() => {
       const styles = getComputedStyle(document.documentElement);
-      const bg = styles.getPropertyValue('--background').trim();
-      const fg = styles.getPropertyValue('--foreground').trim();
-      const muted = styles.getPropertyValue('--muted').trim();
-      const mutedFg = styles.getPropertyValue('--muted-foreground').trim();
-      const border = styles.getPropertyValue('--border').trim();
-      const primary = styles.getPropertyValue('--primary').trim();
+      const bg = styles.getPropertyValue("--background").trim();
+      const fg = styles.getPropertyValue("--foreground").trim();
+      const muted = styles.getPropertyValue("--muted").trim();
+      const mutedFg = styles.getPropertyValue("--muted-foreground").trim();
+      const border = styles.getPropertyValue("--border").trim();
+      const primary = styles.getPropertyValue("--primary").trim();
       if (!bg || !fg) return;
 
-      const fontCSS = fontFamily || fontSize ? `
+      const fontCSS =
+        fontFamily || fontSize
+          ? `
           pre, code, [data-line-content], [data-column-number] {
-            ${fontFamily ? `font-family: '${fontFamily}', monospace !important;` : ''}
-            ${fontSize ? `font-size: ${fontSize} !important; line-height: 1.5 !important;` : ''}
-          }` : '';
+            ${fontFamily ? `font-family: '${fontFamily}', monospace !important;` : ""}
+            ${fontSize ? `font-size: ${fontSize} !important; line-height: 1.5 !important;` : ""}
+          }`
+          : "";
 
       setPierreTheme({
         type: resolvedMode,
@@ -270,7 +304,7 @@ export function usePierreTheme(options?: {
           pre, code { background-color: ${bg} !important; }
           [data-file-info] { background-color: ${muted} !important; }
           [data-column-number] { background-color: ${bg} !important; }
-          ${showFileHeader ? '' : '[data-diffs-header] [data-title] { display: none !important; }'}
+          ${showFileHeader ? "" : "[data-diffs-header] [data-title] { display: none !important; }"}
           [data-diff-type='split'][data-overflow='scroll'] {
             grid-template-columns:
               minmax(0, var(--split-left, 1fr))
@@ -289,7 +323,7 @@ export function usePierreTheme(options?: {
              is already 0 upstream. */
           [data-code] { scrollbar-width: none !important; }
           [data-code]::-webkit-scrollbar { height: 0 !important; }
-          .pn-token-hover {${tokenHoverUnderlineCss(primary || 'oklch(0.70 0.20 280)')}
+          .pn-token-hover {${tokenHoverUnderlineCss(primary || "oklch(0.70 0.20 280)")}
           }
           .pn-token-nav {
             text-decoration-thickness: 2px;
@@ -352,7 +386,15 @@ export function usePierreTheme(options?: {
         `,
       });
     });
-  }, [resolvedMode, colorTheme, fontFamily, fontSize, showFileHeader, lineBgIntensity, compactTouchCSS]);
+  }, [
+    resolvedMode,
+    colorTheme,
+    fontFamily,
+    fontSize,
+    showFileHeader,
+    lineBgIntensity,
+    compactTouchCSS,
+  ]);
 
   return pierreTheme;
 }

@@ -40,18 +40,20 @@ Top-level return, `packages/review-editor/App.tsx:2250-2256`:
 
 ```tsx
 <button
-  onClick={() => setIsFileTreeOpen(prev => !prev)}
-  className={`p-1 rounded-md transition-all focus-visible:outline-none ${
+  onClick={() => setIsFileTreeOpen((prev) => !prev)}
+  className={`rounded-md p-1 transition-all focus-visible:outline-none ${
     isFileTreeOpen
-      ? 'text-primary'
-      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+      ? "text-primary"
+      : "text-muted-foreground hover:text-foreground hover:bg-muted"
   }`}
-  title={isFileTreeOpen ? 'Hide file tree' : 'Show file tree'}
+  title={isFileTreeOpen ? "Hide file tree" : "Show file tree"}
 >
-  <FolderTree className="w-3.5 h-3.5" />
+  <FolderTree className="h-3.5 w-3.5" />
 </button>
 ```
+
 Divider immediately after: `<div className="w-px h-5 bg-border/50 mx-1 hidden md:block" />` (`App.tsx:2273`).
+
 - There is no existing header "pill/badge button" component exactly like what ADR 006 describes (a labeled, clickable badge, not just an icon button). The closest conventions to borrow from:
   - **Destination dropdown button** (`App.tsx:2334-2348`): `flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-muted hover:bg-muted/80 transition-colors` — this is the right shape for a labeled pill button with an icon + text, active/inactive via background tint.
   - **`CountBadge`** (`packages/review-editor/components/CountBadge.tsx`) — "Compact mono count badge — consistent across file tree, annotations, and AI tabs," used for numeric counts, not labels.
@@ -73,8 +75,7 @@ Both providers wrap the entire screen **above** the header/content div (`App.tsx
 
 - **`packages/server/review.ts`** matches routes with a flat, ordered `if (url.pathname === "..." && req.method === "...")` chain inside the request handler (e.g. `review.ts:1037,1087,1103,1131,1162,1167,...,2039,2065`), with regex used only for path params: Tour's two routes are the exact precedent —
   - `GET /api/tour/:jobId` → `url.pathname.match(/^\/api\/tour\/[^/]+$/)` (`review.ts:1016-1021`)
-  - `PUT /api/tour/:jobId/checklist` → `url.pathname.match(/^\/api\/tour\/([^/]+)\/checklist$/)` (`review.ts:1024-1029`)
-  A guide job-result endpoint (`GET /api/guide/:jobId`) and a "mark page reviewed" endpoint (`PUT /api/guide/:jobId/checklist` or similar) would follow this exact shape, added next to the Tour block (`review.ts:~1015-1030`).
+  - `PUT /api/tour/:jobId/checklist` → `url.pathname.match(/^\/api\/tour\/([^/]+)\/checklist$/)` (`review.ts:1024-1029`) A guide job-result endpoint (`GET /api/guide/:jobId`) and a "mark page reviewed" endpoint (`PUT /api/guide/:jobId/checklist` or similar) would follow this exact shape, added next to the Tour block (`review.ts:~1015-1030`).
 - **`apps/pi-extension/server/serverReview.ts`** is **hand-maintained**, not generated — confirmed by `apps/pi-extension/vendor.sh`. Vendoring only copies **business-logic modules** verbatim (with import-path rewrites) into `apps/pi-extension/generated/`: `packages/shared/*.ts` (a large allow-list, `vendor.sh:9`), select `packages/server/*.ts` modules (`agent-review-message`, `codex-review`, `claude-review`, `review-findings`, `marker-review`, `path-utils`, `review-skill-loader`, `vendor.sh:15-25`), and `packages/server/tour/tour-review.ts` specifically (`vendor.sh:28-36`, imported by `serverReview.ts:103` as `../generated/tour-review.js`). **The HTTP route wiring itself is not vendored** — `serverReview.ts` re-implements the same route matching by hand using `node:http` primitives (regex-matched paths at `serverReview.ts:960-977`, mirroring `review.ts` almost line-for-line for the Tour routes). CLAUDE.md's "both implementations must be updated" applies literally here: adding guide routes means (a) writing `packages/server/guide/guide-review.ts` (mirroring `packages/server/tour/tour-review.ts`'s shape — job provider, schema, parser, in-memory result store), (b) adding it to `vendor.sh`'s vendored-file list (a one-line addition to the `tour-review` block's pattern, `vendor.sh:28-36`), and (c) hand-adding the matching `if (url.pathname.match(...))` blocks to `serverReview.ts` next to its existing Tour block (`serverReview.ts:959-977`).
 
 ## 7. Implications for the guide takeover
@@ -82,12 +83,14 @@ Both providers wrap the entire screen **above** the header/content div (`App.tsx
 **State**: one flag owns "is the guide open" — a plain `useState<boolean>` (`guideOpen`) or `useState<'dock'|'guide'>('view')`, declared next to `isFileTreeOpen` (`App.tsx:216`). It does not need to be layered onto `isFileTreeOpen`/`reviewSidebar` — those keep their own state untouched while the guide is open, so returning to the dock view restores exactly what was there. Persist a `guideSeen`/last-view cookie setting via `packages/ui/config/settings.ts` (cookie-only `SettingDef`, modeled on `reviewPanelView`) only if product wants the empty-state landing to remember first-time-vs-returning status; the open/closed guide state itself is transient (not persisted across reloads), matching Tour's in-memory-only precedent.
 
 **Render approach — CSS-hide the dock, don't unmount it.** Do not reuse the `files.length > 0` conditional-unmount pattern (`App.tsx:2809-2818`) for the guide toggle — that pattern already discards dock layout on remount and is only tolerable there because it's tied to an actual content change. Concretely:
+
 - Wrap the center-dock `<div className="flex-1 min-w-0 overflow-hidden relative">` (`App.tsx:2793`) with a container whose visibility is CSS-driven by `guideOpen` (e.g. `hidden` class, or `display: none` / absolute-position-off-screen) rather than conditionally rendering `null`. `DockviewReact` and its `dockApi` stay mounted and untouched underneath.
 - Gate the file-tree panel siblings (`App.tsx:2672,2725`) with `&& !guideOpen` — these can unmount safely; the only state that must survive is dock layout, and `isFileTreeOpen`/`fileTreeResize.width` are cheap plain state that already reconstructs fine.
 - Render the new guide screen as a sibling **inside the main content row** (`App.tsx:2671`+), conditioned on `guideOpen`, occupying the space the file-tree + dock would otherwise take. The right sidebar (`reviewSidebar.isOpen` block, `App.tsx:2874`+) can remain rendered as-is per ADR 006 ("right sidebar may remain") — no change needed there.
 - The header (`App.tsx:2258-2668`) is untouched by `guideOpen`; only the file-tree toggle button's visual state and the new Guide badge need to react to it.
 
 **Insertion points**:
+
 - Guide badge: after the file-tree-toggle divider, `App.tsx:2274` (new JSX, styled per §3).
 - `guideOpen` state: near `App.tsx:216`.
 - `toggleGuide` shortcut action: `packages/review-editor/shortcuts.ts`, in `reviewEditorShortcuts.shortcuts` next to `toggleFileTree`/`toggleSidebar`/`toggleTour` (`shortcuts.ts:58-76`); wire the handler where `useReviewEditorShortcuts` is invoked in `App.tsx`.
@@ -96,6 +99,7 @@ Both providers wrap the entire screen **above** the header/content div (`App.tsx
 - Guide "Reviewed" checkbox persistence: in-memory `Map` keyed by job id inside the new guide-review module, same shape as `tourChecklists` (`tour-review.ts:535,543`), exposed via a `PUT /api/guide/:jobId/checklist`-style route.
 
 **What NOT to disturb**:
+
 - The diff-switch machinery (`draftKey = contentHash(currentPatch)` recomputation on every switch, `review.ts:1210,1251,1375,1488`; the `{ superseded: true }` guard on concurrent `/api/diff/switch` calls documented in CLAUDE.md) runs independently of what's on screen. Because the guide takeover CSS-hides rather than unmounts the dock, in-flight diff switches, freshness polling (`useDiffFreshness`), and PR-context streaming keep running unaffected whether the guide is open or not — do not gate any of that on `guideOpen`.
 - `handleDockReady`'s one-time panel bootstrap (`App.tsx:709-740`, `needsInitialDiffPanel.current` effect at `App.tsx:876-883`) must not re-fire when toggling the guide — this is exactly why unmounting the dock is the wrong approach; CSS-hide guarantees `dockApi` and its ref-gated effects never see a fresh mount.
 - `ReviewStateContext`/`JobLogsProvider` composition (`App.tsx:2253-2254`) does not need to change — the guide consumes it as a sibling deeper in the tree, the same way `TourDialog` already does.

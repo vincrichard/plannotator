@@ -1,16 +1,19 @@
-import { useCallback, useRef } from 'react';
 import {
   useAIChat as useSharedAIChat,
   type AIChatEntry,
   type AIRetryOptions,
   type AskAIParams,
   type PendingPermission,
-} from '@plannotator/ui/hooks/useAIChat';
-import { buildReviewContextPreamble, buildSessionReviewIdentity } from '@plannotator/ui/utils/aiPrompt';
+} from "@plannotator/ui/hooks/useAIChat";
+import {
+  buildReviewContextPreamble,
+  buildSessionReviewIdentity,
+} from "@plannotator/ui/utils/aiPrompt";
+import { useCallback, useRef } from "react";
 export type { AIChatEntry, PendingPermission };
 
 interface Viewing {
-  scope: 'all' | 'file';
+  scope: "all" | "file";
   filePath?: string;
 }
 
@@ -46,7 +49,7 @@ export function useAIChat({
 }: UseAIChatOptions) {
   const chat = useSharedAIChat({
     context: {
-      mode: 'code-review',
+      mode: "code-review",
       review: { patch, diffType, base: base ?? undefined },
     },
     providerId,
@@ -75,7 +78,11 @@ export function useAIChat({
         // in its context window for good.
         lastSentContextRef.current = undefined;
         const contextPreamble = buildSessionReviewIdentity(identityRef.current);
-        return chat.ask({ viewing: viewingRef.current, contextPreamble, ...params });
+        return chat.ask({
+          viewing: viewingRef.current,
+          contextPreamble,
+          ...params,
+        });
       }
       const ctx = reviewContextRef.current;
       // Send the full context when this question starts a fresh underlying
@@ -83,12 +90,17 @@ export function useAIChat({
       // nulls sessionId but keeps messages, so a string-only diff would miss it)
       // or when the viewed changeset itself changed.
       const freshSession = !chat.sessionId;
-      const changed = freshSession || (ctx ?? '') !== (lastSentContextRef.current ?? '');
+      const changed =
+        freshSession || (ctx ?? "") !== (lastSentContextRef.current ?? "");
       const contextPreamble = buildReviewContextPreamble(ctx, { changed });
       lastSentContextRef.current = ctx;
-      return chat.ask({ viewing: viewingRef.current, contextPreamble, ...params });
+      return chat.ask({
+        viewing: viewingRef.current,
+        contextPreamble,
+        ...params,
+      });
     },
-    [chat, sessionBridge],
+    [chat, sessionBridge]
   );
 
   // Re-asking on a separate provider starts a fresh session there, so it gets
@@ -100,10 +112,13 @@ export function useAIChat({
       lastSentContextRef.current = ctx;
       return chat.retry(questionId, {
         ...options,
-        params: { ...options.params, contextPreamble: buildReviewContextPreamble(ctx, { changed: true }) },
+        params: {
+          ...options.params,
+          contextPreamble: buildReviewContextPreamble(ctx, { changed: true }),
+        },
       });
     },
-    [chat],
+    [chat]
   );
 
   return { ...chat, ask, retry };

@@ -13,10 +13,10 @@
  * random port, and localStorage is scoped by origin including port.
  */
 
-import { storage } from './storage';
+import { storage } from "./storage";
 
-const STORAGE_KEY = 'plannotator-agent-switch';
-const CUSTOM_NAME_KEY = 'plannotator-agent-custom';
+const STORAGE_KEY = "plannotator-agent-switch";
+const CUSTOM_NAME_KEY = "plannotator-agent-custom";
 
 // AgentSwitchOption is now a string to support dynamic agent names from OpenCode
 export type AgentSwitchOption = string;
@@ -27,21 +27,37 @@ export interface AgentSwitchSettings {
 }
 
 // Fallback options when API is unavailable or for non-OpenCode origins
-export const AGENT_OPTIONS: { value: string; label: string; description: string }[] = [
-  { value: 'build', label: 'Build', description: 'Switch to build agent after approval' },
-  { value: 'custom', label: 'Custom', description: 'Switch to a custom agent after approval' },
-  { value: 'disabled', label: 'Disabled', description: 'Stay on current agent after approval' },
+export const AGENT_OPTIONS: {
+  value: string;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: "build",
+    label: "Build",
+    description: "Switch to build agent after approval",
+  },
+  {
+    value: "custom",
+    label: "Custom",
+    description: "Switch to a custom agent after approval",
+  },
+  {
+    value: "disabled",
+    label: "Disabled",
+    description: "Stay on current agent after approval",
+  },
 ];
 
 /** UI surface asking for the setting — only affects the unset default. */
-export type AgentSwitchSurface = 'plan' | 'review';
+export type AgentSwitchSurface = "plan" | "review";
 
 const PLAN_DEFAULT_SETTINGS: AgentSwitchSettings = {
-  switchTo: 'build',
+  switchTo: "build",
 };
 
 const REVIEW_DEFAULT_SETTINGS: AgentSwitchSettings = {
-  switchTo: 'disabled',
+  switchTo: "disabled",
 };
 
 /**
@@ -49,8 +65,10 @@ const REVIEW_DEFAULT_SETTINGS: AgentSwitchSettings = {
  * Plan approval hands off to the build agent (historical behavior); review
  * feedback stays on the current agent.
  */
-export function getAgentSwitchDefaults(surface: AgentSwitchSurface = 'plan'): AgentSwitchSettings {
-  return surface === 'review' ? REVIEW_DEFAULT_SETTINGS : PLAN_DEFAULT_SETTINGS;
+export function getAgentSwitchDefaults(
+  surface: AgentSwitchSurface = "plan"
+): AgentSwitchSettings {
+  return surface === "review" ? REVIEW_DEFAULT_SETTINGS : PLAN_DEFAULT_SETTINGS;
 }
 
 /**
@@ -58,7 +76,9 @@ export function getAgentSwitchDefaults(surface: AgentSwitchSurface = 'plan'): Ag
  * An explicit user choice applies to every surface; only the unset default
  * varies by surface.
  */
-export function getAgentSwitchSettings(surface: AgentSwitchSurface = 'plan'): AgentSwitchSettings {
+export function getAgentSwitchSettings(
+  surface: AgentSwitchSurface = "plan"
+): AgentSwitchSettings {
   const stored = storage.getItem(STORAGE_KEY);
   const customName = storage.getItem(CUSTOM_NAME_KEY) || undefined;
 
@@ -83,14 +103,16 @@ export function saveAgentSwitchSettings(settings: AgentSwitchSettings): void {
  * Get the effective agent name for switching
  * Returns undefined if disabled, otherwise returns the agent name
  */
-export function getEffectiveAgentName(settings: AgentSwitchSettings): string | undefined {
-  if (settings.switchTo === 'disabled') {
+export function getEffectiveAgentName(
+  settings: AgentSwitchSettings
+): string | undefined {
+  if (settings.switchTo === "disabled") {
     return undefined;
   }
-  if (settings.switchTo === 'custom' && settings.customName) {
+  if (settings.switchTo === "custom" && settings.customName) {
     return settings.customName;
   }
-  if (settings.switchTo === 'custom') {
+  if (settings.switchTo === "custom") {
     return undefined;
   }
   return settings.switchTo;

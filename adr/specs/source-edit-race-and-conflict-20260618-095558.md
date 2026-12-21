@@ -144,8 +144,8 @@ On a `409 conflict` save response, build an enabled `sourceSave` snapshot from t
 Implementation shape in `packages/editor/App.tsx`:
 
 ```ts
-if (!data.ok && data.code === 'conflict') {
-  if (typeof data.currentText === 'string') {
+if (!data.ok && data.code === "conflict") {
+  if (typeof data.currentText === "string") {
     const conflictSourceSave = {
       ...activeSourceSave,
       hash: data.currentHash,
@@ -163,8 +163,9 @@ if (!data.ok && data.code === 'conflict') {
     // update edit stats/toast like the current conflict path
   } else {
     editableDocuments.markError(activeDocument.key, message);
-    toast.error('File changed on disk', {
-      description: 'Plannotator could not load the latest disk version. Try saving again.',
+    toast.error("File changed on disk", {
+      description:
+        "Plannotator could not load the latest disk version. Try saving again.",
     });
   }
   return true;

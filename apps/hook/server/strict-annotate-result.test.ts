@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   link,
   mkdtemp,
@@ -11,9 +12,9 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import {
   annotateOutcomeExitCode,
   annotateStartupFailureExitCode,
@@ -34,16 +35,16 @@ async function makeTemporaryDirectory(): Promise<string> {
 
 afterEach(async () => {
   await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true }),
-    ),
+    temporaryDirectories
+      .splice(0)
+      .map((directory) => rm(directory, { recursive: true, force: true }))
   );
 });
 
 describe("strict annotate result serialization", () => {
   test("serializes approval without feedback", () => {
     expect(
-      serializeStrictAnnotateResult({ approved: true, feedback: "" }),
+      serializeStrictAnnotateResult({ approved: true, feedback: "" })
     ).toBe('{"decision":"approved"}');
   });
 
@@ -52,10 +53,8 @@ describe("strict annotate result serialization", () => {
       serializeStrictAnnotateResult({
         approved: true,
         feedback: "Keep the cache bounded.",
-      }),
-    ).toBe(
-      '{"decision":"approved","feedback":"Keep the cache bounded."}',
-    );
+      })
+    ).toBe('{"decision":"approved","feedback":"Keep the cache bounded."}');
   });
 
   test("serializes annotated and dismissed decisions", () => {
@@ -64,11 +63,11 @@ describe("strict annotate result serialization", () => {
         approved: false,
         exit: false,
         feedback: "revise",
-      }),
+      })
     ).toBe('{"decision":"annotated","feedback":"revise"}');
-    expect(
-      serializeStrictAnnotateResult({ exit: true, feedback: "" }),
-    ).toBe('{"decision":"dismissed"}');
+    expect(serializeStrictAnnotateResult({ exit: true, feedback: "" })).toBe(
+      '{"decision":"dismissed"}'
+    );
   });
 });
 
@@ -77,60 +76,56 @@ describe("strict annotate exit policy", () => {
     expect(
       annotateOutcomeExitCode(
         { approved: false, exit: false, feedback: "revise" },
-        true,
-      ),
+        true
+      )
     ).toBe(1);
     expect(
-      annotateOutcomeExitCode({ approved: true, feedback: "" }, true),
+      annotateOutcomeExitCode({ approved: true, feedback: "" }, true)
     ).toBe(0);
   });
 
   test("keeps legacy outcomes successful", () => {
-    expect(
-      annotateOutcomeExitCode({ exit: true, feedback: "" }, false),
-    ).toBe(0);
+    expect(annotateOutcomeExitCode({ exit: true, feedback: "" }, false)).toBe(
+      0
+    );
   });
 
   test("reserves exit 2 for gate errors, distinct from decision outcomes", () => {
     // grep convention: 0 = approved, 1 = negative human outcome,
     // 2 = the gate itself was misconfigured or could not start.
     expect(STRICT_GATE_ERROR_EXIT_CODE).toBe(2);
-    expect(
-      annotateOutcomeExitCode({ exit: true, feedback: "" }, true),
-    ).toBe(1);
+    expect(annotateOutcomeExitCode({ exit: true, feedback: "" }, true)).toBe(1);
   });
 });
 
 describe("annotate startup failure exit codes", () => {
   test("keeps legacy startup failures on exit 1", () => {
-    expect(
-      annotateStartupFailureExitCode({ requireApproval: false }),
-    ).toBe(1);
+    expect(annotateStartupFailureExitCode({ requireApproval: false })).toBe(1);
     expect(
       annotateStartupFailureExitCode({
         requireApproval: false,
         resultFile: undefined,
-      }),
+      })
     ).toBe(1);
   });
 
   test("routes strict startup failures to the gate error code", () => {
     // A mistyped path is a configuration error, not "the reviewer requested
     // changes" — exit 1 would make automation misread it as a rejection.
-    expect(
-      annotateStartupFailureExitCode({ requireApproval: true }),
-    ).toBe(STRICT_GATE_ERROR_EXIT_CODE);
+    expect(annotateStartupFailureExitCode({ requireApproval: true })).toBe(
+      STRICT_GATE_ERROR_EXIT_CODE
+    );
     expect(
       annotateStartupFailureExitCode({
         requireApproval: false,
         resultFile: "/tmp/result.json",
-      }),
+      })
     ).toBe(STRICT_GATE_ERROR_EXIT_CODE);
     expect(
       annotateStartupFailureExitCode({
         requireApproval: true,
         resultFile: "/tmp/result.json",
-      }),
+      })
     ).toBe(STRICT_GATE_ERROR_EXIT_CODE);
   });
 
@@ -141,14 +136,11 @@ describe("annotate startup failure exit codes", () => {
     // its code from the parsed strict options. The failure classes live in
     // annotate-resolution.ts, which returns them instead of exiting; index.ts
     // maps every returned failure onto the helper.
-    const source = readFileSync(
-      join(import.meta.dir, "index.ts"),
-      "utf8",
-    );
+    const source = readFileSync(join(import.meta.dir, "index.ts"), "utf8");
     const start = source.indexOf('} else if (args[0] === "annotate") {');
     const end = source.indexOf(
       '} else if (args[0] === "annotate-last" || args[0] === "last") {',
-      start,
+      start
     );
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
@@ -175,9 +167,9 @@ describe("annotate startup failure exit codes", () => {
       expect(
         annotateStartupBlock
           .slice(0, site)
-          .lastIndexOf("exitAnnotateStartupFailure("),
+          .lastIndexOf("exitAnnotateStartupFailure(")
       ).toBeGreaterThan(
-        annotateStartupBlock.slice(0, site).lastIndexOf("console.error("),
+        annotateStartupBlock.slice(0, site).lastIndexOf("console.error(")
       );
     }
 
@@ -185,7 +177,7 @@ describe("annotate startup failure exit codes", () => {
     // every failure class must be present there and none may exit directly.
     const resolutionSource = readFileSync(
       join(import.meta.dir, "annotate-resolution.ts"),
-      "utf8",
+      "utf8"
     );
     expect(resolutionSource).not.toContain("process.exit");
     for (const failure of [
@@ -204,10 +196,10 @@ describe("annotate startup failure exit codes", () => {
 describe("atomic annotate result publication", () => {
   test("resolves relative result paths from the invocation directory", () => {
     expect(
-      resolveResultFilePath("results/review.json", "/workspace/project"),
+      resolveResultFilePath("results/review.json", "/workspace/project")
     ).toBe("/workspace/project/results/review.json");
     expect(
-      resolveResultFilePath("/var/tmp/review.json", "/workspace/project"),
+      resolveResultFilePath("/var/tmp/review.json", "/workspace/project")
     ).toBe("/var/tmp/review.json");
   });
 
@@ -216,13 +208,10 @@ describe("atomic annotate result publication", () => {
     const resultFile = join(directory, "result.json");
 
     await assertResultPathAvailable(resultFile);
-    await writeAnnotateResultFile(
-      resultFile,
-      '{"decision":"approved"}',
-    );
+    await writeAnnotateResultFile(resultFile, '{"decision":"approved"}');
 
     expect(await readFile(resultFile, "utf8")).toBe(
-      '{"decision":"approved"}\n',
+      '{"decision":"approved"}\n'
     );
     if (process.platform !== "win32") {
       expect((await stat(resultFile)).mode & 0o077).toBe(0);
@@ -237,13 +226,13 @@ describe("atomic annotate result publication", () => {
     await writeFile(existingResult, "existing", "utf8");
 
     await expect(
-      assertResultPathAvailable(missingParentResult),
+      assertResultPathAvailable(missingParentResult)
     ).rejects.toThrow(
-      `Result file parent does not exist: ${join(directory, "missing")}`,
+      `Result file parent does not exist: ${join(directory, "missing")}`
     );
-    await expect(
-      assertResultPathAvailable(existingResult),
-    ).rejects.toThrow(`Result file already exists: ${existingResult}`);
+    await expect(assertResultPathAvailable(existingResult)).rejects.toThrow(
+      `Result file already exists: ${existingResult}`
+    );
     expect(await readdir(directory)).toEqual(["existing.json"]);
   });
 
@@ -254,10 +243,10 @@ describe("atomic annotate result publication", () => {
       const resultFile = join(directory, "result.json");
       await symlink(join(directory, "missing-target"), resultFile);
 
-      await expect(
-        assertResultPathAvailable(resultFile),
-      ).rejects.toThrow(`Result file already exists: ${resultFile}`);
-    },
+      await expect(assertResultPathAvailable(resultFile)).rejects.toThrow(
+        `Result file already exists: ${resultFile}`
+      );
+    }
   );
 
   test("never overwrites a destination created after validation", async () => {
@@ -267,10 +256,7 @@ describe("atomic annotate result publication", () => {
     await writeFile(resultFile, "raced", { mode: 0o600 });
 
     await expect(
-      writeAnnotateResultFile(
-        resultFile,
-        '{"decision":"approved"}',
-      ),
+      writeAnnotateResultFile(resultFile, '{"decision":"approved"}')
     ).rejects.toThrow();
 
     expect(await readFile(resultFile, "utf8")).toBe("raced");
@@ -282,18 +268,14 @@ describe("atomic annotate result publication", () => {
     const resultFile = join(directory, "result.json");
 
     await expect(
-      writeAnnotateResultFile(
-        resultFile,
-        '{"decision":"approved"}',
-        {
-          open,
-          link,
-          unlink,
-          write: async () => {
-            throw new Error("write failed");
-          },
+      writeAnnotateResultFile(resultFile, '{"decision":"approved"}', {
+        open,
+        link,
+        unlink,
+        write: async () => {
+          throw new Error("write failed");
         },
-      ),
+      })
     ).rejects.toThrow("write failed");
 
     expect(await readdir(directory)).toEqual([]);
@@ -304,18 +286,14 @@ describe("atomic annotate result publication", () => {
     const resultFile = join(directory, "result.json");
 
     await expect(
-      writeAnnotateResultFile(
-        resultFile,
-        '{"decision":"approved"}',
-        {
-          open,
-          link: async () => {
-            throw new Error("hard links unavailable");
-          },
-          unlink,
-          write: (handle, contents) => handle.writeFile(contents, "utf8"),
+      writeAnnotateResultFile(resultFile, '{"decision":"approved"}', {
+        open,
+        link: async () => {
+          throw new Error("hard links unavailable");
         },
-      ),
+        unlink,
+        write: (handle, contents) => handle.writeFile(contents, "utf8"),
+      })
     ).rejects.toThrow("hard links unavailable");
 
     expect(await readdir(directory)).toEqual([]);

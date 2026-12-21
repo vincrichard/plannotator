@@ -64,10 +64,7 @@ export type PRContextLiveCacheOptions = {
   readonly refreshIntervalMs?: number;
   readonly failureCooldownMs?: number;
   readonly now?: () => number;
-  readonly setTimer?: (
-    callback: () => void,
-    delayMs: number,
-  ) => TimerHandle;
+  readonly setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
   readonly clearTimer?: (timer: TimerHandle) => void;
 };
 
@@ -78,13 +75,15 @@ export const PR_CONTEXT_HEARTBEAT_COMMENT = ": heartbeat\n\n";
 export const PR_CONTEXT_HEARTBEAT_INTERVAL_MS = 15_000;
 
 /** Serialize one PR context stream event using the EventSource wire format. */
-export function serializePRContextSSEEvent(event: PRContextStreamEvent): string {
+export function serializePRContextSSEEvent(
+  event: PRContextStreamEvent
+): string {
   return `data: ${JSON.stringify(event)}\n\n`;
 }
 
 /** Create a session-local live cache for PR context snapshots and subscribers. */
 export function createPRContextLiveCache(
-  options: PRContextLiveCacheOptions,
+  options: PRContextLiveCacheOptions
 ): PRContextLiveCache {
   return new PRContextLiveCache(options);
 }
@@ -97,7 +96,7 @@ export class PRContextLiveCache {
   private readonly now: () => number;
   private readonly setTimer: (
     callback: () => void,
-    delayMs: number,
+    delayMs: number
   ) => TimerHandle;
   private readonly clearTimer: (timer: TimerHandle) => void;
   private readonly entries = new Map<string, PRContextCacheEntry>();
@@ -109,12 +108,16 @@ export class PRContextLiveCache {
     this.failureCooldownMs =
       options.failureCooldownMs ?? DEFAULT_FAILURE_COOLDOWN_MS;
     this.now = options.now ?? Date.now;
-    this.setTimer = options.setTimer ?? ((callback, delayMs) => setTimeout(callback, delayMs));
-    this.clearTimer = options.clearTimer ?? ((timer) => {
-      // SAFETY: The default setTimer above is the only source of timer handles
-      // when a caller does not provide a matching clearTimer.
-      clearTimeout(timer as ReturnType<typeof setTimeout>);
-    });
+    this.setTimer =
+      options.setTimer ??
+      ((callback, delayMs) => setTimeout(callback, delayMs));
+    this.clearTimer =
+      options.clearTimer ??
+      ((timer) => {
+        // SAFETY: The default setTimer above is the only source of timer handles
+        // when a caller does not provide a matching clearTimer.
+        clearTimeout(timer as ReturnType<typeof setTimeout>);
+      });
   }
 
   /** Start a best-effort background refresh without waiting on it. */
@@ -125,8 +128,11 @@ export class PRContextLiveCache {
   /** Refresh immediately after a successful provider write. */
   refreshAfterWrite(url: string, ref: PRRef): void {
     this.runDetached(
-      this.refresh(url, ref, "write", { force: true, queueAfterInflight: true }),
-      "write",
+      this.refresh(url, ref, "write", {
+        force: true,
+        queueAfterInflight: true,
+      }),
+      "write"
     );
   }
 
@@ -211,7 +217,7 @@ export class PRContextLiveCache {
     options?: {
       readonly force?: boolean;
       readonly queueAfterInflight?: boolean;
-    },
+    }
   ): Promise<PRContext> {
     const entry = this.ensureEntry(url, ref);
     if (entry.inflight) {
@@ -222,7 +228,9 @@ export class PRContextLiveCache {
     const now = this.now();
     if (!options?.force && now < entry.nextAllowedRefreshAt) {
       if (entry.context) return Promise.resolve(entry.context);
-      return Promise.reject(new Error(entry.error ?? "PR context refresh is paused"));
+      return Promise.reject(
+        new Error(entry.error ?? "PR context refresh is paused")
+      );
     }
 
     this.clearScheduledTimer(entry);
@@ -270,7 +278,7 @@ export class PRContextLiveCache {
               force: true,
               queueAfterInflight: true,
             }),
-            reason,
+            reason
           );
         }
         this.scheduleNext(entry);
@@ -297,7 +305,7 @@ export class PRContextLiveCache {
 
   private broadcast(
     entry: PRContextCacheEntry,
-    event: PRContextStreamEvent,
+    event: PRContextStreamEvent
   ): void {
     for (const subscriber of entry.subscribers) {
       try {
@@ -332,7 +340,7 @@ export class PRContextLiveCache {
 
   private removeSubscriber(
     entry: PRContextCacheEntry,
-    subscriber: PRContextSubscriber,
+    subscriber: PRContextSubscriber
   ): void {
     if (!entry.subscribers.delete(subscriber)) return;
     entry.watchers = Math.max(0, entry.watchers - 1);
@@ -341,7 +349,7 @@ export class PRContextLiveCache {
 
   private runDetached(
     promise: Promise<unknown>,
-    _reason: PRContextRefreshReason,
+    _reason: PRContextRefreshReason
   ): void {
     void promise.catch(() => {
       // refresh() records the failure and broadcasts it; no extra logging hook

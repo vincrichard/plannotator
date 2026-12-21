@@ -1,21 +1,25 @@
-import { SERVER_SESSION_MISMATCH_CODE } from '@plannotator/shared/server-session';
-import { markServerSessionReplaced, withServerSession } from '@plannotator/ui/utils/serverSession';
-import type { PRReviewAction } from '@plannotator/shared/pr-types';
-import type { SubmissionTarget } from '../components/ReviewSubmissionDialog';
-import { buildPRActionRequest } from '../components/ReviewSubmissionDialog';
-import { parsePRActionSuccess, readPRActionError } from './prActionResponse';
+import type { PRReviewAction } from "@plannotator/shared/pr-types";
+import { SERVER_SESSION_MISMATCH_CODE } from "@plannotator/shared/server-session";
+import {
+  markServerSessionReplaced,
+  withServerSession,
+} from "@plannotator/ui/utils/serverSession";
+
+import type { SubmissionTarget } from "../components/ReviewSubmissionDialog";
+import { buildPRActionRequest } from "../components/ReviewSubmissionDialog";
+import { parsePRActionSuccess, readPRActionError } from "./prActionResponse";
 import {
   buildReviewSubmissionRecovery,
   type ReviewSubmissionRecovery,
-} from './reviewSubmissionRecovery';
+} from "./reviewSubmissionRecovery";
 
 const UNKNOWN_RESULT_ERROR =
-  'The platform may have accepted part of this review, but Plannotator could not confirm the result. Automatic retry is blocked to avoid duplicate comments. Inspect the pull request or merge request before starting another review.';
+  "The platform may have accepted part of this review, but Plannotator could not confirm the result. Automatic retry is blocked to avoid duplicate comments. Inspect the pull request or merge request before starting another review.";
 
 /** Fetch-compatible capability used to submit one platform review target. */
 export type PlatformReviewFetch = (
   input: string,
-  init: RequestInit,
+  init: RequestInit
 ) => Promise<Response>;
 
 /** Caller-visible result of submitting one target through `/api/pr-action`. */
@@ -38,19 +42,19 @@ export interface PlatformReviewAttemptResult {
  */
 export function markPlatformReviewSafeFailure(
   target: SubmissionTarget,
-  error: string,
+  error: string
 ): SubmissionTarget {
   return target.partial
-    ? { ...target, status: 'partial', error }
-    : { ...target, status: 'failed', error, partial: undefined };
+    ? { ...target, status: "partial", error }
+    : { ...target, status: "failed", error, partial: undefined };
 }
 
 /** Block replay when the platform may have mutated but no result was confirmed. */
 export function markPlatformReviewAmbiguous(
   target: SubmissionTarget,
-  error = UNKNOWN_RESULT_ERROR,
+  error = UNKNOWN_RESULT_ERROR
 ): SubmissionTarget {
-  return { ...target, status: 'blocked', error };
+  return { ...target, status: "blocked", error };
 }
 
 /**
@@ -65,17 +69,19 @@ export async function submitPlatformReviewTarget(options: {
   fetchReview?: PlatformReviewFetch;
 }): Promise<PlatformReviewTargetResult> {
   const { target, action, body, fetchReview = fetch } = options;
-  if (target.status === 'success' || target.status === 'blocked') {
+  if (target.status === "success" || target.status === "blocked") {
     return { target };
   }
 
   let response: Response;
   try {
-    response = await fetchReview('/api/pr-action', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    response = await fetchReview("/api/pr-action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       // The stale-tab guard: a server that took over this port refuses it.
-      body: JSON.stringify(withServerSession(buildPRActionRequest(action, body, target))),
+      body: JSON.stringify(
+        withServerSession(buildPRActionRequest(action, body, target))
+      ),
     });
   } catch {
     return { target: markPlatformReviewAmbiguous(target) };
@@ -88,19 +94,23 @@ export async function submitPlatformReviewTarget(options: {
     return {
       target: response.ok
         ? markPlatformReviewAmbiguous(target)
-        : markPlatformReviewSafeFailure(target, 'Failed to submit review'),
+        : markPlatformReviewSafeFailure(target, "Failed to submit review"),
     };
   }
 
   if (!response.ok) {
     // Nothing was posted: this tab's server was replaced. Show the reload prompt.
-    if (response.status === 409 && (rawResponse as { code?: unknown } | null)?.code === SERVER_SESSION_MISMATCH_CODE) {
+    if (
+      response.status === 409 &&
+      (rawResponse as { code?: unknown } | null)?.code ===
+        SERVER_SESSION_MISMATCH_CODE
+    ) {
       markServerSessionReplaced();
     }
     return {
       target: markPlatformReviewSafeFailure(
         target,
-        readPRActionError(rawResponse) ?? 'Failed to submit review',
+        readPRActionError(rawResponse) ?? "Failed to submit review"
       ),
     };
   }
@@ -109,11 +119,11 @@ export async function submitPlatformReviewTarget(options: {
   if (!parsed) {
     return { target: markPlatformReviewAmbiguous(target) };
   }
-  if (parsed.submission.status === 'partial') {
+  if (parsed.submission.status === "partial") {
     return {
       target: {
         ...target,
-        status: 'partial',
+        status: "partial",
         error: undefined,
         partial: parsed.submission,
       },
@@ -123,7 +133,7 @@ export async function submitPlatformReviewTarget(options: {
   return {
     target: {
       ...target,
-      status: 'success',
+      status: "success",
       error: undefined,
       partial: undefined,
     },
@@ -142,30 +152,29 @@ export async function submitPlatformReviewTargets(options: {
   bodyForTarget: (target: SubmissionTarget) => string;
   fetchReview?: PlatformReviewFetch;
 }): Promise<PlatformReviewAttemptResult> {
-  const {
-    targets,
-    action,
-    generalComment,
-    bodyForTarget,
-    fetchReview,
-  } = options;
+  const { targets, action, generalComment, bodyForTarget, fetchReview } =
+    options;
   const results = await Promise.allSettled(
-    targets.map(async (target) => submitPlatformReviewTarget({
-      target,
-      action,
-      body: bodyForTarget(target),
-      ...(fetchReview ? { fetchReview } : {}),
-    })),
+    targets.map(async (target) =>
+      submitPlatformReviewTarget({
+        target,
+        action,
+        body: bodyForTarget(target),
+        ...(fetchReview ? { fetchReview } : {}),
+      })
+    )
   );
   const openUrls: string[] = [];
   const updatedTargets = results.map((result, index) => {
-    if (result.status === 'rejected') {
+    if (result.status === "rejected") {
       return markPlatformReviewAmbiguous(targets[index]);
     }
     if (result.value.prUrl) openUrls.push(result.value.prUrl);
     return result.value.target;
   });
-  const allComplete = updatedTargets.every((target) => target.status === 'success');
+  const allComplete = updatedTargets.every(
+    (target) => target.status === "success"
+  );
   return {
     targets: updatedTargets,
     allComplete,

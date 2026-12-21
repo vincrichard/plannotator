@@ -5,17 +5,17 @@ on:
     branches:
       - main
     paths:
-      - 'apps/marketing/**'
-      - 'apps/portal/**'
-      - 'apps/paste-service/**'
-      - 'apps/waitlist-service/**'
-      - 'packages/**'
+      - "apps/marketing/**"
+      - "apps/portal/**"
+      - "apps/paste-service/**"
+      - "apps/waitlist-service/**"
+      - "packages/**"
   workflow_dispatch:
     inputs:
       target:
-        description: 'Deploy target'
+        description: "Deploy target"
         required: true
-        default: 'all'
+        default: "all"
         type: choice
         options:
           - all

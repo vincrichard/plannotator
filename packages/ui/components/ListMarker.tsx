@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 
 /**
  * Shared list-item marker used by both the main Viewer and the plan-diff
@@ -34,7 +34,7 @@ interface ListMarkerProps {
   onToggle?: () => void;
 }
 
-const BULLET_BY_LEVEL = ['\u2022', '\u2022', '\u2022'];
+const BULLET_BY_LEVEL = ["\u2022", "\u2022", "\u2022"];
 
 export const ListMarker: React.FC<ListMarkerProps> = ({
   level,
@@ -48,29 +48,52 @@ export const ListMarker: React.FC<ListMarkerProps> = ({
   const showNumeral = !!ordered && orderedIndex != null;
   const bullet = BULLET_BY_LEVEL[Math.min(level, BULLET_BY_LEVEL.length - 1)];
 
-  const handleClick = interactive && onToggle
-    ? (e: React.MouseEvent) => { e.stopPropagation(); onToggle(); }
-    : undefined;
+  const handleClick =
+    interactive && onToggle
+      ? (e: React.MouseEvent) => {
+          e.stopPropagation();
+          onToggle();
+        }
+      : undefined;
 
   return (
     <span
-      className={`annotation-exclude select-none shrink-0 self-start flex items-center gap-1${interactive ? ' cursor-pointer' : ''}`}
+      className={`annotation-exclude flex shrink-0 items-center self-start select-none gap-1${interactive ? " cursor-pointer" : ""}`}
       onClick={handleClick}
-      role={interactive ? 'checkbox' : undefined}
+      role={interactive ? "checkbox" : undefined}
       aria-checked={interactive ? checked : undefined}
     >
       {showNumeral && (
-        <span className="text-primary/60 tabular-nums text-right" style={{ minWidth: '1.5rem' }}>
+        <span
+          className="text-primary/60 text-right tabular-nums"
+          style={{ minWidth: "1.5rem" }}
+        >
           {orderedIndex}.
         </span>
       )}
       {isCheckbox ? (
         checked ? (
-          <svg className="w-4 h-4 text-success mt-[3px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          <svg
+            className="text-success mt-[3px] h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.5}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
           </svg>
         ) : (
-          <svg className={`w-4 h-4 text-muted-foreground/50 mt-[3px]${interactive ? ' hover:text-muted-foreground transition-colors' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+          <svg
+            className={`text-muted-foreground/50 h-4 w-4 mt-[3px]${interactive ? " hover:text-muted-foreground transition-colors" : ""}`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
             <circle cx="12" cy="12" r="9" />
           </svg>
         )

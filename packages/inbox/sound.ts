@@ -18,9 +18,13 @@
  * and the sidebar hint say so.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { INBOX_SOUND_DEFAULT_VOLUME, type InboxSoundSettings } from '@plannotator/core/inbox-types';
-import { inboxApi } from './api';
+import {
+  INBOX_SOUND_DEFAULT_VOLUME,
+  type InboxSoundSettings,
+} from "@plannotator/core/inbox-types";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { inboxApi } from "./api";
 
 // ───────────────────────────── The sound ─────────────────────────────
 
@@ -38,10 +42,10 @@ const N = (semis: number) => 440 * Math.pow(2, (semis - 9) / 12);
 
 /** Tile #9 of the approved sound picker, unchanged: two triangle notes, each with a quiet sine an octave above. */
 export const DING_DONG: readonly Note[] = [
-  { freq: N(16), t: 0, dur: 0.55, type: 'triangle', vol: 0.3 },
-  { freq: N(16) * 2, t: 0, dur: 0.3, type: 'sine', vol: 0.06 },
-  { freq: N(12), t: 0.32, dur: 0.75, type: 'triangle', vol: 0.3 },
-  { freq: N(12) * 2, t: 0.32, dur: 0.4, type: 'sine', vol: 0.06 },
+  { freq: N(16), t: 0, dur: 0.55, type: "triangle", vol: 0.3 },
+  { freq: N(16) * 2, t: 0, dur: 0.3, type: "sine", vol: 0.06 },
+  { freq: N(12), t: 0.32, dur: 0.75, type: "triangle", vol: 0.3 },
+  { freq: N(12) * 2, t: 0.32, dur: 0.4, type: "sine", vol: 0.06 },
 ];
 
 /** How long the sound lasts, for "Playing…". */
@@ -66,8 +70,11 @@ function scheduleNote(ctx: AudioContext, master: GainNode, note: Note): void {
 type AudioContextCtor = new () => AudioContext;
 
 function audioContextCtor(): AudioContextCtor | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as { AudioContext?: AudioContextCtor; webkitAudioContext?: AudioContextCtor };
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    AudioContext?: AudioContextCtor;
+    webkitAudioContext?: AudioContextCtor;
+  };
   return w.AudioContext ?? w.webkitAudioContext ?? null;
 }
 
@@ -79,14 +86,14 @@ class InboxAudio {
   /** Make the context (and resume it): call from a click or key press. */
   arm(): void {
     const ctx = this.ensure();
-    if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
   }
 
   /** Play the sound at `volume` (10–100). Without a context yet, nothing (a ring before the first gesture is lost). */
   play(volume: number, options: { create: boolean }): boolean {
     const ctx = options.create ? this.ensure() : this.ctx;
     if (!ctx || !this.master) return false;
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
     this.master.gain.value = Math.max(0, Math.min(1, volume / 100));
     for (const note of DING_DONG) scheduleNote(ctx, this.master, note);
     return true;
@@ -130,10 +137,20 @@ export const QUIET_GATE: RingGate = { lastAt: null };
  *   from this question.
  * - Otherwise: ring, and a burst starts.
  */
-export function decideRing(gate: RingGate, input: { now: number; enabled: boolean; inFront: boolean; otherTabInFront: boolean }): { ring: boolean; gate: RingGate } {
+export function decideRing(
+  gate: RingGate,
+  input: {
+    now: number;
+    enabled: boolean;
+    inFront: boolean;
+    otherTabInFront: boolean;
+  }
+): { ring: boolean; gate: RingGate } {
   if (!input.enabled) return { ring: false, gate };
-  if (input.inFront || input.otherTabInFront) return { ring: false, gate: QUIET_GATE };
-  if (gate.lastAt !== null && input.now - gate.lastAt < RING_BURST_MS) return { ring: false, gate: { lastAt: input.now } };
+  if (input.inFront || input.otherTabInFront)
+    return { ring: false, gate: QUIET_GATE };
+  if (gate.lastAt !== null && input.now - gate.lastAt < RING_BURST_MS)
+    return { ring: false, gate: { lastAt: input.now } };
   return { ring: true, gate: { lastAt: input.now } };
 }
 
@@ -144,7 +161,7 @@ export function heardRing(gate: RingGate, at: number): RingGate {
 
 // ───────────────────────────── Several tabs ─────────────────────────────
 
-export const SOUND_CHANNEL = 'plannotator-inbox-sound';
+export const SOUND_CHANNEL = "plannotator-inbox-sound";
 /** How long a tab holds the ring lock: long enough that every tab has handled the same event. */
 export const RING_LOCK_MS = 3000;
 /** A tab that said "in front" counts for this long without saying it again (it repeats every 5 s while in front). */
@@ -152,14 +169,14 @@ const FRONT_FRESH_MS = 15_000;
 const FRONT_REPEAT_MS = 5_000;
 
 type ChannelMessage =
-  | { type: 'hello'; id: string }
-  | { type: 'front'; id: string; front: boolean }
-  | { type: 'bye'; id: string }
-  | { type: 'rang'; id: string; at: number };
+  | { type: "hello"; id: string }
+  | { type: "front"; id: string; front: boolean }
+  | { type: "bye"; id: string }
+  | { type: "rang"; id: string; at: number };
 
 /** The Inbox tab is in front: visible and focused (the same test notifications use). */
 export function pageInFront(): boolean {
-  return document.visibilityState === 'visible' && document.hasFocus();
+  return document.visibilityState === "visible" && document.hasFocus();
 }
 
 const LOCK_KEY = `${SOUND_CHANNEL}-lock`;
@@ -187,22 +204,26 @@ function endRingHold(): void {
  * which is close enough for a doorbell.
  */
 async function withRingLock(ring: () => void): Promise<boolean> {
-  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
   if (locks?.request) {
     try {
-      return await locks.request(SOUND_CHANNEL, { ifAvailable: true }, async (lock) => {
-        if (!lock) return false;
-        ring();
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, RING_LOCK_MS);
-          releaseHold = () => {
-            clearTimeout(timer);
-            resolve();
-          };
-        });
-        releaseHold = null;
-        return true;
-      });
+      return await locks.request(
+        SOUND_CHANNEL,
+        { ifAvailable: true },
+        async (lock) => {
+          if (!lock) return false;
+          ring();
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, RING_LOCK_MS);
+            releaseHold = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+          });
+          releaseHold = null;
+          return true;
+        }
+      );
     } catch {
       // Fall through to localStorage.
     }
@@ -238,7 +259,13 @@ export interface InboxSound {
 }
 
 /** The gestures a browser may count as a user activation. */
-const ARMING_EVENTS = ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown'] as const;
+const ARMING_EVENTS = [
+  "pointerdown",
+  "pointerup",
+  "click",
+  "touchend",
+  "keydown",
+] as const;
 
 /**
  * The browser counts this gesture (or an earlier one) as a user activation,
@@ -246,12 +273,17 @@ const ARMING_EVENTS = ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown
  * browser), any gesture counts.
  */
 function userActivated(): boolean {
-  const activation = typeof navigator !== 'undefined' ? navigator.userActivation : undefined;
+  const activation =
+    typeof navigator !== "undefined" ? navigator.userActivation : undefined;
   if (!activation) return true;
   return activation.isActive || activation.hasBeenActive;
 }
 
-const DEFAULT_SETTINGS: InboxSoundSettings = { enabled: true, volume: INBOX_SOUND_DEFAULT_VOLUME, dialog_shown_for: null };
+const DEFAULT_SETTINGS: InboxSoundSettings = {
+  enabled: true,
+  volume: INBOX_SOUND_DEFAULT_VOLUME,
+  dialog_shown_for: null,
+};
 
 function tabId(): string {
   try {
@@ -273,7 +305,11 @@ export function useInboxSound(options: {
   onSettingsRef.current = options.onSettings;
   const audio = useRef<InboxAudio | null>(null);
   if (audio.current === null) audio.current = new InboxAudio();
-  const [armed, setArmed] = useState(() => typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive === true);
+  const [armed, setArmed] = useState(
+    () =>
+      typeof navigator !== "undefined" &&
+      navigator.userActivation?.hasBeenActive === true
+  );
   const armedRef = useRef(armed);
   armedRef.current = armed;
   const [playing, setPlaying] = useState(false);
@@ -296,15 +332,17 @@ export function useInboxSound(options: {
       audio.current?.arm();
       setArmed(true);
     };
-    for (const type of ARMING_EVENTS) window.addEventListener(type, arm, { capture: true });
+    for (const type of ARMING_EVENTS)
+      window.addEventListener(type, arm, { capture: true });
     return () => {
-      for (const type of ARMING_EVENTS) window.removeEventListener(type, arm, { capture: true });
+      for (const type of ARMING_EVENTS)
+        window.removeEventListener(type, arm, { capture: true });
     };
   }, [armed]);
 
   // The tabs tell each other who is in front and who rang.
   useEffect(() => {
-    if (typeof BroadcastChannel === 'undefined') return;
+    if (typeof BroadcastChannel === "undefined") return;
     const ch = new BroadcastChannel(SOUND_CHANNEL);
     channel.current = ch;
     const me = id.current;
@@ -317,18 +355,22 @@ export function useInboxSound(options: {
     };
     ch.onmessage = (event: MessageEvent<ChannelMessage>) => {
       const message = event.data;
-      if (!message || typeof message !== 'object' || message.id === me) return;
-      if (message.type === 'hello') say({ type: 'front', id: me, front: pageInFront() });
-      else if (message.type === 'front') {
-        others.current.set(message.id, { front: message.front, at: Date.now() });
+      if (!message || typeof message !== "object" || message.id === me) return;
+      if (message.type === "hello")
+        say({ type: "front", id: me, front: pageInFront() });
+      else if (message.type === "front") {
+        others.current.set(message.id, {
+          front: message.front,
+          at: Date.now(),
+        });
         // Another tab in front: the burst is over everywhere.
         if (message.front) {
           gate.current = QUIET_GATE;
           endRingHold();
         }
-      }
-      else if (message.type === 'bye') others.current.delete(message.id);
-      else if (message.type === 'rang' && typeof message.at === 'number') gate.current = heardRing(gate.current, message.at);
+      } else if (message.type === "bye") others.current.delete(message.id);
+      else if (message.type === "rang" && typeof message.at === "number")
+        gate.current = heardRing(gate.current, message.at);
     };
     const report = () => {
       const front = pageInFront();
@@ -337,25 +379,25 @@ export function useInboxSound(options: {
         gate.current = QUIET_GATE;
         endRingHold();
       }
-      say({ type: 'front', id: me, front });
+      say({ type: "front", id: me, front });
     };
-    const bye = () => say({ type: 'bye', id: me });
-    say({ type: 'hello', id: me });
+    const bye = () => say({ type: "bye", id: me });
+    say({ type: "hello", id: me });
     report();
     const repeat = setInterval(() => {
-      if (pageInFront()) say({ type: 'front', id: me, front: true });
+      if (pageInFront()) say({ type: "front", id: me, front: true });
     }, FRONT_REPEAT_MS);
-    window.addEventListener('focus', report);
-    window.addEventListener('blur', report);
-    document.addEventListener('visibilitychange', report);
-    window.addEventListener('pagehide', bye);
+    window.addEventListener("focus", report);
+    window.addEventListener("blur", report);
+    document.addEventListener("visibilitychange", report);
+    window.addEventListener("pagehide", bye);
     return () => {
       bye();
       clearInterval(repeat);
-      window.removeEventListener('focus', report);
-      window.removeEventListener('blur', report);
-      document.removeEventListener('visibilitychange', report);
-      window.removeEventListener('pagehide', bye);
+      window.removeEventListener("focus", report);
+      window.removeEventListener("blur", report);
+      document.removeEventListener("visibilitychange", report);
+      window.removeEventListener("pagehide", bye);
       ch.close();
       channel.current = null;
     };
@@ -368,11 +410,11 @@ export function useInboxSound(options: {
       gate.current = QUIET_GATE;
       endRingHold();
     };
-    window.addEventListener('focus', back);
-    document.addEventListener('visibilitychange', back);
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
     return () => {
-      window.removeEventListener('focus', back);
-      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
     };
   }, []);
 
@@ -380,20 +422,31 @@ export function useInboxSound(options: {
     () => () => {
       if (playingTimer.current) clearTimeout(playingTimer.current);
     },
-    [],
+    []
   );
 
   const questionsArrived = useCallback(() => {
     const now = Date.now();
-    const otherTabInFront = [...others.current.values()].some((tab) => tab.front && now - tab.at < FRONT_FRESH_MS);
-    const decided = decideRing(gate.current, { now, enabled: settingsRef.current.enabled, inFront: pageInFront(), otherTabInFront });
+    const otherTabInFront = [...others.current.values()].some(
+      (tab) => tab.front && now - tab.at < FRONT_FRESH_MS
+    );
+    const decided = decideRing(gate.current, {
+      now,
+      enabled: settingsRef.current.enabled,
+      inFront: pageInFront(),
+      otherTabInFront,
+    });
     gate.current = decided.gate;
     // Before the first click Chrome keeps the context suspended: the ring would be lost, so none is tried.
     if (!decided.ring || !armedRef.current) return;
     void withRingLock(() => {
       audio.current?.play(settingsRef.current.volume, { create: true });
       try {
-        channel.current?.postMessage({ type: 'rang', id: id.current, at: now } satisfies ChannelMessage);
+        channel.current?.postMessage({
+          type: "rang",
+          id: id.current,
+          at: now,
+        } satisfies ChannelMessage);
       } catch {
         // Closed.
       }
@@ -410,20 +463,37 @@ export function useInboxSound(options: {
     playingTimer.current = setTimeout(() => setPlaying(false), DING_DONG_MS);
   }, []);
 
-  const save = useCallback(async (change: { enabled?: boolean; volume?: number }) => {
-    const before = settingsRef.current;
-    onSettingsRef.current({ ...before, ...change });
-    try {
-      onSettingsRef.current((await inboxApi.saveSound(change)).sound);
-      return true;
-    } catch {
-      onSettingsRef.current(before);
-      return false;
-    }
-  }, []);
+  const save = useCallback(
+    async (change: { enabled?: boolean; volume?: number }) => {
+      const before = settingsRef.current;
+      onSettingsRef.current({ ...before, ...change });
+      try {
+        onSettingsRef.current((await inboxApi.saveSound(change)).sound);
+        return true;
+      } catch {
+        onSettingsRef.current(before);
+        return false;
+      }
+    },
+    []
+  );
 
-  const setEnabled = useCallback((next: boolean) => save({ enabled: next }), [save]);
-  const setVolume = useCallback((next: number) => save({ volume: next }), [save]);
+  const setEnabled = useCallback(
+    (next: boolean) => save({ enabled: next }),
+    [save]
+  );
+  const setVolume = useCallback(
+    (next: number) => save({ volume: next }),
+    [save]
+  );
 
-  return { settings, armed, playing, preview, questionsArrived, setEnabled, setVolume };
+  return {
+    settings,
+    armed,
+    playing,
+    preview,
+    questionsArrived,
+    setEnabled,
+    setVolume,
+  };
 }

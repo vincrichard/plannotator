@@ -13,57 +13,88 @@
  * Pure presentation: the thread decides what to draw (Thread.tsx).
  */
 
-import { useEffect, useId, useRef, useState } from 'react';
-import { InlineMarkdown } from '@plannotator/ui/components/InlineMarkdown';
-import { QuestionContext } from '@plannotator/ui/components/blocks/QuestionContext';
-import type { InboxAuthor, InboxMessageWire, InboxQuestion } from '@plannotator/core/inbox-types';
-import type { QuestionAnswer } from '@plannotator/core/question-block';
-import { agentName, whenTime } from '../format';
-import { Icon } from '../icons';
+import type {
+  InboxAuthor,
+  InboxMessageWire,
+  InboxQuestion,
+} from "@plannotator/core/inbox-types";
+import type { QuestionAnswer } from "@plannotator/core/question-block";
+import { QuestionContext } from "@plannotator/ui/components/blocks/QuestionContext";
+import { InlineMarkdown } from "@plannotator/ui/components/InlineMarkdown";
+import { useEffect, useId, useRef, useState } from "react";
+
+import { agentName, whenTime } from "../format";
+import { Icon } from "../icons";
 
 /** What replaced a question, read from its thread. */
 export interface Replacement {
   /** The question that replaces it, or null ("No longer applies"). */
   by: InboxQuestion | null;
   /** The agent message that superseded it. */
-  message: Pick<InboxMessageWire, 'id' | 'created_at'> & { author: InboxAuthor };
+  message: Pick<InboxMessageWire, "id" | "created_at"> & {
+    author: InboxAuthor;
+  };
 }
 
 /** Where a jump lands: one question's card, or a message. */
-export type JumpTarget = { kind: 'question'; messageId: string; key: string } | { kind: 'message'; messageId: string };
+export type JumpTarget =
+  | { kind: "question"; messageId: string; key: string }
+  | { kind: "message"; messageId: string };
 
 /** The answer's words, as the card's "Your pick" shows them. */
 export function pickWords(answer: QuestionAnswer): string {
-  if (answer.skipped) return 'Skipped';
+  if (answer.skipped) return "Skipped";
   const parts = [...answer.selected];
   if (answer.other) parts.push(answer.other);
   if (answer.text) parts.push(answer.text);
-  return parts.join(', ');
+  return parts.join(", ");
 }
 
 /** A question's replacement in its thread, or null while it stands. */
-export function replacementOf(messages: readonly InboxMessageWire[], question: InboxQuestion): Replacement | null {
+export function replacementOf(
+  messages: readonly InboxMessageWire[],
+  question: InboxQuestion
+): Replacement | null {
   const by = question.superseded_by;
   if (!by) return null;
   const message = messages.find((m) => m.id === by.message_id);
   if (!message) return null;
-  const replacing = by.key ? (message.questions ?? []).find((q) => q.key === by.key) ?? null : null;
+  const replacing = by.key
+    ? ((message.questions ?? []).find((q) => q.key === by.key) ?? null)
+    : null;
   return { by: replacing, message };
 }
 
 /** The questions of the thread that `question` replaces (they name it as their replacement). */
-export function replacedBy(messages: readonly InboxMessageWire[], question: InboxQuestion): InboxQuestion[] {
+export function replacedBy(
+  messages: readonly InboxMessageWire[],
+  question: InboxQuestion
+): InboxQuestion[] {
   const out: InboxQuestion[] = [];
   for (const message of messages) {
     for (const q of message.questions ?? []) {
-      if (q.superseded_by?.message_id === question.message_id && q.superseded_by.key === question.key) out.push(q);
+      if (
+        q.superseded_by?.message_id === question.message_id &&
+        q.superseded_by.key === question.key
+      )
+        out.push(q);
     }
   }
   return out;
 }
 
 /** A link to another card or message: the prompt (or words), with an arrow saying which way it is. */
-function JumpLink({ children, arrow, onJump, label }: { children: React.ReactNode; arrow: '↑' | '↓'; onJump: () => void; label?: string }) {
+function JumpLink({
+  children,
+  arrow,
+  onJump,
+  label,
+}: {
+  children: React.ReactNode;
+  arrow: "↑" | "↓";
+  onJump: () => void;
+  label?: string;
+}) {
   // An inline element with the button role, not a <button>: a button lays out
   // as one box, so a long prompt broke the sentence around it and left its
   // period alone on a line. This one wraps with the text like a link.
@@ -74,7 +105,7 @@ function JumpLink({ children, arrow, onJump, label }: { children: React.ReactNod
       className="ib-q-link"
       onClick={onJump}
       onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
+        if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         onJump();
       }}
@@ -93,7 +124,7 @@ export function ReplacedTag({ replaced }: { replaced: boolean }) {
   return (
     <span className="ib-tag ib-t-repl" data-replaced-tag="">
       <Icon name="turnDown" size={10} />
-      {replaced ? 'Replaced' : 'No longer applies'}
+      {replaced ? "Replaced" : "No longer applies"}
     </span>
   );
 }
@@ -121,7 +152,8 @@ export function ReplacedQuestionCard({
   const newsId = `${id}-news`;
   const panelId = `${id}-old`;
   const at = whenTime(replacement.message.created_at);
-  const picked = answer && !answer.skipped ? new Set(answer.selected) : new Set<string>();
+  const picked =
+    answer && !answer.skipped ? new Set(answer.selected) : new Set<string>();
   return (
     <fieldset
       className="ib-q ib-q-sup"
@@ -147,15 +179,30 @@ export function ReplacedQuestionCard({
         <Icon name="turnDown" size={14} />
         {replacement.by ? (
           <span>
-            Replaced at {at} by{' '}
-            <JumpLink arrow="↓" onJump={() => onJump({ kind: 'question', messageId: replacement.by!.message_id, key: replacement.by!.key })}>
+            Replaced at {at} by{" "}
+            <JumpLink
+              arrow="↓"
+              onJump={() =>
+                onJump({
+                  kind: "question",
+                  messageId: replacement.by!.message_id,
+                  key: replacement.by!.key,
+                })
+              }
+            >
               {replacement.by.prompt}
             </JumpLink>
           </span>
         ) : (
           <span>
-            {agentName(replacement.message.author)} said at {at} that this no longer applies.{' '}
-            <JumpLink arrow="↓" onJump={() => onJump({ kind: 'message', messageId: replacement.message.id })}>
+            {agentName(replacement.message.author)} said at {at} that this no
+            longer applies.{" "}
+            <JumpLink
+              arrow="↓"
+              onJump={() =>
+                onJump({ kind: "message", messageId: replacement.message.id })
+              }
+            >
               Read why
             </JumpLink>
           </span>
@@ -167,30 +214,54 @@ export function ReplacedQuestionCard({
           <span className="ib-tag ib-t-notsent">Not sent</span>
         </p>
       )}
-      <button type="button" className="ib-q-disclose" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
-        <Icon name={open ? 'chevD' : 'chevR'} size={13} />
-        {open ? 'Hide the old options' : 'Show the old options'}
+      <button
+        type="button"
+        className="ib-q-disclose"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name={open ? "chevD" : "chevR"} size={13} />
+        {open ? "Hide the old options" : "Show the old options"}
       </button>
       <div id={panelId} hidden={!open} data-old-options="">
-        {question.context && <QuestionContext id={`${id}-ctx`} markdown={question.context} />}
+        {question.context && (
+          <QuestionContext id={`${id}-ctx`} markdown={question.context} />
+        )}
         {question.choices.length > 0 ? (
-          <div className="ib-q-opts" role={question.kind === 'multi' ? 'group' : 'radiogroup'} aria-labelledby={promptId} aria-disabled="true">
+          <div
+            className="ib-q-opts"
+            role={question.kind === "multi" ? "group" : "radiogroup"}
+            aria-labelledby={promptId}
+            aria-disabled="true"
+          >
             {question.choices.map((choice) => {
               const on = picked.has(choice.label);
               return (
-                <label className={`ib-q-opt${on ? ' ib-on' : ''}`} key={choice.label}>
-                  <input type={question.kind === 'multi' ? 'checkbox' : 'radio'} disabled checked={on} readOnly name={`${id}-old`} />
+                <label
+                  className={`ib-q-opt${on ? " ib-on" : ""}`}
+                  key={choice.label}
+                >
+                  <input
+                    type={question.kind === "multi" ? "checkbox" : "radio"}
+                    disabled
+                    checked={on}
+                    readOnly
+                    name={`${id}-old`}
+                  />
                   <span className="ib-q-lbl">
                     <b>
                       <InlineMarkdown text={choice.label} />
                     </b>
                     {choice.description && (
                       <span className="ib-q-desc">
-                        {' '}
+                        {" "}
                         — <InlineMarkdown text={choice.description} />
                       </span>
                     )}
-                    {on && <span className="ib-tag ib-t-notsent">Not sent</span>}
+                    {on && (
+                      <span className="ib-tag ib-t-notsent">Not sent</span>
+                    )}
                   </span>
                 </label>
               );
@@ -203,23 +274,46 @@ export function ReplacedQuestionCard({
 }
 
 /** The newer card's line under its prompt: "Replaces <old prompt ↑>. Your pick there was not sent." */
-export function ReplacesLine({ old, onJump }: { old: readonly InboxQuestion[]; onJump: (target: JumpTarget) => void }) {
+export function ReplacesLine({
+  old,
+  onJump,
+}: {
+  old: readonly InboxQuestion[];
+  onJump: (target: JumpTarget) => void;
+}) {
   if (old.length === 0) return null;
   const dropped = old.filter((q) => q.answer !== null).length;
   return (
-    <p className="ib-q-replaces annotation-exclude" data-replaces-line="" data-pinpoint-ignore="">
+    <p
+      className="ib-q-replaces annotation-exclude"
+      data-replaces-line=""
+      data-pinpoint-ignore=""
+    >
       <Icon name="reply" size={13} />
       <span>
-        Replaces{' '}
+        Replaces{" "}
         {old.map((q, index) => (
           <span key={`${q.message_id}/${q.key}`}>
-            {index > 0 && (index === old.length - 1 ? ' and ' : ', ')}
-            <JumpLink arrow="↑" onJump={() => onJump({ kind: 'question', messageId: q.message_id, key: q.key })}>
+            {index > 0 && (index === old.length - 1 ? " and " : ", ")}
+            <JumpLink
+              arrow="↑"
+              onJump={() =>
+                onJump({
+                  kind: "question",
+                  messageId: q.message_id,
+                  key: q.key,
+                })
+              }
+            >
               {q.prompt}
             </JumpLink>
           </span>
         ))}
-        {dropped > 0 ? (dropped === 1 && old.length === 1 ? '. Your pick there was not sent.' : `. Your ${dropped === 1 ? 'pick' : 'picks'} there ${dropped === 1 ? 'was' : 'were'} not sent.`) : '.'}
+        {dropped > 0
+          ? dropped === 1 && old.length === 1
+            ? ". Your pick there was not sent."
+            : `. Your ${dropped === 1 ? "pick" : "picks"} there ${dropped === 1 ? "was" : "were"} not sent.`
+          : "."}
       </span>
     </p>
   );
@@ -227,7 +321,7 @@ export function ReplacesLine({ old, onJump }: { old: readonly InboxQuestion[]; o
 
 /** "Question 1" (its number in its own message), or "question 1" mid-sentence. */
 function questionName(question: InboxQuestion, capital = true): string {
-  return `${capital ? 'Question' : 'question'} ${question.position + 1}`;
+  return `${capital ? "Question" : "question"} ${question.position + 1}`;
 }
 
 /**
@@ -250,19 +344,41 @@ export function ChangedNotice({
   const agent = agentName(replacement.message.author);
   const at = whenTime(replacement.message.created_at);
   const many = questions.length > 1;
-  const which = many ? `${questions.length} questions you picked on` : questionName(first, false);
+  const which = many
+    ? `${questions.length} questions you picked on`
+    : questionName(first, false);
   return (
     <div className="ib-q-changed" role="status" data-replaced-notice="">
       <Icon name="warn" size={15} />
       <span>
-        {replacement.by ? `${agent} replaced ${which} at ${at}. ` : `${agent} said at ${at} that ${which} no longer ${many ? 'apply' : 'applies'}. `}
-        {many ? "Your picks on them won't be sent. " : "Your pick on it won't be sent. "}
+        {replacement.by
+          ? `${agent} replaced ${which} at ${at}. `
+          : `${agent} said at ${at} that ${which} no longer ${many ? "apply" : "applies"}. `}
+        {many
+          ? "Your picks on them won't be sent. "
+          : "Your pick on it won't be sent. "}
         {replacement.by ? (
-          <button type="button" className="ib-vlink" onClick={() => onJump({ kind: 'question', messageId: replacement.by!.message_id, key: replacement.by!.key })}>
+          <button
+            type="button"
+            className="ib-vlink"
+            onClick={() =>
+              onJump({
+                kind: "question",
+                messageId: replacement.by!.message_id,
+                key: replacement.by!.key,
+              })
+            }
+          >
             See the new question
           </button>
         ) : (
-          <button type="button" className="ib-vlink" onClick={() => onJump({ kind: 'message', messageId: replacement.message.id })}>
+          <button
+            type="button"
+            className="ib-vlink"
+            onClick={() =>
+              onJump({ kind: "message", messageId: replacement.message.id })
+            }
+          >
             Read why
           </button>
         )}
@@ -310,12 +426,22 @@ export function StaleGuard({
   const first = questions[0]!;
   const firstReplacement = replacementOf(thread.messages, first);
   const rest = [
-    words ? 'your words' : '',
-    otherPicks > 0 ? `${otherPicks} other ${otherPicks === 1 ? 'pick' : 'picks'}` : '',
-    annotations > 0 ? `${annotations} ${annotations === 1 ? 'annotation' : 'annotations'}` : '',
+    words ? "your words" : "",
+    otherPicks > 0
+      ? `${otherPicks} other ${otherPicks === 1 ? "pick" : "picks"}`
+      : "",
+    annotations > 0
+      ? `${annotations} ${annotations === 1 ? "annotation" : "annotations"}`
+      : "",
   ].filter(Boolean);
-  const restText = rest.length > 1 ? `${rest.slice(0, -1).join(', ')} and ${rest.at(-1)}` : (rest[0] ?? '');
-  const heading = questions.length === 1 ? `${questionName(first)} changed before you sent` : `${questions.length} questions changed before you sent`;
+  const restText =
+    rest.length > 1
+      ? `${rest.slice(0, -1).join(", ")} and ${rest.at(-1)}`
+      : (rest[0] ?? "");
+  const heading =
+    questions.length === 1
+      ? `${questionName(first)} changed before you sent`
+      : `${questions.length} questions changed before you sent`;
   return (
     <div
       className="ib-guard"
@@ -327,11 +453,12 @@ export function StaleGuard({
       data-stale-guard=""
       ref={(node) => {
         own.current = node;
-        if (typeof ref === 'function') ref(node);
-        else if (ref) (ref as React.RefObject<HTMLDivElement | null>).current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref)
+          (ref as React.RefObject<HTMLDivElement | null>).current = node;
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
           onKeepEditing();
@@ -358,23 +485,23 @@ export function StaleGuard({
                 <>
                   {agent} said at {at} that <b>{q.prompt}</b> no longer applies.
                 </>
-              )}{' '}
+              )}{" "}
               {q.answer ? (
                 <>
                   Your pick, <b>{pickWords(q.answer)}</b>, will not be sent.
                 </>
               ) : (
-                'Your pick on it will not be sent.'
+                "Your pick on it will not be sent."
               )}
             </p>
           );
         })}
         <p className="ib-mut">
           {words
-            ? 'Your words still go if you send. They were written for the old question, so check they still fit.'
+            ? "Your words still go if you send. They were written for the old question, so check they still fit."
             : rest.length > 0
-              ? 'The rest of this reply still goes if you send.'
-              : 'Nothing else is in this reply yet.'}
+              ? "The rest of this reply still goes if you send."
+              : "Nothing else is in this reply yet."}
         </p>
       </div>
       <div className="ib-acts">
@@ -383,23 +510,49 @@ export function StaleGuard({
             type="button"
             className="ib-btn ib-pri"
             data-guard-answer-new=""
-            onClick={() => onAnswerNew({ kind: 'question', messageId: firstReplacement.by!.message_id, key: firstReplacement.by!.key })}
+            onClick={() =>
+              onAnswerNew({
+                kind: "question",
+                messageId: firstReplacement.by!.message_id,
+                key: firstReplacement.by!.key,
+              })
+            }
           >
             <Icon name="arrowDown" size={15} />
             Answer the new question
           </button>
         ) : firstReplacement ? (
-          <button type="button" className="ib-btn ib-pri" data-guard-answer-new="" onClick={() => onAnswerNew({ kind: 'message', messageId: firstReplacement.message.id })}>
+          <button
+            type="button"
+            className="ib-btn ib-pri"
+            data-guard-answer-new=""
+            onClick={() =>
+              onAnswerNew({
+                kind: "message",
+                messageId: firstReplacement.message.id,
+              })
+            }
+          >
             <Icon name="arrowDown" size={15} />
             Read why
           </button>
         ) : null}
         {rest.length > 0 && (
-          <button type="button" className="ib-btn" data-guard-send-rest="" onClick={onSendAnyway}>
+          <button
+            type="button"
+            className="ib-btn"
+            data-guard-send-rest=""
+            onClick={onSendAnyway}
+          >
             Send {restText} only
           </button>
         )}
-        <button type="button" className="ib-btn ib-ghost" data-guard-keep-editing="" onClick={onKeepEditing}>
+        <button
+          type="button"
+          className="ib-btn ib-ghost"
+          data-guard-keep-editing=""
+          onClick={onKeepEditing}
+        >
           Keep editing
         </button>
       </div>

@@ -7,9 +7,10 @@
  * from the Obsidian vault endpoint instead of the generic files endpoint.
  */
 
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import type { VaultNode } from "../types";
 import type { WorkspaceStatusPayload } from "@plannotator/core/workspace-status-types";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+
+import type { VaultNode } from "../types";
 
 export interface DirState {
   path: string;
@@ -59,15 +60,19 @@ function remapWorkspaceStatusForDir(
   const files: WorkspaceStatusPayload["files"] = {};
   for (const [path, change] of Object.entries(status.files)) {
     const normalizedPath = normalizeRoot(path);
-    const nextPath = normalizedPath === fromRoot
-      ? toRoot
-      : normalizedPath.startsWith(`${fromRoot}/`)
-        ? `${toRoot}${normalizedPath.slice(fromRoot.length)}`
-        : normalizedPath;
-    const normalizedOldPath = change.oldPath ? normalizeRoot(change.oldPath) : undefined;
-    const nextOldPath = normalizedOldPath && normalizedOldPath.startsWith(`${fromRoot}/`)
-      ? `${toRoot}${normalizedOldPath.slice(fromRoot.length)}`
-      : normalizedOldPath;
+    const nextPath =
+      normalizedPath === fromRoot
+        ? toRoot
+        : normalizedPath.startsWith(`${fromRoot}/`)
+          ? `${toRoot}${normalizedPath.slice(fromRoot.length)}`
+          : normalizedPath;
+    const normalizedOldPath = change.oldPath
+      ? normalizeRoot(change.oldPath)
+      : undefined;
+    const nextOldPath =
+      normalizedOldPath && normalizedOldPath.startsWith(`${fromRoot}/`)
+        ? `${toRoot}${normalizedOldPath.slice(fromRoot.length)}`
+        : normalizedOldPath;
     files[nextPath] = {
       ...change,
       path: nextPath,
@@ -98,7 +103,10 @@ export interface FileTreeBackend {
    * (already debounced/deduped) whenever a watched tree should be re-fetched.
    * Returns a cleanup function. Returning undefined means no watcher started.
    */
-  watchTrees(paths: string[], onChange: (path: string) => void): (() => void) | undefined;
+  watchTrees(
+    paths: string[],
+    onChange: (path: string) => void
+  ): (() => void) | undefined;
 }
 
 const defaultFileTreeBackend: FileTreeBackend = {
@@ -106,7 +114,9 @@ const defaultFileTreeBackend: FileTreeBackend = {
     return fetch(`/api/reference/files?dirPath=${encodeURIComponent(dirPath)}`);
   },
   loadVaultTree(vaultPath) {
-    return fetch(`/api/reference/obsidian/files?vaultPath=${encodeURIComponent(vaultPath)}`);
+    return fetch(
+      `/api/reference/obsidian/files?vaultPath=${encodeURIComponent(vaultPath)}`
+    );
   },
   watchTrees(paths, onChange) {
     if (typeof EventSource === "undefined") return undefined;
@@ -115,14 +125,19 @@ const defaultFileTreeBackend: FileTreeBackend = {
     const readyPaths = new Set<string>();
     const params = new URLSearchParams();
     for (const path of paths) params.append("dirPath", path);
-    const source = new EventSource(`/api/reference/files/stream?${params.toString()}`);
+    const source = new EventSource(
+      `/api/reference/files/stream?${params.toString()}`
+    );
     const scheduleFetch = (path: string) => {
       const existing = timers.get(path);
       if (existing) clearTimeout(existing);
-      timers.set(path, setTimeout(() => {
-        timers.delete(path);
-        onChange(path);
-      }, 120));
+      timers.set(
+        path,
+        setTimeout(() => {
+          timers.delete(path);
+          onChange(path);
+        }, 120)
+      );
     };
     const scheduleEventFetch = (dirPath: unknown) => {
       if (typeof dirPath === "string" && paths.includes(dirPath)) {
@@ -144,7 +159,10 @@ const defaultFileTreeBackend: FileTreeBackend = {
     };
     source.onmessage = (event) => {
       try {
-        const data = JSON.parse(event.data) as { type?: string; dirPath?: string };
+        const data = JSON.parse(event.data) as {
+          type?: string;
+          dirPath?: string;
+        };
         if (data.type === "ready") {
           if (hasSeenReady(data.dirPath)) scheduleEventFetch(data.dirPath);
           return;
@@ -179,7 +197,9 @@ export function resetFileTreeBackend(): void {
 
 export function useFileBrowser(): UseFileBrowserReturn {
   const [dirs, setDirs] = useState<DirState[]>([]);
-  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
+    new Set()
+  );
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
 
@@ -192,83 +212,112 @@ export function useFileBrowser(): UseFileBrowserReturn {
     });
   }, []);
 
-  const fetchTree = useCallback(async (dirPath: string, options: { quiet?: boolean } = {}) => {
-    const name = dirPath.split("/").pop() || dirPath;
+  const fetchTree = useCallback(
+    async (dirPath: string, options: { quiet?: boolean } = {}) => {
+      const name = dirPath.split("/").pop() || dirPath;
 
-    setDirs((prev) => {
-      const exists = prev.find((d) => d.path === dirPath);
-      if (exists) {
-        return prev.map((d) =>
-          d.path === dirPath
-            ? { ...d, isLoading: options.quiet ? d.isLoading : true, error: options.quiet ? d.error : null }
-            : d
+      setDirs((prev) => {
+        const exists = prev.find((d) => d.path === dirPath);
+        if (exists) {
+          return prev.map((d) =>
+            d.path === dirPath
+              ? {
+                  ...d,
+                  isLoading: options.quiet ? d.isLoading : true,
+                  error: options.quiet ? d.error : null,
+                }
+              : d
+          );
+        }
+        return [
+          ...prev,
+          {
+            path: dirPath,
+            name,
+            tree: [],
+            isLoading: true,
+            error: null,
+            hasLoadedTree: false,
+          },
+        ];
+      });
+
+      try {
+        const res = await fileTreeBackend.loadTree(dirPath);
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+          const error = data.error || "Failed to load";
+          const shouldSurfaceError =
+            !options.quiet || isPermanentFileBrowserFetchError(res.status);
+          setDirs((prev) =>
+            prev.map((d) =>
+              d.path === dirPath
+                ? shouldSurfaceError
+                  ? {
+                      ...d,
+                      tree: options.quiet ? [] : d.tree,
+                      workspaceStatus: options.quiet
+                        ? undefined
+                        : d.workspaceStatus,
+                      isLoading: false,
+                      hasLoadedTree: false,
+                      error,
+                    }
+                  : { ...d, isLoading: false, error: d.error }
+                : d
+            )
+          );
+          return;
+        }
+
+        const workspaceStatus = remapWorkspaceStatusForDir(
+          data.workspaceStatus,
+          dirPath
         );
-      }
-      return [...prev, { path: dirPath, name, tree: [], isLoading: true, error: null, hasLoadedTree: false }];
-    });
-
-    try {
-      const res = await fileTreeBackend.loadTree(dirPath);
-      const data = await res.json();
-
-      if (!res.ok || data.error) {
-        const error = data.error || "Failed to load";
-        const shouldSurfaceError = !options.quiet || isPermanentFileBrowserFetchError(res.status);
         setDirs((prev) =>
           prev.map((d) =>
             d.path === dirPath
-              ? shouldSurfaceError
-                ? {
+              ? {
                   ...d,
-                  tree: options.quiet ? [] : d.tree,
-                  workspaceStatus: options.quiet ? undefined : d.workspaceStatus,
+                  tree: data.tree,
+                  workspaceStatus,
                   isLoading: false,
-                  hasLoadedTree: false,
-                  error,
+                  hasLoadedTree: true,
+                  error: null,
                 }
-                : { ...d, isLoading: false, error: d.error }
               : d
           )
         );
-        return;
-      }
 
-      const workspaceStatus = remapWorkspaceStatusForDir(data.workspaceStatus, dirPath);
-      setDirs((prev) =>
-        prev.map((d) =>
-          d.path === dirPath
-            ? {
-              ...d,
-              tree: data.tree,
-              workspaceStatus,
-              isLoading: false,
-              hasLoadedTree: true,
-              error: null,
-            }
-            : d
-        )
-      );
-
-      if (!options.quiet) {
-        const rootFolders = (data.tree as VaultNode[])
-          .filter((n) => n.type === "folder")
-          .map((n) => `${dirPath}:${n.path}`);
-        setExpandedFolders((prev) => {
-          const next = new Set(prev);
-          rootFolders.forEach((f) => next.add(f));
-          return next;
-        });
+        if (!options.quiet) {
+          const rootFolders = (data.tree as VaultNode[])
+            .filter((n) => n.type === "folder")
+            .map((n) => `${dirPath}:${n.path}`);
+          setExpandedFolders((prev) => {
+            const next = new Set(prev);
+            rootFolders.forEach((f) => next.add(f));
+            return next;
+          });
+        }
+      } catch {
+        setDirs((prev) =>
+          prev.map((d) =>
+            d.path === dirPath
+              ? {
+                  ...d,
+                  isLoading: false,
+                  error: options.quiet
+                    ? d.error
+                    : "Failed to connect to server",
+                }
+              : d
+          )
+        );
       }
-    } catch {
-      setDirs((prev) =>
-        prev.map((d) =>
-          d.path === dirPath
-            ? { ...d, isLoading: false, error: options.quiet ? d.error : "Failed to connect to server" }
-            : d
-        )
-      );
-    }
-  }, []);
+    },
+    []
+  );
 
   const fetchTreeRef = useRef(fetchTree);
   useEffect(() => {
@@ -309,7 +358,17 @@ export function useFileBrowser(): UseFileBrowserReturn {
     // Atomically replace any existing vault dirs (handles vault path change without accumulating stale entries)
     setDirs((prev) => {
       const nonVaultDirs = prev.filter((d) => !d.isVault);
-      return [...nonVaultDirs, { path: vaultPath, name, tree: [], isLoading: true, error: null, isVault: true }];
+      return [
+        ...nonVaultDirs,
+        {
+          path: vaultPath,
+          name,
+          tree: [],
+          isLoading: true,
+          error: null,
+          isVault: true,
+        },
+      ];
     });
 
     try {
@@ -319,7 +378,13 @@ export function useFileBrowser(): UseFileBrowserReturn {
       if (!res.ok || data.error) {
         setDirs((prev) =>
           prev.map((d) =>
-            d.path === vaultPath ? { ...d, isLoading: false, error: data.error || "Failed to load" } : d
+            d.path === vaultPath
+              ? {
+                  ...d,
+                  isLoading: false,
+                  error: data.error || "Failed to load",
+                }
+              : d
           )
         );
         return;
@@ -327,7 +392,9 @@ export function useFileBrowser(): UseFileBrowserReturn {
 
       setDirs((prev) =>
         prev.map((d) =>
-          d.path === vaultPath ? { ...d, tree: data.tree, isLoading: false, isVault: true } : d
+          d.path === vaultPath
+            ? { ...d, tree: data.tree, isLoading: false, isVault: true }
+            : d
         )
       );
 
@@ -342,7 +409,9 @@ export function useFileBrowser(): UseFileBrowserReturn {
     } catch {
       setDirs((prev) =>
         prev.map((d) =>
-          d.path === vaultPath ? { ...d, isLoading: false, error: "Failed to connect to server" } : d
+          d.path === vaultPath
+            ? { ...d, isLoading: false, error: "Failed to connect to server" }
+            : d
         )
       );
     }
@@ -360,22 +429,23 @@ export function useFileBrowser(): UseFileBrowserReturn {
     });
   }, []);
 
-  const watchDirsKey = useMemo(
-    () => {
-      const regularDirs = dirs.filter((dir) => !dir.isVault);
-      const initialLoadPending = regularDirs.some((dir) => dir.isLoading && !dir.hasLoadedTree);
-      if (initialLoadPending) return "";
+  const watchDirsKey = useMemo(() => {
+    const regularDirs = dirs.filter((dir) => !dir.isVault);
+    const initialLoadPending = regularDirs.some(
+      (dir) => dir.isLoading && !dir.hasLoadedTree
+    );
+    if (initialLoadPending) return "";
 
-      return regularDirs
+    return (
+      regularDirs
         // Subscribe only after the initial snapshot is visible. Live updates are
         // for future freshness; they must not compete with first paint.
         .filter((dir) => !dir.error && dir.hasLoadedTree)
         .map((dir) => dir.path)
         .sort()
-        .join("\n");
-    },
-    [dirs]
-  );
+        .join("\n")
+    );
+  }, [dirs]);
 
   useEffect(() => {
     if (!watchDirsKey) return;
@@ -396,7 +466,9 @@ export function useFileBrowser(): UseFileBrowserReturn {
     addVaultDir,
     clearVaultDirs,
     activeFile,
-    activeDirPath: activeFile ? (dirs.find((d) => activeFile.startsWith(d.path + "/"))?.path ?? null) : null,
+    activeDirPath: activeFile
+      ? (dirs.find((d) => activeFile.startsWith(d.path + "/"))?.path ?? null)
+      : null,
     setActiveFile,
   };
 }

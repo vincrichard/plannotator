@@ -9,22 +9,33 @@
  * Storage is a memory backend and the config store is a fresh instance, so
  * nothing here touches real cookies or ~/.plannotator.
  */
-import { afterEach, describe, expect, test } from 'bun:test';
-import { resetStorageBackend, setStorageBackend } from '@plannotator/ui/utils/storage';
-import { ConfigStoreForTest } from '../../ui/config/configStore';
+import { afterEach, describe, expect, test } from "bun:test";
+
+import {
+  resetStorageBackend,
+  setStorageBackend,
+} from "@plannotator/ui/utils/storage";
+
+import { ConfigStoreForTest } from "../../ui/config/configStore";
 import {
   markAutoViewedNoticeSeen,
   needsAutoViewedNotice,
   toggleAutoViewed,
   turnOffAutoViewed,
-} from './autoViewedNotice';
+} from "./autoViewedNotice";
 
-function installMemoryBackend(initial: Readonly<Record<string, string>> = {}): Map<string, string> {
+function installMemoryBackend(
+  initial: Readonly<Record<string, string>> = {}
+): Map<string, string> {
   const values = new Map(Object.entries(initial));
   setStorageBackend({
     getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => { values.set(key, value); },
-    removeItem: (key) => { values.delete(key); },
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    },
   });
   return values;
 }
@@ -39,18 +50,18 @@ afterEach(() => {
   resetStorageBackend();
 });
 
-describe('auto-mark-viewed notice gate', () => {
-  test('needed once, then never again', () => {
+describe("auto-mark-viewed notice gate", () => {
+  test("needed once, then never again", () => {
     installMemoryBackend();
     expect(needsAutoViewedNotice()).toBe(true);
     markAutoViewedNoticeSeen();
     expect(needsAutoViewedNotice()).toBe(false);
   });
 
-  test('a stale marker from an older version re-opens the gate', () => {
+  test("a stale marker from an older version re-opens the gate", () => {
     // The marker is versioned so a meaningful revision of the behavior or the
     // copy can re-introduce itself instead of being silently swallowed.
-    installMemoryBackend({ 'plannotator-auto-viewed-notice-seen': '0' });
+    installMemoryBackend({ "plannotator-auto-viewed-notice-seen": "0" });
     expect(needsAutoViewedNotice()).toBe(true);
   });
 
@@ -59,36 +70,36 @@ describe('auto-mark-viewed notice gate', () => {
     // would snapshot prose), the ACTION's effect is.
     installMemoryBackend();
     const store = makeStore();
-    expect(store.get('reviewAutoViewed')).toBe(true);
+    expect(store.get("reviewAutoViewed")).toBe(true);
     turnOffAutoViewed(store);
-    expect(store.get('reviewAutoViewed')).toBe(false);
+    expect(store.get("reviewAutoViewed")).toBe(false);
     // Using the switch is proof of discovery — never explain it afterwards.
     expect(needsAutoViewedNotice()).toBe(false);
   });
 
-  test('toggling the setting from a UI control also consumes the gate', () => {
+  test("toggling the setting from a UI control also consumes the gate", () => {
     // Settings > Git and the file-list gear both route through here, so a
     // reviewer who turned the feature ON deliberately is not then told about
     // it the first time it fires.
     installMemoryBackend();
     const store = makeStore();
     toggleAutoViewed(false, store);
-    expect(store.get('reviewAutoViewed')).toBe(false);
+    expect(store.get("reviewAutoViewed")).toBe(false);
     expect(needsAutoViewedNotice()).toBe(false);
 
     toggleAutoViewed(true, store);
-    expect(store.get('reviewAutoViewed')).toBe(true);
+    expect(store.get("reviewAutoViewed")).toBe(true);
     expect(needsAutoViewedNotice()).toBe(false);
   });
 
-  test('the setting defaults on and survives a store reload from its cookie', () => {
+  test("the setting defaults on and survives a store reload from its cookie", () => {
     // Default-ON is the maintainer's decision; a broken cookie round-trip
     // would quietly turn the feature off for everyone on their next session.
     const values = installMemoryBackend();
     const store = makeStore();
-    expect(store.get('reviewAutoViewed')).toBe(true);
+    expect(store.get("reviewAutoViewed")).toBe(true);
     toggleAutoViewed(false, store);
-    expect(values.get('plannotator-review-auto-viewed')).toBe('false');
-    expect(makeStore().get('reviewAutoViewed')).toBe(false);
+    expect(values.get("plannotator-review-auto-viewed")).toBe("false");
+    expect(makeStore().get("reviewAutoViewed")).toBe(false);
   });
 });

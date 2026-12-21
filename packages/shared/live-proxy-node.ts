@@ -34,9 +34,14 @@
  */
 
 import { createServer, request as httpRequest } from "node:http";
-import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
+import type {
+  IncomingHttpHeaders,
+  IncomingMessage,
+  ServerResponse,
+} from "node:http";
 import { connect as netConnect, type Socket } from "node:net";
 import { Transform, pipeline } from "node:stream";
+
 import {
   HOP_BY_HOP_HEADERS,
   LIVE_PROXY_BRIDGE_PATH,
@@ -71,7 +76,7 @@ function nodeHeaderReader(headers: IncomingHttpHeaders): HeaderReader {
 
 function firstHeaderValue(value: string | string[] | undefined): string | null {
   if (value === undefined) return null;
-  return Array.isArray(value) ? value[0] ?? null : value;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
 /** Outgoing header map (lowercased names; set-cookie may repeat). */
@@ -87,16 +92,20 @@ function copyWithoutHopByHop(headers: IncomingHttpHeaders): HeaderRecord {
   return out;
 }
 
-function writeRawResponse(socket: Socket, statusLine: string, body: string): void {
+function writeRawResponse(
+  socket: Socket,
+  statusLine: string,
+  body: string
+): void {
   try {
     // end(), not write()+destroy(): destroy discards buffered bytes, and the
     // refusal must actually reach the client before the FIN.
     socket.end(
-      `HTTP/1.1 ${statusLine}\r\n`
-      + "Content-Type: text/plain\r\n"
-      + `Content-Length: ${Buffer.byteLength(body)}\r\n`
-      + "Connection: close\r\n\r\n"
-      + body,
+      `HTTP/1.1 ${statusLine}\r\n` +
+        "Content-Type: text/plain\r\n" +
+        `Content-Length: ${Buffer.byteLength(body)}\r\n` +
+        "Connection: close\r\n\r\n" +
+        body
     );
   } catch {
     // Socket already gone: nothing to refuse.
@@ -115,7 +124,9 @@ function sendForbidden(res: ServerResponse): void {
  * sockets and closes the listener (plus its remaining keep-alive
  * connections).
  */
-export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAppProxy> {
+export function startLiveAppProxyNode(
+  opts: LiveAppProxyOptions
+): Promise<LiveAppProxy> {
   const target = new URL(opts.targetUrl);
   if (target.protocol !== "http:") {
     throw new Error("Live app proxy supports http upstreams only.");
@@ -153,11 +164,18 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
 
     // Reserved namespace: never forwarded upstream.
     if (url.pathname.startsWith(LIVE_PROXY_RESERVED_PREFIX)) {
-      if (url.pathname === LIVE_PROXY_BRIDGE_PATH && (req.method === "GET" || req.method === "HEAD")) {
+      if (
+        url.pathname === LIVE_PROXY_BRIDGE_PATH &&
+        (req.method === "GET" || req.method === "HEAD")
+      ) {
         // The bridge body embeds the per-session token; only same-origin
         // includes and direct navigation may fetch it (see
         // isAllowedBridgeFetchSite in live-proxy-core).
-        if (!isAllowedBridgeFetchSite(firstHeaderValue(req.headers["sec-fetch-site"]))) {
+        if (
+          !isAllowedBridgeFetchSite(
+            firstHeaderValue(req.headers["sec-fetch-site"])
+          )
+        ) {
           sendForbidden(res);
           return;
         }
@@ -199,12 +217,14 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
           const rewritten = rewriteLoopbackLocation(
             location,
             target,
-            `http://${LOOPBACK_HOST}:${port}`,
+            `http://${LOOPBACK_HOST}:${port}`
           );
           if (rewritten !== null) responseHeaders["location"] = rewritten;
         }
 
-        const isHtml = isHtmlContentType(firstHeaderValue(upstreamRes.headers["content-type"]));
+        const isHtml = isHtmlContentType(
+          firstHeaderValue(upstreamRes.headers["content-type"])
+        );
         if (isHtml) {
           // Decided posture: drop any app CSP on HTML and replace it with our
           // frame-ancestors policy; non-HTML responses keep their CSP and
@@ -218,7 +238,7 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
                 responseHeaders[name] = value;
               },
             },
-            frameAncestors,
+            frameAncestors
           );
         }
 
@@ -229,7 +249,7 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
             // annotation does not attach on it.
             warnedEncodedHtml = true;
             console.error(
-              "[plannotator] Live app proxy: upstream returned content-encoded HTML despite the Accept-Encoding strip; the annotation bridge was not injected.",
+              "[plannotator] Live app proxy: upstream returned content-encoded HTML despite the Accept-Encoding strip; the annotation bridge was not injected."
             );
           }
           res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
@@ -240,7 +260,7 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
         // Streaming injection of the bridge script tag.
         delete responseHeaders["content-length"];
         const injector = createHtmlInjector(
-          `<script src="${LIVE_PROXY_BRIDGE_PATH}"></script>`,
+          `<script src="${LIVE_PROXY_BRIDGE_PATH}"></script>`
         );
         const inject = new Transform({
           transform(chunk: Buffer, _encoding, callback) {
@@ -258,7 +278,7 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
         });
         res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
         pipeline(upstreamRes, inject, res, () => {});
-      },
+      }
     );
 
     upstreamReq.on("error", (err) => {
@@ -267,7 +287,9 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
         return;
       }
       res.writeHead(502, { "Content-Type": "text/plain" });
-      res.end(`Live app upstream unreachable: ${err instanceof Error ? err.message : String(err)}`);
+      res.end(
+        `Live app upstream unreachable: ${err instanceof Error ? err.message : String(err)}`
+      );
     });
 
     // Stream the request body upstream; GET/HEAD have none by contract.
@@ -352,7 +374,9 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
         return;
       }
       upstreamSocket.off("data", onUpstreamData);
-      const statusLine = received.subarray(0, received.indexOf("\r\n")).toString("latin1");
+      const statusLine = received
+        .subarray(0, received.indexOf("\r\n"))
+        .toString("latin1");
       const is101 = /^HTTP\/1\.1 101 /i.test(statusLine);
       socket.write(received);
       if (!is101) {
@@ -370,7 +394,11 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
     upstreamSocket.on("close", teardown);
     upstreamSocket.on("error", () => {
       if (!established) {
-        writeRawResponse(socket, "502 Bad Gateway", "Live app upstream unreachable");
+        writeRawResponse(
+          socket,
+          "502 Bad Gateway",
+          "Live app upstream unreachable"
+        );
         upgradeSockets.delete(socket);
         upgradeSockets.delete(upstreamSocket);
         upstreamSocket.destroy();
@@ -410,7 +438,9 @@ export function startLiveAppProxyNode(opts: LiveAppProxyOptions): Promise<LiveAp
           // a stopped session's sockets die immediately (parity with Bun's
           // server.stop(true)). Guarded: jiti can run under hosts whose
           // node:http lacks closeAllConnections.
-          (server as { closeAllConnections?: () => void }).closeAllConnections?.();
+          (
+            server as { closeAllConnections?: () => void }
+          ).closeAllConnections?.();
         },
       });
     });

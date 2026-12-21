@@ -2,13 +2,14 @@
  * Cross-platform browser opening utility
  */
 
-import { $ } from "bun";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import fs from "node:fs";
-import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
+
 import { loadConfig, resolveUseGlimpse } from "@plannotator/shared/config";
+import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
+import { $ } from "bun";
 
 function ipcRegistryPath(): string {
   return path.join(getPlannotatorDataDir(), "vscode-ipc.json");
@@ -35,7 +36,7 @@ export function isNoOpBrowserSentinel(value: string | undefined): boolean {
 export async function tryVscodeIpc(url: string): Promise<boolean> {
   try {
     const registry: Record<string, number> = JSON.parse(
-      fs.readFileSync(ipcRegistryPath(), "utf-8"),
+      fs.readFileSync(ipcRegistryPath(), "utf-8")
     );
     const cwd = process.cwd();
     // Find the best matching workspace (longest prefix match)
@@ -105,7 +106,11 @@ function isWindowsBrowserTarget(value: string): boolean {
  */
 export function resolvePosixBrowserTarget(value: string): string | null {
   if (isWindowsBrowserTarget(value)) return null;
-  if (value.startsWith("/") || value.startsWith("./") || value.startsWith("../")) {
+  if (
+    value.startsWith("/") ||
+    value.startsWith("./") ||
+    value.startsWith("../")
+  ) {
     return value;
   }
   for (const entry of (process.env.PATH ?? "").split(path.delimiter)) {
@@ -242,7 +247,9 @@ export async function openBrowser(
     : rawPlannotatorBrowser;
   try {
     const rawBrowser = process.env.BROWSER;
-    const envBrowser = isNoOpBrowserSentinel(rawBrowser) ? undefined : rawBrowser;
+    const envBrowser = isNoOpBrowserSentinel(rawBrowser)
+      ? undefined
+      : rawBrowser;
     const browser = plannotatorBrowser || envBrowser;
     const isRemote = options?.isRemote ?? false;
     if (shouldTryRemoteBrowserFallback(isRemote)) {
@@ -252,7 +259,12 @@ export async function openBrowser(
       }
     }
 
-    if (options?.useGlimpse && !browser && !isRemote && resolveUseGlimpse(loadConfig())) {
+    if (
+      options?.useGlimpse &&
+      !browser &&
+      !isRemote &&
+      resolveUseGlimpse(loadConfig())
+    ) {
       const openedViaGlimpse = await openGlimpse(url);
       if (openedViaGlimpse) {
         return true;
@@ -265,9 +277,10 @@ export async function openBrowser(
     // Windows targets (a .exe, a C:\ path, a /mnt/<drive> path). Spawning the
     // RESOLVED absolute path also sidesteps Bun 1.3's shell, which resolves
     // bare command names against the PATH captured at startup (#1472).
-    const posixTarget = wsl && plannotatorBrowser
-      ? resolvePosixBrowserTarget(plannotatorBrowser)
-      : null;
+    const posixTarget =
+      wsl && plannotatorBrowser
+        ? resolvePosixBrowserTarget(plannotatorBrowser)
+        : null;
     const viaCmdExe =
       (platform === "win32" || wsl) &&
       !!plannotatorBrowser &&
@@ -275,7 +288,10 @@ export async function openBrowser(
 
     if (browser) {
       if (plannotatorBrowser && platform === "darwin") {
-        if (plannotatorBrowser.includes("/") && !plannotatorBrowser.endsWith(".app")) {
+        if (
+          plannotatorBrowser.includes("/") &&
+          !plannotatorBrowser.endsWith(".app")
+        ) {
           await $`${plannotatorBrowser} ${url}`.quiet();
         } else {
           await $`open -a ${plannotatorBrowser} ${url}`.quiet();
@@ -302,7 +318,7 @@ export async function openBrowser(
     if (plannotatorBrowser) {
       const message = error instanceof Error ? error.message : String(error);
       process.stderr.write(
-        `Plannotator: could not launch PLANNOTATOR_BROWSER="${plannotatorBrowser}": ${message}\n`,
+        `Plannotator: could not launch PLANNOTATOR_BROWSER="${plannotatorBrowser}": ${message}\n`
       );
     }
     // Shell-based open failed — try VS Code IPC registry as fallback

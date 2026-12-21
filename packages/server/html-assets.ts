@@ -1,4 +1,5 @@
 import { resolve as resolvePath } from "path";
+
 import {
   HTML_ASSET_ERROR_CSP,
   HTML_ASSET_DOCUMENT_CSP,
@@ -31,7 +32,7 @@ function assetError(
   status: number,
   message: string,
   asDocument: boolean,
-  name?: string,
+  name?: string
 ): Response {
   if (!asDocument) return Response.json({ error: message }, { status });
   return new Response(buildHtmlAssetErrorDocument(status, message, name), {
@@ -50,8 +51,16 @@ function assetError(
  * (`/`) out of it: see `pathNamesEmbeddedDocument` for why the shape of the
  * path, and not `Sec-Fetch-Site`, is the signal.
  */
-export function framedDocumentNotFound(req: Request, url: URL): Response | null {
-  if (!isFramedEmbeddedDocumentRequest(req.headers.get("sec-fetch-dest"), url.pathname)) {
+export function framedDocumentNotFound(
+  req: Request,
+  url: URL
+): Response | null {
+  if (
+    !isFramedEmbeddedDocumentRequest(
+      req.headers.get("sec-fetch-dest"),
+      url.pathname
+    )
+  ) {
     return null;
   }
   const name = url.pathname.split("/").filter(Boolean).pop();
@@ -85,7 +94,9 @@ export interface HtmlAssetRegistryOptions {
   folderPath?: string;
 }
 
-export function createHtmlAssetRegistry(options: HtmlAssetRegistryOptions = {}) {
+export function createHtmlAssetRegistry(
+  options: HtmlAssetRegistryOptions = {}
+) {
   const folderPath = options.folderPath;
   const rootsByToken = new Map<string, string>();
   const tokensByScope = new Map<string, string>();
@@ -110,16 +121,25 @@ export function createHtmlAssetRegistry(options: HtmlAssetRegistryOptions = {}) 
   function rewriteHtml(html: string, htmlFilePath: string): string {
     if (/^https?:\/\//i.test(htmlFilePath)) return html;
     try {
-      const { root, basePath, docDir } = htmlAssetContext(htmlFilePath, folderPath);
+      const { root, basePath, docDir } = htmlAssetContext(
+        htmlFilePath,
+        folderPath
+      );
       const token = register(root, docDir);
       return rewriteHtmlAssetReferences(
         html,
-        (assetPath) => `${HTML_ASSET_ROUTE_PREFIX}/${token}/${encodeHtmlAssetPath(assetPath)}`,
+        (assetPath) =>
+          `${HTML_ASSET_ROUTE_PREFIX}/${token}/${encodeHtmlAssetPath(assetPath)}`,
         // The base is root-relative on purpose: a srcdoc document resolves its
         // own <base href> against the PARENT's URL, which is this server, so
         // `/api/html-assets/<token>/` lands on the right origin without the
         // rewrite needing to know the port.
-        { baseHref: htmlAssetBaseHref(token) + (basePath ? `${encodeHtmlAssetPath(basePath)}/` : ""), assetBasePath: basePath },
+        {
+          baseHref:
+            htmlAssetBaseHref(token) +
+            (basePath ? `${encodeHtmlAssetPath(basePath)}/` : ""),
+          assetBasePath: basePath,
+        }
       );
     } catch {
       return html;
@@ -132,15 +152,31 @@ export function createHtmlAssetRegistry(options: HtmlAssetRegistryOptions = {}) 
 
   async function handle(req: Request, url: URL): Promise<Response | null> {
     const decision = resolveHtmlAssetRoute(
-      { pathname: url.pathname, secFetchDest: req.headers.get("sec-fetch-dest") },
-      (token) => rootsByToken.get(token),
+      {
+        pathname: url.pathname,
+        secFetchDest: req.headers.get("sec-fetch-dest"),
+      },
+      (token) => rootsByToken.get(token)
     );
     if (decision.kind === "not-asset-route") return null;
     if (decision.kind === "error") {
-      return assetError(decision.status, decision.message, decision.asDocument, decision.name);
+      return assetError(
+        decision.status,
+        decision.message,
+        decision.asDocument,
+        decision.name
+      );
     }
 
-    const { token, root, assetPath, contentType, document, asDocument, maxBytes } = decision;
+    const {
+      token,
+      root,
+      assetPath,
+      contentType,
+      document,
+      asDocument,
+      maxBytes,
+    } = decision;
     const resolved = resolvePath(root, assetPath);
     if (!isWithinDirectory(resolved, root)) {
       return assetError(403, "Access denied", asDocument, assetPath);
@@ -151,7 +187,8 @@ export function createHtmlAssetRegistry(options: HtmlAssetRegistryOptions = {}) 
     // paths).
     const docDir = docDirByToken.get(token);
     if (
-      (options.refuseAssetPath && htmlAssetPathRefused(root, assetPath, options.refuseAssetPath)) ||
+      (options.refuseAssetPath &&
+        htmlAssetPathRefused(root, assetPath, options.refuseAssetPath)) ||
       (docDir && !folderSessionAssetAllowed(root, docDir, assetPath))
     ) {
       return assetError(404, "Not found", asDocument, assetPath);
@@ -169,7 +206,9 @@ export function createHtmlAssetRegistry(options: HtmlAssetRegistryOptions = {}) 
       if (document) {
         return new Response(file, {
           headers: {
-            ...htmlAssetDocumentHeaders(options.documentCsp ?? HTML_ASSET_DOCUMENT_CSP),
+            ...htmlAssetDocumentHeaders(
+              options.documentCsp ?? HTML_ASSET_DOCUMENT_CSP
+            ),
             // Kept for parity with the other assets: a nested document load is
             // not a CORS request, but a `fetch('./page.html')` from the
             // opaque-origin frame is.
@@ -192,4 +231,3 @@ export function createHtmlAssetRegistry(options: HtmlAssetRegistryOptions = {}) 
 
   return { rewriteHtml, inlineHtml, handle };
 }
-

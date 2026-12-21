@@ -7,6 +7,7 @@
  */
 
 import os from "node:os";
+
 import { loadConfig, resolveUrlHost } from "@plannotator/shared/config";
 import {
   ALLOWED_HOSTS_ENV,
@@ -18,7 +19,11 @@ import {
   parseAllowedHosts,
   type RequestHostPolicy,
 } from "@plannotator/shared/request-host";
-import { isAutoUrlHost, resolveAutoHostCached } from "@plannotator/shared/tailscale";
+import {
+  isAutoUrlHost,
+  resolveAutoHostCached,
+} from "@plannotator/shared/tailscale";
+
 import { isRemoteSession } from "./remote";
 
 /**
@@ -43,7 +48,8 @@ function remoteExtraHosts(): string[] {
   const hosts = machineHostnames(os.hostname());
   try {
     const urlHost = resolveUrlHost(loadConfig());
-    const resolved = urlHost && isAutoUrlHost(urlHost) ? resolveAutoHostCached() : urlHost;
+    const resolved =
+      urlHost && isAutoUrlHost(urlHost) ? resolveAutoHostCached() : urlHost;
     if (resolved) hosts.push(resolved);
   } catch {
     // A broken config never widens the allowlist.
@@ -61,16 +67,25 @@ export interface RequestHostGuard {
  * `localOnly` (the Inbox, which always binds loopback and ignores
  * PLANNOTATOR_REMOTE) applies the local-mode rule whatever the environment.
  */
-export function createRequestHostGuard(options: { localOnly?: boolean } = {}): RequestHostGuard {
+export function createRequestHostGuard(
+  options: { localOnly?: boolean } = {}
+): RequestHostGuard {
   const remote = options.localOnly ? false : isRemoteSession();
   const allowed = parseAllowedHosts(process.env[ALLOWED_HOSTS_ENV]);
   // A browser IDE's port proxy (code-server, Coder) forwards its own Host.
-  const portHostPatterns = forwardedPortHostPatterns(process.env.VSCODE_PROXY_URI);
+  const portHostPatterns = forwardedPortHostPatterns(
+    process.env.VSCODE_PROXY_URI
+  );
   // Remote-mode names are resolved on the first request that needs them, so
   // loopback and IP-literal requests never read config or ask Tailscale.
   let remoteHosts: string[] | null = null;
   const allows = (host: string | null): boolean => {
-    const policy: RequestHostPolicy = { remote, allowed, portHostPatterns, extraHosts: servedHostnames };
+    const policy: RequestHostPolicy = {
+      remote,
+      allowed,
+      portHostPatterns,
+      extraHosts: servedHostnames,
+    };
     if (isAllowedRequestHost(host, policy)) return true;
     if (!remote) return false;
     remoteHosts ??= remoteExtraHosts();

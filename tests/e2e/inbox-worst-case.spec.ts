@@ -24,16 +24,38 @@
  * .local/proof/worst-case/.
  */
 
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
-import { LiveSessions, LONG_DECISION, seedWorstCase, type WorstCaseWorld } from '../../scripts/inbox-worst-case';
-import { inboxScratch, rememberInboxOf, removeInboxScratch } from './inbox-scratch';
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 
-const repo = resolve(__dirname, '../..');
-const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, '.local/plannotator'));
-const proofDir = join(resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? join(repo, '.local/proof')), 'worst-case');
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
+
+import {
+  LiveSessions,
+  LONG_DECISION,
+  seedWorstCase,
+  type WorstCaseWorld,
+} from "../../scripts/inbox-worst-case";
+import {
+  inboxScratch,
+  rememberInboxOf,
+  removeInboxScratch,
+} from "./inbox-scratch";
+
+const repo = resolve(__dirname, "../..");
+const binary = resolve(
+  process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
+);
+const proofDir = join(
+  resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? join(repo, ".local/proof")),
+  "worst-case"
+);
 
 interface World {
   url: string;
@@ -53,32 +75,56 @@ interface Width {
 }
 
 const WIDTHS: Width[] = [
-  { name: '1440', width: 1440, height: 900 },
-  { name: '1280', width: 1280, height: 800 },
-  { name: '1024', width: 1024, height: 768 },
-  { name: 'ipad', width: 820, height: 1180, touch: true },
-  { name: 'phone', width: 390, height: 844, touch: true },
-  { name: 'phone-side', width: 844, height: 390, touch: true },
-  { name: 'zoom200', width: 720, height: 450 },
+  { name: "1440", width: 1440, height: 900 },
+  { name: "1280", width: 1280, height: 800 },
+  { name: "1024", width: 1024, height: 768 },
+  { name: "ipad", width: 820, height: 1180, touch: true },
+  { name: "phone", width: 390, height: 844, touch: true },
+  { name: "phone-side", width: 844, height: 390, touch: true },
+  { name: "zoom200", width: 720, height: 450 },
 ];
 
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   expect(existsSync(binary), `build the binary first: ${binary}`).toBe(true);
   rmSync(proofDir, { recursive: true, force: true });
   mkdirSync(proofDir, { recursive: true });
-  const root = inboxScratch('plannotator-inbox-worst-case-e2e-');
-  const dataDir = join(root, 'data');
-  const seed = await seedWorstCase({ dataDir, src: join(root, 'src') });
-  const env = { PATH: process.env.PATH ?? '', HOME: root, PLANNOTATOR_DATA_DIR: dataDir, PLANNOTATOR_BROWSER: 'none', PLANNOTATOR_INBOX_CONNECT: '0', PLANNOTATOR_UPDATE_CHECK: '0' };
-  const started = spawnSync(binary, ['inbox', '--background'], { env, encoding: 'utf8', timeout: 60_000 });
+  const root = inboxScratch("plannotator-inbox-worst-case-e2e-");
+  const dataDir = join(root, "data");
+  const seed = await seedWorstCase({ dataDir, src: join(root, "src") });
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: root,
+    PLANNOTATOR_DATA_DIR: dataDir,
+    PLANNOTATOR_BROWSER: "none",
+    PLANNOTATOR_INBOX_CONNECT: "0",
+    PLANNOTATOR_UPDATE_CHECK: "0",
+  };
+  const started = spawnSync(binary, ["inbox", "--background"], {
+    env,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
   expect(started.status, started.stderr).toBe(0);
   rememberInboxOf(dataDir);
-  const url = started.stdout.trim().replace(/\/+$/, '');
-  const projects = (await (await fetch(`${url}/api/inbox/projects`)).json()) as { projects: { id: string; root: string }[] };
-  const ids = Object.fromEntries(Object.entries(seed.projects).map(([role, path]) => [role, projects.projects.find((p) => p.root === path)?.id ?? '']));
-  world = { url, startedAt: Date.now(), seed, ids, live: new LiveSessions(dataDir, seed.projects.billing, 50) };
+  const url = started.stdout.trim().replace(/\/+$/, "");
+  const projects = (await (
+    await fetch(`${url}/api/inbox/projects`)
+  ).json()) as { projects: { id: string; root: string }[] };
+  const ids = Object.fromEntries(
+    Object.entries(seed.projects).map(([role, path]) => [
+      role,
+      projects.projects.find((p) => p.root === path)?.id ?? "",
+    ])
+  );
+  world = {
+    url,
+    startedAt: Date.now(),
+    seed,
+    ids,
+    live: new LiveSessions(dataDir, seed.projects.billing, 50),
+  };
 });
 
 test.afterAll(async () => {
@@ -89,11 +135,23 @@ test.afterAll(async () => {
   }
 });
 
-async function open(browser: Browser, w: Width, hash = '', colorScheme: 'light' | 'dark' = 'light'): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await browser.newContext({ viewport: { width: w.width, height: w.height }, isMobile: !!w.touch, hasTouch: !!w.touch, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme });
+async function open(
+  browser: Browser,
+  w: Width,
+  hash = "",
+  colorScheme: "light" | "dark" = "light"
+): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({
+    viewport: { width: w.width, height: w.height },
+    isMobile: !!w.touch,
+    hasTouch: !!w.touch,
+    deviceScaleFactor: 1,
+    reducedMotion: "reduce",
+    colorScheme,
+  });
   const page = await context.newPage();
-  await page.goto(`${world.url}/${hash ? `#${hash}` : ''}`);
-  await page.waitForSelector('.pn-inbox');
+  await page.goto(`${world.url}/${hash ? `#${hash}` : ""}`);
+  await page.waitForSelector(".pn-inbox");
   await page.waitForTimeout(500);
   return { context, page };
 }
@@ -105,30 +163,55 @@ async function shapes(page: Page): Promise<string[]> {
     const W = window.innerWidth;
     const H = window.innerHeight;
     const scroller = document.scrollingElement!;
-    if (scroller.scrollWidth > W + 1) out.push(`the page is ${scroller.scrollWidth}px wide in a ${W}px window`);
-    for (const el of document.querySelectorAll<HTMLElement>('.pn-inbox *')) {
+    if (scroller.scrollWidth > W + 1)
+      out.push(`the page is ${scroller.scrollWidth}px wide in a ${W}px window`);
+    for (const el of document.querySelectorAll<HTMLElement>(".pn-inbox *")) {
       const style = getComputedStyle(el);
-      if (style.position === 'fixed' || style.position === 'absolute') continue;
+      if (style.position === "fixed" || style.position === "absolute") continue;
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || style.visibility === 'hidden') continue;
-      if (el.closest('pre, code, table, [data-code-view], .ib-cmd, .ib-docarea, .ib-imgstage, .ib-gbody')) continue;
+      if (r.width === 0 || style.visibility === "hidden") continue;
+      if (
+        el.closest(
+          "pre, code, table, [data-code-view], .ib-cmd, .ib-docarea, .ib-imgstage, .ib-gbody"
+        )
+      )
+        continue;
       // Drawn past the window, and not clipped by a box of its own (a name cut with "…" is clipped by its cell).
       let clipped = false;
-      for (let up = el.parentElement; up && !up.classList.contains('ib-shell'); up = up.parentElement) {
-        if (getComputedStyle(up).overflowX !== 'visible' && up.getBoundingClientRect().right <= W + 1) {
+      for (
+        let up = el.parentElement;
+        up && !up.classList.contains("ib-shell");
+        up = up.parentElement
+      ) {
+        if (
+          getComputedStyle(up).overflowX !== "visible" &&
+          up.getBoundingClientRect().right <= W + 1
+        ) {
           clipped = true;
           break;
         }
       }
-      if (r.right > W + 1 && !clipped && el.closest('.ib-shell')) {
-        out.push(`${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join('.')} reaches ${Math.round(r.right)} in a ${W}px window`);
+      if (r.right > W + 1 && !clipped && el.closest(".ib-shell")) {
+        out.push(
+          `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join(".")} reaches ${Math.round(r.right)} in a ${W}px window`
+        );
         break;
       }
     }
-    for (const button of document.querySelectorAll<HTMLElement>('.ib-btn.ib-pri')) {
+    for (const button of document.querySelectorAll<HTMLElement>(
+      ".ib-btn.ib-pri"
+    )) {
       const r = button.getBoundingClientRect();
-      if (r.width === 0 || getComputedStyle(button).visibility === 'hidden' || button.closest('[inert], [hidden]')) continue;
-      if (r.bottom > H + 1 || r.right > W + 1 || r.top < -1) out.push(`"${button.textContent?.trim()}" is outside the window (${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)})`);
+      if (
+        r.width === 0 ||
+        getComputedStyle(button).visibility === "hidden" ||
+        button.closest("[inert], [hidden]")
+      )
+        continue;
+      if (r.bottom > H + 1 || r.right > W + 1 || r.top < -1)
+        out.push(
+          `"${button.textContent?.trim()}" is outside the window (${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)})`
+        );
     }
     return out;
   });
@@ -139,63 +222,112 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 // Every width in light, and the widest and a phone in dark too.
-for (const [w, scheme] of [...WIDTHS.map((w) => [w, 'light'] as const), [WIDTHS[0]!, 'dark'] as const, [WIDTHS[4]!, 'dark'] as const]) {
-  test(`${w.name}${scheme === 'dark' ? ' dark' : ''}: the list, a thread with files, a message table, Decisions and Settings hold their shapes`, async ({ browser }) => {
-    const { context, page } = await open(browser, w, '', scheme);
+for (const [w, scheme] of [
+  ...WIDTHS.map((w) => [w, "light"] as const),
+  [WIDTHS[0]!, "dark"] as const,
+  [WIDTHS[4]!, "dark"] as const,
+]) {
+  test(`${w.name}${scheme === "dark" ? " dark" : ""}: the list, a thread with files, a message table, Decisions and Settings hold their shapes`, async ({
+    browser,
+  }) => {
+    const { context, page } = await open(browser, w, "", scheme);
     try {
       // The list, and the real project names (rows 1 to 5).
       expect(await shapes(page)).toEqual([]);
       await shot(page, `${w.name}-${scheme}-list`);
       // The thread with files: tiles keep one height and the changed file keeps its count (rows 16 to 19).
       await page.goto(`${world.url}/#thread=${world.seed.threads.files}`);
-      await page.waitForSelector('section.ib-pane .ib-atts.ib-tiles');
+      await page.waitForSelector("section.ib-pane .ib-atts.ib-tiles");
       await page.waitForTimeout(400);
       expect(await shapes(page)).toEqual([]);
-      const tiles = page.locator('section.ib-pane .ib-atts.ib-tiles').last().locator('.ib-att-t');
-      const heights = new Set((await tiles.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)))).filter((h) => h > 0));
-      expect([...heights], 'tiles in one grid have one height').toHaveLength(1);
-      await expect(page.locator(`section.ib-pane .ib-atts.ib-tiles [data-attachment-name="${world.seed.files.changed}"]`).last()).toContainText('2 annotations');
+      const tiles = page
+        .locator("section.ib-pane .ib-atts.ib-tiles")
+        .last()
+        .locator(".ib-att-t");
+      const heights = new Set(
+        (
+          await tiles.evaluateAll((els) =>
+            els.map((el) => Math.round(el.getBoundingClientRect().height))
+          )
+        ).filter((h) => h > 0)
+      );
+      expect([...heights], "tiles in one grid have one height").toHaveLength(1);
+      await expect(
+        page
+          .locator(
+            `section.ib-pane .ib-atts.ib-tiles [data-attachment-name="${world.seed.files.changed}"]`
+          )
+          .last()
+      ).toContainText("2 annotations");
       await shot(page, `${w.name}-${scheme}-files`);
       // A message with a table and a tall screenshot (rows 8, 33).
       await page.goto(`${world.url}/#thread=${world.seed.threads.kitchen}`);
-      await page.waitForSelector('section.ib-pane .ib-body table');
+      await page.waitForSelector("section.ib-pane .ib-body table");
       await page.waitForTimeout(600);
       expect(await shapes(page)).toEqual([]);
-      const cell = await page.locator('section.ib-pane .ib-body td').first().evaluate((el) => el.getBoundingClientRect().width);
-      expect(cell, 'a table cell keeps a word whole').toBeGreaterThan(40);
-      const img = page.locator('section.ib-pane .ib-body img[data-ib-tall]');
+      const cell = await page
+        .locator("section.ib-pane .ib-body td")
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().width);
+      expect(cell, "a table cell keeps a word whole").toBeGreaterThan(40);
+      const img = page.locator("section.ib-pane .ib-body img[data-ib-tall]");
       await expect(img).toHaveCount(1);
       expect((await img.boundingBox())!.height).toBeLessThanOrEqual(481);
       await shot(page, `${w.name}-${scheme}-kitchen`);
       // Decisions: the text column keeps a readable width (row 62) and a long decision three lines (row 63).
       await page.goto(`${world.url}/#decisions=${world.ids.billing}`);
-      await page.waitForSelector('[data-decision-id]');
+      await page.waitForSelector("[data-decision-id]");
       await page.waitForTimeout(300);
       expect(await shapes(page)).toEqual([]);
-      const text = page.locator('[data-decision-id] .ib-st', { hasText: 'Refunds for partial captures' }).first();
-      expect((await text.boundingBox())!.width, 'a decision has room to read').toBeGreaterThan(Math.min(260, w.width - 140));
+      const text = page
+        .locator("[data-decision-id] .ib-st", {
+          hasText: "Refunds for partial captures",
+        })
+        .first();
+      expect(
+        (await text.boundingBox())!.width,
+        "a decision has room to read"
+      ).toBeGreaterThan(Math.min(260, w.width - 140));
       expect(LONG_DECISION.length).toBe(2000);
-      expect((await text.boundingBox())!.height, 'a long decision shows three lines').toBeLessThan(80);
+      expect(
+        (await text.boundingBox())!.height,
+        "a long decision shows three lines"
+      ).toBeLessThan(80);
       await shot(page, `${w.name}-${scheme}-decisions`);
       // Settings: Storage keeps its sizes and Delete in view (rows 64, 65); Archived keeps Unarchive on its row (row 67).
       await page.goto(`${world.url}/#settings/storage`);
-      await page.waitForSelector('[data-store-project]');
-      await page.locator('[data-store-project] .ib-fold', { hasText: 'billing-svc' }).first().click();
+      await page.waitForSelector("[data-store-project]");
+      await page
+        .locator("[data-store-project] .ib-fold", { hasText: "billing-svc" })
+        .first()
+        .click();
       await page.waitForTimeout(300);
       expect(await shapes(page)).toEqual([]);
-      const table = await page.locator('.ib-stbl').evaluate((el) => ({ table: el.getBoundingClientRect().right, card: (el.closest('.ib-card') ?? el.parentElement)!.getBoundingClientRect().right }));
+      const table = await page.locator(".ib-stbl").evaluate((el) => ({
+        table: el.getBoundingClientRect().right,
+        card: (el.closest(".ib-card") ??
+          el.parentElement)!.getBoundingClientRect().right,
+      }));
       expect(table.table).toBeLessThanOrEqual(table.card + 1);
       await shot(page, `${w.name}-${scheme}-storage`);
       await page.goto(`${world.url}/#settings/archived`);
-      await page.waitForSelector('[data-archived-thread]');
+      await page.waitForSelector("[data-archived-thread]");
       await page.waitForTimeout(300);
       expect(await shapes(page)).toEqual([]);
-      const row = await page.locator('[data-archived-thread]').first().evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const b = el.querySelector('[data-archived-unarchive]')!.getBoundingClientRect();
-        return { rowTop: r.top, rowBottom: r.bottom, button: b.top };
-      });
-      expect(row.button, 'Unarchive sits beside the subject, not under it').toBeLessThan(row.rowTop + 40);
+      const row = await page
+        .locator("[data-archived-thread]")
+        .first()
+        .evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const b = el
+            .querySelector("[data-archived-unarchive]")!
+            .getBoundingClientRect();
+          return { rowTop: r.top, rowBottom: r.bottom, button: b.top };
+        });
+      expect(
+        row.button,
+        "Unarchive sits beside the subject, not under it"
+      ).toBeLessThan(row.rowTop + 40);
       await shot(page, `${w.name}-${scheme}-archived`);
     } finally {
       await context.close();
@@ -203,58 +335,105 @@ for (const [w, scheme] of [...WIDTHS.map((w) => [w, 'light'] as const), [WIDTHS[
   });
 }
 
-test('the names: real folder names, a parent folder for two "api", days and years, hover text on what is cut', async ({ browser }) => {
+test('the names: real folder names, a parent folder for two "api", days and years, hover text on what is cut', async ({
+  browser,
+}) => {
   const { context, page } = await open(browser, WIDTHS[0]!);
   try {
-    const sidebar = await page.locator('.ib-side .ib-proj .ib-name').allTextContents();
-    for (const name of ['請求サービス', 'خدمة-الفواتير', 'dịch-vụ-thanh-toán', 'платёжный-сервис', 'api · work', 'api · personal', 'northwind-industries-holdings-platform-billing-service']) expect(sidebar).toContain(name);
+    const sidebar = await page
+      .locator(".ib-side .ib-proj .ib-name")
+      .allTextContents();
+    for (const name of [
+      "請求サービス",
+      "خدمة-الفواتير",
+      "dịch-vụ-thanh-toán",
+      "платёжный-сервис",
+      "api · work",
+      "api · personal",
+      "northwind-industries-holdings-platform-billing-service",
+    ])
+      expect(sidebar).toContain(name);
     // With 46 projects the nav items keep their 32 px (row 28).
-    for (const height of await page.locator('.ib-side > .ib-nav').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(height).toBe(32);
+    for (const height of await page
+      .locator(".ib-side > .ib-nav")
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height)))
+      expect(height).toBe(32);
     // Last year's thread says its year (row 12).
     await page.goto(`${world.url}/#project=${world.ids.billing}`);
-    await page.waitForSelector(`[data-thread-id="${world.seed.threads.lastYear}"]`);
-    await expect(page.locator(`[data-thread-id="${world.seed.threads.lastYear}"] .ib-t`)).toHaveText(new RegExp(`, ${new Date().getFullYear() - 1}$`));
+    await page.waitForSelector(
+      `[data-thread-id="${world.seed.threads.lastYear}"]`
+    );
+    await expect(
+      page.locator(`[data-thread-id="${world.seed.threads.lastYear}"] .ib-t`)
+    ).toHaveText(new RegExp(`, ${new Date().getFullYear() - 1}$`));
     // No subject is cut inside a character (row 26).
-    for (const subject of await page.locator('.ib-lbody .ib-st').allTextContents()) expect(subject).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+    for (const subject of await page
+      .locator(".ib-lbody .ib-st")
+      .allTextContents())
+      expect(subject).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
     // Hovered, what the list cuts with "…" has its full text as its title, and what it does not cut has none (row 23).
     const titles = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.ib-lbody .ib-st, .ib-lbody .ib-keyt, .ib-lbody .ib-p')].map((el) => {
-        el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
-        return { cut: el.scrollWidth > el.clientWidth + 1, text: el.textContent, title: el.getAttribute('title') };
-      }),
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          ".ib-lbody .ib-st, .ib-lbody .ib-keyt, .ib-lbody .ib-p"
+        ),
+      ].map((el) => {
+        el.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+        return {
+          cut: el.scrollWidth > el.clientWidth + 1,
+          text: el.textContent,
+          title: el.getAttribute("title"),
+        };
+      })
     );
-    expect(titles.filter((t) => t.cut).length, 'the seed cuts something in this list').toBeGreaterThan(0);
+    expect(
+      titles.filter((t) => t.cut).length,
+      "the seed cuts something in this list"
+    ).toBeGreaterThan(0);
     expect(titles.filter((t) => t.cut && t.title !== t.text)).toEqual([]);
     expect(titles.filter((t) => !t.cut && t.title !== null)).toEqual([]);
     // A long project name and its folder stay in the 60 px header (row 25).
-    await page.goto(`${world.url}/#project=${world.ids.long}&thread=${world.seed.threads.multiDay}`);
-    await page.waitForSelector('section.ib-pane');
-    expect((await page.locator('.ib-lhead').boundingBox())!.height).toBe(60);
+    await page.goto(
+      `${world.url}/#project=${world.ids.long}&thread=${world.seed.threads.multiDay}`
+    );
+    await page.waitForSelector("section.ib-pane");
+    expect((await page.locator(".ib-lhead").boundingBox())!.height).toBe(60);
     // Yesterday's message says its day (row 10).
-    await expect(page.locator('section.ib-pane :is(.ib-tm, .ib-fl-tm)').first()).toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M/);
+    await expect(
+      page.locator("section.ib-pane :is(.ib-tm, .ib-fl-tm)").first()
+    ).toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M/);
   } finally {
     await context.close();
   }
 });
 
-test('things that grow: the reply chooser with 50 sessions, the New message list, a long draft', async ({ browser }) => {
+test("things that grow: the reply chooser with 50 sessions, the New message list, a long draft", async ({
+  browser,
+}) => {
   // The session that asked counts as live for a minute after the Inbox starts.
-  await new Promise((r) => setTimeout(r, Math.max(0, world.startedAt + 70_000 - Date.now())));
+  await new Promise((r) =>
+    setTimeout(r, Math.max(0, world.startedAt + 70_000 - Date.now()))
+  );
   for (const [w, thread] of [
     [WIDTHS[2]!, world.seed.threads.ended],
     [WIDTHS[6]!, world.seed.threads.ended2],
   ] as const) {
     const { context, page } = await open(browser, w, `thread=${thread}`);
     try {
-      await page.waitForSelector('section.ib-pane');
-      await page.locator('.ib-pfoot .ib-btn', { hasText: 'Reply' }).first().click();
-      await page.locator('.ib-rtext').fill('Wait for Monday.');
-      await page.locator('.ib-pfoot .ib-btn.ib-pri', { hasText: 'Send' }).click();
-      await page.waitForSelector('[data-route-choice]');
-      await page.locator('.ib-route .ib-more').click();
+      await page.waitForSelector("section.ib-pane");
+      await page
+        .locator(".ib-pfoot .ib-btn", { hasText: "Reply" })
+        .first()
+        .click();
+      await page.locator(".ib-rtext").fill("Wait for Monday.");
+      await page
+        .locator(".ib-pfoot .ib-btn.ib-pri", { hasText: "Send" })
+        .click();
+      await page.waitForSelector("[data-route-choice]");
+      await page.locator(".ib-route .ib-more").click();
       await page.waitForTimeout(300);
       // Send stays in the window (row 6).
-      const send = (await page.locator('[data-route-send]').boundingBox())!;
+      const send = (await page.locator("[data-route-send]").boundingBox())!;
       expect(send.y + send.height).toBeLessThanOrEqual(w.height);
       expect(await shapes(page)).toEqual([]);
       await shot(page, `chooser-${w.name}`);
@@ -263,181 +442,299 @@ test('things that grow: the reply chooser with 50 sessions, the New message list
     }
   }
   // New message with 50 live sessions: the list starts inside the window (row 35).
-  const { context, page } = await open(browser, WIDTHS[2]!, `thread=${world.seed.threads.kitchen}`);
+  const { context, page } = await open(
+    browser,
+    WIDTHS[2]!,
+    `thread=${world.seed.threads.kitchen}`
+  );
   try {
-    await page.waitForSelector('[data-new-message]');
-    await expect(page.locator('[data-new-message]')).not.toHaveClass(/ib-dis/, { timeout: 20_000 });
-    await page.locator('[data-new-message]').click();
-    const picker = page.locator('[data-session-picker]');
+    await page.waitForSelector("[data-new-message]");
+    await expect(page.locator("[data-new-message]")).not.toHaveClass(/ib-dis/, {
+      timeout: 20_000,
+    });
+    await page.locator("[data-new-message]").click();
+    const picker = page.locator("[data-session-picker]");
     await expect(picker).toBeVisible();
     expect((await picker.boundingBox())!.y).toBeGreaterThanOrEqual(0);
-    await shot(page, 'new-message-1024');
+    await shot(page, "new-message-1024");
   } finally {
     await context.close();
   }
 });
 
-test('a long file name never widens the window: the stepping guard, the header (rows 49, 74)', async ({ browser }) => {
-  const { context, page } = await open(browser, WIDTHS[0]!, `thread=${world.seed.threads.files}`);
+test("a long file name never widens the window: the stepping guard, the header (rows 49, 74)", async ({
+  browser,
+}) => {
+  const { context, page } = await open(
+    browser,
+    WIDTHS[0]!,
+    `thread=${world.seed.threads.files}`
+  );
   try {
-    await page.locator(`section.ib-pane .ib-atts.ib-tiles [data-attachment-name="${world.seed.files.arabic}"]`).first().click();
-    await page.waitForSelector('section.ib-view', { timeout: 20_000 });
-    await page.getByRole('button', { name: /Global comment/ }).first().click();
+    await page
+      .locator(
+        `section.ib-pane .ib-atts.ib-tiles [data-attachment-name="${world.seed.files.arabic}"]`
+      )
+      .first()
+      .click();
+    await page.waitForSelector("section.ib-view", { timeout: 20_000 });
+    await page
+      .getByRole("button", { name: /Global comment/ })
+      .first()
+      .click();
     // The comment popover is portalled out of the pane.
     const box = page.getByPlaceholder(/comment/i).last();
     await box.waitFor({ timeout: 10_000 });
-    await box.fill('Not saved yet.');
-    await page.locator('[data-step-next]').click();
-    await page.waitForSelector('[data-step-guard]', { timeout: 10_000 });
+    await box.fill("Not saved yet.");
+    await page.locator("[data-step-next]").click();
+    await page.waitForSelector("[data-step-guard]", { timeout: 10_000 });
     expect(await shapes(page)).toEqual([]);
-    await expect(page.locator('[data-guard-discard]')).toHaveText(`Discard and go to ${world.seed.files.long}`);
+    await expect(page.locator("[data-guard-discard]")).toHaveText(
+      `Discard and go to ${world.seed.files.long}`
+    );
     // One space between the words and the name, not the words' space and the button's gap (about 4 px, not 11).
-    const space = await page.locator('[data-guard-discard] .ib-gto').evaluate((el) => {
-      const words = document.createRange();
-      words.selectNodeContents(el.firstChild!);
-      return el.querySelector('.ib-fname')!.getBoundingClientRect().left - words.getBoundingClientRect().right;
-    });
+    const space = await page
+      .locator("[data-guard-discard] .ib-gto")
+      .evaluate((el) => {
+        const words = document.createRange();
+        words.selectNodeContents(el.firstChild!);
+        return (
+          el.querySelector(".ib-fname")!.getBoundingClientRect().left -
+          words.getBoundingClientRect().right
+        );
+      });
     expect(space).toBeLessThan(7);
-    await shot(page, 'guard-1440');
+    await shot(page, "guard-1440");
   } finally {
     await context.close();
   }
 });
 
-test('message HTML keeps its own alignment; an Arabic paragraph reads right to left and an English one left to right (row 14)', async ({ browser }) => {
-  const { context, page } = await open(browser, WIDTHS[0]!, `thread=${world.seed.threads.centered}`);
+test("message HTML keeps its own alignment; an Arabic paragraph reads right to left and an English one left to right (row 14)", async ({
+  browser,
+}) => {
+  const { context, page } = await open(
+    browser,
+    WIDTHS[0]!,
+    `thread=${world.seed.threads.centered}`
+  );
   try {
-    await page.waitForSelector('section.ib-pane .ib-body p');
+    await page.waitForSelector("section.ib-pane .ib-body p");
     /** Where a paragraph's text sits in its box: the gap left and right of the text's own extent. */
     const placement = (match: string) =>
-      page.locator('section.ib-pane .ib-body p', { hasText: match }).first().evaluate((p) => {
-        const range = document.createRange();
-        range.selectNodeContents(p);
-        const text = range.getBoundingClientRect();
-        const box = p.getBoundingClientRect();
-        const style = getComputedStyle(p);
-        return { left: text.left - box.left - parseFloat(style.paddingLeft), right: box.right - parseFloat(style.paddingRight) - text.right, align: style.textAlign };
-      });
+      page
+        .locator("section.ib-pane .ib-body p", { hasText: match })
+        .first()
+        .evaluate((p) => {
+          const range = document.createRange();
+          range.selectNodeContents(p);
+          const text = range.getBoundingClientRect();
+          const box = p.getBoundingClientRect();
+          const style = getComputedStyle(p);
+          return {
+            left: text.left - box.left - parseFloat(style.paddingLeft),
+            right: box.right - parseFloat(style.paddingRight) - text.right,
+            align: style.textAlign,
+          };
+        });
     // `<p align="center">` and a `<p>` inside `<div align="center">`: centred, as the message's HTML says.
-    for (const match of ['Centered by its own attribute.', 'Centered by its parent.']) {
+    for (const match of [
+      "Centered by its own attribute.",
+      "Centered by its parent.",
+    ]) {
       const at = await placement(match);
       expect(at.align, match).toMatch(/center/);
       expect(Math.abs(at.left - at.right), match).toBeLessThan(4);
       expect(at.left, match).toBeGreaterThan(100);
     }
-    await shot(page, 'centered-1440');
+    await shot(page, "centered-1440");
     await page.goto(`${world.url}/#thread=${world.seed.threads.arabic}`);
-    await page.waitForSelector('section.ib-pane .ib-body p');
+    await page.waitForSelector("section.ib-pane .ib-body p");
     await page.waitForTimeout(300);
-    const arabic = await placement('تمت مراجعة');
-    expect(arabic.right, 'the Arabic paragraph starts at the right').toBeLessThan(2);
+    const arabic = await placement("تمت مراجعة");
+    expect(
+      arabic.right,
+      "the Arabic paragraph starts at the right"
+    ).toBeLessThan(2);
     expect(arabic.left).toBeGreaterThan(20);
-    const english = await placement('The duplicates are in');
-    expect(english.left, 'the English paragraph starts at the left').toBeLessThan(2);
+    const english = await placement("The duplicates are in");
+    expect(
+      english.left,
+      "the English paragraph starts at the left"
+    ).toBeLessThan(2);
     expect(english.right).toBeGreaterThan(20);
   } finally {
     await context.close();
   }
 });
 
-test('a file name cut in two copies whole, and reads whole to a screen reader (row 16)', async ({ browser }) => {
-  const { context, page } = await open(browser, WIDTHS[2]!, `thread=${world.seed.threads.files}`);
+test("a file name cut in two copies whole, and reads whole to a screen reader (row 16)", async ({
+  browser,
+}) => {
+  const { context, page } = await open(
+    browser,
+    WIDTHS[2]!,
+    `thread=${world.seed.threads.files}`
+  );
   try {
     const name = world.seed.files.b;
-    const tile = page.locator(`section.ib-pane .ib-atts.ib-tiles [data-attachment-name="${name}"]`).first();
+    const tile = page
+      .locator(
+        `section.ib-pane .ib-atts.ib-tiles [data-attachment-name="${name}"]`
+      )
+      .first();
     await expect(tile).toBeVisible();
-    const copied = await tile.locator('.ib-fname').evaluate((el) => {
+    const copied = await tile.locator(".ib-fname").evaluate((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);
       const selection = document.getSelection()!;
       selection.removeAllRanges();
       selection.addRange(range);
       const data = new DataTransfer();
-      document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
-      return { selected: selection.toString(), copied: data.getData('text/plain') };
+      document.dispatchEvent(
+        new ClipboardEvent("copy", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      return {
+        selected: selection.toString(),
+        copied: data.getData("text/plain"),
+      };
     });
-    expect(copied.selected, 'the two parts are apart in the selection').toContain('\n');
+    expect(
+      copied.selected,
+      "the two parts are apart in the selection"
+    ).toContain("\n");
     expect(copied.copied).toBe(name);
-    expect(await tile.locator('.ib-fname').textContent()).toBe(name);
+    expect(await tile.locator(".ib-fname").textContent()).toBe(name);
   } finally {
     await context.close();
   }
 });
 
 /** Open a thread's file named `name` by its link (a PDF's tile downloads; the pane still shows it when stepped to or linked). */
-async function openFile(page: Page, thread: string, name: string): Promise<void> {
-  const model = (await (await fetch(`${world.url}/api/inbox/threads/${thread}/attachments`)).json()) as { attachments: { id: string; name: string }[] };
+async function openFile(
+  page: Page,
+  thread: string,
+  name: string
+): Promise<void> {
+  const model = (await (
+    await fetch(`${world.url}/api/inbox/threads/${thread}/attachments`)
+  ).json()) as { attachments: { id: string; name: string }[] };
   const id = model.attachments.find((a) => a.name === name)?.id;
   expect(id, `${name} is attached in ${thread}`).toBeTruthy();
   await page.goto(`${world.url}/#thread=${thread}&file=${id}`);
-  await page.waitForSelector(`section.ib-view[data-attachment-pane="${id}"]`, { timeout: 20_000 });
+  await page.waitForSelector(`section.ib-view[data-attachment-pane="${id}"]`, {
+    timeout: 20_000,
+  });
   await page.waitForTimeout(500);
 }
 
 for (const width of [920, 1024, 1180, 1280]) {
-  test(`${width}: a file beside the thread keeps a readable column; the comments fold into a button below 1280 (rows 45 to 47, 50)`, async ({ browser }) => {
-    const { context, page } = await open(browser, { name: String(width), width, height: 800 });
+  test(`${width}: a file beside the thread keeps a readable column; the comments fold into a button below 1280 (rows 45 to 47, 50)`, async ({
+    browser,
+  }) => {
+    const { context, page } = await open(browser, {
+      name: String(width),
+      width,
+      height: 800,
+    });
     try {
       // A YAML file (drawn as code, row 44) beside the thread.
       await openFile(page, world.seed.threads.kinds, world.seed.kinds.yaml);
-      await page.waitForSelector('section.ib-view [data-code-view]');
+      await page.waitForSelector("section.ib-view [data-code-view]");
       expect(await shapes(page)).toEqual([]);
-      const view = page.locator('section.ib-view');
+      const view = page.locator("section.ib-view");
       const folded = width < 1280;
-      await expect(view).toHaveClass(folded ? /\bib-fold\b/ : /^(?!.*\bib-fold\b)/);
+      await expect(view).toHaveClass(
+        folded ? /\bib-fold\b/ : /^(?!.*\bib-fold\b)/
+      );
       const pane = (await view.boundingBox())!;
-      const doc = (await view.locator('.ib-docarea').boundingBox())!;
+      const doc = (await view.locator(".ib-docarea").boundingBox())!;
       if (folded) {
         // The file takes the whole pane; the panel opens over it from the header's button, and closes.
         expect(doc.width).toBeGreaterThan(pane.width - 4);
-        await expect(view.locator('.ib-apanel')).toBeHidden();
-        const button = view.locator('[data-annotations-sheet]');
-        await expect(button).toHaveAttribute('aria-label', /^Comments, \d+$/);
+        await expect(view.locator(".ib-apanel")).toBeHidden();
+        const button = view.locator("[data-annotations-sheet]");
+        await expect(button).toHaveAttribute("aria-label", /^Comments, \d+$/);
         await button.click();
-        await expect(view.locator('.ib-apanel')).toBeVisible();
-        await expect(view.locator('.ib-apanel')).toHaveAttribute('id', (await button.getAttribute('aria-controls'))!);
-        expect((await view.locator('.ib-apanel').boundingBox())!.width).toBeLessThanOrEqual(301);
+        await expect(view.locator(".ib-apanel")).toBeVisible();
+        await expect(view.locator(".ib-apanel")).toHaveAttribute(
+          "id",
+          (await button.getAttribute("aria-controls"))!
+        );
+        expect(
+          (await view.locator(".ib-apanel").boundingBox())!.width
+        ).toBeLessThanOrEqual(301);
         await shot(page, `fold-${width}-sheet`);
         // Its close, and Escape from inside it, close it and give focus back to the button.
-        await view.getByRole('button', { name: 'Close the comments' }).click();
-        await expect(view.locator('.ib-apanel')).toBeHidden();
+        await view.getByRole("button", { name: "Close the comments" }).click();
+        await expect(view.locator(".ib-apanel")).toBeHidden();
         await expect(button).toBeFocused();
         await button.click();
-        await view.getByRole('button', { name: 'Close the comments' }).focus();
-        await page.keyboard.press('Escape');
-        await expect(view.locator('.ib-apanel')).toBeHidden();
+        await view.getByRole("button", { name: "Close the comments" }).focus();
+        await page.keyboard.press("Escape");
+        await expect(view.locator(".ib-apanel")).toBeHidden();
         await expect(button).toBeFocused();
         // The file stays open: Escape went to the sheet only.
         await expect(view).toBeVisible();
       } else {
-        await expect(view.locator('[data-annotations-sheet]')).toHaveCount(0);
-        await expect(view.locator('.ib-apanel')).toBeVisible();
+        await expect(view.locator("[data-annotations-sheet]")).toHaveCount(0);
+        await expect(view.locator(".ib-apanel")).toBeVisible();
       }
-      expect(doc.width, 'the file keeps a readable column').toBeGreaterThanOrEqual(480);
+      expect(
+        doc.width,
+        "the file keeps a readable column"
+      ).toBeGreaterThanOrEqual(480);
       await shot(page, `fold-${width}-yaml`);
 
       // A markdown file: the viewer's Global comment never sits on the toolstrip (row 46).
       await openFile(page, world.seed.threads.files, world.seed.files.changed);
-      await page.waitForSelector('section.ib-view .ib-toolstrip');
-      const strip = (await page.locator('section.ib-view .ib-toolstrip').boundingBox())!;
-      const actions = (await page.locator('section.ib-view [data-sticky-actions]').first().boundingBox())!;
-      const overlaps = strip.x < actions.x + actions.width && actions.x < strip.x + strip.width && strip.y < actions.y + actions.height && actions.y < strip.y + strip.height;
-      expect(overlaps, 'Global comment clears the toolstrip').toBe(false);
+      await page.waitForSelector("section.ib-view .ib-toolstrip");
+      const strip = (await page
+        .locator("section.ib-view .ib-toolstrip")
+        .boundingBox())!;
+      const actions = (await page
+        .locator("section.ib-view [data-sticky-actions]")
+        .first()
+        .boundingBox())!;
+      const overlaps =
+        strip.x < actions.x + actions.width &&
+        actions.x < strip.x + strip.width &&
+        strip.y < actions.y + actions.height &&
+        actions.y < strip.y + strip.height;
+      expect(overlaps, "Global comment clears the toolstrip").toBe(false);
 
       // A PDF: no panel beside it, and the card's words keep a readable width (row 47).
       await openFile(page, world.seed.threads.kinds, world.seed.kinds.pdf);
-      await page.waitForSelector('section.ib-view [data-download-card]');
-      await expect(page.locator('section.ib-view .ib-apanel')).toBeHidden();
-      expect((await page.locator('section.ib-view [data-download-card] .ib-att-text').boundingBox())!.width).toBeGreaterThan(200);
+      await page.waitForSelector("section.ib-view [data-download-card]");
+      await expect(page.locator("section.ib-view .ib-apanel")).toBeHidden();
+      expect(
+        (await page
+          .locator("section.ib-view [data-download-card] .ib-att-text")
+          .boundingBox())!.width
+      ).toBeGreaterThan(200);
       await shot(page, `fold-${width}-pdf`);
 
       // Full screen: the foot wraps rather than cutting "Write the reply" (row 50).
-      await page.locator('section.ib-view').getByRole('button', { name: 'Full screen' }).click();
+      await page
+        .locator("section.ib-view")
+        .getByRole("button", { name: "Full screen" })
+        .click();
       await page.waitForTimeout(300);
       expect(await shapes(page)).toEqual([]);
-      const reply = (await page.locator('section.ib-view .ib-vfoot').getByRole('button', { name: 'Write the reply' }).boundingBox())!;
-      const foot = (await page.locator('section.ib-view .ib-vfoot').boundingBox())!;
-      expect(reply.x + reply.width).toBeLessThanOrEqual(foot.x + foot.width + 1);
+      const reply = (await page
+        .locator("section.ib-view .ib-vfoot")
+        .getByRole("button", { name: "Write the reply" })
+        .boundingBox())!;
+      const foot = (await page
+        .locator("section.ib-view .ib-vfoot")
+        .boundingBox())!;
+      expect(reply.x + reply.width).toBeLessThanOrEqual(
+        foot.x + foot.width + 1
+      );
       await shot(page, `fold-${width}-full`);
     } finally {
       await context.close();
@@ -445,36 +742,56 @@ for (const width of [920, 1024, 1180, 1280]) {
   });
 }
 
-test('a guided review at 1024 and 900 keeps its diffs readable, with its comments a button away (row 48)', async ({ browser }) => {
+test("a guided review at 1024 and 900 keeps its diffs readable, with its comments a button away (row 48)", async ({
+  browser,
+}) => {
   for (const width of [900, 1024, 1440]) {
     // The guide rides the thread's first message, whose id is the thread's.
-    const { context, page } = await open(browser, { name: String(width), width, height: 800 }, `thread=${world.seed.threads.guide}&guide=${world.seed.threads.guide}`);
+    const { context, page } = await open(
+      browser,
+      { name: String(width), width, height: 800 },
+      `thread=${world.seed.threads.guide}&guide=${world.seed.threads.guide}`
+    );
     try {
-      await expect(page.locator('section.ib-viewer .ib-gbody')).toContainText('Guard the refresh entry point', { timeout: 20_000 });
+      await expect(page.locator("section.ib-viewer .ib-gbody")).toContainText(
+        "Guard the refresh entry point",
+        { timeout: 20_000 }
+      );
       await page.waitForTimeout(500);
-      const viewer = page.locator('section.ib-viewer');
+      const viewer = page.locator("section.ib-viewer");
       if (width < 1280) {
         await expect(viewer).toHaveClass(/\bib-fold\b/);
-        expect((await viewer.locator('.ib-gbody').boundingBox())!.width).toBeGreaterThan(width - 260);
-        const button = viewer.locator('[data-guide-comments-sheet]');
+        expect(
+          (await viewer.locator(".ib-gbody").boundingBox())!.width
+        ).toBeGreaterThan(width - 260);
+        const button = viewer.locator("[data-guide-comments-sheet]");
         await button.click();
-        await expect(viewer.locator('.ib-gpanel')).toBeVisible();
-        await expect(viewer.locator('.ib-gpanel')).toHaveAttribute('id', (await button.getAttribute('aria-controls'))!);
+        await expect(viewer.locator(".ib-gpanel")).toBeVisible();
+        await expect(viewer.locator(".ib-gpanel")).toHaveAttribute(
+          "id",
+          (await button.getAttribute("aria-controls"))!
+        );
         await shot(page, `guide-${width}-sheet`);
-        await viewer.getByRole('button', { name: 'Close the comments' }).click();
-        await expect(viewer.locator('.ib-gpanel')).toBeHidden();
+        await viewer
+          .getByRole("button", { name: "Close the comments" })
+          .click();
+        await expect(viewer.locator(".ib-gpanel")).toBeHidden();
         await expect(button).toBeFocused();
         // Escape closes the sheet first; the guide stays open.
         await button.click();
-        await viewer.getByRole('button', { name: 'Close the comments' }).focus();
-        await page.keyboard.press('Escape');
-        await expect(viewer.locator('.ib-gpanel')).toBeHidden();
+        await viewer
+          .getByRole("button", { name: "Close the comments" })
+          .focus();
+        await page.keyboard.press("Escape");
+        await expect(viewer.locator(".ib-gpanel")).toBeHidden();
         await expect(button).toBeFocused();
         await expect(viewer).toBeVisible();
       } else {
         await expect(viewer).not.toHaveClass(/\bib-fold\b/);
-        await expect(viewer.locator('[data-guide-comments-sheet]')).toHaveCount(0);
-        await expect(viewer.locator('.ib-gpanel')).toBeVisible();
+        await expect(viewer.locator("[data-guide-comments-sheet]")).toHaveCount(
+          0
+        );
+        await expect(viewer.locator(".ib-gpanel")).toBeVisible();
       }
       await shot(page, `guide-${width}`);
     } finally {
@@ -483,51 +800,99 @@ test('a guided review at 1024 and 900 keeps its diffs readable, with its comment
   }
 });
 
-test('a panorama keeps a readable height, a 1×1 image stays one pixel, a minified file wraps (rows 51, 52, 59)', async ({ browser }) => {
-  const { context, page } = await open(browser, WIDTHS[0]!, `thread=${world.seed.threads.kinds}`);
+test("a panorama keeps a readable height, a 1×1 image stays one pixel, a minified file wraps (rows 51, 52, 59)", async ({
+  browser,
+}) => {
+  const { context, page } = await open(
+    browser,
+    WIDTHS[0]!,
+    `thread=${world.seed.threads.kinds}`
+  );
   try {
-    await page.waitForSelector('section.ib-pane [data-image-gallery]');
+    await page.waitForSelector("section.ib-pane [data-image-gallery]");
     await page.waitForTimeout(800);
-    const frame = page.locator(`section.ib-pane [data-gallery-image] .ib-gal-frame.ib-wide`).first();
-    expect((await frame.boundingBox())!.height, 'a panorama is not a sliver').toBeGreaterThanOrEqual(120);
-    const dot = await page.locator(`section.ib-pane [data-gallery-image][data-attachment-name="${world.seed.kinds.dot}"] img`).first().evaluate((img: HTMLImageElement) => {
-      const r = img.getBoundingClientRect();
-      // object-fit: scale-down draws the image at its own size inside the box.
-      return { fit: getComputedStyle(img).objectFit, natural: img.naturalWidth, box: r.width };
-    });
-    expect(dot.fit).toBe('scale-down');
+    const frame = page
+      .locator(`section.ib-pane [data-gallery-image] .ib-gal-frame.ib-wide`)
+      .first();
+    expect(
+      (await frame.boundingBox())!.height,
+      "a panorama is not a sliver"
+    ).toBeGreaterThanOrEqual(120);
+    const dot = await page
+      .locator(
+        `section.ib-pane [data-gallery-image][data-attachment-name="${world.seed.kinds.dot}"] img`
+      )
+      .first()
+      .evaluate((img: HTMLImageElement) => {
+        const r = img.getBoundingClientRect();
+        // object-fit: scale-down draws the image at its own size inside the box.
+        return {
+          fit: getComputedStyle(img).objectFit,
+          natural: img.naturalWidth,
+          box: r.width,
+        };
+      });
+    expect(dot.fit).toBe("scale-down");
     expect(dot.natural).toBe(1);
-    await shot(page, 'images-1440');
+    await shot(page, "images-1440");
     // The panorama in the viewer: its own height, scrolling sideways.
-    await page.locator(`section.ib-pane [data-gallery-image][data-attachment-name="${world.seed.kinds.pano}"]`).first().click();
-    await page.waitForSelector('section.ib-view .ib-imgstage[data-wide="true"] img');
+    await page
+      .locator(
+        `section.ib-pane [data-gallery-image][data-attachment-name="${world.seed.kinds.pano}"]`
+      )
+      .first()
+      .click();
+    await page.waitForSelector(
+      'section.ib-view .ib-imgstage[data-wide="true"] img'
+    );
     await page.waitForTimeout(500);
-    const stage = await page.locator('section.ib-view .ib-imgstage').evaluate((el) => ({ scrolls: el.scrollWidth > el.clientWidth, height: el.querySelector('img')!.getBoundingClientRect().height }));
+    const stage = await page
+      .locator("section.ib-view .ib-imgstage")
+      .evaluate((el) => ({
+        scrolls: el.scrollWidth > el.clientWidth,
+        height: el.querySelector("img")!.getBoundingClientRect().height,
+      }));
     expect(stage.scrolls).toBe(true);
     expect(stage.height).toBeGreaterThanOrEqual(120);
-    await shot(page, 'pano-viewer-1440');
+    await shot(page, "pano-viewer-1440");
     // The minified bundle: its one line wraps instead of running sideways.
     await openFile(page, world.seed.threads.kinds, world.seed.kinds.minified);
-    await page.waitForSelector('section.ib-view [data-code-view] diffs-container');
+    await page.waitForSelector(
+      "section.ib-view [data-code-view] diffs-container"
+    );
     await page.waitForTimeout(1000);
-    const wraps = await page.locator('section.ib-view [data-code-view] diffs-container').evaluate((host) => {
-      const root = (host as HTMLElement).shadowRoot ?? host;
-      return root.querySelector('[data-overflow]')?.getAttribute('data-overflow') ?? 'none';
-    });
-    expect(wraps).toBe('wrap');
-    await shot(page, 'minified-1440');
+    const wraps = await page
+      .locator("section.ib-view [data-code-view] diffs-container")
+      .evaluate((host) => {
+        const root = (host as HTMLElement).shadowRoot ?? host;
+        return (
+          root
+            .querySelector("[data-overflow]")
+            ?.getAttribute("data-overflow") ?? "none"
+        );
+      });
+    expect(wraps).toBe("wrap");
+    await shot(page, "minified-1440");
   } finally {
     await context.close();
   }
 });
 
-test('a phone opens a PDF with no Comments button (row 61)', async ({ browser }) => {
-  const { context, page } = await open(browser, WIDTHS[4]!, `thread=${world.seed.threads.kinds}`);
+test("a phone opens a PDF with no Comments button (row 61)", async ({
+  browser,
+}) => {
+  const { context, page } = await open(
+    browser,
+    WIDTHS[4]!,
+    `thread=${world.seed.threads.kinds}`
+  );
   try {
     await openFile(page, world.seed.threads.kinds, world.seed.kinds.pdf);
-    await page.waitForSelector('section.ib-view [data-download-card]');
-    await expect(page.locator('section.ib-view [data-annotations-sheet]')).toHaveCount(0);
-    await shot(page, 'phone-pdf');
+    await page.waitForSelector("section.ib-view [data-download-card]");
+    await expect(
+      page.locator("section.ib-view [data-annotations-sheet]")
+    ).toHaveCount(0);
+    await shot(page, "phone-pdf");
   } finally {
     await context.close();
   }

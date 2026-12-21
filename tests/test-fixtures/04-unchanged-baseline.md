@@ -3,6 +3,7 @@
 ## Headings
 
 ### Level 3 heading
+
 #### Level 4 heading
 
 ## Simple paragraph
@@ -11,7 +12,7 @@ This is a simple paragraph with no special formatting. It should render exactly 
 
 ## Paragraph with inline formatting
 
-This has **bold**, *italic*, `inline code`, and [a link](https://example.com).
+This has **bold**, _italic_, `inline code`, and [a link](https://example.com).
 
 ## Simple list
 
@@ -43,13 +44,12 @@ function hello() {
 
 ## Blockquote
 
-> This is a blockquote.
-> It has multiple lines.
+> This is a blockquote. It has multiple lines.
 
 ## Table
 
 | Header 1 | Header 2 | Header 3 |
-|----------|----------|----------|
+| -------- | -------- | -------- |
 | Cell 1   | Cell 2   | Cell 3   |
 | Cell 4   | Cell 5   | Cell 6   |
 

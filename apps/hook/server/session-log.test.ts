@@ -9,6 +9,17 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  utimesSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
   parseSessionLog,
   isHumanPrompt,
   findAnchorIndex,
@@ -32,9 +43,6 @@ import {
   resolveSessionLogByCwdScan,
   type SessionLogEntry,
 } from "./session-log";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync, rmSync, utimesSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
 
 // --- Fixture Helpers ---
 
@@ -183,7 +191,10 @@ function lastPromptEntry(lastPrompt: string, leafUuid: string): string {
  * otherwise leave every entry an orphan and make branch resolution untestable.
  * Entries with no `uuid` (bookkeeping types) are passed through untouched.
  */
-function linkChain(lines: string[], parentUuid: string | null = null): string[] {
+function linkChain(
+  lines: string[],
+  parentUuid: string | null = null
+): string[] {
   let previous = parentUuid;
   return lines.map((line) => {
     const entry = JSON.parse(line);
@@ -235,7 +246,7 @@ function droidMessage(
   id: string,
   role: "user" | "assistant",
   text: string,
-  opts: { visibility?: string; visibilityPlacement?: "message" | "entry" } = {},
+  opts: { visibility?: string; visibilityPlacement?: "message" | "entry" } = {}
 ): string {
   const message = {
     role,
@@ -259,9 +270,9 @@ function droidMessage(
 
 describe("projectSlugFromCwd", () => {
   test("converts Unix absolute path to slug", () => {
-    expect(projectSlugFromCwd("/Users/alex/example/example-app/feat-annotate-last")).toBe(
-      "-Users-alex-example-example-app-feat-annotate-last"
-    );
+    expect(
+      projectSlugFromCwd("/Users/alex/example/example-app/feat-annotate-last")
+    ).toBe("-Users-alex-example-example-app-feat-annotate-last");
   });
 
   test("handles root path", () => {
@@ -275,9 +286,11 @@ describe("projectSlugFromCwd", () => {
   });
 
   test("converts non-ASCII characters (Cyrillic) to dashes", () => {
-    expect(projectSlugFromCwd("C:\\Users\\alexey\\Documents\\1С_конфигурации\\ERP_Medicine")).toBe(
-      "C--Users-alexey-Documents-1---------------ERP-Medicine"
-    );
+    expect(
+      projectSlugFromCwd(
+        "C:\\Users\\alexey\\Documents\\1С_конфигурации\\ERP_Medicine"
+      )
+    ).toBe("C--Users-alexey-Documents-1---------------ERP-Medicine");
   });
 
   test("converts underscores to dashes", () => {
@@ -305,13 +318,17 @@ describe("projectSlugFromCwd", () => {
   });
 
   test("replaces underscores in path components (e.g. feat_branch)", () => {
-    expect(projectSlugFromCwd("/Users/alex/project/.worktrees/feat_ticket-1234-desc")).toBe(
-      "-Users-alex-project--worktrees-feat-ticket-1234-desc"
-    );
+    expect(
+      projectSlugFromCwd("/Users/alex/project/.worktrees/feat_ticket-1234-desc")
+    ).toBe("-Users-alex-project--worktrees-feat-ticket-1234-desc");
   });
 
   test("handles path with mixed special characters", () => {
-    expect(projectSlugFromCwd("/Users/alex/Code/org/apa/.worktrees/feat_ticket-2506-agent-scaffolding")).toBe(
+    expect(
+      projectSlugFromCwd(
+        "/Users/alex/Code/org/apa/.worktrees/feat_ticket-2506-agent-scaffolding"
+      )
+    ).toBe(
       "-Users-alex-Code-org-apa--worktrees-feat-ticket-2506-agent-scaffolding"
     );
   });
@@ -334,25 +351,49 @@ describe("isHumanPrompt", () => {
   });
 
   test("accepts visible Droid user messages", () => {
-    const entry = JSON.parse(droidMessage("m_user", "user", "real human prompt"));
+    const entry = JSON.parse(
+      droidMessage("m_user", "user", "real human prompt")
+    );
     expect(isHumanPrompt(entry)).toBe(true);
   });
 
   test("accepts Droid messages with visible transcript visibility", () => {
     expect(
-      isHumanPrompt(JSON.parse(droidMessage("m_both", "user", "visible to both", { visibility: "both" })))
+      isHumanPrompt(
+        JSON.parse(
+          droidMessage("m_both", "user", "visible to both", {
+            visibility: "both",
+          })
+        )
+      )
     ).toBe(true);
     expect(
-      isHumanPrompt(JSON.parse(droidMessage("m_user_only", "user", "visible to user", { visibility: "user_only" })))
+      isHumanPrompt(
+        JSON.parse(
+          droidMessage("m_user_only", "user", "visible to user", {
+            visibility: "user_only",
+          })
+        )
+      )
     ).toBe(true);
   });
 
   test("rejects Droid system reminders and command notifications", () => {
     expect(
-      isHumanPrompt(JSON.parse(droidMessage("m_sys", "user", "<system-reminder>\ninternal")))
+      isHumanPrompt(
+        JSON.parse(droidMessage("m_sys", "user", "<system-reminder>\ninternal"))
+      )
     ).toBe(false);
     expect(
-      isHumanPrompt(JSON.parse(droidMessage("m_note", "user", "<system-notification>\ncommand output")))
+      isHumanPrompt(
+        JSON.parse(
+          droidMessage(
+            "m_note",
+            "user",
+            "<system-notification>\ncommand output"
+          )
+        )
+      )
     ).toBe(false);
   });
 
@@ -410,10 +451,7 @@ describe("findAnchorIndex", () => {
   });
 
   test("returns -1 when anchor not found", () => {
-    const log = buildLog(
-      userPrompt("hello"),
-      assistantText("msg_1", "hi")
-    );
+    const log = buildLog(userPrompt("hello"), assistantText("msg_1", "hi"));
     const entries = parseSessionLog(log);
     expect(findAnchorIndex(entries, "NONEXISTENT")).toBe(-1);
   });
@@ -664,10 +702,16 @@ describe("extractLastRenderedMessage", () => {
 
   test("handles Droid transcript entries and ignores slash-command notifications", () => {
     const log = buildLog(
-      droidMessage("ctx", "user", "<system-reminder>\ncontext", { visibility: "llm_only" }),
+      droidMessage("ctx", "user", "<system-reminder>\ncontext", {
+        visibility: "llm_only",
+      }),
       droidMessage("u1", "user", "Tell me a story."),
       droidMessage("a1", "assistant", "Once upon a time."),
-      droidMessage("cmd", "user", "<system-notification>\nCommand file: /tmp/plannotator-last.js"),
+      droidMessage(
+        "cmd",
+        "user",
+        "<system-notification>\nCommand file: /tmp/plannotator-last.js"
+      ),
       droidMessage("u2", "user", "ANCHOR")
     );
     const entries = parseSessionLog(log);
@@ -731,7 +775,7 @@ describe("extractRecentRenderedMessages (picker)", () => {
       userPrompt("second"),
       assistantText("msg_2", "Second response"),
       userPrompt("third"),
-      assistantText("msg_3", "Third response"),
+      assistantText("msg_3", "Third response")
     );
     const entries = parseSessionLog(log);
     const result = extractRecentRenderedMessages(entries, entries.length, 5);
@@ -750,7 +794,7 @@ describe("extractRecentRenderedMessages (picker)", () => {
       userPrompt("second"),
       assistantText("b", "B"),
       userPrompt("third"),
-      assistantText("c", "C"),
+      assistantText("c", "C")
     );
     const entries = parseSessionLog(log);
     const result = extractRecentRenderedMessages(entries, entries.length, 2);
@@ -765,7 +809,7 @@ describe("extractRecentRenderedMessages (picker)", () => {
       userPrompt("first"),
       assistantText("msg_1", "Old"),
       userPrompt("second"),
-      assistantText("msg_2", "New"),
+      assistantText("msg_2", "New")
     );
     const entries = parseSessionLog(log);
     const last = extractLastRenderedMessage(entries, entries.length)!;
@@ -782,7 +826,9 @@ describe("extractRecentRenderedMessages (picker)", () => {
   test("limit of zero → empty list", () => {
     const log = buildLog(userPrompt("first"), assistantText("a", "A"));
     const entries = parseSessionLog(log);
-    expect(extractRecentRenderedMessages(entries, entries.length, 0)).toEqual([]);
+    expect(extractRecentRenderedMessages(entries, entries.length, 0)).toEqual(
+      []
+    );
   });
 
   test("skips assistant entries with no text (tool_use only)", () => {
@@ -791,7 +837,7 @@ describe("extractRecentRenderedMessages (picker)", () => {
       assistantText("msg_1", "Hello"),
       assistantToolUse("msg_tool", "Bash"),
       userPrompt("second"),
-      assistantText("msg_2", "World"),
+      assistantText("msg_2", "World")
     );
     const entries = parseSessionLog(log);
     const result = extractRecentRenderedMessages(entries, entries.length, 5);
@@ -805,7 +851,7 @@ describe("resolveActiveBranchIndices", () => {
       userPrompt("first"),
       assistantText("msg_1", "First response"),
       userPrompt("second"),
-      assistantText("msg_2", "Second response"),
+      assistantText("msg_2", "Second response")
     );
     const entries = parseSessionLog(log);
     expect(resolveActiveBranchIndices(entries)).toEqual(new Set([0, 1, 2, 3]));
@@ -814,7 +860,10 @@ describe("resolveActiveBranchIndices", () => {
   test("a rewind drops the orphaned entries", () => {
     const log = buildRewoundLog({
       kept: [userPrompt("keep me"), assistantText("msg_keep", "Kept")],
-      abandoned: [userPrompt("rewound away"), assistantText("msg_gone", "Orphaned")],
+      abandoned: [
+        userPrompt("rewound away"),
+        assistantText("msg_gone", "Orphaned"),
+      ],
       resumed: [userPrompt("after rewind")],
     });
     const entries = parseSessionLog(log);
@@ -829,7 +878,9 @@ describe("resolveActiveBranchIndices", () => {
       userPrompt("first"),
       assistantText("msg_1", "Response"),
     ]);
-    const log = [...linked, lastPromptEntry("first", tailUuid(linked))].join("\n");
+    const log = [...linked, lastPromptEntry("first", tailUuid(linked))].join(
+      "\n"
+    );
     const entries = parseSessionLog(log);
     expect(resolveActiveBranchIndices(entries)).toEqual(new Set([0, 1]));
   });
@@ -837,12 +888,19 @@ describe("resolveActiveBranchIndices", () => {
   test("null when entries carry no ids at all", () => {
     const entries = parseSessionLog(
       [
-        JSON.stringify({ type: "user", message: { role: "user", content: "hi" } }),
+        JSON.stringify({
+          type: "user",
+          message: { role: "user", content: "hi" },
+        }),
         JSON.stringify({
           type: "assistant",
-          message: { id: "m", role: "assistant", content: [{ type: "text", text: "yo" }] },
+          message: {
+            id: "m",
+            role: "assistant",
+            content: [{ type: "text", text: "yo" }],
+          },
         }),
-      ].join("\n"),
+      ].join("\n")
     );
     expect(resolveActiveBranchIndices(entries)).toBeNull();
   });
@@ -850,15 +908,29 @@ describe("resolveActiveBranchIndices", () => {
   test("null when the chain dead-ends instead of reaching the root", () => {
     // Unlinked lines: each helper assigns a random parentUuid that matches
     // nothing in the file. A partial walk must not be mistaken for a branch.
-    const log = [userPrompt("first"), assistantText("msg_1", "Response")].join("\n");
+    const log = [userPrompt("first"), assistantText("msg_1", "Response")].join(
+      "\n"
+    );
     const entries = parseSessionLog(log);
     expect(resolveActiveBranchIndices(entries)).toBeNull();
   });
 
   test("null on a cycle", () => {
-    const a = JSON.stringify({ type: "user", message: { role: "user", content: "a" }, uuid: "u-a", parentUuid: "u-b" });
-    const b = JSON.stringify({ type: "user", message: { role: "user", content: "b" }, uuid: "u-b", parentUuid: "u-a" });
-    expect(resolveActiveBranchIndices(parseSessionLog([a, b].join("\n")))).toBeNull();
+    const a = JSON.stringify({
+      type: "user",
+      message: { role: "user", content: "a" },
+      uuid: "u-a",
+      parentUuid: "u-b",
+    });
+    const b = JSON.stringify({
+      type: "user",
+      message: { role: "user", content: "b" },
+      uuid: "u-b",
+      parentUuid: "u-a",
+    });
+    expect(
+      resolveActiveBranchIndices(parseSessionLog([a, b].join("\n")))
+    ).toBeNull();
   });
 
   test("empty log → null", () => {
@@ -871,7 +943,10 @@ describe("extractRecentRenderedMessages — after a rewind", () => {
     buildRewoundLog({
       kept: [
         userPrompt("are the remotes named weirdly?"),
-        assistantText("msg_target", "They're inverted from the GitHub convention."),
+        assistantText(
+          "msg_target",
+          "They're inverted from the GitHub convention."
+        ),
       ],
       abandoned: [
         userPrompt("nah, use the standard convention"),
@@ -916,7 +991,9 @@ describe("extractRecentRenderedMessages — after a rewind", () => {
   test("an untrustworthy chain degrades to the file-order read", () => {
     // resolveActiveBranchIndices returns null here; passing it through must not
     // filter everything out.
-    const log = [userPrompt("first"), assistantText("msg_1", "Response")].join("\n");
+    const log = [userPrompt("first"), assistantText("msg_1", "Response")].join(
+      "\n"
+    );
     const entries = parseSessionLog(log);
     const result = extractRecentRenderedMessages(entries, entries.length, 25, {
       branchIndices: resolveActiveBranchIndices(entries),
@@ -976,7 +1053,10 @@ describe("getRecentRenderedMessages — after a /compact", () => {
     // branch read stands on its own and the pre-compaction orphan stays out.
     const log = [
       compactedLog(),
-      linkChain([assistantText("msg_post", "Post-compaction answer")], "u-after").join("\n"),
+      linkChain(
+        [assistantText("msg_post", "Post-compaction answer")],
+        "u-after"
+      ).join("\n"),
     ].join("\n");
     const dir = join(tmpdir(), `plannotator-compact-test2-${process.pid}`);
     mkdirSync(dir, { recursive: true });
@@ -1020,7 +1100,10 @@ describe("findSessionLogsByAncestorWalk", () => {
       const slugDir = join(projectsDir, parentSlug);
       mkdirSync(slugDir, { recursive: true });
       const fakeLog = join(slugDir, "fake-session.jsonl");
-      writeFileSync(fakeLog, '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"hello"}]}}\n');
+      writeFileSync(
+        fakeLog,
+        '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"hello"}]}}\n'
+      );
 
       const result = findSessionLogsByAncestorWalk(testDir, projectsDir);
       expect(result.length).toBeGreaterThan(0);
@@ -1076,14 +1159,14 @@ describe("resolveDroidSessionLogForCwd", () => {
         "older-session",
         buildLog(
           droidMessage("u1", "user", "old prompt"),
-          droidMessage("a1", "assistant", "old reply"),
-        ),
+          droidMessage("a1", "assistant", "old reply")
+        )
       );
       const newer = writeSessionLog(
         sessionsDir,
         cwd,
         "newer-session",
-        '{"type":"session_start","id":"newer-session"}\n',
+        '{"type":"session_start","id":"newer-session"}\n'
       );
 
       const now = Date.now() / 1000;
@@ -1097,7 +1180,8 @@ describe("resolveDroidSessionLogForCwd", () => {
   });
 
   test("falls back to the newest ancestor session candidate when exact cwd has no logs", () => {
-    const { projectsDir: sessionsDir, cleanup } = makeTempDirs("droid-ancestor");
+    const { projectsDir: sessionsDir, cleanup } =
+      makeTempDirs("droid-ancestor");
     try {
       const sessionRoot = "/Users/example/project";
       const subdir = `${sessionRoot}/src/nested`;
@@ -1105,13 +1189,13 @@ describe("resolveDroidSessionLogForCwd", () => {
         sessionsDir,
         sessionRoot,
         "older-session",
-        buildLog(droidMessage("a1", "assistant", "old reply")),
+        buildLog(droidMessage("a1", "assistant", "old reply"))
       );
       const newer = writeSessionLog(
         sessionsDir,
         sessionRoot,
         "newer-session",
-        '{"type":"session_start","id":"newer-session"}\n',
+        '{"type":"session_start","id":"newer-session"}\n'
       );
 
       const now = Date.now() / 1000;
@@ -1139,16 +1223,16 @@ describe("getAncestorPids", () => {
 
   test("walks up the PID chain until root", () => {
     const parents: Record<number, number> = { 100: 200, 200: 300, 300: 1 };
-    expect(
-      getAncestorPids(100, 10, (p) => parents[p] ?? null)
-    ).toEqual([100, 200, 300]);
+    expect(getAncestorPids(100, 10, (p) => parents[p] ?? null)).toEqual([
+      100, 200, 300,
+    ]);
   });
 
   test("respects maxHops limit", () => {
     const parents: Record<number, number> = { 100: 200, 200: 300, 300: 400 };
-    expect(
-      getAncestorPids(100, 2, (p) => parents[p] ?? null)
-    ).toEqual([100, 200]);
+    expect(getAncestorPids(100, 2, (p) => parents[p] ?? null)).toEqual([
+      100, 200,
+    ]);
   });
 
   test("breaks on PID cycles", () => {
@@ -1169,7 +1253,10 @@ function makeTempDirs(label: string): {
   projectsDir: string;
   cleanup: () => void;
 } {
-  const base = join(tmpdir(), `plannotator-resolver-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const base = join(
+    tmpdir(),
+    `plannotator-resolver-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
   const sessionsDir = join(base, "sessions");
   const projectsDir = join(base, "projects");
   mkdirSync(sessionsDir, { recursive: true });
@@ -1251,13 +1338,15 @@ describe("findClaudeSessionLogById", () => {
       } finally {
         cleanup();
       }
-    },
+    }
   );
 
   test("returns null when the session log is missing", () => {
     const { projectsDir, cleanup } = makeTempDirs("session-id-missing");
     try {
-      expect(findClaudeSessionLogById("missing-session", projectsDir)).toBeNull();
+      expect(
+        findClaudeSessionLogById("missing-session", projectsDir)
+      ).toBeNull();
     } finally {
       cleanup();
     }
@@ -1274,7 +1363,7 @@ describe("findClaudeSessionLogById", () => {
       chmodSync(logPath, 0o000);
 
       expect(
-        findClaudeSessionLogById("unreadable-session", projectsDir),
+        findClaudeSessionLogById("unreadable-session", projectsDir)
       ).toBeNull();
     } finally {
       cleanup();
@@ -1291,7 +1380,7 @@ describe("findClaudeSessionLogById", () => {
       }
 
       expect(
-        findClaudeSessionLogById("duplicate-session", projectsDir),
+        findClaudeSessionLogById("duplicate-session", projectsDir)
       ).toBeNull();
     } finally {
       cleanup();
@@ -1301,80 +1390,102 @@ describe("findClaudeSessionLogById", () => {
 
 describe("resolveClaudeSessionLog", () => {
   test("fails closed on non-string ancestor metadata session id", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-ancestor-non-string-id");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-ancestor-non-string-id"
+    );
     try {
       const cwd = "/tmp/non-string-ancestor";
-      writeFileSync(join(sessionsDir, "400.json"), JSON.stringify({
-        pid: 400,
-        sessionId: 123,
-        cwd,
-        startedAt: Date.now(),
-      }));
+      writeFileSync(
+        join(sessionsDir, "400.json"),
+        JSON.stringify({
+          pid: 400,
+          sessionId: 123,
+          cwd,
+          startedAt: Date.now(),
+        })
+      );
 
-      expect(() => resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).not.toThrow();
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({ status: "blocked", source: "cwd-metadata" });
+      expect(() =>
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).not.toThrow();
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({ status: "blocked", source: "cwd-metadata" });
     } finally {
       cleanup();
     }
   });
 
   test("fails closed on non-string cwd metadata session id", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-cwd-non-string-id");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-cwd-non-string-id"
+    );
     try {
       const cwd = "/tmp/non-string-cwd";
-      writeFileSync(join(sessionsDir, "400.json"), JSON.stringify({
-        pid: 400,
-        sessionId: { value: "session-a" },
-        cwd,
-        startedAt: Date.now(),
-      }));
+      writeFileSync(
+        join(sessionsDir, "400.json"),
+        JSON.stringify({
+          pid: 400,
+          sessionId: { value: "session-a" },
+          cwd,
+          startedAt: Date.now(),
+        })
+      );
 
-      expect(() => resolveClaudeSessionLog({
-        startPid: 999,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).not.toThrow();
-      expect(resolveClaudeSessionLog({
-        startPid: 999,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({ status: "blocked", source: "cwd-metadata" });
+      expect(() =>
+        resolveClaudeSessionLog({
+          startPid: 999,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).not.toThrow();
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 999,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({ status: "blocked", source: "cwd-metadata" });
     } finally {
       cleanup();
     }
   });
 
   test("falls back to the cwd scan when ancestor metadata stays malformed", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-ancestor-malformed");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-ancestor-malformed"
+    );
     try {
       const cwd = "/tmp/ancestor-malformed";
       writeFileSync(join(sessionsDir, "400.json"), "not json");
       writeSessionMeta(sessionsDir, 111, { sessionId: "session-a", cwd });
       const logPath = writeSessionLog(projectsDir, cwd, "session-a");
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-a",
         logPath,
@@ -1387,27 +1498,34 @@ describe("resolveClaudeSessionLog", () => {
 
   test("falls back to the cwd scan when ancestor metadata stays unreadable", () => {
     if (process.platform === "win32") return;
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-ancestor-unreadable");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-ancestor-unreadable"
+    );
     try {
       const cwd = "/tmp/ancestor-unreadable";
       const metaPath = join(sessionsDir, "400.json");
-      writeFileSync(metaPath, JSON.stringify({
-        pid: 400,
-        sessionId: "session-a",
-        cwd,
-        startedAt: Date.now(),
-      }));
+      writeFileSync(
+        metaPath,
+        JSON.stringify({
+          pid: 400,
+          sessionId: "session-a",
+          cwd,
+          startedAt: Date.now(),
+        })
+      );
       chmodSync(metaPath, 0o000);
       writeSessionMeta(sessionsDir, 111, { sessionId: "session-b", cwd });
       const logPath = writeSessionLog(projectsDir, cwd, "session-b");
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-b",
         logPath,
@@ -1419,74 +1537,94 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("does not walk past invalid ancestor metadata into an outer session", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-ancestor-invalid-outer");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-ancestor-invalid-outer"
+    );
     try {
-      writeFileSync(join(sessionsDir, "400.json"), "{\"pid\": 400, \"sessi");
+      writeFileSync(join(sessionsDir, "400.json"), '{"pid": 400, "sessi');
       writeSessionMeta(sessionsDir, 300, {
         sessionId: "outer-session",
         cwd: "/tmp/outer-project",
       });
       writeSessionLog(projectsDir, "/tmp/outer-project", "outer-session");
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: (pid) => (pid === 400 ? 300 : null),
-        cwd: "/tmp/inner-project",
-        sessionsDir,
-        projectsDir,
-      })).toEqual({ status: "unavailable" });
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: (pid) => (pid === 400 ? 300 : null),
+          cwd: "/tmp/inner-project",
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({ status: "unavailable" });
     } finally {
       cleanup();
     }
   });
 
   test("blocks matching-cwd metadata with invalid ordering", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-cwd-invalid-order");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-cwd-invalid-order"
+    );
     try {
       const cwd = "/tmp/cwd-invalid-order";
-      writeFileSync(join(sessionsDir, "400.json"), JSON.stringify({
-        pid: 400,
-        sessionId: "session-a",
-        cwd,
-        startedAt: "not-a-number",
-      }));
+      writeFileSync(
+        join(sessionsDir, "400.json"),
+        JSON.stringify({
+          pid: 400,
+          sessionId: "session-a",
+          cwd,
+          startedAt: "not-a-number",
+        })
+      );
 
-      expect(resolveClaudeSessionLog({
-        startPid: 999,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({ status: "blocked", source: "cwd-metadata" });
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 999,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({ status: "blocked", source: "cwd-metadata" });
     } finally {
       cleanup();
     }
   });
 
   test("ignores invalid metadata for another cwd", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-cwd-unrelated-invalid");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-cwd-unrelated-invalid"
+    );
     try {
-      writeFileSync(join(sessionsDir, "400.json"), JSON.stringify({
-        pid: "invalid",
-        sessionId: { value: "session-a" },
-        cwd: "/tmp/another-project",
-        startedAt: "invalid",
-      }));
+      writeFileSync(
+        join(sessionsDir, "400.json"),
+        JSON.stringify({
+          pid: "invalid",
+          sessionId: { value: "session-a" },
+          cwd: "/tmp/another-project",
+          startedAt: "invalid",
+        })
+      );
 
-      expect(resolveClaudeSessionLog({
-        startPid: 999,
-        getParentPid: () => null,
-        cwd: "/tmp/target-project",
-        sessionsDir,
-        projectsDir,
-      })).toEqual({ status: "unavailable" });
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 999,
+          getParentPid: () => null,
+          cwd: "/tmp/target-project",
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({ status: "unavailable" });
     } finally {
       cleanup();
     }
   });
 
   test("resolves ancestor metadata across project slugs", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-ancestor-cross-slug");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-ancestor-cross-slug"
+    );
     try {
       const cwd = "/tmp/moved-worktree";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
@@ -1495,13 +1633,15 @@ describe("resolveClaudeSessionLog", () => {
       const logPath = join(launchDir, "session-a.jsonl");
       writeFileSync(logPath, "{}\n");
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-a",
         logPath,
@@ -1513,7 +1653,9 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("treats the newest cwd metadata record as authoritative", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-cwd-newest");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-cwd-newest"
+    );
     try {
       const cwd = "/tmp/cwd-authoritative";
       writeSessionMeta(sessionsDir, 111, {
@@ -1529,13 +1671,15 @@ describe("resolveClaudeSessionLog", () => {
       writeSessionLog(projectsDir, cwd, "old-session");
       const newLog = writeSessionLog(projectsDir, cwd, "new-session");
 
-      expect(resolveClaudeSessionLog({
-        startPid: 999,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 999,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "new-session",
         logPath: newLog,
@@ -1547,7 +1691,9 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("skips a newer cwd session that has no transcript yet", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-cwd-missing");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-cwd-missing"
+    );
     try {
       const cwd = "/tmp/cwd-missing";
       writeSessionMeta(sessionsDir, 111, {
@@ -1563,13 +1709,15 @@ describe("resolveClaudeSessionLog", () => {
       const oldLog = writeSessionLog(projectsDir, cwd, "old-session");
       writeSessionLog(projectsDir, cwd, "unrelated-newer-session");
 
-      expect(resolveClaudeSessionLog({
-        startPid: 999,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 999,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "old-session",
         logPath: oldLog,
@@ -1581,7 +1729,9 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("stops at a newer cwd session whose transcript is ambiguous", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-cwd-ambiguous");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-cwd-ambiguous"
+    );
     try {
       const cwd = "/tmp/cwd-ambiguous";
       writeSessionMeta(sessionsDir, 111, {
@@ -1598,13 +1748,15 @@ describe("resolveClaudeSessionLog", () => {
       writeSessionLog(projectsDir, "/tmp/slug-one", "new-session");
       writeSessionLog(projectsDir, "/tmp/slug-two", "new-session");
 
-      expect(resolveClaudeSessionLog({
-        startPid: 999,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 999,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "new-session",
         logPath: null,
@@ -1616,7 +1768,9 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("keeps moved-worktree identity instead of selecting another slug", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-moved-worktree");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-moved-worktree"
+    );
     try {
       const cwd = "/tmp/worktree-after-move";
       writeSessionMeta(sessionsDir, 400, {
@@ -1666,7 +1820,9 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("does not replace an exact match with a registered concurrent sibling", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-concurrent");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-concurrent"
+    );
     try {
       const cwd = "/tmp/detailed-concurrent";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
@@ -1677,13 +1833,15 @@ describe("resolveClaudeSessionLog", () => {
       utimesSync(sessionA, now - 10, now - 10);
       utimesSync(sessionB, now, now);
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-a",
         logPath: sessionA,
@@ -1695,7 +1853,9 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("selects a /clear ghost behind a newer registered concurrent sibling", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-clear-behind-concurrent");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-clear-behind-concurrent"
+    );
     try {
       const cwd = "/tmp/detailed-clear-behind-concurrent";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
@@ -1708,13 +1868,15 @@ describe("resolveClaudeSessionLog", () => {
       utimesSync(ghost, now - 10, now - 10);
       utimesSync(sessionB, now, now);
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-ghost",
         logPath: ghost,
@@ -1726,7 +1888,8 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("preserves a newer same-directory unregistered /clear transcript", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-clear");
+    const { sessionsDir, projectsDir, cleanup } =
+      makeTempDirs("detailed-clear");
     try {
       const cwd = "/tmp/detailed-clear";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
@@ -1736,13 +1899,15 @@ describe("resolveClaudeSessionLog", () => {
       utimesSync(sessionA, now - 10, now - 10);
       utimesSync(ghost, now, now);
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-after-clear",
         logPath: ghost,
@@ -1754,23 +1919,31 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("does not treat an equal-mtime sibling as a /clear transcript", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-clear-equal-mtime");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-clear-equal-mtime"
+    );
     try {
       const cwd = "/tmp/detailed-clear-equal-mtime";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
-      const ghost = writeSessionLog(projectsDir, cwd, "000-session-after-clear");
+      const ghost = writeSessionLog(
+        projectsDir,
+        cwd,
+        "000-session-after-clear"
+      );
       const sessionA = writeSessionLog(projectsDir, cwd, "session-a");
       const sameTime = Date.now() / 1000;
       utimesSync(ghost, sameTime, sameTime);
       utimesSync(sessionA, sameTime, sameTime);
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-a",
         logPath: sessionA,
@@ -1782,28 +1955,35 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("detects a /clear transcript despite unrelated metadata missing fields", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-clear-malformed");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-clear-malformed"
+    );
     try {
       const cwd = "/tmp/detailed-clear-malformed";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
-      writeFileSync(join(sessionsDir, "600.json"), JSON.stringify({
-        pid: 600,
-        sessionId: "session-z",
-        cwd: "/tmp/elsewhere",
-      }));
+      writeFileSync(
+        join(sessionsDir, "600.json"),
+        JSON.stringify({
+          pid: 600,
+          sessionId: "session-z",
+          cwd: "/tmp/elsewhere",
+        })
+      );
       const sessionA = writeSessionLog(projectsDir, cwd, "session-a");
       const sibling = writeSessionLog(projectsDir, cwd, "session-b");
       const now = Date.now() / 1000;
       utimesSync(sessionA, now - 10, now - 10);
       utimesSync(sibling, now, now);
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-b",
         logPath: sibling,
@@ -1815,24 +1995,31 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("keeps its own transcript when sibling metadata stays truncated", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-clear-truncated");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-clear-truncated"
+    );
     try {
       const cwd = "/tmp/detailed-clear-truncated";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
-      writeFileSync(join(sessionsDir, "500.json"), '{"pid":500,"sessionId":"sess');
+      writeFileSync(
+        join(sessionsDir, "500.json"),
+        '{"pid":500,"sessionId":"sess'
+      );
       const sessionA = writeSessionLog(projectsDir, cwd, "session-a");
       const sibling = writeSessionLog(projectsDir, cwd, "session-b");
       const now = Date.now() / 1000;
       utimesSync(sessionA, now - 10, now - 10);
       utimesSync(sibling, now, now);
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-a",
         logPath: sessionA,
@@ -1844,29 +2031,37 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("detects a /clear transcript when truncated metadata is rewritten before the retry", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-clear-rewritten");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-clear-rewritten"
+    );
     try {
       const cwd = "/tmp/detailed-clear-rewritten";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
-      writeFileSync(join(sessionsDir, "600.json"), '{"pid":600,"sessionId":"sess');
+      writeFileSync(
+        join(sessionsDir, "600.json"),
+        '{"pid":600,"sessionId":"sess'
+      );
       const sessionA = writeSessionLog(projectsDir, cwd, "session-a");
       const sibling = writeSessionLog(projectsDir, cwd, "session-b");
       const now = Date.now() / 1000;
       utimesSync(sessionA, now - 10, now - 10);
       utimesSync(sibling, now, now);
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-        // The writer finishes while the reader waits to retry.
-        beforeMetadataRetry: () => writeSessionMeta(sessionsDir, 600, {
-          sessionId: "session-z",
-          cwd: "/tmp/elsewhere",
-        }),
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+          // The writer finishes while the reader waits to retry.
+          beforeMetadataRetry: () =>
+            writeSessionMeta(sessionsDir, 600, {
+              sessionId: "session-z",
+              cwd: "/tmp/elsewhere",
+            }),
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-b",
         logPath: sibling,
@@ -1878,28 +2073,35 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("keeps the precise match when a sibling's metadata names it but is otherwise invalid", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-clear-partial");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-clear-partial"
+    );
     try {
       const cwd = "/tmp/detailed-clear-partial";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
-      writeFileSync(join(sessionsDir, "500.json"), JSON.stringify({
-        pid: 500,
-        sessionId: "session-b",
-        cwd,
-      }));
+      writeFileSync(
+        join(sessionsDir, "500.json"),
+        JSON.stringify({
+          pid: 500,
+          sessionId: "session-b",
+          cwd,
+        })
+      );
       const sessionA = writeSessionLog(projectsDir, cwd, "session-a");
       const sibling = writeSessionLog(projectsDir, cwd, "session-b");
       const now = Date.now() / 1000;
       utimesSync(sessionA, now - 10, now - 10);
       utimesSync(sibling, now, now);
 
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      })).toEqual({
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd,
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({
         status: "identified",
         sessionId: "session-a",
         logPath: sessionA,
@@ -1911,15 +2113,19 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("returns unavailable when no precise metadata identifies a session", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("detailed-unavailable");
+    const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
+      "detailed-unavailable"
+    );
     try {
-      expect(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd: "/tmp/no-metadata",
-        sessionsDir,
-        projectsDir,
-      })).toEqual({ status: "unavailable" });
+      expect(
+        resolveClaudeSessionLog({
+          startPid: 400,
+          getParentPid: () => null,
+          cwd: "/tmp/no-metadata",
+          sessionsDir,
+          projectsDir,
+        })
+      ).toEqual({ status: "unavailable" });
     } finally {
       cleanup();
     }
@@ -2031,17 +2237,27 @@ describe("resolveSessionLogByAncestorPids", () => {
 
       // Both logs exist; force mtime ordering via utimes
       const { utimesSync } = require("node:fs");
-      const oldLog = writeSessionLog(projectsDir, cwd, oldSessionId, buildLog(
-        userPrompt("hello"),
-        assistantText("msg_old", "Doing well, thanks!")
-      ));
+      const oldLog = writeSessionLog(
+        projectsDir,
+        cwd,
+        oldSessionId,
+        buildLog(
+          userPrompt("hello"),
+          assistantText("msg_old", "Doing well, thanks!")
+        )
+      );
       const past = new Date(Date.now() - 5000);
       utimesSync(oldLog, past, past);
 
-      const newLog = writeSessionLog(projectsDir, cwd, newSessionId, buildLog(
-        userPrompt("Why is the sky blue?"),
-        assistantText("msg_new", "Rayleigh scattering")
-      ));
+      const newLog = writeSessionLog(
+        projectsDir,
+        cwd,
+        newSessionId,
+        buildLog(
+          userPrompt("Why is the sky blue?"),
+          assistantText("msg_new", "Rayleigh scattering")
+        )
+      );
 
       const result = resolveSessionLogByAncestorPids({
         startPid: 400,
@@ -2070,18 +2286,28 @@ describe("resolveSessionLogByAncestorPids", () => {
 
       // Terminal 1's log (older)
       const { utimesSync } = require("node:fs");
-      const logA = writeSessionLog(projectsDir, cwd, sessionA, buildLog(
-        userPrompt("hello from terminal 1"),
-        assistantText("msg_a", "Response in terminal 1")
-      ));
+      const logA = writeSessionLog(
+        projectsDir,
+        cwd,
+        sessionA,
+        buildLog(
+          userPrompt("hello from terminal 1"),
+          assistantText("msg_a", "Response in terminal 1")
+        )
+      );
       const past = new Date(Date.now() - 5000);
       utimesSync(logA, past, past);
 
       // Terminal 2's log (more recently modified)
-      const logB = writeSessionLog(projectsDir, cwd, sessionB, buildLog(
-        userPrompt("hello from terminal 2"),
-        assistantText("msg_b", "Response in terminal 2")
-      ));
+      const logB = writeSessionLog(
+        projectsDir,
+        cwd,
+        sessionB,
+        buildLog(
+          userPrompt("hello from terminal 2"),
+          assistantText("msg_b", "Response in terminal 2")
+        )
+      );
 
       // From terminal 1's process tree, should get terminal 1's log
       const result = resolveSessionLogByAncestorPids({
@@ -2213,11 +2439,7 @@ describe("resolveSessionLogByCwdScan", () => {
 
 describe("parseProcessTablePs", () => {
   test("parses well-formed ps output", () => {
-    const stdout = [
-      "    1     0",
-      "  123     1",
-      " 4567   123",
-    ].join("\n");
+    const stdout = ["    1     0", "  123     1", " 4567   123"].join("\n");
     const table = parseProcessTablePs(stdout);
     expect(table.get(1)).toBe(0);
     expect(table.get(123)).toBe(1);
@@ -2226,13 +2448,9 @@ describe("parseProcessTablePs", () => {
   });
 
   test("skips blank and malformed lines", () => {
-    const stdout = [
-      "",
-      "   ",
-      "not a row",
-      "  100   200",
-      "only-one",
-    ].join("\n");
+    const stdout = ["", "   ", "not a row", "  100   200", "only-one"].join(
+      "\n"
+    );
     const table = parseProcessTablePs(stdout);
     expect(table.get(100)).toBe(200);
     expect(table.size).toBe(1);
@@ -2259,11 +2477,9 @@ describe("parseProcessTableCsv", () => {
   });
 
   test("tolerates unquoted numeric rows", () => {
-    const stdout = [
-      "ProcessId,ParentProcessId",
-      "100,200",
-      "300,100",
-    ].join("\n");
+    const stdout = ["ProcessId,ParentProcessId", "100,200", "300,100"].join(
+      "\n"
+    );
     const table = parseProcessTableCsv(stdout);
     expect(table.get(100)).toBe(200);
     expect(table.get(300)).toBe(100);
@@ -2272,10 +2488,10 @@ describe("parseProcessTableCsv", () => {
   test("skips malformed rows", () => {
     const stdout = [
       '"ProcessId","ParentProcessId"',
-      'garbage',
+      "garbage",
       '"100","200"',
       '"abc","def"',
-      '',
+      "",
     ].join("\r\n");
     const table = parseProcessTableCsv(stdout);
     expect(table.size).toBe(1);
@@ -2292,9 +2508,10 @@ describe("normalizeCwdForCompare", () => {
   // platform, assert the invariant that identical cwds always normalize equal,
   // and that on the current platform the function is idempotent.
   test("is idempotent", () => {
-    const cwd = process.platform === "win32"
-      ? "C:\\Users\\me\\project"
-      : "/home/me/project";
+    const cwd =
+      process.platform === "win32"
+        ? "C:\\Users\\me\\project"
+        : "/home/me/project";
     expect(normalizeCwdForCompare(normalizeCwdForCompare(cwd))).toBe(
       normalizeCwdForCompare(cwd)
     );
@@ -2302,14 +2519,16 @@ describe("normalizeCwdForCompare", () => {
 
   test("on Windows: case and slash differences are normalized", () => {
     if (process.platform !== "win32") return;
-    expect(normalizeCwdForCompare("C:\\Users\\Admin\\Project"))
-      .toBe(normalizeCwdForCompare("c:/users/admin/project"));
+    expect(normalizeCwdForCompare("C:\\Users\\Admin\\Project")).toBe(
+      normalizeCwdForCompare("c:/users/admin/project")
+    );
   });
 
   test("on Unix: preserves exact string (case-sensitive)", () => {
     if (process.platform === "win32") return;
-    expect(normalizeCwdForCompare("/home/me/Project"))
-      .not.toBe(normalizeCwdForCompare("/home/me/project"));
+    expect(normalizeCwdForCompare("/home/me/Project")).not.toBe(
+      normalizeCwdForCompare("/home/me/project")
+    );
   });
 });
 
@@ -2338,15 +2557,19 @@ describe("resolveSessionLogByCwdScan (cross-platform cwd matching)", () => {
 
 describe("describeClaudeSessionResolutionFailure", () => {
   test("explains blocked metadata", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("describe-blocked");
+    const { sessionsDir, projectsDir, cleanup } =
+      makeTempDirs("describe-blocked");
     try {
       const cwd = "/tmp/describe-blocked";
-      writeFileSync(join(sessionsDir, "400.json"), JSON.stringify({
-        pid: 400,
-        sessionId: "session-a",
-        cwd,
-        startedAt: "not-a-number",
-      }));
+      writeFileSync(
+        join(sessionsDir, "400.json"),
+        JSON.stringify({
+          pid: 400,
+          sessionId: "session-a",
+          cwd,
+          startedAt: "not-a-number",
+        })
+      );
       const resolution = resolveClaudeSessionLog({
         startPid: 999,
         getParentPid: () => null,
@@ -2355,7 +2578,7 @@ describe("describeClaudeSessionResolutionFailure", () => {
         projectsDir,
       });
       expect(describeClaudeSessionResolutionFailure(resolution)).toContain(
-        "could not be used",
+        "could not be used"
       );
     } finally {
       cleanup();
@@ -2363,7 +2586,8 @@ describe("describeClaudeSessionResolutionFailure", () => {
   });
 
   test("names the session whose transcript is missing", () => {
-    const { sessionsDir, projectsDir, cleanup } = makeTempDirs("describe-missing");
+    const { sessionsDir, projectsDir, cleanup } =
+      makeTempDirs("describe-missing");
     try {
       const cwd = "/tmp/describe-missing";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-fresh", cwd });
@@ -2375,7 +2599,7 @@ describe("describeClaudeSessionResolutionFailure", () => {
         projectsDir,
       });
       expect(describeClaudeSessionResolutionFailure(resolution)).toContain(
-        "session-fresh",
+        "session-fresh"
       );
     } finally {
       cleanup();
@@ -2386,23 +2610,31 @@ describe("describeClaudeSessionResolutionFailure", () => {
     const { sessionsDir, projectsDir, cleanup } = makeTempDirs("describe-none");
     try {
       const cwd = "/tmp/describe-none";
-      expect(describeClaudeSessionResolutionFailure(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      }))).toBeNull();
+      expect(
+        describeClaudeSessionResolutionFailure(
+          resolveClaudeSessionLog({
+            startPid: 400,
+            getParentPid: () => null,
+            cwd,
+            sessionsDir,
+            projectsDir,
+          })
+        )
+      ).toBeNull();
 
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
       writeSessionLog(projectsDir, cwd, "session-a");
-      expect(describeClaudeSessionResolutionFailure(resolveClaudeSessionLog({
-        startPid: 400,
-        getParentPid: () => null,
-        cwd,
-        sessionsDir,
-        projectsDir,
-      }))).toBeNull();
+      expect(
+        describeClaudeSessionResolutionFailure(
+          resolveClaudeSessionLog({
+            startPid: 400,
+            getParentPid: () => null,
+            cwd,
+            sessionsDir,
+            projectsDir,
+          })
+        )
+      ).toBeNull();
     } finally {
       cleanup();
     }

@@ -1,21 +1,28 @@
-import { useReviewDiscussions } from '../hooks/useReviewDiscussions';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ToolbarState } from '../hooks/useAnnotationToolbar';
-import { useTabIndent } from '../hooks/useTabIndent';
-import { formatLineRange, formatTokenContext } from '../utils/formatLineRange';
-import { AskAIInput } from './AskAIInput';
-import { QuestionMarkIcon } from './QuestionMarkIcon';
-import { SparklesIcon } from '@plannotator/ui/components/SparklesIcon';
-import { ConventionalLabelPicker, type LabelDef } from './ConventionalLabelPicker';
-import type { ConventionalLabel, ConventionalDecoration } from '@plannotator/ui/types';
-import type { AIChatEntry } from '../hooks/useAIChat';
-import { useDraggable } from '@plannotator/ui/hooks/useDraggable';
+import { SparklesIcon } from "@plannotator/ui/components/SparklesIcon";
+import { useDraggable } from "@plannotator/ui/hooks/useDraggable";
 import {
   hasPrimaryCoarsePointer,
   useVisibleViewportBounds,
   type VisibleViewportBounds,
-} from '@plannotator/ui/hooks/useViewportEnvironment';
+} from "@plannotator/ui/hooks/useViewportEnvironment";
+import type {
+  ConventionalLabel,
+  ConventionalDecoration,
+} from "@plannotator/ui/types";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import type { AIChatEntry } from "../hooks/useAIChat";
+import { ToolbarState } from "../hooks/useAnnotationToolbar";
+import { useReviewDiscussions } from "../hooks/useReviewDiscussions";
+import { useTabIndent } from "../hooks/useTabIndent";
+import { formatLineRange, formatTokenContext } from "../utils/formatLineRange";
+import { AskAIInput } from "./AskAIInput";
+import {
+  ConventionalLabelPicker,
+  type LabelDef,
+} from "./ConventionalLabelPicker";
+import { QuestionMarkIcon } from "./QuestionMarkIcon";
 
 interface AnnotationToolbarProps {
   toolbarState: ToolbarState;
@@ -77,16 +84,17 @@ function computeToolbarVerticalPlacement(
   anchorTop: number,
   height: number | null,
   bounds: VisibleViewportBounds,
-  { flip = false }: { flip?: boolean } = {},
+  { flip = false }: { flip?: boolean } = {}
 ): ToolbarVerticalPlacement {
   if (height !== null && height > bounds.height) {
     return { top: bounds.top, maxHeight: bounds.height };
   }
 
   const measured = height ?? TOOLBAR_ESTIMATED_HEIGHT;
-  const preferred = flip && anchorTop + measured > bounds.bottom
-    ? anchorTop - TOOLBAR_ANCHOR_GAP - measured
-    : anchorTop;
+  const preferred =
+    flip && anchorTop + measured > bounds.bottom
+      ? anchorTop - TOOLBAR_ANCHOR_GAP - measured
+      : anchorTop;
 
   return {
     top: Math.max(bounds.top, Math.min(preferred, bounds.bottom - measured)),
@@ -127,7 +135,7 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
 }) => {
   const discussions = useReviewDiscussions();
   const AskIcon = discussions?.supported ? QuestionMarkIcon : SparklesIcon;
-  const askLabel = discussions?.supported ? 'Ask agent' : 'Ask AI';
+  const askLabel = discussions?.supported ? "Ask agent" : "Ask AI";
   const coarsePointer = hasPrimaryCoarsePointer();
   const visibleBounds = useVisibleViewportBounds(coarsePointer ? 16 : 0);
   const toolbarWidth = Math.min(TOOLBAR_MAX_WIDTH, visibleBounds.width);
@@ -135,7 +143,12 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
   const suggestedCodeRef = useRef<HTMLTextAreaElement>(null);
   const [toolbarHeight, setToolbarHeight] = useState<number | null>(null);
   const handleTabIndent = useTabIndent(setSuggestedCode);
-  const { dragPosition, dragHandleProps, wasDragged, reset: resetDrag } = useDraggable(toolbarRef);
+  const {
+    dragPosition,
+    dragHandleProps,
+    wasDragged,
+    reset: resetDrag,
+  } = useDraggable(toolbarRef);
 
   // The clamp below needs the real box height, not a guess: a fixed reserve let
   // the expanded suggested-code section push the submit row past the viewport
@@ -148,7 +161,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     const element = toolbarRef.current;
     if (!element) return;
     const measured = Math.max(element.scrollHeight, element.offsetHeight);
-    setToolbarHeight((previous) => (previous === measured ? previous : measured));
+    setToolbarHeight((previous) =>
+      previous === measured ? previous : measured
+    );
   });
 
   // Dragged toolbars keep the user's chosen position (clamped into bounds);
@@ -157,13 +172,18 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     dragPosition ? dragPosition.top : toolbarState.position.top,
     toolbarHeight,
     visibleBounds,
-    { flip: !dragPosition },
+    { flip: !dragPosition }
   );
 
   // Reset drag when toolbar reopens for a new selection
   useEffect(() => {
     resetDrag();
-  }, [toolbarState.range.start, toolbarState.range.end, toolbarState.range.side, resetDrag]);
+  }, [
+    toolbarState.range.start,
+    toolbarState.range.end,
+    toolbarState.range.side,
+    resetDrag,
+  ]);
 
   const [sendingQuestion, setSendingQuestion] = useState(false);
   const handleAskAISubmit = async (question: string) => {
@@ -171,11 +191,13 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     try {
       const sent = await onAskAI?.(question);
       if (sent === false) return false;
-      setCommentText('');
+      setCommentText("");
       if (discussions?.supported) onCancel();
       else setAskAIMode(true);
       return true;
-    } finally { setSendingQuestion(false); }
+    } finally {
+      setSendingQuestion(false);
+    }
   };
   const handleAskAIClick = () => {
     if (commentText.trim()) void handleAskAISubmit(commentText.trim());
@@ -191,37 +213,42 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     <div
       ref={toolbarRef}
       className="review-toolbar"
-      style={dragPosition
-        ? {
-            position: 'fixed',
-            top: placement.top,
-            left: dragPosition.left,
-            width: toolbarWidth,
-            boxSizing: 'border-box',
-            zIndex: 1000,
-            maxHeight: placement.maxHeight,
-            overflowY: 'auto',
-          }
-        : {
-            position: 'fixed',
-            top: placement.top,
-            left: Math.max(
-              visibleBounds.left + horizontalInset,
-              Math.min(
-                toolbarState.position.left,
-                visibleBounds.right - horizontalInset,
+      style={
+        dragPosition
+          ? {
+              position: "fixed",
+              top: placement.top,
+              left: dragPosition.left,
+              width: toolbarWidth,
+              boxSizing: "border-box",
+              zIndex: 1000,
+              maxHeight: placement.maxHeight,
+              overflowY: "auto",
+            }
+          : {
+              position: "fixed",
+              top: placement.top,
+              left: Math.max(
+                visibleBounds.left + horizontalInset,
+                Math.min(
+                  toolbarState.position.left,
+                  visibleBounds.right - horizontalInset
+                )
               ),
-            ),
-            transform: 'translateX(-50%)',
-            width: toolbarWidth,
-            boxSizing: 'border-box',
-            zIndex: 1000,
-            maxHeight: placement.maxHeight,
-            overflowY: 'auto',
-          }
+              transform: "translateX(-50%)",
+              width: toolbarWidth,
+              boxSizing: "border-box",
+              zIndex: 1000,
+              maxHeight: placement.maxHeight,
+              overflowY: "auto",
+            }
       }
     >
-      {discussions?.supported && discussions.error && <p role="alert" className="text-xs text-destructive mb-2">{discussions.error}</p>}
+      {discussions?.supported && discussions.error && (
+        <p role="alert" className="text-destructive mb-2 text-xs">
+          {discussions.error}
+        </p>
+      )}
       {askAIMode ? (
         <AskAIInput
           lineStart={toolbarState.range.start}
@@ -238,21 +265,27 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
         />
       ) : (
         <div
-          className="w-80 max-w-full flex flex-col"
+          className="flex w-80 max-w-full flex-col"
           style={{ width: Math.min(320, visibleBounds.width) }}
         >
-          <div className="flex items-center justify-between mb-2" {...dragHandleProps}>
-            <span className="text-xs text-muted-foreground">
+          <div
+            className="mb-2 flex items-center justify-between"
+            {...dragHandleProps}
+          >
+            <span className="text-muted-foreground text-xs">
               {isEditing
-                ? 'Edit annotation'
+                ? "Edit annotation"
                 : toolbarState.tokenSelection
                   ? formatTokenContext(toolbarState.tokenSelection)
-                  : formatLineRange(toolbarState.range.start, toolbarState.range.end)}
+                  : formatLineRange(
+                      toolbarState.range.start,
+                      toolbarState.range.end
+                    )}
             </span>
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setShowCommentModal(true)}
-                className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-1 transition-colors"
                 title="Expand comment"
                 aria-label="Expand comment"
               >
@@ -260,11 +293,21 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
               </button>
               <button
                 onClick={onCancel}
-                className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-1 transition-colors"
                 title="Cancel"
               >
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                <svg
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 18L18 6M6 6l12 12"
+                  />
                 </svg>
               </button>
             </div>
@@ -285,14 +328,18 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
             value={commentText}
             onChange={(e) => setCommentText(e.target.value)}
             placeholder="Leave feedback..."
-            className="w-full min-h-[4.5rem] max-h-[calc(var(--pn-viewport-height,100vh)-16rem)] px-3 py-2 bg-muted rounded-lg text-xs leading-6 resize-y border-0 focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground"
+            className="bg-muted focus:ring-primary/50 placeholder:text-muted-foreground max-h-[calc(var(--pn-viewport-height,100vh)-16rem)] min-h-[4.5rem] w-full resize-y rounded-lg border-0 px-3 py-2 text-xs leading-6 focus:ring-1 focus:outline-none"
             rows={3}
             autoFocus={!coarsePointer}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
+              if (e.key === "Escape") {
                 e.stopPropagation();
                 onDismiss();
-              } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+              } else if (
+                e.key === "Enter" &&
+                (e.metaKey || e.ctrlKey) &&
+                !e.nativeEvent.isComposing
+              ) {
                 onSubmit();
               }
             }}
@@ -301,15 +348,27 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
           {/* Optional suggested code section */}
           {showSuggestedCode ? (
             <div className="mt-2">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] text-muted-foreground">Suggested code</span>
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-muted-foreground text-[10px]">
+                  Suggested code
+                </span>
                 <button
                   onClick={() => setShowCodeModal(true)}
-                  className="p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                  className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-0.5 transition-colors"
                   title="Expand editor"
                 >
-                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5" />
+                  <svg
+                    className="h-3 w-3"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5"
+                    />
                   </svg>
                 </button>
               </div>
@@ -323,9 +382,13 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
                 autoFocus={!coarsePointer}
                 spellCheck={false}
                 onKeyDown={(e) => {
-                  if (e.key === 'Tab') {
+                  if (e.key === "Tab") {
                     handleTabIndent(e);
-                  } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                  } else if (
+                    e.key === "Enter" &&
+                    (e.metaKey || e.ctrlKey) &&
+                    !e.nativeEvent.isComposing
+                  ) {
                     onSubmit();
                   }
                 }}
@@ -349,27 +412,41 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
                   });
                 }
               }}
-              className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+              className="text-muted-foreground hover:text-foreground mt-2 flex items-center gap-1 text-xs transition-colors"
             >
-              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+              <svg
+                className="h-3 w-3"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 4v16m8-8H4"
+                />
               </svg>
               Add suggested code
             </button>
           )}
 
-          <div className="flex items-center gap-2 mt-3">
+          <div className="mt-3 flex items-center gap-2">
             {/* Ask AI button — left side */}
             {aiAvailable && !isEditing && (
               <button
                 onClick={handleAskAIClick}
-                className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 transition-colors"
-                title={commentText.trim() ? `${askLabel} this question` : `Switch to ${askLabel} mode`}
+                className="text-muted-foreground hover:text-primary flex items-center gap-1 text-xs transition-colors"
+                title={
+                  commentText.trim()
+                    ? `${askLabel} this question`
+                    : `Switch to ${askLabel} mode`
+                }
               >
-                <AskIcon className="w-3 h-3" />
+                <AskIcon className="h-3 w-3" />
                 {askLabel}
                 {aiHistoryMessages.length > 0 && (
-                  <span className="text-[9px] font-mono bg-muted px-1 py-0.5 rounded">
+                  <span className="bg-muted rounded px-1 py-0.5 font-mono text-[9px]">
                     {aiHistoryMessages.length}
                   </span>
                 )}
@@ -380,9 +457,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
             <button
               onClick={onSubmit}
               disabled={!commentText.trim() && !suggestedCode.trim()}
-              className="review-toolbar-btn primary disabled:opacity-50 disabled:cursor-not-allowed ml-auto"
+              className="review-toolbar-btn primary ml-auto disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isEditing ? 'Update' : 'Add Comment'}
+              {isEditing ? "Update" : "Add Comment"}
             </button>
           </div>
         </div>
@@ -390,7 +467,7 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     </div>
   );
 
-  if (typeof document === 'undefined') {
+  if (typeof document === "undefined") {
     return content;
   }
 
@@ -398,7 +475,17 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
 };
 
 const ExpandIcon = () => (
-  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5" />
+  <svg
+    className="h-3.5 w-3.5"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2}
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5"
+    />
   </svg>
 );

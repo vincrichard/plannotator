@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+
 import {
   actionsLabelModeForWidth,
   observeActionsLabelMode,
@@ -52,9 +53,8 @@ describe("action-label responsive measurement", () => {
 
     // SAFETY: observeActionsLabelMode only reads getBoundingClientRect and passes
     // the same object to this test's no-op ResizeObserver implementation.
-    const disconnect = observeActionsLabelMode(
-      element as HTMLElement,
-      (mode) => modes.push(mode),
+    const disconnect = observeActionsLabelMode(element as HTMLElement, (mode) =>
+      modes.push(mode)
     );
     expect(modes).toEqual(["full"]);
 

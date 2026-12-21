@@ -13,31 +13,39 @@
  * load it names bare `plannotator` and says where the binary usually is.
  */
 
-import { shellLine } from './harnesses';
+import { shellLine } from "./harnesses";
 
 /** The idempotency key prefix the first message uses; the agent appends its host. */
-export const CONNECT_IDEMPOTENCY_PREFIX = 'plannotator-inbox-connect-v1-';
+export const CONNECT_IDEMPOTENCY_PREFIX = "plannotator-inbox-connect-v1-";
 
 /**
  * This computer's `plannotator` as a shell line: `mcp_command` without its
  * trailing `inbox mcp`. Null when the settings have not loaded, or the
  * command does not have that shape.
  */
-export function connectCommand(mcpCommand: readonly string[] | null | undefined): string | null {
+export function connectCommand(
+  mcpCommand: readonly string[] | null | undefined
+): string | null {
   if (!Array.isArray(mcpCommand) || mcpCommand.length < 3) return null;
-  if (mcpCommand[mcpCommand.length - 2] !== 'inbox' || mcpCommand[mcpCommand.length - 1] !== 'mcp') return null;
+  if (
+    mcpCommand[mcpCommand.length - 2] !== "inbox" ||
+    mcpCommand[mcpCommand.length - 1] !== "mcp"
+  )
+    return null;
   const self = mcpCommand.slice(0, -2);
-  if (self.some((word) => typeof word !== 'string' || word === '')) return null;
+  if (self.some((word) => typeof word !== "string" || word === "")) return null;
   return shellLine(self);
 }
 
 /** The prompt, composed for this computer (`mcpCommand` from the settings, or null before they load). */
-export function connectPrompt(mcpCommand: readonly string[] | null | undefined): string {
+export function connectPrompt(
+  mcpCommand: readonly string[] | null | undefined
+): string {
   const known = connectCommand(mcpCommand);
-  const p = known ?? 'plannotator';
+  const p = known ?? "plannotator";
   const where = known
     ? `The Inbox runs on this computer. Run Plannotator as: ${p}`
-    : 'The Inbox runs on this computer. Run Plannotator as `plannotator`; if that is not found, use ~/.local/bin/plannotator (Windows: %LOCALAPPDATA%\\plannotator\\plannotator.exe).';
+    : "The Inbox runs on this computer. Run Plannotator as `plannotator`; if that is not found, use ~/.local/bin/plannotator (Windows: %LOCALAPPDATA%\\plannotator\\plannotator.exe).";
   return `Connect yourself to my Plannotator Inbox, then send me a first message there.
 
 ${where}

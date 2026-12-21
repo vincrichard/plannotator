@@ -6,13 +6,14 @@
  * Ticks go to the shell, which saves them through the door.
  */
 
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { parseGuideSnapshot } from '@plannotator/core/guide-format';
-import type { SurfaceOpenGuide } from '@plannotator/core/inbox-types';
-import { postToShell } from './bridge';
+import { parseGuideSnapshot } from "@plannotator/core/guide-format";
+import type { SurfaceOpenGuide } from "@plannotator/core/inbox-types";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+
+import { postToShell } from "./bridge";
 
 // `#surface-guide-reader` is packages/inbox/guide/SurfaceGuideReader.tsx (package.json `imports`).
-const SurfaceGuideReader = lazy(() => import('#surface-guide-reader'));
+const SurfaceGuideReader = lazy(() => import("#surface-guide-reader"));
 
 interface Props {
   open: SurfaceOpenGuide;
@@ -21,11 +22,21 @@ interface Props {
 }
 
 export function SurfaceGuide({ open, section, onSection }: Props) {
-  const parsed = useMemo(() => parseGuideSnapshot(open.snapshot), [open.snapshot]);
-  const [reviewed, setReviewed] = useState<boolean[]>(() => open.reviewed ?? []);
+  const parsed = useMemo(
+    () => parseGuideSnapshot(open.snapshot),
+    [open.snapshot]
+  );
+  const [reviewed, setReviewed] = useState<boolean[]>(
+    () => open.reviewed ?? []
+  );
 
   useEffect(() => {
-    if (!parsed.ok) postToShell({ type: 'error', code: 'guide_invalid', message: `${parsed.error.path}: ${parsed.error.message}` });
+    if (!parsed.ok)
+      postToShell({
+        type: "error",
+        code: "guide_invalid",
+        message: `${parsed.error.path}: ${parsed.error.message}`,
+      });
   }, [parsed]);
 
   if (!parsed.ok) return null;
@@ -37,7 +48,11 @@ export function SurfaceGuide({ open, section, onSection }: Props) {
           reviewed={reviewed}
           onReviewedChange={(next) => {
             setReviewed(next);
-            postToShell({ type: 'reviewed', message_id: open.message_id, reviewed: next });
+            postToShell({
+              type: "reviewed",
+              message_id: open.message_id,
+              reviewed: next,
+            });
           }}
           section={section}
           onSection={onSection}

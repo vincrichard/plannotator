@@ -40,7 +40,7 @@ export function reviewFeedbackWantsSuffix(result: {
 export function buildReviewOutput(
   result: ReviewOutcome,
   origin: Origin | undefined,
-  config?: PlannotatorConfig,
+  config?: PlannotatorConfig
 ): ReviewOutput {
   if (result.exit) {
     return {
@@ -69,6 +69,8 @@ export function buildReviewOutput(
  * Direct review renders notes in both plaintext and JSON messages. The OpenCode
  * bridge also checks the plugin's declared support before advertising this.
  */
-export function supportsReviewApprovalNotes(_origin: Origin | undefined): boolean {
+export function supportsReviewApprovalNotes(
+  _origin: Origin | undefined
+): boolean {
   return true;
 }

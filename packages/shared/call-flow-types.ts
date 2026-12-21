@@ -113,7 +113,11 @@ export interface CallFlowSkippedLanguage {
 }
 
 /** Coarse phases reported while the opt-in runtime install runs. */
-export type CallFlowInstallStage = "downloading" | "verifying" | "installing-deps" | "building";
+export type CallFlowInstallStage =
+  | "downloading"
+  | "verifying"
+  | "installing-deps"
+  | "building";
 
 /**
  * Wire contract for POST /api/call-flow/install and
@@ -122,9 +126,20 @@ export type CallFlowInstallStage = "downloading" | "verifying" | "installing-dep
  */
 export type CallFlowInstallStatus =
   | { state: "idle" }
-  | { state: "running"; stage: CallFlowInstallStage; languageIds: CallFlowLanguageId[]; currentLanguageId?: CallFlowLanguageId }
+  | {
+      state: "running";
+      stage: CallFlowInstallStage;
+      languageIds: CallFlowLanguageId[];
+      currentLanguageId?: CallFlowLanguageId;
+    }
   | { state: "done"; languageIds: CallFlowLanguageId[] }
-  | { state: "error"; error: string; reason?: string; languageIds?: CallFlowLanguageId[]; currentLanguageId?: CallFlowLanguageId };
+  | {
+      state: "error";
+      error: string;
+      reason?: string;
+      languageIds?: CallFlowLanguageId[];
+      currentLanguageId?: CallFlowLanguageId;
+    };
 
 export type CallFlowResponse =
   | {
@@ -171,7 +186,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function boundedString(value: unknown, field: string, max = MAX_TEXT_LENGTH): string {
+function boundedString(
+  value: unknown,
+  field: string,
+  max = MAX_TEXT_LENGTH
+): string {
   if (typeof value !== "string" || value.length === 0) {
     throw new Error(`CallDiff worker returned an invalid ${field}.`);
   }
@@ -189,17 +208,19 @@ function boundedRaw(value: unknown): string {
 }
 
 function optionalPositiveInteger(value: unknown): number | undefined {
-  return Number.isInteger(value) && (value as number) > 0 ? value as number : undefined;
+  return Number.isInteger(value) && (value as number) > 0
+    ? (value as number)
+    : undefined;
 }
 
 function boundedRelativeFile(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length === 0) return undefined;
   const normalized = value.replaceAll("\\", "/");
   if (
-    normalized.startsWith("/")
-    || /^[A-Za-z]:\//.test(normalized)
-    || normalized.split("/").some((segment) => segment === "..")
-    || normalized.includes("\0")
+    normalized.startsWith("/") ||
+    /^[A-Za-z]:\//.test(normalized) ||
+    normalized.split("/").some((segment) => segment === "..") ||
+    normalized.includes("\0")
   ) {
     throw new Error("CallDiff worker returned an unsafe source path.");
   }
@@ -207,11 +228,14 @@ function boundedRelativeFile(value: unknown): string | undefined {
 }
 
 /** Parse and bound the untrusted JSON emitted by the isolated Node worker. */
-export function parseCallDiffWorkerResult(value: unknown): ParsedCallDiffWorkerResult {
+export function parseCallDiffWorkerResult(
+  value: unknown
+): ParsedCallDiffWorkerResult {
   if (!isRecord(value) || value.protocol !== 1 || value.ok !== true) {
-    const message = isRecord(value) && typeof value.message === "string"
-      ? value.message.slice(0, MAX_TEXT_LENGTH)
-      : "CallDiff worker returned an invalid response.";
+    const message =
+      isRecord(value) && typeof value.message === "string"
+        ? value.message.slice(0, MAX_TEXT_LENGTH)
+        : "CallDiff worker returned an invalid response.";
     throw new Error(message);
   }
   if (!isRecord(value.result) || !Array.isArray(value.result.trees)) {
@@ -230,7 +254,11 @@ export function parseCallDiffWorkerResult(value: unknown): ParsedCallDiffWorkerR
 
   let nodeCount = 0;
   const parseNode = (candidate: unknown, depth: number): CallFlowNode => {
-    if (!isRecord(candidate) || depth > MAX_TREE_DEPTH || ++nodeCount > MAX_NODES) {
+    if (
+      !isRecord(candidate) ||
+      depth > MAX_TREE_DEPTH ||
+      ++nodeCount > MAX_NODES
+    ) {
       throw new Error("CallDiff result exceeded Plannotator's tree limits.");
     }
     const status = candidate.status;
@@ -261,12 +289,14 @@ export function parseCallDiffWorkerResult(value: unknown): ParsedCallDiffWorkerR
 
   const raw = boundedRaw(value.result.ascii);
   const trees = boundedTreeCandidates.map((candidate): CallFlowTree => {
-    if (!isRecord(candidate)) throw new Error("CallDiff worker returned an invalid tree.");
+    if (!isRecord(candidate))
+      throw new Error("CallDiff worker returned an invalid tree.");
     const entry = boundedString(candidate.entry, "tree entry");
     const tree = parseNode(candidate.tree, 0);
-    const treeRaw = typeof candidate.ascii === "string"
-      && candidate.ascii.length > 0
-      && candidate.ascii.length <= MAX_RAW_LENGTH
+    const treeRaw =
+      typeof candidate.ascii === "string" &&
+      candidate.ascii.length > 0 &&
+      candidate.ascii.length <= MAX_RAW_LENGTH
         ? candidate.ascii
         : undefined;
     const rawOffset = treeRaw ? raw.indexOf(treeRaw) : -1;
@@ -286,7 +316,8 @@ export function parseCallDiffWorkerResult(value: unknown): ParsedCallDiffWorkerR
   const diagnostics: CallFlowDiagnostic[] = [];
   if (Array.isArray(value.diagnostics)) {
     for (const candidate of value.diagnostics.slice(0, MAX_DIAGNOSTICS)) {
-      if (!isRecord(candidate) || typeof candidate.message !== "string") continue;
+      if (!isRecord(candidate) || typeof candidate.message !== "string")
+        continue;
       diagnostics.push({
         level: candidate.level === "error" ? "error" : "warning",
         message: candidate.message.slice(0, MAX_TEXT_LENGTH),
@@ -304,7 +335,8 @@ export function parseCallDiffWorkerResult(value: unknown): ParsedCallDiffWorkerR
     version: boundedString(value.version, "version", 100),
     from: boundedString(value.result.from, "from snapshot"),
     to: boundedString(value.result.to, "to snapshot"),
-    ...(typeof value.result.message === "string" && value.result.message.length > 0
+    ...(typeof value.result.message === "string" &&
+    value.result.message.length > 0
       ? { message: value.result.message.slice(0, MAX_TEXT_LENGTH) }
       : {}),
     raw,
@@ -313,9 +345,14 @@ export function parseCallDiffWorkerResult(value: unknown): ParsedCallDiffWorkerR
   };
 }
 
-function treeContainsChangedNodeInFiles(node: CallFlowNode, files: ReadonlySet<string>): boolean {
+function treeContainsChangedNodeInFiles(
+  node: CallFlowNode,
+  files: ReadonlySet<string>
+): boolean {
   if (node.status !== "same" && node.file && files.has(node.file)) return true;
-  return node.children.some((child) => treeContainsChangedNodeInFiles(child, files));
+  return node.children.some((child) =>
+    treeContainsChangedNodeInFiles(child, files)
+  );
 }
 
 /**
@@ -325,11 +362,13 @@ function treeContainsChangedNodeInFiles(node: CallFlowNode, files: ReadonlySet<s
  */
 export function getCallFlowTreesForFiles(
   trees: readonly CallFlowTree[],
-  filePaths: readonly string[],
+  filePaths: readonly string[]
 ): CallFlowTree[] {
   const files = new Set(filePaths.filter(Boolean));
   if (files.size === 0) return [];
-  return trees.filter(({ tree }) => treeContainsChangedNodeInFiles(tree, files));
+  return trees.filter(({ tree }) =>
+    treeContainsChangedNodeInFiles(tree, files)
+  );
 }
 
 /** Flatten changed call sites once so the Dock and per-file Lens share counts. */
@@ -345,7 +384,14 @@ export function indexCallFlowImpacts(trees: readonly CallFlowTree[]): {
 
   const visit = (entry: string, node: CallFlowNode, depth: number): void => {
     if (node.status !== "same") {
-      const identity = [node.status, node.file ?? "", node.line ?? 0, node.endLine ?? 0, node.key, node.label].join("\0");
+      const identity = [
+        node.status,
+        node.file ?? "",
+        node.line ?? 0,
+        node.endLine ?? 0,
+        node.key,
+        node.label,
+      ].join("\0");
       if (!uniqueChangedNodes.has(identity)) {
         uniqueChangedNodes.add(identity);
         if (node.status === "added") added += 1;

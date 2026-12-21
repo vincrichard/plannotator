@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+
+import { parseMarkdownToBlocks } from "./parser";
 import { computePlanDiff, computeInlineDiff } from "./planDiffEngine";
 import type { InlineDiffToken } from "./planDiffEngine";
-import { parseMarkdownToBlocks } from "./parser";
 
 describe("computePlanDiff — block-level behavior", () => {
   test("pure unchanged produces a single unchanged block, no stats", () => {
@@ -44,9 +45,11 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
   // edit inside a quoted fence into chunks holding half a fence each, so one
   // chunk opened a fence it never closed and rendered the prose after it as
   // code.
-  const OLD = "# Plan\n\n> Steps:\n>\n> ```\n> step one\n> step two\n> ```\n>\n> Done.\n\nAfter.\n";
+  const OLD =
+    "# Plan\n\n> Steps:\n>\n> ```\n> step one\n> step two\n> ```\n>\n> Done.\n\nAfter.\n";
   const NEW = OLD.replace("step two", "step 2");
-  const fenceLines = (text: string) => text.split("\n").filter((line) => /^\s*(>\s?)+`{3,}/.test(line)).length;
+  const fenceLines = (text: string) =>
+    text.split("\n").filter((line) => /^\s*(>\s?)+`{3,}/.test(line)).length;
 
   test("the edit is one modified quote, both sides whole", () => {
     const { blocks } = computePlanDiff(OLD, NEW);
@@ -56,8 +59,14 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
     for (const side of [changed[0].oldContent!, changed[0].content]) {
       const parsed = parseMarkdownToBlocks(side, { frontmatter: false });
       expect(parsed.map((b) => b.type)).toEqual(["blockquote"]);
-      const inner = parseMarkdownToBlocks(parsed[0].content, { frontmatter: false });
-      expect(inner.map((b) => b.type)).toEqual(["paragraph", "code", "paragraph"]);
+      const inner = parseMarkdownToBlocks(parsed[0].content, {
+        frontmatter: false,
+      });
+      expect(inner.map((b) => b.type)).toEqual([
+        "paragraph",
+        "code",
+        "paragraph",
+      ]);
     }
   });
 
@@ -70,8 +79,15 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
   });
 
   test("a quote without a fence still diffs line by line", () => {
-    const { blocks } = computePlanDiff("> one\n> two\n> three\n", "> one\n> 2\n> three\n");
-    expect(blocks.map((b) => b.type)).toEqual(["unchanged", "modified", "unchanged"]);
+    const { blocks } = computePlanDiff(
+      "> one\n> two\n> three\n",
+      "> one\n> 2\n> three\n"
+    );
+    expect(blocks.map((b) => b.type)).toEqual([
+      "unchanged",
+      "modified",
+      "unchanged",
+    ]);
   });
 });
 
@@ -228,9 +244,13 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
     expect(u).toContain("<del>**preliminary analysis**</del>");
     expect(u).toContain("<ins>**final analysis**</ins>");
     // No literal unbalanced `**` outside diff tags.
-    expect(u).not.toMatch(/\*\*[^*]*\*\*/g.test(
-      u.replace(/<(?:ins|del)>[\s\S]*?<\/(?:ins|del)>/g, "")
-    ) ? /.*/ : /never/);
+    expect(u).not.toMatch(
+      /\*\*[^*]*\*\*/g.test(
+        u.replace(/<(?:ins|del)>[\s\S]*?<\/(?:ins|del)>/g, "")
+      )
+        ? /.*/
+        : /never/
+    );
   });
 
   test("multi-word bold, both words change, renders as phrase swap", () => {
@@ -296,9 +316,7 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
   test("nested triple with multi-word inside", () => {
     const r = computeInlineDiff("***foo bar***", "***baz qux***");
     expect(r).not.toBeNull();
-    expect(unify(r!)).toBe(
-      "<del>***foo bar***</del><ins>***baz qux***</ins>"
-    );
+    expect(unify(r!)).toBe("<del>***foo bar***</del><ins>***baz qux***</ins>");
   });
 
   test("stray unbalanced `**` in arithmetic context is preserved as literal", () => {
@@ -351,10 +369,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
   });
 
   test("digit-letter compound swaps whole token (64-byte → 2048-bit)", () => {
-    const r = computeInlineDiff(
-      "a 64-byte value",
-      "a 2048-bit value"
-    );
+    const r = computeInlineDiff("a 64-byte value", "a 2048-bit value");
     expect(r).not.toBeNull();
     const u = unify(r!);
     expect(u).toContain("<del>64-byte</del>");
@@ -399,7 +414,10 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
   });
 
   test("hyphens inside bold phrase stay atomic via emphasis pass, not corrupted", () => {
-    const r = computeInlineDiff("**cookie-based** flow", "**token-based** flow");
+    const r = computeInlineDiff(
+      "**cookie-based** flow",
+      "**token-based** flow"
+    );
     expect(r).not.toBeNull();
     const u = unify(r!);
     expect(u).toContain("<del>**cookie-based**</del>");
@@ -542,13 +560,14 @@ describe("computeInlineDiff — broader integration", () => {
   test("computePlanDiff end-to-end with bold-phrase change produces one modified block with balanced inline tokens", () => {
     const old =
       "Review the **preliminary analysis** of load testing results today.\n";
-    const neu = "Review the **final analysis** of load testing results today.\n";
+    const neu =
+      "Review the **final analysis** of load testing results today.\n";
     const { blocks } = computePlanDiff(old, neu);
     const mod = blocks.find((b) => b.type === "modified");
     expect(mod).toBeDefined();
     expect(mod!.inlineTokens).toBeDefined();
-    const u = mod!.inlineTokens!
-      .map((t) =>
+    const u = mod!
+      .inlineTokens!.map((t) =>
         t.type === "added"
           ? `<ins>${t.value}</ins>`
           : t.type === "removed"
@@ -607,18 +626,20 @@ describe("computePlanDiff — reference-link definition edits (PR #1168)", () =>
     // side — this is exactly what PlanCleanDiffView's MarkdownChunk uses to
     // draw the change; zero blocks here is the "non-empty edit renders as
     // empty" bug.
-    expect(parseMarkdownToBlocks(modified!.oldContent!).length).toBeGreaterThan(0);
+    expect(parseMarkdownToBlocks(modified!.oldContent!).length).toBeGreaterThan(
+      0
+    );
     expect(parseMarkdownToBlocks(modified!.content).length).toBeGreaterThan(0);
     // The isolated chunk resolves to a single paragraph on each side (no
     // co-located reference to consume the definition), so it qualifies for
     // word-level inline diffing and the URL change is actually visible.
     expect(modified!.inlineTokens).toBeDefined();
-    const removedText = modified!.inlineTokens!
-      .filter((t) => t.type === "removed")
+    const removedText = modified!
+      .inlineTokens!.filter((t) => t.type === "removed")
       .map((t) => t.value)
       .join("");
-    const addedText = modified!.inlineTokens!
-      .filter((t) => t.type === "added")
+    const addedText = modified!
+      .inlineTokens!.filter((t) => t.type === "added")
       .map((t) => t.value)
       .join("");
     expect(removedText).toContain("old");

@@ -1,20 +1,32 @@
-import React, { useMemo } from 'react';
-import type { IDockviewPanelProps } from 'dockview-react';
-import { AllFilesCodeView } from '../../components/AllFilesCodeView';
-import { CommitDescriptionHeader } from '../../components/CommitDescriptionHeader';
-import { ImageDiffPreview } from '../../components/ImageDiffPreview';
-import { MarkdownViewMenu } from '../../components/MarkdownViewMenu';
+import type { IDockviewPanelProps } from "dockview-react";
+import React, { useMemo } from "react";
+
+import { AllFilesCodeView } from "../../components/AllFilesCodeView";
+import { CommitDescriptionHeader } from "../../components/CommitDescriptionHeader";
+import { ImageDiffPreview } from "../../components/ImageDiffPreview";
+import { MarkdownViewMenu } from "../../components/MarkdownViewMenu";
 // Lazy: loaded the first time a Markdown file is previewed.
-const MarkdownFilePreview = React.lazy(async () => ({ default: (await import('../../components/MarkdownFilePreview')).MarkdownFilePreview }));
-import type { DiffFile } from '../../types';
-import { useReviewState, useReviewStateOptional } from '../ReviewStateContext';
+const MarkdownFilePreview = React.lazy(async () => ({
+  default: (await import("../../components/MarkdownFilePreview"))
+    .MarkdownFilePreview,
+}));
+import type { DiffFile } from "../../types";
+import { useReviewState, useReviewStateOptional } from "../ReviewStateContext";
 
 /**
  * A Markdown card's view control. Reads review state itself: Pierre's header
  * slot republishes only on updateItem, but a context consumer inside it still
  * re-renders, so Changes <-> Read updates the label without touching the item.
  */
-function ReviewMarkdownViewControl({ file, iconOnly, touch }: { file: DiffFile; iconOnly: boolean; touch: boolean }) {
+function ReviewMarkdownViewControl({
+  file,
+  iconOnly,
+  touch,
+}: {
+  file: DiffFile;
+  iconOnly: boolean;
+  touch: boolean;
+}) {
   const preview = useReviewStateOptional()?.markdownPreview;
   if (!preview) return null;
   return (
@@ -46,9 +58,20 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
   const renderImagePreview = useMemo(
     () =>
       state.imagePreviewAvailable
-        ? ({ file, fallback, tooLargeFallback, onHeightChange }: Parameters<NonNullable<React.ComponentProps<typeof AllFilesCodeView>['renderImagePreview']>>[0]) => (
+        ? ({
+            file,
+            fallback,
+            tooLargeFallback,
+            onHeightChange,
+          }: Parameters<
+            NonNullable<
+              React.ComponentProps<
+                typeof AllFilesCodeView
+              >["renderImagePreview"]
+            >
+          >[0]) => (
             <ImageDiffPreview
-              key={`${snapshotId ?? ''}:${file.path}`}
+              key={`${snapshotId ?? ""}:${file.path}`}
               filePath={file.path}
               status={file.status}
               snapshotId={snapshotId}
@@ -60,7 +83,7 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
             />
           )
         : undefined,
-    [state.imagePreviewAvailable, snapshotId, compact],
+    [state.imagePreviewAvailable, snapshotId, compact]
   );
 
   // Rendered Markdown views (one Source / Changes / Read menu per Markdown
@@ -79,37 +102,61 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
             show: preview.show,
             onEditingFileChange: preview.setEditingFile,
             registerViewTarget: preview.registerViewTarget,
-            renderViewControl: ({ file, iconOnly, touch }: { file: DiffFile; iconOnly: boolean; touch: boolean }) => (
-              <ReviewMarkdownViewControl file={file} iconOnly={iconOnly} touch={touch} />
-            ),
-            render: ({ file, onHeightChange }: { file: DiffFile; onHeightChange: () => void }) => (
-              <React.Suspense key={`${reviewSnapshotId ?? ''}:${file.path}`} fallback={null}>
-              <MarkdownFilePreview
-                key={`${reviewSnapshotId ?? ''}:${file.path}`}
-                filePath={file.path}
-                oldPath={file.oldPath}
-                status={file.status}
-                patch={file.patch}
-                reviewBase={reviewBase}
-                reviewSnapshotId={reviewSnapshotId}
-                imageSnapshotId={snapshotId}
-                imagesAvailable={imagesAvailable}
-                variant="all-files"
-                onHeightChange={onHeightChange}
+            renderViewControl: ({
+              file,
+              iconOnly,
+              touch,
+            }: {
+              file: DiffFile;
+              iconOnly: boolean;
+              touch: boolean;
+            }) => (
+              <ReviewMarkdownViewControl
+                file={file}
+                iconOnly={iconOnly}
+                touch={touch}
               />
+            ),
+            render: ({
+              file,
+              onHeightChange,
+            }: {
+              file: DiffFile;
+              onHeightChange: () => void;
+            }) => (
+              <React.Suspense
+                key={`${reviewSnapshotId ?? ""}:${file.path}`}
+                fallback={null}
+              >
+                <MarkdownFilePreview
+                  key={`${reviewSnapshotId ?? ""}:${file.path}`}
+                  filePath={file.path}
+                  oldPath={file.oldPath}
+                  status={file.status}
+                  patch={file.patch}
+                  reviewBase={reviewBase}
+                  reviewSnapshotId={reviewSnapshotId}
+                  imageSnapshotId={snapshotId}
+                  imagesAvailable={imagesAvailable}
+                  variant="all-files"
+                  onHeightChange={onHeightChange}
+                />
               </React.Suspense>
             ),
           }
         : undefined,
-    [preview, reviewBase, reviewSnapshotId, snapshotId, imagesAvailable],
+    [preview, reviewBase, reviewSnapshotId, snapshotId, imagesAvailable]
   );
 
   // Stable element identity per commit — an inline JSX literal would be a new
   // object every context re-render and churn the measuring ResizeObserver in
   // AllFilesCodeView (leadingContent is in its effect deps).
   const leadingContent = useMemo(
-    () => (commitInfo ? <CommitDescriptionHeader key={commitInfo.sha} info={commitInfo} /> : undefined),
-    [commitInfo],
+    () =>
+      commitInfo ? (
+        <CommitDescriptionHeader key={commitInfo.sha} info={commitInfo} />
+      ) : undefined,
+    [commitInfo]
   );
 
   return (
@@ -158,7 +205,7 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
       // Debounced like ReviewDiffPanel: searchMatches derive from the
       // debounced query, so painting marks from the raw query mid-debounce
       // mismatches mark ids and re-walks every rendered item per keystroke.
-      searchQuery={state.isSearchPending ? '' : state.debouncedSearchQuery}
+      searchQuery={state.isSearchPending ? "" : state.debouncedSearchQuery}
       searchMatches={state.searchMatches}
       activeSearchMatchId={state.activeSearchMatchId}
       activeSearchMatch={state.allFilesActiveSearchMatch}

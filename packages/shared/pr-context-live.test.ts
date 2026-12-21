@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { createPRContextLiveCache, type PRContextStreamEvent } from "./pr-context-live";
+import {
+  createPRContextLiveCache,
+  type PRContextStreamEvent,
+} from "./pr-context-live";
 import type { PRContext, PRRef } from "./pr-types";
 
 const REF: PRRef = {
@@ -220,14 +223,22 @@ describe("PRContextLiveCache", () => {
     await flushAsync();
 
     expect(calls).toHaveLength(1);
-    expect(events.some((event) => event.type === "updated" && event.context.body === "first")).toBe(true);
+    expect(
+      events.some(
+        (event) => event.type === "updated" && event.context.body === "first"
+      )
+    ).toBe(true);
 
     now = 100;
     timers.timers[0]?.callback();
     await flushAsync();
 
     expect(calls).toHaveLength(2);
-    expect(events.some((event) => event.type === "updated" && event.context.body === "second")).toBe(true);
+    expect(
+      events.some(
+        (event) => event.type === "updated" && event.context.body === "second"
+      )
+    ).toBe(true);
 
     unsubscribe();
   });
@@ -255,7 +266,12 @@ describe("PRContextLiveCache", () => {
 
     expect(calls).toHaveLength(2);
     await expect(cache.getContext(URL, REF)).resolves.toBe(secondContext);
-    expect(events.some((event) => event.type === "updated" && event.context.body === "after write")).toBe(true);
+    expect(
+      events.some(
+        (event) =>
+          event.type === "updated" && event.context.body === "after write"
+      )
+    ).toBe(true);
 
     unsubscribe();
   });

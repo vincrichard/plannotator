@@ -16,7 +16,7 @@
 export interface MentionPerson {
   /** Opaque host id (a user id, a credential id). Reported back verbatim. */
   readonly id: string;
-  readonly kind: 'user' | 'agent';
+  readonly kind: "user" | "agent";
   readonly label: string;
   /** Right-aligned hint shown after the label (an email, "Agent"), or null. */
   readonly detail: string | null;
@@ -25,7 +25,11 @@ export interface MentionPerson {
    * given, else `initials` on a tinted disc (`tint` is any CSS color; absent
    * means the muted surface). Absent → no avatar column, the 0.43.1 row.
    */
-  readonly avatar?: { readonly url?: string; readonly initials?: string; readonly tint?: string };
+  readonly avatar?: {
+    readonly url?: string;
+    readonly initials?: string;
+    readonly tint?: string;
+  };
   /**
    * Whether this person can open the document. Host data: rows render
    * identically either way, and a `false` row is only special when the host
@@ -83,8 +87,8 @@ export const MENTION_QUERY_RE = /@[\w .-]*$/;
  */
 export function sanitizeMentionLabel(label: string): string {
   return label
-    .replace(/[[\]|\n\r]/gu, ' ')
-    .replace(/\s+/gu, ' ')
+    .replace(/[[\]|\n\r]/gu, " ")
+    .replace(/\s+/gu, " ")
     .trim();
 }
 
@@ -102,7 +106,10 @@ export interface MentionTrigger {
  * email guard: the character before the `@` must be a line start or
  * whitespace, so typing `a@b.com` never opens the picker.
  */
-export function mentionTrigger(text: string, caret: number): MentionTrigger | null {
+export function mentionTrigger(
+  text: string,
+  caret: number
+): MentionTrigger | null {
   const before = text.slice(0, caret);
   const match = MENTION_QUERY_RE.exec(before);
   if (match === null) return null;
@@ -122,17 +129,17 @@ export function mentionTrigger(text: string, caret: number): MentionTrigger | nu
 export function mentionMatches(
   people: readonly MentionPerson[],
   trigger: MentionTrigger,
-  alreadyTagged: ReadonlySet<string>,
+  alreadyTagged: ReadonlySet<string>
 ): readonly MentionPerson[] {
   const seen = new Set<string>();
   return people.filter((person) => {
-    if (person.kind !== 'user') return false;
+    if (person.kind !== "user") return false;
     if (alreadyTagged.has(person.id) || seen.has(person.id)) return false;
     seen.add(person.id);
-    if (trigger.query === '') return true;
+    if (trigger.query === "") return true;
     return (
       person.label.toLowerCase().includes(trigger.query) ||
-      (person.detail ?? '').toLowerCase().includes(trigger.query)
+      (person.detail ?? "").toLowerCase().includes(trigger.query)
     );
   });
 }
@@ -149,7 +156,7 @@ export function mentionToken(person: MentionPerson): string {
 export function applyMentionPick(
   text: string,
   trigger: MentionTrigger,
-  person: MentionPerson,
+  person: MentionPerson
 ): { readonly text: string; readonly caret: number } {
   const insert = `${mentionToken(person)} `;
   return {
@@ -165,7 +172,7 @@ export function applyMentionPick(
  */
 export function survivingMentions(
   text: string,
-  tagged: readonly MentionPerson[],
+  tagged: readonly MentionPerson[]
 ): readonly MentionPerson[] {
   return tagged.filter((person) => text.includes(mentionToken(person)));
 }

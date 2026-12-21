@@ -12,13 +12,33 @@
  * Every run sandboxes HOME, the XDG dirs and PLANNOTATOR_DATA_DIR in a temp
  * directory; nothing touches the real ~/.plannotator or ~/.config/opencode.
  */
-import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, mock, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  describe,
+  expect,
+  mock,
+  test,
+} from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+import {
+  removeStubbedHtml,
+  stubHookDistHtml,
+} from "../../tests/helpers/hook-dist-stub";
 import { runNativeCommand, type NativeCommandDeps } from "./native-commands";
 import { OpenCodeLaunchRegistry } from "./plannotator-tool";
-import { removeStubbedHtml, stubHookDistHtml } from "../../tests/helpers/hook-dist-stub";
 
 const ENTRY = path.resolve(import.meta.dir, "../hook/server/index.ts");
 let stubs: string[] = [];
@@ -34,8 +54,11 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(path.join(tmpdir(), "plannotator-oc2-annotate-words-")));
-  for (const dir of ["home", "config", "cache", "data", "pn"]) mkdirSync(path.join(root, dir));
+  root = realpathSync(
+    mkdtempSync(path.join(tmpdir(), "plannotator-oc2-annotate-words-"))
+  );
+  for (const dir of ["home", "config", "cache", "data", "pn"])
+    mkdirSync(path.join(root, dir));
   writeFileSync(path.join(root, "notes.md"), "# Notes\n\nHello.\n");
   writeFileSync(path.join(root, "my notes.md"), "# My notes\n");
   // The real CLI, with its environment sandboxed inside the wrapper so the
@@ -54,9 +77,15 @@ beforeEach(() => {
     PLANNOTATOR_FEEDBACK_HISTORY: "0",
     PLANNOTATOR_ANNOTATE_HISTORY: "0",
   };
-  const exports = Object.entries(env).map(([key, value]) => `export ${key}=${JSON.stringify(value)}`).join("\n");
+  const exports = Object.entries(env)
+    .map(([key, value]) => `export ${key}=${JSON.stringify(value)}`)
+    .join("\n");
   const bin = path.join(root, "plannotator");
-  writeFileSync(bin, `#!/bin/sh\n${exports}\nexec ${JSON.stringify(process.execPath)} run ${JSON.stringify(ENTRY)} "$@"\n`, { mode: 0o755 });
+  writeFileSync(
+    bin,
+    `#!/bin/sh\n${exports}\nexec ${JSON.stringify(process.execPath)} run ${JSON.stringify(ENTRY)} "$@"\n`,
+    { mode: 0o755 }
+  );
   savedBin = process.env.PLANNOTATOR_BIN;
   process.env.PLANNOTATOR_BIN = bin;
 });
@@ -70,7 +99,12 @@ afterEach(() => {
 /** A fake OpenCode 2 context: transcript notices and prompts are recorded. */
 function makeHost() {
   const prompts: Array<{ sessionID: string; text: string }> = [];
-  const notices: Array<{ sessionID: string; text: string; description?: string; resume?: boolean }> = [];
+  const notices: Array<{
+    sessionID: string;
+    text: string;
+    description?: string;
+    resume?: boolean;
+  }> = [];
   const ctx: any = {
     session: {
       get: async () => ({ location: { directory: root } }),
@@ -78,10 +112,17 @@ function makeHost() {
         prompts.push({ sessionID: input.sessionID, text: input.text });
         return {};
       }),
-      synthetic: mock(async (input: { sessionID: string; text: string; description?: string; resume?: boolean }) => {
-        notices.push(input);
-        return {};
-      }),
+      synthetic: mock(
+        async (input: {
+          sessionID: string;
+          text: string;
+          description?: string;
+          resume?: boolean;
+        }) => {
+          notices.push(input);
+          return {};
+        }
+      ),
       context: async () => [],
     },
     location: { directory: root },
@@ -96,7 +137,10 @@ function makeHost() {
   return { prompts, notices, registry, deps };
 }
 
-async function waitFor<T>(read: () => T | undefined | null | false, ms = 20_000): Promise<T> {
+async function waitFor<T>(
+  read: () => T | undefined | null | false,
+  ms = 20_000
+): Promise<T> {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -109,14 +153,28 @@ async function waitFor<T>(read: () => T | undefined | null | false, ms = 20_000)
 /** Run the slash command with `words`, wait for the page, and answer with feedback. */
 async function openAndSendFeedback(words: string) {
   const host = makeHost();
-  const running = runNativeCommand("plannotator-annotate", { sessionID: "ses_a", prompt: { text: words } }, host.deps);
+  const running = runNativeCommand(
+    "plannotator-annotate",
+    { sessionID: "ses_a", prompt: { text: words } },
+    host.deps
+  );
   let settled = false;
-  void running.finally(() => { settled = true; });
-  const launch = await waitFor(() => host.registry.openFor("ses_a").find((entry) => entry.port) ?? (settled && "ended"));
+  void running.finally(() => {
+    settled = true;
+  });
+  const launch = await waitFor(
+    () =>
+      host.registry.openFor("ses_a").find((entry) => entry.port) ??
+      (settled && "ended")
+  );
   if (launch === "ended") {
-    throw new Error(`the command ended without opening; notices: ${host.notices.map((n) => n.text).join(" | ")}`);
+    throw new Error(
+      `the command ended without opening; notices: ${host.notices.map((n) => n.text).join(" | ")}`
+    );
   }
-  const plan = await (await fetch(`http://127.0.0.1:${launch.port}/api/plan`)).json() as { filePath?: string };
+  const plan = (await (
+    await fetch(`http://127.0.0.1:${launch.port}/api/plan`)
+  ).json()) as { filePath?: string };
   const res = await fetch(`http://127.0.0.1:${launch.port}/api/feedback`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -127,50 +185,71 @@ async function openAndSendFeedback(words: string) {
   return { host, plan, launch };
 }
 
-describe.skipIf(process.platform === "win32")("OpenCode 2 /plannotator-annotate words through the real CLI", () => {
-  // Failure caught: the words passed as one argument, which the real CLI
-  // reads as the path ". notes.md" (opened nothing).
-  for (const words of [". notes.md", "notes.md .", "please notes.md"]) {
-    test(`"${words}" opens notes.md`, async () => {
-      const { host, plan } = await openAndSendFeedback(words);
-      expect(plan.filePath).toBe(path.join(root, "notes.md"));
-      expect(host.prompts).toHaveLength(1);
-      expect(host.prompts[0]!.text).toContain(`Target: ${path.join(root, "notes.md")}`);
-      expect(host.prompts[0]!.text).toContain("Tighten the intro.");
+describe.skipIf(process.platform === "win32")(
+  "OpenCode 2 /plannotator-annotate words through the real CLI",
+  () => {
+    // Failure caught: the words passed as one argument, which the real CLI
+    // reads as the path ". notes.md" (opened nothing).
+    for (const words of [". notes.md", "notes.md .", "please notes.md"]) {
+      test(`"${words}" opens notes.md`, async () => {
+        const { host, plan } = await openAndSendFeedback(words);
+        expect(plan.filePath).toBe(path.join(root, "notes.md"));
+        expect(host.prompts).toHaveLength(1);
+        expect(host.prompts[0]!.text).toContain(
+          `Target: ${path.join(root, "notes.md")}`
+        );
+        expect(host.prompts[0]!.text).toContain("Tighten the intro.");
+      }, 30_000);
+    }
+
+    // Failure caught: splitting breaking a path with spaces, quoted or not.
+    test("a path with spaces opens whether quoted beside prose or typed alone unquoted", async () => {
+      const quoted = await openAndSendFeedback('"my notes.md" please');
+      expect(quoted.plan.filePath).toBe(path.join(root, "my notes.md"));
+      const bare = await openAndSendFeedback("my notes.md");
+      expect(bare.plan.filePath).toBe(path.join(root, "my notes.md"));
+    }, 60_000);
+
+    // Failure caught: a failed command visible nowhere (OpenCode 2 discards the
+    // log), or reported as a prompt that starts a model turn.
+    test("a CLI failure is a transcript notice that starts no turn", async () => {
+      const host = makeHost();
+      await runNativeCommand(
+        "plannotator-annotate",
+        { sessionID: "ses_a", prompt: { text: "nothere.md" } },
+        host.deps
+      );
+      expect(host.prompts).toHaveLength(0);
+      expect(host.notices).toHaveLength(1);
+      const notice = host.notices[0]!;
+      expect(notice.sessionID).toBe("ses_a");
+      expect(notice.resume).toBe(false);
+      expect(
+        notice.description!.startsWith(
+          "Plannotator /plannotator-annotate failed: "
+        )
+      ).toBe(true);
+      expect(notice.description).toContain("nothere.md");
+      expect(notice.text.startsWith(notice.description!)).toBe(true);
+    }, 30_000);
+
+    // `./` is an explicit path to a folder, so beside a file it is a second
+    // target: the CLI's ambiguity error, which the person now sees.
+    test("./ beside a file is the CLI's ambiguity error, shown in the transcript", async () => {
+      const host = makeHost();
+      await runNativeCommand(
+        "plannotator-annotate",
+        { sessionID: "ses_a", prompt: { text: "./ notes.md" } },
+        host.deps
+      );
+      expect(host.prompts).toHaveLength(0);
+      expect(host.notices).toHaveLength(1);
+      expect(host.notices[0]!.description).toContain(
+        "Ambiguous annotate arguments"
+      );
+      expect(host.notices[0]!.description).toContain(
+        path.join(root, "notes.md")
+      );
     }, 30_000);
   }
-
-  // Failure caught: splitting breaking a path with spaces, quoted or not.
-  test("a path with spaces opens whether quoted beside prose or typed alone unquoted", async () => {
-    const quoted = await openAndSendFeedback('"my notes.md" please');
-    expect(quoted.plan.filePath).toBe(path.join(root, "my notes.md"));
-    const bare = await openAndSendFeedback("my notes.md");
-    expect(bare.plan.filePath).toBe(path.join(root, "my notes.md"));
-  }, 60_000);
-
-  // Failure caught: a failed command visible nowhere (OpenCode 2 discards the
-  // log), or reported as a prompt that starts a model turn.
-  test("a CLI failure is a transcript notice that starts no turn", async () => {
-    const host = makeHost();
-    await runNativeCommand("plannotator-annotate", { sessionID: "ses_a", prompt: { text: "nothere.md" } }, host.deps);
-    expect(host.prompts).toHaveLength(0);
-    expect(host.notices).toHaveLength(1);
-    const notice = host.notices[0]!;
-    expect(notice.sessionID).toBe("ses_a");
-    expect(notice.resume).toBe(false);
-    expect(notice.description!.startsWith("Plannotator /plannotator-annotate failed: ")).toBe(true);
-    expect(notice.description).toContain("nothere.md");
-    expect(notice.text.startsWith(notice.description!)).toBe(true);
-  }, 30_000);
-
-  // `./` is an explicit path to a folder, so beside a file it is a second
-  // target: the CLI's ambiguity error, which the person now sees.
-  test("./ beside a file is the CLI's ambiguity error, shown in the transcript", async () => {
-    const host = makeHost();
-    await runNativeCommand("plannotator-annotate", { sessionID: "ses_a", prompt: { text: "./ notes.md" } }, host.deps);
-    expect(host.prompts).toHaveLength(0);
-    expect(host.notices).toHaveLength(1);
-    expect(host.notices[0]!.description).toContain("Ambiguous annotate arguments");
-    expect(host.notices[0]!.description).toContain(path.join(root, "notes.md"));
-  }, 30_000);
-});
+);

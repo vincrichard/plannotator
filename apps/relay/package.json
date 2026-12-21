@@ -2,8 +2,8 @@
   "name": "@plannotator/relay",
   "version": "0.0.1",
   "private": true,
-  "type": "module",
   "description": "The Plannotator Inbox relay: a Cloudflare Worker and one Durable Object per mailbox that carry encrypted pushes between an Inbox and its phones.",
+  "type": "module",
   "scripts": {
     "dev": "wrangler dev --local",
     "deploy": "wrangler deploy",

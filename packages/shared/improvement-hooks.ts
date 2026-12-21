@@ -17,8 +17,9 @@
  * - Same trust model as ~/.plannotator/config.json
  */
 
-import { join } from "path";
 import { readFileSync, statSync } from "fs";
+import { join } from "path";
+
 import { getPlannotatorDataDir } from "./data-dir";
 
 /**
@@ -49,7 +50,7 @@ const KNOWN_HOOKS = {
 export type ImprovementHookName = keyof typeof KNOWN_HOOKS;
 
 export function getImprovementHookExpectedPath(
-  hookName: ImprovementHookName,
+  hookName: ImprovementHookName
 ): string | null {
   const entry = KNOWN_HOOKS[hookName];
   if (!entry) return null;
@@ -75,11 +76,12 @@ function fileExists(path: string): boolean {
 /** Validate and read a hook file. Returns the result, or null if invalid. */
 function tryReadHookFile(
   filePath: string,
-  hookName: ImprovementHookName,
+  hookName: ImprovementHookName
 ): ImprovementHookResult | null {
   try {
     const stat = statSync(filePath);
-    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_FILE_SIZE) return null;
+    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_FILE_SIZE)
+      return null;
 
     const content = readFileSync(filePath, "utf-8").trim();
     if (!content) return null;
@@ -99,7 +101,7 @@ function tryReadHookFile(
  * 3. Only if the new path does not exist, try the legacy path (data dir + legacyPath).
  */
 export function readImprovementHook(
-  hookName: ImprovementHookName,
+  hookName: ImprovementHookName
 ): ImprovementHookResult | null {
   const entry = KNOWN_HOOKS[hookName];
   if (!entry) return null;

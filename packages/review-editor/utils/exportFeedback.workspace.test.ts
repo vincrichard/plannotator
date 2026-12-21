@@ -1,6 +1,8 @@
 import { describe, it, expect } from "bun:test";
-import { exportReviewFeedback } from "./exportFeedback";
+
 import type { CodeAnnotation } from "@plannotator/ui/types";
+
+import { exportReviewFeedback } from "./exportFeedback";
 
 const ann = (overrides: Partial<CodeAnnotation> = {}): CodeAnnotation => ({
   id: "1",
@@ -38,7 +40,11 @@ describe("exportReviewFeedback - workspace mode", () => {
     const result = exportReviewFeedback([
       ann({ filePath: "repo-a/src/index.ts", lineStart: 20, text: "later" }),
       ann({ filePath: "repo-a/src/index.ts", lineStart: 5, text: "earlier" }),
-      ann({ filePath: "repo-b/src/index.ts", lineStart: 15, text: "middle in repo-b" }),
+      ann({
+        filePath: "repo-b/src/index.ts",
+        lineStart: 15,
+        text: "middle in repo-b",
+      }),
     ]);
     const earlierIdx = result.indexOf("earlier");
     const laterIdx = result.indexOf("later");
@@ -62,7 +68,10 @@ describe("exportReviewFeedback - workspace mode", () => {
 
   it("handles deeply nested repo labels", () => {
     const result = exportReviewFeedback([
-      ann({ filePath: "packages/shared/utils/helpers/string.ts", text: "deep path" }),
+      ann({
+        filePath: "packages/shared/utils/helpers/string.ts",
+        text: "deep path",
+      }),
     ]);
     expect(result).toContain("## packages/shared/utils/helpers/string.ts");
     expect(result).toContain("### Line 10 (new)");
@@ -70,9 +79,21 @@ describe("exportReviewFeedback - workspace mode", () => {
 
   it("groups multiple annotations on same repo-prefixed file together", () => {
     const result = exportReviewFeedback([
-      ann({ filePath: "repo-a/src/index.ts", lineStart: 5, text: "first comment" }),
-      ann({ filePath: "repo-b/src/index.ts", lineStart: 10, text: "second comment" }),
-      ann({ filePath: "repo-a/src/index.ts", lineStart: 15, text: "third comment" }),
+      ann({
+        filePath: "repo-a/src/index.ts",
+        lineStart: 5,
+        text: "first comment",
+      }),
+      ann({
+        filePath: "repo-b/src/index.ts",
+        lineStart: 10,
+        text: "second comment",
+      }),
+      ann({
+        filePath: "repo-a/src/index.ts",
+        lineStart: 15,
+        text: "third comment",
+      }),
     ]);
     // All repo-a comments should be grouped together
     const repoAHeaderIdx = result.indexOf("## repo-a/src/index.ts");
@@ -89,8 +110,17 @@ describe("exportReviewFeedback - workspace mode", () => {
 
   it("handles file-scoped annotations with repo-prefixed paths", () => {
     const result = exportReviewFeedback([
-      ann({ filePath: "repo-a/src/index.ts", scope: "file", text: "file comment" }),
-      ann({ filePath: "repo-a/src/index.ts", lineStart: 1, lineEnd: 1, text: "line comment" }),
+      ann({
+        filePath: "repo-a/src/index.ts",
+        scope: "file",
+        text: "file comment",
+      }),
+      ann({
+        filePath: "repo-a/src/index.ts",
+        lineStart: 1,
+        lineEnd: 1,
+        text: "line comment",
+      }),
     ]);
     expect(result).toContain("## repo-a/src/index.ts");
     expect(result).toContain("### File Comment");
@@ -108,12 +138,18 @@ describe("exportReviewFeedback - workspace mode", () => {
   });
 
   it("empty annotations returns generic message regardless of workspace mode", () => {
-    expect(exportReviewFeedback([], undefined)).toBe("# Code Review\n\nNo feedback provided.");
+    expect(exportReviewFeedback([], undefined)).toBe(
+      "# Code Review\n\nNo feedback provided."
+    );
   });
 
   it("describes exact workspace diff mode in feedback context", () => {
-    const staged = exportReviewFeedback([ann()], undefined, { mode: "workspace-staged" });
-    const last = exportReviewFeedback([ann()], undefined, { mode: "workspace-last" });
+    const staged = exportReviewFeedback([ann()], undefined, {
+      mode: "workspace-staged",
+    });
+    const last = exportReviewFeedback([ann()], undefined, {
+      mode: "workspace-last",
+    });
 
     expect(staged).toContain("**Diff:** Workspace staged changes");
     expect(last).toContain("**Diff:** Workspace last change");

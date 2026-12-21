@@ -149,7 +149,7 @@ claude --plugin-dir ./apps/hook
 ## Environment Variables
 
 | Variable | Description |
-|----------|-------------|
+| --- | --- |
 | `PLANNOTATOR_REMOTE` | Set to `1` / `true` for remote mode, `0` / `false` for local mode, or leave unset for SSH auto-detection. Uses a fixed port in remote mode; browser-opening behavior depends on the environment. Remote ready messages also render a terminal QR code of the advertised URL when stderr is a TTY and the advertised host is overridden away from localhost (a QR of a localhost URL scans to nowhere), so another device can join without retyping the URL. |
 | `PLANNOTATOR_AGENT_TERMINAL_REMOTE` | Set to `1` / `true` to enable the annotate-mode agent terminal while `PLANNOTATOR_REMOTE` is active or the session is published with `--tailscale`. Off by default in both cases because the session is reachable by network peers and the PTY token is not an auth boundary. |
 | `PLANNOTATOR_INBOX_PHONES` | Switch for the Plannotator Inbox's whole phone surface (see "Phones" under "Plannotator Inbox"): pairing, the device door `/api/inbox/device/*`, the tailnet and Wi-Fi listeners, the relay connection, and Phones and Pair a phone in Settings → Devices. **Default: off**, until the iPhone app and the relay ship. Off, the Inbox does nothing phone-related: every pairing, device and reach-switch route answers the unknown-route `404 { code: "not_found" }`, no LAN or door listener opens, nothing connects to the relay, no certificate is made and no `openssl`, `tailscale` or Bonjour process runs, even when `inbox.json`, `relay.json` or `devices.jsonl` hold state from a run that had it on (that state is kept for the next run with it on). `1` / `true` / `on` turn it on, `0` / `false` / `off` / `disabled` off; empty or unrecognized counts as unset. Also `~/.plannotator/config.json` `{ "inboxPhones": true }`; the env var wins (`resolveInboxPhones` in `packages/shared/config.ts`). Read once when the Inbox starts (`startInboxServer`'s `phones` option overrides it); `GET /api/inbox/settings` carries it as `phones`, which is how the window decides to draw the block. The iPhone app's proofs, the relay proof, `tests/e2e/inbox-phones.spec.ts`, the phone server tests (`createInboxWorld(..., { phones: true })`, `phones: true`) and the DAST target set it; `packages/server/inbox-phones-gate.test.ts` proves both states. Not in the public docs. |
@@ -190,7 +190,7 @@ claude --plugin-dir ./apps/hook
 | `PLANNOTATOR_UPDATE_API_URL` | Testing / mirror knob for the update check: the URL answering like GitHub's `releases/latest` (`releaseApiUrl` in `packages/shared/update-check.ts`). Only `https:` or loopback `http:` is accepted; anything else is ignored. One release's notes by its tag go to the URL resolved against it (`tags/v<version>` in place of its last segment, `releaseTagApiUrl`). The `plannotator update` process test serves a fake one on loopback. |
 | `PLANNOTATOR_INSTALL_SCRIPT_URL` | Testing / mirror knob: the install script the update wrapper downloads (`installScriptUrl` in `packages/server/auto-update.ts`; default `https://plannotator.ai/install.sh`, `install.ps1` on Windows), for `plannotator update`, Update now and auto-update alike. Only `https:` or loopback `http:` is accepted. |
 | `PLANNOTATOR_CURSOR_SANDBOX` | Set to `0` / `false` / `disabled` to stop passing `--sandbox enabled` when launching Cursor's `agent` CLI for review jobs — the flag pair is omitted entirely, deferring to the user's own Cursor Agent sandbox configuration. For systems where Cursor's sandbox cannot start (NixOS, AppArmor-restricted Linux). Default: enabled (`--sandbox enabled` is passed). Can also be set via `~/.plannotator/config.json` (`{ "cursorSandbox": false }`); the env var takes precedence. Note: opting out means the review job's write protection relies on `--mode ask` plus the user's own Cursor configuration. |
-| `PLANNOTATOR_CLAUDE_SANDBOX` | Set to `0` / `false` / `disabled` to turn Claude Code's own sandbox OFF for Claude-engine agent jobs (code review, Code Tour, Guided Review) by passing `--settings '{"sandbox":{"enabled":false}}'` (#1627). For Linux systems where the sandbox cannot start (no bubblewrap/socat, AppArmor-restricted user namespaces) while `~/.claude/settings.json` enables it: jobs run with `--permission-mode dontAsk`, so Claude's unsandboxed fallback is refused and every Bash call fails. Default: enabled, meaning Plannotator passes nothing and the user's own Claude Code sandbox setting applies. Opting out runs the job's commands without OS containment, the same as for any user who never enabled Claude's sandbox (Claude Code's default). `--tools`, the `--allowedTools` prefixes, the `--disallowedTools` list and `dontAsk` are unchanged, but the command rules limit what the model can run rather than containing it (Claude Code matches rule text, so a deny rule covers the spellings a model normally writes, not every spelling a program accepts), so treat the opt-out as removing the only OS-level boundary. Managed (enterprise) settings still outrank `--settings`. When a Claude job finishes with no shell command that ran and at least one refused command its own `--allowedTools` admits outright — a plain invocation with no operators, substitutions or variables, which `dontAsk` never refuses unless the shell itself cannot run (`detectClaudeShellBlocked`), the job carries a `warning` pointing at this knob, shown in the Agents tab and the job detail panel; the sandbox is never turned off automatically. Independently of this knob, every Claude agent job passes `--strict-mcp-config` (no `--mcp-config`, so none of the user's MCP servers load into a job) and an `--append-system-prompt` telling the model to run one simple command at a time, since `dontAsk` refuses compound commands (`$(...)`, `&&`, pipes) as a whole (`claudeJobIsolationArgs` in `packages/server/claude-review.ts`, vendored to Pi), plus `--setting-sources user`, so the user's own settings (auth, env, sandbox preference) and managed policy apply but the job directory's project/local `.claude/settings*.json` (a PR checkout is someone else's branch) cannot add allow rules or hooks to a job. Side effects: Claude auth or provider env kept only in a repo's `.claude/settings.json` / `.claude/settings.local.json` does not apply to jobs, and neither does a sandbox setting or `permissions.deny` set only in project settings; managed settings still apply. All three job kinds share ONE command allow/deny definition (`CLAUDE_JOB_ALLOWED_TOOLS` / `CLAUDE_JOB_DISALLOWED_TOOLS` via `claudeJobToolArgs`, same file): exactly the read-only commands the prompts instruct (git status/diff/log/show/blame/merge-base/rev-parse/ls-files/ls-tree, `git branch --show-current`, `git remote -v` / `get-url`, the read-only jj commands, `gh pr view|diff` / `gh issue view` and the glab equivalents, `wc`), with deny rules for git `--output` and `-c` / `--config-env`, jj `--config*` / `--tool`, and `git grep`, `git ls-remote`, `gh api`, `glab api`. There is no `git -C`: workspace prompts send the combined diff inline and point the model at the folder-prefixed files. `claude-job-isolation.test.ts` reads the commands out of the real prompt text and fails if the allowlist stops admitting one. `detectClaudeShellBlocked` also takes the job's `--disallowedTools`, so a refusal a deny rule issues by design never reads as a blocked shell. Can also be set via `~/.plannotator/config.json` (`{ "claudeSandbox": false }`); the env var takes precedence. |
+| `PLANNOTATOR_CLAUDE_SANDBOX` | Set to `0` / `false` / `disabled` to turn Claude Code's own sandbox OFF for Claude-engine agent jobs (code review, Code Tour, Guided Review) by passing `--settings '{"sandbox":{"enabled":false}}'` (#1627). For Linux systems where the sandbox cannot start (no bubblewrap/socat, AppArmor-restricted user namespaces) while `~/.claude/settings.json` enables it: jobs run with `--permission-mode dontAsk`, so Claude's unsandboxed fallback is refused and every Bash call fails. Default: enabled, meaning Plannotator passes nothing and the user's own Claude Code sandbox setting applies. Opting out runs the job's commands without OS containment, the same as for any user who never enabled Claude's sandbox (Claude Code's default). `--tools`, the `--allowedTools` prefixes, the `--disallowedTools` list and `dontAsk` are unchanged, but the command rules limit what the model can run rather than containing it (Claude Code matches rule text, so a deny rule covers the spellings a model normally writes, not every spelling a program accepts), so treat the opt-out as removing the only OS-level boundary. Managed (enterprise) settings still outrank `--settings`. When a Claude job finishes with no shell command that ran and at least one refused command its own `--allowedTools` admits outright — a plain invocation with no operators, substitutions or variables, which `dontAsk` never refuses unless the shell itself cannot run (`detectClaudeShellBlocked`), the job carries a `warning` pointing at this knob, shown in the Agents tab and the job detail panel; the sandbox is never turned off automatically. Independently of this knob, every Claude agent job passes `--strict-mcp-config` (no `--mcp-config`, so none of the user's MCP servers load into a job) and an `--append-system-prompt` telling the model to run one simple command at a time, since `dontAsk` refuses compound commands (`$(...)`, `&&`, pipes) as a whole (`claudeJobIsolationArgs` in `packages/server/claude-review.ts`, vendored to Pi), plus `--setting-sources user`, so the user's own settings (auth, env, sandbox preference) and managed policy apply but the job directory's project/local `.claude/settings*.json` (a PR checkout is someone else's branch) cannot add allow rules or hooks to a job. Side effects: Claude auth or provider env kept only in a repo's `.claude/settings.json` / `.claude/settings.local.json` does not apply to jobs, and neither does a sandbox setting or `permissions.deny` set only in project settings; managed settings still apply. All three job kinds share ONE command allow/deny definition (`CLAUDE_JOB_ALLOWED_TOOLS` / `CLAUDE_JOB_DISALLOWED_TOOLS` via `claudeJobToolArgs`, same file): exactly the read-only commands the prompts instruct (git status/diff/log/show/blame/merge-base/rev-parse/ls-files/ls-tree, `git branch --show-current`, `git remote -v` / `get-url`, the read-only jj commands, `gh pr view | diff`/`gh issue view`and the glab equivalents,`wc`), with deny rules for git `--output`and`-c`/`--config-env`, jj `--config*`/`--tool`, and `git grep`, `git ls-remote`, `gh api`, `glab api`. There is no `git -C`: workspace prompts send the combined diff inline and point the model at the folder-prefixed files. `claude-job-isolation.test.ts`reads the commands out of the real prompt text and fails if the allowlist stops admitting one.`detectClaudeShellBlocked`also takes the job's`--disallowedTools`, so a refusal a deny rule issues by design never reads as a blocked shell. Can also be set via `~/.plannotator/config.json` (`{ "claudeSandbox": false }`); the env var takes precedence. |
 | `PLANNOTATOR_GIT_REMOTE_CHECK` | Set to `0` / `false` / `disabled` to stop code review contacting the git remote (issue #1553). Default: enabled, which runs `git ls-remote --symref origin HEAD` to discover the remote default branch and to compare the remote tip against the local tracking ref for the "Baseline is behind GitHub" banner. That probe is **not** on a timer: it runs at startup (the compare-target detection plus the staleness probe), on `/api/diff` page load, on `/api/diff/switch` (the diff-type/base pickers and the "Diff out of date · Refresh" button), and on the explicit `/api/fetch-base`, each rate limited to once per 60s per session, with the interval DOUBLING on failure up to a 15-minute cap and resetting to 60s on the next success (`nextRemoteBaseCheckInterval` in `packages/shared/review-core.ts`, shared by both runtimes). It is deliberately absent from `/api/diff/fresh`, which the client polls every 5s for as long as the page is open — hanging the probe there made an idle review query the remote once a minute forever, which on a smartcard-backed SSH setup is one hardware-key touch prompt per minute with nothing on screen to explain it. With the check off the session makes **zero** `ls-remote` calls, startup probes included: the compare target stays whatever LOCAL ref discovery resolved (`getDefaultBranch`: `origin/HEAD` → `origin/main` → `main` → …), `baseBehindRemote` never rides any payload so the banner never shows, and `POST /api/fetch-base` stays available because an explicit Fetch is the user asking for the network — note that with the banner gone so is its one-click Fetch button, which lives in that banner, so the endpoint matters to API callers rather than to the reviewer, and its post-fetch `refreshRemoteBaseInfo()` is a no-op under the opt-out. Only plain local git sessions are affected (PR, jj, GitButler, P4, workspace and static-patch sessions never ran the check). Can also be set via `~/.plannotator/config.json` (`{ "gitRemoteCheck": false }`); precedence is `review --no-git-remote-check` flag > env var > config (`resolveGitRemoteCheck` in `packages/shared/config.ts`). The flag is parsed by the shared `parseReviewArgs`, so it works on every host that forwards review arguments — Claude Code, OpenCode, and Pi — not just the Bun CLI. |
 | `PLANNOTATOR_TODO_PROVIDER` | Set to `off` / `0` / `false` / `disabled` to stop mirroring the approved plan checklist into an editable todo provider during execution. Default: enabled, which syncs only when a provider is detected (currently pi-todos: detected when its todo directory exists — `<cwd>/.pi/todos` by default, or wherever `PI_TODO_PATH` redirects it when set). The repo-implied `<cwd>/.pi/todos` must realpath to a location inside the project or the provider reads as absent and never writes, so a symlink committed into a hostile repo cannot redirect todo writes out of it; an explicitly set `PI_TODO_PATH` is the user's own choice and is honored verbatim, including outside the project. The mirror is additive — the progress widget is unaffected either way — and sync is one-way, so provider-side edits never feed back into plan execution. Can also be set via `~/.plannotator/config.json` (`{ "todoProvider": "off" }`); the env var takes precedence. |
 | `JINA_API_KEY` | Optional Jina Reader API key for higher rate limits (500 RPM vs 20 RPM unauthenticated). Free keys include 10M tokens. |
@@ -229,6 +229,7 @@ claude --plugin-dir ./apps/hook
 **Legacy:** `SSH_TTY` and `SSH_CONNECTION` are still detected when `PLANNOTATOR_REMOTE` is unset. Set `PLANNOTATOR_REMOTE=1` / `true` to force remote mode or `0` / `false` to force local mode.
 
 **Devcontainer/SSH usage:**
+
 ```bash
 export PLANNOTATOR_REMOTE=1
 export PLANNOTATOR_PORT=9999
@@ -259,1051 +260,112 @@ Deny    → stdout: {"hookSpecificOutput":{"decision":{"behavior":"deny","messag
 
 ### Pi plan review does not block
 
-On Pi, `plannotator_submit_plan` returns as soon as the review server is up
-("submitted for review … end your turn and wait", `terminate: true`) instead of
-holding the tool call until the reviewer decides, so the session stays usable
-during review and "Ask this session" works there. The decision is delivered
-later by `deliverPlanDecision` (`apps/pi-extension/index.ts`) as a
-`pi.sendUserMessage(..., { deliverAs: "followUp" })`, the same delivery review
-and annotate feedback use: approval switches to the executing phase first
-(tools, model, `plannotator-execute` entry) and sends the approved /
-approved-with-notes prompt, which starts the execution turn and its framing;
-deny and answers-only send `composePlanDeniedMessage`; external execution mode
-hands off and records a non-triggering `plannotator-handoff` message. Nothing
-is implemented before approval because the phase stays `planning` while the
-review is open, so the planning write gate still holds. The open review is
-closed (and its decision dropped) when plan mode is left, when a `/tree` path is
-not planning, and on `session_shutdown`; a plan decision is never re-targeted to
-a replacement session. The Esc-aborts-the-review behavior of the old blocking
-tool is gone: leaving plan mode is how to abandon a review. Closing it first
-calls the plan server's in-process `closeKeepingDraft()` (never reachable over
-HTTP, where a plan review stays unclosable): open tabs get the `session-closed`
-event with `by: "session"` (the tab shows "Review Closed", not "Closed by the
-Agent", which stays for `by: "agent"` host closes), and a late approve/deny
-answers `409`. The saved draft survives the close, but the server stops right
-after, so the last unsaved keystrokes (the draft autosave's debounce window)
-may be lost. The same close runs when planning ended while a review was still
-starting. Reviews opened through the `plannotator:request` event API
-(`plannotator-events.ts`) deliberately do NOT close on `session_shutdown`: the
-README promises `review-status` lets a caller recover across session restarts,
-so a decision made in that tab after `/reload` is recorded for `review-status`
-and never emitted (the replaced runtime's bus is gone). That status file is
-written atomically (temp file + rename), and one that cannot be parsed is left
-untouched (logged, the write skipped) rather than restarted from `{}`.
-Decision listeners run on a microtask (`publishDecision` in `serverPlan.ts`),
-because a replaced runtime's `pi.events.emit` throws Pi's stale-ctx error
-synchronously and an escape inside the HTTP handler ends the Pi process
-(#1864). In `plannotator-events.ts` the review-result emit, `request.respond`
-and the status writes are each wrapped in try/catch; `index.ts`'s
-`handoffApprovedPlan` emit is not wrapped itself: it runs either inside the
-submit tool call (auto-approve, a live session) or behind
-`deliverPlanDecision`'s liveness check inside a caught promise chain.
+On Pi, `plannotator_submit_plan` returns as soon as the review server is up ("submitted for review … end your turn and wait", `terminate: true`) instead of holding the tool call until the reviewer decides, so the session stays usable during review and "Ask this session" works there. The decision is delivered later by `deliverPlanDecision` (`apps/pi-extension/index.ts`) as a `pi.sendUserMessage(..., { deliverAs: "followUp" })`, the same delivery review and annotate feedback use: approval switches to the executing phase first (tools, model, `plannotator-execute` entry) and sends the approved / approved-with-notes prompt, which starts the execution turn and its framing; deny and answers-only send `composePlanDeniedMessage`; external execution mode hands off and records a non-triggering `plannotator-handoff` message. Nothing is implemented before approval because the phase stays `planning` while the review is open, so the planning write gate still holds. The open review is closed (and its decision dropped) when plan mode is left, when a `/tree` path is not planning, and on `session_shutdown`; a plan decision is never re-targeted to a replacement session. The Esc-aborts-the-review behavior of the old blocking tool is gone: leaving plan mode is how to abandon a review. Closing it first calls the plan server's in-process `closeKeepingDraft()` (never reachable over HTTP, where a plan review stays unclosable): open tabs get the `session-closed` event with `by: "session"` (the tab shows "Review Closed", not "Closed by the Agent", which stays for `by: "agent"` host closes), and a late approve/deny answers `409`. The saved draft survives the close, but the server stops right after, so the last unsaved keystrokes (the draft autosave's debounce window) may be lost. The same close runs when planning ended while a review was still starting. Reviews opened through the `plannotator:request` event API (`plannotator-events.ts`) deliberately do NOT close on `session_shutdown`: the README promises `review-status` lets a caller recover across session restarts, so a decision made in that tab after `/reload` is recorded for `review-status` and never emitted (the replaced runtime's bus is gone). That status file is written atomically (temp file + rename), and one that cannot be parsed is left untouched (logged, the write skipped) rather than restarted from `{}`. Decision listeners run on a microtask (`publishDecision` in `serverPlan.ts`), because a replaced runtime's `pi.events.emit` throws Pi's stale-ctx error synchronously and an escape inside the HTTP handler ends the Pi process (#1864). In `plannotator-events.ts` the review-result emit, `request.respond` and the status writes are each wrapped in try/catch; `index.ts`'s `handoffApprovedPlan` emit is not wrapped itself: it runs either inside the submit tool call (auto-approve, a live session) or behind `deliverPlanDecision`'s liveness check inside a caught promise chain.
 
-**Revisions while a review is open update the same tab**: a resubmission while a review is pending calls the Pi plan
-server's `updatePlan`, which saves a new history version (slug from the revised
-heading, `previousPlan` from that slug's prior version) and bumps a revision
-counter. `/api/plan` carries `planRevision`; the plan editor polls
-`/api/plan/revision` every 2s only when that field is present
-(`packages/editor/hooks/usePlanRevisions.ts`) and loads the revision in place
-through `applyEditedDocument` (annotations re-anchor by text, the diff base
-re-seeds through `usePlanDiff`'s docKey). It waits while Edit Mode is open or
-holds direct edits, or a linked document is open. Approve/deny bodies echo
-`planRevision`, and the server answers `409 { code: "plan_revised" }` to a stale
-one, so a reviewer cannot approve text the agent replaced; the tab then loads
-the revision and the reviewer decides again. Both plan servers implement it (`updatePlan` on the
-server result, `/api/plan/revision`, the 409) but advertise `planRevision` only
-when the caller passes `planRevisions: true`; today only Pi's
-`plannotator_submit_plan` and the Claude Code mod's `claude-mod-plan` do, so
-classic Claude Code, OpenCode and the Pi event-API `plan-review` action keep a
-tab that never polls and sends unchanged bodies.
-A decision claims the review right after the revision check (before the note
-integrations are awaited), so `updatePlan` refuses from then on; a Pi
-resubmission that hits that refusal tells the agent to wait for the decision
-instead of opening a second review. The tab also holds a revision while a
-comment composer or annotation popover is open.
+**Revisions while a review is open update the same tab**: a resubmission while a review is pending calls the Pi plan server's `updatePlan`, which saves a new history version (slug from the revised heading, `previousPlan` from that slug's prior version) and bumps a revision counter. `/api/plan` carries `planRevision`; the plan editor polls `/api/plan/revision` every 2s only when that field is present (`packages/editor/hooks/usePlanRevisions.ts`) and loads the revision in place through `applyEditedDocument` (annotations re-anchor by text, the diff base re-seeds through `usePlanDiff`'s docKey). It waits while Edit Mode is open or holds direct edits, or a linked document is open. Approve/deny bodies echo `planRevision`, and the server answers `409 { code: "plan_revised" }` to a stale one, so a reviewer cannot approve text the agent replaced; the tab then loads the revision and the reviewer decides again. Both plan servers implement it (`updatePlan` on the server result, `/api/plan/revision`, the 409) but advertise `planRevision` only when the caller passes `planRevisions: true`; today only Pi's `plannotator_submit_plan` and the Claude Code mod's `claude-mod-plan` do, so classic Claude Code, OpenCode and the Pi event-API `plan-review` action keep a tab that never polls and sends unchanged bodies. A decision claims the review right after the revision check (before the note integrations are awaited), so `updatePlan` refuses from then on; a Pi resubmission that hits that refusal tells the agent to wait for the decision instead of opening a second review. The tab also holds a revision while a comment composer or annotation popover is open.
 
-**Execution works from the approved text, not the file.** The Pi plan
-server's approve decision carries `plan`, the exact text on screen when the
-reviewer approved. `deliverPlanDecision` appends it to the approval message
-under "## Approved plan", records it on the `plannotator-execute` entry
-(`approvedPlan`), and executes from it: the checklist, the per-turn framing
-and resume (`resyncPhaseFromSession`) read the snapshot instead of re-reading
-the plan file, and checkmarks are written back to the file only while its
-checklist still matches the approved one. If the file differs from the
-approved text at approval, the message says so and tells the agent not to
-execute the unreviewed edits (to keep them, the user returns to plan mode and
-the agent resubmits). Auto-approved plans (no UI) keep the file as their
-source.
+**Execution works from the approved text, not the file.** The Pi plan server's approve decision carries `plan`, the exact text on screen when the reviewer approved. `deliverPlanDecision` appends it to the approval message under "## Approved plan", records it on the `plannotator-execute` entry (`approvedPlan`), and executes from it: the checklist, the per-turn framing and resume (`resyncPhaseFromSession`) read the snapshot instead of re-reading the plan file, and checkmarks are written back to the file only while its checklist still matches the approved one. If the file differs from the approved text at approval, the message says so and tells the agent not to execute the unreviewed edits (to keep them, the user returns to plan mode and the agent resubmits). Auto-approved plans (no UI) keep the file as their source.
 
 ### Pi: the `plannotator` tool
 
-The extension registers the shared tool contract
-(`packages/shared/plannotator-tool.ts`, vendored as
-`generated/plannotator-tool.ts`) with `pi.registerTool`: name, description,
-validation (`parsePlannotatorToolInput`), argument mapping and result text all
-come from it, and `parameters` is `PLANNOTATOR_TOOL_INPUT_SCHEMA` itself
-(plain JSON Schema, which Pi validates without a TypeBox Kind since 0.79.1,
-the peer floor; `plannotator-tool.test.ts` runs the installed Pi's
-`validateToolArguments` against it). `executionMode: "sequential"` (#1622: an
-"edit, then open" batch opens the edited file).
+The extension registers the shared tool contract (`packages/shared/plannotator-tool.ts`, vendored as `generated/plannotator-tool.ts`) with `pi.registerTool`: name, description, validation (`parsePlannotatorToolInput`), argument mapping and result text all come from it, and `parameters` is `PLANNOTATOR_TOOL_INPUT_SCHEMA` itself (plain JSON Schema, which Pi validates without a TypeBox Kind since 0.79.1, the peer floor; `plannotator-tool.test.ts` runs the installed Pi's `validateToolArguments` against it). `executionMode: "sequential"` (#1622: an "edit, then open" batch opens the edited file).
 
-**Registration and activation are decided once per session.** The tool is
-OFF by default on Pi and registered only when the agent tool switch turns it on
-(`PLANNOTATOR_AGENT_TOOL=1` / `{ "agentTool": true }`, `resolveAgentTool(...,
-host)` read once when the extension instance loads; Pi builds a new instance
-per session and per `/reload`). Inside Oh My Pi (`detectPiHost(pi)` in
-`pi-host.ts` answers `oh-my-pi`) the host is `oh-my-pi` and the tool is ON by
-default, because OMP lists an extension tool as one short `xd://plannotator`
-line instead of sending its definition; `PLANNOTATOR_AGENT_TOOL=0` /
-`{ "agentTool": false }` keep it out there. `setPiHost` records the host for
-the extension's review servers, whose `serverConfig` then advertises
-`agentToolHost: "oh-my-pi"`. `omp.test.ts` (opt-in, the real `omp`) proves the
-default on, the one line and no tool-list entry. Off, nothing is registered and the slash
-commands are unchanged. It is registered with
-`defaultActive: false` (Pi 0.99+ then leaves it inactive; older Pi ignores the
-key and activates every registered tool), and the first `session_start`
-(`settleAgentToolActivation`) makes it active when `ctx.hasUI`, inactive in
-print/JSON mode, before the session's first request, and never touches it
-again. Plan mode's `setActiveTools` calls add and release only the tools they
-own, so `plannotator` stays in the tool list (and the prompt prefix) through
-planning, execution, completion, leaving plan mode, `/tree` and `/reload`:
-`agent-tool-stability.test.ts` drives that whole lifecycle over a fake Pi that
-models both activation rules and fails on any request without the tool or any
-`setActiveTools` that flips it after the start; it also pins the registered
-description/parameters to the shared constants, no `promptSnippet` /
-`promptGuidelines` on any Plannotator tool, and no `systemPrompt` from
-`before_agent_start`.
+**Registration and activation are decided once per session.** The tool is OFF by default on Pi and registered only when the agent tool switch turns it on (`PLANNOTATOR_AGENT_TOOL=1` / `{ "agentTool": true }`, `resolveAgentTool(..., host)` read once when the extension instance loads; Pi builds a new instance per session and per `/reload`). Inside Oh My Pi (`detectPiHost(pi)` in `pi-host.ts` answers `oh-my-pi`) the host is `oh-my-pi` and the tool is ON by default, because OMP lists an extension tool as one short `xd://plannotator` line instead of sending its definition; `PLANNOTATOR_AGENT_TOOL=0` / `{ "agentTool": false }` keep it out there. `setPiHost` records the host for the extension's review servers, whose `serverConfig` then advertises `agentToolHost: "oh-my-pi"`. `omp.test.ts` (opt-in, the real `omp`) proves the default on, the one line and no tool-list entry. Off, nothing is registered and the slash commands are unchanged. It is registered with `defaultActive: false` (Pi 0.99+ then leaves it inactive; older Pi ignores the key and activates every registered tool), and the first `session_start` (`settleAgentToolActivation`) makes it active when `ctx.hasUI`, inactive in print/JSON mode, before the session's first request, and never touches it again. Plan mode's `setActiveTools` calls add and release only the tools they own, so `plannotator` stays in the tool list (and the prompt prefix) through planning, execution, completion, leaving plan mode, `/tree` and `/reload`: `agent-tool-stability.test.ts` drives that whole lifecycle over a fake Pi that models both activation rules and fails on any request without the tool or any `setActiveTools` that flips it after the start; it also pins the registered description/parameters to the shared constants, no `promptSnippet` / `promptGuidelines` on any Plannotator tool, and no `systemPrompt` from `before_agent_start`.
 
-**The bundled knowledge skill is user-invoked only.** `vendor.sh` adds
-`disable-model-invocation: true` to the vendored copy's frontmatter (the
-source `apps/skills/core/plannotator` stays model-invocable for the installers
-that ask, #1377), so an npm-only Pi install keeps the #842 promise of no
-Plannotator skill in Pi's system prompt; `/skill:plannotator` still loads it,
-and the model learns the tool from the tool's own description. A CLI install's
-`~/.agents/skills` copy still wins when present (#1642) and carries the
-installer's model-invocation choice.
+**The bundled knowledge skill is user-invoked only.** `vendor.sh` adds `disable-model-invocation: true` to the vendored copy's frontmatter (the source `apps/skills/core/plannotator` stays model-invocable for the installers that ask, #1377), so an npm-only Pi install keeps the #842 promise of no Plannotator skill in Pi's system prompt; `/skill:plannotator` still loads it, and the model learns the tool from the tool's own description. A CLI install's `~/.agents/skills` copy still wins when present (#1642) and carries the installer's model-invocation choice.
 
-**One launch path.** `/plannotator-review`, `/plannotator-annotate`,
-`/plannotator-last` and the tool share `launchCodeReview` / `launchAnnotate` /
-`launchLastMessage` in `apps/pi-extension/index.ts` (in-process server,
-"Ask this session" bridge, decision as a `followUp` message). The commands
-notify a launch error; the tool throws it, which Pi reports as an error
-result. Tool differences: the annotate target is ONE argument, so the #1182
-tolerant word split never runs on it (`tolerant: false`); an opened review
-returns `plannotatorToolOpenedText` with `terminate: true`, so the turn ends
-and the session is idle for Ask; a gated session the tool opened delivers a
-bare Approve as a message (`deliverApproval`, the mod's rule). The tool's
-`last` skips the assistant entry holding the calling tool call
-(`isAssistantEntryForToolCall` in `assistant-message.ts`): Pi saves an
-assistant message at message_end, before its tools run, so otherwise the
-agent's own "opening it now" message would open, and would head the picker.
-On one fixed port (remote mode or a single `PLANNOTATOR_PORT`, read from
-`getServerPorts`) a second open is refused while any review is open
-(`fixedPortBusyText` names it), because the new server would otherwise
-self-preempt the open one silently. A list target opens ONE `annotate-bundle`
-review through the same `launchAnnotate` the slash command uses: the list goes
-to the shared `selectAnnotateTokenTarget` as pre-split tokens (paths with
-spaces survive), only the `bundle` selection opens (a missing entry answers
-`buildMissingAnnotateFilesMessage`; a folder, URL or bare name refuses, so the
-tool never opens fewer files than named), `resolveAnnotateBundleFiles` checks
-types and size, and the subject is `plannotatorBundleSubject` (`2 files:
-spec.md, notes.md`) in the result, list, close and decision heading; feedback
-names every file (`Files:` + `annotateBundleTargetText`). A session without
-UI (print/JSON mode) never has the tool active (see above), and a call that
-reaches it anyway is refused, since nothing could deliver the decision later.
+**One launch path.** `/plannotator-review`, `/plannotator-annotate`, `/plannotator-last` and the tool share `launchCodeReview` / `launchAnnotate` / `launchLastMessage` in `apps/pi-extension/index.ts` (in-process server, "Ask this session" bridge, decision as a `followUp` message). The commands notify a launch error; the tool throws it, which Pi reports as an error result. Tool differences: the annotate target is ONE argument, so the #1182 tolerant word split never runs on it (`tolerant: false`); an opened review returns `plannotatorToolOpenedText` with `terminate: true`, so the turn ends and the session is idle for Ask; a gated session the tool opened delivers a bare Approve as a message (`deliverApproval`, the mod's rule). The tool's `last` skips the assistant entry holding the calling tool call (`isAssistantEntryForToolCall` in `assistant-message.ts`): Pi saves an assistant message at message_end, before its tools run, so otherwise the agent's own "opening it now" message would open, and would head the picker. On one fixed port (remote mode or a single `PLANNOTATOR_PORT`, read from `getServerPorts`) a second open is refused while any review is open (`fixedPortBusyText` names it), because the new server would otherwise self-preempt the open one silently. A list target opens ONE `annotate-bundle` review through the same `launchAnnotate` the slash command uses: the list goes to the shared `selectAnnotateTokenTarget` as pre-split tokens (paths with spaces survive), only the `bundle` selection opens (a missing entry answers `buildMissingAnnotateFilesMessage`; a folder, URL or bare name refuses, so the tool never opens fewer files than named), `resolveAnnotateBundleFiles` checks types and size, and the subject is `plannotatorBundleSubject` (`2 files: spec.md, notes.md`) in the result, list, close and decision heading; feedback names every file (`Files:` + `annotateBundleTargetText`). A session without UI (print/JSON mode) never has the tool active (see above), and a call that reaches it anyway is refused, since nothing could deliver the decision later.
 
-**Sessions, list and close.** Every review the extension opens (tool,
-commands, `plannotator_submit_plan`) is recorded in ONE process-wide registry
-(`getProcessPiReviewRegistry` in `apps/pi-extension/plannotator-tool-host.ts`,
-on `globalThis`) with a `pn-` id until its decision settles. Process-wide
-because Pi builds a new extension instance on `/reload` and `/resume`, and a
-per-instance map would forget the open reviews of a session that merely
-reloaded. `list` and `close` see only entries whose owner is the calling ctx's
-`sessionManager.getSessionId()`, so another session's reviews (including the
-previous one after `/new`) are never in reach; the global `sessions/` registry
-is never read. `unsent` and `decided` come from the server's
-in-process `hostControl.status()`; `close` calls `hostControl.close()` (the
-reviewer's Close marked `closedBy: "agent"`, draft kept, tab told), so it
-works in remote mode too, where the HTTP endpoints are off. A review the agent
-closed delivers nothing: its decision handler notifies "the agent closed …"
-instead (user-facing notices name a last-message review "the agent's last
-message"; agent-facing texts say "your last message"). Plan reviews are listed
-as `Plan vN` (the history version, read from `updatePlan`'s no-op answer for
-the same text, and from each revision) and never closed.
-Review, annotate and last decisions (commands included) now start with
-`plannotatorDecisionHeading` (`Plannotator: notes.md (pn-3f2a9c) — Feedback ·
-2 comments.`); outcomes follow the mod: a code review that is not an approval
-is `Changes requested` (` · N comments` when it carries annotations), and the
-PR-platform status post, which the review server marks `platform: true`
-(#1719, `classifyReviewOutcome` in `apps/pi-extension/review-outcome.ts`), is
-`Review posted` (`PLANNOTATOR_OUTCOME_REVIEW_POSTED`, shared with OpenCode 2) and delivered verbatim, without the verification
-suffix. Every review decision whose feedback has content is delivered,
-zero annotations included (PR description, PR comment and editor notes ride
-only in the feedback text); nothing is inferred from the annotation count.
-Plan decisions are unchanged. Pi cannot take over an agent's
-shell `plannotator` command: its `tool_call` event can only block a call, which
-the model reads as an error, so the skill's "use the tool" line is what steers
-it.
+**Sessions, list and close.** Every review the extension opens (tool, commands, `plannotator_submit_plan`) is recorded in ONE process-wide registry (`getProcessPiReviewRegistry` in `apps/pi-extension/plannotator-tool-host.ts`, on `globalThis`) with a `pn-` id until its decision settles. Process-wide because Pi builds a new extension instance on `/reload` and `/resume`, and a per-instance map would forget the open reviews of a session that merely reloaded. `list` and `close` see only entries whose owner is the calling ctx's `sessionManager.getSessionId()`, so another session's reviews (including the previous one after `/new`) are never in reach; the global `sessions/` registry is never read. `unsent` and `decided` come from the server's in-process `hostControl.status()`; `close` calls `hostControl.close()` (the reviewer's Close marked `closedBy: "agent"`, draft kept, tab told), so it works in remote mode too, where the HTTP endpoints are off. A review the agent closed delivers nothing: its decision handler notifies "the agent closed …" instead (user-facing notices name a last-message review "the agent's last message"; agent-facing texts say "your last message"). Plan reviews are listed as `Plan vN` (the history version, read from `updatePlan`'s no-op answer for the same text, and from each revision) and never closed. Review, annotate and last decisions (commands included) now start with `plannotatorDecisionHeading` (`Plannotator: notes.md (pn-3f2a9c) — Feedback · 2 comments.`); outcomes follow the mod: a code review that is not an approval is `Changes requested` (` · N comments` when it carries annotations), and the PR-platform status post, which the review server marks `platform: true` (#1719, `classifyReviewOutcome` in `apps/pi-extension/review-outcome.ts`), is `Review posted` (`PLANNOTATOR_OUTCOME_REVIEW_POSTED`, shared with OpenCode 2) and delivered verbatim, without the verification suffix. Every review decision whose feedback has content is delivered, zero annotations included (PR description, PR comment and editor notes ride only in the feedback text); nothing is inferred from the annotation count. Plan decisions are unchanged. Pi cannot take over an agent's shell `plannotator` command: its `tool_call` event can only block a call, which the model reads as an error, so the skill's "use the tool" line is what steers it.
 
 ### Claude Code mod: non-blocking plan review, annotate, review and last
 
-Where Claude Code runs hooks modules ("Claude Mods": function hooks, CLI only,
-2.1.287+), the plugin's `hooks/hooks.json` also loads `apps/hook/hooks/mod/register.ts`
-(`"modules": ["./mod/register.ts"]`). No Plannotator session then holds a tool
-call open: the mod starts the CLI detached, returns at once, and delivers the
-reviewer's decision later as a plugin turn (`$.prompt.submit`, read by Claude
-as a message from the `plannotator` plugin). The UX spec is an
-owner-reviewed draft (design record, not in this repo); its open questions
-are not answered yet, and the conservative choices below are the ones taken.
+Where Claude Code runs hooks modules ("Claude Mods": function hooks, CLI only, 2.1.287+), the plugin's `hooks/hooks.json` also loads `apps/hook/hooks/mod/register.ts` (`"modules": ["./mod/register.ts"]`). No Plannotator session then holds a tool call open: the mod starts the CLI detached, returns at once, and delivers the reviewer's decision later as a plugin turn (`$.prompt.submit`, read by Claude as a message from the `plannotator` plugin). The UX spec is an owner-reviewed draft (design record, not in this repo); its open questions are not answered yet, and the conservative choices below are the ones taken.
 
-**On by default; opt out with `PLANNOTATOR_CLAUDE_MOD=0` or `{ "claudeCodeMod": false }`.**
-The owner's call: every Claude Code that runs hooks modules (current Claude Code
-loads them even with `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` unset) gets the
-non-blocking flows, the `plannotator` tool and the Bash take-over of
-agent-run `plannotator` commands (below). With the knob off `session.start` stops before doing
-anything (no `$.command.register` or `$.tool.register`, no `$.env.set`, no
-`$.store`, no process) and every other hook passes straight through with
-`next(e)`, so the classic PermissionRequest hook and the `/plannotator-*`
-skills run as they do without mods. See the env table row.
+**On by default; opt out with `PLANNOTATOR_CLAUDE_MOD=0` or `{ "claudeCodeMod": false }`.** The owner's call: every Claude Code that runs hooks modules (current Claude Code loads them even with `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` unset) gets the non-blocking flows, the `plannotator` tool and the Bash take-over of agent-run `plannotator` commands (below). With the knob off `session.start` stops before doing anything (no `$.command.register` or `$.tool.register`, no `$.env.set`, no `$.store`, no process) and every other hook passes straight through with `next(e)`, so the classic PermissionRequest hook and the `/plannotator-*` skills run as they do without mods. See the env table row.
 
-**Inert without mods.** Checked live: Claude Code 2.1.150 (no hooks modules)
-validates and loads the plugin with the `modules` key, ignores it, and runs the
-classic PermissionRequest command hook (the blocking review) exactly as before;
-2.1.288 with modules on runs the mod and never reaches that command hook. The mod
-also stands down by itself (every hook passes through) in `-p` / SDK sessions
-(`isInteractive` false: a later plugin turn would have no session to land in)
-and where `/bin/sh` is missing (Windows), leaving the classic hook and the
-`/plannotator-*` skills in charge. A mods-capable Claude Code whose rollout
-switch is off could not be reproduced locally; the engine only inserts modules
-into the hook chain when they load, so it should behave like 2.1.150.
+**Inert without mods.** Checked live: Claude Code 2.1.150 (no hooks modules) validates and loads the plugin with the `modules` key, ignores it, and runs the classic PermissionRequest command hook (the blocking review) exactly as before; 2.1.288 with modules on runs the mod and never reaches that command hook. The mod also stands down by itself (every hook passes through) in `-p` / SDK sessions (`isInteractive` false: a later plugin turn would have no session to land in) and where `/bin/sh` is missing (Windows), leaving the classic hook and the `/plannotator-*` skills in charge. A mods-capable Claude Code whose rollout switch is off could not be reproduced locally; the engine only inserts modules into the hook chain when they load, so it should behave like 2.1.150.
 
-**Files.** `register.ts` holds every `$` call (`claude plugin validate` follows
-`$` only through top-level functions and inline hooks) and builds a `Host` of
-closures; `controller.ts` (`PlannotatorMod`) is the per-session state machine;
-`launch.ts` (detached launcher, launch-directory layout, command table, copy),
-`delivery.ts` (turn vs log, 12 KB inline limit), `plan.ts` (ExitPlanMode
-decisions and deny copy), `turns.ts` and `bridge.ts` (Ask this session),
-`shell-words.ts` (argument splitting), `tool.ts` (the `plannotator` tool contract, a copy of `packages/shared/plannotator-tool.ts`), `take-over.ts` (agent-run Bash `plannotator` commands answered through the tool), `inbox.ts` and `inbox-contract.ts` (the Plannotator Inbox connection, below; the contract a copy of `packages/shared/inbox/connection.ts`). The mod is self-contained: a plugin
-installed from the marketplace is only `apps/hook/`, and a hooks module may
-import only its own files.
+**Files.** `register.ts` holds every `$` call (`claude plugin validate` follows `$` only through top-level functions and inline hooks) and builds a `Host` of closures; `controller.ts` (`PlannotatorMod`) is the per-session state machine; `launch.ts` (detached launcher, launch-directory layout, command table, copy), `delivery.ts` (turn vs log, 12 KB inline limit), `plan.ts` (ExitPlanMode decisions and deny copy), `turns.ts` and `bridge.ts` (Ask this session), `shell-words.ts` (argument splitting), `tool.ts` (the `plannotator` tool contract, a copy of `packages/shared/plannotator-tool.ts`), `take-over.ts` (agent-run Bash `plannotator` commands answered through the tool), `inbox.ts` and `inbox-contract.ts` (the Plannotator Inbox connection, below; the contract a copy of `packages/shared/inbox/connection.ts`). The mod is self-contained: a plugin installed from the marketplace is only `apps/hook/`, and a hooks module may import only its own files.
 
-**Detached launch.** `$.process.run` is one-shot (10 minutes at most) and a hook
-has a 10 s budget of its own time, so the mod runs a tiny `/bin/sh` wrapper
-(`LAUNCH_SCRIPT`) that starts `plannotator <subcommand> <args>` in the
-background with stdin/stdout/stderr on files and returns in milliseconds. The
-launch directory is `${PLANNOTATOR_DATA_DIR or ~/.plannotator}/claude-code-mod/<session id>/<launch id>/`:
-`stdin`, `ready` (`PLANNOTATOR_READY_FILE`), `result.json`
-(`PLANNOTATOR_HOST_RESULT_FILE`), `stdout`, `stderr`, `pid`, `exit` (written
-after the CLI exits), `revision.json` + `.ack` (plan revisions),
-`messages.json` (`PLANNOTATOR_HOST_MESSAGES_FILE`, `last`'s picker list),
-`watcher.json` and `settled/by` (see "Two processes on one session" below) and
-`feedback.md` (oversized feedback). Waiting inside a hook (for the ready file, a
-revision ack) happens in a `$.process.run` shell loop (`waitForAny`), never a
-`$.clock` wait, which would spend the hook's budget and let the engine run the
-call on without the mod. Once a review is open, a 1 s `$.clock.every` timer
-(the mod has no listener) reads `result.json`, notices an `exit` with no result
-("the review server stopped … your draft is saved"), and every 15 s checks the
-pid with `kill -0`. Open launches and a pending plan approval persist in
-`$.store` and reattach on `session.start` for the same session id
-(`--resume`, `--continue`, a restart; on 2.1.290 `--continue` keeps the session
-id). The fork paths do NOT reattach: `--fork-session` and `/clear` start a new
-session id, so the reviews stay with the old id and come back only when that
-session is resumed (re-adopting them across a fork is a follow-up).
-`session.start` does not fire for
-`/clear` or an in-process resume (the process goes on under another session
-id), so `session.end` disposes the instance (timer and bridges stop; nothing is
-delivered into the next session) and the next hook that needs the mod makes a
-new one for the current id, restoring that session's open reviews. The launch
-directory is created owner-only (`umask 077`, `chmod 700`) before `stdin` is
-written; once a decision is delivered its files are removed (`cleanupArgv`),
-except `feedback.md`, which Claude reads afterwards. A launch whose server
-crashed keeps its directory (its `stderr` explains why). Servers outlive Claude Code on purpose:
-the wrapper ignores SIGHUP and starts the CLI under `nohup` (a closing terminal
-otherwise took the server with it), so closing the terminal does not lose a
-review; verified live, `claude --continue` reattached and delivered it.
+**Detached launch.** `$.process.run` is one-shot (10 minutes at most) and a hook has a 10 s budget of its own time, so the mod runs a tiny `/bin/sh` wrapper (`LAUNCH_SCRIPT`) that starts `plannotator <subcommand> <args>` in the background with stdin/stdout/stderr on files and returns in milliseconds. The launch directory is `${PLANNOTATOR_DATA_DIR or ~/.plannotator}/claude-code-mod/<session id>/<launch id>/`: `stdin`, `ready` (`PLANNOTATOR_READY_FILE`), `result.json` (`PLANNOTATOR_HOST_RESULT_FILE`), `stdout`, `stderr`, `pid`, `exit` (written after the CLI exits), `revision.json` + `.ack` (plan revisions), `messages.json` (`PLANNOTATOR_HOST_MESSAGES_FILE`, `last`'s picker list), `watcher.json` and `settled/by` (see "Two processes on one session" below) and `feedback.md` (oversized feedback). Waiting inside a hook (for the ready file, a revision ack) happens in a `$.process.run` shell loop (`waitForAny`), never a `$.clock` wait, which would spend the hook's budget and let the engine run the call on without the mod. Once a review is open, a 1 s `$.clock.every` timer (the mod has no listener) reads `result.json`, notices an `exit` with no result ("the review server stopped … your draft is saved"), and every 15 s checks the pid with `kill -0`. Open launches and a pending plan approval persist in `$.store` and reattach on `session.start` for the same session id (`--resume`, `--continue`, a restart; on 2.1.290 `--continue` keeps the session id). The fork paths do NOT reattach: `--fork-session` and `/clear` start a new session id, so the reviews stay with the old id and come back only when that session is resumed (re-adopting them across a fork is a follow-up). `session.start` does not fire for `/clear` or an in-process resume (the process goes on under another session id), so `session.end` disposes the instance (timer and bridges stop; nothing is delivered into the next session) and the next hook that needs the mod makes a new one for the current id, restoring that session's open reviews. The launch directory is created owner-only (`umask 077`, `chmod 700`) before `stdin` is written; once a decision is delivered its files are removed (`cleanupArgv`), except `feedback.md`, which Claude reads afterwards. A launch whose server crashed keeps its directory (its `stderr` explains why). Servers outlive Claude Code on purpose: the wrapper ignores SIGHUP and starts the CLI under `nohup` (a closing terminal otherwise took the server with it), so closing the terminal does not lose a review; verified live, `claude --continue` reattached and delivered it.
 
-*Two processes on one session.* `claude --continue` while the first process
-still runs gives two Claude Code processes the same session id, and both
-reattach the same launches. One of them watches each launch: `watcher.json` in
-the launch directory is a lease (`{ owner, at, touchedAt }`, the owner a random
-id per mod instance) renewed every 5 s. The process the person works in wins
-it: restoring a launch, a prompt typed in that process (origin `composer`), a
-slash command, Claude's `plannotator` tool and ExitPlanMode all touch that
-process's launches and take the lease at once; a live holder keeps it against
-an older or equal touch, and anyone takes it once it is 20 s old
-(`LEASE_STALE_MS`: the holder exited, slept or hung). A disposed instance
-(`session.end`) releases it at once. Only the watcher runs the bridge (so the
-two never supersede each other) and delivers, re-reading the lease right
-before it settles, so a decision follows the person within a tick. Plan
-approvals live in `$.store` and every ExitPlanMode re-reads them, so an
-approval received (or already used) by the other process is honored once;
-ExitPlanMode and the tool also adopt this session's launches the other process
-started, so a revision goes into the open review instead of opening a new one.
-Delivery is claimed once per launch, whichever file settles it (`result.json`,
-`exit` with an older CLI's stdout, or a dead `pid`): `claimArgv` makes the
-launch's `settled/` directory (mkdir has exactly one winner) and writes the
-claimant's id to `settled/by`, so a claimant whose process call timed out wins
-again on the next tick, while every other process loses. A process that loses,
-or finds a `settled/` claim naming someone else or the launch's `stdin` gone
-(cleaned up after the other delivered), forgets the launch quietly, so its
-status line no longer says "waiting for you". A per-launch in-flight flag keeps
-the 1 s timer, which never waits for a slow check, from checking one launch
-twice at once. Residual window: `$.prompt.submit` resolves only once Claude
-is idle, so a claimed decision can wait for the whole of Claude's current turn,
-and a process that quits or dies in that time takes the delivery with it
-(nobody else delivers a claimed launch: the claimant may still be waiting to
-deliver it, so a second delivery could never be ruled out). It is not lost
-silently: the claimant keeps the launch's record in the store and renews its
-lease while it waits, writes `settled/delivered` once `$.prompt.submit`
-returns, and releases the lease at `session.end`. A restore of the session
-(and any process that watched the launch and saw the claim) checks a claimed,
-undelivered launch whose decision is still on disk: while its claimant's lease
-is fresh it waits; once the lease is released or 60 s stale
-(`UNDELIVERED_AFTER_MS`) it logs once, with a toast, "A decision for <subject>
-arrived but wasn't delivered — it's saved in <dir>/result.json" (`stdout` for an
-older CLI) and writes `settled/reported`, so it is said once.
-`cleanupArgv` removes `stdin` first and keeps `settled/` while `feedback.md`
-keeps the directory, so a claim made after cleanup started loses.
-`persist` keeps this session's records it does not know (the other process
-launched them) unless it settled them. After restore, off the session-start
-path (5 s cap), the stored launch records older than a minute are pruned
-(`pruneArgv`): any cleaned up (no `stdin`) or settled for good (`settled/`
-marked delivered or reported, or with no decision on disk; a claimed,
-undelivered decision stays for its session to report); for other
-sessions, any whose server died without a decision (`kill -0` fails, no
-`result.json`, no `exit`); and for other sessions older than 14 days
-(`LAUNCH_EXPIRED_MS`, a session nobody resumed), any whose server is gone, decision
-or not. A live server always keeps its record; this session's dead servers are
-left to the timer, which reports them. The store is read again before the
-write, so a record another process added meanwhile is kept.
-The debug log (`PLANNOTATOR_MOD_DEBUG=1`) is appended (`debugAppendArgv`,
-O_APPEND) with a per-process tag on every line, because rewriting the whole
-file from each process's own buffer clobbered the other's lines and left NUL
-bytes. Past 1 MiB it is rotated to `debug.log.1` under a lock
-(`debug.log.rotating`, mkdir; one older than a minute is a dead writer's) with
-the size checked again inside it, so two writers never rotate twice and move a
-fresh log over the old one.
+_Two processes on one session._ `claude --continue` while the first process still runs gives two Claude Code processes the same session id, and both reattach the same launches. One of them watches each launch: `watcher.json` in the launch directory is a lease (`{ owner, at, touchedAt }`, the owner a random id per mod instance) renewed every 5 s. The process the person works in wins it: restoring a launch, a prompt typed in that process (origin `composer`), a slash command, Claude's `plannotator` tool and ExitPlanMode all touch that process's launches and take the lease at once; a live holder keeps it against an older or equal touch, and anyone takes it once it is 20 s old (`LEASE_STALE_MS`: the holder exited, slept or hung). A disposed instance (`session.end`) releases it at once. Only the watcher runs the bridge (so the two never supersede each other) and delivers, re-reading the lease right before it settles, so a decision follows the person within a tick. Plan approvals live in `$.store` and every ExitPlanMode re-reads them, so an approval received (or already used) by the other process is honored once; ExitPlanMode and the tool also adopt this session's launches the other process started, so a revision goes into the open review instead of opening a new one. Delivery is claimed once per launch, whichever file settles it (`result.json`, `exit` with an older CLI's stdout, or a dead `pid`): `claimArgv` makes the launch's `settled/` directory (mkdir has exactly one winner) and writes the claimant's id to `settled/by`, so a claimant whose process call timed out wins again on the next tick, while every other process loses. A process that loses, or finds a `settled/` claim naming someone else or the launch's `stdin` gone (cleaned up after the other delivered), forgets the launch quietly, so its status line no longer says "waiting for you". A per-launch in-flight flag keeps the 1 s timer, which never waits for a slow check, from checking one launch twice at once. Residual window: `$.prompt.submit` resolves only once Claude is idle, so a claimed decision can wait for the whole of Claude's current turn, and a process that quits or dies in that time takes the delivery with it (nobody else delivers a claimed launch: the claimant may still be waiting to deliver it, so a second delivery could never be ruled out). It is not lost silently: the claimant keeps the launch's record in the store and renews its lease while it waits, writes `settled/delivered` once `$.prompt.submit` returns, and releases the lease at `session.end`. A restore of the session (and any process that watched the launch and saw the claim) checks a claimed, undelivered launch whose decision is still on disk: while its claimant's lease is fresh it waits; once the lease is released or 60 s stale (`UNDELIVERED_AFTER_MS`) it logs once, with a toast, "A decision for <subject> arrived but wasn't delivered — it's saved in <dir>/result.json" (`stdout` for an older CLI) and writes `settled/reported`, so it is said once. `cleanupArgv` removes `stdin` first and keeps `settled/` while `feedback.md` keeps the directory, so a claim made after cleanup started loses. `persist` keeps this session's records it does not know (the other process launched them) unless it settled them. After restore, off the session-start path (5 s cap), the stored launch records older than a minute are pruned (`pruneArgv`): any cleaned up (no `stdin`) or settled for good (`settled/` marked delivered or reported, or with no decision on disk; a claimed, undelivered decision stays for its session to report); for other sessions, any whose server died without a decision (`kill -0` fails, no `result.json`, no `exit`); and for other sessions older than 14 days (`LAUNCH_EXPIRED_MS`, a session nobody resumed), any whose server is gone, decision or not. A live server always keeps its record; this session's dead servers are left to the timer, which reports them. The store is read again before the write, so a record another process added meanwhile is kept. The debug log (`PLANNOTATOR_MOD_DEBUG=1`) is appended (`debugAppendArgv`, O_APPEND) with a per-process tag on every line, because rewriting the whole file from each process's own buffer clobbered the other's lines and left NUL bytes. Past 1 MiB it is rotated to `debug.log.1` under a lock (`debug.log.rotating`, mkdir; one older than a minute is a dead writer's) with the size checked again inside it, so two writers never rotate twice and move a fresh log over the old one.
 
-**Host result file (`PLANNOTATOR_HOST_RESULT_FILE`).** New CLI side channel
-(`apps/hook/server/host-result.ts`), taken from the env at startup and scrubbed
-like the bridge token: when a review, annotate, annotate-last or
-`claude-mod-plan` session settles, the CLI writes ONE JSON record there
-atomically (temp + rename): `{ v: 1, surface, decision, message, noop,
-annotationCount?, platform?, withNotes?, approvedPlan?, permissionMode?,
-documents?, target? }` (`documents`: a review of several files names each file with its
-comment count, in review order).
+**Host result file (`PLANNOTATOR_HOST_RESULT_FILE`).** New CLI side channel (`apps/hook/server/host-result.ts`), taken from the env at startup and scrubbed like the bridge token: when a review, annotate, annotate-last or `claude-mod-plan` session settles, the CLI writes ONE JSON record there atomically (temp + rename): `{ v: 1, surface, decision, message, noop, annotationCount?, platform?, withNotes?, approvedPlan?, permissionMode?, documents?, target? }` (`documents`: a review of several files names each file with its comment count, in review order).
 
-**Decision targets.** Every decision a host delivers names its FULL target, as
-the server that took the decision resolved it, never the words the agent typed
-(a real report: a bare approval headed only `QUESTIONS.md` was acted on as an
-earlier decision about a different `QUESTIONS.md`). The CLI writes `target`
-(absolute file or folder path, URL, a bundle's files in order, the reviewed
-directory, patch file or PR URL, the plan file; none for annotate-last) into
-the host result record, the ready line (`ServerReadyMetadata.target`, set once
-per process by `setServerReadyTarget`), the `--json` annotate record and the
-`opencode-review` record (additive), and the `sessions/` registry
-(`apps/hook/server/decision-target.ts`). Hosts put it on the line after the
-heading (`plannotatorDecisionHeading(subject, id, outcome, target)` →
-`Target: <path>` / `Targets:` + `- <path>` lines; `plannotatorTargetLines`), and
-the tool's opened text carries the same line. The mod stores the target on its
-`LaunchRecord` (from the ready line, else its own resolution of the words
-against the session directory, for a CLI older than the field), names the
-record's target when there is one, and logs a line when the two differ. Pi sets
-it from its in-process resolution; the OpenCode bridge reads the ready line and
-the JSON records, and uses the CLI's resolved path in its `File:` line too.
-Same-named open reviews are told apart in headings, status and toasts by
-`plannotatorDistinctSubjects` (shortest distinct path tail:
-`releases-2026-10-04/QUESTIONS.md`). Plain CLI stdout ("The user approved.")
-and the strict-gate record are unchanged. A code review's target is taken at DECISION time,
-not at launch: both review servers put `target` on the decision (the active PR's URL after an
-in-place `/api/pr-switch`, the workspace root, or the working tree the active diff reads), and the
-CLI record, the `opencode-review` record and Pi use it (a static patch keeps the patch file the CLI
-named); a decision about a different PR than the launch opened is headed with that PR
-(`plannotatorDecisionSubject`). The mod's own fallback for an older CLI never guesses: only a URL or
-PR URL, an absolute path, or a review with no words (the session directory) counts; a bare or
-relative name, or review prose, gets no Target line rather than a confidently wrong one.
-`message` is composed from the configured prompts exactly as other hosts do
-(review: the CLI's own output; annotate: the file/message feedback and
-approved-with-notes prompts OpenCode and Pi use; plan: `composePlanDeniedMessage`
-/ the approved prompts), so the mod never re-implements prompts. Stdout is
-unchanged for every caller. `noop` marks what never starts a turn: Done with
-nothing to send, review LGTM, Close, a truly empty review submit (no feedback
-text and no annotations), and a review posted straight to the PR platform
-(`platform: true`, logged plus a `$.prompt.suggest` to address the comments).
-**The platform post is marked explicitly, never inferred from zero
-annotations:** the review editor puts only code comments in `annotations`, while
-PR description comments, PR comment notes and VS Code editor comments ride only
-in the feedback markdown, so a review made only of those has an empty
-`annotations` and is ordinary feedback (delivered, `noop: false`,
-`annotationCount: 0`, and given the request-changes suffix). The platform path's
-status post sends `platform: true` in its `/api/feedback` body; both review
-servers carry it onto the decision only when it is boolean `true`, and every
-consumer decides on that flag: `reviewHostResult` (noop + `platform`),
-`buildReviewOutput` (CLI stdout and `--json`, which Amp reads; the status line
-gets no suffix), OpenCode's embedded `/plannotator-review`, the OpenCode CLI
-bridge (`opencode-review` always emits `platform` as a boolean; a missing field
-means an older CLI and falls back to the old `isPRMode` rule), Pi
-(`classifyReviewOutcome`, `apps/pi-extension/review-outcome.ts`; the event API's
-`code-review` result carries the same field). Client and server ship together
-in each binary and package, so the flag is always present where it is needed.
-The mod's `legacyResult` (an older CLI's stdout) never inferred the platform
-post; there a status line arrives as a feedback turn, as before. The feedback
-archive does not classify the platform post either: its decision comes from
-`approved` and whether the body has content. Introduced in 0.28.0, where zero
-annotations read as the platform post and the mod sent nothing (fixed 0.28.4;
-the mod also guards records from those CLIs, see "Version skew").
-An annotate Done with nothing to send still posts the legacy
-zero-state sentence ("User reviewed the document and has no feedback.") as
-`feedback`, because plain stdout, `--json` and the OpenCode/Pi consumers print
-or deliver those bytes; the editor additionally marks that body
-`nothingToSend: true`, which both annotate servers carry onto the decision only
-alongside empty `annotations`/`codeAnnotations` (`isNothingToSendFeedbackBody`,
-`packages/shared/annotate-decision.ts`), and `annotateHostResult` turns it into
-a `noop` record. Every plugin host that turns a decision into an agent message
-skips it the same way: Pi's
-`classifyAnnotateOutcome` reads it as "Annotation closed (no feedback).", the
-OpenCode embedded handlers (`commands.ts`) send no prompt (on OpenCode 1 the
-command's own message still runs its one empty turn, the known OC1 limit; no
-second turn is added), and the OpenCode CLI bridge (OpenCode 1 CLI runtime and
-OpenCode 2 native commands) reads the additive `nothingToSend: true` the CLI
-adds to its `--json` / `opencode-annotate-last` record in that case only, as do
-the Amp plugin (`formatAnnotationFeedback`) and the Droid plugin
-(`emitAnnotateDecision`), which also read `annotate --json`. Skill-run hosts
-(the classic Claude Code skill, Codex, Gemini, Copilot, Vibe, Kiro) still hand
-the model the plain-stdout sentence, which is the unchanged stdout contract. The
-feedback archive still records a bare Done as `feedback` with the sentence.
-Multi-message annotate-last merges SSE external (agent / WebMCP) comments into
-the current message's entry (`mergeExternalsIntoMessageEntries`), so they reach
-the exported feedback, the submit body and the nothing-to-send check. The mod's `legacyResult` recognizes the two zero-state
-sentences printed by a CLI older than the result file (#1701). The submit
-body's `annotations` carries every document's comments (folder sessions,
-linked documents, every message in multi-message annotate-last;
-`collectSubmittedAnnotations` in `packages/editor/feedbackDocuments.ts`), so
-`annotationCount` matches the feedback text.
+**Decision targets.** Every decision a host delivers names its FULL target, as the server that took the decision resolved it, never the words the agent typed (a real report: a bare approval headed only `QUESTIONS.md` was acted on as an earlier decision about a different `QUESTIONS.md`). The CLI writes `target` (absolute file or folder path, URL, a bundle's files in order, the reviewed directory, patch file or PR URL, the plan file; none for annotate-last) into the host result record, the ready line (`ServerReadyMetadata.target`, set once per process by `setServerReadyTarget`), the `--json` annotate record and the `opencode-review` record (additive), and the `sessions/` registry (`apps/hook/server/decision-target.ts`). Hosts put it on the line after the heading (`plannotatorDecisionHeading(subject, id, outcome, target)` → `Target: <path>` / `Targets:` + `- <path>` lines; `plannotatorTargetLines`), and the tool's opened text carries the same line. The mod stores the target on its `LaunchRecord` (from the ready line, else its own resolution of the words against the session directory, for a CLI older than the field), names the record's target when there is one, and logs a line when the two differ. Pi sets it from its in-process resolution; the OpenCode bridge reads the ready line and the JSON records, and uses the CLI's resolved path in its `File:` line too. Same-named open reviews are told apart in headings, status and toasts by `plannotatorDistinctSubjects` (shortest distinct path tail: `releases-2026-10-04/QUESTIONS.md`). Plain CLI stdout ("The user approved.") and the strict-gate record are unchanged. A code review's target is taken at DECISION time, not at launch: both review servers put `target` on the decision (the active PR's URL after an in-place `/api/pr-switch`, the workspace root, or the working tree the active diff reads), and the CLI record, the `opencode-review` record and Pi use it (a static patch keeps the patch file the CLI named); a decision about a different PR than the launch opened is headed with that PR (`plannotatorDecisionSubject`). The mod's own fallback for an older CLI never guesses: only a URL or PR URL, an absolute path, or a review with no words (the session directory) counts; a bare or relative name, or review prose, gets no Target line rather than a confidently wrong one. `message` is composed from the configured prompts exactly as other hosts do (review: the CLI's own output; annotate: the file/message feedback and approved-with-notes prompts OpenCode and Pi use; plan: `composePlanDeniedMessage` / the approved prompts), so the mod never re-implements prompts. Stdout is unchanged for every caller. `noop` marks what never starts a turn: Done with nothing to send, review LGTM, Close, a truly empty review submit (no feedback text and no annotations), and a review posted straight to the PR platform (`platform: true`, logged plus a `$.prompt.suggest` to address the comments). **The platform post is marked explicitly, never inferred from zero annotations:** the review editor puts only code comments in `annotations`, while PR description comments, PR comment notes and VS Code editor comments ride only in the feedback markdown, so a review made only of those has an empty `annotations` and is ordinary feedback (delivered, `noop: false`, `annotationCount: 0`, and given the request-changes suffix). The platform path's status post sends `platform: true` in its `/api/feedback` body; both review servers carry it onto the decision only when it is boolean `true`, and every consumer decides on that flag: `reviewHostResult` (noop + `platform`), `buildReviewOutput` (CLI stdout and `--json`, which Amp reads; the status line gets no suffix), OpenCode's embedded `/plannotator-review`, the OpenCode CLI bridge (`opencode-review` always emits `platform` as a boolean; a missing field means an older CLI and falls back to the old `isPRMode` rule), Pi (`classifyReviewOutcome`, `apps/pi-extension/review-outcome.ts`; the event API's `code-review` result carries the same field). Client and server ship together in each binary and package, so the flag is always present where it is needed. The mod's `legacyResult` (an older CLI's stdout) never inferred the platform post; there a status line arrives as a feedback turn, as before. The feedback archive does not classify the platform post either: its decision comes from `approved` and whether the body has content. Introduced in 0.28.0, where zero annotations read as the platform post and the mod sent nothing (fixed 0.28.4; the mod also guards records from those CLIs, see "Version skew"). An annotate Done with nothing to send still posts the legacy zero-state sentence ("User reviewed the document and has no feedback.") as `feedback`, because plain stdout, `--json` and the OpenCode/Pi consumers print or deliver those bytes; the editor additionally marks that body `nothingToSend: true`, which both annotate servers carry onto the decision only alongside empty `annotations`/`codeAnnotations` (`isNothingToSendFeedbackBody`, `packages/shared/annotate-decision.ts`), and `annotateHostResult` turns it into a `noop` record. Every plugin host that turns a decision into an agent message skips it the same way: Pi's `classifyAnnotateOutcome` reads it as "Annotation closed (no feedback).", the OpenCode embedded handlers (`commands.ts`) send no prompt (on OpenCode 1 the command's own message still runs its one empty turn, the known OC1 limit; no second turn is added), and the OpenCode CLI bridge (OpenCode 1 CLI runtime and OpenCode 2 native commands) reads the additive `nothingToSend: true` the CLI adds to its `--json` / `opencode-annotate-last` record in that case only, as do the Amp plugin (`formatAnnotationFeedback`) and the Droid plugin (`emitAnnotateDecision`), which also read `annotate --json`. Skill-run hosts (the classic Claude Code skill, Codex, Gemini, Copilot, Vibe, Kiro) still hand the model the plain-stdout sentence, which is the unchanged stdout contract. The feedback archive still records a bare Done as `feedback` with the sentence. Multi-message annotate-last merges SSE external (agent / WebMCP) comments into the current message's entry (`mergeExternalsIntoMessageEntries`), so they reach the exported feedback, the submit body and the nothing-to-send check. The mod's `legacyResult` recognizes the two zero-state sentences printed by a CLI older than the result file (#1701). The submit body's `annotations` carries every document's comments (folder sessions, linked documents, every message in multi-message annotate-last; `collectSubmittedAnnotations` in `packages/editor/feedbackDocuments.ts`), so `annotationCount` matches the feedback text.
 
-**Version skew.** The plugin installs from the repo's main branch and the
-binary updates separately, so with the mod on by default it routinely runs
-against an older CLI. Verified by running the real mod controller against the
-released 0.27.25 and 0.27.10 binaries as processes:
-- ExitPlanMode: an old CLI has no `claude-mod-plan` (0.27.11+ prints `Unknown
-  command: claude-mod-plan`; older CLIs read the unknown subcommand as the
-  classic hook and print `No plan content in hook event`), exit 1 within
-  ~0.3 s. The mod recognizes either (`cliLacksModPlan` in `plan.ts`), lets the
-  call through to Claude Code's own flow, where the plugin's classic
-  PermissionRequest hook runs the familiar blocking review, logs ONE line
-  telling the user to update the CLI, removes the launch directory, and sends
-  every later ExitPlanMode straight to the classic flow without probing again.
-  The flag lives on the mod instance, not in `$.store`, so a restart or
-  `--resume` probes once more (and picks up a CLI updated in between). An old
-  CLI that refuses only after the hook stopped waiting (15 s) is caught by the
-  timer: same fallback, plus a plugin turn asking Claude to call ExitPlanMode
-  again, since it was told a review was open. While the hook waits, the timer
-  leaves the launch alone (`starting`), so only one of the two reports it. Any
-  other startup failure also falls back, with the CLI's error logged. Plan
-  review is therefore blocking, not broken.
-- Review, annotate, last, the `plannotator` tool and taken-over Bash runs (the
-  same launch as the tool): work. The old CLI writes
-  the ready file (0.19.24+) and no result record; a decision that exits 0 is
-  delivered from its stdout (`legacyResult` in `delivery.ts`), with the default
-  review approval prompt read as an LGTM (logged, no turn) and the
-  approved-with-notes prompt as "Approved with notes" (a user-customized
-  approved prompt cannot be told apart and arrives as feedback). Close and an
-  empty Done log only.
-- Review platform flag (0.28.0 to 0.28.3 CLIs): those CLIs wrote `platform:
-  true, noop: true` for ANY request-changes review with zero code annotations,
-  so feedback made only of PR description, PR comment or editor comments would
-  be logged and never delivered. The mod carries a narrow old-CLI guard
-  (`misreadAsPlatformPost` in `delivery.ts`): a review record is treated as the
-  real platform post only when its message is one of the editor's status lines
-  (`isPlatformStatusLine`: `Pull request|Merge request approved|reviewed on …`
-  or `Changes requested on …`, the shapes `statusMessage` in
-  `packages/review-editor/App.tsx` builds); any other non-empty `platform`
-  record is delivered as review feedback (without the request-changes suffix,
-  which those CLIs never added to it). A fixed CLI sets `platform` only on the
-  real status post, which always matches, so it never takes this path. If the
-  editor's status-line wording changes, update the pattern and its test.
-- `last`: the old CLI ignores `PLANNOTATOR_HOST_MESSAGES_FILE` and opens the
-  newest message from stdin (no picker), though the command line still says
-  "N messages, newest first".
-- Ask this session: the old server answers `404` on `/api/ai/bridge/poll`, the
-  mod's bridge stops, and Ask AI offers only its providers.
-- A CLI before 0.19.24 writes no ready file: commands wait their full 45 s /
-  15 s and say "Starting…", and decisions still arrive at exit.
-- The tool's `list` and `close` (contract v2): a CLI without
-  `/api/host/status` lists its reviews with `unsent: unknown`. `close` counts as
-  closed ONLY a JSON answer with a numeric `unsentAnnotations`
-  (`classifyHostCloseAnswer` in `controller.ts`): 0.24–0.28.3 answer a JSON
-  `404` and 0.19.24–0.23.x (before the `/api/*` 404 guard, #748) their app page
-  with `200 text/html`, and both read as "an older Plannotator", never as
-  closed. A CURRENT CLI with host control turned off (remote mode) answers
-  `404 { code: "host_control_disabled" }` instead, which the mod never TERMs:
-  the close reports that the review runs in remote mode and should be closed
-  from the tab. Only for an older CLI does the mod TERM the process
-  (`STOP_SCRIPT`), and only if the launch's `result.json` / `exit` is still
-  absent and the pid still names a `plannotator` process (`ps -o args=`);
-  nothing answering on the port (a stale or reused pid after a reboot) is never
-  signalled, and where `ps` cannot verify a pid (missing, as on Debian slim
-  without procps, or without `-p`, as BusyBox's) the script signals nothing
-  and the close says the review was left running. In every such case the close
-  reports failure. After a TERM close, a decision record without `closedBy` (or an
-  older CLI's exit 0) is the reviewer's and is delivered as usual. **Remaining
-  window:** these CLIs publish a decision only after a 1.5 s post-decision
-  sleep and nothing on their HTTP surface says a decision is pending, so a
-  decision the reviewer makes in the ~1.5 s before the TERM is lost (and those
-  CLIs had already deleted the draft on submit; the feedback archive record
-  survives where it is on). A CLI with the endpoint has no such window: its
-  close is refused with `409` once the reviewer decided.
+**Version skew.** The plugin installs from the repo's main branch and the binary updates separately, so with the mod on by default it routinely runs against an older CLI. Verified by running the real mod controller against the released 0.27.25 and 0.27.10 binaries as processes:
 
-**Commands.** `/plannotator-review`, `/plannotator-annotate` and
-`/plannotator-last` keep their names (spec open question 7, conservative): when
-the user's core skills hold the names (Claude Code refuses
-`$.command.register` for a user skill's name), the mod's `command.run` hook
-answers the skill's command itself, so the skill's blocking bang line never
-runs; a name nobody holds is registered (`immediate: true`). Arguments are split
-like the skill's shell line (`splitShellWords`: quotes and backslashes, no
-expansion) and passed to the same CLI parsers (`review`, `annotate`; `last`
-runs `annotate-last --stdin`, see the next paragraph). The command returns
-"Opened <subject> in Plannotator · <url>" once the ready file appears (up to
-45 s for review, 15 s otherwise), or the CLI's own startup error. Under the mod
-the CLI's tolerant annotate handoff (several unresolvable words) is shown to
-the user as that error, not handed to Claude.
+- ExitPlanMode: an old CLI has no `claude-mod-plan` (0.27.11+ prints `Unknown command: claude-mod-plan`; older CLIs read the unknown subcommand as the classic hook and print `No plan content in hook event`), exit 1 within ~0.3 s. The mod recognizes either (`cliLacksModPlan` in `plan.ts`), lets the call through to Claude Code's own flow, where the plugin's classic PermissionRequest hook runs the familiar blocking review, logs ONE line telling the user to update the CLI, removes the launch directory, and sends every later ExitPlanMode straight to the classic flow without probing again. The flag lives on the mod instance, not in `$.store`, so a restart or `--resume` probes once more (and picks up a CLI updated in between). An old CLI that refuses only after the hook stopped waiting (15 s) is caught by the timer: same fallback, plus a plugin turn asking Claude to call ExitPlanMode again, since it was told a review was open. While the hook waits, the timer leaves the launch alone (`starting`), so only one of the two reports it. Any other startup failure also falls back, with the CLI's error logged. Plan review is therefore blocking, not broken.
+- Review, annotate, last, the `plannotator` tool and taken-over Bash runs (the same launch as the tool): work. The old CLI writes the ready file (0.19.24+) and no result record; a decision that exits 0 is delivered from its stdout (`legacyResult` in `delivery.ts`), with the default review approval prompt read as an LGTM (logged, no turn) and the approved-with-notes prompt as "Approved with notes" (a user-customized approved prompt cannot be told apart and arrives as feedback). Close and an empty Done log only.
+- Review platform flag (0.28.0 to 0.28.3 CLIs): those CLIs wrote `platform: true, noop: true` for ANY request-changes review with zero code annotations, so feedback made only of PR description, PR comment or editor comments would be logged and never delivered. The mod carries a narrow old-CLI guard (`misreadAsPlatformPost` in `delivery.ts`): a review record is treated as the real platform post only when its message is one of the editor's status lines (`isPlatformStatusLine`: `Pull request|Merge request approved|reviewed on …` or `Changes requested on …`, the shapes `statusMessage` in `packages/review-editor/App.tsx` builds); any other non-empty `platform` record is delivered as review feedback (without the request-changes suffix, which those CLIs never added to it). A fixed CLI sets `platform` only on the real status post, which always matches, so it never takes this path. If the editor's status-line wording changes, update the pattern and its test.
+- `last`: the old CLI ignores `PLANNOTATOR_HOST_MESSAGES_FILE` and opens the newest message from stdin (no picker), though the command line still says "N messages, newest first".
+- Ask this session: the old server answers `404` on `/api/ai/bridge/poll`, the mod's bridge stops, and Ask AI offers only its providers.
+- A CLI before 0.19.24 writes no ready file: commands wait their full 45 s / 15 s and say "Starting…", and decisions still arrive at exit.
+- The tool's `list` and `close` (contract v2): a CLI without `/api/host/status` lists its reviews with `unsent: unknown`. `close` counts as closed ONLY a JSON answer with a numeric `unsentAnnotations` (`classifyHostCloseAnswer` in `controller.ts`): 0.24–0.28.3 answer a JSON `404` and 0.19.24–0.23.x (before the `/api/*` 404 guard, #748) their app page with `200 text/html`, and both read as "an older Plannotator", never as closed. A CURRENT CLI with host control turned off (remote mode) answers `404 { code: "host_control_disabled" }` instead, which the mod never TERMs: the close reports that the review runs in remote mode and should be closed from the tab. Only for an older CLI does the mod TERM the process (`STOP_SCRIPT`), and only if the launch's `result.json` / `exit` is still absent and the pid still names a `plannotator` process (`ps -o args=`); nothing answering on the port (a stale or reused pid after a reboot) is never signalled, and where `ps` cannot verify a pid (missing, as on Debian slim without procps, or without `-p`, as BusyBox's) the script signals nothing and the close says the review was left running. In every such case the close reports failure. After a TERM close, a decision record without `closedBy` (or an older CLI's exit 0) is the reviewer's and is delivered as usual. **Remaining window:** these CLIs publish a decision only after a 1.5 s post-decision sleep and nothing on their HTTP surface says a decision is pending, so a decision the reviewer makes in the ~1.5 s before the TERM is lost (and those CLIs had already deleted the draft on submit; the feedback archive record survives where it is on). A CLI with the endpoint has no such window: its close is refused with `409` once the reviewer decided.
 
-**`last` and its message picker.** The classic path reads up to 25 recent
-assistant messages from the transcript file and shows a picker (newest open by
-default). The mod has no transcript file to hand over, so it builds the same
-list from `$.session.messages()` (`recentAssistantTexts` in `launch.ts`: newest
-first, at most 25, text-less rows skipped, consecutive assistant rows joined as
-one response, the way the transcript path groups chunks by message id) and,
-when there is more than one, writes `messages.json` `{ v: 1, messages:
-[{ messageId, text }] }` and sets `PLANNOTATOR_HOST_MESSAGES_FILE` to it. stdin
-still carries the newest text. `$.session.messages()` rows carry no id or
-timestamp, so ids are derived from the text (`cc-` + 16 hex of its SHA-256, a
-`-n` suffix for repeats), stable as newer messages arrive; there is no
-timestamp. The CLI (`apps/hook/server/host-messages.ts`) honors the variable
-only with `--stdin`, only for a `messages.json` under the data dir's
-`claude-code-mod/`, takes it at startup and scrubs it from the env, and
-validates fail-closed (v 1, 1..25 entries, string fields, unique ids, 2 MiB per
-message, 8 MiB file); a malformed file is a startup error (exit 1). The mod
-(`pickerFile`) budgets the SERIALIZED file, 256 KiB under that cap, because
-JSON escaping inflates text (ESC becomes `\u001b`): older messages that do not
-fit are left out, and when the newest alone does not fit no file is written
-(stdin only). Why a
-variable and not a flag: a CLI that predates it ignores the variable and opens
-the stdin text exactly as before, while an unknown flag to `annotate-last` is
-silently ignored (it would fall through to the transcript lookup) and a changed
-`--stdin` payload would be shown as the message. Old mod + new CLI: no
-variable, `--stdin` unchanged. With a picker the subject is "Claude's recent
-messages" (status line, open text, the plugin turn's first line), since the
-feedback may be about an older message; the feedback itself carries an excerpt
-of each message it covers. What `$.session.messages()` returns is the engine's
-live conversation: after `/rewind` that is the rewound conversation (inferred
-from the API docs, not checked live), and after `/compact` only the
-post-compaction messages, so the picker can be shorter there than on the
-classic path, which falls back to the pre-compaction file.
+**Commands.** `/plannotator-review`, `/plannotator-annotate` and `/plannotator-last` keep their names (spec open question 7, conservative): when the user's core skills hold the names (Claude Code refuses `$.command.register` for a user skill's name), the mod's `command.run` hook answers the skill's command itself, so the skill's blocking bang line never runs; a name nobody holds is registered (`immediate: true`). Arguments are split like the skill's shell line (`splitShellWords`: quotes and backslashes, no expansion) and passed to the same CLI parsers (`review`, `annotate`; `last` runs `annotate-last --stdin`, see the next paragraph). The command returns "Opened <subject> in Plannotator · <url>" once the ready file appears (up to 45 s for review, 15 s otherwise), or the CLI's own startup error. Under the mod the CLI's tolerant annotate handoff (several unresolvable words) is shown to the user as that error, not handed to Claude.
 
-**The `plannotator` tool (agent-initiated opens).** When the user tells Claude
-"open this in plannotator", Claude used to run the CLI through Bash, which
-blocks and gives Ask AI a separate AI. The mod registers a real tool instead:
-`$.tool.register({ name: "plannotator", description, inputSchema })` at
-`session.start`, right after the commands, and only when the mod is on (the
-knob not turned off, an interactive session, `/bin/sh` present) and the agent tool
-switch is on (on by default here; `PLANNOTATOR_AGENT_TOOL=0` / `{ "agentTool": false }` turn it off; `resolveAgentToolEnabled`
-in `hooks/mod/enabled.ts`, read with the mod switch at the first `session.start`
-of the process, never re-read); with either switch off, in `-p`/SDK runs and on
-Windows nothing is registered and Claude keeps the CLI through the `plannotator`
-skill. With only the agent tool off, the rest of the mod runs: the slash
-commands, non-blocking ExitPlanMode, Ask this session, and the Bash take-over
-below, which stays because it adds nothing to Claude's context (it changes only
-what a `plannotator` command Claude already chose to run does). The engine names it `mcp__plannotator__plannotator`
-(the register call returns the full name, which `register.ts` keeps) and serves
-it through a loopback MCP server; the mod's `tool.call` hook answers every call
-itself (`{ result }` / `{ deny }`), so no other hook or permission prompt runs
-for it. Input: `{ action: "annotate" | "review" | "last", target?, gate?
-(annotate only), options?: { base? (review --base), markdown? (annotate
---markdown) } }`, validated strictly (unknown keys, a target or base that would
-read as a flag, control characters, a field the action does not take; a `false`
-default is tolerated). The call becomes the words the slash command would carry
-(`plannotatorToolArgs`, one argument per element, never re-split) and goes
-through the SAME launch as the commands (`PlannotatorMod.open`: detached CLI,
-result file, bridge token, session tag, cleanup), so Ask this session works and
-the decision arrives later as a plugin turn. The tool result returns at once
-("Opened <subject> in Plannotator: <url> … End your turn now and wait"); a bad
-call or a CLI startup error is an error result. A gated tool session
-(`gate: true`) is the one delivery difference: a bare Approve is submitted as a
-turn (`deliverApproval` on the launch record), because Claude was told to wait
-for the sign-off; the slash command's bare gated approval still only logs. Done
-and Close send nothing, as for the commands. A subagent may call the tool (its
-decision lands in the main session as a plugin turn), except `action: "last"`,
-which is refused there because it reads the main session's transcript. The contract (name, schema,
-description, validation, argument mapping, result text) lives once in
-`packages/shared/plannotator-tool.ts` for every host; the mod keeps a byte-for-byte
-copy of its CONTRACT section in `hooks/mod/tool.ts` and `tool.test.ts` fails
-when they differ (edit the shared file, then paste). The core `plannotator`
-skill carries one host-neutral line: use a `plannotator` tool when the agent has
-one. Plan review stays on ExitPlanMode. Checked live on 2.1.288: the tool is DEFERRED behind tool
-search (no `alwaysLoad` is possible through `$.tool.register`), so Claude sees
-only its name until it searches; with the updated skill it searched and called
-the tool for "open notes.md in plannotator", while a profile still holding the
-older installed skill text loaded that skill and ran the CLI instead.
+**`last` and its message picker.** The classic path reads up to 25 recent assistant messages from the transcript file and shows a picker (newest open by default). The mod has no transcript file to hand over, so it builds the same list from `$.session.messages()` (`recentAssistantTexts` in `launch.ts`: newest first, at most 25, text-less rows skipped, consecutive assistant rows joined as one response, the way the transcript path groups chunks by message id) and, when there is more than one, writes `messages.json` `{ v: 1, messages: [{ messageId, text }] }` and sets `PLANNOTATOR_HOST_MESSAGES_FILE` to it. stdin still carries the newest text. `$.session.messages()` rows carry no id or timestamp, so ids are derived from the text (`cc-` + 16 hex of its SHA-256, a `-n` suffix for repeats), stable as newer messages arrive; there is no timestamp. The CLI (`apps/hook/server/host-messages.ts`) honors the variable only with `--stdin`, only for a `messages.json` under the data dir's `claude-code-mod/`, takes it at startup and scrubs it from the env, and validates fail-closed (v 1, 1..25 entries, string fields, unique ids, 2 MiB per message, 8 MiB file); a malformed file is a startup error (exit 1). The mod (`pickerFile`) budgets the SERIALIZED file, 256 KiB under that cap, because JSON escaping inflates text (ESC becomes `\u001b`): older messages that do not fit are left out, and when the newest alone does not fit no file is written (stdin only). Why a variable and not a flag: a CLI that predates it ignores the variable and opens the stdin text exactly as before, while an unknown flag to `annotate-last` is silently ignored (it would fall through to the transcript lookup) and a changed `--stdin` payload would be shown as the message. Old mod + new CLI: no variable, `--stdin` unchanged. With a picker the subject is "Claude's recent messages" (status line, open text, the plugin turn's first line), since the feedback may be about an older message; the feedback itself carries an excerpt of each message it covers. What `$.session.messages()` returns is the engine's live conversation: after `/rewind` that is the rewound conversation (inferred from the API docs, not checked live), and after `/compact` only the post-compaction messages, so the picker can be shorter there than on the classic path, which falls back to the pre-compaction file.
 
-**Contract v2: session ids, `list` and `close` (agent sessions, 0.29).** Every
-review the mod opens has a session id, `pn-` + the six hex digits that end its
-launch id (`sessionIdOf` in `controller.ts`; unique among the session's open
-launches). The tool result's first line is `Session: pn-3f2a9c`, and every
-decision turn's first line names it (`plannotatorDecisionHeading`:
-`Plannotator: notes.md (pn-3f2a9c) — Feedback · 3 comments.`); slash-command
-output is unchanged. `action: "list"` reports the reviews opened in THIS Claude
-session, by the tool or by the user's `/plannotator-*` commands (the launch
-store is already per session id; the global `sessions/` registry is never
-read): id, kind, subject, url, age, state and `unsent: N` from the server's
-`GET /api/host/status` (`unknown` for an older CLI). `unsent` counts only the
-reviewer's own draft comments (`countUnsentDraftComments`: entries without a
-`source`, so review-agent, WebMCP and linter findings are not counted, plus
-code review's PR description and PR comment notes).
-`action: "close"` takes `session: "pn-…"` or `"all"` and calls
-`POST /api/host/close` (see "Host session control" under Server API): the
-reviewer's Close, marked `closedBy: "agent"`, with the draft KEPT and the open
-tab told over the external-annotation SSE (`session-closed`, which the editor
-and review app show as "Closed by the Agent" with the unsent count). The result
-reports how many unsent comments stay saved as a draft. The copy promises no
-restore beyond each surface's own draft key (`agentClosedSubtitle`: annotate
-drafts come back for the same unchanged document, code review drafts for the
-same changes; path-keyed annotate drafts are #1710). Nothing is delivered for
-that review afterwards (the launch is marked `closedByAgent` and settles with
-one log line), except a decision record WITHOUT `closedBy`, which is the
-reviewer's and is delivered. Plan reviews are listed but never closed (`close
-all` skips them, a plan id is refused). An id this session did not open is "not
-found". Against an older CLI the mod falls back to `TERM` under the checks
-described in "Version skew" above (`stopArgv`), which ends the server without a
-decision and never deletes a draft. The contract also
-accepts `target` as a list for annotate (validated, duplicates dropped, a
-one-item list is the plain call): a review of several files (a bundle, see
-"Several files in one review" under the Annotate Flow). `plannotatorToolArgs`
-passes the paths as the CLI's arguments, one each, in order (a bare list entry
-such as `README` is passed as `./README`, so a missing one fails the whole list
-instead of being read as prose), and the session is
-named `plannotatorBundleSubject` ("3 files: spec.md, mock.html, notes.md"), in
-the opened text, the session list and the decision heading. The tool
-description says "Pass a list as `target` to review several files together, in
-the order you want them read." Version skew: a CLI that predates bundles answers
-several paths with its ambiguity error WITHOUT the bundle hint line
-(`isOlderCliBundleRefusal`, which compares against `PLANNOTATOR_BUNDLE_HINT_LINE`,
-a copy of `ANNOTATE_BUNDLE_HINT` pinned equal by `annotate-target.test.ts`); the
-mod then answers `PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT` ("update Plannotator
-to open several files at once") for the tool, and for `/plannotator-annotate`
-when every word reads as a file path (`isSeveralFilePaths`). There is no
-`reply` action: it was reserved for live comments and always errored, so it
-was taken out of the schema; it comes back with the comment loop. (The design
-record is not in this repo; what matters is written here.)
+**The `plannotator` tool (agent-initiated opens).** When the user tells Claude "open this in plannotator", Claude used to run the CLI through Bash, which blocks and gives Ask AI a separate AI. The mod registers a real tool instead: `$.tool.register({ name: "plannotator", description, inputSchema })` at `session.start`, right after the commands, and only when the mod is on (the knob not turned off, an interactive session, `/bin/sh` present) and the agent tool switch is on (on by default here; `PLANNOTATOR_AGENT_TOOL=0` / `{ "agentTool": false }` turn it off; `resolveAgentToolEnabled` in `hooks/mod/enabled.ts`, read with the mod switch at the first `session.start` of the process, never re-read); with either switch off, in `-p`/SDK runs and on Windows nothing is registered and Claude keeps the CLI through the `plannotator` skill. With only the agent tool off, the rest of the mod runs: the slash commands, non-blocking ExitPlanMode, Ask this session, and the Bash take-over below, which stays because it adds nothing to Claude's context (it changes only what a `plannotator` command Claude already chose to run does). The engine names it `mcp__plannotator__plannotator` (the register call returns the full name, which `register.ts` keeps) and serves it through a loopback MCP server; the mod's `tool.call` hook answers every call itself (`{ result }` / `{ deny }`), so no other hook or permission prompt runs for it. Input: `{ action: "annotate" | "review" | "last", target?, gate? (annotate only), options?: { base? (review --base), markdown? (annotate --markdown) } }`, validated strictly (unknown keys, a target or base that would read as a flag, control characters, a field the action does not take; a `false` default is tolerated). The call becomes the words the slash command would carry (`plannotatorToolArgs`, one argument per element, never re-split) and goes through the SAME launch as the commands (`PlannotatorMod.open`: detached CLI, result file, bridge token, session tag, cleanup), so Ask this session works and the decision arrives later as a plugin turn. The tool result returns at once ("Opened <subject> in Plannotator: <url> … End your turn now and wait"); a bad call or a CLI startup error is an error result. A gated tool session (`gate: true`) is the one delivery difference: a bare Approve is submitted as a turn (`deliverApproval` on the launch record), because Claude was told to wait for the sign-off; the slash command's bare gated approval still only logs. Done and Close send nothing, as for the commands. A subagent may call the tool (its decision lands in the main session as a plugin turn), except `action: "last"`, which is refused there because it reads the main session's transcript. The contract (name, schema, description, validation, argument mapping, result text) lives once in `packages/shared/plannotator-tool.ts` for every host; the mod keeps a byte-for-byte copy of its CONTRACT section in `hooks/mod/tool.ts` and `tool.test.ts` fails when they differ (edit the shared file, then paste). The core `plannotator` skill carries one host-neutral line: use a `plannotator` tool when the agent has one. Plan review stays on ExitPlanMode. Checked live on 2.1.288: the tool is DEFERRED behind tool search (no `alwaysLoad` is possible through `$.tool.register`), so Claude sees only its name until it searches; with the updated skill it searched and called the tool for "open notes.md in plannotator", while a profile still holding the older installed skill text loaded that skill and ran the CLI instead.
 
-**Agent-run CLI commands are taken over (Bash).** Because the tool is deferred
-and the skill also documents the CLI, Claude sometimes runs
-`plannotator annotate x.html --gate --json` in Bash anyway; that blocked the
-session and started a server with no bridge token, so Ask AI offered separate
-SDK agents instead of "Ask this session". With the mod on, the `tool.call` hook
-on the MAIN LOOP's `Bash` parses the command with the host-neutral
-`plannotatorCommandToToolInput` (CONTRACT section of
-`packages/shared/plannotator-tool.ts`, so it is in the mod's copy too) and, when
-it returns a tool input, answers the call itself through the SAME `runTool` →
-`open` launch the tool uses (`hooks/mod/take-over.ts`): the command never runs,
-the Bash result is the Bash tool's own record `{ stdout: <the tool's opened
-text>, stderr: "", interrupted: false }` (a startup error is a `deny`), and a
-gated take-over delivers its bare approval as a turn exactly like a gated tool
-call. A subagent's Bash command always runs as written: a subagent may work in
-its own cwd or worktree, while the mod launches in the session's cwd, so its
-`review` or `annotate notes.md` would open the wrong diff or file. Taken over: ONE simple command (no
-`; & | < > ( )`, line break, `$`, backtick, unquoted glob/brace, comment, `~user`, unterminated
-quote; quoting follows `splitShellWords`, nothing is expanded) whose program is
-exactly `plannotator` (the binary on PATH; a path such as `./plannotator` or
-`/tmp/dev/plannotator` is a dev build and runs for real), subcommand
-`annotate` (one target, or several that all read as file paths, `looksLikeFilePath`: a separator, a leading `~` `.` `@`, or a file extension; they become `target: [...]`, a review of several files; plus `--gate`, `--markdown`), `review` (at most one target, `--base <ref>`),
-or `annotate-last` / `last` (no arguments); `--json` is accepted and dropped
-(the decision arrives as a message), and the result must pass
-`parsePlannotatorToolInput`. Everything else runs as written: other
-subcommands, every other flag (`--require-approval`, `--result-file`, `--hook`,
-`--tailscale`, `--static`, `--app`, `--no-jina`, `--render-html`,
-`--diff-type`, `--local`, `--patch-file`, `--stdin`, `--help`, ...), repeated
-flags, several targets that are not all file paths (prose, which the CLI's
-tolerant resolution reads) or several review targets, environment prefixes, and any compound command
-(`cd x && plannotator ...`, pipes, redirects, substitutions), so scripted
-strict gates keep the real CLI and its exit codes. With the mod off, in `-p`/SDK
-runs and on Windows nothing is taken over. The CLI the mod launches runs in the
-session's cwd (`$.process.run`'s default), the same as for the tool. Pi and
-OpenCode do not take over shell runs: there an agent-run `plannotator` command
-still runs the CLI (Pi registers the tool itself; see "Pi: the `plannotator`
-tool").
+**Contract v2: session ids, `list` and `close` (agent sessions, 0.29).** Every review the mod opens has a session id, `pn-` + the six hex digits that end its launch id (`sessionIdOf` in `controller.ts`; unique among the session's open launches). The tool result's first line is `Session: pn-3f2a9c`, and every decision turn's first line names it (`plannotatorDecisionHeading`: `Plannotator: notes.md (pn-3f2a9c) — Feedback · 3 comments.`); slash-command output is unchanged. `action: "list"` reports the reviews opened in THIS Claude session, by the tool or by the user's `/plannotator-*` commands (the launch store is already per session id; the global `sessions/` registry is never read): id, kind, subject, url, age, state and `unsent: N` from the server's `GET /api/host/status` (`unknown` for an older CLI). `unsent` counts only the reviewer's own draft comments (`countUnsentDraftComments`: entries without a `source`, so review-agent, WebMCP and linter findings are not counted, plus code review's PR description and PR comment notes). `action: "close"` takes `session: "pn-…"` or `"all"` and calls `POST /api/host/close` (see "Host session control" under Server API): the reviewer's Close, marked `closedBy: "agent"`, with the draft KEPT and the open tab told over the external-annotation SSE (`session-closed`, which the editor and review app show as "Closed by the Agent" with the unsent count). The result reports how many unsent comments stay saved as a draft. The copy promises no restore beyond each surface's own draft key (`agentClosedSubtitle`: annotate drafts come back for the same unchanged document, code review drafts for the same changes; path-keyed annotate drafts are #1710). Nothing is delivered for that review afterwards (the launch is marked `closedByAgent` and settles with one log line), except a decision record WITHOUT `closedBy`, which is the reviewer's and is delivered. Plan reviews are listed but never closed (`close all` skips them, a plan id is refused). An id this session did not open is "not found". Against an older CLI the mod falls back to `TERM` under the checks described in "Version skew" above (`stopArgv`), which ends the server without a decision and never deletes a draft. The contract also accepts `target` as a list for annotate (validated, duplicates dropped, a one-item list is the plain call): a review of several files (a bundle, see "Several files in one review" under the Annotate Flow). `plannotatorToolArgs` passes the paths as the CLI's arguments, one each, in order (a bare list entry such as `README` is passed as `./README`, so a missing one fails the whole list instead of being read as prose), and the session is named `plannotatorBundleSubject` ("3 files: spec.md, mock.html, notes.md"), in the opened text, the session list and the decision heading. The tool description says "Pass a list as `target` to review several files together, in the order you want them read." Version skew: a CLI that predates bundles answers several paths with its ambiguity error WITHOUT the bundle hint line (`isOlderCliBundleRefusal`, which compares against `PLANNOTATOR_BUNDLE_HINT_LINE`, a copy of `ANNOTATE_BUNDLE_HINT` pinned equal by `annotate-target.test.ts`); the mod then answers `PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT` ("update Plannotator to open several files at once") for the tool, and for `/plannotator-annotate` when every word reads as a file path (`isSeveralFilePaths`). There is no `reply` action: it was reserved for live comments and always errored, so it was taken out of the schema; it comes back with the comment loop. (The design record is not in this repo; what matters is written here.)
 
-**Plan review.** The `tool.call` hook on the main loop's ExitPlanMode resolves
-the plan (the plan file when it is an absolute `.md` regular file within the
-2 MB cap, else the inline `plan`: the #1667 rule), then:
-1. no review open: starts `plannotator claude-mod-plan` (internal subcommand,
-   `apps/hook/server/claude-mod-plan.ts`; stdin `{ plan, planFilePath,
-   revisionFile }`; the plan server with `planRevisions: true`) and answers
-   `{ deny }` with the waiting text (`waitingDenyText`). ExitPlanMode never runs,
-   so plan mode stays on.
-2. a review open: writes `revision.json` `{ seq, plan }`; the subcommand polls it
-   every 500 ms, pushes it with `updatePlan` and acks; the deny text says
-   "Plan vN replaced vN-1" (or, when a decision is already being recorded,
-   to wait for it). Spec open question 2 resolved like Pi: revisions go into the
-   same tab.
-3. the plan's SHA-256 (trailing whitespace ignored) equals an approval's: the
-   call passes (`next(e)`), and `classic.PermissionRequest` answers `allow`
-   with `updatedInput.plan` = the approved text (#1670's "execute what was
-   approved") and `setMode` to the reviewer's permission mode. Modules sit above
-   the settings hooks in that chain, so the plugin's own PermissionRequest
-   command hook never runs: no second review. A different plan opens a new
-   review instead.
-Decisions: deny and answers-only submit the denied / answered prompt; approval
-submits the approved (or approved-with-notes) prompt plus
-`PLAN_APPROVAL_NEXT_STEP` ("Call ExitPlanMode once more …"), the two-hop
-approval of spec open question 1 (the one-hop `$.tool.call` path is untested).
-The claim the subcommand records (`currentPlan` after each accepted revision) is
-what `approvedPlan` carries. If the plan server cannot start, the call falls
-back to Claude Code's own flow (and the classic hook). A subagent's
-ExitPlanMode keeps the classic flow. Not built: the edit guard (spec: deny
-Edit/Write while a plan is in review after the user leaves plan mode), the
-`AbovePrompt` band with Send now / Hold, the `/plannotator` sessions pane, the
-`UserMessage` / `ToolUse` render hooks, and `tab-closed` detection; a decision
-is always sent (`$.prompt.submit` waits for idle; draft text in the composer
-is left alone).
+**Agent-run CLI commands are taken over (Bash).** Because the tool is deferred and the skill also documents the CLI, Claude sometimes runs `plannotator annotate x.html --gate --json` in Bash anyway; that blocked the session and started a server with no bridge token, so Ask AI offered separate SDK agents instead of "Ask this session". With the mod on, the `tool.call` hook on the MAIN LOOP's `Bash` parses the command with the host-neutral `plannotatorCommandToToolInput` (CONTRACT section of `packages/shared/plannotator-tool.ts`, so it is in the mod's copy too) and, when it returns a tool input, answers the call itself through the SAME `runTool` → `open` launch the tool uses (`hooks/mod/take-over.ts`): the command never runs, the Bash result is the Bash tool's own record `{ stdout: <the tool's opened text>, stderr: "", interrupted: false }` (a startup error is a `deny`), and a gated take-over delivers its bare approval as a turn exactly like a gated tool call. A subagent's Bash command always runs as written: a subagent may work in its own cwd or worktree, while the mod launches in the session's cwd, so its `review` or `annotate notes.md` would open the wrong diff or file. Taken over: ONE simple command (no `; & | < > ( )`, line break, `$`, backtick, unquoted glob/brace, comment, `~user`, unterminated quote; quoting follows `splitShellWords`, nothing is expanded) whose program is exactly `plannotator` (the binary on PATH; a path such as `./plannotator` or `/tmp/dev/plannotator` is a dev build and runs for real), subcommand `annotate` (one target, or several that all read as file paths, `looksLikeFilePath`: a separator, a leading `~` `.` `@`, or a file extension; they become `target: [...]`, a review of several files; plus `--gate`, `--markdown`), `review` (at most one target, `--base <ref>`), or `annotate-last` / `last` (no arguments); `--json` is accepted and dropped (the decision arrives as a message), and the result must pass `parsePlannotatorToolInput`. Everything else runs as written: other subcommands, every other flag (`--require-approval`, `--result-file`, `--hook`, `--tailscale`, `--static`, `--app`, `--no-jina`, `--render-html`, `--diff-type`, `--local`, `--patch-file`, `--stdin`, `--help`, ...), repeated flags, several targets that are not all file paths (prose, which the CLI's tolerant resolution reads) or several review targets, environment prefixes, and any compound command (`cd x && plannotator ...`, pipes, redirects, substitutions), so scripted strict gates keep the real CLI and its exit codes. With the mod off, in `-p`/SDK runs and on Windows nothing is taken over. The CLI the mod launches runs in the session's cwd (`$.process.run`'s default), the same as for the tool. Pi and OpenCode do not take over shell runs: there an agent-run `plannotator` command still runs the CLI (Pi registers the tool itself; see "Pi: the `plannotator` tool").
 
-**Delivery.** Each decision is one plugin turn, in arrival order, prefixed
-`Plannotator: <subject> — <outcome>.`; a message over 12 KB is written in full
-to the launch's `feedback.md` and Claude is told to Read it (the feedback
-archive may be off, so the mod writes its own copy). Status line
-(`$.ui.status`): `<subject> · waiting for you` / `N open · …`; toasts for a plan
-waiting or replaced and for feedback received; `$.ui.log` for no-op decisions,
-stopped servers and reattachment.
+**Plan review.** The `tool.call` hook on the main loop's ExitPlanMode resolves the plan (the plan file when it is an absolute `.md` regular file within the 2 MB cap, else the inline `plan`: the #1667 rule), then:
 
-**Session tag.** `session.start` sets `PLANNOTATOR_SESSION_TAG=claude-code:<session id>`
-with `$.env.set`, so every process the session starts (Bash calls, hooks, the
-detached servers) inherits it; `registerCliSession` records it as
-`hostSession` in the `sessions/` registry, and `plannotator inbox mcp` sends
-as this session (the `plannotator_inbox` tool's author, so the reply wakes it).
-The tag follows `/clear` and an in-process resume: `currentMod` sets it again
-for the new id, at the latest on the next `turn.start`.
+1. no review open: starts `plannotator claude-mod-plan` (internal subcommand, `apps/hook/server/claude-mod-plan.ts`; stdin `{ plan, planFilePath, revisionFile }`; the plan server with `planRevisions: true`) and answers `{ deny }` with the waiting text (`waitingDenyText`). ExitPlanMode never runs, so plan mode stays on.
+2. a review open: writes `revision.json` `{ seq, plan }`; the subcommand polls it every 500 ms, pushes it with `updatePlan` and acks; the deny text says "Plan vN replaced vN-1" (or, when a decision is already being recorded, to wait for it). Spec open question 2 resolved like Pi: revisions go into the same tab.
+3. the plan's SHA-256 (trailing whitespace ignored) equals an approval's: the call passes (`next(e)`), and `classic.PermissionRequest` answers `allow` with `updatedInput.plan` = the approved text (#1670's "execute what was approved") and `setMode` to the reviewer's permission mode. Modules sit above the settings hooks in that chain, so the plugin's own PermissionRequest command hook never runs: no second review. A different plan opens a new review instead. Decisions: deny and answers-only submit the denied / answered prompt; approval submits the approved (or approved-with-notes) prompt plus `PLAN_APPROVAL_NEXT_STEP` ("Call ExitPlanMode once more …"), the two-hop approval of spec open question 1 (the one-hop `$.tool.call` path is untested). The claim the subcommand records (`currentPlan` after each accepted revision) is what `approvedPlan` carries. If the plan server cannot start, the call falls back to Claude Code's own flow (and the classic hook). A subagent's ExitPlanMode keeps the classic flow. Not built: the edit guard (spec: deny Edit/Write while a plan is in review after the user leaves plan mode), the `AbovePrompt` band with Send now / Hold, the `/plannotator` sessions pane, the `UserMessage` / `ToolUse` render hooks, and `tab-closed` detection; a decision is always sent (`$.prompt.submit` waits for idle; draft text in the composer is left alone).
 
-**Ask this session.** Every launched server gets a 32-byte hex token
-(`PLANNOTATOR_SESSION_BRIDGE_TOKEN`, `_HOST=claude-code`, `_MODES=turn`). Once
-the ready file names the port, the timer starts `createBridge` (`bridge.ts`, the
-pull-bridge client over `$.http.fetch` to `http://127.0.0.1:<port>`, no Origin):
-an `ask` is submitted as a real turn (`$.prompt.submit`), identified at
-`turn.start` by its header and last line (Claude Code frames a plugin prompt as
-"The plannotator plugin sent a message: …", seen live), streamed back from
-`turn.step` text/tool chunks, and finished from `turn.complete`'s `answer`.
-`busy` = a turn is running (pushed on `turn.start` / `turn.complete`, not only
-at the next poll); `interrupt` aborts the running turn (`$.turn.abort`);
-cancel aborts our own turn, or, while it is still queued, confirms at once and
-aborts its turn the moment it starts. Claude Code never raises a plugin's own hooks
-for a prompt its code submitted (the debug log says "skipped: re-entry"), so the
-mod's `prompt.submit` hook sees every OTHER prompt (the user's Enter, a
-notification, another plugin); a turn whose text is exactly one of those is
-never claimed, so a prompt the user typed can neither be streamed to
-Plannotator nor aborted by a cancel, whatever it says. Another plugin's prompt
-reaches `turn.start` inside the engine's "The <name> plugin sent a message:"
-frame while `prompt.submit` saw it bare, so the match also strips that frame.
-**Take-over** (`turns.ts`): a prompt typed or delivered while a turn runs fires
-`prompt.submit` at Enter with that turn's `turnId`, and the engine folds it
-into the turn's next model request. When that turn is our question's and the
-origin is on an ALLOWLIST of messages the model must now answer (`composer`,
-`bridge`, `slack-ping`, `channel`; never `peer` (owner's call: a peer
-session's reply streaming into the panel is better than losing the reviewer's
-answer), `task-notification`, `peer-send-message`, `scheduled-trigger`,
-`observer*`, `coordinator`,
-`projects-relay`, `auto-continuation`, `unclassified` or a kind added later),
-streaming stops the moment the prompt reaches the mod's `prompt.submit` hook,
-BEFORE `next(e)` runs the hooks beneath (a slow one cannot let the next step
-through); the take-over is confirmed when `next(e)` resolves with the prompt,
-and a prompt a hook beneath drops releases the hold. The step in flight was
-requested before their prompt, so its output is held and released when the
-question settles: at the turn's next `turn.step` (that request carries their
-prompt) as `done` when the response before it ended the answer (`stop` chunk
-`end_turn`, no tool call) and some answer text was shown, else as `taken_over`
-(a thinking-only final response would otherwise settle an empty answer); or at `turn.complete` when no
-step followed, as `done` with the turn's answer (their prompt then runs as a
-turn of its own). The note reads "You typed into this session…" for
-`composer` / `bridge` and the neutral "Another message entered this session…"
-otherwise. From the take-over on, a cancel closes only the question and an
-interrupt answers `ok: false`; Plannotator never aborts that turn. Plan review does not block the session
-under the mod, so the status is never `blocked` and plan review gets real turns
-too (verified live). Polls ask for 15 s (750 ms while our question streams, so
-deltas flush), and stop for good on 401/403/404/405/503 (`404` = an older CLI
-without the bridge), `closing`, or once the review settles. A loop that stops
-because the server stopped answering (six failures in a row; `$.http.fetch`
-gives up after 30 s, so a sleeping laptop or a paused server gets there in
-about three minutes) is not the end: `run()` reports why it ended
-(`BridgeEnd`), the controller clears the handle, and the timer starts a new
-loop with the same token after 5 s, doubling to 60 s while the server stays
-silent (`BRIDGE_RETRY_MS`), so Ask AI comes back once the server answers again.
-A poll answered `superseded: true` (another client polled the server after us)
-waits 10-15 s before polling again, instead of taking the server back at once
-and starting a busy loop with the other client.
+**Delivery.** Each decision is one plugin turn, in arrival order, prefixed `Plannotator: <subject> — <outcome>.`; a message over 12 KB is written in full to the launch's `feedback.md` and Claude is told to Read it (the feedback archive may be off, so the mod writes its own copy). Status line (`$.ui.status`): `<subject> · waiting for you` / `N open · …`; toasts for a plan waiting or replaced and for feedback received; `$.ui.log` for no-op decisions, stopped servers and reattachment.
+
+**Session tag.** `session.start` sets `PLANNOTATOR_SESSION_TAG=claude-code:<session id>` with `$.env.set`, so every process the session starts (Bash calls, hooks, the detached servers) inherits it; `registerCliSession` records it as `hostSession` in the `sessions/` registry, and `plannotator inbox mcp` sends as this session (the `plannotator_inbox` tool's author, so the reply wakes it). The tag follows `/clear` and an in-process resume: `currentMod` sets it again for the new id, at the latest on the next `turn.start`.
+
+**Ask this session.** Every launched server gets a 32-byte hex token (`PLANNOTATOR_SESSION_BRIDGE_TOKEN`, `_HOST=claude-code`, `_MODES=turn`). Once the ready file names the port, the timer starts `createBridge` (`bridge.ts`, the pull-bridge client over `$.http.fetch` to `http://127.0.0.1:<port>`, no Origin): an `ask` is submitted as a real turn (`$.prompt.submit`), identified at `turn.start` by its header and last line (Claude Code frames a plugin prompt as "The plannotator plugin sent a message: …", seen live), streamed back from `turn.step` text/tool chunks, and finished from `turn.complete`'s `answer`. `busy` = a turn is running (pushed on `turn.start` / `turn.complete`, not only at the next poll); `interrupt` aborts the running turn (`$.turn.abort`); cancel aborts our own turn, or, while it is still queued, confirms at once and aborts its turn the moment it starts. Claude Code never raises a plugin's own hooks for a prompt its code submitted (the debug log says "skipped: re-entry"), so the mod's `prompt.submit` hook sees every OTHER prompt (the user's Enter, a notification, another plugin); a turn whose text is exactly one of those is never claimed, so a prompt the user typed can neither be streamed to Plannotator nor aborted by a cancel, whatever it says. Another plugin's prompt reaches `turn.start` inside the engine's "The <name> plugin sent a message:" frame while `prompt.submit` saw it bare, so the match also strips that frame. **Take-over** (`turns.ts`): a prompt typed or delivered while a turn runs fires `prompt.submit` at Enter with that turn's `turnId`, and the engine folds it into the turn's next model request. When that turn is our question's and the origin is on an ALLOWLIST of messages the model must now answer (`composer`, `bridge`, `slack-ping`, `channel`; never `peer` (owner's call: a peer session's reply streaming into the panel is better than losing the reviewer's answer), `task-notification`, `peer-send-message`, `scheduled-trigger`, `observer*`, `coordinator`, `projects-relay`, `auto-continuation`, `unclassified` or a kind added later), streaming stops the moment the prompt reaches the mod's `prompt.submit` hook, BEFORE `next(e)` runs the hooks beneath (a slow one cannot let the next step through); the take-over is confirmed when `next(e)` resolves with the prompt, and a prompt a hook beneath drops releases the hold. The step in flight was requested before their prompt, so its output is held and released when the question settles: at the turn's next `turn.step` (that request carries their prompt) as `done` when the response before it ended the answer (`stop` chunk `end_turn`, no tool call) and some answer text was shown, else as `taken_over` (a thinking-only final response would otherwise settle an empty answer); or at `turn.complete` when no step followed, as `done` with the turn's answer (their prompt then runs as a turn of its own). The note reads "You typed into this session…" for `composer` / `bridge` and the neutral "Another message entered this session…" otherwise. From the take-over on, a cancel closes only the question and an interrupt answers `ok: false`; Plannotator never aborts that turn. Plan review does not block the session under the mod, so the status is never `blocked` and plan review gets real turns too (verified live). Polls ask for 15 s (750 ms while our question streams, so deltas flush), and stop for good on 401/403/404/405/503 (`404` = an older CLI without the bridge), `closing`, or once the review settles. A loop that stops because the server stopped answering (six failures in a row; `$.http.fetch` gives up after 30 s, so a sleeping laptop or a paused server gets there in about three minutes) is not the end: `run()` reports why it ended (`BridgeEnd`), the controller clears the handle, and the timer starts a new loop with the same token after 5 s, doubling to 60 s while the server stays silent (`BRIDGE_RETRY_MS`), so Ask AI comes back once the server answers again. A poll answered `superseded: true` (another client polled the server after us) waits 10-15 s before polling again, instead of taking the server back at once and starting a busy loop with the other client.
 
 **The Plannotator Inbox (`plannotator_inbox` and the reply wake, `inbox.ts`).** Where `PLANNOTATOR_INBOX_TOOL` / `inboxTool` allows it at the first `session.start` (on by default here), `register.ts` reads the Inbox's tool list once (`discoverInboxTools`: `tools/list` on its `/mcp`; a stopped Inbox is described by the list it last answered with, kept in `$.store` as `inboxTools`; with neither, the list bundled with the mod, `INBOX_DEFAULT_TOOLS` in `inbox-default-tools.ts`, generated from a real Inbox by `bun run scripts/sync-mod-inbox-tools.ts` and pinned to one by `inbox-default-tools.test.ts`) and registers `plannotator_inbox` (`inboxAgentTool`), a SEPARATE tool, never actions on `plannotator`. So Claude Code has the tool before this computer ever ran the Inbox: the first call starts it. With no `inbox/inbox.json` the link stays silent: no HTTP request and no file (no lease, no claims folder) until a call starts the Inbox, and the wake polls from the next tick after. With the tool, `inbox/inbox.json` present at the first `session.start` (an Inbox has run here) and `inboxReminder` on (default), a `prompt.context` hook adds the `plannotatorInbox` block (`withInboxReminder`, the line naming the tool's registered full name) to the conversation's first message, once per conversation (see `inboxReminder` under Config-only settings). The session's `PlannotatorMod` owns an `InboxLink` (one per session id, so `/clear` and an in-process resume follow the new id: the old link is disposed at `session.end` and the next hook makes one for the new id). A call (`tool.call`, answered by the mod) re-reads the registry, checks health against its `serverSession`, starts a stopped Inbox with `plannotator inbox --background` (a one-shot that detaches the Inbox into its own session and waits for it; never a browser tab), and proxies to `/mcp` with `project_path` = `$.session.cwd()` (or the agent's optional `project_path`, resolved against it by `INBOX_PROJECT_DIR_SCRIPT` and refused before the Inbox is reached when it is not an existing folder) and `agent_session` = the host's real session id; `wait_for_reply` is held to 25 s through the tool (`$.http.fetch` gives up at 30 s). The wake: a 1 s `$.clock.every` tick long-polls `/api/inbox/bridge/poll` (20 s) with a 5 to 60 s backoff that never gives up; a reply waits in the mod until the session has been idle for two ticks (a pending `$.prompt.submit` cannot be withdrawn, so a prompt the person typed, or a `/clear`, queued during a turn goes first), is checked once more with the Inbox (an agent may have read it meanwhile), claimed once across processes (`INBOX_CLAIM_SCRIPT`: mkdir of `claude-code-mod/<session>/inbox/claims/<reply id>`), submitted (`inboxWakeText`), and acknowledged (`delivered`, retried until the Inbox answers). A prompt typed into the reply's own turn takes it over as Claude Code folds it in; the mod never aborts it and never delivers the reply again. Two processes on one session: the session's inbox lease (`claude-code-mod/<session>/inbox/watcher.json`, the rules of the review watcher lease: the person's last process wins, 20 s stale) picks the one that polls and delivers, and the claim makes a lease race harmless; a claimant writes `alive` while its turn waits, and a reply whose claimant stopped for 60 s without `delivered` is reported once with a toast (the only toast the connection raises); one marked `delivered` whose acknowledgement was lost is acknowledged by the other process. Nothing touches the system prompt; the tool list is fixed per process. Version skew: an Inbox without the bridge route (404) just leaves the poll backing off; an action the running Inbox lost answers "update Plannotator"; a `plannotator` without the `inbox` subcommand answers that the binary has no Inbox.
 
-**Tests.** Bun: `apps/hook/hooks/mod/*.test.ts` (controller flows over an
-in-memory `Host`, delivery, shell words, and `bridge.test.ts` against the REAL
-server half `createPullSessionBridge`), `apps/hook/server/host-result.test.ts`,
-`apps/hook/server/claude-mod-plan.test.ts` (the subcommand as a process:
-revision → tab → approval carries the revised text; answers-only),
-`apps/hook/server/host-messages.test.ts` (`annotate-last --stdin` as a process:
-the messages file yields the picker, a malformed one exits 1, plain `--stdin`
-unchanged). Engine
-harness: `apps/hook/tests/register.test.ts` via `scripts/test-claude-code-mod.sh`
-(stages the plugin without the CLI, whose bun tests `claude plugin test` would
-otherwise try to load; bun skips `apps/hook/tests/` through `pathIgnorePatterns`).
-Typecheck: `apps/hook/hooks/mod/tsconfig.json` (no DOM, no Node; `globals.d.ts`
-declares the few web APIs a hooks module has). `PLANNOTATOR_MOD_DEBUG=1` writes
-`claude-code-mod/debug.log` in the data dir. The Inbox connection is proved against a REAL Inbox in `apps/hook/hooks/mod/inbox.test.ts`: `plannotator inbox --background` under a temp data dir (the compiled binary when `PLANNOTATOR_INBOX_TEST_BINARY` names one, as `.github/workflows/inbox-claude-code.yml` runs it; the CLI from source otherwise) and the mod's own code on a Host of real processes, HTTP and files (`testing/claude-session.ts`, which simulates the conversation the way `register.ts` feeds it): with no registry the tool comes from the bundled list, nothing polls or writes, and the first call starts the Inbox and lands its message, after which the wake polls; the tool carries what the Inbox's `/mcp` offers, `send_message` lands a thread, the window's Send arrives once as a turn with the stable header and the reply verbatim (delivered, then replied), a typed prompt goes first and takes the reply's turn over, `/clear` follows the new id, two processes deliver once, and a dead Inbox is started by the first call with no browser tab. `INBOX_PROOF_DIR=<dir>` keeps a transcript per proof. The engine harness (`apps/hook/tests/register.test.ts`) covers the wiring with the engine's own `$`.
+**Tests.** Bun: `apps/hook/hooks/mod/*.test.ts` (controller flows over an in-memory `Host`, delivery, shell words, and `bridge.test.ts` against the REAL server half `createPullSessionBridge`), `apps/hook/server/host-result.test.ts`, `apps/hook/server/claude-mod-plan.test.ts` (the subcommand as a process: revision → tab → approval carries the revised text; answers-only), `apps/hook/server/host-messages.test.ts` (`annotate-last --stdin` as a process: the messages file yields the picker, a malformed one exits 1, plain `--stdin` unchanged). Engine harness: `apps/hook/tests/register.test.ts` via `scripts/test-claude-code-mod.sh` (stages the plugin without the CLI, whose bun tests `claude plugin test` would otherwise try to load; bun skips `apps/hook/tests/` through `pathIgnorePatterns`). Typecheck: `apps/hook/hooks/mod/tsconfig.json` (no DOM, no Node; `globals.d.ts` declares the few web APIs a hooks module has). `PLANNOTATOR_MOD_DEBUG=1` writes `claude-code-mod/debug.log` in the data dir. The Inbox connection is proved against a REAL Inbox in `apps/hook/hooks/mod/inbox.test.ts`: `plannotator inbox --background` under a temp data dir (the compiled binary when `PLANNOTATOR_INBOX_TEST_BINARY` names one, as `.github/workflows/inbox-claude-code.yml` runs it; the CLI from source otherwise) and the mod's own code on a Host of real processes, HTTP and files (`testing/claude-session.ts`, which simulates the conversation the way `register.ts` feeds it): with no registry the tool comes from the bundled list, nothing polls or writes, and the first call starts the Inbox and lands its message, after which the wake polls; the tool carries what the Inbox's `/mcp` offers, `send_message` lands a thread, the window's Send arrives once as a turn with the stable header and the reply verbatim (delivered, then replied), a typed prompt goes first and takes the reply's turn over, `/clear` follows the new id, two processes deliver once, and a dead Inbox is started by the first call with no browser tab. `INBOX_PROOF_DIR=<dir>` keeps a transcript per proof. The engine harness (`apps/hook/tests/register.test.ts`) covers the wiring with the engine's own `$`.
 
 ### OpenCode 2: the `plannotator` tool
 
-The OpenCode 2 plugin (`apps/opencode-plugin/server.ts`, `registerPlannotatorTool`)
-registers the same `plannotator` tool the Claude Code mod does, through
-`ctx.tool.transform` → `tools.add`, with the shared contract itself
-(`PLANNOTATOR_TOOL_NAME` / `_DESCRIPTION` / `_INPUT_SCHEMA` and
-`parsePlannotatorToolInput` from `packages/shared/plannotator-tool.ts`, never a
-copy; `plannotator-tool.test.ts` checks the registered schema IS the shared
-object). It is OFF by default on OpenCode 2; turned on (`PLANNOTATOR_AGENT_TOOL=1`
-/ `{ "agentTool": true }`, `resolveAgentTool(loadConfig(), process.env,
-"opencode")`, read once at plugin setup; a change applies when OpenCode
-restarts) it is registered for every workflow (`manual` included), and not at
-all where the decision could never come back: a tool draft without `add` (an
-older V2 host, probed inside the callback like the native commands' draft) or
-a session domain without `prompt`. OpenCode 1 gets no tool in 0.29 (design
-decision; its `plugin.tool` route is feasible).
+The OpenCode 2 plugin (`apps/opencode-plugin/server.ts`, `registerPlannotatorTool`) registers the same `plannotator` tool the Claude Code mod does, through `ctx.tool.transform` → `tools.add`, with the shared contract itself (`PLANNOTATOR_TOOL_NAME` / `_DESCRIPTION` / `_INPUT_SCHEMA` and `parsePlannotatorToolInput` from `packages/shared/plannotator-tool.ts`, never a copy; `plannotator-tool.test.ts` checks the registered schema IS the shared object). It is OFF by default on OpenCode 2; turned on (`PLANNOTATOR_AGENT_TOOL=1` / `{ "agentTool": true }`, `resolveAgentTool(loadConfig(), process.env, "opencode")`, read once at plugin setup; a change applies when OpenCode restarts) it is registered for every workflow (`manual` included), and not at all where the decision could never come back: a tool draft without `add` (an older V2 host, probed inside the callback like the native commands' draft) or a session domain without `prompt`. OpenCode 1 gets no tool in 0.29 (design decision; its `plugin.tool` route is feasible).
 
-**Open (annotate, review, last).** Each call runs the SAME launch the native
-slash commands use (`runNativeCommand` → `handleCliCommand`: a `plannotator`
-CLI child, the pull-bridge token so "Ask this session" works, the ready file,
-the decision delivered later to the calling session with `session.prompt`),
-and the tool returns as soon as the ready file names the url (up to 45 s for
-review, 15 s otherwise, then the "starting" text): `Session: pn-…` plus
-`plannotatorToolOpenedText`. A refused argument or the CLI's startup error is
-the result text (`Plannotator could not start: …`; results are always text,
-since the promise adapter turns a rejected `execute` into a defect). The
-annotate target is passed as ONE argument (`toolLaunchRequest` builds
-`ParsedAnnotateArgs` instead of re-parsing a string, so `my notes.md` stays one
-path); review words are quoted for `parseReviewArgs`' string form
-(`quoteReviewWord`). A gated tool session delivers its bare approval
-(`Plannotator: notes.md (pn-…) — Approved.`), like the mod; a slash command's
-bare gated approval still sends nothing. A list of files (two or more after the
-contract drops duplicates) opens ONE bundle review through the same launch:
-`handleCliCommand`'s `annotateBundle` passes each entry as its own CLI argument
-in the agent's order (never re-split, and a single tool target is never read as
-several words), the subject is `plannotatorBundleSubject` (`2 files: a.md,
-b.html`) in the result, `list` and the decision heading, and the feedback is
-framed under `Files: …` as the slash command's bundle is. An older CLI's
-several-paths ambiguity error (`isOlderCliBundleRefusal`) makes the result
-`PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT`. When a launch
-answered "starting" and its CLI then fails before the page opens, the session
-gets one message (`plannotatorLateFailureText`: `Plannotator: notes.md (pn-…) —
-Did not open.` plus the CLI's error), delivered with `session.prompt`
-(`queue`), so neither the agent nor the person waits for a decision that never
-comes; OpenCode 2's plugin context has no toast surface, so that transcript
-message is the visible signal. A command that merely ends without a ready file
-sends nothing (a CLI older than 0.19.24 writes none and delivers its decision
-at exit). Subagents work as on the mod: a subagent's (child) session resolves
-to its root session (`resolveRootSession` walks `parentID`), which owns the
-review, gets its decision and lists or closes it; only `last` is refused from a
-subagent (`PLANNOTATOR_TOOL_SUBAGENT_LAST_TEXT`, the mod's wording), since it
-reads the main session's messages. Ask this session for such a review asks the
-root session. Not verified live: delivery to the root while it still waits on
-the subagent relies on `queue` delivery. A tool launch posts its session-URL
-notice into the CALLING session (a subagent's own session, never the root that
-receives the decision) and only while the tool call is still open
-(`createV2BridgeClient`'s `notice: { sessionID, open }`, closed the moment
-`runPlannotatorTool` answers), so the notice is always promoted inside the
-caller's running turn; the tool's answer already carries the URL, and a server
-that comes up after a "starting" answer posts no notice (the URL is in `list`
-and the log). Posting it into the root was a leak (0.28.5 smoke, live on
-2.0.22): a background subagent's root, or the parent of an API-created child
-session, is idle, so the pending steer sat there and was promoted ALONE as a
-model turn when the root next woke (the queued decision promotes one row at a
-time), and the model answered "Plannotator session ready: <url>". With the
-notice always inside a running turn, tool launches always queue their decision
-(`alwaysQueue`; co-promotion is also only attempted for a notice in the
-decision's own session), since the slash commands' co-promoting steer (#1515)
-would push a late decision into a running turn. No
-shell take-over: nothing in the OpenCode 2 plugin API can answer a shell call.
+**Open (annotate, review, last).** Each call runs the SAME launch the native slash commands use (`runNativeCommand` → `handleCliCommand`: a `plannotator` CLI child, the pull-bridge token so "Ask this session" works, the ready file, the decision delivered later to the calling session with `session.prompt`), and the tool returns as soon as the ready file names the url (up to 45 s for review, 15 s otherwise, then the "starting" text): `Session: pn-…` plus `plannotatorToolOpenedText`. A refused argument or the CLI's startup error is the result text (`Plannotator could not start: …`; results are always text, since the promise adapter turns a rejected `execute` into a defect). The annotate target is passed as ONE argument (`toolLaunchRequest` builds `ParsedAnnotateArgs` instead of re-parsing a string, so `my notes.md` stays one path); review words are quoted for `parseReviewArgs`' string form (`quoteReviewWord`). A gated tool session delivers its bare approval (`Plannotator: notes.md (pn-…) — Approved.`), like the mod; a slash command's bare gated approval still sends nothing. A list of files (two or more after the contract drops duplicates) opens ONE bundle review through the same launch: `handleCliCommand`'s `annotateBundle` passes each entry as its own CLI argument in the agent's order (never re-split, and a single tool target is never read as several words), the subject is `plannotatorBundleSubject` (`2 files: a.md, b.html`) in the result, `list` and the decision heading, and the feedback is framed under `Files: …` as the slash command's bundle is. An older CLI's several-paths ambiguity error (`isOlderCliBundleRefusal`) makes the result `PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT`. When a launch answered "starting" and its CLI then fails before the page opens, the session gets one message (`plannotatorLateFailureText`: `Plannotator: notes.md (pn-…) — Did not open.` plus the CLI's error), delivered with `session.prompt` (`queue`), so neither the agent nor the person waits for a decision that never comes; OpenCode 2's plugin context has no toast surface, so that transcript message is the visible signal. A command that merely ends without a ready file sends nothing (a CLI older than 0.19.24 writes none and delivers its decision at exit). Subagents work as on the mod: a subagent's (child) session resolves to its root session (`resolveRootSession` walks `parentID`), which owns the review, gets its decision and lists or closes it; only `last` is refused from a subagent (`PLANNOTATOR_TOOL_SUBAGENT_LAST_TEXT`, the mod's wording), since it reads the main session's messages. Ask this session for such a review asks the root session. Not verified live: delivery to the root while it still waits on the subagent relies on `queue` delivery. A tool launch posts its session-URL notice into the CALLING session (a subagent's own session, never the root that receives the decision) and only while the tool call is still open (`createV2BridgeClient`'s `notice: { sessionID, open }`, closed the moment `runPlannotatorTool` answers), so the notice is always promoted inside the caller's running turn; the tool's answer already carries the URL, and a server that comes up after a "starting" answer posts no notice (the URL is in `list` and the log). Posting it into the root was a leak (0.28.5 smoke, live on 2.0.22): a background subagent's root, or the parent of an API-created child session, is idle, so the pending steer sat there and was promoted ALONE as a model turn when the root next woke (the queued decision promotes one row at a time), and the model answered "Plannotator session ready: <url>". With the notice always inside a running turn, tool launches always queue their decision (`alwaysQueue`; co-promotion is also only attempted for a notice in the decision's own session), since the slash commands' co-promoting steer (#1515) would push a late decision into a running turn. No shell take-over: nothing in the OpenCode 2 plugin API can answer a shell call.
 
-**Session ids, list and close.** `OpenCodeLaunchRegistry` (one per plugin
-instance) records every review a session opens: tool calls, its slash commands
-(`runNativeCommand` with `launches`), and its `submit_plan` review (listed,
-never closable). Every recorded launch's decision message starts with
-`plannotatorDecisionHeading` (`withDecisionHeading` in `cli-bridge.ts`), slash
-commands included, so `list` and the decision name the same id. Its outcome
-uses the mod's words: `Feedback · N comments`, `Approved with notes · N
-comments`, `Approved`, and for code review (local or PR) `Changes requested ·
-N comments`. The count comes from the CLI's additive `annotationCount` on the
-`annotate --json`, `opencode-annotate-last` and `opencode-review` records (an
-older CLI omits it and the heading has no count). A PR-platform status post
-reads `Review posted` (`PLANNOTATOR_OUTCOME_REVIEW_POSTED`, the same words as Pi) and is decided by the record's `platform` flag (#1719;
-`isPlatformPost`, falling back to `isPRMode` only for a CLI without the flag),
-never inferred from zero annotations, so description-only PR feedback is
-`Changes requested`. `list` and
-`close` see only the calling OpenCode session's launches (never the global
-`sessions/` registry; another session's id is "not found"). `list` reads
-`GET /api/host/status` with the launch's token for `unsent` and `decided`
-(`readHostStatusAnswer`; `unknown` for an older CLI). `close` posts
-`POST /api/host/close` and reads the answer with `classifyHostCloseAnswer`
-(`packages/shared/host-control.ts`, the mod's rule): closed (draft kept, the
-tab told, nothing delivered, since the CLI's record is then `dismissed`),
-decided (the reviewer's decision is on its way), refused, turned off (left
-running; the text says remote mode only when the ready file did, and otherwise
-names a server started without a host token), or not answering (left
-running). `close all` skips plan reviews silently; only an explicit plan id
-gets the "not closable" line. A close that stopped an older CLI is logged as
-the agent's close, not as a CLI failure (`isClosedByAgent`). Only a server that
-answered as an older Plannotator without the endpoint (an uncoded JSON `404`
-or its app page) is stopped instead: SIGTERM to the plugin's own child process
-(`terminate` from `runPlannotatorCli`'s observer), which never deletes a
-draft; a decision such a CLI is still publishing is lost, as on the mod.
+**Session ids, list and close.** `OpenCodeLaunchRegistry` (one per plugin instance) records every review a session opens: tool calls, its slash commands (`runNativeCommand` with `launches`), and its `submit_plan` review (listed, never closable). Every recorded launch's decision message starts with `plannotatorDecisionHeading` (`withDecisionHeading` in `cli-bridge.ts`), slash commands included, so `list` and the decision name the same id. Its outcome uses the mod's words: `Feedback · N comments`, `Approved with notes · N comments`, `Approved`, and for code review (local or PR) `Changes requested · N comments`. The count comes from the CLI's additive `annotationCount` on the `annotate --json`, `opencode-annotate-last` and `opencode-review` records (an older CLI omits it and the heading has no count). A PR-platform status post reads `Review posted` (`PLANNOTATOR_OUTCOME_REVIEW_POSTED`, the same words as Pi) and is decided by the record's `platform` flag (#1719; `isPlatformPost`, falling back to `isPRMode` only for a CLI without the flag), never inferred from zero annotations, so description-only PR feedback is `Changes requested`. `list` and `close` see only the calling OpenCode session's launches (never the global `sessions/` registry; another session's id is "not found"). `list` reads `GET /api/host/status` with the launch's token for `unsent` and `decided` (`readHostStatusAnswer`; `unknown` for an older CLI). `close` posts `POST /api/host/close` and reads the answer with `classifyHostCloseAnswer` (`packages/shared/host-control.ts`, the mod's rule): closed (draft kept, the tab told, nothing delivered, since the CLI's record is then `dismissed`), decided (the reviewer's decision is on its way), refused, turned off (left running; the text says remote mode only when the ready file did, and otherwise names a server started without a host token), or not answering (left running). `close all` skips plan reviews silently; only an explicit plan id gets the "not closable" line. A close that stopped an older CLI is logged as the agent's close, not as a CLI failure (`isClosedByAgent`). Only a server that answered as an older Plannotator without the endpoint (an uncoded JSON `404` or its app page) is stopped instead: SIGTERM to the plugin's own child process (`terminate` from `runPlannotatorCli`'s observer), which never deletes a draft; a decision such a CLI is still publishing is lost, as on the mod.
 
-Tests: `apps/opencode-plugin/plannotator-tool.test.ts` (registration against
-older drafts and without `prompt`, refusals, and the real launch path against a
-stub CLI that serves the real host-control guards: open → url and id → list →
-decision heading in the right session, gated bare approval, close with the
-token, turned-off close leaves the server up, older CLI stopped, startup
-error, a slash command listed). Checked live on OpenCode 2.0.22 with a fake
-model: the model's tool call opened annotate and review, `list` showed the
-server's count, the reviewer's feedback and a gated approval arrived as new
-turns headed with the id, `close all` closed a review holding 2 draft comments
-with no turn delivered, and Ask AI showed "Ask this session". A list target
-(`["notes.md", "mock.html"]`) opened one `annotate-bundle` session in that
-order, `list` named it `2 files: notes.md, mock.html`, its feedback arrived
-headed `— Feedback · 2 comments.` under `Files: notes.md, mock.html`, and
-`close all` closed a second bundle.
+Tests: `apps/opencode-plugin/plannotator-tool.test.ts` (registration against older drafts and without `prompt`, refusals, and the real launch path against a stub CLI that serves the real host-control guards: open → url and id → list → decision heading in the right session, gated bare approval, close with the token, turned-off close leaves the server up, older CLI stopped, startup error, a slash command listed). Checked live on OpenCode 2.0.22 with a fake model: the model's tool call opened annotate and review, `list` showed the server's count, the reviewer's feedback and a gated approval arrived as new turns headed with the id, `close all` closed a review holding 2 draft comments with no turn delivered, and Ask AI showed "Ask this session". A list target (`["notes.md", "mock.html"]`) opened one `annotate-bundle` session in that order, `list` named it `2 files: notes.md, mock.html`, its feedback arrived headed `— Feedback · 2 comments.` under `Files: notes.md, mock.html`, and `close all` closed a second bundle.
 
 ### T3 Code: Ask this session through an optional Claude hook (opt-in, unreleased)
 
-`packages/t3-code` (user notes in its README). T3 Code runs Claude through the
-Agent SDK, which loads `~/.claude/settings.json` hooks, so a Claude Bash hook
-connects ordinary `plannotator review` / `annotate` / `last` commands in a T3
-conversation to that conversation: Ask this session becomes a T3 turn, and the
-decision arrives as a T3 message. It uses T3's existing MCP API as a client
-(no T3 change, no provider-side MCP server, no skill change). Nothing of it
-runs for anyone who did not opt in.
+`packages/t3-code` (user notes in its README). T3 Code runs Claude through the Agent SDK, which loads `~/.claude/settings.json` hooks, so a Claude Bash hook connects ordinary `plannotator review` / `annotate` / `last` commands in a T3 conversation to that conversation: Ask this session becomes a T3 turn, and the decision arrives as a T3 message. It uses T3's existing MCP API as a client (no T3 change, no provider-side MCP server, no skill change). Nothing of it runs for anyone who did not opt in.
 
-- **Opt in / out:** `install.sh --with-t3` writes one `PreToolUse` `Bash` hook
-  into `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` (`t3-hook install`,
-  `packages/t3-code/install-hook.ts`: other hooks and settings kept, a
-  `.plannotator-t3.bak` backup before the first change); `--without-t3`
-  removes only it. Both are remembered in `install-flags.json` (`with-t3`,
-  `without-t3`; POSIX only, no PowerShell spelling) and skipped by
-  `--minimal`; a failing step warns and never aborts the install. Without a
-  flag the installer touches nothing T3. `plannotator t3 login --url <T3 MCP
-  URL>` authorizes once (OAuth, PKCE); `plannotator t3 logout --url …` stops
-  that endpoint's workers and deletes the saved grant. `t3` and `t3-hook` are
-  in `HIDDEN_SUBCOMMANDS`.
-- **The gate (per Bash call cost):** the hook runs on every Bash call of every
-  Claude session that loads the settings file. The command is
-  `case "$CLAUDE_CODE_ENTRYPOINT" in sdk*) PLANNOTATOR_DATA_DIR=… '<binary>' t3-hook;; esac`
-  (`t3HookCommand`, `packages/shared/t3-hook-command.ts`): only an Agent SDK
-  session (`sdk-ts`, …) starts the binary; an interactive `claude` (`cli`)
-  is answered by the shell with no output (~3 ms instead of ~290 ms of CLI
-  startup). The binary repeats the check as the first statement of
-  `apps/hook/server/index.ts` and in `prepareT3Hook`. Inside an SDK session
-  the hook routes only when a saved grant exists and T3 shows the exact
-  running tool call (`toolu_…`, Bedrock/Vertex ids included) owned by one
-  conversation in the same folder; otherwise, and on any error, it answers
-  `{}` (the command runs as written) and logs to `t3-code/hook.log`. The
-  whole lookup, connecting included, is bounded at 6.5 s, under Claude's
-  10 s hook timeout.
-  Limits: the gate opens for EVERY Agent SDK session, not only T3's:
-  `claude -p` (`sdk-cli`), other SDK apps, and Plannotator's own Claude
-  review-agent jobs (which load user settings). There an opted-in user pays
-  the binary's start (~320 ms) per Bash call, and the hook then finds no T3
-  owner and answers `{}`. A Claude whose cwd is below the thread's root (it
-  `cd`'d into a subfolder) is not routed: the command runs as the ordinary,
-  blocking CLI. Claude Code matches permission rules against the rewritten
-  command (`plannotator t3-hook open …`), not what Claude typed (from the
-  hooks contract; not checked live).
-  The launch file under `t3-code/hooks/` is removed after one use, whether
-  the open succeeds or fails.
-- **Worker:** one detached `plannotator t3 serve` per thread (registry
-  `t3-code/<endpoint>/threads/<thread>/daemon.json`, token-guarded loopback
-  routes `/health`, `/review`, `/stop`) launches the review CLI with a pull
-  bridge (`PLANNOTATOR_SESSION_BRIDGE_HOST=t3`), long-polls it, and delivers
-  the host result record. It exits after 10 min with no open review, no
-  pending delivery and no review request (`PLANNOTATOR_T3_WORKER_IDLE_MS`);
-  the next command starts a new one (a request that meets one that just
-  exited is retried once). The OAuth token is read per request and a refused
-  MCP session is reopened, so a new login applies without a restart; only a
-  delivery already attempted under the old grant is refused (T3's idempotency
-  namespace changed). A review whose server died without a decision, a
-  launch that never came up (no ready line within 60 s, or its CLI gone,
-  e.g. the worker was killed while opening it), or a refused delivery stops
-  being waited on, so no later worker inherits it. A settled review drops its
-  bridge token from `launch.json` at once; its folder is pruned on worker
-  start and idle exit after 24 h (7 days for failed or refused ones).
-- **Decisions** (`packages/t3-code/decision.ts`) are worded exactly as the
-  Claude Code mod words them (`decision.test.ts` compares against the mod's
-  `deliveryFor`): `Changes requested · N comments`, LGTM / Done / Close only
-  logged (a gated annotate approval is sent), over 12 KB written to the
-  review's `feedback.md` and named in the message (T3 caps a message at
-  120,000 characters). One deliberate difference: a review posted to the PR
-  platform is sent as `Review posted` with its status line. `last` skips
-  messages from runs still going (the run that called it).
-- **UI:** the bridge advertises `interruptible: false` (pull poll body →
-  `sessionBridge.interruptible` on `/api/ai/capabilities`; absent for every
-  other host and older servers), and the Ask AI panels then offer no
-  "Interrupt and ask now" and label Stop as "Stop listening".
-- **Data:** `<data dir>/t3-code/` (grants, hook launches, review results,
-  pending deliveries, `feedback.md`, logs; feedback and conversation text,
-  nothing pruned). `isAllowedHostResultPath` accepts `result.json` under it.
-  Uninstall stops running workers (dry run lists them), removes the hook for
-  the installed binary and the `settings.json.plannotator-t3.bak` backup the
-  hook install made; `--purge` deletes `t3-code/`.
-- **Tests:** `bun test packages/t3-code` (unit); with
-  `T3_TEST_EXECUTABLE=<compiled binary>` also the end-to-end proof against a
-  scripted T3 MCP server (`connected-session.test.ts`, run on the compiled
-  binary in `test.yml`); `scripts/install.test.ts` ("optional T3 hook"),
-  `packages/server/uninstall.test.ts`, `packages/ai/session-bridge-pull.test.ts`.
+- **Opt in / out:** `install.sh --with-t3` writes one `PreToolUse` `Bash` hook into `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` (`t3-hook install`, `packages/t3-code/install-hook.ts`: other hooks and settings kept, a `.plannotator-t3.bak` backup before the first change); `--without-t3` removes only it. Both are remembered in `install-flags.json` (`with-t3`, `without-t3`; POSIX only, no PowerShell spelling) and skipped by `--minimal`; a failing step warns and never aborts the install. Without a flag the installer touches nothing T3. `plannotator t3 login --url <T3 MCP URL>` authorizes once (OAuth, PKCE); `plannotator t3 logout --url …` stops that endpoint's workers and deletes the saved grant. `t3` and `t3-hook` are in `HIDDEN_SUBCOMMANDS`.
+- **The gate (per Bash call cost):** the hook runs on every Bash call of every Claude session that loads the settings file. The command is `case "$CLAUDE_CODE_ENTRYPOINT" in sdk*) PLANNOTATOR_DATA_DIR=… '<binary>' t3-hook;; esac` (`t3HookCommand`, `packages/shared/t3-hook-command.ts`): only an Agent SDK session (`sdk-ts`, …) starts the binary; an interactive `claude` (`cli`) is answered by the shell with no output (~3 ms instead of ~290 ms of CLI startup). The binary repeats the check as the first statement of `apps/hook/server/index.ts` and in `prepareT3Hook`. Inside an SDK session the hook routes only when a saved grant exists and T3 shows the exact running tool call (`toolu_…`, Bedrock/Vertex ids included) owned by one conversation in the same folder; otherwise, and on any error, it answers `{}` (the command runs as written) and logs to `t3-code/hook.log`. The whole lookup, connecting included, is bounded at 6.5 s, under Claude's 10 s hook timeout. Limits: the gate opens for EVERY Agent SDK session, not only T3's: `claude -p` (`sdk-cli`), other SDK apps, and Plannotator's own Claude review-agent jobs (which load user settings). There an opted-in user pays the binary's start (~320 ms) per Bash call, and the hook then finds no T3 owner and answers `{}`. A Claude whose cwd is below the thread's root (it `cd`'d into a subfolder) is not routed: the command runs as the ordinary, blocking CLI. Claude Code matches permission rules against the rewritten command (`plannotator t3-hook open …`), not what Claude typed (from the hooks contract; not checked live). The launch file under `t3-code/hooks/` is removed after one use, whether the open succeeds or fails.
+- **Worker:** one detached `plannotator t3 serve` per thread (registry `t3-code/<endpoint>/threads/<thread>/daemon.json`, token-guarded loopback routes `/health`, `/review`, `/stop`) launches the review CLI with a pull bridge (`PLANNOTATOR_SESSION_BRIDGE_HOST=t3`), long-polls it, and delivers the host result record. It exits after 10 min with no open review, no pending delivery and no review request (`PLANNOTATOR_T3_WORKER_IDLE_MS`); the next command starts a new one (a request that meets one that just exited is retried once). The OAuth token is read per request and a refused MCP session is reopened, so a new login applies without a restart; only a delivery already attempted under the old grant is refused (T3's idempotency namespace changed). A review whose server died without a decision, a launch that never came up (no ready line within 60 s, or its CLI gone, e.g. the worker was killed while opening it), or a refused delivery stops being waited on, so no later worker inherits it. A settled review drops its bridge token from `launch.json` at once; its folder is pruned on worker start and idle exit after 24 h (7 days for failed or refused ones).
+- **Decisions** (`packages/t3-code/decision.ts`) are worded exactly as the Claude Code mod words them (`decision.test.ts` compares against the mod's `deliveryFor`): `Changes requested · N comments`, LGTM / Done / Close only logged (a gated annotate approval is sent), over 12 KB written to the review's `feedback.md` and named in the message (T3 caps a message at 120,000 characters). One deliberate difference: a review posted to the PR platform is sent as `Review posted` with its status line. `last` skips messages from runs still going (the run that called it).
+- **UI:** the bridge advertises `interruptible: false` (pull poll body → `sessionBridge.interruptible` on `/api/ai/capabilities`; absent for every other host and older servers), and the Ask AI panels then offer no "Interrupt and ask now" and label Stop as "Stop listening".
+- **Data:** `<data dir>/t3-code/` (grants, hook launches, review results, pending deliveries, `feedback.md`, logs; feedback and conversation text, nothing pruned). `isAllowedHostResultPath` accepts `result.json` under it. Uninstall stops running workers (dry run lists them), removes the hook for the installed binary and the `settings.json.plannotator-t3.bak` backup the hook install made; `--purge` deletes `t3-code/`.
+- **Tests:** `bun test packages/t3-code` (unit); with `T3_TEST_EXECUTABLE=<compiled binary>` also the end-to-end proof against a scripted T3 MCP server (`connected-session.test.ts`, run on the compiled binary in `test.yml`); `scripts/install.test.ts` ("optional T3 hook"), `packages/server/uninstall.test.ts`, `packages/ai/session-bridge-pull.test.ts`.
 
 ### Codex Stop hook: which turn the plan belongs to
 
-Codex has no `ExitPlanMode`, so plan review rides its experimental `Stop` hook:
-the hook reads the session rollout and returns the plan **the turn that just
-stopped** produced. Anchoring on a turn is what keeps an older, already-decided
-`<proposed_plan>` from being reopened (#1169), and the turn is resolved in
-`resolveCodexStopPlan` (`apps/hook/server/codex-session.ts`) in two tiers:
+Codex has no `ExitPlanMode`, so plan review rides its experimental `Stop` hook: the hook reads the session rollout and returns the plan **the turn that just stopped** produced. Anchoring on a turn is what keeps an older, already-decided `<proposed_plan>` from being reopened (#1169), and the turn is resolved in `resolveCodexStopPlan` (`apps/hook/server/codex-session.ts`) in two tiers:
 
 1. **The payload's own `turn_id`** when the Stop JSON carries the field.
-2. **The rollout's own turn markers** when it does not: the id of the LAST
-   id-carrying `turn_context` / `task_started` marker in the newest rollout
-   segment. A turn still in flight owns the last markers by construction, and
-   when Stop fires at turn end the last marker is that turn's own, so one rule
-   covers both shapes. The scan then still anchors on that turn's **first**
-   marker, so a mid-turn compaction (which re-emits `turn_context` with the same
-   id) cannot hide a plan the turn produced before it.
+2. **The rollout's own turn markers** when it does not: the id of the LAST id-carrying `turn_context` / `task_started` marker in the newest rollout segment. A turn still in flight owns the last markers by construction, and when Stop fires at turn end the last marker is that turn's own, so one rule covers both shapes. The scan then still anchors on that turn's **first** marker, so a mid-turn compaction (which re-emits `turn_context` with the same id) cannot hide a plan the turn produced before it.
 
-Tier 2 exists because `StopCommandInput.turn_id` only landed in Codex
-**rust-v0.117.0** (`rust-v0.116.0-alpha.12`), while the hooks engine itself
-shipped in **rust-v0.114.0**: stable `rust-v0.114.0`, `v0.115.0` and `v0.116.0`
-fire the Stop hook with no `turn_id` at all. Their rollouts do record the id on
-every turn marker (`TurnContext::to_turn_context_item` writes
-`turn_id: Some(sub_id)`), which is what the fallback reads. Using it writes one
-unconditional line to **stderr** (`logCodexStopTurnIdFallback`; stdout is the
-hook's JSON decision channel, and Codex only reads a Stop hook's stderr on
-exit code 2, which this hook never uses).
+Tier 2 exists because `StopCommandInput.turn_id` only landed in Codex **rust-v0.117.0** (`rust-v0.116.0-alpha.12`), while the hooks engine itself shipped in **rust-v0.114.0**: stable `rust-v0.114.0`, `v0.115.0` and `v0.116.0` fire the Stop hook with no `turn_id` at all. Their rollouts do record the id on every turn marker (`TurnContext::to_turn_context_item` writes `turn_id: Some(sub_id)`), which is what the fallback reads. Using it writes one unconditional line to **stderr** (`logCodexStopTurnIdFallback`; stdout is the hook's JSON decision channel, and Codex only reads a Stop hook's stderr on exit code 2, which this hook never uses).
 
-Fail-closed cases are unchanged: a payload that carries `turn_id` as a blank
-string — or as anything that is not a string — is truncated or foreign, not an
-old Codex, and is refused **before the rollout is read**; a rollout with no
-id-carrying turn marker at all skips too. Both skips stay silent unless
-`PLANNOTATOR_DEBUG` is set.
+Fail-closed cases are unchanged: a payload that carries `turn_id` as a blank string — or as anything that is not a string — is truncated or foreign, not an old Codex, and is refused **before the rollout is read**; a rollout with no id-carrying turn marker at all skips too. Both skips stay silent unless `PLANNOTATOR_DEBUG` is set.
 
-The deny→resubmit guard follows the same two shapes. When `stop_hook_active` is
-set, the plan is served only if it changed across the boundary the previous
-blocking Stop left in the turn. Codex >= 0.117 records that boundary as a
-`<hook_prompt>` **user** message (`build_hook_prompt_message`); `rust-v0.114.0`,
-`v0.115.0` and `v0.116.0` record it as a **developer** message
-(`DeveloperInstructions::new(continuation_prompt)`), so the rollout-fallback
-path — and only that path, which keeps every `turn_id`-carrying Codex
-byte-identical — also accepts the last developer message in the turn as the
-boundary. Without it the guard is inert on exactly the versions the fallback
-enables, and an unrevised denied plan is re-served on every Stop of the turn.
+The deny→resubmit guard follows the same two shapes. When `stop_hook_active` is set, the plan is served only if it changed across the boundary the previous blocking Stop left in the turn. Codex >= 0.117 records that boundary as a `<hook_prompt>` **user** message (`build_hook_prompt_message`); `rust-v0.114.0`, `v0.115.0` and `v0.116.0` record it as a **developer** message (`DeveloperInstructions::new(continuation_prompt)`), so the rollout-fallback path — and only that path, which keeps every `turn_id`-carrying Codex byte-identical — also accepts the last developer message in the turn as the boundary. Without it the guard is inert on exactly the versions the fallback enables, and an unrevised denied plan is re-served on every Stop of the turn.
 
 ## Code Review Flow
 
@@ -1327,166 +389,23 @@ Approve → approved prompt sent to agent session (with the note/annotations whe
 
 ### Color-free VCS output (#1661)
 
-Every git command the review servers parse goes through `prepareGitCommand`
-(`packages/shared/review-core.ts`, both runtimes), which prepends
-`GIT_COLOR_FREE_ARGS`: `--no-pager` plus `-c color.<key>=never` for `ui`,
-`diff`, `status`, `branch`, `grep`, `showBranch` and `interactive`.
-`color.ui=never` alone is not enough, because an explicit `color.diff = always`
-in the user's config wins over it and colors a piped diff, which used to parse
-to 0 files and 0 viewed-file identities. jj gets `JJ_COLOR_FREE_ARGS`
-(`--color=never --no-pager`, `packages/shared/jj-core.ts`) in both runtimes'
-`runJj`, `gh pr diff` gets `--color=never`, and agent jobs inherit the same git
-settings as `GIT_CONFIG_*` variables (`gitColorFreeEnvironment`). As a backstop,
-`parseDiffToFiles` strips ANSI codes from a patch whose `diff --git` headers are
-colored (`stripPatchColor`, `packages/core/diff-files.ts`); a normal patch is
-returned byte for byte. A new git/jj spawn that bypasses these runners must add
-the same options. `packages/server/review-git-color-config.test.ts` runs both
-servers against a sandboxed config that forces color on.
+Every git command the review servers parse goes through `prepareGitCommand` (`packages/shared/review-core.ts`, both runtimes), which prepends `GIT_COLOR_FREE_ARGS`: `--no-pager` plus `-c color.<key>=never` for `ui`, `diff`, `status`, `branch`, `grep`, `showBranch` and `interactive`. `color.ui=never` alone is not enough, because an explicit `color.diff = always` in the user's config wins over it and colors a piped diff, which used to parse to 0 files and 0 viewed-file identities. jj gets `JJ_COLOR_FREE_ARGS` (`--color=never --no-pager`, `packages/shared/jj-core.ts`) in both runtimes' `runJj`, `gh pr diff` gets `--color=never`, and agent jobs inherit the same git settings as `GIT_CONFIG_*` variables (`gitColorFreeEnvironment`). As a backstop, `parseDiffToFiles` strips ANSI codes from a patch whose `diff --git` headers are colored (`stripPatchColor`, `packages/core/diff-files.ts`); a normal patch is returned byte for byte. A new git/jj spawn that bypasses these runners must add the same options. `packages/server/review-git-color-config.test.ts` runs both servers against a sandboxed config that forces color on.
 
 ### Review directory targets
 
-`plannotator review [DIRECTORY | PR_URL]` (and `/plannotator-review` on OpenCode
-and Pi) accepts one local repository/worktree or multi-repo workspace directory.
-The shared `parseReviewArgs` + `resolveReviewTarget` resolve it against the
-invoking terminal/session cwd, validate it before discovery, and reject multiple
-targets or a directory combined with `--patch-file`. Prose stays tolerated
-(#1483, the annotate-target precedent): a sole word or any path-shaped word is a
-directory candidate (path-shaped typos and files error), every other word is
-ignored with a notice and the invoking cwd is reviewed. Hosts pass the resolved cwd
-through existing VCS/workspace discovery and project detection; never use
-`process.chdir()` in a plugin host. Explicit targets inside a repository normalize
-to its detected VCS root. OpenCode uses the internal `opencode-review-directory`
-command for these targets so an older CLI rejects them rather than silently
-reviewing the caller's repo; ordinary reviews keep `opencode-review`.
-Feedback still goes to the invoking agent
-session, with `withReviewDirectory` naming the active directory at submission when feedback has content
-(a bare approval stays bare). File operations, AI jobs and persistence continue
-using the resulting `gitContext.cwd` / workspace root.
+`plannotator review [DIRECTORY | PR_URL]` (and `/plannotator-review` on OpenCode and Pi) accepts one local repository/worktree or multi-repo workspace directory. The shared `parseReviewArgs` + `resolveReviewTarget` resolve it against the invoking terminal/session cwd, validate it before discovery, and reject multiple targets or a directory combined with `--patch-file`. Prose stays tolerated (#1483, the annotate-target precedent): a sole word or any path-shaped word is a directory candidate (path-shaped typos and files error), every other word is ignored with a notice and the invoking cwd is reviewed. Hosts pass the resolved cwd through existing VCS/workspace discovery and project detection; never use `process.chdir()` in a plugin host. Explicit targets inside a repository normalize to its detected VCS root. OpenCode uses the internal `opencode-review-directory` command for these targets so an older CLI rejects them rather than silently reviewing the caller's repo; ordinary reviews keep `opencode-review`. Feedback still goes to the invoking agent session, with `withReviewDirectory` naming the active directory at submission when feedback has content (a bare approval stays bare). File operations, AI jobs and persistence continue using the resulting `gitContext.cwd` / workspace root.
 
 ### Review header decision control (agent mode)
 
-The agent-destination review header uses the same adaptive split control the annotate surfaces
-adopted: a ghost-X Close plus `DecisionControl` (`packages/ui/components/DecisionControl.tsx`)
-rendered from the pure `buildDecisionSpec` mapping — `Approve` with no annotations,
-`Send Feedback` otherwise, with `Request changes…` / `Send with a note…` and the explicit
-`Approve, discard n annotations…` confirm behind the caret. One `submitPrimaryDecision()`
-callback serves the header primary, the global `Mod+Enter` handler, and the compact primary row.
-Transport routing is pure in `packages/review-editor/reviewDecision.ts` and single-endpoint:
-every decision POSTs `/api/feedback` with `approved` as the only fork; a change-request note
-becomes a `scope:'general'` `CodeAnnotation` (sentinel `filePath ''`/0/0, riding the export's
-`## General` section) with a one-render deferred submit — zero server change. Approve-carrying
-menu items (`Approve with notes`, `Approve with a note…`) are capability-gated on the
-server-sent `approvalNotesSupported` advert, which rides every diff payload (`/api/diff`,
-`/api/diff/switch`, `/api/pr-diff-scope`, `/api/pr-switch`, both runtimes) and reads as false
-when absent, so an old server renders no approve-carrying items. For the OpenCode CLI bridge
-the advert additionally requires the plugin's own `supportsApprovalNotes: true` declaration on
-the `opencode-review` stdin JSON (the binary and plugin version independently; an old plugin
-omits it and the advert fails closed, so a new binary can never hand an old bridge a note it
-would discard). A capable session's approvals post `buildReviewApprovalBody`: bare approve
-sends `feedback: ''` (the old `'LGTM - no changes requested.'` placeholder is gone — a bare
-approval now archives as `lgtm` with no sidecar), "Approve with a note…" sends the note as the
-feedback, and "Approve with notes" sends the live annotations plus their export (a note, if
-both are ever present, is folded in ahead of the export — never dropped). The four agent-facing
-decision consumers (Claude Code CLI, OpenCode native + CLI bridge, Pi) emit approvals through
-the shared `composeReviewApprovedMessage` (`packages/shared/prompts.ts`, vendored to Pi):
-a bare approval is the plain approved prompt; an approval carrying feedback uses the
-approved-with-notes framing (`prompts.review.approvedWithNotes`, default
-`DEFAULT_REVIEW_APPROVED_WITH_NOTES_PROMPT` — "non-blocking guidance, do not revise or
-reopen"), because the bare prompt plus a change-request-shaped export would read as a
-contradiction. The legacy placeholder is filtered there so a stale built client cannot get
-filler framed as guidance. The standalone dev server (`apps/review/server`) is the exception:
-it emits the raw decision JSON with the feedback unfiltered and does not route through the
-composer. Compact/touch rows are generated from the same spec, so a visible positive decision
-exists in every state; composer rows open `DecisionNoteDialog`. Platform (PR) mode renders the
-same ghost-X + `DecisionControl` shape from `buildDecisionSpec`'s platform arm, with **no
-composer items ever**: every menu action opens the existing `ReviewSubmissionDialog` (per-target
-state, retry, "leave PR open" toggle — whose general-comment textarea is the only note field on
-that side), and the self-approval mute is preserved — muted primary/items with the "You can't
-approve your own {PR/MR}" reason.
+The agent-destination review header uses the same adaptive split control the annotate surfaces adopted: a ghost-X Close plus `DecisionControl` (`packages/ui/components/DecisionControl.tsx`) rendered from the pure `buildDecisionSpec` mapping — `Approve` with no annotations, `Send Feedback` otherwise, with `Request changes…` / `Send with a note…` and the explicit `Approve, discard n annotations…` confirm behind the caret. One `submitPrimaryDecision()` callback serves the header primary, the global `Mod+Enter` handler, and the compact primary row. Transport routing is pure in `packages/review-editor/reviewDecision.ts` and single-endpoint: every decision POSTs `/api/feedback` with `approved` as the only fork; a change-request note becomes a `scope:'general'` `CodeAnnotation` (sentinel `filePath ''`/0/0, riding the export's `## General` section) with a one-render deferred submit — zero server change. Approve-carrying menu items (`Approve with notes`, `Approve with a note…`) are capability-gated on the server-sent `approvalNotesSupported` advert, which rides every diff payload (`/api/diff`, `/api/diff/switch`, `/api/pr-diff-scope`, `/api/pr-switch`, both runtimes) and reads as false when absent, so an old server renders no approve-carrying items. For the OpenCode CLI bridge the advert additionally requires the plugin's own `supportsApprovalNotes: true` declaration on the `opencode-review` stdin JSON (the binary and plugin version independently; an old plugin omits it and the advert fails closed, so a new binary can never hand an old bridge a note it would discard). A capable session's approvals post `buildReviewApprovalBody`: bare approve sends `feedback: ''` (the old `'LGTM - no changes requested.'` placeholder is gone — a bare approval now archives as `lgtm` with no sidecar), "Approve with a note…" sends the note as the feedback, and "Approve with notes" sends the live annotations plus their export (a note, if both are ever present, is folded in ahead of the export — never dropped). The four agent-facing decision consumers (Claude Code CLI, OpenCode native + CLI bridge, Pi) emit approvals through the shared `composeReviewApprovedMessage` (`packages/shared/prompts.ts`, vendored to Pi): a bare approval is the plain approved prompt; an approval carrying feedback uses the approved-with-notes framing (`prompts.review.approvedWithNotes`, default `DEFAULT_REVIEW_APPROVED_WITH_NOTES_PROMPT` — "non-blocking guidance, do not revise or reopen"), because the bare prompt plus a change-request-shaped export would read as a contradiction. The legacy placeholder is filtered there so a stale built client cannot get filler framed as guidance. The standalone dev server (`apps/review/server`) is the exception: it emits the raw decision JSON with the feedback unfiltered and does not route through the composer. Compact/touch rows are generated from the same spec, so a visible positive decision exists in every state; composer rows open `DecisionNoteDialog`. Platform (PR) mode renders the same ghost-X + `DecisionControl` shape from `buildDecisionSpec`'s platform arm, with **no composer items ever**: every menu action opens the existing `ReviewSubmissionDialog` (per-target state, retry, "leave PR open" toggle — whose general-comment textarea is the only note field on that side), and the self-approval mute is preserved — muted primary/items with the "You can't approve your own {PR/MR}" reason.
 
-**Request changes is a real review event (#1611).** `PRReviewAction` (`packages/shared/pr-types.ts`)
-is `'approve' | 'comment' | 'request_changes'`, carried end to end: `resolvePlatformDecisionAction`
-returns `{ action, chooseEvent }`; `Post comments, then…` opens the dialog with a Comment /
-Request changes choice (Comment selected) and the empty-state `Request changes…` preselects
-Request changes, while the primary `Post Comments` keeps the plain comment flow with no choice.
-`POST /api/pr-action` validates `action` with `parsePRReviewAction` in BOTH runtimes (anything
-else is `400`, never a silent COMMENT), and `submitGhPRReview` maps it to `REQUEST_CHANGES` on the
-single create-review call AND on the pending-review → `/events` submit path (#1600), with the
-same `See inline comments.` placeholder COMMENT gets when the body is empty (GitHub requires a
-body on both). GitLab has no request-changes review: `request_changes` posts exactly what
-`comment` posts, the menu subtitles say so (`requestChangesSupported: false` on the spec's
-platform input), and the dialog's Request changes option is disabled with that reason. GitHub
-refuses REQUEST_CHANGES on your own PR like APPROVE, so with `requestChangesSupported: true` and
-`selfAuthored` the empty-state `Request changes…` mutes with its own reason and a live
-`Comment…` row (`note-with-feedback`, compact id `comment`) keeps the state from being a dead
-end; `Post comments, then…` stays live with the dialog option disabled. The spec field is
-optional and absent keeps the pre-#1611 copy for hosts. In a stacked multi-PR submission every
-target posts the same event; the choice locks once any target may have been posted
-(success/partial/blocked) so retries and the tab-scoped recovery (which stores `action`) keep
-that event, while after a plain failure (nothing posted) it can still change. A refusal GitHub
-answers anyway surfaces its own reason through the #1600 `githubErrorDetail` path.
+**Request changes is a real review event (#1611).** `PRReviewAction` (`packages/shared/pr-types.ts`) is `'approve' | 'comment' | 'request_changes'`, carried end to end: `resolvePlatformDecisionAction` returns `{ action, chooseEvent }`; `Post comments, then…` opens the dialog with a Comment / Request changes choice (Comment selected) and the empty-state `Request changes…` preselects Request changes, while the primary `Post Comments` keeps the plain comment flow with no choice. `POST /api/pr-action` validates `action` with `parsePRReviewAction` in BOTH runtimes (anything else is `400`, never a silent COMMENT), and `submitGhPRReview` maps it to `REQUEST_CHANGES` on the single create-review call AND on the pending-review → `/events` submit path (#1600), with the same `See inline comments.` placeholder COMMENT gets when the body is empty (GitHub requires a body on both). GitLab has no request-changes review: `request_changes` posts exactly what `comment` posts, the menu subtitles say so (`requestChangesSupported: false` on the spec's platform input), and the dialog's Request changes option is disabled with that reason. GitHub refuses REQUEST_CHANGES on your own PR like APPROVE, so with `requestChangesSupported: true` and `selfAuthored` the empty-state `Request changes…` mutes with its own reason and a live `Comment…` row (`note-with-feedback`, compact id `comment`) keeps the state from being a dead end; `Post comments, then…` stays live with the dialog option disabled. The spec field is optional and absent keeps the pre-#1611 copy for hosts. In a stacked multi-PR submission every target posts the same event; the choice locks once any target may have been posted (success/partial/blocked) so retries and the tab-scoped recovery (which stores `action`) keep that event, while after a plain failure (nothing posted) it can still change. A refusal GitHub answers anyway surfaces its own reason through the #1600 `githubErrorDetail` path.
 
-**PR platforms are providers (#1583).** GitHub, GitLab and Bitbucket Cloud each implement one
-`PRProvider` (`packages/shared/pr-provider.ts`: `checkAuth`, `getUser`, `fetchPR`, `fetchContext`,
-`fetchFileContent`, `fetchFileBytes`, `submitReview`, plus optional `fetchViewedFiles` /
-`markFilesViewed` / `fetchStack` / `fetchList`); the dispatch functions look the provider up by
-`PRRef.platform`, and an absent optional method is the neutral answer (no viewed state, no stack,
-empty PR list). What the UI shows comes from `getPRPlatformCapabilities` (`packages/shared/pr-types.ts`,
-browser-safe): `requestChanges`, `selfReviewBlocked`, `fileLevelComments`, `viewedSync`, `artifacts`,
-`reviewBodyRequired`, `agentCliAccess`, labels and the CLI. Pure helpers replace the old
-`platform === "github" ? number : iid` ternaries: `getPRNumber`, `getDisplayRepo`, `getPRHeadFetchSpec`
-(where a local checkout fetches the head: `refs/pull/N/head`, `refs/merge-requests/N/head`, or
-Bitbucket's source branch, from the fork URL when `sourceRepo` is set) and `getPRCloneCommand`.
-GitHub/GitLab outputs of all of these are pinned byte-for-byte (`pr-platforms.test.ts`, including the
-draft target keys). Bitbucket specifics: REST API 2.0 over `fetch` (`packages/shared/pr-bitbucket.ts`,
-vendored to Pi), credentials per the `PLANNOTATOR_BITBUCKET_*` rows above; the PR object's 12-char
-hashes are resolved to full SHAs and the merge base comes from `/merge-base` (the PR diff is
-three-dot); existing inline threads get a GitHub-shaped `diffHunk` cut from the PR diff (`bitbucketDiffHunk`), since Bitbucket comments carry none; a review posts each line comment as an inline comment
-(`inline: { path, to | from, start_to | start_from }`), THEN the body as one general comment (the
-Activity feed lists newest first, so this puts the summary above the inline comments, #1583), then
-`POST /approve` or `POST /request-changes` (so `requestChangesSupported` is true, and an author may approve their own PR,
-so nothing is muted); it follows GitLab's partial contract, with `retry.action` naming the failed
-decision (`request_changes` included) and `retry.body` carrying the general comment when that is the
-part that failed after inline comments landed (`buildPRActionRequest` resends exactly it). File-level comments fold into the body, there is no viewed sync
-and no stack discovery, the PR Artifacts panel is hidden (`artifacts: false`), and agent review, Code Tour and
-Guided Review prompts carry the diff inline when no local checkout is ready (`agentCliAccess: false`: no CLI a job may run can read the PR). The portable
-guide format names only github/gitlab, so a Bitbucket guide omits `source.pr.platform`. Recorded
-(anonymized) API responses and a fake API server live in `tests/test-fixtures/bitbucket/`;
-`scripts/bitbucket-live-smoke.sh` runs the real flow against a throwaway repo.
+**PR platforms are providers (#1583).** GitHub, GitLab and Bitbucket Cloud each implement one `PRProvider` (`packages/shared/pr-provider.ts`: `checkAuth`, `getUser`, `fetchPR`, `fetchContext`, `fetchFileContent`, `fetchFileBytes`, `submitReview`, plus optional `fetchViewedFiles` / `markFilesViewed` / `fetchStack` / `fetchList`); the dispatch functions look the provider up by `PRRef.platform`, and an absent optional method is the neutral answer (no viewed state, no stack, empty PR list). What the UI shows comes from `getPRPlatformCapabilities` (`packages/shared/pr-types.ts`, browser-safe): `requestChanges`, `selfReviewBlocked`, `fileLevelComments`, `viewedSync`, `artifacts`, `reviewBodyRequired`, `agentCliAccess`, labels and the CLI. Pure helpers replace the old `platform === "github" ? number : iid` ternaries: `getPRNumber`, `getDisplayRepo`, `getPRHeadFetchSpec` (where a local checkout fetches the head: `refs/pull/N/head`, `refs/merge-requests/N/head`, or Bitbucket's source branch, from the fork URL when `sourceRepo` is set) and `getPRCloneCommand`. GitHub/GitLab outputs of all of these are pinned byte-for-byte (`pr-platforms.test.ts`, including the draft target keys). Bitbucket specifics: REST API 2.0 over `fetch` (`packages/shared/pr-bitbucket.ts`, vendored to Pi), credentials per the `PLANNOTATOR_BITBUCKET_*` rows above; the PR object's 12-char hashes are resolved to full SHAs and the merge base comes from `/merge-base` (the PR diff is three-dot); existing inline threads get a GitHub-shaped `diffHunk` cut from the PR diff (`bitbucketDiffHunk`), since Bitbucket comments carry none; a review posts each line comment as an inline comment (`inline: { path, to | from, start_to | start_from }`), THEN the body as one general comment (the Activity feed lists newest first, so this puts the summary above the inline comments, #1583), then `POST /approve` or `POST /request-changes` (so `requestChangesSupported` is true, and an author may approve their own PR, so nothing is muted); it follows GitLab's partial contract, with `retry.action` naming the failed decision (`request_changes` included) and `retry.body` carrying the general comment when that is the part that failed after inline comments landed (`buildPRActionRequest` resends exactly it). File-level comments fold into the body, there is no viewed sync and no stack discovery, the PR Artifacts panel is hidden (`artifacts: false`), and agent review, Code Tour and Guided Review prompts carry the diff inline when no local checkout is ready (`agentCliAccess: false`: no CLI a job may run can read the PR). The portable guide format names only github/gitlab, so a Bitbucket guide omits `source.pr.platform`. Recorded (anonymized) API responses and a fake API server live in `tests/test-fixtures/bitbucket/`; `scripts/bitbucket-live-smoke.sh` runs the real flow against a throwaway repo.
 
-Interaction-model changes worth knowing (F8 and siblings): the agent-mode `Approve` primary
-follows the `FeedbackButton` responsive pattern and is **icon-only below the `lg` breakpoint**,
-where the old `ApproveButton` showed a compact `OK` label — the `title` carries the accessible
-name, and compact/touch rows keep full labels. Approving despite annotations is now two clicks
-(caret → `Approve, discard n annotations…` → `Discard & approve`) instead of the old dimmed
-one-click Approve with its warning dialog, and `Mod+Enter` never stacks with the removed
-approve-warning dialog — an open confirm dialog owns `Mod+Enter` outright (the
-`data-plannotator-confirm-dialog` sentinel guard in the app's keydown effect; without it one
-keystroke over the discard confirm would post two contradictory decisions). Accepted edge: the
-compact `DecisionNoteDialog` keeps its draft locally and discards it if the item behind it leaves
-the live spec (the dialog closes), while the desktop popover composer keeps drafts keyed by item
-id — an intentional asymmetry, not a bug.
+Interaction-model changes worth knowing (F8 and siblings): the agent-mode `Approve` primary follows the `FeedbackButton` responsive pattern and is **icon-only below the `lg` breakpoint**, where the old `ApproveButton` showed a compact `OK` label — the `title` carries the accessible name, and compact/touch rows keep full labels. Approving despite annotations is now two clicks (caret → `Approve, discard n annotations…` → `Discard & approve`) instead of the old dimmed one-click Approve with its warning dialog, and `Mod+Enter` never stacks with the removed approve-warning dialog — an open confirm dialog owns `Mod+Enter` outright (the `data-plannotator-confirm-dialog` sentinel guard in the app's keydown effect; without it one keystroke over the discard confirm would post two contradictory decisions). Accepted edge: the compact `DecisionNoteDialog` keeps its draft locally and discards it if the item behind it leaves the live spec (the dialog closes), while the desktop popover composer keeps drafts keyed by item id — an intentional asymmetry, not a bug.
 
-The review sidebar carries the durable human producer for review-level comments:
-**"+ General comment"** renders in the Annotations tab's General section header (even with zero
-general comments) AND in the all-empty state, opening the shared `DecisionNoteField` in a small
-anchored popover whose width clamps to the resizable panel (200-600px persisted) so it never
-clips inside the sidebar's `overflow-x: hidden` scroll area. Composer state (open + draft) lives
-in `ReviewSidebar`, shared by both placements: the draft survives a dismissal, a placement flip
-(an external annotation arriving mid-sentence moves the button from the empty state to the
-section header), and a tab switch; collapsing the sidebar discards it. The producer is
-deliberately present in platform (PR) mode too — a session-level comment there rides the posted
-review body through the pre-existing `scope:'general'` handling in `buildFileScopedBody` /
-`ReviewSubmissionDialog`. Unlike the header composer's submit note (one-submit lifetime), a sidebar
-general comment goes through `addCodeAnnotationsWithHistory` — undoable, draft-persisted,
-deletable — and both producers share one shape factory, `createGeneralReviewComment` in
-`reviewDecision.ts`: `scope:'general'`, sentinel `filePath ''`/0/0, `review-note-` UUID id, and
-deliberately **no PR context**, so the comment passes every PR scope predicate and survives an
-in-place PR switch. Creating one raises `totalAnnotationCount`, which is what flips the header
-control to `Send Feedback` — the control is state-driven, not wired to the button. The
-feedback archive records each annotation's `scope` (additive `scope?: string` in
-`packages/shared/feedback-archive.ts`'s normalizer, vendored to Pi), so a review-level general
-comment stays distinguishable from a line comment in `index.jsonl`.
+The review sidebar carries the durable human producer for review-level comments: **"+ General comment"** renders in the Annotations tab's General section header (even with zero general comments) AND in the all-empty state, opening the shared `DecisionNoteField` in a small anchored popover whose width clamps to the resizable panel (200-600px persisted) so it never clips inside the sidebar's `overflow-x: hidden` scroll area. Composer state (open + draft) lives in `ReviewSidebar`, shared by both placements: the draft survives a dismissal, a placement flip (an external annotation arriving mid-sentence moves the button from the empty state to the section header), and a tab switch; collapsing the sidebar discards it. The producer is deliberately present in platform (PR) mode too — a session-level comment there rides the posted review body through the pre-existing `scope:'general'` handling in `buildFileScopedBody` / `ReviewSubmissionDialog`. Unlike the header composer's submit note (one-submit lifetime), a sidebar general comment goes through `addCodeAnnotationsWithHistory` — undoable, draft-persisted, deletable — and both producers share one shape factory, `createGeneralReviewComment` in `reviewDecision.ts`: `scope:'general'`, sentinel `filePath ''`/0/0, `review-note-` UUID id, and deliberately **no PR context**, so the comment passes every PR scope predicate and survives an in-place PR switch. Creating one raises `totalAnnotationCount`, which is what flips the header control to `Send Feedback` — the control is state-driven, not wired to the button. The feedback archive records each annotation's `scope` (additive `scope?: string` in `packages/shared/feedback-archive.ts`'s normalizer, vendored to Pi), so a review-level general comment stays distinguishable from a line comment in `index.jsonl`.
 
 ### Since-main default review view
 
@@ -1498,156 +417,33 @@ The default code-review diff is **`since-base`** — a composite of `merge-base(
 
 ### First-run terminal-tools announcement
 
-A one-time panel announcing Plannotator's two terminal clients, **Plannotator
-TUI** (`plannotator/plannotator-tui`) and **Herdr Annotate**
-(`plannotator/herdr-annotate`). One cookie covers every surface —
-`plannotator-announce-tui-herdr-seen`, value `'1'`, read and written by
-`needsTerminalToolsAnnouncement()` / `markTerminalToolsAnnouncementSeen()` in
-`packages/ui/utils/terminalToolsAnnouncement.ts` — so dismissing it in plan
-review retires it in annotate and code review too, and vice versa. It is a
-plain storage key rather than a settings-registry entry for the same reason
-`lookAndFeelAnnouncement.ts` is: `configStore.ensureLoaded` seeds every
-registry default into a cookie on first access, so a registry-backed flag could
-never tell "never seen" from "seeded default".
+A one-time panel announcing Plannotator's two terminal clients, **Plannotator TUI** (`plannotator/plannotator-tui`) and **Herdr Annotate** (`plannotator/herdr-annotate`). One cookie covers every surface — `plannotator-announce-tui-herdr-seen`, value `'1'`, read and written by `needsTerminalToolsAnnouncement()` / `markTerminalToolsAnnouncementSeen()` in `packages/ui/utils/terminalToolsAnnouncement.ts` — so dismissing it in plan review retires it in annotate and code review too, and vice versa. It is a plain storage key rather than a settings-registry entry for the same reason `lookAndFeelAnnouncement.ts` is: `configStore.ensureLoaded` seeds every registry default into a cookie on first access, so a registry-backed flag could never tell "never seen" from "seeded default".
 
-The component is `packages/ui/components/TerminalToolsAnnouncementDialog.tsx`
-(shared shell: portal, `z-[100]`, hand-rolled Escape + Tab wrap + focus
-restore, `data-terminal-tools-announcement-dialog`). It is video first: the
-real demo footage fills the top of the panel edge to edge, and the text under
-it is one headline and one sentence, then one action row (star the two repos,
-"Watch on X", "Got it"). There is no mock terminal, no install commands, no
-feature list; the repo pages carry all of that. Two deliberate departures from
-its siblings: the backdrop dismisses (the panel collects no decision, so there
-is nothing to lose by closing it impatiently), and its keydown listener is
-registered on the CAPTURE phase and swallows `Mod+Enter`, so a keystroke aimed
-at the announcement cannot approve a plan or post a review behind it.
+The component is `packages/ui/components/TerminalToolsAnnouncementDialog.tsx` (shared shell: portal, `z-[100]`, hand-rolled Escape + Tab wrap + focus restore, `data-terminal-tools-announcement-dialog`). It is video first: the real demo footage fills the top of the panel edge to edge, and the text under it is one headline and one sentence, then one action row (star the two repos, "Watch on X", "Got it"). There is no mock terminal, no install commands, no feature list; the repo pages carry all of that. Two deliberate departures from its siblings: the backdrop dismisses (the panel collects no decision, so there is nothing to lose by closing it impatiently), and its keydown listener is registered on the CAPTURE phase and swallows `Mod+Enter`, so a keystroke aimed at the announcement cannot approve a plan or post a review behind it.
 
-**Media is hosted, not bundled.** The two demos (`tui-herdr-full-demo` and
-`tui-herdr-lite-demo`, mp4 + webm + poster jpg each, ~23MB together) live in
-`apps/marketing/public/assets/` and are served from
-`https://plannotator.ai/assets/` once the marketing deploy syncs them, the same
-precedent as `GuideIntroDialog`'s hero image (the Edit Mode recording is small
-enough to inline; these are not). The `<video>` is `muted playsInline loop`
-with `preload="auto"`, mp4 first in source order, and `autoPlay` unless
-`prefers-reduced-motion` matches, in which case the poster waits behind a
-play button. A `Full | Lite` segmented switch (`role="tablist"`) swaps the
-footage and the "Watch on X" link together; the panel is keyed per demo so
-playback and load-failure state reset with it. If neither source can load
-(offline), the frame keeps its place and shows a "Watch on X" link over it.
-The panel's width follows the viewport HEIGHT as well as its width
-(`min(1120px, 100%, (100dvh - 14rem) * 1280/806)`) so the video never
-scrolls out of view on a short window. No CSP is involved: the app HTML ships
-no `Content-Security-Policy`, and the servers only set one on sandboxed
-artifact responses.
+**Media is hosted, not bundled.** The two demos (`tui-herdr-full-demo` and `tui-herdr-lite-demo`, mp4 + webm + poster jpg each, ~23MB together) live in `apps/marketing/public/assets/` and are served from `https://plannotator.ai/assets/` once the marketing deploy syncs them, the same precedent as `GuideIntroDialog`'s hero image (the Edit Mode recording is small enough to inline; these are not). The `<video>` is `muted playsInline loop` with `preload="auto"`, mp4 first in source order, and `autoPlay` unless `prefers-reduced-motion` matches, in which case the poster waits behind a play button. A `Full | Lite` segmented switch (`role="tablist"`) swaps the footage and the "Watch on X" link together; the panel is keyed per demo so playback and load-failure state reset with it. If neither source can load (offline), the frame keeps its place and shows a "Watch on X" link over it. The panel's width follows the viewport HEIGHT as well as its width (`min(1120px, 100%, (100dvh - 14rem) * 1280/806)`) so the video never scrolls out of view on a short window. No CSP is involved: the app HTML ships no `Content-Security-Policy`, and the servers only set one on sandboxed artifact responses.
 
-**Ordering: LAST in each app's chain, never first.** Code review gates it
-through `terminalToolsAnnouncementCanShow` on guide intro, look-and-feel, Edit
-Mode and token hover cards; the plan editor gates it on the
-look-and-feel chooser, goal setup and permission-mode setup. The destination
-spotlight and the auto-viewed toast were extended to defer behind it too, so
-nothing stacks. Last rather than first because none of those dialogs consumes
-this cookie: a session busy asking setup questions defers the announcement to
-the next load instead of burning it, and that also puts it in front of the right
-reader — someone opening Plannotator for the first time is still learning this
-app, while the people who should hear that it now runs in a terminal are the
-ones who already answered every setup question and see it on their next load.
+**Ordering: LAST in each app's chain, never first.** Code review gates it through `terminalToolsAnnouncementCanShow` on guide intro, look-and-feel, Edit Mode and token hover cards; the plan editor gates it on the look-and-feel chooser, goal setup and permission-mode setup. The destination spotlight and the auto-viewed toast were extended to defer behind it too, so nothing stacks. Last rather than first because none of those dialogs consumes this cookie: a session busy asking setup questions defers the announcement to the next load instead of burning it, and that also puts it in front of the right reader — someone opening Plannotator for the first time is still learning this app, while the people who should hear that it now runs in a terminal are the ones who already answered every setup question and see it on their next load.
 
-Suppressed, never consumed, on: archive browsing and read-only shared plans
-(which is also what the share portal serves, via `isSharedSession`), the
-compact touch shell, and while the initial payload is still loading. The
-guides.show portable viewer never mounts either App, so it is unaffected by
-construction. `@plannotator/ui` exposes no first-run-suppression seam on
-`configurePlannotatorUI`; a host that wants the announcement off installs its
-own `storageBackend` (the documented escape hatch) and pre-seeds the key.
+Suppressed, never consumed, on: archive browsing and read-only shared plans (which is also what the share portal serves, via `isSharedSession`), the compact touch shell, and while the initial payload is still loading. The guides.show portable viewer never mounts either App, so it is unaffected by construction. `@plannotator/ui` exposes no first-run-suppression seam on `configurePlannotatorUI`; a host that wants the announcement off installs its own `storageBackend` (the documented escape hatch) and pre-seeds the key.
 
 ### First-run "Ask this session" announcement
 
-A one-time panel for 0.28.0's integrated sessions: Ask AI answered by the agent session that opened
-Plannotator, and reviews that no longer hold that session. Same shape as the terminal-tools
-announcement above: `packages/ui/components/AskSessionAnnouncementDialog.tsx` (portal, `z-[100]`,
-Escape / Tab wrap / focus restore, backdrop dismiss, capture-phase keydown that swallows
-`Mod+Enter`, `data-ask-session-announcement-dialog`) and `packages/ui/utils/askSessionAnnouncement.ts`
-(one plain cookie, `plannotator-announce-ask-session-seen` = `'1'`, shared by every surface; not a
-settings-registry entry, for the same seeding reason).
+A one-time panel for 0.28.0's integrated sessions: Ask AI answered by the agent session that opened Plannotator, and reviews that no longer hold that session. Same shape as the terminal-tools announcement above: `packages/ui/components/AskSessionAnnouncementDialog.tsx` (portal, `z-[100]`, Escape / Tab wrap / focus restore, backdrop dismiss, capture-phase keydown that swallows `Mod+Enter`, `data-ask-session-announcement-dialog`) and `packages/ui/utils/askSessionAnnouncement.ts` (one plain cookie, `plannotator-announce-ask-session-seen` = `'1'`, shared by every surface; not a settings-registry entry, for the same seeding reason).
 
-**Who sees it:** only a plan review, annotate or code review session that is actually connected
-right now: `/api/ai/capabilities` lists the session-bridge provider for `claude-code`, `pi` or
-`opencode` and its status is not `gone` (`connectedAskSessionAgent`), and Ask AI is reachable on
-the surface (the plan editor's `canUseAI` and not taken over by the annotate agent terminal; code
-review's AI button). Everything else defers WITHOUT writing the cookie, so the reader sees it in a
-session where it is true: no bridge (remote, `--tailscale`, Windows, the mod off, `-p`, Pi's
-event-API path, OpenCode 1, an older CLI), a gone session, other origins, `PLANNOTATOR_AI=disabled`,
-archive / shared / no-server sessions, the compact touch shell and the initial load. The headline
-names the connected host and the footer always says "This session is connected"; there is no
-setup variant. OpenCode's copy says "code review and annotate no longer hold the session" because
-its plan review still does.
+**Who sees it:** only a plan review, annotate or code review session that is actually connected right now: `/api/ai/capabilities` lists the session-bridge provider for `claude-code`, `pi` or `opencode` and its status is not `gone` (`connectedAskSessionAgent`), and Ask AI is reachable on the surface (the plan editor's `canUseAI` and not taken over by the annotate agent terminal; code review's AI button). Everything else defers WITHOUT writing the cookie, so the reader sees it in a session where it is true: no bridge (remote, `--tailscale`, Windows, the mod off, `-p`, Pi's event-API path, OpenCode 1, an older CLI), a gone session, other origins, `PLANNOTATOR_AI=disabled`, archive / shared / no-server sessions, the compact touch shell and the initial load. The headline names the connected host and the footer always says "This session is connected"; there is no setup variant. OpenCode's copy says "code review and annotate no longer hold the session" because its plan review still does.
 
-**Timing:** `useFirstRunAnnouncementWindow` (`packages/ui/hooks/`) lets it open only before the
-reader's first pointer press, key press or focus into a text field, within 4 s of the initial load,
-and never while a text field (a comment composer) or an iframe has focus. Work inside the raw-HTML
-and live-app iframes never reaches the parent's listeners, so a window `blur` after the first
-second (the viewer's own startup may focus its iframe) also closes the window. Capabilities can answer late (model
-discovery), and a dialog that opened then would take focus mid-comment and be dismissed unread by
-the next Space or Enter; instead it misses the load, cookie unwritten. Once open it stays until
-dismissed.
+**Timing:** `useFirstRunAnnouncementWindow` (`packages/ui/hooks/`) lets it open only before the reader's first pointer press, key press or focus into a text field, within 4 s of the initial load, and never while a text field (a comment composer) or an iframe has focus. Work inside the raw-HTML and live-app iframes never reaches the parent's listeners, so a window `blur` after the first second (the viewer's own startup may focus its iframe) also closes the window. Capabilities can answer late (model discovery), and a dialog that opened then would take focus mid-comment and be dismissed unread by the next Space or Enter; instead it misses the load, cookie unwritten. Once open it stays until dismissed.
 
-**Ordering:** after the terminal-tools announcement and never on the same load
-(`askSessionAnnouncementPendingThisLoad` is false while that cookie is unset), so a fresh browser
-sees terminal tools first and this one on the next load; behind every chain dialog in both apps
-(the permission-mode setup included). Code review's destination spotlight, auto-viewed toast and
-history-shortcut guard defer behind it like they do behind terminal tools.
+**Ordering:** after the terminal-tools announcement and never on the same load (`askSessionAnnouncementPendingThisLoad` is false while that cookie is unset), so a fresh browser sees terminal tools first and this one on the next load; behind every chain dialog in both apps (the permission-mode setup included). Code review's destination spotlight, auto-viewed toast and history-shortcut guard defer behind it like they do behind terminal tools.
 
-**Media:** real footage, hosted like the terminal-tools demos:
-`apps/marketing/public/assets/ask-this-session-demo.{mp4,webm}` + `ask-this-session-poster.jpg`
-(1280x800, ~35 s). Recorded from a real Claude Code 2.1.289 session (real plugin and mod, real
-compiled CLI, real review app) whose model calls went to a scripted local stand-in for the
-Messages API, so the question, the Read tool call and the streamed answer are real traffic with
-scripted model text. Offline it says the video could not load; reduced motion waits on the poster.
+**Media:** real footage, hosted like the terminal-tools demos: `apps/marketing/public/assets/ask-this-session-demo.{mp4,webm}` + `ask-this-session-poster.jpg` (1280x800, ~35 s). Recorded from a real Claude Code 2.1.289 session (real plugin and mod, real compiled CLI, real review app) whose model calls went to a scripted local stand-in for the Messages API, so the question, the Read tool call and the streamed answer are real traffic with scripted model text. Offline it says the video could not load; reduced motion waits on the poster.
 
 ### Agent tool switch: Settings row and first-run offer
 
-The `plannotator` agent tool (off by default on Pi and OpenCode 2, on for the Claude Code mod and in Oh My Pi)
-has a switch in Settings → General on plan review, annotate and code review, and a one-time
-offer on Pi and OpenCode 2. Both read `parseAgentToolSetting(serverConfig)`
-(`packages/ui/utils/agentToolSetting.ts`): present only when the server reports
-`agentToolHost` and `agentToolEnabled` (the integration that launched the server has the tool),
-so OpenCode 1, Codex, the classic hook and `@plannotator/ui` hosts (which pass neither
-`agentToolSetting` nor `onAgentToolChange` to `Settings`) get nothing. An OpenCode bridge
-alone is not enough: the plugin also reports that its host can register the tool (a
-`tool.transform` domain) as `PLANNOTATOR_OPENCODE_TOOL_CAPABLE=1` on the CLI it launches and
-`opencodeToolCapable` on its in-process plan server (`agentToolHostForServer` in
-`packages/server/ai-runtime.ts`), so an OpenCode host without the domain, or an older plugin,
-gets no switch and no offer. The row says when a change applies: the next Pi session, the next
-time Claude Code / OpenCode / Oh My Pi starts (the mod and the OpenCode plugin decide once per
-process; OMP may keep the extension loaded across its sessions), and what it costs per host
-(`agentToolCostNote`: Pi and OpenCode about 780 tokens per request, Oh My Pi one short line).
-Writes go through
-`saveAgentToolSetting` (POST `/api/config` `{ agentTool }`, awaited, not the settings registry's
-debounced best-effort write-back); the handlers answer 500 when the value did not reach
-config.json (`agentToolSaveFailed`), and both surfaces show that. The row is locked with a note
-when `agentToolEnv` is set. One `useAgentToolSetting` per App feeds both, so a change in one
-shows in the other.
+The `plannotator` agent tool (off by default on Pi and OpenCode 2, on for the Claude Code mod and in Oh My Pi) has a switch in Settings → General on plan review, annotate and code review, and a one-time offer on Pi and OpenCode 2. Both read `parseAgentToolSetting(serverConfig)` (`packages/ui/utils/agentToolSetting.ts`): present only when the server reports `agentToolHost` and `agentToolEnabled` (the integration that launched the server has the tool), so OpenCode 1, Codex, the classic hook and `@plannotator/ui` hosts (which pass neither `agentToolSetting` nor `onAgentToolChange` to `Settings`) get nothing. An OpenCode bridge alone is not enough: the plugin also reports that its host can register the tool (a `tool.transform` domain) as `PLANNOTATOR_OPENCODE_TOOL_CAPABLE=1` on the CLI it launches and `opencodeToolCapable` on its in-process plan server (`agentToolHostForServer` in `packages/server/ai-runtime.ts`), so an OpenCode host without the domain, or an older plugin, gets no switch and no offer. The row says when a change applies: the next Pi session, the next time Claude Code / OpenCode / Oh My Pi starts (the mod and the OpenCode plugin decide once per process; OMP may keep the extension loaded across its sessions), and what it costs per host (`agentToolCostNote`: Pi and OpenCode about 780 tokens per request, Oh My Pi one short line). Writes go through `saveAgentToolSetting` (POST `/api/config` `{ agentTool }`, awaited, not the settings registry's debounced best-effort write-back); the handlers answer 500 when the value did not reach config.json (`agentToolSaveFailed`), and both surfaces show that. The row is locked with a note when `agentToolEnv` is set. One `useAgentToolSetting` per App feeds both, so a change in one shows in the other.
 
-The offer (`AgentToolAnnouncementDialog`, `packages/ui/utils/agentToolAnnouncement.ts`, cookie
-`plannotator-announce-agent-tool-seen`, a plain storage key for the registry-seeding reason)
-follows the announcement shell (portal, `z-[100]`, Escape / Tab wrap / focus restore, backdrop
-dismiss, capture-phase `Mod+Enter` swallow) but collects a decision. Approved design ("Loop";
-design record, not in this repo): a theme-token SVG of the round trip over the question
-"Do you use Plannotator as a skill?", two example requests, one line of why, the token cost,
-and the buttons "No, I’ll just use slash commands" (initial focus) and "Yes, turn it on". The
-copy is the approved design's; agree a change with the maintainer before editing it. The
-dialog cannot close while a save is in flight, a failure shows the reason with "Try again",
-success says when it starts and offers Done. Declining, Escape, the backdrop and a successful
-save write the cookie; a failed
-save does not. It shows only for a Pi / OpenCode 2 host (never Oh My Pi, where the tool is on by default) whose next-session value is off, never
-chosen in config.json (`agentToolConfigured`), and not set by the env. Ordering: LAST in each
-app's chain, after terminal tools (latched, `agentToolAnnouncementPendingThisLoad`) and after
-"Ask this session" per load (`earlierAnnouncementMayShow`: that one was shown this load, or is
-pending and its capabilities answer is outstanding or eligible), so never two announcements on
-one load, while a reader who is never connected still gets the offer. Same deferrals as the
-others (archive, shared, no server, compact, loading) and the same
-`useFirstRunAnnouncementWindow`. Code review's destination spotlight, auto-viewed toast and
-history-shortcut guard defer behind it.
+The offer (`AgentToolAnnouncementDialog`, `packages/ui/utils/agentToolAnnouncement.ts`, cookie `plannotator-announce-agent-tool-seen`, a plain storage key for the registry-seeding reason) follows the announcement shell (portal, `z-[100]`, Escape / Tab wrap / focus restore, backdrop dismiss, capture-phase `Mod+Enter` swallow) but collects a decision. Approved design ("Loop"; design record, not in this repo): a theme-token SVG of the round trip over the question "Do you use Plannotator as a skill?", two example requests, one line of why, the token cost, and the buttons "No, I’ll just use slash commands" (initial focus) and "Yes, turn it on". The copy is the approved design's; agree a change with the maintainer before editing it. The dialog cannot close while a save is in flight, a failure shows the reason with "Try again", success says when it starts and offers Done. Declining, Escape, the backdrop and a successful save write the cookie; a failed save does not. It shows only for a Pi / OpenCode 2 host (never Oh My Pi, where the tool is on by default) whose next-session value is off, never chosen in config.json (`agentToolConfigured`), and not set by the env. Ordering: LAST in each app's chain, after terminal tools (latched, `agentToolAnnouncementPendingThisLoad`) and after "Ask this session" per load (`earlierAnnouncementMayShow`: that one was shown this load, or is pending and its capabilities answer is outstanding or eligible), so never two announcements on one load, while a reader who is never connected still gets the offer. Same deferrals as the others (archive, shared, no server, compact, loading) and the same `useFirstRunAnnouncementWindow`. Code review's destination spotlight, auto-viewed toast and history-shortcut guard defer behind it.
 
 ### Review drafts and PR pushes (#1590)
 
@@ -1684,41 +480,9 @@ Approved design: owner-approved variant C (design record, not in this repo). A M
 
 ### Durable viewed-file progress (#1136)
 
-Viewed marks are independent of annotation drafts and survive feedback submission,
-server restarts, and reopening a review. `packages/shared/review-progress.ts` owns
-fingerprinting, storage and request validation, mirrored into Pi by `vendor.sh`.
-`GET/POST /api/review-progress?snapshot=<snapshotId>` loads or updates progress;
-writes carry the server-issued scope key and displayed per-file fingerprints and
-reject stale snapshots. The review UI restores automatically through
-`useReviewProgress`; explicit viewed/unviewed mutations (including auto-view and
-stage-to-view) save immediately, and pending saves flush before switches/decisions.
+Viewed marks are independent of annotation drafts and survive feedback submission, server restarts, and reopening a review. `packages/shared/review-progress.ts` owns fingerprinting, storage and request validation, mirrored into Pi by `vendor.sh`. `GET/POST /api/review-progress?snapshot=<snapshotId>` loads or updates progress; writes carry the server-issued scope key and displayed per-file fingerprints and reject stale snapshots. The review UI restores automatically through `useReviewProgress`; explicit viewed/unviewed mutations (including auto-view and stage-to-view) save immediately, and pending saves flush before switches/decisions.
 
-Storage is `${dataDir}/review-progress/{scopeHash}/{pathHash}.json`: atomic per-file
-records prevent independent tabs/processes from overwriting unrelated marks.
-Local Git scopes include canonical worktree root, branch and comparison selection
-(base ref only for base-relative modes), never HEAD except when detached. PRs use
-their URL and layer/full-stack scope. Workspace/non-Git reviews and piped patches
-keep the existing draft behavior. Local Git carries a generation-time
-`fileIdentities` sidecar: `--raw --patch --no-abbrev` supplies object IDs, paths and
-modes without changing rendered patch bytes or existing annotation draft keys.
-Bounded worktree hashes are checked against the displayed index line; no live
-files are read at click time. This also covers mode-only changes and pure renames.
-Files without reliable identities (including oversized untracked files) cannot
-restore as viewed. Platform text patches use per-file patch hashes when full IDs
-are absent; opaque binary/metadata-only patches without IDs cannot restore.
-A mismatch is unviewed regardless of the auto-mark setting. Explicit unchecks
-override platform seeds; in-session auto-view suppression survives content refresh.
-Progress loading has explicit loading/ready/unsupported/error states: unsuccessful
-loads preserve current marks and retain the legacy draft fallback, and a later
-mutation or flush retries errors. Requests and the entire pre-decision/switch flush
-each have a five-second limit, so stalled persistence cannot block review actions
-indefinitely; a timeout warns and unsaved edits remain pending for a later retry.
-Legacy draft viewed fields are ignored only on
-progress-enabled surfaces (and deferred while capability detection is pending).
-Purge uninstall removes `review-progress`; ordinary uninstall preserves it.
-Opt-out: `PLANNOTATOR_REVIEW_PROGRESS=0` or `{ "reviewProgress": false }` (see the
-environment table); the server then captures no progress snapshot and the client
-falls back to draft-based viewed tracking.
+Storage is `${dataDir}/review-progress/{scopeHash}/{pathHash}.json`: atomic per-file records prevent independent tabs/processes from overwriting unrelated marks. Local Git scopes include canonical worktree root, branch and comparison selection (base ref only for base-relative modes), never HEAD except when detached. PRs use their URL and layer/full-stack scope. Workspace/non-Git reviews and piped patches keep the existing draft behavior. Local Git carries a generation-time `fileIdentities` sidecar: `--raw --patch --no-abbrev` supplies object IDs, paths and modes without changing rendered patch bytes or existing annotation draft keys. Bounded worktree hashes are checked against the displayed index line; no live files are read at click time. This also covers mode-only changes and pure renames. Files without reliable identities (including oversized untracked files) cannot restore as viewed. Platform text patches use per-file patch hashes when full IDs are absent; opaque binary/metadata-only patches without IDs cannot restore. A mismatch is unviewed regardless of the auto-mark setting. Explicit unchecks override platform seeds; in-session auto-view suppression survives content refresh. Progress loading has explicit loading/ready/unsupported/error states: unsuccessful loads preserve current marks and retain the legacy draft fallback, and a later mutation or flush retries errors. Requests and the entire pre-decision/switch flush each have a five-second limit, so stalled persistence cannot block review actions indefinitely; a timeout warns and unsaved edits remain pending for a later retry. Legacy draft viewed fields are ignored only on progress-enabled surfaces (and deferred while capability detection is pending). Purge uninstall removes `review-progress`; ordinary uninstall preserves it. Opt-out: `PLANNOTATOR_REVIEW_PROGRESS=0` or `{ "reviewProgress": false }` (see the environment table); the server then captures no progress snapshot and the client falls back to draft-based viewed tracking.
 
 ### GitButler review invariants
 
@@ -1736,16 +500,16 @@ Ask AI's "changes under review" context for **code review** is generated by the 
 
 Ask AI providers are detected independently from installed/authenticated local CLIs, then the UI picks a default from the detected Plannotator origin. The mapping lives in `packages/core/agents.ts` (re-exported via the `packages/shared/agents.ts` shim) and is applied by `packages/ui/utils/aiProvider.ts`:
 
-| Origin | Preferred Ask AI provider |
-|--------|---------------------------|
-| `claude-code` | `claude-agent-sdk` |
-| `amp` | no dedicated provider; fallback to saved/server default |
-| `droid` | no dedicated provider; fallback to saved/server default |
-| `codex` | `codex-sdk` |
-| `opencode` | `opencode-sdk` |
-| `pi` | `pi-sdk` |
-| `copilot-cli` | no dedicated provider; fallback to saved/server default |
-| `gemini-cli` | no dedicated provider; fallback to saved/server default |
+| Origin         | Preferred Ask AI provider                               |
+| -------------- | ------------------------------------------------------- |
+| `claude-code`  | `claude-agent-sdk`                                      |
+| `amp`          | no dedicated provider; fallback to saved/server default |
+| `droid`        | no dedicated provider; fallback to saved/server default |
+| `codex`        | `codex-sdk`                                             |
+| `opencode`     | `opencode-sdk`                                          |
+| `pi`           | `pi-sdk`                                                |
+| `copilot-cli`  | no dedicated provider; fallback to saved/server default |
+| `gemini-cli`   | no dedicated provider; fallback to saved/server default |
 | `mistral-vibe` | no dedicated provider; fallback to saved/server default |
 
 Automatic resolution is session-only and never writes a preference. Explicit per-origin choices are persisted in cookies, so a user can override the automatic match for one agent without changing the default for another.
@@ -1805,80 +569,17 @@ Done / Approve (gate) → positive decision recorded (see the decision control b
 
 ### Annotate header decision control
 
-Every annotate surface's header decision is one adaptive split control, `DecisionControl`
-(`packages/ui/components/DecisionControl.tsx`), rendered from the pure `buildDecisionSpec`
-state→spec mapping (`packages/ui/utils/decisionSpec.ts`) beside a ghost-X Close: `Done` (or
-`Approve` in gate mode) with nothing to send, `Send Feedback` otherwise, with the alternate
-decisions and the in-place note composer behind the caret. One `submitPrimaryDecision()` callback
-serves the header primary, the global `Mod+Enter` handler, and the compact primary row, so
-keyboard and header can never disagree. Transport routing is pure in
-`packages/editor/annotateDecision.ts`: `Done` and every note post `/api/feedback` (a note becomes
-a `GLOBAL_COMMENT` at submit time with a one-render deferred submit — zero server change), so
-`formatAnnotateOutcome` shapes and strict-gate exit codes are byte-identical to the old
-keyboard-only zero submit; only gate-mode approvals reach `/api/approve`. The non-gated empty
-menu carries a single composer, "Send a note…" (maintainer ruling: the old "Done with a note…" /
-"Request changes…" pair differed only by framing on the same transport and was collapsed into
-one item); the approval-framing sentence (`buildCompleteAnnotateFeedback`'s `approvalFraming`)
-now serves only the non-gated discard path, and the only confirm left is the
-explicit `Done/Approve, discard n annotations…` menu item (plus the pre-existing
-close-with-content warning). Compact/touch rows are generated from the same spec, so a visible
-positive decision exists in every state; composer rows open `DecisionNoteDialog`. The header flip
-predicate is `hasFeedbackToSend`, so feedback already delivered through the agent terminal shows
-the positive primary rather than a stale Send Feedback.
+Every annotate surface's header decision is one adaptive split control, `DecisionControl` (`packages/ui/components/DecisionControl.tsx`), rendered from the pure `buildDecisionSpec` state→spec mapping (`packages/ui/utils/decisionSpec.ts`) beside a ghost-X Close: `Done` (or `Approve` in gate mode) with nothing to send, `Send Feedback` otherwise, with the alternate decisions and the in-place note composer behind the caret. One `submitPrimaryDecision()` callback serves the header primary, the global `Mod+Enter` handler, and the compact primary row, so keyboard and header can never disagree. Transport routing is pure in `packages/editor/annotateDecision.ts`: `Done` and every note post `/api/feedback` (a note becomes a `GLOBAL_COMMENT` at submit time with a one-render deferred submit — zero server change), so `formatAnnotateOutcome` shapes and strict-gate exit codes are byte-identical to the old keyboard-only zero submit; only gate-mode approvals reach `/api/approve`. The non-gated empty menu carries a single composer, "Send a note…" (maintainer ruling: the old "Done with a note…" / "Request changes…" pair differed only by framing on the same transport and was collapsed into one item); the approval-framing sentence (`buildCompleteAnnotateFeedback`'s `approvalFraming`) now serves only the non-gated discard path, and the only confirm left is the explicit `Done/Approve, discard n annotations…` menu item (plus the pre-existing close-with-content warning). Compact/touch rows are generated from the same spec, so a visible positive decision exists in every state; composer rows open `DecisionNoteDialog`. The header flip predicate is `hasFeedbackToSend`, so feedback already delivered through the agent terminal shows the positive primary rather than a stale Send Feedback.
 
-The approve-carrying gate items (`Approve with a note…`, `Approve with notes`) follow the
-`approvalNotesSupported` advert on `/api/plan`, the same on markdown, raw-HTML and live-app
-surfaces. The Bun CLI sets it with `supportsAnnotateApprovalNotes` = `--gate` and not `--hook`
-(`apps/hook/server/annotate-output.ts`): `--json` carries the note as `feedback`, plaintext prints
-the configured `approvedWithNotes` prompt instead of `The user approved.` (a bare approval keeps
-that line byte for byte), and the Claude Code mod's plaintext `--gate` launches deliver it from the
-result file as an approved-with-notes turn. `--hook` has no message on approval, so the items stay
-hidden there. Pi and OpenCode advertise it from their own servers. Non-gated annotate has no
-approve channel: its only composer is "Send a note…" (feedback).
+The approve-carrying gate items (`Approve with a note…`, `Approve with notes`) follow the `approvalNotesSupported` advert on `/api/plan`, the same on markdown, raw-HTML and live-app surfaces. The Bun CLI sets it with `supportsAnnotateApprovalNotes` = `--gate` and not `--hook` (`apps/hook/server/annotate-output.ts`): `--json` carries the note as `feedback`, plaintext prints the configured `approvedWithNotes` prompt instead of `The user approved.` (a bare approval keeps that line byte for byte), and the Claude Code mod's plaintext `--gate` launches deliver it from the result file as an approved-with-notes turn. `--hook` has no message on approval, so the items stay hidden there. Pi and OpenCode advertise it from their own servers. Non-gated annotate has no approve channel: its only composer is "Send a note…" (feedback).
 
 ### Annotate Options menu and Settings parity
 
-Annotate renders the same document app as plan review, so its Options menu and
-Settings dialog match plan review item for item; only rows that describe a PLAN
-decision stay plan-only. Settings `mode="annotate"` shows General, Theme,
-Display (width reads "Document Width"), Saving, Labels, Vim, Shortcuts, Files,
-Obsidian, Bear and Octarine — gated on the optional `annotateParity` prop,
-which `AppHeader` passes and a `@plannotator/ui` host that omits it does not
-(hosts keep the pre-parity annotate tab set; see `packages/ui/HANDOFF.md`).
-The notes-app enable switches are the SAME cookies plan review's approve reads
-(`body.obsidian`/`bear`/`octarine`), so enabling one from annotate also makes
-plan review save every approved plan there; the annotate description says so
-explicitly. Plan-only, and hidden in annotate: the **Hooks**
-tab (plan-time hooks; `/api/hooks/status` exists only on the plan server),
-**Save Plans** (decision snapshots in `plans/` are written on approve/deny),
-the three **Auto-save on Plan Arrival** switches (the arrival auto-save effect
-is gated `!annotateMode`), **Permission Mode**, and OpenCode **Agent
-Switching** (annotate decisions never send `agentSwitch`). The Archive sidebar
-tab stays plan-only too (the annotate server has no `/api/archive/*`).
+Annotate renders the same document app as plan review, so its Options menu and Settings dialog match plan review item for item; only rows that describe a PLAN decision stay plan-only. Settings `mode="annotate"` shows General, Theme, Display (width reads "Document Width"), Saving, Labels, Vim, Shortcuts, Files, Obsidian, Bear and Octarine — gated on the optional `annotateParity` prop, which `AppHeader` passes and a `@plannotator/ui` host that omits it does not (hosts keep the pre-parity annotate tab set; see `packages/ui/HANDOFF.md`). The notes-app enable switches are the SAME cookies plan review's approve reads (`body.obsidian`/`bear`/`octarine`), so enabling one from annotate also makes plan review save every approved plan there; the annotate description says so explicitly. Plan-only, and hidden in annotate: the **Hooks** tab (plan-time hooks; `/api/hooks/status` exists only on the plan server), **Save Plans** (decision snapshots in `plans/` are written on approve/deny), the three **Auto-save on Plan Arrival** switches (the arrival auto-save effect is gated `!annotateMode`), **Permission Mode**, and OpenCode **Agent Switching** (annotate decisions never send `agentSwitch`). The Archive sidebar tab stays plan-only too (the annotate server has no `/api/archive/*`).
 
-**Agent Instructions** (Options menu) is offered in every annotate session.
-`buildAnnotateAgentInstructions(origin, surface)`
-(`packages/ui/utils/annotateAgentInstructions.ts`) is the annotate twin of
-`buildPlanAgentInstructions` (plan text is unchanged): same endpoint and
-plan-mode validator, "document" not "plan", no deny/resubmit loop, and one
-section per surface picked by `resolveAnnotateInstructionsSurface` — its own
-read command (`.plan`; `.rawHtml` for raw HTML; `.targetUrl` for a live app;
-`/api/doc?path=<p>&doc=1 | jq -r '.markdown // .rawHtml'` for a folder, so
-HTML and data files print too) plus the targeting rules the validator actually
-supports: `diagramAnchor` on POST for diagram files, `htmlAnchor` by PATCH
-only (POST drops it), `pageUrl` by PATCH for live-app routes. Folder sessions
-are stated plainly: an external comment cannot target a document; it lists in
-the panel whichever document is open, is not highlighted inline, and rides the
-submitted feedback. Not done yet: POST accepting `htmlAnchor`, and a `path`
-field so a folder-session external comment targets one document.
-`packages/server/annotate-agent-instructions.test.ts`
-executes every curl/JSON example in the text against a real annotate server,
-so an instruction that drifts from the server fails there.
+**Agent Instructions** (Options menu) is offered in every annotate session. `buildAnnotateAgentInstructions(origin, surface)` (`packages/ui/utils/annotateAgentInstructions.ts`) is the annotate twin of `buildPlanAgentInstructions` (plan text is unchanged): same endpoint and plan-mode validator, "document" not "plan", no deny/resubmit loop, and one section per surface picked by `resolveAnnotateInstructionsSurface` — its own read command (`.plan`; `.rawHtml` for raw HTML; `.targetUrl` for a live app; `/api/doc?path=<p>&doc=1 | jq -r '.markdown // .rawHtml'` for a folder, so HTML and data files print too) plus the targeting rules the validator actually supports: `diagramAnchor` on POST for diagram files, `htmlAnchor` by PATCH only (POST drops it), `pageUrl` by PATCH for live-app routes. Folder sessions are stated plainly: an external comment cannot target a document; it lists in the panel whichever document is open, is not highlighted inline, and rides the submitted feedback. Not done yet: POST accepting `htmlAnchor`, and a `path` field so a folder-session external comment targets one document. `packages/server/annotate-agent-instructions.test.ts` executes every curl/JSON example in the text against a real annotate server, so an instruction that drifts from the server fails there.
 
-Save to Obsidian / Bear / Octarine menu items are hidden (a `Mod+S` quick save
-toasts instead) when the session has no document text (`notesSaveAvailable`: raw-HTML, live-app, a
-folder with no file open) — the server skips an empty `plan`, so those items
-were silent no-ops.
+Save to Obsidian / Bear / Octarine menu items are hidden (a `Mod+S` quick save toasts instead) when the session has no document text (`notesSaveAvailable`: raw-HTML, live-app, a folder with no file open) — the server skips an empty `plan`, so those items were silent no-ops.
 
 ### Tolerant argument resolution
 
@@ -1922,7 +623,7 @@ Tests: `packages/server/annotate-draft.scenarios.ts` (run against both runtimes 
 
 Direct `plannotator annotate` invocations may add `--require-approval` and/or `--result-file <path>` only with `--gate --json`; both reject `--hook` and are not shared with OpenCode/Pi slash-command parsing. When neither strict option is present, single-target invocations keep the legacy plaintext, JSON, hook, and exit behavior unchanged, with one plaintext exception and three additive JSON fields. The plaintext exception: a gated approval that carries a note (**Approve with a note…** / **Approve with notes**, offered by every `--gate` session except `--hook`) prints the configured `approvedWithNotes` prompt, with its `File:` / `Folder:` / `URL:` / `Files:` context line (`annotateContextLine`), instead of `The user approved.`; a bare approval still prints that line byte for byte. First, a non-gated Done with nothing to send prints `{"decision":"annotated","feedback":"User reviewed the document and has no feedback.","nothingToSend":true,"annotationCount":0}` (`nothingToSend` appears only in that case and only on the non-strict `--json` record and the `opencode-annotate-last` record; decision values, the feedback text, plaintext, `--hook` output, the strict-gate record and every exit code are unchanged; the OpenCode CLI bridge, Amp and Droid read it; #1701). Second, `annotationCount` (the number of annotations the decision carried) rides every approved and annotated record of the non-strict `--json` output, `opencode-annotate-last`, and `opencode-review`; the OpenCode bridge names it in its decision heading, and the strict-gate record does not carry it. Third, `target` (the absolute file or folder path, URL, or a bundle's files, as the CLI resolved them) rides every non-strict `--json` record and `opencode-review` (the PR URL, patch file or directory), so the OpenCode bridge names the file the CLI actually opened (see "Decision targets"); plaintext, `--hook` and the strict-gate record do not carry it. Note for exact-string matchers: the non-strict `--json` DISMISSED record, which used to be exactly `{"decision":"dismissed"}`, now also carries `target` (`{"decision":"dismissed","target":"/abs/notes.md"}`); parse the JSON and read `decision` instead of comparing the line. Multi-token invocations go through the tolerant tiers described under "Tolerant argument resolution" above; several existing file paths open one review of all of them (strict gates included).
 
-Strict decisions use one newline-terminated JSON record on stdout and, when requested, identical bytes in the result file. Exit codes follow the grep convention: approval exits `0`; with `--require-approval`, annotated and dismissed decisions are published before exiting `1` (negative human outcome); usage/startup/validation failures — bad flag combinations, strict flags outside `annotate --gate --json`, a missing `--result-file` parent, a pre-existing or dangling-symlink destination, and every annotate startup failure (missing path, unreachable URL, empty folder, ambiguous name, missing file, oversized file) — exit `2` (the gate itself was misconfigured or could not start). Those startup sites exit `1` as before for non-strict invocations, with one deliberate exception: the multi-token zero-resolve handoff is not a startup failure, so in plain non-strict mode it prints on stdout and exits `0` (under `--json`/`--hook` it stays stderr + exit `1`). Under a strict flag `1` is reserved for "the reviewer did not approve", so a typo'd path must never masquerade as a rejection. Post-decision publication failures (destination appears between validation and publish, hard links unavailable) also exit `2`: the result *file* was not published, so they present as environment errors — "the gate could not publish its result" — never as a reviewer outcome, and never as approval (still fail-closed, since only `0` means approved). The stdout decision record is written **before** result-file publication and is still emitted whenever the decision itself completed; only a stdout write failure leaves no record anywhere. Signal deaths keep `128+n`. Result paths resolve from the invocation working directory, require an existing parent and absent destination, and publish via a flushed/closed `0600` same-directory temporary file plus an atomic no-clobber hard link—never copy or overwrite fallback (the `0600` mode is a no-op on Windows, and the atomic link/rename is not followed by a parent-directory fsync, so publication is atomic but not crash-durable). Keep reviewed sources at stable project paths; unique result and diagnostic log files may use a narrow temporary directory. Explicit Close emits `dismissed`; missing results or process/browser failures are recovery cases, never approval.
+Strict decisions use one newline-terminated JSON record on stdout and, when requested, identical bytes in the result file. Exit codes follow the grep convention: approval exits `0`; with `--require-approval`, annotated and dismissed decisions are published before exiting `1` (negative human outcome); usage/startup/validation failures — bad flag combinations, strict flags outside `annotate --gate --json`, a missing `--result-file` parent, a pre-existing or dangling-symlink destination, and every annotate startup failure (missing path, unreachable URL, empty folder, ambiguous name, missing file, oversized file) — exit `2` (the gate itself was misconfigured or could not start). Those startup sites exit `1` as before for non-strict invocations, with one deliberate exception: the multi-token zero-resolve handoff is not a startup failure, so in plain non-strict mode it prints on stdout and exits `0` (under `--json`/`--hook` it stays stderr + exit `1`). Under a strict flag `1` is reserved for "the reviewer did not approve", so a typo'd path must never masquerade as a rejection. Post-decision publication failures (destination appears between validation and publish, hard links unavailable) also exit `2`: the result _file_ was not published, so they present as environment errors — "the gate could not publish its result" — never as a reviewer outcome, and never as approval (still fail-closed, since only `0` means approved). The stdout decision record is written **before** result-file publication and is still emitted whenever the decision itself completed; only a stdout write failure leaves no record anywhere. Signal deaths keep `128+n`. Result paths resolve from the invocation working directory, require an existing parent and absent destination, and publish via a flushed/closed `0600` same-directory temporary file plus an atomic no-clobber hard link—never copy or overwrite fallback (the `0600` mode is a no-op on Windows, and the atomic link/rename is not followed by a parent-directory fsync, so publication is atomic but not crash-durable). Keep reviewed sources at stable project paths; unique result and diagnostic log files may use a narrow temporary directory. Explicit Close emits `dismissed`; missing results or process/browser failures are recovery cases, never approval.
 
 ### Abandoned strict gate sessions
 
@@ -1949,6 +650,7 @@ The advertised `appUrl` is the proxy under its LOCALHOST spelling with the targe
 One long-lived local server per machine. Agents leave messages, `:::question` blocks, files and guided reviews there for the person, and the person answers when they can. Nothing holds an agent session open on it. A reply wakes the session that asked, through the Claude Code, Pi or OpenCode connection, or reaches any other agent through `wait_for_reply`. The window's design of record and the owner's decisions are kept privately (not in this repo); this section carries what a build here needs from them. Not built: the Mac notification helper (only a spike so far). Where it is documented for users and agents: `plannotator --help` (`apps/hook/server/cli.ts`) and the agent guide `plannotator inbox --help` (`apps/hook/server/inbox-help.ts`, see "The command"), the `## plannotator inbox` section of the `plannotator` skill (`apps/skills/core/plannotator/SKILL.md`; deliberately short: the usage lines, when to use the Inbox, tool-or-MCP, and a pointer to read `plannotator inbox --help` first, so details live in the guide, not the skill), and the marketing reference page `apps/marketing/src/content/docs/reference/inbox.md` (`/docs/reference/inbox/`). A change to the command, the MCP tool list or the knob updates the guide and the reference page, and the skill only when its usage lines or its when-to-use rule change.
 
 **The command** (`apps/hook/server/inbox-command.ts`, usage in `cli.ts`, the agent guide in `inbox-help.ts`).
+
 - `plannotator inbox` starts the Inbox in the foreground and opens it in the browser, or opens the running one.
 - `plannotator inbox --background` starts it detached (its own session, output in `inbox/inbox.log`), prints the URL and exits 0. It never opens a browser, so an on-demand start never pops a tab mid-work.
 - `plannotator inbox --no-open` runs it here without a browser.
@@ -1966,6 +668,7 @@ One long-lived local server per machine. Agents leave messages, `:::question` bl
 - `plannotator inbox --help` (and `inbox mcp --help`) prints the **agent guide**, a markdown document an agent with no skill can read once to use the Inbox: what it is, when to use it, how to reach it, one section per MCP tool, thread routing, where replies go, the question syntax, connecting other agents, commands and flags, data and removal. `formatInboxHelp` in `apps/hook/server/inbox-help.ts` builds it from the code it describes: the tool list `INBOX_MCP_TOOLS` (its per-tool `TOOL_GUIDE` is typed by it, so a new tool does not compile without a section), `QUESTION_AUTHORING_GUIDE` verbatim, `INBOX_SECTIONS`, `INBOX_TOOL_NAME` / `INBOX_FILLED_ARGUMENTS` / `INBOX_TOOL_DEFAULTS`, the window's per-harness setup (`HARNESSES` / `harnessPanel`, `packages/inbox/harnesses.ts`, reached through the `@plannotator/inbox/harnesses` export) and the commands block `INBOX_COMMAND_USAGE` (`cli.ts`, also the `SUBCOMMAND_HELP.inbox` entry the skill freshness test reads). It names this CLI's absolute command (`selfCommand()`: the binary, or bun plus the entry script) and the resolved data dir. `index.ts` prints it for `helpSubcommand === "inbox"`; the top-level help points agents at it. `inbox-help.test.ts` keeps it true: every tool a real Inbox serves has its section and every argument it names is in that tool's served schema, the question guide is byte for byte, every harness is listed with its setup line, every flag and subcommand the parser in `inbox-command.ts` accepts appears, and the CLI as a process prints it (exit 0, empty stderr, no Inbox started). A new tool, tool argument, harness or flag updates the guide.
 
 **Local only by default; each wider path is a switch.**
+
 - It always binds `127.0.0.1` and ignores `PLANNOTATOR_REMOTE` and `PLANNOTATOR_PORT`, because it holds tokens and everything agents sent. To reach the window from your other devices, turn on "Over your tailnet" (below).
 - Port: the last one (from the registry) comes first, so the browser's notification permission holds. When something else holds that port, the Inbox takes a random port and shows a one-time notice (stderr and the list model's `notice`). It never uses 19432, nor 8443 (Phones' tailnet port; the window's own tailnet mapping uses the Inbox's port, so the two never collide).
 - "Over your tailnet" (off by default; `packages/server/inbox-tailscale.ts`, pure checks in `packages/shared/inbox/tailnet.ts`): `plannotator inbox --tailscale` (this run), `PLANNOTATOR_INBOX_TAILSCALE`, or config.json `inboxTailscale` (Settings' switch) publishes the window with `tailscale serve --bg --https=<the Inbox's port> http://127.0.0.1:<proxy port>`, serve and never funnel.
@@ -1985,6 +688,7 @@ One long-lived local server per machine. Agents leave messages, `:::question` bl
   - The relay (R1; `packages/server/inbox-relay.ts`, `apps/relay`, contract section 4): not a listener. The Inbox makes an outbound mailbox at the first pairing and holds one WebSocket to it while a phone is paired; the relay holds only hashes, each phone's relay switch, its APNs token and envelopes it cannot open. Through it (R2) a phone reads and answers the Inbox from anywhere: store lines down, commands up, each sealed under keys made at pairing.
 
 **Connecting the agents on this computer** (`packages/server/inbox-agents.ts`; approved design record "inbox-agent-awareness", not in this repo; decisions 1, 2, 3, 7).
+
 - When: a person's `plannotator inbox` (with or without `--no-open`), never `--background`, the shim, a connection that starts a stopped Inbox, or the window's Restart (`spawnDetachedInbox` marks those `PLANNOTATOR_INBOX_DETACHED=1`, scrubbed at start; `PLANNOTATOR_INBOX_LOCK_HELD=1` alone counts as detached too, because an Inbox of 0.28.17 or older spawns its Restart into an updated binary, and every other detached start, with only that marker). Starting the Inbox: `inbox.connectAgents()` once it listens, off the request path, its lines on stderr when done. An Inbox already running (an agent started it): the command opens the window, then `POST /api/inbox/control/connect` (connection-route guards: loopback Host, no Origin, the registry token; an older Inbox answers 404 and nothing happens); the step then runs in that Inbox's process, with the environment (PATH, home) the agent started it with. `PLANNOTATOR_INBOX_CONNECT=0` in either environment skips it. One run at a time (`connectAgents` is single-flight); stdout is unchanged.
 - What: every agent found (the install script's rules: its command on PATH, or its folder; Cursor also by `cursor` / `cursor-agent`, Kiro by `kiro-cli`, Codex by `$CODEX_HOME` holding config, a relative one resolved against the working folder as Codex does) with no record in `inbox/agents.json` gets a `plannotator-inbox` MCP server running `<selfCommand> inbox mcp`, through its own `mcp add` where it has one (Codex `codex mcp add … --`, Gemini `gemini mcp add -s user` (`$GEMINI_CLI_HOME` honored), Windsurf/Devin `devin mcp add -s user … --`, Amp, Pi 0.99+ without the extension `pi mcp add`), each only after its `--version` line has that CLI's own shape (`VERSION_SHAPES`: a program that merely shares the name, cln's `pi`, amp.rs, is never handed it; a build older than its `mcp add` is left to the person: Pi before 0.99, which would read the words as a chat prompt, Codex CLI before 0.35.0 and Gemini CLI before 0.1.19), else one key in a plain-JSON file (`mcpServers` in `~/.cursor/mcp.json`, `~/.kiro/settings/mcp.json`, the Claude desktop app's `claude_desktop_config.json`; created when missing). JSON edits are lossless (`packages/server/json-edit.ts`: only that member's text is inserted or cut, in the file's own style and dominant line ending, BOM kept; a file that is not strict JSON or has a duplicate key on the path is refused with the reason). Add then remove gives the file back byte for byte: the record keeps the add's exact text change (`undo: { before, after }` on the agent's record in `agents.json`), and removal puts `before` back while `after` is still in the file untouched, so an empty file stays empty, a final newline or its absence stays, and a container Plannotator made goes; a file Plannotator created (`created`) is deleted once only the empty containers are left; an entry the person edited is cut alone; written at a symlink's target, atomic, a no-op when nothing changes (agent-files.ts). Codex's config.toml is read with `Bun.TOML.parse` (every TOML form). Pi with Plannotator's extension (Pi's `settings.json` `packages`) and OpenCode with its plugin (the global `opencode.json(c)` `plugin`, or `plugins` strings or `{ package }`): `inboxTool.<host> = true` in config.json, unless config.json already decides it (false is recorded `off`) or `PLANNOTATOR_INBOX_TOOL` does (nothing written). Claude Code: nothing (said "already on" when the plugin is enabled). Left to the person (`manual`): Codex or Gemini found without its CLI, Pi before 0.99, a CLI whose version line is not its own, Cline (its `mcp add` is not verified), OpenCode without the plugin. Editors (VS Code, Zed, JetBrains, Goose) are never written. The agent CLIs run with no stdin in their own process group; the time limit kills the group, and the answer comes at exit even if a grandchild keeps the output open.
 - Rules: an agent with a record is never added again by itself (turned off, removed outside Plannotator: `removed_outside_at`, checked read-only each run; foreign). An entry is ours when it runs exactly this CLI's command or the one its record says Plannotator wrote; for "already connected", also any `plannotator` binary or checkout running `inbox mcp` (`isPlannotatorInboxCommand`: the program's name is exactly `plannotator`, not `my-plannotator-proxy`). Anything else named `plannotator-inbox` is never replaced and is recorded `foreign`. A refused file or a failing or hung `mcp add` is tried again next run and said again only when its reason changes (`failures` in agents.json). Limits: 10 s per agent, 30 s in all (agents still going are `unfinished`). A test run (PLANNOTATOR_TEST_SANDBOX) whose home is not a scratch folder connects nothing (`agentHomeAllowed`).
@@ -1992,15 +696,17 @@ One long-lived local server per machine. Agents leave messages, `:::question` bl
 - Tests: `packages/server/inbox-agents.test.ts` (fake agent CLIs on a scratch PATH and HOME, `tests/helpers/fake-agents.ts`; the real CLIs are never run), `packages/server/inbox-connect-route.test.ts`, `apps/hook/server/inbox-connect-cli.test.ts` (the CLI as processes), the uninstall block in `packages/server/uninstall.test.ts`. The guard test also fails on a path from the real home to an agent's folder and on connecting agents with no agent environment (`agentHomeFindings`, `agentConnectFindings`).
 
 **The note in each agent's instructions** (`packages/server/inbox-agent-notes.ts`; decision 5).
+
 - Written only with the person's yes: the note dialog's Add, a Settings → Agents switch, or `plannotator inbox --notes <ids>` (the install prompt runs it with only the agents the person agreed to in chat; it starts nothing, refuses an agent not found on this computer, and marks the question answered only when a note is there now). Never by a start, the shim or a connection. `PLANNOTATOR_INBOX_NOTES=0` hides the offer, refuses new notes, and lists a note row only for a note already written, so it can be switched off; notes already written stay until switched off or uninstalled.
 - Where: Claude Code `~/.claude/rules/plannotator-inbox.md` (a file Plannotator owns; `CLAUDE_CONFIG_DIR`), Codex `AGENTS.override.md` when it exists else `AGENTS.md` (`CODEX_HOME`; created only without an override), OpenCode `$OPENCODE_CONFIG_DIR` / `$XDG_CONFIG_HOME/opencode/AGENTS.md` ONLY when it exists (creating it would stop OpenCode 1 reading `~/.claude/CLAUDE.md`; state `unavailable` otherwise), Pi the first that exists of `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD` in `PI_CODING_AGENT_DIR` (Pi reads only one; `AGENTS.md` created only when none does), Gemini CLI `~/.gemini/<context.fileName>` (default `GEMINI.md`). Copilot CLI and Mistral Vibe are not offered (their MCP connection is out of scope; Copilot's file is not verified). Kiro and Cursor have no file.
 - Edits work on the file's own text: every byte outside the block stays, new lines take the file's dominant line ending (more CRLF than lone LF: CRLF), a UTF-8 BOM is kept, and a re-add that finds the block unchanged never rewrites the file. Records hold the RESOLVED path (a symlinked file, or a symlinked folder such as `~/.claude` -> dotfiles), so switching off and uninstall find the very file a note created. A file two agents share (Pi's `AGENTS.md` a link to Codex's) holds one section, recorded for both; turning one off keeps it while the other is on (`shared_with` on the status, said on the card and in Settings).
-- The block: `INBOX_NOTE_START` (`<!-- plannotator-inbox:start v1 · added by Plannotator. Remove it in the Inbox's Settings or with \`plannotator uninstall\` -->`), the DESIGN.md §2.3 note, `<!-- plannotator-inbox:end -->`, appended at the END after one blank line. The file's last byte decides how the block ends, so removal gives the file back byte for byte with or without the record: a file that ended with a line break gets the block plus one; a file that ended without (`abc`) gets the two line breaks before the block and none after, so the block is its last bytes; whitespace-only text is kept, with the block after it (an empty file, or one ending in a line break, gets the block plus a line break; one like " " that does not end in a line break gets one line break first, so the start marker begins its own line, and none after the block). Exactly one start before exactly one end is ours; none appends; anything else is `damaged` and nothing is written. `inbox/agent-notes.json` keeps each block's SHA-256: a newer version is written only over an untouched block, a block the person edited (`edited`) is never overwritten, and switching it off removes it as they left it (plus the blank line the writer added). A file Plannotator created is deleted when the note was all it held; a file the person had never is. Line endings and mode kept, symlinks written at their target, atomic, no write when nothing changes (agent-files.ts).
+- The block: `INBOX_NOTE_START` (`<!-- plannotator-inbox:start v1 · added by Plannotator. Remove it in the Inbox's Settings or with \`plannotator uninstall\` -->`), the DESIGN.md §2.3 note, `<!-- plannotator-inbox:end -->`, appended at the END after one blank line. The file's last byte decides how the block ends, so removal gives the file back byte for byte with or without the record: a file that ended with a line break gets the block plus one; a file that ended without (`abc`) gets the two line breaks before the block and none after, so the block is its last bytes; whitespace-only text is kept, with the block after it (an empty file, or one ending in a line break, gets the block plus a line break; one like " " that does not end in a line break gets one line break first, so the start marker begins its own line, and none after the block). Exactly one start before exactly one end is ours; none appends; anything else is `damaged`and nothing is written.`inbox/agent-notes.json` keeps each block's SHA-256: a newer version is written only over an untouched block, a block the person edited (`edited`) is never overwritten, and switching it off removes it as they left it (plus the blank line the writer added). A file Plannotator created is deleted when the note was all it held; a file the person had never is. Line endings and mode kept, symlinks written at their target, atomic, no write when nothing changes (agent-files.ts).
 - Switching a note off removes the block from the file its record names AND from every file that agent could read it in, when they differ (Codex: the note went into `AGENTS.md`, then `AGENTS.override.md` appeared). Until then the status reads the recorded file, so the switch shows on with a line naming where the note is (`noteStatus`).
 - Plain `uninstall` and `--purge` remove every recorded note, then any of the known files that still holds the markers (`planInboxNoteRemoval`; Claude Code's own rules file is deleted when the note is all it holds, record or not); `--dry-run` lists them ("you edited it" when so), and a damaged section is named and left. `--purge` removes `inbox/agent-notes.json` with `inbox/`.
 - `plannotator inbox --help` lists every note file on this computer and how `--notes` adds it ("A note in each agent's instructions").
 
 **The agent-note dialog and Settings → Agents** (`packages/inbox/components/AgentNoteDialog.tsx`, `AgentsSettings.tsx`, pure helpers `packages/inbox/agents.ts`; read from `GET /api/inbox/agents`, local only). The approved design record "inbox-agent-note-dialog" (not in this repo; Checklist, with the band at the top) replaced the first-open card above the list and under "No agent has written yet", and amended decision 5: the note is asked once PER AGENT.
+
 - Who: every note candidate (found, reaching the Inbox, no note yet, a file to put it in, not failed by the last run; `noteCandidates`) not in `notes_asked` (`noteQuestionRows`; Claude Code last). None with `PLANNOTATOR_INBOX_NOTES=0`. Nothing to ask: no dialog, even with unseen news; the terminal said it and Settings → Agents shows the state.
 - When (`App.tsx`): decided ONCE per page load, after the first read of the agents settles (a run that opened the window has finished connecting, plus the read 2.5 s after load), once the list has loaded, never while an update dialog is open, a restart runs, a reply is being typed, or Settings is open. After the sound dialog and never on a load that showed it: it waits for the sound claim (when due) and stands down for the load when the sound dialog showed. The rows and the band are fixed when it opens. Through the tailnet the agents are not served, so never there. While it is open the notification ask line, the toast and E / Z stand down, as for the sound dialog.
 - What: the sound dialog's `Modal` (no entrance motion; Escape and the backdrop are Not now; Tab stays inside; the primary has the first focus), `min(720px, 100vw - 32px)`, the body scrolls and the footer stays. Top band (role status), only with unseen news (`cardReport`): "Connected Codex and Gemini CLI to the Inbox." ("(new on this computer)" after the first run), "Pi needs connecting by hand: Settings → Agents" (from `manual_why`), and, kept from the card, a connect failure ("Couldn't connect Amp: …. Settings → Agents") and a foreign entry. Title "Tell your agents about the Inbox" ("Add the note to Codex?" for one agent), one sentence. One table: checkbox (none for one agent), mark, the name (`dir="auto"`, cut at the end, full in `title`) over the path (one line, cut in the middle: the folders shrink, the file name's end shows; each folder its own `<bdi>`; whole in the DOM and `title`; wrapped after each `/` on a phone), a "New file" / "Adds to end" pill; Pi's one-file line, a shared file, a link target. Every row starts ticked (Claude Code too). The primary names who it adds to ("Add to Codex, Gemini CLI and Claude Code", "Add to N agents" for four or more); nothing ticked reads "Don't add a note" (Not now hidden) and is answered like Not now; never disabled, never an error. Show the note (the exact block, 150 px scrolling). Footer "Change it later in Settings → Agents.". Add: the results in the same rows (Added / Created / Not added with the reason and Try again inline; a request that fails reads as Not added with its error; an agent CLI's own message in parentheses is unwrapped so a line never ends "))", `tidyReason`), title "Added the note to …" or "The note was not added", no band, a polite live region, and focus on Done (also after a Try again that worked). Each checkbox is named by its whole row, so the path is read once. The band's Settings → Agents link answers Not now and opens Settings.
@@ -2009,6 +715,7 @@ One long-lived local server per machine. Agents leave messages, `:::question` bl
 - Tests: `packages/server/inbox-agent-notes.test.ts`, `packages/server/inbox-agents-settings.test.ts` (asked once per agent, a failed add asked again, the 0.28.18 config read), `packages/inbox/agents.test.ts`, the DOM tests `packages/inbox/agentNoteDialog.test.tsx` and `agentsSettings.test.tsx`, `tests/e2e/inbox-agents.spec.ts` (compiled binary: `--background` connects nothing, a person's run connects; the sound dialog shows first and the note dialog not on that load; the next load asks about Codex, Gemini CLI and Claude Code; Add writes the ticked notes; never asked again; a later run connects Pi and Amp and the dialog asks about Pi alone; a run that connects only Cursor opens no dialog; a stress run with every note agent and long, non-Latin paths; screenshots in `/tmp/agent-note-dialog-built/`).
 
 **Registry** `${dataDir}/inbox/inbox.json` (`packages/shared/inbox/registry.ts`).
+
 - Shape: `{ v, pid, port, url, version, token, serverSession, startedAt, tailnet?, lan?, tailscale? }` (`tailnet: { https_port, door_port }` while "Reach from my tailnet" is on, `lan: { port, on }` once "Reach from this Wi-Fi" was switched on, `tailscale: { url, error, https_port?, proxy_port? }` while "Over your tailnet" is on, the ports naming the mapping this Inbox made), mode 0600, written atomically at every start and kept after exit. "Found" means the file exists. The token rotates every start.
 - Running: `GET /api/inbox/health` on that port answers with this entry's `serverSession`.
 - Stopped: a dead pid with no answer, a port answering for another Inbox, or a live pid with nothing listening (a reused pid).
@@ -2021,6 +728,7 @@ One long-lived local server per machine. Agents leave messages, `:::question` bl
 - `uninstall --purge` stops a running Inbox first (its token-guarded stop route, then SIGTERM only while the port still answers with that `serverSession` and pid) and removes `inbox/` (`inbox` is in `PURGE_OWNED_TOP_LEVEL`, `packages/server/uninstall.ts`). An Inbox that is still running after that blocks the data purge: uninstall says to quit it and run `uninstall --purge` again. It also takes down a tailnet mapping a crashed Inbox left (`takeDownInboxTailnet`, only when `inbox.json` has `tailnet`; `takeDownInboxTailscale` for the window's, only when `tailscale` keeps its ports). `--dry-run` lists the stop and the take-down. A plain uninstall keeps the data.
 
 **Store** (`packages/shared/inbox/`, one writer: the server process).
+
 - Layout under `inbox/`:
   - `projects/<key>/` holds `project.json`, `messages.jsonl`, `questions.jsonl`, `decisions.jsonl` and `annotations.jsonl`. `<key>` is the project name plus 6 hex of the root's hash. A key that collides takes more of the hash.
   - `blobs/<sha256>` holds sent attachment versions and guided-review snapshots.
@@ -2043,6 +751,7 @@ One long-lived local server per machine. Agents leave messages, `:::question` bl
   - A person's Send is idempotent on its own key.
 
 **Threads and the project filter** (the row model, owner ruling 2026-10-07). A row is a thread. The project is a label on the row and a filter (the sidebar's folders), never the row. `send_message` routes in `InboxStore.sendMessage`, and the first match wins:
+
 1. `reply_to`: that message's thread, as a reply.
 2. `thread`, a name:
    - Validation: trimmed, 1 to 120 characters, with no control characters, line breaks or bidi controls, and something visible. Anything else is `validation_error: thread: …`.
@@ -2051,6 +760,7 @@ One long-lived local server per machine. Agents leave messages, `:::question` bl
 3. Otherwise, the sender session's default thread: the newest UNNAMED thread that `agent_session` started in the project while it is open, else a new thread. A sender with no `agent_session` starts a thread with each message.
 
 More rules:
+
 - Resolved means done: the next message starts a new thread. A resolved thread still takes `reply_to` replies.
 - A thread keeps its first message's subject, except that a subject derived from a question (the agent gave none) follows that question's replacement, down the `superseded_by` chain (`InboxStore.threadSubject`; the root's additive `subject_question` names the question, and a root older than it counts as derived when its subject is its first question's prompt). An agent-given subject never changes, and a question withdrawn with nothing in its place keeps the subject it gave.
 - Routing reads only the log: two indexes (`sessionThreads`, `namedThreads`) are rebuilt from each root's first line in seq order. A replay therefore routes exactly as the live store did, and an older store with no `thread_name` replays unchanged.
@@ -2059,6 +769,7 @@ More rules:
 - Without a cursor, a reply counts when it comes after the caller's last message in the thread.
 
 **The list** (`packages/shared/inbox/list.ts`, pure; labels in `INBOX_SECTIONS`, `packages/core/inbox-types.ts`). The sections, in order: Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet. Sent sits below New because it waits on the agent, not on the person (owner ruling 2026-10-11). The strongest reason wins:
+
 1. Archived (resolved) and not come back: Quiet. The window leaves archived threads out of the list altogether (see "Archived" below); the list model places them in Quiet only for callers that do not ask for them apart. A thread that came back (an agent wrote after the archive and something there still waits, `back_from_archive`) is placed by the rules below like an open thread.
 2. Marked read (Mark read) and no message since but its set-aside note: Quiet.
 3. An open question with `Stopped:`: Stopped on you.
@@ -2070,6 +781,7 @@ More rules:
 9. Anything else: Quiet.
 
 Sorting and the rest:
+
 - Every section sorts newest first by the thread's latest message (`last_at`, the time the row shows); ties on the thread id (owner ruling 2026-10-08).
 - `unread` (bold) means Stopped, Holding, Waiting or New.
 - "Looked" is `POST /api/inbox/threads/:id/seen`, sent when a thread opens (capped with `through_seq` at the newest agent message the window read, so one that lands before the server takes the look stays new) and again when a message that arrived while the thread was open has been seen on sight (see "Seen on sight"). The person's own reply also counts; the Inbox's notes do not.
@@ -2080,6 +792,7 @@ Sorting and the rest:
 **The thread-state model**: `adr/implementation/inbox-thread-state.md` (sections, events, the transition table, invariants, the violations it found and their fixes), checked by `packages/shared/inbox/store.test.ts`, with trace fixtures for the phones in `packages/shared/inbox/fixtures/thread-state/v1/`.
 
 **Archived** (owner ruling 2026-10-12: "Archived messages should move out of the Quiet list … only visible within a panel on the Settings page … the ability to unarchive them").
+
 - **Came back** (mail apps' rule). An agent's `reply_to` reply into an archived thread lands after its archive line. Messages after that line behave as an open thread's; messages before it stay as the archive left them; the thread stays resolved (`resolved_at` kept) until the person acts, and nothing unarchives it implicitly (not even a Send: that would reopen the archive-closed questions and change the agent's default-thread routing).
   - The line: the store keeps, per root, the seq of the root line that set its current `resolved_at` (`resolvedSeq`, rebuilt in seq order by every replay and cleared by `reload`; a look or any other root rewrite with the same `resolved_at` does not move it). `closedByArchive(message)` = the thread is resolved and the message's first line is before that seq. Derived, never written.
   - One question state everywhere: `InboxStore.questionWire(record)` / `questionsOf` read a question as `closed` only when the archive closed its message. The window's thread, the event stream (`eventPayload`, so notifications and the question sound fire), the Decisions page and `decisions_waiting` (`inbox-decisions.ts`), and the relay push (`pushFor`, so the lock-screen answer is offered) all use it. Writes follow the same rule (`messageAnswerable`): picks, Send, the decision switch, and annotations on a message's attachments or guided review are taken for a message after the line and refused (`409 thread_resolved`) for one before it. New message stays refused on an archived thread (the window hides it). The agent side: `read_thread`'s list and `wait_for_reply` treat a thread with an agent message after the line (`agent_after_archive`) as open, so the person's answer reaches the waiting agent, and a seen-line rewrite no longer ends a wait as "resolved".
@@ -2093,6 +806,7 @@ Sorting and the rest:
 - Archiving from a thread keeps its toast and Undo. While that thread stays open its row keeps its place in the list, shown archived ("Archived", not bold: `markHeldRowArchived` in `held.ts`), and leaves the list when the person leaves the thread (the held-order rule). A deep link `#thread=` to an archived thread still opens it, with "Archived … · Unarchive" in its foot; its row, which the list no longer carries, comes from the thread read's additive `row`.
 
 **The window** (`packages/inbox`, built by `apps/inbox` as a Vite single-file app).
+
 - Build and serve: `build:hook` copies its `dist/index.html` to `apps/hook/dist/inbox.html`. The binary embeds it, and `runInboxCommand` hands it to `startInboxServer` as `htmlContent`. Without it, `/` says to run `build:hook`.
 - Styling: `packages/inbox/inbox.css` carries the design record's values on Plannotator's theme tokens with an `ib-` prefix. Plannotator's own components draw themselves.
 - Routing is the hash: `#thread=msg_…` (the link the MCP tools hand agents), `#project=prj_…`, `#settings` (General; on a phone the list of sections), `#settings/<section>` (`general`, `agents`, `devices`, `archived`, `storage`, `about`; an unknown one reads as `#settings`), `#settings/devices/pair` (Pair a phone open), `#decisions=prj_…&decision=dec_…`, `&file=att_…`, `&guide=msg_…`, `&msg=msg_…` (land on that message: a search result; dropped from the hash once landed) (`packages/inbox/settingsRoute.ts` for the Settings addresses).
@@ -2116,6 +830,7 @@ Sorting and the rest:
   - the time
 
   A Sent row reads "Saved for <agent>. It sees it when it checks." Quiet is folded.
+
 - Beside an open thread the list narrows to 380 px and takes the sidebar's edge (`shell/ListColumnEdge.tsx`: the same `useResizablePanel`, `CollapsibleEdge` separator and `ResizeHandle`, without the collapse; arrows, Home/End, `aria-controls` the column; its grab area leans toward the pane so a classic scrollbar stays grabbable; cookie `plannotator-inbox-list-width`): a drag widens it from 380 px up to leaving the thread pane 480 px (no edge when the window leaves no room to widen, and none below 768 px), and its rows turn wide while the column's border box is 900 px or wider (`WIDE_ROWS_MIN_LIST_WIDTH`, read from the observer's `borderBoxSize`, the same box as `getBoundingClientRect`) (`tests/e2e/inbox-list-resize.spec.ts`).
 - Held order (`packages/inbox/held.ts`, `packages/inbox/settle.ts`; design record "inbox-open-stays-put", variant B, approved 2026-10-12, not in this repo): while any thread is open, the list's rows do not move. Opening a row records the look and unbolds that row where it is (it does not re-sort or leave its section, so focus and the selection stay on it); opening another row while one is open moves nothing; the person's own writes (a pick, a Send, Mark read, Archive) show in place (`refreshHeldRows`, owner ruling 2026-10-11; an archived row shows "Archived" in place through `markHeldRowArchived`, since the window's list leaves archived threads out). Sidebar counts stay live. The list settles (`settleOwn`: the person's own reads and actions take their places) when the thread closes: a thread archived while it was open leaves the list then, and one Mark read sent back to the archive leaves too, while an agent message that brings a thread back from the archive waits behind "N new" like any agent activity; it adopts everything when the folder changes, Decisions, Settings or What's new open, or Show is pressed. New agent activity waits behind "N new in <project> · Show" and stays there after a close (owner's decision 4: closing settles only the person's own reads and actions); Show brings everything in. The thread the person has open is the exception (design record "inbox-new-in-open-thread", approved 2026-10-12; the `open` argument (`OpenThread`) of `heldNotice`, `refreshHeldRows` and `settleOwn`, which `App.tsx` passes as the open thread, else the one just closed until the list settles, with its row as it stood at the close (`asOf`), so an agent message that lands after the close, in the settle's beat, is news like any other): an agent message that arrives there is never counted or named in "N new", its row takes its state in place (bold on the arrival, not bold once seen on sight), and on close it settles where that state puts it, an arrival the person did not see bringing it back unread (New, or Waiting when it asks) instead of waiting behind Show. Where the thread covers the list (`COVERED_LIST_SETTLES` `'while-covered'`), Back moves that one row only when an arrival there is still unseen (`settleThread`); everything else stays as left. With no thread open, a write (the row's hover Mark read) moves the row at once. One exception to holding still: a click on a browser notification opens its thread and adopts the list as it now is, even with a thread open, because the person was away and the notified thread may not be on screen. The route-change layout effect in `App.tsx` decides when; one `[shown]` layout effect plays the motion and repairs focus.
   - Motion (wide window): on close the list widens at once, then after `SETTLE_BEAT_MS` (160 ms) the rows slide to their places (FLIP over WAAPI: `captureSettle` before the change, `playSettle` after, reads then writes; `translate` 220 ms ease-in-out-cubic, raised with `z-index` while they move; a row that left the rows on screen is a fading copy where it was, 160 ms ease-out, under the moving rows; a row or band that joined fades in after 120 ms, 160 ms ease-out). A new settle cancels the last one's animations and starts from where the rows are on screen; opening a thread inside the beat cancels the settle, and opening one during the slide stops it (`stopSettle`), so nothing slides under the narrowed list. Show and the row's hover Mark read slide the same way without the beat. When the close also gives back the docked sidebar that #1871 held closed beside a file (a window of about 920 to 1050 px), the beat is the sidebar's spring instead (`SETTLE_AFTER_SIDEBAR_MS`, its 500 ms plus 40), so the rows slide from the column's final width rather than changing shape under the slide. Under `prefers-reduced-motion` nothing animates: the close settles in the same frame. Animations carry the id `ib-settle`; the fading copies are `.ib-settle-ghost` (`aria-hidden`, `inert`, no `data-row`/`data-thread-id`).
@@ -2161,6 +876,7 @@ Sorting and the rest:
   - A window at 1280 px and over with the default sidebar never stacks, so it is drawn exactly as before (a pixel comparison against the previous build shows no change). Proved on an iPad upright (WebKit, 810 by 1080, touch), a 900 px and a 1000 px Chromium window and an iPad on its side (1080) by `tests/e2e/inbox-mobile.spec.ts`, and the widths by `packages/inbox/stack.test.ts`.
 
 **Questions and Send.**
+
 - A row opens the thread beside a narrowed list and records a look.
 - The thread reads as email: the subject, the sender row, and each message through `Viewer` with the `answerOnly` seam. There are no comments on the text and no document actions, and the question cards keep their handlers.
 - A click on a card is a pick, saved at once (`POST /api/inbox/messages/:id/picks`, serialized per thread, a stale revision `409 question_revision_conflict`). The card's footer says "Picked 10:51 AM, not sent", "Sent 10:52 AM", "Skipped with your reply · 10:52 AM" (see "Mark read and the Send that skips") or "Closed unanswered when you marked it read · 10:52 AM". "Waiting on this answer · Holds up N" sits under the asking message.
@@ -2173,6 +889,7 @@ Sorting and the rest:
 - No tool answers, approves or sends for the person.
 
 **Mark read and the Send that skips** (design record "inbox-mark-read", not in this repo; approved 2026-10-11, with the owner's later rulings that Mark read closes the questions it leaves and that Sent sits below New). Two ways to get a thread out of the top without answering every question.
+
 - **A Send that answers skips what it leaves unanswered.** The reply box (and the foot while picks or annotations wait) shows the chip "↷ N unanswered questions will be skipped · Keep open"; Keep open turns it into "N unanswered questions stay open · Skip them" for that one Send. Its default follows the Send (approval "inbox-words-only-reply", 2026-10-13, amending this rule): skip once at least one question is answered in it (a saved pick not yet sent, or one being saved), Keep open while it carries no pick (words, annotations, or both), because a person who only writes back ("received, I'll answer later") has not decided to skip anything. A click on the chip wins either way until the Send goes or the thread changes (`SkipChoice` `auto | skip | keep`, with `skipsUnanswered` and `sendAnswersAny`, in `packages/inbox/components/Thread.tsx`; Send reads the choice again once the picks are saved, so a pick still being saved when Send was pressed counts). What the agent gets for a reply with no answers is under "Questions and Send". The window sends `skip_unanswered: true` (false with Keep open) on each reply, and targets every agent message with picks or (skipping) open questions, then the latest agent message last when another session wrote it (`sendTargetsOf`), so the person's words always go to the agent that wrote most recently, never to an older asker; each skip is written on the reply to its own message. When the session of the last pick or skip also wrote the latest agent message, the words and annotations ride that last pick or skip instead, so one Send is one reply (one wake turn) to that session. The ended-session choice and `to` follow that last target's session (`askingSessionOf`). A skip-only target whose questions closed meanwhile answers `{ reply: null, nothing_to_send: true }`, a no-op, so the rest of the Send still goes. The store (`sendReply`) writes each open question without a pick as a sent skip, `answer: { skipped: true, by_reply: true }` (`inboxSkipAnswer`; `by_reply` is additive on `QuestionAnswer`, kept by `parseQuestionAnswer` only beside `skipped`). The reply's first line counts it ("Skipped 3 questions.", "Answered 1 question, skipped 2."), the answers section is written, each such skip reads "Skipped (not answered in this reply)", and its count line adds "N were not answered in this reply; treat them as skipped, and ask again if you still need them." A skip never records a decision, whatever the switch says. A body without `skip_unanswered` (an older window, the phone door) skips nothing, and with no answer in it the agent gets the still-open line. A Stopped question a Send skipped no longer blocks: the agent has its answer.
 - **Mark read** (`POST /api/inbox/threads/:id/read`; Undo `…/unread`). Offered where something waits on the person (Stopped, Holding, Waiting, or New with news or picks; `canToggleRead`, `packages/inbox/markRead.ts`) and never on an archived thread (`409 thread_resolved`). The store (`markRead`) writes the root with `person_read_seq` (the seq of that line) and `person_read_at`, counts it as a look, and closes every question still waiting on the person (open, or picked and not sent): each gets a skip answer and `set_aside: { at, read_seq, previous }` (`InboxQuestionRecord`, additive; `read_seq` is that Mark read's `person_read_seq`), so it reads `state: "closed"` with `set_aside_at` on the wire, records no decision, and refuses a pick (`409 question_set_aside`). The row is Quiet ("Read") while no message but its set-aside note came after the Mark read (`readAt`, derived: an agent's next message, or the person's own reply, ends it with no write; the closed questions stay closed). Undo reopens only the questions that Mark read closed (owner ruling 2026-10-12), exactly as they were, a saved pick included (revision + 1), and clears the root's fields; a question an earlier Mark read closed (and told the agent about) stays closed, so Mark read again then Undo no longer reopens it. A record older than `read_seq` is matched by `set_aside.at` = the root's `person_read_at`. With no Mark read on the root (after an Undo, or an Unarchive that dropped it) Undo writes nothing. On a thread that came back from the archive, a Mark read made after the agent's latest message sends it back to Archived at once, even while the person's earlier reply there waits on the agent (`back_from_archive` reads past that reply while the Mark read stands); a reply the person sends after it brings the thread back as Sent.
 - **The agent is told once.** After the Undo window (`INBOX_SET_ASIDE_DELAY_MS`, 10 s: the 7 s toast with 3 s to spare; the server option `setAsideDelayMs`), while the questions are still closed, the server writes one person note per asking message (`tellSetAside`): a reply to that message, `set_aside: [<question ids>]` on it, body "Set aside for now; don't wait on these:" (`INBOX_SET_ASIDE_HEADING`) and the questions as `- Q<n>. <prompt>` (`composeInboxSetAsideBody`). It reaches the agent like any reply (the wake, `wait_for_reply`, `read_thread`), never pushes to a phone (`pushFor` pushes agent messages only), and never ends the read. It is not the person's reply and not a look: the row's `sent`, `unseen`, `waiting_on_person` and "came back", the window's look boundary (`lookBoundary` in `packages/inbox/folding.ts`), its "Saved for / Delivered to" line and the held list's agent activity (the row's additive `last_agent_at`) all read past it, so news the agent wrote inside the Undo window stays New after the note goes. Each question is named once, across Mark reads; an Undo inside the window tells nothing. An Undo after the note went sends one more person note per asking message, for the questions that Undo reopened only, "The person reopened these:" (`INBOX_REOPENED_HEADING`, `composeInboxReopenedBody`, `reopened: [<question ids>]` on it), so the agent does not go on believing it need not wait; a later Mark read may then tell it again. A timer per Mark read, one on Unarchive (an archive holds the note back), and a sweep at start (`setAsideDue`) for a note a stop interrupted.
@@ -2182,6 +899,7 @@ Sorting and the rest:
 - Tests: `packages/shared/inbox/store-mark-read.test.ts` (the rules, the note, a replay, a store older than Mark read), `packages/shared/inbox/store-words-only-reply.test.ts` and `packages/core/inbox-reply-sentence.test.ts` (a reply with no answers: the exact agent text, words, annotations, one question, an earlier answer; partial replies unchanged), `packages/core/question-answer-by-reply.test.ts`, `packages/server/inbox-mark-read.test.ts` (the routes and guards, the note through `wait_for_reply`, no decision on a skip, a words-only reply through `wait_for_reply`), the DOM test `packages/inbox/markRead.test.tsx` (the whole window over a real Inbox run by `tests/helpers/inbox-dom-server.ts`; the chip's default with and without a pick; it includes the one-session thread whose words-only Send switched to skip is one reply), and `tests/e2e/inbox-mark-read.spec.ts` on the compiled binary.
 
 **Folding a thread** (design record, not in this repo; variant "Land"; `packages/inbox/folding.ts`, drawn by `components/Thread.tsx`).
+
 - What is new: the agent messages after the person's last look or their own last reply, whichever is later (`lookBoundary`, the list's rule). The window reads it from the thread payload BEFORE it records the look: `GET /api/inbox/threads/:id` carries each message's `seq` (its first line's) and, on a person's reply, `sent_annotations` (`InboxStore.windowThread`; additive, absent from an older Inbox, not on the MCP tools). `App.tsx` keeps the boundary per open thread (`look`, from the first read of that thread) and passes it to `ThreadPane` as `lookSeq`, so the "New" marks last until the person leaves the thread. A reply the person sends during the visit is a look too: the pane's effective boundary is the later of `lookSeq` and the highest seq of any person message in the thread now, so what the reply answers stops being new at once (the fold plan is not re-decided). A guided review opens as an overlay (`GuidePane`), so the pane and its fold state stay mounted under it. A payload without seqs folds nothing and marks nothing new.
 - When the thread opens, a message is open if it is new, holds a pick not sent, or is the last one (and the last real one, when the Inbox's set-aside or reopened notes trail it: it carries the reply's "Saved for / Delivered to" line, which never sits under a note); every other message, the person's own included, folds to one line (`planFolds`). A message that arrives while the thread is open shows open, new, at the bottom. The fold state is in memory per open thread; nothing is saved.
 - A folded line: the sender's mark and name, a snippet, what the message holds (`holdingsOf`: "2 answered" / "1 open question" / "1 pick, not sent", a paperclip with the file count, a guided review, the annotations a reply sent, "Delivered" on a reply the agent read or a connection delivered), and the time. The snippet (`foldSnippet`) of an agent message is the person's answers (`<prompt> → <answer>`) when every live question in it was sent, the prompt plain and cut at a word near 40 characters (`SNIPPET_PROMPT_MAX`) so the answer stays on the line, the whole prompt in the line's `title` and label; else its first words (`firstWords`: question blocks, fences, tables and images out; `cleanInline` drops only paired emphasis marks at word boundaries, so `snake_case` survives, and keeps inline code's text); a message that is only a question block shows its first live question's prompt. A person's reply shows its own words (`replyWords`: without the store's first line ("Answered N questions." and its skip forms) and everything from the "Answers to your questions" heading on); with none, the answers it sent.
@@ -2191,6 +909,7 @@ Sorting and the rest:
 - A one-message thread looks as before: no fold button, no "New", no meta line, no "Expand all". The phone apps draw their own threads; the surface is unchanged.
 
 **Seen on sight: a new message in the thread you have open** (design record "inbox-new-in-open-thread", variant A, approved 2026-10-12; not in this repo; `packages/inbox/seenOnSight.ts`, wired in `components/Thread.tsx` and `App.tsx`).
+
 - An agent message that arrives while its thread is open (its seq is past what this visit's looks covered, and past the person's own last reply) counts as seen once its first lines (the sender row and 96 px of the body, or the whole message when shorter; `firstLines`) have been wholly inside the thread's view, above the pill's 56 px band while the pill shows, for 1 s without a break (`SEEN_DWELL_MS`), while the tab is visible and the window has focus (`pageInFront`) and nothing covers the thread: a file over it (full screen, a phone, a stacked window; a file beside the thread does not cover it), an open `<dialog>` (the update and sound dialogs), or a guided review (`covered` from `App.tsx`). The first lines must also be on top: `document.elementFromPoint` at two points inside them (`samplePoints`: the middle of the visible width, near their top and halfway down) must hit the message itself, so a phone's bottom sheet (New message's sessions or "not running", the decision card, the annotations list), a desktop popover or the Mark read toast over them hides them. A view too short for the first lines above the pill's band needs only the first line (the sender row; `requiredLines`). Positions are measured without the arrival's entrance shift. One `IntersectionObserver` per run (root the thread's scroll box) plus the body's scroll, `resize`, `focus`, `blur`, `visibilitychange` and `focusin`, and a 250 ms recheck while there is something to see (`RECHECK_MS`: a sheet or toast opening or closing raises no event), decide again; the dwell is checked once more when it ends. A message folded by the person is not on screen and is not seen.
 - Then the window records the look up to it: `POST /api/inbox/threads/:id/seen { through_seq }`, through the last arrival such that it and every arrival before it were seen (`lookThrough`: the store keeps one mark per thread, so the look never passes a message the person was not shown), and reads the list again, which unbolds the row in place. The window's record of the look (`look.through` in `App.tsx`) rises only once the server took it; a look that failed is sent again up to 5 times (1 s, 2 s, 4 s… apart) unless a later one covers it. The "New" tag and the divider stay for the visit, as for messages new when the thread opened.
 - The open-time look carries `through_seq` too (the newest agent message of the read the thread opened with, `latestAgentSeq`), which closes a race: a message that landed between the window's read and the look used to be marked seen without being shown.
@@ -2200,6 +919,7 @@ Sorting and the rest:
 - Proofs: `packages/inbox/seenOnSight.test.tsx` (DOM, with a stand-in IntersectionObserver: the dwell, a hidden tab, a window without focus, a blur mid-dwell, a file over the thread on a phone, a cover from the window, a sheet or toast drawn over the first lines (and one mid-dwell), scrolled up and the pill's count and target, arrivals counted before what was new at the open, first lines under the pill, the entrance shift, the look never passing an unseen arrival, a folded arrival, following at the end; and the rules alone), `held.test.ts` ("the open thread", including a thread archived while open that the agent's unseen reply brings back before the close), `openStaysPut.test.tsx` (the open-time look's `through_seq` is the read's newest agent message, and an arrival after it stays unseen), `packages/server/inbox-seen-through.test.ts` (the cap, the race, behind and past the look, refusals) and the door case in `inbox-devices.test.ts`, the thread-state model (`seen` with `through` in the property runs and `hand-18-look-capped-by-through`), and `tests/e2e/inbox-seen-on-sight.spec.ts` on the compiled binary (Chromium desktop and WebKit iPhone 15, including the pill landing on the arrival in one click and an arrival under New message's sheet staying unseen until the sheet closes).
 
 **Replaced questions** (design record, not in this repo; direction A "Quiet"; model agreed with Workspaces).
+
 - An agent supersedes an earlier question of the SAME thread: `supersedes: ["<message id>"]` (every open question of that message) or `["<message id>/<key>"]` on `send_message` (and `submit_guide`, through `SEND_ROUTING_FIELDS`), or a `Replaces: <message id>/<key>` line in a newer block. Core's parser reads that line (`ParsedQuestion.replaces`) only when EVERY token of its value is id-shaped (`msg_` + a 26-character ULID, optionally `/q-` + 8 hex, or a bare `q-` + 8 hex key; one trailing `.` per token dropped), wherever it sits: it is then never the prompt and never context, and it does not change the key. Any other `Replaces:` line is prose (`Replaces: q-learning with PPO`, `Replaces: msg_ queue drain`), so plan review never hides a sentence.
 - What replaces it (`superseded_by.key`): the block whose `Replaces:` line named it; through the argument, the new message's only question when it asks exactly one, else null. Null reads "No longer applies"; a key reads "Replaced". Both are `state: "superseded"` on the wire.
 - Checked before anything is written (`InboxStore.planSupersede`): every id must name an agent message of the thread the new message lands in (`reply_to`'s, or the routed one) and a question there that is open or picked (not sent, not already superseded, not closed). Two blocks naming the same old question with `Replaces:` is refused too ("named by two questions"). Otherwise the whole send is refused with `invalid_supersedes: …` naming each bad id and listing the thread's open questions (`<message id>/<key> (<prompt>)`, also as `open_questions` in the error's details); a message that would start a new thread can supersede nothing. The message records the argument as given (`InboxMessage.supersedes`, additive), so an idempotent retry with another list is `idempotency_key_reused`. The send's result lists `superseded`.
@@ -2212,6 +932,7 @@ Sorting and the rest:
 - Tests: `packages/shared/inbox/store-supersede.test.ts`, `packages/server/inbox-supersede.test.ts`, the DOM test `packages/inbox/replaced.test.tsx`, and `tests/e2e/inbox-replaced.spec.ts` on the compiled binary.
 
 **New message** (`packages/server/inbox-sessions.ts`, `packages/inbox/components/NewMessage.tsx`; record 5.1 to 5.3; owner Q4: "just another button next to reply", built as a try, not a chat product).
+
 - The thread's New message button writes the person's words to one LIVE agent session of the thread's project, through the same wake path as a reply.
 - A New message belongs only to the session it names. The store keeps it as a person message with `reply_to: null` and `to: { host, session }` (`InboxAddressee`), and `InboxStore.isFor` hands it to that session only:
   - `pendingReplies` gives it to that session's poll (command `type: "message"`), and `recordDelivery` refuses any other session.
@@ -2232,6 +953,7 @@ Sorting and the rest:
 - Tests: `apps/hook/hooks/mod/inbox.test.ts` 09 and `tests/e2e/inbox-new-message.spec.ts`.
 
 **Replying when the asking session has ended** (`packages/inbox/components/ReplyRoute.tsx`, `packages/server/inbox-sessions.ts`; design record "replying when the asking agent's session has ended", not in this repo; owner approval 2026-10-11, "build it as mocked"). A reply wakes only the session that asked. When that session is gone, the window says so before the person replies, and at Send the person picks where the reply goes. The choice is always manual; nothing routes on its own.
+
 - The asking session is the session of the message a Send's words answer (the last message with picks waiting, else the last agent message). It is said to have ended only on evidence that it wakes: its message came through a connection that wakes its session (the `INBOX_WAKES_META_KEY` meta on `send_message` / `submit_guide`, `callerWakes`, recorded on the message as `wakes: true`: the Claude Code mod, Pi, OpenCode 2). A message without it (an MCP-only agent, OpenCode 1, the mod off, Windows, an older connection) is never "ended", whatever host it names, because such an agent may be blocked in `wait_for_reply` right now. For a `wakes` message the window asks `GET /api/inbox/threads/:id/sessions?asker=<session>`, which adds `asker: { session, live }`. `live` has a grace (`INBOX_ASKER_GRACE_MS`, 60 s) and counts every sign of the session: it holds a bridge poll or an open MCP `wait_for_reply` (`holdOverMcp`), or it polled or called any MCP tool naming that `agent_session` within 60 s (`seenOverMcp`, read from each `/mcp` POST), or the Inbox itself started less than 60 s ago (all of this is kept in memory only). MCP presence never makes a session live for New message. An older Inbox without `asker` reads as live.
 - Ended, before replying: the asking message's sender row reads `to you · session ended`, and the foot carries a note (`role="status"`, the reply box's `aria-describedby`): "The <agent> session that asked has ended. When you send, you can pick a live session in <project> to take your reply." With no other live session: "…has ended, and no agent is running in <project> now. Your reply will wait here until an agent reads this thread." The note is for before replying: once the person's reply is the last message (and nothing waits), its own line says where it went.
 - The note lives in one always-mounted `role="status"` region at the top of the foot (`data-asker-note`), whose text changes, so a screen reader announces it.
@@ -2244,6 +966,7 @@ Sorting and the rest:
 - Tests: `packages/server/inbox-ended-reply.test.ts` (the route, 409 and replay, 404 and `thread_resolved` first, wait_for_reply, `wakes` recorded only from a waking send, MCP presence (an open wait holds), the asker grace, the host-named and capped `redirected_from`, Pi/OpenCode's `InboxWake` delivering the redirected line), `apps/hook/hooks/mod/inbox.test.ts` 10 (the mod), `packages/inbox/endedSession.test.tsx` (DOM: the states and the keyboard), `tests/e2e/inbox-ended-session.spec.ts` (compiled binary: two sessions, choose, delivered; nothing live).
 
 **Attachments and annotation** (record 2.1 to 2.8; files shown as they are now, versioned; any kind and from anywhere since the owner's 2026-10-10 ruling, design record not in this repo: "make it very accessible and ergonomic for an agent to point out a file so it shows").
+
 - `send_message` takes `attachments: [path]`: absolute (anywhere the agent's user can read) or relative to `project_path`.
 - At send time, `recordInboxAttachments` (`packages/shared/inbox/attachments.ts`) resolves each path to its realpath and checks every file before committing anything, with no size bound. It refuses only:
   - a path that is not a regular file (a folder answers "attach the files in it, or a zip of them"; a FIFO or device is refused without blocking)
@@ -2277,12 +1000,14 @@ Sorting and the rest:
 - Delete thread rewrites the project's files without the thread's lines. Delete project removes its folder. Both then remove every blob and markup that no remaining record uses.
 
 **Images in a message** (#1813; `packages/shared/inbox/message-images.ts`, `packages/server/inbox-message-images.ts`, `packages/inbox/images.ts`).
+
 - A message body's (an agent's or the person's own) `![alt](path)` and `<img src>` load through `GET /api/inbox/messages/:id/image?path=<src as written>`. The window draws each body with `imageBaseDir` = `inbox-message:<id>` and installs `inboxImageSrcResolver`, which maps that marker to the route. There is no route that takes a bare path.
 - The rules, in order: the path must appear in THAT message's body as an image reference (`inboxMessageImageRefs`: the markdown target as written, the `<img src>` value decoded), so the route cannot probe other project files; an image extension (png jpg jpeg gif webp svg avif bmp ico apng) before anything is read, else `415`; a relative path resolves against the message's `base_path` (the realpath of the agent's `project_path` when it is a subfolder of the project, recorded at send time, additive) else the project root; its realpath must sit inside the project root (judged by where it leads, so `/tmp` vs `/private/tmp` spellings work), so `../` and symlink escapes are `403`; the realpath is opened once with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` and everything after reads that descriptor (`fstat`: a regular file, so a FIFO or device is refused without blocking; at most cap + 1 bytes read; the path re-checked to lead to the same dev/ino, else `409 image_changed`); at most 10 MB and 50 megapixels (`413`), its type sniffed from magic bytes (`sniffImageContentType`, `415` when not an image). `?query` / `#fragment` are dropped and `%xx` decoded as fallbacks.
 - Every answer carries `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'` and `Cross-Origin-Resource-Policy: same-origin`, no CORS, plus `X-Image-Width` / `X-Image-Height` when the header parses; GET and HEAD only (`405`); `Sec-Fetch-Site: cross-site` / `same-site` is refused (`403`).
 - Remote `http(s)` images stay as written and do not load: the window's CSP is `img-src 'self' data: blob:`. Images inside an attached markdown file are not served (only message bodies). The iPhone draws message bodies natively and shows no images; the device door has no image route.
 
 **Decisions** (`packages/server/inbox-decisions.ts`; records in `decisions.jsonl`, `InboxDecision` in `inbox-types.ts`).
+
 - Fields: `text`, `reason`, `source` `{ kind: answer | agent | person, … }`, `state` `current | replaced | retired`, `version` (a stale one is `409 decision_version_conflict`), `replaces_id`, `replacement_id`, and the dates.
 - The switch:
   - The tag on every question card is the switch, `decision_recording` on the question.
@@ -2299,6 +1024,7 @@ Sorting and the rest:
 - MCP: `list_decisions` (`state`: current by default, replaced, retired, all) and `record_decision` (text, reason, idempotent, source `agent`).
 
 **Guided reviews** (`packages/server/inbox-guides.ts`; code diffs only, in Plannotator's portable format).
+
 - `get_guide_brief` answers the authoring brief in the shape Workspaces' tool gives agents: `methodology`, `output_schema`, `diff_steps`, `rules`, and an `example` that works as it is.
 - `submit_guide` takes `guide` plus `patch`, or `snapshot`, plus `body` and send_message's routing fields.
 - Validation is Plannotator's own (`parseGuideSnapshot`, `buildAuthoredGuideSnapshot`'s placement checks). A refusal is `invalid_guide: …` naming the file.
@@ -2314,6 +1040,7 @@ Sorting and the rest:
 - Build notes: the window's strict typecheck reads the reader's shape from `packages/inbox/guide/reader-module.d.ts`, and the reader itself is checked by `packages/inbox/tsconfig.guide.json` (review-editor carries pre-existing type errors). `apps/inbox/index.css` scans `packages/guide-viewer` and `packages/review-editor/components` for Tailwind and imports `packages/review-editor/comments.css` (the review app's comment cards, toolbar and suggestion styles, also imported by review-editor's `index.css`). The `commentOnly` prop and that stylesheet change the guides.show viewer's bytes, so its pinned manifest was regenerated.
 
 **Search** (design record "inbox-search", not in this repo; owner approval 2026-10-13, "Approve it as mocked, with your recommendations"). The person searches everything the Inbox holds; agents keep `read_thread` and get no search tool. Server: `packages/shared/inbox/search.ts` (the index, pure over the store), `packages/server/inbox-search.ts` (the routes), the text rules both sides share in `@plannotator/core/inbox-search`.
+
 - What is indexed, one document each: a thread (its current subject, following a replaced question's subject, and its thread name as title fields; its project's name); an agent message (its body as text: question blocks, images and link targets dropped, code kept; each question's prompt, context, choice labels and the person's answer; the agent's name); the person's own reply words (`inboxSearchReplyText`: not the "Answered N questions." line, not the answers section); an attachment's name and the last two path segments; a guided review's title; a decision's text and reason; a project's name and root. Not indexed: attachment contents, guide section text, annotation text, image alt text, the Inbox's own set-aside and reopened notes.
 - Text rules (`@plannotator/core/inbox-search`, browser-safe, so the window highlights with the same ones): NFKC, default-ignorable code points dropped, case folded, Latin/Greek/Cyrillic accents dropped (U+0300 to U+036F; Japanese voicing marks stay), for matching only. Tokens: maximal letter and digit runs (an ASCII chunk by a char-code scan; any other chunk as word runs of letters, digits and marks, through `Intl.Segmenter` only when it holds a script written without spaces: Han, Hiragana, Katakana, Hangul, Thai, Lao, Khmer, Myanmar). A token under 2 characters is dropped unless CJK. A query is at most 200 characters and 8 terms; every term must match, the last as a prefix. Snippets cut about 40 characters before the first match at a word start, on grapheme boundaries, with an unbroken run over 48 characters (a URL) shortened unless it holds a match; CJK, Arabic and Hebrew runs are never shortened; a long source is windowed first. Marks are `[start, length]` in UTF-16.
 - Ranking inside a group: the match tier (the terms as a phrase, then every term as a whole word, then the last as a prefix; inside a tier, every term in the title fields first), then open before archived, then the project open in the list (`current`, ties only, never a filter), then newest. Groups and first-answer caps: Threads 5, Messages 8, Files 5 (attachments and guided reviews), Decisions 5, Projects 3; `group=` with `offset=` and `limit` (at most 50) is "Show all". A thread is listed under Threads only when its own title fields (or project name) match; a message is listed once, with the snippet from the field that holds every term (the body, else a question: then `question: { key, replaced }`, the "Question" chip). Archived means resolved and not come back (`inboxRowArchived`); archived rows say so. A decision is archived when replaced or retired, whatever its thread, in its label and its rank alike.
@@ -2328,6 +1055,7 @@ Sorting and the rest:
 - Tests: `packages/shared/inbox/search-text.test.ts` (the text rules, with fast-check), `packages/shared/inbox/search-vocabulary.test.ts` (identifier rules, which terms may start an id, buckets, lookups during a table growth, prefixes, postings against a model), `packages/shared/inbox/search.test.ts` (groups, ranking, filters, scripts, identifiers by whole value and by a start of 7+ characters, ids whose buckets collide (no false match, no title or phrase credit from the other id), a guard that id queries read text only where an id's full kept hash matched, numbers and long ids that share every kept bit told apart by the text, a long message's row drawn around its hit, centred on a token, the index following the store, the sliced build), `packages/server/inbox-search.test.ts` (the routes on a running Inbox, the cross-site refusal), the tailnet case in `inbox-tailscale.test.ts` and the door's refusal in `inbox-devices.test.ts`.
 
 **Notifications** (`packages/inbox/notify.ts`; the open page first, no Web Push, no service worker).
+
 - The page raises a browser `Notification` for each new question that the event stream brings in. News never notifies. Every notification carries one tag (`plannotator-inbox`) and `renotify: true` (`inboxNotificationOptions`), so a new one replaces the last and still alerts; without `renotify` Chrome replaces a notice still holding the tag silently.
 - While the tab is away:
   - One thread: "<project>: <agent> stopped on you" or "is waiting on you", with the subject as the body. A click opens the thread.
@@ -2339,6 +1067,7 @@ Sorting and the rest:
 - While the question sound can ring (on, and armed by a click in this tab), every notification is raised with `silent: true`, so Windows and Linux do not chime a second time. Otherwise notifications are raised as before.
 
 **The question sound** (`packages/inbox/sound.ts`; design record `.product/approved/inbox-sound/`, not in this repo). A soft two-tone doorbell ("Ding-dong", the owner's pick of twelve), synthesized live with Web Audio (`DING_DONG`, no audio files).
+
 - When it rings: for the same items notifications use (a new question in an agent's message; never a plain message), and only while no Inbox tab is in front (`pageInFront`). It does not depend on notifications being on, allowed or blocked. `notify.ts` calls `onQuestions` after the list read, before any notification rule.
 - Once per burst (`decideRing`, pure): the first question rings, a question within 30 s (`RING_BURST_MS`) of the last one stays silent and extends the burst, and a tab coming to the front ends it.
 - Several tabs ring once: they share `BroadcastChannel('plannotator-inbox-sound')` (who is in front, repeated every 5 s and trusted for 15 s; who rang, which puts the others in that burst), and a tab rings only while it holds the Web Lock `plannotator-inbox-sound` (`ifAvailable`, held 3 s or until a tab comes to the front; a localStorage timestamp without Web Locks). Another port is another origin, so a tab left on an old port can ring once more.
@@ -2349,6 +1078,7 @@ Sorting and the rest:
 - State lives in config.json as `inboxSound` (`{ enabled, volume, dialogDueFor, dialogShownFor }`), through `GET` and `POST /api/inbox/settings` (`sound: { enabled?, volume? }`); one volume for every device.
 
 **Agent connections and the knob.**
+
 - A connection gives its host one tool, `plannotator_inbox`, whose `action` is one of the Inbox's MCP tools. It also wakes the session that asked when the person sends.
 - The contract lives once in `packages/shared/inbox/connection.ts`. The mod keeps a byte-for-byte copy of its CONTRACT section in `apps/hook/hooks/mod/inbox-contract.ts`, pinned by `inbox-contract.test.ts`.
 - The tool is built from the running Inbox's own `tools/list` (`inboxAgentTool`). The connection fills `project_path`, `agent_session`, `agent_host` and `agent_name` and keeps them out of the schema, except an OPTIONAL `project_path` (`INBOX_AGENT_PROJECT_PATH`: "The repository or folder this is about; defaults to your working folder."), for a session whose working folder is not the project (a notes subfolder). `inboxToolCall` shape-checks it (a string, no control characters, at most 4096 characters) and returns it as `projectPath`; the connection resolves it against the working folder (absolute as given) to an existing folder's real path (Pi/OpenCode: `inboxProjectDir` in `agent-link.ts`; the mod: `INBOX_PROJECT_DIR_SCRIPT`, `cd` + `pwd -P`) and refuses anything else before the Inbox is reached or started. The Inbox then resolves it to the git toplevel or folder as for any `project_path`, and relative `attachments` resolve against it. No new exposure: any MCP client could already pass any `project_path`. The schema is part of the tool list, so it changes from the next session.
@@ -2376,6 +1106,7 @@ Sorting and the rest:
   - Neither package ships `inbox.html`.
 
 **MCP for other agents** (`packages/server/inbox-mcp.ts`, `@modelcontextprotocol/server` 2.2.0, stateless).
+
 - Tools: `send_message`, `read_thread`, `resolve_message`, `wait_for_reply`, `list_decisions`, `record_decision`, `get_guide_brief`, `submit_guide`.
 - Transports: stdio through `plannotator inbox mcp` (the harness picker's commands use it), or Streamable HTTP at `http://127.0.0.1:<port>/mcp`. The window says to prefer the command, because the port can change.
 - Character limits: server instructions stay under Claude Code's 2,048 characters. The question guide rides `send_message`'s description, and `inbox.test.ts` pins that Claude Code's 2,048-character description cut keeps the guide's working part.
@@ -2388,6 +1119,7 @@ Sorting and the rest:
 **On a phone**: `adr/implementation/inbox-mobile.md` is the wire contract the iPhone app and its server steps build against: the pairing offer, the device token door `/api/inbox/device/*`, the LAN listener, the relay, the surface bridge and the idempotency rule. Built (P1, P2, R1, R2, R3): pairing, the door, the tailnet path, the LAN listener, and the relay's mailboxes, push (APNs, and FCM for Android: section 10) and carriage. The Plannotator iPhone app lives in the Workspaces repo. The Inbox writes no event when a thread is deleted: a phone learns it at its next read of that thread. Not built: Bonjour discovery in 1.3 (a Wi-Fi address that moves is followed only by scanning the code again).
 
 **Phones** (`packages/server/inbox-devices.ts`, records in `packages/shared/inbox/devices.ts`; contract sections 1, 2 and 6).
+
 - Off unless `PLANNOTATOR_INBOX_PHONES=1` (or config.json `inboxPhones: true`) is set when the Inbox starts: until the iPhone app ships, a released Inbox has no pairing, no door, no reach switches, no relay and no Phones block, and every one of those routes answers the unknown-route 404 (see the env table). Everything below describes the Inbox with the switch on.
 - Pairing: Settings' "Pair a phone" calls `POST /api/inbox/pairing`, which opens one offer: a `plannotator://pair` link (drawn as a QR code with `uqr`, `packages/inbox/qr.ts`) carrying the computer's name, the tailnet address when it is on, the LAN address and the certificate's SHA-256 (`lan`, `fp`) when the Wi-Fi is on, a 32-byte secret and six digits. One offer is open at a time, in memory only. It closes when redeemed, when the window makes another, 10 minutes after it was made, or after 5 wrong codes: the two limits pairing needs, and the only ones. The phone redeems the secret or the digits at `POST /api/inbox/device/pair` for its own `tok_` bearer token, returned once.
 - Records under `inbox/`: `devices.jsonl` (the store's line rules; `dev_` id, name, platform, the token's SHA-256 and never the token, created, last seen, revoked, `carriage`), `device-secrets/<dev id>` (the pairing secret, 0600 in a 0700 folder, for the relay's keys; deleted on revoke) and `device-commands.jsonl` (the door's answers by key). Last seen is kept in memory on each request and written when its UTC day changes.
@@ -2405,6 +1137,7 @@ Sorting and the rest:
 - Pair a phone, step by step (`components/PairFlow.tsx`, words and gate in `packages/inbox/pairing.ts`), inline in Devices at `#settings/devices/pair`. It always starts at step 1 (owner, decision 3), "How will your phone reach this computer?": the two ways side by side, each with "This computer" (live checks from `GET /api/inbox/pairing/checks`: ✓, ! or × with the fix in one line; Check again reads them again, and again after each switch) and "Your phone needs" (what the computer cannot check: the same Wi-Fi by name, Local Network allowed, the Tailscale app signed in to the same tailnet), Turn on / Turn off in each card, and one line that Plannotator's relay is not available yet. **The no-loop rule** (owner, decision 5): the checks are advisory and never a gate; Turn on stays offered beside Check again whatever a check says; the ONLY gate on the code is a way switched on (`canShowCode`), so with a way on and every check failing "Continue to the code" still shows the code (`settingsSections.test.tsx`, `inbox-phones.spec.ts` prove it). With no way on the button reads "Show the code", `aria-disabled`, and a press only says to turn a way on; with neither way able to work a red line says so. Step 2 (`POST /api/inbox/pairing`): the QR, the six digits only while Tailscale carries an address (over Wi-Fi it pairs by scanning only), the addresses the code carries with Change (back to step 1), "Before you scan, on your phone", the countdown with New code and Cancel, and live notes from `GET /api/inbox/pairing` every 2 s (wrong digits with tries left, digits typed over the Wi-Fi, an older code, a phone after the code closed); on expiry with nothing seen, a numbered troubleshooting list for the ways that were on; a code closed by five wrong tries says so; a code another window replaced (the GET's `expires_at` is not this tab's) reads "This code was replaced", never as this tab's expiry or attempts. A double press makes one code (a ref guards `makeCode`). Step 3: "Paired with <name>", how it reached this computer, and Done (back to `#settings/devices`, focus on Pair a phone). Nothing reads the tailnet's other devices (owner, decision 4). A page opened over the tailnet offers no code: it says pairing and the switches work only from this computer's own screen.
 
 **The surface** (PLAN step S1; contract section 5). `apps/inbox`'s `build:surface` (`vite.surface.config.ts`, entry `surface.html`) builds `packages/inbox/surface` into one file, which `build:hook` copies to `apps/hook/dist/surface.html`; the iPhone app bundles it.
+
 - It mounts only `Viewer` with the annotation toolstrip, `HtmlViewer` with pins, `DiagramViewer` (lazy) and the guide (`packages/inbox/guide/SurfaceGuideReader.tsx` behind `#surface-guide-reader`, lazy: the sections, then one `GuideSectionCard` per screen).
 - No network: CSP `default-src 'none'`, `connect-src 'none'`; an HTML page's folder loads from the shell's asset origin, `plannotator-asset:` on iOS and `https://appassets.androidplatform.net` on Android (both in the one file's policy). The system face on Plannotator's tokens; settings live in memory; diffs unified and wrapped.
 - The bridge: `packages/core/inbox-surface-bridge.ts` (re-exported by `inbox-types`), the surface's end in `packages/inbox/surface/bridge.ts`: it posts to `window.webkit.messageHandlers.plannotatorSurface` when `window.webkit` exists, else to the Android shell's `window.plannotatorShell` as a JSON string (contract section 10). The composer is the shell's: the viewers report drafts through ui's `onHostDraft` seams, and `commit_annotation` draws the saved one.
@@ -2413,6 +1146,7 @@ Sorting and the rest:
 - Added for the phone (M2): `comment_selection` (Comment in the system edit menu; on a touch screen a markdown selection stays the system's until then, ui's `ViewerHandle.takeSelection`), `export_feedback` and `feedback` (Send's feedback text, built by `attachmentFeedback` as the window builds it), and ui's `HtmlViewer` `hostNavigates` (a tapped link in an agent's page opens as a new window the shell decides, never a frame message).
 
 **Security**, on every request:
+
 - The Host allowlist (`createRequestHostGuard({ localOnly: true })`) on the window's port. The tailnet listener ("Over your tailnet") runs its own checks instead: the served Host, the owner's `Tailscale-User-Login`, `Sec-Fetch-Site`.
 - `/mcp` refuses any request with an Origin (403 `origin_not_allowed`) and any Host that is not a loopback name with this port (403 `forbidden_host`). Release note: an MCP client that reaches the Inbox through `ssh -L <other port>:127.0.0.1:<port>` sends `Host: localhost:<other port>` and is now refused; forward the same port number, or use `plannotator inbox mcp` on the Inbox's machine.
 - The window's port refuses any request carrying `Tailscale-Headers-Info`, `Tailscale-User-Login` or `X-Forwarded-For` (403 `local_only`): it came through a serve mapping pointed straight at this port.
@@ -2426,6 +1160,7 @@ Sorting and the rest:
 - DAST (`.github/workflows/dast.yml`) scans a seeded Inbox on port 19435, the door's refusals included.
 
 **Proofs.** Every proof runs under a temp data dir, against a real server, with no mocks.
+
 - Server and store:
   - `packages/server/inbox.test.ts`: registry, health, port reuse and fallback, restart to update, every refusal, and the MCP through the SDK's own client, including a real 50 s `wait_for_reply`.
   - `packages/server/inbox-threads.test.ts`: the row model live.
@@ -2459,6 +1194,7 @@ Sorting and the rest:
   PNGs land in `.local/proof/`.
 
   Every spec makes its temp folders with `inboxScratch` and ends with `removeInboxScratch` in a `finally` (`tests/e2e/inbox-scratch.ts`); a spec that stops its own Inbox mid-test uses `stopScratchInbox`. Both signal only an Inbox proven to be the one the folder started (`provenInbox` in `tests/helpers/inbox-process.ts`, shared by every test): an entry remembered after each start or found in an `inbox.json` under the folder, whose command line is still `plannotator inbox` / `index.ts inbox`, and whose port answers health with that pid and `serverSession` (or, with nothing answering, whose working directory, `/proc` or `lsof`, is inside the folder). SIGTERM, then SIGKILL after re-proving, then the folder goes.
+
 - The connections:
   - Claude Code: `apps/hook/hooks/mod/inbox.test.ts`, run by `.github/workflows/inbox-claude-code.yml`.
   - Pi: `apps/pi-extension/inbox.test.ts`, the real Pi in RPC mode, plus the 0.79.1 floor in `.github/workflows/inbox-pi.yml`.
@@ -2485,30 +1221,30 @@ During normal plan review, an Archive sidebar tab provides the same browsing via
 
 ### Plan Server (`packages/server/index.ts`)
 
-| Endpoint              | Method | Purpose                                    |
-| --------------------- | ------ | ------------------------------------------ |
-| `/api/plan`           | GET    | Returns `{ plan, origin, previousPlan, versionInfo }` (plan mode) or `{ plan, origin, mode: "archive", archivePlans }` (archive mode) |
-| `/api/plan/version`   | GET    | Fetch specific version (`?v=N`)            |
-| `/api/plan/versions`  | GET    | List all versions of current plan          |
-| `/api/plan/revision`  | GET    | `{ revision, decided }` for a review that receives revised plans while open (see "Pi plan review does not block"). With `planRevisions: true` on the server options, `/api/plan` also carries `planRevision`; `/api/approve` / `/api/deny` refuse a stale `planRevision` with `409 { code: "plan_revised" }` |
-| `/api/archive/plans`  | GET    | List archived plan decisions (`?customPath=`) |
-| `/api/archive/plan`   | GET    | Fetch archived plan content (`?filename=&customPath=`) |
-| `/api/done`           | POST   | Close archive browser (archive mode only)  |
-| `/api/approve`        | POST   | Approve plan (body: planSave, agentSwitch, obsidian, bear, feedback, serverSession?; see "Stale-tab guard") |
-| `/api/deny`           | POST   | Deny plan (body: feedback, planSave, answersOnly?, serverSession?). `answersOnly: true` (a boolean, nothing else) rides the decision so the consumer sends `plan.answered` instead of the denied prompt; see "Question blocks" |
-| `/api/save-notes`     | POST   | Save to external note apps (Obsidian, Bear, Octarine) |
-| `/api/update`         | POST   | Update now from the update toast or the Options menu (compiled CLI, the binary the install script manages): the install script for the newest known release, detached, once (`update.lock`). Loopback Host with this port and same origin only, never for a remote-mode or `--tailscale` session, body `{ serverSession? }`; `403` / `409 { code }` when it cannot run (see the `PLANNOTATOR_UPDATE_CHECK` row). Also on the review and annotate servers |
-| `/api/image`          | GET    | Serve image by path query param            |
-| `/api/upload`         | POST   | Upload image, returns `{ path, originalName }` |
-| `/api/obsidian/vaults`| GET    | Detect available Obsidian vaults           |
-| `/api/skills`         | GET    | List global agent skills for comment skill references (`{ skills: [{ name, root, description?, humanOnly, dir }] }`) |
-| `/api/skills/content` | GET    | SKILL.md contents of one discovered skill for human-only feedback injection (`?name=<skill>`) returns `{ skill: { name, dir, path, content, truncated, humanOnly } }`; the name is matched against discovery only, never used as a path |
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/api/plan` | GET | Returns `{ plan, origin, previousPlan, versionInfo }` (plan mode) or `{ plan, origin, mode: "archive", archivePlans }` (archive mode) |
+| `/api/plan/version` | GET | Fetch specific version (`?v=N`) |
+| `/api/plan/versions` | GET | List all versions of current plan |
+| `/api/plan/revision` | GET | `{ revision, decided }` for a review that receives revised plans while open (see "Pi plan review does not block"). With `planRevisions: true` on the server options, `/api/plan` also carries `planRevision`; `/api/approve` / `/api/deny` refuse a stale `planRevision` with `409 { code: "plan_revised" }` |
+| `/api/archive/plans` | GET | List archived plan decisions (`?customPath=`) |
+| `/api/archive/plan` | GET | Fetch archived plan content (`?filename=&customPath=`) |
+| `/api/done` | POST | Close archive browser (archive mode only) |
+| `/api/approve` | POST | Approve plan (body: planSave, agentSwitch, obsidian, bear, feedback, serverSession?; see "Stale-tab guard") |
+| `/api/deny` | POST | Deny plan (body: feedback, planSave, answersOnly?, serverSession?). `answersOnly: true` (a boolean, nothing else) rides the decision so the consumer sends `plan.answered` instead of the denied prompt; see "Question blocks" |
+| `/api/save-notes` | POST | Save to external note apps (Obsidian, Bear, Octarine) |
+| `/api/update` | POST | Update now from the update toast or the Options menu (compiled CLI, the binary the install script manages): the install script for the newest known release, detached, once (`update.lock`). Loopback Host with this port and same origin only, never for a remote-mode or `--tailscale` session, body `{ serverSession? }`; `403` / `409 { code }` when it cannot run (see the `PLANNOTATOR_UPDATE_CHECK` row). Also on the review and annotate servers |
+| `/api/image` | GET | Serve image by path query param |
+| `/api/upload` | POST | Upload image, returns `{ path, originalName }` |
+| `/api/obsidian/vaults` | GET | Detect available Obsidian vaults |
+| `/api/skills` | GET | List global agent skills for comment skill references (`{ skills: [{ name, root, description?, humanOnly, dir }] }`) |
+| `/api/skills/content` | GET | SKILL.md contents of one discovered skill for human-only feedback injection (`?name=<skill>`) returns `{ skill: { name, dir, path, content, truncated, humanOnly } }`; the name is matched against discovery only, never used as a path |
 | `/api/reference/obsidian/files` | GET | List vault markdown files as nested tree (`?vaultPath=<path>`) |
-| `/api/reference/obsidian/doc`   | GET | Read a vault markdown file (`?vaultPath=<path>&path=<file>`) |
-| `/api/plan/vscode-diff` | POST   | Open diff in VS Code (body: baseVersion)   |
-| `/api/doc`              | GET    | Serve linked .md/.mdx file (`?path=<path>`). When the hook reports the plan's own file (Claude Code's `planFilePath`, trusted only when its contents equal the plan), `/api/plan` advertises `planDir` and a request with `base=<planDir>` is also served from that directory, but only for paths that are exactly one of the plan's link targets (`[x](target)`, `[[target]]`, HTML `href`, ignoring links inside code; both sides compared with `?query`/`#fragment` dropped, percent-decoding and `./` collapsed, and the file served is the one that normalized target names; `resolvePlanLinkedDoc` in `packages/shared/doc-resolve.ts`) — other files there, such as other plans in `~/.claude/plans/`, stay unreachable. A linked file beside the plan shadows a project document of the same relative name; everything else resolves against the project roots exactly as without a base. Bun plan server only (Pi plans live under the project root) |
-| `/api/doc/exists`       | POST   | Batch-validate code-file paths (body: `{ paths: string[], base?: string }`) returns `{ results: { [path]: { status: "found"\|"ambiguous"\|"missing"\|"unavailable", … } } }` |
-| `/api/draft`          | GET/POST/DELETE | Auto-save annotation drafts to survive server crashes |
+| `/api/reference/obsidian/doc` | GET | Read a vault markdown file (`?vaultPath=<path>&path=<file>`) |
+| `/api/plan/vscode-diff` | POST | Open diff in VS Code (body: baseVersion) |
+| `/api/doc` | GET | Serve linked .md/.mdx file (`?path=<path>`). When the hook reports the plan's own file (Claude Code's `planFilePath`, trusted only when its contents equal the plan), `/api/plan` advertises `planDir` and a request with `base=<planDir>` is also served from that directory, but only for paths that are exactly one of the plan's link targets (`[x](target)`, `[[target]]`, HTML `href`, ignoring links inside code; both sides compared with `?query`/`#fragment` dropped, percent-decoding and `./` collapsed, and the file served is the one that normalized target names; `resolvePlanLinkedDoc` in `packages/shared/doc-resolve.ts`) — other files there, such as other plans in `~/.claude/plans/`, stay unreachable. A linked file beside the plan shadows a project document of the same relative name; everything else resolves against the project roots exactly as without a base. Bun plan server only (Pi plans live under the project root) |
+| `/api/doc/exists` | POST | Batch-validate code-file paths (body: `{ paths: string[], base?: string }`) returns `{ results: { [path]: { status: "found"\|"ambiguous"\|"missing"\|"unavailable", … } } }` |
+| `/api/draft` | GET/POST/DELETE | Auto-save annotation drafts to survive server crashes |
 | `/api/editor-annotations` | GET | List editor annotations (VS Code only) |
 | `/api/editor-annotation` | POST/DELETE | Add or remove an editor annotation (VS Code only) |
 | `/api/ai/capabilities` | GET | Check if AI features are available |
@@ -2526,27 +1262,27 @@ During normal plan review, an Archive sidebar tab provides the same browsing via
 
 ### Review Server (`packages/server/review.ts`)
 
-| Endpoint              | Method | Purpose                                    |
-| --------------------- | ------ | ------------------------------------------ |
-| `/api/diff`           | GET    | Returns `{ rawPatch, gitRef, snapshotId, origin, mode?, diffType, base, hideWhitespace, gitContext, agentCwd?, approvalNotesSupported, semanticDiff?, callFlow?, sections?, commitInfo?, generatedFiles?, baseBehindRemote? }`. `snapshotId` identifies this diff snapshot; the client echoes it on `/api/diff/fresh` probes (also returned by the switch/PR endpoints). `approvalNotesSupported` is the approve-with-notes capability advert (echoed on `/api/diff/switch`, `/api/pr-diff-scope`, and `/api/pr-switch` too, so it survives a diff switch); absent reads as false. `sections` is the since-base sidecar (Committed/Changes/Untracked partition); `commitInfo` is the commit-metadata sidecar (subject, markdown body, author + avatar) present only while a `commit:<sha>` (or jj `jj-commit:<commit id>`) diff is active; `generatedFiles` lists the repo-relative paths that count as generated, which the client collapses by default GitHub-style (presentation-only: the patch is never filtered). Two-layer detection (`packages/shared/generated-files.ts`, vendored to Pi): built-in name defaults (`DEFAULT_GENERATED_PATTERNS` — lockfiles like `bun.lock`/`package-lock.json`/`Cargo.lock`, plus `*.min.js`/`*.min.css`/`*.map`, matched against the path's last segment) apply in every mode with no git needed, and explicit `.gitattributes` `linguist-generated` refines them in BOTH directions via one batched `git check-attr --stdin` at the review cwd (set/true marks any file, unset/false un-marks even a built-in name, unspecified keeps the default). Attribute refinement runs for plain local Git sessions only — PR worktrees, workspace, jj, GitButler, P4, and piped patches get the name-based defaults alone; `baseBehindRemote` flags that the diff base is behind its remote tip. Workspace mode returns `mode: "workspace"` with folder-prefixed paths and no `gitContext`. |
-| `/api/diff/switch`    | POST   | Switch diff type, base branch, or whitespace mode (body: `{ diffType, base?, hideWhitespace?, explicitBase? }` — `diffType` includes the `commit:<sha>` family, and `jj-commit:<commit id>` in a jj session). Also kicks off the rate-limited remote-default/staleness probe fire-and-forget (#1553): this endpoint backs the pickers AND the "Diff out of date · Refresh" button, so it is where a reviewer asks for a fresh answer. Fire-and-forget because a hanging remote must never make a diff switch wait — this response carries the cached `baseBehindRemote` and the next one carries the refreshed value. `explicitBase: true` marks a base the user picked from the picker — the server then honors it verbatim and permanently disables the bare-local-name → `origin/*` canonicalization for the session (echoed bases stay canonicalizable). Response includes `semanticDiff?`, `callFlow?`, `sections?`, `commitInfo?`, `generatedFiles?`, `baseBehindRemote?`, or `{ superseded: true }` when a newer concurrent switch has taken over (client ignores it). |
-| `/api/commits`        | GET    | One page of the branch's linear `--first-parent` history for the Commits panel (`?limit=&before=`) → `{ commits, hasMore, base }`. Rows carry `isHead` / `isPastBase` (where the branch meets the active base) and best-effort author `avatarUrl`. Local git and jj sessions only (PR/workspace/GitButler/p4 → 400); computed against the active diff's cwd, so worktree sessions list the worktree's history. In a jj session the rail walks first parents from `@` (`isHead` = the working copy, `shortSha` = the short change id, `base` = the compare target's label) and clicks open `jj-commit:<commit id>`; a jj older than 0.33 (no `first_ancestors`) answers `500` with a message naming the version. |
-| `/api/diff/fresh`     | GET    | Cheap staleness probe: recomputes the VCS fingerprint captured with the current diff snapshot and returns `{ fresh, fingerprint?, baseBehindRemote?, agentCwd? }`. Strictly **local**: it never contacts the git remote (#1553 — the client polls it every 5s, so the remote probe that used to hang off it made an idle session query the remote once a minute forever). `baseBehindRemote` is carried from the cached value refreshed by the other endpoints. Accepts `?snapshot=<id>` — the client echoes the `snapshotId` it received with its diff, and a mismatch with the server's current snapshot reports stale PER CLIENT (covers the startup base upgrade and cross-tab switches even when the VCS fingerprint matches). `baseBehindRemote` is carried on every response (omitting it would flicker the "behind GitHub" banner); `agentCwd` re-advertises the PR checkout in PR mode. Unfingerprintable modes (e.g. P4) always report fresh to a matching snapshot. Polled by the UI's "Diff out of date · Refresh" notice. |
-| `/api/fetch-base`     | POST   | Runs `git fetch` for the base's remote tracking ref, then re-queries the remote tip (fresh `ls-remote`) so narrow-refspec fetches report honestly. Backs the "Baseline is behind GitHub · Fetch" banner. Git-only, base-relative diff types only. |
-| `/api/semantic-diff`  | GET    | Runs semantic diff for the active patch and returns parsed sem output or an unavailable/error response (`?fileExt=` / `?fileExts=` optional). |
-| `/api/call-flow`      | GET    | Runs snapshot-bound CallDiff analysis for the active Git review (`?snapshot=<id>` required). Returns bounded call trees, raw output, per-file impacts, and explicit skipped-language/file metadata for packs not yet installed. |
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/api/diff` | GET | Returns `{ rawPatch, gitRef, snapshotId, origin, mode?, diffType, base, hideWhitespace, gitContext, agentCwd?, approvalNotesSupported, semanticDiff?, callFlow?, sections?, commitInfo?, generatedFiles?, baseBehindRemote? }`. `snapshotId` identifies this diff snapshot; the client echoes it on `/api/diff/fresh` probes (also returned by the switch/PR endpoints). `approvalNotesSupported` is the approve-with-notes capability advert (echoed on `/api/diff/switch`, `/api/pr-diff-scope`, and `/api/pr-switch` too, so it survives a diff switch); absent reads as false. `sections` is the since-base sidecar (Committed/Changes/Untracked partition); `commitInfo` is the commit-metadata sidecar (subject, markdown body, author + avatar) present only while a `commit:<sha>` (or jj `jj-commit:<commit id>`) diff is active; `generatedFiles` lists the repo-relative paths that count as generated, which the client collapses by default GitHub-style (presentation-only: the patch is never filtered). Two-layer detection (`packages/shared/generated-files.ts`, vendored to Pi): built-in name defaults (`DEFAULT_GENERATED_PATTERNS` — lockfiles like `bun.lock`/`package-lock.json`/`Cargo.lock`, plus `*.min.js`/`*.min.css`/`*.map`, matched against the path's last segment) apply in every mode with no git needed, and explicit `.gitattributes` `linguist-generated` refines them in BOTH directions via one batched `git check-attr --stdin` at the review cwd (set/true marks any file, unset/false un-marks even a built-in name, unspecified keeps the default). Attribute refinement runs for plain local Git sessions only — PR worktrees, workspace, jj, GitButler, P4, and piped patches get the name-based defaults alone; `baseBehindRemote` flags that the diff base is behind its remote tip. Workspace mode returns `mode: "workspace"` with folder-prefixed paths and no `gitContext`. |
+| `/api/diff/switch` | POST | Switch diff type, base branch, or whitespace mode (body: `{ diffType, base?, hideWhitespace?, explicitBase? }` — `diffType` includes the `commit:<sha>` family, and `jj-commit:<commit id>` in a jj session). Also kicks off the rate-limited remote-default/staleness probe fire-and-forget (#1553): this endpoint backs the pickers AND the "Diff out of date · Refresh" button, so it is where a reviewer asks for a fresh answer. Fire-and-forget because a hanging remote must never make a diff switch wait — this response carries the cached `baseBehindRemote` and the next one carries the refreshed value. `explicitBase: true` marks a base the user picked from the picker — the server then honors it verbatim and permanently disables the bare-local-name → `origin/*` canonicalization for the session (echoed bases stay canonicalizable). Response includes `semanticDiff?`, `callFlow?`, `sections?`, `commitInfo?`, `generatedFiles?`, `baseBehindRemote?`, or `{ superseded: true }` when a newer concurrent switch has taken over (client ignores it). |
+| `/api/commits` | GET | One page of the branch's linear `--first-parent` history for the Commits panel (`?limit=&before=`) → `{ commits, hasMore, base }`. Rows carry `isHead` / `isPastBase` (where the branch meets the active base) and best-effort author `avatarUrl`. Local git and jj sessions only (PR/workspace/GitButler/p4 → 400); computed against the active diff's cwd, so worktree sessions list the worktree's history. In a jj session the rail walks first parents from `@` (`isHead` = the working copy, `shortSha` = the short change id, `base` = the compare target's label) and clicks open `jj-commit:<commit id>`; a jj older than 0.33 (no `first_ancestors`) answers `500` with a message naming the version. |
+| `/api/diff/fresh` | GET | Cheap staleness probe: recomputes the VCS fingerprint captured with the current diff snapshot and returns `{ fresh, fingerprint?, baseBehindRemote?, agentCwd? }`. Strictly **local**: it never contacts the git remote (#1553 — the client polls it every 5s, so the remote probe that used to hang off it made an idle session query the remote once a minute forever). `baseBehindRemote` is carried from the cached value refreshed by the other endpoints. Accepts `?snapshot=<id>` — the client echoes the `snapshotId` it received with its diff, and a mismatch with the server's current snapshot reports stale PER CLIENT (covers the startup base upgrade and cross-tab switches even when the VCS fingerprint matches). `baseBehindRemote` is carried on every response (omitting it would flicker the "behind GitHub" banner); `agentCwd` re-advertises the PR checkout in PR mode. Unfingerprintable modes (e.g. P4) always report fresh to a matching snapshot. Polled by the UI's "Diff out of date · Refresh" notice. |
+| `/api/fetch-base` | POST | Runs `git fetch` for the base's remote tracking ref, then re-queries the remote tip (fresh `ls-remote`) so narrow-refspec fetches report honestly. Backs the "Baseline is behind GitHub · Fetch" banner. Git-only, base-relative diff types only. |
+| `/api/semantic-diff` | GET | Runs semantic diff for the active patch and returns parsed sem output or an unavailable/error response (`?fileExt=` / `?fileExts=` optional). |
+| `/api/call-flow` | GET | Runs snapshot-bound CallDiff analysis for the active Git review (`?snapshot=<id>` required). Returns bounded call trees, raw output, per-file impacts, and explicit skipped-language/file metadata for packs not yet installed. |
 | `/api/call-flow/install` | POST | Starts or joins the selective install (`{ languageIds?: [...] }`; omission uses the current review's server-authored plan). The UI calls it automatically once per target per review session after Call flow consent; manual calls remain for Retry and install-ahead. The coordinator deduplicates/queues core and pack targets, a stale-tolerant data-dir lease serializes publication across server processes, Node >= 22 preflight runs before download, and the endpoint enforces the same-origin guard. |
 | `/api/call-flow/install-status` | GET | Poll `{ state, stage?, languageIds?, currentLanguageId?, error?, reason? }` across `downloading` / `verifying` / `installing-deps` / `building`. |
-| `/api/review-analysis` | GET / POST  | GET refreshes capability adverts without mutating settings; POST persists independent `{ semanticDiff, callFlow }` booleans and returns adverts. |
-| `/api/file-content`   | GET    | Returns `{ oldContent, newContent }` for expandable diff context (`?path=&oldPath=&base=`) |
-| `/api/review-image`   | GET    | One side of a changed image as raw bytes for the Before/After preview (`?path=&side=old\|new&snapshot=`; #1598). Serves only a file in the current patch whose chunk has no hunks and whose path is `png jpg jpeg gif webp svg avif bmp ico apng`; the old path is taken from the chunk, never the client. `Content-Type` is sniffed from magic bytes; every image response carries `nosniff`, `Content-Security-Policy: sandbox; …` and `Cross-Origin-Resource-Policy: same-origin`, plus `ETag` (304 on `If-None-Match`) and `X-Image-Width`/`X-Image-Height` when the header parses. Errors are JSON `{ reason, error }`: `400 unavailable\|bad-request`, `404 not-in-diff\|absent\|missing`, `409 stale`, `413 too-large` (10 MB per side or 50 megapixels), `415 not-image\|lfs-pointer`, `502 fetch-failed`. Advertised by `imagePreviewSupported` on every diff payload (false for static-patch and P4 sessions). |
+| `/api/review-analysis` | GET / POST | GET refreshes capability adverts without mutating settings; POST persists independent `{ semanticDiff, callFlow }` booleans and returns adverts. |
+| `/api/file-content` | GET | Returns `{ oldContent, newContent }` for expandable diff context (`?path=&oldPath=&base=`) |
+| `/api/review-image` | GET | One side of a changed image as raw bytes for the Before/After preview (`?path=&side=old\|new&snapshot=`; #1598). Serves only a file in the current patch whose chunk has no hunks and whose path is `png jpg jpeg gif webp svg avif bmp ico apng`; the old path is taken from the chunk, never the client. `Content-Type` is sniffed from magic bytes; every image response carries `nosniff`, `Content-Security-Policy: sandbox; …` and `Cross-Origin-Resource-Policy: same-origin`, plus `ETag` (304 on `If-None-Match`) and `X-Image-Width`/`X-Image-Height` when the header parses. Errors are JSON `{ reason, error }`: `400 unavailable\|bad-request`, `404 not-in-diff\|absent\|missing`, `409 stale`, `413 too-large` (10 MB per side or 50 megapixels), `415 not-image\|lfs-pointer`, `502 fetch-failed`. Advertised by `imagePreviewSupported` on every diff payload (false for static-patch and P4 sessions). |
 | `/api/review-markdown-image` | GET | An image a previewed Markdown file shows, read at that side's revision (`?doc=&side=old\|new&src=&snapshot=`; see "Markdown preview in code review"). Serves only an image path the Markdown file `doc` (in the current patch) references at that side, resolved against its folder there (`/` = repository root). Same caps, sniffing, headers and ETag as `/api/review-image`; extra refusals `403 outside-repo\|not-referenced`. Available where `imagePreviewSupported` is; the preview itself is advertised by `markdownPreviewSupported` (false only for static-patch sessions). |
-| `/api/git-add`        | POST   | Stage/unstage a file (body: `{ filePath, undo? }`) |
+| `/api/git-add` | POST | Stage/unstage a file (body: `{ filePath, undo? }`) |
 | `/api/review-progress?snapshot=<snapshotId>` | GET/POST | Load or save durable viewed-file progress. GET returns `{ available, key?, fingerprints?, viewedFiles?, suppressedFiles? }`; POST takes `{ key, changes: [{ path, fingerprint, viewed }] }`. Stale snapshots return 409. |
-| `/api/feedback`       | POST   | Submit review (body: feedback, annotations, agentSwitch, platform?, serverSession?). `platform: true` (boolean only) marks the status post the PR-platform path sends after `/api/pr-action`; it rides onto the decision, where the Claude Code mod logs it instead of starting a turn and OpenCode, Pi, CLI stdout and Amp deliver the status line verbatim without the request-changes suffix. Never infer it from empty `annotations` (see "Host result file") |
-| `/api/image`          | GET    | Serve image by path query param            |
-| `/api/upload`         | POST   | Upload image, returns `{ path, originalName }` |
-| `/api/draft`          | GET/POST/DELETE | Auto-save annotation drafts to survive server crashes |
+| `/api/feedback` | POST | Submit review (body: feedback, annotations, agentSwitch, platform?, serverSession?). `platform: true` (boolean only) marks the status post the PR-platform path sends after `/api/pr-action`; it rides onto the decision, where the Claude Code mod logs it instead of starting a turn and OpenCode, Pi, CLI stdout and Amp deliver the status line verbatim without the request-changes suffix. Never infer it from empty `annotations` (see "Host result file") |
+| `/api/image` | GET | Serve image by path query param |
+| `/api/upload` | POST | Upload image, returns `{ path, originalName }` |
+| `/api/draft` | GET/POST/DELETE | Auto-save annotation drafts to survive server crashes |
 | `/api/editor-annotations` | GET | List editor annotations (VS Code only) |
 | `/api/editor-annotation` | POST/DELETE | Add or remove an editor annotation (VS Code only) |
 | `/api/ai/capabilities` | GET | Check if AI features are available |
@@ -2593,24 +1329,24 @@ During normal plan review, an Archive sidebar tab provides the same browsing via
 
 ### Annotate Server (`packages/server/annotate.ts`)
 
-| Endpoint              | Method | Purpose                                    |
-| --------------------- | ------ | ------------------------------------------ |
-| `/api/plan`           | GET    | Returns `{ plan, origin, mode: "annotate", filePath, sourceInfo?, gate, renderAs?, rawHtml?, previousPlan?, versionInfo?, diffCurrent?, diffHtml? }`. `renderAs` is `"markdown"`, `"html"`, or — for a whole-file diagram source (`.mmd`/`.mermaid`/`.dot`/`.gv`) — `"mermaid"` / `"graphviz"`, in which case `plan` is the file's RAW text and the editor renders it as one diagram block (see "Diagram files"). The decision is the pure, shared `annotateDiagramRenderKind` (`packages/core/annotatable.ts`), so a raw-HTML, converted, URL, folder, message or live-app session is never a diagram session in either runtime. The last four power the per-file version diff: `previousPlan`/`versionInfo`/`diffCurrent` for the markdown diff, `diffHtml` (the previous→current page rendered with inline `<ins>`/`<del>`) for `--render-html` files. A local rendered-HTML root is served from its CURRENT bytes on every read (`readRootHtml`), with the startup snapshot as the fallback when the file is missing, unreadable, or over the 2MB cap; when the served bytes differ from the snapshot, `previousPlan`/`versionInfo` still name the saved baseline and `diffCurrent`/`diffHtml` are recomputed against the served bytes (`htmlDiff` is pure; a GET never writes history), so a reload after an agent edit keeps the version diff. `/api/doc` carries the same recomputed `previousPlan`/`versionInfo`/`diffHtml` when it serves that root document (the in-app Refresh path, `rootHtmlVersionDiff`), and nothing extra for any other document. Live app sessions return `{ mode: "annotate-app", appUrl, targetUrl, liveToken, sharingEnabled: false, ... }` instead: no rawHtml, no version fields (see "Live app annotation"). A review of several files answers `{ mode: "annotate-bundle", plan: "", bundle: [{ path, renderAs }], projectRoot: <bundle root>, documentDrafts: true, ... }` (see "Several files in one review"). |
-| `/api/plan/version`   | GET    | Fetch a specific stored version of the annotated file (`?v=N`) |
-| `/api/plan/versions`  | GET    | List all stored versions of the annotated file |
-| `/api/feedback`       | POST   | Submit annotations (body: feedback, annotations, serverSession?) |
-| `/api/approve`        | POST   | Approve without feedback (review-gate UX, `--gate`) |
-| `/api/exit`           | POST   | Close session without feedback (`?serverSession=` in the query; the body is empty) |
-| `/api/save-notes`     | POST   | Save to external note apps (Obsidian, Bear, Octarine) |
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/api/plan` | GET | Returns `{ plan, origin, mode: "annotate", filePath, sourceInfo?, gate, renderAs?, rawHtml?, previousPlan?, versionInfo?, diffCurrent?, diffHtml? }`. `renderAs` is `"markdown"`, `"html"`, or — for a whole-file diagram source (`.mmd`/`.mermaid`/`.dot`/`.gv`) — `"mermaid"` / `"graphviz"`, in which case `plan` is the file's RAW text and the editor renders it as one diagram block (see "Diagram files"). The decision is the pure, shared `annotateDiagramRenderKind` (`packages/core/annotatable.ts`), so a raw-HTML, converted, URL, folder, message or live-app session is never a diagram session in either runtime. The last four power the per-file version diff: `previousPlan`/`versionInfo`/`diffCurrent` for the markdown diff, `diffHtml` (the previous→current page rendered with inline `<ins>`/`<del>`) for `--render-html` files. A local rendered-HTML root is served from its CURRENT bytes on every read (`readRootHtml`), with the startup snapshot as the fallback when the file is missing, unreadable, or over the 2MB cap; when the served bytes differ from the snapshot, `previousPlan`/`versionInfo` still name the saved baseline and `diffCurrent`/`diffHtml` are recomputed against the served bytes (`htmlDiff` is pure; a GET never writes history), so a reload after an agent edit keeps the version diff. `/api/doc` carries the same recomputed `previousPlan`/`versionInfo`/`diffHtml` when it serves that root document (the in-app Refresh path, `rootHtmlVersionDiff`), and nothing extra for any other document. Live app sessions return `{ mode: "annotate-app", appUrl, targetUrl, liveToken, sharingEnabled: false, ... }` instead: no rawHtml, no version fields (see "Live app annotation"). A review of several files answers `{ mode: "annotate-bundle", plan: "", bundle: [{ path, renderAs }], projectRoot: <bundle root>, documentDrafts: true, ... }` (see "Several files in one review"). |
+| `/api/plan/version` | GET | Fetch a specific stored version of the annotated file (`?v=N`) |
+| `/api/plan/versions` | GET | List all stored versions of the annotated file |
+| `/api/feedback` | POST | Submit annotations (body: feedback, annotations, serverSession?) |
+| `/api/approve` | POST | Approve without feedback (review-gate UX, `--gate`) |
+| `/api/exit` | POST | Close session without feedback (`?serverSession=` in the query; the body is empty) |
+| `/api/save-notes` | POST | Save to external note apps (Obsidian, Bear, Octarine) |
 | `/api/html-assets/<token>/<path>` | GET | Serve relative support assets for raw HTML annotation sessions, and the sibling `.html`/`.htm` documents an annotated page EMBEDS (`<iframe>`/`<embed>`/`<object>`/`<frame>`). The served page carries a `<base href>` pointing here, which is what makes relative URLs — including ones a script assigns at runtime — resolve against the document's own directory. The token's root is that directory, or in an `annotate-folder` session the selected folder (so `../` reaches siblings inside it; outside the page's own directory, hidden paths and the dotenv family are then `404`). HTML responses carry `Content-Security-Policy: sandbox allow-scripts` (no `allow-same-origin`, so an embed can never call this session's API) plus `nosniff`, and honour the 2MB annotate cap; a framed or `.html` failure renders a small 404 document naming the file rather than JSON or the app. See "Embedded local documents" under Annotation System. |
-| `/api/share-html`     | GET    | Lazily prepare portable raw HTML for sharing (`?path=<html-file>` optional) |
-| `/api/image`          | GET    | Serve image by path query param            |
-| `/api/upload`         | POST   | Upload image, returns `{ path, originalName }` |
-| `/api/doc`            | GET    | Serve linked .md/.mdx/.html file or code file (`?path=<path>&base=<dir>`). A diagram source carries the same `renderAs: "mermaid" \| "graphviz"` with its raw text as `markdown`, so folder navigation opens it in the diagram viewer too |
-| `/api/doc/exists`     | POST   | Batch-validate code-file paths (body: `{ paths: string[], base?: string }`) |
-| `/api/skills`         | GET    | List global agent skills for comment skill references (`{ skills: [{ name, root, description?, humanOnly, dir }] }`) |
-| `/api/skills/content` | GET    | SKILL.md contents of one discovered skill for human-only feedback injection (`?name=<skill>`) returns `{ skill: { name, dir, path, content, truncated, humanOnly } }`; the name is matched against discovery only, never used as a path |
-| `/api/draft`          | GET/POST/DELETE | Auto-save annotation drafts to survive server crashes. A single local file is keyed by its content AND its path (see "Annotate drafts follow the file"); with the path copy in use a stale save answers `409 { ok: false, error: "stale draft generation", found, draftGeneration }`, and the client (`useAnnotationDraft`, default transport) adopts `draftGeneration` and saves once more above it. After the review is decided every save (any session kind, any generation) answers `409 { ok: false, decided: true, error, found, draftGeneration }`, which the client never retries |
+| `/api/share-html` | GET | Lazily prepare portable raw HTML for sharing (`?path=<html-file>` optional) |
+| `/api/image` | GET | Serve image by path query param |
+| `/api/upload` | POST | Upload image, returns `{ path, originalName }` |
+| `/api/doc` | GET | Serve linked .md/.mdx/.html file or code file (`?path=<path>&base=<dir>`). A diagram source carries the same `renderAs: "mermaid" \| "graphviz"` with its raw text as `markdown`, so folder navigation opens it in the diagram viewer too |
+| `/api/doc/exists` | POST | Batch-validate code-file paths (body: `{ paths: string[], base?: string }`) |
+| `/api/skills` | GET | List global agent skills for comment skill references (`{ skills: [{ name, root, description?, humanOnly, dir }] }`) |
+| `/api/skills/content` | GET | SKILL.md contents of one discovered skill for human-only feedback injection (`?name=<skill>`) returns `{ skill: { name, dir, path, content, truncated, humanOnly } }`; the name is matched against discovery only, never used as a path |
+| `/api/draft` | GET/POST/DELETE | Auto-save annotation drafts to survive server crashes. A single local file is keyed by its content AND its path (see "Annotate drafts follow the file"); with the path copy in use a stale save answers `409 { ok: false, error: "stale draft generation", found, draftGeneration }`, and the client (`useAnnotationDraft`, default transport) adopts `draftGeneration` and saves once more above it. After the review is decided every save (any session kind, any generation) answers `409 { ok: false, decided: true, error, found, draftGeneration }`, which the client never retries |
 | `/api/draft/document` | GET/POST | Per-document draft copies (local-file and folder sessions; `/api/plan` advertises `documentDrafts: true`): GET `?path=<abs>` returns `{ found, annotations, globalAttachments }` (404 when none, 400 when the path is not an existing regular file, 403 outside the session's roots or for a single-file session's own file, symlink aliases included); POST `{ documents: [{ path, annotations, globalAttachments? }] }` returns `{ ok, written, rejected? }`, an empty list clears that copy, and `409` after a decision |
 | `/api/annotate/client-lease` | GET (SSE) | Client lease for local direct structured gates: each open stream is one connected review surface. 404 when the capability is not advertised. |
 | `/api/agent-terminal/pty/<token>` | WebSocket | Tokenized PTY bridge for the optional annotate-mode agent terminal |
@@ -2716,40 +1452,14 @@ Not covered, by design: the Inbox's tailnet listener ("Over your tailnet": it an
 
 ### Host session control
 
-`GET /api/host/status` and `POST /api/host/close` (`packages/shared/host-control.ts`,
-vendored to Pi; Bun adapter `packages/server/host-control.ts`, Pi adapter
-`apps/pi-extension/server/host-control.ts`) let the agent session that launched a
-review ask what it holds and close it. Guarded exactly like the pull bridge: a
-loopback Host naming the server's port (`403`), no `Origin` (`403`), and
-`Authorization: Bearer <token>` (`401`), the launch's `PLANNOTATOR_SESSION_BRIDGE_TOKEN`
-(Bun default; servers also take `hostControlToken`). Without a token the paths answer
-`404 { error: "Not found", code: "host_control_disabled" }` (`HOST_CONTROL_DISABLED_CODE`),
-which a host reads as "turned off" rather than "an older Plannotator" (an uncoded `404`);
-they are off in remote mode, and
-`--tailscale` discards the env token. Unlike the pull bridge they still answer under
-`PLANNOTATOR_AI=disabled` (closing a review is not an AI feature). Once a session is
-decided (a host close included), the review servers refuse a late `/api/feedback` or
-`/api/exit` with `409` (both runtimes, like annotate), so a tab still open after the
-close neither deletes the kept draft nor gets an ok for feedback nobody receives.
-Close settles the decision as `exit` with
-`closedBy: "agent"` and `unsentAnnotations` (no draft delete, no feedback-archive
-record: the reviewer decided nothing), broadcasts `{ type: "session-closed", by:
-"agent", unsentAnnotations }` on the external-annotation stream (`broadcast` on both
-runtimes' handlers; `useExternalAnnotations`'s `onSessionClosed`), and the CLI's
-host result record carries the same `closedBy` / `unsentAnnotations` on its
-`dismissed` record. Every server result also exposes `hostControl` (`status()`,
-`close?()`) for hosts that run the server in-process (Pi, the OpenCode 2 embedded
-plan server). Plan servers implement status only. A host that calls the endpoints
-over HTTP reads the answers with `classifyHostCloseAnswer` / `readHostStatusAnswer`
-from the same shared module (the OpenCode 2 tool); the Claude Code mod keeps its own
-copy of that rule because a hooks module imports only its own folder.
+`GET /api/host/status` and `POST /api/host/close` (`packages/shared/host-control.ts`, vendored to Pi; Bun adapter `packages/server/host-control.ts`, Pi adapter `apps/pi-extension/server/host-control.ts`) let the agent session that launched a review ask what it holds and close it. Guarded exactly like the pull bridge: a loopback Host naming the server's port (`403`), no `Origin` (`403`), and `Authorization: Bearer <token>` (`401`), the launch's `PLANNOTATOR_SESSION_BRIDGE_TOKEN` (Bun default; servers also take `hostControlToken`). Without a token the paths answer `404 { error: "Not found", code: "host_control_disabled" }` (`HOST_CONTROL_DISABLED_CODE`), which a host reads as "turned off" rather than "an older Plannotator" (an uncoded `404`); they are off in remote mode, and `--tailscale` discards the env token. Unlike the pull bridge they still answer under `PLANNOTATOR_AI=disabled` (closing a review is not an AI feature). Once a session is decided (a host close included), the review servers refuse a late `/api/feedback` or `/api/exit` with `409` (both runtimes, like annotate), so a tab still open after the close neither deletes the kept draft nor gets an ok for feedback nobody receives. Close settles the decision as `exit` with `closedBy: "agent"` and `unsentAnnotations` (no draft delete, no feedback-archive record: the reviewer decided nothing), broadcasts `{ type: "session-closed", by: "agent", unsentAnnotations }` on the external-annotation stream (`broadcast` on both runtimes' handlers; `useExternalAnnotations`'s `onSessionClosed`), and the CLI's host result record carries the same `closedBy` / `unsentAnnotations` on its `dismissed` record. Every server result also exposes `hostControl` (`status()`, `close?()`) for hosts that run the server in-process (Pi, the OpenCode 2 embedded plan server). Plan servers implement status only. A host that calls the endpoints over HTTP reads the answers with `classifyHostCloseAnswer` / `readHostStatusAnswer` from the same shared module (the OpenCode 2 tool); the Claude Code mod keeps its own copy of that rule because a hooks module imports only its own folder.
 
 ### Paste Service (`apps/paste-service/`)
 
-| Endpoint              | Method | Purpose                                    |
-| --------------------- | ------ | ------------------------------------------ |
-| `/api/paste`          | POST   | Store compressed plan data, returns `{ id }` |
-| `/api/paste/:id`      | GET    | Retrieve stored compressed data            |
+| Endpoint         | Method | Purpose                                      |
+| ---------------- | ------ | -------------------------------------------- |
+| `/api/paste`     | POST   | Store compressed plan data, returns `{ id }` |
+| `/api/paste/:id` | GET    | Retrieve stored compressed data              |
 
 Runs as a separate service on port `19433` (self-hosted) or as a Cloudflare Worker (hosted).
 
@@ -2765,13 +1475,7 @@ History saves independently of the `planSave` user setting (which controls decis
 
 ## Feedback Archive
 
-Every review submitted through a Plannotator decision is durably archived at
-decision-settlement time, so a submission survives an agent-side timeout, a
-closed terminal, or a `planSave` setting the user turned off. One deliberate
-exception: a review posted straight to GitHub, GitLab or Bitbucket with `POST
-/api/pr-action` is delivered to the platform and is **not** archived locally
-yet (a named follow-up). Layout, per project (same `{project}` key as
-`history/`):
+Every review submitted through a Plannotator decision is durably archived at decision-settlement time, so a submission survives an agent-side timeout, a closed terminal, or a `planSave` setting the user turned off. One deliberate exception: a review posted straight to GitHub, GitLab or Bitbucket with `POST /api/pr-action` is delivered to the platform and is **not** archived locally yet (a named follow-up). Layout, per project (same `{project}` key as `history/`):
 
 ```
 ${PLANNOTATOR_DATA_DIR}/feedback/{project}/
@@ -2779,101 +1483,26 @@ ${PLANNOTATOR_DATA_DIR}/feedback/{project}/
   records/2026-08-31T14-22-07-511Z-review-feedback.md   # human-readable sidecar
 ```
 
-The JSONL line is self-contained (`v`, `ts`, `client`, `clientVersion?`,
-`project`, `origin`, `surface`, `decision`, `target`, `feedback`,
-`annotations`, `counts`, `recordFile`) so an analyzer never has to open a
-sidecar; the markdown sidecar exists because the rest of the data dir is
-greppable markdown and is written only for records that carry content. Bare
-approvals, LGTMs, and dismissals are decision-only lines with no sidecar.
+The JSONL line is self-contained (`v`, `ts`, `client`, `clientVersion?`, `project`, `origin`, `surface`, `decision`, `target`, `feedback`, `annotations`, `counts`, `recordFile`) so an analyzer never has to open a sidecar; the markdown sidecar exists because the rest of the data dir is greppable markdown and is written only for records that carry content. Bare approvals, LGTMs, and dismissals are decision-only lines with no sidecar.
 
-**This index is shared, not Plannotator-private.** Several tools that share the
-data dir append to the SAME `feedback/{project}/index.jsonl`, separated by the
-`client` field on each line rather than by separate files. Known writers today:
-`plannotator` (this repo) and `plannotator-tui`, the Rust terminal client;
-`herdr-annotate` is reserved for a possible future Lite writer. Treat `client`
-as an open set, never an enum to validate against. Practical consequences: the
-line shape is a cross-tool contract, so fields are **added, never repurposed**;
-other clients suffix their id onto their sidecar filenames
-(`{stamp}-{surface}-{decision}-plannotator-tui.md`), so the `records/`
-directory holds more filename shapes than this repo writes and `recordFile` is
-the only valid handle to a sidecar (nothing may parse the name); and unknown
-fields must be ignored rather than rejected.
+**This index is shared, not Plannotator-private.** Several tools that share the data dir append to the SAME `feedback/{project}/index.jsonl`, separated by the `client` field on each line rather than by separate files. Known writers today: `plannotator` (this repo) and `plannotator-tui`, the Rust terminal client; `herdr-annotate` is reserved for a possible future Lite writer. Treat `client` as an open set, never an enum to validate against. Practical consequences: the line shape is a cross-tool contract, so fields are **added, never repurposed**; other clients suffix their id onto their sidecar filenames (`{stamp}-{surface}-{decision}-plannotator-tui.md`), so the `records/` directory holds more filename shapes than this repo writes and `recordFile` is the only valid handle to a sidecar (nothing may parse the name); and unknown fields must be ignored rather than rejected.
 
-Two optional fields are declared in v1 but not populated here, so their names
-are reserved across every client: `target.agent` (`{ host?, session?,
-transcript? }`) is the provenance for surfaces whose subject is an agent
-session rather than a file or a diff, such as annotate-last, and
-`clientVersion` is the writing client's own version where it knows it
-(`packages/shared` has no runtime-agnostic version constant, so this repo
-leaves it unset rather than reading `package.json` from a vendored module).
+Two optional fields are declared in v1 but not populated here, so their names are reserved across every client: `target.agent` (`{ host?, session?, transcript? }`) is the provenance for surfaces whose subject is an agent session rather than a file or a diff, such as annotate-last, and `clientVersion` is the writing client's own version where it knows it (`packages/shared` has no runtime-agnostic version constant, so this repo leaves it unset rather than reading `package.json` from a vendored module).
 
-Everything is written by one shared module, `packages/shared/feedback-archive.ts`
-(vendored to Pi as `apps/pi-extension/generated/feedback-archive.ts`), which
-resolves the data dir per call and **never throws**: a failed archive write is
-logged, degrades silently for the user, and keeps the annotation draft as the
-recovery copy. The append happens BEFORE `deleteDraft`, generalizing the #678
-ordering to every surface. Call sites: `packages/server/index.ts`
-(`/api/approve`, `/api/deny`), `packages/server/review.ts` (`/api/feedback`,
-`/api/exit`), `packages/server/annotate.ts` (`persistSubmittedDecision`,
-`/api/exit`), and the three Pi mirrors in `apps/pi-extension/server/`.
+Everything is written by one shared module, `packages/shared/feedback-archive.ts` (vendored to Pi as `apps/pi-extension/generated/feedback-archive.ts`), which resolves the data dir per call and **never throws**: a failed archive write is logged, degrades silently for the user, and keeps the annotation draft as the recovery copy. The append happens BEFORE `deleteDraft`, generalizing the #678 ordering to every surface. Call sites: `packages/server/index.ts` (`/api/approve`, `/api/deny`), `packages/server/review.ts` (`/api/feedback`, `/api/exit`), `packages/server/annotate.ts` (`persistSubmittedDecision`, `/api/exit`), and the three Pi mirrors in `apps/pi-extension/server/`.
 
-Invariants worth keeping: records never contain patch bytes or a second copy of
-the plan (identity and a version-file reference instead); repeat decisions
-append rather than overwrite (unlike the legacy `plans/` snapshot, which is
-keyed by slug and status and is left alone); annotation `source` / `author`
-provenance is preserved so external, agent, and WebMCP findings stay
-distinguishable from the human's own comments; and `feedback` is listed in
-`PURGE_OWNED_TOP_LEVEL` (`packages/server/uninstall.ts`) so uninstall purge
-removes it. Controls and the privacy/retention note are in the
-`PLANNOTATOR_FEEDBACK_HISTORY` row of the environment table above. The read
-path in v1 is the files on disk (`jq` over `index.jsonl`, `grep` over
-`records/`); there is no CLI reader or UI surface yet.
+Invariants worth keeping: records never contain patch bytes or a second copy of the plan (identity and a version-file reference instead); repeat decisions append rather than overwrite (unlike the legacy `plans/` snapshot, which is keyed by slug and status and is left alone); annotation `source` / `author` provenance is preserved so external, agent, and WebMCP findings stay distinguishable from the human's own comments; and `feedback` is listed in `PURGE_OWNED_TOP_LEVEL` (`packages/server/uninstall.ts`) so uninstall purge removes it. Controls and the privacy/retention note are in the `PLANNOTATOR_FEEDBACK_HISTORY` row of the environment table above. The read path in v1 is the files on disk (`jq` over `index.jsonl`, `grep` over `records/`); there is no CLI reader or UI surface yet.
 
 Details that surprise people:
 
-- **Index durability is a practical guarantee, not a formal one.** One record
-  is always exactly one line, and the whole line is handed to a single
-  append-mode write. That write is not one syscall (`appendFileSync` loops
-  internally until its buffer is drained); what holds in practice is that an
-  `O_APPEND` write of a line-sized buffer completes without interleaving on a
-  local filesystem. NFS and SMB do not promise even that, and a genuine
-  interleave damages **both** records that raced, not just the later one. The
-  backstop is the reader: unparsable lines are skipped, so everything else in
-  the file still reads. With several clients writing one index, this caveat is
-  worth knowing rather than assuming away.
-- **Readers gate on structure, not version.** `parseFeedbackIndex` keeps any
-  line that parses and carries a numeric `v`, so a newer writer's lines are
-  still returned; an analyzer that depends on v1 semantics should filter
-  `v <= 1` itself. Since fields are only added and never repurposed, a `v2`
-  would signal a real shape change rather than the arrival of new keys.
-- **Folder-session records name the folder, not the open document.** A folder
-  annotate session submits one body of feedback for the session, so
-  `target.filePath` is the session's folder. The record's `annotations` hold
-  every document's comments (not only the open one's), and each comment made
-  on a document other than the session's own target carries the additive
-  `documentPath` field naming that document (absent means the session's own
-  target or message; distinct from `file`, a code annotation's file).
-- **Records of a review of several files name every file.** Surface
-  `annotate-bundle` (additive), no `target.filePath`, and the additive
-  `target.documents: [{ path, annotationCount }]` in review order; every
-  comment on a file carries its `documentPath`.
-- **URL-session records store the full URL, query string included**, because
-  that is the page that was reviewed. A URL carrying a token in its query is
-  therefore written to disk; the opt-out is the control for that.
-- **`target.review.cwd` is provenance, not a durable handle.** A PR review
-  started with `--local` records a per-PR pool checkout that is cleaned up when
-  the session ends; `target.review.pr` plus `gitRef` are the identity that
-  survives.
-- **Project bucketing prefers the caller's `project` option** (the `project`
-  field on `ReviewServerOptions`, mirroring the annotate server), falling back
-  to deriving a name from the review cwd. The fallback is wrong in PR mode,
-  where there is no `gitContext` and `--local` points `agentCwd` at
-  `pool/pr-<n>`, so every CLI entry point passes `detectProjectName()`.
-- **The test suite turns the archive off** through the `tests/setup/feedback-archive-off.ts`
-  preload in `bunfig.toml`, because most server tests boot a real server
-  without redirecting `PLANNOTATOR_DATA_DIR` and would otherwise write into the
-  contributor's own data dir. Tests that need the archive opt back in inside
-  their own test bodies.
+- **Index durability is a practical guarantee, not a formal one.** One record is always exactly one line, and the whole line is handed to a single append-mode write. That write is not one syscall (`appendFileSync` loops internally until its buffer is drained); what holds in practice is that an `O_APPEND` write of a line-sized buffer completes without interleaving on a local filesystem. NFS and SMB do not promise even that, and a genuine interleave damages **both** records that raced, not just the later one. The backstop is the reader: unparsable lines are skipped, so everything else in the file still reads. With several clients writing one index, this caveat is worth knowing rather than assuming away.
+- **Readers gate on structure, not version.** `parseFeedbackIndex` keeps any line that parses and carries a numeric `v`, so a newer writer's lines are still returned; an analyzer that depends on v1 semantics should filter `v <= 1` itself. Since fields are only added and never repurposed, a `v2` would signal a real shape change rather than the arrival of new keys.
+- **Folder-session records name the folder, not the open document.** A folder annotate session submits one body of feedback for the session, so `target.filePath` is the session's folder. The record's `annotations` hold every document's comments (not only the open one's), and each comment made on a document other than the session's own target carries the additive `documentPath` field naming that document (absent means the session's own target or message; distinct from `file`, a code annotation's file).
+- **Records of a review of several files name every file.** Surface `annotate-bundle` (additive), no `target.filePath`, and the additive `target.documents: [{ path, annotationCount }]` in review order; every comment on a file carries its `documentPath`.
+- **URL-session records store the full URL, query string included**, because that is the page that was reviewed. A URL carrying a token in its query is therefore written to disk; the opt-out is the control for that.
+- **`target.review.cwd` is provenance, not a durable handle.** A PR review started with `--local` records a per-PR pool checkout that is cleaned up when the session ends; `target.review.pr` plus `gitRef` are the identity that survives.
+- **Project bucketing prefers the caller's `project` option** (the `project` field on `ReviewServerOptions`, mirroring the annotate server), falling back to deriving a name from the review cwd. The fallback is wrong in PR mode, where there is no `gitContext` and `--local` points `agentCwd` at `pool/pr-<n>`, so every CLI entry point passes `detectProjectName()`.
+- **The test suite turns the archive off** through the `tests/setup/feedback-archive-off.ts` preload in `bunfig.toml`, because most server tests boot a real server without redirecting `PLANNOTATOR_DATA_DIR` and would otherwise write into the contributor's own data dir. Tests that need the archive opt back in inside their own test bodies.
 
 ## Plan Diff
 
@@ -2882,6 +1511,7 @@ When a user denies a plan and Claude resubmits, the UI shows what changed betwee
 **Diff engine** (`packages/ui/utils/planDiffEngine.ts`): Uses the `diff` npm package (`diffLines()`) to compute line-level diffs. Groups consecutive remove+add into "modified" blocks. Returns `PlanDiffBlock[]` and `PlanDiffStats`.
 
 **Three view modes** (toggle via `PlanDiffModeSwitcher`; `planDiffMode` in `packages/editor/App.tsx` defaults to `classic`):
+
 - **Classic** (`PlanCleanDiffView`, block-level, old above new): Color-coded left borders — green (added), red (removed/strikethrough), yellow (modified). The default.
 - **Rendered** (`PlanCleanDiffView` with `wordLevel`, experimental): the same view with word-level inline highlighting.
 - **Raw** (`PlanRawDiffView`): Monospace `+/-` lines, git-style
@@ -2902,7 +1532,7 @@ A guide exports as ONE small HTML file (size ≈ the diff, never the app) that p
 
 Invariants: the diff a guide describes is captured when the guide job LAUNCHES (`buildCommand`'s `launchReview`, carried server-side like `changedFilesSnapshot` — never on the SSE-broadcast `AgentJobInfo`) and stored beside the saved guide as `{id}.patch` (patch written before the envelope that references it; deleted together). Exports never read the on-screen diff. `/v1/` on guides.show is add-only (content-hashed, never overwritten or deleted) so exported files keep opening; the viewer is the same guide chain (`@plannotator/guide-viewer`) over `AllFilesCodeView` in `readOnly` mode — no drift by construction. Read-only hosts stub the annotation composer/popovers at build time (`apps/guides-show/build/read-only-stubs-plugin.ts`); do not add app-only surfaces to the guide chain without going through the `GuideHost` contract.
 
-Viewer runtime invariants (`apps/guides-show/viewer/`): the highlight worker is fetched from guides.show and constructed locally, and HOW is decided by a live probe (`portablePool.tsx`: blob classic → blob module → data classic → data module; a one-line worker must answer), never by `location.protocol` — Chrome refuses blob *module* workers from `file://` asynchronously (its console says "cross-origin redirects of the top-level worker script") but accepts classic ones, and headless checks with `--allow-file-access-from-files` hide that, so test `file://` exports WITHOUT that flag. The worker bundle must stay import-free (`check-budgets` asserts it) so it can run as a classic worker. A pool that is not initialized within 4 s is dropped (`PoolWatchdog`) and the guide re-renders on the main thread; Pierre renders nothing while waiting on a pool whose workers died, so this is what keeps diffs from going blank. The exported document's plain-text fallback article is opacity 0 for the first 2.5 s (CSS-only reveal), so a cold viewer download shows the theme ground, then the guide skeleton, then the guide — never a flash of the fallback prose. The portable page must not set `overflow` on `body`/`html`: `GuideViewportManager.findScrollRoot` walks up for an `overflow-y: auto|scroll` ancestor to use as its IntersectionObserver root + scroll-event source, and an overflow on body propagates to the viewport without body itself scrolling — the manager would observe a never-scrolling element, mark everything "near", rank by distance from the middle of the whole document, and CodeViews would only mount on hover (`requestMount`). The manager now treats body/html as the window regardless, but keep the CSS clean too.
+Viewer runtime invariants (`apps/guides-show/viewer/`): the highlight worker is fetched from guides.show and constructed locally, and HOW is decided by a live probe (`portablePool.tsx`: blob classic → blob module → data classic → data module; a one-line worker must answer), never by `location.protocol` — Chrome refuses blob _module_ workers from `file://` asynchronously (its console says "cross-origin redirects of the top-level worker script") but accepts classic ones, and headless checks with `--allow-file-access-from-files` hide that, so test `file://` exports WITHOUT that flag. The worker bundle must stay import-free (`check-budgets` asserts it) so it can run as a classic worker. A pool that is not initialized within 4 s is dropped (`PoolWatchdog`) and the guide re-renders on the main thread; Pierre renders nothing while waiting on a pool whose workers died, so this is what keeps diffs from going blank. The exported document's plain-text fallback article is opacity 0 for the first 2.5 s (CSS-only reveal), so a cold viewer download shows the theme ground, then the guide skeleton, then the guide — never a flash of the fallback prose. The portable page must not set `overflow` on `body`/`html`: `GuideViewportManager.findScrollRoot` walks up for an `overflow-y: auto|scroll` ancestor to use as its IntersectionObserver root + scroll-event source, and an overflow on body propagates to the viewport without body itself scrolling — the manager would observe a never-scrolling element, mark everything "near", rank by distance from the middle of the whole document, and CodeViews would only mount on hover (`requestMount`). The manager now treats body/html as the window regardless, but keep the CSS clean too.
 
 Three producers share the one pure export (`createGuideHtml`): the in-app **Download portable guide** button, `plannotator guide export --id <saved>`, and the agent path `plannotator guide export --guide guide.json --patch guide.patch` (`packages/server/guide/guide-cli.ts`, `buildAuthoredGuideSnapshot`) used by the standalone `plannotator-guide` agent skill (its own repo, `plannotator/guides` — deliberately NOT part of this repo or its installers). The authored form takes the same `{ title, intent, sections, unplacedFiles? }` shape the in-app generator emits plus optional `review { gitRef, base }`, `source`, `generator`; it is STRICT where the in-app validator is lenient (a file not in the patch, or placed twice, is an error listing the patch's files — exit 1 — rather than a silently dropped chapter), fills `source` from git in cwd (`origin` → owner/repo, branch, head sha) unless the guide supplies one, and round-trips the built snapshot through the strict format parser so a bad `source`/`generator` fails at export time. `--patch -` reads stdin. The skill's worked example is the `AUTHORED` fixture in `guide-cli.test.ts` — keep them in step.
 
@@ -2928,8 +1558,8 @@ enum AnnotationType {
 }
 
 interface ImageAttachment {
-  path: string;   // temp file path
-  name: string;   // human-readable label (e.g., "login-mockup")
+  path: string; // temp file path
+  name: string; // human-readable label (e.g., "login-mockup")
 }
 
 interface Annotation {
@@ -2944,7 +1574,7 @@ interface Annotation {
   author?: string; // Tater identity
   images?: ImageAttachment[]; // Attached images with names
   source?: string; // External tool identifier (e.g., "eslint") — set when annotation comes from external API
-  diffContext?: 'added' | 'removed' | 'modified'; // Set when annotation created in plan diff view
+  diffContext?: "added" | "removed" | "modified"; // Set when annotation created in plan diff view
   htmlAnchor?: HtmlElementAnchor; // Raw-HTML pinpoint: serialized element anchor for reliable restoration
   htmlAdditionalTargets?: HtmlAnnotationTarget[]; // Raw-HTML shift-click multi-select: extra elements this one comment covers
   diagramAnchor?: DiagramAnchor; // A comment on a rendered diagram part: { v: 1, family, kind, id | from + to, label, sourceLine } (document lines); see "Diagram comments"
@@ -2967,7 +1597,16 @@ interface HtmlAnnotationTarget {
 
 interface Block {
   id: string;
-  type: "paragraph" | "heading" | "blockquote" | "list-item" | "code" | "hr" | "table" | "html" | "directive";
+  type:
+    | "paragraph"
+    | "heading"
+    | "blockquote"
+    | "list-item"
+    | "code"
+    | "hr"
+    | "table"
+    | "html"
+    | "directive";
   content: string;
   level?: number; // For headings (1-6)
   language?: string; // For code blocks
@@ -2997,8 +1636,7 @@ interface Block {
 
 ## Annotation System
 
-**Selection mode:** User selects text → toolbar appears → choose annotation type
-**Redline mode:** User selects text → auto-creates DELETION annotation
+**Selection mode:** User selects text → toolbar appears → choose annotation type **Redline mode:** User selects text → auto-creates DELETION annotation
 
 Text highlighting uses `web-highlighter` library. Code blocks use manual `<mark>` wrapping (web-highlighter can't select inside `<pre>`).
 
@@ -3006,15 +1644,15 @@ Text highlighting uses `web-highlighter` library. Code blocks use manual `<mark>
 
 **Cross-file annotations (multi-document annotate sessions).** A folder session — a review of several files (bundle), and any session whose linked documents carry feedback — spreads one body of feedback over many documents, so the annotations panel has a scope toggle in its header: **This file | All files**. It appears only when feedback exists outside the open document (`isMultiDocumentSession` in `packages/editor/App.tsx`); message multi-select keeps its own cross-message surface and is excluded. The toggle replaces the old `+N in M other files` flash affordance as the primary answer to "there are comments elsewhere"; the flash survives as a "Show in files" link at the foot of the All files view, and the header keeps a quiet `+N elsewhere` count while the scope is This file.
 
-*Default rule* (`resolveInitialAnnotationScope`, `packages/ui/utils/annotationScope.ts`): the saved preference wins, except that a document with **no feedback of its own while other documents have some** opens on All files — that is the frustration the view exists for. It is re-resolved on every document change (keyed on the open document only, so a toggle is never yanked away mid-document), and the explicit choice persists per browser in the `plannotator-annotation-scope` cookie. One exception: arriving by clicking a card in the All files list keeps the All files scope, because that list is where the reviewer was.
+_Default rule_ (`resolveInitialAnnotationScope`, `packages/ui/utils/annotationScope.ts`): the saved preference wins, except that a document with **no feedback of its own while other documents have some** opens on All files — that is the frustration the view exists for. It is re-resolved on every document change (keyed on the open document only, so a toggle is never yanked away mid-document), and the explicit choice persists per browser in the `plannotator-annotation-scope` cookie. One exception: arriving by clicking a card in the All files list keeps the All files scope, because that list is where the reviewer was.
 
-*Grouping* is `groupAnnotationsByDocument` (pure, same file): one collapsible group per document that actually carries feedback, the open document first and the rest by path (in a bundle: the bundle's own order, the open file in its place, anything else after), labelled relative to the deepest session root the file browser knows. Cards are the same `AnnotationCard` the single-document timeline renders, so quote, comment, type, images, replies, Edit and Delete behave identically.
+_Grouping_ is `groupAnnotationsByDocument` (pure, same file): one collapsible group per document that actually carries feedback, the open document first and the rest by path (in a bundle: the bundle's own order, the open file in its place, anything else after), labelled relative to the deepest session root the file browser knows. Cards are the same `AnnotationCard` the single-document timeline renders, so quote, comment, type, images, replies, Edit and Delete behave identically.
 
-*Editing another document's comments* writes straight into that document's stored annotations through `useLinkedDoc`'s `updateStoredAnnotations` (the linked-doc cache, or the stashed source document); the active document is refused outright, since its annotations are host state. The export reads the same store, so a cross-file delete is reflected in what is submitted. *Export split:* `getDocAnnotations()` also carries the OPEN document's live state (for counts and the panel), so an export must never read it beside the host's live annotations — that printed the open document twice (every folder session, and any session submitted while a linked document was open). Every export goes through `useLinkedDoc.getFeedbackDocuments()` (`{ root, documents }`: the stashed root while a linked document is open, else null, and every other document once by path) and `resolveFeedbackSections` (`packages/editor/feedbackDocuments.ts`): the root (plan, file, or folder-level comments, plus SSE externals) under the session heading, every other document under its own path. A folder session titles that second section `Folder Document Feedback` ("files in the reviewed folder"), not the plan wording. Every document's entries are rendered by the ONE renderer `exportAnnotations` uses (`renderAnnotationEntries` in `packages/ui/utils/parser.ts`: document order, `[In diff content]`, quick labels + tip + Label Summary, threaded replies), so a document reads the same whichever section carries it. A cache entry under the root's own path (the root opened from itself, e.g. an HTML "Home" link) is a separate copy and is exported under its path, never dropped. **These cross-file mutations are deliberately not undoable:** the annotation history stack describes the open document's surface, and an entry that undid into a document the reviewer is not looking at would restore invisible state. `Mod+Z` still covers everything done in the open document.
+_Editing another document's comments_ writes straight into that document's stored annotations through `useLinkedDoc`'s `updateStoredAnnotations` (the linked-doc cache, or the stashed source document); the active document is refused outright, since its annotations are host state. The export reads the same store, so a cross-file delete is reflected in what is submitted. _Export split:_ `getDocAnnotations()` also carries the OPEN document's live state (for counts and the panel), so an export must never read it beside the host's live annotations — that printed the open document twice (every folder session, and any session submitted while a linked document was open). Every export goes through `useLinkedDoc.getFeedbackDocuments()` (`{ root, documents }`: the stashed root while a linked document is open, else null, and every other document once by path) and `resolveFeedbackSections` (`packages/editor/feedbackDocuments.ts`): the root (plan, file, or folder-level comments, plus SSE externals) under the session heading, every other document under its own path. A folder session titles that second section `Folder Document Feedback` ("files in the reviewed folder"), not the plan wording. Every document's entries are rendered by the ONE renderer `exportAnnotations` uses (`renderAnnotationEntries` in `packages/ui/utils/parser.ts`: document order, `[In diff content]`, quick labels + tip + Label Summary, threaded replies), so a document reads the same whichever section carries it. A cache entry under the root's own path (the root opened from itself, e.g. an HTML "Home" link) is a separate copy and is exported under its path, never dropped. **These cross-file mutations are deliberately not undoable:** the annotation history stack describes the open document's surface, and an entry that undid into a document the reviewer is not looking at would restore invisible state. `Mod+Z` still covers everything done in the open document.
 
-*Jumping* (`useAnnotationJump`, `packages/editor/hooks/`) navigates through the file browser's own selection path — so the active file, the doc URL and the linked document stay in step — waits for the commit that makes the target the open document, then selects it, which is what scrolls markdown highlights and drives the HTML viewer's marker selection. A navigation that never commits drops the request rather than selecting an id into whatever document is open later. An HTML destination is opened with `revealSidebar: false`, exactly like a link click between HTML documents (#1532): that surface's page owns the viewport and the header carries its own Back, so arriving there must not pop the left sidebar. Both callers ask the same shared predicate, `documentRendersHtml` in `packages/ui/utils/htmlLinkNavigation.ts`.
+_Jumping_ (`useAnnotationJump`, `packages/editor/hooks/`) navigates through the file browser's own selection path — so the active file, the doc URL and the linked document stay in step — waits for the commit that makes the target the open document, then selects it, which is what scrolls markdown highlights and drives the HTML viewer's marker selection. A navigation that never commits drops the request rather than selecting an id into whatever document is open later. An HTML destination is opened with `revealSidebar: false`, exactly like a link click between HTML documents (#1532): that surface's page owns the viewport and the header carries its own Back, so arriving there must not pop the left sidebar. Both callers ask the same shared predicate, `documentRendersHtml` in `packages/ui/utils/htmlLinkNavigation.ts`.
 
-*Counts:* the panel header shows the scoped count, but the session total the decision control runs on (`feedbackAnnotationCount`) is computed from session state and is unaffected by the toggle — switching scope never changes what is submitted. Not covered: code review, single-document plan review, and live-app multi-page sessions (which already group their export by page). The compact/touch sheet reuses `AnnotationPanel`, so it gets the same toggle in its own header bar. Every panel prop is optional and additive, so a host that passes none of them (Workspaces) renders the previous panel, legacy affordance included.
+_Counts:_ the panel header shows the scoped count, but the session total the decision control runs on (`feedbackAnnotationCount`) is computed from session state and is unaffected by the toggle — switching scope never changes what is submitted. Not covered: code review, single-document plan review, and live-app multi-page sessions (which already group their export by page). The compact/touch sheet reuses `AnnotationPanel`, so it gets the same toggle in its own header bar. Every panel prop is optional and additive, so a host that passes none of them (Workspaces) renders the previous panel, legacy affordance included.
 
 **Diagram comments (Mermaid and Graphviz fences).** A comment composed on a rendered diagram part — a click on a node, edge or cluster in the inline canvas or the popout — becomes an `Annotation` on the document with ONE additive field, `diagramAnchor` (`DiagramAnchor` from `@plannotator/core/diagram-anchor`, the `htmlAnchor` precedent): `{ v: 1, family, kind, id | from + to, label, sourceLine }` (families: flowchart, state, class, er, requirement, sequence, other, graphviz; kinds: node, edge, cluster, and `diagram` for the whole diagram, which has no id), where the anchor is the diagram's OWN id for the part (sequence parts carry classes, not ids, so the codec's ids are the actor's `name`, `msg-<n>`, `note-<n>`, `frame-<n>` by document order, restored with a label check because an ordinal moves) (never the rendered element id with its trailing counter, never geometry) and `sourceLine` names 1-based DOCUMENT lines (the offset is `Block.diagramSourceLineOffset ?? Block.startLine`: a fence's opening line sits one above the diagram's first line, so a fence uses its `startLine`, while a whole-file diagram source sets the offset to 0 because its first line IS document line 1). The annotation carries the fence's `blockId`, `startOffset`/`endOffset` 0, the label as `originalText`, `type: COMMENT` and the tater identity, so it lists in the annotations rail beside text comments, exports, persists in drafts (opaque JSON), and restores after a reload: `useAnnotationHighlighter` skips rows carrying `diagramAnchor` (neither attempted nor unanchored), and `DiagramBlock` re-resolves them against every render through the engine's finder — id, then label, then unanchored — and reports through `Viewer.onRestoreReport` with its own comments as `attempted`, so App's `markdownUnanchoredIds` shows the same "Unanchored" chip a text comment gets. All three export paths (`exportAnnotations`, `exportLinkedDocAnnotations`, `exportAnnotationEntry`) print the location line `Diagram node <label> (<id>), line <n>` (whole diagram: `Diagram (<family>), lines a–b`) under the comment's heading; a WebMCP reply inherits its parent's `diagramAnchor`; the diagram block is `annotation-exclude`, so text restore can never wrap a `<mark>` inside the svg. The line comes from (`diagramAnchorLocationLine`; edges name both ends); the feedback archive records the validated anchor as `diagramAnchor`; `POST /api/external-annotations` accepts a validated `diagramAnchor` on plan comments (both runtimes, `400` when malformed; such rows carry `blockId: "external"`, and like a comment whose fence was deleted they are resolved BY ANCHOR against every diagram block through `DiagramAnchorClaims` (`components/diagram/anchorClaims`, provided by `Viewer`): the first block in document order whose finder resolves it shows it, and when every block answered and none did it is reported unanchored); share links drop the anchor exactly like `htmlAnchor` (`sharing.multiTarget.test.ts`). Every renderer read of the field is nullish-safe (`ann.diagramAnchor != null`, `?.family`): a row reaches the renderer from several local ingests, and a malformed anchor must list as unanchored, never throw during render. Selecting a diagram comment in the rail pulses its ring, pans it into view and scrolls the block into view. Plannotator passes `maxAdditionalTargets` 0 (one part per comment; the viewer's shift-click multi-select is a host opt-in) and no `onSave` (no Source pane; the in-block Show-source toggle keeps the fence readable). Read-only documents (archive) open no composer. The composer also offers **Ask AI** (same handler, label, disabled-until-text rule and no key binding as the markdown composer's; Enter stays Comment) wherever the document's Viewer gets `onAskAI`: `DiagramBlock` sends a `CommentAskAIContext` built by `diagramAskAIContext` (`packages/ui/utils/diagramAskAI.ts`) whose `detail` carries the export's location line, the engine and family, and the diagram source in document lines (bounded to 40 lines / 4000 chars, grown outward from the part's line so the part is always in it; a single line over the budget is cut with `…`), so the identity rides the user message ahead of the question for SDK providers, Ask this session and the agent terminal alike. Asking from the popout closes the popout, which would otherwise cover the panel the answer streams into.
 
@@ -3022,7 +1660,7 @@ Text highlighting uses `web-highlighter` library. Code blocks use manual `<mark>
 
 1. **Core** (`packages/core/annotatable.ts`): the four extensions join the annotatable plain-text and doc sets (they ARE UTF-8 text, so CLI resolution, the 2MB `MAX_ANNOTATABLE_FILE_BYTES` cap, folder discovery, the file browser and `/api/doc` need no special case), and `diagramRenderKindForPath` is the single predicate that names the engine. They are not markdown: `shouldStripFrontmatter` returns **false** for them, because Mermaid's own `--- … ---` config block is diagram content, and `normalizeMarkdownExtensions` can never re-register them.
 2. **Servers** (`packages/server/annotate.ts` + `reference-handlers.ts`, mirrored in `apps/pi-extension/server/serverAnnotate.ts` + `reference.ts`): `/api/plan` and `/api/doc` set `renderAs` to `"mermaid"`/`"graphviz"` and keep the file's RAW text as the body. The session-level guard is the shared pure `annotateDiagramRenderKind`, so both runtimes exclude raw-HTML, converted, URL, folder, message and live-app sessions identically. Version history is unchanged (diagram text is text).
-3. **Editor** (`packages/editor/App.tsx`): `renderAs` widens to `DocumentRenderAs` (`'markdown' | 'html' | DiagramRenderKind`) and the `blocks` memo becomes `diagramDocumentBlocks(text, kind)` (`packages/ui/utils/parser.ts`) — ONE `code` block whose language routes to the engine, so `Viewer`, `diagramAnchor` comments, `useAnnotationHighlighter` skipping, the export, drafts and restore are the fence path unchanged. The block sets `startLine: 1` + `sourceLineCount` (so the export's `(lines a–b)` label names the file's real span) and `diagramSourceLineOffset: 0` (so a comment's `sourceLine` is the file's own line — a synthesized ```` ```mermaid ```` wrapper would report every line one too high). Edit Mode and the Select/Markup input-method strip are excluded with HTML: the block is `annotation-exclude`, so there is no text to drag-select.
+3. **Editor** (`packages/editor/App.tsx`): `renderAs` widens to `DocumentRenderAs` (`'markdown' | 'html' | DiagramRenderKind`) and the `blocks` memo becomes `diagramDocumentBlocks(text, kind)` (`packages/ui/utils/parser.ts`) — ONE `code` block whose language routes to the engine, so `Viewer`, `diagramAnchor` comments, `useAnnotationHighlighter` skipping, the export, drafts and restore are the fence path unchanged. The block sets `startLine: 1` + `sourceLineCount` (so the export's `(lines a–b)` label names the file's real span) and `diagramSourceLineOffset: 0` (so a comment's `sourceLine` is the file's own line — a synthesized ` ```mermaid ` wrapper would report every line one too high). Edit Mode and the Select/Markup input-method strip are excluded with HTML: the block is `annotation-exclude`, so there is no text to drag-select.
 
 Share links carry the FENCED form in the payload's `p` (`shareableDocumentMarkdown`, `packages/ui/utils/sharing.ts`): the portal has no server to tell it `renderAs`, and fencing needs no portal change and no new payload flag. Diagram comments themselves still degrade to text comments in a share link, exactly as they do from a fence (`diagramAnchor` is dropped like `htmlAnchor`).
 
@@ -3040,13 +1678,13 @@ These surfaces are **comment-only**. `redline` (auto-DELETION) and `quickLabel` 
 
 **Embedded local documents.** The same "a srcdoc has no URL of its own" fact broke `<iframe src="prototype.html">` far worse than it broke links: the embed resolved onto the server, the catch-all answered with the app, and every embed in a report rendered a second Plannotator (#1554 — five of them, cookie-less because a nested context inherits the parent's sandbox flags). Links could be fixed by intercepting clicks; embeds cannot, because the `src` is routinely assigned by SCRIPT at runtime (`<iframe data-src="…" loading="lazy">` plus a loader) and may carry a query string, so no serve-time attribute rewrite ever sees it. The fix changes **resolution** instead of markup: `rewriteHtmlAssetReferences` installs a `<base href="/api/html-assets/<token>/">` first in `<head>`, so every relative URL the document produces — `<iframe>`, `<embed>`, `<object data>`, `<frame>`, a runtime `el.src = …`, a `fetch('./data.json')`, a `new URL(x, document.baseURI)` — lands in the document's own directory whatever writes it and whenever. The base is root-relative because a srcdoc resolves its own `<base href>` against the parent's URL (this server), so the port need not be known; an author's own `<base href>` is re-anchored when relative and left untouched when absolute or root-relative (they pinned an origin deliberately). `/api/html-assets` now serves `.html`/`.htm` as real documents, so an embedded page's own relative assets and nested relative embeds resolve against ITS position under the token root — including `../` back up to the root, which is why the linked-document limitation above does not apply here. Query strings and fragments survive to the embedded document untouched (`mock-decisions.html?step=result` sees its own `location.search`); the route only ever reads `url.pathname`.
 
-*Security.* Embedded pages are untrusted author HTML served from the Plannotator server's origin. Inside the annotate surface the primary document's `sandbox="allow-scripts"` iframe already protects them: sandboxing flags are inherited and intersected by every nested browsing context, so an embed runs at an opaque origin with no `allow-same-origin` and its `fetch('/api/plan')` fails as cross-origin (verified in the browser, before AND after this change — the pre-fix nested Plannotator was already origin-`null`, which is exactly why the owner saw "no cookies in it"). Defense in depth for the case with no parent sandbox — a reviewer pasting an asset URL into a top-level tab — is on the response: every HTML response from the asset route carries `Content-Security-Policy: sandbox allow-scripts` (`HTML_ASSET_DOCUMENT_CSP`, never `allow-same-origin`) plus `X-Content-Type-Options: nosniff`, and no cookies are involved. Embeds reach nothing their page's own assets could not: the same token root, the same `..` refusal, the same `isWithinDirectory` symlink check. That root is the document's own directory, except in an `annotate-folder` session, where it is the selected folder: every document inside it gets that one root, with its own directory as the `<base href>` beneath it, so `../assets/x.css` resolves (#1568). Because that root hands the page the whole folder, each folder-session token names its page's directory too (one token per page directory) and an asset is served when either (a) it resolves inside that directory, hidden segments included, exactly as when the directory was the root (`site/page.html` → `.vendor/x.css`), or (b) it resolves elsewhere in the folder and no segment of its path under the folder, as requested and by realpath, starts with `.` or is in the dotenv family (`folderSessionAssetAllowed`, the same hidden rule as the Inbox; on the route and in share links). A symlink in the page's directory that leads elsewhere in the folder is judged by (b). A document that itself sits in a hidden folder (`.drafts/page.html`) is not widened and keeps its own directory as its root. In a folder session, then, any page in the folder can read the folder's other non-hidden files of an allowed asset type (the asset route answers CORS `*`), so `plannotator annotate ~` exposes that much of the home folder to the pages under review. HTML documents additionally honour the 2MB `MAX_ANNOTATABLE_FILE_BYTES` annotate cap rather than the 50MB asset cap. The decision is single-sourced in `resolveHtmlAssetRoute` (`packages/shared/html-assets.ts`, vendored to Pi) so the Bun route and the Pi mirror cannot drift.
+_Security._ Embedded pages are untrusted author HTML served from the Plannotator server's origin. Inside the annotate surface the primary document's `sandbox="allow-scripts"` iframe already protects them: sandboxing flags are inherited and intersected by every nested browsing context, so an embed runs at an opaque origin with no `allow-same-origin` and its `fetch('/api/plan')` fails as cross-origin (verified in the browser, before AND after this change — the pre-fix nested Plannotator was already origin-`null`, which is exactly why the owner saw "no cookies in it"). Defense in depth for the case with no parent sandbox — a reviewer pasting an asset URL into a top-level tab — is on the response: every HTML response from the asset route carries `Content-Security-Policy: sandbox allow-scripts` (`HTML_ASSET_DOCUMENT_CSP`, never `allow-same-origin`) plus `X-Content-Type-Options: nosniff`, and no cookies are involved. Embeds reach nothing their page's own assets could not: the same token root, the same `..` refusal, the same `isWithinDirectory` symlink check. That root is the document's own directory, except in an `annotate-folder` session, where it is the selected folder: every document inside it gets that one root, with its own directory as the `<base href>` beneath it, so `../assets/x.css` resolves (#1568). Because that root hands the page the whole folder, each folder-session token names its page's directory too (one token per page directory) and an asset is served when either (a) it resolves inside that directory, hidden segments included, exactly as when the directory was the root (`site/page.html` → `.vendor/x.css`), or (b) it resolves elsewhere in the folder and no segment of its path under the folder, as requested and by realpath, starts with `.` or is in the dotenv family (`folderSessionAssetAllowed`, the same hidden rule as the Inbox; on the route and in share links). A symlink in the page's directory that leads elsewhere in the folder is judged by (b). A document that itself sits in a hidden folder (`.drafts/page.html`) is not widened and keeps its own directory as its root. In a folder session, then, any page in the folder can read the folder's other non-hidden files of an allowed asset type (the asset route answers CORS `*`), so `plannotator annotate ~` exposes that much of the home folder to the pages under review. HTML documents additionally honour the 2MB `MAX_ANNOTATABLE_FILE_BYTES` annotate cap rather than the 50MB asset cap. The decision is single-sourced in `resolveHtmlAssetRoute` (`packages/shared/html-assets.ts`, vendored to Pi) so the Bun route and the Pi mirror cannot drift.
 
-*Never the app in a frame — but only for a path that could BE a file.* Under the assets prefix, a request whose `Sec-Fetch-Dest` is `iframe`/`frame`/`embed`/`object`, or any `.html` path however it was made, gets a small plain 404 document naming the missing file instead of a JSON blob; ordinary asset misses keep their JSON shape. The annotate **catch-all** applies the same 404 document, but only when BOTH conditions hold (`isFramedEmbeddedDocumentRequest` = `isFramedFetchDest` && `pathNamesEmbeddedDocument`, `packages/shared/html-assets.ts`, vendored to Pi and used by both runtimes): the destination is framed, AND the path is not `/` and either its last segment carries an extension (`/prototype-slash.html`) or it sits under a directory segment (`/assets/frame`). `/` and a bare single-segment word (`/settings`) are served the app as always, so a framed session URL and any future SPA route cannot 404. The rule keys on the **shape of the path, not `Sec-Fetch-Site`**: an annotated page is a sandboxed srcdoc with an opaque origin, so its nested-document requests are `cross-site` — the same value the VS Code webview wrapper produces, and `none` on both sides for a pasted URL — so site can never separate the two, while the path can, because the app only ever loads at `/` and a relative embed is anchored at `/api/html-assets/<token>/` by the `<base href>` (with its own 404); only a root-relative embed reaches the catch-all at all. Scoping it this way is the #1561 regression fix: the VS Code extension renders the session URL inside an `<iframe>` behind its cookie proxy (`apps/vscode-extension/src/panel-manager.ts`, `cookie-proxy.ts`, which forwards headers verbatim) and every subcommand launched from a VS Code terminal is routed there by `PLANNOTATOR_BROWSER`, so the unscoped guard made an annotate session opened from the editor show "404 Not found" and its one auto-reload 404 again. A NON-framed request for a missing path is untouched and still gets the app, exactly as before #1561. Plan and review servers carry no such guard.
+_Never the app in a frame — but only for a path that could BE a file._ Under the assets prefix, a request whose `Sec-Fetch-Dest` is `iframe`/`frame`/`embed`/`object`, or any `.html` path however it was made, gets a small plain 404 document naming the missing file instead of a JSON blob; ordinary asset misses keep their JSON shape. The annotate **catch-all** applies the same 404 document, but only when BOTH conditions hold (`isFramedEmbeddedDocumentRequest` = `isFramedFetchDest` && `pathNamesEmbeddedDocument`, `packages/shared/html-assets.ts`, vendored to Pi and used by both runtimes): the destination is framed, AND the path is not `/` and either its last segment carries an extension (`/prototype-slash.html`) or it sits under a directory segment (`/assets/frame`). `/` and a bare single-segment word (`/settings`) are served the app as always, so a framed session URL and any future SPA route cannot 404. The rule keys on the **shape of the path, not `Sec-Fetch-Site`**: an annotated page is a sandboxed srcdoc with an opaque origin, so its nested-document requests are `cross-site` — the same value the VS Code webview wrapper produces, and `none` on both sides for a pasted URL — so site can never separate the two, while the path can, because the app only ever loads at `/` and a relative embed is anchored at `/api/html-assets/<token>/` by the `<base href>` (with its own 404); only a root-relative embed reaches the catch-all at all. Scoping it this way is the #1561 regression fix: the VS Code extension renders the session URL inside an `<iframe>` behind its cookie proxy (`apps/vscode-extension/src/panel-manager.ts`, `cookie-proxy.ts`, which forwards headers verbatim) and every subcommand launched from a VS Code terminal is routed there by `PLANNOTATOR_BROWSER`, so the unscoped guard made an annotate session opened from the editor show "404 Not found" and its one auto-reload 404 again. A NON-framed request for a missing path is untouched and still gets the app, exactly as before #1561. Plan and review servers carry no such guard.
 
-*Pinpoint on an embed.* The bridge is **never** injected into a nested frame, so an embed is one pinpointable element from the outer page's perspective. While pinpoint is armed, frames are `pointer-events: none` (`body[data-plannotator-frame-inert]`, set by `updatePinpointCursor` for srcdoc sessions only — live-app sessions are untouched, since their nested frames belong to the user's app), which is what lets the click reach the outer document at all; hit-testing would then pass through to the container behind, so `preferInertFrameAt` resolves a point inside a frame's own rect back to the frame. Interact (`Esc`, the header pen, `Mod+Shift+A`) restores native interaction inside the embed — which is also the only state a link inside an embed can be followed from, exactly like the rest of this surface. An embed carries no text, so it takes the text-less media anchor rule (see "Element context" above): the comment and its element context (tag, ancestor path, the frame's `title` as the accessible name) are recorded and exported, and the placed marker restores across a reload or an HTML Refresh through the frame's `id` / `data-testid`, or else through its `src` when no other frame on the page shows the same source (`proto.html?step=1` and `proto.html?step=2` are different sources); two frames with one source fail closed and do not restore. Text-carrying pins on the page around it restore normally.
+_Pinpoint on an embed._ The bridge is **never** injected into a nested frame, so an embed is one pinpointable element from the outer page's perspective. While pinpoint is armed, frames are `pointer-events: none` (`body[data-plannotator-frame-inert]`, set by `updatePinpointCursor` for srcdoc sessions only — live-app sessions are untouched, since their nested frames belong to the user's app), which is what lets the click reach the outer document at all; hit-testing would then pass through to the container behind, so `preferInertFrameAt` resolves a point inside a frame's own rect back to the frame. Interact (`Esc`, the header pen, `Mod+Shift+A`) restores native interaction inside the embed — which is also the only state a link inside an embed can be followed from, exactly like the rest of this surface. An embed carries no text, so it takes the text-less media anchor rule (see "Element context" above): the comment and its element context (tag, ancestor path, the frame's `title` as the accessible name) are recorded and exported, and the placed marker restores across a reload or an HTML Refresh through the frame's `id` / `data-testid`, or else through its `src` when no other frame on the page shows the same source (`proto.html?step=1` and `proto.html?step=2` are different sources); two frames with one source fail closed and do not restore. Text-carrying pins on the page around it restore normally.
 
-*Portable export and share links.* Embeds do not travel. `inlineHtmlLocalAssets` inlines assets as `data:` URLs but a sibling document is a second page with its own relative assets, so it is not inlined; instead a document that contains any frame gets `<base href="about:blank">`, which makes its embeds render **empty** rather than resolving onto the share portal's own catch-all and reproducing this bug there. Everything else about a share link is unchanged.
+_Portable export and share links._ Embeds do not travel. `inlineHtmlLocalAssets` inlines assets as `data:` URLs but a sibling document is a second page with its own relative assets, so it is not inlined; instead a document that contains any frame gets `<base href="about:blank">`, which makes its embeds render **empty** rather than resolving onto the share portal's own catch-all and reproducing this bug there. Everything else about a share link is unchanged.
 
 Known limitations: printing a raw-HTML annotate session prints highlight stripes from a best-effort absolute-coordinate layer and is degraded inside the iframe (pre-existing); element-only targets (SVG anchors, multi-select additional element targets) have no print representation. Annotation undo/redo listeners live in the parent document, so they are unavailable while focus is inside a raw-HTML or live-app iframe; the framed page keeps its own `Mod+Z`. Focus the editor chrome or annotation panel first. Forwarding this safely would require synchronizing parent history availability without stealing native or live-app undo; only the two reserved chords are currently forwarded: `Mod+Shift+A` (annotate toggle) and `Mod+Shift+X` (show/hide tools).
 
@@ -3112,7 +1750,7 @@ interface SharePayload {
   d?: (string | null)[]; // diffContext per annotation, parallel to `a`
   s?: (string | undefined)[]; // source per annotation (external tool identifier), parallel to `a`
   h?: string; // Raw HTML content (direct HTML rendering mode)
-  r?: 'html'; // Render mode flag (omitted = markdown)
+  r?: "html"; // Render mode flag (omitted = markdown)
 }
 
 type ShareableAnnotation =
@@ -3164,30 +1802,9 @@ There is **one** highlighter in the app: the Shiki instance `@pierre/diffs` alre
 
 **Diagram theming (Mermaid):** diagrams follow the palette and mode the same way fences do, through ONE dynamic mapping rather than per-palette themes. `packages/ui/utils/mermaidTheme.ts` reads the live CSS tokens off the document element (`readThemeTokens`: `--background`, `--foreground`, `--card`, `--border`, `--muted`, `--muted-foreground`, `--primary`, the accent tokens, `--font-sans`), derives a complete Mermaid `themeVariables` set for every diagram family from them (`buildMermaidThemeVariables(tokens, mode)`, pure; base theme `dark` under a dark resolved mode, `default` under light; node fill from `card`, borders from `border`, edges and arrowheads from `muted-foreground`, text from `foreground`/`card-foreground`, clusters from `muted`, twelve categorical fills for pie/git/mindmap/journey seeded from `primary`, `accent`, `success`, `warning`, `destructive` and normalized to one lightness per page polarity), and `MermaidBlock` runs the global `mermaid.initialize` through `applyMermaidTheme` once per `(palette, mode, shadow amount)` key from `useTheme()` before each render, re-rendering mounted diagrams when the key changes. Every colour handed to Mermaid is opaque hex (its colour library does not read `oklch()`), and a contrast guard (`ensureContrast`) repairs any text-on-fill pair under WCAG 4.5:1 or line-on-canvas pair under 3:1 (plus 0.1 headroom) by the smallest OKLab step toward `foreground`, then `background`, then pure black/white — guarding page-level text and lines against every surface they can cross (the `bg-muted/30` canvas over the document card and over the bare page, `card`, `muted`, `popover`, ER rows), not the page background alone; `mermaidTheme.test.ts` sweeps every palette in `packages/ui/themes` in both modes against that rule, so a new palette cannot regress it. The pure toolkit behind it is `packages/ui/utils/cssColor.ts`. **Node shadow:** Mermaid 12's neo look shadows every node, cluster and actor from its own fixed `drop-shadow(1px 2px 2px rgba(185,185,185,1))` grey, which reads as a halo on a themed page. The look is kept and that one filter is replaced: `buildMermaidThemeVariables` sets `themeVariables.dropShadow` from `buildMermaidShadow(ground, amount)` at `DEFAULT_MERMAID_SHADOW_AMOUNT` (**0.7**, i.e. 70 on the user-facing 0-100 scale, where 100 reproduces Mermaid's own geometry exactly and 0 publishes `dropShadow: false` — plus `nodeShadow: false`, the only thing that reaches a state diagram's inline-filtered start/end dots — which the neo rules render as `filter: none`). The colour is derived from the palette's own ground and its POLARITY follows the page, the same way Mermaid's `insertLookDefs` picks a white flood colour on dark themes: on a dark page the ground lifted 82% toward white at alpha `0.18 + 0.72a`, on a light page darkened 40% toward black at `0.25 + 0.3a`, each asserted to differ from the ground in the direction that reads (white/black as the fallback, Mermaid's grey when the palette yields no usable ground). A black shadow on a near-black ground is a valid filter that paints nothing, which is why polarity — not just alpha — follows the page. The amount is the cookie-only `diagramShadow` setting (Settings → Display → "Diagram Shadow", steps 0/40/70/100, `packages/ui/utils/diagramShadow.ts`), which rides into the renderer as `DiagramTheme.shadowAmount` and into the cache key; at the default the key is byte-identical to the old `(palette, mode)` one. It is a paint-time filter only: fills and label colours are identical at every amount (pinned in `mermaidTheme.test.ts`). **Host fallback:** with no theme tokens on the document `readThemeTokens` returns `undefined` and the runtime keeps the static `MERMAID_CONFIG` (still `securityLevel: 'strict'`, pinned) with no extra `initialize`, so a host without `ThemeProvider`/`theme.css` renders exactly as before — that config carries the same 70 geometry with a fixed light shadow colour, since its own slate theme is dark. A host that wants Mermaid's grey back sets its own `themeVariables.dropShadow` after ours; one that wants no shadow passes `shadowAmount: 0`. Do not add per-palette Mermaid themes or per-theme `.mermaid` CSS — extend the token mapping instead. Graphviz has no theme system, so the renderer slot's `themeGraphvizSvg` recolors the DOT DEFAULTS onto the tokens after the scrub (the white page polygon removed, `fill="none"` → `var(--card)`, default black strokes → `var(--foreground)` on nodes and edges and `var(--border)` on clusters, `lightgrey` → `var(--muted)`, text → `var(--foreground)`) and leaves every author color alone; it needs no per-palette equivalent.
 
-**Printing (light half, one rule):** paper is white, so the whole page prints in
-the **LIGHT half of the user's pair** — prose, code and diagrams together.
-`ThemeProvider` forces `preferredMode` to `light` while printing
-(`packages/ui/hooks/usePrintMedia.ts`), which flows through the existing
-`applyThemeClasses` and, because `applyMermaidTheme` is keyed on
-`(palette, mode)`, re-renders every mounted diagram in the light palette;
-Graphviz follows with no re-render at all, since `themeGraphvizSvg` paints
-`var(--*)` tokens. Two signals drive it, because neither covers every path:
-`beforeprint` / `afterprint` (a real Cmd+P and print preview — the class write
-happens INSIDE the handler, since the print snapshot is taken before React
-would flush a state update) and a `matchMedia('print')` change (headless
-`page.emulateMedia({ media: 'print' })`, where the async diagram re-render also
-lands). The stored preference is never written, and a light-mode user sees no
-change. `usePrintMode` shares the subscription, so `.plannotator-print` is
-applied under print emulation too.
+**Printing (light half, one rule):** paper is white, so the whole page prints in the **LIGHT half of the user's pair** — prose, code and diagrams together. `ThemeProvider` forces `preferredMode` to `light` while printing (`packages/ui/hooks/usePrintMedia.ts`), which flows through the existing `applyThemeClasses` and, because `applyMermaidTheme` is keyed on `(palette, mode)`, re-renders every mounted diagram in the light palette; Graphviz follows with no re-render at all, since `themeGraphvizSvg` paints `var(--*)` tokens. Two signals drive it, because neither covers every path: `beforeprint` / `afterprint` (a real Cmd+P and print preview — the class write happens INSIDE the handler, since the print snapshot is taken before React would flush a state update) and a `matchMedia('print')` change (headless `page.emulateMedia({ media: 'print' })`, where the async diagram re-render also lands). The stored preference is never written, and a light-mode user sees no change. `usePrintMode` shares the subscription, so `.plannotator-print` is applied under print emulation too.
 
-`print.css` exempts diagram content from its typography rules with
-`:not([data-diagram-block] *)` on the blanket `body, div, span, p, …` selector
-and its `strong` / `em` / `p` siblings. A diagram colours itself and its own
-`<style>` carries no `!important`, so the blanket rule beat it: Mermaid 12
-draws node and edge labels as real HTML inside `<foreignObject>`
-(`span.nodeLabel > p`, `span.edgeLabel`), which is how a dark-palette flowchart
-used to print as empty boxes — near-black text on a near-black node fill. The
-zoom strip stays `data-print-hide`; rings and badges still print.
+`print.css` exempts diagram content from its typography rules with `:not([data-diagram-block] *)` on the blanket `body, div, span, p, …` selector and its `strong` / `em` / `p` siblings. A diagram colours itself and its own `<style>` carries no `!important`, so the blanket rule beat it: Mermaid 12 draws node and edge labels as real HTML inside `<foreignObject>` (`span.nodeLabel > p`, `span.edgeLabel`), which is how a dark-palette flowchart used to print as empty boxes — near-black text on a near-black node fill. The zoom strip stays `data-print-hide`; rings and badges still print.
 
 **Bundle note:** Pierre imports Shiki's full bundle, so every grammar and theme is already inlined in the single-file builds; reusing its shared highlighter costs no extra bytes and needs no CDN or runtime wasm fetch. The Oniguruma WASM engine is dead weight under `shiki-js` and is aliased to `build/shiki-wasm-stub.ts` in the review, hook and portal Vite configs (via `resolve.alias`, which — unlike `plugins` — is shared with Vite's worker build).
 

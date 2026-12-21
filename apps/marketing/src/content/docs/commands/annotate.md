@@ -11,7 +11,7 @@ The `/plannotator-annotate` command opens files, URLs, or folders in the Plannot
 ## What you can annotate
 
 | Input | Command | What happens |
-|-------|---------|--------------|
+| --- | --- | --- |
 | Markdown file | `plannotator annotate README.md` | Opens the file directly |
 | Plain-text file | `plannotator annotate config.yaml` | Opens the file directly, rendered as plain text |
 | Diagram file | `plannotator annotate flow.mmd` | Renders the whole file as one diagram in the diagram viewer |
@@ -26,7 +26,7 @@ Beyond `.md`, `.mdx`, `.txt`, `.html`, and `.htm`, annotate accepts common plain
 
 ### Diagram files
 
-`.mmd` and `.mermaid` (Mermaid) and `.dot` and `.gv` (Graphviz) open in the **diagram viewer** instead of as text: the whole file is the diagram, so no ```` ```mermaid ```` fence is needed. It is the same viewer a diagram fence inside a plan gets — themed to your palette, zoom, pan, fit and a full-size popout — and you comment by clicking a node, an edge, a cluster, or the diagram itself.
+`.mmd` and `.mermaid` (Mermaid) and `.dot` and `.gv` (Graphviz) open in the **diagram viewer** instead of as text: the whole file is the diagram, so no ` ```mermaid ` fence is needed. It is the same viewer a diagram fence inside a plan gets — themed to your palette, zoom, pan, fit and a full-size popout — and you comment by clicking a node, an edge, a cluster, or the diagram itself.
 
 ```bash
 plannotator annotate architecture.mmd
@@ -135,10 +135,10 @@ If the probe does not return an HTML page from the same loopback origin, Plannot
 
 ### `--static` and `--app`
 
-| Flag | Effect |
-|------|--------|
-| `--static` | Skip the probe and convert the page, the classic behavior |
-| `--app` | Require a live session, and fail loudly instead of falling back |
+| Flag       | Effect                                                          |
+| ---------- | --------------------------------------------------------------- |
+| `--static` | Skip the probe and convert the page, the classic behavior       |
+| `--app`    | Require a live session, and fail loudly instead of falling back |
 
 `--app` does not skip the probe. It turns each of the quiet fallbacks above into a clear error: a non-URL target, a non-loopback URL, an `https` URL, an unreachable app, an off-origin redirect, or a non-HTML response. These exit `1`, or `2` under a strict gate (`--require-approval` / `--result-file`), like any other annotate startup failure. The two flags are mutually exclusive.
 
@@ -225,8 +225,8 @@ This is the recommended flag for hook integrations. If both `--hook` and `--json
 ### Stdout matrix
 
 | Flags | UX | Approve | Close | Send Annotations |
-|---|---|---|---|---|
-| *(none)* | 2-button | n/a | empty | feedback (plaintext) |
+| --- | --- | --- | --- | --- |
+| _(none)_ | 2-button | n/a | empty | feedback (plaintext) |
 | `--gate` | 3-button | `The user approved.`, or the approved-with-notes message when approved with a note | empty | feedback (plaintext) |
 | `--json` | 2-button | n/a | `{"decision":"dismissed"}` | `{"decision":"annotated","feedback":"..."}` |
 | `--gate --json` | 3-button | `{"decision":"approved"}`, or `{"decision":"approved","feedback":"..."}` when approved with notes | `{"decision":"dismissed"}` | `{"decision":"annotated","feedback":"..."}` |
@@ -248,12 +248,13 @@ When you send annotations, they're exported as structured markdown:
 I've reviewed this plan and have 2 pieces of feedback:
 
 ## 1. Remove this
-` ` `
-the selected text
-` ` `
+
+` ` `the selected text` ` `
+
 > I don't want this in the plan.
 
 ## 2. Feedback on: "some highlighted text"
+
 > This needs more detail about error handling.
 
 ---
@@ -264,7 +265,7 @@ The agent receives this and can act on each annotation.
 ## Server API
 
 | Endpoint | Method | Purpose |
-|----------|--------|---------|
+| --- | --- | --- |
 | `/api/plan` | GET | Returns `{ plan, mode: "annotate", filePath, sourceInfo, gate }` |
 | `/api/feedback` | POST | Submit annotations |
 | `/api/approve` | POST | Approve without feedback (`--gate` UX) |
@@ -278,7 +279,7 @@ The agent receives this and can act on each annotation.
 The annotate server respects the same environment variables as plan review, plus two specific to URL annotation:
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PLANNOTATOR_JINA` | enabled | Set to `0` or `false` to disable Jina Reader for URL annotation. |
 | `JINA_API_KEY` | (none) | Optional Jina Reader API key for higher rate limits (500 RPM vs 20 RPM). |
 

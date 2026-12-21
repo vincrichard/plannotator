@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { hasUnsavedCommentContent } from "./commentContent";
+
 import type { ImageAttachment } from "../types";
+import { hasUnsavedCommentContent } from "./commentContent";
 
 const image: ImageAttachment = {
   path: "/tmp/mock.png",

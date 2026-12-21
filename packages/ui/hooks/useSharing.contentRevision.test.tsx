@@ -1,11 +1,13 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { afterEach, describe, expect, test } from 'bun:test';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { useSharing } from './useSharing';
-import { AnnotationType, type Annotation } from '../types';
+import { afterEach, describe, expect, test } from "bun:test";
 
-const hasDom = typeof document !== 'undefined';
+import React, { useCallback, useMemo, useState } from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { AnnotationType, type Annotation } from "../types";
+import { useSharing } from "./useSharing";
+
+const hasDom = typeof document !== "undefined";
 const originalFetch = globalThis.fetch;
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -34,29 +36,39 @@ async function waitForPasteRequest(issued: () => boolean): Promise<void> {
 
 function Harness({
   revision,
-  annotationText = '',
+  annotationText = "",
   onResult,
 }: {
   revision: number;
   annotationText?: string;
   onResult: (result: SharingResult) => void;
 }) {
-  const [markdown, setMarkdown] = useState('');
-  const annotations = useMemo<Annotation[]>(() => annotationText ? [{
-    id: 'annotation-1',
-    blockId: 'block-1',
-    startOffset: 0,
-    endOffset: 4,
-    type: AnnotationType.COMMENT,
-    text: annotationText,
-    originalText: 'Same',
-    createdA: 1,
-  }] : [], [annotationText]);
+  const [markdown, setMarkdown] = useState("");
+  const annotations = useMemo<Annotation[]>(
+    () =>
+      annotationText
+        ? [
+            {
+              id: "annotation-1",
+              blockId: "block-1",
+              startOffset: 0,
+              endOffset: 4,
+              type: AnnotationType.COMMENT,
+              text: annotationText,
+              originalText: "Same",
+              createdA: 1,
+            },
+          ]
+        : [],
+    [annotationText]
+  );
   const setAnnotations = (() => {}) as Parameters<typeof useSharing>[4];
-  const [attachments, setAttachments] = useState<Parameters<typeof useSharing>[2]>([]);
-  const [rawHtml, setRawHtml] = useState('<h1>Same HTML</h1>');
-  const [shareHtml, setShareHtml] = useState('');
-  const [, setRenderAs] = useState<'markdown' | 'html'>('html');
+  const [attachments, setAttachments] = useState<
+    Parameters<typeof useSharing>[2]
+  >([]);
+  const [rawHtml, setRawHtml] = useState("<h1>Same HTML</h1>");
+  const [shareHtml, setShareHtml] = useState("");
+  const [, setRenderAs] = useState<"markdown" | "html">("html");
   const result = useSharing(
     markdown,
     annotations,
@@ -65,32 +77,40 @@ function Harness({
     setAnnotations,
     setAttachments,
     undefined,
-    'https://share.example.test',
-    'https://paste.example.test',
+    "https://share.example.test",
+    "https://paste.example.test",
     rawHtml,
     async () => shareHtml || rawHtml,
     setRawHtml,
     setShareHtml,
     setRenderAs,
-    revision,
+    revision
   );
   onResult(result);
   return null;
 }
 
-describe.if(hasDom)('useSharing request invalidation', () => {
-  test('discards an in-flight short link when rendered HTML refreshes without changing text', async () => {
+describe.if(hasDom)("useSharing request invalidation", () => {
+  test("discards an in-flight short link when rendered HTML refreshes without changing text", async () => {
     let resolvePaste: ((response: Response) => void) | null = null;
-    globalThis.fetch = (() => new Promise<Response>((resolve) => {
-      resolvePaste = resolve;
-    })) as unknown as typeof fetch;
+    globalThis.fetch = (() =>
+      new Promise<Response>((resolve) => {
+        resolvePaste = resolve;
+      })) as unknown as typeof fetch;
 
     let latest: SharingResult | null = null;
-    host = document.createElement('div');
+    host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => {
-      root?.render(<Harness revision={0} onResult={(result) => { latest = result; }} />);
+      root?.render(
+        <Harness
+          revision={0}
+          onResult={(result) => {
+            latest = result;
+          }}
+        />
+      );
     });
 
     let pendingShortUrl: Promise<string | null> | null = null;
@@ -101,30 +121,45 @@ describe.if(hasDom)('useSharing request invalidation', () => {
     expect(latest?.isGeneratingShortUrl).toBe(true);
 
     await act(async () => {
-      root?.render(<Harness revision={1} onResult={(result) => { latest = result; }} />);
+      root?.render(
+        <Harness
+          revision={1}
+          onResult={(result) => {
+            latest = result;
+          }}
+        />
+      );
     });
     expect(latest?.isGeneratingShortUrl).toBe(false);
-    expect(latest?.shortShareUrl).toBe('');
+    expect(latest?.shortShareUrl).toBe("");
 
     await act(async () => {
-      resolvePaste?.(Response.json({ id: 'stale1' }));
+      resolvePaste?.(Response.json({ id: "stale1" }));
       expect(await pendingShortUrl).toBeNull();
     });
-    expect(latest?.shortShareUrl).toBe('');
+    expect(latest?.shortShareUrl).toBe("");
   });
 
-  test('discards an in-flight short link when annotations change', async () => {
+  test("discards an in-flight short link when annotations change", async () => {
     let resolvePaste: ((response: Response) => void) | null = null;
-    globalThis.fetch = (() => new Promise<Response>((resolve) => {
-      resolvePaste = resolve;
-    })) as unknown as typeof fetch;
+    globalThis.fetch = (() =>
+      new Promise<Response>((resolve) => {
+        resolvePaste = resolve;
+      })) as unknown as typeof fetch;
 
     let latest: SharingResult | null = null;
-    host = document.createElement('div');
+    host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => {
-      root?.render(<Harness revision={0} onResult={(result) => { latest = result; }} />);
+      root?.render(
+        <Harness
+          revision={0}
+          onResult={(result) => {
+            latest = result;
+          }}
+        />
+      );
     });
 
     let pendingShortUrl: Promise<string | null> | null = null;
@@ -138,16 +173,18 @@ describe.if(hasDom)('useSharing request invalidation', () => {
         <Harness
           revision={0}
           annotationText="Current feedback"
-          onResult={(result) => { latest = result; }}
-        />,
+          onResult={(result) => {
+            latest = result;
+          }}
+        />
       );
     });
 
     await act(async () => {
-      resolvePaste?.(Response.json({ id: 'stale2' }));
+      resolvePaste?.(Response.json({ id: "stale2" }));
       expect(await pendingShortUrl).toBeNull();
     });
-    expect(latest?.shortShareUrl).toBe('');
+    expect(latest?.shortShareUrl).toBe("");
   });
 
   // Guards the failure where the resolver's own success invalidated the
@@ -156,48 +193,76 @@ describe.if(hasDom)('useSharing request invalidation', () => {
   // mid-request. With the resolver in the request-context deps, the first
   // short-link generation on an HTML session discarded its own paste result
   // and the loading flag never cleared.
-  test('keeps a short link whose resolver cached portable HTML mid-request', async () => {
+  test("keeps a short link whose resolver cached portable HTML mid-request", async () => {
     let resolvePaste: ((response: Response) => void) | null = null;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      if (String(input).includes('/api/share-html')) {
-        return Response.json({ shareHtml: '<h1>Portable</h1>' });
+      if (String(input).includes("/api/share-html")) {
+        return Response.json({ shareHtml: "<h1>Portable</h1>" });
       }
-      return new Promise<Response>((resolve) => { resolvePaste = resolve; });
+      return new Promise<Response>((resolve) => {
+        resolvePaste = resolve;
+      });
     }) as unknown as typeof fetch;
 
-    function CachingResolverHarness({ onResult }: { onResult: (result: SharingResult) => void }) {
-      const [markdown, setMarkdown] = useState('');
+    function CachingResolverHarness({
+      onResult,
+    }: {
+      onResult: (result: SharingResult) => void;
+    }) {
+      const [markdown, setMarkdown] = useState("");
       // Stable identity: a fresh [] per render would invalidate the request
       // context on its own and mask what this test isolates.
       const [annotations] = useState<Annotation[]>([]);
       const setAnnotations = (() => {}) as Parameters<typeof useSharing>[4];
-      const [attachments, setAttachments] = useState<Parameters<typeof useSharing>[2]>([]);
-      const [rawHtml, setRawHtml] = useState('<h1>Doc</h1>');
-      const [shareHtml, setShareHtml] = useState('');
-      const [, setRenderAs] = useState<'markdown' | 'html'>('html');
+      const [attachments, setAttachments] = useState<
+        Parameters<typeof useSharing>[2]
+      >([]);
+      const [rawHtml, setRawHtml] = useState("<h1>Doc</h1>");
+      const [shareHtml, setShareHtml] = useState("");
+      const [, setRenderAs] = useState<"markdown" | "html">("html");
       // Mirrors App.tsx resolveRawHtmlForShare: memoized on shareHtml, sets it on success.
-      const resolveRawHtmlForShare = useCallback(async (): Promise<string | null> => {
+      const resolveRawHtmlForShare = useCallback(async (): Promise<
+        string | null
+      > => {
         if (shareHtml) return shareHtml;
-        const res = await fetch('/api/share-html');
+        const res = await fetch("/api/share-html");
         const data = (await res.json()) as { shareHtml: string };
         setShareHtml(data.shareHtml);
         return data.shareHtml;
       }, [shareHtml]);
       const result = useSharing(
-        markdown, annotations, attachments, setMarkdown, setAnnotations, setAttachments,
-        undefined, 'https://share.example.test', 'https://paste.example.test',
-        rawHtml, resolveRawHtmlForShare, setRawHtml, setShareHtml, setRenderAs, 0,
+        markdown,
+        annotations,
+        attachments,
+        setMarkdown,
+        setAnnotations,
+        setAttachments,
+        undefined,
+        "https://share.example.test",
+        "https://paste.example.test",
+        rawHtml,
+        resolveRawHtmlForShare,
+        setRawHtml,
+        setShareHtml,
+        setRenderAs,
+        0
       );
       onResult(result);
       return null;
     }
 
     let latest: SharingResult | null = null;
-    host = document.createElement('div');
+    host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => {
-      root?.render(<CachingResolverHarness onResult={(result) => { latest = result; }} />);
+      root?.render(
+        <CachingResolverHarness
+          onResult={(result) => {
+            latest = result;
+          }}
+        />
+      );
     });
 
     // Kick off the click and let the share-html fetch, setShareHtml, and the
@@ -211,7 +276,7 @@ describe.if(hasDom)('useSharing request invalidation', () => {
 
     let shortUrl: string | null = null;
     await act(async () => {
-      resolvePaste?.(Response.json({ id: 'ok123' }));
+      resolvePaste?.(Response.json({ id: "ok123" }));
       shortUrl = await pendingShortUrl;
     });
 

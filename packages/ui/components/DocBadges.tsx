@@ -15,11 +15,12 @@
  * actually has a previous version to diff against.
  */
 
-import React from 'react';
-import { PlanDiffBadge } from './plan-diff/PlanDiffBadge';
-import type { PlanDiffStats } from '../utils/planDiffEngine';
-import { hostnameOrFallback } from '@plannotator/core/project';
-import { OpenInAppButton } from './OpenInAppButton';
+import { hostnameOrFallback } from "@plannotator/core/project";
+import React from "react";
+
+import type { PlanDiffStats } from "../utils/planDiffEngine";
+import { OpenInAppButton } from "./OpenInAppButton";
+import { PlanDiffBadge } from "./plan-diff/PlanDiffBadge";
 
 export interface LinkedDocBadgeInfo {
   filepath: string;
@@ -28,11 +29,11 @@ export interface LinkedDocBadgeInfo {
   onBack?: () => void;
   label?: string;
   backLabel?: string;
-  variant?: 'breadcrumb' | 'folder-file';
+  variant?: "breadcrumb" | "folder-file";
 }
 
 export interface DocBadgesProps {
-  layout: 'column' | 'row' | 'header';
+  layout: "column" | "row" | "header";
   repoInfo?: { display: string; branch?: string } | null;
   planDiffStats?: PlanDiffStats | null;
   isPlanDiffActive?: boolean;
@@ -44,7 +45,11 @@ export interface DocBadgesProps {
   planDiffBaselineLabel?: string;
   planDiffBaselineTooltip?: string;
   showDemoBadge?: boolean;
-  archiveInfo?: { status: 'approved' | 'denied' | 'unknown'; timestamp: string; title: string } | null;
+  archiveInfo?: {
+    status: "approved" | "denied" | "unknown";
+    timestamp: string;
+    title: string;
+  } | null;
   linkedDocInfo?: LinkedDocBadgeInfo | null;
   /** Source attribution for HTML/URL annotations (e.g. "https://..." or "index.html") */
   sourceInfo?: string;
@@ -70,10 +75,9 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
   sourceInfo,
   openInAppPath,
 }) => {
-  const isRow = layout === 'row';
-  const isHorizontal = layout !== 'column';
-  const canOpenInApp =
-    !!openInAppPath && !/^https?:\/\//i.test(openInAppPath);
+  const isRow = layout === "row";
+  const isHorizontal = layout !== "column";
+  const canOpenInApp = !!openInAppPath && !/^https?:\/\//i.test(openInAppPath);
   const openInButton = canOpenInApp ? (
     <OpenInAppButton filePath={openInAppPath} base={null} />
   ) : null;
@@ -85,13 +89,19 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
   // header comment.
   const anything = isRow
     ? (hasPreviousVersion && planDiffStats) || (archiveInfo && !linkedDocInfo)
-    : repoInfo || hasPreviousVersion || showDemoBadge || linkedDocInfo || archiveInfo || sourceInfo || canOpenInApp;
+    : repoInfo ||
+      hasPreviousVersion ||
+      showDemoBadge ||
+      linkedDocInfo ||
+      archiveInfo ||
+      sourceInfo ||
+      canOpenInApp;
   if (!anything) return null;
 
   // Row layout: single horizontal line. Column layout: stacked rows.
   const outerClass = isHorizontal
-    ? `flex flex-row items-center gap-1.5 text-[9px] text-muted-foreground/70 font-mono ${layout === 'header' ? 'flex-wrap' : ''}`
-    : 'flex flex-col items-start gap-1 text-[9px] text-muted-foreground/50 font-mono';
+    ? `flex flex-row items-center gap-1.5 text-[9px] text-muted-foreground/70 font-mono ${layout === "header" ? "flex-wrap" : ""}`
+    : "flex flex-col items-start gap-1 text-[9px] text-muted-foreground/50 font-mono";
 
   return (
     <div className={outerClass}>
@@ -102,17 +112,21 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
       {repoInfo && !linkedDocInfo && !isRow && (
         <div className="flex items-center gap-1.5">
           <span
-            className="px-1.5 py-0.5 bg-muted/50 rounded truncate max-w-[140px]"
+            className="bg-muted/50 max-w-[140px] truncate rounded px-1.5 py-0.5"
             title={repoInfo.display}
           >
             {repoInfo.display}
           </span>
           {repoInfo.branch && (
             <span
-              className="px-1.5 py-0.5 bg-muted/30 rounded max-w-[120px] flex items-center gap-1 overflow-hidden"
+              className="bg-muted/30 flex max-w-[120px] items-center gap-1 overflow-hidden rounded px-1.5 py-0.5"
               title={repoInfo.branch}
             >
-              <svg className="w-2.5 h-2.5 flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
+              <svg
+                className="h-2.5 w-2.5 flex-shrink-0"
+                viewBox="0 0 16 16"
+                fill="currentColor"
+              >
                 <path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.122V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.128a2.251 2.251 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.5 0v1.836A2.493 2.493 0 0 1 6 7h4a1 1 0 0 0 1-1v-.628A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z" />
               </svg>
               <span className="truncate">{repoInfo.branch}</span>
@@ -126,12 +140,17 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
 
       {/* Non-repository files still need an open-in entry when there is no
           source or linked-document row to attach it to. */}
-      {!isRow && canOpenInApp && !repoInfo && !sourceInfo && !linkedDocInfo && openInButton}
+      {!isRow &&
+        canOpenInApp &&
+        !repoInfo &&
+        !sourceInfo &&
+        !linkedDocInfo &&
+        openInButton}
 
       {sourceInfo && !linkedDocInfo && !isRow && (
         <div className="flex items-center gap-1">
           <span
-            className="px-1.5 py-0.5 bg-muted/30 rounded truncate max-w-[200px]"
+            className="bg-muted/30 max-w-[200px] truncate rounded px-1.5 py-0.5"
             title={sourceInfo}
           >
             {/^https?:\/\//i.test(sourceInfo)
@@ -155,7 +174,7 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
 
       {/* Demo badge: only in column (top-of-doc) layout */}
       {!isRow && showDemoBadge && !linkedDocInfo && (
-        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-amber-500/15 text-amber-600 dark:text-amber-400">
+        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] text-amber-600 dark:text-amber-400">
           Demo
         </span>
       )}
@@ -163,33 +182,33 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
       {archiveInfo && !linkedDocInfo && (
         <div className="flex items-center gap-1.5">
           <span
-            className={`px-1.5 py-0.5 rounded ${
-              archiveInfo.status === 'approved'
-                ? 'bg-green-500/15 text-green-600 dark:text-green-400'
-                : archiveInfo.status === 'denied'
-                  ? 'bg-red-500/15 text-red-600 dark:text-red-400'
-                  : 'bg-muted/50 text-muted-foreground'
+            className={`rounded px-1.5 py-0.5 ${
+              archiveInfo.status === "approved"
+                ? "bg-green-500/15 text-green-600 dark:text-green-400"
+                : archiveInfo.status === "denied"
+                  ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                  : "bg-muted/50 text-muted-foreground"
             }`}
           >
-            {archiveInfo.status === 'approved'
-              ? 'Approved'
-              : archiveInfo.status === 'denied'
-                ? 'Denied'
-                : 'Unknown'}
+            {archiveInfo.status === "approved"
+              ? "Approved"
+              : archiveInfo.status === "denied"
+                ? "Denied"
+                : "Unknown"}
           </span>
           {archiveInfo.timestamp && (
             <span
-              className="px-1.5 py-0.5 bg-muted/50 rounded"
+              className="bg-muted/50 rounded px-1.5 py-0.5"
               title={archiveInfo.timestamp}
             >
               {new Date(archiveInfo.timestamp).toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })}{' '}
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}{" "}
               {new Date(archiveInfo.timestamp).toLocaleTimeString(undefined, {
-                hour: 'numeric',
-                minute: '2-digit',
+                hour: "numeric",
+                minute: "2-digit",
               })}
             </span>
           )}
@@ -197,23 +216,24 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
       )}
 
       {/* Linked-doc breadcrumb: only in column layout (sticky lane is hidden in linked-doc mode) */}
-      {!isRow && linkedDocInfo && (
-        linkedDocInfo.variant === 'folder-file' ? (
+      {!isRow &&
+        linkedDocInfo &&
+        (linkedDocInfo.variant === "folder-file" ? (
           <div className="flex items-center gap-2">
             {linkedDocInfo.onBack && (
               <button
                 type="button"
                 onClick={linkedDocInfo.onBack}
-                className="rounded-sm text-[9px] font-medium text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className="text-primary hover:text-primary/80 focus-visible:ring-ring focus-visible:ring-offset-background rounded-sm text-[9px] font-medium transition-colors focus-visible:ring-1 focus-visible:ring-offset-2 focus-visible:outline-none"
               >
                 Close
               </button>
             )}
             <span
-              className="truncate rounded bg-muted/50 px-1.5 py-0.5 text-[9px] text-muted-foreground max-w-[220px]"
+              className="bg-muted/50 text-muted-foreground max-w-[220px] truncate rounded px-1.5 py-0.5 text-[9px]"
               title={linkedDocInfo.filepath}
             >
-              {linkedDocInfo.filepath.split('/').pop()}
+              {linkedDocInfo.filepath.split("/").pop()}
             </span>
             {openInButton}
           </div>
@@ -221,10 +241,10 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               onClick={linkedDocInfo.onBack}
-              className="px-1.5 py-0.5 bg-primary/10 text-primary rounded hover:bg-primary/20 transition-colors flex items-center gap-1"
+              className="bg-primary/10 text-primary hover:bg-primary/20 flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors"
             >
               <svg
-                className="w-2.5 h-2.5"
+                className="h-2.5 w-2.5"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -236,21 +256,20 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
                   d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
                 />
               </svg>
-              {linkedDocInfo.backLabel || 'plan'}
+              {linkedDocInfo.backLabel || "plan"}
             </button>
-            <span className="px-1.5 py-0.5 bg-primary/10 text-primary/80 rounded">
-              {linkedDocInfo.label || 'Linked File'}
+            <span className="bg-primary/10 text-primary/80 rounded px-1.5 py-0.5">
+              {linkedDocInfo.label || "Linked File"}
             </span>
             <span
-              className="px-1.5 py-0.5 bg-muted/50 text-muted-foreground rounded truncate max-w-[200px]"
+              className="bg-muted/50 text-muted-foreground max-w-[200px] truncate rounded px-1.5 py-0.5"
               title={linkedDocInfo.filepath}
             >
-              {linkedDocInfo.filepath.split('/').pop()}
+              {linkedDocInfo.filepath.split("/").pop()}
             </span>
             {openInButton}
           </div>
-        )
-      )}
+        ))}
     </div>
   );
 };

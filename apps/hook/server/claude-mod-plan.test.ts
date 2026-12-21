@@ -4,11 +4,23 @@
  * the revision file, the decision leaves through the host result file.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
+import {
+  removeStubbedHtml,
+  stubHookDistHtml,
+} from "../../../tests/helpers/hook-dist-stub";
 import { parseModPlanInput, readModPlanRevision } from "./claude-mod-plan";
-import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
 
 const entry = resolve(import.meta.dir, "index.ts");
 const roots: string[] = [];
@@ -23,7 +35,10 @@ afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-async function waitFor<T>(read: () => T | null | undefined, ms = 20_000): Promise<T> {
+async function waitFor<T>(
+  read: () => T | null | undefined,
+  ms = 20_000
+): Promise<T> {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -34,7 +49,9 @@ async function waitFor<T>(read: () => T | null | undefined, ms = 20_000): Promis
 }
 
 function start(plan: string) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-claude-mod-plan-")));
+  const root = realpathSync(
+    mkdtempSync(join(tmpdir(), "plannotator-claude-mod-plan-"))
+  );
   roots.push(root);
   // The launch layout the mod uses: result.json must sit under the data dir's
   // claude-code-mod/ folder or the CLI refuses the path.
@@ -58,12 +75,18 @@ function start(plan: string) {
       PLANNOTATOR_AI: "disabled",
       PLANNOTATOR_SHARE: "disabled",
     },
-    stdin: new TextEncoder().encode(JSON.stringify({ plan, revisionFile: files.revision })),
+    stdin: new TextEncoder().encode(
+      JSON.stringify({ plan, revisionFile: files.revision })
+    ),
     stdout: "pipe",
     stderr: "pipe",
   });
   const port = async () => {
-    const line = await waitFor(() => (existsSync(files.ready) ? readFileSync(files.ready, "utf8").split("\n")[0] : null));
+    const line = await waitFor(() =>
+      existsSync(files.ready)
+        ? readFileSync(files.ready, "utf8").split("\n")[0]
+        : null
+    );
     return (JSON.parse(line) as { port: number }).port;
   };
   return { proc, files, port };
@@ -74,11 +97,25 @@ describe("claude-mod-plan", () => {
     const { proc, files, port } = start("# Plan\n\n1. First.\n");
     const base = `http://localhost:${await port()}`;
 
-    writeFileSync(files.revision, JSON.stringify({ seq: 1, plan: "# Plan\n\n1. First.\n2. Second.\n" }));
-    const ack = await waitFor(() => (existsSync(`${files.revision}.ack`) ? readFileSync(`${files.revision}.ack`, "utf8") : null));
-    expect(JSON.parse(ack)).toMatchObject({ seq: 1, accepted: true, revision: 1 });
+    writeFileSync(
+      files.revision,
+      JSON.stringify({ seq: 1, plan: "# Plan\n\n1. First.\n2. Second.\n" })
+    );
+    const ack = await waitFor(() =>
+      existsSync(`${files.revision}.ack`)
+        ? readFileSync(`${files.revision}.ack`, "utf8")
+        : null
+    );
+    expect(JSON.parse(ack)).toMatchObject({
+      seq: 1,
+      accepted: true,
+      revision: 1,
+    });
 
-    const shown = (await (await fetch(`${base}/api/plan`)).json()) as { plan: string; planRevision?: number };
+    const shown = (await (await fetch(`${base}/api/plan`)).json()) as {
+      plan: string;
+      planRevision?: number;
+    };
     expect(shown.plan).toBe("# Plan\n\n1. First.\n2. Second.\n");
     expect(shown.planRevision).toBe(1);
 
@@ -102,7 +139,9 @@ describe("claude-mod-plan", () => {
   }, 30_000);
 
   test("an answers-only deny publishes the answered prompt, not the denied one", async () => {
-    const { proc, files, port } = start("# Plan\n\n:::question\nWhich?\n- A\n- B\n:::\n");
+    const { proc, files, port } = start(
+      "# Plan\n\n:::question\nWhich?\n- A\n- B\n:::\n"
+    );
     const base = `http://localhost:${await port()}`;
 
     const deny = await fetch(`${base}/api/deny`, {
@@ -125,7 +164,9 @@ describe("claude-mod-plan input", () => {
     expect(parseModPlanInput("{}")).toBeNull();
     expect(parseModPlanInput('{"plan":"  "}')).toBeNull();
     expect(parseModPlanInput("nope")).toBeNull();
-    expect(parseModPlanInput('{"plan":"# P","revisionFile":"/x/r.json"}')).toEqual({
+    expect(
+      parseModPlanInput('{"plan":"# P","revisionFile":"/x/r.json"}')
+    ).toEqual({
       plan: "# P",
       planFilePath: undefined,
       permissionMode: undefined,

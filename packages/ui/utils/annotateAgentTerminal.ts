@@ -2,6 +2,7 @@ import type {
   AgentTerminalAgent,
   AnnotateAgentTerminalSide,
 } from "@plannotator/core/agent-terminal";
+
 import { configStore } from "../config";
 
 // The side/placement vocabulary lives in @plannotator/core so the settings
@@ -38,16 +39,21 @@ export function getSavedAnnotateAgentTerminalSide(): AnnotateAgentTerminalSide {
   return configStore.get("agentTerminalSide");
 }
 
-export function saveAnnotateAgentTerminalSide(side: AnnotateAgentTerminalSide): void {
+export function saveAnnotateAgentTerminalSide(
+  side: AnnotateAgentTerminalSide
+): void {
   configStore.set("agentTerminalSide", side);
 }
 
 export function resolveAnnotateAgentId(
   agents: AgentTerminalAgent[],
-  savedAgentId: string | null,
+  savedAgentId: string | null
 ): string {
   const availableAgents = agents.filter((agent) => agent.available);
-  if (savedAgentId && availableAgents.some((agent) => agent.id === savedAgentId)) {
+  if (
+    savedAgentId &&
+    availableAgents.some((agent) => agent.id === savedAgentId)
+  ) {
     return savedAgentId;
   }
   return availableAgents[0]?.id ?? "";

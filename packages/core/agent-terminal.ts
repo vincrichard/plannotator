@@ -1,15 +1,24 @@
 export const AGENT_TERMINAL_WS_BASE_PATH = "/api/agent-terminal/pty";
 
 export function buildAgentTerminalWsPath(token: string): string {
-  if (!token || token.includes("/") || token.includes("?") || token.includes("#")) {
-    throw new Error("Agent terminal WebSocket token must be a non-empty path segment.");
+  if (
+    !token ||
+    token.includes("/") ||
+    token.includes("?") ||
+    token.includes("#")
+  ) {
+    throw new Error(
+      "Agent terminal WebSocket token must be a non-empty path segment."
+    );
   }
   return `${AGENT_TERMINAL_WS_BASE_PATH}/${encodeURIComponent(token)}`;
 }
 
 export function isAgentTerminalWsRoute(pathname: string): boolean {
-  return pathname === AGENT_TERMINAL_WS_BASE_PATH ||
-    pathname.startsWith(`${AGENT_TERMINAL_WS_BASE_PATH}/`);
+  return (
+    pathname === AGENT_TERMINAL_WS_BASE_PATH ||
+    pathname.startsWith(`${AGENT_TERMINAL_WS_BASE_PATH}/`)
+  );
 }
 
 export type AgentTerminalDisabledReason =
@@ -48,9 +57,13 @@ export type AnnotateAgentTerminalMode =
   | undefined;
 
 export function supportsAnnotateAgentTerminalMode(
-  mode: AnnotateAgentTerminalMode,
+  mode: AnnotateAgentTerminalMode
 ): boolean {
-  return mode === "annotate" || mode === "annotate-folder" || mode === "annotate-bundle";
+  return (
+    mode === "annotate" ||
+    mode === "annotate-folder" ||
+    mode === "annotate-bundle"
+  );
 }
 
 /**
@@ -78,7 +91,7 @@ export const ANNOTATE_AGENT_TERMINAL_SIDES = [
 ] as const satisfies readonly AnnotateAgentTerminalSide[];
 
 export function isAnnotateAgentTerminalSide(
-  value: unknown,
+  value: unknown
 ): value is AnnotateAgentTerminalSide {
   return value === "left" || value === "right" || value === "hidden";
 }
@@ -89,7 +102,7 @@ export function isAnnotateAgentTerminalSide(
  * back to `left`, which is where the panel docked before it was configurable.
  */
 export function resolveAnnotateAgentTerminalSide(
-  value: unknown,
+  value: unknown
 ): AnnotateAgentTerminalSide {
   return isAnnotateAgentTerminalSide(value) ? value : "left";
 }
@@ -100,7 +113,7 @@ export function resolveAnnotateAgentTerminalSide(
  * historic left placement rather than nowhere.
  */
 export function resolveAnnotateAgentTerminalPlacement(
-  side: AnnotateAgentTerminalSide,
+  side: AnnotateAgentTerminalSide
 ): AnnotateAgentTerminalPlacement {
   return side === "right" ? "right" : "left";
 }

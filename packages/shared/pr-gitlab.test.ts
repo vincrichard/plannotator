@@ -2,7 +2,13 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fetchGlMR, fetchGlMRContext, parsePaginatedArray, submitGlMRReview } from "./pr-gitlab";
+
+import {
+  fetchGlMR,
+  fetchGlMRContext,
+  parsePaginatedArray,
+  submitGlMRReview,
+} from "./pr-gitlab";
 import type { PRReviewFileComment, PRRuntime } from "./pr-types";
 
 describe("fetchGlMR", () => {
@@ -22,8 +28,8 @@ describe("fetchGlMR", () => {
       "--- a/package-lock.json",
       "+++ b/package-lock.json",
       "@@ -1,3 +1,3 @@",
-      "-  \"old\": true",
-      "+  \"new\": true",
+      '-  "old": true',
+      '+  "new": true',
       "diff --git a/tests/snap.png b/tests/snap.png",
       "new file mode 100644",
       "index 0000000000000000000000000000000000000000..4444444444444444444444444444444444444444",
@@ -35,7 +41,9 @@ describe("fetchGlMR", () => {
       async runCommand(command, args) {
         calls.push([command, ...args].join(" "));
         const endpoint = args[1];
-        if (endpoint === "projects/group%2Fproject/merge_requests/42/raw_diffs") {
+        if (
+          endpoint === "projects/group%2Fproject/merge_requests/42/raw_diffs"
+        ) {
           return {
             stdout: rawPatch,
             stderr: "",
@@ -67,7 +75,11 @@ describe("fetchGlMR", () => {
             exitCode: 0,
           };
         }
-        return { stdout: "", stderr: `unexpected endpoint: ${endpoint}`, exitCode: 1 };
+        return {
+          stdout: "",
+          stderr: `unexpected endpoint: ${endpoint}`,
+          exitCode: 1,
+        };
       },
     };
 
@@ -86,16 +98,29 @@ describe("fetchGlMR", () => {
       headBranch: "feature/app",
     });
     expect(result.rawPatch).toBe(rawPatch);
-    expect(result.rawPatch).toContain("diff --git a/package-lock.json b/package-lock.json");
-    expect(result.rawPatch).toContain("Binary files /dev/null and b/tests/snap.png differ");
-    expect(calls).toContain("glab api projects/group%2Fproject/merge_requests/42/raw_diffs");
-    expect(calls.some((call) => call.includes("/diffs?per_page=100"))).toBe(false);
+    expect(result.rawPatch).toContain(
+      "diff --git a/package-lock.json b/package-lock.json"
+    );
+    expect(result.rawPatch).toContain(
+      "Binary files /dev/null and b/tests/snap.png differ"
+    );
+    expect(calls).toContain(
+      "glab api projects/group%2Fproject/merge_requests/42/raw_diffs"
+    );
+    expect(calls.some((call) => call.includes("/diffs?per_page=100"))).toBe(
+      false
+    );
   });
 });
 
 // --- raw_diffs → JSON /diffs fallback (older self-hosted GitLab + oversized MRs) ---
 
-const REF = { platform: "gitlab" as const, host: "gitlab.com", projectPath: "g/p", iid: 1 };
+const REF = {
+  platform: "gitlab" as const,
+  host: "gitlab.com",
+  projectPath: "g/p",
+  iid: 1,
+};
 
 const DIFF_ENTRIES_JSON = JSON.stringify([
   {
@@ -118,7 +143,11 @@ function gitlabRuntime(opts: {
     author: { username: "u" },
     source_branch: "feature",
     target_branch: "main",
-    diff_refs: { base_sha: "a".repeat(40), head_sha: "b".repeat(40), start_sha: "a".repeat(40) },
+    diff_refs: {
+      base_sha: "a".repeat(40),
+      head_sha: "b".repeat(40),
+      start_sha: "a".repeat(40),
+    },
     web_url: "https://gitlab.com/g/p/-/merge_requests/1",
   });
   const runtime: PRRuntime = {
@@ -126,18 +155,34 @@ function gitlabRuntime(opts: {
       calls.push([command, ...args].join(" "));
       const endpoint = args[1] ?? "";
       if (endpoint.endsWith("/raw_diffs")) {
-        return { stdout: opts.rawDiffs.stdout ?? "", stderr: opts.rawDiffs.stderr ?? "", exitCode: opts.rawDiffs.exitCode };
+        return {
+          stdout: opts.rawDiffs.stdout ?? "",
+          stderr: opts.rawDiffs.stderr ?? "",
+          exitCode: opts.rawDiffs.exitCode,
+        };
       }
       if (endpoint.includes("/diffs?per_page=100")) {
-        return { stdout: opts.diffs?.stdout ?? "", stderr: opts.diffs?.stderr ?? "", exitCode: opts.diffs?.exitCode ?? 1 };
+        return {
+          stdout: opts.diffs?.stdout ?? "",
+          stderr: opts.diffs?.stderr ?? "",
+          exitCode: opts.diffs?.exitCode ?? 1,
+        };
       }
       if (/merge_requests\/\d+$/.test(endpoint)) {
         return { stdout: metadata, stderr: "", exitCode: 0 };
       }
       if (/^projects\/[^/]+$/.test(endpoint)) {
-        return { stdout: JSON.stringify({ default_branch: "main" }), stderr: "", exitCode: 0 };
+        return {
+          stdout: JSON.stringify({ default_branch: "main" }),
+          stderr: "",
+          exitCode: 0,
+        };
       }
-      return { stdout: "", stderr: `unexpected endpoint: ${endpoint}`, exitCode: 1 };
+      return {
+        stdout: "",
+        stderr: `unexpected endpoint: ${endpoint}`,
+        exitCode: 1,
+      };
     },
   };
   return { runtime, calls };
@@ -180,10 +225,10 @@ describe("fetchGlMR raw_diffs fallback", () => {
     });
     const result = await fetchGlMR(runtime, REF);
     expect(result.rawPatch).toContain(
-      "diff --git a/src/old.ts b/src/new.ts\nsimilarity index 100%\nrename from src/old.ts\nrename to src/new.ts",
+      "diff --git a/src/old.ts b/src/new.ts\nsimilarity index 100%\nrename from src/old.ts\nrename to src/new.ts"
     );
     expect(result.rawPatch).toContain(
-      "diff --git a/src/before.ts b/src/after.ts\nsimilarity index 99%\nrename from src/before.ts\nrename to src/after.ts",
+      "diff --git a/src/before.ts b/src/after.ts\nsimilarity index 99%\nrename from src/before.ts\nrename to src/after.ts"
     );
   });
 
@@ -340,7 +385,9 @@ describe("fetchGlMR raw_diffs fallback", () => {
       rawDiffs: { exitCode: 1, stderr: "raw boom" },
       diffs: { exitCode: 1, stderr: "diffs boom" },
     });
-    await expect(fetchGlMR(runtime, REF)).rejects.toThrow(/Failed to fetch MR diff/);
+    await expect(fetchGlMR(runtime, REF)).rejects.toThrow(
+      /Failed to fetch MR diff/
+    );
   });
 });
 
@@ -357,7 +404,7 @@ describe("fetchGlMRContext", () => {
     };
 
     await expect(fetchGlMRContext(runtime, REF)).rejects.toThrow(
-      "Failed to fetch MR context: 429 Too Many Requests",
+      "Failed to fetch MR context: 429 Too Many Requests"
     );
   });
 
@@ -434,10 +481,10 @@ describe("fetchGlMRContext", () => {
     const result = await fetchGlMRContext(runtime, REF);
 
     expect(calls).toContain(
-      "glab api projects/g%2Fp/merge_requests/1/discussions?per_page=100 --paginate",
+      "glab api projects/g%2Fp/merge_requests/1/discussions?per_page=100 --paginate"
     );
     expect(calls).toContain(
-      "glab api projects/g%2Fp/merge_requests/1/notes?sort=asc&per_page=100 --paginate",
+      "glab api projects/g%2Fp/merge_requests/1/notes?sort=asc&per_page=100 --paginate"
     );
     expect(result.comments.map((comment) => comment.id)).toEqual(["102"]);
     expect(result.reviewThreads).toEqual([
@@ -465,11 +512,9 @@ describe("fetchGlMRContext", () => {
 
 describe("parsePaginatedArray", () => {
   test("merges adjacent JSON array pages from glab --paginate", () => {
-    expect(parsePaginatedArray<{ a: number }>('[{"a":1}][{"a":2},{"a":3}]')).toEqual([
-      { a: 1 },
-      { a: 2 },
-      { a: 3 },
-    ]);
+    expect(
+      parsePaginatedArray<{ a: number }>('[{"a":1}][{"a":2},{"a":3}]')
+    ).toEqual([{ a: 1 }, { a: 2 }, { a: 3 }]);
   });
 
   test("round-trips single-page output", () => {
@@ -481,7 +526,9 @@ describe("parsePaginatedArray", () => {
   });
 
   test("does not split on bracket characters inside strings", () => {
-    expect(parsePaginatedArray<{ s: string }>('[{"s":"a][b"}]')).toEqual([{ s: "a][b" }]);
+    expect(parsePaginatedArray<{ s: string }>('[{"s":"a][b"}]')).toEqual([
+      { s: "a][b" },
+    ]);
   });
 });
 
@@ -506,7 +553,7 @@ describe("submitGlMRReview", () => {
     options: {
       diffRefsReject?: boolean;
       approvalReject?: boolean;
-    } = {},
+    } = {}
   ): { runtime: PRRuntime; postedBodies: string[] } {
     const postedBodies: string[] = [];
     return {
@@ -530,7 +577,11 @@ describe("submitGlMRReview", () => {
               exitCode: 0,
             };
           }
-          return { stdout: "", stderr: `unexpected endpoint: ${endpoint}`, exitCode: 1 };
+          return {
+            stdout: "",
+            stderr: `unexpected endpoint: ${endpoint}`,
+            exitCode: 1,
+          };
         },
         async runCommandWithInput(_command, args, input) {
           const endpoint = args[1] ?? "";
@@ -547,13 +598,19 @@ describe("submitGlMRReview", () => {
           if (endpoint.endsWith("/approve") && options.approvalReject) {
             throw new Error("spawn glab ENOENT");
           }
-          return { stdout: "", stderr: `unexpected endpoint: ${endpoint}`, exitCode: 1 };
+          return {
+            stdout: "",
+            stderr: `unexpected endpoint: ${endpoint}`,
+            exitCode: 1,
+          };
         },
       },
     };
   }
 
-  async function withFailedCommentDataDir<T>(run: (dir: string) => Promise<T>): Promise<T> {
+  async function withFailedCommentDataDir<T>(
+    run: (dir: string) => Promise<T>
+  ): Promise<T> {
     const original = process.env.PLANNOTATOR_DATA_DIR;
     const dir = mkdtempSync(join(tmpdir(), "plannotator-gitlab-submit-"));
     process.env.PLANNOTATOR_DATA_DIR = dir;
@@ -570,23 +627,27 @@ describe("submitGlMRReview", () => {
     const { runtime } = makeSubmissionRuntime(new Set());
 
     await expect(
-      submitGlMRReview(runtime, REF, "head", "comment", "", comments),
+      submitGlMRReview(runtime, REF, "head", "comment", "", comments)
     ).resolves.toEqual({ status: "complete" });
   });
 
   test("throws when every inline discussion fails before anything is posted", async () => {
     await withFailedCommentDataDir(async () => {
-      const { runtime } = makeSubmissionRuntime(new Set(["First finding", "Second finding"]));
+      const { runtime } = makeSubmissionRuntime(
+        new Set(["First finding", "Second finding"])
+      );
 
       await expect(
-        submitGlMRReview(runtime, REF, "head", "comment", "", comments),
+        submitGlMRReview(runtime, REF, "head", "comment", "", comments)
       ).rejects.toThrow("Failed to post inline comments");
     });
   });
 
   test("reports all inline failures as partial when the review body already posted", async () => {
     await withFailedCommentDataDir(async () => {
-      const { runtime } = makeSubmissionRuntime(new Set(["First finding", "Second finding"]));
+      const { runtime } = makeSubmissionRuntime(
+        new Set(["First finding", "Second finding"])
+      );
 
       const result = await submitGlMRReview(
         runtime,
@@ -594,7 +655,7 @@ describe("submitGlMRReview", () => {
         "head",
         "comment",
         "Already posted body",
-        comments,
+        comments
       );
 
       expect(result).toMatchObject({
@@ -615,7 +676,9 @@ describe("submitGlMRReview", () => {
 
   test("reports mixed outcomes with exact failed comments and a durable recovery file", async () => {
     await withFailedCommentDataDir(async () => {
-      const { runtime, postedBodies } = makeSubmissionRuntime(new Set(["Second finding"]));
+      const { runtime, postedBodies } = makeSubmissionRuntime(
+        new Set(["Second finding"])
+      );
 
       const result = await submitGlMRReview(
         runtime,
@@ -623,7 +686,7 @@ describe("submitGlMRReview", () => {
         "head",
         "comment",
         "Overall review",
-        comments,
+        comments
       );
 
       expect(result).toMatchObject({
@@ -642,21 +705,31 @@ describe("submitGlMRReview", () => {
           fileComments: [comments[1]],
         },
       });
-      expect(result.status === "partial" ? result.recoveryFile : undefined).toBeString();
+      expect(
+        result.status === "partial" ? result.recoveryFile : undefined
+      ).toBeString();
       if (result.status !== "partial" || !result.recoveryFile) {
         throw new Error("Expected a partial result with a recovery file");
       }
-      const persisted = JSON.parse(readFileSync(result.recoveryFile, "utf-8")) as {
+      const persisted = JSON.parse(
+        readFileSync(result.recoveryFile, "utf-8")
+      ) as {
         failedComments: PRReviewFileComment[];
       };
       expect(persisted.failedComments).toEqual([comments[1]]);
-      expect(postedBodies).toEqual(["Overall review", "First finding", "Second finding"]);
+      expect(postedBodies).toEqual([
+        "Overall review",
+        "First finding",
+        "Second finding",
+      ]);
     });
   });
 
   test("turns a diff-ref spawn rejection after posting the body into a safe partial retry", async () => {
     await withFailedCommentDataDir(async () => {
-      const { runtime } = makeSubmissionRuntime(new Set(), { diffRefsReject: true });
+      const { runtime } = makeSubmissionRuntime(new Set(), {
+        diffRefsReject: true,
+      });
 
       const result = await submitGlMRReview(
         runtime,
@@ -664,7 +737,7 @@ describe("submitGlMRReview", () => {
         "head",
         "comment",
         "Already posted body",
-        comments,
+        comments
       );
 
       expect(result).toMatchObject({
@@ -672,8 +745,14 @@ describe("submitGlMRReview", () => {
         postedFileCommentCount: 0,
         reviewBodyPosted: true,
         failedFileComments: [
-          { comment: comments[0], error: expect.stringContaining("spawn glab ENOENT") },
-          { comment: comments[1], error: expect.stringContaining("spawn glab ENOENT") },
+          {
+            comment: comments[0],
+            error: expect.stringContaining("spawn glab ENOENT"),
+          },
+          {
+            comment: comments[1],
+            error: expect.stringContaining("spawn glab ENOENT"),
+          },
         ],
         retry: { action: "comment", fileComments: comments },
       });
@@ -682,10 +761,12 @@ describe("submitGlMRReview", () => {
 
   test("keeps a diff-ref spawn rejection retryable when no mutation occurred", async () => {
     await withFailedCommentDataDir(async () => {
-      const { runtime } = makeSubmissionRuntime(new Set(), { diffRefsReject: true });
+      const { runtime } = makeSubmissionRuntime(new Set(), {
+        diffRefsReject: true,
+      });
 
       await expect(
-        submitGlMRReview(runtime, REF, "head", "comment", "", comments),
+        submitGlMRReview(runtime, REF, "head", "comment", "", comments)
       ).rejects.toThrow("Failed to post inline comments");
     });
   });
@@ -699,7 +780,7 @@ describe("submitGlMRReview", () => {
       "head",
       "approve",
       "",
-      comments,
+      comments
     );
 
     expect(result).toMatchObject({
@@ -708,7 +789,8 @@ describe("submitGlMRReview", () => {
       failedFileComments: [],
       reviewBodyPosted: false,
       approval: "failed",
-      approvalError: "Failed to approve MR: unexpected endpoint: projects/g%2Fp/merge_requests/1/approve",
+      approvalError:
+        "Failed to approve MR: unexpected endpoint: projects/g%2Fp/merge_requests/1/approve",
       retry: {
         action: "approve",
         fileComments: [],
@@ -717,7 +799,9 @@ describe("submitGlMRReview", () => {
   });
 
   test("reports repeated approval-only spawn failures consistently as partial", async () => {
-    const { runtime } = makeSubmissionRuntime(new Set(), { approvalReject: true });
+    const { runtime } = makeSubmissionRuntime(new Set(), {
+      approvalReject: true,
+    });
 
     const first = await submitGlMRReview(
       runtime,
@@ -725,7 +809,7 @@ describe("submitGlMRReview", () => {
       "head",
       "approve",
       "",
-      [],
+      []
     );
     const retry = await submitGlMRReview(
       runtime,
@@ -733,7 +817,7 @@ describe("submitGlMRReview", () => {
       "head",
       "approve",
       "",
-      [],
+      []
     );
 
     const expected = {

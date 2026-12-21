@@ -11,33 +11,73 @@
  *   - the CLI as a process prints it on stdout, exits 0, and starts nothing.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import {
+  parseInboxQuestionBlocks,
+  parseInboxSupersedeRef,
+} from "@plannotator/core/inbox-questions";
+import {
+  inboxAttachmentKind,
+  inboxAttachmentNameRefusal,
+} from "@plannotator/core/inbox-types";
 import { QUESTION_AUTHORING_GUIDE } from "@plannotator/core/question-block";
-import { HARNESSES, harnessPanel, shellLine } from "@plannotator/inbox/harnesses";
-import { parseInboxQuestionBlocks, parseInboxSupersedeRef } from "@plannotator/core/inbox-questions";
+import {
+  HARNESSES,
+  harnessPanel,
+  shellLine,
+} from "@plannotator/inbox/harnesses";
 import { startInboxServer } from "@plannotator/server/inbox";
-import { INBOX_FILLED_ARGUMENTS } from "@plannotator/shared/inbox/connection";
-import { formatTopLevelHelp } from "./cli";
-import { inboxAttachmentKind, inboxAttachmentNameRefusal } from "@plannotator/core/inbox-types";
-import { formatInboxHelp, INBOX_HELP_CODE_EXAMPLES, INBOX_HELP_MCP_URL, INBOX_QUESTION_EXAMPLE, INBOX_REPLACES_EXAMPLE, TOOL_GUIDE } from "./inbox-help";
-import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
 import { createAgentEnvironmentFor } from "@plannotator/server/inbox-agents";
+import { INBOX_FILLED_ARGUMENTS } from "@plannotator/shared/inbox/connection";
+
+import {
+  removeStubbedHtml,
+  stubHookDistHtml,
+} from "../../../tests/helpers/hook-dist-stub";
+import { formatTopLevelHelp } from "./cli";
+import {
+  formatInboxHelp,
+  INBOX_HELP_CODE_EXAMPLES,
+  INBOX_HELP_MCP_URL,
+  INBOX_QUESTION_EXAMPLE,
+  INBOX_REPLACES_EXAMPLE,
+  TOOL_GUIDE,
+} from "./inbox-help";
 
 const entry = resolve(import.meta.dir, "index.ts");
 const COMMAND = ["/opt/example bin/plannotator"];
 const DATA_DIR = "/home/someone/.plannotator";
 /** A scratch home for the note section's paths: the guide reads where each agent's file is, never the real home. */
-const NOTE_HOME = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-help-home-")));
+const NOTE_HOME = realpathSync(
+  mkdtempSync(join(tmpdir(), "plannotator-help-home-"))
+);
 mkdirSync(join(NOTE_HOME, ".codex"), { recursive: true });
 writeFileSync(join(NOTE_HOME, ".codex", "AGENTS.md"), "Mine.\n");
 const help = formatInboxHelp({
   command: COMMAND,
   dataDir: DATA_DIR,
   platform: "linux",
-  agentEnvironment: createAgentEnvironmentFor({ platform: "linux", homeDir: NOTE_HOME, env: { HOME: NOTE_HOME, PATH: "" } }),
+  agentEnvironment: createAgentEnvironmentFor({
+    platform: "linux",
+    homeDir: NOTE_HOME,
+    env: { HOME: NOTE_HOME, PATH: "" },
+  }),
 });
 
 let root = "";
@@ -49,7 +89,10 @@ beforeAll(() => {
   // Nothing here may reach the real tailscale CLI: a trap fails loudly first on PATH.
   trapBin = join(root, "bin");
   mkdirSync(trapBin);
-  writeFileSync(join(trapBin, "tailscale"), "#!/bin/sh\necho 'inbox-help.test: tailscale must not run' >&2\nexit 97\n");
+  writeFileSync(
+    join(trapBin, "tailscale"),
+    "#!/bin/sh\necho 'inbox-help.test: tailscale must not run' >&2\nexit 97\n"
+  );
   chmodSync(join(trapBin, "tailscale"), 0o755);
   // The CLI imports the built HTML; --help never reads it.
   stubs = stubHookDistHtml();
@@ -67,18 +110,31 @@ describe("the guide against what it describes", () => {
     const savedTailscale = process.env.PLANNOTATOR_INBOX_TAILSCALE;
     process.env.PATH = `${trapBin}:${savedPath ?? ""}`;
     delete process.env.PLANNOTATOR_INBOX_TAILSCALE;
-    const server = await startInboxServer({ dataDir: join(root, "served-data") });
+    const server = await startInboxServer({
+      dataDir: join(root, "served-data"),
+    });
     const client = new Client({ name: "inbox-help-test", version: "1.0.0" });
     try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`)));
+      await client.connect(
+        new StreamableHTTPClientTransport(
+          new URL(`http://127.0.0.1:${server.port}/mcp`)
+        )
+      );
       const { tools } = await client.listTools();
-      expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(TOOL_GUIDE).sort());
+      expect(tools.map((tool) => tool.name).sort()).toEqual(
+        Object.keys(TOOL_GUIDE).sort()
+      );
       for (const tool of tools) {
         expect(help).toContain(`\n### ${tool.name}\n`);
-        const properties = Object.keys((tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {});
+        const properties = Object.keys(
+          (tool.inputSchema as { properties?: Record<string, unknown> })
+            .properties ?? {}
+        );
         const guide = TOOL_GUIDE[tool.name as keyof typeof TOOL_GUIDE];
         for (const arg of guide.args) {
-          expect(properties, `${tool.name} has no argument ${arg}`).toContain(arg);
+          expect(properties, `${tool.name} has no argument ${arg}`).toContain(
+            arg
+          );
         }
         // And the reverse: every served argument is named, filled for the agent, or explained in the tool's lines.
         const text = guide.lines.join("\n");
@@ -87,14 +143,18 @@ describe("the guide against what it describes", () => {
             guide.args.includes(property) ||
             (INBOX_FILLED_ARGUMENTS as readonly string[]).includes(property) ||
             text.includes(`\`${property}\``);
-          expect(covered, `${tool.name}'s argument ${property} is not in the guide`).toBe(true);
+          expect(
+            covered,
+            `${tool.name}'s argument ${property} is not in the guide`
+          ).toBe(true);
         }
       }
     } finally {
       await client.close();
       server.stop();
       process.env.PATH = savedPath;
-      if (savedTailscale === undefined) delete process.env.PLANNOTATOR_INBOX_TAILSCALE;
+      if (savedTailscale === undefined)
+        delete process.env.PLANNOTATOR_INBOX_TAILSCALE;
       else process.env.PLANNOTATOR_INBOX_TAILSCALE = savedTailscale;
     }
   });
@@ -112,14 +172,23 @@ describe("the guide against what it describes", () => {
   });
 
   test("lists every harness, each with the setup harnessPanel gives this binary", () => {
-    const ctx = { command: [...COMMAND, "inbox", "mcp"], mcpUrl: INBOX_HELP_MCP_URL, platform: "linux" as const };
+    const ctx = {
+      command: [...COMMAND, "inbox", "mcp"],
+      mcpUrl: INBOX_HELP_MCP_URL,
+      platform: "linux" as const,
+    };
     for (const harness of HARNESSES) {
-      const line = help.split("\n").find((candidate) => candidate.startsWith(`- **${harness.label}**: `));
+      const line = help
+        .split("\n")
+        .find((candidate) => candidate.startsWith(`- **${harness.label}**: `));
       expect(line, harness.label).toBeDefined();
       // A command artefact (or the "Another way" one when the panel leads with a link) appears whole.
       const panel = harnessPanel(harness.id, ctx);
-      const command = panel.artefacts.find((artefact) => artefact.kind === "code") ?? panel.another?.body;
-      if (command?.kind === "code" && !command.text.includes("\n")) expect(line).toContain(command.text);
+      const command =
+        panel.artefacts.find((artefact) => artefact.kind === "code") ??
+        panel.another?.body;
+      if (command?.kind === "code" && !command.text.includes("\n"))
+        expect(line).toContain(command.text);
     }
     // The stdio entry names this binary, quoted for a shell.
     expect(help).toContain(shellLine([...COMMAND, "inbox", "mcp"]));
@@ -127,19 +196,36 @@ describe("the guide against what it describes", () => {
 
   test("lists where each agent's note would go on this computer, and how --notes adds it", () => {
     expect(help).toContain("`plannotator inbox --notes <ids>`");
-    expect(help).toContain("- Codex (`codex`): `~/.codex/AGENTS.md`, adds a marked section.");
-    expect(help).toContain("- Gemini CLI (`gemini`): `~/.gemini/GEMINI.md`, creates the file.");
-    expect(help).toContain("- Claude Code (`claude-code`): `~/.claude/rules/plannotator-inbox.md`, creates the file.");
-    expect(help).toMatch(/- OpenCode \(`opencode`\): none\. Creating this file would stop OpenCode 1/);
+    expect(help).toContain(
+      "- Codex (`codex`): `~/.codex/AGENTS.md`, adds a marked section."
+    );
+    expect(help).toContain(
+      "- Gemini CLI (`gemini`): `~/.gemini/GEMINI.md`, creates the file."
+    );
+    expect(help).toContain(
+      "- Claude Code (`claude-code`): `~/.claude/rules/plannotator-inbox.md`, creates the file."
+    );
+    expect(help).toMatch(
+      /- OpenCode \(`opencode`\): none\. Creating this file would stop OpenCode 1/
+    );
   });
 
   test("names every flag and subcommand the inbox parser accepts", () => {
-    const parser = readFileSync(resolve(import.meta.dir, "inbox-command.ts"), "utf-8");
-    const flags = [...parser.matchAll(/arg === "(--[a-z][a-z0-9-]*)"/g)].map((m) => m[1]!);
-    const subcommands = [...parser.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/g)].map((m) => m[1]!);
+    const parser = readFileSync(
+      resolve(import.meta.dir, "inbox-command.ts"),
+      "utf-8"
+    );
+    const flags = [...parser.matchAll(/arg === "(--[a-z][a-z0-9-]*)"/g)].map(
+      (m) => m[1]!
+    );
+    const subcommands = [
+      ...parser.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/g),
+    ].map((m) => m[1]!);
     expect(flags.length).toBeGreaterThan(0);
-    for (const flag of flags) expect(help).toContain(`plannotator inbox ${flag}`);
-    for (const sub of subcommands) expect(help).toContain(`plannotator inbox ${sub}`);
+    for (const flag of flags)
+      expect(help).toContain(`plannotator inbox ${flag}`);
+    for (const sub of subcommands)
+      expect(help).toContain(`plannotator inbox ${sub}`);
   });
 
   test("names the data dir it was given", () => {
@@ -149,22 +235,40 @@ describe("the guide against what it describes", () => {
 
   test("its Inbox-only question example reads as Stopped, Holds up and a decision to record", () => {
     expect(help).toContain(`\`\`\`markdown\n${INBOX_QUESTION_EXAMPLE}\n\`\`\``);
-    const [question, ...rest] = parseInboxQuestionBlocks(INBOX_QUESTION_EXAMPLE);
+    const [question, ...rest] = parseInboxQuestionBlocks(
+      INBOX_QUESTION_EXAMPLE
+    );
     expect(rest).toEqual([]);
-    expect(question!.prompt).toBe("Which queue should failed webhook deliveries retry on?");
-    expect(question!.stopped).toBe("the retry worker cannot start until this is settled");
-    expect(question!.holds_up).toEqual(["webhook-retries", "delivery-dashboard"]);
+    expect(question!.prompt).toBe(
+      "Which queue should failed webhook deliveries retry on?"
+    );
+    expect(question!.stopped).toBe(
+      "the retry worker cannot start until this is settled"
+    );
+    expect(question!.holds_up).toEqual([
+      "webhook-retries",
+      "delivery-dashboard",
+    ]);
     expect(question!.decision_on_answer).toBe(true);
-    expect(question!.parsed.choices.map((choice) => choice.label)).toEqual(["The existing jobs queue", "A dedicated retries queue"]);
+    expect(question!.parsed.choices.map((choice) => choice.label)).toEqual([
+      "The existing jobs queue",
+      "A dedicated retries queue",
+    ]);
     // The example models the context rule: what the choice affects, plus a link to an attached file.
-    expect(question!.parsed.context).toContain("[The load test](load-test.html)");
+    expect(question!.parsed.context).toContain(
+      "[The load test](load-test.html)"
+    );
   });
 
   test("its replacing example reads as a question with a Replaces: id, never as its prompt", () => {
     expect(help).toContain(`\`\`\`markdown\n${INBOX_REPLACES_EXAMPLE}\n\`\`\``);
-    const [question, ...rest] = parseInboxQuestionBlocks(INBOX_REPLACES_EXAMPLE);
+    const [question, ...rest] = parseInboxQuestionBlocks(
+      INBOX_REPLACES_EXAMPLE
+    );
     expect(rest).toEqual([]);
-    expect(question!.prompt).toBe("How many times should the jobs queue retry a webhook before it gives up?");
+    expect(question!.prompt).toBe(
+      "How many times should the jobs queue retry a webhook before it gives up?"
+    );
     expect(question!.replaces).toHaveLength(1);
     expect(parseInboxSupersedeRef(question!.replaces[0])).not.toBeNull();
     expect(question!.parsed.context ?? "").not.toContain("Replaces");
@@ -181,15 +285,27 @@ describe("plannotator inbox --help as a process", () => {
     const dataDir = join(root, "cli-data");
     const home = join(root, "home");
     mkdirSync(home, { recursive: true });
-    for (const argv of [["inbox", "--help"], ["inbox", "mcp", "--help"]]) {
+    for (const argv of [
+      ["inbox", "--help"],
+      ["inbox", "mcp", "--help"],
+    ]) {
       const proc = Bun.spawn([process.execPath, entry, ...argv], {
         cwd: root,
-        env: { PATH: `${trapBin}:${process.env.PATH ?? "/usr/bin:/bin"}`, HOME: home, TMPDIR: tmpdir(), PLANNOTATOR_DATA_DIR: dataDir },
+        env: {
+          PATH: `${trapBin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+          HOME: home,
+          TMPDIR: tmpdir(),
+          PLANNOTATOR_DATA_DIR: dataDir,
+        },
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
       });
-      const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+      const [stdout, stderr, code] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
       expect(code, stderr).toBe(0);
       expect(stderr).toBe("");
       expect(stdout).toContain(QUESTION_AUTHORING_GUIDE);

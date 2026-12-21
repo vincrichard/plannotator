@@ -41,7 +41,7 @@ startAnnotateServer({ markdown, filePath, ... })
 `packages/server/annotate.ts` starts a Bun HTTP server on a random port (or a fixed port in remote mode). It serves:
 
 | Endpoint | Method | Purpose |
-|----------|--------|---------|
+| --- | --- | --- |
 | `/api/plan` | GET | Returns `{ plan, mode: "annotate", filePath, ... }` |
 | `/api/feedback` | POST | Receives the exported annotations |
 | `/api/image` | GET | Serves local images by path |
@@ -65,11 +65,11 @@ Everything else works the same as plan review: the markdown is parsed into block
 
 The annotation tools are identical to plan review:
 
-| Mode | Behavior |
-|------|----------|
-| **Select** | Select text, then choose an annotation type from the toolbar |
-| **Redline** | Select text to instantly mark it for deletion |
-| **Comment** | Select text to jump straight to adding a comment |
+| Mode        | Behavior                                                     |
+| ----------- | ------------------------------------------------------------ |
+| **Select**  | Select text, then choose an annotation type from the toolbar |
+| **Redline** | Select text to instantly mark it for deletion                |
+| **Comment** | Select text to jump straight to adding a comment             |
 
 Annotation types:
 
@@ -97,7 +97,9 @@ I've reviewed this plan and have 2 pieces of feedback:
 
 ## 1. Remove this
 ```
+
 the selected text
+
 ```
 > I don't want this in the plan.
 
@@ -160,7 +162,7 @@ Agent receives structured feedback, acts on it
 ## Key files
 
 | File | Role |
-|------|------|
+| --- | --- |
 | `apps/hook/server/index.ts` | CLI entry point, `annotate` subcommand |
 | `packages/server/annotate.ts` | Annotate server implementation |
 | `packages/editor/App.tsx` | Frontend — detects `annotateMode`, adjusts UI |
@@ -174,7 +176,7 @@ Agent receives structured feedback, acts on it
 The annotate server respects the same environment variables as plan review:
 
 | Variable | Description |
-|----------|-------------|
+| --- | --- |
 | `PLANNOTATOR_REMOTE` | Set to `1` / `true` for remote mode, `0` / `false` for local mode, or leave unset for SSH auto-detection (fixed port in remote mode; browser behavior depends on the environment) |
 | `PLANNOTATOR_PORT` | Fixed port (default: random locally, `19432` for remote) |
 | `PLANNOTATOR_BROWSER` | Custom browser to open the UI in |

@@ -10,11 +10,19 @@
  * than as a body with no way to know its mode. Expired guides are deleted
  * lazily on read.
  */
-import { isStoredGuideExpired, type GuideStore, type StoredGuideMeta } from '../core/storage';
+import {
+  isStoredGuideExpired,
+  type GuideStore,
+  type StoredGuideMeta,
+} from "../core/storage";
 
 /** The slice of `R2Bucket` this store touches; typed structurally so tests can hand in a fake without the Workers types. */
 export interface R2GuideBucket {
-  put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  put(
+    key: string,
+    value: string,
+    options?: { httpMetadata?: { contentType?: string } }
+  ): Promise<unknown>;
   get(key: string): Promise<{ text(): Promise<string> } | null>;
   delete(keys: string | string[]): Promise<void>;
 }
@@ -22,7 +30,7 @@ export interface R2GuideBucket {
 export class R2GuideStore implements GuideStore {
   constructor(
     private readonly bucket: R2GuideBucket,
-    private readonly now: () => number = () => Date.now(),
+    private readonly now: () => number = () => Date.now()
   ) {}
 
   private bodyKey(id: string): string {
@@ -34,13 +42,19 @@ export class R2GuideStore implements GuideStore {
   }
 
   async put(id: string, body: string, meta: StoredGuideMeta): Promise<void> {
-    await this.bucket.put(this.metaKey(id), JSON.stringify(meta), { httpMetadata: { contentType: 'application/json' } });
+    await this.bucket.put(this.metaKey(id), JSON.stringify(meta), {
+      httpMetadata: { contentType: "application/json" },
+    });
     await this.bucket.put(this.bodyKey(id), body, {
-      httpMetadata: { contentType: meta.mode === 'plain' ? 'application/json' : 'text/plain' },
+      httpMetadata: {
+        contentType: meta.mode === "plain" ? "application/json" : "text/plain",
+      },
     });
   }
 
-  async get(id: string): Promise<{ body: string; meta: StoredGuideMeta } | null> {
+  async get(
+    id: string
+  ): Promise<{ body: string; meta: StoredGuideMeta } | null> {
     const metaObject = await this.bucket.get(this.metaKey(id));
     if (!metaObject) return null;
     let meta: StoredGuideMeta;

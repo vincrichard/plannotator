@@ -6,9 +6,10 @@
  * POSTs captured selections to the plannotator server through the cookie proxy.
  */
 
-import * as vscode from "vscode";
-import * as path from "path";
 import * as http from "http";
+import * as path from "path";
+
+import * as vscode from "vscode";
 
 // ── State ──────────────────────────────────────────────────────────
 
@@ -43,7 +44,7 @@ function createController(): void {
 
   commentController = vscode.comments.createCommentController(
     "plannotator",
-    "Plannotator",
+    "Plannotator"
   );
 
   // No commentingRangeProvider — we don't show the + gutter icons on every line.
@@ -57,11 +58,11 @@ function createController(): void {
 
 export function registerEditorAnnotationCommand(
   context: vscode.ExtensionContext,
-  log: vscode.LogOutputChannel,
+  log: vscode.LogOutputChannel
 ): void {
   // Create decoration type with gutter icon
   const gutterIconPath = vscode.Uri.file(
-    path.join(context.extensionPath, "images", "annotation-gutter.svg"),
+    path.join(context.extensionPath, "images", "annotation-gutter.svg")
   );
 
   annotationDecorationType = vscode.window.createTextEditorDecorationType({
@@ -105,7 +106,7 @@ export function registerEditorAnnotationCommand(
           activeProxyPort,
           "POST",
           "/api/editor-annotation",
-          body,
+          body
         );
         const { id } = JSON.parse(responseBody);
 
@@ -124,16 +125,14 @@ export function registerEditorAnnotationCommand(
         addDecoration(thread.uri, range);
 
         log.info(
-          `[editor-annotation] added: ${filePath}:${lineStart}-${lineEnd}`,
+          `[editor-annotation] added: ${filePath}:${lineStart}-${lineEnd}`
         );
       } catch (err) {
         log.error(`[editor-annotation] failed: ${err}`);
-        vscode.window.showErrorMessage(
-          "Plannotator: Failed to add annotation",
-        );
+        vscode.window.showErrorMessage("Plannotator: Failed to add annotation");
         thread.dispose();
       }
-    },
+    }
   );
   context.subscriptions.push(submitCommand);
 
@@ -150,7 +149,7 @@ export function registerEditorAnnotationCommand(
           await requestProxy(
             activeProxyPort,
             "DELETE",
-            `/api/editor-annotation?id=${encodeURIComponent(id)}`,
+            `/api/editor-annotation?id=${encodeURIComponent(id)}`
           );
         } catch (err) {
           log.error(`[editor-annotation] delete failed: ${err}`);
@@ -162,7 +161,7 @@ export function registerEditorAnnotationCommand(
         removeDecoration(thread.uri, thread.range);
       }
       thread.dispose();
-    },
+    }
   );
   context.subscriptions.push(deleteCommand);
 
@@ -173,7 +172,7 @@ export function registerEditorAnnotationCommand(
     async () => {
       if (activeProxyPort === null) {
         vscode.window.showInformationMessage(
-          "No active Plannotator session. Open a plan review first.",
+          "No active Plannotator session. Open a plan review first."
         );
         return;
       }
@@ -181,7 +180,7 @@ export function registerEditorAnnotationCommand(
       const editor = vscode.window.activeTextEditor;
       if (!editor || editor.selection.isEmpty) {
         vscode.window.showInformationMessage(
-          "Select text in the editor first.",
+          "Select text in the editor first."
         );
         return;
       }
@@ -189,11 +188,15 @@ export function registerEditorAnnotationCommand(
       // Create a comment thread at the selection — opens expanded with input ready
       const range = new vscode.Range(
         editor.selection.start,
-        editor.selection.end,
+        editor.selection.end
       );
-      const thread = commentController!.createCommentThread(editor.document.uri, range, []);
+      const thread = commentController!.createCommentThread(
+        editor.document.uri,
+        range,
+        []
+      );
       thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
-    },
+    }
   );
   context.subscriptions.push(addCommand);
 
@@ -207,7 +210,7 @@ export function registerEditorAnnotationCommand(
 
         const action = new vscode.CodeAction(
           "Plannotator: Annotate Selection",
-          vscode.CodeActionKind.RefactorInline,
+          vscode.CodeActionKind.RefactorInline
         );
         action.command = {
           command: "plannotator-webview.addEditorAnnotation",
@@ -216,7 +219,7 @@ export function registerEditorAnnotationCommand(
         return [action];
       },
     },
-    { providedCodeActionKinds: [vscode.CodeActionKind.RefactorInline] },
+    { providedCodeActionKinds: [vscode.CodeActionKind.RefactorInline] }
   );
   context.subscriptions.push(codeActionProvider);
 
@@ -224,7 +227,7 @@ export function registerEditorAnnotationCommand(
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor) refreshDecorations(editor);
-    }),
+    })
   );
 }
 
@@ -238,7 +241,7 @@ function addDecoration(uri: vscode.Uri, range: vscode.Range): void {
 
   // Apply to visible editor if it matches
   const editor = vscode.window.visibleTextEditors.find(
-    (e) => e.document.uri.toString() === key,
+    (e) => e.document.uri.toString() === key
   );
   if (editor) refreshDecorations(editor);
 }
@@ -248,14 +251,12 @@ function removeDecoration(uri: vscode.Uri, range: vscode.Range): void {
   const ranges = decoratedRanges.get(key);
   if (!ranges) return;
 
-  const idx = ranges.findIndex(
-    (r) => r.isEqual(range),
-  );
+  const idx = ranges.findIndex((r) => r.isEqual(range));
   if (idx !== -1) ranges.splice(idx, 1);
   if (ranges.length === 0) decoratedRanges.delete(key);
 
   const editor = vscode.window.visibleTextEditors.find(
-    (e) => e.document.uri.toString() === key,
+    (e) => e.document.uri.toString() === key
   );
   if (editor) refreshDecorations(editor);
 }
@@ -290,7 +291,7 @@ function requestProxy(
   port: number,
   method: string,
   urlPath: string,
-  body?: string,
+  body?: string
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string | number> = {};
@@ -311,7 +312,7 @@ function requestProxy(
             reject(new Error(`HTTP ${res.statusCode}: ${data}`));
           }
         });
-      },
+      }
     );
     req.on("error", reject);
     if (body) req.write(body);

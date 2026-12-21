@@ -35,10 +35,13 @@ Default config:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "plan-agent",
-      "planningAgents": ["plan"]
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "plan-agent",
+        "planningAgents": ["plan"]
+      }
+    ]
   ]
 }
 ```
@@ -49,10 +52,13 @@ If you use other OpenCode plugins, keep everything in the same `plugin` array an
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "plan-agent",
-      "planningAgents": ["plan", "sisyphus"]
-    }],
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "plan-agent",
+        "planningAgents": ["plan", "sisyphus"]
+      }
+    ],
     "@tarquinen/opencode-dcp@latest",
     "octto",
     "oh-my-opencode-slim"
@@ -68,9 +74,12 @@ If you want the old broad behavior:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "all-agents"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "all-agents"
+      }
+    ]
   ]
 }
 ```
@@ -81,9 +90,12 @@ If you want commands only:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "manual"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "manual"
+      }
+    ]
   ]
 }
 ```
@@ -94,9 +106,12 @@ If you want the tool registered but want to manage prompts and permissions yours
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "user-managed"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "user-managed"
+      }
+    ]
   ]
 }
 ```
@@ -109,10 +124,13 @@ OpenCode's built-in `plan` agent is always included in `plan-agent` mode. If you
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "plan-agent",
-      "planningAgents": ["planner", "sisyphus"]
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "plan-agent",
+        "planningAgents": ["planner", "sisyphus"]
+      }
+    ]
   ]
 }
 ```
@@ -123,10 +141,13 @@ With other plugins, the same rule applies. Only the Plannotator entry becomes a 
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "plan-agent",
-      "planningAgents": ["planner", "sisyphus"]
-    }],
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "plan-agent",
+        "planningAgents": ["planner", "sisyphus"]
+      }
+    ],
     "oh-my-opencode-slim",
     "openviking-opencode"
   ]

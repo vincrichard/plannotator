@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import React from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { act } from "react";
 
-import { useFileBrowser, type UseFileBrowserReturn } from "./useFileBrowser";
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
 import type { VaultNode } from "../types";
+import { useFileBrowser, type UseFileBrowserReturn } from "./useFileBrowser";
 
 const hasDom = typeof document !== "undefined";
 const realFetch = globalThis.fetch;
@@ -37,7 +38,8 @@ function response(body: unknown, status = 200): Response {
 
 function installFetchResponses(responses: Response[]): string[] {
   const calls: string[] = [];
-  const nextFetch = async () => responses.shift() ?? response({ error: "unexpected fetch" }, 500);
+  const nextFetch = async () =>
+    responses.shift() ?? response({ error: "unexpected fetch" }, 500);
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     calls.push(String(input));
     return nextFetch();
@@ -80,7 +82,11 @@ function deferred<T>(): {
   return { promise, resolve, reject };
 }
 
-function Harness({ resultRef }: { resultRef: { current: UseFileBrowserReturn | null } }) {
+function Harness({
+  resultRef,
+}: {
+  resultRef: { current: UseFileBrowserReturn | null };
+}) {
   resultRef.current = useFileBrowser();
   return null;
 }
@@ -111,14 +117,15 @@ async function mountHook(): Promise<{
 async function fetchTree(
   browser: UseFileBrowserReturn,
   dirPath: string,
-  options?: { quiet?: boolean },
+  options?: { quiet?: boolean }
 ): Promise<void> {
   await act(async () => {
     await (browser.fetchTree(dirPath, options) as unknown as Promise<void>);
   });
 }
 
-const tick = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+const tick = (ms: number) =>
+  act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -129,207 +136,248 @@ afterEach(() => {
 });
 
 describe("useFileBrowser", () => {
-  test.skipIf(!hasDom)("waits for the initial tree fetch before opening the live watcher", async () => {
-    installMockEventSource();
-    const dirPath = "/tmp/plannotator-docs";
-    const pending = deferred<Response>();
-    const calls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      calls.push(String(input));
-      return pending.promise;
-    }) as unknown as typeof fetch;
+  test.skipIf(!hasDom)(
+    "waits for the initial tree fetch before opening the live watcher",
+    async () => {
+      installMockEventSource();
+      const dirPath = "/tmp/plannotator-docs";
+      const pending = deferred<Response>();
+      const calls: string[] = [];
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        calls.push(String(input));
+        return pending.promise;
+      }) as unknown as typeof fetch;
 
-    const session = await mountHook();
-    await act(async () => {
-      session.result.current!.fetchAll([dirPath]);
-    });
-    await tick(0);
-
-    expect(calls).toHaveLength(1);
-    expect(session.result.current!.dirs[0]).toMatchObject({ path: dirPath, isLoading: true });
-    expect(MockEventSource.instances).toHaveLength(0);
-
-    await act(async () => {
-      pending.resolve(response({ tree: [] }));
+      const session = await mountHook();
+      await act(async () => {
+        session.result.current!.fetchAll([dirPath]);
+      });
       await tick(0);
-    });
-    await tick(0);
 
-    expect(session.result.current!.dirs[0]).toMatchObject({ path: dirPath, isLoading: false, error: null });
-    expect(MockEventSource.instances).toHaveLength(1);
-    expect(MockEventSource.instances[0]?.url).toContain("/api/reference/files/stream?");
+      expect(calls).toHaveLength(1);
+      expect(session.result.current!.dirs[0]).toMatchObject({
+        path: dirPath,
+        isLoading: true,
+      });
+      expect(MockEventSource.instances).toHaveLength(0);
 
-    await session.unmount();
-  });
+      await act(async () => {
+        pending.resolve(response({ tree: [] }));
+        await tick(0);
+      });
+      await tick(0);
 
-  test.skipIf(!hasDom)("waits for all initial folder snapshots before opening the live watcher", async () => {
-    installMockEventSource();
-    const firstDir = "/tmp/plannotator-docs-a";
-    const secondDir = "/tmp/plannotator-docs-b";
-    const first = deferred<Response>();
-    const second = deferred<Response>();
-    const pending = [first.promise, second.promise];
-    const calls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      calls.push(String(input));
-      return pending.shift() ?? response({ error: "unexpected fetch" }, 500);
-    }) as unknown as typeof fetch;
+      expect(session.result.current!.dirs[0]).toMatchObject({
+        path: dirPath,
+        isLoading: false,
+        error: null,
+      });
+      expect(MockEventSource.instances).toHaveLength(1);
+      expect(MockEventSource.instances[0]?.url).toContain(
+        "/api/reference/files/stream?"
+      );
 
-    const session = await mountHook();
-    await act(async () => {
-      session.result.current!.fetchAll([firstDir, secondDir]);
-    });
-    await tick(0);
+      await session.unmount();
+    }
+  );
 
-    expect(calls).toHaveLength(2);
-    expect(MockEventSource.instances).toHaveLength(0);
+  test.skipIf(!hasDom)(
+    "waits for all initial folder snapshots before opening the live watcher",
+    async () => {
+      installMockEventSource();
+      const firstDir = "/tmp/plannotator-docs-a";
+      const secondDir = "/tmp/plannotator-docs-b";
+      const first = deferred<Response>();
+      const second = deferred<Response>();
+      const pending = [first.promise, second.promise];
+      const calls: string[] = [];
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        calls.push(String(input));
+        return pending.shift() ?? response({ error: "unexpected fetch" }, 500);
+      }) as unknown as typeof fetch;
 
-    await act(async () => {
-      first.resolve(response({ tree: [{ type: "file", name: "a.md", path: "a.md" }] }));
-      await Promise.resolve();
-    });
-    await tick(0);
+      const session = await mountHook();
+      await act(async () => {
+        session.result.current!.fetchAll([firstDir, secondDir]);
+      });
+      await tick(0);
 
-    expect(session.result.current!.dirs.find((dir) => dir.path === firstDir)).toMatchObject({
-      isLoading: false,
-      hasLoadedTree: true,
-    });
-    expect(session.result.current!.dirs.find((dir) => dir.path === secondDir)).toMatchObject({
-      isLoading: true,
-      hasLoadedTree: false,
-    });
-    expect(MockEventSource.instances).toHaveLength(0);
+      expect(calls).toHaveLength(2);
+      expect(MockEventSource.instances).toHaveLength(0);
 
-    await act(async () => {
-      second.resolve(response({ tree: [{ type: "file", name: "b.md", path: "b.md" }] }));
-      await Promise.resolve();
-    });
-    await tick(0);
+      await act(async () => {
+        first.resolve(
+          response({ tree: [{ type: "file", name: "a.md", path: "a.md" }] })
+        );
+        await Promise.resolve();
+      });
+      await tick(0);
 
-    expect(MockEventSource.instances).toHaveLength(1);
-    expect(MockEventSource.instances[0]?.url).toContain(encodeURIComponent(firstDir));
-    expect(MockEventSource.instances[0]?.url).toContain(encodeURIComponent(secondDir));
+      expect(
+        session.result.current!.dirs.find((dir) => dir.path === firstDir)
+      ).toMatchObject({
+        isLoading: false,
+        hasLoadedTree: true,
+      });
+      expect(
+        session.result.current!.dirs.find((dir) => dir.path === secondDir)
+      ).toMatchObject({
+        isLoading: true,
+        hasLoadedTree: false,
+      });
+      expect(MockEventSource.instances).toHaveLength(0);
 
-    await session.unmount();
-  });
+      await act(async () => {
+        second.resolve(
+          response({ tree: [{ type: "file", name: "b.md", path: "b.md" }] })
+        );
+        await Promise.resolve();
+      });
+      await tick(0);
 
-  test.skipIf(!hasDom)("quiet invalid-directory refresh clears stale files", async () => {
-    const dirPath = "/tmp/plannotator-docs";
-    const tree: VaultNode[] = [{ type: "file", name: "a.md", path: "a.md" }];
-    installFetchResponses([
-      response({
+      expect(MockEventSource.instances).toHaveLength(1);
+      expect(MockEventSource.instances[0]?.url).toContain(
+        encodeURIComponent(firstDir)
+      );
+      expect(MockEventSource.instances[0]?.url).toContain(
+        encodeURIComponent(secondDir)
+      );
+
+      await session.unmount();
+    }
+  );
+
+  test.skipIf(!hasDom)(
+    "quiet invalid-directory refresh clears stale files",
+    async () => {
+      const dirPath = "/tmp/plannotator-docs";
+      const tree: VaultNode[] = [{ type: "file", name: "a.md", path: "a.md" }];
+      installFetchResponses([
+        response({
+          tree,
+          workspaceStatus: {
+            available: true,
+            rootPath: dirPath,
+            files: {},
+            totals: { files: 0, additions: 0, deletions: 0 },
+          },
+        }),
+        response({ error: "Invalid directory path" }, 400),
+      ]);
+
+      const session = await mountHook();
+      await fetchTree(session.result.current!, dirPath);
+      expect(session.result.current!.dirs[0]?.tree).toEqual(tree);
+      expect(session.result.current!.dirs[0]?.error).toBeNull();
+
+      await fetchTree(session.result.current!, dirPath, { quiet: true });
+      expect(session.result.current!.dirs[0]).toMatchObject({
+        path: dirPath,
+        tree: [],
+        error: "Invalid directory path",
+      });
+      expect(session.result.current!.dirs[0]?.workspaceStatus).toBeUndefined();
+
+      await session.unmount();
+    }
+  );
+
+  test.skipIf(!hasDom)(
+    "quiet server failure preserves the previous tree",
+    async () => {
+      const dirPath = "/tmp/plannotator-docs";
+      const tree: VaultNode[] = [{ type: "file", name: "a.md", path: "a.md" }];
+      installFetchResponses([
+        response({ tree }),
+        response({ error: "Failed to list directory files" }, 500),
+      ]);
+
+      const session = await mountHook();
+      await fetchTree(session.result.current!, dirPath);
+      await fetchTree(session.result.current!, dirPath, { quiet: true });
+
+      expect(session.result.current!.dirs[0]).toMatchObject({
+        path: dirPath,
         tree,
-        workspaceStatus: {
-          available: true,
-          rootPath: dirPath,
-          files: {},
-          totals: { files: 0, additions: 0, deletions: 0 },
-        },
-      }),
-      response({ error: "Invalid directory path" }, 400),
-    ]);
+        error: null,
+      });
 
-    const session = await mountHook();
-    await fetchTree(session.result.current!, dirPath);
-    expect(session.result.current!.dirs[0]?.tree).toEqual(tree);
-    expect(session.result.current!.dirs[0]?.error).toBeNull();
+      await session.unmount();
+    }
+  );
 
-    await fetchTree(session.result.current!, dirPath, { quiet: true });
-    expect(session.result.current!.dirs[0]).toMatchObject({
-      path: dirPath,
-      tree: [],
-      error: "Invalid directory path",
-    });
-    expect(session.result.current!.dirs[0]?.workspaceStatus).toBeUndefined();
+  test.skipIf(!hasDom)(
+    "refreshes after an SSE ready event from reconnect",
+    async () => {
+      installMockEventSource();
+      const dirPath = "/tmp/plannotator-docs";
+      const initialTree: VaultNode[] = [
+        { type: "file", name: "a.md", path: "a.md" },
+      ];
+      const reconnectedTree: VaultNode[] = [
+        { type: "file", name: "a.md", path: "a.md" },
+        { type: "file", name: "b.md", path: "b.md" },
+      ];
+      const calls = installFetchResponses([
+        response({ tree: initialTree }),
+        response({ tree: reconnectedTree }),
+      ]);
 
-    await session.unmount();
-  });
+      const session = await mountHook();
+      await fetchTree(session.result.current!, dirPath);
+      await tick(0);
 
-  test.skipIf(!hasDom)("quiet server failure preserves the previous tree", async () => {
-    const dirPath = "/tmp/plannotator-docs";
-    const tree: VaultNode[] = [{ type: "file", name: "a.md", path: "a.md" }];
-    installFetchResponses([
-      response({ tree }),
-      response({ error: "Failed to list directory files" }, 500),
-    ]);
+      const source = MockEventSource.instances[0];
+      expect(source?.url).toContain("/api/reference/files/stream?");
+      expect(session.result.current!.dirs[0]?.tree).toEqual(initialTree);
+      expect(calls).toHaveLength(1);
 
-    const session = await mountHook();
-    await fetchTree(session.result.current!, dirPath);
-    await fetchTree(session.result.current!, dirPath, { quiet: true });
+      source!.emit({ type: "ready", dirPath });
+      await tick(150);
+      expect(calls).toHaveLength(1);
+      expect(session.result.current!.dirs[0]?.tree).toEqual(initialTree);
 
-    expect(session.result.current!.dirs[0]).toMatchObject({
-      path: dirPath,
-      tree,
-      error: null,
-    });
+      source!.emit({ type: "ready", dirPath });
+      await tick(150);
+      expect(calls).toHaveLength(2);
+      expect(session.result.current!.dirs[0]?.tree).toEqual(reconnectedTree);
 
-    await session.unmount();
-  });
+      await session.unmount();
+    }
+  );
 
-  test.skipIf(!hasDom)("refreshes after an SSE ready event from reconnect", async () => {
-    installMockEventSource();
-    const dirPath = "/tmp/plannotator-docs";
-    const initialTree: VaultNode[] = [{ type: "file", name: "a.md", path: "a.md" }];
-    const reconnectedTree: VaultNode[] = [
-      { type: "file", name: "a.md", path: "a.md" },
-      { type: "file", name: "b.md", path: "b.md" },
-    ];
-    const calls = installFetchResponses([
-      response({ tree: initialTree }),
-      response({ tree: reconnectedTree }),
-    ]);
+  test.skipIf(!hasDom)(
+    "waits for the first tree snapshot before opening the live stream",
+    async () => {
+      installMockEventSource();
+      const dirPath = "/tmp/plannotator-docs";
+      const tree: VaultNode[] = [{ type: "file", name: "a.md", path: "a.md" }];
+      const deferred = installDeferredFetch();
 
-    const session = await mountHook();
-    await fetchTree(session.result.current!, dirPath);
-    await tick(0);
+      const session = await mountHook();
+      await act(async () => {
+        session.result.current!.fetchTree(dirPath);
+        await Promise.resolve();
+      });
 
-    const source = MockEventSource.instances[0];
-    expect(source?.url).toContain("/api/reference/files/stream?");
-    expect(session.result.current!.dirs[0]?.tree).toEqual(initialTree);
-    expect(calls).toHaveLength(1);
+      expect(deferred.calls).toHaveLength(1);
+      expect(session.result.current!.dirs[0]).toMatchObject({
+        path: dirPath,
+        isLoading: true,
+      });
+      expect(MockEventSource.instances).toHaveLength(0);
 
-    source!.emit({ type: "ready", dirPath });
-    await tick(150);
-    expect(calls).toHaveLength(1);
-    expect(session.result.current!.dirs[0]?.tree).toEqual(initialTree);
+      deferred.resolve(response({ tree }));
+      await tick(0);
 
-    source!.emit({ type: "ready", dirPath });
-    await tick(150);
-    expect(calls).toHaveLength(2);
-    expect(session.result.current!.dirs[0]?.tree).toEqual(reconnectedTree);
+      expect(session.result.current!.dirs[0]).toMatchObject({
+        path: dirPath,
+        isLoading: false,
+        hasLoadedTree: true,
+      });
+      expect(MockEventSource.instances).toHaveLength(1);
 
-    await session.unmount();
-  });
-
-  test.skipIf(!hasDom)("waits for the first tree snapshot before opening the live stream", async () => {
-    installMockEventSource();
-    const dirPath = "/tmp/plannotator-docs";
-    const tree: VaultNode[] = [{ type: "file", name: "a.md", path: "a.md" }];
-    const deferred = installDeferredFetch();
-
-    const session = await mountHook();
-    await act(async () => {
-      session.result.current!.fetchTree(dirPath);
-      await Promise.resolve();
-    });
-
-    expect(deferred.calls).toHaveLength(1);
-    expect(session.result.current!.dirs[0]).toMatchObject({
-      path: dirPath,
-      isLoading: true,
-    });
-    expect(MockEventSource.instances).toHaveLength(0);
-
-    deferred.resolve(response({ tree }));
-    await tick(0);
-
-    expect(session.result.current!.dirs[0]).toMatchObject({
-      path: dirPath,
-      isLoading: false,
-      hasLoadedTree: true,
-    });
-    expect(MockEventSource.instances).toHaveLength(1);
-
-    await session.unmount();
-  });
+      await session.unmount();
+    }
+  );
 });

@@ -14,7 +14,7 @@ Plannotator has three components. Only the hook is required.
 ## Components
 
 | Component | Required | What it does |
-|-----------|----------|--------------|
+| --- | --- | --- |
 | Hook | Yes | Local binary that intercepts `ExitPlanMode`, runs the review UI |
 | Share Portal | Optional | Static site that renders shared plans. When you open a share link, this is what loads in your browser. |
 | Paste Service | Optional | Storage backend for the share portal. When a plan is too large for a URL, the paste service holds the compressed data and the portal fetches it on load. |
@@ -72,6 +72,7 @@ Configure the CloudFront distribution to return `/index.html` for 404s (SPA rout
 #### Vercel / Netlify / Cloudflare Pages
 
 Point to the repository root:
+
 - **Build command**: `bun run build:portal`
 - **Output directory**: `apps/portal/dist`
 
@@ -95,7 +96,7 @@ Pastes stored to `~/.plannotator/pastes/` by default.
 ### Configuration
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PASTE_PORT` | `19433` | Server port |
 | `PASTE_DATA_DIR` | `~/.plannotator/pastes` | Storage directory |
 | `PASTE_TTL_DAYS` | `7` | Auto-delete after N days |

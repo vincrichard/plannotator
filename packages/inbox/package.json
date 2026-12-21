@@ -1,17 +1,17 @@
 {
   "name": "@plannotator/inbox",
-  "private": true,
   "version": "0.0.1",
+  "private": true,
   "type": "module",
-  "exports": {
-    ".": "./index.ts",
-    "./harnesses": "./harnesses.ts",
-    "./inbox.css": "./inbox.css"
-  },
   "imports": {
     "#guide-reader": "./guide/GuideReader.tsx",
     "#surface-guide-reader": "./guide/SurfaceGuideReader.tsx",
     "#search-palette": "./search/SearchPalette.tsx"
+  },
+  "exports": {
+    ".": "./index.ts",
+    "./harnesses": "./harnesses.ts",
+    "./inbox.css": "./inbox.css"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

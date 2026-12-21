@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+
 import { PFM_REMINDER, composeImproveContext } from "./pfm-reminder";
 import { parseQuestionBlock } from "./question-block";
 
@@ -37,11 +38,16 @@ describe("PFM_REMINDER", () => {
     expect(start).toBeGreaterThan(-1);
     const end = lines.indexOf("  :::", start + 1);
     expect(end).toBeGreaterThan(start);
-    const body = lines.slice(start + 1, end).map((l) => l.replace(/^ {2}/, "")).join("\n");
+    const body = lines
+      .slice(start + 1, end)
+      .map((l) => l.replace(/^ {2}/, ""))
+      .join("\n");
     const parsed = parseQuestionBlock("question", body);
     expect(parsed?.kind).toBe("single");
     expect(parsed?.choices.length).toBe(2);
-    expect(parsed?.choices.filter((c) => c.recommended).map((c) => c.label)).toEqual(["Redis"]);
+    expect(
+      parsed?.choices.filter((c) => c.recommended).map((c) => c.label)
+    ).toEqual(["Redis"]);
     // The example models the rule it states: no bare question.
     expect(parsed?.context.trim()).not.toBe("");
     expect(PFM_REMINDER).toContain("Never send a bare question");
@@ -51,8 +57,14 @@ describe("PFM_REMINDER", () => {
   test("is static, so a prompt cache prefix never varies between requests", () => {
     // The reminder is injected on every EnterPlanMode / system transform;
     // any per-request text (a date, a path, a counter) would break caching.
-    const a = composeImproveContext({ pfmEnabled: true, improvementHookContent: null });
-    const b = composeImproveContext({ pfmEnabled: true, improvementHookContent: null });
+    const a = composeImproveContext({
+      pfmEnabled: true,
+      improvementHookContent: null,
+    });
+    const b = composeImproveContext({
+      pfmEnabled: true,
+      improvementHookContent: null,
+    });
     expect(a).toBe(b);
     expect(PFM_REMINDER).not.toMatch(/\{\{|\$\{/);
   });
@@ -66,13 +78,13 @@ describe("PFM_REMINDER", () => {
 describe("composeImproveContext", () => {
   test("returns null when nothing is enabled", () => {
     expect(
-      composeImproveContext({ pfmEnabled: false, improvementHookContent: null }),
+      composeImproveContext({ pfmEnabled: false, improvementHookContent: null })
     ).toBeNull();
   });
 
   test("treats empty improvement-hook content the same as null", () => {
     expect(
-      composeImproveContext({ pfmEnabled: false, improvementHookContent: "" }),
+      composeImproveContext({ pfmEnabled: false, improvementHookContent: "" })
     ).toBeNull();
   });
 
@@ -93,7 +105,9 @@ describe("composeImproveContext", () => {
     });
     expect(ctx).not.toBeNull();
     expect(ctx).toContain("[Plannotator Improvement Hook]");
-    expect(ctx).toContain("The following corrective instructions were generated");
+    expect(ctx).toContain(
+      "The following corrective instructions were generated"
+    );
     expect(ctx).toContain("1. Always include a test plan section.");
     expect(ctx).not.toContain("[Plannotator Flavored Markdown]");
   });

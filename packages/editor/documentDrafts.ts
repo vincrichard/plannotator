@@ -8,9 +8,10 @@
  * merge; useDocumentDrafts does the I/O.
  */
 
-import type { Annotation, ImageAttachment } from '@plannotator/ui/types';
-import type { FeedbackDocuments } from '@plannotator/ui/hooks/useLinkedDoc';
-import { mergeExternalAnnotations } from './feedbackDocuments';
+import type { FeedbackDocuments } from "@plannotator/ui/hooks/useLinkedDoc";
+import type { Annotation, ImageAttachment } from "@plannotator/ui/types";
+
+import { mergeExternalAnnotations } from "./feedbackDocuments";
 
 export interface DocumentDraftState {
   annotations: Annotation[];
@@ -58,7 +59,11 @@ export function planDocumentDraftWrites(input: {
     const previous = input.lastSent.get(path);
     if (previous === next) continue;
     if (previous === undefined && next === EMPTY) continue;
-    writes.push({ path, annotations: state.annotations, globalAttachments: state.globalAttachments });
+    writes.push({
+      path,
+      annotations: state.annotations,
+      globalAttachments: state.globalAttachments,
+    });
     sent.set(path, next);
   }
   for (const [path, previous] of input.lastSent) {
@@ -76,17 +81,27 @@ export function planDocumentDraftWrites(input: {
  */
 export function documentDraftAdditions(
   held: DocumentDraftState,
-  saved: { annotations: unknown; globalAttachments: unknown },
+  saved: { annotations: unknown; globalAttachments: unknown }
 ): DocumentDraftState {
   const heldIds = new Set(held.annotations.map((a) => a.id));
   const heldPaths = new Set(held.globalAttachments.map((g) => g.path));
-  const annotations = (Array.isArray(saved.annotations) ? saved.annotations : []).filter(
+  const annotations = (
+    Array.isArray(saved.annotations) ? saved.annotations : []
+  ).filter(
     (a): a is Annotation =>
-      !!a && typeof a === 'object' && typeof (a as Annotation).id === 'string' && !heldIds.has((a as Annotation).id),
+      !!a &&
+      typeof a === "object" &&
+      typeof (a as Annotation).id === "string" &&
+      !heldIds.has((a as Annotation).id)
   );
-  const globalAttachments = (Array.isArray(saved.globalAttachments) ? saved.globalAttachments : []).filter(
+  const globalAttachments = (
+    Array.isArray(saved.globalAttachments) ? saved.globalAttachments : []
+  ).filter(
     (g): g is ImageAttachment =>
-      !!g && typeof g === 'object' && typeof (g as ImageAttachment).path === 'string' && !heldPaths.has((g as ImageAttachment).path),
+      !!g &&
+      typeof g === "object" &&
+      typeof (g as ImageAttachment).path === "string" &&
+      !heldPaths.has((g as ImageAttachment).path)
   );
   return { annotations, globalAttachments };
 }
@@ -116,7 +131,13 @@ export function composeSessionDraft(input: {
   if (!input.enabled) return input.live;
   const { root, documents } = input.feedbackDocuments;
   const base: DocumentDraftState = root
-    ? { annotations: mergeExternalAnnotations(root.annotations, input.externalAnnotations), globalAttachments: root.globalAttachments }
+    ? {
+        annotations: mergeExternalAnnotations(
+          root.annotations,
+          input.externalAnnotations
+        ),
+        globalAttachments: root.globalAttachments,
+      }
     : input.live;
   const extraAnnotations: Annotation[] = [];
   const extraAttachments: ImageAttachment[] = [];
@@ -125,7 +146,8 @@ export function composeSessionDraft(input: {
     extraAnnotations.push(...state.annotations);
     extraAttachments.push(...state.globalAttachments);
   }
-  if (extraAnnotations.length === 0 && extraAttachments.length === 0) return base;
+  if (extraAnnotations.length === 0 && extraAttachments.length === 0)
+    return base;
   return {
     annotations: [...base.annotations, ...extraAnnotations],
     globalAttachments: [...base.globalAttachments, ...extraAttachments],

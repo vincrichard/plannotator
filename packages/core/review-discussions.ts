@@ -1,12 +1,12 @@
-import type { AgentProvider } from './agent-session';
+import type { AgentProvider } from "./agent-session";
 
 /** Questions are separate from review annotations until explicitly converted. */
 export interface ReviewDiscussionAnchor {
   filePath: string;
   lineStart: number;
   lineEnd: number;
-  side: 'old' | 'new';
-  scope?: 'line' | 'file' | 'general';
+  side: "old" | "new";
+  scope?: "line" | "file" | "general";
   /** Which of the patch's diffs of `filePath` it is on, in patch order, when several commits change that file. */
   fileOccurrence?: number;
   charStart?: number;
@@ -17,7 +17,7 @@ export interface ReviewDiscussionAnchor {
   prNumber?: number;
   prTitle?: string;
   prRepo?: string;
-  diffScope?: 'layer' | 'full-stack';
+  diffScope?: "layer" | "full-stack";
   commitSha?: string;
   commitSubject?: string;
   gitButlerDiffType?: string;
@@ -25,20 +25,24 @@ export interface ReviewDiscussionAnchor {
   gitButlerBase?: string;
   gitButlerSnapshotId?: string;
   anchorText?: string;
-  anchorContext?: { before: (string | null)[]; after: (string | null)[]; hunk?: string };
+  anchorContext?: {
+    before: (string | null)[];
+    after: (string | null)[];
+    hunk?: string;
+  };
   anchorSnapshot?: string;
 }
 
 export interface ReviewDiscussionMessage {
   id: string;
-  role: 'user' | 'assistant';
+  role: "user" | "assistant";
   text: string;
   createdAt: number;
 }
 
 export interface ReviewDiscussionComment extends ReviewDiscussionAnchor {
   id: string;
-  type: 'comment';
+  type: "comment";
   text: string;
   createdAt: number;
 }
@@ -48,9 +52,13 @@ export interface ReviewDiscussion {
   anchor: ReviewDiscussionAnchor;
   snapshotId: string;
   messages: ReviewDiscussionMessage[];
-  status: 'answering' | 'answered' | 'error' | 'resolved' | 'converted';
+  status: "answering" | "answered" | "error" | "resolved" | "converted";
   error?: string;
-  activity?: { startedAt: number; lastActivityAt?: number; waitRequestedAt?: number };
+  activity?: {
+    startedAt: number;
+    lastActivityAt?: number;
+    waitRequestedAt?: number;
+  };
   createdAt: number;
   updatedAt: number;
   annotation?: ReviewDiscussionComment;

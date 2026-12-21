@@ -1,5 +1,5 @@
-import React from 'react';
-import { Button } from '@plannotator/ui/components/ui/button';
+import { Button } from "@plannotator/ui/components/ui/button";
+import React from "react";
 
 export function FolderAnnotationEmptyState({
   compactTouchLayout,
@@ -9,13 +9,13 @@ export function FolderAnnotationEmptyState({
   onChooseFile: () => void;
 }) {
   return (
-    <div className="w-full flex justify-center">
-      <div className="w-full max-w-3xl p-12 text-center text-muted-foreground">
-        <p className="text-lg font-medium mb-2">Select a file to annotate</p>
+    <div className="flex w-full justify-center">
+      <div className="text-muted-foreground w-full max-w-3xl p-12 text-center">
+        <p className="mb-2 text-lg font-medium">Select a file to annotate</p>
         <p className="text-sm">
           {compactTouchLayout
-            ? 'Choose a markdown, text, HTML, or diagram file to begin.'
-            : 'Pick a markdown, HTML, or diagram file from the sidebar to begin.'}
+            ? "Choose a markdown, text, HTML, or diagram file to begin."
+            : "Pick a markdown, HTML, or diagram file from the sidebar to begin."}
         </p>
         {compactTouchLayout && (
           <Button

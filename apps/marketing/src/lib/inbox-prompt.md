@@ -57,7 +57,21 @@ If you have a tool whose name ends in `plannotator_inbox`, call it with `action:
 2. From the person's project folder, run `plannotator inbox mcp < /tmp/plannotator-inbox-first.json` (PowerShell: `Get-Content /path/to/file | plannotator inbox mcp`). It prints one JSON-RPC answer. Keep `result.structuredContent.thread_id`.
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_message","arguments":{"subject":"Your Plannotator Inbox is set up","agent_name":"AGENT_NAME","agent_host":"AGENT_HOST","idempotency_key":"plannotator-inbox-first-v1-AGENT_HOST","body":"This is your Plannotator Inbox. Agents leave you questions, files to annotate and reviews of their work here while they keep working.\n\nClick a choice to answer, then press **Send** (Cmd or Ctrl + Enter). Nothing reaches the agent until you send.\n\n:::question\nWant me to send some of our recent work here so you can see how it works?\n\n- [ ] Yes, send something from what we are working on\n- [ ] No, the setup is enough for now\n\nRecommended: Yes, send something from what we are working on\n:::"}}}
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "send_message",
+    "arguments": {
+      "subject": "Your Plannotator Inbox is set up",
+      "agent_name": "AGENT_NAME",
+      "agent_host": "AGENT_HOST",
+      "idempotency_key": "plannotator-inbox-first-v1-AGENT_HOST",
+      "body": "This is your Plannotator Inbox. Agents leave you questions, files to annotate and reviews of their work here while they keep working.\n\nClick a choice to answer, then press **Send** (Cmd or Ctrl + Enter). Nothing reaches the agent until you send.\n\n:::question\nWant me to send some of our recent work here so you can see how it works?\n\n- [ ] Yes, send something from what we are working on\n- [ ] No, the setup is enough for now\n\nRecommended: Yes, send something from what we are working on\n:::"
+    }
+  }
+}
 ```
 
 If the answer says "Already sent", this setup ran before. Read the thread (`read_thread` with the `thread_id`, sent the same way) and skip step 5 if the person already replied.
@@ -69,7 +83,15 @@ Tell the person: "Your Inbox is set up and I sent you a first message there. Pic
 Call `wait_for_reply` with the `thread_id`, the same way you sent the message. Through the stdio command, pass `timeout_seconds: 45` (lower it if your shell stops commands sooner):
 
 ```json
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait_for_reply","arguments":{"thread_id":"THREAD_ID","timeout_seconds":45}}}
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/call",
+  "params": {
+    "name": "wait_for_reply",
+    "arguments": { "thread_id": "THREAD_ID", "timeout_seconds": 45 }
+  }
+}
 ```
 
 It returns the reply as soon as the person sends it, or `{ "status": "waiting", "cursor": N }`. Then call it again with `"cursor": N`. After about five minutes without a reply, stop and tell the person to say "done" when they have sent it.

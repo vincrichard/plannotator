@@ -26,12 +26,17 @@ function sameKey(name: string): string {
  * Each project's display name by id. `name` (the stored slug) is the fallback
  * when the root has no last segment (a filesystem root).
  */
-export function inboxProjectLabels(projects: readonly { id: string; root: string; name: string }[]): Map<string, string> {
+export function inboxProjectLabels(
+  projects: readonly { id: string; root: string; name: string }[]
+): Map<string, string> {
   const base = new Map<string, { parts: string[]; name: string }>();
   for (const project of projects) {
     const parts = segments(project.root);
     const last = parts[parts.length - 1];
-    base.set(project.id, { parts, name: last ? last.normalize("NFC") : project.name });
+    base.set(project.id, {
+      parts,
+      name: last ? last.normalize("NFC") : project.name,
+    });
   }
   const groups = new Map<string, string[]>();
   for (const [id, { name }] of base) {
@@ -47,11 +52,19 @@ export function inboxProjectLabels(projects: readonly { id: string; root: string
     // The fewest parent folders that tell every project of the group apart.
     const parentsOf = (id: string, depth: number) => {
       const { parts } = base.get(id)!;
-      return parts.slice(Math.max(0, parts.length - 1 - depth), parts.length - 1).join("/");
+      return parts
+        .slice(Math.max(0, parts.length - 1 - depth), parts.length - 1)
+        .join("/");
     };
-    const deepest = Math.max(...ids.map((id) => base.get(id)!.parts.length - 1));
+    const deepest = Math.max(
+      ...ids.map((id) => base.get(id)!.parts.length - 1)
+    );
     let depth = 1;
-    while (depth < deepest && new Set(ids.map((id) => sameKey(parentsOf(id, depth)))).size < ids.length) depth += 1;
+    while (
+      depth < deepest &&
+      new Set(ids.map((id) => sameKey(parentsOf(id, depth)))).size < ids.length
+    )
+      depth += 1;
     for (const id of ids) {
       const parents = parentsOf(id, depth);
       const { name } = base.get(id)!;

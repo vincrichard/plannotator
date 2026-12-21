@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect } from "react";
+
 import type { VersionInfo, VersionEntry } from "../../hooks/usePlanDiff";
 
 interface VersionBrowserProps {
@@ -57,7 +58,7 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
 
   if (!versionInfo) {
     return (
-      <div className="p-4 text-xs text-muted-foreground text-center">
+      <div className="text-muted-foreground p-4 text-center text-xs">
         No version history available.
       </div>
     );
@@ -70,10 +71,10 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
     <div className="p-3">
       {/* Current version info */}
       <div className="mb-3">
-        <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1">
+        <div className="text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase">
           Current Plan
         </div>
-        <div className="text-xs text-foreground">
+        <div className="text-foreground text-xs">
           Version {currentVersion} of {totalVersions}
         </div>
       </div>
@@ -82,7 +83,7 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
       {hasPreviousVersion && !isPlanDiffActive && (
         <button
           onClick={onActivatePlanDiff}
-          className="w-full mb-3 px-3 py-1.5 text-xs font-medium rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors border border-primary/20"
+          className="bg-primary/10 text-primary hover:bg-primary/20 border-primary/20 mb-3 w-full rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
         >
           Show Changes
         </button>
@@ -91,12 +92,12 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
       {/* Version list */}
       {totalVersions > 1 && (
         <div className="mb-3">
-          <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">
+          <div className="text-muted-foreground mb-2 text-[10px] font-medium tracking-wider uppercase">
             Compare Against
           </div>
 
           {isLoading ? (
-            <div className="text-xs text-muted-foreground py-2 text-center">
+            <div className="text-muted-foreground py-2 text-center text-xs">
               Loading...
             </div>
           ) : (
@@ -110,9 +111,9 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
                     <button
                       key={v.version}
                       onClick={() => onSelectBaseVersion(v.version)}
-                      className={`w-full text-left px-2 py-1.5 rounded text-xs transition-colors ${
+                      className={`w-full rounded px-2 py-1.5 text-left text-xs transition-colors ${
                         isSelected
-                          ? "bg-primary/10 text-primary border border-primary/30"
+                          ? "bg-primary/10 text-primary border-primary/30 border"
                           : "text-foreground hover:bg-muted/50 border border-transparent"
                       }`}
                     >
@@ -120,13 +121,15 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
                         <span className="font-medium">
                           v{v.version}
                           {v.version === currentVersion - 1 && (
-                            <span className="ml-1 text-muted-foreground font-normal">
+                            <span className="text-muted-foreground ml-1 font-normal">
                               (previous)
                             </span>
                           )}
                         </span>
-                        <span className="text-[10px] text-muted-foreground">
-                          {fetchingVersion === v.version ? "Loading..." : relativeTime(v.timestamp)}
+                        <span className="text-muted-foreground text-[10px]">
+                          {fetchingVersion === v.version
+                            ? "Loading..."
+                            : relativeTime(v.timestamp)}
                         </span>
                       </div>
                     </button>

@@ -49,7 +49,10 @@ export interface AnnotateClientLeaseTrackerOptions {
   /** Milliseconds to wait after the last client disconnects before expiring. Default 30_000. */
   graceMs?: number;
   /** Injectable scheduler — production uses real timers, tests supply a virtual clock. */
-  setTimer?: (callback: () => void, ms: number) => AnnotateClientLeaseTimerHandle;
+  setTimer?: (
+    callback: () => void,
+    ms: number
+  ) => AnnotateClientLeaseTimerHandle;
   /** Injectable timer cancellation matching `setTimer`. */
   clearTimer?: (handle: AnnotateClientLeaseTimerHandle) => void;
 }
@@ -87,11 +90,14 @@ export interface AnnotateClientLeaseTracker {
  */
 export function createAnnotateClientLeaseTracker(
   onExpire: () => void,
-  options: AnnotateClientLeaseTrackerOptions = {},
+  options: AnnotateClientLeaseTrackerOptions = {}
 ): AnnotateClientLeaseTracker {
   const graceMs = options.graceMs ?? ANNOTATE_CLIENT_LEASE_GRACE_MS;
-  const setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
-  const clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+  const setTimer =
+    options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
+  const clearTimer =
+    options.clearTimer ??
+    ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
 
   let active = 0;
   let cancelled = false;
@@ -171,7 +177,10 @@ export interface AnnotateClientLeaseStreamSessionOptions {
   /** Heartbeat interval. Defaults to `ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS`. */
   heartbeatMs?: number;
   /** Injectable repeating scheduler; production uses real timers. */
-  setHeartbeat?: (callback: () => void, ms: number) => AnnotateClientLeaseTimerHandle;
+  setHeartbeat?: (
+    callback: () => void,
+    ms: number
+  ) => AnnotateClientLeaseTimerHandle;
   /** Injectable cancellation matching `setHeartbeat`. */
   clearHeartbeat?: (handle: AnnotateClientLeaseTimerHandle) => void;
 }
@@ -196,12 +205,14 @@ export interface AnnotateClientLeaseStreamSession {
  * make the gate un-dismissable for the rest of the session.
  */
 export function createAnnotateClientLeaseStreamSession(
-  options: AnnotateClientLeaseStreamSessionOptions,
+  options: AnnotateClientLeaseStreamSessionOptions
 ): AnnotateClientLeaseStreamSession {
   const heartbeatMs = options.heartbeatMs ?? ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS;
-  const setHeartbeat = options.setHeartbeat ?? ((callback, ms) => setInterval(callback, ms));
+  const setHeartbeat =
+    options.setHeartbeat ?? ((callback, ms) => setInterval(callback, ms));
   const clearHeartbeat =
-    options.clearHeartbeat ?? ((handle) => clearInterval(handle as ReturnType<typeof setInterval>));
+    options.clearHeartbeat ??
+    ((handle) => clearInterval(handle as ReturnType<typeof setInterval>));
 
   const release = options.tracker.acquire();
   let closed = false;

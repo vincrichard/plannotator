@@ -9,6 +9,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+
 import {
   buildServeArgs,
   buildServeOffArgs,
@@ -24,7 +25,11 @@ import {
   type TailscaleRunResult,
 } from "./tailscale";
 
-const ok = (stdout: string): TailscaleRunResult => ({ status: 0, stdout, stderr: "" });
+const ok = (stdout: string): TailscaleRunResult => ({
+  status: 0,
+  stdout,
+  stderr: "",
+});
 
 describe("isAutoUrlHost", () => {
   test("matches the sentinel case-insensitively, not hostnames containing it", () => {
@@ -37,17 +42,27 @@ describe("isAutoUrlHost", () => {
 
 describe("parseTailscaleStatusDnsName", () => {
   test("extracts Self.DNSName and strips the FQDN trailing dot", () => {
-    const json = JSON.stringify({ Self: { DNSName: "my-machine.tail1234.ts.net." } });
-    expect(parseTailscaleStatusDnsName(json)).toBe("my-machine.tail1234.ts.net");
+    const json = JSON.stringify({
+      Self: { DNSName: "my-machine.tail1234.ts.net." },
+    });
+    expect(parseTailscaleStatusDnsName(json)).toBe(
+      "my-machine.tail1234.ts.net"
+    );
   });
 
   test("rejects missing Self, non-string, empty, and invalid-host values", () => {
     expect(parseTailscaleStatusDnsName("{}")).toBeUndefined();
-    expect(parseTailscaleStatusDnsName(JSON.stringify({ Self: { DNSName: 42 } }))).toBeUndefined();
-    expect(parseTailscaleStatusDnsName(JSON.stringify({ Self: { DNSName: "." } }))).toBeUndefined();
+    expect(
+      parseTailscaleStatusDnsName(JSON.stringify({ Self: { DNSName: 42 } }))
+    ).toBeUndefined();
+    expect(
+      parseTailscaleStatusDnsName(JSON.stringify({ Self: { DNSName: "." } }))
+    ).toBeUndefined();
     // A host with whitespace could forge extra output lines; fail closed.
     expect(
-      parseTailscaleStatusDnsName(JSON.stringify({ Self: { DNSName: "bad host.ts.net." } })),
+      parseTailscaleStatusDnsName(
+        JSON.stringify({ Self: { DNSName: "bad host.ts.net." } })
+      )
     ).toBeUndefined();
   });
 
@@ -76,7 +91,9 @@ describe("parseTailscaleIpv4", () => {
 describe("parseTailscaleIpv4Output", () => {
   test("requires exactly one valid address line", () => {
     expect(parseTailscaleIpv4Output("100.64.12.5\n")).toBe("100.64.12.5");
-    expect(parseTailscaleIpv4Output("100.64.12.5\n100.64.12.6\n")).toBeUndefined();
+    expect(
+      parseTailscaleIpv4Output("100.64.12.5\n100.64.12.6\n")
+    ).toBeUndefined();
     expect(parseTailscaleIpv4Output("")).toBeUndefined();
   });
 });
@@ -97,13 +114,24 @@ describe("detectTailnetHost", () => {
   });
 
   test("reports a missing CLI as an install hint, not a crash", () => {
-    const enoent = Object.assign(new Error("spawnSync tailscale ENOENT"), { code: "ENOENT" });
-    const result = detectTailnetHost(() => ({ error: enoent, status: null, stdout: "", stderr: "" }));
+    const enoent = Object.assign(new Error("spawnSync tailscale ENOENT"), {
+      code: "ENOENT",
+    });
+    const result = detectTailnetHost(() => ({
+      error: enoent,
+      status: null,
+      stdout: "",
+      stderr: "",
+    }));
     expect("error" in result && result.error).toContain("not found on PATH");
   });
 
   test("reports a not-signed-in daemon via stderr detail", () => {
-    const result = detectTailnetHost(() => ({ status: 1, stdout: "", stderr: "Logged out." }));
+    const result = detectTailnetHost(() => ({
+      status: 1,
+      stdout: "",
+      stderr: "Logged out.",
+    }));
     expect("error" in result && result.error).toContain("Logged out.");
   });
 
@@ -116,9 +144,9 @@ describe("detectTailnetHost", () => {
 
 describe("describeTailscaleFailure", () => {
   test("suggests `tailscale up` when the CLI exits non-zero without detail", () => {
-    expect(describeTailscaleFailure({ status: 1, stdout: "", stderr: "" })).toContain(
-      "tailscale up",
-    );
+    expect(
+      describeTailscaleFailure({ status: 1, stdout: "", stderr: "" })
+    ).toContain("tailscale up");
   });
 });
 
@@ -136,7 +164,12 @@ describe("serve command construction", () => {
   });
 
   test("the Inbox's two-port form: a stable tailnet HTTPS port in front of this run's loopback port", () => {
-    expect(buildServeArgs(52817, 8443)).toEqual(["serve", "--bg", "--https=8443", "http://127.0.0.1:52817"]);
+    expect(buildServeArgs(52817, 8443)).toEqual([
+      "serve",
+      "--bg",
+      "--https=8443",
+      "http://127.0.0.1:52817",
+    ]);
   });
 });
 
@@ -145,21 +178,36 @@ describe("serveStatusProxy", () => {
   const status = JSON.stringify({
     TCP: { "443": { HTTPS: true }, "8443": { HTTPS: true } },
     Web: {
-      "macbook.tail0000.ts.net:443": { Handlers: { "/": { Proxy: "http://127.0.0.1:5274" } } },
-      "macbook.tail0000.ts.net:8443": { Handlers: { "/": { Proxy: "http://127.0.0.1:52817" } } },
+      "macbook.tail0000.ts.net:443": {
+        Handlers: { "/": { Proxy: "http://127.0.0.1:5274" } },
+      },
+      "macbook.tail0000.ts.net:8443": {
+        Handlers: { "/": { Proxy: "http://127.0.0.1:52817" } },
+      },
     },
   });
 
   test("names the proxy target of the mapping on a port, so a caller can tell its own from another's", () => {
-    expect(serveStatusProxy(status, 8443)).toEqual({ state: "mapped", proxy: "http://127.0.0.1:52817" });
-    expect(serveStatusProxy(status, 443)).toEqual({ state: "mapped", proxy: "http://127.0.0.1:5274" });
+    expect(serveStatusProxy(status, 8443)).toEqual({
+      state: "mapped",
+      proxy: "http://127.0.0.1:52817",
+    });
+    expect(serveStatusProxy(status, 443)).toEqual({
+      state: "mapped",
+      proxy: "http://127.0.0.1:5274",
+    });
     expect(serveStatusProxy(status, 9443)).toEqual({ state: "free" });
     expect(serveStatusProxy("null", 8443)).toEqual({ state: "free" });
     expect(serveStatusProxy("not json", 8443)).toEqual({ state: "malformed" });
   });
 
   test("a mapping with no proxy handler (a TCP forward) reads as someone else's", () => {
-    expect(serveStatusProxy(JSON.stringify({ TCP: { "8443": { TCPForward: "127.0.0.1:22" } } }), 8443)).toEqual({ state: "mapped", proxy: "" });
+    expect(
+      serveStatusProxy(
+        JSON.stringify({ TCP: { "8443": { TCPForward: "127.0.0.1:22" } } }),
+        8443
+      )
+    ).toEqual({ state: "mapped", proxy: "" });
   });
 });
 
@@ -167,7 +215,11 @@ describe("checkServeStatusPort", () => {
   test("detects an existing background TCP mapping for the port", () => {
     const json = JSON.stringify({
       TCP: { "8443": { HTTPS: true } },
-      Web: { "host.tail1234.ts.net:8443": { Handlers: { "/": { Proxy: "http://127.0.0.1:3000" } } } },
+      Web: {
+        "host.tail1234.ts.net:8443": {
+          Handlers: { "/": { Proxy: "http://127.0.0.1:3000" } },
+        },
+      },
     });
     expect(checkServeStatusPort(json, 8443)).toBe("conflict");
     expect(checkServeStatusPort(json, 19432)).toBe("free");
@@ -178,7 +230,11 @@ describe("checkServeStatusPort", () => {
       Foreground: {
         "1234567890": {
           TCP: { "8443": { HTTPS: true } },
-          Web: { "host.tail1234.ts.net:8443": { Handlers: { "/": { Proxy: "http://127.0.0.1:9000" } } } },
+          Web: {
+            "host.tail1234.ts.net:8443": {
+              Handlers: { "/": { Proxy: "http://127.0.0.1:9000" } },
+            },
+          },
         },
       },
     });
@@ -189,17 +245,24 @@ describe("checkServeStatusPort", () => {
   test("treats {} and null as honestly-empty config", () => {
     expect(checkServeStatusPort("{}", 19432)).toBe("free");
     expect(checkServeStatusPort("null", 19432)).toBe("free");
-    expect(checkServeStatusPort(JSON.stringify({ TCP: null }), 19432)).toBe("free");
+    expect(checkServeStatusPort(JSON.stringify({ TCP: null }), 19432)).toBe(
+      "free"
+    );
   });
 
   test("fails CLOSED on unrecognized or malformed output", () => {
     expect(checkServeStatusPort("", 19432)).toBe("malformed");
     expect(checkServeStatusPort("No serve config", 19432)).toBe("malformed");
     expect(checkServeStatusPort("[1,2]", 19432)).toBe("malformed");
-    expect(checkServeStatusPort(JSON.stringify({ TCP: "weird" }), 19432)).toBe("malformed");
-    expect(checkServeStatusPort(JSON.stringify({ Foreground: { s1: { TCP: 42 } } }), 19432)).toBe(
-      "malformed",
+    expect(checkServeStatusPort(JSON.stringify({ TCP: "weird" }), 19432)).toBe(
+      "malformed"
     );
+    expect(
+      checkServeStatusPort(
+        JSON.stringify({ Foreground: { s1: { TCP: 42 } } }),
+        19432
+      )
+    ).toBe("malformed");
   });
 });
 
@@ -213,7 +276,9 @@ describe("extractServeHttpsUrl", () => {
       "",
       "Serve started and running in the background.",
     ].join("\n");
-    expect(extractServeHttpsUrl(output, 19432)).toBe("https://my-machine.tail1234.ts.net:19432");
+    expect(extractServeHttpsUrl(output, 19432)).toBe(
+      "https://my-machine.tail1234.ts.net:19432"
+    );
   });
 
   test("skips https URLs for other ports (echoed pre-existing mappings)", () => {
@@ -223,18 +288,22 @@ describe("extractServeHttpsUrl", () => {
       "https://my-machine.tail1234.ts.net:19432/",
       "|-- proxy http://127.0.0.1:19432",
     ].join("\n");
-    expect(extractServeHttpsUrl(output, 19432)).toBe("https://my-machine.tail1234.ts.net:19432");
+    expect(extractServeHttpsUrl(output, 19432)).toBe(
+      "https://my-machine.tail1234.ts.net:19432"
+    );
     expect(extractServeHttpsUrl(output, 4321)).toBeUndefined();
   });
 
   test("port 443 URLs carry no explicit port", () => {
-    expect(extractServeHttpsUrl("https://my-machine.tail1234.ts.net/", 443)).toBe(
-      "https://my-machine.tail1234.ts.net",
-    );
+    expect(
+      extractServeHttpsUrl("https://my-machine.tail1234.ts.net/", 443)
+    ).toBe("https://my-machine.tail1234.ts.net");
   });
 
   test("returns undefined when no valid https URL is present", () => {
     expect(extractServeHttpsUrl("Serve started.", 19432)).toBeUndefined();
-    expect(extractServeHttpsUrl("http://127.0.0.1:19432", 19432)).toBeUndefined();
+    expect(
+      extractServeHttpsUrl("http://127.0.0.1:19432", 19432)
+    ).toBeUndefined();
   });
 });

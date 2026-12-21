@@ -1,6 +1,6 @@
-import React from 'react';
+import React from "react";
 
-export type ReviewPanelView = 'sections' | 'commits' | 'tree';
+export type ReviewPanelView = "sections" | "commits" | "tree";
 
 /**
  * View switcher for the left review panel — Git status ⇄ Commits ⇄ Tree.
@@ -21,8 +21,10 @@ export const PanelViewToggle: React.FC<{
   const segment = (key: ReviewPanelView, label: string, title: string) => (
     <button
       onClick={() => onSelect(key)}
-      className={`flex-1 min-w-0 truncate px-1 py-0.5 rounded-sm text-xs leading-none whitespace-nowrap text-center transition-colors ${
-        view === key ? 'bg-background text-foreground shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground'
+      className={`min-w-0 flex-1 truncate rounded-sm px-1 py-0.5 text-center text-xs leading-none whitespace-nowrap transition-colors ${
+        view === key
+          ? "bg-background text-foreground font-medium shadow-sm"
+          : "text-muted-foreground hover:text-foreground"
       }`}
       title={title}
       aria-pressed={view === key}
@@ -32,10 +34,24 @@ export const PanelViewToggle: React.FC<{
   );
 
   return (
-    <div className="flex w-full items-center bg-muted/50 rounded p-0.5" role="group" aria-label="Panel view">
-      {segment('tree', 'Tree', 'Tree view')}
-      {showSections && segment('sections', 'Git status', 'Git status view (Committed / Changes / Untracked)')}
-      {showCommits && segment('commits', 'Commits', 'Commit history — click a commit to review its diff')}
+    <div
+      className="bg-muted/50 flex w-full items-center rounded p-0.5"
+      role="group"
+      aria-label="Panel view"
+    >
+      {segment("tree", "Tree", "Tree view")}
+      {showSections &&
+        segment(
+          "sections",
+          "Git status",
+          "Git status view (Committed / Changes / Untracked)"
+        )}
+      {showCommits &&
+        segment(
+          "commits",
+          "Commits",
+          "Commit history — click a commit to review its diff"
+        )}
     </div>
   );
 };

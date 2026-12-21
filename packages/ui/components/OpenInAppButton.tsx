@@ -1,16 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Check, Copy, MoreHorizontal } from 'lucide-react';
-import { AppIcon } from './icons/AppIcon';
-import { getLastOpenInApp, setLastOpenInApp } from '../utils/storage';
-import { copyTextToClipboard } from '../utils/clipboard';
-import type { OpenInKind } from '@plannotator/core/open-in-apps';
+import type { OpenInKind } from "@plannotator/core/open-in-apps";
+import { ChevronDown, Check, Copy, MoreHorizontal } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+
+import { copyTextToClipboard } from "../utils/clipboard";
+import { getLastOpenInApp, setLastOpenInApp } from "../utils/storage";
+import { AppIcon } from "./icons/AppIcon";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-} from './ui/dropdown-menu';
+} from "./ui/dropdown-menu";
 
 /**
  * OpenInAppButton — split button + file-actions menu.
@@ -59,7 +60,7 @@ interface OpenInAppsResponse {
 let openInAppsPromise: Promise<OpenInAppsResponse> | null = null;
 function loadOpenInApps(): Promise<OpenInAppsResponse> {
   if (!openInAppsPromise) {
-    openInAppsPromise = fetch('/api/open-in/apps')
+    openInAppsPromise = fetch("/api/open-in/apps")
       .then((r) => r.json())
       .then((data: OpenInAppsResponse) => ({
         available: !!data.available,
@@ -122,9 +123,9 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
   // Resolve the active app: last-used if still detected, else reveal, else first.
   const resolvedId = list.some((a) => a.id === currentId)
     ? currentId
-    : list.some((a) => a.id === 'reveal')
-      ? 'reveal'
-      : (list[0]?.id ?? 'reveal');
+    : list.some((a) => a.id === "reveal")
+      ? "reveal"
+      : (list[0]?.id ?? "reveal");
   const currentApp = list.find((a) => a.id === resolvedId) ?? list[0];
 
   const flashError = (msg: string) => {
@@ -138,19 +139,20 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/open-in', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/open-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ filePath, base: base ?? null, appId }),
       });
-      const data = (await res.json().catch(() => null)) as
-        | { ok: boolean; error?: string }
-        | null;
+      const data = (await res.json().catch(() => null)) as {
+        ok: boolean;
+        error?: string;
+      } | null;
       if (!res.ok || !data || data.ok === false) {
-        flashError(data?.error || 'Failed to open');
+        flashError(data?.error || "Failed to open");
       }
     } catch {
-      flashError('Failed to open');
+      flashError("Failed to open");
     } finally {
       setBusy(false);
     }
@@ -170,14 +172,21 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
 
   // Menu groups: file manager first, then editors, then terminals.
   const grouped = [
-    list.filter((a) => a.kind === 'file-manager'),
-    list.filter((a) => a.kind === 'editor'),
-    list.filter((a) => a.kind === 'terminal'),
+    list.filter((a) => a.kind === "file-manager"),
+    list.filter((a) => a.kind === "editor"),
+    list.filter((a) => a.kind === "terminal"),
   ].filter((g) => g.length > 0);
 
   const Spinner = (
-    <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+    <svg className="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+      <circle
+        className="opacity-25"
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        strokeWidth="4"
+      />
       <path
         className="opacity-75"
         fill="currentColor"
@@ -190,21 +199,27 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
 
   return (
     <div className="flex items-center gap-1">
-      <div className="flex items-center rounded overflow-hidden">
+      <div className="flex items-center overflow-hidden rounded">
         {/* Primary: open in the current app (only when launchable). */}
         {openable && currentApp && (
           <button
             type="button"
             onClick={() => open(resolvedId)}
             disabled={isDisabled}
-            className={`text-xs flex items-center gap-1 py-1 transition-colors text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed ${
-              showLabel ? 'pl-2 pr-1.5' : 'px-1.5'
+            className={`text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-1 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              showLabel ? "pr-1.5 pl-2" : "px-1.5"
             }`}
             title={error ?? currentApp.label}
             aria-label={`Open in ${currentApp.label}`}
           >
-            {busy ? Spinner : <AppIcon id={currentApp.icon} className="w-3.5 h-3.5" />}
-            {showLabel && <span className="whitespace-nowrap">{currentApp.label}</span>}
+            {busy ? (
+              Spinner
+            ) : (
+              <AppIcon id={currentApp.icon} className="h-3.5 w-3.5" />
+            )}
+            {showLabel && (
+              <span className="whitespace-nowrap">{currentApp.label}</span>
+            )}
           </button>
         )}
         {/* Chevron (with primary) or standalone overflow (copy-only). */}
@@ -214,18 +229,18 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
               <button
                 type="button"
                 disabled={isDisabled}
-                className={`text-xs flex items-center py-1 transition-colors text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed ${
-                  openable ? 'px-1 border-l border-border/50' : 'px-1.5'
+                className={`text-muted-foreground hover:text-foreground hover:bg-muted flex items-center py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                  openable ? "border-border/50 border-l px-1" : "px-1.5"
                 }`}
-                title={openable ? 'Open in…' : 'File actions'}
-                aria-label={openable ? 'Choose app to open in' : 'File actions'}
+                title={openable ? "Open in…" : "File actions"}
+                aria-label={openable ? "Choose app to open in" : "File actions"}
               />
             }
           >
             {openable ? (
-              <ChevronDown className="w-3 h-3" />
+              <ChevronDown className="h-3 w-3" />
             ) : (
-              <MoreHorizontal className="w-3.5 h-3.5" />
+              <MoreHorizontal className="h-3.5 w-3.5" />
             )}
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -247,9 +262,11 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
                       onClick={() => selectApp(app.id)}
                       className="text-xs"
                     >
-                      <AppIcon id={app.icon} className="w-4 h-4" />
+                      <AppIcon id={app.icon} className="h-4 w-4" />
                       <span className="flex-1 truncate">{app.label}</span>
-                      {app.id === resolvedId && <Check className="w-3.5 h-3.5 text-foreground" />}
+                      {app.id === resolvedId && (
+                        <Check className="text-foreground h-3.5 w-3.5" />
+                      )}
                     </DropdownMenuItem>
                   ))}
                 </React.Fragment>
@@ -261,7 +278,7 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
                 onClick={() => void copyText(filePath)}
                 className="text-xs"
               >
-                <Copy className="w-4 h-4" />
+                <Copy className="h-4 w-4" />
                 <span className="flex-1">Copy path</span>
               </DropdownMenuItem>
             )}
@@ -271,7 +288,7 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
                 onClick={() => void copyText(diffText)}
                 className="text-xs"
               >
-                <Copy className="w-4 h-4" />
+                <Copy className="h-4 w-4" />
                 <span className="flex-1">Copy file diff</span>
               </DropdownMenuItem>
             )}
@@ -282,7 +299,7 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
         <span
           role="status"
           aria-live="polite"
-          className="text-xs text-destructive truncate max-w-[12rem]"
+          className="text-destructive max-w-[12rem] truncate text-xs"
         >
           {error}
         </span>

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect } from "react";
 
 /**
  * Exit the plan-diff view when the active document loses its diff baseline —
@@ -20,7 +20,7 @@ import { useEffect } from 'react';
 export function usePlanDiffViewAutoExit(
   active: boolean,
   hasPreviousVersion: boolean,
-  exitPlanDiff: () => void,
+  exitPlanDiff: () => void
 ): void {
   useEffect(() => {
     if (active && !hasPreviousVersion) {
@@ -38,7 +38,7 @@ export function usePlanDiffViewAutoExit(
  */
 export function usePlanDiffNavigationAutoExit(
   contentsVisible: boolean,
-  exitPlanDiff: () => void,
+  exitPlanDiff: () => void
 ): void {
   useEffect(() => {
     if (contentsVisible) exitPlanDiff();

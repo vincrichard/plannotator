@@ -1,8 +1,8 @@
-import React, { useCallback } from 'react';
-import { Dialog } from '@base-ui/react/dialog';
+import { Dialog } from "@base-ui/react/dialog";
+import React, { useCallback } from "react";
 
 export const ANNOTATION_SELECTORS = [
-  '.annotation-toolbar',
+  ".annotation-toolbar",
   '[data-comment-popover="true"]',
   '[data-floating-picker="true"]',
   // Transient hidden textarea created by the legacy clipboard fallback
@@ -38,7 +38,7 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
       if (ANNOTATION_SELECTORS.some((sel) => target.closest(sel))) return;
       onClose();
     },
-    [onClose],
+    [onClose]
   );
 
   const handleOpenChange = useCallback(
@@ -48,7 +48,10 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
       // dialog) must not dismiss the popout — the Radix version guarded this
       // via onInteractOutside preventDefault; Base UI expresses it as
       // cancelling the outside-press/focus-out close reason.
-      if (eventDetails.reason === 'outside-press' || eventDetails.reason === 'focus-out') {
+      if (
+        eventDetails.reason === "outside-press" ||
+        eventDetails.reason === "focus-out"
+      ) {
         // For focus events the annotation UI may sit on either side of the
         // event (target = element losing focus, relatedTarget = gaining), so
         // guard both.
@@ -59,7 +62,9 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
         ];
         if (
           candidates.some(
-            (el) => el instanceof Element && ANNOTATION_SELECTORS.some((sel) => el.closest(sel)),
+            (el) =>
+              el instanceof Element &&
+              ANNOTATION_SELECTORS.some((sel) => el.closest(sel))
           )
         ) {
           eventDetails.cancel();
@@ -68,7 +73,7 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
       }
       onClose();
     },
-    [onClose],
+    [onClose]
   );
 
   return (
@@ -83,7 +88,7 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
           aria-hidden="true"
         />
         <Dialog.Popup
-          className={`fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 bg-background border border-border rounded-xl shadow-2xl flex flex-col overflow-hidden ${className ?? 'w-[calc(100vw-4rem)] max-w-[min(calc(100vw-4rem),1500px)] max-h-[calc(100vh-4rem)]'}`}
+          className={`bg-background border-border fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border shadow-2xl ${className ?? "max-h-[calc(100vh-4rem)] w-[calc(100vw-4rem)] max-w-[min(calc(100vw-4rem),1500px)]"}`}
           data-popout="true"
           initialFocus={false}
           {...dataAttributes}
@@ -92,13 +97,23 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
           <Dialog.Close
             render={
               <button
-                className="absolute top-3 right-3 z-20 p-1.5 rounded-md text-muted-foreground/70 hover:bg-muted hover:text-foreground transition-colors"
+                className="text-muted-foreground/70 hover:bg-muted hover:text-foreground absolute top-3 right-3 z-20 rounded-md p-1.5 transition-colors"
                 aria-label="Close"
               />
             }
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            <svg
+              className="h-4 w-4"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M6 18L18 6M6 6l12 12"
+              />
             </svg>
           </Dialog.Close>
 

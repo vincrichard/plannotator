@@ -1,5 +1,10 @@
-import React from 'react';
-import { type QuickLabel, getLabelColors, quickLabelShortcutDigit } from '../utils/quickLabels';
+import React from "react";
+
+import {
+  type QuickLabel,
+  getLabelColors,
+  quickLabelShortcutDigit,
+} from "../utils/quickLabels";
 
 /**
  * Shared vertical label list used by both FloatingQuickLabelPicker
@@ -34,29 +39,35 @@ export const QuickLabelDropdown: React.FC<{
             // what the digit key on each row names.
             key={index}
             onClick={() => onSelect(label)}
-            className="group w-full flex items-center gap-2 px-2 py-[5px] text-left transition-colors hover:bg-muted/60 active:bg-muted"
-            style={animate ? {
-              animationDelay: `${index * 18}ms`,
-              animationName: 'qld-row-in',
-              animationDuration: '0.1s',
-              animationFillMode: 'both',
-              animationTimingFunction: 'ease-out',
-            } : undefined}
+            className="group hover:bg-muted/60 active:bg-muted flex w-full items-center gap-2 px-2 py-[5px] text-left transition-colors"
+            style={
+              animate
+                ? {
+                    animationDelay: `${index * 18}ms`,
+                    animationName: "qld-row-in",
+                    animationDuration: "0.1s",
+                    animationFillMode: "both",
+                    animationTimingFunction: "ease-out",
+                  }
+                : undefined
+            }
           >
             {/* Color accent bar */}
             <span
-              className="w-[3px] self-stretch rounded-full flex-shrink-0"
+              className="w-[3px] flex-shrink-0 self-stretch rounded-full"
               style={{ backgroundColor: colors.text }}
             />
             {/* Emoji */}
-            <span className="text-xs leading-none flex-shrink-0">{label.emoji}</span>
+            <span className="flex-shrink-0 text-xs leading-none">
+              {label.emoji}
+            </span>
             {/* Label text */}
-            <span className="text-[11px] leading-tight text-foreground/85 group-hover:text-foreground truncate flex-1">
+            <span className="text-foreground/85 group-hover:text-foreground flex-1 truncate text-[11px] leading-tight">
               {label.text}
             </span>
             {/* Shortcut hint */}
             {digit && (
-              <span className="text-[9px] tabular-nums text-muted-foreground/40 group-hover:text-muted-foreground/60 flex-shrink-0 font-mono">
+              <span className="text-muted-foreground/40 group-hover:text-muted-foreground/60 flex-shrink-0 font-mono text-[9px] tabular-nums">
                 {digit}
               </span>
             )}

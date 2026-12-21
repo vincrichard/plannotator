@@ -4,4 +4,4 @@
 // dist, and the Nav and the Footer link the page.
 export const INBOX_LAUNCHED = true;
 
-export const INBOX_POST_ID = 'the-age-of-the-inbox';
+export const INBOX_POST_ID = "the-age-of-the-inbox";

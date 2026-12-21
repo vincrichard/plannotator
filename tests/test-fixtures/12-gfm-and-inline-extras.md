@@ -8,7 +8,7 @@ Target ship: end of sprint. Primary owner: @backnotprop. Reviewers: @alice, @bob
 <summary>Files touched in this ship (click to expand)</summary>
 
 | File | Change |
-|---|---|
+| --- | --- |
 | `packages/ui/types.ts` | Added `AlertKind`, `'directive'` union member, `alertKind` + `directiveKind` fields |
 | `packages/ui/utils/parser.ts` | Alert detection on blockquotes, directive container parsing |
 | `packages/ui/utils/slugify.ts` | **new** — `slugifyHeading()` |
@@ -25,7 +25,7 @@ Target ship: end of sprint. Primary owner: @backnotprop. Reviewers: @alice, @bob
 
 ## Why now
 
-Plannotator's reader is where plans *land* — a plan looks wrong here, it reads wrong everywhere. Authors routinely copy-paste from GitHub Issues (#412, #438), internal docs with smart punctuation, and chat threads full of `:emoji:`. Today those snippets render with straight quotes, literal `:wave:` shortcodes, and unlinked `#123` references. It's rough.
+Plannotator's reader is where plans _land_ — a plan looks wrong here, it reads wrong everywhere. Authors routinely copy-paste from GitHub Issues (#412, #438), internal docs with smart punctuation, and chat threads full of `:emoji:`. Today those snippets render with straight quotes, literal `:wave:` shortcodes, and unlinked `#123` references. It's rough.
 
 > [!NOTE]
 > This is scoped to the **reader** only. We're not touching write-path authoring, draft persistence, or the annotation store. Follow-ups for those live in #501 and #512.
@@ -37,7 +37,7 @@ We also heard from @carol that the alert styling looked "AI-templated." That's f
 Eight additive rendering features, zero breaking changes:
 
 | Feature | Shortcut | Example |
-|---|---|---|
+| --- | --- | --- |
 | Heading anchors | automatic | `#why-now` scrolls here |
 | Bare URL autolinks | automatic | https://github.com/backnotprop/plannotator |
 | GitHub alerts | `> [!NOTE]` | see below |
@@ -52,7 +52,7 @@ Eight additive rendering features, zero breaking changes:
 Full picture of everything landing this sprint, follow-ups, and work spilling into v0.20. Expand the popout for sort/filter.
 
 | Area | Feature | Owner | Reviewer | Priority | Status | Effort | Issue | PR | Target | Notes |
-|---|---|---|---|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Reader | Heading anchor ids | @backnotprop | @alice | P0 | Shipped | S | #541 | #597 | v0.19 | `slugifyHeading`, unicode-safe |
 | Reader | Bare URL autolinks | @backnotprop | @alice | P0 | Shipped | S | #542 | #597 | v0.19 | Trailing punctuation trimmed |
 | Reader | GitHub alerts | @backnotprop | @bob | P0 | Shipped | M | #541 | #597 | v0.19 | Primer tokens, Octicons |
@@ -101,7 +101,7 @@ Each PR is under 300 lines and ships with tests. Total new test count: +40. Merg
 
 ### Heading anchors
 
-Every heading now gets a deterministic id derived from its text, so URL fragments work: `plan.html#rollout-plan` jumps directly to that section. Inline markdown (bold, italic, code spans) is stripped before slugging, so `**Install** \`bun\`` becomes `install-bun`, not something gnarly.
+Every heading now gets a deterministic id derived from its text, so URL fragments work: `plan.html#rollout-plan` jumps directly to that section. Inline markdown (bold, italic, code spans) is stripped before slugging, so `**Install** \`bun\``becomes`install-bun`, not something gnarly.
 
 Unicode letters are preserved — `Café` becomes `café`. See #445 for the rationale (a contributor filed the issue after headings in their French-language plan produced empty ids).
 
@@ -183,9 +183,9 @@ Code stays literal. `"don't do this"` inside backticks keeps straight quotes, pr
 
 > [!WARNING]
 > The two real risk vectors we traced during design:
-> 
+>
 > **Annotation text-restoration drift.** Annotations store `originalText` captured from the rendered DOM. If smart punctuation turns `"hello"` into `“hello”`, old annotations made before this ship won't find themselves on reload — they'll silently disappear. Mitigation: text-search fallback normalizes both straight and curly forms during restoration.
-> 
+>
 > **Code-span corruption.** Naïve string replacements on `block.content` would curl quotes inside `` `code` `` spans — wrong. Mitigation: all inline transforms run inside `InlineMarkdown`'s plain-text path, which is only reached after code-span regex has already consumed code content.
 
 Neither risk is theoretical — we hit both during prototyping. See #541's PR description for the specific failing test cases and their fixes.

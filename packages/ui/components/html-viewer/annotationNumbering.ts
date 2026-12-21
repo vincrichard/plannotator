@@ -27,7 +27,7 @@ export const MAX_SYNC_ANNOTATIONS = 512;
  * the export numbers past position 512 still syncs while slots remain.
  */
 export function buildSyncNumbering(
-  annotations: readonly Annotation[],
+  annotations: readonly Annotation[]
 ): Array<{ id: string; number: number }> {
   return annotations
     .map((ann, index) => ({ ann, number: index + 1 }))

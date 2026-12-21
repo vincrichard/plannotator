@@ -4,8 +4,7 @@
 
 **Branch:** `codex/mobile-touch-selection`
 
-**Baseline:** `origin/main` at `eb6a59e2dc6e418c1c4ed7830ee210091d754061`
-**Surfaces:** Markdown Plan Review and Pierre-backed Code Review
+**Baseline:** `origin/main` at `eb6a59e2dc6e418c1c4ed7830ee210091d754061` **Surfaces:** Markdown Plan Review and Pierre-backed Code Review
 
 ## Why this exists
 

@@ -1,12 +1,32 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AIChatEntry, PendingPermission } from '../../hooks/useAIChat';
-import { hasNonInterruptibleSession, type AIProviderOption } from '../../utils/aiProvider';
-import { formatRelativeTime, renderChatMarkdown } from '../../utils/aiChatFormat';
-import { OverlayScrollArea } from '../OverlayScrollArea';
-import { SparklesIcon } from '../SparklesIcon';
-import { AIProviderBar } from './AIProviderBar';
-import { SessionAskActions, SessionAskNote, SessionAskStatus, sessionAskErrorTone, type SessionAskAction } from './SessionAskNotice';
-import { submitHint } from '../../utils/platform';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import type { AIChatEntry, PendingPermission } from "../../hooks/useAIChat";
+import {
+  formatRelativeTime,
+  renderChatMarkdown,
+} from "../../utils/aiChatFormat";
+import {
+  hasNonInterruptibleSession,
+  type AIProviderOption,
+} from "../../utils/aiProvider";
+import { submitHint } from "../../utils/platform";
+import { OverlayScrollArea } from "../OverlayScrollArea";
+import { SparklesIcon } from "../SparklesIcon";
+import { AIProviderBar } from "./AIProviderBar";
+import {
+  SessionAskActions,
+  SessionAskNote,
+  SessionAskStatus,
+  sessionAskErrorTone,
+  type SessionAskAction,
+} from "./SessionAskNotice";
 
 interface DocumentAIChatPanelProps {
   messages: AIChatEntry[];
@@ -18,8 +38,16 @@ interface DocumentAIChatPanelProps {
   permissionRequests?: PendingPermission[];
   onRespondToPermission?: (requestId: string, allow: boolean) => void;
   aiProviders?: AIProviderOption[];
-  aiConfig?: { providerId: string | null; model: string | null; reasoningEffort?: string | null };
-  onAIConfigChange?: (config: { providerId?: string | null; model?: string | null; reasoningEffort?: string | null }) => void;
+  aiConfig?: {
+    providerId: string | null;
+    model: string | null;
+    reasoningEffort?: string | null;
+  };
+  onAIConfigChange?: (config: {
+    providerId?: string | null;
+    model?: string | null;
+    reasoningEffort?: string | null;
+  }) => void;
   /** "Ask this session": the reviewer's choice on a busy answer. */
   onSessionAskAction?: (questionId: string, action: SessionAskAction) => void;
   /** Optional note under the provider bar on how to get "Ask this session" (askSessionSetupHint). */
@@ -31,23 +59,32 @@ function truncate(text: string, max = 180): string {
   return `${text.slice(0, max).trimEnd()}...`;
 }
 
-function formatToolInput(toolName: string, input: Record<string, unknown>): string | null {
+function formatToolInput(
+  toolName: string,
+  input: Record<string, unknown>
+): string | null {
   if (!input || Object.keys(input).length === 0) return null;
 
-  if (toolName === 'Bash' && typeof input.command === 'string') {
+  if (toolName === "Bash" && typeof input.command === "string") {
     return input.command;
   }
-  if ((toolName === 'Read' || toolName === 'Write' || toolName === 'Edit') && typeof input.file_path === 'string') {
+  if (
+    (toolName === "Read" || toolName === "Write" || toolName === "Edit") &&
+    typeof input.file_path === "string"
+  ) {
     return input.file_path;
   }
-  if (toolName === 'Glob' && typeof input.pattern === 'string') {
+  if (toolName === "Glob" && typeof input.pattern === "string") {
     return input.pattern;
   }
-  if (toolName === 'Grep' && typeof input.pattern === 'string') {
-    const path = typeof input.path === 'string' ? ` in ${input.path}` : '';
+  if (toolName === "Grep" && typeof input.pattern === "string") {
+    const path = typeof input.path === "string" ? ` in ${input.path}` : "";
     return `${input.pattern}${path}`;
   }
-  if ((toolName === 'WebFetch' || toolName === 'WebSearch') && typeof input.url === 'string') {
+  if (
+    (toolName === "WebFetch" || toolName === "WebSearch") &&
+    typeof input.url === "string"
+  ) {
     return input.url;
   }
 
@@ -75,49 +112,56 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
   // A session that is never interrupted (T3 Code): Stop only stops listening.
   const listenOnly = hasNonInterruptibleSession(aiProviders);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [generalInput, setGeneralInput] = useState('');
+  const [generalInput, setGeneralInput] = useState("");
   const latestMessage = messages[messages.length - 1];
-  const latestResponseText = latestMessage?.response.text ?? '';
+  const latestResponseText = latestMessage?.response.text ?? "";
 
   useEffect(() => {
     if (!scrollRef.current) return;
-    const last = scrollRef.current.querySelector('[data-ai-message]:last-child');
-    last?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const last = scrollRef.current.querySelector(
+      "[data-ai-message]:last-child"
+    );
+    last?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, latestResponseText]);
 
   const handleGeneralSubmit = useCallback(() => {
     const question = generalInput.trim();
     if (!question || !onAskGeneral) return;
     onAskGeneral(question);
-    setGeneralInput('');
+    setGeneralInput("");
   }, [generalInput, onAskGeneral]);
 
   return (
-    <div className="flex flex-col flex-1 min-h-0">
-      <OverlayScrollArea className="flex-1 min-h-0">
-        <div ref={scrollRef} className="p-2 space-y-3">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <OverlayScrollArea className="min-h-0 flex-1">
+        <div ref={scrollRef} className="space-y-3 p-2">
           {messages.length === 0 && !isCreatingSession && (
-            <div className="flex flex-col items-center justify-center h-48 text-center px-4 text-muted-foreground">
-              <div className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center mb-3">
-                <SparklesIcon className="w-5 h-5" />
+            <div className="text-muted-foreground flex h-48 flex-col items-center justify-center px-4 text-center">
+              <div className="bg-muted/50 mb-3 flex h-10 w-10 items-center justify-center rounded-full">
+                <SparklesIcon className="h-5 w-5" />
               </div>
               <p className="text-xs">
                 {onAskGeneral ? (
-                  <>Select text and click <strong>Ask AI</strong>, or ask a general question below.</>
+                  <>
+                    Select text and click <strong>Ask AI</strong>, or ask a
+                    general question below.
+                  </>
                 ) : (
-                  <>Select text and click <strong>Ask AI</strong>.</>
+                  <>
+                    Select text and click <strong>Ask AI</strong>.
+                  </>
                 )}
               </p>
             </div>
           )}
 
           {isCreatingSession && messages.length === 0 && (
-            <div className="text-xs text-muted-foreground text-center py-4">
+            <div className="text-muted-foreground py-4 text-center text-xs">
               <span className="ai-streaming-cursor" /> Starting AI session...
             </div>
           )}
 
-          {messages.map(entry => (
+          {messages.map((entry) => (
             <DocumentQAPair
               key={entry.question.id}
               entry={entry}
@@ -130,15 +174,17 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
 
       {/* Pending permission requests — pinned just above the input/model bar so
           the user sees them right where they act, not buried at the top. */}
-      {permissionRequests.filter(p => !p.decided).length > 0 && (
-        <div className="border-t border-border/50 p-2 space-y-2">
-          {permissionRequests.filter(p => !p.decided).map(permission => (
-            <PermissionCard
-              key={permission.requestId}
-              permission={permission}
-              onRespond={onRespondToPermission ?? (() => {})}
-            />
-          ))}
+      {permissionRequests.filter((p) => !p.decided).length > 0 && (
+        <div className="border-border/50 space-y-2 border-t p-2">
+          {permissionRequests
+            .filter((p) => !p.decided)
+            .map((permission) => (
+              <PermissionCard
+                key={permission.requestId}
+                permission={permission}
+                onRespond={onRespondToPermission ?? (() => {})}
+              />
+            ))}
         </div>
       )}
 
@@ -149,7 +195,9 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
         selectedReasoningEffort={aiConfig?.reasoningEffort ?? null}
         onProviderChange={(providerId) => onAIConfigChange?.({ providerId })}
         onModelChange={(model) => onAIConfigChange?.({ model })}
-        onReasoningEffortChange={(reasoningEffort) => onAIConfigChange?.({ reasoningEffort })}
+        onReasoningEffortChange={(reasoningEffort) =>
+          onAIConfigChange?.({ reasoningEffort })
+        }
         setupHint={askSessionSetupHint}
       />
 
@@ -175,58 +223,72 @@ const DocumentQAPair = memo<{
 }>(({ entry, onSessionAskAction, canInterrupt }) => {
   const { question, response } = entry;
   const renderedResponse = useMemo(
-    () => response.text ? renderChatMarkdown(response.text) : null,
-    [response.text],
+    () => (response.text ? renderChatMarkdown(response.text) : null),
+    [response.text]
   );
   const scope = question.scope;
 
   return (
-    <div data-ai-message data-question-id={question.id} className="flex flex-col gap-1.5">
-      <div className="p-2.5 rounded-lg border border-transparent hover:bg-muted/30 transition-colors">
-        <div className="flex items-center justify-between gap-2 mb-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            {scope?.kind === 'selection' && (
-              <span className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+    <div
+      data-ai-message
+      data-question-id={question.id}
+      className="flex flex-col gap-1.5"
+    >
+      <div className="hover:bg-muted/30 rounded-lg border border-transparent p-2.5 transition-colors">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {scope?.kind === "selection" && (
+              <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase">
                 selection
               </span>
             )}
             {scope?.label && (
-              <span className="text-[10px] text-muted-foreground truncate">
+              <span className="text-muted-foreground truncate text-[10px]">
                 {scope.label}
               </span>
             )}
           </div>
-          <span className="text-[10px] text-muted-foreground/50 flex-shrink-0">
+          <span className="text-muted-foreground/50 flex-shrink-0 text-[10px]">
             {formatRelativeTime(question.createdAt)}
           </span>
         </div>
         {scope?.text && (
-          <p className="text-[10px] text-muted-foreground/70 border-l border-border pl-2 mb-1.5 line-clamp-3">
+          <p className="text-muted-foreground/70 border-border mb-1.5 line-clamp-3 border-l pl-2 text-[10px]">
             {truncate(scope.text)}
           </p>
         )}
-        <p className="text-xs text-foreground/80 whitespace-pre-wrap">{question.prompt}</p>
+        <p className="text-foreground/80 text-xs whitespace-pre-wrap">
+          {question.prompt}
+        </p>
       </div>
 
-      <div className="group relative p-2.5 rounded-lg border border-border/50 bg-popover/50 hover:bg-muted/30 transition-colors">
+      <div className="group border-border/50 bg-popover/50 hover:bg-muted/30 relative rounded-lg border p-2.5 transition-colors">
         {response.error ? (
           <>
-            <p className={`text-xs ${sessionAskErrorTone(response)}`}>{response.error}</p>
+            <p className={`text-xs ${sessionAskErrorTone(response)}`}>
+              {response.error}
+            </p>
             <SessionAskActions
               response={response}
               canInterrupt={canInterrupt}
-              onAction={onSessionAskAction ? (action) => onSessionAskAction(question.id, action) : undefined}
+              onAction={
+                onSessionAskAction
+                  ? (action) => onSessionAskAction(question.id, action)
+                  : undefined
+              }
             />
           </>
         ) : response.text ? (
           <div className="text-xs">
             {renderedResponse}
-            {response.isStreaming && <span className="ai-streaming-cursor inline-block ml-0.5" />}
+            {response.isStreaming && (
+              <span className="ai-streaming-cursor ml-0.5 inline-block" />
+            )}
           </div>
         ) : response.status ? (
           <SessionAskStatus response={response} />
         ) : response.isStreaming ? (
-          <span className="text-xs text-muted-foreground">
+          <span className="text-muted-foreground text-xs">
             <span className="ai-streaming-cursor" /> Thinking...
           </span>
         ) : null}
@@ -240,35 +302,36 @@ const PermissionCard: React.FC<{
   permission: PendingPermission;
   onRespond: (requestId: string, allow: boolean) => void;
 }> = ({ permission, onRespond }) => {
-  const label = permission.title || permission.displayName || permission.toolName;
+  const label =
+    permission.title || permission.displayName || permission.toolName;
   const toolInput = formatToolInput(permission.toolName, permission.toolInput);
 
   return (
-    <div className="p-2.5 rounded-lg border border-warning/30 bg-warning/5">
-      <p className="text-[10px] font-medium text-warning uppercase tracking-wider mb-1">
+    <div className="border-warning/30 bg-warning/5 rounded-lg border p-2.5">
+      <p className="text-warning mb-1 text-[10px] font-medium tracking-wider uppercase">
         Permission Request
       </p>
-      <p className="text-xs font-mono text-foreground/80 break-all">
-        {label}
-      </p>
+      <p className="text-foreground/80 font-mono text-xs break-all">{label}</p>
       {toolInput && (
-        <p className="mt-1 px-2 py-1 rounded bg-background/60 border border-warning/20 text-[10px] font-mono text-foreground/80 break-all">
+        <p className="bg-background/60 border-warning/20 text-foreground/80 mt-1 rounded border px-2 py-1 font-mono text-[10px] break-all">
           {toolInput}
         </p>
       )}
       {permission.description && (
-        <p className="text-[10px] text-muted-foreground mt-0.5">{permission.description}</p>
+        <p className="text-muted-foreground mt-0.5 text-[10px]">
+          {permission.description}
+        </p>
       )}
-      <div className="flex gap-2 mt-2">
+      <div className="mt-2 flex gap-2">
         <button
           onClick={() => onRespond(permission.requestId, true)}
-          className="flex-1 px-2 py-1.5 rounded-md bg-primary text-primary-foreground text-[10px] font-medium hover:opacity-90 transition-opacity"
+          className="bg-primary text-primary-foreground flex-1 rounded-md px-2 py-1.5 text-[10px] font-medium transition-opacity hover:opacity-90"
         >
           Allow
         </button>
         <button
           onClick={() => onRespond(permission.requestId, false)}
-          className="flex-1 px-2 py-1.5 rounded-md bg-muted text-foreground text-[10px] font-medium hover:bg-muted/80 transition-colors"
+          className="bg-muted text-foreground hover:bg-muted/80 flex-1 rounded-md px-2 py-1.5 text-[10px] font-medium transition-colors"
         >
           Deny
         </button>
@@ -285,18 +348,26 @@ const GeneralInput: React.FC<{
   isStreaming?: boolean;
   onStop?: () => void;
   observationOnly?: boolean;
-}> = ({ value, onChange, onSubmit, disabled, isStreaming, onStop, observationOnly = false }) => {
+}> = ({
+  value,
+  onChange,
+  onSubmit,
+  disabled,
+  isStreaming,
+  onStop,
+  observationOnly = false,
+}) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = 'auto';
+    el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }, [value]);
 
   return (
-    <div className="border-t border-border/50 p-2">
+    <div className="border-border/50 border-t p-2">
       <div className="flex items-end gap-1.5">
         <textarea
           data-pn-mobile-editable="true"
@@ -305,11 +376,16 @@ const GeneralInput: React.FC<{
           onChange={(event) => onChange(event.target.value)}
           placeholder="Ask about this document..."
           rows={1}
-          className="flex-1 px-2.5 py-1.5 bg-muted rounded-md text-xs text-foreground placeholder:text-muted-foreground/50 resize-none focus:outline-none focus:ring-1 focus:ring-primary/50 leading-relaxed"
+          className="bg-muted text-foreground placeholder:text-muted-foreground/50 focus:ring-primary/50 flex-1 resize-none rounded-md px-2.5 py-1.5 text-xs leading-relaxed focus:ring-1 focus:outline-none"
           style={{ maxHeight: 120 }}
           disabled={disabled}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && !disabled) {
+            if (
+              event.key === "Enter" &&
+              (event.metaKey || event.ctrlKey) &&
+              !event.nativeEvent.isComposing &&
+              !disabled
+            ) {
               event.preventDefault();
               onSubmit();
             }
@@ -318,12 +394,22 @@ const GeneralInput: React.FC<{
         {isStreaming && onStop ? (
           <button
             onClick={onStop}
-            className="p-1.5 mb-px rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors flex-shrink-0"
-            title={observationOnly ? 'Stop listening; the question keeps running in the session' : 'Stop generating'}
-            aria-label={observationOnly ? 'Stop listening' : 'Stop generating'}
+            className="text-muted-foreground hover:text-foreground hover:bg-muted mb-px flex-shrink-0 rounded-md p-1.5 transition-colors"
+            title={
+              observationOnly
+                ? "Stop listening; the question keeps running in the session"
+                : "Stop generating"
+            }
+            aria-label={observationOnly ? "Stop listening" : "Stop generating"}
           >
-            {observationOnly && <span className="text-[10px] mr-1">Stop listening</span>}
-            <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+            {observationOnly && (
+              <span className="mr-1 text-[10px]">Stop listening</span>
+            )}
+            <svg
+              className="h-3.5 w-3.5"
+              fill="currentColor"
+              viewBox="0 0 24 24"
+            >
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
           </button>
@@ -331,12 +417,22 @@ const GeneralInput: React.FC<{
           <button
             onClick={onSubmit}
             disabled={disabled || !value.trim()}
-            className="p-1.5 mb-px rounded-md text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted mb-px flex-shrink-0 rounded-md p-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-30"
             title={`Send (${submitHint})`}
             aria-label="Send AI question"
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"
+              />
             </svg>
           </button>
         )}

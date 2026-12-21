@@ -18,21 +18,21 @@
  * worst case is a few wrong context lines until the next diff refresh.)
  */
 
-import { displayPatch } from '@plannotator/shared/patch-hunks';
+import { displayPatch } from "@plannotator/shared/patch-hunks";
 
 const HUNK_HEADER_RE = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/gm;
 
 function countLines(content: string): number {
   if (content.length === 0) return 0;
-  const segments = content.split('\n').length;
+  const segments = content.split("\n").length;
   // A trailing newline does not start an extra line (git semantics).
-  return content.endsWith('\n') ? segments - 1 : segments;
+  return content.endsWith("\n") ? segments - 1 : segments;
 }
 
 export function isContentConsistentWithPatch(
   patch: string,
   oldContent: string | null,
-  newContent: string | null,
+  newContent: string | null
 ): boolean {
   // Only the both-sides case is verifiable from totals alone. One-sided
   // fetches (added / deleted files) pass through — processFile receives a

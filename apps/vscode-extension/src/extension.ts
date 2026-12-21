@@ -1,13 +1,17 @@
-import * as vscode from "vscode";
-import * as path from "path";
 import * as fs from "fs";
 import * as os from "os";
-import { createIpcServer } from "./ipc-server";
-import { createCookieProxy } from "./cookie-proxy";
-import { PanelManager } from "./panel-manager";
-import { setActiveProxyPort, registerEditorAnnotationCommand } from "./editor-annotations";
+import * as path from "path";
+
+import * as vscode from "vscode";
 
 import { getPlannotatorDataDir } from "../../../packages/shared/data-dir";
+import { createCookieProxy } from "./cookie-proxy";
+import {
+  setActiveProxyPort,
+  registerEditorAnnotationCommand,
+} from "./editor-annotations";
+import { createIpcServer } from "./ipc-server";
+import { PanelManager } from "./panel-manager";
 
 const IPC_REGISTRY = path.join(getPlannotatorDataDir(), "vscode-ipc.json");
 
@@ -41,7 +45,9 @@ const COOKIE_KEY = "plannotator-cookies";
 
 const log = vscode.window.createOutputChannel("Plannotator", { log: true });
 
-export async function activate(context: vscode.ExtensionContext): Promise<void> {
+export async function activate(
+  context: vscode.ExtensionContext
+): Promise<void> {
   const panelManager = new PanelManager();
   panelManager.setExtensionPath(context.extensionPath);
 
@@ -94,10 +100,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // Write IPC port to file-based registry so non-terminal processes (e.g. hooks)
   // can discover it without relying on environmentVariableCollection.
-  const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
+  const workspacePath =
+    vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
   if (workspacePath) {
     registerIpcPort(workspacePath, port);
-    context.subscriptions.push({ dispose: () => unregisterIpcPort(workspacePath) });
+    context.subscriptions.push({
+      dispose: () => unregisterIpcPort(workspacePath),
+    });
   }
 
   // Inject env vars into integrated terminals
@@ -109,15 +118,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const routerPath = path.join(binDir, "open-in-vscode");
     context.environmentVariableCollection.replace(
       "PLANNOTATOR_BROWSER",
-      routerPath,
+      routerPath
     );
     context.environmentVariableCollection.replace(
       "PLANNOTATOR_VSCODE_PORT",
-      String(port),
+      String(port)
     );
     context.environmentVariableCollection.prepend(
       "PATH",
-      binDir + path.delimiter,
+      binDir + path.delimiter
     );
   }
 
@@ -135,7 +144,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           vscode.window.showErrorMessage(`Plannotator: ${err}`);
         });
       }
-    },
+    }
   );
   context.subscriptions.push(openCommand);
 

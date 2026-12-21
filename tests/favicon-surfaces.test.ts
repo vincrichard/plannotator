@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { CLASSIC_FAVICON_SVG, FAVICON_PNG_BYTES } from "../packages/core/favicon";
+
+import {
+  CLASSIC_FAVICON_SVG,
+  FAVICON_PNG_BYTES,
+} from "../packages/core/favicon";
 import { normalizeSource } from "./helpers/source-text";
 
 // The two server-served entry points declare no type/sizes: their /favicon.png
@@ -25,13 +29,18 @@ interface PngStats {
   opaquePixels: number;
 }
 
-function paethPredictor(left: number, above: number, upperLeft: number): number {
+function paethPredictor(
+  left: number,
+  above: number,
+  upperLeft: number
+): number {
   const prediction = left + above - upperLeft;
   const leftDistance = Math.abs(prediction - left);
   const aboveDistance = Math.abs(prediction - above);
   const upperLeftDistance = Math.abs(prediction - upperLeft);
 
-  if (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance) return left;
+  if (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance)
+    return left;
   return aboveDistance <= upperLeftDistance ? above : upperLeft;
 }
 
@@ -70,7 +79,8 @@ function inspectRgbaPng(bytes: Uint8Array): PngStats {
     expect(filter).toBeLessThanOrEqual(4);
 
     for (let x = 0; x < stride; x += 1) {
-      const left = x >= bytesPerPixel ? pixels[y * stride + x - bytesPerPixel] : 0;
+      const left =
+        x >= bytesPerPixel ? pixels[y * stride + x - bytesPerPixel] : 0;
       const above = y > 0 ? pixels[(y - 1) * stride + x] : 0;
       const upperLeft =
         y > 0 && x >= bytesPerPixel
@@ -110,30 +120,38 @@ async function readRepoFile(path: string): Promise<Buffer> {
 
 describe("favicon surfaces", () => {
   test("every product HTML entry point references the expected favicon", async () => {
-    for (const path of ["apps/hook/index.html", "apps/review/index.html", "apps/inbox/index.html"]) {
+    for (const path of [
+      "apps/hook/index.html",
+      "apps/review/index.html",
+      "apps/inbox/index.html",
+    ]) {
       const html = normalizeSource((await readRepoFile(path)).toString());
       expect(html).toContain(normalizeSource(SERVED_FAVICON_LINK));
       expect(html).not.toContain(normalizeSource('rel="icon" type='));
     }
 
-    expect(normalizeSource((await readRepoFile("apps/portal/index.html")).toString())).toContain(
-      normalizeSource(STATIC_FAVICON_LINK),
-    );
+    expect(
+      normalizeSource((await readRepoFile("apps/portal/index.html")).toString())
+    ).toContain(normalizeSource(STATIC_FAVICON_LINK));
 
-    expect(normalizeSource((await readRepoFile("apps/marketing/src/layouts/Base.astro")).toString())).toContain(
-      normalizeSource(MARKETING_FAVICON_LINK),
-    );
+    expect(
+      normalizeSource(
+        (await readRepoFile("apps/marketing/src/layouts/Base.astro")).toString()
+      )
+    ).toContain(normalizeSource(MARKETING_FAVICON_LINK));
   });
 
   test("the share portal emits its favicon from the shared application asset", async () => {
-    const portalConfig = normalizeSource((await readRepoFile("apps/portal/vite.config.ts")).toString());
+    const portalConfig = normalizeSource(
+      (await readRepoFile("apps/portal/vite.config.ts")).toString()
+    );
     expect(portalConfig).toContain("fileName:'favicon.png'");
     expect(portalConfig).toContain("source:FAVICON_PNG_BYTES");
   });
 
   test("the shared application favicon is the selected production 64px asset", () => {
     expect(createHash("sha256").update(FAVICON_PNG_BYTES).digest("hex")).toBe(
-      "8467d50dba314f3b72ab73ba37d406baabd8d74ed72529e853613442a8c65073",
+      "8467d50dba314f3b72ab73ba37d406baabd8d74ed72529e853613442a8c65073"
     );
     const stats = inspectRgbaPng(FAVICON_PNG_BYTES);
     expect(stats).toMatchObject({ width: 64, height: 64 });
@@ -147,14 +165,14 @@ describe("favicon surfaces", () => {
     // enumeration alongside the production PNG. Pinned to the exact bytes that
     // shipped at 5b91c543^.
     expect(createHash("sha256").update(CLASSIC_FAVICON_SVG).digest("hex")).toBe(
-      "27d33cff3d4515801f48e1cbaceec777ba802a7d341b22b2c0444d82b303cb49",
+      "27d33cff3d4515801f48e1cbaceec777ba802a7d341b22b2c0444d82b303cb49"
     );
   });
 
   test("the marketing site ships the selected production 256px asset", async () => {
     const favicon = await readRepoFile("apps/marketing/public/favicon.png");
     expect(createHash("sha256").update(favicon).digest("hex")).toBe(
-      "4e99a26b076e421f654df83472c6186b62830d5db8fcd8e97d01947dffac28fd",
+      "4e99a26b076e421f654df83472c6186b62830d5db8fcd8e97d01947dffac28fd"
     );
     const stats = inspectRgbaPng(favicon);
     expect(stats).toMatchObject({ width: 256, height: 256 });

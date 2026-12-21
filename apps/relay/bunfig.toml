@@ -4,4 +4,7 @@
 # tests/package-bunfig.test.ts). The root bunfig skips apps/relay: its proof
 # runs `wrangler dev`, in the relay workflow, from this folder.
 [test]
-preload = ["../../tests/setup/feedback-archive-off.ts", "../../packages/ui/test-setup/happy-dom.ts"]
+preload = [
+  "../../tests/setup/feedback-archive-off.ts",
+  "../../packages/ui/test-setup/happy-dom.ts",
+]

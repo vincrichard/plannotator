@@ -24,19 +24,40 @@
  */
 
 import { inboxId } from "@plannotator/core/inbox-types";
-import { inboxStatus, type InboxRegistryEntry } from "@plannotator/shared/inbox/registry";
-import { INBOX_MAX_REQUEST_BYTES, inboxRequestTooLargeMessage } from "@plannotator/shared/inbox/connection";
+import {
+  INBOX_MAX_REQUEST_BYTES,
+  inboxRequestTooLargeMessage,
+} from "@plannotator/shared/inbox/connection";
+import {
+  inboxStatus,
+  type InboxRegistryEntry,
+} from "@plannotator/shared/inbox/registry";
 
-const FILLED_TOOLS = new Set(["send_message", "read_thread", "wait_for_reply", "list_decisions", "record_decision", "submit_guide"]);
+const FILLED_TOOLS = new Set([
+  "send_message",
+  "read_thread",
+  "wait_for_reply",
+  "list_decisions",
+  "record_decision",
+  "submit_guide",
+]);
 /** The tools that record an author, and so take `agent_host` / `agent_name` (their schemas are strict). */
-const AUTHOR_TOOLS = new Set(["send_message", "record_decision", "submit_guide"]);
+const AUTHOR_TOOLS = new Set([
+  "send_message",
+  "record_decision",
+  "submit_guide",
+]);
 
 /**
  * The hosts whose connections wake a session, with the name each one's
  * `plannotator_inbox` tool sends (`INBOX_AGENT_NAME` in the Claude Code mod,
  * `PI_INBOX_AGENT_NAME`, `OPENCODE_INBOX_AGENT_NAME`).
  */
-export const INBOX_SESSION_HOST_NAMES: Readonly<Record<string, string>> = { "claude-code": "Claude Code", pi: "Pi", opencode: "OpenCode" };
+export const INBOX_SESSION_HOST_NAMES: Readonly<Record<string, string>> = {
+  "claude-code": "Claude Code",
+  pi: "Pi",
+  opencode: "OpenCode",
+};
 
 /** A host session id: what Claude Code, Pi and OpenCode use (UUIDs, `ses_` ids), and nothing that could carry anything else. */
 const HOST_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -55,18 +76,24 @@ export interface InboxHostSession {
  * `PI_SESSION_ID`, which Pi sets on each bash tool call. Anything malformed or
  * naming another host is ignored, never guessed at.
  */
-export function inboxHostSessionFromEnv(env: Record<string, string | undefined>): InboxHostSession | null {
+export function inboxHostSessionFromEnv(
+  env: Record<string, string | undefined>
+): InboxHostSession | null {
   const tag = env.PLANNOTATOR_SESSION_TAG;
   if (typeof tag === "string") {
     const colon = tag.indexOf(":");
     const host = colon > 0 ? tag.slice(0, colon) : "";
     const session = tag.slice(colon + 1);
-    if (Object.hasOwn(INBOX_SESSION_HOST_NAMES, host) && HOST_SESSION_ID.test(session)) {
+    if (
+      Object.hasOwn(INBOX_SESSION_HOST_NAMES, host) &&
+      HOST_SESSION_ID.test(session)
+    ) {
       return { host, session, name: INBOX_SESSION_HOST_NAMES[host]! };
     }
   }
   const pi = env.PI_SESSION_ID;
-  if (typeof pi === "string" && HOST_SESSION_ID.test(pi)) return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi! };
+  if (typeof pi === "string" && HOST_SESSION_ID.test(pi))
+    return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi! };
   return null;
 }
 /** The 2026-07-28 per-request envelope's protocol-version key. */
@@ -83,10 +110,24 @@ export interface InboxMcpShimOptions {
   write?: (line: string) => void;
 }
 
-type JsonRpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown>; result?: Record<string, unknown> };
+type JsonRpc = {
+  jsonrpc?: string;
+  id?: string | number | null;
+  method?: string;
+  params?: Record<string, unknown>;
+  result?: Record<string, unknown>;
+};
 
-function rpcError(id: string | number | null | undefined, message: string, code = -32603): string {
-  return JSON.stringify({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+function rpcError(
+  id: string | number | null | undefined,
+  message: string,
+  code = -32603
+): string {
+  return JSON.stringify({
+    jsonrpc: "2.0",
+    id: id ?? null,
+    error: { code, message },
+  });
 }
 
 /**
@@ -97,14 +138,26 @@ function rpcError(id: string | number | null | undefined, message: string, code 
  * not that session, and a reply to it must not wake the session), and then its
  * host and name are filled too on the tools that record an author.
  */
-export function fillInboxToolArguments(message: JsonRpc, cwd: string, own: string, hostSession?: InboxHostSession | null): JsonRpc {
+export function fillInboxToolArguments(
+  message: JsonRpc,
+  cwd: string,
+  own: string,
+  hostSession?: InboxHostSession | null
+): JsonRpc {
   if (message.method !== "tools/call" || !message.params) return message;
   const name = message.params.name;
   if (typeof name !== "string" || !FILLED_TOOLS.has(name)) return message;
-  const args = { ...((message.params.arguments as Record<string, unknown> | undefined) ?? {}) };
-  if (args.project_path === undefined && args.reply_to === undefined) args.project_path = cwd;
+  const args = {
+    ...((message.params.arguments as Record<string, unknown> | undefined) ??
+      {}),
+  };
+  if (args.project_path === undefined && args.reply_to === undefined)
+    args.project_path = cwd;
   if (args.agent_session === undefined) {
-    if (hostSession && (args.agent_host === undefined || args.agent_host === hostSession.host)) {
+    if (
+      hostSession &&
+      (args.agent_host === undefined || args.agent_host === hostSession.host)
+    ) {
       args.agent_session = hostSession.session;
       if (AUTHOR_TOOLS.has(name)) {
         args.agent_host = hostSession.host;
@@ -131,10 +184,13 @@ function sseMessages(text: string): string[] {
   return out;
 }
 
-export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<void> {
+export async function runInboxMcpShim(
+  options: InboxMcpShimOptions
+): Promise<void> {
   const own = inboxId("ses");
   const hostSession = options.hostSession ?? null;
-  const write = options.write ?? ((line: string) => void process.stdout.write(`${line}\n`));
+  const write =
+    options.write ?? ((line: string) => void process.stdout.write(`${line}\n`));
   let negotiatedVersion: string | null = null;
 
   const entry = async (): Promise<InboxRegistryEntry> => {
@@ -151,29 +207,49 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
       write(rpcError(null, "Parse error", -32700));
       return;
     }
-    const isRequest = message && typeof message === "object" && "id" in message && typeof message.method === "string";
-    const outgoing = fillInboxToolArguments(message, options.cwd, own, hostSession);
+    const isRequest =
+      message &&
+      typeof message === "object" &&
+      "id" in message &&
+      typeof message.method === "string";
+    const outgoing = fillInboxToolArguments(
+      message,
+      options.cwd,
+      own,
+      hostSession
+    );
     let target: InboxRegistryEntry;
     try {
       target = await entry();
     } catch (error) {
-      if (isRequest) write(rpcError(message.id, `Plannotator Inbox is not running: ${error instanceof Error ? error.message : String(error)}`));
+      if (isRequest)
+        write(
+          rpcError(
+            message.id,
+            `Plannotator Inbox is not running: ${error instanceof Error ? error.message : String(error)}`
+          )
+        );
       return;
     }
     // Refused before anything is sent: the Inbox would answer 413 to it anyway.
     const body = JSON.stringify(outgoing);
     const bytes = Buffer.byteLength(body);
     if (bytes > INBOX_MAX_REQUEST_BYTES) {
-      if (isRequest) write(rpcError(message.id, inboxRequestTooLargeMessage(bytes), -32600));
+      if (isRequest)
+        write(rpcError(message.id, inboxRequestTooLargeMessage(bytes), -32600));
       return;
     }
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
     };
-    const envelopeVersion = (outgoing.params?._meta as Record<string, unknown> | undefined)?.[PROTOCOL_VERSION_META_KEY];
-    if (typeof envelopeVersion === "string") headers["MCP-Protocol-Version"] = envelopeVersion;
-    else if (negotiatedVersion && outgoing.method !== "initialize") headers["MCP-Protocol-Version"] = negotiatedVersion;
+    const envelopeVersion = (
+      outgoing.params?._meta as Record<string, unknown> | undefined
+    )?.[PROTOCOL_VERSION_META_KEY];
+    if (typeof envelopeVersion === "string")
+      headers["MCP-Protocol-Version"] = envelopeVersion;
+    else if (negotiatedVersion && outgoing.method !== "initialize")
+      headers["MCP-Protocol-Version"] = negotiatedVersion;
 
     let response: Response;
     try {
@@ -183,13 +259,23 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
         body,
       });
     } catch (error) {
-      if (isRequest) write(rpcError(message.id, `Plannotator Inbox did not answer: ${error instanceof Error ? error.message : String(error)}`));
+      if (isRequest)
+        write(
+          rpcError(
+            message.id,
+            `Plannotator Inbox did not answer: ${error instanceof Error ? error.message : String(error)}`
+          )
+        );
       return;
     }
     if (response.status === 202) return;
     const text = await response.text();
     const type = response.headers.get("content-type") ?? "";
-    const bodies = type.includes("text/event-stream") ? sseMessages(text) : text.trim() ? [text] : [];
+    const bodies = type.includes("text/event-stream")
+      ? sseMessages(text)
+      : text.trim()
+        ? [text]
+        : [];
     let wrote = false;
     for (const body of bodies) {
       let parsed: unknown;
@@ -204,11 +290,19 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
         // a client never matches: it would wait for its request until its own
         // timeout. The error answers this request, so it gets this id.
         const item =
-          isRequest && !response.ok && raw && typeof raw === "object" && (raw as { id?: unknown }).id == null && "error" in raw
+          isRequest &&
+          !response.ok &&
+          raw &&
+          typeof raw === "object" &&
+          (raw as { id?: unknown }).id == null &&
+          "error" in raw
             ? { ...(raw as object), id: message.id }
             : raw;
         const reply = item as JsonRpc;
-        if (outgoing.method === "initialize" && typeof reply?.result?.protocolVersion === "string") {
+        if (
+          outgoing.method === "initialize" &&
+          typeof reply?.result?.protocolVersion === "string"
+        ) {
           negotiatedVersion = reply.result.protocolVersion as string;
         }
         write(JSON.stringify(item));
@@ -219,17 +313,23 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
       write(
         response.status === 413
           ? rpcError(message.id, inboxRequestTooLargeMessage(bytes), -32600)
-          : rpcError(message.id, `Plannotator Inbox answered HTTP ${response.status}.`),
+          : rpcError(
+              message.id,
+              `Plannotator Inbox answered HTTP ${response.status}.`
+            )
       );
     }
   };
 
-  const input = options.input ?? (Bun.stdin.stream() as ReadableStream<Uint8Array>);
+  const input =
+    options.input ?? (Bun.stdin.stream() as ReadableStream<Uint8Array>);
   const inFlight = new Set<Promise<void>>();
   const dispatch = (line: string) => {
     if (!line.trim()) return;
     const task = forward(line).catch((error) => {
-      process.stderr.write(`[plannotator inbox mcp] ${error instanceof Error ? error.message : String(error)}\n`);
+      process.stderr.write(
+        `[plannotator inbox mcp] ${error instanceof Error ? error.message : String(error)}\n`
+      );
     });
     inFlight.add(task);
     void task.finally(() => inFlight.delete(task));

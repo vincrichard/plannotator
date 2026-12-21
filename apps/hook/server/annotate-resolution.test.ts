@@ -2,6 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+
 import { resolveAnnotateTarget } from "./annotate-resolution";
 
 let root: string;
@@ -27,7 +28,10 @@ afterAll(() => {
 
 function resolve(
   rawFilePath: string,
-  overrides: { renderMarkdown?: boolean; extraMarkdownExtensions?: readonly string[] } = {},
+  overrides: {
+    renderMarkdown?: boolean;
+    extraMarkdownExtensions?: readonly string[];
+  } = {}
 ) {
   return resolveAnnotateTarget({
     rawFilePath,
@@ -141,7 +145,9 @@ describe("resolveAnnotateTarget", () => {
     expect(oversized.ok).toBe(false);
     if (!oversized.ok) {
       expect(oversized.notFound).toBe(false);
-      expect(oversized.message).toContain("File too large to annotate (max 2MB)");
+      expect(oversized.message).toContain(
+        "File too large to annotate (max 2MB)"
+      );
     }
 
     const emptyFolder = await resolve("empty");

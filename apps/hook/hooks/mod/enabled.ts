@@ -15,11 +15,14 @@
  */
 
 /** The env override: true/false, or undefined when it does not decide (unset, empty, unrecognized). */
-export function parseClaudeModEnv(value: string | undefined): boolean | undefined {
-  const v = value?.trim().toLowerCase()
-  if (v === '1' || v === 'true' || v === 'on') return true
-  if (v === '0' || v === 'false' || v === 'off' || v === 'disabled') return false
-  return undefined
+export function parseClaudeModEnv(
+  value: string | undefined
+): boolean | undefined {
+  const v = value?.trim().toLowerCase();
+  if (v === "1" || v === "true" || v === "on") return true;
+  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+    return false;
+  return undefined;
 }
 
 /**
@@ -27,25 +30,31 @@ export function parseClaudeModEnv(value: string | undefined): boolean | undefine
  * (`coerceConfigBoolean`): a boolean, or the strings true/1 and false/0.
  * Anything else, a missing key, or an unreadable file is the default: on.
  */
-export function parseClaudeModConfig(configText: string | null | undefined): boolean {
-  if (!configText) return true
-  let value: unknown
+export function parseClaudeModConfig(
+  configText: string | null | undefined
+): boolean {
+  if (!configText) return true;
+  let value: unknown;
   try {
-    value = (JSON.parse(configText) as Record<string, unknown> | null)?.claudeCodeMod
+    value = (JSON.parse(configText) as Record<string, unknown> | null)
+      ?.claudeCodeMod;
   } catch {
-    return true
+    return true;
   }
-  if (typeof value === 'boolean') return value
-  if (typeof value === 'string') {
-    const v = value.trim().toLowerCase()
-    if (v === 'true' || v === '1') return true
-    if (v === 'false' || v === '0') return false
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const v = value.trim().toLowerCase();
+    if (v === "true" || v === "1") return true;
+    if (v === "false" || v === "0") return false;
   }
-  return true
+  return true;
 }
 
-export function resolveClaudeModEnabled(envValue: string | undefined, configText: string | null | undefined): boolean {
-  return parseClaudeModEnv(envValue) ?? parseClaudeModConfig(configText)
+export function resolveClaudeModEnabled(
+  envValue: string | undefined,
+  configText: string | null | undefined
+): boolean {
+  return parseClaudeModEnv(envValue) ?? parseClaudeModConfig(configText);
 }
 
 /**
@@ -54,7 +63,7 @@ export function resolveClaudeModEnabled(envValue: string | undefined, configText
  * packages/shared/config.ts (enabled.test.ts keeps them equal): on here, where
  * the tool is deferred behind tool search and costs only its name until used.
  */
-export const AGENT_TOOL_DEFAULT = true
+export const AGENT_TOOL_DEFAULT = true;
 
 /**
  * Whether the mod registers the `plannotator` tool (the rest of the mod is
@@ -67,23 +76,27 @@ export const AGENT_TOOL_DEFAULT = true
  * first session.start of the Claude Code process: the tool list is part of
  * the prompt, so it never changes under a running session.
  */
-export function resolveAgentToolEnabled(envValue: string | undefined, configText: string | null | undefined): boolean {
-  const fromEnv = parseClaudeModEnv(envValue)
-  if (fromEnv !== undefined) return fromEnv
-  if (!configText) return AGENT_TOOL_DEFAULT
-  let value: unknown
+export function resolveAgentToolEnabled(
+  envValue: string | undefined,
+  configText: string | null | undefined
+): boolean {
+  const fromEnv = parseClaudeModEnv(envValue);
+  if (fromEnv !== undefined) return fromEnv;
+  if (!configText) return AGENT_TOOL_DEFAULT;
+  let value: unknown;
   try {
-    value = (JSON.parse(configText) as Record<string, unknown> | null)?.agentTool
+    value = (JSON.parse(configText) as Record<string, unknown> | null)
+      ?.agentTool;
   } catch {
-    return AGENT_TOOL_DEFAULT
+    return AGENT_TOOL_DEFAULT;
   }
-  if (typeof value === 'boolean') return value
-  if (typeof value === 'string') {
-    const v = value.trim().toLowerCase()
-    if (v === 'true' || v === '1') return true
-    if (v === 'false' || v === '0') return false
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const v = value.trim().toLowerCase();
+    if (v === "true" || v === "1") return true;
+    if (v === "false" || v === "0") return false;
   }
-  return AGENT_TOOL_DEFAULT
+  return AGENT_TOOL_DEFAULT;
 }
 
 /**
@@ -91,7 +104,7 @@ export function resolveAgentToolEnabled(envValue: string | undefined, configText
  * wake when nothing is set. Mirrors the claude-code
  * entry of `INBOX_TOOL_DEFAULTS` in packages/shared/config.ts.
  */
-export const INBOX_TOOL_DEFAULT = true
+export const INBOX_TOOL_DEFAULT = true;
 
 /**
  * Whether the mod connects this session to the Plannotator Inbox (the
@@ -107,24 +120,29 @@ export const INBOX_TOOL_DEFAULT = true
  * packages/shared/config.ts. Read once, at the first session.start of the
  * Claude Code process, like the agent tool switch.
  */
-export function resolveInboxToolEnabled(envValue: string | undefined, configText: string | null | undefined): boolean {
-  const fromEnv = parseClaudeModEnv(envValue)
-  if (fromEnv !== undefined) return fromEnv
-  if (!configText) return INBOX_TOOL_DEFAULT
-  let value: unknown
+export function resolveInboxToolEnabled(
+  envValue: string | undefined,
+  configText: string | null | undefined
+): boolean {
+  const fromEnv = parseClaudeModEnv(envValue);
+  if (fromEnv !== undefined) return fromEnv;
+  if (!configText) return INBOX_TOOL_DEFAULT;
+  let value: unknown;
   try {
-    value = (JSON.parse(configText) as Record<string, unknown> | null)?.inboxTool
+    value = (JSON.parse(configText) as Record<string, unknown> | null)
+      ?.inboxTool;
   } catch {
-    return INBOX_TOOL_DEFAULT
+    return INBOX_TOOL_DEFAULT;
   }
-  if (value && typeof value === 'object' && !Array.isArray(value)) value = (value as Record<string, unknown>)['claude-code']
-  if (typeof value === 'boolean') return value
-  if (typeof value === 'string') {
-    const v = value.trim().toLowerCase()
-    if (v === 'true' || v === '1') return true
-    if (v === 'false' || v === '0') return false
+  if (value && typeof value === "object" && !Array.isArray(value))
+    value = (value as Record<string, unknown>)["claude-code"];
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const v = value.trim().toLowerCase();
+    if (v === "true" || v === "1") return true;
+    if (v === "false" || v === "0") return false;
   }
-  return INBOX_TOOL_DEFAULT
+  return INBOX_TOOL_DEFAULT;
 }
 
 /**
@@ -140,21 +158,26 @@ export function resolveInboxToolEnabled(envValue: string | undefined, configText
  * the tool. Mirrors `resolveInboxReminder(config, env, 'claude-code')` in
  * packages/shared/config.ts. Read once, at the first session.start, with the tool.
  */
-export function resolveInboxReminderEnabled(inboxToolEnv: string | undefined, configText: string | null | undefined): boolean {
-  if (!resolveInboxToolEnabled(inboxToolEnv, configText)) return false
-  if (!configText) return true
-  let value: unknown
+export function resolveInboxReminderEnabled(
+  inboxToolEnv: string | undefined,
+  configText: string | null | undefined
+): boolean {
+  if (!resolveInboxToolEnabled(inboxToolEnv, configText)) return false;
+  if (!configText) return true;
+  let value: unknown;
   try {
-    value = (JSON.parse(configText) as Record<string, unknown> | null)?.inboxReminder
+    value = (JSON.parse(configText) as Record<string, unknown> | null)
+      ?.inboxReminder;
   } catch {
-    return true
+    return true;
   }
-  if (value && typeof value === 'object' && !Array.isArray(value)) value = (value as Record<string, unknown>)['claude-code']
-  if (typeof value === 'boolean') return value
-  if (typeof value === 'string') {
-    const v = value.trim().toLowerCase()
-    if (v === 'true' || v === '1') return true
-    if (v === 'false' || v === '0') return false
+  if (value && typeof value === "object" && !Array.isArray(value))
+    value = (value as Record<string, unknown>)["claude-code"];
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const v = value.trim().toLowerCase();
+    if (v === "true" || v === "1") return true;
+    if (v === "false" || v === "0") return false;
   }
-  return true
+  return true;
 }

@@ -19,34 +19,37 @@
  *
  * DOM-gated (DOM_TESTS=1).
  */
-import { afterEach, describe, expect, test } from 'bun:test';
-import React, { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { AnnotationType, type Annotation } from '../../types';
-import { parseMarkdownToBlocks } from '../../utils/parser';
-import type { AnnotationRestoreReport } from '../../hooks/useAnnotationHighlighter';
+import { afterEach, describe, expect, test } from "bun:test";
 
-const hasDom = typeof document !== 'undefined';
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import type { AnnotationRestoreReport } from "../../hooks/useAnnotationHighlighter";
+import { AnnotationType, type Annotation } from "../../types";
+import { parseMarkdownToBlocks } from "../../utils/parser";
+
+const hasDom = typeof document !== "undefined";
 
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
-const viewerMod = hasDom ? await import('../Viewer') : null;
-const Viewer = viewerMod?.Viewer as typeof import('../Viewer')['Viewer'];
-const contextMod = hasDom ? await import('./QuestionContext') : null;
-const QuestionContext = contextMod?.QuestionContext as typeof import('./QuestionContext')['QuestionContext'];
-const targeting = hasDom ? await import('../../utils/blockTargeting') : null;
-const blockquoteMod = hasDom ? await import('./BlockquoteBlock') : null;
+const viewerMod = hasDom ? await import("../Viewer") : null;
+const Viewer = viewerMod?.Viewer as (typeof import("../Viewer"))["Viewer"];
+const contextMod = hasDom ? await import("./QuestionContext") : null;
+const QuestionContext =
+  contextMod?.QuestionContext as (typeof import("./QuestionContext"))["QuestionContext"];
+const targeting = hasDom ? await import("../../utils/blockTargeting") : null;
+const blockquoteMod = hasDom ? await import("./BlockquoteBlock") : null;
 
 const QUOTE = [
-  '> Thanks for reporting this. It works:',
-  '>',
-  '> ```',
-  '> omp plugin install @plannotator/pi-extension',
-  '> ```',
-  '>',
-  '> Then restart OMP.',
-].join('\n');
+  "> Thanks for reporting this. It works:",
+  ">",
+  "> ```",
+  "> omp plugin install @plannotator/pi-extension",
+  "> ```",
+  ">",
+  "> Then restart OMP.",
+].join("\n");
 
-const DOC = ['# Reply', '', QUOTE, '', 'After the quote.'].join('\n');
+const DOC = ["# Reply", "", QUOTE, "", "After the quote."].join("\n");
 
 interface ViewerHandle {
   applySharedAnnotations: (annotations: Annotation[]) => void;
@@ -57,16 +60,21 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => { root!.unmount(); });
+    await act(async () => {
+      root!.unmount();
+    });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = '';
+  if (hasDom) document.body.innerHTML = "";
 });
 
-async function mountViewer(markdown: string, reports: AnnotationRestoreReport[] = []) {
-  host = document.createElement('div');
+async function mountViewer(
+  markdown: string,
+  reports: AnnotationRestoreReport[] = []
+) {
+  host = document.createElement("div");
   document.body.appendChild(host);
   const ref = React.createRef<ViewerHandle>();
   await act(async () => {
@@ -84,68 +92,82 @@ async function mountViewer(markdown: string, reports: AnnotationRestoreReport[] 
         taterMode={false}
         disableCodePathValidation
         onRestoreReport={(report) => reports.push(report)}
-      />,
+      />
     );
   });
   return { host: host!, ref };
 }
 
 const quoteBlockId = (markdown: string): string => {
-  const block = parseMarkdownToBlocks(markdown).find((b) => b.type === 'blockquote');
-  if (!block) throw new Error('no quote block');
+  const block = parseMarkdownToBlocks(markdown).find(
+    (b) => b.type === "blockquote"
+  );
+  if (!block) throw new Error("no quote block");
   return block.id;
 };
 
-describe.skipIf(!hasDom)('BlockquoteBlock in the Viewer', () => {
-  test('the reported quote is one quote holding a real code block', async () => {
+describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
+  test("the reported quote is one quote holding a real code block", async () => {
     const { host } = await mountViewer(DOC);
-    const quotes = host.querySelectorAll('blockquote');
+    const quotes = host.querySelectorAll("blockquote");
     expect(quotes).toHaveLength(1);
     const quote = quotes[0]!;
-    expect(quote.getAttribute('data-block-id')).toBe(quoteBlockId(DOC));
+    expect(quote.getAttribute("data-block-id")).toBe(quoteBlockId(DOC));
     // Nothing inside claims a block id of its own.
-    expect(quote.querySelectorAll('[data-block-id]')).toHaveLength(0);
+    expect(quote.querySelectorAll("[data-block-id]")).toHaveLength(0);
 
-    const pre = quote.querySelectorAll('pre');
+    const pre = quote.querySelectorAll("pre");
     expect(pre).toHaveLength(1);
-    expect(pre[0]!.textContent).toContain('omp plugin install @plannotator/pi-extension');
+    expect(pre[0]!.textContent).toContain(
+      "omp plugin install @plannotator/pi-extension"
+    );
     // Code is code: no fence markers and no mention link inside it.
-    expect(quote.textContent).not.toContain('```');
-    expect(pre[0]!.querySelector('a')).toBeNull();
+    expect(quote.textContent).not.toContain("```");
+    expect(pre[0]!.querySelector("a")).toBeNull();
 
-    const paragraphs = Array.from(quote.querySelectorAll(':scope > p')).map((p) => p.textContent);
-    expect(paragraphs).toEqual(['Thanks for reporting this. It works:', 'Then restart OMP.']);
+    const paragraphs = Array.from(quote.querySelectorAll(":scope > p")).map(
+      (p) => p.textContent
+    );
+    expect(paragraphs).toEqual([
+      "Thanks for reporting this. It works:",
+      "Then restart OMP.",
+    ]);
   });
 
-  test('a prose quote renders one <p> per paragraph and nothing else', async () => {
-    const md = '> first line\n> wraps here\n>\n> second paragraph';
+  test("a prose quote renders one <p> per paragraph and nothing else", async () => {
+    const md = "> first line\n> wraps here\n>\n> second paragraph";
     const { host } = await mountViewer(md);
-    const quote = host.querySelector('blockquote')!;
-    expect(Array.from(quote.children).map((c) => c.tagName)).toEqual(['P', 'P']);
-    expect(quote.children[0]!.textContent).toContain('first line');
-    expect(quote.children[1]!.textContent).toBe('second paragraph');
+    const quote = host.querySelector("blockquote")!;
+    expect(Array.from(quote.children).map((c) => c.tagName)).toEqual([
+      "P",
+      "P",
+    ]);
+    expect(quote.children[0]!.textContent).toContain("first line");
+    expect(quote.children[1]!.textContent).toBe("second paragraph");
   });
 
-  test('a list and a nested quote stay inside the one quote', async () => {
-    const md = '> Steps:\n>\n> - install\n> - restart\n>\n> > nested note';
+  test("a list and a nested quote stay inside the one quote", async () => {
+    const md = "> Steps:\n>\n> - install\n> - restart\n>\n> > nested note";
     const { host } = await mountViewer(md);
-    const outer = host.querySelectorAll('[data-block-id]');
-    expect(Array.from(outer).filter((el) => el.tagName === 'BLOCKQUOTE')).toHaveLength(1);
-    const quote = host.querySelector('blockquote[data-block-id]')!;
-    expect(quote.querySelectorAll('blockquote')).toHaveLength(1);
-    expect(quote.querySelector('blockquote')!.textContent).toBe('nested note');
-    expect(quote.textContent).toContain('install');
-    expect(quote.textContent).not.toContain('- install');
+    const outer = host.querySelectorAll("[data-block-id]");
+    expect(
+      Array.from(outer).filter((el) => el.tagName === "BLOCKQUOTE")
+    ).toHaveLength(1);
+    const quote = host.querySelector("blockquote[data-block-id]")!;
+    expect(quote.querySelectorAll("blockquote")).toHaveLength(1);
+    expect(quote.querySelector("blockquote")!.textContent).toBe("nested note");
+    expect(quote.textContent).toContain("install");
+    expect(quote.textContent).not.toContain("- install");
   });
 
-  test('an alert still renders as an alert', async () => {
-    const { host } = await mountViewer('> [!NOTE]\n> Useful.\n>\n> More.');
-    expect(host.querySelector('blockquote')).toBeNull();
+  test("an alert still renders as an alert", async () => {
+    const { host } = await mountViewer("> [!NOTE]\n> Useful.\n>\n> More.");
+    expect(host.querySelector("blockquote")).toBeNull();
     const alert = host.querySelector('[data-block-type="alert"]')!;
-    expect(alert.getAttribute('data-alert-kind')).toBe('note');
+    expect(alert.getAttribute("data-alert-kind")).toBe("note");
   });
 
-  test('comments on text in the quote and in its code block restore on the quote block', async () => {
+  test("comments on text in the quote and in its code block restore on the quote block", async () => {
     const reports: AnnotationRestoreReport[] = [];
     const { host, ref } = await mountViewer(DOC, reports);
     const blockId = quoteBlockId(DOC);
@@ -155,35 +177,46 @@ describe.skipIf(!hasDom)('BlockquoteBlock in the Viewer', () => {
       startOffset: 0,
       endOffset: originalText.length,
       type: AnnotationType.COMMENT,
-      text: 'note',
+      text: "note",
       originalText,
       createdA: 1,
     });
     await act(async () => {
-      ref.current!.applySharedAnnotations([comment('annProse', 'Then restart OMP'), comment('annCode', 'plugin install')]);
+      ref.current!.applySharedAnnotations([
+        comment("annProse", "Then restart OMP"),
+        comment("annCode", "plugin install"),
+      ]);
     });
     const report = reports.at(-1)!;
     expect(report.unanchored).toEqual([]);
     expect(report.moved).toBeUndefined();
-    const quote = host.querySelector('blockquote')!;
-    const marks = Array.from(quote.querySelectorAll<HTMLElement>('mark'));
-    const text = (id: string) => marks.filter((m) => m.dataset.bindId === id).map((m) => m.textContent).join('');
-    expect(text('annProse')).toBe('Then restart OMP');
-    expect(text('annCode')).toBe('plugin install');
-    expect(marks.find((m) => m.dataset.bindId === 'annCode')!.closest('pre')).not.toBeNull();
+    const quote = host.querySelector("blockquote")!;
+    const marks = Array.from(quote.querySelectorAll<HTMLElement>("mark"));
+    const text = (id: string) =>
+      marks
+        .filter((m) => m.dataset.bindId === id)
+        .map((m) => m.textContent)
+        .join("");
+    expect(text("annProse")).toBe("Then restart OMP");
+    expect(text("annCode")).toBe("plugin install");
+    expect(
+      marks.find((m) => m.dataset.bindId === "annCode")!.closest("pre")
+    ).not.toBeNull();
   });
 
-  test('pinpoint and vim see the quote as one text block, not a code block', async () => {
+  test("pinpoint and vim see the quote as one text block, not a code block", async () => {
     const { host } = await mountViewer(DOC);
     const graph = targeting!.buildSemanticTargetGraph(host);
-    const quoteTargets = graph.targets.filter((t) => t.blockId === quoteBlockId(DOC) && graph.blockKeys.includes(t.key));
-    expect(quoteTargets.map((t) => t.kind)).toEqual(['block']);
+    const quoteTargets = graph.targets.filter(
+      (t) => t.blockId === quoteBlockId(DOC) && graph.blockKeys.includes(t.key)
+    );
+    expect(quoteTargets.map((t) => t.kind)).toEqual(["block"]);
   });
 });
 
-describe.skipIf(!hasDom)('issue refs, nesting depth and display math', () => {
+describe.skipIf(!hasDom)("issue refs, nesting depth and display math", () => {
   async function mountWithRepo(markdown: string) {
-    host = document.createElement('div');
+    host = document.createElement("div");
     document.body.appendChild(host);
     await act(async () => {
       root = createRoot(host!);
@@ -198,55 +231,63 @@ describe.skipIf(!hasDom)('issue refs, nesting depth and display math', () => {
           mode="comment"
           taterMode={false}
           disableCodePathValidation
-          refRepo={{ display: 'acme/app' }}
-        />,
+          refRepo={{ display: "acme/app" }}
+        />
       );
     });
     return host!;
   }
 
-  test('`#123 fixed` starting a line keeps its issue link, at top level and in a quote', async () => {
-    const el = await mountWithRepo('#123 fixed at top level\n\n> #456 fixed in a quote');
-    expect(el.querySelector('h1, h2, h3, h4, h5, h6')).toBeNull();
-    const hrefs = Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
-    expect(hrefs).toContain('https://github.com/acme/app/issues/123');
-    const quoteLink = el.querySelector('blockquote a');
-    expect(quoteLink?.getAttribute('href')).toBe('https://github.com/acme/app/issues/456');
+  test("`#123 fixed` starting a line keeps its issue link, at top level and in a quote", async () => {
+    const el = await mountWithRepo(
+      "#123 fixed at top level\n\n> #456 fixed in a quote"
+    );
+    expect(el.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
+    const hrefs = Array.from(el.querySelectorAll("a")).map((a) =>
+      a.getAttribute("href")
+    );
+    expect(hrefs).toContain("https://github.com/acme/app/issues/123");
+    const quoteLink = el.querySelector("blockquote a");
+    expect(quoteLink?.getAttribute("href")).toBe(
+      "https://github.com/acme/app/issues/456"
+    );
   });
 
-  test('quotes thousands deep render without overflowing, capped at MAX_QUOTE_DEPTH', async () => {
-    const markdown = `${'>'.repeat(8000)} deepest`;
+  test("quotes thousands deep render without overflowing, capped at MAX_QUOTE_DEPTH", async () => {
+    const markdown = `${">".repeat(8000)} deepest`;
     const { host } = await mountViewer(markdown);
-    const quotes = host.querySelectorAll('blockquote');
+    const quotes = host.querySelectorAll("blockquote");
     expect(quotes.length).toBe(blockquoteMod!.MAX_QUOTE_DEPTH);
     // The innermost quote shows the rest as text, its markers included.
-    expect(quotes[quotes.length - 1]!.textContent).toContain('> deepest');
+    expect(quotes[quotes.length - 1]!.textContent).toContain("> deepest");
   });
 
-  test('a quote holding display math stays a text target', async () => {
-    const markdown = '> Before\n>\n> $$\n> x^2\n> $$';
+  test("a quote holding display math stays a text target", async () => {
+    const markdown = "> Before\n>\n> $$\n> x^2\n> $$";
     const { host } = await mountViewer(markdown);
     const graph = targeting!.buildSemanticTargetGraph(host);
     const blockId = quoteBlockId(markdown);
-    const kinds = graph.targets.filter((t) => t.blockId === blockId && graph.blockKeys.includes(t.key)).map((t) => t.kind);
-    expect(kinds).toEqual(['block']);
+    const kinds = graph.targets
+      .filter((t) => t.blockId === blockId && graph.blockKeys.includes(t.key))
+      .map((t) => t.kind);
+    expect(kinds).toEqual(["block"]);
   });
 });
 
-describe.skipIf(!hasDom)('BlockquoteBlock in a question card context', () => {
-  test('the context renders the quote as one quote with a code block, without block ids', async () => {
-    const markdown = ['Before the quote.', '', QUOTE].join('\n');
-    host = document.createElement('div');
+describe.skipIf(!hasDom)("BlockquoteBlock in a question card context", () => {
+  test("the context renders the quote as one quote with a code block, without block ids", async () => {
+    const markdown = ["Before the quote.", "", QUOTE].join("\n");
+    host = document.createElement("div");
     document.body.appendChild(host);
     await act(async () => {
       root = createRoot(host!);
       root.render(<QuestionContext id="ctx" markdown={markdown} />);
     });
     const context = host.querySelector('[data-question-part="context"]')!;
-    const quotes = context.querySelectorAll('blockquote');
+    const quotes = context.querySelectorAll("blockquote");
     expect(quotes).toHaveLength(1);
-    expect(quotes[0]!.querySelectorAll('pre')).toHaveLength(1);
-    expect(quotes[0]!.textContent).not.toContain('```');
-    expect(context.querySelectorAll('[data-block-id]')).toHaveLength(0);
+    expect(quotes[0]!.querySelectorAll("pre")).toHaveLength(1);
+    expect(quotes[0]!.textContent).not.toContain("```");
+    expect(context.querySelectorAll("[data-block-id]")).toHaveLength(0);
   });
 });

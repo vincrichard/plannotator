@@ -1,10 +1,11 @@
-import { useReviewDiscussions } from '../hooks/useReviewDiscussions';
-import React, { useState } from 'react';
-import { formatLineRange } from '../utils/formatLineRange';
-import { QuestionMarkIcon } from './QuestionMarkIcon';
-import { SparklesIcon } from '@plannotator/ui/components/SparklesIcon';
-import type { AIChatEntry } from '../hooks/useAIChat';
-import { submitHint } from '@plannotator/ui/utils/platform';
+import { SparklesIcon } from "@plannotator/ui/components/SparklesIcon";
+import { submitHint } from "@plannotator/ui/utils/platform";
+import React, { useState } from "react";
+
+import type { AIChatEntry } from "../hooks/useAIChat";
+import { useReviewDiscussions } from "../hooks/useReviewDiscussions";
+import { formatLineRange } from "../utils/formatLineRange";
+import { QuestionMarkIcon } from "./QuestionMarkIcon";
 
 interface AskAIInputProps {
   lineStart: number;
@@ -21,7 +22,9 @@ interface AskAIInputProps {
   /** Toggle back to comment mode */
   onSwitchToComment?: () => void;
   /** Props to make the header a drag handle */
-  dragHandleProps?: React.HTMLAttributes<HTMLDivElement> & { style?: React.CSSProperties };
+  dragHandleProps?: React.HTMLAttributes<HTMLDivElement> & {
+    style?: React.CSSProperties;
+  };
 }
 
 export const AskAIInput: React.FC<AskAIInputProps> = ({
@@ -30,7 +33,7 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
   onSubmit,
   onCancel,
   isLoading,
-  initialText = '',
+  initialText = "",
   onQuestionChange,
   aiHistory,
   onViewResponse,
@@ -39,31 +42,44 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
 }) => {
   const discussions = useReviewDiscussions();
   const AskIcon = discussions?.supported ? QuestionMarkIcon : SparklesIcon;
-  const askLabel = discussions?.supported ? 'Ask agent' : 'Ask AI';
+  const askLabel = discussions?.supported ? "Ask agent" : "Ask AI";
   const [localQuestion, setLocalQuestion] = useState(initialText);
   const question = onQuestionChange ? initialText : localQuestion;
   const setQuestion = onQuestionChange ?? setLocalQuestion;
 
   const handleSubmit = async () => {
     if (!question.trim() || isLoading) return;
-    if (await onSubmit(question.trim()) === false) return;
-    setQuestion('');
+    if ((await onSubmit(question.trim())) === false) return;
+    setQuestion("");
   };
 
   return (
     <div className="w-80 max-w-full">
-      <div className="flex items-center justify-between mb-2" {...dragHandleProps}>
-        <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-          <AskIcon className="w-3 h-3 text-primary" />
+      <div
+        className="mb-2 flex items-center justify-between"
+        {...dragHandleProps}
+      >
+        <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          <AskIcon className="text-primary h-3 w-3" />
           {askLabel} · {formatLineRange(lineStart, lineEnd)}
         </span>
         <button
           onClick={onCancel}
-          className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+          className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-1 transition-colors"
           title="Close"
         >
-          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M6 18L18 6M6 6l12 12"
+            />
           </svg>
         </button>
       </div>
@@ -72,28 +88,42 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
         value={question}
         onChange={(e) => setQuestion(e.target.value)}
         placeholder="Ask about this code..."
-        className="w-full px-3 py-2 bg-muted rounded-lg text-xs resize-none focus:outline-none focus:ring-1 focus:ring-primary/50"
+        className="bg-muted focus:ring-primary/50 w-full resize-none rounded-lg px-3 py-2 text-xs focus:ring-1 focus:outline-none"
         rows={2}
         autoFocus
         disabled={isLoading}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') {
+          if (e.key === "Escape") {
             onCancel();
-          } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+          } else if (
+            e.key === "Enter" &&
+            (e.metaKey || e.ctrlKey) &&
+            !e.nativeEvent.isComposing
+          ) {
             handleSubmit();
           }
         }}
       />
 
-      <div className="flex items-center gap-2 mt-2">
+      <div className="mt-2 flex items-center gap-2">
         {/* Comment toggle — left side, mirrors Ask AI position in comment mode */}
         {onSwitchToComment && (
           <button
             onClick={onSwitchToComment}
-            className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+            className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs transition-colors"
           >
-            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+            <svg
+              className="h-3 w-3"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"
+              />
             </svg>
             Comment
           </button>
@@ -103,7 +133,7 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
         <button
           onClick={handleSubmit}
           disabled={!question.trim() || isLoading}
-          className="review-toolbar-btn primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 ml-auto"
+          className="review-toolbar-btn primary ml-auto flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50"
           title={`Ask (${submitHint})`}
         >
           {isLoading ? (
@@ -113,7 +143,7 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
             </>
           ) : (
             <>
-              <AskIcon className="w-3 h-3" />
+              <AskIcon className="h-3 w-3" />
               Ask
             </>
           )}
@@ -122,21 +152,26 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
 
       {/* Previous AI questions on these lines */}
       {aiHistory.length > 0 && (
-        <div className="mt-2 pt-2 border-t border-border/30 space-y-1.5 max-h-40 overflow-y-auto">
+        <div className="border-border/30 mt-2 max-h-40 space-y-1.5 overflow-y-auto border-t pt-2">
           {aiHistory.map(({ question: q, response: r }) => (
             <button
               key={q.id}
               onClick={() => onViewResponse?.(q.id)}
-              className="w-full text-left p-1.5 rounded border border-border/50 hover:border-primary/30 hover:bg-primary/5 transition-colors"
+              className="border-border/50 hover:border-primary/30 hover:bg-primary/5 w-full rounded border p-1.5 text-left transition-colors"
             >
-              <p className="text-[10px] text-muted-foreground truncate">{q.prompt}</p>
+              <p className="text-muted-foreground truncate text-[10px]">
+                {q.prompt}
+              </p>
               {r.text && (
-                <p className="text-[10px] text-foreground/60 truncate mt-0.5">
+                <p className="text-foreground/60 mt-0.5 truncate text-[10px]">
                   {r.text.slice(0, 80)}
                 </p>
               )}
               {r.isStreaming && (
-                <span className="ai-streaming-cursor inline-block ml-0.5" style={{ width: '0.25rem', height: '0.5rem' }} />
+                <span
+                  className="ai-streaming-cursor ml-0.5 inline-block"
+                  style={{ width: "0.25rem", height: "0.5rem" }}
+                />
               )}
             </button>
           ))}

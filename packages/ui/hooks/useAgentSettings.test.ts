@@ -1,20 +1,39 @@
 import { describe, expect, test } from "bun:test";
-import { effectiveEffort, effectiveFast, effectiveModel, parseReviewProfileByEngine } from "./useAgentSettings";
+
+import {
+  effectiveEffort,
+  effectiveFast,
+  effectiveModel,
+  parseReviewProfileByEngine,
+} from "./useAgentSettings";
 
 describe("effective launch model", () => {
   const models = [
-    { id: "opus", label: "Opus", reasoningEfforts: [{ id: "high", label: "High" }], defaultReasoningEffort: "high" },
+    {
+      id: "opus",
+      label: "Opus",
+      reasoningEfforts: [{ id: "high", label: "High" }],
+      defaultReasoningEffort: "high",
+    },
     { id: "sonnet", label: "Sonnet", default: true },
   ];
 
   test("while the catalog is still loading, the saved pick is used untouched", () => {
-    expect(effectiveModel({ models, settled: false }, "claude-opus-4-8", "opus")).toBe("claude-opus-4-8");
-    expect(effectiveEffort({ models, settled: false }, "opus", "ultra")).toBe("ultra");
+    expect(
+      effectiveModel({ models, settled: false }, "claude-opus-4-8", "opus")
+    ).toBe("claude-opus-4-8");
+    expect(effectiveEffort({ models, settled: false }, "opus", "ultra")).toBe(
+      "ultra"
+    );
   });
 
   test("once settled, a stale pick resolves to the surface default and its effort is clamped", () => {
-    expect(effectiveModel({ models, settled: true }, "claude-opus-4-8", "opus")).toBe("opus");
-    expect(effectiveEffort({ models, settled: true }, "opus", "ultra")).toBe("high");
+    expect(
+      effectiveModel({ models, settled: true }, "claude-opus-4-8", "opus")
+    ).toBe("opus");
+    expect(effectiveEffort({ models, settled: true }, "opus", "ultra")).toBe(
+      "high"
+    );
   });
 });
 
@@ -55,7 +74,9 @@ describe("parseReviewProfileByEngine", () => {
   });
 
   test("migrates the old flat reviewProfileId by seeding every engine with it", () => {
-    expect(parseReviewProfileByEngine({ reviewProfileId: "skill:security" })).toEqual({
+    expect(
+      parseReviewProfileByEngine({ reviewProfileId: "skill:security" })
+    ).toEqual({
       claude: "skill:security",
       codex: "skill:security",
       cursor: "skill:security",
@@ -70,7 +91,7 @@ describe("parseReviewProfileByEngine", () => {
       parseReviewProfileByEngine({
         reviewProfileByEngine: { claude: "skill:a", cursor: "skill:b" },
         reviewProfileId: "skill:legacy",
-      }),
+      })
     ).toEqual({
       claude: "skill:a",
       codex: "skill:legacy",
@@ -83,7 +104,9 @@ describe("parseReviewProfileByEngine", () => {
 
   test("missing engines fall back to builtin when there is no legacy value", () => {
     expect(
-      parseReviewProfileByEngine({ reviewProfileByEngine: { codex: "skill:x" } }),
+      parseReviewProfileByEngine({
+        reviewProfileByEngine: { codex: "skill:x" },
+      })
     ).toEqual({
       claude: "builtin:default",
       codex: "skill:x",

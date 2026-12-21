@@ -1,17 +1,28 @@
-import React, { useState, useMemo, useRef, useCallback, type ReactElement, type ReactNode } from 'react';
-import { Popover, PopoverTrigger, PopoverContent } from './Popover';
+import React, {
+  useState,
+  useMemo,
+  useRef,
+  useCallback,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+
+import { Popover, PopoverTrigger, PopoverContent } from "./Popover";
 
 interface SearchableSelectProps<T extends { id: string }> {
   items: T[];
   selectedId?: string;
   onSelect: (item: T) => void;
   filterFn: (item: T, query: string) => boolean;
-  renderItem: (item: T, state: { isSelected: boolean; isFocused: boolean }) => ReactNode;
+  renderItem: (
+    item: T,
+    state: { isSelected: boolean; isFocused: boolean }
+  ) => ReactNode;
   renderTrigger: (state: { open: boolean }) => ReactElement;
   headerContent?: ReactNode;
   placeholder?: string;
   emptyMessage?: string;
-  align?: 'start' | 'center' | 'end';
+  align?: "start" | "center" | "end";
   width?: string;
   onOpenChange?: (open: boolean) => void;
 }
@@ -24,37 +35,39 @@ export function SearchableSelect<T extends { id: string }>({
   renderItem,
   renderTrigger,
   headerContent,
-  placeholder = 'Search...',
-  emptyMessage = 'No results',
-  align = 'start',
-  width = 'w-64',
+  placeholder = "Search...",
+  emptyMessage = "No results",
+  align = "start",
+  width = "w-64",
   onOpenChange,
 }: SearchableSelectProps<T>) {
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(
     () => (search ? items.filter((item) => filterFn(item, search)) : items),
-    [items, search, filterFn],
+    [items, search, filterFn]
   );
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
       setOpen(next);
       if (!next) {
-        setSearch('');
+        setSearch("");
         setFocusedIndex(-1);
       }
       onOpenChange?.(next);
     },
-    [onOpenChange],
+    [onOpenChange]
   );
 
   const scrollToIndex = useCallback((i: number) => {
-    listRef.current?.querySelector(`[data-index="${i}"]`)?.scrollIntoView({ block: 'nearest' });
+    listRef.current
+      ?.querySelector(`[data-index="${i}"]`)
+      ?.scrollIntoView({ block: "nearest" });
   }, []);
 
   const handleKeyDown = useCallback(
@@ -62,17 +75,17 @@ export function SearchableSelect<T extends { id: string }>({
       const len = filtered.length;
       if (len === 0) return;
 
-      if (e.key === 'ArrowDown') {
+      if (e.key === "ArrowDown") {
         e.preventDefault();
         const next = focusedIndex < len - 1 ? focusedIndex + 1 : 0;
         setFocusedIndex(next);
         scrollToIndex(next);
-      } else if (e.key === 'ArrowUp') {
+      } else if (e.key === "ArrowUp") {
         e.preventDefault();
         const next = focusedIndex > 0 ? focusedIndex - 1 : len - 1;
         setFocusedIndex(next);
         scrollToIndex(next);
-      } else if (e.key === 'Enter') {
+      } else if (e.key === "Enter") {
         e.preventDefault();
         if (focusedIndex >= 0 && filtered[focusedIndex]) {
           onSelect(filtered[focusedIndex]);
@@ -80,7 +93,7 @@ export function SearchableSelect<T extends { id: string }>({
         }
       }
     },
-    [filtered, focusedIndex, onSelect, handleOpenChange, scrollToIndex],
+    [filtered, focusedIndex, onSelect, handleOpenChange, scrollToIndex]
   );
 
   return (
@@ -92,9 +105,9 @@ export function SearchableSelect<T extends { id: string }>({
         initialFocus={inputRef}
       >
         {/* Search row */}
-        <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2">
+        <div className="border-border/50 flex items-center gap-2 border-b px-3 py-2">
           <svg
-            className="w-3 h-3 flex-shrink-0 text-muted-foreground/60"
+            className="text-muted-foreground/60 h-3 w-3 flex-shrink-0"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -116,7 +129,7 @@ export function SearchableSelect<T extends { id: string }>({
             }}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground/50 outline-none"
+            className="text-foreground placeholder:text-muted-foreground/50 w-full bg-transparent text-xs outline-none"
           />
         </div>
 
@@ -125,7 +138,9 @@ export function SearchableSelect<T extends { id: string }>({
         {/* Item list */}
         <div ref={listRef} className="max-h-60 overflow-y-auto py-1">
           {filtered.length === 0 ? (
-            <p className="px-3 py-4 text-center text-xs text-muted-foreground/60">{emptyMessage}</p>
+            <p className="text-muted-foreground/60 px-3 py-4 text-center text-xs">
+              {emptyMessage}
+            </p>
           ) : (
             filtered.map((item, i) => (
               <button
@@ -138,8 +153,8 @@ export function SearchableSelect<T extends { id: string }>({
                   handleOpenChange(false);
                 }}
                 onMouseEnter={() => setFocusedIndex(i)}
-                className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
-                  focusedIndex === i ? 'bg-muted/50' : 'hover:bg-muted/40'
+                className={`w-full px-3 py-1.5 text-left text-xs transition-colors ${
+                  focusedIndex === i ? "bg-muted/50" : "hover:bg-muted/40"
                 }`}
               >
                 {renderItem(item, {

@@ -1,12 +1,20 @@
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
+
+import { sanitizeTag } from "@plannotator/shared/project";
 import {
   getPlanApprovedPrompt,
   getPlanApprovedWithNotesPrompt,
   composePlanDeniedMessage,
   getPlanToolName,
 } from "@plannotator/shared/prompts";
-import { sanitizeTag } from "@plannotator/shared/project";
+
 import {
   applyEdits,
   formatWithLineNumbers,
@@ -59,9 +67,14 @@ export interface SubmitPlanHost {
 
 export async function executeSubmitPlan(
   invocation: SubmitPlanInvocation,
-  host: SubmitPlanHost,
+  host: SubmitPlanHost
 ): Promise<string> {
-  if (shouldRejectSubmitPlanForAgent(invocation.invokingAgent, invocation.workflowOptions)) {
+  if (
+    shouldRejectSubmitPlanForAgent(
+      invocation.invokingAgent,
+      invocation.workflowOptions
+    )
+  ) {
     return `Plannotator is configured for plan-agent mode. submit_plan can only be called by: ${invocation.workflowOptions.planningAgents.join(", ")}.
 
 Use /plannotator-last or /plannotator-annotate for manual review, or set workflow to all-agents to allow broader submit_plan access.`;
@@ -73,7 +86,8 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
     return "Error: No edits provided. Pass at least one edit with start and content.";
   }
 
-  const project = sanitizeTag(path.basename(invocation.directory)) || "_unknown";
+  const project =
+    sanitizeTag(path.basename(invocation.directory)) || "_unknown";
   const backingPath = getPlanBackingPath(project);
   mkdirSync(path.dirname(backingPath), { recursive: true });
 
@@ -95,7 +109,8 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
   if (planContent.length > MAX_PLAN_SIZE) {
     return `Error: Plan content exceeds the maximum size of ${MAX_PLAN_SIZE / (1024 * 1024)}MB.`;
   }
-  if (!planContent.trim()) return "Error: Plan content is empty after applying edits.";
+  if (!planContent.trim())
+    return "Error: Plan content is empty after applying edits.";
 
   writeFileSync(backingPath, planContent, "utf-8");
 
@@ -113,11 +128,19 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
   if (!reviewResult.approved) {
     const lineNumberedPlan = formatWithLineNumbers(planContent);
     const totalLines = planContent.split("\n").length;
-    return composePlanDeniedMessage("opencode", undefined, {
-      toolName: getPlanToolName("opencode"),
-      planFileRule: "",
-      feedback: reviewResult.feedback || "Plan changes requested",
-    }, { answersOnly: reviewResult.answersOnly }) + `\n\n## Current Plan (${totalLines} lines)\n\nThe plan below shows the current state with line numbers. Use these exact line numbers in your next \`submit_plan\` call:\n\n\`\`\`\n${lineNumberedPlan}\n\`\`\`\n\nCall \`submit_plan\` with targeted edits to address the feedback above.`;
+    return (
+      composePlanDeniedMessage(
+        "opencode",
+        undefined,
+        {
+          toolName: getPlanToolName("opencode"),
+          planFileRule: "",
+          feedback: reviewResult.feedback || "Plan changes requested",
+        },
+        { answersOnly: reviewResult.answersOnly }
+      ) +
+      `\n\n## Current Plan (${totalLines} lines)\n\nThe plan below shows the current state with line numbers. Use these exact line numbers in your next \`submit_plan\` call:\n\n\`\`\`\n${lineNumberedPlan}\n\`\`\`\n\nCall \`submit_plan\` with targeted edits to address the feedback above.`
+    );
   }
 
   try {
@@ -152,7 +175,9 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
   if (reviewResult.feedback) {
     return getPlanApprovedWithNotesPrompt("opencode", undefined, {
       planFilePath: backingPath,
-      doneMsg: reviewResult.savedPath ? `Saved to: ${reviewResult.savedPath}` : "",
+      doneMsg: reviewResult.savedPath
+        ? `Saved to: ${reviewResult.savedPath}`
+        : "",
       feedback: reviewResult.feedback,
       proceedSuffix: shouldStartImplementation
         ? "\n\nProceed with implementation, incorporating these notes where applicable."
@@ -162,6 +187,8 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
 
   return getPlanApprovedPrompt("opencode", undefined, {
     planFilePath: backingPath,
-    doneMsg: reviewResult.savedPath ? ` Saved to: ${reviewResult.savedPath}` : "",
+    doneMsg: reviewResult.savedPath
+      ? ` Saved to: ${reviewResult.savedPath}`
+      : "",
   });
 }

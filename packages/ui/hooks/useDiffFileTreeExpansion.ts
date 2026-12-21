@@ -1,18 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from "react";
+
 import {
   getAllFolderPaths,
   getAncestorPaths,
   type DiffFileTreeFile,
   type DiffFileTreeNode,
-} from '../utils/diffFileTree';
+} from "../utils/diffFileTree";
 
 /** Which folders start open: every folder (the review's behavior), none, or
  * an explicit list of folder paths (`DiffFileTreeNode.path`). */
-export type DiffFileTreeDefaultExpanded = 'all' | 'none' | readonly string[];
+export type DiffFileTreeDefaultExpanded = "all" | "none" | readonly string[];
 
-function initialSet(allFolderPaths: string[], defaultExpanded: DiffFileTreeDefaultExpanded): Set<string> {
-  if (defaultExpanded === 'all') return new Set(allFolderPaths);
-  if (defaultExpanded === 'none') return new Set();
+function initialSet(
+  allFolderPaths: string[],
+  defaultExpanded: DiffFileTreeDefaultExpanded
+): Set<string> {
+  if (defaultExpanded === "all") return new Set(allFolderPaths);
+  if (defaultExpanded === "none") return new Set();
   return new Set(defaultExpanded);
 }
 
@@ -27,10 +31,12 @@ function initialSet(allFolderPaths: string[], defaultExpanded: DiffFileTreeDefau
 export function useDiffFileTreeExpansion<F extends DiffFileTreeFile>(
   tree: DiffFileTreeNode<F>[],
   activePath: string | null | undefined,
-  defaultExpanded: DiffFileTreeDefaultExpanded = 'all',
+  defaultExpanded: DiffFileTreeDefaultExpanded = "all"
 ) {
   const allFolderPaths = useMemo(() => getAllFolderPaths(tree), [tree]);
-  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => initialSet(allFolderPaths, defaultExpanded));
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() =>
+    initialSet(allFolderPaths, defaultExpanded)
+  );
   const [prevTree, setPrevTree] = useState(tree);
 
   // Reset when the tree changes (initial render + diff switch).
@@ -75,10 +81,14 @@ export function useDiffFileTreeExpansion<F extends DiffFileTreeFile>(
     });
   }, []);
 
-  const areAllFoldersExpanded = allFolderPaths.length > 0 && allFolderPaths.every((path) => expandedFolders.has(path));
+  const areAllFoldersExpanded =
+    allFolderPaths.length > 0 &&
+    allFolderPaths.every((path) => expandedFolders.has(path));
 
   const toggleAllFolders = useCallback(() => {
-    setExpandedFolders(areAllFoldersExpanded ? new Set() : new Set(allFolderPaths));
+    setExpandedFolders(
+      areAllFoldersExpanded ? new Set() : new Set(allFolderPaths)
+    );
   }, [allFolderPaths, areAllFoldersExpanded]);
 
   return {

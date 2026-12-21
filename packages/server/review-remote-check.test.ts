@@ -27,14 +27,23 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startReviewServer as startBunReviewServer } from "./review";
-import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
-import { getVcsContext, runVcsDiff } from "./vcs";
+
 import { REMOTE_BASE_CHECK_INTERVAL_MS } from "@plannotator/shared/review-core";
+
+import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
+import { startReviewServer as startBunReviewServer } from "./review";
+import { getVcsContext, runVcsDiff } from "./vcs";
 
 const RUNTIMES = [
   ["Bun", startBunReviewServer],
@@ -47,7 +56,9 @@ const originalPath = process.env.PATH;
 const tempDirs: string[] = [];
 
 const REAL_GIT = (() => {
-  const which = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf-8" });
+  const which = spawnSync("sh", ["-c", "command -v git"], {
+    encoding: "utf-8",
+  });
   return which.stdout.trim();
 })();
 
@@ -59,7 +70,8 @@ function makeTempDir(prefix: string): string {
 
 function git(cwd: string, args: string[]): string {
   const result = spawnSync(REAL_GIT, args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0) throw new Error(result.stderr || `git ${args.join(" ")} failed`);
+  if (result.status !== 0)
+    throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   return result.stdout.trim();
 }
 
@@ -72,7 +84,9 @@ function git(cwd: string, args: string[]): string {
 function initRepoBehindRemote(): string {
   const repoDir = makeTempDir("plannotator-remote-check-repo-");
   const bareDir = makeTempDir("plannotator-remote-check-origin-");
-  spawnSync(REAL_GIT, ["init", "-q", "--bare", "-b", "main", bareDir], { encoding: "utf-8" });
+  spawnSync(REAL_GIT, ["init", "-q", "--bare", "-b", "main", bareDir], {
+    encoding: "utf-8",
+  });
   git(repoDir, ["init", "-q"]);
   git(repoDir, ["branch", "-M", "main"]);
   git(repoDir, ["config", "user.email", "test@example.com"]);
@@ -111,7 +125,7 @@ for arg in "$@"; do
 done
 exec ${JSON.stringify(REAL_GIT)} "$@"
 `,
-    "utf-8",
+    "utf-8"
   );
   chmodSync(shim, 0o755);
   process.env.PATH = `${binDir}:${process.env.PATH ?? ""}`;
@@ -136,7 +150,8 @@ async function reservePort(): Promise<number> {
 }
 
 async function preparePiPort(runtime: "Bun" | "Pi"): Promise<void> {
-  if (runtime === "Pi") process.env.PLANNOTATOR_PORT = String(await reservePort());
+  if (runtime === "Pi")
+    process.env.PLANNOTATOR_PORT = String(await reservePort());
 }
 
 async function finishSession(server: {
@@ -146,13 +161,21 @@ async function finishSession(server: {
   await fetch(`${server.url}/api/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ approved: false, feedback: "done", annotations: [] }),
+    body: JSON.stringify({
+      approved: false,
+      feedback: "done",
+      annotations: [],
+    }),
   });
   await server.waitForDecision();
 }
 
 type FreshResponse = { fresh: boolean; baseBehindRemote?: boolean };
-type DiffResponse = { base?: string; baseBehindRemote?: boolean; snapshotId?: string };
+type DiffResponse = {
+  base?: string;
+  baseBehindRemote?: boolean;
+  snapshotId?: string;
+};
 
 async function fetchDiff(url: string): Promise<DiffResponse> {
   return (await fetch(`${url}/api/diff`).then((r) => r.json())) as DiffResponse;
@@ -160,7 +183,7 @@ async function fetchDiff(url: string): Promise<DiffResponse> {
 
 async function waitFor(
   predicate: () => boolean | Promise<boolean>,
-  timeoutMs: number,
+  timeoutMs: number
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -173,7 +196,10 @@ async function waitFor(
 /** Let every startup probe land and settle so later counts are attributable. */
 async function settleStartupProbes(url: string, log: string): Promise<number> {
   await fetchDiff(url);
-  await waitFor(async () => (await fetchDiff(url)).baseBehindRemote === true, 10_000);
+  await waitFor(
+    async () => (await fetchDiff(url)).baseBehindRemote === true,
+    10_000
+  );
   let stable = lsRemoteCount(log);
   for (let i = 0; i < 10; i++) {
     await Bun.sleep(100);
@@ -192,7 +218,8 @@ afterEach(() => {
   if (originalPath === undefined) delete process.env.PATH;
   else process.env.PATH = originalPath;
   delete process.env.PLANNOTATOR_GIT_REMOTE_CHECK;
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 describe("review remote-check traffic", () => {
@@ -201,7 +228,9 @@ describe("review remote-check traffic", () => {
       // Failure caught: the reported #1553 loop — the 5s freshness poll
       // carrying the 60s remote probe, so an untouched page keeps asking the
       // remote (and a hardware key) forever.
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-remote-check-data-");
+      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+        "plannotator-remote-check-data-"
+      );
       await preparePiPort(runtime);
       const log = installLsRemoteCounter();
       const repoDir = initRepoBehindRemote();
@@ -236,7 +265,7 @@ describe("review remote-check traffic", () => {
         const behind: Array<boolean | undefined> = [];
         for (let i = 0; i < 12; i++) {
           const res = (await fetch(
-            `${server.url}/api/diff/fresh${snapshotId ? `?snapshot=${snapshotId}` : ""}`,
+            `${server.url}/api/diff/fresh${snapshotId ? `?snapshot=${snapshotId}` : ""}`
           ).then((r) => r.json())) as FreshResponse;
           behind.push(res.baseBehindRemote);
           await Bun.sleep(20);
@@ -260,7 +289,9 @@ describe("review remote-check traffic", () => {
       // Failure caught: moving the probe off the freshness poll without giving
       // it a home — the staleness answer would then never refresh within a
       // session, and the "behind GitHub" banner could never appear or clear.
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-remote-check-data-");
+      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+        "plannotator-remote-check-data-"
+      );
       await preparePiPort(runtime);
       const log = installLsRemoteCounter();
       const repoDir = initRepoBehindRemote();
@@ -301,7 +332,10 @@ describe("review remote-check traffic", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ diffType: "since-base", base: "origin/main" }),
         });
-        const probed = await waitFor(() => lsRemoteCount(log) > afterStartup, 10_000);
+        const probed = await waitFor(
+          () => lsRemoteCount(log) > afterStartup,
+          10_000
+        );
         Date.now = realNow;
 
         expect(probed).toBe(true);
@@ -317,7 +351,9 @@ describe("review remote-check traffic", () => {
       // Failure caught: an opt-out that only silences the periodic probe while
       // the startup ones still fire — the user asked for no remote contact and
       // would still get authentication prompts when the review opens.
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-remote-check-data-");
+      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+        "plannotator-remote-check-data-"
+      );
       await preparePiPort(runtime);
       const log = installLsRemoteCounter();
       const repoDir = initRepoBehindRemote();
@@ -345,7 +381,7 @@ describe("review remote-check traffic", () => {
 
         for (let i = 0; i < 6; i++) {
           const res = (await fetch(
-            `${server.url}/api/diff/fresh${payload.snapshotId ? `?snapshot=${payload.snapshotId}` : ""}`,
+            `${server.url}/api/diff/fresh${payload.snapshotId ? `?snapshot=${payload.snapshotId}` : ""}`
           ).then((r) => r.json())) as FreshResponse;
           expect(res.baseBehindRemote).toBeUndefined();
           await Bun.sleep(20);
@@ -364,7 +400,9 @@ describe("review remote-check traffic", () => {
 
         // An explicit Fetch is the user asking for the network, so it stays
         // reachable — the opt-out governs the automatic probes only.
-        const fetchBase = await fetch(`${server.url}/api/fetch-base`, { method: "POST" });
+        const fetchBase = await fetch(`${server.url}/api/fetch-base`, {
+          method: "POST",
+        });
         expect(fetchBase.status).toBe(200);
         await finishSession(server);
       } finally {

@@ -21,7 +21,7 @@ plannotator inbox
 This starts the Inbox and opens it in your browser. If it is already running, the command opens the running one. Other forms:
 
 | Command | What it does |
-|---------|--------------|
+| --- | --- |
 | `plannotator inbox` | Start the Inbox and open it in the browser, or open the one already running |
 | `plannotator inbox --background` | Start it detached without opening a browser, print its URL and exit. Agents run this form |
 | `plannotator inbox --no-open` | Run it in this terminal without opening a browser |
@@ -43,7 +43,7 @@ Agents use it from their next session. PLANNOTATOR_INBOX_CONNECT=0 skips this st
 ```
 
 | Agent | Found when | What is added |
-|-------|------------|---------------|
+| --- | --- | --- |
 | Claude Code | the Plannotator plugin is enabled | nothing: the plugin already gives it the `plannotator_inbox` tool |
 | Pi, OpenCode | Plannotator's extension or plugin is installed | the inbox tool turned on (`inboxTool` in `~/.plannotator/config.json`) |
 | Pi without the extension | Pi 0.99 or later on your `PATH` (older Pi has no `pi mcp`: connect it by hand) | `pi mcp add plannotator-inbox` |
@@ -69,7 +69,7 @@ Each entry runs `<your plannotator binary> inbox mcp`. The agent uses it from it
 The first time you open the Inbox after it connected your agents, a dialog asks whether to add a short note about the Inbox to each agent's own instructions file, so agents send you decisions and finished work there while you are away. It lists each agent with the exact file, every agent ticked (Claude Code too), and writes nothing until you press **Add**: untick an agent to leave it out, or choose **Not now**. The top of the dialog says which agents `plannotator inbox` just connected. Each agent is asked once: an agent you connect later (say, Codex next week) gets the same dialog for itself alone. The dialog never opens on the same page load as another one-time dialog (the sound dialog comes first). The files:
 
 | Agent | File |
-|-------|------|
+| --- | --- |
 | Claude Code | `~/.claude/rules/plannotator-inbox.md` (a file of its own) |
 | Codex | `~/.codex/AGENTS.override.md` when you have one, else `~/.codex/AGENTS.md` |
 | Gemini CLI | `~/.gemini/GEMINI.md` (or your `context.fileName`) |
@@ -145,11 +145,11 @@ The `plannotator_inbox` tool is one tool. Its actions are the Inbox's MCP tools 
 
 Claude Code needs only the setting: before the Inbox was ever installed, the tool's first call starts it.
 
-| Host | Default |
-|------|---------|
-| Claude Code (with the mod) | on |
-| Pi | off |
-| OpenCode | off |
+| Host                       | Default |
+| -------------------------- | ------- |
+| Claude Code (with the mod) | on      |
+| Pi                         | off     |
+| OpenCode                   | off     |
 
 There are three ways to change it. The first that decides wins:
 
@@ -199,7 +199,7 @@ The stdio command fills in the project (its working folder) and a session id for
 ### The tools
 
 | Tool | What it does |
-|------|--------------|
+| --- | --- |
 | `send_message` | Send you a message. It can carry `:::question` blocks and `attachments` (any file it can read, absolute or relative to the project; `.env` refused). `thread` names a thread to join, and `reply_to` answers one of your replies. `supersedes` (or a `Replaces: <message id>/<key>` line in a new question block) retires earlier questions of the thread, so you can no longer answer them |
 | `read_thread` | Read one thread, or list the threads this session wrote in |
 | `wait_for_reply` | Wait for your reply, up to 50 seconds per call |
@@ -244,7 +244,7 @@ The Inbox's MCP address (`/mcp`) now answers only when the request names `127.0.
 Everything lives under `~/.plannotator/inbox/` (or `$PLANNOTATOR_DATA_DIR/inbox/`):
 
 | Path | What it holds |
-|------|---------------|
+| --- | --- |
 | `inbox.json` | The registry: port, URL, version, process id, and a token that changes at every start. Owner-only |
 | `inbox.log` | The output of an Inbox started with `--background` |
 | `projects/<name>-<hash>/` | One folder per project: `project.json`, plus `messages.jsonl`, `questions.jsonl`, `decisions.jsonl` and `annotations.jsonl`, which grow by appending lines |

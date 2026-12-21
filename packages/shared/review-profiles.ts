@@ -77,7 +77,9 @@ export const BUILTIN_DEFAULT_PROFILE: ResolvedReviewProfile = {
  * isn't the reserved built-in default. The default (or any instruction-less
  * profile) falls back to the provider prompt, keeping it byte-for-byte today's.
  */
-export function profileHasCustomSection(profile: ResolvedReviewProfile | undefined): boolean {
+export function profileHasCustomSection(
+  profile: ResolvedReviewProfile | undefined
+): boolean {
   return (
     !!profile &&
     profile.id !== BUILTIN_DEFAULT_ID &&
@@ -130,13 +132,15 @@ If the instructions above told you to produce a particular report layout or docu
 export function composeReviewPrompt(
   systemPrompt: string,
   profile: ResolvedReviewProfile | undefined,
-  userMessage: string,
+  userMessage: string
 ): string {
   if (profileHasCustomSection(profile)) {
     return (
       (profile as ResolvedReviewProfile).instructions.trim() +
-      "\n\n" + REPORTING_INSTRUCTIONS +
-      "\n\n---\n\n" + userMessage
+      "\n\n" +
+      REPORTING_INSTRUCTIONS +
+      "\n\n---\n\n" +
+      userMessage
     );
   }
   return systemPrompt + "\n\n---\n\n" + userMessage;

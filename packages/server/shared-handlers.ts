@@ -8,16 +8,33 @@
 
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+
+import {
+  CLASSIC_FAVICON_SVG,
+  FAVICON_PNG_BYTES,
+} from "@plannotator/shared/favicon";
+
 import { openBrowser as openBrowserImpl } from "./browser";
-import { isUrlHostOverridden } from "./remote";
-import { writeUrlQr } from "./qr";
-import { validateImagePath, validateUploadExtension, UPLOAD_DIR } from "./image";
-import { saveDraft, loadDraft, deleteDraft, getDraftGeneration } from "./draft";
-import { CLASSIC_FAVICON_SVG, FAVICON_PNG_BYTES } from "@plannotator/shared/favicon";
 import { getServerConfig } from "./config";
+import { saveDraft, loadDraft, deleteDraft, getDraftGeneration } from "./draft";
+import {
+  validateImagePath,
+  validateUploadExtension,
+  UPLOAD_DIR,
+} from "./image";
 import { saveToObsidian, saveToBear, saveToOctarine } from "./integrations";
-import type { ObsidianConfig, BearConfig, OctarineConfig, IntegrationResult } from "./integrations";
-import { listReferenceSkills, readReferenceSkillContent } from "./review-skill-loader";
+import type {
+  ObsidianConfig,
+  BearConfig,
+  OctarineConfig,
+  IntegrationResult,
+} from "./integrations";
+import { writeUrlQr } from "./qr";
+import { isUrlHostOverridden } from "./remote";
+import {
+  listReferenceSkills,
+  readReferenceSkillContent,
+} from "./review-skill-loader";
 
 function normalizeDraftGeneration(value: unknown): number | undefined {
   if (typeof value !== "number") return undefined;
@@ -26,7 +43,9 @@ function normalizeDraftGeneration(value: unknown): number | undefined {
 
 export function readDraftGenerationFromUrl(req: Request): number | undefined {
   const url = new URL(req.url);
-  const raw = url.searchParams.get("generation") ?? url.searchParams.get("draftGeneration");
+  const raw =
+    url.searchParams.get("generation") ??
+    url.searchParams.get("draftGeneration");
   if (raw === null) return undefined;
   const value = Number(raw);
   return normalizeDraftGeneration(value);
@@ -34,7 +53,9 @@ export function readDraftGenerationFromUrl(req: Request): number | undefined {
 
 export function readDraftGenerationFromBody(body: unknown): number | undefined {
   if (!body || typeof body !== "object") return undefined;
-  return normalizeDraftGeneration((body as { draftGeneration?: unknown }).draftGeneration);
+  return normalizeDraftGeneration(
+    (body as { draftGeneration?: unknown }).draftGeneration
+  );
 }
 
 /** Serve images from local paths or temp uploads. Used by all 3 servers. */
@@ -100,13 +121,20 @@ export async function handleUpload(req: Request): Promise<Response> {
 export interface OpencodeClient {
   app: {
     agents: (options?: object) => Promise<{
-      data?: Array<{ name: string; description?: string; mode: string; hidden?: boolean }>;
+      data?: Array<{
+        name: string;
+        description?: string;
+        mode: string;
+        hidden?: boolean;
+      }>;
     }>;
   };
 }
 
 /** List available agents. Used by plan + review servers (OpenCode only). */
-export async function handleAgents(opencodeClient?: OpencodeClient): Promise<Response> {
+export async function handleAgents(
+  opencodeClient?: OpencodeClient
+): Promise<Response> {
   if (!opencodeClient) {
     return Response.json({ agents: [] });
   }
@@ -124,7 +152,10 @@ export async function handleAgents(opencodeClient?: OpencodeClient): Promise<Res
 }
 
 /** Save annotation draft. Used by all 3 servers. */
-export async function handleDraftSave(req: Request, contentKey: string): Promise<Response> {
+export async function handleDraftSave(
+  req: Request,
+  contentKey: string
+): Promise<Response> {
   try {
     const body = await req.json();
     saveDraft(contentKey, body);
@@ -142,8 +173,11 @@ export function handleDraftLoad(contentKey: string): Response {
   if (!draft) {
     const draftGeneration = getDraftGeneration(contentKey);
     return Response.json(
-      { found: false, ...(draftGeneration !== null ? { draftGeneration } : {}) },
-      { status: 404 },
+      {
+        found: false,
+        ...(draftGeneration !== null ? { draftGeneration } : {}),
+      },
+      { status: 404 }
     );
   }
   return Response.json(draft);
@@ -165,7 +199,7 @@ export function handleReferenceSkills(): Response {
     return Response.json({ skills: listReferenceSkills() });
   } catch (err) {
     console.error(
-      `[plannotator] Skill catalog failed: ${err instanceof Error ? err.message : String(err)}`,
+      `[plannotator] Skill catalog failed: ${err instanceof Error ? err.message : String(err)}`
     );
     return Response.json({ skills: [] });
   }
@@ -187,7 +221,7 @@ export function handleReferenceSkillContent(req: Request): Response {
     return Response.json({ skill });
   } catch (err) {
     console.error(
-      `[plannotator] Skill content failed: ${err instanceof Error ? err.message : String(err)}`,
+      `[plannotator] Skill content failed: ${err instanceof Error ? err.message : String(err)}`
     );
     return Response.json({ error: "Skill content failed" }, { status: 500 });
   }
@@ -247,20 +281,30 @@ let serverReadyTarget: string | string[] | undefined;
  * The CLI serves one session per process and sets it once it has resolved
  * what it opens, before the server starts.
  */
-export function setServerReadyTarget(target: string | readonly string[] | undefined): void {
-  if (target === undefined || (typeof target === "string" ? !target.trim() : target.length === 0)) {
+export function setServerReadyTarget(
+  target: string | readonly string[] | undefined
+): void {
+  if (
+    target === undefined ||
+    (typeof target === "string" ? !target.trim() : target.length === 0)
+  ) {
     serverReadyTarget = undefined;
     return;
   }
   serverReadyTarget = typeof target === "string" ? target : [...target];
 }
 
-export function writeServerReadyMetadata(readyFile: string, metadata: ServerReadyMetadata): void {
+export function writeServerReadyMetadata(
+  readyFile: string,
+  metadata: ServerReadyMetadata
+): void {
   mkdirSync(dirname(readyFile), { recursive: true });
   appendFileSync(readyFile, `${JSON.stringify(metadata)}\n`, "utf8");
 }
 
-export function isCodexDesktopHost(env: NodeJS.ProcessEnv = process.env): boolean {
+export function isCodexDesktopHost(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
   return env.__CFBundleIdentifier === "com.openai.codex";
 }
 
@@ -269,12 +313,17 @@ export async function handleServerReady(
   url: string,
   isRemote: boolean,
   port: number,
-  options: ServerReadyOptions = {},
+  options: ServerReadyOptions = {}
 ): Promise<void> {
   const readyFile = options.readyFile ?? process.env.PLANNOTATOR_READY_FILE;
   if (readyFile) {
     try {
-      writeServerReadyMetadata(readyFile, { url, isRemote, port, ...(serverReadyTarget !== undefined && { target: serverReadyTarget }) });
+      writeServerReadyMetadata(readyFile, {
+        url,
+        isRemote,
+        port,
+        ...(serverReadyTarget !== undefined && { target: serverReadyTarget }),
+      });
     } catch (error) {
       if (options.readyFile) throw error;
       // Best effort: host plugins use this side channel to open the browser.
@@ -290,36 +339,49 @@ export async function handleServerReady(
     // With an advertised-URL host override the link is directly reachable
     // (e.g. over a tailnet), so the port-forwarding advice would be wrong.
     if (isUrlHostOverridden()) {
-      process.stderr.write(`\n  Plannotator session ready — open on your device:\n  ${url}\n\n`);
+      process.stderr.write(
+        `\n  Plannotator session ready — open on your device:\n  ${url}\n\n`
+      );
       // The URL makes a device hop; a QR skips the retyping (TTY only). Only
       // for overridden hosts: a QR of a localhost URL scans to nowhere.
       writeUrlQr(url);
     } else {
       process.stderr.write(
-        `\n  Plannotator session ready — open on your local machine (forward port ${port} if needed):\n  ${url}\n\n`,
+        `\n  Plannotator session ready — open on your local machine (forward port ${port} if needed):\n  ${url}\n\n`
       );
     }
   } else if (isCodexDesktopHost()) {
     process.stderr.write(`\n  Plannotator session ready:\n  ${url}\n\n`);
   }
 
-  const skipBrowserOpen = options.skipBrowserOpen ?? process.env.PLANNOTATOR_SKIP_BROWSER_OPEN === "1";
+  const skipBrowserOpen =
+    options.skipBrowserOpen ??
+    process.env.PLANNOTATOR_SKIP_BROWSER_OPEN === "1";
   if (skipBrowserOpen) return;
 
-  const opened = await (options.openBrowser ?? openBrowserImpl)(url, { isRemote, useGlimpse: true });
+  const opened = await (options.openBrowser ?? openBrowserImpl)(url, {
+    isRemote,
+    useGlimpse: true,
+  });
 
   // Local fallback lifeline: if the browser couldn't be opened (headless box,
   // devcontainer with no display, broken open/xdg-open), the user otherwise has
   // no URL and the agent hangs at waitForDecision. Remote already printed the
   // URL above; only cover the local case here to avoid a double print.
   if (!opened && !isRemote) {
-    process.stderr.write(`\n  Plannotator session ready — open in your browser:\n  ${url}\n\n`);
+    process.stderr.write(
+      `\n  Plannotator session ready — open in your browser:\n  ${url}\n\n`
+    );
   }
 }
 
 /** Save to external note apps (Obsidian, Bear, Octarine). Used by plan + annotate servers. */
 export async function handleSaveNotes(req: Request): Promise<Response> {
-  const results: { obsidian?: IntegrationResult; bear?: IntegrationResult; octarine?: IntegrationResult } = {};
+  const results: {
+    obsidian?: IntegrationResult;
+    bear?: IntegrationResult;
+    octarine?: IntegrationResult;
+  } = {};
 
   try {
     const body = (await req.json()) as {
@@ -330,13 +392,25 @@ export async function handleSaveNotes(req: Request): Promise<Response> {
 
     const promises: Promise<void>[] = [];
     if (body.obsidian?.vaultPath && body.obsidian?.plan) {
-      promises.push(saveToObsidian(body.obsidian).then(r => { results.obsidian = r; }));
+      promises.push(
+        saveToObsidian(body.obsidian).then((r) => {
+          results.obsidian = r;
+        })
+      );
     }
     if (body.bear?.plan) {
-      promises.push(saveToBear(body.bear).then(r => { results.bear = r; }));
+      promises.push(
+        saveToBear(body.bear).then((r) => {
+          results.bear = r;
+        })
+      );
     }
     if (body.octarine?.plan && body.octarine?.workspace) {
-      promises.push(saveToOctarine(body.octarine).then(r => { results.octarine = r; }));
+      promises.push(
+        saveToOctarine(body.octarine).then((r) => {
+          results.octarine = r;
+        })
+      );
     }
     await Promise.allSettled(promises);
 

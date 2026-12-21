@@ -1,4 +1,4 @@
-import { recoverNativeFetchConstructors } from "./fetch-shim";
+import type { SessionBridge } from "@plannotator/ai/session-bridge";
 import {
   waitForPlanReviewCloseDelay,
   waitForPlanReviewDecision,
@@ -7,8 +7,9 @@ import {
   getAnnotateApprovedWithNotesPrompt,
   getAnnotateMessageFeedbackPrompt,
 } from "@plannotator/shared/prompts";
+
+import { recoverNativeFetchConstructors } from "./fetch-shim";
 import { deliverOpenCodePrompt } from "./prompt-delivery-error";
-import type { SessionBridge } from "@plannotator/ai/session-bridge";
 
 export interface EmbeddedPlanReviewInput {
   client: any;
@@ -76,7 +77,7 @@ export async function deliverEmbeddedAnnotateMessagePrompt(input: {
 }
 
 export async function runEmbeddedPlanReview(
-  input: EmbeddedPlanReviewInput,
+  input: EmbeddedPlanReviewInput
 ): Promise<EmbeddedPlanReviewResult> {
   input.abortSignal?.throwIfAborted();
   const { startPlannotatorServer, handleServerReady } = await loadPlanServer();
@@ -96,7 +97,8 @@ export async function runEmbeddedPlanReview(
     },
   });
 
-  const timeoutMs = input.timeoutSeconds === null ? null : input.timeoutSeconds * 1000;
+  const timeoutMs =
+    input.timeoutSeconds === null ? null : input.timeoutSeconds * 1000;
   try {
     const result = await waitForPlanReviewDecision({
       waitForDecision: server.waitForDecision,
@@ -126,7 +128,7 @@ export async function handleEmbeddedCommand(
     getShareBaseUrl: () => string | undefined;
     getPasteApiUrl: () => string | undefined;
     directory?: string;
-  },
+  }
 ): Promise<{ approved?: boolean; feedback?: string | null; agent?: string }> {
   const {
     handleReviewCommand,
@@ -135,7 +137,7 @@ export async function handleEmbeddedCommand(
   } = await loadCommandHandlers();
 
   if (command === "plannotator-last") {
-    return await handleAnnotateLastCommand(event, deps) ?? {};
+    return (await handleAnnotateLastCommand(event, deps)) ?? {};
   }
 
   if (command === "plannotator-annotate") {

@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CommitHistoryPage, CommitListEntry } from '@plannotator/shared/types';
+import type {
+  CommitHistoryPage,
+  CommitListEntry,
+} from "@plannotator/shared/types";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const PAGE_SIZE = 50;
 // Quiet head-compare poll cadence while the Commits view is visible. The
@@ -88,11 +91,12 @@ export function useCommitsView({
     setError(null);
     try {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-      if (before) params.set('before', before);
+      if (before) params.set("before", before);
       const res = await fetch(`/api/commits?${params}`);
       const data = (await res.json()) as CommitHistoryPage & { error?: string };
       if (generation !== generationRef.current) return;
-      if (!res.ok || data.error) throw new Error(data.error || 'Failed to load commits');
+      if (!res.ok || data.error)
+        throw new Error(data.error || "Failed to load commits");
       setCommits((prev) => {
         if (!before) return data.commits;
         // Append, deduping on sha — a concurrent refresh or a history that
@@ -104,7 +108,7 @@ export function useCommitsView({
       setHasMore(data.hasMore);
     } catch (err) {
       if (generation !== generationRef.current) return;
-      setError(err instanceof Error ? err.message : 'Failed to load commits');
+      setError(err instanceof Error ? err.message : "Failed to load commits");
     } finally {
       if (generation === generationRef.current) setBusy(false);
     }
@@ -222,8 +226,20 @@ export function useCommitsView({
   }, [enabled, activeCommitSha, isLoadingDiff, commits, onOpenCommit]);
 
   const veilActive =
-    enabled && !diffError && !error &&
+    enabled &&
+    !diffError &&
+    !error &&
     (isLoadingDiff || (!activeCommitSha && (isLoading || commits.length > 0)));
 
-  return { commits, base, hasMore, isLoading, isLoadingMore, error, showMore, refresh, veilActive };
+  return {
+    commits,
+    base,
+    hasMore,
+    isLoading,
+    isLoadingMore,
+    error,
+    showMore,
+    refresh,
+    veilActive,
+  };
 }

@@ -1,10 +1,18 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import type { GuideSnapshot } from '@plannotator/core/guide-format';
-import { GUIDE_ENGINE_LABEL, type CodeGuideData } from '@plannotator/core/guide';
-import { parseDiffToFiles } from './diffParser';
-import { GuideHostProvider, type GuideDiffRendererContext, type GuideDiffRendererProps } from './host';
-import { GuideView } from './GuideView';
-import type { DiffFile } from './types';
+import {
+  GUIDE_ENGINE_LABEL,
+  type CodeGuideData,
+} from "@plannotator/core/guide";
+import type { GuideSnapshot } from "@plannotator/core/guide-format";
+import React, { useCallback, useMemo, useState } from "react";
+
+import { parseDiffToFiles } from "./diffParser";
+import { GuideView } from "./GuideView";
+import {
+  GuideHostProvider,
+  type GuideDiffRendererContext,
+  type GuideDiffRendererProps,
+} from "./host";
+import type { DiffFile } from "./types";
 
 /**
  * Renders a portable Guided Review snapshot: the guide chain over the exact
@@ -35,13 +43,13 @@ export interface GuideViewerProps<P extends object> {
  * Anything unlisted renders as written.
  */
 const AUTHORED_ENGINE_LABEL: Record<string, string> = {
-  'claude-code': 'Claude Code',
-  'codex-cli': 'Codex CLI',
-  'gemini-cli': 'Gemini CLI',
-  'copilot-cli': 'Copilot CLI',
-  'kiro-cli': 'Kiro CLI',
-  amp: 'Amp',
-  droid: 'Droid',
+  "claude-code": "Claude Code",
+  "codex-cli": "Codex CLI",
+  "gemini-cli": "Gemini CLI",
+  "copilot-cli": "Copilot CLI",
+  "kiro-cli": "Kiro CLI",
+  amp: "Amp",
+  droid: "Droid",
 };
 
 /**
@@ -50,14 +58,31 @@ const AUTHORED_ENGINE_LABEL: Record<string, string> = {
  * producer knew it (self-reported by the agent from its harness, or the model
  * a Plannotator job was launched with).
  */
-export function engineLabel(engine: string | undefined, model: string | undefined): string | undefined {
+export function engineLabel(
+  engine: string | undefined,
+  model: string | undefined
+): string | undefined {
   if (!engine) return model || undefined;
-  const label = (GUIDE_ENGINE_LABEL as Record<string, string>)[engine] ?? AUTHORED_ENGINE_LABEL[engine] ?? engine;
+  const label =
+    (GUIDE_ENGINE_LABEL as Record<string, string>)[engine] ??
+    AUTHORED_ENGINE_LABEL[engine] ??
+    engine;
   return model ? `${label} · ${model}` : label;
 }
 
-export function GuideViewer<P extends object>({ snapshot, DiffRenderer, getDiffRendererProps, renderExplanation, sourceLine, headerActions, className }: GuideViewerProps<P>) {
-  const files = useMemo<DiffFile[]>(() => parseDiffToFiles(snapshot.review.rawPatch), [snapshot.review.rawPatch]);
+export function GuideViewer<P extends object>({
+  snapshot,
+  DiffRenderer,
+  getDiffRendererProps,
+  renderExplanation,
+  sourceLine,
+  headerActions,
+  className,
+}: GuideViewerProps<P>) {
+  const files = useMemo<DiffFile[]>(
+    () => parseDiffToFiles(snapshot.review.rawPatch),
+    [snapshot.review.rawPatch]
+  );
   const guide = useMemo<CodeGuideData>(
     () => ({
       focused: snapshot.guide.focused,
@@ -67,17 +92,21 @@ export function GuideViewer<P extends object>({ snapshot, DiffRenderer, getDiffR
       unplacedFiles: snapshot.guide.unplacedFiles,
       reviewed: [...snapshot.guide.reviewed],
     }),
-    [snapshot.guide],
+    [snapshot.guide]
   );
-  const [reviewed, setReviewed] = useState<boolean[]>(() => [...snapshot.guide.reviewed]);
+  const [reviewed, setReviewed] = useState<boolean[]>(() => [
+    ...snapshot.guide.reviewed,
+  ]);
   const [focusedFile, setFocusedFile] = useState<string | null>(null);
   const toggleReviewed = useCallback((index: number) => {
-    setReviewed((prev) => prev.map((value, i) => (i === index ? !value : value)));
+    setReviewed((prev) =>
+      prev.map((value, i) => (i === index ? !value : value))
+    );
   }, []);
 
   const host = useMemo(
     () => ({ files, DiffRenderer, getDiffRendererProps, renderExplanation }),
-    [files, DiffRenderer, getDiffRendererProps, renderExplanation],
+    [files, DiffRenderer, getDiffRendererProps, renderExplanation]
   );
 
   return (
@@ -87,7 +116,10 @@ export function GuideViewer<P extends object>({ snapshot, DiffRenderer, getDiffR
           guide={guide}
           reviewed={reviewed}
           onToggleReviewed={toggleReviewed}
-          engineLabel={engineLabel(snapshot.generator?.engine, snapshot.generator?.model)}
+          engineLabel={engineLabel(
+            snapshot.generator?.engine,
+            snapshot.generator?.model
+          )}
           focusedFile={focusedFile}
           onFocusFile={setFocusedFile}
           sourceLine={sourceLine}

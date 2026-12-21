@@ -9,9 +9,9 @@
  * sessions) stays there.
  */
 
+import type { DiffType } from "./diff-type";
 import type { CodeGuideOutput, GuideDiffRef, GuideSection } from "./guide";
 import { isGuideLineRange } from "./guide-blocks";
-import type { DiffType } from "./diff-type";
 import {
   buildWorkspacePromptContextLines,
   getLocalDiffInstruction,
@@ -55,8 +55,24 @@ export const GUIDE_SCHEMA_JSON = JSON.stringify({
               properties: {
                 id: { type: "string", minLength: 1 },
                 kind: { type: "string", enum: ["diff", "context"] },
-                oldRange: { type: "object", properties: { start: { type: "integer", minimum: 1 }, end: { type: "integer", minimum: 1 } }, required: ["start", "end"], additionalProperties: false },
-                newRange: { type: "object", properties: { start: { type: "integer", minimum: 1 }, end: { type: "integer", minimum: 1 } }, required: ["start", "end"], additionalProperties: false },
+                oldRange: {
+                  type: "object",
+                  properties: {
+                    start: { type: "integer", minimum: 1 },
+                    end: { type: "integer", minimum: 1 },
+                  },
+                  required: ["start", "end"],
+                  additionalProperties: false,
+                },
+                newRange: {
+                  type: "object",
+                  properties: {
+                    start: { type: "integer", minimum: 1 },
+                    end: { type: "integer", minimum: 1 },
+                  },
+                  required: ["start", "end"],
+                  additionalProperties: false,
+                },
                 file: { type: "string" },
                 summary: { type: "string" },
               },
@@ -180,14 +196,23 @@ function buildChangedFilesBlock(changedFiles?: GuideChangedFile[]): string[] {
 export function buildGuideUserMessage(
   patch: string,
   diffType: DiffType,
-  options?: { defaultBranch?: string; hasLocalAccess?: boolean; prDiffScope?: string; workspace?: WorkspaceReviewPromptContext },
+  options?: {
+    defaultBranch?: string;
+    hasLocalAccess?: boolean;
+    prDiffScope?: string;
+    workspace?: WorkspaceReviewPromptContext;
+  },
   prMetadata?: GuidePromptPRMetadata,
-  changedFiles?: GuideChangedFile[],
+  changedFiles?: GuideChangedFile[]
 ): string {
   const changedFilesBlock = buildChangedFilesBlock(changedFiles);
 
   if (options?.workspace) {
-    return buildWorkspaceGuideUserMessage(patch, options.workspace, changedFilesBlock);
+    return buildWorkspaceGuideUserMessage(
+      patch,
+      options.workspace,
+      changedFilesBlock
+    );
   }
 
   if (prMetadata) {
@@ -257,7 +282,7 @@ export function buildGuideUserMessage(
 function buildWorkspaceGuideUserMessage(
   patch: string,
   workspace: WorkspaceReviewPromptContext,
-  changedFilesBlock: string[],
+  changedFilesBlock: string[]
 ): string {
   return [
     "Organize the local workspace changes across multiple nested VCS repositories into a guided review.",
@@ -290,21 +315,39 @@ export function sanitizeGuideSection(raw: unknown): GuideSection | null {
   // renders nothing for it), never a reason to drop the ref or fail the guide.
   const diffs: GuideDiffRef[] = Array.isArray(s.diffs)
     ? s.diffs
-        .filter((d): d is Record<string, unknown> & { file: string } => !!d && typeof d === "object" && typeof (d as Record<string, unknown>).file === "string")
+        .filter(
+          (d): d is Record<string, unknown> & { file: string } =>
+            !!d &&
+            typeof d === "object" &&
+            typeof (d as Record<string, unknown>).file === "string"
+        )
         .map((d) => {
-          const summary = typeof d.summary === "string" && d.summary.trim().length > 0 ? d.summary : undefined;
+          const summary =
+            typeof d.summary === "string" && d.summary.trim().length > 0
+              ? d.summary
+              : undefined;
           return {
             file: d.file,
             ...(summary && { summary }),
             ...(typeof d.id === "string" && { id: d.id }),
-            ...((d.kind === "diff" || d.kind === "context") && { kind: d.kind }),
-            ...(isGuideLineRange(d.oldRange) && { oldRange: { start: d.oldRange.start, end: d.oldRange.end } }),
-            ...(isGuideLineRange(d.newRange) && { newRange: { start: d.newRange.start, end: d.newRange.end } }),
+            ...((d.kind === "diff" || d.kind === "context") && {
+              kind: d.kind,
+            }),
+            ...(isGuideLineRange(d.oldRange) && {
+              oldRange: { start: d.oldRange.start, end: d.oldRange.end },
+            }),
+            ...(isGuideLineRange(d.newRange) && {
+              newRange: { start: d.newRange.start, end: d.newRange.end },
+            }),
           };
-
         })
     : [];
-  if (title.trim().length === 0 && overview.trim().length === 0 && diffs.length === 0) return null;
+  if (
+    title.trim().length === 0 &&
+    overview.trim().length === 0 &&
+    diffs.length === 0
+  )
+    return null;
   // Every surviving section gets a non-empty title: a diffs-only section
   // (blank title AND overview) used to render as a blank chapter with a
   // "Guide Generated" job around it — no parse failure, so no recovery flow.
@@ -330,7 +373,9 @@ export function sanitizeGuideSections(raw: unknown): GuideSection[] {
 
 /** Sanitizes the model-provided `unplacedFiles` array to a plain string[]. */
 export function sanitizeUnplacedFiles(raw: unknown): string[] {
-  return Array.isArray(raw) ? raw.filter((f): f is string => typeof f === "string") : [];
+  return Array.isArray(raw)
+    ? raw.filter((f): f is string => typeof f === "string")
+    : [];
 }
 
 /**
@@ -343,7 +388,10 @@ export function sanitizeUnplacedFiles(raw: unknown): string[] {
  * repair paste), so a malformed model or human-pasted payload is held to
  * exactly the same bar either way.
  */
-export function validateGuideOutput(raw: unknown, changedFiles: string[]): { guide: CodeGuideOutput } | { error: string } {
+export function validateGuideOutput(
+  raw: unknown,
+  changedFiles: string[]
+): { guide: CodeGuideOutput } | { error: string } {
   if (!raw || typeof raw !== "object") {
     return { error: "Malformed guide output (not an object)" };
   }
@@ -351,37 +399,77 @@ export function validateGuideOutput(raw: unknown, changedFiles: string[]): { gui
 
   // Model source text is deliberately stripped by sanitizeGuideSections. A host
   // resolves context against its repository before coverage validation or display.
-  const focused = output.focused === true || (Array.isArray(output.sections) && output.sections.some((value: unknown) => {
-    if (!value || typeof value !== "object") return false;
-    const section = value as Record<string, unknown>;
-    return Array.isArray(section.diffs) && section.diffs.some((value: unknown) => {
-      if (!value || typeof value !== "object") return false;
-      const ref = value as Record<string, unknown>;
-      return ref.id !== undefined || ref.kind !== undefined || ref.oldRange !== undefined || ref.newRange !== undefined;
-    });
-  }));
+  const focused =
+    output.focused === true ||
+    (Array.isArray(output.sections) &&
+      output.sections.some((value: unknown) => {
+        if (!value || typeof value !== "object") return false;
+        const section = value as Record<string, unknown>;
+        return (
+          Array.isArray(section.diffs) &&
+          section.diffs.some((value: unknown) => {
+            if (!value || typeof value !== "object") return false;
+            const ref = value as Record<string, unknown>;
+            return (
+              ref.id !== undefined ||
+              ref.kind !== undefined ||
+              ref.oldRange !== undefined ||
+              ref.newRange !== undefined
+            );
+          })
+        );
+      }));
   if (focused) {
-    if (!Array.isArray(output.sections)) return { error: GUIDE_NO_SECTIONS_ERROR };
+    if (!Array.isArray(output.sections))
+      return { error: GUIDE_NO_SECTIONS_ERROR };
     for (const section of output.sections) {
-      if (!section || typeof section !== "object" || !Array.isArray(section.diffs)) return { error: "Focused sections require a diffs array." };
+      if (
+        !section ||
+        typeof section !== "object" ||
+        !Array.isArray(section.diffs)
+      )
+        return { error: "Focused sections require a diffs array." };
       for (const ref of section.diffs) {
-        if (!ref || typeof ref !== "object" || typeof ref.file !== "string" || !ref.file.trim()) return { error: "Each focused block requires a repository file path." };
-        if (typeof ref.id !== "string" || !ref.id.trim()) return { error: `Block in ${ref.file} needs a stable non-empty id.` };
-        if (ref.kind !== undefined && ref.kind !== "diff" && ref.kind !== "context") return { error: `Invalid block kind in ${ref.file}.` };
+        if (
+          !ref ||
+          typeof ref !== "object" ||
+          typeof ref.file !== "string" ||
+          !ref.file.trim()
+        )
+          return {
+            error: "Each focused block requires a repository file path.",
+          };
+        if (typeof ref.id !== "string" || !ref.id.trim())
+          return { error: `Block in ${ref.file} needs a stable non-empty id.` };
+        if (
+          ref.kind !== undefined &&
+          ref.kind !== "diff" &&
+          ref.kind !== "context"
+        )
+          return { error: `Invalid block kind in ${ref.file}.` };
         for (const key of ["oldRange", "newRange"]) {
-          if (ref[key] !== undefined && !isGuideLineRange(ref[key])) return { error: `${ref.file}: invalid ${key}; use inclusive positive start/end lines.` };
+          if (ref[key] !== undefined && !isGuideLineRange(ref[key]))
+            return {
+              error: `${ref.file}: invalid ${key}; use inclusive positive start/end lines.`,
+            };
         }
-        if (ref.kind === "context" && (!ref.newRange || ref.oldRange)) return { error: `Context block ${ref.id} requires newRange only.` };
+        if (ref.kind === "context" && (!ref.newRange || ref.oldRange))
+          return { error: `Context block ${ref.id} requires newRange only.` };
       }
     }
     const sections = sanitizeGuideSections(output.sections);
     if (!sections.length) return { error: GUIDE_NO_SECTIONS_ERROR };
-    return { guide: {
-      focused: true,
-      title: typeof output.title === "string" && output.title.trim() ? output.title : "Guided review",
-      intent: typeof output.intent === "string" ? output.intent : "",
-      sections,
-    } };
+    return {
+      guide: {
+        focused: true,
+        title:
+          typeof output.title === "string" && output.title.trim()
+            ? output.title
+            : "Guided review",
+        intent: typeof output.intent === "string" ? output.intent : "",
+        sections,
+      },
+    };
   }
 
   const changedSet = new Set(changedFiles);
@@ -444,7 +532,9 @@ export function validateGuideOutput(raw: unknown, changedFiles: string[]): { gui
   // merged with any model-provided unplacedFiles that are real changed files
   // AND not already placed (a file the model lists in both a section and
   // unplacedFiles must not render twice).
-  const modelUnplaced = sanitizeUnplacedFiles(output.unplacedFiles).filter((f) => changedSet.has(f) && !placed.has(f));
+  const modelUnplaced = sanitizeUnplacedFiles(output.unplacedFiles).filter(
+    (f) => changedSet.has(f) && !placed.has(f)
+  );
   const unplacedSet = new Set<string>(modelUnplaced);
   for (const file of changedFiles) {
     if (!placed.has(file)) unplacedSet.add(file);
@@ -456,7 +546,10 @@ export function validateGuideOutput(raw: unknown, changedFiles: string[]): { gui
     // title/intent would otherwise reach the client verbatim and crash
     // GuideView (React child error, or renderInlineMarkdown's .split on a
     // non-string).
-    title: typeof output.title === "string" && output.title.trim().length > 0 ? output.title : "Guided review",
+    title:
+      typeof output.title === "string" && output.title.trim().length > 0
+        ? output.title
+        : "Guided review",
     intent: typeof output.intent === "string" ? output.intent : "",
     sections: validatedSections,
     ...(unplacedFiles.length > 0 && { unplacedFiles }),

@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { shareableDocumentMarkdown } from "./sharing";
+
+import {
+  isGraphvizLanguage,
+  isMermaidLanguage,
+} from "../components/diagramLanguages";
 import { parseMarkdownToBlocks } from "./parser";
-import { isGraphvizLanguage, isMermaidLanguage } from "../components/diagramLanguages";
+import { shareableDocumentMarkdown } from "./sharing";
 
 const MERMAID = "flowchart TD\n  A --> B\n";
 const DOT = "digraph G {\n  a -> b;\n}\n";
@@ -23,14 +27,18 @@ describe("shareableDocumentMarkdown", () => {
     expect(isMermaidLanguage(blocks[0].language)).toBe(true);
     expect(blocks[0].content).toBe(MERMAID.trimEnd());
 
-    const dotBlocks = parseMarkdownToBlocks(shareableDocumentMarkdown(DOT, "graphviz"));
+    const dotBlocks = parseMarkdownToBlocks(
+      shareableDocumentMarkdown(DOT, "graphviz")
+    );
     expect(isGraphvizLanguage(dotBlocks[0].language)).toBe(true);
     expect(dotBlocks[0].content).toBe(DOT.trimEnd());
   });
 
   test("a diagram body containing a ``` run survives the fence", () => {
     const withTicks = 'flowchart TD\n  A["```code```"] --> B\n';
-    const blocks = parseMarkdownToBlocks(shareableDocumentMarkdown(withTicks, "mermaid"));
+    const blocks = parseMarkdownToBlocks(
+      shareableDocumentMarkdown(withTicks, "mermaid")
+    );
     expect(blocks).toHaveLength(1);
     expect(blocks[0].content).toBe(withTicks.trimEnd());
   });

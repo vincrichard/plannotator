@@ -73,4 +73,7 @@ export interface SemanticDiffAvailability {
   semSource?: string;
 }
 
-export type SemanticDiffAdvert = Pick<SemanticDiffAvailability, "available" | "semVersion" | "semSource">;
+export type SemanticDiffAdvert = Pick<
+  SemanticDiffAvailability,
+  "available" | "semVersion" | "semSource"
+>;

@@ -12,8 +12,21 @@
  */
 
 import { execFile } from "node:child_process";
-import { buildSystemPrompt, buildForkPreamble, buildEffectivePrompt } from "../context.ts";
+
+import {
+  CLAUDE_FALLBACK_MODELS,
+  claudeCatalogFromSdk,
+  cliVersionFrom,
+  type CatalogModel,
+  type ClaudeSdkModelInfo,
+} from "@plannotator/core/model-catalog";
+
 import { BaseSession } from "../base-session.ts";
+import {
+  buildSystemPrompt,
+  buildForkPreamble,
+  buildEffectivePrompt,
+} from "../context.ts";
 import type {
   AIProvider,
   AIProviderCapabilities,
@@ -22,13 +35,6 @@ import type {
   CreateSessionOptions,
   ClaudeAgentSDKConfig,
 } from "../types.ts";
-import {
-  CLAUDE_FALLBACK_MODELS,
-  claudeCatalogFromSdk,
-  cliVersionFrom,
-  type CatalogModel,
-  type ClaudeSdkModelInfo,
-} from "@plannotator/core/model-catalog";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -110,7 +116,7 @@ function isCloudModelId(model: string): boolean {
  */
 export function resolveSDKModel(
   requestedModel: string | undefined,
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = process.env
 ): string | undefined {
   const onCloud =
     isTruthyEnv(env.CLAUDE_CODE_USE_BEDROCK) ||
@@ -155,7 +161,7 @@ interface ClaudeSDKQueryOptions {
   systemPrompt?: string | { type: "preset"; preset: string; append?: string };
   resume?: string;
   forkSession?: boolean;
-  permissionMode?: ClaudeAgentSDKConfig['permissionMode'];
+  permissionMode?: ClaudeAgentSDKConfig["permissionMode"];
   allowDangerouslySkipPermissions?: boolean;
   pathToClaudeCodeExecutable?: string;
   settingSources?: string[];
@@ -178,7 +184,7 @@ export class ClaudeAgentSDKProvider implements AIProvider {
   // Fallback used only until fetchModels() replaces it with the installed
   // `claude`'s own list (the SDK's supportedModels()).
   models: CatalogModel[] = CLAUDE_FALLBACK_MODELS;
-  modelsSource: 'fallback' | 'discovered' = 'fallback';
+  modelsSource: "fallback" | "discovered" = "fallback";
   /** The installed `claude`'s version, from `claude --version` during discovery. */
   toolVersion: string | undefined;
 
@@ -254,9 +260,16 @@ export class ClaudeAgentSDKProvider implements AIProvider {
     if (!path) return Promise.resolve(undefined);
     return new Promise((resolve) => {
       try {
-        execFile(path, ["--version"], { timeout: MODEL_DISCOVERY_TIMEOUT_MS, windowsHide: true }, (err, stdout) => {
-          resolve(err ? undefined : cliVersionFrom(String(stdout), /claude code/i));
-        });
+        execFile(
+          path,
+          ["--version"],
+          { timeout: MODEL_DISCOVERY_TIMEOUT_MS, windowsHide: true },
+          (err, stdout) => {
+            resolve(
+              err ? undefined : cliVersionFrom(String(stdout), /claude code/i)
+            );
+          }
+        );
       } catch {
         resolve(undefined);
       }
@@ -266,7 +279,10 @@ export class ClaudeAgentSDKProvider implements AIProvider {
   private async discoverModels(): Promise<void> {
     const abortController = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let q: { supportedModels: () => Promise<ClaudeSdkModelInfo[]>; close: () => void } | null = null;
+    let q: {
+      supportedModels: () => Promise<ClaudeSdkModelInfo[]>;
+      close: () => void;
+    } | null = null;
     try {
       const queryFn = await getSDKQuery();
       q = queryFn({
@@ -285,17 +301,24 @@ export class ClaudeAgentSDKProvider implements AIProvider {
       const infos = await Promise.race([
         q!.supportedModels(),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error("model discovery timed out")), MODEL_DISCOVERY_TIMEOUT_MS);
+          timer = setTimeout(
+            () => reject(new Error("model discovery timed out")),
+            MODEL_DISCOVERY_TIMEOUT_MS
+          );
         }),
       ]);
       const models = claudeCatalogFromSdk(infos ?? []);
       if (models.length === 0) throw new Error("claude reported no models");
       this.models = models;
-      this.modelsSource = 'discovered';
+      this.modelsSource = "discovered";
     } finally {
       if (timer) clearTimeout(timer);
       abortController.abort();
-      try { q?.close(); } catch { /* already closed */ }
+      try {
+        q?.close();
+      } catch {
+        /* already closed */
+      }
     }
   }
 
@@ -312,7 +335,7 @@ export class ClaudeAgentSDKProvider implements AIProvider {
       allowedTools: this.config.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
       permissionMode: this.config.permissionMode ?? "default",
       claudeExecutablePath: this.config.claudeExecutablePath,
-      settingSources: this.config.settingSources ?? ['user', 'project'],
+      settingSources: this.config.settingSources ?? ["user", "project"],
     };
   }
 }
@@ -352,7 +375,7 @@ interface SessionConfig {
   maxTurns: number;
   maxBudgetUsd?: number;
   allowedTools: string[];
-  permissionMode: ClaudeAgentSDKConfig['permissionMode'];
+  permissionMode: ClaudeAgentSDKConfig["permissionMode"];
   cwd: string;
   parentSessionId: string | null;
   forkFromSession: string | null;
@@ -364,7 +387,9 @@ interface SessionConfig {
 class ClaudeAgentSDKSession extends BaseSession {
   private config: SessionConfig;
   /** Active Query object — needed to send control responses (permission decisions) */
-  private _activeQuery: { streamInput: (iter: AsyncIterable<unknown>) => Promise<void> } | null = null;
+  private _activeQuery: {
+    streamInput: (iter: AsyncIterable<unknown>) => Promise<void>;
+  } | null = null;
 
   constructor(config: SessionConfig) {
     super({
@@ -376,7 +401,10 @@ class ClaudeAgentSDKSession extends BaseSession {
 
   async *query(prompt: string): AsyncIterable<AIMessage> {
     const started = this.startQuery();
-    if (!started) { yield BaseSession.BUSY_ERROR; return; }
+    if (!started) {
+      yield BaseSession.BUSY_ERROR;
+      return;
+    }
     const { gen } = started;
 
     try {
@@ -385,12 +413,13 @@ class ClaudeAgentSDKSession extends BaseSession {
       const queryPrompt = buildEffectivePrompt(
         prompt,
         this.config.forkPreamble ?? null,
-        this._firstQuerySent,
+        this._firstQuerySent
       );
       const options = this.buildQueryOptions();
 
-      const stream = queryFn({ prompt: queryPrompt, options }) as
-        AsyncIterable<Record<string, unknown>> & { streamInput: (iter: AsyncIterable<unknown>) => Promise<void> };
+      const stream = queryFn({ prompt: queryPrompt, options }) as AsyncIterable<
+        Record<string, unknown>
+      > & { streamInput: (iter: AsyncIterable<unknown>) => Promise<void> };
       this._activeQuery = stream;
 
       this._firstQuerySent = true;
@@ -429,16 +458,41 @@ class ClaudeAgentSDKSession extends BaseSession {
     super.abort();
   }
 
-  respondToPermission(requestId: string, allow: boolean, message?: string): void {
+  respondToPermission(
+    requestId: string,
+    allow: boolean,
+    message?: string
+  ): void {
     if (!this._activeQuery || !this._activeQuery.streamInput) return;
 
     const response = allow
-      ? { type: 'control_response', response: { subtype: 'success', request_id: requestId, response: { behavior: 'allow' } } }
-      : { type: 'control_response', response: { subtype: 'success', request_id: requestId, response: { behavior: 'deny', message: message ?? 'User denied this action' } } };
+      ? {
+          type: "control_response",
+          response: {
+            subtype: "success",
+            request_id: requestId,
+            response: { behavior: "allow" },
+          },
+        }
+      : {
+          type: "control_response",
+          response: {
+            subtype: "success",
+            request_id: requestId,
+            response: {
+              behavior: "deny",
+              message: message ?? "User denied this action",
+            },
+          },
+        };
 
-    this._activeQuery.streamInput(
-      (async function* () { yield response; })()
-    ).catch(() => {});
+    this._activeQuery
+      .streamInput(
+        (async function* () {
+          yield response;
+        })()
+      )
+      .catch(() => {});
   }
 
   // -------------------------------------------------------------------------
@@ -499,7 +553,9 @@ class ClaudeAgentSDKSession extends BaseSession {
     return this.applyPermissionMode(opts);
   }
 
-  private applyPermissionMode(opts: ClaudeSDKQueryOptions): ClaudeSDKQueryOptions {
+  private applyPermissionMode(
+    opts: ClaudeSDKQueryOptions
+  ): ClaudeSDKQueryOptions {
     if (this.config.permissionMode === "bypassPermissions") {
       opts.permissionMode = "bypassPermissions";
       opts.allowDangerouslySkipPermissions = true;
@@ -577,12 +633,15 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
     case "user": {
       // SDK wraps tool results in SDKUserMessage (type: "user")
       if (msg.tool_use_result != null) {
-        return [{
-          type: "tool_result",
-          result: typeof msg.tool_use_result === "string"
-            ? msg.tool_use_result
-            : JSON.stringify(msg.tool_use_result),
-        }];
+        return [
+          {
+            type: "tool_result",
+            result:
+              typeof msg.tool_use_result === "string"
+                ? msg.tool_use_result
+                : JSON.stringify(msg.tool_use_result),
+          },
+        ];
       }
       return [{ type: "unknown", raw: msg }];
     }
@@ -590,16 +649,18 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
     case "control_request": {
       const request = msg.request as Record<string, unknown> | undefined;
       if (request?.subtype === "can_use_tool") {
-        return [{
-          type: "permission_request",
-          requestId: msg.request_id as string,
-          toolName: request.tool_name as string,
-          toolInput: (request.input as Record<string, unknown>) ?? {},
-          title: request.title as string | undefined,
-          displayName: request.display_name as string | undefined,
-          description: request.description as string | undefined,
-          toolUseId: request.tool_use_id as string,
-        }];
+        return [
+          {
+            type: "permission_request",
+            requestId: msg.request_id as string,
+            toolName: request.tool_name as string,
+            toolInput: (request.input as Record<string, unknown>) ?? {},
+            title: request.title as string | undefined,
+            displayName: request.display_name as string | undefined,
+            description: request.description as string | undefined,
+            toolUseId: request.tool_use_id as string,
+          },
+        ];
       }
       return [{ type: "unknown", raw: msg }];
     }
@@ -607,14 +668,16 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
     case "result": {
       const sessionId = (msg.session_id as string) ?? "";
       const subtype = msg.subtype as string;
-      return [{
-        type: "result",
-        sessionId,
-        success: subtype === "success",
-        result: (msg.result as string) ?? undefined,
-        costUsd: msg.total_cost_usd as number | undefined,
-        turns: msg.num_turns as number | undefined,
-      }];
+      return [
+        {
+          type: "result",
+          sessionId,
+          success: subtype === "success",
+          result: (msg.result as string) ?? undefined,
+          costUsd: msg.total_cost_usd as number | undefined,
+          turns: msg.num_turns as number | undefined,
+        },
+      ];
     }
 
     default:

@@ -23,8 +23,9 @@
  * still inlined in a single-file build through the loader's import(), so a
  * Mermaid diagram id cannot prove or disprove registration).
  */
-import mermaid from 'mermaid';
-import { MERMAID_CONFIG, setMermaidRuntime } from './mermaid';
+import mermaid from "mermaid";
+
+import { MERMAID_CONFIG, setMermaidRuntime } from "./mermaid";
 
 mermaid.initialize(MERMAID_CONFIG);
-setMermaidRuntime(mermaid, 'plannotator-mermaid-eager');
+setMermaidRuntime(mermaid, "plannotator-mermaid-eager");

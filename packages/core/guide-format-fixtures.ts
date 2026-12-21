@@ -44,17 +44,41 @@ export const FIXTURE_V1_LOCAL: GuideSnapshotV1 = {
     sections: [
       {
         title: "Guard the refresh entry point",
-        overview: "The refresh function now rejects a missing token instead of echoing it back.",
-        diffs: [{ file: "src/auth.ts", summary: "Adds the guard and a trailing marker." }],
+        overview:
+          "The refresh function now rejects a missing token instead of echoing it back.",
+        diffs: [
+          {
+            file: "src/auth.ts",
+            summary: "Adds the guard and a trailing marker.",
+          },
+        ],
       },
-      { title: "Housekeeping", overview: "Version bump only.", diffs: [{ file: "package.json", summary: "1.0.1" }] },
+      {
+        title: "Housekeeping",
+        overview: "Version bump only.",
+        diffs: [{ file: "package.json", summary: "1.0.1" }],
+      },
     ],
     unplacedFiles: [],
     reviewed: [true, false],
   },
-  review: { rawPatch: FIXTURE_PATCH_TS_JSON, gitRef: "origin/main..HEAD", diffType: "since-base", base: "origin/main" },
-  source: { kind: "local", repo: "acme/demo", branch: "feat/refresh", headSha: "0123456789abcdef0123456789abcdef01234567" },
-  generator: { engine: "claude", model: "sonnet", generatedAt: "2026-08-15T19:58:00.000Z" },
+  review: {
+    rawPatch: FIXTURE_PATCH_TS_JSON,
+    gitRef: "origin/main..HEAD",
+    diffType: "since-base",
+    base: "origin/main",
+  },
+  source: {
+    kind: "local",
+    repo: "acme/demo",
+    branch: "feat/refresh",
+    headSha: "0123456789abcdef0123456789abcdef01234567",
+  },
+  generator: {
+    engine: "claude",
+    model: "sonnet",
+    generatedAt: "2026-08-15T19:58:00.000Z",
+  },
 };
 
 /** v1, PR guide with generator provenance including custom instructions and a theme hint. */
@@ -66,17 +90,34 @@ export const FIXTURE_V1_PR: GuideSnapshotV1 = {
     repo: "acme/demo",
     branch: "feat/refresh",
     headSha: "0123456789abcdef0123456789abcdef01234567",
-    pr: { url: "https://github.com/acme/demo/pull/42", number: 42, title: "Auth token refresh", platform: "github" },
+    pr: {
+      url: "https://github.com/acme/demo/pull/42",
+      number: 42,
+      title: "Auth token refresh",
+      platform: "github",
+    },
   },
-  generator: { engine: "codex", model: "gpt-5.5", customInstructions: "Focus on security implications." },
+  generator: {
+    engine: "codex",
+    model: "gpt-5.5",
+    customInstructions: "Focus on security implications.",
+  },
   theme: { palette: "plannotator" },
 };
 
 /** v1, single-commit guide. */
 export const FIXTURE_V1_COMMIT: GuideSnapshotV1 = {
   ...FIXTURE_V1_LOCAL,
-  review: { rawPatch: FIXTURE_PATCH_TS_JSON, gitRef: "Commit 0123456 — Auth token refresh", diffType: "commit:0123456789abcdef0123456789abcdef01234567" },
-  source: { kind: "commit", repo: "acme/demo", commitSha: "0123456789abcdef0123456789abcdef01234567" },
+  review: {
+    rawPatch: FIXTURE_PATCH_TS_JSON,
+    gitRef: "Commit 0123456 — Auth token refresh",
+    diffType: "commit:0123456789abcdef0123456789abcdef01234567",
+  },
+  source: {
+    kind: "commit",
+    repo: "acme/demo",
+    commitSha: "0123456789abcdef0123456789abcdef01234567",
+  },
 };
 
 /** v1, multi-repo workspace guide (folder-prefixed paths). */
@@ -85,14 +126,25 @@ export const FIXTURE_V1_WORKSPACE: GuideSnapshotV1 = {
   guide: {
     ...FIXTURE_V1_LOCAL.guide,
     sections: [
-      { title: "API", overview: "Server side.", diffs: [{ file: "api/src/auth.ts" }] },
-      { title: "Web", overview: "Client side.", diffs: [{ file: "web/package.json" }] },
+      {
+        title: "API",
+        overview: "Server side.",
+        diffs: [{ file: "api/src/auth.ts" }],
+      },
+      {
+        title: "Web",
+        overview: "Client side.",
+        diffs: [{ file: "web/package.json" }],
+      },
     ],
     reviewed: [false, false],
   },
   review: {
     // Folder-prefixed paths, as multi-repo workspace reviews emit them.
-    rawPatch: FIXTURE_PATCH_TS_JSON.replaceAll("/src/auth.ts", "/api/src/auth.ts").replaceAll("/package.json", "/web/package.json"),
+    rawPatch: FIXTURE_PATCH_TS_JSON.replaceAll(
+      "/src/auth.ts",
+      "/api/src/auth.ts"
+    ).replaceAll("/package.json", "/web/package.json"),
     gitRef: "api | web",
     diffType: "workspace-current",
   },
@@ -107,17 +159,48 @@ export const FIXTURE_V1_FOCUSED: GuideSnapshotV1 = {
     title: "Auth token flow",
     intent: "Explain validation before the returned value.",
     focused: true,
-    sections: [{ title: "Refresh lifecycle", overview: "Validate the token, then return the refreshed value.", diffs: [
-      { id: "caller", kind: "context", file: "src/caller.ts", summary: "The entry point calls refresh.", newRange: { start: 10, end: 11 }, source: "const refreshed = refresh(token);\nreturn refreshed;" },
-      { id: "guard", file: "src/auth.ts", oldRange: { start: 2, end: 2 }, newRange: { start: 2, end: 3 }, summary: "Reject missing input." },
-      { id: "return", file: "src/auth.ts", newRange: { start: 4, end: 4 }, summary: "Return the marked token." },
-      { id: "package", file: "package.json", summary: "Bump the package version." },
-    ] }],
+    sections: [
+      {
+        title: "Refresh lifecycle",
+        overview: "Validate the token, then return the refreshed value.",
+        diffs: [
+          {
+            id: "caller",
+            kind: "context",
+            file: "src/caller.ts",
+            summary: "The entry point calls refresh.",
+            newRange: { start: 10, end: 11 },
+            source: "const refreshed = refresh(token);\nreturn refreshed;",
+          },
+          {
+            id: "guard",
+            file: "src/auth.ts",
+            oldRange: { start: 2, end: 2 },
+            newRange: { start: 2, end: 3 },
+            summary: "Reject missing input.",
+          },
+          {
+            id: "return",
+            file: "src/auth.ts",
+            newRange: { start: 4, end: 4 },
+            summary: "Return the marked token.",
+          },
+          {
+            id: "package",
+            file: "package.json",
+            summary: "Bump the package version.",
+          },
+        ],
+      },
+    ],
     reviewed: [false],
   },
 };
 
-export const GUIDE_SNAPSHOT_FIXTURES: ReadonlyArray<{ readonly name: string; readonly snapshot: GuideSnapshotV1 }> = [
+export const GUIDE_SNAPSHOT_FIXTURES: ReadonlyArray<{
+  readonly name: string;
+  readonly snapshot: GuideSnapshotV1;
+}> = [
   { name: "v1-local", snapshot: FIXTURE_V1_LOCAL },
   { name: "v1-focused", snapshot: FIXTURE_V1_FOCUSED },
   { name: "v1-pr", snapshot: FIXTURE_V1_PR },

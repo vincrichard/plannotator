@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { randomBytes, randomUUID } from "node:crypto";
+
 import type { SessionBridge } from "@plannotator/ai/session-bridge";
 import {
   SESSION_BRIDGE_HOST_ENV,
@@ -10,7 +11,12 @@ import {
   SESSION_BRIDGE_TOKEN_ENV,
 } from "@plannotator/ai/session-bridge-pull";
 import { runPullSessionBridgeClient } from "@plannotator/ai/session-bridge-pull-client";
-import { annotateTargetWords, parseAnnotateArgs, type ParsedAnnotateArgs } from "@plannotator/shared/annotate-args";
+import {
+  annotateTargetWords,
+  parseAnnotateArgs,
+  type ParsedAnnotateArgs,
+} from "@plannotator/shared/annotate-args";
+import { annotateBundleTargetText } from "@plannotator/shared/annotate-bundle";
 import {
   annotateInputNamesExistingTarget,
   annotatePathExists,
@@ -19,7 +25,6 @@ import {
   probeAnnotateToken,
   selectAnnotateTokenTarget,
 } from "@plannotator/shared/annotate-target";
-import { annotateBundleTargetText } from "@plannotator/shared/annotate-bundle";
 import {
   isOlderCliBundleRefusal,
   PLANNOTATOR_OUTCOME_REVIEW_POSTED,
@@ -27,7 +32,6 @@ import {
   plannotatorDecisionHeading,
   plannotatorDecisionSubject,
 } from "@plannotator/shared/plannotator-tool";
-import { parseReviewArgs, resolveReviewTarget } from "@plannotator/shared/review-args";
 import {
   composeReviewApprovedMessage,
   getAnnotateApprovedWithNotesPrompt,
@@ -36,20 +40,25 @@ import {
   getReviewDeniedSuffix,
 } from "@plannotator/shared/prompts";
 import {
+  parseReviewArgs,
+  resolveReviewTarget,
+} from "@plannotator/shared/review-args";
+
+import {
   resolveTargetAgent,
   resolveValidatedTargetAgent,
   type OpenCodeAgentModel,
 } from "./agent-switch";
-import {
-  deliverOpenCodePrompt,
-  isOpenCodePromptDeliveryError,
-} from "./prompt-delivery-error";
 import {
   readLastUserAgent,
   readMessageAgent,
   resolveAddressableAgent,
   resolveAnnotatedMessageAgent,
 } from "./message-agent";
+import {
+  deliverOpenCodePrompt,
+  isOpenCodePromptDeliveryError,
+} from "./prompt-delivery-error";
 
 type LogLevel = "info" | "error";
 
@@ -142,13 +151,22 @@ export interface CliLaunchObserver {
    * `terminate` sends the child SIGTERM and answers whether it was still
    * running; it is the older-CLI close fallback, never a first resort.
    */
-  onSpawn?: (info: { pid: number | undefined; token: string | undefined; terminate: () => boolean }) => void;
+  onSpawn?: (info: {
+    pid: number | undefined;
+    token: string | undefined;
+    terminate: () => boolean;
+  }) => void;
   /**
    * The server is up (from the ready file). `port` is absent from a CLI that
    * does not write it; `target` (what the server shows, in full) from a CLI
    * older than the field.
    */
-  onServer?: (info: { url: string; port?: number; isRemote: boolean; target?: string | string[] }) => void;
+  onServer?: (info: {
+    url: string;
+    port?: number;
+    isRemote: boolean;
+    target?: string | string[];
+  }) => void;
 }
 
 /** A launch a host tracks: the observer, plus what its decision message names. */
@@ -221,7 +239,11 @@ export interface CliReviewOutcome {
 /** A well-formed target from a CLI record or ready line, or undefined. */
 export function cliTargetOf(value: unknown): string | string[] | undefined {
   if (typeof value === "string") return value.trim() ? value : undefined;
-  if (Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string" && item.trim() !== "")) {
+  if (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => typeof item === "string" && item.trim() !== "")
+  ) {
     return value as string[];
   }
   return undefined;
@@ -262,17 +284,22 @@ const TOAST_URL_RE = /https?:\/\/\S+/;
 // just no-ops. `toastedUrls` dedupes across the two delivery paths (stderr
 // forwarder + ready-file poller) so one session never stacks two notices for
 // the same URL.
-function toastPlannotatorUrl(client: OpenCodeClient, message: string, toastedUrls: Set<string>): void {
+function toastPlannotatorUrl(
+  client: OpenCodeClient,
+  message: string,
+  toastedUrls: Set<string>
+): void {
   const url = TOAST_URL_RE.exec(message)?.[0];
   if (!url || toastedUrls.has(url)) return;
   toastedUrls.add(url);
   try {
     const notify = client.notifyUrl;
-    const result = typeof notify === "function"
-      ? notify({ url, message })
-      : (client as any).tui?.showToast?.({
-        body: { title: "Plannotator", message, variant: "info" },
-      });
+    const result =
+      typeof notify === "function"
+        ? notify({ url, message })
+        : (client as any).tui?.showToast?.({
+            body: { title: "Plannotator", message, variant: "info" },
+          });
     // A fetch-level failure (host restarting) rejects the SDK promise; swallow
     // it so a cosmetic notice can never surface an unhandled rejection — but
     // un-mark the URL so the other delivery path (stderr forwarder vs
@@ -293,17 +320,33 @@ function toastPlannotatorUrl(client: OpenCodeClient, message: string, toastedUrl
 // slash commands post a transcript notice (`notifyFailure`); OpenCode 1 shows
 // an error toast. A tool launch's client carries neither and its failure is
 // the tool result. Best-effort, like every other notice.
-function showCommandFailure(client: OpenCodeClient, command: string, message: string): void {
+function showCommandFailure(
+  client: OpenCodeClient,
+  command: string,
+  message: string
+): void {
   try {
     const notify = client.notifyFailure;
-    const result = (typeof notify === "function"
-      ? notify({ command, message })
-      : client.tui?.showToast?.({
-        body: { title: "Plannotator", message: `/${command} failed: ${message}`, variant: "error" },
-      })) as { catch?: (onRejected: (error: unknown) => void) => unknown } | undefined;
+    const result = (
+      typeof notify === "function"
+        ? notify({ command, message })
+        : client.tui?.showToast?.({
+            body: {
+              title: "Plannotator",
+              message: `/${command} failed: ${message}`,
+              variant: "error",
+            },
+          })
+    ) as
+      | { catch?: (onRejected: (error: unknown) => void) => unknown }
+      | undefined;
     if (result && typeof result.catch === "function") {
       result.catch((error) => {
-        log(client, "info", `[Plannotator] Could not show the /${command} failure: ${error instanceof Error ? error.message : String(error)}`);
+        log(
+          client,
+          "info",
+          `[Plannotator] Could not show the /${command} failure: ${error instanceof Error ? error.message : String(error)}`
+        );
       });
     }
   } catch {
@@ -311,7 +354,10 @@ function showCommandFailure(client: OpenCodeClient, command: string, message: st
   }
 }
 
-function getWindowsPathCandidates(bin: string, env: NodeJS.ProcessEnv): string[] {
+function getWindowsPathCandidates(
+  bin: string,
+  env: NodeJS.ProcessEnv
+): string[] {
   if (path.extname(bin)) return [bin];
 
   const extensions = (env.PATHEXT || ".COM;.EXE;.BAT;.CMD")
@@ -320,7 +366,9 @@ function getWindowsPathCandidates(bin: string, env: NodeJS.ProcessEnv): string[]
     .filter(Boolean);
   // The Windows installer ships plannotator.exe. Avoid auto-resolving .cmd/.bat
   // shims because those require cmd.exe and would reintroduce shell tokenization.
-  const executableExtensions = extensions.filter((ext) => ext !== ".cmd" && ext !== ".bat");
+  const executableExtensions = extensions.filter(
+    (ext) => ext !== ".cmd" && ext !== ".bat"
+  );
   const preferred = [".exe", ".com"];
   const orderedExtensions = [
     ...preferred.filter((ext) => executableExtensions.includes(ext)),
@@ -330,7 +378,10 @@ function getWindowsPathCandidates(bin: string, env: NodeJS.ProcessEnv): string[]
   return [...orderedExtensions.map((ext) => `${bin}${ext}`), bin];
 }
 
-export function resolveWindowsCliCommand(bin: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function resolveWindowsCliCommand(
+  bin: string,
+  env: NodeJS.ProcessEnv = process.env
+): string | undefined {
   const pathValue = env.PATH || "";
   if (!pathValue) return undefined;
 
@@ -350,7 +401,7 @@ export function buildCliSpawnConfig(
   bin: string,
   args: string[],
   platform: NodeJS.Platform = process.platform,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): CliSpawnConfig {
   if (platform === "win32" && !path.isAbsolute(bin)) {
     return {
@@ -364,7 +415,10 @@ export function buildCliSpawnConfig(
 }
 
 function parseLastJson<T>(stdout: string): T {
-  const lines = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const lines = stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (!line.startsWith("{")) continue;
@@ -374,7 +428,7 @@ function parseLastJson<T>(stdout: string): T {
 }
 
 export function buildCliBridgeEnv(
-  bridge: OpenCodeBridgeContext | undefined,
+  bridge: OpenCodeBridgeContext | undefined
 ): Record<string, string | undefined> {
   return {
     ...(bridge?.sharingEnabled !== undefined && {
@@ -388,9 +442,13 @@ export function buildCliBridgeEnv(
   };
 }
 
-function buildBridgePayload(bridge: OpenCodeBridgeContext | undefined): OpenCodeBridgeContext {
+function buildBridgePayload(
+  bridge: OpenCodeBridgeContext | undefined
+): OpenCodeBridgeContext {
   return {
-    ...(bridge?.sharingEnabled !== undefined && { sharingEnabled: bridge.sharingEnabled }),
+    ...(bridge?.sharingEnabled !== undefined && {
+      sharingEnabled: bridge.sharingEnabled,
+    }),
     ...(bridge?.shareBaseUrl && { shareBaseUrl: bridge.shareBaseUrl }),
     ...(bridge?.pasteApiUrl && { pasteApiUrl: bridge.pasteApiUrl }),
     ...(bridge?.agents && { agents: bridge.agents }),
@@ -408,10 +466,13 @@ function logCliWarnings(client: OpenCodeClient, stderr: string): void {
   }
 }
 
-export function formatUserFacingCliStderrLine(line: string): string | undefined {
+export function formatUserFacingCliStderrLine(
+  line: string
+): string | undefined {
   const trimmed = line.trim();
   if (!trimmed) return undefined;
-  if (/^Open this link on your local machine to\b/.test(trimmed)) return trimmed;
+  if (/^Open this link on your local machine to\b/.test(trimmed))
+    return trimmed;
   // Current binary phrasing ("Plannotator session ready — open on your local
   // machine (forward port N if needed):"); the older "Open this link" match is
   // kept for users running an older plannotator binary.
@@ -425,7 +486,10 @@ export function formatUserFacingCliStderrLine(line: string): string | undefined 
  * Exported for tests: the stderr forwarder is one of the two paths a session
  * URL reaches the user by, and both route through `toastPlannotatorUrl`.
  */
-export function createCliStderrForwarder(client: OpenCodeClient, toastedUrls: Set<string>) {
+export function createCliStderrForwarder(
+  client: OpenCodeClient,
+  toastedUrls: Set<string>
+) {
   let pending = "";
   const forwarded = new Set<string>();
 
@@ -458,7 +522,12 @@ function logReadyFile(
   readyLabel: string,
   loggedUrls: Set<string>,
   toastedUrls: Set<string>,
-  onServer?: (metadata: { url: string; port?: number; isRemote: boolean; target?: string | string[] }) => void,
+  onServer?: (metadata: {
+    url: string;
+    port?: number;
+    isRemote: boolean;
+    target?: string | string[];
+  }) => void
 ): void {
   if (!existsSync(readyFile)) return;
 
@@ -466,7 +535,12 @@ function logReadyFile(
   for (const line of contents.split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
-      const metadata = JSON.parse(line) as { url?: string; port?: unknown; isRemote?: unknown; target?: unknown };
+      const metadata = JSON.parse(line) as {
+        url?: string;
+        port?: unknown;
+        isRemote?: unknown;
+        target?: unknown;
+      };
       if (!metadata.url || loggedUrls.has(metadata.url)) continue;
       const target = cliTargetOf(metadata.target);
       onServer?.({
@@ -477,7 +551,11 @@ function logReadyFile(
       });
       loggedUrls.add(metadata.url);
       log(client, "info", `[Plannotator] Open ${readyLabel}: ${metadata.url}`);
-      toastPlannotatorUrl(client, `Open ${readyLabel}: ${metadata.url}`, toastedUrls);
+      toastPlannotatorUrl(
+        client,
+        `Open ${readyLabel}: ${metadata.url}`,
+        toastedUrls
+      );
     } catch {
       // Ignore partial lines while the child process is writing.
     }
@@ -485,7 +563,9 @@ function logReadyFile(
 }
 
 function getAbortReason(signal: AbortSignal): unknown {
-  return signal.reason ?? new DOMException("The operation was aborted", "AbortError");
+  return (
+    signal.reason ?? new DOMException("The operation was aborted", "AbortError")
+  );
 }
 
 function getErrorCode(error: unknown): string | undefined {
@@ -497,7 +577,7 @@ function getErrorCode(error: unknown): string | undefined {
 function signalChildProcess(
   child: ReturnType<typeof spawn>,
   signal: NodeJS.Signals,
-  detached: boolean,
+  detached: boolean
 ): void {
   if (detached && child.pid !== undefined) {
     try {
@@ -511,26 +591,37 @@ function signalChildProcess(
 }
 
 /** The `pn-` id of a tracked launch's observer (a plain observer has none). */
-function reviewIdOf(observer: CliLaunchObserver | undefined): string | undefined {
+function reviewIdOf(
+  observer: CliLaunchObserver | undefined
+): string | undefined {
   const id = (observer as Partial<CliLaunch> | undefined)?.sessionId;
   return typeof id === "string" && /^pn-[0-9a-f]{6}$/.test(id) ? id : undefined;
 }
 
-async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> {
+async function runPlannotatorCli(
+  options: RunCliOptions
+): Promise<RunCliResult> {
   options.abortSignal?.throwIfAborted();
   const readyFile = path.join(
     tmpdir(),
-    `plannotator-opencode-${process.pid}-${Date.now()}-${randomUUID()}.jsonl`,
+    `plannotator-opencode-${process.pid}-${Date.now()}-${randomUUID()}.jsonl`
   );
   const loggedUrls = new Set<string>();
   const toastedUrls = new Set<string>();
   const cwd = options.cwd ?? process.cwd();
   const sessionBridge = options.sessionBridge;
-  const bridgeToken = sessionBridge ? randomBytes(32).toString("base64url") : undefined;
+  const bridgeToken = sessionBridge
+    ? randomBytes(32).toString("base64url")
+    : undefined;
   const bridgeClient = new AbortController();
   let bridgeClientStarted = false;
   // The server is up: start answering its "Ask this session" questions.
-  const onServer = (metadata: { url: string; port?: number; isRemote: boolean; target?: string | string[] }) => {
+  const onServer = (metadata: {
+    url: string;
+    port?: number;
+    isRemote: boolean;
+    target?: string | string[];
+  }) => {
     try {
       options.observer?.onServer?.(metadata);
     } catch {
@@ -538,7 +629,14 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
     }
     const { port, isRemote } = metadata;
     // The server keeps the bridge off in remote mode; nothing to poll there.
-    if (port === undefined || !sessionBridge || !bridgeToken || bridgeClientStarted || isRemote) return;
+    if (
+      port === undefined ||
+      !sessionBridge ||
+      !bridgeToken ||
+      bridgeClientStarted ||
+      isRemote
+    )
+      return;
     bridgeClientStarted = true;
     void runPullSessionBridgeClient({
       baseUrl: `http://127.0.0.1:${port}`,
@@ -547,7 +645,11 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
       signal: bridgeClient.signal,
       log: (message) => log(options.client, "info", message),
     }).catch((error) => {
-      log(options.client, "info", `[Plannotator] Session bridge stopped: ${error instanceof Error ? error.message : String(error)}`);
+      log(
+        options.client,
+        "info",
+        `[Plannotator] Session bridge stopped: ${error instanceof Error ? error.message : String(error)}`
+      );
     });
   };
   const env = {
@@ -559,7 +661,9 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
     PLANNOTATOR_CWD: cwd,
     PLANNOTATOR_READY_FILE: readyFile,
     // A tracked launch's pn- id, for the CLI's `sessions/` registry.
-    ...(reviewIdOf(options.observer) ? { PLANNOTATOR_HOST_REVIEW_ID: reviewIdOf(options.observer) } : {}),
+    ...(reviewIdOf(options.observer)
+      ? { PLANNOTATOR_HOST_REVIEW_ID: reviewIdOf(options.observer) }
+      : {}),
     ...(sessionBridge && bridgeToken
       ? {
           [SESSION_BRIDGE_TOKEN_ENV]: bridgeToken,
@@ -567,14 +671,20 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
           [SESSION_BRIDGE_MODES_ENV]: [
             sessionBridge.modes.turn ? "turn" : "",
             sessionBridge.modes.transient ? "transient" : "",
-          ].filter(Boolean).join(","),
+          ]
+            .filter(Boolean)
+            .join(","),
         }
       : {}),
   };
 
   const bin = getPlannotatorBin();
   const spawnConfig = buildCliSpawnConfig(bin, options.args);
-  log(options.client, "info", `[Plannotator] Starting ${options.readyLabel}...`);
+  log(
+    options.client,
+    "info",
+    `[Plannotator] Starting ${options.readyLabel}...`
+  );
 
   const abortSignal = options.abortSignal;
   const detached = abortSignal !== undefined && process.platform !== "win32";
@@ -592,15 +702,18 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
       let aborted = false;
 
       const requestTermination = () => {
-        if (!child || child.exitCode !== null || child.signalCode !== null) return;
+        if (!child || child.exitCode !== null || child.signalCode !== null)
+          return;
         try {
           signalChildProcess(child, "SIGTERM", detached);
         } catch (error) {
-          processError = error instanceof Error ? error : new Error(String(error));
+          processError =
+            error instanceof Error ? error : new Error(String(error));
         }
         if (forceKillTimer !== undefined) return;
         forceKillTimer = setTimeout(() => {
-          if (!child || child.exitCode !== null || child.signalCode !== null) return;
+          if (!child || child.exitCode !== null || child.signalCode !== null)
+            return;
           try {
             signalChildProcess(child, "SIGKILL", detached);
           } catch {
@@ -622,7 +735,8 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
           pid: spawned.pid,
           token: bridgeToken,
           terminate: () => {
-            if (spawned.exitCode !== null || spawned.signalCode !== null) return false;
+            if (spawned.exitCode !== null || spawned.signalCode !== null)
+              return false;
             try {
               return spawned.kill("SIGTERM");
             } catch {
@@ -635,12 +749,22 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
       }
       stderrForwarder = createCliStderrForwarder(options.client, toastedUrls);
       interval = setInterval(
-        () => logReadyFile(options.client, readyFile, options.readyLabel, loggedUrls, toastedUrls, onServer),
-        250,
+        () =>
+          logReadyFile(
+            options.client,
+            readyFile,
+            options.readyLabel,
+            loggedUrls,
+            toastedUrls,
+            onServer
+          ),
+        250
       );
 
       if (!child.stdin || !child.stdout || !child.stderr) {
-        processError = new Error("Failed to open pipes for the plannotator CLI process.");
+        processError = new Error(
+          "Failed to open pipes for the plannotator CLI process."
+        );
         requestTermination();
       } else {
         child.stdout.setEncoding("utf-8");
@@ -669,7 +793,11 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
           return;
         }
         if (processError?.code === "ENOENT") {
-          reject(new Error("Could not find the plannotator CLI. Install it with: curl -fsSL https://plannotator.ai/install.sh | bash"));
+          reject(
+            new Error(
+              "Could not find the plannotator CLI. Install it with: curl -fsSL https://plannotator.ai/install.sh | bash"
+            )
+          );
           return;
         }
         if (processError) {
@@ -692,10 +820,17 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
     bridgeClient.abort();
     if (interval !== undefined) clearInterval(interval);
     if (forceKillTimer !== undefined) clearTimeout(forceKillTimer);
-    if (abortSignal && abortListener) abortSignal.removeEventListener("abort", abortListener);
+    if (abortSignal && abortListener)
+      abortSignal.removeEventListener("abort", abortListener);
     stderrForwarder?.flush();
     try {
-      logReadyFile(options.client, readyFile, options.readyLabel, loggedUrls, toastedUrls);
+      logReadyFile(
+        options.client,
+        readyFile,
+        options.readyLabel,
+        loggedUrls,
+        toastedUrls
+      );
     } catch {
       // Ready metadata is best-effort during child teardown.
     }
@@ -719,14 +854,24 @@ async function runPlannotatorCli(options: RunCliOptions): Promise<RunCliResult> 
  * must neither be skipped nor reach the CLI as a real flag
  * (`--require-approval` typed as prose).
  */
-export function annotateCliTargets(parsed: ParsedAnnotateArgs, rawArgs: string, cwd: string): string[] {
+export function annotateCliTargets(
+  parsed: ParsedAnnotateArgs,
+  rawArgs: string,
+  cwd: string
+): string[] {
   // A URL holds no whitespace, so a URL followed by prose (`https://x.com/p
   // the pricing part`) names no target as a whole, though the URL probe says
   // it does (it matches on the scheme alone).
-  const urlWithProse = /^@?https?:\/\//i.test(parsed.rawFilePath) && /\s/.test(parsed.rawFilePath);
-  if (!parsed.rawFilePath || (!urlWithProse && annotateInputNamesExistingTarget(parsed.rawFilePath, cwd))) return [parsed.rawFilePath];
+  const urlWithProse =
+    /^@?https?:\/\//i.test(parsed.rawFilePath) && /\s/.test(parsed.rawFilePath);
+  if (
+    !parsed.rawFilePath ||
+    (!urlWithProse && annotateInputNamesExistingTarget(parsed.rawFilePath, cwd))
+  )
+    return [parsed.rawFilePath];
   const words = annotateTargetWords(rawArgs);
-  if (words.length < 2 || words.some((word) => word.startsWith("-"))) return [parsed.rawFilePath];
+  if (words.length < 2 || words.some((word) => word.startsWith("-")))
+    return [parsed.rawFilePath];
   return words;
 }
 
@@ -737,17 +882,25 @@ export function annotateCliTargets(parsed: ParsedAnnotateArgs, rawArgs: string, 
  * Each becomes its own CLI argument, which is what makes the CLI open them as
  * one review.
  */
-export function annotateBundleCliPaths(words: readonly string[], cwd: string): string[] | { missing: string[] } | null {
+export function annotateBundleCliPaths(
+  words: readonly string[],
+  cwd: string
+): string[] | { missing: string[] } | null {
   if (words.length < 2) return null;
   const selection = selectAnnotateTokenTarget(
     [...words],
     (token) => probeAnnotateToken(token, cwd, { bareDirectories: false }),
-    { bundlePath: (token) => probeAnnotateBundlePath(token, cwd), pathExists: (token) => annotatePathExists(token, cwd) },
+    {
+      bundlePath: (token) => probeAnnotateBundlePath(token, cwd),
+      pathExists: (token) => annotatePathExists(token, cwd),
+    }
   );
   // A list of file paths with one that does not exist is refused before the
   // CLI runs, so it never opens fewer files than were named.
   if (selection.kind === "missing") return { missing: selection.missing };
-  return selection.kind === "bundle" ? selection.files.map((file) => file.value) : null;
+  return selection.kind === "bundle"
+    ? selection.files.map((file) => file.value)
+    : null;
 }
 
 /**
@@ -755,8 +908,15 @@ export function annotateBundleCliPaths(words: readonly string[], cwd: string): s
  * slash command's words). Absent or empty means `parsed.rawFilePath` as ONE
  * argument (the tool's single target, never re-split).
  */
-export function buildAnnotateCliArgs(parsed: ParsedAnnotateArgs, targets?: readonly string[] | null): string[] {
-  const args = ["annotate", ...(targets && targets.length > 0 ? targets : [parsed.rawFilePath]), "--json"];
+export function buildAnnotateCliArgs(
+  parsed: ParsedAnnotateArgs,
+  targets?: readonly string[] | null
+): string[] {
+  const args = [
+    "annotate",
+    ...(targets && targets.length > 0 ? targets : [parsed.rawFilePath]),
+    "--json",
+  ];
   if (parsed.gate) args.push("--gate");
   if (parsed.renderHtml) args.push("--render-html");
   if (parsed.renderMarkdown) args.push("--markdown");
@@ -766,7 +926,7 @@ export function buildAnnotateCliArgs(parsed: ParsedAnnotateArgs, targets?: reado
 
 export function canLaunchGatedAnnotate(
   parsed: Pick<ParsedAnnotateArgs, "gate">,
-  sessionId: string | undefined,
+  sessionId: string | undefined
 ): boolean {
   return !parsed.gate || Boolean(sessionId);
 }
@@ -800,7 +960,10 @@ export async function runCliPlanReview(input: {
   });
 
   if (result.exitCode !== 0) {
-    throw new Error(result.stderr.trim() || `Plannotator CLI exited with code ${result.exitCode}`);
+    throw new Error(
+      result.stderr.trim() ||
+        `Plannotator CLI exited with code ${result.exitCode}`
+    );
   }
 
   logCliWarnings(input.client, result.stderr);
@@ -811,7 +974,7 @@ export async function injectSessionPrompt(
   client: OpenCodeClient,
   sessionId: string | undefined,
   text: string,
-  options?: { agent?: string; noReply?: boolean },
+  options?: { agent?: string; noReply?: boolean }
 ): Promise<void> {
   if (!sessionId || !text.trim()) return;
   await deliverOpenCodePrompt({
@@ -824,14 +987,15 @@ export async function injectSessionPrompt(
         parts: [{ type: "text", text }],
       },
     },
-    failureMessage: "Could not deliver Plannotator feedback to the OpenCode session.",
+    failureMessage:
+      "Could not deliver Plannotator feedback to the OpenCode session.",
   });
 }
 
 export async function getRecentAssistantMessages(
   client: OpenCodeClient,
   sessionId: string,
-  limit = 25,
+  limit = 25
 ): Promise<RecentAssistantMessage[]> {
   const messagesResponse = await client.session?.messages?.({
     path: { id: sessionId },
@@ -852,7 +1016,9 @@ export async function getRecentAssistantMessages(
     recentMessages.push({
       messageId: msg.info?.id ?? `opencode-${i}`,
       text: textParts.join("\n"),
-      timestamp: msg.info?.time?.created ? new Date(msg.info.time.created).toISOString() : undefined,
+      timestamp: msg.info?.time?.created
+        ? new Date(msg.info.time.created).toISOString()
+        : undefined,
       ...(agent && { agent }),
     });
   }
@@ -863,10 +1029,12 @@ export async function getRecentAssistantMessages(
 /** The agent of the session's latest user message, or undefined on any failure. */
 async function readSessionUserAgent(
   client: OpenCodeClient,
-  sessionId: string,
+  sessionId: string
 ): Promise<string | undefined> {
   try {
-    const response = await client.session?.messages?.({ path: { id: sessionId } });
+    const response = await client.session?.messages?.({
+      path: { id: sessionId },
+    });
     return readLastUserAgent(response?.data);
   } catch {
     return undefined;
@@ -879,7 +1047,9 @@ async function readSessionUserAgent(
  * Never inferred from the annotation count.
  */
 export function isPlatformPost(outcome: CliReviewOutcome): boolean {
-  return typeof outcome.platform === "boolean" ? outcome.platform : outcome.isPRMode === true;
+  return typeof outcome.platform === "boolean"
+    ? outcome.platform
+    : outcome.isPRMode === true;
 }
 
 export function buildReviewPromptFromBridgeOutcome(outcome: CliReviewOutcome): {
@@ -920,7 +1090,10 @@ export function buildReviewPromptFromBridgeOutcome(outcome: CliReviewOutcome): {
   };
 }
 
-function getAnnotateFileHeader(filePath: string, cwd?: string): "File" | "Folder" {
+function getAnnotateFileHeader(
+  filePath: string,
+  cwd?: string
+): "File" | "Folder" {
   if (/^https?:\/\//i.test(filePath)) return "File";
 
   try {
@@ -936,18 +1109,26 @@ function getAnnotateFileHeader(filePath: string, cwd?: string): "File" | "Folder
 export function buildAnnotatePromptFromBridgeOutcome(
   outcome: CliAnnotateOutcome,
   target:
-    | { kind: "file"; fileHeader: "File" | "Folder" | "Files"; filePath: string }
-    | { kind: "message" },
+    | {
+        kind: "file";
+        fileHeader: "File" | "Folder" | "Files";
+        filePath: string;
+      }
+    | { kind: "message" }
 ): string | null {
-  if (outcome.decision === "dismissed" || !outcome.feedback?.trim()) return null;
-  if (outcome.decision !== "annotated" && outcome.decision !== "approved") return null;
-  if (outcome.decision === "annotated" && outcome.nothingToSend === true) return null;
+  if (outcome.decision === "dismissed" || !outcome.feedback?.trim())
+    return null;
+  if (outcome.decision !== "annotated" && outcome.decision !== "approved")
+    return null;
+  if (outcome.decision === "annotated" && outcome.nothingToSend === true)
+    return null;
 
   if (outcome.decision === "approved") {
     return getAnnotateApprovedWithNotesPrompt("opencode", undefined, {
-      context: target.kind === "file"
-        ? `${target.fileHeader}: ${target.filePath}`
-        : undefined,
+      context:
+        target.kind === "file"
+          ? `${target.fileHeader}: ${target.filePath}`
+          : undefined,
       feedback: outcome.feedback,
     });
   }
@@ -976,19 +1157,29 @@ export function withDecisionHeading(
   outcome: string,
   message: string,
   /** The decision record's own target (the CLI's resolution); the launch's is the fallback. */
-  recordTarget?: string | string[],
+  recordTarget?: string | string[]
 ): string {
   if (!launch) return message;
   const target = cliTargetOf(recordTarget) ?? launch.target;
   // A review switched in place to another PR is named after that PR.
-  const subject = plannotatorDecisionSubject(launch.subject, launch.target, target);
-  const heading = plannotatorDecisionHeading(subject, launch.sessionId, outcome, target);
+  const subject = plannotatorDecisionSubject(
+    launch.subject,
+    launch.target,
+    target
+  );
+  const heading = plannotatorDecisionHeading(
+    subject,
+    launch.sessionId,
+    outcome,
+    target
+  );
   return message.trim() ? `${heading}\n\n${message}` : heading;
 }
 
 /** ` · 3 comments`, or nothing for none or an unknown count (an older CLI). */
 function commentsSuffix(count: number | undefined): string {
-  if (typeof count !== "number" || !Number.isInteger(count) || count <= 0) return "";
+  if (typeof count !== "number" || !Number.isInteger(count) || count <= 0)
+    return "";
   return ` · ${count} ${count === 1 ? "comment" : "comments"}`;
 }
 
@@ -996,7 +1187,9 @@ function commentsSuffix(count: number | undefined): string {
 export function reviewDecisionOutcome(outcome: CliReviewOutcome): string {
   const comments = commentsSuffix(outcome.annotationCount);
   if (outcome.approved || outcome.decision === "approved") {
-    return outcome.feedback?.trim() ? `Approved with notes${comments}` : "Approved";
+    return outcome.feedback?.trim()
+      ? `Approved with notes${comments}`
+      : "Approved";
   }
   // The status post carries what was posted to the platform, not a request.
   if (isPlatformPost(outcome)) return PLANNOTATOR_OUTCOME_REVIEW_POSTED;
@@ -1006,7 +1199,10 @@ export function reviewDecisionOutcome(outcome: CliReviewOutcome): string {
 /** The outcome an annotate decision's heading names (the Claude Code mod's wording). */
 export function annotateDecisionOutcome(outcome: CliAnnotateOutcome): string {
   const comments = commentsSuffix(outcome.annotationCount);
-  if (outcome.decision === "approved") return outcome.feedback?.trim() ? `Approved with notes${comments}` : "Approved";
+  if (outcome.decision === "approved")
+    return outcome.feedback?.trim()
+      ? `Approved with notes${comments}`
+      : "Approved";
   return `Feedback${comments}`;
 }
 
@@ -1064,10 +1260,16 @@ export async function handleCliCommand(input: {
   };
   const cliFailure = (result: RunCliResult) => {
     if (launch?.isClosedByAgent?.()) {
-      log(input.client, "info", `[Plannotator] The agent closed ${launch.subject} (${launch.sessionId}); nothing is sent for it.`);
+      log(
+        input.client,
+        "info",
+        `[Plannotator] The agent closed ${launch.subject} (${launch.sessionId}); nothing is sent for it.`
+      );
       return;
     }
-    const message = result.stderr.trim() || `Plannotator CLI exited with code ${result.exitCode}`;
+    const message =
+      result.stderr.trim() ||
+      `Plannotator CLI exited with code ${result.exitCode}`;
     log(input.client, "error", message);
     reportFailure(message);
   };
@@ -1089,7 +1291,9 @@ export async function handleCliCommand(input: {
         reportFailure(message);
         return;
       }
-      const command = directoryTarget ? "opencode-review-directory" : "opencode-review";
+      const command = directoryTarget
+        ? "opencode-review-directory"
+        : "opencode-review";
       const result = await runPlannotatorCli({
         client: input.client,
         args: [command],
@@ -1121,9 +1325,20 @@ export async function handleCliCommand(input: {
       if (result.exitCode !== 0) {
         // >= 0.27.11 answers "Unknown command"; older binaries fall into the
         // plan hook path and answer "No plan content in hook event".
-        if (directoryTarget && /unknown (?:subcommand|command)|no plan content in hook event/i.test(result.stderr)) {
-          log(input.client, "error", result.stderr.trim() || `Plannotator CLI exited with code ${result.exitCode}`);
-          const update = "Update the Plannotator CLI to review a directory from OpenCode.";
+        if (
+          directoryTarget &&
+          /unknown (?:subcommand|command)|no plan content in hook event/i.test(
+            result.stderr
+          )
+        ) {
+          log(
+            input.client,
+            "error",
+            result.stderr.trim() ||
+              `Plannotator CLI exited with code ${result.exitCode}`
+          );
+          const update =
+            "Update the Plannotator CLI to review a directory from OpenCode.";
           log(input.client, "error", update);
           reportFailure(update);
         } else {
@@ -1144,8 +1359,13 @@ export async function handleCliCommand(input: {
         await injectSessionPrompt(
           input.client,
           input.sessionId,
-          withDecisionHeading(launch, reviewDecisionOutcome(outcome), prompt.message, outcome.target),
-          { agent: targetAgent },
+          withDecisionHeading(
+            launch,
+            reviewDecisionOutcome(outcome),
+            prompt.message,
+            outcome.target
+          ),
+          { agent: targetAgent }
         );
       }
       return;
@@ -1154,7 +1374,8 @@ export async function handleCliCommand(input: {
     if (input.command === "plannotator-annotate") {
       const parsed = input.annotateArgs ?? parseAnnotateArgs(input.rawArgs);
       if (!parsed.filePath) {
-        const usage = "Usage: /plannotator-annotate <file.md | file.txt | file.html | https://... | folder/> [--markdown] [--no-jina] [--gate] [--json]";
+        const usage =
+          "Usage: /plannotator-annotate <file.md | file.txt | file.html | https://... | folder/> [--markdown] [--no-jina] [--gate] [--json]";
         log(input.client, "error", usage);
         reportFailure(usage);
         return;
@@ -1170,12 +1391,18 @@ export async function handleCliCommand(input: {
       // checked by the CLI); a single tool target is never read as several.
       // A slash command's words go to the CLI one argument each when the
       // input names nothing as a whole (`annotateCliTargets`).
-      const slashTargets = input.annotateArgs ? null : annotateCliTargets(parsed, input.rawArgs, cwd);
+      const slashTargets = input.annotateArgs
+        ? null
+        : annotateCliTargets(parsed, input.rawArgs, cwd);
       const bundleSelection = input.annotateArgs
-        ? (input.annotateBundle && input.annotateBundle.length > 1 ? [...input.annotateBundle] : null)
+        ? input.annotateBundle && input.annotateBundle.length > 1
+          ? [...input.annotateBundle]
+          : null
         : annotateBundleCliPaths(slashTargets ?? [], cwd);
       if (bundleSelection && !Array.isArray(bundleSelection)) {
-        const missing = buildMissingAnnotateFilesMessage(bundleSelection.missing);
+        const missing = buildMissingAnnotateFilesMessage(
+          bundleSelection.missing
+        );
         log(input.client, "error", missing);
         reportFailure(missing);
         return;
@@ -1193,7 +1420,11 @@ export async function handleCliCommand(input: {
       if (result.exitCode !== 0) {
         // A CLI that predates reviews of several files answers with its
         // ambiguity error; say to update instead.
-        if (bundlePaths && isOlderCliBundleRefusal(result.stderr.trim()) && !launch?.isClosedByAgent?.()) {
+        if (
+          bundlePaths &&
+          isOlderCliBundleRefusal(result.stderr.trim()) &&
+          !launch?.isClosedByAgent?.()
+        ) {
           log(input.client, "error", PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT);
           reportFailure(PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT);
         } else {
@@ -1207,21 +1438,36 @@ export async function handleCliCommand(input: {
       // The CLI's own resolution of the file (absolute) wins over the words
       // the plugin passed it: a bare name may have resolved anywhere.
       const resolvedTarget = cliTargetOf(outcome.target);
-      const filePath = typeof resolvedTarget === "string" ? resolvedTarget : parsed.filePath;
+      const filePath =
+        typeof resolvedTarget === "string" ? resolvedTarget : parsed.filePath;
       // A bundle's `Files:` line names the CLI's resolved (absolute) paths
       // too, as the slash command's did: the tool passes the words it was
       // given, which may be bare names.
-      const bundleTargets = Array.isArray(resolvedTarget) ? resolvedTarget : bundlePaths;
-      let prompt = buildAnnotatePromptFromBridgeOutcome(outcome, bundleTargets
-        ? { kind: "file", fileHeader: "Files", filePath: annotateBundleTargetText(bundleTargets) }
-        : {
-            kind: "file",
-            fileHeader: getAnnotateFileHeader(filePath, input.cwd),
-            filePath,
-          });
+      const bundleTargets = Array.isArray(resolvedTarget)
+        ? resolvedTarget
+        : bundlePaths;
+      let prompt = buildAnnotatePromptFromBridgeOutcome(
+        outcome,
+        bundleTargets
+          ? {
+              kind: "file",
+              fileHeader: "Files",
+              filePath: annotateBundleTargetText(bundleTargets),
+            }
+          : {
+              kind: "file",
+              fileHeader: getAnnotateFileHeader(filePath, input.cwd),
+              filePath,
+            }
+      );
       // A gate the agent opened itself waits for the sign-off: a bare
       // approval is still a message (its heading says "Approved").
-      if (prompt === null && launch?.deliverApproval && outcome.decision === "approved") prompt = "";
+      if (
+        prompt === null &&
+        launch?.deliverApproval &&
+        outcome.decision === "approved"
+      )
+        prompt = "";
       if (prompt !== null && input.sessionId) {
         // No annotated message here: the agent the user is talking to reads
         // the feedback, not OpenCode's default agent (#1612).
@@ -1233,8 +1479,13 @@ export async function handleCliCommand(input: {
         await injectSessionPrompt(
           input.client,
           input.sessionId,
-          withDecisionHeading(launch, annotateDecisionOutcome(outcome), prompt, outcome.target),
-          { agent },
+          withDecisionHeading(
+            launch,
+            annotateDecisionOutcome(outcome),
+            prompt,
+            outcome.target
+          ),
+          { agent }
         );
       }
       return;
@@ -1247,7 +1498,10 @@ export async function handleCliCommand(input: {
         return;
       }
 
-      const recentMessages = await getRecentAssistantMessages(input.client, input.sessionId);
+      const recentMessages = await getRecentAssistantMessages(
+        input.client,
+        input.sessionId
+      );
       if (recentMessages.length === 0) {
         log(input.client, "error", "No assistant message found in session.");
         reportFailure("There is no assistant message to annotate yet.");
@@ -1261,7 +1515,9 @@ export async function handleCliCommand(input: {
         cwd,
         input: JSON.stringify({
           gate: parsed.gate,
-          recentMessages: recentMessages.map(({ agent: _agent, ...message }) => message),
+          recentMessages: recentMessages.map(
+            ({ agent: _agent, ...message }) => message
+          ),
           ...buildBridgePayload(input.bridge),
         }),
         readyLabel: "annotation UI",
@@ -1291,12 +1547,11 @@ export async function handleCliCommand(input: {
           input.client,
           input.sessionId,
           withDecisionHeading(launch, annotateDecisionOutcome(outcome), prompt),
-          { agent },
+          { agent }
         );
       }
       return;
     }
-
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     log(input.client, "error", `[Plannotator] ${message}`);

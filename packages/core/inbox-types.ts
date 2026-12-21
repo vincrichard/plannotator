@@ -14,8 +14,11 @@
  * Browser-safe and dependency-free apart from core's own question model.
  */
 
+import type {
+  InboxAnnotationRecord,
+  InboxAttachment,
+} from "./inbox-attachments";
 import type { QuestionAnswer, QuestionKind } from "./question-block";
-import type { InboxAnnotationRecord, InboxAttachment } from "./inbox-attachments";
 
 // The attachment shapes and file rules (step 2) live in their own module and
 // reach the Inbox through this published entry, so core's export map is unchanged.
@@ -63,7 +66,10 @@ const ID_RE: Record<InboxIdPrefix, RegExp> = {
   dev: /^dev_[0-9A-HJKMNP-TV-Z]{26}$/,
 };
 
-export function isInboxId(prefix: InboxIdPrefix, value: unknown): value is string {
+export function isInboxId(
+  prefix: InboxIdPrefix,
+  value: unknown
+): value is string {
   return typeof value === "string" && ID_RE[prefix].test(value);
 }
 
@@ -86,14 +92,30 @@ const THREAD_NAME_INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
  * or line breaks, no bidi controls, and something visible in it (a name made
  * only of zero-width characters is empty).
  */
-export function checkInboxThreadName(value: unknown): { ok: true; name: string } | { ok: false; message: string } {
-  if (typeof value !== "string") return { ok: false, message: "must be a string." };
+export function checkInboxThreadName(
+  value: unknown
+): { ok: true; name: string } | { ok: false; message: string } {
+  if (typeof value !== "string")
+    return { ok: false, message: "must be a string." };
   const name = value.trim();
   const length = [...name].length;
-  if (length === 0 || inboxThreadNameKey(name) === "") return { ok: false, message: "must not be empty." };
-  if (length > INBOX_THREAD_NAME_MAX) return { ok: false, message: `at most ${INBOX_THREAD_NAME_MAX} characters.` };
-  if (THREAD_NAME_CONTROL.test(name)) return { ok: false, message: "must not contain control characters or line breaks." };
-  if (THREAD_NAME_BIDI.test(name)) return { ok: false, message: "must not contain bidirectional control characters." };
+  if (length === 0 || inboxThreadNameKey(name) === "")
+    return { ok: false, message: "must not be empty." };
+  if (length > INBOX_THREAD_NAME_MAX)
+    return {
+      ok: false,
+      message: `at most ${INBOX_THREAD_NAME_MAX} characters.`,
+    };
+  if (THREAD_NAME_CONTROL.test(name))
+    return {
+      ok: false,
+      message: "must not contain control characters or line breaks.",
+    };
+  if (THREAD_NAME_BIDI.test(name))
+    return {
+      ok: false,
+      message: "must not contain bidirectional control characters.",
+    };
   return { ok: true, name };
 }
 
@@ -158,8 +180,16 @@ export type InboxAuthor =
  * but they are not the person's reply and not a look: the list's `sent`,
  * `unseen`, the look boundary and "came back" all read past them.
  */
-export function isInboxNote(message: { author: { kind: string }; set_aside?: readonly string[] | null; reopened?: readonly string[] | null }): boolean {
-  return message.author.kind === "person" && ((message.set_aside?.length ?? 0) > 0 || (message.reopened?.length ?? 0) > 0);
+export function isInboxNote(message: {
+  author: { kind: string };
+  set_aside?: readonly string[] | null;
+  reopened?: readonly string[] | null;
+}): boolean {
+  return (
+    message.author.kind === "person" &&
+    ((message.set_aside?.length ?? 0) > 0 ||
+      (message.reopened?.length ?? 0) > 0)
+  );
 }
 
 export const INBOX_HOST_NAMES: Readonly<Record<string, string>> = {
@@ -172,7 +202,12 @@ export const INBOX_HOST_NAMES: Readonly<Record<string, string>> = {
 };
 
 /** How the person sees an agent: the name it gave, else its host's name, else "An agent". */
-export function inboxAgentName(author: { kind: string; host?: string | null; name?: string | null } | null | undefined): string {
+export function inboxAgentName(
+  author:
+    | { kind: string; host?: string | null; name?: string | null }
+    | null
+    | undefined
+): string {
   if (!author || author.kind !== "agent") return "An agent";
   if (author.name) return author.name;
   if (author.host) return INBOX_HOST_NAMES[author.host] ?? author.host;
@@ -444,7 +479,10 @@ export interface InboxQuestionSetAside {
    * `person_read_at`).
    */
   read_seq?: number;
-  previous: Pick<InboxQuestionRecord, "answer" | "revision" | "sent_revision" | "picked_by" | "picked_at">;
+  previous: Pick<
+    InboxQuestionRecord,
+    "answer" | "revision" | "sent_revision" | "picked_by" | "picked_at"
+  >;
 }
 
 /**
@@ -463,7 +501,12 @@ export interface InboxDecisionDraft {
  * card still says what replaced it. `closed`: the thread is archived, or the
  * person's Mark read closed the question (`set_aside_at`).
  */
-export type InboxQuestionState = "open" | "picked" | "sent" | "closed" | "superseded";
+export type InboxQuestionState =
+  | "open"
+  | "picked"
+  | "sent"
+  | "closed"
+  | "superseded";
 
 /**
  * A question as the window and the agents read it: Workspaces' `Question`
@@ -554,9 +597,18 @@ export interface InboxThreadSummary {
 }
 
 /** The list's sections, in the approved order (Workspaces' inbox model). */
-export type InboxSectionId = "stopped" | "holding" | "waiting" | "new" | "sent" | "quiet";
+export type InboxSectionId =
+  | "stopped"
+  | "holding"
+  | "waiting"
+  | "new"
+  | "sent"
+  | "quiet";
 
-export const INBOX_SECTIONS: readonly { readonly id: InboxSectionId; readonly label: string }[] = [
+export const INBOX_SECTIONS: readonly {
+  readonly id: InboxSectionId;
+  readonly label: string;
+}[] = [
   { id: "stopped", label: "Stopped on you" },
   { id: "holding", label: "Holding up work" },
   { id: "waiting", label: "Waiting on you" },
@@ -709,15 +761,55 @@ export interface InboxDecision {
 
 // ─────────────────────────────── Lines ───────────────────────────────
 
-export type InboxRecordKind = "project" | "message" | "question" | "decision" | "annotation";
+export type InboxRecordKind =
+  | "project"
+  | "message"
+  | "question"
+  | "decision"
+  | "annotation";
 
 /** One line of the store: a full snapshot of one record. */
 export type InboxLine =
-  | { v: 1; seq: number; at: string; kind: "project"; id: string; record: InboxProject }
-  | { v: 1; seq: number; at: string; kind: "message"; id: string; record: InboxMessage }
-  | { v: 1; seq: number; at: string; kind: "question"; id: string; record: InboxQuestionRecord }
-  | { v: 1; seq: number; at: string; kind: "decision"; id: string; record: InboxDecision }
-  | { v: 1; seq: number; at: string; kind: "annotation"; id: string; record: InboxAnnotationRecord };
+  | {
+      v: 1;
+      seq: number;
+      at: string;
+      kind: "project";
+      id: string;
+      record: InboxProject;
+    }
+  | {
+      v: 1;
+      seq: number;
+      at: string;
+      kind: "message";
+      id: string;
+      record: InboxMessage;
+    }
+  | {
+      v: 1;
+      seq: number;
+      at: string;
+      kind: "question";
+      id: string;
+      record: InboxQuestionRecord;
+    }
+  | {
+      v: 1;
+      seq: number;
+      at: string;
+      kind: "decision";
+      id: string;
+      record: InboxDecision;
+    }
+  | {
+      v: 1;
+      seq: number;
+      at: string;
+      kind: "annotation";
+      id: string;
+      record: InboxAnnotationRecord;
+    };
 
 // ─────────────────────────────── Health ───────────────────────────────
 
@@ -788,7 +880,12 @@ export const INBOX_SOUND_MAX_VOLUME = 100;
 
 /** A volume the Inbox keeps: a whole number from 10 to 100. */
 export function isInboxSoundVolume(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= INBOX_SOUND_MIN_VOLUME && value <= INBOX_SOUND_MAX_VOLUME;
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= INBOX_SOUND_MIN_VOLUME &&
+    value <= INBOX_SOUND_MAX_VOLUME
+  );
 }
 
 /**
@@ -871,8 +968,19 @@ export interface InboxConnectReport {
 }
 
 /** The agents whose own instructions file can carry the Inbox note (packages/server/inbox-agent-notes.ts). */
-export type InboxNoteAgentId = "claude-code" | "codex" | "opencode" | "pi" | "gemini";
-export const INBOX_NOTE_AGENT_IDS: readonly InboxNoteAgentId[] = ["claude-code", "codex", "gemini", "pi", "opencode"];
+export type InboxNoteAgentId =
+  | "claude-code"
+  | "codex"
+  | "opencode"
+  | "pi"
+  | "gemini";
+export const INBOX_NOTE_AGENT_IDS: readonly InboxNoteAgentId[] = [
+  "claude-code",
+  "codex",
+  "gemini",
+  "pi",
+  "opencode",
+];
 
 /**
  * Where an agent's note would go and how it stands:
@@ -909,7 +1017,14 @@ export interface InboxAgentRow {
   reach: {
     kind: "tool" | "mcp" | "manual" | "none";
     on: boolean;
-    state: "connected" | "off" | "removed" | "foreign" | "not_connected" | "manual" | "unreadable";
+    state:
+      | "connected"
+      | "off"
+      | "removed"
+      | "foreign"
+      | "not_connected"
+      | "manual"
+      | "unreadable";
     path: string | null;
     /** PLANNOTATOR_INBOX_TOOL decides it. */
     locked: boolean;

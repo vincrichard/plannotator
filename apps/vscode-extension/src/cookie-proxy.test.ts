@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterEach } from "bun:test";
+
 import {
   applyPanelCookieDefaults,
   createCookieProxy,
@@ -20,7 +21,9 @@ describe("applyPanelCookieDefaults", () => {
   });
 
   it("keeps stored cookies and the auto-close flag", () => {
-    const seeded = applyPanelCookieDefaults({ "plannotator-identity": "tater-42" });
+    const seeded = applyPanelCookieDefaults({
+      "plannotator-identity": "tater-42",
+    });
     expect(seeded["plannotator-identity"]).toBe("tater-42");
     expect(seeded["plannotator-auto-close"]).toBe("true");
   });
@@ -47,8 +50,12 @@ describe("applyPanelCookieDefaults: legacy auto-seeded mode", () => {
   });
 
   it("marks every store it touches, fresh or legacy", () => {
-    expect(applyPanelCookieDefaults({})[PANEL_SEED_COOKIE]).toBe(PANEL_SEED_VERSION);
-    expect(applyPanelCookieDefaults(legacyStore)[PANEL_SEED_COOKIE]).toBe(PANEL_SEED_VERSION);
+    expect(applyPanelCookieDefaults({})[PANEL_SEED_COOKIE]).toBe(
+      PANEL_SEED_VERSION
+    );
+    expect(applyPanelCookieDefaults(legacyStore)[PANEL_SEED_COOKIE]).toBe(
+      PANEL_SEED_VERSION
+    );
   });
 
   it("leaves Dark alone once the store has been marked", () => {
@@ -67,14 +74,19 @@ describe("applyPanelCookieDefaults: legacy auto-seeded mode", () => {
     expect(migrated["plannotator-theme"]).toBe("system");
 
     const afterUserPicksDark = { ...migrated, "plannotator-theme": "dark" };
-    expect(applyPanelCookieDefaults(afterUserPicksDark)["plannotator-theme"]).toBe("dark");
+    expect(
+      applyPanelCookieDefaults(afterUserPicksDark)["plannotator-theme"]
+    ).toBe("dark");
   });
 
   it("never re-seeds a mode the auto-seed could not have written", () => {
     // Dark is the app's default and always has been, so Light and System are
     // choices no matter how old the store is.
     for (const mode of ["light", "system"]) {
-      const seeded = applyPanelCookieDefaults({ ...legacyStore, "plannotator-theme": mode });
+      const seeded = applyPanelCookieDefaults({
+        ...legacyStore,
+        "plannotator-theme": mode,
+      });
       expect(seeded["plannotator-theme"]).toBe(mode);
     }
   });
@@ -103,14 +115,14 @@ describe("createCookieProxy", () => {
       onSaveCookies: onSave,
     });
 
-    const res = await fetch(
-      `http://127.0.0.1:${proxy.port}/___ext/cookies`,
-      { method: "POST", body: "plannotator-identity=tater-123; plannotator-save-enabled=true" },
-    );
+    const res = await fetch(`http://127.0.0.1:${proxy.port}/___ext/cookies`, {
+      method: "POST",
+      body: "plannotator-identity=tater-123; plannotator-save-enabled=true",
+    });
 
     expect(res.status).toBe(200);
     expect(onSave).toHaveBeenCalledWith(
-      "plannotator-identity=tater-123; plannotator-save-enabled=true",
+      "plannotator-identity=tater-123; plannotator-save-enabled=true"
     );
   });
 
@@ -123,10 +135,9 @@ describe("createCookieProxy", () => {
     const onClose = mock(() => {});
     proxy.events.on("close", onClose);
 
-    const res = await fetch(
-      `http://127.0.0.1:${proxy.port}/___ext/close`,
-      { method: "POST" },
-    );
+    const res = await fetch(`http://127.0.0.1:${proxy.port}/___ext/close`, {
+      method: "POST",
+    });
 
     expect(res.status).toBe(200);
     expect(onClose).toHaveBeenCalled();
@@ -149,9 +160,7 @@ describe("createCookieProxy", () => {
     });
 
     const rewritten = proxy.rewriteUrl("http://localhost:3000/review?id=42");
-    expect(rewritten).toBe(
-      `http://127.0.0.1:${proxy.port}/review?id=42`,
-    );
+    expect(rewritten).toBe(`http://127.0.0.1:${proxy.port}/review?id=42`);
   });
 
   it("proxies requests to upstream and injects script into HTML", async () => {
@@ -159,10 +168,12 @@ describe("createCookieProxy", () => {
     const { createServer } = await import("http");
     const upstream = createServer((_, res) => {
       res.writeHead(200, { "content-type": "text/html" });
-      res.end("<html><head><title>Test</title></head><body>Hello</body></html>");
+      res.end(
+        "<html><head><title>Test</title></head><body>Hello</body></html>"
+      );
     });
     await new Promise<void>((resolve) =>
-      upstream.listen(0, "127.0.0.1", resolve),
+      upstream.listen(0, "127.0.0.1", resolve)
     );
     const upstreamPort = (upstream.address() as { port: number }).port;
 
@@ -201,7 +212,7 @@ describe("createCookieProxy", () => {
       res.end('{"status":"ok"}');
     });
     await new Promise<void>((resolve) =>
-      upstream.listen(0, "127.0.0.1", resolve),
+      upstream.listen(0, "127.0.0.1", resolve)
     );
     const upstreamPort = (upstream.address() as { port: number }).port;
 

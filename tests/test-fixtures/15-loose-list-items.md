@@ -75,10 +75,8 @@ These should render exactly as before: simple bullets, each on its own line, no 
 
 Each bullet below has a second line that wraps without a blank line gap. You SHOULD see each bullet as a single continuous sentence — the second line joins the first, not as a separate paragraph. If the second line appears detached or as its own bullet, tight continuation is broken.
 
-- This is a list item with a long description
-  that continues on the next line without a blank line
-- Another item that also wraps
-  onto a second line here
+- This is a list item with a long description that continues on the next line without a blank line
+- Another item that also wraps onto a second line here
 - Short item
 
 ---
@@ -87,8 +85,7 @@ Each bullet below has a second line that wraps without a blank line gap. You SHO
 
 This tests that single-space indentation still works for tight (no blank line) continuation. You SHOULD see one bullet with "Item" followed by "continued" as part of the same text. If "continued" appears as a separate paragraph below the bullet, the tight indent check regressed.
 
-- Item
- continued with single space
+- Item continued with single space
 
 ---
 
@@ -149,7 +146,7 @@ The table SHOULD render as its own table element below the bullet — not as tex
 - A bullet point
 
 | Column A | Column B |
-|----------|----------|
+| -------- | -------- |
 | Value 1  | Value 2  |
 
 ---
@@ -159,7 +156,6 @@ The table SHOULD render as its own table element below the bullet — not as tex
 You SHOULD see the continuation text indented under the bullet, same as section 1. Multiple blank lines between the bullet and its continuation should still merge.
 
 - A bullet point
-
 
   This continuation had two blank lines above it but should still be indented under the bullet.
 
@@ -195,4 +191,4 @@ The text "Barely indented" has only one space of indentation after a blank line.
 
 - A bullet point
 
- Barely indented with one space — this must be a standalone paragraph, not under the bullet.
+Barely indented with one space — this must be a standalone paragraph, not under the bullet.

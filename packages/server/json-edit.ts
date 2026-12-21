@@ -13,7 +13,9 @@
  * Pure.
  */
 
-export type JsonEdit = { ok: true; text: string; changed: boolean } | { ok: false; reason: string };
+export type JsonEdit =
+  | { ok: true; text: string; changed: boolean }
+  | { ok: false; reason: string };
 
 interface Member {
   key: string;
@@ -34,7 +36,11 @@ interface ObjectSpan {
 class ScanError extends Error {}
 
 function skipWs(t: string, i: number): number {
-  while (i < t.length && (t[i] === " " || t[i] === "\t" || t[i] === "\n" || t[i] === "\r")) i += 1;
+  while (
+    i < t.length &&
+    (t[i] === " " || t[i] === "\t" || t[i] === "\n" || t[i] === "\r")
+  )
+    i += 1;
   return i;
 }
 
@@ -90,13 +96,20 @@ function scanValue(t: string, i: number): number {
     }
   }
   if (c === '"') return scanString(t, i);
-  const literal = /^(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(t.slice(i, i + 400));
+  const literal =
+    /^(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(
+      t.slice(i, i + 400)
+    );
   if (!literal) throw new ScanError("unexpected character");
   return i + literal[0].length;
 }
 
 /** The objects on `path` from the root: [root, root[path[0]], …]; the last may be missing. */
-function walk(t: string, start: number, path: readonly string[]): { chain: ObjectSpan[]; missingAt: number | null } | { error: string } {
+function walk(
+  t: string,
+  start: number,
+  path: readonly string[]
+): { chain: ObjectSpan[]; missingAt: number | null } | { error: string } {
   if (t[start] !== "{") return { error: "it is not a JSON object" };
   const chain = [scanObject(t, start)];
   for (let depth = 0; depth < path.length; depth += 1) {
@@ -105,7 +118,8 @@ function walk(t: string, start: number, path: readonly string[]): { chain: Objec
     if (named.length > 1) return { error: `it has "${path[depth]}" twice` };
     if (named.length === 0) return { chain, missingAt: depth };
     const member = named[0]!;
-    if (t[member.valueStart] !== "{") return { error: `its "${path[depth]}" is not an object` };
+    if (t[member.valueStart] !== "{")
+      return { error: `its "${path[depth]}" is not an object` };
     chain.push(scanObject(t, member.valueStart));
   }
   return { chain, missingAt: null };
@@ -124,7 +138,13 @@ function indentUnit(t: string): string {
 }
 
 /** `value` as JSON whose lines after the first are indented by `indent` (pretty) or on one line (compact), with `nl` line endings. */
-function render(value: unknown, pretty: boolean, unit: string, indent: string, nl: string): string {
+function render(
+  value: unknown,
+  pretty: boolean,
+  unit: string,
+  indent: string,
+  nl: string
+): string {
   if (!pretty) return JSON.stringify(value);
   return JSON.stringify(value, null, unit).replace(/\n/g, `${nl}${indent}`);
 }
@@ -136,7 +156,13 @@ function newlineOf(t: string): string {
 }
 
 /** Insert `"key": value` into the object `span`, in its own style. */
-function insertMember(t: string, span: ObjectSpan, key: string, value: unknown, unit: string): string {
+function insertMember(
+  t: string,
+  span: ObjectSpan,
+  key: string,
+  value: unknown,
+  unit: string
+): string {
   const nl = newlineOf(t);
   const keyText = JSON.stringify(key);
   if (span.members.length > 0) {
@@ -152,7 +178,8 @@ function insertMember(t: string, span: ObjectSpan, key: string, value: unknown, 
   // An empty object: pretty when the file is (it holds a line break), one line otherwise.
   const pretty = t.includes("\n");
   const outer = lineIndent(t, span.open);
-  if (!pretty) return `${t.slice(0, span.open + 1)}${keyText}:${JSON.stringify(value)}${t.slice(span.close)}`;
+  if (!pretty)
+    return `${t.slice(0, span.open + 1)}${keyText}:${JSON.stringify(value)}${t.slice(span.close)}`;
   const inner = outer + unit;
   return `${t.slice(0, span.open + 1)}${nl}${inner}${keyText}: ${render(value, true, unit, inner, nl)}${nl}${outer}${t.slice(span.close)}`;
 }
@@ -164,12 +191,18 @@ function sameJson(a: unknown, b: unknown): boolean {
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.keys(value as object).sort().map((k) => [k, sortKeys((value as Record<string, unknown>)[k])]));
+    return Object.fromEntries(
+      Object.keys(value as object)
+        .sort()
+        .map((k) => [k, sortKeys((value as Record<string, unknown>)[k])])
+    );
   }
   return value;
 }
 
-function prepare(text: string): { bom: string; body: string; start: number } | { error: string } {
+function prepare(
+  text: string
+): { bom: string; body: string; start: number } | { error: string } {
   const bom = text.charCodeAt(0) === 0xfeff ? "﻿" : "";
   const body = bom ? text.slice(1) : text;
   try {
@@ -181,11 +214,20 @@ function prepare(text: string): { bom: string; body: string; start: number } | {
 }
 
 /** `(text with path + key = value)` when `key` is absent at `path`; unchanged when present (any value). */
-export function addJsonMember(text: string, path: readonly string[], key: string, value: unknown): JsonEdit {
+export function addJsonMember(
+  text: string,
+  path: readonly string[],
+  key: string,
+  value: unknown
+): JsonEdit {
   if (!text.trim()) {
     let next: unknown = { [key]: value };
     for (const name of [...path].reverse()) next = { [name]: next };
-    return { ok: true, text: `${JSON.stringify(next, null, 2)}\n`, changed: true };
+    return {
+      ok: true,
+      text: `${JSON.stringify(next, null, 2)}\n`,
+      changed: true,
+    };
   }
   const prep = prepare(text);
   if ("error" in prep) return { ok: false, reason: prep.error };
@@ -200,16 +242,28 @@ export function addJsonMember(text: string, path: readonly string[], key: string
     if (scanned.missingAt === null) {
       const target = scanned.chain[scanned.chain.length - 1]!;
       const named = target.members.filter((m) => m.key === key);
-      if (named.length > 1) return { ok: false, reason: `it has "${key}" twice` };
+      if (named.length > 1)
+        return { ok: false, reason: `it has "${key}" twice` };
       if (named.length === 1) return { ok: true, text, changed: false };
       out = insertMember(lf, target, key, value, unit);
     } else {
       let nested: unknown = { [key]: value };
-      for (const name of [...path.slice(scanned.missingAt + 1)].reverse()) nested = { [name]: nested };
-      out = insertMember(lf, scanned.chain[scanned.missingAt]!, path[scanned.missingAt]!, nested, unit);
+      for (const name of [...path.slice(scanned.missingAt + 1)].reverse())
+        nested = { [name]: nested };
+      out = insertMember(
+        lf,
+        scanned.chain[scanned.missingAt]!,
+        path[scanned.missingAt]!,
+        nested,
+        unit
+      );
     }
   } catch (error) {
-    return { ok: false, reason: error instanceof ScanError ? "it is not plain JSON" : String(error) };
+    return {
+      ok: false,
+      reason:
+        error instanceof ScanError ? "it is not plain JSON" : String(error),
+    };
   }
   // The edit must be exactly the one member: anything else is refused.
   const before = JSON.parse(prep.body) as Record<string, unknown>;
@@ -225,12 +279,17 @@ export function addJsonMember(text: string, path: readonly string[], key: string
   } catch {
     return { ok: false, reason: "the edit would not stay plain JSON" };
   }
-  if (!sameJson(after, before)) return { ok: false, reason: "the edit would change more than one entry" };
+  if (!sameJson(after, before))
+    return { ok: false, reason: "the edit would change more than one entry" };
   return { ok: true, text: prep.bom + out, changed: true };
 }
 
 /** `text` without `key` at `path`; unchanged when it is not there. */
-export function removeJsonMember(text: string, path: readonly string[], key: string): JsonEdit {
+export function removeJsonMember(
+  text: string,
+  path: readonly string[],
+  key: string
+): JsonEdit {
   if (!text.trim()) return { ok: true, text, changed: false };
   const prep = prepare(text);
   if ("error" in prep) return { ok: false, reason: prep.error };
@@ -242,14 +301,22 @@ export function removeJsonMember(text: string, path: readonly string[], key: str
     const target = found.chain[found.chain.length - 1]!;
     const index = target.members.findIndex((m) => m.key === key);
     if (index === -1) return { ok: true, text, changed: false };
-    if (target.members.filter((m) => m.key === key).length > 1) return { ok: false, reason: `it has "${key}" twice` };
+    if (target.members.filter((m) => m.key === key).length > 1)
+      return { ok: false, reason: `it has "${key}" twice` };
     const member = target.members[index]!;
     const t = prep.body;
-    if (target.members.length === 1) out = `${t.slice(0, target.open + 1)}${t.slice(target.close)}`;
-    else if (index > 0) out = `${t.slice(0, target.members[index - 1]!.valueEnd)}${t.slice(member.valueEnd)}`;
-    else out = `${t.slice(0, member.start)}${t.slice(target.members[1]!.start)}`;
+    if (target.members.length === 1)
+      out = `${t.slice(0, target.open + 1)}${t.slice(target.close)}`;
+    else if (index > 0)
+      out = `${t.slice(0, target.members[index - 1]!.valueEnd)}${t.slice(member.valueEnd)}`;
+    else
+      out = `${t.slice(0, member.start)}${t.slice(target.members[1]!.start)}`;
   } catch (error) {
-    return { ok: false, reason: error instanceof ScanError ? "it is not plain JSON" : String(error) };
+    return {
+      ok: false,
+      reason:
+        error instanceof ScanError ? "it is not plain JSON" : String(error),
+    };
   }
   const before = JSON.parse(prep.body) as Record<string, unknown>;
   let parent: Record<string, unknown> = before;
@@ -261,6 +328,7 @@ export function removeJsonMember(text: string, path: readonly string[], key: str
   } catch {
     return { ok: false, reason: "the edit would not stay plain JSON" };
   }
-  if (!sameJson(after, before)) return { ok: false, reason: "the edit would change more than one entry" };
+  if (!sameJson(after, before))
+    return { ok: false, reason: "the edit would change more than one entry" };
   return { ok: true, text: prep.bom + out, changed: true };
 }

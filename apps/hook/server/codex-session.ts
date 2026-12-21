@@ -14,8 +14,8 @@
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { homedir } from "node:os";
+import { join } from "node:path";
 
 // --- Types ---
 
@@ -352,10 +352,7 @@ function findLastDeveloperMessageIndex(
   return -1;
 }
 
-function getPlanItemText(
-  entry: RolloutEntry,
-  turnId: string
-): string | null {
+function getPlanItemText(entry: RolloutEntry, turnId: string): string | null {
   if (entry.type !== "event_msg") return null;
   if (entry.payload?.type !== "item_completed") return null;
   if (entry.payload?.turn_id !== turnId) return null;
@@ -383,14 +380,16 @@ export function logCodexStopSkip(
   opts: {
     debug?: string;
     write?: (message: string) => void;
-  } = {},
+  } = {}
 ): void {
   if (!opts.debug) return;
   const detail =
     reason === "missing-turn-id"
       ? "unusable Stop payload turn_id (present but blank or not a string)."
       : "missing id-carrying rollout turn marker.";
-  (opts.write ?? console.error)(`[DEBUG] Codex Stop plan review skipped: ${detail}`);
+  (opts.write ?? console.error)(
+    `[DEBUG] Codex Stop plan review skipped: ${detail}`
+  );
 }
 
 /**
@@ -404,10 +403,10 @@ export function logCodexStopSkip(
  */
 export function logCodexStopTurnIdFallback(
   turnId: string,
-  opts: { write?: (message: string) => void } = {},
+  opts: { write?: (message: string) => void } = {}
 ): void {
   (opts.write ?? console.error)(
-    `[plannotator] Codex Stop payload carried no turn_id (Codex < 0.117); resolved the current turn from the rollout instead (turn ${turnId}).`,
+    `[plannotator] Codex Stop payload carried no turn_id (Codex < 0.117); resolved the current turn from the rollout instead (turn ${turnId}).`
   );
 }
 
@@ -477,7 +476,8 @@ export function getLastCodexMessage(
   const activeTurnStart = options.beforeActiveTurn
     ? findActiveTurnStartIndex(entries)
     : -1;
-  const endIndex = activeTurnStart === -1 ? entries.length - 1 : activeTurnStart - 1;
+  const endIndex =
+    activeTurnStart === -1 ? entries.length - 1 : activeTurnStart - 1;
 
   // Walk backward
   for (let i = endIndex; i >= 0; i--) {
@@ -517,7 +517,8 @@ export function getRecentCodexMessages(
   const activeTurnStart = options.beforeActiveTurn
     ? findActiveTurnStartIndex(entries)
     : -1;
-  const endIndex = activeTurnStart === -1 ? entries.length - 1 : activeTurnStart - 1;
+  const endIndex =
+    activeTurnStart === -1 ? entries.length - 1 : activeTurnStart - 1;
 
   const messages: CodexRecentMessage[] = [];
   for (let i = endIndex; i >= 0; i--) {

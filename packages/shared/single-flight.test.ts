@@ -29,33 +29,54 @@ describe("SingleFlight", () => {
     let resolveOld: ((value: string) => void) | undefined;
     let resolveNew: ((value: string) => void) | undefined;
 
-    const oldWork = singleFlight.run("old", () => new Promise((done) => {
-      resolveOld = done;
-    }));
-    const newWork = singleFlight.run("new", () => new Promise((done) => {
-      resolveNew = done;
-    }));
+    const oldWork = singleFlight.run(
+      "old",
+      () =>
+        new Promise((done) => {
+          resolveOld = done;
+        })
+    );
+    const newWork = singleFlight.run(
+      "new",
+      () =>
+        new Promise((done) => {
+          resolveNew = done;
+        })
+    );
     const joinedNewWork = singleFlight.run("new", async () => "unexpected");
 
     resolveOld?.("old result");
     expect(await oldWork).toBe("old result");
     resolveNew?.("new result");
-    expect(await Promise.all([newWork, joinedNewWork])).toEqual(["new result", "new result"]);
+    expect(await Promise.all([newWork, joinedNewWork])).toEqual([
+      "new result",
+      "new result",
+    ]);
   });
 
   test("retries after rejection or explicit clearing", async () => {
     const singleFlight = new SingleFlight<string>();
-    await expect(singleFlight.run("snapshot", async () => {
-      throw new Error("failed");
-    })).rejects.toThrow("failed");
-    expect(await singleFlight.run("snapshot", async () => "retried")).toBe("retried");
+    await expect(
+      singleFlight.run("snapshot", async () => {
+        throw new Error("failed");
+      })
+    ).rejects.toThrow("failed");
+    expect(await singleFlight.run("snapshot", async () => "retried")).toBe(
+      "retried"
+    );
 
     let resolve: ((value: string) => void) | undefined;
-    const oldWork = singleFlight.run("snapshot", () => new Promise((done) => {
-      resolve = done;
-    }));
+    const oldWork = singleFlight.run(
+      "snapshot",
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        })
+    );
     singleFlight.clear();
-    expect(await singleFlight.run("snapshot", async () => "replacement")).toBe("replacement");
+    expect(await singleFlight.run("snapshot", async () => "replacement")).toBe(
+      "replacement"
+    );
     resolve?.("old result");
     expect(await oldWork).toBe("old result");
   });

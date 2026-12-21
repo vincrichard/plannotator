@@ -218,7 +218,7 @@ rules:
       cwe: CWE-79
       technology: [react]
     patterns:
-      - pattern: '<$ELEMENT ... dangerouslySetInnerHTML={{__html: $HTML}} ... />'
+      - pattern: "<$ELEMENT ... dangerouslySetInnerHTML={{__html: $HTML}} ... />"
 
   - id: plannotator.web.unvalidated-redirect
     message: Request-derived data reaches a redirect target in the same function. Restrict redirects to approved local paths or origins.

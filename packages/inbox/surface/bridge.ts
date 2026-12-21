@@ -12,13 +12,26 @@
  * from the main frame only.
  */
 
-import { INBOX_SURFACE_BRIDGE_VERSION, readSurfaceShellMessage, type SurfaceMessage, type SurfaceShellMessage } from '@plannotator/core/inbox-types';
+import {
+  INBOX_SURFACE_BRIDGE_VERSION,
+  readSurfaceShellMessage,
+  type SurfaceMessage,
+  type SurfaceShellMessage,
+} from "@plannotator/core/inbox-types";
 
 /** A message to the shell, without its `v` (added here). */
-export type ToShell = SurfaceMessage extends infer M ? (M extends { v: 1 } ? Omit<M, 'v'> : never) : never;
+export type ToShell = SurfaceMessage extends infer M
+  ? M extends { v: 1 }
+    ? Omit<M, "v">
+    : never
+  : never;
 
 interface ShellChannels {
-  webkit?: { messageHandlers?: { plannotatorSurface?: { postMessage: (message: unknown) => void } } };
+  webkit?: {
+    messageHandlers?: {
+      plannotatorSurface?: { postMessage: (message: unknown) => void };
+    };
+  };
   plannotatorShell?: { postMessage: (message: string) => void };
 }
 
@@ -37,14 +50,20 @@ export function postToShell(message: ToShell): void {
  * Install `window.plannotatorSurface.receive`. A message this surface cannot
  * read is answered with `error` and goes no further.
  */
-export function listenToShell(onMessage: (message: SurfaceShellMessage) => void): () => void {
+export function listenToShell(
+  onMessage: (message: SurfaceShellMessage) => void
+): () => void {
   const receive = (value: unknown) => {
     const read = readSurfaceShellMessage(value);
     if (read.ok) onMessage(read.message);
-    else postToShell({ type: 'error', code: read.code, message: read.message });
+    else postToShell({ type: "error", code: read.code, message: read.message });
   };
-  Object.defineProperty(window, 'plannotatorSurface', { value: Object.freeze({ receive }), configurable: true });
+  Object.defineProperty(window, "plannotatorSurface", {
+    value: Object.freeze({ receive }),
+    configurable: true,
+  });
   return () => {
-    delete (window as unknown as { plannotatorSurface?: unknown }).plannotatorSurface;
+    delete (window as unknown as { plannotatorSurface?: unknown })
+      .plannotatorSurface;
   };
 }

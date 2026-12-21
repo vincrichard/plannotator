@@ -31,7 +31,10 @@ export function classifyLiveAppCandidate(url: string): LiveAppCandidate {
   } catch {
     parsed = null;
   }
-  return { parsed, loopback: parsed !== null && isLoopbackHostname(parsed.hostname) };
+  return {
+    parsed,
+    loopback: parsed !== null && isLoopbackHostname(parsed.hostname),
+  };
 }
 
 export interface LiveAppProbeResult {
@@ -54,7 +57,7 @@ export interface LiveAppProbeResult {
 export async function probeLiveAppTarget(
   targetUrl: string,
   parsedUrl: URL,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = fetch
 ): Promise<LiveAppProbeResult> {
   let liveEligible = false;
   let probeError: string | null = null;
@@ -70,14 +73,15 @@ export async function probeLiveAppTarget(
     try {
       const finalUrl = new URL(probe.url || targetUrl);
       finalOnOrigin =
-        finalUrl.protocol === "http:"
-        && isLoopbackHostname(finalUrl.hostname)
-        && (finalUrl.port || "80") === (parsedUrl.port || "80");
+        finalUrl.protocol === "http:" &&
+        isLoopbackHostname(finalUrl.hostname) &&
+        (finalUrl.port || "80") === (parsedUrl.port || "80");
       if (!finalOnOrigin) probeRedirectedTo = probe.url;
     } catch {
       finalOnOrigin = false;
     }
-    liveEligible = probe.status < 500 && contentType.includes("text/html") && finalOnOrigin;
+    liveEligible =
+      probe.status < 500 && contentType.includes("text/html") && finalOnOrigin;
   } catch (err) {
     probeError = err instanceof Error ? err.message : String(err);
   }
@@ -93,7 +97,8 @@ export const LIVE_APP_REQUIRES_URL_MESSAGE =
   "--app requires a URL target (a running local app, e.g. http://localhost:5173)";
 
 /** --app given with a non-loopback URL. */
-export const LIVE_APP_REQUIRES_LOOPBACK_MESSAGE = "--app requires a localhost/loopback URL";
+export const LIVE_APP_REQUIRES_LOOPBACK_MESSAGE =
+  "--app requires a localhost/loopback URL";
 
 /** --app given with an https URL (the live proxy is http-only). */
 export const LIVE_APP_REQUIRES_HTTP_MESSAGE =
@@ -106,7 +111,7 @@ export const LIVE_APP_REMOTE_MESSAGE =
 /** The --app forced-live failure, keyed on what the probe found. */
 export function buildForceAppFailureMessage(
   targetUrl: string,
-  probe: LiveAppProbeResult,
+  probe: LiveAppProbeResult
 ): string {
   if (probe.probeError !== null) {
     return `--app: could not reach ${targetUrl}: ${probe.probeError}`;
@@ -124,9 +129,12 @@ export function buildForceAppFailureMessage(
  * as a broken live session, so the notice names the condition and the
  * retry-with---app escape hatch.
  */
-export function buildLiveProbeFallbackNotice(targetUrl: string, probeError: string): string {
+export function buildLiveProbeFallbackNotice(
+  targetUrl: string,
+  probeError: string
+): string {
   return (
-    `Live probe failed for ${targetUrl} (${probeError}); using static conversion. `
-    + `If a dev server is still starting up, retry with --app to force live mode.`
+    `Live probe failed for ${targetUrl} (${probeError}); using static conversion. ` +
+    `If a dev server is still starting up, retry with --app to force live mode.`
   );
 }

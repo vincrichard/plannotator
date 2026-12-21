@@ -1,13 +1,20 @@
-import React from 'react';
-import { ContextMenu } from '@base-ui/react/context-menu';
-import type { FileTreeNode as TreeNode } from '../utils/buildFileTree';
-import { ViewedControl, StageControl, AnnotationBadge, QuestionBadge, CommittedDot } from './FileRowBits';
+import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   DiffFileTreeFolderRow,
   DiffFileTreeFileRowContent,
   diffFileTreeIndent,
-} from '@plannotator/ui/components/DiffFileTree';
-import { copyTextToClipboard } from '@plannotator/ui/utils/clipboard';
+} from "@plannotator/ui/components/DiffFileTree";
+import { copyTextToClipboard } from "@plannotator/ui/utils/clipboard";
+import React from "react";
+
+import type { FileTreeNode as TreeNode } from "../utils/buildFileTree";
+import {
+  ViewedControl,
+  StageControl,
+  AnnotationBadge,
+  QuestionBadge,
+  CommittedDot,
+} from "./FileRowBits";
 
 interface FileTreeNodeProps {
   node: TreeNode;
@@ -30,7 +37,11 @@ interface FileTreeNodeProps {
   repoRoot?: string | null;
   /** Since-base mode extras: sidecar lookup for untracked (U) / staged (dot)
    * markers and the per-row stage button. Undefined outside since-base. */
-  getSectionEntry?: (filePath: string) => { group: 'committed' | 'changes' | 'untracked'; staged: boolean } | undefined;
+  getSectionEntry?: (
+    filePath: string
+  ) =>
+    | { group: "committed" | "changes" | "untracked"; staged: boolean }
+    | undefined;
   onStageFile?: (filePath: string) => void;
   stagingFile?: string | null;
   showStageControls?: boolean;
@@ -42,16 +53,23 @@ function hasVisibleChildren(
   node: TreeNode,
   viewedFiles: Set<string>,
   activeFileIndex: number,
-  hideViewedFiles: boolean,
+  hideViewedFiles: boolean
 ): boolean {
   if (!hideViewedFiles) return true;
   if (!node.children) return false;
 
-  return node.children.some(child => {
-    if (child.type === 'file') {
-      return child.fileIndex === activeFileIndex || !viewedFiles.has(child.path);
+  return node.children.some((child) => {
+    if (child.type === "file") {
+      return (
+        child.fileIndex === activeFileIndex || !viewedFiles.has(child.path)
+      );
     }
-    return hasVisibleChildren(child, viewedFiles, activeFileIndex, hideViewedFiles);
+    return hasVisibleChildren(
+      child,
+      viewedFiles,
+      activeFileIndex,
+      hideViewedFiles
+    );
   });
 }
 
@@ -78,8 +96,10 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
 }) => {
   const paddingLeft = diffFileTreeIndent(node.depth);
 
-  if (node.type === 'folder') {
-    if (!hasVisibleChildren(node, viewedFiles, activeFileIndex, hideViewedFiles)) {
+  if (node.type === "folder") {
+    if (
+      !hasVisibleChildren(node, viewedFiles, activeFileIndex, hideViewedFiles)
+    ) {
       return null;
     }
 
@@ -87,38 +107,46 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
 
     return (
       <>
-        <DiffFileTreeFolderRow node={node} isExpanded={isExpanded} onToggle={() => onToggleFolder(node.path)} />
-        {isExpanded && node.children?.map(child => (
-          <FileTreeNodeItem
-            key={child.type === 'file' ? child.path : `folder:${child.path}`}
-            node={child}
-            expandedFolders={expandedFolders}
-            onToggleFolder={onToggleFolder}
-            activeFileIndex={activeFileIndex}
-            onSelectFile={onSelectFile}
-            onDoubleClickFile={onDoubleClickFile}
-            viewedFiles={viewedFiles}
-            onToggleViewed={onToggleViewed}
-            showViewedControls={showViewedControls}
-            hideViewedFiles={hideViewedFiles}
-            getAnnotationCount={getAnnotationCount}
-            stagedFiles={stagedFiles}
-            scrollHighlightIndex={scrollHighlightIndex}
-            repoRoot={repoRoot}
-            getSectionEntry={getSectionEntry}
-            onStageFile={onStageFile}
-            stagingFile={stagingFile}
-            showStageControls={showStageControls}
-            markdownPreviewedPaths={markdownPreviewedPaths}
-          />
-        ))}
+        <DiffFileTreeFolderRow
+          node={node}
+          isExpanded={isExpanded}
+          onToggle={() => onToggleFolder(node.path)}
+        />
+        {isExpanded &&
+          node.children?.map((child) => (
+            <FileTreeNodeItem
+              key={child.type === "file" ? child.path : `folder:${child.path}`}
+              node={child}
+              expandedFolders={expandedFolders}
+              onToggleFolder={onToggleFolder}
+              activeFileIndex={activeFileIndex}
+              onSelectFile={onSelectFile}
+              onDoubleClickFile={onDoubleClickFile}
+              viewedFiles={viewedFiles}
+              onToggleViewed={onToggleViewed}
+              showViewedControls={showViewedControls}
+              hideViewedFiles={hideViewedFiles}
+              getAnnotationCount={getAnnotationCount}
+              stagedFiles={stagedFiles}
+              scrollHighlightIndex={scrollHighlightIndex}
+              repoRoot={repoRoot}
+              getSectionEntry={getSectionEntry}
+              onStageFile={onStageFile}
+              stagingFile={stagingFile}
+              showStageControls={showStageControls}
+              markdownPreviewedPaths={markdownPreviewedPaths}
+            />
+          ))}
       </>
     );
   }
 
   // File node
   const isActive = node.fileIndex === activeFileIndex;
-  const isScrollActive = !isActive && scrollHighlightIndex != null && node.fileIndex === scrollHighlightIndex;
+  const isScrollActive =
+    !isActive &&
+    scrollHighlightIndex != null &&
+    node.fileIndex === scrollHighlightIndex;
   const isViewed = viewedFiles.has(node.path);
   const isStaged = stagedFiles.has(node.path);
   const annotationCount = getAnnotationCount(node.path);
@@ -126,11 +154,15 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
   // stage button) replace the legacy staged treatment for this row.
   const sectionEntry = getSectionEntry?.(node.path);
   const sinceBaseMode = getSectionEntry != null;
-  const isUntracked = sectionEntry?.group === 'untracked';
+  const isUntracked = sectionEntry?.group === "untracked";
   // isStaged comes from the EFFECTIVE set (sidecar + session overrides) —
   // the sidecar's own snapshot flag must never be ORed back in, or a file
   // unstaged this session would render staged and invert the next toggle.
-  const isStageable = sinceBaseMode && !!onStageFile && sectionEntry != null && sectionEntry.group !== 'committed';
+  const isStageable =
+    sinceBaseMode &&
+    !!onStageFile &&
+    sectionEntry != null &&
+    sectionEntry.group !== "committed";
 
   if (hideViewedFiles && isViewed && !isActive) {
     return null;
@@ -143,28 +175,40 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
           <button
             onClick={() => onSelectFile(node.fileIndex!)}
             onDoubleClick={() => onDoubleClickFile?.(node.fileIndex!)}
-            className={`file-tree-item w-full text-left group ${isActive ? 'active' : isScrollActive ? 'scroll-active' : ''} ${annotationCount > 0 ? 'has-annotations' : ''} ${isStaged && !sinceBaseMode ? 'staged' : ''}`}
+            className={`file-tree-item group w-full text-left ${isActive ? "active" : isScrollActive ? "scroll-active" : ""} ${annotationCount > 0 ? "has-annotations" : ""} ${isStaged && !sinceBaseMode ? "staged" : ""}`}
             style={{ paddingLeft }}
           />
         }
       >
-          {/* Leading rail: [view][add][letter] then name — same anatomy as
+        {/* Leading rail: [view][add][letter] then name — same anatomy as
               the sections view rows. View reveals on hover / when active; the
               stage control (since-base mode only) and letter are always shown.
               Name inherits the row font; letter/counts stay the small size. */}
-          <DiffFileTreeFileRowContent
-            file={node.file!}
-            name={node.name}
-            untracked={isUntracked}
-            afterName={<>
+        <DiffFileTreeFileRowContent
+          file={node.file!}
+          name={node.name}
+          untracked={isUntracked}
+          afterName={
+            <>
               {markdownPreviewedPaths?.has(node.path) && (
                 <span
                   data-file-tree-markdown-preview=""
-                  className="ml-1 inline-flex flex-shrink-0 text-primary/80"
+                  className="text-primary/80 ml-1 inline-flex flex-shrink-0"
                   title="Shown rendered"
                 >
-                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                  <svg
+                    className="h-3 w-3"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"
+                    />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
                   <span className="sr-only">(rendered)</span>
@@ -172,52 +216,75 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
               )}
               <AnnotationBadge count={annotationCount} />
               <QuestionBadge filePath={node.path} />
-            </>}
-            leading={<>
-            {showViewedControls && (
-              <ViewedControl isViewed={isViewed} onToggle={onToggleViewed ? () => onToggleViewed(node.path) : undefined} forceVisible={isActive} />
-            )}
-            {showStageControls && (
-              sinceBaseMode && (isStageable || isStaged) ? (
-                <StageControl
-                  isStaged={isStaged}
-                  isStaging={stagingFile === node.path}
-                  onStage={onStageFile ? () => onStageFile(node.path) : undefined}
+            </>
+          }
+          leading={
+            <>
+              {showViewedControls && (
+                <ViewedControl
+                  isViewed={isViewed}
+                  onToggle={
+                    onToggleViewed ? () => onToggleViewed(node.path) : undefined
+                  }
+                  forceVisible={isActive}
                 />
-              ) : sinceBaseMode && sectionEntry?.group === 'committed' ? (
-                <CommittedDot />
-              ) : sinceBaseMode && onStageFile ? (
-                <span className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-              ) : isStaged && !sinceBaseMode ? (
-                <span className="text-[10px] text-primary font-medium flex items-center justify-center w-4 flex-shrink-0" title="Staged (git add)">+</span>
-              ) : null
-            )}
-            </>}
-          />
+              )}
+              {showStageControls &&
+                (sinceBaseMode && (isStageable || isStaged) ? (
+                  <StageControl
+                    isStaged={isStaged}
+                    isStaging={stagingFile === node.path}
+                    onStage={
+                      onStageFile ? () => onStageFile(node.path) : undefined
+                    }
+                  />
+                ) : sinceBaseMode && sectionEntry?.group === "committed" ? (
+                  <CommittedDot />
+                ) : sinceBaseMode && onStageFile ? (
+                  <span className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                ) : isStaged && !sinceBaseMode ? (
+                  <span
+                    className="text-primary flex w-4 flex-shrink-0 items-center justify-center text-[10px] font-medium"
+                    title="Staged (git add)"
+                  >
+                    +
+                  </span>
+                ) : null)}
+            </>
+          }
+        />
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Positioner className="z-50">
-          <ContextMenu.Popup className="min-w-[160px] bg-popover text-popover-foreground border border-border rounded shadow-lg overflow-hidden py-1 transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0">
-          <ContextMenu.Item
-            onClick={() => { void copyTextToClipboard(node.path); }}
-            className="flex items-center gap-2 mx-1 px-2 py-1.5 text-xs rounded cursor-pointer outline-none text-foreground/80 data-[highlighted]:bg-muted data-[highlighted]:text-foreground"
-          >
-            Copy path
-          </ContextMenu.Item>
-          <ContextMenu.Item
-            onClick={() => { void copyTextToClipboard(node.name); }}
-            className="flex items-center gap-2 mx-1 px-2 py-1.5 text-xs rounded cursor-pointer outline-none text-foreground/80 data-[highlighted]:bg-muted data-[highlighted]:text-foreground"
-          >
-            Copy filename
-          </ContextMenu.Item>
-          {repoRoot && (
+          <ContextMenu.Popup className="bg-popover text-popover-foreground border-border min-w-[160px] overflow-hidden rounded border py-1 shadow-lg transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0">
             <ContextMenu.Item
-              onClick={() => { void copyTextToClipboard(`${repoRoot.replace(/\/$/, '')}/${node.path}`); }}
-              className="flex items-center gap-2 mx-1 px-2 py-1.5 text-xs rounded cursor-pointer outline-none text-foreground/80 data-[highlighted]:bg-muted data-[highlighted]:text-foreground"
+              onClick={() => {
+                void copyTextToClipboard(node.path);
+              }}
+              className="text-foreground/80 data-[highlighted]:bg-muted data-[highlighted]:text-foreground mx-1 flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs outline-none"
             >
-              Copy full path
+              Copy path
             </ContextMenu.Item>
-          )}
+            <ContextMenu.Item
+              onClick={() => {
+                void copyTextToClipboard(node.name);
+              }}
+              className="text-foreground/80 data-[highlighted]:bg-muted data-[highlighted]:text-foreground mx-1 flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs outline-none"
+            >
+              Copy filename
+            </ContextMenu.Item>
+            {repoRoot && (
+              <ContextMenu.Item
+                onClick={() => {
+                  void copyTextToClipboard(
+                    `${repoRoot.replace(/\/$/, "")}/${node.path}`
+                  );
+                }}
+                className="text-foreground/80 data-[highlighted]:bg-muted data-[highlighted]:text-foreground mx-1 flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs outline-none"
+              >
+                Copy full path
+              </ContextMenu.Item>
+            )}
           </ContextMenu.Popup>
         </ContextMenu.Positioner>
       </ContextMenu.Portal>

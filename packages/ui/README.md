@@ -16,22 +16,22 @@ Every place the UI talks to a backend (loading a doc preview, saving settings, p
 import { configurePlannotatorUI } from "@plannotator/ui/configure";
 
 configurePlannotatorUI({
-  storageBackend,              // where settings persist
-  identityProvider,           // who the current user is
-  imageSrcResolver,           // how image paths resolve to URLs
+  storageBackend, // where settings persist
+  identityProvider, // who the current user is
+  imageSrcResolver, // how image paths resolve to URLs
   docPreviewFetcher,
   fileTreeBackend,
   draftTransport,
   externalAnnotationTransport, // live/agent comments
   aiTransport,
-  skillCatalogTransport,       // skill-reference catalog for comment composers
-  skillContentTransport,       // human-only skill contents for feedback injection
+  skillCatalogTransport, // skill-reference catalog for comment composers
+  skillContentTransport, // human-only skill contents for feedback injection
   serverSync,
-  webmcp,                      // browser-agent (WebMCP) provider policy: { enabled, namePrefix }
-  mathRendererLoader,          // how KaTeX loads when no renderer is registered before first math render
-  identityGenerator,           // sync generator behind the default "tater" name (no identityProvider)
-  alertIconRenderer,           // (name) => ReactNode | null for a GitHub alert title line's <!-- icon: name --> (default: null, the type's icon)
-  fenceTheme,                  // (colorTheme, mode) => Shiki theme name | undefined for code fences (default: SHIKI_THEME_MAP, else pierre-dark/light)
+  webmcp, // browser-agent (WebMCP) provider policy: { enabled, namePrefix }
+  mathRendererLoader, // how KaTeX loads when no renderer is registered before first math render
+  identityGenerator, // sync generator behind the default "tater" name (no identityProvider)
+  alertIconRenderer, // (name) => ReactNode | null for a GitHub alert title line's <!-- icon: name --> (default: null, the type's icon)
+  fenceTheme, // (colorTheme, mode) => Shiki theme name | undefined for code fences (default: SHIKI_THEME_MAP, else pierre-dark/light)
 });
 ```
 
@@ -45,11 +45,18 @@ The sidebar/panel resize handle exposes seams for hosts that want different edge
 
 - **Suppress / restyle the hover reveal.** The inner visible track carries a `[data-resize-track]` attribute (same host-CSS pattern as the collapse button's `[data-collapse]`), and `ResizeHandle` takes a `trackClassName` prop. To kill the pop-in from host CSS:
   ```css
-  [data-resize-track] { background: none !important; }
+  [data-resize-track] {
+    background: none !important;
+  }
   ```
 - **Click-to-collapse anywhere on the handle.** The handle can't tell a click from a drag-start on its own — the hook owns the pointer state machine. Pass `onClick` to `useResizablePanel`; it fires on pointer-up only when the pointer never traveled past `clickThreshold` (default 4px), so a genuine click on the full-width handle can collapse the panel while drags still resize:
   ```ts
-  const resize = useResizablePanel({ storageKey, side: "left", onSnapClose: collapse, onClick: collapse });
+  const resize = useResizablePanel({
+    storageKey,
+    side: "left",
+    onSnapClose: collapse,
+    onClick: collapse,
+  });
   ```
 
 Building your own tooltip and removing the built-in double-click reset are host-side concerns (override `onDoubleClick` where you render the handle).
@@ -72,17 +79,31 @@ Plannotator's own entries import the eager math and identity modules (`math-eage
 
 - **`wikiLinks` is re-exported from `@plannotator/ui/components/MarkdownEditor`** together with `WikiLinksConfig`, `WikiLinkSuggestion`, `WikiLinkResolvedTarget`, `WikiLinkStatus`. Import it from there — `@plannotator/atomic-editor` stays off the supported-import list:
   ```tsx
-  import { MarkdownEditor, wikiLinks } from "@plannotator/ui/components/MarkdownEditor";
+  import {
+    MarkdownEditor,
+    wikiLinks,
+  } from "@plannotator/ui/components/MarkdownEditor";
 
   const editorExtensions = [wikiLinks({ suggest, resolve, onOpen })]; // stable reference!
-  <MarkdownEditor markdown={md} documentId={docId} editorHandleRef={ref} extensions={editorExtensions} />
+  <MarkdownEditor
+    markdown={md}
+    documentId={docId}
+    editorHandleRef={ref}
+    extensions={editorExtensions}
+  />;
   ```
 - **`embedPicker(config)` and `embedSlashItem()` are re-exported from the same surface.** Compose the static item into `slashCommands({ items: [...] })` and pass the picker beside it in the stable `extensions` array. `getTargets`, `buildInsertLine`, optional `uploadTarget`, and optional `getNotice` stay live through callbacks. Optional `labels` (`upload`, `empty`, `noMatch(query)`) reword the three rows that say "HTML"; absent keys keep the built-in text. The host owns embed grammar and upload error UI; the package owns filtering, async anchor mapping, single-flight upload state, and paragraph-safe insertion through the re-exported `planEmbedInsert()`.
 - **`linkWidgets(...specs)` and `refreshLinkWidgets` are re-exported from the same surface** (since 0.47.0, engine `@plannotator/atomic-editor` ^0.9.0), with the types `LinkWidgetSpec` and `LinkWidgetLink`. A spec's `match(link)` gets `{ url, text, title?, from, to }` for a single-line `[text](url)` link whose syntax the engine would hide, and returns a CM6 `WidgetType` to draw in the link's place (first non-null spec wins) or `null` for the engine's normal link. The reveal rule (caret, focus, pointer-press freeze, diff ranges) stays the engine's, so the widget comes and goes exactly when the hidden syntax would; `match` is never asked about table-cell links or links wrapping an image. `match` runs on every rebuild: keep it synchronous and side-effect free and implement `eq` on the widget. When the answer changes without a document edit (data arrived after mount), dispatch `view.dispatch({ effects: refreshLinkWidgets.of(null) })`; it changes no text and adds no history entry.
   ```tsx
-  import { linkWidgets, refreshLinkWidgets, type LinkWidgetSpec } from "@plannotator/ui/components/MarkdownEditor";
+  import {
+    linkWidgets,
+    refreshLinkWidgets,
+    type LinkWidgetSpec,
+  } from "@plannotator/ui/components/MarkdownEditor";
 
-  const spec: LinkWidgetSpec = { match: (link) => (isMine(link.url) ? new MyChip(link) : null) };
+  const spec: LinkWidgetSpec = {
+    match: (link) => (isMine(link.url) ? new MyChip(link) : null),
+  };
   const editorExtensions = [linkWidgets(spec)]; // stable reference!
   ```
 - **The viewer resolves wiki-links synchronously.** `InlineMarkdown` takes `resolveLinkedDoc?: (target) => { label?; status?: 'active' | 'deleted' } | null` — called with the raw stored target (opaque ids like `doc_01XYZ`, no `.md` normalization). Return a `label` to display live titles (stored label is the fallback, target the last resort); return `status: 'deleted'` for a muted non-link ("Document deleted") instead of a live link. Absent or `null` → rendering is unchanged. Sync-only by design: back it with an in-memory cache.
@@ -98,8 +119,13 @@ Wiki links require `@plannotator/markdown-editor ^0.3.2` and `@plannotator/atomi
   import { wikiLinks } from "@plannotator/ui/components/MarkdownEditor";
 
   const diffExtensions = [wikiLinks({ resolve, onOpen })]; // stable reference!
-  <MarkdownDiff originalMarkdown={older} modifiedMarkdown={newer} documentId={docId}
-                editorHandleRef={ref} extensions={diffExtensions} />
+  <MarkdownDiff
+    originalMarkdown={older}
+    modifiedMarkdown={newer}
+    documentId={docId}
+    editorHandleRef={ref}
+    extensions={diffExtensions}
+  />;
   ```
 - **Bytes are the contract:** `ref.current.getMarkdown()` / `.getOriginalMarkdown()` return the exact input strings (CRLF and trailing whitespace included); `getChangeCount()` / `goToNextChange()` / `goToPreviousChange()` drive review navigation.
 
@@ -150,32 +176,15 @@ The srcdoc then carries one classic `<script src>` in the exact place the inline
 
 #### Sticky header lane host props
 
-`components/StickyHeaderLane` is the measured compact companion to `Viewer`'s
-`[data-sticky-actions]` cluster. Its defaults preserve Plannotator's ghost-header
-behavior: hidden and inert at rest, then visible with card chrome once stuck.
+`components/StickyHeaderLane` is the measured compact companion to `Viewer`'s `[data-sticky-actions]` cluster. Its defaults preserve Plannotator's ghost-header behavior: hidden and inert at rest, then visible with card chrome once stuck.
 
-- **`visibility="always"`** keeps the existing measured left lane visible and
-  interactive at rest as well as while stuck. Resting lanes have no background,
-  border, backdrop, shadow, or new document padding; stuck lanes retain the
-  incumbent chrome. The lane remains zero-height and absolutely positioned, so
-  the host must reserve a clear header-height region; otherwise its visible
-  controls can cover and intercept interaction with document content below.
-- **`sticky={false}`** uses non-sticky positioning, creates no intersection
-  observer, and scrolls away normally. Pass the same value to
-  `Viewer.stickyActions` so the left lane and right action cluster follow one
-  policy. By itself it leaves the default stuck-only lane permanently hidden;
-  combine it with `visibility="always"` for a visible non-sticky header. The
-  measured Viewer-actions width is still reserved because both clusters share
-  the lane at rest before they scroll away together.
-- Wide, tight icon-only, and narrow stacked layouts continue to derive from the
-  wrapper width and the measured action-cluster width. `hideQuickLabel` is still
-  forwarded to the compact toolstrip.
+- **`visibility="always"`** keeps the existing measured left lane visible and interactive at rest as well as while stuck. Resting lanes have no background, border, backdrop, shadow, or new document padding; stuck lanes retain the incumbent chrome. The lane remains zero-height and absolutely positioned, so the host must reserve a clear header-height region; otherwise its visible controls can cover and intercept interaction with document content below.
+- **`sticky={false}`** uses non-sticky positioning, creates no intersection observer, and scrolls away normally. Pass the same value to `Viewer.stickyActions` so the left lane and right action cluster follow one policy. By itself it leaves the default stuck-only lane permanently hidden; combine it with `visibility="always"` for a visible non-sticky header. The measured Viewer-actions width is still reserved because both clusters share the lane at rest before they scroll away together.
+- Wide, tight icon-only, and narrow stacked layouts continue to derive from the wrapper width and the measured action-cluster width. `hideQuickLabel` is still forwarded to the compact toolstrip.
 
 #### Viewer-owned document header
 
-Use `Viewer.annotationHeader` when the compact annotation controls must be
-visible at rest. Viewer then owns one in-flow header containing those controls
-on the left and its existing Global comment / Copy actions on the right:
+Use `Viewer.annotationHeader` when the compact annotation controls must be visible at rest. Viewer then owns one in-flow header containing those controls on the left and its existing Global comment / Copy actions on the right:
 
 ```tsx
 <Viewer
@@ -191,48 +200,17 @@ on the left and its existing Global comment / Copy actions on the right:
 />
 ```
 
-The trailing action cluster keeps full-width labels unless you also pass
-`actionsLabelMode` (`'full' | 'short' | 'icon'`); the header measures the real
-cluster either way, so omitting it costs earlier stacking on narrow columns,
-never breakage.
+The trailing action cluster keeps full-width labels unless you also pass `actionsLabelMode` (`'full' | 'short' | 'icon'`); the header measures the real cluster either way, so omitting it costs earlier stacking on narrow columns, never breakage.
 
-The header reserves its real responsive height before document content. It
-keeps active labels in the wide layout, switches the compact toolstrip to
-icons in the tight layout, and stacks the two clusters when narrow or wrapped.
-All Viewer badge context moves into the same measured header. With
-`stickyActions={true}` the complete header pins and gains the existing stuck
-chrome; with `false` it remains in flow and scrolls away. The complete header
-has `data-print-hide`, so it contributes no print layout.
+The header reserves its real responsive height before document content. It keeps active labels in the wide layout, switches the compact toolstrip to icons in the tight layout, and stacks the two clusters when narrow or wrapped. All Viewer badge context moves into the same measured header. With `stickyActions={true}` the complete header pins and gains the existing stuck chrome; with `false` it remains in flow and scrolls away. The complete header has `data-print-hide`, so it contributes no print layout.
 
-As with Viewer's legacy sticky actions and anchor navigation, hosts with a
-custom scroll element must wrap Viewer in `ScrollViewportProvider` from
-`@plannotator/ui/hooks/useScrollViewport` and pass that actual scroll element.
-Without the provider, CSS page stickiness can still apply, but Viewer cannot
-observe the host scroller to add stuck chrome or calculate anchor clearance.
+As with Viewer's legacy sticky actions and anchor navigation, hosts with a custom scroll element must wrap Viewer in `ScrollViewportProvider` from `@plannotator/ui/hooks/useScrollViewport` and pass that actual scroll element. Without the provider, CSS page stickiness can still apply, but Viewer cannot observe the host scroller to add stuck chrome or calculate anchor clearance.
 
-The header reuses Viewer's `[data-sticky-actions]` cluster, so host CSS that
-restyled that selector for the legacy floating bar (negative margins are the
-common case) applies inside the header too and pulls the action cluster out of
-its row. Scope such rules away from the header, e.g.
-`[data-viewer-document-header] [data-sticky-actions] { margin-top: 0; margin-right: 0; }`.
+The header reuses Viewer's `[data-sticky-actions]` cluster, so host CSS that restyled that selector for the legacy floating bar (negative margins are the common case) applies inside the header too and pulls the action cluster out of its row. Scope such rules away from the header, e.g. `[data-viewer-document-header] [data-sticky-actions] { margin-top: 0; margin-right: 0; }`.
 
-With `stickyActions` on, the legacy bar's `[data-sticky-actions]` cluster is no
-longer the sticky element or a float: it pins inside a zero-height
-`[data-sticky-actions-lane]`, beside a static float that reserves the title's
-wrap space. Both copy the cluster's measured size and margins, so margin
-overrides on `[data-sticky-actions]` still apply. Do not give the cluster
-`position: sticky` and a float together: Firefox narrows float-avoiding blocks
-such as table and code wrappers around a sticky float's stuck position.
+With `stickyActions` on, the legacy bar's `[data-sticky-actions]` cluster is no longer the sticky element or a float: it pins inside a zero-height `[data-sticky-actions-lane]`, beside a static float that reserves the title's wrap space. Both copy the cluster's measured size and margins, so margin overrides on `[data-sticky-actions]` still apply. Do not give the cluster `position: sticky` and a float together: Firefox narrows float-avoiding blocks such as table and code wrappers around a sticky float's stuck position.
 
-The config is intentionally typed rather than a React-node slot. Viewer reuses
-its existing `mode`, `inputMethod`, and `taterMode`; the config supplies only
-the state-change callbacks and optional `hideQuickLabel`. Compact toolstrips
-never render the Plannotator help modal. Hiding Quick Label does not clamp the
-mode, so hosts must still prevent stored `'quickLabel'` state from reaching
-Viewer. Omit `annotationHeader` to preserve the legacy floating action bar
-exactly. The standalone `StickyHeaderLane` remains supported for Plannotator's
-hidden-at-rest ghost lane, but its always-visible mode is an overlay and is not
-the in-flow host integration.
+The config is intentionally typed rather than a React-node slot. Viewer reuses its existing `mode`, `inputMethod`, and `taterMode`; the config supplies only the state-change callbacks and optional `hideQuickLabel`. Compact toolstrips never render the Plannotator help modal. Hiding Quick Label does not clamp the mode, so hosts must still prevent stored `'quickLabel'` state from reaching Viewer. Omit `annotationHeader` to preserve the legacy floating action bar exactly. The standalone `StickyHeaderLane` remains supported for Plannotator's hidden-at-rest ghost lane, but its always-visible mode is an overlay and is not the in-flow host integration.
 
 ### Diagram engine (`components/diagram`; 0.41.0)
 
@@ -240,115 +218,25 @@ One renderer slot and one canvas render every Mermaid and Graphviz diagram — t
 
 ### Host toolbar seams (0.43.0)
 
-Two opt-in props for hosts that want their own commands and their own people
-inside the annotation UI. Both default to today's behavior — pass neither and
-the toolbar and the comment composer render byte-for-byte what they rendered
-in 0.42.0 (proven by diffing the mounted `outerHTML` against the base commit).
+Two opt-in props for hosts that want their own commands and their own people inside the annotation UI. Both default to today's behavior — pass neither and the toolbar and the comment composer render byte-for-byte what they rendered in 0.42.0 (proven by diffing the mounted `outerHTML` against the base commit).
 
-- **`AnnotationToolbar` `selectionActions`** (forwarded by `Viewer` to both its
-  toolbars, and by `HtmlViewer` to the HTML selection toolbar): an array of
-  `{ id, label, detail?, icon?, onSelect(ctx) }`. They render as ONE wand
-  button (`data-selection-actions`) in the slot the quick-labels Zap occupied,
-  opening the package's dropdown below it (arrows + Enter + Escape, nothing
-  preselected until the first arrow). `onSelect` receives
-  `{ text, blockId, startOffset, endOffset, element }` — the same coordinates
-  an annotation created from that selection would carry (`blockId: ''` and
-  `startOffset: 0` on a surface with no blocks, such as raw HTML) — and the
-  toolbar closes. **The package creates no annotation:** what an action does is yours.
-  An empty array renders no button.
-- **`AnnotationToolbar` `selectionActionsIcon`** (forwarded by `Viewer` and
-  `HtmlViewer`): the glyph on the `selectionActions` button, so a host can match
-  the wand it draws elsewhere. Absent means the package's own wand; nothing else
-  about the button changes.
-- **`AnnotationToolbar` `quickLabels`** (default `true`): `false` hides the Zap
-  picker and makes the Alt+digit label shortcuts inert on that toolbar. The
-  one-click 👍 is unaffected, and mode state is still yours to clamp.
-- **`CommentPopover` `mentionSource`** (0.43.2 adds `heading?` above the list
-  and an optional `avatar?: { url?, initials?, tint? }` per person, drawn before
-  the label; both absent → the 0.43.1 rows): `{ people, emptyNotice?,
-  onMentionsChange?, onPickBlocked? }` over `MentionPerson`
-  (`{ id, kind, label, detail, canOpen }`). Typing `@` at a word boundary opens
-  a portaled picker measured from the textarea; picking inserts the readable
-  `@Label ` token, and the ids ride `onMentionsChange(ids)` plus an optional
-  third `onSubmit(text, images?, mentions?)` argument that is passed **only**
-  when a source is supplied. Deleting a token untags that person. A
-  `canOpen: false` person inserts nothing when you supply `onPickBlocked` (your
-  no-access dialog) and inserts normally when you do not. Not wired to any
-  Plannotator data and not a `configurePlannotatorUI` seam — pass it where you
-  render the composer.
-- **`CommentPopover` mention chips** (0.44.0): with a `mentionSource`, the
-  `@Label` tokens the picker inserted render as chips in the composer's text —
-  the same mirrored overlay skill references use, never a second layer. Each
-  chip span carries `data-mention-token="<person id>"` and
-  `data-mention-kind`, which is `MentionPerson.kind` verbatim — today that is
-  always `user`, because the picker offers users only; `agent` is reserved
-  and matches nothing yet. `MentionSource.tokenClassName?` is appended to the
-  span for your own look. **Metric rule, yours to keep too:** a chip
-  may change color, background, border-radius, box-shadow and text-decoration
-  ONLY — padding, margin, border width, weight, tracking or size move a glyph
-  and drift the caret off the painted text (want a pill? add
-  `box-shadow: 0 0 0 Npx <background>`, which paints without taking space).
-  Only a person you supplied and the author picked is a chip, and editing a
-  byte of the token un-chips it in the same render that drops the id. Two
-  inherited limits: two labels that sanitize to the same token are one token
-  in a plain-text body, so the first person you list owns every occurrence of
-  it; and a restored draft has no chips (and reports no ids) until the author
-  picks again. No source → no overlay element at all.
-- **`Viewer` / `HtmlViewer` `mentionSource`** (0.43.1): the same prop on the two
-  viewers, forwarded to every comment composer each of them mounts, so a host
-  wires mentions once per surface instead of per composer. The ids the author
-  kept ride onto the created annotation as `Annotation.mentions`
-  (`readonly string[]`, present only when a source was supplied and at least
-  one token survived). It is host data: the package never renders, exports,
-  shares or archives it.
+- **`AnnotationToolbar` `selectionActions`** (forwarded by `Viewer` to both its toolbars, and by `HtmlViewer` to the HTML selection toolbar): an array of `{ id, label, detail?, icon?, onSelect(ctx) }`. They render as ONE wand button (`data-selection-actions`) in the slot the quick-labels Zap occupied, opening the package's dropdown below it (arrows + Enter + Escape, nothing preselected until the first arrow). `onSelect` receives `{ text, blockId, startOffset, endOffset, element }` — the same coordinates an annotation created from that selection would carry (`blockId: ''` and `startOffset: 0` on a surface with no blocks, such as raw HTML) — and the toolbar closes. **The package creates no annotation:** what an action does is yours. An empty array renders no button.
+- **`AnnotationToolbar` `selectionActionsIcon`** (forwarded by `Viewer` and `HtmlViewer`): the glyph on the `selectionActions` button, so a host can match the wand it draws elsewhere. Absent means the package's own wand; nothing else about the button changes.
+- **`AnnotationToolbar` `quickLabels`** (default `true`): `false` hides the Zap picker and makes the Alt+digit label shortcuts inert on that toolbar. The one-click 👍 is unaffected, and mode state is still yours to clamp.
+- **`CommentPopover` `mentionSource`** (0.43.2 adds `heading?` above the list and an optional `avatar?: { url?, initials?, tint? }` per person, drawn before the label; both absent → the 0.43.1 rows): `{ people, emptyNotice?, onMentionsChange?, onPickBlocked? }` over `MentionPerson` (`{ id, kind, label, detail, canOpen }`). Typing `@` at a word boundary opens a portaled picker measured from the textarea; picking inserts the readable `@Label ` token, and the ids ride `onMentionsChange(ids)` plus an optional third `onSubmit(text, images?, mentions?)` argument that is passed **only** when a source is supplied. Deleting a token untags that person. A `canOpen: false` person inserts nothing when you supply `onPickBlocked` (your no-access dialog) and inserts normally when you do not. Not wired to any Plannotator data and not a `configurePlannotatorUI` seam — pass it where you render the composer.
+- **`CommentPopover` mention chips** (0.44.0): with a `mentionSource`, the `@Label` tokens the picker inserted render as chips in the composer's text — the same mirrored overlay skill references use, never a second layer. Each chip span carries `data-mention-token="<person id>"` and `data-mention-kind`, which is `MentionPerson.kind` verbatim — today that is always `user`, because the picker offers users only; `agent` is reserved and matches nothing yet. `MentionSource.tokenClassName?` is appended to the span for your own look. **Metric rule, yours to keep too:** a chip may change color, background, border-radius, box-shadow and text-decoration ONLY — padding, margin, border width, weight, tracking or size move a glyph and drift the caret off the painted text (want a pill? add `box-shadow: 0 0 0 Npx <background>`, which paints without taking space). Only a person you supplied and the author picked is a chip, and editing a byte of the token un-chips it in the same render that drops the id. Two inherited limits: two labels that sanitize to the same token are one token in a plain-text body, so the first person you list owns every occurrence of it; and a restored draft has no chips (and reports no ids) until the author picks again. No source → no overlay element at all.
+- **`Viewer` / `HtmlViewer` `mentionSource`** (0.43.1): the same prop on the two viewers, forwarded to every comment composer each of them mounts, so a host wires mentions once per surface instead of per composer. The ids the author kept ride onto the created annotation as `Annotation.mentions` (`readonly string[]`, present only when a source was supplied and at least one token survived). It is host data: the package never renders, exports, shares or archives it.
 
-See HANDOFF.md § "Host toolbar seams (0.43.0)" for the grammar, the keyboard
-rules and the threading points, and § "mentionSource on the viewers (0.43.1)"
-for the two viewer props and the annotation field. § "Mention token chips in
-the composer (0.44.0)" covers the chips, the metric rule, the merged-range
-refactor behind them, and the three inherited limits (duplicate labels,
-restored drafts, and a label that is a prefix of another label).
+See HANDOFF.md § "Host toolbar seams (0.43.0)" for the grammar, the keyboard rules and the threading points, and § "mentionSource on the viewers (0.43.1)" for the two viewer props and the annotation field. § "Mention token chips in the composer (0.44.0)" covers the chips, the metric rule, the merged-range refactor behind them, and the three inherited limits (duplicate labels, restored drafts, and a label that is a prefix of another label).
 
 ### Annotation card seams (`AnnotationPanel`; 0.45.0)
 
-Two more opt-in props, both on the panel and both defaulting to today's
-behavior — pass neither and the panel renders byte-for-byte what it rendered
-in 0.44.0 (proven by diffing mounted `outerHTML` against the base commit for
-an empty panel, every card kind, a card in edit mode, `readOnly` and the
-All-files view).
+Two more opt-in props, both on the panel and both defaulting to today's behavior — pass neither and the panel renders byte-for-byte what it rendered in 0.44.0 (proven by diffing mounted `outerHTML` against the base commit for an empty panel, every card kind, a card in edit mode, `readOnly` and the All-files view).
 
-- **`renderCardHeader?: (annotation) => ReactNode`** — the twin of
-  `renderCardFooter`, rendered inside each plan-annotation card's header row
-  after `author · time` and before the built-in edit/delete actions: the place
-  for a status stamp (resolved, needs reply, a reviewer badge). Its wrapper is
-  `[data-annotation-card-header]` and swallows clicks and keydowns, so
-  interacting with your stamp never selects the card. It renders under
-  `readOnly` for the same reason the footer does — a stamp is a read
-  affordance — and, like the footer, only on the OPEN document's cards in the
-  All-files grouped view. Return `null` for a card and no wrapper exists for
-  it; omit the prop and no wrapper exists at all. The header row is one
-  non-wrapping flex line, so keep the stamp compact: the wrapper shrinks but
-  a node that cannot will overflow toward the built-in actions.
-- **`mentionSource?: MentionSource`** — the same source `Viewer` and
-  `HtmlViewer` take (0.43.1), applied to the card's EDIT box, so a comment can
-  be re-tagged after it was written. The grammar, the picker, the keyboard
-  rules and `onPickBlocked` are the ones documented above. Saving an edit
-  calls `onEdit(id, { text, mentions })` **only** when a source is supplied
-  AND at least one person was picked in that edit session whose token
-  survives; otherwise it is the `onEdit(id, { text })` it always was, so an
-  untouched or pick-less edit can never wipe tags the annotation already
-  carries. Reopening the editor starts a fresh session with nobody picked, and
-  `onMentionsChange` follows that session — it reports `[]` once when the
-  editor opens, so treat it as the live picker state, never as the
-  annotation's stored tags.
-  **One difference from `CommentPopover`: no chips** — the token stays plain
-  text, because the chip layer lives in the composer's mirrored overlay and is
-  not worth duplicating; the follow-up is to move the card's edit box onto
-  `ComposerTextarea`.
+- **`renderCardHeader?: (annotation) => ReactNode`** — the twin of `renderCardFooter`, rendered inside each plan-annotation card's header row after `author · time` and before the built-in edit/delete actions: the place for a status stamp (resolved, needs reply, a reviewer badge). Its wrapper is `[data-annotation-card-header]` and swallows clicks and keydowns, so interacting with your stamp never selects the card. It renders under `readOnly` for the same reason the footer does — a stamp is a read affordance — and, like the footer, only on the OPEN document's cards in the All-files grouped view. Return `null` for a card and no wrapper exists for it; omit the prop and no wrapper exists at all. The header row is one non-wrapping flex line, so keep the stamp compact: the wrapper shrinks but a node that cannot will overflow toward the built-in actions.
+- **`mentionSource?: MentionSource`** — the same source `Viewer` and `HtmlViewer` take (0.43.1), applied to the card's EDIT box, so a comment can be re-tagged after it was written. The grammar, the picker, the keyboard rules and `onPickBlocked` are the ones documented above. Saving an edit calls `onEdit(id, { text, mentions })` **only** when a source is supplied AND at least one person was picked in that edit session whose token survives; otherwise it is the `onEdit(id, { text })` it always was, so an untouched or pick-less edit can never wipe tags the annotation already carries. Reopening the editor starts a fresh session with nobody picked, and `onMentionsChange` follows that session — it reports `[]` once when the editor opens, so treat it as the live picker state, never as the annotation's stored tags. **One difference from `CommentPopover`: no chips** — the token stays plain text, because the chip layer lives in the composer's mirrored overlay and is not worth duplicating; the follow-up is to move the card's edit box onto `ComposerTextarea`.
 
-Neither prop reaches `CodeAnnotation` cards (the review-editor shape), which
-take no `renderCardFooter` either. See HANDOFF.md § "Annotation card header
-slot and mentions on the edit box (0.45.0)".
+Neither prop reaches `CodeAnnotation` cards (the review-editor shape), which take no `renderCardFooter` either. See HANDOFF.md § "Annotation card header slot and mentions on the edit box (0.45.0)".
 
 ### WebMCP provider (`@plannotator/ui/webmcp`; 0.32.0)
 
@@ -414,10 +302,10 @@ A read-only file tree for a list of changed files, to sit beside a host's own pe
 import { DiffFileTree } from "@plannotator/ui/components/DiffFileTree";
 
 <DiffFileTree
-  files={files}            // { path, oldPath?, status, additions, deletions }[]
-  selectedPath={selected}  // string | null (controlled)
-  onSelect={setSelected}   // (path) => void
-/>
+  files={files} // { path, oldPath?, status, additions, deletions }[]
+  selectedPath={selected} // string | null (controlled)
+  onSelect={setSelected} // (path) => void
+/>;
 ```
 
 - `status`: `'added' | 'modified' | 'deleted' | 'renamed' | 'binary'` (letters A, M, D, R, B; R's tooltip names `oldPath`).
@@ -441,8 +329,7 @@ npm install @plannotator/ui @plannotator/core
    import "@fontsource-variable/inter";
    import "@fontsource-variable/geist-mono";
    ```
-   Or provide your own fonts and set `--font-sans` / `--font-mono` to match.
-   The same policy covers math: KaTeX's stylesheet + fonts are deliberately not in `styles.css` — if you render math, load `katex/dist/katex.min.css` yourself (import, CDN tag, or self-hosted copy; see HANDOFF.md "Math rendering").
+   Or provide your own fonts and set `--font-sans` / `--font-mono` to match. The same policy covers math: KaTeX's stylesheet + fonts are deliberately not in `styles.css` — if you render math, load `katex/dist/katex.min.css` yourself (import, CDN tag, or self-hosted copy; see HANDOFF.md "Math rendering").
 4. Import components: `import { Viewer } from "@plannotator/ui/components/Viewer";`
 5. Build with a bundler that compiles TS/TSX (Vite + React 19 + Tailwind v4). The packages ship **source**, so your bundler compiles them — set `moduleResolution: "bundler"`, `allowImportingTsExtensions`, `jsx: "react-jsx"`.
 

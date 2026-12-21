@@ -4,17 +4,17 @@
  * GitButler support was originally proposed by Dan Susman in PR #566.
  */
 
+import type { ReviewGitButlerRuntime } from "@plannotator/shared/gitbutler-core";
 import type {
   GitCommandOptions,
   GitCommandResult,
 } from "@plannotator/shared/review-core";
-import type { ReviewGitButlerRuntime } from "@plannotator/shared/gitbutler-core";
 
 import { runtime as gitRuntime } from "./git";
 
 async function runBut(
   args: string[],
-  options?: GitCommandOptions,
+  options?: GitCommandOptions
 ): Promise<GitCommandResult> {
   try {
     const proc = Bun.spawn(["but", ...args], {
@@ -40,7 +40,12 @@ async function runBut(
         } else {
           const killed = Bun.spawnSync(
             ["taskkill.exe", "/pid", String(proc.pid), "/t", "/f"],
-            { stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true },
+            {
+              stdin: "ignore",
+              stdout: "ignore",
+              stderr: "ignore",
+              windowsHide: true,
+            }
           );
           if (killed.exitCode === 0) return;
         }

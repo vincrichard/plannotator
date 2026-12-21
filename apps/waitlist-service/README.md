@@ -1,7 +1,6 @@
 # @plannotator/waitlist-service
 
-Cloudflare Worker + D1 backend for the Plannotator Workspaces waitlist signup
-form on `plannotator.ai/workspaces/`.
+Cloudflare Worker + D1 backend for the Plannotator Workspaces waitlist signup form on `plannotator.ai/workspaces/`.
 
 ## Layout
 
@@ -21,26 +20,20 @@ wrangler.toml
 
 ## Endpoints
 
-| Method | Path           | Notes                                              |
-| ------ | -------------- | -------------------------------------------------- |
-| POST   | `/signup`      | Public. Body: `{ name, email, company?, role?, team_size?, tools?, use_cases?, turnstile_token?, website? }`. `website` is a honeypot. |
-| GET    | `/health`      | Public liveness probe.                             |
-| GET    | `/admin/count` | Requires `Authorization: Bearer $ADMIN_TOKEN`.     |
-| GET    | `/admin/list?limit=500` | Requires `Authorization: Bearer $ADMIN_TOKEN`. |
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/signup` | Public. Body: `{ name, email, company?, role?, team_size?, tools?, use_cases?, turnstile_token?, website? }`. `website` is a honeypot. |
+| GET | `/health` | Public liveness probe. |
+| GET | `/admin/count` | Requires `Authorization: Bearer $ADMIN_TOKEN`. |
+| GET | `/admin/list?limit=500` | Requires `Authorization: Bearer $ADMIN_TOKEN`. |
 
 Defenses (all layered):
 
-1. **Cloudflare Turnstile** — when `TURNSTILE_SECRET_KEY` is set, every signup
-   must include a valid token verified via `siteverify`. The marketing page
-   renders the widget in invisible/interaction-only mode, so legitimate
-   visitors see nothing.
-2. **Honeypot** — a hidden `website` field. If a bot fills it, we return a
-   fake success without writing to D1.
-3. **Per-IP rate limit** — 20 signups / UTC day, stored in the `rate_limit`
-   table.
+1. **Cloudflare Turnstile** — when `TURNSTILE_SECRET_KEY` is set, every signup must include a valid token verified via `siteverify`. The marketing page renders the widget in invisible/interaction-only mode, so legitimate visitors see nothing.
+2. **Honeypot** — a hidden `website` field. If a bot fills it, we return a fake success without writing to D1.
+3. **Per-IP rate limit** — 20 signups / UTC day, stored in the `rate_limit` table.
 
-If you skip step 1 (don't set the secret), Turnstile verification is bypassed
-and only steps 2 and 3 apply — useful for local development.
+If you skip step 1 (don't set the secret), Turnstile verification is bypassed and only steps 2 and 3 apply — useful for local development.
 
 ## First-time setup
 
@@ -104,5 +97,4 @@ PUBLIC_TURNSTILE_SITEKEY=0x4AAAAAAA… \
   bun run --filter @plannotator/marketing build
 ```
 
-For production, put these in your CI / Cloudflare Pages env. The Turnstile
-sitekey is safe to commit / expose; the secret key stays in the worker.
+For production, put these in your CI / Cloudflare Pages env. The Turnstile sitekey is safe to commit / expose; the secret key stays in the worker.

@@ -7,15 +7,25 @@
  * inbox-v2.test.ts.
  */
 import { describe, expect, test } from "bun:test";
-import { INBOX_REMINDER_TEXT, INBOX_REMINDER_TEXT_NO_WAKE } from "@plannotator/shared/inbox/connection";
+
+import {
+  INBOX_REMINDER_TEXT,
+  INBOX_REMINDER_TEXT_NO_WAKE,
+} from "@plannotator/shared/inbox/connection";
+
 import { addInboxReminder, openCode2InboxReminder } from "./server";
 
-const agents = async () => [
-  { name: "build", mode: "primary" },
-  { name: "explore", mode: "subagent" },
-] as never;
+const agents = async () =>
+  [
+    { name: "build", mode: "primary" },
+    { name: "explore", mode: "subagent" },
+  ] as never;
 
-function request(agent: string, tools: Record<string, unknown> = { plannotator_inbox: {} }, system = "You are OpenCode.") {
+function request(
+  agent: string,
+  tools: Record<string, unknown> = { plannotator_inbox: {} },
+  system = "You are OpenCode."
+) {
   return { agent, tools, system: [{ type: "text" as const, text: system }] };
 }
 
@@ -35,8 +45,12 @@ describe("addInboxReminder", () => {
   // The failure: a host without session.prompt registers the tool without the
   // wake, and a line saying "Their reply comes back here" would be untrue there.
   test("a host that cannot deliver a reply as a turn gets the wait_for_reply wording", async () => {
-    expect(openCode2InboxReminder({ session: { prompt: () => undefined } })).toBe(INBOX_REMINDER_TEXT);
-    expect(openCode2InboxReminder({ session: {} })).toBe(INBOX_REMINDER_TEXT_NO_WAKE);
+    expect(
+      openCode2InboxReminder({ session: { prompt: () => undefined } })
+    ).toBe(INBOX_REMINDER_TEXT);
+    expect(openCode2InboxReminder({ session: {} })).toBe(
+      INBOX_REMINDER_TEXT_NO_WAKE
+    );
     expect(openCode2InboxReminder({})).toBe(INBOX_REMINDER_TEXT_NO_WAKE);
     const event = request("build");
     await addInboxReminder(event, agents, openCode2InboxReminder({}));
@@ -45,7 +59,11 @@ describe("addInboxReminder", () => {
   });
 
   test("no line without the tool, for a subagent, or on a title request", async () => {
-    for (const event of [request("build", {}), request("explore"), request("build", undefined, "You are a title generator.")]) {
+    for (const event of [
+      request("build", {}),
+      request("explore"),
+      request("build", undefined, "You are a title generator."),
+    ]) {
       const before = JSON.stringify(event.system);
       await addInboxReminder(event, agents);
       expect(JSON.stringify(event.system)).toBe(before);

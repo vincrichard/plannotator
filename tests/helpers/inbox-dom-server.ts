@@ -29,6 +29,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { startInboxServer } from "../../packages/server/inbox";
 import { recordInboxAttachments } from "../../packages/shared/inbox/attachments";
 import { writeUpdateState } from "../../packages/shared/update-check";
@@ -38,7 +39,9 @@ const [dataDir, projectsDir, countArg, extra] = process.argv.slice(2);
 const withNews = extra === "news";
 const count = Number(countArg ?? "1");
 if (!dataDir || !projectsDir || !Number.isInteger(count) || count < 1) {
-  process.stderr.write("usage: inbox-dom-server.ts <data dir> <projects dir> <count>\n");
+  process.stderr.write(
+    "usage: inbox-dom-server.ts <data dir> <projects dir> <count>\n"
+  );
   process.exit(2);
 }
 // A scratch data dir only, never the person's real one.
@@ -67,7 +70,16 @@ const STOPPED = [
   ":::",
 ].join("\n");
 
-const WAITING = ["The docs site needs a search index.", "", ":::question", "Which search index should the docs use?", "", "- [ ] Pagefind", "- [ ] Orama", ":::"].join("\n");
+const WAITING = [
+  "The docs site needs a search index.",
+  "",
+  ":::question",
+  "Which search index should the docs use?",
+  "",
+  "- [ ] Pagefind",
+  "- [ ] Orama",
+  ":::",
+].join("\n");
 
 /**
  * With a fourth argument `phones`: the Inbox serves phones, with Tailscale and
@@ -89,14 +101,36 @@ const phonesMode = extra === "phones";
 const tailscale = (args: string[]) => {
   const m = machine();
   const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
-  if (m.tsMissing) return { error: Object.assign(new Error("spawn tailscale ENOENT"), { code: "ENOENT" }), status: null, stdout: "", stderr: "" };
+  if (m.tsMissing)
+    return {
+      error: Object.assign(new Error("spawn tailscale ENOENT"), {
+        code: "ENOENT",
+      }),
+      status: null,
+      stdout: "",
+      stderr: "",
+    };
   if (args[0] === "status") {
-    return ok(JSON.stringify({ BackendState: m.backend ?? "Running", Self: { DNSName: "macbook.tail0000.ts.net.", UserID: 1 }, User: { "1": { LoginName: "ramos@example.com" } }, CertDomains: ["macbook.tail0000.ts.net"] }));
+    return ok(
+      JSON.stringify({
+        BackendState: m.backend ?? "Running",
+        Self: { DNSName: "macbook.tail0000.ts.net.", UserID: 1 },
+        User: { "1": { LoginName: "ramos@example.com" } },
+        CertDomains: ["macbook.tail0000.ts.net"],
+      })
+    );
   }
   if (args[1] === "status") {
     if (serve.size === 0) return ok("{}");
-    const TCP = Object.fromEntries([...serve.keys()].map((p) => [String(p), { HTTPS: true }]));
-    const Web = Object.fromEntries([...serve].map(([p, proxy]) => [`macbook.tail0000.ts.net:${p}`, { Handlers: { "/": { Proxy: proxy } } }]));
+    const TCP = Object.fromEntries(
+      [...serve.keys()].map((p) => [String(p), { HTTPS: true }])
+    );
+    const Web = Object.fromEntries(
+      [...serve].map(([p, proxy]) => [
+        `macbook.tail0000.ts.net:${p}`,
+        { Handlers: { "/": { Proxy: proxy } } },
+      ])
+    );
     return ok(JSON.stringify({ TCP, Web }));
   }
   const httpsPort = Number(/--https=(\d+)/.exec(args.join(" "))![1]);
@@ -104,16 +138,23 @@ const tailscale = (args: string[]) => {
     serve.delete(httpsPort);
     return ok();
   }
-  if (m.serveFails) return { status: 1, stdout: "", stderr: "Tailscale is stopped." };
+  if (m.serveFails)
+    return { status: 1, stdout: "", stderr: "Tailscale is stopped." };
   serve.set(httpsPort, args.at(-1)!);
-  return ok(`Available within your tailnet:\n\nhttps://macbook.tail0000.ts.net:${httpsPort}/\n`);
+  return ok(
+    `Available within your tailnet:\n\nhttps://macbook.tail0000.ts.net:${httpsPort}/\n`
+  );
 };
 const pairingProbes = {
   lanAddress: () => (machine().noAddress ? null : "192.168.1.42"),
   network: () => (machine().noAddress ? null : "Ramos Home"),
   which: (command: string) =>
-    (command === "openssl" && machine().noOpenssl) || (command !== "openssl" && machine().noBonjour) ? null : `/usr/bin/${command}`,
-  firewall: () => (machine().firewall ?? "off") as "off" | "on" | "block_all" | "unknown",
+    (command === "openssl" && machine().noOpenssl) ||
+    (command !== "openssl" && machine().noBonjour)
+      ? null
+      : `/usr/bin/${command}`,
+  firewall: () =>
+    (machine().firewall ?? "off") as "off" | "on" | "block_all" | "unknown",
 };
 /**
  * With a fourth argument `whats-new`: this Inbox is 0.28.19 and the one before
@@ -129,10 +170,14 @@ if (whatsNewMode) {
     port: 0,
     fetch(req) {
       const path = new URL(req.url).pathname;
-      if (path.endsWith("/releases/latest")) return Response.json({ tag_name: "v0.28.19", body: "" });
+      if (path.endsWith("/releases/latest"))
+        return Response.json({ tag_name: "v0.28.19", body: "" });
       const m = /\/releases\/tags\/v(\d+\.\d+\.\d+)$/.exec(path);
       if (!m) return new Response("not found", { status: 404 });
-      return Response.json({ tag_name: `v${m[1]}`, body: `## What's New in v${m[1]}\n\nWhat ${m[1]} brings to the Inbox.\n\n## Install / Update\n` });
+      return Response.json({
+        tag_name: `v${m[1]}`,
+        body: `## What's New in v${m[1]}\n\nWhat ${m[1]} brings to the Inbox.\n\n## Install / Update\n`,
+      });
     },
   });
   process.env.PLANNOTATOR_UPDATE_API_URL = `http://127.0.0.1:${releaseApi.port}/releases/latest`;
@@ -157,7 +202,13 @@ type World = {
   pickedUpdate: string;
   filed: string;
   attachment: string;
-  files?: { thread: string; first: string; middle: string; last: string; ids: Record<string, string> };
+  files?: {
+    thread: string;
+    first: string;
+    middle: string;
+    last: string;
+    ids: Record<string, string>;
+  };
   news: string[];
 };
 const worlds: World[] = [];
@@ -165,44 +216,140 @@ for (let i = 0; i < count; i++) {
   const root = join(projectsDir, `billing-${i}`);
   mkdirSync(root, { recursive: true });
   const project = store.ensureProject({ name: `billing-${i}`, root });
-  const author = { kind: "agent" as const, host: "claude-code", session: `ses_a${i}`, name: "Claude Code" };
-  const stopped = store.sendMessage({ project_id: project.id, author, body: STOPPED }).message;
-  const waiting = store.sendMessage({ project_id: project.id, author: { ...author, session: `ses_b${i}` }, body: WAITING }).message;
+  const author = {
+    kind: "agent" as const,
+    host: "claude-code",
+    session: `ses_a${i}`,
+    name: "Claude Code",
+  };
+  const stopped = store.sendMessage({
+    project_id: project.id,
+    author,
+    body: STOPPED,
+  }).message;
+  const waiting = store.sendMessage({
+    project_id: project.id,
+    author: { ...author, session: `ses_b${i}` },
+    body: WAITING,
+  }).message;
   // One thread two sessions write in: A asks, then B posts a later update in it.
-  const asking = store.sendMessage({ project_id: project.id, author: { ...author, session: `ses_m${i}` }, body: WAITING.replace("docs site", "admin site") }).message;
-  const update = store.sendMessage({ project_id: project.id, author: { ...author, session: `ses_n${i}`, name: "Codex", host: "codex" }, body: "Update: the admin index builds now.", reply_to: asking.id }).message;
+  const asking = store.sendMessage({
+    project_id: project.id,
+    author: { ...author, session: `ses_m${i}` },
+    body: WAITING.replace("docs site", "admin site"),
+  }).message;
+  const update = store.sendMessage({
+    project_id: project.id,
+    author: { ...author, session: `ses_n${i}`, name: "Codex", host: "codex" },
+    body: "Update: the admin index builds now.",
+    reply_to: asking.id,
+  }).message;
   // One thread one session writes in: it asks, then posts a later update in it.
   const sameAuthor = { ...author, session: `ses_s${i}` };
-  const same = store.sendMessage({ project_id: project.id, author: sameAuthor, body: WAITING.replace("docs site", "status page") }).message;
-  const sameUpdate = store.sendMessage({ project_id: project.id, author: sameAuthor, body: "Update: the status page builds now.", reply_to: same.id }).message;
+  const same = store.sendMessage({
+    project_id: project.id,
+    author: sameAuthor,
+    body: WAITING.replace("docs site", "status page"),
+  }).message;
+  const sameUpdate = store.sendMessage({
+    project_id: project.id,
+    author: sameAuthor,
+    body: "Update: the status page builds now.",
+    reply_to: same.id,
+  }).message;
   // The same shape with a pick saved and not sent.
   const pickedAuthor = { ...author, session: `ses_p${i}` };
-  const picked = store.sendMessage({ project_id: project.id, author: pickedAuthor, body: WAITING.replace("docs site", "help center") }).message;
-  const pickedUpdate = store.sendMessage({ project_id: project.id, author: pickedAuthor, body: "Update: the help center builds now.", reply_to: picked.id }).message;
+  const picked = store.sendMessage({
+    project_id: project.id,
+    author: pickedAuthor,
+    body: WAITING.replace("docs site", "help center"),
+  }).message;
+  const pickedUpdate = store.sendMessage({
+    project_id: project.id,
+    author: pickedAuthor,
+    body: "Update: the help center builds now.",
+    reply_to: picked.id,
+  }).message;
   const question = store.questionsOf(picked.id)[0]!;
   store.savePicks(picked.id, [
-    { key: question.key, revision: question.revision, answer: { v: 1, key: question.key, kind: question.kind, prompt: question.prompt, selected: ["Pagefind"] } },
+    {
+      key: question.key,
+      revision: question.revision,
+      answer: {
+        v: 1,
+        key: question.key,
+        kind: question.kind,
+        prompt: question.prompt,
+        selected: ["Pagefind"],
+      },
+    },
   ]);
   // A thread with a file attached, for the keys that stand down in the file viewer.
   writeFileSync(join(root, "notes.md"), "# Notes\n\nThe plan, in short.\n");
-  const attachments = await recordInboxAttachments(store.dir, ["notes.md"], { base: root, at: new Date().toISOString() });
-  const filed = store.sendMessage({ project_id: project.id, author: { ...author, session: `ses_f${i}` }, body: WAITING.replace("docs site", "notes"), attachments }).message;
+  const attachments = await recordInboxAttachments(store.dir, ["notes.md"], {
+    base: root,
+    at: new Date().toISOString(),
+  });
+  const filed = store.sendMessage({
+    project_id: project.id,
+    author: { ...author, session: `ses_f${i}` },
+    body: WAITING.replace("docs site", "notes"),
+    attachments,
+  }).message;
   let files: World["files"];
   if (extra === "header-files") {
     // One session writes three messages: three files (one edited after it was sent), none, then one.
     const headerAuthor = { ...author, session: `ses_h${i}` };
     writeFileSync(join(root, "spec.md"), "# Spec\n\nWhat ships first.\n");
-    writeFileSync(join(root, "plan.html"), "<!doctype html><title>plan</title><h1>Plan</h1>\n");
+    writeFileSync(
+      join(root, "plan.html"),
+      "<!doctype html><title>plan</title><h1>Plan</h1>\n"
+    );
     writeFileSync(join(root, "run.sh"), "#!/bin/sh\necho run\n");
-    writeFileSync(join(root, "listing.md"), "# Store listing\n\nA first pass.\n");
+    writeFileSync(
+      join(root, "listing.md"),
+      "# Store listing\n\nA first pass.\n"
+    );
     const at = new Date().toISOString();
-    const three = await recordInboxAttachments(store.dir, ["spec.md", "plan.html", "run.sh"], { base: root, at });
-    const first = store.sendMessage({ project_id: project.id, author: headerAuthor, body: "Here is the scope.\n\nThe files are attached.", attachments: three }).message;
-    writeFileSync(join(root, "plan.html"), "<!doctype html><title>plan</title><h1>Plan, revised</h1>\n");
-    const middle = store.sendMessage({ project_id: project.id, author: headerAuthor, body: "Update: nothing attached this time.", reply_to: first.id }).message;
-    const one = await recordInboxAttachments(store.dir, ["listing.md"], { base: root, at });
-    const last = store.sendMessage({ project_id: project.id, author: headerAuthor, body: "The listing draft is attached.", reply_to: first.id, attachments: one }).message;
-    files = { thread: first.id, first: first.id, middle: middle.id, last: last.id, ids: Object.fromEntries([...three, ...one].map((a) => [a.name, a.id])) };
+    const three = await recordInboxAttachments(
+      store.dir,
+      ["spec.md", "plan.html", "run.sh"],
+      { base: root, at }
+    );
+    const first = store.sendMessage({
+      project_id: project.id,
+      author: headerAuthor,
+      body: "Here is the scope.\n\nThe files are attached.",
+      attachments: three,
+    }).message;
+    writeFileSync(
+      join(root, "plan.html"),
+      "<!doctype html><title>plan</title><h1>Plan, revised</h1>\n"
+    );
+    const middle = store.sendMessage({
+      project_id: project.id,
+      author: headerAuthor,
+      body: "Update: nothing attached this time.",
+      reply_to: first.id,
+    }).message;
+    const one = await recordInboxAttachments(store.dir, ["listing.md"], {
+      base: root,
+      at,
+    });
+    const last = store.sendMessage({
+      project_id: project.id,
+      author: headerAuthor,
+      body: "The listing draft is attached.",
+      reply_to: first.id,
+      attachments: one,
+    }).message;
+    files = {
+      thread: first.id,
+      first: first.id,
+      middle: middle.id,
+      last: last.id,
+      ids: Object.fromEntries([...three, ...one].map((a) => [a.name, a.id])),
+    };
   }
   worlds.push({
     ...(files ? { files } : {}),
@@ -218,8 +365,17 @@ for (let i = 0; i < count; i++) {
     filed: filed.id,
     attachment: attachments[0]!.id,
     news: withNews
-      ? ["Search index built", "Install page links fixed", "Changelog drafted"].map(
-          (body, n) => store.sendMessage({ project_id: project.id, author: { ...author, session: `ses_news${i}_${n}` }, body }).message.id,
+      ? [
+          "Search index built",
+          "Install page links fixed",
+          "Changelog drafted",
+        ].map(
+          (body, n) =>
+            store.sendMessage({
+              project_id: project.id,
+              author: { ...author, session: `ses_news${i}_${n}` },
+              body,
+            }).message.id
         )
       : [],
   });
@@ -228,10 +384,27 @@ process.stdout.write(`${JSON.stringify({ port: server.port, worlds })}\n`);
 // An agent writing while a test runs.
 void (async () => {
   for await (const line of console) {
-    const command = JSON.parse(line) as { send?: { project: string; session: string; body: string; reply_to?: string } };
+    const command = JSON.parse(line) as {
+      send?: {
+        project: string;
+        session: string;
+        body: string;
+        reply_to?: string;
+      };
+    };
     if (!command.send) continue;
     const { project, session, body, reply_to } = command.send;
-    const sent = store.sendMessage({ project_id: project, author: { kind: "agent", host: "claude-code", session, name: "Claude Code" }, body, ...(reply_to ? { reply_to } : {}) });
+    const sent = store.sendMessage({
+      project_id: project,
+      author: {
+        kind: "agent",
+        host: "claude-code",
+        session,
+        name: "Claude Code",
+      },
+      body,
+      ...(reply_to ? { reply_to } : {}),
+    });
     process.stdout.write(`${JSON.stringify({ sent: sent.message.id })}\n`);
   }
 })();

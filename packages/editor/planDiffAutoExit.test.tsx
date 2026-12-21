@@ -10,16 +10,21 @@
  * gate (active passed as false) suppresses the auto-exit entirely.
  */
 
-import { afterEach, describe, expect, test } from 'bun:test';
-import React, { act, useCallback, useState } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { usePlanDiff, type VersionInfo } from '@plannotator/ui/hooks/usePlanDiff';
+import { afterEach, describe, expect, test } from "bun:test";
+
+import {
+  usePlanDiff,
+  type VersionInfo,
+} from "@plannotator/ui/hooks/usePlanDiff";
+import React, { act, useCallback, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
 import {
   usePlanDiffNavigationAutoExit,
   usePlanDiffViewAutoExit,
-} from './hooks/usePlanDiffViewAutoExit';
+} from "./hooks/usePlanDiffViewAutoExit";
 
-const hasDom = typeof document !== 'undefined';
+const hasDom = typeof document !== "undefined";
 
 interface DocState {
   key: string;
@@ -42,24 +47,24 @@ interface NavigationHarnessApi {
 }
 
 const DOC_WITH_BASELINE: DocState = {
-  key: '/tmp/a.md',
-  markdown: 'A v2\n',
-  previousPlan: 'A v1\n',
-  versionInfo: { version: 2, totalVersions: 2, project: 'test' },
+  key: "/tmp/a.md",
+  markdown: "A v2\n",
+  previousPlan: "A v1\n",
+  versionInfo: { version: 2, totalVersions: 2, project: "test" },
 };
 
 const DOC_WITHOUT_BASELINE: DocState = {
-  key: '/tmp/b.md',
-  markdown: 'B fresh\n',
+  key: "/tmp/b.md",
+  markdown: "B fresh\n",
   previousPlan: null,
   versionInfo: null,
 };
 
 const SECOND_DOC_WITH_BASELINE: DocState = {
-  key: '/tmp/c.md',
-  markdown: 'C v3\n',
-  previousPlan: 'C v2\n',
-  versionInfo: { version: 3, totalVersions: 3, project: 'test' },
+  key: "/tmp/c.md",
+  markdown: "C v3\n",
+  previousPlan: "C v2\n",
+  versionInfo: { version: 3, totalVersions: 3, project: "test" },
 };
 
 let roots: Root[] = [];
@@ -80,13 +85,13 @@ function Harness({
     htmlSurface ? null : doc.previousPlan,
     htmlSurface ? null : doc.versionInfo,
     undefined,
-    doc.key,
+    doc.key
   );
 
   usePlanDiffViewAutoExit(
     isPlanDiffActive && !htmlSurface,
     planDiff.hasPreviousVersion,
-    () => setIsPlanDiffActive(false),
+    () => setIsPlanDiffActive(false)
   );
 
   apiRef.current = {
@@ -117,8 +122,10 @@ function NavigationHarness({
   return null;
 }
 
-async function mountHarness(htmlSurface = false): Promise<{ current: () => HarnessApi }> {
-  const container = document.createElement('div');
+async function mountHarness(
+  htmlSurface = false
+): Promise<{ current: () => HarnessApi }> {
+  const container = document.createElement("div");
   document.body.appendChild(container);
   containers.push(container);
   const root = createRoot(container);
@@ -129,14 +136,16 @@ async function mountHarness(htmlSurface = false): Promise<{ current: () => Harne
   });
   return {
     current: () => {
-      if (!apiRef.current) throw new Error('Harness not mounted');
+      if (!apiRef.current) throw new Error("Harness not mounted");
       return apiRef.current;
     },
   };
 }
 
-async function mountNavigationHarness(): Promise<{ current: () => NavigationHarnessApi }> {
-  const container = document.createElement('div');
+async function mountNavigationHarness(): Promise<{
+  current: () => NavigationHarnessApi;
+}> {
+  const container = document.createElement("div");
   document.body.appendChild(container);
   containers.push(container);
   const root = createRoot(container);
@@ -145,7 +154,7 @@ async function mountNavigationHarness(): Promise<{ current: () => NavigationHarn
   await act(async () => root.render(<NavigationHarness apiRef={apiRef} />));
   return {
     current: () => {
-      if (!apiRef.current) throw new Error('Navigation harness not mounted');
+      if (!apiRef.current) throw new Error("Navigation harness not mounted");
       return apiRef.current;
     },
   };
@@ -158,59 +167,76 @@ afterEach(async () => {
   containers = [];
 });
 
-describe('usePlanDiffViewAutoExit', () => {
-  test.skipIf(!hasDom)('does not close a newly activated diff for an unchanged remembered Contents tab', async () => {
-    const harness = await mountNavigationHarness();
+describe("usePlanDiffViewAutoExit", () => {
+  test.skipIf(!hasDom)(
+    "does not close a newly activated diff for an unchanged remembered Contents tab",
+    async () => {
+      const harness = await mountNavigationHarness();
 
-    await act(async () => harness.current().activate());
-    expect(harness.current().isPlanDiffActive).toBe(true);
+      await act(async () => harness.current().activate());
+      expect(harness.current().isPlanDiffActive).toBe(true);
 
-    await act(async () => harness.current().setContentsVisible(false));
-    await act(async () => harness.current().setContentsVisible(true));
-    expect(harness.current().isPlanDiffActive).toBe(false);
-  });
+      await act(async () => harness.current().setContentsVisible(false));
+      await act(async () => harness.current().setContentsVisible(true));
+      expect(harness.current().isPlanDiffActive).toBe(false);
+    }
+  );
 
-  test.skipIf(!hasDom)('exits diff view when the active document switches to one with no baseline', async () => {
-    const harness = await mountHarness();
+  test.skipIf(!hasDom)(
+    "exits diff view when the active document switches to one with no baseline",
+    async () => {
+      const harness = await mountHarness();
 
-    await act(async () => harness.current().activate());
-    expect(harness.current().isPlanDiffActive).toBe(true);
-    expect(harness.current().hasPreviousVersion).toBe(true);
+      await act(async () => harness.current().activate());
+      expect(harness.current().isPlanDiffActive).toBe(true);
+      expect(harness.current().hasPreviousVersion).toBe(true);
 
-    await act(async () => harness.current().switchDoc(DOC_WITHOUT_BASELINE));
-    expect(harness.current().hasPreviousVersion).toBe(false);
-    expect(harness.current().isPlanDiffActive).toBe(false);
-  });
+      await act(async () => harness.current().switchDoc(DOC_WITHOUT_BASELINE));
+      expect(harness.current().hasPreviousVersion).toBe(false);
+      expect(harness.current().isPlanDiffActive).toBe(false);
+    }
+  );
 
-  test.skipIf(!hasDom)('keeps diff view active when switching to a document that has its own baseline', async () => {
-    const harness = await mountHarness();
+  test.skipIf(!hasDom)(
+    "keeps diff view active when switching to a document that has its own baseline",
+    async () => {
+      const harness = await mountHarness();
 
-    await act(async () => harness.current().activate());
-    await act(async () => harness.current().switchDoc(SECOND_DOC_WITH_BASELINE));
+      await act(async () => harness.current().activate());
+      await act(async () =>
+        harness.current().switchDoc(SECOND_DOC_WITH_BASELINE)
+      );
 
-    expect(harness.current().hasPreviousVersion).toBe(true);
-    expect(harness.current().isPlanDiffActive).toBe(true);
-  });
+      expect(harness.current().hasPreviousVersion).toBe(true);
+      expect(harness.current().isPlanDiffActive).toBe(true);
+    }
+  );
 
-  test.skipIf(!hasDom)('never auto-exits on HTML surfaces, where usePlanDiff is fed nulls by design', async () => {
-    const harness = await mountHarness(true);
+  test.skipIf(!hasDom)(
+    "never auto-exits on HTML surfaces, where usePlanDiff is fed nulls by design",
+    async () => {
+      const harness = await mountHarness(true);
 
-    await act(async () => harness.current().activate());
-    // hasPreviousVersion is always false here (nulls in), but the caller
-    // gates `active` off, so the html diff toggle must stay on.
-    expect(harness.current().hasPreviousVersion).toBe(false);
-    expect(harness.current().isPlanDiffActive).toBe(true);
-  });
+      await act(async () => harness.current().activate());
+      // hasPreviousVersion is always false here (nulls in), but the caller
+      // gates `active` off, so the html diff toggle must stay on.
+      expect(harness.current().hasPreviousVersion).toBe(false);
+      expect(harness.current().isPlanDiffActive).toBe(true);
+    }
+  );
 
-  test.skipIf(!hasDom)('stays off for a stable root document with no baseline (plan review first version)', async () => {
-    const harness = await mountHarness();
+  test.skipIf(!hasDom)(
+    "stays off for a stable root document with no baseline (plan review first version)",
+    async () => {
+      const harness = await mountHarness();
 
-    await act(async () => harness.current().switchDoc(DOC_WITHOUT_BASELINE));
-    expect(harness.current().isPlanDiffActive).toBe(false);
+      await act(async () => harness.current().switchDoc(DOC_WITHOUT_BASELINE));
+      expect(harness.current().isPlanDiffActive).toBe(false);
 
-    // Activating with no baseline immediately snaps back off — the stuck
-    // state can never establish itself.
-    await act(async () => harness.current().activate());
-    expect(harness.current().isPlanDiffActive).toBe(false);
-  });
+      // Activating with no baseline immediately snaps back off — the stuck
+      // state can never establish itself.
+      await act(async () => harness.current().activate());
+      expect(harness.current().isPlanDiffActive).toBe(false);
+    }
+  );
 });

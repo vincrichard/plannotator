@@ -1,11 +1,18 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { SkillCatalogEntry } from '../utils/skillReferences';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+
+import type { SkillCatalogEntry } from "../utils/skillReferences";
 
 /** Which skill root a row came from, shown as the right-aligned source column. */
-const ROOT_LABELS: Record<SkillCatalogEntry['root'], string> = {
-  claude: 'Claude',
-  codex: 'Codex',
-  universal: 'Agents',
+const ROOT_LABELS: Record<SkillCatalogEntry["root"], string> = {
+  claude: "Claude",
+  codex: "Codex",
+  universal: "Agents",
 };
 
 interface SkillReferenceMenuProps {
@@ -25,7 +32,7 @@ const MENU_VIEWPORT_MARGIN = 8;
 const MAX_LIST_HEIGHT = 256;
 
 interface MenuPlacement {
-  direction: 'above' | 'below';
+  direction: "above" | "below";
   maxListHeight: number;
 }
 
@@ -41,23 +48,35 @@ interface MenuPlacement {
  * list is clamped to it, so the menu never extends past a viewport edge.
  */
 function computeMenuPlacement(
-  anchorRect: Pick<DOMRect, 'top' | 'bottom'>,
+  anchorRect: Pick<DOMRect, "top" | "bottom">,
   naturalListHeight: number,
   chromeHeight: number,
-  viewportHeight: number,
+  viewportHeight: number
 ): MenuPlacement {
-  const spaceAbove = anchorRect.top - MENU_GAP - MENU_VIEWPORT_MARGIN - chromeHeight;
-  const spaceBelow = viewportHeight - anchorRect.bottom - MENU_GAP - MENU_VIEWPORT_MARGIN - chromeHeight;
+  const spaceAbove =
+    anchorRect.top - MENU_GAP - MENU_VIEWPORT_MARGIN - chromeHeight;
+  const spaceBelow =
+    viewportHeight -
+    anchorRect.bottom -
+    MENU_GAP -
+    MENU_VIEWPORT_MARGIN -
+    chromeHeight;
   const needed = Math.min(naturalListHeight, MAX_LIST_HEIGHT);
-  const direction: MenuPlacement['direction'] =
-    needed <= spaceAbove ? 'above'
-    : needed <= spaceBelow ? 'below'
-    : spaceAbove >= spaceBelow ? 'above'
-    : 'below';
-  const available = direction === 'above' ? spaceAbove : spaceBelow;
+  const direction: MenuPlacement["direction"] =
+    needed <= spaceAbove
+      ? "above"
+      : needed <= spaceBelow
+        ? "below"
+        : spaceAbove >= spaceBelow
+          ? "above"
+          : "below";
+  const available = direction === "above" ? spaceAbove : spaceBelow;
   return {
     direction,
-    maxListHeight: Math.max(0, Math.min(MAX_LIST_HEIGHT, Math.round(available))),
+    maxListHeight: Math.max(
+      0,
+      Math.min(MAX_LIST_HEIGHT, Math.round(available))
+    ),
   };
 }
 
@@ -89,7 +108,7 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<MenuPlacement>({
-    direction: 'above',
+    direction: "above",
     maxListHeight: MAX_LIST_HEIGHT,
   });
 
@@ -106,11 +125,17 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
     // jitter loop this component once shipped.
     const chrome = Math.max(0, menuEl.offsetHeight - listEl.offsetHeight);
     // scrollHeight reports full content height even while clamped.
-    const next = computeMenuPlacement(rect, listEl.scrollHeight, chrome, window.innerHeight);
+    const next = computeMenuPlacement(
+      rect,
+      listEl.scrollHeight,
+      chrome,
+      window.innerHeight
+    );
     setPlacement((prev) =>
-      prev.direction === next.direction && prev.maxListHeight === next.maxListHeight
+      prev.direction === next.direction &&
+      prev.maxListHeight === next.maxListHeight
         ? prev
-        : next,
+        : next
     );
   }, []);
 
@@ -125,11 +150,11 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
   // Same listeners CommentPopover's own position tracking uses: capture-phase
   // scroll (the document scrolls under the anchored popover) plus resize.
   useEffect(() => {
-    window.addEventListener('scroll', measure, true);
-    window.addEventListener('resize', measure);
+    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measure);
     return () => {
-      window.removeEventListener('scroll', measure, true);
-      window.removeEventListener('resize', measure);
+      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
     };
   }, [measure]);
 
@@ -137,7 +162,7 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
     if (activeIndex === null) return;
     const list = listRef.current;
     const row = list?.children[activeIndex] as HTMLElement | undefined;
-    row?.scrollIntoView({ block: 'nearest' });
+    row?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
   return (
@@ -148,14 +173,16 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
       data-skill-menu="true"
       data-skill-menu-placement={placement.direction}
       data-popover-layer="true"
-      className={`absolute left-0 right-0 z-[110] bg-popover border border-border rounded-xl shadow-2xl overflow-hidden ${
-        placement.direction === 'above' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+      className={`bg-popover border-border absolute right-0 left-0 z-[110] overflow-hidden rounded-xl border shadow-2xl ${
+        placement.direction === "above"
+          ? "bottom-full mb-1.5"
+          : "top-full mt-1.5"
       }`}
     >
       <div
         ref={listRef}
         data-skill-menu-list="true"
-        className="overflow-y-auto p-1.5 flex flex-col gap-px"
+        className="flex flex-col gap-px overflow-y-auto p-1.5"
         style={{ maxHeight: placement.maxListHeight }}
       >
         {items.map((item, index) => (
@@ -167,7 +194,7 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
             aria-selected={index === activeIndex}
             tabIndex={-1}
             data-skill-item={item.name}
-            data-skill-item-active={index === activeIndex ? 'true' : undefined}
+            data-skill-item-active={index === activeIndex ? "true" : undefined}
             // Insert on pointerdown so the textarea never loses focus. A
             // click is explicit selection; hover deliberately does NOT
             // activate the row (see the component docblock), and its only
@@ -177,16 +204,18 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
               e.preventDefault();
               onSelect(index);
             }}
-            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-[13px] leading-snug transition-colors ${
-              index === activeIndex ? 'bg-muted' : 'hover:bg-muted/50'
+            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] leading-snug transition-colors ${
+              index === activeIndex ? "bg-muted" : "hover:bg-muted/50"
             }`}
           >
             <SkillIcon />
-            <span className="shrink-0 font-semibold text-foreground">{item.name}</span>
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">
-              {item.description ?? ''}
+            <span className="text-foreground shrink-0 font-semibold">
+              {item.name}
             </span>
-            <span className="shrink-0 pl-3 text-xs text-muted-foreground/80">
+            <span className="text-muted-foreground min-w-0 flex-1 truncate">
+              {item.description ?? ""}
+            </span>
+            <span className="text-muted-foreground/80 shrink-0 pl-3 text-xs">
               {ROOT_LABELS[item.root]}
             </span>
           </button>
@@ -198,7 +227,7 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
 
 const SkillIcon: React.FC = () => (
   <svg
-    className="w-4 h-4 shrink-0 text-muted-foreground"
+    className="text-muted-foreground h-4 w-4 shrink-0"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -227,25 +256,27 @@ interface HumanOnlySkillNoticeProps {
  * toggles), and assistive tech alike. It pairs with the dotted-underline
  * marker the composer overlay paints on human-only tokens.
  */
-export const HumanOnlySkillNotice: React.FC<HumanOnlySkillNoticeProps> = ({ skills }) => {
+export const HumanOnlySkillNotice: React.FC<HumanOnlySkillNoticeProps> = ({
+  skills,
+}) => {
   if (skills.length === 0) return null;
-  const names = skills.map((s) => s.name).join(', ');
+  const names = skills.map((s) => s.name).join(", ");
   return (
     <details data-skill-human-only-notice="true" className="group mt-1 px-1">
-      <summary className="list-none [&::-webkit-details-marker]:hidden inline-flex cursor-pointer select-none items-center gap-1 rounded text-[10px] text-muted-foreground/80 transition-colors hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+      <summary className="text-muted-foreground/80 hover:text-muted-foreground focus-visible:ring-ring inline-flex cursor-pointer list-none items-center gap-1 rounded text-[10px] transition-colors select-none focus-visible:ring-1 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
         <DisclosureChevron />
         Includes skill instructions
       </summary>
-      <p className="mt-0.5 pl-3.5 text-[11px] leading-snug text-muted-foreground">
+      <p className="text-muted-foreground mt-0.5 pl-3.5 text-[11px] leading-snug">
         {skills.length === 1 ? (
           <>
-            <span className="font-mono">{names}</span> cannot be invoked by a model, so
-            its instructions will be included with your feedback.
+            <span className="font-mono">{names}</span> cannot be invoked by a
+            model, so its instructions will be included with your feedback.
           </>
         ) : (
           <>
-            <span className="font-mono">{names}</span> cannot be invoked by a model, so
-            their instructions will be included with your feedback.
+            <span className="font-mono">{names}</span> cannot be invoked by a
+            model, so their instructions will be included with your feedback.
           </>
         )}
       </p>
@@ -255,7 +286,7 @@ export const HumanOnlySkillNotice: React.FC<HumanOnlySkillNoticeProps> = ({ skil
 
 const DisclosureChevron: React.FC = () => (
   <svg
-    className="w-2.5 h-2.5 shrink-0 transition-transform group-open:rotate-90"
+    className="h-2.5 w-2.5 shrink-0 transition-transform group-open:rotate-90"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"

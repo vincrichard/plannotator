@@ -16,6 +16,7 @@ Plannotator can automatically save plans to Obsidian or Bear when you approve or
 4. Set a folder name (default: `plannotator`)
 
 Plannotator detects vaults by reading Obsidian's configuration file:
+
 - **macOS**: `~/Library/Application Support/obsidian/obsidian.json`
 - **Linux**: `~/.config/obsidian/obsidian.json`
 - **Windows**: `%APPDATA%/obsidian/obsidian.json`
@@ -32,6 +33,7 @@ Each plan is saved as a markdown file with:
 ### Tag extraction
 
 Tags are automatically extracted from:
+
 - The plan title (first H1 heading) — meaningful words become tags
 - Code fence languages (e.g., ` ```typescript ` adds a `typescript` tag)
 - The git project name (repository or directory name)
@@ -51,6 +53,7 @@ tags: [plannotator, my-project, authentication, typescript, sql]
 [[Plannotator Plans]]
 
 # Implementation Plan: User Authentication
+
 ...
 ```
 

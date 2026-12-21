@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
-const storageModule = hasDom ? await import("@plannotator/ui/utils/storage") : null;
+const storageModule = hasDom
+  ? await import("@plannotator/ui/utils/storage")
+  : null;
 const appModule = hasDom ? await import("./App") : null;
-const App = appModule?.default as typeof import("./App")["default"];
+const App = appModule?.default as (typeof import("./App"))["default"];
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -39,10 +42,14 @@ class SilentEventSource {
   onerror: ((event: Event) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
   onopen: ((event: Event) => void) | null = null;
-  constructor(url: string | URL) { this.url = String(url); }
+  constructor(url: string | URL) {
+    this.url = String(url);
+  }
   addEventListener(): void {}
   close(): void {}
-  dispatchEvent(): boolean { return true; }
+  dispatchEvent(): boolean {
+    return true;
+  }
   removeEventListener(): void {}
 }
 
@@ -63,7 +70,12 @@ function sessionBridge(host: string, status: "ready" | "gone") {
     sessionBridge: { host, status, modes: { turn: true, transient: false } },
   };
 }
-const SDK_PROVIDER = { id: "claude-agent-sdk", name: "claude-agent-sdk", capabilities: {}, models: [] };
+const SDK_PROVIDER = {
+  id: "claude-agent-sdk",
+  name: "claude-agent-sdk",
+  capabilities: {},
+  models: [],
+};
 
 let decisions: string[] = [];
 /** When set, /api/ai/capabilities waits for it before answering. */
@@ -74,7 +86,8 @@ let host: HTMLElement | null = null;
 function stubFetch(session: Session): typeof fetch {
   return async (input) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://")) return new Response(null, { status: 404 });
+    if (rawUrl.startsWith("https://"))
+      return new Response(null, { status: 404 });
     const url = new URL(rawUrl, "http://localhost");
     if (url.pathname === "/api/plan") {
       return Response.json({
@@ -83,26 +96,44 @@ function stubFetch(session: Session): typeof fetch {
         sharingEnabled: false,
         serverConfig: {},
         ...(session.mode === "archive"
-          ? { mode: "archive", archivePlans: [{ filename: "saved.md", status: "approved", timestamp: "2026-07-31T00:00:00.000Z", title: "Session document" }] }
+          ? {
+              mode: "archive",
+              archivePlans: [
+                {
+                  filename: "saved.md",
+                  status: "approved",
+                  timestamp: "2026-07-31T00:00:00.000Z",
+                  title: "Session document",
+                },
+              ],
+            }
           : {}),
       });
     }
-    if (url.pathname === "/api/archive/plans") return Response.json({ plans: [] });
+    if (url.pathname === "/api/archive/plans")
+      return Response.json({ plans: [] });
     if (url.pathname === "/api/ai/capabilities") {
       if (capabilitiesGate) await capabilitiesGate;
-      if (session.ai === "off") return Response.json({ available: false, providers: [] });
-      const providers = session.ai === "bridge"
-        ? [sessionBridge(session.origin, "ready")]
-        : session.ai === "gone"
-          ? [sessionBridge(session.origin, "gone")]
-          : [SDK_PROVIDER];
-      return Response.json({ available: true, providers, defaultProvider: null });
+      if (session.ai === "off")
+        return Response.json({ available: false, providers: [] });
+      const providers =
+        session.ai === "bridge"
+          ? [sessionBridge(session.origin, "ready")]
+          : session.ai === "gone"
+            ? [sessionBridge(session.origin, "gone")]
+            : [SDK_PROVIDER];
+      return Response.json({
+        available: true,
+        providers,
+        defaultProvider: null,
+      });
     }
     if (url.pathname === "/api/approve" || url.pathname === "/api/deny") {
       decisions.push(url.pathname);
       return Response.json({ ok: true });
     }
-    if (url.pathname === "/api/draft") return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/draft")
+      return Response.json({ error: "Not found" }, { status: 404 });
     return Response.json({});
   };
 }
@@ -121,7 +152,9 @@ function useCompactTouchMedia(): void {
 }
 
 async function settle(): Promise<void> {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 async function mountApp(session: Session): Promise<void> {
@@ -131,8 +164,14 @@ async function mountApp(session: Session): Promise<void> {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => { root?.render(<App />); });
-  for (let attempt = 0; attempt < 20 && !document.body.textContent?.includes("Session document"); attempt += 1) {
+  await act(async () => {
+    root?.render(<App />);
+  });
+  for (
+    let attempt = 0;
+    attempt < 20 && !document.body.textContent?.includes("Session document");
+    attempt += 1
+  ) {
     await settle();
   }
   // Capabilities land after the plan; give them a few ticks.
@@ -148,8 +187,9 @@ async function unmountApp(): Promise<void> {
 }
 
 function gotIt(selector: string): HTMLButtonElement {
-  const button = Array.from(document.querySelectorAll<HTMLButtonElement>(`${selector} button`))
-    .find((candidate) => candidate.textContent?.trim() === "Got it");
+  const button = Array.from(
+    document.querySelectorAll<HTMLButtonElement>(`${selector} button`)
+  ).find((candidate) => candidate.textContent?.trim() === "Got it");
   if (!button) throw new Error("Dismiss action did not render");
   return button;
 }
@@ -182,8 +222,12 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     seedEarlierChainSeen();
     await mountApp({ origin: "claude-code", ai: "bridge" });
 
-    expect(document.querySelector(DIALOG)?.getAttribute("data-ask-session-agent")).toBe("claude-code");
-    expect(document.querySelector(`${DIALOG} [data-ask-session-status="connected"]`)).not.toBeNull();
+    expect(
+      document.querySelector(DIALOG)?.getAttribute("data-ask-session-agent")
+    ).toBe("claude-code");
+    expect(
+      document.querySelector(`${DIALOG} [data-ask-session-status="connected"]`)
+    ).not.toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
 
     await act(async () => gotIt(DIALOG).click());
@@ -198,7 +242,9 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
   test("names the connected host", async () => {
     seedEarlierChainSeen();
     await mountApp({ origin: "pi", ai: "bridge" });
-    expect(document.querySelector(DIALOG)?.getAttribute("data-ask-session-agent")).toBe("pi");
+    expect(
+      document.querySelector(DIALOG)?.getAttribute("data-ask-session-agent")
+    ).toBe("pi");
   });
 
   test("a session that is not connected never sees it and never spends it", async () => {
@@ -221,13 +267,21 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
   test("a reader who starts working before the session answers is not interrupted", async () => {
     seedEarlierChainSeen();
     let answerCapabilities: () => void = () => {};
-    capabilitiesGate = new Promise<void>((resolve) => { answerCapabilities = resolve; });
+    capabilitiesGate = new Promise<void>((resolve) => {
+      answerCapabilities = resolve;
+    });
     await mountApp({ origin: "claude-code", ai: "bridge" });
     expect(document.querySelector(DIALOG)).toBeNull();
 
     // The reader's first click, and only then the capabilities answer.
-    await act(async () => { document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); });
-    await act(async () => { answerCapabilities(); });
+    await act(async () => {
+      document.body.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      answerCapabilities();
+    });
     for (let attempt = 0; attempt < 10; attempt += 1) await settle();
 
     expect(document.querySelector(DIALOG)).toBeNull();
@@ -269,7 +323,9 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     memory.set(PERMISSION_MODE_KEY, "true");
     await mountApp({ origin: "claude-code", ai: "bridge" });
 
-    expect(document.querySelector('[aria-labelledby="plan-look-choice-title"]')).not.toBeNull();
+    expect(
+      document.querySelector('[aria-labelledby="plan-look-choice-title"]')
+    ).not.toBeNull();
     expect(document.querySelector(DIALOG)).toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
   });
@@ -280,7 +336,9 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     await mountApp({ origin: "claude-code", ai: "bridge" });
 
     // The setup flow's heading (a structural landmark, not copy under test).
-    expect(document.body.textContent).toContain("New: Permission Mode Preservation");
+    expect(document.body.textContent).toContain(
+      "New: Permission Mode Preservation"
+    );
     expect(document.querySelector(DIALOG)).toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
   });
@@ -303,8 +361,20 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     expect(document.querySelector(DIALOG)).not.toBeNull();
 
     await act(async () => {
-      gotIt(DIALOG).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
-      gotIt(DIALOG).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
+      gotIt(DIALOG).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          metaKey: true,
+          bubbles: true,
+        })
+      );
+      gotIt(DIALOG).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          ctrlKey: true,
+          bubbles: true,
+        })
+      );
     });
     await settle();
 

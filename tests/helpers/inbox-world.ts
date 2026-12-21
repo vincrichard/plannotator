@@ -11,11 +11,26 @@
  * proven to be the one the world started (tests/helpers/inbox-process.ts).
  */
 import "../setup/sandbox-data-dir";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
 import { stubHookDistHtml } from "./hook-dist-stub";
-import { type InboxEntry, inboxEntryOf, mustSignalInbox, stopProvenInboxes } from "./inbox-process";
+import {
+  type InboxEntry,
+  inboxEntryOf,
+  mustSignalInbox,
+  stopProvenInboxes,
+} from "./inbox-process";
 import { assertSandboxedDataDir, refuseRealDataDir } from "./real-data-dir";
 
 export { removeStubbedHtml } from "./hook-dist-stub";
@@ -62,7 +77,12 @@ function remember(w: InboxWorld): void {
   seen.get(w)!.set(`${entry.pid}:${entry.port}:${entry.serverSession}`, entry);
 }
 
-export function createInboxWorld(prefix: string, name: string, proofSubdir: string, options: { phones?: boolean } = {}): InboxWorld {
+export function createInboxWorld(
+  prefix: string,
+  name: string,
+  proofSubdir: string,
+  options: { phones?: boolean } = {}
+): InboxWorld {
   assertSandboxedDataDir("createInboxWorld");
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   const home = join(root, "home");
@@ -73,13 +93,23 @@ export function createInboxWorld(prefix: string, name: string, proofSubdir: stri
   mkdirSync(bin, { recursive: true });
   const binary = inboxBinary();
   const wrapper = join(bin, "plannotator");
-  writeFileSync(wrapper, binary ? `#!/bin/sh\nexec '${binary}' "$@"\n` : `#!/bin/sh\nexec '${process.execPath}' '${cliEntry}' "$@"\n`);
+  writeFileSync(
+    wrapper,
+    binary
+      ? `#!/bin/sh\nexec '${binary}' "$@"\n`
+      : `#!/bin/sh\nexec '${process.execPath}' '${cliEntry}' "$@"\n`
+  );
   chmodSync(wrapper, 0o755);
-  const proofDir = process.env.INBOX_PROOF_DIR ? join(process.env.INBOX_PROOF_DIR, proofSubdir) : null;
+  const proofDir = process.env.INBOX_PROOF_DIR
+    ? join(process.env.INBOX_PROOF_DIR, proofSubdir)
+    : null;
   const proofFile = proofDir ? join(proofDir, `${name}.txt`) : null;
   if (proofFile) {
     mkdirSync(dirname(proofFile), { recursive: true });
-    writeFileSync(proofFile, `# ${name}\n# Inbox: ${binary ? `compiled binary ${binary}` : "CLI from source"}\n\n`);
+    writeFileSync(
+      proofFile,
+      `# ${name}\n# Inbox: ${binary ? `compiled binary ${binary}` : "CLI from source"}\n\n`
+    );
   }
   return {
     root,
@@ -105,11 +135,16 @@ export function worldEnv(w: InboxWorld): Record<string, string> {
     PLANNOTATOR_BROWSER: "none",
     PLANNOTATOR_BIN: "",
     // Never the hosted relay (tests/setup/feedback-archive-off.ts says why).
-    PLANNOTATOR_RELAY_URL: process.env.PLANNOTATOR_RELAY_URL || "http://127.0.0.1:9",
+    PLANNOTATOR_RELAY_URL:
+      process.env.PLANNOTATOR_RELAY_URL || "http://127.0.0.1:9",
     // Never GitHub: a release build's daily update check refuses at once.
-    PLANNOTATOR_UPDATE_API_URL: process.env.PLANNOTATOR_UPDATE_API_URL || "http://127.0.0.1:9/releases/latest",
+    PLANNOTATOR_UPDATE_API_URL:
+      process.env.PLANNOTATOR_UPDATE_API_URL ||
+      "http://127.0.0.1:9/releases/latest",
     // Never the real install script: Update now in a world fails fast unless a test serves one.
-    PLANNOTATOR_INSTALL_SCRIPT_URL: process.env.PLANNOTATOR_INSTALL_SCRIPT_URL || "http://127.0.0.1:9/install.sh",
+    PLANNOTATOR_INSTALL_SCRIPT_URL:
+      process.env.PLANNOTATOR_INSTALL_SCRIPT_URL ||
+      "http://127.0.0.1:9/install.sh",
     // Phones are hidden until the iPhone app ships; only the phone proofs turn them on.
     PLANNOTATOR_INBOX_PHONES: w.phones ? "1" : "0",
     // Never run a real agent's CLI: a world's PATH holds the person's own (packages/server/inbox-agents.ts).
@@ -121,8 +156,12 @@ export function worldEnv(w: InboxWorld): Record<string, string> {
 /** The person runs the Inbox once: `plannotator inbox --background`. */
 export function startInbox(w: InboxWorld): InboxRegistry {
   assertSandboxedDataDir("startInbox");
-  const run = Bun.spawnSync([join(w.bin, "plannotator"), "inbox", "--background"], { env: { ...process.env, ...worldEnv(w) }, cwd: w.root });
-  if (run.exitCode !== 0) throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
+  const run = Bun.spawnSync(
+    [join(w.bin, "plannotator"), "inbox", "--background"],
+    { env: { ...process.env, ...worldEnv(w) }, cwd: w.root }
+  );
+  if (run.exitCode !== 0)
+    throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
   return registry(w);
 }
 
@@ -135,7 +174,9 @@ export interface InboxRegistry {
 
 export function registry(w: InboxWorld): InboxRegistry {
   refuseRealDataDir(w.dataDir, "registry");
-  const value = JSON.parse(readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf8")) as InboxRegistry;
+  const value = JSON.parse(
+    readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf8")
+  ) as InboxRegistry;
   remember(w);
   return value;
 }
@@ -147,7 +188,10 @@ export function registry(w: InboxWorld): InboxRegistry {
 export async function destroyInboxWorld(w: InboxWorld): Promise<void> {
   assertSandboxedDataDir("destroyInboxWorld");
   remember(w);
-  const targets = [...(seen.get(w)?.values() ?? [])].map((entry) => ({ entry, root: w.root }));
+  const targets = [...(seen.get(w)?.values() ?? [])].map((entry) => ({
+    entry,
+    root: w.root,
+  }));
   await stopProvenInboxes(targets, { signal: "SIGKILL" });
   rmSync(w.root, { recursive: true, force: true });
 }
@@ -160,7 +204,8 @@ export async function stopInbox(w: InboxWorld): Promise<void> {
   assertSandboxedDataDir("stopInbox");
   remember(w);
   const entry = inboxEntryOf(w.dataDir);
-  if (entry) await stopProvenInboxes([{ entry, root: w.root }], { signal: "SIGKILL" });
+  if (entry)
+    await stopProvenInboxes([{ entry, root: w.root }], { signal: "SIGKILL" });
 }
 
 /**
@@ -168,7 +213,10 @@ export async function stopInbox(w: InboxWorld): Promise<void> {
  * world started; throws otherwise (a test that means to signal its own Inbox
  * must never signal anything else). Does not wait. Returns the pid signalled.
  */
-export async function signalInbox(w: InboxWorld, signal: NodeJS.Signals): Promise<number> {
+export async function signalInbox(
+  w: InboxWorld,
+  signal: NodeJS.Signals
+): Promise<number> {
   assertSandboxedDataDir("signalInbox");
   remember(w);
   return (await mustSignalInbox(inboxEntryOf(w.dataDir), w.root, signal)).pid;
@@ -177,39 +225,101 @@ export async function signalInbox(w: InboxWorld, signal: NodeJS.Signals): Promis
 export interface ThreadMessage {
   id: string;
   body: string;
-  author: { kind: string; session?: string | null; host?: string | null; name?: string | null };
-  delivery?: { state: string; host: string; session: string; at: string } | null;
+  author: {
+    kind: string;
+    session?: string | null;
+    host?: string | null;
+    name?: string | null;
+  };
+  delivery?: {
+    state: string;
+    host: string;
+    session: string;
+    at: string;
+  } | null;
 }
 
-export async function thread(w: InboxWorld, threadId: string): Promise<{ subject: string; project: { root: string }; messages: ThreadMessage[] }> {
-  const response = await fetch(`http://127.0.0.1:${registry(w).port}/api/inbox/threads/${threadId}`);
+export async function thread(
+  w: InboxWorld,
+  threadId: string
+): Promise<{
+  subject: string;
+  project: { root: string };
+  messages: ThreadMessage[];
+}> {
+  const response = await fetch(
+    `http://127.0.0.1:${registry(w).port}/api/inbox/threads/${threadId}`
+  );
   return ((await response.json()) as { thread: never }).thread;
 }
 
 /** The threads the window lists, flattened. */
-export async function listedThreads(w: InboxWorld): Promise<{ thread_id: string; sent: { checked_at: string | null } | null }[]> {
-  const list = (await (await fetch(`http://127.0.0.1:${registry(w).port}/api/inbox/threads`)).json()) as {
-    sections: { threads: { thread_id: string; sent: { checked_at: string | null } | null }[] }[];
+export async function listedThreads(
+  w: InboxWorld
+): Promise<
+  { thread_id: string; sent: { checked_at: string | null } | null }[]
+> {
+  const list = (await (
+    await fetch(`http://127.0.0.1:${registry(w).port}/api/inbox/threads`)
+  ).json()) as {
+    sections: {
+      threads: {
+        thread_id: string;
+        sent: { checked_at: string | null } | null;
+      }[];
+    }[];
   };
   return list.sections.flatMap((section) => section.threads);
 }
 
 /** The person's Send, through the route the window posts to. Returns the reply id. */
-export async function personSends(w: InboxWorld, messageId: string, words: string): Promise<string> {
+export async function personSends(
+  w: InboxWorld,
+  messageId: string,
+  words: string
+): Promise<string> {
   const { port } = registry(w);
-  const health = (await (await fetch(`http://127.0.0.1:${port}/api/inbox/health`)).json()) as { serverSession: string };
-  const response = await fetch(`http://127.0.0.1:${port}/api/inbox/messages/${messageId}/reply`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Origin: `http://127.0.0.1:${port}` },
-    body: JSON.stringify({ serverSession: health.serverSession, idempotency_key: `window-${messageId}-${words.length}`, words }),
-  });
-  if (response.status !== 200) throw new Error(`Send answered ${response.status}: ${await response.text()}`);
-  const reply = ((await response.json()) as { reply: { id: string; body: string } }).reply;
-  w.proof(`> the person presses Send in the Inbox window on ${messageId}\n${reply.body}\n`);
+  const health = (await (
+    await fetch(`http://127.0.0.1:${port}/api/inbox/health`)
+  ).json()) as { serverSession: string };
+  const response = await fetch(
+    `http://127.0.0.1:${port}/api/inbox/messages/${messageId}/reply`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: `http://127.0.0.1:${port}`,
+      },
+      body: JSON.stringify({
+        serverSession: health.serverSession,
+        idempotency_key: `window-${messageId}-${words.length}`,
+        words,
+      }),
+    }
+  );
+  if (response.status !== 200)
+    throw new Error(
+      `Send answered ${response.status}: ${await response.text()}`
+    );
+  const reply = (
+    (await response.json()) as { reply: { id: string; body: string } }
+  ).reply;
+  w.proof(
+    `> the person presses Send in the Inbox window on ${messageId}\n${reply.body}\n`
+  );
   return reply.id;
 }
 
-export async function waitFor<T>(what: string, check: () => T | null | undefined | false | Promise<T | null | undefined | false>, timeoutMs = 20_000): Promise<T> {
+export async function waitFor<T>(
+  what: string,
+  check: () =>
+    | T
+    | null
+    | undefined
+    | false
+    | Promise<T | null | undefined | false>,
+  timeoutMs = 20_000
+): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();

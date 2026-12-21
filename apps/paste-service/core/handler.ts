@@ -1,5 +1,5 @@
-import type { PasteStore } from "./storage";
 import { corsHeaders } from "./cors";
+import type { PasteStore } from "./storage";
 
 export interface PasteOptions {
   maxSize: number;

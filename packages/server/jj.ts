@@ -1,12 +1,3 @@
-import { readCappedBytes } from "./git";
-import {
-  type DiffResult,
-  type DiffType,
-  type GitBytesCommandResult,
-  type GitCommandResult,
-  type GitContext,
-  type GitDiffOptions,
-} from "@plannotator/shared/review-core";
 import {
   JJ_COLOR_FREE_ARGS,
   type ReviewJjRuntime,
@@ -15,6 +6,16 @@ import {
   getJjFileContentsForDiff as getJjFileContentsForDiffCore,
   runJjDiff as runJjDiffCore,
 } from "@plannotator/shared/jj-core";
+import {
+  type DiffResult,
+  type DiffType,
+  type GitBytesCommandResult,
+  type GitCommandResult,
+  type GitContext,
+  type GitDiffOptions,
+} from "@plannotator/shared/review-core";
+
+import { readCappedBytes } from "./git";
 
 export {
   JJ_TRUNK_REVSET,
@@ -37,7 +38,7 @@ export {
 async function readCappedStdout(
   stream: ReadableStream<Uint8Array>,
   kill: () => void,
-  maxOutputBytes: number | undefined,
+  maxOutputBytes: number | undefined
 ): Promise<{ stdout: string; truncated: boolean }> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
@@ -69,7 +70,7 @@ async function readCappedStdout(
 
 async function runJj(
   args: string[],
-  options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number },
+  options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number }
 ): Promise<GitCommandResult> {
   try {
     const proc = Bun.spawn(["jj", ...JJ_COLOR_FREE_ARGS, ...args], {
@@ -87,7 +88,7 @@ async function runJj(
       readCappedStdout(
         proc.stdout as ReadableStream<Uint8Array>,
         () => proc.kill(),
-        options?.maxOutputBytes,
+        options?.maxOutputBytes
       ),
       new Response(proc.stderr).text(),
       proc.exited,
@@ -105,7 +106,7 @@ async function runJj(
 
 async function runJjBytes(
   args: string[],
-  options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number },
+  options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number }
 ): Promise<GitBytesCommandResult> {
   try {
     const proc = Bun.spawn(["jj", ...JJ_COLOR_FREE_ARGS, ...args], {
@@ -114,9 +115,14 @@ async function runJjBytes(
       stderr: "pipe",
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (options?.timeoutMs) timer = setTimeout(() => proc.kill(), options.timeoutMs);
+    if (options?.timeoutMs)
+      timer = setTimeout(() => proc.kill(), options.timeoutMs);
     const [captured, stderr, exitCode] = await Promise.all([
-      readCappedBytes(proc.stdout as ReadableStream<Uint8Array>, () => proc.kill(), options?.maxOutputBytes),
+      readCappedBytes(
+        proc.stdout as ReadableStream<Uint8Array>,
+        () => proc.kill(),
+        options?.maxOutputBytes
+      ),
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
@@ -146,7 +152,7 @@ export function runJjDiff(
   diffType: DiffType,
   defaultBranch: string,
   cwd?: string,
-  options?: GitDiffOptions,
+  options?: GitDiffOptions
 ): Promise<DiffResult> {
   return runJjDiffCore(runtime, diffType, defaultBranch, cwd, options);
 }
@@ -156,7 +162,14 @@ export function getJjFileContentsForDiff(
   defaultBranch: string,
   filePath: string,
   oldPath?: string,
-  cwd?: string,
+  cwd?: string
 ): Promise<{ oldContent: string | null; newContent: string | null }> {
-  return getJjFileContentsForDiffCore(runtime, diffType, defaultBranch, filePath, oldPath, cwd);
+  return getJjFileContentsForDiffCore(
+    runtime,
+    diffType,
+    defaultBranch,
+    filePath,
+    oldPath,
+    cwd
+  );
 }

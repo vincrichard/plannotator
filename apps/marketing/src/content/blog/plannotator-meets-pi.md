@@ -16,7 +16,7 @@ tags: ["pi", "integration", "plan-mode"]
 
 Pi ships with four tools — `read`, `write`, `edit`, and `bash` — and nothing else. No sub-agents, no plan mode, no built-in review system. That's by design. Pi's philosophy is: extend it with what you need, don't carry what you don't. Features that other tools bake in are built as extensions, skills, or third-party packages.
 
-This is a good fit for Plannotator. Instead of being a hook that intercepts a built-in plan mode (like the Claude Code integration), the Pi extension *is* the plan mode. It registers the tools, manages the state machine, gates the permissions, and handles the browser UI — all as a single extension.
+This is a good fit for Plannotator. Instead of being a hook that intercepts a built-in plan mode (like the Claude Code integration), the Pi extension _is_ the plan mode. It registers the tools, manages the state machine, gates the permissions, and handles the browser UI — all as a single extension.
 
 ## Install
 
@@ -99,8 +99,8 @@ Both commands reuse the same pre-built HTML as the plan review UI. The only diff
 
 Plannotator now supports three coding agents — Claude Code, OpenCode, and Pi — each with a different integration model:
 
-| | Claude Code | OpenCode | Pi |
-|---|---|---|---|
+|  | Claude Code | OpenCode | Pi |
+| --- | --- | --- | --- |
 | **Integration type** | PermissionRequest hook | Plugin with tools + events | Extension with tools + events |
 | **Plan mode** | Built into Claude Code | Built into OpenCode | Provided by the extension |
 | **Review trigger** | `ExitPlanMode` hook event | `submit_plan` tool call | `plannotator_submit_plan` tool call |

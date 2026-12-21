@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect } from "react";
 
 const DRAG_THRESHOLD = 3;
 const VISIBLE_MIN = 50;
@@ -39,18 +39,19 @@ export function useDraggable(elementRef: React.RefObject<HTMLElement | null>) {
       const dy = e.clientY - startPointerRef.current.y;
 
       if (!thresholdMetRef.current) {
-        if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+        if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD)
+          return;
         thresholdMetRef.current = true;
       }
 
       // Clamp to keep at least VISIBLE_MIN px visible on screen
       const top = Math.max(
         -((elementRef.current?.offsetHeight ?? 0) - VISIBLE_MIN),
-        Math.min(startElRef.current.top + dy, window.innerHeight - VISIBLE_MIN),
+        Math.min(startElRef.current.top + dy, window.innerHeight - VISIBLE_MIN)
       );
       const left = Math.max(
         -((elementRef.current?.offsetWidth ?? 0) - VISIBLE_MIN),
-        Math.min(startElRef.current.left + dx, window.innerWidth - VISIBLE_MIN),
+        Math.min(startElRef.current.left + dx, window.innerWidth - VISIBLE_MIN)
       );
 
       setDragPosition({ top, left });
@@ -63,11 +64,11 @@ export function useDraggable(elementRef: React.RefObject<HTMLElement | null>) {
       }
     };
 
-    document.addEventListener('pointermove', onMove);
-    document.addEventListener('pointerup', onUp);
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
     return () => {
-      document.removeEventListener('pointermove', onMove);
-      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
     };
   }, [isDragging, elementRef]);
 
@@ -77,7 +78,7 @@ export function useDraggable(elementRef: React.RefObject<HTMLElement | null>) {
       if (e.button !== 0) return;
       // Don't drag if clicking on an interactive element inside the handle
       const target = e.target as HTMLElement;
-      if (target.closest('button, a, input, textarea, select')) return;
+      if (target.closest("button, a, input, textarea, select")) return;
 
       const el = elementRef.current;
       if (!el) return;
@@ -88,7 +89,7 @@ export function useDraggable(elementRef: React.RefObject<HTMLElement | null>) {
       thresholdMetRef.current = false;
       setIsDragging(true);
     },
-    [elementRef],
+    [elementRef]
   );
 
   return {
@@ -99,9 +100,9 @@ export function useDraggable(elementRef: React.RefObject<HTMLElement | null>) {
     dragHandleProps: {
       onPointerDown,
       style: {
-        cursor: isDragging ? 'grabbing' : 'grab',
-        userSelect: 'none' as const,
-        touchAction: 'none' as const,
+        cursor: isDragging ? "grabbing" : "grab",
+        userSelect: "none" as const,
+        touchAction: "none" as const,
       },
     },
   };

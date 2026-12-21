@@ -76,37 +76,83 @@
  *   PLANNOTATOR_PORT   - Fixed port to use (default: random locally, 19432 for remote)
  */
 
+import { rmSync, realpathSync, existsSync } from "fs";
+import { createInterface } from "node:readline/promises";
+import { tmpdir } from "os";
+import path from "path";
+
 import {
   startPlannotatorServer as startPlannotatorServerUnguarded,
   handleServerReady,
   setServerReadyTarget,
 } from "@plannotator/server";
+import { installAgentTerminalRuntime } from "@plannotator/server/agent-terminal-runtime";
 import {
-  startReviewServer as startReviewServerUnguarded,
-  handleReviewServerReady,
-} from "@plannotator/server/review";
-import { runGuideCli } from "@plannotator/server/guide-cli";
-import { runUpdateCommand } from "./update-command";
-import { takeUpdateHint } from "@plannotator/shared/update-check";
+  discardEnvPullSessionBridgeConfig,
+  takeEnvPullSessionBridgeConfig,
+} from "@plannotator/server/ai-runtime";
 import {
   startAnnotateServer as startAnnotateServerUnguarded,
   handleAnnotateServerReady,
   isRemoteSession,
 } from "@plannotator/server/annotate";
 import {
+  enableAutoUpdateNotice,
+  scheduleAutoUpdateCheck,
+} from "@plannotator/server/auto-update";
+import { openBrowser } from "@plannotator/server/browser";
+import {
   startGoalSetupServer as startGoalSetupServerUnguarded,
   handleGoalSetupServerReady,
 } from "@plannotator/server/goal-setup";
-import { resolvePatchBacking, type PatchBacking } from "@plannotator/shared/patch-backing";
-import { type DiffType, detectManagedVcs, prepareLocalReviewDiff, gitRuntime } from "@plannotator/server/vcs";
-import { loadConfig, resolveDefaultDiffType, resolveSharingEnabled, resolveUpdateCheck } from "@plannotator/shared/config";
-import { formatIgnoredReviewWords, parseReviewArgs, resolveReviewTarget, withReviewDirectory, type ParsedReviewArgs } from "@plannotator/shared/review-args";
-import { resolveReviewOpenState, type ReviewOpenState } from "@plannotator/shared/review-open-state";
-import { listBranches, type AvailableBranches } from "@plannotator/shared/review-core";
+import { runGuideCli } from "@plannotator/server/guide-cli";
+import { inlineHtmlLocalAssets } from "@plannotator/server/html-assets";
 import {
-  normalizeGoalSetupBundle,
-  type GoalSetupStage,
-} from "@plannotator/shared/goal-setup";
+  parsePRUrl,
+  checkPRAuth,
+  fetchPR,
+  getCliName,
+  getCliInstallUrl,
+  getMRLabel,
+  getMRNumberLabel,
+  getDisplayRepo,
+  getPlatformLabel,
+  getPRNumber,
+  getPRHeadFetchSpec,
+  getPRCloneCommand,
+} from "@plannotator/server/pr";
+import { detectProjectName } from "@plannotator/server/project";
+import { writeUrlQr } from "@plannotator/server/qr";
+import {
+  startReviewServer as startReviewServerUnguarded,
+  handleReviewServerReady,
+} from "@plannotator/server/review";
+import {
+  buildLocalWorkspaceReview,
+  type WorkspaceDiffType,
+} from "@plannotator/server/review-workspace";
+import {
+  registerSession,
+  unregisterSession,
+  listSessions,
+  type SessionInfo,
+} from "@plannotator/server/sessions";
+import { writeRemoteShareLink } from "@plannotator/server/share-url";
+import { enableTailscaleServe } from "@plannotator/server/tailscale-serve";
+import {
+  createDefaultUninstallEnvironment,
+  formatPurgeWarning,
+  formatUninstallResult,
+  runPlannotatorUninstall,
+} from "@plannotator/server/uninstall";
+import {
+  type DiffType,
+  detectManagedVcs,
+  prepareLocalReviewDiff,
+  gitRuntime,
+} from "@plannotator/server/vcs";
+import { AGENT_CONFIG, type Origin } from "@plannotator/shared/agents";
+import { annotateBundleRoot } from "@plannotator/shared/annotate-bundle";
 import {
   ANNOTATE_BUNDLE_HINT,
   buildAmbiguousAnnotateArgsMessage,
@@ -118,31 +164,63 @@ import {
   resolveAnnotateBundleFiles,
   selectAnnotateTokenTarget,
 } from "@plannotator/shared/annotate-target";
-import { annotateBundleRoot } from "@plannotator/shared/annotate-bundle";
 import { stripAtPrefix } from "@plannotator/shared/at-reference";
-import { plannotatorBundleSubject } from "@plannotator/shared/plannotator-tool";
-import { createWorktreePool, type WorktreePool, type PoolEntry } from "@plannotator/shared/worktree-pool";
-import { parsePRUrl, checkPRAuth, fetchPR, getCliName, getCliInstallUrl, getMRLabel, getMRNumberLabel, getDisplayRepo, getPlatformLabel, getPRNumber, getPRHeadFetchSpec, getPRCloneCommand } from "@plannotator/server/pr";
-import { writeRemoteShareLink } from "@plannotator/server/share-url";
-import { enableTailscaleServe } from "@plannotator/server/tailscale-serve";
-import { discardEnvPullSessionBridgeConfig, takeEnvPullSessionBridgeConfig } from "@plannotator/server/ai-runtime";
-import { writeUrlQr } from "@plannotator/server/qr";
-import { resolveAnnotateTarget } from "./annotate-resolution";
-import { annotateDecisionTarget, reviewDecisionTarget, takeHostReviewId, targetText } from "./decision-target";
-import { formatSessionsJson, formatSessionsTable } from "./sessions-output";
+import { installCallFlowRuntime } from "@plannotator/shared/call-flow";
 import {
-  annotateContextLine,
-  annotateHostResult,
-  type AnnotateHostContext,
-  planHostResult,
-  publishHostResult,
-  reviewHostResult,
-  takeHostResultPath,
-} from "./host-result";
-import { readHostMessages, takeHostMessagesPath } from "./host-messages";
-import { exitOnPortInUse } from "./port-in-use";
-import { parseModPlanInput, readModPlanRevision, writeModPlanRevisionAck } from "./claude-mod-plan";
-import { LIVE_APP_REMOTE_MESSAGE, LIVE_APP_REQUIRES_URL_MESSAGE } from "@plannotator/shared/live-probe";
+  loadConfig,
+  resolveDefaultDiffType,
+  resolveSharingEnabled,
+  resolveUpdateCheck,
+} from "@plannotator/shared/config";
+import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
+import {
+  normalizeGoalSetupBundle,
+  type GoalSetupStage,
+} from "@plannotator/shared/goal-setup";
+import { readImprovementHook } from "@plannotator/shared/improvement-hooks";
+import {
+  LIVE_APP_REMOTE_MESSAGE,
+  LIVE_APP_REQUIRES_URL_MESSAGE,
+} from "@plannotator/shared/live-probe";
+import {
+  resolvePatchBacking,
+  type PatchBacking,
+} from "@plannotator/shared/patch-backing";
+import { composeImproveContext } from "@plannotator/shared/pfm-reminder";
+import {
+  waitForPlanReviewCloseDelay,
+  waitForPlanReviewDecision,
+} from "@plannotator/shared/plan-review-lifecycle";
+import { plannotatorBundleSubject } from "@plannotator/shared/plannotator-tool";
+import { hostnameOrFallback } from "@plannotator/shared/project";
+import {
+  composePlanDeniedMessage,
+  getPlanToolName,
+  buildPlanFileRule,
+} from "@plannotator/shared/prompts";
+import { parseRemoteUrl } from "@plannotator/shared/repo";
+import {
+  formatIgnoredReviewWords,
+  parseReviewArgs,
+  resolveReviewTarget,
+  withReviewDirectory,
+  type ParsedReviewArgs,
+} from "@plannotator/shared/review-args";
+import {
+  listBranches,
+  type AvailableBranches,
+} from "@plannotator/shared/review-core";
+import {
+  resolveReviewOpenState,
+  type ReviewOpenState,
+} from "@plannotator/shared/review-open-state";
+import { isAgentSdkEntrypoint } from "@plannotator/shared/t3-hook-command";
+import { takeUpdateHint } from "@plannotator/shared/update-check";
+import {
+  createWorktreePool,
+  type WorktreePool,
+  type PoolEntry,
+} from "@plannotator/shared/worktree-pool";
 // Bridge sources for live app sessions: the CLI supplies them so
 // @plannotator/server never imports @plannotator/ui (mirrors the existing
 // htmlContent precedent).
@@ -151,57 +229,22 @@ import {
   BRIDGE_SCRIPT,
   LIVE_BRIDGE_BOOTSTRAP,
 } from "@plannotator/ui/components/html-viewer/bridge-script";
-import { rmSync, realpathSync, existsSync } from "fs";
-import { parseRemoteUrl } from "@plannotator/shared/repo";
+
+// Embed the built HTML at compile time
+// @ts-ignore - Bun import attribute for text
+import planHtml from "../dist/index.html" with { type: "text" };
+import { completeAnnotateCommand } from "./annotate-command";
 import {
-  composePlanDeniedMessage,
-  getPlanToolName,
-  buildPlanFileRule,
-} from "@plannotator/shared/prompts";
-import { buildReviewOutput, supportsReviewApprovalNotes } from "./review-output";
-import { registerSession, unregisterSession, listSessions, type SessionInfo } from "@plannotator/server/sessions";
-import { enableAutoUpdateNotice, scheduleAutoUpdateCheck } from "@plannotator/server/auto-update";
-import { openBrowser } from "@plannotator/server/browser";
-import { inlineHtmlLocalAssets } from "@plannotator/server/html-assets";
-import { installAgentTerminalRuntime } from "@plannotator/server/agent-terminal-runtime";
-import { installCallFlowRuntime } from "@plannotator/shared/call-flow";
+  createAnnotateOutcomeEmitter,
+  supportsAnnotateApprovalNotes,
+  supportsAnnotateClientLease,
+} from "./annotate-output";
+import { resolveAnnotateTarget } from "./annotate-resolution";
 import {
-  createDefaultUninstallEnvironment,
-  formatPurgeWarning,
-  formatUninstallResult,
-  runPlannotatorUninstall,
-} from "@plannotator/server/uninstall";
-import { detectProjectName } from "@plannotator/server/project";
-import { hostnameOrFallback } from "@plannotator/shared/project";
-import { readImprovementHook } from "@plannotator/shared/improvement-hooks";
-import { composeImproveContext } from "@plannotator/shared/pfm-reminder";
-import {
-  waitForPlanReviewCloseDelay,
-  waitForPlanReviewDecision,
-} from "@plannotator/shared/plan-review-lifecycle";
-import { AGENT_CONFIG, type Origin } from "@plannotator/shared/agents";
-import {
-  findDroidSessionLogsByAncestorWalk,
-  findDroidSessionLogsForCwd,
-  findSessionLogsByAncestorWalk,
-  findSessionLogsForCwd,
-  getRecentRenderedMessages,
-  getRecentVibeMessages,
-  resolveDroidSessionLogForCwd,
-  describeClaudeSessionResolutionFailure,
-  resolveClaudeSessionLog,
-  resolveVibeSessionLogForCwd,
-  type RenderedMessage,
-} from "./session-log";
-import {
-  findCodexRolloutsByThreadId,
-  getRecentCodexMessages,
-  logCodexStopSkip,
-  logCodexStopTurnIdFallback,
-  resolveCodexStopPlan,
-} from "./codex-session";
-import { findCopilotPlanContent, findCopilotSessionByAncestorPids, findCopilotSessionForCwd, getRecentCopilotMessages } from "./copilot-session";
-import { resolveLatestVibePlan } from "./vibe-plan";
+  parseModPlanInput,
+  readModPlanRevision,
+  writeModPlanRevisionAck,
+} from "./claude-mod-plan";
 import { resolveClaudePlan } from "./claude-plan";
 import {
   formatInteractiveNoArgClarification,
@@ -217,12 +260,59 @@ import {
   isUninstallConfirmationAccepted,
   parseUninstallOptions,
 } from "./cli";
-import { exitOnUnknownSubcommand } from "./unknown-subcommand";
-import { completeAnnotateCommand } from "./annotate-command";
-import { runInboxCommand, selfCommand as inboxSelfCommand } from "./inbox-command";
+import {
+  findCodexRolloutsByThreadId,
+  getRecentCodexMessages,
+  logCodexStopSkip,
+  logCodexStopTurnIdFallback,
+  resolveCodexStopPlan,
+} from "./codex-session";
+import {
+  findCopilotPlanContent,
+  findCopilotSessionByAncestorPids,
+  findCopilotSessionForCwd,
+  getRecentCopilotMessages,
+} from "./copilot-session";
+import {
+  annotateDecisionTarget,
+  reviewDecisionTarget,
+  takeHostReviewId,
+  targetText,
+} from "./decision-target";
+import { readHostMessages, takeHostMessagesPath } from "./host-messages";
+import {
+  annotateContextLine,
+  annotateHostResult,
+  type AnnotateHostContext,
+  planHostResult,
+  publishHostResult,
+  reviewHostResult,
+  takeHostResultPath,
+} from "./host-result";
+import {
+  runInboxCommand,
+  selfCommand as inboxSelfCommand,
+} from "./inbox-command";
 import { formatInboxHelp } from "./inbox-help";
-import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
-import { isAgentSdkEntrypoint } from "@plannotator/shared/t3-hook-command";
+import { exitOnPortInUse } from "./port-in-use";
+import {
+  buildReviewOutput,
+  supportsReviewApprovalNotes,
+} from "./review-output";
+import {
+  findDroidSessionLogsByAncestorWalk,
+  findDroidSessionLogsForCwd,
+  findSessionLogsByAncestorWalk,
+  findSessionLogsForCwd,
+  getRecentRenderedMessages,
+  getRecentVibeMessages,
+  resolveDroidSessionLogForCwd,
+  describeClaudeSessionResolutionFailure,
+  resolveClaudeSessionLog,
+  resolveVibeSessionLogForCwd,
+  type RenderedMessage,
+} from "./session-log";
+import { formatSessionsJson, formatSessionsTable } from "./sessions-output";
 import {
   annotateStartupFailureExitCode,
   isStrictAnnotateInvocation,
@@ -230,19 +320,9 @@ import {
   resolveResultFilePath,
   STRICT_GATE_ERROR_EXIT_CODE,
 } from "./strict-annotate-result";
-import path from "path";
-import { tmpdir } from "os";
-import { createInterface } from "node:readline/promises";
-import { buildLocalWorkspaceReview, type WorkspaceDiffType } from "@plannotator/server/review-workspace";
-import {
-  createAnnotateOutcomeEmitter,
-  supportsAnnotateApprovalNotes,
-  supportsAnnotateClientLease,
-} from "./annotate-output";
-
-// Embed the built HTML at compile time
-// @ts-ignore - Bun import attribute for text
-import planHtml from "../dist/index.html" with { type: "text" };
+import { exitOnUnknownSubcommand } from "./unknown-subcommand";
+import { runUpdateCommand } from "./update-command";
+import { resolveLatestVibePlan } from "./vibe-plan";
 const planHtmlContent = planHtml as unknown as string;
 
 // @ts-ignore - Bun import attribute for text
@@ -258,7 +338,11 @@ const inboxHtmlContent = inboxHtml as unknown as string;
 // T3 conversation; answer every other one first, before any startup work.
 // (The installed command's shell gate usually answers before this binary
 // starts at all; this covers a hook registered without it.)
-if (process.argv[2] === "t3-hook" && process.argv.length === 3 && !isAgentSdkEntrypoint(process.env.CLAUDE_CODE_ENTRYPOINT)) {
+if (
+  process.argv[2] === "t3-hook" &&
+  process.argv.length === 3 &&
+  !isAgentSdkEntrypoint(process.env.CLAUDE_CODE_ENTRYPOINT)
+) {
   process.stdout.write("{}\n");
   process.exit(0);
 }
@@ -282,11 +366,19 @@ const rawArgs = process.argv.slice(2);
   const args = rawArgs;
   if (args[0] === "turn-snapshot") {
     if (rawArgs.includes("--help") || rawArgs.includes("-h")) {
-      console.log("Usage: plannotator turn-snapshot\nCapture UserPromptSubmit/Stop hook input for Last turn changes.");
+      console.log(
+        "Usage: plannotator turn-snapshot\nCapture UserPromptSubmit/Stop hook input for Last turn changes."
+      );
     } else {
       const { runTurnSnapshotHook } = await import("./turn-snapshot");
-      try { await runTurnSnapshotHook(JSON.parse(await Bun.stdin.text())); }
-      catch (error) { console.error("Could not capture last turn changes:", error instanceof Error ? error.message : error); }
+      try {
+        await runTurnSnapshotHook(JSON.parse(await Bun.stdin.text()));
+      } catch (error) {
+        console.error(
+          "Could not capture last turn changes:",
+          error instanceof Error ? error.message : error
+        );
+      }
     }
     // Snapshot failures must never block the user's prompt or the agent's response.
     process.exit(0);
@@ -300,7 +392,10 @@ const rawArgs = process.argv.slice(2);
   const args = rawArgs;
   if (args[0] === "t3" || args[0] === "t3-hook") {
     const script = process.argv[1];
-    const selfCommand = script && /\.(?:[cm]?[jt]s)$/.test(script) && existsSync(script) ? [process.execPath, script] : [process.execPath];
+    const selfCommand =
+      script && /\.(?:[cm]?[jt]s)$/.test(script) && existsSync(script)
+        ? [process.execPath, script]
+        : [process.execPath];
     try {
       if (args[0] === "t3-hook") {
         const { runT3Hook } = await import("@plannotator/t3-code/hook");
@@ -309,28 +404,27 @@ const rawArgs = process.argv.slice(2);
         const { runT3Command } = await import("@plannotator/t3-code/cli");
         await runT3Command(args.slice(1), selfCommand);
       }
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
     }
-    catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exit(1); }
     process.exit(0);
   }
 }
 let parsedStrictAnnotateOptions;
 try {
-  parsedStrictAnnotateOptions = parseStrictAnnotateOptions(
-    rawArgs,
-  );
+  parsedStrictAnnotateOptions = parseStrictAnnotateOptions(rawArgs);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   // Usage error: the gate was misconfigured, not a reviewer decision.
   process.exit(STRICT_GATE_ERROR_EXIT_CODE);
 }
 const args = parsedStrictAnnotateOptions.remainingArgs;
-const requireApprovalFlag =
-  parsedStrictAnnotateOptions.requireApproval;
+const requireApprovalFlag = parsedStrictAnnotateOptions.requireApproval;
 const resultFile = parsedStrictAnnotateOptions.resultFile
   ? resolveResultFilePath(
       parsedStrictAnnotateOptions.resultFile,
-      process.env.PLANNOTATOR_CWD || process.cwd(),
+      process.env.PLANNOTATOR_CWD || process.cwd()
     )
   : undefined;
 
@@ -339,12 +433,29 @@ const resultFile = parsedStrictAnnotateOptions.resultFile
 // annotate gate, 1 otherwise, like every other startup failure.
 function exitPortInUse(message: string): never {
   process.stderr.write(`${message}\n`);
-  process.exit(annotateStartupFailureExitCode({ requireApproval: requireApprovalFlag, resultFile }));
+  process.exit(
+    annotateStartupFailureExitCode({
+      requireApproval: requireApprovalFlag,
+      resultFile,
+    })
+  );
 }
-const startPlannotatorServer = exitOnPortInUse(startPlannotatorServerUnguarded, exitPortInUse);
-const startReviewServer = exitOnPortInUse(startReviewServerUnguarded, exitPortInUse);
-const startAnnotateServer = exitOnPortInUse(startAnnotateServerUnguarded, exitPortInUse);
-const startGoalSetupServer = exitOnPortInUse(startGoalSetupServerUnguarded, exitPortInUse);
+const startPlannotatorServer = exitOnPortInUse(
+  startPlannotatorServerUnguarded,
+  exitPortInUse
+);
+const startReviewServer = exitOnPortInUse(
+  startReviewServerUnguarded,
+  exitPortInUse
+);
+const startAnnotateServer = exitOnPortInUse(
+  startAnnotateServerUnguarded,
+  exitPortInUse
+);
+const startGoalSetupServer = exitOnPortInUse(
+  startGoalSetupServerUnguarded,
+  exitPortInUse
+);
 
 // Global flag: --browser <name>
 const browserIdx = args.indexOf("--browser");
@@ -360,7 +471,12 @@ if (browserIdx !== -1 && args[browserIdx + 1]) {
 // (before any port/bind decision) is the safer resolution of the
 // --tailscale + PLANNOTATOR_REMOTE combination; it also restores the random
 // local port, so simultaneous sessions get distinct serve mappings.
-const TAILSCALE_COMMANDS = new Set(["review", "annotate", "annotate-last", "last"]);
+const TAILSCALE_COMMANDS = new Set([
+  "review",
+  "annotate",
+  "annotate-last",
+  "last",
+]);
 // `plannotator inbox --tailscale` is the Inbox's own flag (inbox-command.ts):
 // a long-lived, owner-only publication, never this per-session transport.
 const tailscaleIdx = args[0] === "inbox" ? -1 : args.indexOf("--tailscale");
@@ -369,13 +485,13 @@ if (tailscaleFlag) {
   args.splice(tailscaleIdx, 1);
   if (!TAILSCALE_COMMANDS.has(args[0] ?? "")) {
     console.error(
-      "--tailscale is only supported with: plannotator review, annotate, annotate-last (last)",
+      "--tailscale is only supported with: plannotator review, annotate, annotate-last (last)"
     );
     process.exit(1);
   }
   if (isRemoteSession()) {
     process.stderr.write(
-      "[plannotator] --tailscale keeps the server loopback-bound behind `tailscale serve`; ignoring remote mode (PLANNOTATOR_REMOTE/SSH detection) for this session.\n",
+      "[plannotator] --tailscale keeps the server loopback-bound behind `tailscale serve`; ignoring remote mode (PLANNOTATOR_REMOTE/SSH detection) for this session.\n"
     );
   }
   process.env.PLANNOTATOR_REMOTE = "0";
@@ -414,15 +530,19 @@ async function handleTailscaleReady(port: number): Promise<void> {
   try {
     ({ url } = enableTailscaleServe(port));
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`
+    );
     process.exit(
       annotateStartupFailureExitCode({
         requireApproval: requireApprovalFlag,
         resultFile,
-      }),
+      })
     );
   }
-  process.stderr.write(`\n  Plannotator session ready — served over your tailnet:\n  ${url}\n\n`);
+  process.stderr.write(
+    `\n  Plannotator session ready — served over your tailnet:\n  ${url}\n\n`
+  );
   writeUrlQr(url);
   await handleServerReady(url, false, port, { skipBrowserOpen: true });
 }
@@ -482,7 +602,10 @@ const emitAnnotateOutcome = createAnnotateOutcomeEmitter({
 });
 
 /** Directory target (absolute) or undefined; exits 1 on a typo'd/ambiguous target. */
-function resolveCliReviewDirectory(reviewArgs: ParsedReviewArgs, cwd: string): string | undefined {
+function resolveCliReviewDirectory(
+  reviewArgs: ParsedReviewArgs,
+  cwd: string
+): string | undefined {
   try {
     const target = resolveReviewTarget(reviewArgs, cwd);
     const notice = formatIgnoredReviewWords(target);
@@ -510,7 +633,7 @@ async function resolveCliReviewOpenState(
     providerId?: "git" | "gitbutler" | "jj" | "p4";
     resolvedDefaultDiffType: DiffType;
     cwd?: string;
-  },
+  }
 ): Promise<ReviewOpenState> {
   if (reviewArgs.base === undefined && reviewArgs.diffType === undefined) {
     return { notices: [] };
@@ -528,8 +651,14 @@ async function resolveCliReviewOpenState(
     // (review-core's since-base degrade). --end-of-options blocks flag
     // injection through hostile ref names.
     const probe = await gitRuntime.runGit(
-      ["rev-parse", "--verify", "--quiet", "--end-of-options", `${reviewArgs.base}^{commit}`],
-      { cwd: options.cwd },
+      [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        `${reviewArgs.base}^{commit}`,
+      ],
+      { cwd: options.cwd }
     );
     baseResolves = probe.exitCode === 0;
     if (!baseResolves) {
@@ -555,10 +684,7 @@ async function resolveCliReviewOpenState(
   return openState;
 }
 
-async function loadGoalSetupBundle(
-  stage: GoalSetupStage,
-  bundlePath: string
-) {
+async function loadGoalSetupBundle(stage: GoalSetupStage, bundlePath: string) {
   const raw =
     bundlePath === "-"
       ? await Bun.stdin.text()
@@ -585,8 +711,11 @@ if (helpSubcommand) {
   // `inbox --help` is the Plannotator Inbox guide for agents (inbox-help.ts).
   console.log(
     helpSubcommand === "inbox"
-      ? formatInboxHelp({ command: inboxSelfCommand(), dataDir: getPlannotatorDataDir() })
-      : formatSubcommandHelp(helpSubcommand),
+      ? formatInboxHelp({
+          command: inboxSelfCommand(),
+          dataDir: getPlannotatorDataDir(),
+        })
+      : formatSubcommandHelp(helpSubcommand)
   );
   process.exit(0);
 }
@@ -596,13 +725,19 @@ exitOnUnknownSubcommand(args);
 // Read a caller-supplied unified diff for static patch mode (`--patch-file`).
 // "-" means stdin; file paths resolve against the given cwd. A read failure
 // is a startup failure: exit 1 like every other review startup failure.
-async function readStaticPatch(patchFile: string, cwd: string): Promise<{ rawPatch: string; gitRef: string; backing: PatchBacking }> {
+async function readStaticPatch(
+  patchFile: string,
+  cwd: string
+): Promise<{ rawPatch: string; gitRef: string; backing: PatchBacking }> {
   try {
-    const rawPatch = patchFile === "-"
-      ? await Bun.stdin.text()
-      : await Bun.file(path.resolve(cwd, patchFile)).text();
+    const rawPatch =
+      patchFile === "-"
+        ? await Bun.stdin.text()
+        : await Bun.file(path.resolve(cwd, patchFile)).text();
     if (!rawPatch.trim()) {
-      console.error("Static patch review requires non-empty unified-diff content.");
+      console.error(
+        "Static patch review requires non-empty unified-diff content."
+      );
       process.exit(1);
     }
     return {
@@ -611,7 +746,9 @@ async function readStaticPatch(patchFile: string, cwd: string): Promise<{ rawPat
       backing: await resolvePatchBacking(gitRuntime, rawPatch, cwd),
     };
   } catch (err) {
-    console.error(`Failed to read patch file: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(
+      `Failed to read patch file: ${err instanceof Error ? err.message : String(err)}`
+    );
     process.exit(1);
   }
 }
@@ -631,7 +768,7 @@ if (args[0] === "uninstall") {
   if (!options.dryRun && !options.yes) {
     if (process.stdin.isTTY !== true || process.stdout.isTTY !== true) {
       console.error(
-        "Uninstall requires confirmation. Re-run with --yes in a non-interactive shell.",
+        "Uninstall requires confirmation. Re-run with --yes in a non-interactive shell."
       );
       process.exit(1);
     }
@@ -640,7 +777,7 @@ if (args[0] === "uninstall") {
       console.error(formatPurgeWarning(environment.dataDir));
     } else {
       console.error(
-        `Local Plannotator data in ${environment.dataDir} will be preserved.`,
+        `Local Plannotator data in ${environment.dataDir} will be preserved.`
       );
     }
 
@@ -671,7 +808,7 @@ if (args[0] === "uninstall") {
       purge: options.purge,
       dryRun: options.dryRun,
     },
-    environment,
+    environment
   );
   const formatted = formatUninstallResult(result);
   if (formatted) console.log(formatted);
@@ -679,7 +816,9 @@ if (args[0] === "uninstall") {
   if (options.dryRun) {
     console.log("Dry run complete; no changes were made.");
   } else if (options.purge && result.ok) {
-    console.log(`Known local Plannotator data was purged from ${result.dataDir}.`);
+    console.log(
+      `Known local Plannotator data was purged from ${result.dataDir}.`
+    );
   } else if (!options.purge) {
     console.log(`Local Plannotator data was preserved in ${result.dataDir}.`);
   }
@@ -691,18 +830,25 @@ if (args[0] === "uninstall") {
 // in the foreground (update-command.ts). Before the session registry and the
 // auto-update trigger: it is not a session.
 if (args[0] === "update") {
-  process.exit(await runUpdateCommand(rawArgs.slice(rawArgs.indexOf("update") + 1), { currentVersion: getCliVersion() }));
+  process.exit(
+    await runUpdateCommand(rawArgs.slice(rawArgs.indexOf("update") + 1), {
+      currentVersion: getCliVersion(),
+    })
+  );
 }
 
 if (args[0] === "install-runtime") {
   const runtime = args[1];
   if (runtime !== "agent-terminal" && runtime !== "call-flow") {
-    console.error("Usage: plannotator install-runtime <agent-terminal|call-flow>");
+    console.error(
+      "Usage: plannotator install-runtime <agent-terminal|call-flow>"
+    );
     process.exit(1);
   }
-  const result = runtime === "call-flow"
-    ? await installCallFlowRuntime()
-    : await installAgentTerminalRuntime();
+  const result =
+    runtime === "call-flow"
+      ? await installCallFlowRuntime()
+      : await installAgentTerminalRuntime();
   console.log(result.message);
   process.exit(result.ok ? 0 : 1);
 }
@@ -747,7 +893,13 @@ process.on("exit", () => {
 });
 
 function registerCliSession(info: SessionInfo): void {
-  updateHintArmed = ["review", "annotate", "annotate-last", "last", "archive"].includes(args[0] ?? "");
+  updateHintArmed = [
+    "review",
+    "annotate",
+    "annotate-last",
+    "last",
+    "archive",
+  ].includes(args[0] ?? "");
   // The Claude Code mod tags its session (`claude-code:<session id>`) in the
   // environment every process it starts inherits, so a session it launched can
   // be matched back to it.
@@ -807,13 +959,19 @@ const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
 // packages/core/agents.ts (see header comment there).
 const originOverride = process.env.PLANNOTATOR_ORIGIN as Origin | undefined;
 const detectedOrigin: Origin =
-  (originOverride && originOverride in AGENT_CONFIG) ? originOverride :
-  process.env.CODEX_THREAD_ID ? "codex" :
-  process.env.COPILOT_CLI ? "copilot-cli" :
-  process.env.OPENCODE ? "opencode" :
-  process.env.GEMINI_CLI ? "gemini-cli" :
-  process.env.OMPCODE ? "oh-my-pi" :
-  "claude-code";
+  originOverride && originOverride in AGENT_CONFIG
+    ? originOverride
+    : process.env.CODEX_THREAD_ID
+      ? "codex"
+      : process.env.COPILOT_CLI
+        ? "copilot-cli"
+        : process.env.OPENCODE
+          ? "opencode"
+          : process.env.GEMINI_CLI
+            ? "gemini-cli"
+            : process.env.OMPCODE
+              ? "oh-my-pi"
+              : "claude-code";
 
 type OpenCodeBridgeAgent = {
   name: string;
@@ -831,29 +989,39 @@ type OpenCodeBridgeInput = {
 
 function parseOpenCodeBridgeInput<T extends object>(
   mode: string,
-  inputJson: string,
+  inputJson: string
 ): T & OpenCodeBridgeInput {
   try {
     return JSON.parse(inputJson) as T & OpenCodeBridgeInput;
   } catch (error) {
-    console.error(`Failed to parse ${mode} input: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `Failed to parse ${mode} input: ${error instanceof Error ? error.message : String(error)}`
+    );
     process.exit(1);
   }
 }
 
 function getBridgeSharingEnabled(input: OpenCodeBridgeInput): boolean {
-  return typeof input.sharingEnabled === "boolean" ? input.sharingEnabled : sharingEnabled;
+  return typeof input.sharingEnabled === "boolean"
+    ? input.sharingEnabled
+    : sharingEnabled;
 }
 
 function getBridgeShareBaseUrl(input: OpenCodeBridgeInput): string | undefined {
-  return typeof input.shareBaseUrl === "string" && input.shareBaseUrl ? input.shareBaseUrl : shareBaseUrl;
+  return typeof input.shareBaseUrl === "string" && input.shareBaseUrl
+    ? input.shareBaseUrl
+    : shareBaseUrl;
 }
 
 function getBridgePasteApiUrl(input: OpenCodeBridgeInput): string | undefined {
-  return typeof input.pasteApiUrl === "string" && input.pasteApiUrl ? input.pasteApiUrl : pasteApiUrl;
+  return typeof input.pasteApiUrl === "string" && input.pasteApiUrl
+    ? input.pasteApiUrl
+    : pasteApiUrl;
 }
 
-function normalizeOpenCodeBridgeAgents(value: unknown): OpenCodeBridgeAgent[] | undefined {
+function normalizeOpenCodeBridgeAgents(
+  value: unknown
+): OpenCodeBridgeAgent[] | undefined {
   if (!Array.isArray(value)) return undefined;
 
   const agents = value
@@ -863,7 +1031,9 @@ function normalizeOpenCodeBridgeAgents(value: unknown): OpenCodeBridgeAgent[] | 
       if (typeof record.name !== "string" || !record.name) return null;
       return {
         name: record.name,
-        ...(typeof record.description === "string" && { description: record.description }),
+        ...(typeof record.description === "string" && {
+          description: record.description,
+        }),
         mode: typeof record.mode === "string" ? record.mode : "primary",
         ...(typeof record.hidden === "boolean" && { hidden: record.hidden }),
       };
@@ -894,32 +1064,42 @@ function emitOpenCodeAnnotateOutcome(result: {
   annotations?: unknown[];
 }): void {
   // Additive: the plugin's decision heading names the count ("· 3 comments").
-  const count = Array.isArray(result.annotations) ? { annotationCount: result.annotations.length } : {};
+  const count = Array.isArray(result.annotations)
+    ? { annotationCount: result.annotations.length }
+    : {};
   if (result.approved) {
-    console.log(JSON.stringify({
-      decision: "approved",
-      ...(result.feedback ? { feedback: result.feedback } : {}),
-      // Approve-with-notes is about a message too: the plugin reads which one
-      // to route the notes to the agent that wrote it (#1612).
-      ...(result.selectedMessageId && { selectedMessageId: result.selectedMessageId }),
-      ...(result.feedbackScope && { feedbackScope: result.feedbackScope }),
-      ...count,
-    }));
+    console.log(
+      JSON.stringify({
+        decision: "approved",
+        ...(result.feedback ? { feedback: result.feedback } : {}),
+        // Approve-with-notes is about a message too: the plugin reads which one
+        // to route the notes to the agent that wrote it (#1612).
+        ...(result.selectedMessageId && {
+          selectedMessageId: result.selectedMessageId,
+        }),
+        ...(result.feedbackScope && { feedbackScope: result.feedbackScope }),
+        ...count,
+      })
+    );
     return;
   }
   if (result.exit) {
     console.log(JSON.stringify({ decision: "dismissed" }));
     return;
   }
-  console.log(JSON.stringify({
-    decision: "annotated",
-    feedback: result.feedback || "",
-    ...(result.selectedMessageId && { selectedMessageId: result.selectedMessageId }),
-    ...(result.feedbackScope && { feedbackScope: result.feedbackScope }),
-    // Additive: a Done with nothing to send, which the bridge delivers as no turn (#1701).
-    ...(result.nothingToSend === true && { nothingToSend: true }),
-    ...count,
-  }));
+  console.log(
+    JSON.stringify({
+      decision: "annotated",
+      feedback: result.feedback || "",
+      ...(result.selectedMessageId && {
+        selectedMessageId: result.selectedMessageId,
+      }),
+      ...(result.feedbackScope && { feedbackScope: result.feedbackScope }),
+      // Additive: a Done with nothing to send, which the bridge delivers as no turn (#1701).
+      ...(result.nothingToSend === true && { nothingToSend: true }),
+      ...count,
+    })
+  );
 }
 
 if (args[0] === "sessions") {
@@ -930,7 +1110,9 @@ if (args[0] === "sessions") {
   if (args.includes("--clean")) {
     // Force cleanup: list sessions (which auto-removes stale entries)
     const sessions = listSessions();
-    console.error(`Cleaned up stale sessions. ${sessions.length} active session(s) remain.`);
+    console.error(
+      `Cleaned up stale sessions. ${sessions.length} active session(s) remain.`
+    );
     process.exit(0);
   }
 
@@ -951,7 +1133,9 @@ if (args[0] === "sessions") {
     const n = nArg ? parseInt(nArg, 10) : 1;
     const session = sessions[n - 1];
     if (!session) {
-      console.error(`Session #${n} not found. ${sessions.length} active session(s).`);
+      console.error(
+        `Session #${n} not found. ${sessions.length} active session(s).`
+      );
       process.exit(1);
     }
     await openBrowser(session.url);
@@ -968,7 +1152,6 @@ if (args[0] === "sessions") {
   // url, age and the FULL target, so same-named files are told apart.
   console.error(formatSessionsTable(sessions));
   process.exit(0);
-
 } else if (args[0] === "setup-goal") {
   // ============================================
   // GOAL SETUP MODE
@@ -1027,10 +1210,11 @@ if (args[0] === "sessions") {
       stage: result.result.stage,
       result: result.result,
     };
-    console.log(jsonFlag ? JSON.stringify(output) : JSON.stringify(output, null, 2));
+    console.log(
+      jsonFlag ? JSON.stringify(output) : JSON.stringify(output, null, 2)
+    );
   }
   process.exit(0);
-
 } else if (args[0] === "review") {
   // ============================================
   // CODE REVIEW MODE
@@ -1047,14 +1231,18 @@ if (args[0] === "sessions") {
     process.exit(1);
   }
   const urlArg = reviewArgs.prUrl;
-  const reviewDirectory = resolveCliReviewDirectory(reviewArgs, process.env.PLANNOTATOR_CWD || process.cwd());
+  const reviewDirectory = resolveCliReviewDirectory(
+    reviewArgs,
+    process.env.PLANNOTATOR_CWD || process.cwd()
+  );
   let reviewCwd = reviewDirectory ?? process.cwd();
   const isPRMode = urlArg !== undefined;
   const useLocal = isPRMode && reviewArgs.useLocal;
   // Caller-pinned open state: `--base` / `--diff-type` seed this session only
   // (nothing is persisted). Pinned sessions advertise openStatePinned so the
   // client's mount effects don't auto-switch the diff away from the flags.
-  const openStatePinned = reviewArgs.base !== undefined || reviewArgs.diffType !== undefined;
+  const openStatePinned =
+    reviewArgs.base !== undefined || reviewArgs.diffType !== undefined;
   let initialBaseFromFlags: string | undefined;
 
   let rawPatch: string;
@@ -1062,7 +1250,9 @@ if (args[0] === "sessions") {
   let diffError: string | undefined;
   let initialFingerprint: string | undefined;
   let initialFileIdentities: Record<string, string> | undefined;
-  let gitContext: Awaited<ReturnType<typeof prepareLocalReviewDiff>>["gitContext"] | undefined;
+  let gitContext:
+    | Awaited<ReturnType<typeof prepareLocalReviewDiff>>["gitContext"]
+    | undefined;
   let prMetadata: Awaited<ReturnType<typeof fetchPR>>["metadata"] | undefined;
   let prPatchIncomplete = false;
   let initialDiffType: DiffType | WorkspaceDiffType | undefined;
@@ -1070,10 +1260,15 @@ if (args[0] === "sessions") {
   let patchBacking: PatchBacking | undefined;
   let worktreePool: WorktreePool | undefined;
   let worktreeCleanup: (() => void | Promise<void>) | undefined;
-  let workspace: Awaited<ReturnType<typeof buildLocalWorkspaceReview>> | undefined;
+  let workspace:
+    | Awaited<ReturnType<typeof buildLocalWorkspaceReview>>
+    | undefined;
 
   if (reviewArgs.patchFile) {
-    const patch = await readStaticPatch(reviewArgs.patchFile, process.env.PLANNOTATOR_CWD || process.cwd());
+    const patch = await readStaticPatch(
+      reviewArgs.patchFile,
+      process.env.PLANNOTATOR_CWD || process.cwd()
+    );
     rawPatch = patch.rawPatch;
     gitRef = patch.gitRef;
     initialDiffType = "static-patch";
@@ -1092,8 +1287,12 @@ if (args[0] === "sessions") {
       console.error(`Invalid PR/MR URL: ${urlArg}`);
       console.error("Supported formats:");
       console.error("  GitHub: https://github.com/owner/repo/pull/123");
-      console.error("  GitLab: https://gitlab.com/group/project/-/merge_requests/42");
-      console.error("  Bitbucket Cloud: https://bitbucket.org/workspace/repo/pull-requests/7");
+      console.error(
+        "  GitLab: https://gitlab.com/group/project/-/merge_requests/42"
+      );
+      console.error(
+        "  Bitbucket Cloud: https://bitbucket.org/workspace/repo/pull-requests/7"
+      );
       process.exit(1);
     }
 
@@ -1107,7 +1306,9 @@ if (args[0] === "sessions") {
       // REST-only platforms (Bitbucket) have no CLI to be missing; their auth
       // error already names the env vars and token scopes to set.
       if (cliName && (msg.includes("not found") || msg.includes("ENOENT"))) {
-        console.error(`${getPlatformLabel(prRef)} CLI (${cliName}) is not installed.`);
+        console.error(
+          `${getPlatformLabel(prRef)} CLI (${cliName}) is not installed.`
+        );
         console.error(`Install it from ${cliUrl}`);
       } else {
         console.error(msg);
@@ -1115,7 +1316,9 @@ if (args[0] === "sessions") {
       process.exit(1);
     }
 
-    console.error(`Fetching ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)} from ${getDisplayRepo(prRef)}...`);
+    console.error(
+      `Fetching ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)} from ${getDisplayRepo(prRef)}...`
+    );
     try {
       const pr = await fetchPR(prRef);
       rawPatch = pr.rawPatch;
@@ -1143,7 +1346,10 @@ if (args[0] === "sessions") {
         const suffix = Math.random().toString(36).slice(2, 8);
         // Resolve tmpdir to its real path — on macOS, tmpdir() returns /var/folders/...
         // but processes report /private/var/folders/... which breaks path stripping.
-        sessionDir = path.join(realpathSync(tmpdir()), `plannotator-pr-${identifier}-${suffix}`);
+        sessionDir = path.join(
+          realpathSync(tmpdir()),
+          `plannotator-pr-${identifier}-${suffix}`
+        );
         const prNumber = getPRNumber(prMetadata);
         localPath = path.join(sessionDir, "pool", `pr-${prNumber}`);
         // GitHub/GitLab: the PR head ref on origin. Bitbucket: the source
@@ -1153,26 +1359,45 @@ if (args[0] === "sessions") {
         const headRemote = headFetch.remote ?? "origin";
 
         // Validate inputs from platform API to prevent git flag/path injection
-        if (prMetadata.baseBranch.includes('..') || prMetadata.baseBranch.startsWith('-')) throw new Error(`Invalid base branch: ${prMetadata.baseBranch}`);
-        if (!/^[0-9a-f]{40,64}$/i.test(prMetadata.baseSha)) throw new Error(`Invalid base SHA: ${prMetadata.baseSha}`);
+        if (
+          prMetadata.baseBranch.includes("..") ||
+          prMetadata.baseBranch.startsWith("-")
+        )
+          throw new Error(`Invalid base branch: ${prMetadata.baseBranch}`);
+        if (!/^[0-9a-f]{40,64}$/i.test(prMetadata.baseSha))
+          throw new Error(`Invalid base SHA: ${prMetadata.baseSha}`);
 
         // Detect same-repo vs cross-repo (must match both owner/repo AND host)
         let isSameRepo = false;
         try {
-          const remoteResult = await gitRuntime.runGit(["remote", "get-url", "origin"]);
+          const remoteResult = await gitRuntime.runGit([
+            "remote",
+            "get-url",
+            "origin",
+          ]);
           if (remoteResult.exitCode === 0) {
             const remoteUrl = remoteResult.stdout.trim();
             const currentRepo = parseRemoteUrl(remoteUrl);
             const prRepo = getDisplayRepo(prMetadata);
-            const repoMatches = !!currentRepo && currentRepo.toLowerCase() === prRepo.toLowerCase();
+            const repoMatches =
+              !!currentRepo &&
+              currentRepo.toLowerCase() === prRepo.toLowerCase();
             // Extract host from remote URL to avoid cross-instance false positives (GHE)
             const sshHost = remoteUrl.match(/^[^@]+@([^:]+):/)?.[1];
-            const httpsHost = (() => { try { return new URL(remoteUrl).hostname; } catch { return null; } })();
+            const httpsHost = (() => {
+              try {
+                return new URL(remoteUrl).hostname;
+              } catch {
+                return null;
+              }
+            })();
             const remoteHost = (sshHost || httpsHost || "").toLowerCase();
             const prHost = prMetadata.host.toLowerCase();
             isSameRepo = repoMatches && remoteHost === prHost;
           }
-        } catch { /* not in a git repo — cross-repo path */ }
+        } catch {
+          /* not in a git repo — cross-repo path */
+        }
 
         // Capture closure values — the warmup outlives this block.
         const warmupPath = localPath;
@@ -1181,7 +1406,8 @@ if (args[0] === "sessions") {
         const prRepo = getDisplayRepo(prMetadata);
         const cloneCommand = getPRCloneCommand(prMetadata, localPath);
         // Validate repo identifier to prevent flag injection via crafted URLs
-        if (/^-/.test(prRepo)) throw new Error(`Invalid repository identifier: ${prRepo}`);
+        if (/^-/.test(prRepo))
+          throw new Error(`Invalid repository identifier: ${prRepo}`);
 
         // Async spawn for background steps — spawnSync would block the event
         // loop and freeze the review server while cloning. Children are
@@ -1191,7 +1417,7 @@ if (args[0] === "sessions") {
         const warmupProcs = new Set<ReturnType<typeof Bun.spawn>>();
         const runStep = async (
           cmd: string[],
-          opts: { cwd?: string; env?: Record<string, string> } = {},
+          opts: { cwd?: string; env?: Record<string, string> } = {}
         ): Promise<{ exitCode: number; stderr: string }> => {
           const proc = Bun.spawn(cmd, {
             cwd: opts.cwd,
@@ -1218,20 +1444,57 @@ if (args[0] === "sessions") {
               // diffs. Ensure baseSha is available (may fetch, which overwrites
               // FETCH_HEAD). Both MUST happen before the PR head fetch since
               // FETCH_HEAD is what worktree add uses — PR head fetch is last.
-              const baseFetchRes = await runStep(["git", "fetch", "origin", "--", baseBranch], { cwd: repoDir });
-              if (baseFetchRes.exitCode !== 0) throw new Error(`git fetch origin ${baseBranch} failed: ${baseFetchRes.stderr.trim()}`);
+              const baseFetchRes = await runStep(
+                ["git", "fetch", "origin", "--", baseBranch],
+                { cwd: repoDir }
+              );
+              if (baseFetchRes.exitCode !== 0)
+                throw new Error(
+                  `git fetch origin ${baseBranch} failed: ${baseFetchRes.stderr.trim()}`
+                );
               // Best-effort baseSha availability — mirrors ensureObjectAvailable
-              const catRes = await runStep(["git", "cat-file", "-t", baseSha], { cwd: repoDir });
-              if (catRes.exitCode !== 0) await runStep(["git", "fetch", "origin", "--", baseSha], { cwd: repoDir });
-              const headFetchRes = await runStep(["git", "fetch", headRemote, "--", fetchRefStr], {
+              const catRes = await runStep(["git", "cat-file", "-t", baseSha], {
                 cwd: repoDir,
-                // A fork URL fetch runs in the background: never prompt for credentials.
-                ...(headFetch.remote ? { env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string> } : {}),
               });
-              if (headFetchRes.exitCode !== 0) throw new Error(`git fetch ${headRemote} ${fetchRefStr} failed: ${headFetchRes.stderr.trim()}`);
+              if (catRes.exitCode !== 0)
+                await runStep(["git", "fetch", "origin", "--", baseSha], {
+                  cwd: repoDir,
+                });
+              const headFetchRes = await runStep(
+                ["git", "fetch", headRemote, "--", fetchRefStr],
+                {
+                  cwd: repoDir,
+                  // A fork URL fetch runs in the background: never prompt for credentials.
+                  ...(headFetch.remote
+                    ? {
+                        env: {
+                          ...process.env,
+                          GIT_TERMINAL_PROMPT: "0",
+                        } as Record<string, string>,
+                      }
+                    : {}),
+                }
+              );
+              if (headFetchRes.exitCode !== 0)
+                throw new Error(
+                  `git fetch ${headRemote} ${fetchRefStr} failed: ${headFetchRes.stderr.trim()}`
+                );
 
-              const addRes = await runStep(["git", "worktree", "add", "--detach", warmupPath, "FETCH_HEAD"], { cwd: repoDir });
-              if (addRes.exitCode !== 0) throw new Error(`git worktree add failed: ${addRes.stderr.trim()}`);
+              const addRes = await runStep(
+                [
+                  "git",
+                  "worktree",
+                  "add",
+                  "--detach",
+                  warmupPath,
+                  "FETCH_HEAD",
+                ],
+                { cwd: repoDir }
+              );
+              if (addRes.exitCode !== 0)
+                throw new Error(
+                  `git worktree add failed: ${addRes.stderr.trim()}`
+                );
               return { path: warmupPath, prUrl, number: prNumber, ready: true };
             })()
           : (async () => {
@@ -1239,33 +1502,67 @@ if (args[0] === "sessions") {
               // gh/glab repo clone doesn't accept --hostname, so the clone
               // command carries GH_HOST/GITLAB_HOST env overrides instead.
               const cloneEnv = cloneCommand.env
-                ? { ...process.env, ...cloneCommand.env } as Record<string, string>
+                ? ({ ...process.env, ...cloneCommand.env } as Record<
+                    string,
+                    string
+                  >)
                 : undefined;
 
               // Step 1: Fast skeleton clone (no checkout, depth 1 — minimal data transfer)
-              const cloneResult = await runStep(cloneCommand.argv, { env: cloneEnv });
+              const cloneResult = await runStep(cloneCommand.argv, {
+                env: cloneEnv,
+              });
               if (cloneResult.exitCode !== 0) {
-                throw new Error(`${cloneCommand.argv[0] === "git" ? "git clone" : `${cloneCommand.argv[0]} repo clone`} failed: ${cloneResult.stderr.trim()}`);
+                throw new Error(
+                  `${cloneCommand.argv[0] === "git" ? "git clone" : `${cloneCommand.argv[0]} repo clone`} failed: ${cloneResult.stderr.trim()}`
+                );
               }
 
               // Step 2: Fetch only the PR head ref (targeted, much faster than full fetch)
               const fetchResult = await runStep(
                 ["git", "fetch", "--depth=200", headRemote, fetchRefStr],
-                { cwd: warmupPath, ...(cloneCommand.env ? { env: cloneEnv } : {}) },
+                {
+                  cwd: warmupPath,
+                  ...(cloneCommand.env ? { env: cloneEnv } : {}),
+                }
               );
-              if (fetchResult.exitCode !== 0) throw new Error(`Failed to fetch PR head ref: ${fetchResult.stderr.trim()}`);
+              if (fetchResult.exitCode !== 0)
+                throw new Error(
+                  `Failed to fetch PR head ref: ${fetchResult.stderr.trim()}`
+                );
 
               // Step 3: Checkout PR head (critical — if this fails, worktree is empty)
-              const checkoutResult = await runStep(["git", "checkout", "FETCH_HEAD"], { cwd: warmupPath });
+              const checkoutResult = await runStep(
+                ["git", "checkout", "FETCH_HEAD"],
+                { cwd: warmupPath }
+              );
               if (checkoutResult.exitCode !== 0) {
-                throw new Error(`git checkout FETCH_HEAD failed: ${checkoutResult.stderr.trim()}`);
+                throw new Error(
+                  `git checkout FETCH_HEAD failed: ${checkoutResult.stderr.trim()}`
+                );
               }
 
               // Best-effort: create base refs so `git diff main...HEAD` and `git diff origin/main...HEAD` work
-              const baseFetch = await runStep(["git", "fetch", "--depth=200", "origin", baseSha], { cwd: warmupPath });
-              if (baseFetch.exitCode !== 0) console.error("Warning: failed to fetch baseSha, agent diffs may be inaccurate");
-              await runStep(["git", "branch", "--", baseBranch, baseSha], { cwd: warmupPath });
-              await runStep(["git", "update-ref", `refs/remotes/origin/${baseBranch}`, baseSha], { cwd: warmupPath });
+              const baseFetch = await runStep(
+                ["git", "fetch", "--depth=200", "origin", baseSha],
+                { cwd: warmupPath }
+              );
+              if (baseFetch.exitCode !== 0)
+                console.error(
+                  "Warning: failed to fetch baseSha, agent diffs may be inaccurate"
+                );
+              await runStep(["git", "branch", "--", baseBranch, baseSha], {
+                cwd: warmupPath,
+              });
+              await runStep(
+                [
+                  "git",
+                  "update-ref",
+                  `refs/remotes/origin/${baseBranch}`,
+                  baseSha,
+                ],
+                { cwd: warmupPath }
+              );
 
               return { path: warmupPath, prUrl, number: prNumber, ready: true };
             })();
@@ -1279,46 +1576,69 @@ if (args[0] === "sessions") {
         worktreePool = createWorktreePool(
           { sessionDir, repoDir, isSameRepo },
           { path: localPath, prUrl, number: prNumber, ready: false },
-          warmup,
+          warmup
         );
 
         worktreeCleanup = async () => {
-          if (isSameRepo && worktreePool) await worktreePool.cleanup(gitRuntime);
-          try { rmSync(warmupSessionDir, { recursive: true, force: true }); } catch {}
+          if (isSameRepo && worktreePool)
+            await worktreePool.cleanup(gitRuntime);
+          try {
+            rmSync(warmupSessionDir, { recursive: true, force: true });
+          } catch {}
         };
         process.once("exit", () => {
           // Best-effort sync cleanup: kill in-flight warmup children first so
           // an orphaned clone/fetch can't write into the dir we're removing,
           // then remove each pool worktree from git, then rm session dir.
-          for (const proc of warmupProcs) { try { proc.kill(); } catch {} }
+          for (const proc of warmupProcs) {
+            try {
+              proc.kill();
+            } catch {}
+          }
           if (isSameRepo) {
             try {
               for (const entry of worktreePool?.entries() ?? []) {
-                Bun.spawnSync(["git", "worktree", "remove", "--force", entry.path], { cwd: repoDir });
+                Bun.spawnSync(
+                  ["git", "worktree", "remove", "--force", entry.path],
+                  { cwd: repoDir }
+                );
               }
             } catch {}
             // Clear any registration left by a worktree add that completed
             // after the kill (or by a not-ready entry the loop can't see).
-            try { Bun.spawnSync(["git", "worktree", "prune"], { cwd: repoDir }); } catch {}
+            try {
+              Bun.spawnSync(["git", "worktree", "prune"], { cwd: repoDir });
+            } catch {}
           }
-          try { Bun.spawnSync(["rm", "-rf", warmupSessionDir]); } catch {}
+          try {
+            Bun.spawnSync(["rm", "-rf", warmupSessionDir]);
+          } catch {}
         });
 
-        console.error(isSameRepo
-          ? "Preparing local worktree in the background..."
-          : `Cloning ${prRepo} (shallow) in the background...`);
+        console.error(
+          isSameRepo
+            ? "Preparing local worktree in the background..."
+            : `Cloning ${prRepo} (shallow) in the background...`
+        );
         warmup.then(
           () => console.error(`Local checkout ready at ${warmupPath}`),
           (err) => {
-            console.error("Warning: local checkout failed — features needing local files (agents, full-stack diff) are limited");
+            console.error(
+              "Warning: local checkout failed — features needing local files (agents, full-stack diff) are limited"
+            );
             console.error(err instanceof Error ? err.message : String(err));
-            try { rmSync(warmupSessionDir, { recursive: true, force: true }); } catch {}
-          },
+            try {
+              rmSync(warmupSessionDir, { recursive: true, force: true });
+            } catch {}
+          }
         );
       } catch (err) {
         console.error(`Warning: --local failed, falling back to remote diff`);
         console.error(err instanceof Error ? err.message : String(err));
-        if (sessionDir) try { rmSync(sessionDir, { recursive: true, force: true }); } catch {}
+        if (sessionDir)
+          try {
+            rmSync(sessionDir, { recursive: true, force: true });
+          } catch {}
         agentCwd = undefined;
         worktreePool = undefined;
         worktreeCleanup = undefined;
@@ -1328,7 +1648,8 @@ if (args[0] === "sessions") {
     // --- Local Review Mode ---
     const config = loadConfig();
     const managedVcs = await detectManagedVcs(reviewCwd, reviewArgs.vcsType);
-    if (reviewDirectory) reviewCwd = await managedVcs?.getRoot?.(reviewCwd) ?? reviewCwd;
+    if (reviewDirectory)
+      reviewCwd = (await managedVcs?.getRoot?.(reviewCwd)) ?? reviewCwd;
     const forcedVcs = !!reviewArgs.vcsType && reviewArgs.vcsType !== "auto";
 
     if (managedVcs || forcedVcs) {
@@ -1362,7 +1683,8 @@ if (args[0] === "sessions") {
       // Forward the base the patch was actually computed against — without it
       // the server would serve this patch under the detected default: a
       // mixed-base review (wrong file-content fetches, wrong agent prompts).
-      if (openState.requestedBase !== undefined) initialBaseFromFlags = diffResult.base;
+      if (openState.requestedBase !== undefined)
+        initialBaseFromFlags = diffResult.base;
       initialFileIdentities = diffResult.fileIdentities;
     } else {
       // Multi-repo workspace review has no base parameter — the open-state
@@ -1377,7 +1699,9 @@ if (args[0] === "sessions") {
         hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
       });
       if (workspace.repos.length === 0) {
-        console.error("Not in a VCS repo and no nested Git/JJ/GitButler repositories were found.");
+        console.error(
+          "Not in a VCS repo and no nested Git/JJ/GitButler repositories were found."
+        );
         process.exit(1);
       }
       rawPatch = workspace.rawPatch;
@@ -1407,7 +1731,11 @@ if (args[0] === "sessions") {
     origin: detectedOrigin,
     project: reviewProject,
     includeReviewDirectory: !!reviewDirectory,
-    diffType: workspace ? (initialDiffType ?? workspace.diffType) : gitContext ? (initialDiffType ?? "unstaged") : initialDiffType,
+    diffType: workspace
+      ? (initialDiffType ?? workspace.diffType)
+      : gitContext
+        ? (initialDiffType ?? "unstaged")
+        : initialDiffType,
     gitContext,
     initialBase: initialBaseFromFlags,
     initialBaseExplicit: initialBaseFromFlags !== undefined,
@@ -1439,7 +1767,12 @@ if (args[0] === "sessions") {
       handleReviewServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled && rawPatch) {
-        await writeRemoteShareLink(rawPatch, shareBaseUrl, "review changes", "diff only").catch(() => {});
+        await writeRemoteShareLink(
+          rawPatch,
+          shareBaseUrl,
+          "review changes",
+          "diff only"
+        ).catch(() => {});
       }
     },
   });
@@ -1451,7 +1784,9 @@ if (args[0] === "sessions") {
     mode: "review",
     project: reviewProject,
     startedAt: new Date().toISOString(),
-    label: isPRMode ? `${getMRLabel(prMetadata!).toLowerCase()}-review-${getDisplayRepo(prMetadata!)}${getMRNumberLabel(prMetadata!)}` : `review-${reviewProject}`,
+    label: isPRMode
+      ? `${getMRLabel(prMetadata!).toLowerCase()}-review-${getDisplayRepo(prMetadata!)}${getMRNumberLabel(prMetadata!)}`
+      : `review-${reviewProject}`,
     ...(reviewTarget ? { target: reviewTarget } : {}),
   });
 
@@ -1465,14 +1800,18 @@ if (args[0] === "sessions") {
   server.stop();
 
   // Output feedback (captured by slash command)
-  result.feedback = withReviewDirectory(result.feedback, result.reviewDirectory);
+  result.feedback = withReviewDirectory(
+    result.feedback,
+    result.reviewDirectory
+  );
   const output = buildReviewOutput(result, detectedOrigin);
   // The server names the target as it stands at decision time (an in-place
   // PR switch or a worktree diff moves it); a static patch keeps the file.
-  publishHostResult(reviewHostResult(result, output, { target: result.target ?? reviewTarget }));
+  publishHostResult(
+    reviewHostResult(result, output, { target: result.target ?? reviewTarget })
+  );
   console.log(jsonFlag ? JSON.stringify(output) : output.message);
   process.exit(0);
-
 } else if (args[0] === "annotate") {
   // ============================================
   // ANNOTATE MODE
@@ -1486,7 +1825,7 @@ if (args[0] === "sessions") {
       annotateStartupFailureExitCode({
         requireApproval: requireApprovalFlag,
         resultFile,
-      }),
+      })
     );
   }
 
@@ -1496,7 +1835,9 @@ if (args[0] === "sessions") {
 
   const rawFilePath = args[1];
   if (!rawFilePath) {
-    exitAnnotateStartupFailure("Usage: plannotator annotate <file.md | file.txt | file.html | https://... | folder/>  [--markdown] [--no-jina] [--app] [--static] [--gate] [--json] [--hook] [--require-approval] [--result-file <path>]");
+    exitAnnotateStartupFailure(
+      "Usage: plannotator annotate <file.md | file.txt | file.html | https://... | folder/>  [--markdown] [--no-jina] [--app] [--static] [--gate] [--json] [--hook] [--require-approval] [--result-file <path>]"
+    );
   }
 
   // Use PLANNOTATOR_CWD if set (original working directory before script cd'd)
@@ -1549,9 +1890,11 @@ if (args[0] === "sessions") {
       forceStatic: staticFlag,
     });
 
-  let resolution: Awaited<ReturnType<typeof resolveAnnotateTarget>> | null = null;
+  let resolution: Awaited<ReturnType<typeof resolveAnnotateTarget>> | null =
+    null;
   if (targetTokens.length > 1) {
-    const bundlePath = (token: string) => probeAnnotateBundlePath(token, projectRoot);
+    const bundlePath = (token: string) =>
+      probeAnnotateBundlePath(token, projectRoot);
     const selection = selectAnnotateTokenTarget(targetTokens, annotateProbe, {
       bundlePath,
       pathExists: (token) => annotatePathExists(token, projectRoot),
@@ -1561,14 +1904,18 @@ if (args[0] === "sessions") {
       if (appFlag) exitAnnotateStartupFailure(LIVE_APP_REQUIRES_URL_MESSAGE);
       const checked = resolveAnnotateBundleFiles(
         selection.files.map((file) => file.value),
-        { convertHtml: renderMarkdownFlag },
+        { convertHtml: renderMarkdownFlag }
       );
       if (!checked.ok) exitAnnotateStartupFailure(checked.message);
-      console.error(`Files (${checked.files.length}): ${checked.files.map((file) => file.path).join(", ")}`);
+      console.error(
+        `Files (${checked.files.length}): ${checked.files.map((file) => file.path).join(", ")}`
+      );
       resolution = {
         ok: true,
         markdown: "",
-        absolutePath: annotateBundleRoot(checked.files.map((file) => file.path)),
+        absolutePath: annotateBundleRoot(
+          checked.files.map((file) => file.path)
+        ),
         annotateMode: "annotate-bundle",
         bundleFiles: checked.files,
         sourceConverted: false,
@@ -1577,9 +1924,14 @@ if (args[0] === "sessions") {
     } else if (selection.kind === "missing") {
       // A list of files with a typo in it: never review fewer files than
       // were named.
-      exitAnnotateStartupFailure(buildMissingAnnotateFilesMessage(selection.missing));
+      exitAnnotateStartupFailure(
+        buildMissingAnnotateFilesMessage(selection.missing)
+      );
     } else if (strictAnnotate) {
-      if (selection.kind === "single" && targetTokens.every((token) => bundlePath(token) !== null)) {
+      if (
+        selection.kind === "single" &&
+        targetTokens.every((token) => bundlePath(token) !== null)
+      ) {
         // The same file named twice (`a.md ./a.md`): that one file.
         resolution = await resolveOne(selection.candidate.value);
       } else {
@@ -1587,13 +1939,15 @@ if (args[0] === "sessions") {
         // by probe and stat only: nothing is fetched, probed live, or
         // reported as resolved before the refusal.
         if (annotateProbe(rawFilePath) === null) {
-          exitAnnotateStartupFailure(`File not found: ${stripAtPrefix(rawFilePath)}`);
+          exitAnnotateStartupFailure(
+            `File not found: ${stripAtPrefix(rawFilePath)}`
+          );
         }
         exitAnnotateStartupFailure(
           [
             `A strict annotate gate takes one target, or only existing file paths to review several files together. These arguments are neither: ${targetTokens.join(" ")}`,
             ANNOTATE_BUNDLE_HINT,
-          ].join("\n"),
+          ].join("\n")
         );
       }
     } else if (!strictAnnotate && selection.kind === "single") {
@@ -1601,8 +1955,16 @@ if (args[0] === "sessions") {
     } else if (!strictAnnotate && selection.kind === "multiple") {
       // This CLI opens several file paths as one review; the hint says so
       // (and its presence is how a host tells this CLI from an older one).
-      exitAnnotateStartupFailure(buildAmbiguousAnnotateArgsMessage(selection.candidates, { bundleHint: true }));
-    } else if (!strictAnnotate && selection.kind === "none" && selection.words.length > 1) {
+      exitAnnotateStartupFailure(
+        buildAmbiguousAnnotateArgsMessage(selection.candidates, {
+          bundleHint: true,
+        })
+      );
+    } else if (
+      !strictAnnotate &&
+      selection.kind === "none" &&
+      selection.words.length > 1
+    ) {
       // Content flags only: transport flags (--gate/--json/--hook) describe
       // this invocation's plumbing, and suggesting them would tell an agent
       // to start a blocking interactive gate from a plain re-run.
@@ -1675,14 +2037,18 @@ if (args[0] === "sessions") {
   // terminal treats tailnet publication; the server throw backstops this.
   if (liveAppResolved && tailscaleFlag) {
     exitAnnotateStartupFailure(
-      "Live app annotation is unavailable with --tailscale (the session is reachable across your tailnet). Run without --tailscale, or use --static to annotate a converted snapshot of the page.",
+      "Live app annotation is unavailable with --tailscale (the session is reachable across your tailnet). Run without --tailscale, or use --static to annotate a converted snapshot of the page."
     );
   }
 
   const annotateProject = (await detectProjectName()) ?? "_unknown";
   // What this session is of, in full: named by the ready file, the registry,
   // the --json record and the host result, never guessed from the words.
-  const annotateTarget = annotateDecisionTarget({ bundlePaths, folderPath, absolutePath });
+  const annotateTarget = annotateDecisionTarget({
+    bundlePaths,
+    folderPath,
+    absolutePath,
+  });
   setServerReadyTarget(annotateTarget);
 
   // Start the annotate server (reuses plan editor HTML)
@@ -1733,12 +2099,23 @@ if (args[0] === "sessions") {
 
       if (isRemote && sharingEnabled) {
         if (rawHtml) {
-          await writeRemoteShareLink("", shareBaseUrl, "annotate", "HTML document only", {
-            rawHtml: inlineHtmlLocalAssets(rawHtml, absolutePath),
-            pasteApiUrl,
-          }).catch(() => {});
+          await writeRemoteShareLink(
+            "",
+            shareBaseUrl,
+            "annotate",
+            "HTML document only",
+            {
+              rawHtml: inlineHtmlLocalAssets(rawHtml, absolutePath),
+              pasteApiUrl,
+            }
+          ).catch(() => {});
         } else if (markdown) {
-          await writeRemoteShareLink(markdown, shareBaseUrl, "annotate", "document only").catch(() => {});
+          await writeRemoteShareLink(
+            markdown,
+            shareBaseUrl,
+            "annotate",
+            "document only"
+          ).catch(() => {});
         }
       }
     },
@@ -1756,7 +2133,9 @@ if (args[0] === "sessions") {
       : folderPath
         ? `annotate-${path.basename(folderPath)}`
         : `annotate-${isUrl ? hostnameOrFallback(absolutePath) : path.basename(absolutePath)}`,
-    ...(targetText(annotateTarget) ? { target: targetText(annotateTarget) } : {}),
+    ...(targetText(annotateTarget)
+      ? { target: targetText(annotateTarget) }
+      : {}),
   });
 
   await completeAnnotateCommand({
@@ -1774,10 +2153,13 @@ if (args[0] === "sessions") {
             origin: detectedOrigin,
           };
       publishHostResult(annotateHostResult(outcome, hostContext));
-      emitAnnotateOutcome(outcome, { runtime: detectedOrigin, context: annotateContextLine(hostContext), target: annotateTarget });
+      emitAnnotateOutcome(outcome, {
+        runtime: detectedOrigin,
+        context: annotateContextLine(hostContext),
+        target: annotateTarget,
+      });
     },
   });
-
 } else if (args[0] === "annotate-last" || args[0] === "last") {
   // ============================================
   // ANNOTATE LAST MESSAGE MODE
@@ -1810,7 +2192,8 @@ if (args[0] === "sessions") {
   let copilotSessionDir: string | null = null;
   if (!stdinFlag && !isCodex && !isDroid && !isVibe) {
     copilotLockSessionDir = findCopilotSessionByAncestorPids();
-    copilotSessionDir = copilotLockSessionDir ??
+    copilotSessionDir =
+      copilotLockSessionDir ??
       (isCopilot ? findCopilotSessionForCwd(projectRoot) : null);
   }
   const copilotDetected = isCopilot || copilotSessionDir !== null;
@@ -1843,8 +2226,16 @@ if (args[0] === "sessions") {
       if (process.env.PLANNOTATOR_DEBUG) {
         console.error(`[DEBUG] Rollout: ${rolloutPath}`);
       }
-      const recent = getRecentCodexMessages(rolloutPath, RECENT_MESSAGES_LIMIT, { beforeActiveTurn: true })
-        .map((m) => ({ messageId: m.messageId, text: m.text, lineNumbers: [], timestamp: m.timestamp }));
+      const recent = getRecentCodexMessages(
+        rolloutPath,
+        RECENT_MESSAGES_LIMIT,
+        { beforeActiveTurn: true }
+      ).map((m) => ({
+        messageId: m.messageId,
+        text: m.text,
+        lineNumbers: [],
+        timestamp: m.timestamp,
+      }));
       if (recent.length > 0) {
         recentMessages = recent;
         lastMessage = recent[0];
@@ -1863,14 +2254,19 @@ if (args[0] === "sessions") {
     }
 
     const cwdLogs = findDroidSessionLogsForCwd(projectRoot);
-    const ancestorLogs = cwdLogs.length === 0
-      ? findDroidSessionLogsByAncestorWalk(projectRoot)
-      : [];
+    const ancestorLogs =
+      cwdLogs.length === 0
+        ? findDroidSessionLogsByAncestorWalk(projectRoot)
+        : [];
 
     if (process.env.PLANNOTATOR_DEBUG) {
-      console.error(`[DEBUG] Droid CWD session logs (mtime): ${cwdLogs.length ? cwdLogs.join(", ") : "(none)"}`);
+      console.error(
+        `[DEBUG] Droid CWD session logs (mtime): ${cwdLogs.length ? cwdLogs.join(", ") : "(none)"}`
+      );
       if (cwdLogs.length === 0) {
-        console.error(`[DEBUG] Droid ancestor walk: ${ancestorLogs.length ? ancestorLogs.join(", ") : "(none)"}`);
+        console.error(
+          `[DEBUG] Droid ancestor walk: ${ancestorLogs.length ? ancestorLogs.join(", ") : "(none)"}`
+        );
       }
     }
 
@@ -1879,7 +2275,10 @@ if (args[0] === "sessions") {
       console.error(`[DEBUG] Droid selected log: ${droidLog ?? "(none)"}`);
     }
     if (droidLog) {
-      recentMessages = getRecentRenderedMessages(droidLog, RECENT_MESSAGES_LIMIT);
+      recentMessages = getRecentRenderedMessages(
+        droidLog,
+        RECENT_MESSAGES_LIMIT
+      );
       lastMessage = recentMessages[0] ?? null;
     }
   } else if (copilotDetected) {
@@ -1888,12 +2287,23 @@ if (args[0] === "sessions") {
     // to the cwd heuristic.
     if (process.env.PLANNOTATOR_DEBUG) {
       console.error(`[DEBUG] Copilot detected, project root: ${projectRoot}`);
-      console.error(`[DEBUG] Copilot ancestor lock session: ${copilotLockSessionDir ?? "(none)"}`);
-      console.error(`[DEBUG] Copilot selected session: ${copilotSessionDir ?? "(none)"}`);
+      console.error(
+        `[DEBUG] Copilot ancestor lock session: ${copilotLockSessionDir ?? "(none)"}`
+      );
+      console.error(
+        `[DEBUG] Copilot selected session: ${copilotSessionDir ?? "(none)"}`
+      );
     }
     if (copilotSessionDir) {
-      recentMessages = getRecentCopilotMessages(copilotSessionDir, RECENT_MESSAGES_LIMIT)
-        .map((m) => ({ messageId: m.messageId, text: m.text, lineNumbers: [], timestamp: m.timestamp }));
+      recentMessages = getRecentCopilotMessages(
+        copilotSessionDir,
+        RECENT_MESSAGES_LIMIT
+      ).map((m) => ({
+        messageId: m.messageId,
+        text: m.text,
+        lineNumbers: [],
+        timestamp: m.timestamp,
+      }));
       lastMessage = recentMessages[0] ?? null;
     }
   } else if (isVibe) {
@@ -1908,8 +2318,15 @@ if (args[0] === "sessions") {
       console.error(`[DEBUG] Vibe selected log: ${vibeLog ?? "(none)"}`);
     }
     if (vibeLog) {
-      recentMessages = getRecentVibeMessages(vibeLog, RECENT_MESSAGES_LIMIT)
-        .map((m) => ({ messageId: m.messageId, text: m.text, lineNumbers: [], timestamp: m.timestamp }));
+      recentMessages = getRecentVibeMessages(
+        vibeLog,
+        RECENT_MESSAGES_LIMIT
+      ).map((m) => ({
+        messageId: m.messageId,
+        text: m.text,
+        lineNumbers: [],
+        timestamp: m.timestamp,
+      }));
       lastMessage = recentMessages[0] ?? null;
     }
   } else {
@@ -1928,15 +2345,21 @@ if (args[0] === "sessions") {
       if (lastMessage) return;
       const paths = getPaths();
       if (process.env.PLANNOTATOR_DEBUG) {
-        console.error(`[DEBUG] ${label}: ${paths.length ? paths.join(", ") : "(none)"}`);
+        console.error(
+          `[DEBUG] ${label}: ${paths.length ? paths.join(", ") : "(none)"}`
+        );
       }
       for (const logPath of paths) {
         // Claude Code transcripts are trees: `/rewind` re-parents the next
         // message rather than truncating, so a file-order read returns
         // orphaned messages. Follow the id chain instead.
-        const recent = getRecentRenderedMessages(logPath, RECENT_MESSAGES_LIMIT, {
-          activeBranchOnly: true,
-        });
+        const recent = getRecentRenderedMessages(
+          logPath,
+          RECENT_MESSAGES_LIMIT,
+          {
+            activeBranchOnly: true,
+          }
+        );
         if (recent.length > 0) {
           recentMessages = recent;
           lastMessage = recent[0];
@@ -1947,13 +2370,16 @@ if (args[0] === "sessions") {
 
     const resolution = resolveClaudeSessionLog({ cwd: projectRoot });
     if (resolution.status === "identified") {
-      tryLogCandidates(
-        `Claude session metadata (${resolution.source})`,
-        () => resolution.logPath ? [resolution.logPath] : [],
+      tryLogCandidates(`Claude session metadata (${resolution.source})`, () =>
+        resolution.logPath ? [resolution.logPath] : []
       );
     } else if (resolution.status === "unavailable") {
-      tryLogCandidates("CWD slug match (mtime)", () => findSessionLogsForCwd(projectRoot));
-      tryLogCandidates("Directory ancestor walk", () => findSessionLogsByAncestorWalk(projectRoot));
+      tryLogCandidates("CWD slug match (mtime)", () =>
+        findSessionLogsForCwd(projectRoot)
+      );
+      tryLogCandidates("Directory ancestor walk", () =>
+        findSessionLogsByAncestorWalk(projectRoot)
+      );
     }
     if (!lastMessage) {
       const reason = describeClaudeSessionResolutionFailure(resolution);
@@ -1962,14 +2388,18 @@ if (args[0] === "sessions") {
   }
 
   if (!lastMessage) {
-    console.error(stdinFlag
-      ? "No message content received on stdin."
-      : "No rendered assistant message found in session logs.");
+    console.error(
+      stdinFlag
+        ? "No message content received on stdin."
+        : "No rendered assistant message found in session logs."
+    );
     process.exit(1);
   }
 
   if (process.env.PLANNOTATOR_DEBUG) {
-    console.error(`[DEBUG] Found message ${lastMessage.messageId} (${lastMessage.text.length} chars)`);
+    console.error(
+      `[DEBUG] Found message ${lastMessage.messageId} (${lastMessage.text.length} chars)`
+    );
   }
 
   const annotatedMessage = lastMessage;
@@ -1977,9 +2407,14 @@ if (args[0] === "sessions") {
 
   // Only ship the picker list when there's a choice to make. The client uses
   // its presence (length > 1) as the signal to render the picker UI.
-  const pickerMessages = recentMessages.length > 1
-    ? recentMessages.map((m) => ({ messageId: m.messageId, text: m.text, timestamp: m.timestamp }))
-    : undefined;
+  const pickerMessages =
+    recentMessages.length > 1
+      ? recentMessages.map((m) => ({
+          messageId: m.messageId,
+          text: m.text,
+          timestamp: m.timestamp,
+        }))
+      : undefined;
 
   const server = await startAnnotateServer({
     markdown: annotatedMessage.text,
@@ -2011,7 +2446,12 @@ if (args[0] === "sessions") {
       handleAnnotateServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled) {
-        await writeRemoteShareLink(annotatedMessage.text, shareBaseUrl, "annotate", "message only").catch(() => {});
+        await writeRemoteShareLink(
+          annotatedMessage.text,
+          shareBaseUrl,
+          "annotate",
+          "message only"
+        ).catch(() => {});
       }
     },
   });
@@ -2032,10 +2472,11 @@ if (args[0] === "sessions") {
 
   server.stop();
 
-  publishHostResult(annotateHostResult(result, { kind: "last", origin: detectedOrigin }));
+  publishHostResult(
+    annotateHostResult(result, { kind: "last", origin: detectedOrigin })
+  );
   emitAnnotateOutcome(result, { runtime: detectedOrigin });
   process.exit(0);
-
 } else if (args[0] === "guide") {
   // ============================================
   // GUIDE TOOLS: list saved guides, export portable HTML, share links
@@ -2043,11 +2484,14 @@ if (args[0] === "sessions") {
   // The guide CLI parses its own flags, and `--json` is one of them; `args`
   // had the annotate gate flags (`--json` included) stripped above, so hand
   // it everything after "guide" from the raw argv instead.
-  const result = await runGuideCli(rawArgs.slice(rawArgs.indexOf("guide") + 1), process.env, process.env.PLANNOTATOR_CWD || process.cwd());
+  const result = await runGuideCli(
+    rawArgs.slice(rawArgs.indexOf("guide") + 1),
+    process.env,
+    process.env.PLANNOTATOR_CWD || process.cwd()
+  );
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   process.exit(result.code);
-
 } else if (args[0] === "archive") {
   // ============================================
   // ARCHIVE BROWSER MODE
@@ -2082,7 +2526,6 @@ if (args[0] === "sessions") {
   await Bun.sleep(500);
   server.stop();
   process.exit(0);
-
 } else if (args[0] === "opencode-plan") {
   // ============================================
   // OPENCODE PLUGIN PLAN REVIEW MODE
@@ -2092,10 +2535,10 @@ if (args[0] === "sessions") {
   // that cannot import Bun-only server modules directly.
 
   const inputJson = await Bun.stdin.text();
-  const input = parseOpenCodeBridgeInput<{ plan?: unknown; timeoutSeconds?: unknown }>(
-    "opencode-plan",
-    inputJson,
-  );
+  const input = parseOpenCodeBridgeInput<{
+    plan?: unknown;
+    timeoutSeconds?: unknown;
+  }>("opencode-plan", inputJson);
 
   const planContent = typeof input.plan === "string" ? input.plan : "";
   if (!planContent.trim()) {
@@ -2103,11 +2546,14 @@ if (args[0] === "sessions") {
     process.exit(1);
   }
 
-  const timeoutSeconds = input.timeoutSeconds === null
-    ? null
-    : typeof input.timeoutSeconds === "number" && Number.isFinite(input.timeoutSeconds) && input.timeoutSeconds > 0
-      ? input.timeoutSeconds
-      : null;
+  const timeoutSeconds =
+    input.timeoutSeconds === null
+      ? null
+      : typeof input.timeoutSeconds === "number" &&
+          Number.isFinite(input.timeoutSeconds) &&
+          input.timeoutSeconds > 0
+        ? input.timeoutSeconds
+        : null;
 
   const planProject = (await detectProjectName()) ?? "_unknown";
   const bridgeSharingEnabled = getBridgeSharingEnabled(input);
@@ -2125,7 +2571,12 @@ if (args[0] === "sessions") {
       await handleServerReady(url, isRemote, port);
 
       if (isRemote && bridgeSharingEnabled) {
-        await writeRemoteShareLink(planContent, bridgeShareBaseUrl, "review the plan", "plan only").catch(() => {});
+        await writeRemoteShareLink(
+          planContent,
+          bridgeShareBaseUrl,
+          "review the plan",
+          "plan only"
+        ).catch(() => {});
       }
     },
   });
@@ -2155,16 +2606,20 @@ if (args[0] === "sessions") {
     await server.stop();
   }
 
-  console.log(JSON.stringify({
-    approved: result.approved,
-    ...(result.feedback && { feedback: result.feedback }),
-    ...(result.savedPath && { savedPath: result.savedPath }),
-    ...(result.agentSwitch && { agentSwitch: result.agentSwitch }),
-    ...(result.answersOnly && { answersOnly: true }),
-  }));
+  console.log(
+    JSON.stringify({
+      approved: result.approved,
+      ...(result.feedback && { feedback: result.feedback }),
+      ...(result.savedPath && { savedPath: result.savedPath }),
+      ...(result.agentSwitch && { agentSwitch: result.agentSwitch }),
+      ...(result.answersOnly && { answersOnly: true }),
+    })
+  );
   process.exit(0);
-
-} else if (args[0] === "opencode-review" || args[0] === "opencode-review-directory") {
+} else if (
+  args[0] === "opencode-review" ||
+  args[0] === "opencode-review-directory"
+) {
   // ============================================
   // OPENCODE PLUGIN CODE REVIEW MODE
   // ============================================
@@ -2173,11 +2628,13 @@ if (args[0] === "sessions") {
   // in a host that cannot import Bun-only server modules directly.
 
   const inputJson = await Bun.stdin.text();
-  const input = parseOpenCodeBridgeInput<{ arguments?: unknown; supportsApprovalNotes?: unknown }>(
-    "opencode-review",
-    inputJson,
+  const input = parseOpenCodeBridgeInput<{
+    arguments?: unknown;
+    supportsApprovalNotes?: unknown;
+  }>("opencode-review", inputJson);
+  const reviewArgs = parseReviewArgs(
+    typeof input.arguments === "string" ? input.arguments : ""
   );
-  const reviewArgs = parseReviewArgs(typeof input.arguments === "string" ? input.arguments : "");
   // Same refusal as the direct `review` branch. Errors go to stderr so the
   // bridge's machine-readable stdout contract stays untouched.
   if (reviewArgs.errors.length > 0) {
@@ -2186,13 +2643,18 @@ if (args[0] === "sessions") {
     process.exit(1);
   }
   const urlArg = reviewArgs.prUrl;
-  const reviewDirectory = resolveCliReviewDirectory(reviewArgs, process.env.PLANNOTATOR_CWD || process.cwd());
-  let reviewCwd = reviewDirectory ?? (process.env.PLANNOTATOR_CWD || process.cwd());
+  const reviewDirectory = resolveCliReviewDirectory(
+    reviewArgs,
+    process.env.PLANNOTATOR_CWD || process.cwd()
+  );
+  let reviewCwd =
+    reviewDirectory ?? (process.env.PLANNOTATOR_CWD || process.cwd());
   const isPRMode = urlArg !== undefined;
   // Caller-pinned open state (--base/--diff-type through the plugin's
   // verbatim rawArgs forward) — session-only seed, mirrors the direct
   // `review` branch.
-  const openStatePinned = reviewArgs.base !== undefined || reviewArgs.diffType !== undefined;
+  const openStatePinned =
+    reviewArgs.base !== undefined || reviewArgs.diffType !== undefined;
   let initialBaseFromFlags: string | undefined;
 
   let rawPatch: string;
@@ -2201,10 +2663,14 @@ if (args[0] === "sessions") {
   let initialFingerprint: string | undefined;
   let initialFileIdentities: Record<string, string> | undefined;
   let userDiffType: DiffType | WorkspaceDiffType | undefined;
-  let gitContext: Awaited<ReturnType<typeof prepareLocalReviewDiff>>["gitContext"] | undefined;
+  let gitContext:
+    | Awaited<ReturnType<typeof prepareLocalReviewDiff>>["gitContext"]
+    | undefined;
   let prMetadata: Awaited<ReturnType<typeof fetchPR>>["metadata"] | undefined;
   let prPatchIncomplete = false;
-  let workspace: Awaited<ReturnType<typeof buildLocalWorkspaceReview>> | undefined;
+  let workspace:
+    | Awaited<ReturnType<typeof buildLocalWorkspaceReview>>
+    | undefined;
   let agentCwd: string | undefined;
   let patchBacking: PatchBacking | undefined;
 
@@ -2212,10 +2678,15 @@ if (args[0] === "sessions") {
     if (reviewArgs.patchFile === "-") {
       // The bridge's stdin carries the input JSON; a stdin patch has no
       // channel. Direct `plannotator review --patch-file -` remains the way.
-      console.error("--patch-file - (stdin) is not available through the OpenCode bridge; pass a file path");
+      console.error(
+        "--patch-file - (stdin) is not available through the OpenCode bridge; pass a file path"
+      );
       process.exit(1);
     }
-    const patch = await readStaticPatch(reviewArgs.patchFile, process.env.PLANNOTATOR_CWD || process.cwd());
+    const patch = await readStaticPatch(
+      reviewArgs.patchFile,
+      process.env.PLANNOTATOR_CWD || process.cwd()
+    );
     rawPatch = patch.rawPatch;
     gitRef = patch.gitRef;
     userDiffType = "static-patch";
@@ -2232,13 +2703,17 @@ if (args[0] === "sessions") {
       process.exit(1);
     }
 
-    console.error(`Fetching ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)} from ${getDisplayRepo(prRef)}...`);
+    console.error(
+      `Fetching ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)} from ${getDisplayRepo(prRef)}...`
+    );
 
     try {
       await checkPRAuth(prRef);
     } catch (err) {
       const cliName = getCliName(prRef);
-      console.error(err instanceof Error ? err.message : `${cliName} auth check failed`);
+      console.error(
+        err instanceof Error ? err.message : `${cliName} auth check failed`
+      );
       process.exit(1);
     }
 
@@ -2249,7 +2724,11 @@ if (args[0] === "sessions") {
       prMetadata = pr.metadata;
       prPatchIncomplete = pr.patchIncomplete ?? false;
     } catch (err) {
-      console.error(err instanceof Error ? err.message : `Failed to fetch ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`);
+      console.error(
+        err instanceof Error
+          ? err.message
+          : `Failed to fetch ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`
+      );
       process.exit(1);
     }
   } else {
@@ -2257,7 +2736,8 @@ if (args[0] === "sessions") {
 
     const config = loadConfig();
     const managedVcs = await detectManagedVcs(reviewCwd, reviewArgs.vcsType);
-    if (reviewDirectory) reviewCwd = await managedVcs?.getRoot?.(reviewCwd) ?? reviewCwd;
+    if (reviewDirectory)
+      reviewCwd = (await managedVcs?.getRoot?.(reviewCwd)) ?? reviewCwd;
     const cwd = reviewCwd;
     const forcedVcs = !!reviewArgs.vcsType && reviewArgs.vcsType !== "auto";
 
@@ -2289,7 +2769,8 @@ if (args[0] === "sessions") {
       gitRef = diffResult.gitRef;
       diffError = diffResult.error;
       initialFingerprint = diffResult.fingerprint;
-      if (openState.requestedBase !== undefined) initialBaseFromFlags = diffResult.base;
+      if (openState.requestedBase !== undefined)
+        initialBaseFromFlags = diffResult.base;
       initialFileIdentities = diffResult.fileIdentities;
     } else {
       await resolveCliReviewOpenState(reviewArgs, {
@@ -2303,7 +2784,9 @@ if (args[0] === "sessions") {
         hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
       });
       if (workspace.repos.length === 0) {
-        console.error("Not in a VCS repo and no nested Git/JJ/GitButler repositories were found.");
+        console.error(
+          "Not in a VCS repo and no nested Git/JJ/GitButler repositories were found."
+        );
         process.exit(1);
       }
       rawPatch = workspace.rawPatch;
@@ -2316,7 +2799,9 @@ if (args[0] === "sessions") {
 
   const bridgeSharingEnabled = getBridgeSharingEnabled(input);
   const bridgeShareBaseUrl = getBridgeShareBaseUrl(input);
-  const reviewProject = (await detectProjectName(reviewDirectory ? reviewCwd : undefined)) ?? "_unknown";
+  const reviewProject =
+    (await detectProjectName(reviewDirectory ? reviewCwd : undefined)) ??
+    "_unknown";
   // What this review is of, in full: the ready file and the JSON record name
   // it, so the plugin's decision message never guesses it from words.
   const reviewTarget = reviewDecisionTarget({
@@ -2359,7 +2844,8 @@ if (args[0] === "sessions") {
     // stays false, and no approve-carrying item renders — a new binary can
     // never trick an old bridge into dropping a reviewer's note.
     approvalNotesSupported:
-      supportsReviewApprovalNotes("opencode") && input.supportsApprovalNotes === true,
+      supportsReviewApprovalNotes("opencode") &&
+      input.supportsApprovalNotes === true,
     htmlContent: reviewHtmlContent,
     opencodeClient: makeOpenCodeBridgeClient(input.agents),
     onReady: (url, isRemote, port) => {
@@ -2374,9 +2860,10 @@ if (args[0] === "sessions") {
     mode: "review",
     project: reviewProject,
     startedAt: new Date().toISOString(),
-    label: isPRMode && prMetadata
-      ? `${getMRLabel(prMetadata).toLowerCase()}-review-${getDisplayRepo(prMetadata)}${getMRNumberLabel(prMetadata)}`
-      : `review-${reviewProject}`,
+    label:
+      isPRMode && prMetadata
+        ? `${getMRLabel(prMetadata).toLowerCase()}-review-${getDisplayRepo(prMetadata)}${getMRNumberLabel(prMetadata)}`
+        : `review-${reviewProject}`,
     ...(reviewTarget ? { target: reviewTarget } : {}),
   });
 
@@ -2384,27 +2871,35 @@ if (args[0] === "sessions") {
   await Bun.sleep(1500);
   server.stop();
 
-  console.log(JSON.stringify({
-    decision: result.exit
-      ? "dismissed"
-      : result.approved
-        ? "approved"
-        : "annotated",
-    approved: result.approved,
-    isPRMode,
-    // Always a boolean, so the plugin can tell "not a platform post" from an
-    // older CLI that never sends the field (it then falls back to isPRMode).
-    platform: result.platform === true,
-    ...(result.feedback && { feedback: withReviewDirectory(result.feedback, result.reviewDirectory) }),
-    ...(result.agentSwitch && { agentSwitch: result.agentSwitch }),
-    // Additive: the plugin's decision heading names the count ("· 3 comments").
-    ...(!result.exit && Array.isArray(result.annotations) && { annotationCount: result.annotations.length }),
-    // Additive: what was reviewed, in full, for the decision message's Target
-    // line, as the server shows it at decision time (after any PR switch).
-    ...((result.target ?? reviewTarget) ? { target: result.target ?? reviewTarget } : {}),
-  }));
+  console.log(
+    JSON.stringify({
+      decision: result.exit
+        ? "dismissed"
+        : result.approved
+          ? "approved"
+          : "annotated",
+      approved: result.approved,
+      isPRMode,
+      // Always a boolean, so the plugin can tell "not a platform post" from an
+      // older CLI that never sends the field (it then falls back to isPRMode).
+      platform: result.platform === true,
+      ...(result.feedback && {
+        feedback: withReviewDirectory(result.feedback, result.reviewDirectory),
+      }),
+      ...(result.agentSwitch && { agentSwitch: result.agentSwitch }),
+      // Additive: the plugin's decision heading names the count ("· 3 comments").
+      ...(!result.exit &&
+        Array.isArray(result.annotations) && {
+          annotationCount: result.annotations.length,
+        }),
+      // Additive: what was reviewed, in full, for the decision message's Target
+      // line, as the server shows it at decision time (after any PR switch).
+      ...((result.target ?? reviewTarget)
+        ? { target: result.target ?? reviewTarget }
+        : {}),
+    })
+  );
   process.exit(0);
-
 } else if (args[0] === "opencode-annotate-last") {
   // ============================================
   // OPENCODE PLUGIN ANNOTATE LAST MESSAGE MODE
@@ -2418,24 +2913,42 @@ if (args[0] === "sessions") {
 
   const recentMessages = Array.isArray(input.recentMessages)
     ? input.recentMessages
-        .map((message): { messageId: string; text: string; timestamp?: string } | null => {
-          if (!message || typeof message !== "object") return null;
-          const record = message as Record<string, unknown>;
-          if (typeof record.text !== "string" || !record.text.trim()) return null;
-          return {
-            messageId: typeof record.messageId === "string" && record.messageId
-              ? record.messageId
-              : crypto.randomUUID(),
-            text: record.text,
-            ...(typeof record.timestamp === "string" && { timestamp: record.timestamp }),
-          };
-        })
-        .filter((message): message is { messageId: string; text: string; timestamp?: string } => message !== null)
+        .map(
+          (
+            message
+          ): { messageId: string; text: string; timestamp?: string } | null => {
+            if (!message || typeof message !== "object") return null;
+            const record = message as Record<string, unknown>;
+            if (typeof record.text !== "string" || !record.text.trim())
+              return null;
+            return {
+              messageId:
+                typeof record.messageId === "string" && record.messageId
+                  ? record.messageId
+                  : crypto.randomUUID(),
+              text: record.text,
+              ...(typeof record.timestamp === "string" && {
+                timestamp: record.timestamp,
+              }),
+            };
+          }
+        )
+        .filter(
+          (
+            message
+          ): message is {
+            messageId: string;
+            text: string;
+            timestamp?: string;
+          } => message !== null
+        )
     : [];
 
   const lastMessage = recentMessages[0] ?? null;
   if (!lastMessage) {
-    console.error("No assistant message found in opencode-annotate-last input.");
+    console.error(
+      "No assistant message found in opencode-annotate-last input."
+    );
     process.exit(1);
   }
 
@@ -2495,7 +3008,6 @@ if (args[0] === "sessions") {
 
   emitOpenCodeAnnotateOutcome(result);
   process.exit(0);
-
 } else if (args[0] === "copilot-plan") {
   // ============================================
   // COPILOT CLI PLAN INTERCEPTION MODE
@@ -2506,7 +3018,13 @@ if (args[0] === "sessions") {
   // No output = allow the tool call to proceed.
 
   const eventJson = await Bun.stdin.text();
-  let event: { toolName: string; toolArgs: string; cwd: string; timestamp: number; sessionId?: string };
+  let event: {
+    toolName: string;
+    toolArgs: string;
+    cwd: string;
+    timestamp: number;
+    sessionId?: string;
+  };
 
   try {
     event = JSON.parse(eventJson);
@@ -2541,7 +3059,12 @@ if (args[0] === "sessions") {
       handleServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled) {
-        await writeRemoteShareLink(planContent, shareBaseUrl, "review the plan", "plan only").catch(() => {});
+        await writeRemoteShareLink(
+          planContent,
+          shareBaseUrl,
+          "review the plan",
+          "plan only"
+        ).catch(() => {});
       }
     },
   });
@@ -2562,23 +3085,31 @@ if (args[0] === "sessions") {
 
   // Output Copilot CLI permission decision format
   if (result.approved) {
-    console.log(JSON.stringify({
-      permissionDecision: "allow",
-    }));
+    console.log(
+      JSON.stringify({
+        permissionDecision: "allow",
+      })
+    );
   } else {
-    const feedback = composePlanDeniedMessage("copilot-cli", undefined, {
-      toolName: getPlanToolName("copilot-cli"),
-      planFileRule: "",
-      feedback: result.feedback || "Plan changes requested",
-    }, { answersOnly: result.answersOnly });
-    console.log(JSON.stringify({
-      permissionDecision: "deny",
-      permissionDecisionReason: feedback,
-    }));
+    const feedback = composePlanDeniedMessage(
+      "copilot-cli",
+      undefined,
+      {
+        toolName: getPlanToolName("copilot-cli"),
+        planFileRule: "",
+        feedback: result.feedback || "Plan changes requested",
+      },
+      { answersOnly: result.answersOnly }
+    );
+    console.log(
+      JSON.stringify({
+        permissionDecision: "deny",
+        permissionDecisionReason: feedback,
+      })
+    );
   }
 
   process.exit(0);
-
 } else if (args[0] === "copilot-last") {
   // ============================================
   // COPILOT CLI ANNOTATE LAST MESSAGE MODE
@@ -2594,7 +3125,9 @@ if (args[0] === "sessions") {
   // heuristic can pick a stale session when several exist for one repo.
   const lockSessionDir = findCopilotSessionByAncestorPids();
   if (process.env.PLANNOTATOR_DEBUG) {
-    console.error(`[DEBUG] Ancestor lock session: ${lockSessionDir ?? "(none)"}`);
+    console.error(
+      `[DEBUG] Ancestor lock session: ${lockSessionDir ?? "(none)"}`
+    );
   }
 
   const sessionDir = lockSessionDir ?? findCopilotSessionForCwd(projectRoot);
@@ -2646,7 +3179,12 @@ if (args[0] === "sessions") {
       handleAnnotateServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled) {
-        await writeRemoteShareLink(msg.text, shareBaseUrl, "annotate", "message only").catch(() => {});
+        await writeRemoteShareLink(
+          msg.text,
+          shareBaseUrl,
+          "annotate",
+          "message only"
+        ).catch(() => {});
       }
     },
   });
@@ -2667,7 +3205,6 @@ if (args[0] === "sessions") {
 
   emitAnnotateOutcome(result, { runtime: "copilot-cli" });
   process.exit(0);
-
 } else if (args[0] === "improve-context") {
   // ============================================
   // IMPROVEMENT HOOK CONTEXT INJECTION MODE
@@ -2690,15 +3227,16 @@ if (args[0] === "sessions") {
 
   if (context === null) process.exit(0);
 
-  console.log(JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      additionalContext: context,
-    },
-  }));
+  console.log(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        additionalContext: context,
+      },
+    })
+  );
 
   process.exit(0);
-
 } else if (args[0] === "claude-mod-plan") {
   // ============================================
   // CLAUDE CODE MOD PLAN REVIEW (internal)
@@ -2712,7 +3250,9 @@ if (args[0] === "sessions") {
 
   const input = parseModPlanInput(await Bun.stdin.text());
   if (!input) {
-    console.error("claude-mod-plan: expected { plan, planFilePath?, permissionMode?, revisionFile? } JSON on stdin");
+    console.error(
+      "claude-mod-plan: expected { plan, planFilePath?, permissionMode?, revisionFile? } JSON on stdin"
+    );
     process.exit(1);
   }
 
@@ -2732,7 +3272,12 @@ if (args[0] === "sessions") {
     onReady: async (url, isRemote, port) => {
       handleServerReady(url, isRemote, port);
       if (isRemote && sharingEnabled) {
-        await writeRemoteShareLink(input.plan, shareBaseUrl, "review the plan", "plan only").catch(() => {});
+        await writeRemoteShareLink(
+          input.plan,
+          shareBaseUrl,
+          "review the plan",
+          "plan only"
+        ).catch(() => {});
       }
     },
   });
@@ -2757,9 +3302,18 @@ if (args[0] === "sessions") {
         lastRevisionSeq = revision.seq;
         const pushed = server.updatePlan(revision.plan);
         if (pushed) currentPlan = revision.plan;
-        writeModPlanRevisionAck(revisionFile, pushed
-          ? { seq: revision.seq, accepted: true, revision: pushed.revision, version: pushed.version, unchanged: pushed.unchanged }
-          : { seq: revision.seq, accepted: false });
+        writeModPlanRevisionAck(
+          revisionFile,
+          pushed
+            ? {
+                seq: revision.seq,
+                accepted: true,
+                revision: pushed.revision,
+                version: pushed.version,
+                unchanged: pushed.unchanged,
+              }
+            : { seq: revision.seq, accepted: false }
+        );
       }, 500)
     : null;
 
@@ -2770,11 +3324,13 @@ if (args[0] === "sessions") {
 
   // updatePlan refuses once a decision is claimed, so `currentPlan` is the
   // exact text the reviewer decided on.
-  const record = planHostResult(result, { approvedPlan: currentPlan, planFilePath: input.planFilePath });
+  const record = planHostResult(result, {
+    approvedPlan: currentPlan,
+    planFilePath: input.planFilePath,
+  });
   publishHostResult(record);
   console.log(JSON.stringify(record));
   process.exit(0);
-
 } else {
   // ============================================
   // PLAN REVIEW MODE (default)
@@ -2795,9 +3351,10 @@ if (args[0] === "sessions") {
   }
 
   if (event.hook_event_name === "Stop") {
-    const transcriptPath = typeof event.transcript_path === "string" && event.transcript_path
-      ? event.transcript_path
-      : null;
+    const transcriptPath =
+      typeof event.transcript_path === "string" && event.transcript_path
+        ? event.transcript_path
+        : null;
     // A thread can span multiple rollout files, but the Stop hook asks a
     // TURN-level question and the current turn can only live in the newest
     // segment. Take the first existing candidate only — never fall back to an
@@ -2824,8 +3381,17 @@ if (args[0] === "sessions") {
     // a truncated or foreign payload and must still fail closed, so it is passed
     // through as a blank string rather than collapsed to "absent".
     const rawTurnId = event.turn_id;
-    const { plan: latestPlan, skipReason, fallbackTurnId } = resolveCodexStopPlan(rolloutPath, {
-      turnId: rawTurnId === undefined ? undefined : typeof rawTurnId === "string" ? rawTurnId : "",
+    const {
+      plan: latestPlan,
+      skipReason,
+      fallbackTurnId,
+    } = resolveCodexStopPlan(rolloutPath, {
+      turnId:
+        rawTurnId === undefined
+          ? undefined
+          : typeof rawTurnId === "string"
+            ? rawTurnId
+            : "",
       stopHookActive: !!event.stop_hook_active,
     });
     if (skipReason) {
@@ -2851,7 +3417,12 @@ if (args[0] === "sessions") {
         handleServerReady(url, isRemote, port);
 
         if (isRemote && sharingEnabled) {
-          await writeRemoteShareLink(latestPlan.text, shareBaseUrl, "review the plan", "plan only").catch(() => {});
+          await writeRemoteShareLink(
+            latestPlan.text,
+            shareBaseUrl,
+            "review the plan",
+            "plan only"
+          ).catch(() => {});
         }
       },
     });
@@ -2876,11 +3447,16 @@ if (args[0] === "sessions") {
       console.log(
         JSON.stringify({
           decision: "block",
-          reason: composePlanDeniedMessage("codex", undefined, {
-            toolName: getPlanToolName("codex"),
-            planFileRule: "",
-            feedback: result.feedback || "Plan changes requested",
-          }, { answersOnly: result.answersOnly }),
+          reason: composePlanDeniedMessage(
+            "codex",
+            undefined,
+            {
+              toolName: getPlanToolName("codex"),
+              planFileRule: "",
+              feedback: result.feedback || "Plan changes requested",
+            },
+            { answersOnly: result.answersOnly }
+          ),
         })
       );
     }
@@ -2896,11 +3472,16 @@ if (args[0] === "sessions") {
   // exit_plan_mode is unambiguous vs Claude/Gemini); PLANNOTATOR_ORIGIN=
   // mistral-vibe remains the manual override above.
   const isVibeExitPlanMode =
-    event.hook_event_name === "pre_tool" && event.tool_name === "exit_plan_mode";
+    event.hook_event_name === "pre_tool" &&
+    event.tool_name === "exit_plan_mode";
   if (isVibeExitPlanMode) {
     const vibeTranscript =
-      typeof event.transcript_path === "string" ? event.transcript_path : undefined;
-    const vibePlanContent = resolveLatestVibePlan({ transcriptPath: vibeTranscript });
+      typeof event.transcript_path === "string"
+        ? event.transcript_path
+        : undefined;
+    const vibePlanContent = resolveLatestVibePlan({
+      transcriptPath: vibeTranscript,
+    });
     if (!vibePlanContent) {
       console.error(
         "No plan file found in $VIBE_HOME/plans. Vibe may not have written the plan yet, or VIBE_HOME is set to a non-default location."
@@ -2920,7 +3501,12 @@ if (args[0] === "sessions") {
       onReady: async (url, isRemote, port) => {
         handleServerReady(url, isRemote, port);
         if (isRemote && sharingEnabled) {
-          await writeRemoteShareLink(vibePlanContent, shareBaseUrl, "review the plan", "plan only").catch(() => {});
+          await writeRemoteShareLink(
+            vibePlanContent,
+            shareBaseUrl,
+            "review the plan",
+            "plan only"
+          ).catch(() => {});
         }
       },
     });
@@ -2945,11 +3531,16 @@ if (args[0] === "sessions") {
       console.log(
         JSON.stringify({
           decision: "deny",
-          reason: composePlanDeniedMessage("mistral-vibe", undefined, {
-            toolName: getPlanToolName("mistral-vibe"),
-            planFileRule: "",
-            feedback: vibeResult.feedback || "Plan changes requested",
-          }, { answersOnly: vibeResult.answersOnly }),
+          reason: composePlanDeniedMessage(
+            "mistral-vibe",
+            undefined,
+            {
+              toolName: getPlanToolName("mistral-vibe"),
+              planFileRule: "",
+              feedback: vibeResult.feedback || "Plan changes requested",
+            },
+            { answersOnly: vibeResult.answersOnly }
+          ),
         })
       );
     }
@@ -2963,7 +3554,8 @@ if (args[0] === "sessions") {
   let planFilename = "";
 
   // Detect harness: Gemini sends plan_filename (file on disk), Claude Code sends plan (inline)
-  planFilename = event.tool_input?.plan_filename || event.tool_input?.plan_path || "";
+  planFilename =
+    event.tool_input?.plan_filename || event.tool_input?.plan_path || "";
   isGemini = !!planFilename;
 
   if (isGemini) {
@@ -2971,7 +3563,12 @@ if (args[0] === "sessions") {
     // transcript_path = <projectTempDir>/chats/session-...json
     // plan lives at   = <projectTempDir>/<session_id>/plans/<plan_filename>
     const projectTempDir = path.dirname(path.dirname(event.transcript_path));
-    const planFilePath = path.join(projectTempDir, event.session_id, "plans", planFilename);
+    const planFilePath = path.join(
+      projectTempDir,
+      event.session_id,
+      "plans",
+      planFilename
+    );
     planContent = await Bun.file(planFilePath).text();
   } else {
     planContent = resolveClaudePlan(event.tool_input);
@@ -3001,7 +3598,12 @@ if (args[0] === "sessions") {
       handleServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled) {
-        await writeRemoteShareLink(planContent, shareBaseUrl, "review the plan", "plan only").catch(() => {});
+        await writeRemoteShareLink(
+          planContent,
+          shareBaseUrl,
+          "review the plan",
+          "plan only"
+        ).catch(() => {});
       }
     },
   });
@@ -3028,16 +3630,28 @@ if (args[0] === "sessions") {
   // Output decision in the appropriate format for the harness
   if (isGemini) {
     if (result.approved) {
-      console.log(result.feedback ? JSON.stringify({ systemMessage: result.feedback }) : "{}");
+      console.log(
+        result.feedback
+          ? JSON.stringify({ systemMessage: result.feedback })
+          : "{}"
+      );
     } else {
       console.log(
         JSON.stringify({
           decision: "deny",
-          reason: composePlanDeniedMessage("gemini-cli", undefined, {
-            toolName: getPlanToolName("gemini-cli"),
-            planFileRule: buildPlanFileRule(getPlanToolName("gemini-cli"), planFilename),
-            feedback: result.feedback || "Plan changes requested",
-          }, { answersOnly: result.answersOnly }),
+          reason: composePlanDeniedMessage(
+            "gemini-cli",
+            undefined,
+            {
+              toolName: getPlanToolName("gemini-cli"),
+              planFileRule: buildPlanFileRule(
+                getPlanToolName("gemini-cli"),
+                planFilename
+              ),
+              feedback: result.feedback || "Plan changes requested",
+            },
+            { answersOnly: result.answersOnly }
+          ),
         })
       );
     }
@@ -3078,11 +3692,16 @@ if (args[0] === "sessions") {
             hookEventName: "PermissionRequest",
             decision: {
               behavior: "deny",
-              message: composePlanDeniedMessage(detectedOrigin, undefined, {
-                toolName: getPlanToolName(detectedOrigin),
-                planFileRule: "",
-                feedback: result.feedback || "Plan changes requested",
-              }, { answersOnly: result.answersOnly }),
+              message: composePlanDeniedMessage(
+                detectedOrigin,
+                undefined,
+                {
+                  toolName: getPlanToolName(detectedOrigin),
+                  planFileRule: "",
+                  feedback: result.feedback || "Plan changes requested",
+                },
+                { answersOnly: result.answersOnly }
+              ),
             },
           },
         })

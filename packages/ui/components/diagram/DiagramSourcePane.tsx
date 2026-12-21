@@ -1,10 +1,17 @@
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { Compartment, EditorState, type Extension } from '@codemirror/state';
-import { Decoration, EditorView, keymap, lineNumbers, type DecorationSet } from '@codemirror/view';
-import React, { useEffect, useRef } from 'react';
-import { cn } from '../../lib/utils';
-import { Button } from '../ui/button';
-import type { DiagramSourceDraft } from './useDiagramSourceDraft';
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import {
+  Decoration,
+  EditorView,
+  keymap,
+  lineNumbers,
+  type DecorationSet,
+} from "@codemirror/view";
+import React, { useEffect, useRef } from "react";
+
+import { cn } from "../../lib/utils";
+import { Button } from "../ui/button";
+import type { DiagramSourceDraft } from "./useDiagramSourceDraft";
 
 /**
  * The Source pane beside the canvas (owner ruling: source and diagram are
@@ -20,35 +27,42 @@ import type { DiagramSourceDraft } from './useDiagramSourceDraft';
  * the draft is local until Save.
  */
 
-const LINE_MARK_CLASS = 'cm-diagram-comment-line';
+const LINE_MARK_CLASS = "cm-diagram-comment-line";
 
 const paneTheme = EditorView.theme({
-  '&': {
-    height: '100%',
-    backgroundColor: 'var(--card)',
-    color: 'var(--card-foreground)',
-    fontFamily: 'var(--font-mono)',
+  "&": {
+    height: "100%",
+    backgroundColor: "var(--card)",
+    color: "var(--card-foreground)",
+    fontFamily: "var(--font-mono)",
   },
-  '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)' },
-  '.cm-gutters': {
-    backgroundColor: 'var(--card)',
-    color: 'var(--muted-foreground)',
-    borderRight: '1px solid var(--border)',
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": { fontFamily: "var(--font-mono)" },
+  ".cm-gutters": {
+    backgroundColor: "var(--card)",
+    color: "var(--muted-foreground)",
+    borderRight: "1px solid var(--border)",
   },
-  '.cm-activeLineGutter': { backgroundColor: 'transparent' },
-  '.cm-content': { padding: '8px 0' },
-  '.cm-line': { padding: '0 12px' },
-  [`.${LINE_MARK_CLASS}`]: { backgroundColor: 'color-mix(in oklab, var(--primary) 18%, transparent)' },
+  ".cm-activeLineGutter": { backgroundColor: "transparent" },
+  ".cm-content": { padding: "8px 0" },
+  ".cm-line": { padding: "0 12px" },
+  [`.${LINE_MARK_CLASS}`]: {
+    backgroundColor: "color-mix(in oklab, var(--primary) 18%, transparent)",
+  },
 });
 
-function lineMarks(state: EditorState, range: readonly [number, number] | null): DecorationSet {
+function lineMarks(
+  state: EditorState,
+  range: readonly [number, number] | null
+): DecorationSet {
   if (range === null) return Decoration.none;
   const first = Math.max(1, Math.min(range[0], state.doc.lines));
   const last = Math.max(first, Math.min(range[1], state.doc.lines));
   const marks = [];
   for (let n = first; n <= last; n += 1) {
-    marks.push(Decoration.line({ class: LINE_MARK_CLASS }).range(state.doc.line(n).from));
+    marks.push(
+      Decoration.line({ class: LINE_MARK_CLASS }).range(state.doc.line(n).from)
+    );
   }
   return Decoration.set(marks);
 }
@@ -60,7 +74,7 @@ function Strip({
   action,
   dataAttr,
 }: {
-  tone: 'accent' | 'destructive';
+  tone: "accent" | "destructive";
   title: string;
   children?: React.ReactNode;
   action?: React.ReactNode;
@@ -68,16 +82,20 @@ function Strip({
 }) {
   return (
     <div
-      {...{ [dataAttr]: '' }}
-      role={tone === 'destructive' ? 'alert' : 'status'}
+      {...{ [dataAttr]: "" }}
+      role={tone === "destructive" ? "alert" : "status"}
       className={cn(
-        'flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs',
-        tone === 'destructive' ? 'border-destructive/40 bg-destructive/5 text-destructive' : 'border-primary/30 bg-primary/5 text-foreground',
+        "flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs",
+        tone === "destructive"
+          ? "border-destructive/40 bg-destructive/5 text-destructive"
+          : "border-primary/30 bg-primary/5 text-foreground"
       )}
     >
       <div className="min-w-0 flex-1">
         <div className="font-medium">{title}</div>
-        {children !== undefined && <div className="mt-0.5 text-muted-foreground">{children}</div>}
+        {children !== undefined && (
+          <div className="text-muted-foreground mt-0.5">{children}</div>
+        )}
       </div>
       {action}
     </div>
@@ -107,7 +125,10 @@ export function DiagramSourcePane({
   useEffect(() => {
     const host = hostRef.current;
     if (host === null) return;
-    const editableExtensions = (on: boolean): Extension => [EditorView.editable.of(on), EditorState.readOnly.of(!on)];
+    const editableExtensions = (on: boolean): Extension => [
+      EditorView.editable.of(on),
+      EditorState.readOnly.of(!on),
+    ];
     const view = new EditorView({
       parent: host,
       state: EditorState.create({
@@ -119,7 +140,7 @@ export function DiagramSourcePane({
           paneTheme,
           keymap.of([
             {
-              key: 'Mod-s',
+              key: "Mod-s",
               run: () => {
                 void draftRef.current.save();
                 return true;
@@ -129,9 +150,12 @@ export function DiagramSourcePane({
             ...defaultKeymap,
           ]),
           editableCompartment.current.of(editableExtensions(editable)),
-          marksCompartment.current.of(EditorView.decorations.of(Decoration.none)),
+          marksCompartment.current.of(
+            EditorView.decorations.of(Decoration.none)
+          ),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) draftRef.current.setDraft(update.state.doc.toString());
+            if (update.docChanged)
+              draftRef.current.setDraft(update.state.doc.toString());
           }),
         ],
       }),
@@ -148,7 +172,10 @@ export function DiagramSourcePane({
 
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: editableCompartment.current.reconfigure([EditorView.editable.of(editable), EditorState.readOnly.of(!editable)]),
+      effects: editableCompartment.current.reconfigure([
+        EditorView.editable.of(editable),
+        EditorState.readOnly.of(!editable),
+      ]),
     });
   }, [editable]);
 
@@ -168,11 +195,16 @@ export function DiagramSourcePane({
     const view = viewRef.current;
     if (view === null) return;
     view.dispatch({
-      effects: marksCompartment.current.reconfigure(EditorView.decorations.of(lineMarks(view.state, markedLines))),
+      effects: marksCompartment.current.reconfigure(
+        EditorView.decorations.of(lineMarks(view.state, markedLines))
+      ),
     });
     if (markedLines !== null && markedLines[0] <= view.state.doc.lines) {
       view.dispatch({
-        effects: EditorView.scrollIntoView(view.state.doc.line(markedLines[0]).from, { y: 'center' }),
+        effects: EditorView.scrollIntoView(
+          view.state.doc.line(markedLines[0]).from,
+          { y: "center" }
+        ),
       });
     }
   }, [markedLines]);
@@ -181,40 +213,56 @@ export function DiagramSourcePane({
     <section
       data-diagram-source-pane=""
       aria-label="Diagram source"
-      className={cn('flex min-h-0 flex-col bg-card', className)}
+      className={cn("bg-card flex min-h-0 flex-col", className)}
       // Escape LEAVES the buffer; it never reaches whatever is behind
       // the pane. In a popout that outer handler closes it, and one
       // keystroke mid-draft would take the pane, the preview and the
       // person's place with it.
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        if (event.key !== "Escape" || event.defaultPrevented) return;
         event.preventDefault();
         event.stopPropagation();
         viewRef.current?.contentDOM.blur();
       }}
     >
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
-        <span className="text-xs font-medium text-foreground">Source</span>
+      <div className="border-border flex h-9 shrink-0 items-center gap-2 border-b px-3">
+        <span className="text-foreground text-xs font-medium">Source</span>
         {editable && draft.dirty && (
-          <span data-diagram-draft-state="" className="text-[10px] text-muted-foreground">
+          <span
+            data-diagram-draft-state=""
+            className="text-muted-foreground text-[10px]"
+          >
             Draft · unsaved
           </span>
         )}
-        {!editable && <span className="text-[10px] text-muted-foreground">Read only</span>}
+        {!editable && (
+          <span className="text-muted-foreground text-[10px]">Read only</span>
+        )}
         <span className="flex-1" />
         {editable && (
           <>
-            <Button type="button" variant="ghost" size="xs" disabled={!draft.dirty || draft.saving} onClick={draft.discard}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={!draft.dirty || draft.saving}
+              onClick={draft.discard}
+            >
               Discard
             </Button>
-            <Button type="button" size="xs" disabled={!draft.dirty || draft.saving || draft.stale} onClick={() => void draft.save()}>
-              {draft.saving ? 'Saving…' : 'Save'}
+            <Button
+              type="button"
+              size="xs"
+              disabled={!draft.dirty || draft.saving || draft.stale}
+              onClick={() => void draft.save()}
+            >
+              {draft.saving ? "Saving…" : "Save"}
             </Button>
           </>
         )}
       </div>
       {draft.stale && (
-        <div className="shrink-0 border-b border-border p-2">
+        <div className="border-border shrink-0 border-b p-2">
           <Strip
             tone="accent"
             dataAttr="data-diagram-reload-strip"
@@ -226,19 +274,27 @@ export function DiagramSourcePane({
             }
           >
             {draft.dirty
-              ? 'Someone saved a newer version. Reload to see it; your draft stays in the pane and Save is held until you do.'
-              : 'Someone saved a newer version. Reload to see it.'}
+              ? "Someone saved a newer version. Reload to see it; your draft stays in the pane and Save is held until you do."
+              : "Someone saved a newer version. Reload to see it."}
           </Strip>
         </div>
       )}
       {draft.saveError !== null && (
-        <div className="shrink-0 border-b border-border p-2">
-          <Strip tone="destructive" dataAttr="data-diagram-save-error" title="The diagram was not saved">
+        <div className="border-border shrink-0 border-b p-2">
+          <Strip
+            tone="destructive"
+            dataAttr="data-diagram-save-error"
+            title="The diagram was not saved"
+          >
             {draft.saveError}
           </Strip>
         </div>
       )}
-      <div ref={hostRef} data-diagram-source-editor="" className="min-h-0 flex-1 overflow-hidden text-xs" />
+      <div
+        ref={hostRef}
+        data-diagram-source-editor=""
+        className="min-h-0 flex-1 overflow-hidden text-xs"
+      />
     </section>
   );
 }

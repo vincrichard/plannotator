@@ -5,7 +5,11 @@
  * CodeNavRuntime implementation to run subprocess commands.
  */
 
-import { quoteSourceLine, type SourceLineQuote } from "@plannotator/core/source-line";
+import {
+  quoteSourceLine,
+  type SourceLineQuote,
+} from "@plannotator/core/source-line";
+
 import { readPatchSectionFiles, readPatchSections } from "./patch-backing";
 import { shownLines, type PatchSection } from "./patch-sections";
 import type { ReviewGitRuntime } from "./review-core";
@@ -67,9 +71,14 @@ export interface CodeNavRuntime {
   runCommand: (
     command: string,
     args: string[],
-    options?: { cwd?: string; timeoutMs?: number },
+    options?: { cwd?: string; timeoutMs?: number }
     /** `interrupted`: it was killed, by its timeout or anything else, so its output and exit code say nothing. */
-  ) => Promise<{ stdout: string; stderr: string; exitCode: number; interrupted?: boolean }>;
+  ) => Promise<{
+    stdout: string;
+    stderr: string;
+    exitCode: number;
+    interrupted?: boolean;
+  }>;
   /**
    * Read one repo-relative file for hover enrichment. Optional so the vendored
    * type stays backward compatible and `/resolve` callers never provide it —
@@ -82,7 +91,7 @@ export interface CodeNavRuntime {
    */
   readFile?: (
     path: string,
-    options?: { cwd?: string },
+    options?: { cwd?: string }
   ) => Promise<string | null>;
   /**
    * Reads the files a caller-supplied patch changes at their reviewed version.
@@ -244,11 +253,23 @@ const DEFINITION_PATTERNS: DefinitionPatternSet[] = [
   {
     languages: ["typescript", "javascript"],
     patterns: [
-      { pattern: String.raw`(?:export\s+)?(?:async\s+)?function\s+SYMBOL\b`, kind: "function" },
-      { pattern: String.raw`(?:export\s+)?const\s+SYMBOL\s*[=:]`, kind: "const" },
-      { pattern: String.raw`(?:export\s+)?(?:let|var)\s+SYMBOL\s*[=:]`, kind: "variable" },
+      {
+        pattern: String.raw`(?:export\s+)?(?:async\s+)?function\s+SYMBOL\b`,
+        kind: "function",
+      },
+      {
+        pattern: String.raw`(?:export\s+)?const\s+SYMBOL\s*[=:]`,
+        kind: "const",
+      },
+      {
+        pattern: String.raw`(?:export\s+)?(?:let|var)\s+SYMBOL\s*[=:]`,
+        kind: "variable",
+      },
       { pattern: String.raw`(?:export\s+)?class\s+SYMBOL\b`, kind: "class" },
-      { pattern: String.raw`(?:export\s+)?interface\s+SYMBOL\b`, kind: "interface" },
+      {
+        pattern: String.raw`(?:export\s+)?interface\s+SYMBOL\b`,
+        kind: "interface",
+      },
       { pattern: String.raw`(?:export\s+)?type\s+SYMBOL\b`, kind: "type" },
       { pattern: String.raw`(?:export\s+)?enum\s+SYMBOL\b`, kind: "enum" },
       {
@@ -277,18 +298,39 @@ const DEFINITION_PATTERNS: DefinitionPatternSet[] = [
   {
     languages: ["rust"],
     patterns: [
-      { pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?fn\s+SYMBOL\b`, kind: "function" },
-      { pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?struct\s+SYMBOL\b`, kind: "struct" },
-      { pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?enum\s+SYMBOL\b`, kind: "enum" },
-      { pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?trait\s+SYMBOL\b`, kind: "trait" },
-      { pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?type\s+SYMBOL\b`, kind: "type" },
-      { pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?mod\s+SYMBOL\b`, kind: "module" },
+      {
+        pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?fn\s+SYMBOL\b`,
+        kind: "function",
+      },
+      {
+        pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?struct\s+SYMBOL\b`,
+        kind: "struct",
+      },
+      {
+        pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?enum\s+SYMBOL\b`,
+        kind: "enum",
+      },
+      {
+        pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?trait\s+SYMBOL\b`,
+        kind: "trait",
+      },
+      {
+        pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?type\s+SYMBOL\b`,
+        kind: "type",
+      },
+      {
+        pattern: String.raw`(?:pub(?:\([^)]*\))?\s+)?mod\s+SYMBOL\b`,
+        kind: "module",
+      },
     ],
   },
 ];
 
 const GENERIC_DEFINITION_PATTERNS: DefinitionPattern[] = [
-  { pattern: String.raw`(?:function|def|func|fn)\s+SYMBOL\b`, kind: "function" },
+  {
+    pattern: String.raw`(?:function|def|func|fn)\s+SYMBOL\b`,
+    kind: "function",
+  },
   { pattern: String.raw`class\s+SYMBOL\b`, kind: "class" },
   { pattern: String.raw`struct\s+SYMBOL\b`, kind: "struct" },
   { pattern: String.raw`enum\s+SYMBOL\b`, kind: "enum" },
@@ -329,7 +371,9 @@ function pathSegments(filePath: string): Set<string> {
 
 /** Ordered path segments, `/` and `\` alike, with `.` and empties dropped. */
 function splitPath(filePath: string): string[] {
-  return filePath.split(/[/\\]/).filter((segment) => segment && segment !== ".");
+  return filePath
+    .split(/[/\\]/)
+    .filter((segment) => segment && segment !== ".");
 }
 
 /**
@@ -349,7 +393,7 @@ function splitPath(filePath: string): string[] {
  */
 export function isCodeNavPathAllowed(
   matchPath: string,
-  originFilePath?: string,
+  originFilePath?: string
 ): boolean {
   const segments = splitPath(matchPath);
   const origin = originFilePath ? splitPath(originFilePath) : [];
@@ -369,7 +413,7 @@ export function isCodeNavPathAllowed(
 function isAncestorOfOrigin(
   segments: string[],
   origin: string[],
-  i: number,
+  i: number
 ): boolean {
   if (origin.length <= i + 1) return false;
   for (let j = 0; j <= i; j++) {
@@ -389,7 +433,7 @@ export function buildRgArgs(
    */
   originFilePath?: string,
   /** Find only lines that look like a definition of the symbol. */
-  definitionsOnly = false,
+  definitionsOnly = false
 ): string[] {
   const args: string[] = [
     // A user's own ripgrep config could follow symlinks out of the repository, or change what a type means.
@@ -433,7 +477,8 @@ export function buildRgArgs(
   }
 
   if (definitionsOnly) {
-    for (const { matcher } of definitionMatchers(symbol, language)) args.push("--regexp", matcher.source);
+    for (const { matcher } of definitionMatchers(symbol, language))
+      args.push("--regexp", matcher.source);
     args.push("--", ".");
   } else {
     args.push("--word-regexp", "--", escapeRegex(symbol), ".");
@@ -468,7 +513,7 @@ function toLocation(
   line: number,
   text: string,
   symbol: string,
-  language?: string,
+  language?: string
 ): CodeNavLocation {
   const source = text.replace(/^\uFEFF/, "").trimEnd();
   const { kind, column } = matchLine(source, symbol, language);
@@ -497,7 +542,7 @@ export function parseRgJsonOutput(
   symbol: string,
   language?: string,
   /** Hits in other files are dropped before they count toward the cap. */
-  isWanted: (filePath: string) => boolean = () => true,
+  isWanted: (filePath: string) => boolean = () => true
 ): { locations: CodeNavLocation[]; capped: boolean } {
   const locations: CodeNavLocation[] = [];
   const total = { definition: 0, reference: 0 };
@@ -524,7 +569,10 @@ export function parseRgJsonOutput(
 
     if (!isWanted(filePath)) continue;
     // Decoded as the file itself is when it is opened, so the line is found there.
-    const text = "text" in d.lines ? d.lines.text : Buffer.from(d.lines.bytes, "base64").toString("utf8");
+    const text =
+      "text" in d.lines
+        ? d.lines.text
+        : Buffer.from(d.lines.bytes, "base64").toString("utf8");
     const { kind } = classifyMatchDetailed(text.trimEnd(), symbol, language);
     const file = perFile.get(filePath) ?? { definition: 0, reference: 0 };
     perFile.set(filePath, file);
@@ -556,7 +604,7 @@ export function parseRgJsonOutput(
 export function classifyMatchDetailed(
   snippet: string,
   symbol: string,
-  language?: string,
+  language?: string
 ): { kind: "definition" | "reference"; symbolKind: SymbolKind | null } {
   const { kind, symbolKind } = matchLine(snippet, symbol, language);
   return { kind, symbolKind };
@@ -567,9 +615,15 @@ function matchLine(line: string, symbol: string, language?: string) {
   for (const { matcher, kind } of definitionMatchers(symbol, language)) {
     const match = matcher.exec(line);
     // Patterns end in the symbol and at most a `=`, `:`, `(`, `<` or space, so its last occurrence is the name.
-    if (match) return { kind: "definition" as const, symbolKind: kind, column: match.index + match[0].lastIndexOf(symbol) };
+    if (match)
+      return {
+        kind: "definition" as const,
+        symbolKind: kind,
+        column: match.index + match[0].lastIndexOf(symbol),
+      };
   }
-  const column = wordMatcher(symbol).exec(line)?.index ?? Math.max(0, line.indexOf(symbol));
+  const column =
+    wordMatcher(symbol).exec(line)?.index ?? Math.max(0, line.indexOf(symbol));
   return { kind: "reference" as const, symbolKind: null, column };
 }
 
@@ -579,25 +633,38 @@ let lastWord: { symbol: string; matcher: RegExp } | null = null;
 function wordMatcher(symbol: string): RegExp {
   if (lastWord?.symbol !== symbol) {
     const word = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}]`;
-    lastWord = { symbol, matcher: new RegExp(`(?<!${word})${escapeRegex(symbol)}(?!${word})`, "u") };
+    lastWord = {
+      symbol,
+      matcher: new RegExp(`(?<!${word})${escapeRegex(symbol)}(?!${word})`, "u"),
+    };
   }
   return lastWord.matcher;
 }
 
-let lastMatchers: { symbol: string; language?: string; matchers: { matcher: RegExp; kind: SymbolKind }[] } | null = null;
+let lastMatchers: {
+  symbol: string;
+  language?: string;
+  matchers: { matcher: RegExp; kind: SymbolKind }[];
+} | null = null;
 
 /** Compiled once per lookup: every line that names the symbol is classified. */
 function definitionMatchers(symbol: string, language?: string) {
   if (lastMatchers?.symbol !== symbol || lastMatchers.language !== language) {
     const escaped = escapeRegex(symbol);
-    const own = language ? DEFINITION_PATTERNS.find((set) => set.languages.includes(language))?.patterns : undefined;
+    const own = language
+      ? DEFINITION_PATTERNS.find((set) => set.languages.includes(language))
+          ?.patterns
+      : undefined;
     lastMatchers = {
       symbol,
       language,
-      matchers: [...own ?? [], ...GENERIC_DEFINITION_PATTERNS].map(({ pattern, kind }) => ({
-        // A function, so a `$&` in the symbol is not a replacement pattern.
-        matcher: new RegExp(pattern.replace("SYMBOL", () => escaped)), kind,
-      })),
+      matchers: [...(own ?? []), ...GENERIC_DEFINITION_PATTERNS].map(
+        ({ pattern, kind }) => ({
+          // A function, so a `$&` in the symbol is not a replacement pattern.
+          matcher: new RegExp(pattern.replace("SYMBOL", () => escaped)),
+          kind,
+        })
+      ),
     };
   }
   return lastMatchers.matchers;
@@ -606,7 +673,7 @@ function definitionMatchers(symbol: string, language?: string) {
 export function classifyMatch(
   snippet: string,
   symbol: string,
-  language?: string,
+  language?: string
 ): "definition" | "reference" {
   return classifyMatchDetailed(snippet, symbol, language).kind;
 }
@@ -622,8 +689,12 @@ export function rankLocations(
     changedFiles: string[];
     isTestFile: boolean;
   },
-  cap = 50,
-): { definitions: CodeNavLocation[]; references: CodeNavLocation[]; capped: boolean } {
+  cap = 50
+): {
+  definitions: CodeNavLocation[];
+  references: CodeNavLocation[];
+  capped: boolean;
+} {
   const changedSet = new Set(context.changedFiles);
 
   function score(loc: CodeNavLocation): number {
@@ -672,9 +743,7 @@ export function extractChangedFiles(patch: string | null): string[] {
 // Validation
 // ---------------------------------------------------------------------------
 
-export function validateCodeNavRequest(
-  body: unknown,
-): string | null {
+export function validateCodeNavRequest(body: unknown): string | null {
   if (!body || typeof body !== "object") return "Invalid request body";
   const b = body as Record<string, unknown>;
 
@@ -714,7 +783,7 @@ async function searchCheckout(
   request: CodeNavRequest,
   cwd: string,
   timeoutMs: number,
-  isWanted: (filePath: string) => boolean = () => true,
+  isWanted: (filePath: string) => boolean = () => true
 ): Promise<RgSearch> {
   if (rgAvailable === null) {
     const check = await runtime.runCommand("rg", ["--version"], {
@@ -722,22 +791,32 @@ async function searchCheckout(
       timeoutMs: 2000,
     });
     // A check that ran out of time is no answer to remember.
-    if (check.interrupted) return { status: "failed", locations: [], capped: false };
+    if (check.interrupted)
+      return { status: "failed", locations: [], capped: false };
     rgAvailable = check.exitCode === 0;
   }
-  if (!rgAvailable) return { status: "unavailable", locations: [], capped: false };
+  if (!rgAvailable)
+    return { status: "unavailable", locations: [], capped: false };
 
   const deadline = Date.now() + timeoutMs;
   const search = async (definitionsOnly: boolean) => {
-    const args = buildRgArgs(request.symbol, request.language, request.filePath, definitionsOnly);
-    const result = await runtime.runCommand("rg", args, { cwd, timeoutMs: Math.max(1, deadline - Date.now()) });
+    const args = buildRgArgs(
+      request.symbol,
+      request.language,
+      request.filePath,
+      definitionsOnly
+    );
+    const result = await runtime.runCommand("rg", args, {
+      cwd,
+      timeoutMs: Math.max(1, deadline - Date.now()),
+    });
     // Exit code 1 = no matches (normal); anything above it is an error.
     if (result.interrupted || result.exitCode > 1) return null;
     return parseRgJsonOutput(
       result.stdout,
       request.symbol,
       request.language,
-      (path) => isCodeNavPathAllowed(path, request.filePath) && isWanted(path),
+      (path) => isCodeNavPathAllowed(path, request.filePath) && isWanted(path)
     );
   };
 
@@ -747,14 +826,23 @@ async function searchCheckout(
   if (!found.capped) return { status: "ok", ...found };
   const definitions = await search(true);
   if (!definitions) return { status: "failed", ...found };
-  const key = (location: CodeNavLocation) => `${location.line}:${location.filePath}`;
+  const key = (location: CodeNavLocation) =>
+    `${location.line}:${location.filePath}`;
   const known = new Set(found.locations.map(key));
-  const more = definitions.locations.filter((location) => location.kind === "definition" && !known.has(key(location)));
-  return { status: "ok", locations: [...found.locations, ...more], capped: true };
+  const more = definitions.locations.filter(
+    (location) => location.kind === "definition" && !known.has(key(location))
+  );
+  return {
+    status: "ok",
+    locations: [...found.locations, ...more],
+    capped: true,
+  };
 }
 
 /** Source lines holding a location, and its index in them. */
-type LinesAt = (loc: CodeNavLocation) => Promise<{ lines: string[]; index: number } | null>;
+type LinesAt = (
+  loc: CodeNavLocation
+) => Promise<{ lines: string[]; index: number } | null>;
 
 interface CorpusSearch extends RgSearch {
   /** False when a search of the checkout did not finish or left files out, so there may be hits nobody looked at. */
@@ -765,18 +853,22 @@ interface CorpusSearch extends RgSearch {
 }
 
 /** A slice of a string keeps all of it in memory, and a hit must not keep its file. */
-const detached = (text: string) => Buffer.from(text, "utf16le").toString("utf16le");
+const detached = (text: string) =>
+  Buffer.from(text, "utf16le").toString("utf16le");
 
 /** Every line of `text` that names the symbol, without splitting the rest into lines. */
 function searchText(
   text: string,
   firstLine: number,
   filePath: string,
-  request: CodeNavRequest,
+  request: CodeNavRequest
 ): { locations: CodeNavLocation[]; capped: boolean } {
   const { symbol, language } = request;
   const word = wordMatcher(symbol);
-  const found = { definition: [] as CodeNavLocation[], reference: [] as CodeNavLocation[] };
+  const found = {
+    definition: [] as CodeNavLocation[],
+    reference: [] as CodeNavLocation[],
+  };
   let capped = false;
   let line = firstLine;
   let counted = 0;
@@ -784,13 +876,19 @@ function searchText(
     const start = text.lastIndexOf("\n", at - 1) + 1;
     const newline = text.indexOf("\n", at);
     const end = newline === -1 ? text.length : newline;
-    for (let i = text.indexOf("\n", counted); i !== -1 && i < start; i = text.indexOf("\n", i + 1)) line++;
+    for (
+      let i = text.indexOf("\n", counted);
+      i !== -1 && i < start;
+      i = text.indexOf("\n", i + 1)
+    )
+      line++;
     counted = start;
     const source = text.slice(start, end);
     if (word.test(source)) {
       const hit = toLocation(filePath, line, source, symbol, language);
       const kept = found[hit.kind];
-      if (kept.length < MAX_MATCHES_PER_FILE) kept.push({ ...hit, snippet: detached(hit.snippet) });
+      if (kept.length < MAX_MATCHES_PER_FILE)
+        kept.push({ ...hit, snippet: detached(hit.snippet) });
       else capped = true;
     }
     at = text.indexOf(symbol, Math.max(end, at + 1));
@@ -812,19 +910,30 @@ async function searchPatch(
   runtime: CodeNavRuntime,
   request: CodeNavRequest,
   corpus: Extract<CodeNavCorpus, { kind: "patch" }>,
-  timeoutMs: number,
+  timeoutMs: number
 ): Promise<CorpusSearch> {
   const { checkout, patch } = corpus;
   const sections = readPatchSections(patch);
   const named = request.language ? LANGUAGE_FILES[request.language] : undefined;
   // A file that lost its name to a later one is gone, though it still speaks for the names it had before.
   const wanted = [...sections.owners].flatMap(([path, section]) =>
-    path === section.file.path && section.file.status !== "deleted" && (!named || named.test(path)) && isCodeNavPathAllowed(path, request.filePath) ? [section] : []);
+    path === section.file.path &&
+    section.file.status !== "deleted" &&
+    (!named || named.test(path)) &&
+    isCodeNavPathAllowed(path, request.filePath)
+      ? [section]
+      : []
+  );
 
   // Whatever goes wrong on disk, the patch can still answer for itself.
   const onDisk: RgSearch = checkout
-    ? await searchCheckout(runtime, request, checkout, timeoutMs, (path) => !sections.owners.has(path))
-        .catch(() => ({ status: "failed", locations: [], capped: false }))
+    ? await searchCheckout(
+        runtime,
+        request,
+        checkout,
+        timeoutMs,
+        (path) => !sections.owners.has(path)
+      ).catch(() => ({ status: "failed", locations: [], capped: false }))
     : { status: "unavailable", locations: [], capped: false };
   const locations: CodeNavLocation[] = [];
   let capped = false;
@@ -833,20 +942,36 @@ async function searchPatch(
     capped ||= found.capped;
   };
   const searchShown = (section: PatchSection) => {
-    for (const { start, lines } of shownLines(section)) add(searchText(lines.join("\n"), start, section.file.path, request));
+    for (const { start, lines } of shownLines(section))
+      add(searchText(lines.join("\n"), start, section.file.path, request));
   };
 
   // Without ripgrep the patch's own lines are still a complete answer about the patch.
   if (!checkout || onDisk.status !== "ok") {
     wanted.forEach(searchShown);
     return {
-      status: "ok", complete: onDisk.status !== "failed", locations, capped, searchScope: "patch",
-      linesAt: async (loc) => shownLinesAt(sections.owners.get(loc.filePath), loc),
+      status: "ok",
+      complete: onDisk.status !== "failed",
+      locations,
+      capped,
+      searchScope: "patch",
+      linesAt: async (loc) =>
+        shownLinesAt(sections.owners.get(loc.filePath), loc),
     };
   }
 
   const { git } = runtime;
-  const versions = (files: PatchSection[]) => git ? readPatchSectionFiles(git, checkout, sections, files, CODE_NAV_MAX_FILE_BYTES, request.symbol) : [];
+  const versions = (files: PatchSection[]) =>
+    git
+      ? readPatchSectionFiles(
+          git,
+          checkout,
+          sections,
+          files,
+          CODE_NAV_MAX_FILE_BYTES,
+          request.symbol
+        )
+      : [];
   let unsearchedFiles = 0;
   const searchUnread = (section: PatchSection) => {
     searchShown(section);
@@ -860,13 +985,19 @@ async function searchPatch(
   add(onDisk);
 
   return {
-    status: "ok", complete: !unsearchedFiles, unsearchedFiles, locations, capped, searchScope: "head",
+    status: "ok",
+    complete: !unsearchedFiles,
+    unsearchedFiles,
+    locations,
+    capped,
+    searchScope: "head",
     async linesAt(loc) {
       const section = sections.owners.get(loc.filePath);
       if (!section) return diskLinesAt(runtime, loc, checkout);
       // Read again rather than kept: only the chosen definition is ever needed.
       for await (const { file } of versions([section])) {
-        if (file.newContent !== null) return { lines: file.newContent.split("\n"), index: loc.line - 1 };
+        if (file.newContent !== null)
+          return { lines: file.newContent.split("\n"), index: loc.line - 1 };
       }
       return shownLinesAt(section, loc);
     },
@@ -874,12 +1005,23 @@ async function searchPatch(
 }
 
 /** Only the lines around it without a gap: the next ones the patch shows are not next to it in the file. */
-function shownLinesAt(section: PatchSection | undefined, loc: CodeNavLocation): { lines: string[]; index: number } | null {
-  const run = section && shownLines(section).find(({ start, lines }) => loc.line >= start && loc.line < start + lines.length);
+function shownLinesAt(
+  section: PatchSection | undefined,
+  loc: CodeNavLocation
+): { lines: string[]; index: number } | null {
+  const run =
+    section &&
+    shownLines(section).find(
+      ({ start, lines }) => loc.line >= start && loc.line < start + lines.length
+    );
   return run ? { lines: run.lines, index: loc.line - run.start } : null;
 }
 
-async function diskLinesAt(runtime: CodeNavRuntime, loc: CodeNavLocation, cwd: string) {
+async function diskLinesAt(
+  runtime: CodeNavRuntime,
+  loc: CodeNavLocation,
+  cwd: string
+) {
   const lines = await readSourceLines(runtime, loc.filePath, cwd);
   return lines && { lines, index: loc.line - 1 };
 }
@@ -889,14 +1031,22 @@ async function locate(
   request: CodeNavRequest,
   corpus: CodeNavCorpus,
   changedFiles: string[],
-  timeoutMs: number,
+  timeoutMs: number
 ): Promise<{ response: CodeNavResponse; linesAt: LinesAt }> {
   const start = Date.now();
   const searchHead = async (cwd: string): Promise<CorpusSearch> => {
     const found = await searchCheckout(runtime, request, cwd, timeoutMs);
-    return { ...found, complete: found.status !== "failed", searchScope: "head", linesAt: (loc) => diskLinesAt(runtime, loc, cwd) };
+    return {
+      ...found,
+      complete: found.status !== "failed",
+      searchScope: "head",
+      linesAt: (loc) => diskLinesAt(runtime, loc, cwd),
+    };
   };
-  const search = corpus.kind === "patch" ? await searchPatch(runtime, request, corpus, timeoutMs) : await searchHead(corpus.cwd);
+  const search =
+    corpus.kind === "patch"
+      ? await searchPatch(runtime, request, corpus, timeoutMs)
+      : await searchHead(corpus.cwd);
 
   const ranked = rankLocations(search.locations, {
     sourceFilePath: request.filePath,
@@ -911,8 +1061,13 @@ async function locate(
       definitions: ranked.definitions,
       references: ranked.references,
       searchScope: search.searchScope,
-      ...(search.unsearchedFiles ? { unsearchedFiles: search.unsearchedFiles } : {}),
-      stats: { elapsedMs: Date.now() - start, capped: ranked.capped || search.capped },
+      ...(search.unsearchedFiles
+        ? { unsearchedFiles: search.unsearchedFiles }
+        : {}),
+      stats: {
+        elapsedMs: Date.now() - start,
+        capped: ranked.capped || search.capped,
+      },
     },
     linesAt: search.linesAt,
   };
@@ -922,9 +1077,11 @@ export async function resolveCodeNav(
   runtime: CodeNavRuntime,
   request: CodeNavRequest,
   corpus: CodeNavCorpus,
-  changedFiles: string[],
+  changedFiles: string[]
 ): Promise<CodeNavResponse> {
-  return (await locate(runtime, request, corpus, changedFiles, RESOLVE_TIMEOUT_MS)).response;
+  return (
+    await locate(runtime, request, corpus, changedFiles, RESOLVE_TIMEOUT_MS)
+  ).response;
 }
 
 export function resetRgCache(): void {
@@ -963,7 +1120,7 @@ function parenBalance(text: string): number {
  */
 export function buildSignature(
   lines: string[],
-  defLineIdx: number,
+  defLineIdx: number
 ): { text: string; approximate: true } | null {
   const first = lines[defLineIdx];
   if (first === undefined) return null;
@@ -992,7 +1149,7 @@ function scanLineCommentRun(
   lines: string[],
   defLineIdx: number,
   prefixes: string[],
-  skip: (trimmed: string) => boolean,
+  skip: (trimmed: string) => boolean
 ): string[] {
   let i = defLineIdx - 1;
   while (i >= 0 && skip(lines[i].trim())) i--;
@@ -1030,7 +1187,7 @@ function scanJsDocComment(lines: string[], defLineIdx: number): string[] {
         .replace(/^\/\*\*+/, "")
         .replace(/\*\/$/, "")
         .replace(/^\*+/, "")
-        .trim(),
+        .trim()
     );
   }
 
@@ -1152,7 +1309,7 @@ function finishDoc(collectedLines: string[]): string | null {
 export function scanDocComment(
   lines: string[],
   defLineIdx: number,
-  language?: string,
+  language?: string
 ): string | null {
   if (defLineIdx < 0 || defLineIdx >= lines.length) return null;
 
@@ -1164,12 +1321,14 @@ export function scanDocComment(
       return finishDoc(scanPythonDocstring(lines, defLineIdx));
     case "go":
       // godoc convention: the comment run directly above the declaration.
-      return finishDoc(scanLineCommentRun(lines, defLineIdx, ["//"], () => false));
+      return finishDoc(
+        scanLineCommentRun(lines, defLineIdx, ["//"], () => false)
+      );
     case "rust":
       return finishDoc(
         scanLineCommentRun(lines, defLineIdx, ["///", "//!"], (t) =>
-          t.startsWith("#["),
-        ),
+          t.startsWith("#[")
+        )
       );
     default:
       return null;
@@ -1179,7 +1338,7 @@ export function scanDocComment(
 async function readSourceLines(
   runtime: CodeNavRuntime,
   filePath: string,
-  cwd: string,
+  cwd: string
 ): Promise<string[] | null> {
   if (!runtime.readFile) return null;
   try {
@@ -1206,9 +1365,15 @@ export async function resolveCodeNavHover(
   runtime: CodeNavRuntime,
   request: CodeNavRequest,
   corpus: CodeNavCorpus,
-  changedFiles: string[],
+  changedFiles: string[]
 ): Promise<CodeNavHoverResponse> {
-  const { response: resolved, linesAt } = await locate(runtime, request, corpus, changedFiles, HOVER_RG_TIMEOUT_MS);
+  const { response: resolved, linesAt } = await locate(
+    runtime,
+    request,
+    corpus,
+    changedFiles,
+    HOVER_RG_TIMEOUT_MS
+  );
 
   const base = {
     source: "search" as const,
@@ -1242,7 +1407,9 @@ export async function resolveCodeNavHover(
 
   if (top) {
     const source = await linesAt(top);
-    const signature = source ? buildSignature(source.lines, source.index) : null;
+    const signature = source
+      ? buildSignature(source.lines, source.index)
+      : null;
 
     definition = {
       filePath: top.filePath,
@@ -1252,7 +1419,7 @@ export async function resolveCodeNavHover(
       symbolKind: classifyMatchDetailed(
         top.snippet,
         request.symbol,
-        request.language,
+        request.language
       ).symbolKind,
       signature: signature?.text ?? null,
       signatureApproximate: signature !== null,

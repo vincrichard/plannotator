@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { resolveDiffBaseline } from "./useLinkedDoc";
 
 // Pure-logic coverage for the cache-first selection resolveDiffBaseline
@@ -17,27 +18,39 @@ describe("resolveDiffBaseline", () => {
       previousPlan: "old text",
       versionInfo: VERSION_INFO_A,
     });
-    expect(result).toEqual({ previousPlan: "old text", versionInfo: VERSION_INFO_A });
+    expect(result).toEqual({
+      previousPlan: "old text",
+      versionInfo: VERSION_INFO_A,
+    });
   });
 
   test("cached baseline wins over a fresh fetch — re-opening a document doesn't refetch its baseline", () => {
     const result = resolveDiffBaseline(
       { previousPlan: "cached previous", versionInfo: VERSION_INFO_A },
-      { previousPlan: "different fetched text", versionInfo: VERSION_INFO_B },
+      { previousPlan: "different fetched text", versionInfo: VERSION_INFO_B }
     );
-    expect(result).toEqual({ previousPlan: "cached previous", versionInfo: VERSION_INFO_A });
+    expect(result).toEqual({
+      previousPlan: "cached previous",
+      versionInfo: VERSION_INFO_A,
+    });
   });
 
   test("cache entry exists but has no diff fields (e.g. opened via a non-diff-aware path) — falls through to fetched data", () => {
     const result = resolveDiffBaseline(
       { previousPlan: undefined, versionInfo: undefined },
-      { previousPlan: "fetched text", versionInfo: VERSION_INFO_B },
+      { previousPlan: "fetched text", versionInfo: VERSION_INFO_B }
     );
-    expect(result).toEqual({ previousPlan: "fetched text", versionInfo: VERSION_INFO_B });
+    expect(result).toEqual({
+      previousPlan: "fetched text",
+      versionInfo: VERSION_INFO_B,
+    });
   });
 
   test("neither cache nor data has diff fields — a document with no eligible history stays null/undefined", () => {
-    const result = resolveDiffBaseline(undefined, { previousPlan: undefined, versionInfo: undefined });
+    const result = resolveDiffBaseline(undefined, {
+      previousPlan: undefined,
+      versionInfo: undefined,
+    });
     expect(result.previousPlan).toBeUndefined();
     expect(result.versionInfo).toBeUndefined();
   });
@@ -50,10 +63,17 @@ describe("resolveDiffBaseline", () => {
     // fetch would return the identical null anyway — but the cached value
     // must still be what's used, not silently dropped for being falsy.
     const result = resolveDiffBaseline(
-      { previousPlan: null, versionInfo: { version: 1, totalVersions: 1, project: "demo" } },
-      { previousPlan: "should not be used", versionInfo: VERSION_INFO_B },
+      {
+        previousPlan: null,
+        versionInfo: { version: 1, totalVersions: 1, project: "demo" },
+      },
+      { previousPlan: "should not be used", versionInfo: VERSION_INFO_B }
     );
     expect(result.previousPlan).toBeNull();
-    expect(result.versionInfo).toEqual({ version: 1, totalVersions: 1, project: "demo" });
+    expect(result.versionInfo).toEqual({
+      version: 1,
+      totalVersions: 1,
+      project: "demo",
+    });
   });
 });

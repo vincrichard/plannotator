@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+
 import { createTestEnvironment } from "../../tests/helpers/environment";
 import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import { startPlannotatorServer } from "./index";
@@ -90,15 +91,17 @@ describe("Bun startup port compatibility", () => {
     process.env.PLANNOTATOR_DATA_DIR = environment.makeTempDir();
     const readyError = new Error("ready handoff failed");
 
-    await expect(startPlannotatorServer({
-      plan: "# Ready failure cleanup",
-      origin: "codex",
-      htmlContent: "<!doctype html><html><body>plan</body></html>",
-      onReady: async () => {
-        await Promise.resolve();
-        throw readyError;
-      },
-    })).rejects.toBe(readyError);
+    await expect(
+      startPlannotatorServer({
+        plan: "# Ready failure cleanup",
+        origin: "codex",
+        htmlContent: "<!doctype html><html><body>plan</body></html>",
+        onReady: async () => {
+          await Promise.resolve();
+          throw readyError;
+        },
+      })
+    ).rejects.toBe(readyError);
 
     const replacement = Bun.serve({
       hostname: "127.0.0.1",

@@ -21,6 +21,7 @@
  */
 
 import { join } from "node:path";
+
 import type { InboxLine, InboxRecordKind } from "@plannotator/core/inbox-types";
 
 export const INBOX_DIR_NAME = "inbox";
@@ -36,7 +37,13 @@ export function inboxDir(dataDir: string): string {
   return join(dataDir, INBOX_DIR_NAME);
 }
 
-const KINDS: ReadonlySet<InboxRecordKind> = new Set(["project", "message", "question", "decision", "annotation"]);
+const KINDS: ReadonlySet<InboxRecordKind> = new Set([
+  "project",
+  "message",
+  "question",
+  "decision",
+  "annotation",
+]);
 
 /**
  * One line of a store file, or null when it is not a line this reader can
@@ -55,12 +62,19 @@ export function parseInboxLine(text: string): InboxLine | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const line = value as Record<string, unknown>;
   if (typeof line.v !== "number") return null;
-  if (typeof line.seq !== "number" || !Number.isSafeInteger(line.seq) || line.seq < 1) return null;
+  if (
+    typeof line.seq !== "number" ||
+    !Number.isSafeInteger(line.seq) ||
+    line.seq < 1
+  )
+    return null;
   if (typeof line.at !== "string") return null;
-  if (typeof line.kind !== "string" || !KINDS.has(line.kind as InboxRecordKind)) return null;
+  if (typeof line.kind !== "string" || !KINDS.has(line.kind as InboxRecordKind))
+    return null;
   if (typeof line.id !== "string" || !line.id) return null;
   const record = line.record;
-  if (!record || typeof record !== "object" || Array.isArray(record)) return null;
+  if (!record || typeof record !== "object" || Array.isArray(record))
+    return null;
   if ((record as Record<string, unknown>).id !== line.id) return null;
   return value as InboxLine;
 }
@@ -70,7 +84,7 @@ export class InboxError extends Error {
   constructor(
     readonly code: string,
     message: string,
-    readonly details: Record<string, unknown> = {},
+    readonly details: Record<string, unknown> = {}
   ) {
     super(message);
     this.name = "InboxError";

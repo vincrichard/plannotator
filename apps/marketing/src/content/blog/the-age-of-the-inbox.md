@@ -3,7 +3,8 @@ title: "An Async Surface for Long-Running Agents"
 description: "An async surface for long-running coding agents. Questions and blockers and reviews from every agent arrive in one inbox while they work. Answer and annotate there with Plannotator."
 date: 2026-10-07
 author: "backnotprop"
-tags: ["inbox", "agents", "guided-review", "mcp", "claude-code", "pi", "opencode"]
+tags:
+  ["inbox", "agents", "guided-review", "mcp", "claude-code", "pi", "opencode"]
 draft: false
 ogImage: "https://plannotator.ai/assets/inbox/inbox-og.jpg"
 ---

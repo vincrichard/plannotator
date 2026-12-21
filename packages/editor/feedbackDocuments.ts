@@ -1,3 +1,9 @@
+import {
+  diagramRenderKindForPath,
+  isDiagramRenderKind,
+  shouldStripFrontmatter,
+} from "@plannotator/shared/annotatable";
+import type { FeedbackDocuments } from "@plannotator/ui/hooks/useLinkedDoc";
 /**
  * Which annotations go under which heading in a submitted feedback export.
  *
@@ -9,8 +15,7 @@
  * (which also carries the active document) printed the open document twice.
  * This module decides the split once, for every export path.
  */
-import type { Annotation, Block, ImageAttachment } from '@plannotator/ui/types';
-import type { FeedbackDocuments } from '@plannotator/ui/hooks/useLinkedDoc';
+import type { Annotation, Block, ImageAttachment } from "@plannotator/ui/types";
 import {
   diagramDocumentBlocks,
   parseMarkdownToBlocks,
@@ -20,8 +25,7 @@ import {
   type LinkedDocAnnotationEntry,
   type LinkedDocExportHeading,
   type MessageAnnotationEntry,
-} from '@plannotator/ui/utils/parser';
-import { diagramRenderKindForPath, isDiagramRenderKind, shouldStripFrontmatter } from '@plannotator/shared/annotatable';
+} from "@plannotator/ui/utils/parser";
 
 /**
  * Blocks for a document identified by path: a diagram source (.mmd/.dot) is
@@ -32,7 +36,9 @@ export const blocksForDocument = (filepath: string, text: string): Block[] => {
   const kind = diagramRenderKindForPath(filepath);
   return kind !== null
     ? diagramDocumentBlocks(text, kind)
-    : parseMarkdownToBlocks(text, { frontmatter: shouldStripFrontmatter(filepath) });
+    : parseMarkdownToBlocks(text, {
+        frontmatter: shouldStripFrontmatter(filepath),
+      });
 };
 
 /**
@@ -40,14 +46,18 @@ export const blocksForDocument = (filepath: string, text: string): Block[] => {
  * draft-restored copies of externals that SSE re-delivered (same source,
  * type and quote). The SSE version wins.
  */
-export function mergeExternalAnnotations(local: Annotation[], external: Annotation[]): Annotation[] {
+export function mergeExternalAnnotations(
+  local: Annotation[],
+  external: Annotation[]
+): Annotation[] {
   if (external.length === 0) return local;
   const kept = local.filter((a) => {
     if (!a.source) return true;
-    return !external.some((ext) =>
-      ext.source === a.source &&
-      ext.type === a.type &&
-      ext.originalText === a.originalText
+    return !external.some(
+      (ext) =>
+        ext.source === a.source &&
+        ext.type === a.type &&
+        ext.originalText === a.originalText
     );
   });
   return [...kept, ...external];
@@ -57,14 +67,18 @@ export interface FeedbackSectionsInput {
   /** The split from useLinkedDoc. */
   feedbackDocuments: FeedbackDocuments;
   /** Live state of the ACTIVE document; `annotations` already carries externals. */
-  live: { annotations: Annotation[]; globalAttachments: ImageAttachment[]; blocks: Block[] };
+  live: {
+    annotations: Annotation[];
+    globalAttachments: ImageAttachment[];
+    blocks: Block[];
+  };
   /** SSE externals. They belong to the session, not to one document, so they
    *  ride the primary section whichever document is open. */
   externalAnnotations: Annotation[];
   /** The root document's path (annotate file sessions); drives its parse. */
   sourceFilePath?: string;
   sourceConverted: boolean;
-  annotateSource: 'file' | 'message' | 'folder' | null;
+  annotateSource: "file" | "message" | "folder" | null;
   /**
    * A review of several files: the files in review order. Documents are
    * exported in this order (anything else, such as a linked document, after
@@ -84,7 +98,9 @@ export interface FeedbackSections {
   linkedDocumentsHeading: LinkedDocExportHeading;
 }
 
-export function resolveFeedbackSections(input: FeedbackSectionsInput): FeedbackSections {
+export function resolveFeedbackSections(
+  input: FeedbackSectionsInput
+): FeedbackSections {
   const { root, documents } = input.feedbackDocuments;
 
   let annotations = input.live.annotations;
@@ -93,12 +109,17 @@ export function resolveFeedbackSections(input: FeedbackSectionsInput): FeedbackS
   if (root) {
     // A linked document is open, so the live state is THAT document (it is in
     // `documents`); the primary section is the stashed root.
-    annotations = mergeExternalAnnotations(root.annotations, input.externalAnnotations);
+    annotations = mergeExternalAnnotations(
+      root.annotations,
+      input.externalAnnotations
+    );
     globalAttachments = root.globalAttachments;
-    const markdown = root.markdown ?? '';
+    const markdown = root.markdown ?? "";
     blocks = isDiagramRenderKind(root.renderAs)
       ? diagramDocumentBlocks(markdown, root.renderAs)
-      : parseMarkdownToBlocks(markdown, { frontmatter: shouldStripFrontmatter(input.sourceFilePath) });
+      : parseMarkdownToBlocks(markdown, {
+          frontmatter: shouldStripFrontmatter(input.sourceFilePath),
+        });
   }
 
   const order = input.bundleOrder ?? null;
@@ -113,9 +134,12 @@ export function resolveFeedbackSections(input: FeedbackSectionsInput): FeedbackS
     : [...documents];
   const linkedDocuments = new Map<string, LinkedDocAnnotationEntry>();
   for (const [filepath, entry] of entries) {
-    linkedDocuments.set(filepath, entry.markdown
-      ? { ...entry, blocks: blocksForDocument(filepath, entry.markdown) }
-      : entry);
+    linkedDocuments.set(
+      filepath,
+      entry.markdown
+        ? { ...entry, blocks: blocksForDocument(filepath, entry.markdown) }
+        : entry
+    );
   }
 
   return {
@@ -126,7 +150,7 @@ export function resolveFeedbackSections(input: FeedbackSectionsInput): FeedbackS
     linkedDocuments,
     linkedDocumentsHeading: order
       ? BUNDLE_DOC_EXPORT_HEADING
-      : input.annotateSource === 'folder'
+      : input.annotateSource === "folder"
         ? FOLDER_DOC_EXPORT_HEADING
         : LINKED_DOC_EXPORT_HEADING,
   };
@@ -143,14 +167,24 @@ export function resolveFeedbackSections(input: FeedbackSectionsInput): FeedbackS
 export function mergeExternalsIntoMessageEntries(
   entries: MessageAnnotationEntry[],
   currentMessageId: string | null | undefined,
-  externalAnnotations: Annotation[],
+  externalAnnotations: Annotation[]
 ): MessageAnnotationEntry[] {
   if (externalAnnotations.length === 0 || entries.length === 0) return entries;
-  const found = entries.findIndex((entry) => entry.messageId === currentMessageId);
+  const found = entries.findIndex(
+    (entry) => entry.messageId === currentMessageId
+  );
   const index = found === -1 ? 0 : found;
-  return entries.map((entry, i) => i === index
-    ? { ...entry, annotations: mergeExternalAnnotations(entry.annotations, externalAnnotations) }
-    : entry);
+  return entries.map((entry, i) =>
+    i === index
+      ? {
+          ...entry,
+          annotations: mergeExternalAnnotations(
+            entry.annotations,
+            externalAnnotations
+          ),
+        }
+      : entry
+  );
 }
 
 /**
@@ -169,14 +203,17 @@ export type SubmittedAnnotation = Annotation & { documentPath?: string };
  * "1 comment".
  */
 export function collectSubmittedAnnotations(
-  sections: Pick<FeedbackSections, 'annotations' | 'linkedDocuments'>,
-  messageEntries?: readonly MessageAnnotationEntry[],
+  sections: Pick<FeedbackSections, "annotations" | "linkedDocuments">,
+  messageEntries?: readonly MessageAnnotationEntry[]
 ): SubmittedAnnotation[] {
   const out: SubmittedAnnotation[] = [];
-  const addDocuments = (documents: ReadonlyMap<string, LinkedDocAnnotationEntry> | undefined) => {
+  const addDocuments = (
+    documents: ReadonlyMap<string, LinkedDocAnnotationEntry> | undefined
+  ) => {
     if (!documents) return;
     for (const [documentPath, entry] of documents) {
-      for (const annotation of entry.annotations) out.push({ ...annotation, documentPath });
+      for (const annotation of entry.annotations)
+        out.push({ ...annotation, documentPath });
     }
   };
   if (messageEntries) {

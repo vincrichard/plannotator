@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildDiagramAnchorValue,
   diagramFirstSourceLine,
   type DiagramAnchor,
   type DiagramFamily,
   type DiagramTarget,
-} from '@plannotator/core/diagram-anchor';
-import type { DiagramFinder } from '../../utils/diagram-anchor';
+} from "@plannotator/core/diagram-anchor";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type { DiagramFinder } from "../../utils/diagram-anchor";
 
 /**
  * Diagram comments: the html-annotation grammar adapted to an app-owned
@@ -40,7 +41,7 @@ export interface DiagramComment {
 export type DiagramCreateComment = (
   anchor: DiagramAnchor,
   text: string,
-  additionalTargets: readonly DiagramTarget[],
+  additionalTargets: readonly DiagramTarget[]
 ) => void | Promise<unknown>;
 
 export interface ResolvedDiagramComment {
@@ -110,7 +111,9 @@ export function useDiagramComments({
    * any verdict or the comment list changes. `onUnanchoredChange` only
    * speaks when the unanchored SET changes, which says nothing about a new
    * comment that resolved. */
-  readonly onResolutionChange: ((resolution: ReadonlyMap<string, boolean>) => void) | undefined;
+  readonly onResolutionChange:
+    | ((resolution: ReadonlyMap<string, boolean>) => void)
+    | undefined;
   /** The family a whole-diagram comment records (the engine's, from the
    * rendered svg). */
   readonly familyOf: (svg: Element) => DiagramFamily;
@@ -153,7 +156,7 @@ export function useDiagramComments({
           additional: [],
           label: anchor.label,
           resolved: comment.resolved === true,
-          whole: anchor.kind === 'diagram',
+          whole: anchor.kind === "diagram",
         };
       }
       const element = finder.findTarget(svgRoot, anchor, renderId);
@@ -167,7 +170,7 @@ export function useDiagramComments({
         additional,
         label: anchor.label,
         resolved: comment.resolved === true,
-        whole: anchor.kind === 'diagram',
+        whole: anchor.kind === "diagram",
       };
     });
   }, [comments, finder, renderId, renderVersion, svgRoot]);
@@ -175,10 +178,14 @@ export function useDiagramComments({
   const lastResolutionRef = useRef<string | null>(null);
   useEffect(() => {
     if (svgRoot === null || onResolutionChange === undefined) return;
-    const key = resolved.map((entry) => `${entry.id}:${entry.element === null ? 0 : 1}`).join('\n');
+    const key = resolved
+      .map((entry) => `${entry.id}:${entry.element === null ? 0 : 1}`)
+      .join("\n");
     if (key === lastResolutionRef.current) return;
     lastResolutionRef.current = key;
-    onResolutionChange(new Map(resolved.map((entry) => [entry.id, entry.element !== null])));
+    onResolutionChange(
+      new Map(resolved.map((entry) => [entry.id, entry.element !== null]))
+    );
   }, [onResolutionChange, resolved, svgRoot]);
 
   // The unanchored set: comments whose primary part is gone from this
@@ -187,8 +194,12 @@ export function useDiagramComments({
   const lastReportedRef = useRef<string | null>(null);
   useEffect(() => {
     if (svgRoot === null || onUnanchoredChange === undefined) return;
-    const ids = new Set(resolved.filter((entry) => entry.element === null).map((entry) => entry.id));
-    const key = [...ids].sort().join('\n');
+    const ids = new Set(
+      resolved
+        .filter((entry) => entry.element === null)
+        .map((entry) => entry.id)
+    );
+    const key = [...ids].sort().join("\n");
     if (key === lastReportedRef.current) return;
     lastReportedRef.current = key;
     onUnanchoredChange(ids);
@@ -199,8 +210,13 @@ export function useDiagramComments({
   useEffect(() => {
     setHover(null);
     setComposer((current) => {
-      if (current === null || svgRoot === null || renderId === null) return null;
-      const primary = finder.findTarget(svgRoot, current.primary.target, renderId);
+      if (current === null || svgRoot === null || renderId === null)
+        return null;
+      const primary = finder.findTarget(
+        svgRoot,
+        current.primary.target,
+        renderId
+      );
       if (primary === null) return null;
       return {
         ...current,
@@ -215,27 +231,33 @@ export function useDiagramComments({
 
   const describe = useCallback(
     (element: Element | null): DiagramHover | null => {
-      if (element === null || svgRoot === null || renderId === null) return null;
+      if (element === null || svgRoot === null || renderId === null)
+        return null;
       const target = finder.targetFromElement(svgRoot, element, renderId);
       if (target === null) return null;
       // The part's ONE element: an edge label resolves to its edge, a
       // sequence actor's bottom box to the same actor as its top box.
-      return { element: finder.findTarget(svgRoot, target, renderId) ?? element, target };
+      return {
+        element: finder.findTarget(svgRoot, target, renderId) ?? element,
+        target,
+      };
     },
-    [finder, renderId, svgRoot],
+    [finder, renderId, svgRoot]
   );
 
   const pickTarget = useCallback(
     (candidates: readonly Element[]): Element | null => {
       if (svgRoot === null || renderId === null) return candidates[0] ?? null;
-      const kinds = candidates.map((el) => finder.targetFromElement(svgRoot, el, renderId)?.kind ?? null);
-      for (const kind of ['node', 'edge', 'cluster'] as const) {
+      const kinds = candidates.map(
+        (el) => finder.targetFromElement(svgRoot, el, renderId)?.kind ?? null
+      );
+      for (const kind of ["node", "edge", "cluster"] as const) {
         const at = kinds.indexOf(kind);
         if (at !== -1) return candidates[at] ?? null;
       }
       return null;
     },
-    [finder, renderId, svgRoot],
+    [finder, renderId, svgRoot]
   );
 
   const setHoverElement = useCallback(
@@ -246,7 +268,7 @@ export function useDiagramComments({
         return describe(element);
       });
     },
-    [describe],
+    [describe]
   );
 
   const clickElement = useCallback(
@@ -264,15 +286,25 @@ export function useDiagramComments({
         }
         part = {
           element: svgRoot,
-          target: { family: familyOf(svgRoot), kind: 'diagram', label: diagramFirstSourceLine(savedSource) },
+          target: {
+            family: familyOf(svgRoot),
+            kind: "diagram",
+            label: diagramFirstSourceLine(savedSource),
+          },
         };
       }
       if (!canCreate) return;
       setSubmitError(null);
       setComposer((current) => {
-        if (shiftKey && current !== null && part.target.kind !== 'diagram' && current.primary.target.kind !== 'diagram') {
+        if (
+          shiftKey &&
+          current !== null &&
+          part.target.kind !== "diagram" &&
+          current.primary.target.kind !== "diagram"
+        ) {
           const already =
-            current.primary.element === part.element || current.additional.some((extra) => extra.element === part.element);
+            current.primary.element === part.element ||
+            current.additional.some((extra) => extra.element === part.element);
           if (already || current.additional.length >= maxAdditionalTargets) {
             return current;
           }
@@ -282,11 +314,23 @@ export function useDiagramComments({
         return {
           primary: part,
           additional: [],
-          sourceLine: line === null ? null : [line[0] + sourceLineOffset, line[1] + sourceLineOffset],
+          sourceLine:
+            line === null
+              ? null
+              : [line[0] + sourceLineOffset, line[1] + sourceLineOffset],
         };
       });
     },
-    [canCreate, describe, familyOf, finder, maxAdditionalTargets, savedSource, sourceLineOffset, svgRoot],
+    [
+      canCreate,
+      describe,
+      familyOf,
+      finder,
+      maxAdditionalTargets,
+      savedSource,
+      sourceLineOffset,
+      svgRoot,
+    ]
   );
 
   const cancel = useCallback(() => {
@@ -296,30 +340,37 @@ export function useDiagramComments({
 
   const submit = useCallback(
     async (body: string) => {
-      if (composer === null || submitting || onCreateComment === undefined) return;
+      if (composer === null || submitting || onCreateComment === undefined)
+        return;
       if (composer.sourceLine === null && sourceDirty) {
-        setSubmitError('Save the draft before commenting on a part that only exists in it.');
+        setSubmitError(
+          "Save the draft before commenting on a part that only exists in it."
+        );
         return;
       }
       const text = body.trim();
-      if (text === '') return;
+      if (text === "") return;
       setSubmitting(true);
       setSubmitError(null);
       try {
         await onCreateComment(
           buildDiagramAnchorValue(composer.primary.target, composer.sourceLine),
           text,
-          composer.additional.map((extra) => extra.target),
+          composer.additional.map((extra) => extra.target)
         );
         setComposer(null);
       } catch (error) {
         // The draft stays open with its text; the person retries.
-        setSubmitError(error instanceof Error && error.message ? error.message : "Couldn't save the comment. Try again.");
+        setSubmitError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Couldn't save the comment. Try again."
+        );
       } finally {
         setSubmitting(false);
       }
     },
-    [composer, onCreateComment, sourceDirty, submitting],
+    [composer, onCreateComment, sourceDirty, submitting]
   );
 
   // Selecting through a badge is the host's selection, so the panel and

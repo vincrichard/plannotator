@@ -18,12 +18,19 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startReviewServer as startBunReviewServer } from "./review";
+
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
+import { startReviewServer as startBunReviewServer } from "./review";
 import { getVcsContext, runVcsDiff } from "./vcs";
 
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
@@ -64,7 +71,9 @@ function initRepo(): string {
 function initRepoWithOrigin(): string {
   const repoDir = initRepo();
   const bareDir = makeTempDir("plannotator-open-state-origin-");
-  spawnSync("git", ["init", "-q", "--bare", "-b", "main", bareDir], { encoding: "utf-8" });
+  spawnSync("git", ["init", "-q", "--bare", "-b", "main", bareDir], {
+    encoding: "utf-8",
+  });
   git(repoDir, ["remote", "add", "origin", bareDir]);
   git(repoDir, ["push", "-q", "-u", "origin", "main"]);
   // A feature branch with an extra commit so branch-vs-main has content and
@@ -89,19 +98,31 @@ async function reservePort(): Promise<number> {
 }
 
 async function preparePiPort(runtime: "Bun" | "Pi"): Promise<void> {
-  if (runtime === "Pi") process.env.PLANNOTATOR_PORT = String(await reservePort());
+  if (runtime === "Pi")
+    process.env.PLANNOTATOR_PORT = String(await reservePort());
 }
 
-async function finishSession(server: { url: string; waitForDecision: () => Promise<unknown> }): Promise<void> {
+async function finishSession(server: {
+  url: string;
+  waitForDecision: () => Promise<unknown>;
+}): Promise<void> {
   await fetch(`${server.url}/api/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ approved: false, feedback: "done", annotations: [] }),
+    body: JSON.stringify({
+      approved: false,
+      feedback: "done",
+      annotations: [],
+    }),
   });
   await server.waitForDecision();
 }
 
-async function fetchDiff(url: string): Promise<{ base?: string; openStatePinned?: boolean; gitContext?: { defaultBranch: string } }> {
+async function fetchDiff(url: string): Promise<{
+  base?: string;
+  openStatePinned?: boolean;
+  gitContext?: { defaultBranch: string };
+}> {
   return (await fetch(`${url}/api/diff`).then((r) => r.json())) as {
     base?: string;
     openStatePinned?: boolean;
@@ -112,7 +133,7 @@ async function fetchDiff(url: string): Promise<{ base?: string; openStatePinned?
 async function waitForBase(
   url: string,
   predicate: (base: string | undefined) => boolean,
-  timeoutMs: number,
+  timeoutMs: number
 ): Promise<string | undefined> {
   const deadline = Date.now() + timeoutMs;
   let base: string | undefined;
@@ -129,7 +150,8 @@ afterEach(() => {
   else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
   if (originalPort === undefined) delete process.env.PLANNOTATOR_PORT;
   else process.env.PLANNOTATOR_PORT = originalPort;
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 describe("caller-pinned review open state", () => {
@@ -137,7 +159,9 @@ describe("caller-pinned review open state", () => {
     test(`${runtime}: initialBase + explicit is served verbatim over the detected default`, async () => {
       // Failure caught: the server ignoring the caller's base and serving the
       // patch under the detected default — a mixed-base review.
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-open-state-data-");
+      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+        "plannotator-open-state-data-"
+      );
       await preparePiPort(runtime);
       const repoDir = initRepo();
       git(repoDir, ["checkout", "-q", "-b", "develop"]);
@@ -178,7 +202,9 @@ describe("caller-pinned review open state", () => {
       // rewritten to origin/main after the patch was computed against local
       // main (review.ts startup upgrade), and resolveReviewBase reverting the
       // pinned name on the first unrelated non-explicit switch echo.
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-open-state-data-");
+      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+        "plannotator-open-state-data-"
+      );
       await preparePiPort(runtime);
       const repoDir = initRepoWithOrigin();
       const gitContext = await getVcsContext(repoDir, "git");
@@ -221,7 +247,9 @@ describe("caller-pinned review open state", () => {
       // Failure caught: the new option accidentally changing Pi's documented
       // forward-the-local-name-and-let-it-upgrade behavior. Also the control
       // proving the probe fires inside the pinned test's wait window.
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-open-state-data-");
+      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+        "plannotator-open-state-data-"
+      );
       await preparePiPort(runtime);
       const repoDir = initRepoWithOrigin();
       const gitContext = await getVcsContext(repoDir, "git");
@@ -238,7 +266,11 @@ describe("caller-pinned review open state", () => {
         htmlContent: "<!doctype html><html><body>review</body></html>",
       });
       try {
-        const base = await waitForBase(server.url, (b) => b === "origin/main", 10_000);
+        const base = await waitForBase(
+          server.url,
+          (b) => b === "origin/main",
+          10_000
+        );
         expect(base).toBe("origin/main");
         await finishSession(server);
       } finally {
@@ -249,7 +281,9 @@ describe("caller-pinned review open state", () => {
     test(`${runtime}: openStatePinned is absent for ordinary sessions`, async () => {
       // Failure caught: pinning every session, which would disable the
       // first-run dialog and the panel-pair self-heal for everyone.
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-open-state-data-");
+      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+        "plannotator-open-state-data-"
+      );
       await preparePiPort(runtime);
       const repoDir = initRepo();
       const gitContext = await getVcsContext(repoDir, "git");

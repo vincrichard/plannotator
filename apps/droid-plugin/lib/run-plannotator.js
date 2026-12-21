@@ -4,7 +4,14 @@ const childProcess = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const bundledRepoBin = path.resolve(__dirname, "..", "..", "..", "bin", "plannotator.js");
+const bundledRepoBin = path.resolve(
+  __dirname,
+  "..",
+  "..",
+  "..",
+  "bin",
+  "plannotator.js"
+);
 
 function findRepoBin(startDir) {
   let dir = path.resolve(startDir);
@@ -70,10 +77,13 @@ function exitWithFailure(result, invocation) {
       [
         `Could not run \`${invocation}\` because the \`plannotator\` CLI is not installed or not on PATH.`,
         "Install it first: https://plannotator.ai/docs/getting-started/installation/",
-      ].join("\n"),
+      ].join("\n")
     );
   } else if (result.error) {
-    writeIfPresent(process.stderr, `${invocation} failed: ${result.error.message}`);
+    writeIfPresent(
+      process.stderr,
+      `${invocation} failed: ${result.error.message}`
+    );
   }
 
   process.exit(typeof result.status === "number" ? result.status : 1);
@@ -92,7 +102,8 @@ function emitAnnotateDecision(rawOutput, heading) {
       if (parsed.decision === "approved") {
         // Approve-with-Notes (#1092): `approved` may carry reviewer notes in
         // `feedback`. Only a note-less approval is a plain "Approved."
-        const feedback = typeof parsed.feedback === "string" ? parsed.feedback.trim() : "";
+        const feedback =
+          typeof parsed.feedback === "string" ? parsed.feedback.trim() : "";
         if (!feedback) {
           process.stdout.write("Approved.\n");
           return;
@@ -100,7 +111,7 @@ function emitAnnotateDecision(rawOutput, heading) {
         // Mirrors DEFAULT_ANNOTATE_APPROVED_WITH_NOTES_PROMPT in
         // packages/shared/prompts.ts. Keep the two in sync.
         process.stdout.write(
-          `# Approved with Notes\n\nThe artifact is approved. The notes below are non-blocking guidance, not a request for another revision.\n\n${feedback}\n\nDo not revise or reopen the artifact solely because of these notes unless the user explicitly requests it. Carry the notes into subsequent work where applicable.\n`,
+          `# Approved with Notes\n\nThe artifact is approved. The notes below are non-blocking guidance, not a request for another revision.\n\n${feedback}\n\nDo not revise or reopen the artifact solely because of these notes unless the user explicitly requests it. Carry the notes into subsequent work where applicable.\n`
         );
         return;
       }
@@ -111,7 +122,8 @@ function emitAnnotateDecision(rawOutput, heading) {
       }
 
       if (parsed.decision === "annotated") {
-        const feedback = typeof parsed.feedback === "string" ? parsed.feedback.trim() : "";
+        const feedback =
+          typeof parsed.feedback === "string" ? parsed.feedback.trim() : "";
         // A Done with nothing to send (#1701): the zero-state sentence rides
         // `feedback`, and nothing should reach the agent.
         if (!feedback || parsed.nothingToSend === true) {
@@ -119,7 +131,7 @@ function emitAnnotateDecision(rawOutput, heading) {
           return;
         }
         process.stdout.write(
-          `# ${heading}\n\n${feedback}\n\nPlease address the annotation feedback above.\n`,
+          `# ${heading}\n\n${feedback}\n\nPlease address the annotation feedback above.\n`
         );
         return;
       }

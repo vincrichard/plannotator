@@ -4,6 +4,7 @@ import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+
 import {
   AGENT_TERMINAL_WEBTUI_VERSION,
   buildAgentTerminalRuntimePackageJson,
@@ -32,7 +33,9 @@ describe("agent terminal runtime", () => {
     const sidecarPath = join(tmp, "agent-terminal-node-sidecar.mjs");
     writeFileSync(sidecarPath, "export {};\n");
 
-    expect(resolveBundledAgentTerminalSidecarPath(embeddedUrl)).toBe(sidecarPath);
+    expect(resolveBundledAgentTerminalSidecarPath(embeddedUrl)).toBe(
+      sidecarPath
+    );
   });
 
   test("does not treat ordinary paths containing $bunfs as virtual", () => {
@@ -42,13 +45,21 @@ describe("agent terminal runtime", () => {
     const sidecarPath = join(normalDir, "agent-terminal-node-sidecar.mjs");
     writeFileSync(sidecarPath, "export {};\n");
 
-    expect(resolveBundledAgentTerminalSidecarPath(embeddedUrl)).toBe(sidecarPath);
+    expect(resolveBundledAgentTerminalSidecarPath(embeddedUrl)).toBe(
+      sidecarPath
+    );
   });
 
   test("does not hand Node a Bun virtual sidecar path", () => {
-    expect(resolveBundledAgentTerminalSidecarPath("file:///$bunfs/embedded.js")).toBeNull();
-    expect(resolveBundledAgentTerminalSidecarPath("file:///B:/~BUN/embedded.js")).toBeNull();
-    expect(resolveBundledAgentTerminalSidecarPath("file:///B:/$bunfs/embedded.js")).toBeNull();
+    expect(
+      resolveBundledAgentTerminalSidecarPath("file:///$bunfs/embedded.js")
+    ).toBeNull();
+    expect(
+      resolveBundledAgentTerminalSidecarPath("file:///B:/~BUN/embedded.js")
+    ).toBeNull();
+    expect(
+      resolveBundledAgentTerminalSidecarPath("file:///B:/$bunfs/embedded.js")
+    ).toBeNull();
   });
 
   test("install runtime reports filesystem failures instead of throwing", async () => {
@@ -61,7 +72,8 @@ describe("agent terminal runtime", () => {
       expect(result.ok).toBe(false);
       expect(result.status).toBe("failed");
     } finally {
-      if (previousDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
+      if (previousDataDir === undefined)
+        delete process.env.PLANNOTATOR_DATA_DIR;
       else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
     }
   });
@@ -88,7 +100,11 @@ describe("agent terminal runtime", () => {
     expect(verifyAgentTerminalNativeBinary(tmp).ok).toBe(true);
     rmSync(join(packageDir, "build"), { recursive: true, force: true });
 
-    const prebuild = join(packageDir, "prebuilds", `${process.platform}-${process.arch}`);
+    const prebuild = join(
+      packageDir,
+      "prebuilds",
+      `${process.platform}-${process.arch}`
+    );
     mkdirSync(prebuild, { recursive: true });
     writeFileSync(join(prebuild, "pty.node"), "");
     expect(verifyAgentTerminalNativeBinary(tmp).ok).toBe(true);
@@ -120,15 +136,26 @@ describe("agent terminal runtime", () => {
     ];
 
     for (const manifest of manifests) {
-      const parsed = JSON.parse(readFileSync(join(repoRoot, manifest), "utf8")) as {
+      const parsed = JSON.parse(
+        readFileSync(join(repoRoot, manifest), "utf8")
+      ) as {
         dependencies?: Record<string, string>;
       };
-      expect(parsed.dependencies?.["@plannotator/webtui"]).toBe(AGENT_TERMINAL_WEBTUI_VERSION);
+      expect(parsed.dependencies?.["@plannotator/webtui"]).toBe(
+        AGENT_TERMINAL_WEBTUI_VERSION
+      );
     }
 
-    const releaseWorkflow = readFileSync(join(repoRoot, ".github", "workflows", "release.yml"), "utf8");
-    const workflowVersions = [...releaseWorkflow.matchAll(/webtui-(\d+\.\d+\.\d+)/g)].map((match) => match[1]);
+    const releaseWorkflow = readFileSync(
+      join(repoRoot, ".github", "workflows", "release.yml"),
+      "utf8"
+    );
+    const workflowVersions = [
+      ...releaseWorkflow.matchAll(/webtui-(\d+\.\d+\.\d+)/g),
+    ].map((match) => match[1]);
     expect(workflowVersions.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(workflowVersions)).toEqual(new Set([AGENT_TERMINAL_WEBTUI_VERSION]));
+    expect(new Set(workflowVersions)).toEqual(
+      new Set([AGENT_TERMINAL_WEBTUI_VERSION])
+    );
   });
 });

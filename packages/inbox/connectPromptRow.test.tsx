@@ -9,22 +9,31 @@
  *
  * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from the test.yml DOM list.
  */
-import { afterEach, expect, jest, test } from 'bun:test';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, expect, jest, test } from "bun:test";
 
-const hasDom = typeof document !== 'undefined';
-const { Sidebar, CONNECT_COPIED_MS, CONNECT_COPY_FAILED_MS } = (hasDom ? await import('./components/Sidebar') : {}) as typeof import('./components/Sidebar');
-const { SidebarProvider } = (hasDom ? await import('./shell/sidebar') : {}) as typeof import('./shell/sidebar');
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 
-const BIN = '/Users/ada/.local/bin/plannotator';
+const hasDom = typeof document !== "undefined";
+const { Sidebar, CONNECT_COPIED_MS, CONNECT_COPY_FAILED_MS } = (
+  hasDom ? await import("./components/Sidebar") : {}
+) as typeof import("./components/Sidebar");
+const { SidebarProvider } = (
+  hasDom ? await import("./shell/sidebar") : {}
+) as typeof import("./shell/sidebar");
+
+const BIN = "/Users/ada/.local/bin/plannotator";
 
 let root: Root | null = null;
 const restorers: Array<() => void> = [];
 
 function override(target: object, key: string, value: unknown): void {
   const original = Object.getOwnPropertyDescriptor(target, key);
-  Object.defineProperty(target, key, { value, configurable: true, writable: true });
+  Object.defineProperty(target, key, {
+    value,
+    configurable: true,
+    writable: true,
+  });
   restorers.push(() => {
     if (original) Object.defineProperty(target, key, original);
     else delete (target as Record<string, unknown>)[key];
@@ -35,13 +44,13 @@ afterEach(() => {
   jest.useRealTimers();
   act(() => root?.unmount());
   root = null;
-  document.body.innerHTML = '';
+  document.body.innerHTML = "";
   while (restorers.length > 0) restorers.pop()!();
 });
 
 function render(mcpCommand: readonly string[] | null) {
-  const host = document.createElement('div');
-  host.className = 'pn-inbox';
+  const host = document.createElement("div");
+  host.className = "pn-inbox";
   document.body.appendChild(host);
   root = createRoot(host);
   const noop = () => {};
@@ -67,12 +76,14 @@ function render(mcpCommand: readonly string[] | null) {
             onWhatsNew={noop}
             mcpCommand={command}
           />
-        </SidebarProvider>,
-      ),
+        </SidebarProvider>
+      )
     );
   draw(mcpCommand);
-  const row = () => host.querySelector<HTMLButtonElement>('button[data-connect-prompt]')!;
-  const live = () => host.querySelector<HTMLElement>('[data-connect-prompt-live]')!;
+  const row = () =>
+    host.querySelector<HTMLButtonElement>("button[data-connect-prompt]")!;
+  const live = () =>
+    host.querySelector<HTMLElement>("[data-connect-prompt-live]")!;
   return { host, row, live, redraw: draw };
 }
 
@@ -83,63 +94,81 @@ async function click(button: HTMLButtonElement) {
   });
 }
 
-test.skipIf(!hasDom)('a click copies the prompt naming this binary, says Copied, keeps focus, and goes back after 2 s', async () => {
-  const written: string[] = [];
-  override(navigator, 'clipboard', { writeText: async (text: string) => void written.push(text) });
-  jest.useFakeTimers();
-  const { host, row, live } = render([BIN, 'inbox', 'mcp']);
+test.skipIf(!hasDom)(
+  "a click copies the prompt naming this binary, says Copied, keeps focus, and goes back after 2 s",
+  async () => {
+    const written: string[] = [];
+    override(navigator, "clipboard", {
+      writeText: async (text: string) => void written.push(text),
+    });
+    jest.useFakeTimers();
+    const { host, row, live } = render([BIN, "inbox", "mcp"]);
 
-  // The row sits just above Settings, in the foot.
-  const foot = host.querySelector('.ib-side-foot')!;
-  const navs = [...foot.querySelectorAll('.ib-nav')];
-  expect(navs.map((b) => b.textContent)).toEqual(['Copy connect prompt', 'Settings']);
-  expect(live().getAttribute('aria-live')).toBe('polite');
-  expect(live().textContent).toBe('');
+    // The row sits just above Settings, in the foot.
+    const foot = host.querySelector(".ib-side-foot")!;
+    const navs = [...foot.querySelectorAll(".ib-nav")];
+    expect(navs.map((b) => b.textContent)).toEqual([
+      "Copy connect prompt",
+      "Settings",
+    ]);
+    expect(live().getAttribute("aria-live")).toBe("polite");
+    expect(live().textContent).toBe("");
 
-  await click(row());
-  expect(written).toHaveLength(1);
-  expect(written[0]).toContain(`\`${BIN} inbox --help\``);
-  expect(row().textContent).toBe('Copied');
-  expect(row().dataset.connectPrompt).toBe('copied');
-  expect(document.activeElement).toBe(row());
-  expect(live().textContent).toBe('Connect prompt copied.');
+    await click(row());
+    expect(written).toHaveLength(1);
+    expect(written[0]).toContain(`\`${BIN} inbox --help\``);
+    expect(row().textContent).toBe("Copied");
+    expect(row().dataset.connectPrompt).toBe("copied");
+    expect(document.activeElement).toBe(row());
+    expect(live().textContent).toBe("Connect prompt copied.");
 
-  act(() => jest.advanceTimersByTime(CONNECT_COPIED_MS - 1));
-  expect(row().textContent).toBe('Copied');
-  act(() => jest.advanceTimersByTime(1));
-  expect(row().textContent).toBe('Copy connect prompt');
-  expect(document.activeElement).toBe(row());
+    act(() => jest.advanceTimersByTime(CONNECT_COPIED_MS - 1));
+    expect(row().textContent).toBe("Copied");
+    act(() => jest.advanceTimersByTime(1));
+    expect(row().textContent).toBe("Copy connect prompt");
+    expect(document.activeElement).toBe(row());
 
-  // A second copy is announced again: the live region's text changes.
-  await click(row());
-  expect(written).toHaveLength(2);
-  expect(live().textContent?.trim()).toBe('Connect prompt copied.');
-  expect(live().textContent).not.toBe('Connect prompt copied.');
-});
+    // A second copy is announced again: the live region's text changes.
+    await click(row());
+    expect(written).toHaveLength(2);
+    expect(live().textContent?.trim()).toBe("Connect prompt copied.");
+    expect(live().textContent).not.toBe("Connect prompt copied.");
+  }
+);
 
-test.skipIf(!hasDom)('before the settings load it copies bare plannotator, and the path once they arrive', async () => {
-  const written: string[] = [];
-  override(navigator, 'clipboard', { writeText: async (text: string) => void written.push(text) });
-  const { row, redraw } = render(null);
-  await click(row());
-  expect(written[0]).toContain('`plannotator inbox --help`');
-  redraw([BIN, 'inbox', 'mcp']);
-  await click(row());
-  expect(written[1]).toContain(`\`${BIN} inbox --help\``);
-});
+test.skipIf(!hasDom)(
+  "before the settings load it copies bare plannotator, and the path once they arrive",
+  async () => {
+    const written: string[] = [];
+    override(navigator, "clipboard", {
+      writeText: async (text: string) => void written.push(text),
+    });
+    const { row, redraw } = render(null);
+    await click(row());
+    expect(written[0]).toContain("`plannotator inbox --help`");
+    redraw([BIN, "inbox", "mcp"]);
+    await click(row());
+    expect(written[1]).toContain(`\`${BIN} inbox --help\``);
+  }
+);
 
-test.skipIf(!hasDom)("a failed copy says Couldn't copy in the row and announces it", async () => {
-  override(navigator, 'clipboard', { writeText: () => Promise.reject(new Error('denied')) });
-  override(document, 'execCommand', () => false);
-  jest.useFakeTimers();
-  const { row, live } = render([BIN, 'inbox', 'mcp']);
+test.skipIf(!hasDom)(
+  "a failed copy says Couldn't copy in the row and announces it",
+  async () => {
+    override(navigator, "clipboard", {
+      writeText: () => Promise.reject(new Error("denied")),
+    });
+    override(document, "execCommand", () => false);
+    jest.useFakeTimers();
+    const { row, live } = render([BIN, "inbox", "mcp"]);
 
-  await click(row());
-  expect(row().textContent).toBe("Couldn't copy");
-  expect(row().dataset.connectPrompt).toBe('failed');
-  expect(live().textContent).toBe("Couldn't copy the connect prompt.");
-  expect(document.activeElement).toBe(row());
+    await click(row());
+    expect(row().textContent).toBe("Couldn't copy");
+    expect(row().dataset.connectPrompt).toBe("failed");
+    expect(live().textContent).toBe("Couldn't copy the connect prompt.");
+    expect(document.activeElement).toBe(row());
 
-  act(() => jest.advanceTimersByTime(CONNECT_COPY_FAILED_MS));
-  expect(row().textContent).toBe('Copy connect prompt');
-});
+    act(() => jest.advanceTimersByTime(CONNECT_COPY_FAILED_MS));
+    expect(row().textContent).toBe("Copy connect prompt");
+  }
+);

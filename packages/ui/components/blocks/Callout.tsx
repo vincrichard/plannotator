@@ -1,12 +1,13 @@
-import React from 'react';
-import { renderProseBody } from './proseBody';
+import React from "react";
+
+import { renderProseBody } from "./proseBody";
 
 interface CalloutProps {
   blockId: string;
   kind: string;
   body: string;
   containerClassName: string;
-  blockType: 'alert' | 'directive';
+  blockType: "alert" | "directive";
   kindAttribute: string;
   onOpenLinkedDoc?: (path: string) => void;
   onOpenCodeFile?: (path: string) => void;
@@ -33,7 +34,9 @@ export const Callout: React.FC<CalloutProps> = ({
   onNavigateAnchor,
 }) => {
   const kindAttr =
-    blockType === 'alert' ? { 'data-alert-kind': kindAttribute } : { 'data-directive-kind': kindAttribute };
+    blockType === "alert"
+      ? { "data-alert-kind": kindAttribute }
+      : { "data-directive-kind": kindAttribute };
   return (
     <div
       className={containerClassName}
@@ -41,15 +44,17 @@ export const Callout: React.FC<CalloutProps> = ({
       data-block-type={blockType}
       {...kindAttr}
     >
-      <div className={`${blockType}-title text-xs font-semibold uppercase tracking-wide mb-1`}>
+      <div
+        className={`${blockType}-title mb-1 text-xs font-semibold tracking-wide uppercase`}
+      >
         {kind}
       </div>
       {renderProseBody({
         body,
         // Callout inherits text color from the container (directive tint per
         // kind). Only pass size/leading classes, not a text-foreground value.
-        paragraphClassName: 'text-[15px] leading-relaxed',
-        listClassName: 'text-[15px] leading-relaxed',
+        paragraphClassName: "text-[15px] leading-relaxed",
+        listClassName: "text-[15px] leading-relaxed",
         imageBaseDir,
         onImageClick,
         onOpenLinkedDoc,

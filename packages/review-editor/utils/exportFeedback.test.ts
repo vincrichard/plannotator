@@ -1,7 +1,14 @@
 import { describe, it, expect } from "bun:test";
-import { buildProseFeedback, exportReviewFeedback } from "./exportFeedback";
-import { AnnotationType, type Annotation, type CodeAnnotation, type CommentAnnotation } from "@plannotator/ui/types";
+
 import type { PRMetadata } from "@plannotator/shared/pr-types";
+import {
+  AnnotationType,
+  type Annotation,
+  type CodeAnnotation,
+  type CommentAnnotation,
+} from "@plannotator/ui/types";
+
+import { buildProseFeedback, exportReviewFeedback } from "./exportFeedback";
 
 const ann = (overrides: Partial<CodeAnnotation> = {}): CodeAnnotation => ({
   id: "1",
@@ -16,13 +23,13 @@ const ann = (overrides: Partial<CodeAnnotation> = {}): CodeAnnotation => ({
 });
 
 const targetWithoutInlineAnchor = (filePath: string, line: number) => ({
-  treePath: 'checkout:0/existing:0',
-  entry: 'checkout()',
-  label: 'existing()',
+  treePath: "checkout:0/existing:0",
+  entry: "checkout()",
+  label: "existing()",
   filePath,
   lineStart: line,
   lineEnd: line,
-  side: 'new' as const,
+  side: "new" as const,
 });
 
 const prMeta: PRMetadata = {
@@ -42,78 +49,101 @@ const prMeta: PRMetadata = {
 
 describe("exportReviewFeedback", () => {
   it("keeps every Shift-clicked Call Flow target in one native annotation", () => {
-    const result = exportReviewFeedback([ann({
-      callFlowTargets: [{
-        treePath: 'checkout:0/save:0',
-        entry: 'checkout()',
-        label: 'saveOrder()',
-        filePath: 'src/order.ts',
-        lineStart: 10,
-        lineEnd: 10,
-        side: 'new',
-      }, {
-        treePath: 'checkout:0/publish:1',
-        entry: 'checkout()',
-        label: 'publishReceipt()',
-        filePath: 'src/events.ts',
-        lineStart: 22,
-        lineEnd: 24,
-        side: 'new',
-      }],
-    })]);
+    const result = exportReviewFeedback([
+      ann({
+        callFlowTargets: [
+          {
+            treePath: "checkout:0/save:0",
+            entry: "checkout()",
+            label: "saveOrder()",
+            filePath: "src/order.ts",
+            lineStart: 10,
+            lineEnd: 10,
+            side: "new",
+          },
+          {
+            treePath: "checkout:0/publish:1",
+            entry: "checkout()",
+            label: "publishReceipt()",
+            filePath: "src/events.ts",
+            lineStart: 22,
+            lineEnd: 24,
+            side: "new",
+          },
+        ],
+      }),
+    ]);
 
-    expect(result).toContain('`checkout()` → `saveOrder()` — `src/order.ts:L10`');
-    expect(result).toContain('`checkout()` → `publishReceipt()` — `src/events.ts:L22-L24`');
+    expect(result).toContain(
+      "`checkout()` → `saveOrder()` — `src/order.ts:L10`"
+    );
+    expect(result).toContain(
+      "`checkout()` → `publishReceipt()` — `src/events.ts:L22-L24`"
+    );
     expect(result.match(/This looks wrong/g)).toHaveLength(1);
   });
 
   it("exports file-scoped out-of-hunk Call Flow feedback without inventing an inline line", () => {
-    const result = exportReviewFeedback([ann({
-      scope: 'file',
-      lineStart: 1,
-      lineEnd: 1,
-      callFlowTargets: [targetWithoutInlineAnchor('src/index.ts', 200)],
-    })]);
+    const result = exportReviewFeedback([
+      ann({
+        scope: "file",
+        lineStart: 1,
+        lineEnd: 1,
+        callFlowTargets: [targetWithoutInlineAnchor("src/index.ts", 200)],
+      }),
+    ]);
 
-    expect(result).toContain('### File Comment');
-    expect(result).toContain('`src/index.ts:L200`');
-    expect(result).not.toContain('### Line 1');
+    expect(result).toContain("### File Comment");
+    expect(result).toContain("`src/index.ts:L200`");
+    expect(result).not.toContain("### Line 1");
   });
 
   it("exports a source-less structural Call Flow step as general feedback", () => {
-    const result = exportReviewFeedback([ann({
-      scope: 'general',
-      filePath: '',
-      lineStart: 0,
-      lineEnd: 0,
-      callFlowTargets: [{
-        treePath: 'checkout:0/branch:0',
-        entry: 'checkout()',
-        label: 'if (authorized)',
-        side: 'new',
-      }],
-    })]);
+    const result = exportReviewFeedback([
+      ann({
+        scope: "general",
+        filePath: "",
+        lineStart: 0,
+        lineEnd: 0,
+        callFlowTargets: [
+          {
+            treePath: "checkout:0/branch:0",
+            entry: "checkout()",
+            label: "if (authorized)",
+            side: "new",
+          },
+        ],
+      }),
+    ]);
 
-    expect(result).toContain('## General');
-    expect(result).toContain('`checkout()` → `if (authorized)` — `inferred step`');
+    expect(result).toContain("## General");
+    expect(result).toContain(
+      "`checkout()` → `if (authorized)` — `inferred step`"
+    );
   });
 
   it("exports exact raw CallDiff lines as review-scoped feedback", () => {
-    const result = exportReviewFeedback([ann({
-      scope: 'general',
-      filePath: '',
-      lineStart: 0,
-      lineEnd: 0,
-      callFlowTargets: [{
-        treePath: 'raw:11',
-        entry: 'Raw CallDiff output',
-        label: '- existingCall()',
-        rawLine: 12,
-        side: 'old',
-      }],
-    })]);
+    const result = exportReviewFeedback([
+      ann({
+        scope: "general",
+        filePath: "",
+        lineStart: 0,
+        lineEnd: 0,
+        callFlowTargets: [
+          {
+            treePath: "raw:11",
+            entry: "Raw CallDiff output",
+            label: "- existingCall()",
+            rawLine: 12,
+            side: "old",
+          },
+        ],
+      }),
+    ]);
 
-    expect(result).toContain('`Raw CallDiff output` → `- existingCall()` — `raw CallDiff line 12`');
+    expect(result).toContain(
+      "`Raw CallDiff output` → `- existingCall()` — `raw CallDiff line 12`"
+    );
   });
 
   it("local mode: uses generic header, no PR content", () => {
@@ -167,7 +197,9 @@ describe("exportReviewFeedback", () => {
       mode: "uncommitted",
       worktreePath: "/tmp/feature-wt",
     });
-    expect(result).toContain("**Diff:** Uncommitted changes _(worktree: /tmp/feature-wt)_");
+    expect(result).toContain(
+      "**Diff:** Uncommitted changes _(worktree: /tmp/feature-wt)_"
+    );
   });
 
   it("PR mode ignores diff context (PR header already carries branches)", () => {
@@ -196,7 +228,7 @@ describe("exportReviewFeedback", () => {
       [ann()],
       prMeta,
       undefined,
-      "Full stack diff vs `main`",
+      "Full stack diff vs `main`"
     );
 
     expect(result).toContain("Review scope: Full stack diff vs `main`");
@@ -213,9 +245,15 @@ describe("exportReviewFeedback", () => {
   });
 
   it("no annotations: returns generic empty regardless of prMetadata", () => {
-    expect(exportReviewFeedback([], prMeta)).toBe("# Code Review\n\nNo feedback provided.");
-    expect(exportReviewFeedback([], null)).toBe("# Code Review\n\nNo feedback provided.");
-    expect(exportReviewFeedback([])).toBe("# Code Review\n\nNo feedback provided.");
+    expect(exportReviewFeedback([], prMeta)).toBe(
+      "# Code Review\n\nNo feedback provided."
+    );
+    expect(exportReviewFeedback([], null)).toBe(
+      "# Code Review\n\nNo feedback provided."
+    );
+    expect(exportReviewFeedback([])).toBe(
+      "# Code Review\n\nNo feedback provided."
+    );
   });
 
   it("groups annotations by file", () => {
@@ -248,16 +286,12 @@ describe("exportReviewFeedback", () => {
   });
 
   it("renders line ranges", () => {
-    const result = exportReviewFeedback([
-      ann({ lineStart: 10, lineEnd: 15 }),
-    ]);
+    const result = exportReviewFeedback([ann({ lineStart: 10, lineEnd: 15 })]);
     expect(result).toContain("### Lines 10-15 (new)");
   });
 
   it("renders single lines", () => {
-    const result = exportReviewFeedback([
-      ann({ lineStart: 7, lineEnd: 7 }),
-    ]);
+    const result = exportReviewFeedback([ann({ lineStart: 7, lineEnd: 7 })]);
     expect(result).toContain("### Line 7 (new)");
   });
 
@@ -274,21 +308,33 @@ describe("exportReviewFeedback", () => {
       ann({ suggestedCode: "const x = 1;", originalCode: "let x = 1;" }),
     ]);
     const replaces = result.indexOf("**Replaces:**\n```\nlet x = 1;\n```");
-    const suggested = result.indexOf("**Suggested code:**\n```\nconst x = 1;\n```");
+    const suggested = result.indexOf(
+      "**Suggested code:**\n```\nconst x = 1;\n```"
+    );
     expect(replaces).toBeGreaterThan(-1);
     expect(suggested).toBeGreaterThan(replaces);
   });
 
   it("pairs Replaces with the matching Suggested code per annotation", () => {
     const result = exportReviewFeedback([
-      ann({ lineStart: 2, lineEnd: 2, suggestedCode: "two'", originalCode: "two" }),
-      ann({ lineStart: 8, lineEnd: 9, suggestedCode: "eight'\nnine'", originalCode: "eight\nnine" }),
+      ann({
+        lineStart: 2,
+        lineEnd: 2,
+        suggestedCode: "two'",
+        originalCode: "two",
+      }),
+      ann({
+        lineStart: 8,
+        lineEnd: 9,
+        suggestedCode: "eight'\nnine'",
+        originalCode: "eight\nnine",
+      }),
     ]);
     expect(result).toContain(
-      "**Replaces:**\n```\ntwo\n```\n\n**Suggested code:**\n```\ntwo'\n```",
+      "**Replaces:**\n```\ntwo\n```\n\n**Suggested code:**\n```\ntwo'\n```"
     );
     expect(result).toContain(
-      "**Replaces:**\n```\neight\nnine\n```\n\n**Suggested code:**\n```\neight'\nnine'\n```",
+      "**Replaces:**\n```\neight\nnine\n```\n\n**Suggested code:**\n```\neight'\nnine'\n```"
     );
   });
 
@@ -296,7 +342,10 @@ describe("exportReviewFeedback", () => {
     // The edit-session derivation for a fully-emptied file produces text +
     // originalCode with no suggestedCode; the anchor must still export.
     const result = exportReviewFeedback([
-      ann({ text: "Suggested change: remove these lines.", originalCode: "one\ntwo" }),
+      ann({
+        text: "Suggested change: remove these lines.",
+        originalCode: "one\ntwo",
+      }),
     ]);
     expect(result).toContain("**Replaces:**\n```\none\ntwo\n```");
     expect(result).not.toContain("**Suggested code:**");
@@ -314,7 +363,9 @@ describe("exportReviewFeedback", () => {
       ann({ text: "Rename this", selectedText: "const widget = make();" }),
     ]);
     expect(result).toContain("Rename this\n");
-    expect(result).toContain("**Highlighted text:**\n```\nconst widget = make();\n```");
+    expect(result).toContain(
+      "**Highlighted text:**\n```\nconst widget = make();\n```"
+    );
     // A plain comment must never masquerade as a replacement.
     expect(result).not.toContain("**Replaces:**");
     expect(result).not.toContain("approximate");
@@ -329,7 +380,9 @@ describe("exportReviewFeedback", () => {
       }),
     ]);
     const note = result.indexOf("in-progress edits");
-    const highlighted = result.indexOf("**Highlighted text:**\n```\nconst edited = true;\n```");
+    const highlighted = result.indexOf(
+      "**Highlighted text:**\n```\nconst edited = true;\n```"
+    );
     expect(note).toBeGreaterThan(-1);
     expect(highlighted).toBeGreaterThan(note);
   });
@@ -341,7 +394,11 @@ describe("exportReviewFeedback", () => {
 
   it("emits Replaces for file-scoped suggestions too", () => {
     const result = exportReviewFeedback([
-      ann({ scope: "file", suggestedCode: "const x = 1;", originalCode: "let x = 1;" }),
+      ann({
+        scope: "file",
+        suggestedCode: "const x = 1;",
+        originalCode: "let x = 1;",
+      }),
     ]);
     const replaces = result.indexOf("**Replaces:**\n```\nlet x = 1;\n```");
     const suggested = result.indexOf("**Suggested code:**");
@@ -370,8 +427,19 @@ describe("exportReviewFeedback", () => {
 
   it("multi-PR: annotation headings are one level deeper than file headings", () => {
     const result = exportReviewFeedback([
-      ann({ prUrl: "https://github.com/acme/widgets/pull/1", prNumber: 1, prTitle: "PR 1", prRepo: "acme/widgets" }),
-      ann({ prUrl: "https://github.com/acme/widgets/pull/2", prNumber: 2, prTitle: "PR 2", prRepo: "acme/widgets", filePath: "src/other.ts" }),
+      ann({
+        prUrl: "https://github.com/acme/widgets/pull/1",
+        prNumber: 1,
+        prTitle: "PR 1",
+        prRepo: "acme/widgets",
+      }),
+      ann({
+        prUrl: "https://github.com/acme/widgets/pull/2",
+        prNumber: 2,
+        prTitle: "PR 2",
+        prRepo: "acme/widgets",
+        filePath: "src/other.ts",
+      }),
     ]);
     expect(result).toContain("### src/index.ts");
     expect(result).toContain("#### Line 10 (new)");
@@ -379,10 +447,23 @@ describe("exportReviewFeedback", () => {
   });
 
   it("single-PR with mismatched prMeta uses annotation PR context", () => {
-    const prMetaB: PRMetadata = { ...prMeta, number: 99, url: "https://github.com/acme/widgets/pull/99", title: "different PR" };
-    const result = exportReviewFeedback([
-      ann({ prUrl: "https://github.com/acme/widgets/pull/42", prNumber: 42, prTitle: "fix: broken widget", prRepo: "acme/widgets" }),
-    ], prMetaB);
+    const prMetaB: PRMetadata = {
+      ...prMeta,
+      number: 99,
+      url: "https://github.com/acme/widgets/pull/99",
+      title: "different PR",
+    };
+    const result = exportReviewFeedback(
+      [
+        ann({
+          prUrl: "https://github.com/acme/widgets/pull/42",
+          prNumber: 42,
+          prTitle: "fix: broken widget",
+          prRepo: "acme/widgets",
+        }),
+      ],
+      prMetaB
+    );
     expect(result).not.toContain("#99");
     expect(result).toContain("#42");
     expect(result).not.toContain("Multi-PR");
@@ -392,8 +473,21 @@ describe("exportReviewFeedback", () => {
 
   it("multi-PR with diffScope: includes review scope line per PR group", () => {
     const result = exportReviewFeedback([
-      ann({ prUrl: "https://github.com/acme/widgets/pull/1", prNumber: 1, prTitle: "PR 1", prRepo: "acme/widgets", diffScope: "layer" }),
-      ann({ prUrl: "https://github.com/acme/widgets/pull/2", prNumber: 2, prTitle: "PR 2", prRepo: "acme/widgets", filePath: "src/other.ts", diffScope: "full-stack" }),
+      ann({
+        prUrl: "https://github.com/acme/widgets/pull/1",
+        prNumber: 1,
+        prTitle: "PR 1",
+        prRepo: "acme/widgets",
+        diffScope: "layer",
+      }),
+      ann({
+        prUrl: "https://github.com/acme/widgets/pull/2",
+        prNumber: 2,
+        prTitle: "PR 2",
+        prRepo: "acme/widgets",
+        filePath: "src/other.ts",
+        diffScope: "full-stack",
+      }),
     ]);
     expect(result).toContain("Review scope: layer");
     expect(result).toContain("Review scope: full-stack");
@@ -401,8 +495,19 @@ describe("exportReviewFeedback", () => {
 
   it("multi-PR without diffScope: no review scope line", () => {
     const result = exportReviewFeedback([
-      ann({ prUrl: "https://github.com/acme/widgets/pull/1", prNumber: 1, prTitle: "PR 1", prRepo: "acme/widgets" }),
-      ann({ prUrl: "https://github.com/acme/widgets/pull/2", prNumber: 2, prTitle: "PR 2", prRepo: "acme/widgets", filePath: "src/other.ts" }),
+      ann({
+        prUrl: "https://github.com/acme/widgets/pull/1",
+        prNumber: 1,
+        prTitle: "PR 1",
+        prRepo: "acme/widgets",
+      }),
+      ann({
+        prUrl: "https://github.com/acme/widgets/pull/2",
+        prNumber: 2,
+        prTitle: "PR 2",
+        prRepo: "acme/widgets",
+        filePath: "src/other.ts",
+      }),
     ]);
     expect(result).not.toContain("Review scope:");
   });
@@ -414,19 +519,29 @@ describe("exportReviewFeedback", () => {
   });
 
   it("single-PR with uniform diffScope: derives scope from annotations, not prReviewScope param", () => {
-    const result = exportReviewFeedback([
-      ann({ diffScope: "layer" }),
-      ann({ filePath: "src/other.ts", diffScope: "layer" }),
-    ], prMeta);
+    const result = exportReviewFeedback(
+      [
+        ann({ diffScope: "layer" }),
+        ann({ filePath: "src/other.ts", diffScope: "layer" }),
+      ],
+      prMeta
+    );
     expect(result).toContain("Review scope: layer");
     expect(result).not.toContain("full-stack");
   });
 
   it("single-PR with mixed diffScope: groups annotations under scope headings", () => {
-    const result = exportReviewFeedback([
-      ann({ diffScope: "layer", text: "layer finding" }),
-      ann({ filePath: "src/other.ts", diffScope: "full-stack", text: "full-stack finding" }),
-    ], prMeta);
+    const result = exportReviewFeedback(
+      [
+        ann({ diffScope: "layer", text: "layer finding" }),
+        ann({
+          filePath: "src/other.ts",
+          diffScope: "full-stack",
+          text: "full-stack finding",
+        }),
+      ],
+      prMeta
+    );
     // Should have separate scope sections, not comma-joined
     expect(result).not.toContain("layer, full-stack");
     // Each scope should be a heading
@@ -443,9 +558,10 @@ describe("exportReviewFeedback", () => {
   });
 
   it("single-PR with one scope: no scope heading, just scope label in header", () => {
-    const result = exportReviewFeedback([
-      ann({ diffScope: "full-stack", text: "finding" }),
-    ], prMeta);
+    const result = exportReviewFeedback(
+      [ann({ diffScope: "full-stack", text: "finding" })],
+      prMeta
+    );
     expect(result).toContain("Review scope: full-stack");
     // No scope sub-headings when all annotations share the same scope
     expect(result).not.toContain("## Full-stack");
@@ -454,9 +570,12 @@ describe("exportReviewFeedback", () => {
 
   it("prReviewScope param is ignored when annotations carry diffScope", () => {
     // Simulates Copy All bug: agent ran in layer, user switched to full-stack
-    const result = exportReviewFeedback([
-      ann({ diffScope: "layer", text: "agent finding" }),
-    ], prMeta, undefined, "full-stack");
+    const result = exportReviewFeedback(
+      [ann({ diffScope: "layer", text: "agent finding" })],
+      prMeta,
+      undefined,
+      "full-stack"
+    );
     // Should use annotation's diffScope, not the passed-in prReviewScope
     expect(result).toContain("Review scope: layer");
     expect(result).not.toContain("Review scope: full-stack");
@@ -464,7 +583,14 @@ describe("exportReviewFeedback", () => {
 
   it("general comments render under a General section, not a file/line group", () => {
     const result = exportReviewFeedback([
-      ann({ id: "g", scope: "general", filePath: "", lineStart: 0, lineEnd: 0, text: "the overall approach is off" }),
+      ann({
+        id: "g",
+        scope: "general",
+        filePath: "",
+        lineStart: 0,
+        lineEnd: 0,
+        text: "the overall approach is off",
+      }),
     ]);
     expect(result).toContain("## General");
     expect(result).toContain("the overall approach is off");
@@ -475,7 +601,14 @@ describe("exportReviewFeedback", () => {
   it("mixes line and general: both appear, general in its own section", () => {
     const result = exportReviewFeedback([
       ann({ id: "l", text: "line issue" }),
-      ann({ id: "g", scope: "general", filePath: "", lineStart: 0, lineEnd: 0, text: "review-wide note" }),
+      ann({
+        id: "g",
+        scope: "general",
+        filePath: "",
+        lineStart: 0,
+        lineEnd: 0,
+        text: "review-wide note",
+      }),
     ]);
     expect(result).toContain("line issue");
     expect(result).toContain("## General");
@@ -488,7 +621,9 @@ describe("exportReviewFeedback", () => {
       mode: `commit:${sha}`,
       commitSubject: "fix: broken widget",
     });
-    expect(result).toContain("**Diff:** Commit `0123456` — fix: broken widget (diff vs its parent)");
+    expect(result).toContain(
+      "**Diff:** Commit `0123456` — fix: broken widget (diff vs its parent)"
+    );
     // Anchor matches the header — no mismatch note.
     expect(result).not.toContain("anchored");
   });
@@ -514,53 +649,69 @@ describe("exportReviewFeedback", () => {
     const result = exportReviewFeedback(
       [ann({ commitSha: sha, commitSubject: "feat: add widget" })],
       undefined,
-      { mode: "since-base", base: "origin/main" },
+      { mode: "since-base", base: "origin/main" }
     );
-    expect(result).toContain('_Made on commit `0123456` ("feat: add widget") — anchored to that commit\'s diff, not the diff above._');
+    expect(result).toContain(
+      '_Made on commit `0123456` ("feat: add widget") — anchored to that commit\'s diff, not the diff above._'
+    );
   });
 
   it("labels working-tree annotations exported under a commit diff", () => {
     const sha = "0123456789abcdef0123456789abcdef01234567";
-    const result = exportReviewFeedback([ann()], undefined, { mode: `commit:${sha}` });
-    expect(result).toContain("_Made on a working-tree diff, not commit `0123456` — anchored there._");
+    const result = exportReviewFeedback([ann()], undefined, {
+      mode: `commit:${sha}`,
+    });
+    expect(result).toContain(
+      "_Made on a working-tree diff, not commit `0123456` — anchored there._"
+    );
   });
 
   it("does not label annotations sent from the commit they were made on", () => {
     const sha = "0123456789abcdef0123456789abcdef01234567";
-    const result = exportReviewFeedback(
-      [ann({ commitSha: sha })],
-      undefined,
-      { mode: `commit:${sha}` },
-    );
+    const result = exportReviewFeedback([ann({ commitSha: sha })], undefined, {
+      mode: `commit:${sha}`,
+    });
     expect(result).not.toContain("anchored");
   });
 
   it("renders readable GitButler targets and preserves annotation provenance", () => {
     const result = exportReviewFeedback(
-      [ann({
-        gitButlerDiffType: "gitbutler:branch:feature%2Fapi",
-        gitButlerDiffLabel: "Branch: feature/api (committed changes)",
-        gitButlerBase: "abc123",
-        gitButlerSnapshotId: "snapshot-a",
-      })],
+      [
+        ann({
+          gitButlerDiffType: "gitbutler:branch:feature%2Fapi",
+          gitButlerDiffLabel: "Branch: feature/api (committed changes)",
+          gitButlerBase: "abc123",
+          gitButlerSnapshotId: "snapshot-a",
+        }),
+      ],
       undefined,
-      { mode: "gitbutler:branch:feature%2Fweb", base: "abc123", snapshotId: "snapshot-b" },
+      {
+        mode: "gitbutler:branch:feature%2Fweb",
+        base: "abc123",
+        snapshotId: "snapshot-b",
+      }
     );
 
-    expect(result).toContain("**Diff:** GitButler branch `feature/web` (committed changes)");
-    expect(result).toContain("_Made on Branch: feature/api (committed changes) — anchored to that GitButler diff, not the diff above._");
+    expect(result).toContain(
+      "**Diff:** GitButler branch `feature/web` (committed changes)"
+    );
+    expect(result).toContain(
+      "_Made on Branch: feature/api (committed changes) — anchored to that GitButler diff, not the diff above._"
+    );
   });
 
   it("labels GitButler annotations after the same target refreshes to a new snapshot", () => {
     const result = exportReviewFeedback(
-      [ann({
-        gitButlerDiffType: "gitbutler:workspace",
-        gitButlerDiffLabel: "GitButler workspace (all applied changes)",
-        gitButlerBase: "abc123",
-        gitButlerSnapshotId: "snapshot-a",
-      })],
+      [
+        ann({
+          gitButlerDiffType: "gitbutler:workspace",
+          gitButlerDiffLabel: "GitButler workspace (all applied changes)",
+          gitButlerBase: "abc123",
+          gitButlerSnapshotId: "snapshot-a",
+        }),
+      ],
       undefined,
-      { mode: "gitbutler:workspace", base: "abc123", snapshotId: "snapshot-b" },
+      { mode: "gitbutler:workspace", base: "abc123", snapshotId: "snapshot-b" }
     );
     expect(result).toContain("anchored to that GitButler diff");
   });
@@ -590,9 +741,13 @@ describe("buildProseFeedback — artifact annotations", () => {
     const output = buildProseFeedback([], [annotation], undefined);
     expect(output).toContain("# PR Artifact Feedback");
     expect(output).toContain("Demo recording — Video at 1:23");
-    expect(output).toContain("In reply to the artifact source comment by @alice");
+    expect(output).toContain(
+      "In reply to the artifact source comment by @alice"
+    );
     expect(output).toContain("> Here is the UI recording.");
-    expect(output).toContain("https://github.com/acme/widgets/pull/42#issuecomment-9");
+    expect(output).toContain(
+      "https://github.com/acme/widgets/pull/42#issuecomment-9"
+    );
   });
 
   it("keeps description artifact feedback separate from PR-description text anchors", () => {
@@ -614,7 +769,11 @@ describe("buildProseFeedback — artifact annotations", () => {
       },
     };
 
-    const output = buildProseFeedback([annotation], [], "![Hero image](https://example.com/hero.png)");
+    const output = buildProseFeedback(
+      [annotation],
+      [],
+      "![Hero image](https://example.com/hero.png)"
+    );
     expect(output).toContain("Hero image — Pin at 25%, 40%");
     expect(output).toContain("Regarding an artifact in the PR description.");
     expect(output).toContain("Crop this more tightly.");
@@ -631,7 +790,11 @@ describe("comments made in a Markdown preview", () => {
         lineStart: 1,
         lineEnd: 1,
         text: "Link the installer page.",
-        markdownPreview: { originalText: "new installer\nfrom the website", view: "diff", diffContext: "removed" },
+        markdownPreview: {
+          originalText: "new installer\nfrom the website",
+          view: "diff",
+          diffContext: "removed",
+        },
       }),
     ]);
     expect(output).toContain("## docs/guide.md");
@@ -645,7 +808,13 @@ describe("comments made in a Markdown preview", () => {
 
   it("say nothing about the section when it was unchanged or made in the whole file", () => {
     const output = exportReviewFeedback([
-      ann({ id: "md-2", scope: "file", filePath: "docs/guide.md", text: "Fine.", markdownPreview: { originalText: "stays", view: "whole" } }),
+      ann({
+        id: "md-2",
+        scope: "file",
+        filePath: "docs/guide.md",
+        text: "Fine.",
+        markdownPreview: { originalText: "stays", view: "whole" },
+      }),
     ]);
     expect(output).toContain("> stays");
     expect(output).not.toContain("_(in ");

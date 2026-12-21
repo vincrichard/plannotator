@@ -1,7 +1,7 @@
-import React from "react";
 import { Popover } from "@base-ui/react/popover";
-import { Check, Copy, Settings2, X } from "lucide-react";
 import { Tooltip } from "@plannotator/ui/components/Tooltip";
+import { Check, Copy, Settings2, X } from "lucide-react";
+import React from "react";
 
 /**
  * Shared chrome for the left review panels (FileTree, SectionsPanel).
@@ -66,7 +66,7 @@ export function PanelControlsRow({
 
   return (
     <div
-      className="flex items-center justify-between gap-2 pl-1 pr-2 py-1"
+      className="flex items-center justify-between gap-2 py-1 pr-2 pl-1"
       data-panel-controls-row
     >
       {showViewedControls && (
@@ -78,7 +78,7 @@ export function PanelControlsRow({
             <button
               type="button"
               onClick={onToggleHideViewed}
-              className={`panel-utility-button p-1 rounded transition-colors ${hideViewedFiles ? "bg-primary/15 text-primary" : "hover:bg-muted text-muted-foreground"}`}
+              className={`panel-utility-button rounded p-1 transition-colors ${hideViewedFiles ? "bg-primary/15 text-primary" : "hover:bg-muted text-muted-foreground"}`}
               aria-label={
                 hideViewedFiles ? "Show viewed files" : "Hide viewed files"
               }
@@ -88,7 +88,7 @@ export function PanelControlsRow({
             >
               {hideViewedFiles ? (
                 <svg
-                  className="w-3.5 h-3.5"
+                  className="h-3.5 w-3.5"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -102,7 +102,7 @@ export function PanelControlsRow({
                 </svg>
               ) : (
                 <svg
-                  className="w-3.5 h-3.5"
+                  className="h-3.5 w-3.5"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -122,7 +122,7 @@ export function PanelControlsRow({
               )}
             </button>
           )}
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span className="text-muted-foreground text-xs tabular-nums">
             {viewedCount}/{totalCount}
           </span>
         </div>
@@ -130,7 +130,7 @@ export function PanelControlsRow({
 
       <div className="ml-auto flex items-center gap-1.5">
         {showStageControls && stagedCount > 0 && (
-          <span className="text-xs text-primary font-medium">
+          <span className="text-primary text-xs font-medium">
             {stagedCount} added
           </span>
         )}
@@ -138,12 +138,12 @@ export function PanelControlsRow({
           <button
             type="button"
             onClick={onOpenSearch}
-            className={`panel-utility-button p-1 rounded transition-colors ${isSearchVisible ? "bg-primary/15 text-primary" : "hover:bg-muted text-muted-foreground"}`}
+            className={`panel-utility-button rounded p-1 transition-colors ${isSearchVisible ? "bg-primary/15 text-primary" : "hover:bg-muted text-muted-foreground"}`}
             aria-label="Search diff"
             title="Search diff (Cmd/Ctrl+F)"
           >
             <svg
-              className="w-3.5 h-3.5"
+              className="h-3.5 w-3.5"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -162,7 +162,7 @@ export function PanelControlsRow({
             type="button"
             onClick={onToggleAllFolders}
             disabled={collapseDisabled}
-            className="panel-utility-button p-1 rounded transition-colors hover:bg-muted text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+            className="panel-utility-button hover:bg-muted text-muted-foreground rounded p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             aria-label={
               areAllFoldersExpanded
                 ? "Collapse all folders"
@@ -176,7 +176,7 @@ export function PanelControlsRow({
           >
             {areAllFoldersExpanded ? (
               <svg
-                className="w-3.5 h-3.5"
+                className="h-3.5 w-3.5"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -195,7 +195,7 @@ export function PanelControlsRow({
               </svg>
             ) : (
               <svg
-                className="w-3.5 h-3.5"
+                className="h-3.5 w-3.5"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -222,7 +222,7 @@ export function PanelControlsRow({
               onClick={onCopyRawDiff}
               disabled={!canCopyRawDiff}
               aria-label={copyLabel}
-              className={`panel-utility-button p-1 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`panel-utility-button rounded p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 copyRawDiffStatus === "success"
                   ? "text-success"
                   : copyRawDiffStatus === "error"
@@ -231,11 +231,11 @@ export function PanelControlsRow({
               }`}
             >
               {copyRawDiffStatus === "success" ? (
-                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
               ) : copyRawDiffStatus === "error" ? (
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
-                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               )}
             </button>
           </Tooltip>
@@ -246,11 +246,11 @@ export function PanelControlsRow({
               render={
                 <button
                   type="button"
-                  className="panel-utility-button p-1 rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                  className="panel-utility-button text-muted-foreground hover:bg-muted hover:text-foreground rounded p-1 transition-colors"
                   aria-label="Tree controls"
                   title="Tree controls"
                 >
-                  <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               }
             />
@@ -262,11 +262,11 @@ export function PanelControlsRow({
                 className="z-[110]"
               >
                 <Popover.Popup
-                  className="w-64 rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none"
+                  className="border-border bg-popover text-popover-foreground w-64 rounded-md border p-1.5 shadow-lg outline-none"
                   aria-label="Tree controls"
                   data-review-tree-settings
                 >
-                  <div className="px-2 pb-1.5 pt-1">
+                  <div className="px-2 pt-1 pb-1.5">
                     <div className="text-xs font-medium">Tree controls</div>
                   </div>
                   <button
@@ -276,14 +276,15 @@ export function PanelControlsRow({
                     onClick={() => {
                       // Hiding the only filter affordance must never leave the
                       // file list silently filtered.
-                      if (showViewedControls && hideViewedFiles) onToggleHideViewed?.();
+                      if (showViewedControls && hideViewedFiles)
+                        onToggleHideViewed?.();
                       onToggleShowViewedControls();
                     }}
-                    className="flex w-full items-center gap-3 rounded px-2 py-2 text-left hover:bg-muted focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary/60"
+                    className="hover:bg-muted focus-visible:outline-primary/60 flex w-full items-center gap-3 rounded px-2 py-2 text-left focus-visible:outline focus-visible:outline-1"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs">Viewed controls</span>
-                      <span className="block text-[10px] leading-snug text-muted-foreground">
+                      <span className="text-muted-foreground block text-[10px] leading-snug">
                         Per-file viewed buttons
                       </span>
                     </span>
@@ -291,8 +292,8 @@ export function PanelControlsRow({
                       aria-hidden="true"
                       className={`flex h-4 w-7 flex-shrink-0 items-center rounded-full border px-0.5 ${
                         showViewedControls
-                          ? "justify-end border-primary/70 bg-primary"
-                          : "justify-start border-border bg-muted"
+                          ? "border-primary/70 bg-primary justify-end"
+                          : "border-border bg-muted justify-start"
                       }`}
                     >
                       <span
@@ -305,11 +306,11 @@ export function PanelControlsRow({
                     role="switch"
                     aria-checked={showStageControls}
                     onClick={onToggleShowStageControls}
-                    className="flex w-full items-center gap-3 rounded px-2 py-2 text-left hover:bg-muted focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary/60"
+                    className="hover:bg-muted focus-visible:outline-primary/60 flex w-full items-center gap-3 rounded px-2 py-2 text-left focus-visible:outline focus-visible:outline-1"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs">Git add controls</span>
-                      <span className="block text-[10px] leading-snug text-muted-foreground">
+                      <span className="text-muted-foreground block text-[10px] leading-snug">
                         Stage buttons and status markers
                       </span>
                     </span>
@@ -317,8 +318,8 @@ export function PanelControlsRow({
                       aria-hidden="true"
                       className={`flex h-4 w-7 flex-shrink-0 items-center rounded-full border px-0.5 ${
                         showStageControls
-                          ? "justify-end border-primary/70 bg-primary"
-                          : "justify-start border-border bg-muted"
+                          ? "border-primary/70 bg-primary justify-end"
+                          : "border-border bg-muted justify-start"
                       }`}
                     >
                       <span
@@ -332,12 +333,12 @@ export function PanelControlsRow({
                       role="switch"
                       aria-checked={autoViewed}
                       onClick={onToggleAutoViewed}
-                      className="flex w-full items-center gap-3 rounded px-2 py-2 text-left hover:bg-muted focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary/60"
+                      className="hover:bg-muted focus-visible:outline-primary/60 flex w-full items-center gap-3 rounded px-2 py-2 text-left focus-visible:outline focus-visible:outline-1"
                       data-review-auto-viewed-toggle
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block text-xs">Auto-mark viewed</span>
-                        <span className="block text-[10px] leading-snug text-muted-foreground">
+                        <span className="text-muted-foreground block text-[10px] leading-snug">
                           Check files off as you scroll past
                         </span>
                       </span>
@@ -345,8 +346,8 @@ export function PanelControlsRow({
                         aria-hidden="true"
                         className={`flex h-4 w-7 flex-shrink-0 items-center rounded-full border px-0.5 ${
                           autoViewed
-                            ? "justify-end border-primary/70 bg-primary"
-                            : "justify-start border-border bg-muted"
+                            ? "border-primary/70 bg-primary justify-end"
+                            : "border-border bg-muted justify-start"
                         }`}
                       >
                         <span
@@ -397,13 +398,13 @@ export function PanelSearchField({
 
   return (
     <div
-      className="flex items-center border-b border-border/50 px-2"
+      className="border-border/50 flex items-center border-b px-2"
       style={{ height: "var(--panel-header-h)" }}
       data-panel-search-field
     >
       <div className="relative flex-1">
         <svg
-          className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
+          className="text-muted-foreground/60 pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -426,18 +427,18 @@ export function PanelSearchField({
           aria-label="Search diff"
           autoComplete="off"
           spellCheck={false}
-          className="w-full rounded bg-muted py-1.5 pl-7 pr-7 text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary/50"
+          className="bg-muted text-foreground placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded py-1.5 pr-7 pl-7 text-xs focus:ring-1 focus:outline-none"
         />
-        <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+        <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
           {hasQuery && !isPending && (
-            <span className="text-[10px] tabular-nums text-muted-foreground/40">
+            <span className="text-muted-foreground/40 text-[10px] tabular-nums">
               {resultCount}
             </span>
           )}
           <button
             type="button"
             onClick={hasQuery ? onClear : onClose}
-            className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-background/50 hover:text-foreground"
+            className="text-muted-foreground hover:bg-background/50 hover:text-foreground rounded p-0.5 transition-colors"
             aria-label={actionLabel}
             title={actionLabel}
           >

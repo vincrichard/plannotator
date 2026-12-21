@@ -1,6 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Download, Link2 } from 'lucide-react';
-import { GuideShareDialog, formatShareBytes, type GuideShareCreated, type GuideShareExisting } from './GuideShareDialog';
+import { Download, Link2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+
+import {
+  GuideShareDialog,
+  formatShareBytes,
+  type GuideShareCreated,
+  type GuideShareExisting,
+} from "./GuideShareDialog";
 
 interface GuideExportButtonProps {
   /** Live guide job id or `saved:{id}`. */
@@ -20,26 +26,33 @@ interface ShareInfo {
 }
 
 function parseExportInfo(input: unknown): ExportInfo | null {
-  if (typeof input !== 'object' || input === null) return null;
+  if (typeof input !== "object" || input === null) return null;
   const r = input as Record<string, unknown>;
-  if (typeof r.bytes !== 'number' || !Number.isFinite(r.bytes) || typeof r.filename !== 'string') return null;
+  if (
+    typeof r.bytes !== "number" ||
+    !Number.isFinite(r.bytes) ||
+    typeof r.filename !== "string"
+  )
+    return null;
   return { bytes: r.bytes, filename: r.filename };
 }
 
 function parseShareInfo(input: unknown): ShareInfo | null {
-  if (typeof input !== 'object' || input === null) return null;
+  if (typeof input !== "object" || input === null) return null;
   const r = input as Record<string, unknown>;
-  if (typeof r.enabled !== 'boolean' || typeof r.serviceUrl !== 'string') return null;
+  if (typeof r.enabled !== "boolean" || typeof r.serviceUrl !== "string")
+    return null;
   let existing: GuideShareExisting | null = null;
-  if (typeof r.existing === 'object' && r.existing !== null) {
+  if (typeof r.existing === "object" && r.existing !== null) {
     const e = r.existing as Record<string, unknown>;
-    if (typeof e.url === 'string' && typeof e.createdAt === 'string') existing = { url: e.url, createdAt: e.createdAt };
+    if (typeof e.url === "string" && typeof e.createdAt === "string")
+      existing = { url: e.url, createdAt: e.createdAt };
   }
   return { enabled: r.enabled, serviceUrl: r.serviceUrl, existing };
 }
 
 const HEADER_CONTROL_CLASS =
-  'inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-background px-2.5 py-1.5 text-[11.5px] text-muted-foreground transition-colors hover:border-border hover:text-foreground';
+  "inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-background px-2.5 py-1.5 text-[11.5px] text-muted-foreground transition-colors hover:border-border hover:text-foreground";
 
 /**
  * The guide header's Share menu: "Download portable guide" — one HTML file
@@ -63,7 +76,9 @@ const HEADER_CONTROL_CLASS =
  * of offering a second upload — an unrecorded link (guide history off) can
  * only ever be removed with that token, so it must never be silently orphaned.
  */
-export const GuideExportButton: React.FC<GuideExportButtonProps> = ({ jobId }) => {
+export const GuideExportButton: React.FC<GuideExportButtonProps> = ({
+  jobId,
+}) => {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [share, setShare] = useState<ShareInfo | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
@@ -115,7 +130,9 @@ export const GuideExportButton: React.FC<GuideExportButtonProps> = ({ jobId }) =
       >
         <Download size={13} />
         <span>Download portable guide</span>
-        <span className="font-mono text-[10px] text-muted-foreground/60">{formatShareBytes(info.bytes)}</span>
+        <span className="text-muted-foreground/60 font-mono text-[10px]">
+          {formatShareBytes(info.bytes)}
+        </span>
       </a>
       {shareEnabled && (
         <button
@@ -124,13 +141,13 @@ export const GuideExportButton: React.FC<GuideExportButtonProps> = ({ jobId }) =
           className={HEADER_CONTROL_CLASS}
           title={
             hasLink
-              ? 'This guide has a share link. Open to copy or remove it.'
-              : 'Upload this guide and its diff to the share service and get a link anyone can open'
+              ? "This guide has a share link. Open to copy or remove it."
+              : "Upload this guide and its diff to the share service and get a link anyone can open"
           }
           data-testid="guide-share"
         >
           <Link2 size={13} />
-          <span>{hasLink ? 'Share link' : 'Create share link'}</span>
+          <span>{hasLink ? "Share link" : "Create share link"}</span>
         </button>
       )}
       {shareEnabled && (
@@ -148,7 +165,15 @@ export const GuideExportButton: React.FC<GuideExportButtonProps> = ({ jobId }) =
             // `existing` entry otherwise would offer a Remove that 404s.
             if (!next.recorded) return;
             setShare((prev) =>
-              prev ? { ...prev, existing: { url: next.url, createdAt: new Date().toISOString() } } : prev,
+              prev
+                ? {
+                    ...prev,
+                    existing: {
+                      url: next.url,
+                      createdAt: new Date().toISOString(),
+                    },
+                  }
+                : prev
             );
           }}
           onRemoved={() => {

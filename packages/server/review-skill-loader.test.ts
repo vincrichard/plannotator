@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { BUILTIN_DEFAULT_ID } from "@plannotator/shared/review-profiles";
 import {
   BUILTIN_DEFAULT_PROFILE,
   type ResolvedReviewProfile,
 } from "@plannotator/shared/review-profiles";
+
 import {
   discoverCuratedSkills,
   discoverSkills,
@@ -34,7 +42,8 @@ const resolveLaunchProfile = resolveRequestedReviewProfile;
 
 describe("stripFrontmatter", () => {
   test("removes only the leading --- block and returns the body", () => {
-    const raw = "---\nname: security-review\ndescription: x\n---\n# Body\n\ntext";
+    const raw =
+      "---\nname: security-review\ndescription: x\n---\n# Body\n\ntext";
     expect(stripFrontmatter(raw)).toBe("# Body\n\ntext");
   });
 
@@ -74,7 +83,11 @@ function setEnv(key: string, value: string | undefined) {
 }
 
 /** Create a skill dir `<root>/<name>/SKILL.md` with the given body. */
-function writeSkill(root: string, name: string, body = `# ${name}\n\ninstructions`) {
+function writeSkill(
+  root: string,
+  name: string,
+  body = `# ${name}\n\ninstructions`
+) {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\n---\n${body}`);
@@ -84,7 +97,7 @@ function writeSkill(root: string, name: string, body = `# ${name}\n\ninstruction
 function writeCuration(enabled: unknown, version: unknown = 1) {
   writeFileSync(
     join(dataDir, "review-skills.json"),
-    JSON.stringify({ version, enabled }),
+    JSON.stringify({ version, enabled })
   );
 }
 
@@ -124,7 +137,9 @@ describe("discoverSkills — root resolution", () => {
     writeSkill(join(home, ".codex", "skills"), "codex-skill");
     writeSkill(join(home, ".config", "agents", "skills"), "universal-skill");
 
-    const names = discoverSkills().map((s) => s.name).sort();
+    const names = discoverSkills()
+      .map((s) => s.name)
+      .sort();
     expect(names).toEqual(["claude-skill", "codex-skill", "universal-skill"]);
   });
 
@@ -304,21 +319,29 @@ describe("launch resolution", () => {
   });
 
   test("the reserved default id → builtin:default (no throw)", () => {
-    expect(resolveLaunchProfile(BUILTIN_DEFAULT_ID)).toBe(BUILTIN_DEFAULT_PROFILE);
+    expect(resolveLaunchProfile(BUILTIN_DEFAULT_ID)).toBe(
+      BUILTIN_DEFAULT_PROFILE
+    );
   });
 
   test("an unknown / uncurated id throws instead of silently running default", () => {
     writeSkill(join(home, ".claude", "skills"), "not-curated");
     writeCuration([]);
     // Renamed/removed skill or stale cookie — fail loud, never quietly downgrade.
-    expect(() => resolveLaunchProfile("skill:not-curated")).toThrow(/not available/);
-    expect(() => resolveLaunchProfile("skill:does-not-exist")).toThrow(/not available/);
+    expect(() => resolveLaunchProfile("skill:not-curated")).toThrow(
+      /not available/
+    );
+    expect(() => resolveLaunchProfile("skill:does-not-exist")).toThrow(
+      /not available/
+    );
   });
 
   test("a curated skill with an empty body throws (could not be loaded)", () => {
     writeSkill(join(home, ".claude", "skills"), "blank", "");
     writeCuration(["blank"]);
-    expect(() => resolveLaunchProfile("skill:blank")).toThrow(/could not be loaded/);
+    expect(() => resolveLaunchProfile("skill:blank")).toThrow(
+      /could not be loaded/
+    );
   });
 });
 
@@ -334,15 +357,19 @@ describe("skill files pointer (point at the real folder, no copy)", () => {
     // Points at the skill's REAL directory — no copy is made.
     expect(
       profile.instructions.startsWith(
-        `This review skill's files (references, scripts, assets) are at: ${dir}`,
-      ),
+        `This review skill's files (references, scripts, assets) are at: ${dir}`
+      )
     ).toBe(true);
     // The body still follows the pointer line.
     expect(profile.instructions.endsWith("# Body\n\ncheck auth")).toBe(true);
   });
 
   test("an instruction-only skill (just SKILL.md) gets no pointer line", () => {
-    writeSkill(join(home, ".claude", "skills"), "plain", "# Body\n\njust instructions");
+    writeSkill(
+      join(home, ".claude", "skills"),
+      "plain",
+      "# Body\n\njust instructions"
+    );
     writeCuration(["plain"]);
 
     const profile = resolveLaunchProfile("skill:plain");
@@ -369,7 +396,9 @@ describe("the documented ~/.agents/skills root is scanned", () => {
   test("a skill in ~/.agents/skills is discovered and loadable", () => {
     writeSkill(join(home, ".agents", "skills"), "agents-review");
     writeCuration(["agents-review"]);
-    expect(loadReviewProfiles().map((p) => p.id)).toContain("skill:agents-review");
+    expect(loadReviewProfiles().map((p) => p.id)).toContain(
+      "skill:agents-review"
+    );
   });
 });
 
@@ -423,20 +452,22 @@ describe("enableReviewSkill — curation write", () => {
 describe("parseSkillFrontmatterMeta", () => {
   test("plain scalars: description + disable-model-invocation: true", () => {
     const meta = parseSkillFrontmatterMeta(
-      "---\nname: x\ndescription: Reviews prose for clarity.\ndisable-model-invocation: true\n---\nbody",
+      "---\nname: x\ndescription: Reviews prose for clarity.\ndisable-model-invocation: true\n---\nbody"
     );
     expect(meta.description).toBe("Reviews prose for clarity.");
     expect(meta.humanOnly).toBe(true);
   });
 
   test("absent flag → humanOnly false", () => {
-    const meta = parseSkillFrontmatterMeta("---\nname: x\ndescription: d\n---\nbody");
+    const meta = parseSkillFrontmatterMeta(
+      "---\nname: x\ndescription: d\n---\nbody"
+    );
     expect(meta.humanOnly).toBe(false);
   });
 
   test("quoted values are unquoted; 'false' stays false", () => {
     const meta = parseSkillFrontmatterMeta(
-      '---\ndescription: "Quoted description"\ndisable-model-invocation: "false"\n---\n',
+      '---\ndescription: "Quoted description"\ndisable-model-invocation: "false"\n---\n'
     );
     expect(meta.description).toBe("Quoted description");
     expect(meta.humanOnly).toBe(false);
@@ -444,23 +475,27 @@ describe("parseSkillFrontmatterMeta", () => {
 
   test("folded block-scalar description joins to one line", () => {
     const meta = parseSkillFrontmatterMeta(
-      "---\ndescription: >-\n  First line of the\n  description text.\nname: x\n---\n",
+      "---\ndescription: >-\n  First line of the\n  description text.\nname: x\n---\n"
     );
     expect(meta.description).toBe("First line of the description text.");
   });
 
   test("no frontmatter → no metadata, never throws", () => {
-    expect(parseSkillFrontmatterMeta("# Just a body")).toEqual({ humanOnly: false });
+    expect(parseSkillFrontmatterMeta("# Just a body")).toEqual({
+      humanOnly: false,
+    });
   });
 
   test("descriptions are capped at 200 chars", () => {
-    const meta = parseSkillFrontmatterMeta(`---\ndescription: ${"x".repeat(500)}\n---\n`);
+    const meta = parseSkillFrontmatterMeta(
+      `---\ndescription: ${"x".repeat(500)}\n---\n`
+    );
     expect(meta.description?.length).toBe(200);
   });
 
   test("CRLF frontmatter is tolerated", () => {
     const meta = parseSkillFrontmatterMeta(
-      "---\r\ndescription: windows\r\ndisable-model-invocation: true\r\n---\r\nbody",
+      "---\r\ndescription: windows\r\ndisable-model-invocation: true\r\n---\r\nbody"
     );
     expect(meta.description).toBe("windows");
     expect(meta.humanOnly).toBe(true);
@@ -468,33 +503,49 @@ describe("parseSkillFrontmatterMeta", () => {
 
   test("a trailing YAML comment on the flag value does not flip it open", () => {
     const meta = parseSkillFrontmatterMeta(
-      "---\ndisable-model-invocation: true # humans only\n---\nbody",
+      "---\ndisable-model-invocation: true # humans only\n---\nbody"
     );
     expect(meta.humanOnly).toBe(true);
     expect(
-      parseSkillFrontmatterMeta("---\ndisable-model-invocation: false # note\n---\n").humanOnly,
+      parseSkillFrontmatterMeta(
+        "---\ndisable-model-invocation: false # note\n---\n"
+      ).humanOnly
     ).toBe(false);
   });
 
   test("the common YAML truthy spellings all read as true", () => {
-    for (const v of ["true", "TRUE", "True", '"true"', "yes", "on", "1", "'yes'"]) {
+    for (const v of [
+      "true",
+      "TRUE",
+      "True",
+      '"true"',
+      "yes",
+      "on",
+      "1",
+      "'yes'",
+    ]) {
       expect(
-        parseSkillFrontmatterMeta(`---\ndisable-model-invocation: ${v}\n---\n`).humanOnly,
+        parseSkillFrontmatterMeta(`---\ndisable-model-invocation: ${v}\n---\n`)
+          .humanOnly
       ).toBe(true);
     }
     for (const v of ["false", "no", "off", "0", '"false"']) {
       expect(
-        parseSkillFrontmatterMeta(`---\ndisable-model-invocation: ${v}\n---\n`).humanOnly,
+        parseSkillFrontmatterMeta(`---\ndisable-model-invocation: ${v}\n---\n`)
+          .humanOnly
       ).toBe(false);
     }
   });
 
   test("descriptions keep quoted content but lose trailing comments", () => {
     expect(
-      parseSkillFrontmatterMeta('---\ndescription: "Keep #this" # not this\n---\n').description,
+      parseSkillFrontmatterMeta(
+        '---\ndescription: "Keep #this" # not this\n---\n'
+      ).description
     ).toBe("Keep #this");
     expect(
-      parseSkillFrontmatterMeta("---\ndescription: plain text # comment\n---\n").description,
+      parseSkillFrontmatterMeta("---\ndescription: plain text # comment\n---\n")
+        .description
     ).toBe("plain text");
   });
 
@@ -504,15 +555,20 @@ describe("parseSkillFrontmatterMeta", () => {
     // human-only, never to model-invocable.
     const truncated = { truncated: true };
     expect(
-      parseSkillFrontmatterMeta("---\nname: x\ndescription: d", truncated).humanOnly,
+      parseSkillFrontmatterMeta("---\nname: x\ndescription: d", truncated)
+        .humanOnly
     ).toBe(true);
     expect(
-      parseSkillFrontmatterMeta("---\ndisable-model-invocation: false\nname: x", truncated)
-        .humanOnly,
+      parseSkillFrontmatterMeta(
+        "---\ndisable-model-invocation: false\nname: x",
+        truncated
+      ).humanOnly
     ).toBe(false);
     expect(
-      parseSkillFrontmatterMeta("---\ndisable-model-invocation: true\nname: x", truncated)
-        .humanOnly,
+      parseSkillFrontmatterMeta(
+        "---\ndisable-model-invocation: true\nname: x",
+        truncated
+      ).humanOnly
     ).toBe(true);
   });
 
@@ -521,18 +577,24 @@ describe("parseSkillFrontmatterMeta", () => {
     // closes: the flag line is sitting in plain sight, so honor it when
     // present and fail closed when absent — same posture as the truncated
     // case. (Previously this path returned humanOnly false.)
-    expect(parseSkillFrontmatterMeta("---\nnot frontmatter, a rule").humanOnly).toBe(true);
     expect(
-      parseSkillFrontmatterMeta("---\nname: x\ndescription: d").humanOnly,
+      parseSkillFrontmatterMeta("---\nnot frontmatter, a rule").humanOnly
     ).toBe(true);
     expect(
-      parseSkillFrontmatterMeta("---\ndisable-model-invocation: true\nname: x").humanOnly,
+      parseSkillFrontmatterMeta("---\nname: x\ndescription: d").humanOnly
     ).toBe(true);
     expect(
-      parseSkillFrontmatterMeta("---\ndisable-model-invocation: false\nname: x").humanOnly,
+      parseSkillFrontmatterMeta("---\ndisable-model-invocation: true\nname: x")
+        .humanOnly
+    ).toBe(true);
+    expect(
+      parseSkillFrontmatterMeta("---\ndisable-model-invocation: false\nname: x")
+        .humanOnly
     ).toBe(false);
     // No leading --- at all: a plain body, never fail-closed.
-    expect(parseSkillFrontmatterMeta("just a body\n---\n").humanOnly).toBe(false);
+    expect(parseSkillFrontmatterMeta("just a body\n---\n").humanOnly).toBe(
+      false
+    );
   });
 });
 
@@ -541,7 +603,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
   function writeMetaSkill(
     root: string,
     name: string,
-    opts: { description?: string; humanOnly?: boolean } = {},
+    opts: { description?: string; humanOnly?: boolean } = {}
   ) {
     const dir = join(root, name);
     mkdirSync(dir, { recursive: true });
@@ -554,23 +616,38 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
   }
 
   test("lists skills across all roots with metadata, sorted by name", () => {
-    writeMetaSkill(join(home, ".claude", "skills"), "zeta", { description: "Z skill" });
-    writeMetaSkill(join(home, ".codex", "skills"), "alpha", { humanOnly: true });
+    writeMetaSkill(join(home, ".claude", "skills"), "zeta", {
+      description: "Z skill",
+    });
+    writeMetaSkill(join(home, ".codex", "skills"), "alpha", {
+      humanOnly: true,
+    });
     writeMetaSkill(join(home, ".agents", "skills"), "mid");
 
     const skills = listReferenceSkills();
     expect(skills.map((s) => s.name)).toEqual(["alpha", "mid", "zeta"]);
     expect(skills[0]).toMatchObject({ root: "codex", humanOnly: true });
-    expect(skills[2]).toMatchObject({ root: "claude", description: "Z skill", humanOnly: false });
+    expect(skills[2]).toMatchObject({
+      root: "claude",
+      description: "Z skill",
+      humanOnly: false,
+    });
   });
 
   test("cross-root name clash: first-seen wins (claude over codex)", () => {
-    writeMetaSkill(join(home, ".claude", "skills"), "dupe", { description: "claude copy" });
-    writeMetaSkill(join(home, ".codex", "skills"), "dupe", { description: "codex copy" });
+    writeMetaSkill(join(home, ".claude", "skills"), "dupe", {
+      description: "claude copy",
+    });
+    writeMetaSkill(join(home, ".codex", "skills"), "dupe", {
+      description: "codex copy",
+    });
 
     const skills = listReferenceSkills();
     expect(skills).toHaveLength(1);
-    expect(skills[0]).toMatchObject({ root: "claude", description: "claude copy" });
+    expect(skills[0]).toMatchObject({
+      root: "claude",
+      description: "claude copy",
+    });
   });
 
   test("no roots at all → empty catalog, no throw", () => {
@@ -591,7 +668,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
     // readdir order.
     expect(skills[0].name).toBe("skill-0000");
     expect(skills[skills.length - 1].name).toBe(
-      `skill-${String(MAX_REFERENCE_SKILLS - 1).padStart(4, "0")}`,
+      `skill-${String(MAX_REFERENCE_SKILLS - 1).padStart(4, "0")}`
     );
   });
 
@@ -602,7 +679,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
     const padding = `comment-${"y".repeat(9000)}`;
     writeFileSync(
       join(dir, "SKILL.md"),
-      `---\nname: big-frontmatter\npadding: ${padding}\ndisable-model-invocation: true\n---\nbody`,
+      `---\nname: big-frontmatter\npadding: ${padding}\ndisable-model-invocation: true\n---\nbody`
     );
     const skills = listReferenceSkills();
     expect(skills.map((s) => s.name)).toEqual(["big-frontmatter"]);
@@ -619,7 +696,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
     const padding = `comment-${"y".repeat(70_000)}`;
     writeFileSync(
       join(dir, "SKILL.md"),
-      `---\nname: giant-frontmatter\npadding: ${padding}\ndisable-model-invocation: true\n---\nbody`,
+      `---\nname: giant-frontmatter\npadding: ${padding}\ndisable-model-invocation: true\n---\nbody`
     );
     const skills = listReferenceSkills();
     expect(skills.map((s) => s.name)).toEqual(["giant-frontmatter"]);
@@ -633,7 +710,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
     const padding = `comment-${"y".repeat(70_000)}`;
     writeFileSync(
       join(dir, "SKILL.md"),
-      `---\ndisable-model-invocation: false\npadding: ${padding}\n---\nbody`,
+      `---\ndisable-model-invocation: false\npadding: ${padding}\n---\nbody`
     );
     const skills = listReferenceSkills();
     expect(skills[0].humanOnly).toBe(false);
@@ -780,7 +857,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     mkdirSync(dir, { recursive: true });
     writeFileSync(
       join(dir, "SKILL.md"),
-      `---\nname: yaml-bomb\npadding: ${"y".repeat(400_000)}\n---\n# Real body`,
+      `---\nname: yaml-bomb\npadding: ${"y".repeat(400_000)}\n---\n# Real body`
     );
     expect(readReferenceSkillContent("yaml-bomb")).toBeNull();
   });
@@ -829,7 +906,10 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     const root = join(home, ".claude", "skills");
     const dir = join(root, "unterminated");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "SKILL.md"), "---\nname: unterminated\n# not closed");
+    writeFileSync(
+      join(dir, "SKILL.md"),
+      "---\nname: unterminated\n# not closed"
+    );
     const result = readReferenceSkillContent("unterminated")!;
     expect(result.content).toBe("---\nname: unterminated\n# not closed");
   });

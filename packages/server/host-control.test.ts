@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { startAnnotateServer } from "./annotate";
 import { resolveHostControlToken } from "./host-control";
 import { startPlannotatorServer } from "./index";
@@ -18,7 +19,14 @@ import { startReviewServer } from "./review";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const TOKEN = "t".repeat(40);
-const ENV_KEYS = ["PLANNOTATOR_DATA_DIR", "PLANNOTATOR_AI", "PLANNOTATOR_PORT", "PLANNOTATOR_REMOTE", "PLANNOTATOR_FEEDBACK_HISTORY", "PLANNOTATOR_ANNOTATE_HISTORY"] as const;
+const ENV_KEYS = [
+  "PLANNOTATOR_DATA_DIR",
+  "PLANNOTATOR_AI",
+  "PLANNOTATOR_PORT",
+  "PLANNOTATOR_REMOTE",
+  "PLANNOTATOR_FEEDBACK_HISTORY",
+  "PLANNOTATOR_ANNOTATE_HISTORY",
+] as const;
 const saved: Record<string, string | undefined> = {};
 const tempDirs: string[] = [];
 
@@ -39,18 +47,29 @@ afterEach(() => {
     if (saved[key] === undefined) delete process.env[key];
     else process.env[key] = saved[key]!;
   }
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 const auth = { Authorization: `Bearer ${TOKEN}` };
-const status = (url: string, headers: Record<string, string> = auth) => fetch(`${url}/api/host/status`, { headers });
-const close = (url: string, headers: Record<string, string> = auth) => fetch(`${url}/api/host/close`, { method: "POST", headers });
+const status = (url: string, headers: Record<string, string> = auth) =>
+  fetch(`${url}/api/host/status`, { headers });
+const close = (url: string, headers: Record<string, string> = auth) =>
+  fetch(`${url}/api/host/close`, { method: "POST", headers });
 const saveDraft = (url: string, draft: Record<string, unknown>) =>
-  fetch(`${url}/api/draft`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+  fetch(`${url}/api/draft`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
 const loadDraft = (url: string) => fetch(`${url}/api/draft`);
 
 /** Read SSE `data:` events from the external-annotation stream until `want` matches one. */
-async function waitForEvent(url: string, want: (event: Record<string, unknown>) => boolean, act: () => Promise<void>) {
+async function waitForEvent(
+  url: string,
+  want: (event: Record<string, unknown>) => boolean,
+  act: () => Promise<void>
+) {
   const response = await fetch(`${url}/api/external-annotations/stream`);
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
@@ -83,7 +102,9 @@ async function waitForEvent(url: string, want: (event: Record<string, unknown>) 
 }
 
 describe("host control: annotate", () => {
-  const start = (options: Partial<Parameters<typeof startAnnotateServer>[0]> = {}) =>
+  const start = (
+    options: Partial<Parameters<typeof startAnnotateServer>[0]> = {}
+  ) =>
     startAnnotateServer({
       markdown: `# Host control ${Math.random()}`,
       filePath: join(tmpdir(), "notes.md"),
@@ -104,11 +125,17 @@ describe("host control: annotate", () => {
     }
     const server = await start();
     try {
-      expect((await status(server.url, { ...auth, Origin: server.url })).status).toBe(403);
-      expect((await status(server.url, { Authorization: "Bearer wrong" })).status).toBe(401);
+      expect(
+        (await status(server.url, { ...auth, Origin: server.url })).status
+      ).toBe(403);
+      expect(
+        (await status(server.url, { Authorization: "Bearer wrong" })).status
+      ).toBe(401);
       expect((await status(server.url, {})).status).toBe(401);
       expect((await close(server.url, {})).status).toBe(401);
-      expect((await fetch(`${server.url}/api/host/close`, { headers: auth })).status).toBe(405);
+      expect(
+        (await fetch(`${server.url}/api/host/close`, { headers: auth })).status
+      ).toBe(405);
     } finally {
       server.stop();
     }
@@ -117,30 +144,54 @@ describe("host control: annotate", () => {
   test("status counts the draft; close keeps it, settles as an agent dismissal, and tells the tab", async () => {
     const server = await start();
     try {
-      await saveDraft(server.url, { annotations: [{ id: "a1" }, { id: "a2" }], codeAnnotations: [], globalAttachments: [] });
+      await saveDraft(server.url, {
+        annotations: [{ id: "a1" }, { id: "a2" }],
+        codeAnnotations: [],
+        globalAttachments: [],
+      });
       const before = await (await status(server.url)).json();
-      expect(before).toMatchObject({ kind: "annotate", unsentAnnotations: 2, decided: false });
+      expect(before).toMatchObject({
+        kind: "annotate",
+        unsentAnnotations: 2,
+        decided: false,
+      });
       expect(before.documents).toEqual([join(tmpdir(), "notes.md")]);
 
       let closeBody: unknown;
-      const event = await waitForEvent(server.url, (e) => e.type === "session-closed", async () => {
-        const response = await close(server.url);
-        expect(response.status).toBe(200);
-        closeBody = await response.json();
-      });
+      const event = await waitForEvent(
+        server.url,
+        (e) => e.type === "session-closed",
+        async () => {
+          const response = await close(server.url);
+          expect(response.status).toBe(200);
+          closeBody = await response.json();
+        }
+      );
       expect(closeBody).toEqual({ unsentAnnotations: 2 });
-      expect(event).toEqual({ type: "session-closed", by: "agent", unsentAnnotations: 2 });
+      expect(event).toEqual({
+        type: "session-closed",
+        by: "agent",
+        unsentAnnotations: 2,
+      });
 
       const decision = await server.waitForDecision();
-      expect(decision).toMatchObject({ exit: true, closedBy: "agent", unsentAnnotations: 2 });
+      expect(decision).toMatchObject({
+        exit: true,
+        closedBy: "agent",
+        unsentAnnotations: 2,
+      });
       // The reviewer's comments survive the close.
       const draft = await (await loadDraft(server.url)).json();
       expect(draft.annotations).toHaveLength(2);
 
       // A second close (or a late reviewer decision) loses.
       expect((await close(server.url)).status).toBe(409);
-      expect((await status(server.url).then((r) => r.json())).decided).toBe(true);
-      expect((await fetch(`${server.url}/api/exit`, { method: "POST" })).status).toBe(409);
+      expect((await status(server.url).then((r) => r.json())).decided).toBe(
+        true
+      );
+      expect(
+        (await fetch(`${server.url}/api/exit`, { method: "POST" })).status
+      ).toBe(409);
     } finally {
       server.stop();
     }
@@ -149,8 +200,14 @@ describe("host control: annotate", () => {
   test("in-process control matches the endpoints", async () => {
     const server = await start({ hostControlToken: undefined });
     try {
-      expect(server.hostControl.close?.()).toEqual({ closed: true, unsentAnnotations: 0 });
-      expect(server.hostControl.close?.()).toEqual({ closed: false, reason: "decided" });
+      expect(server.hostControl.close?.()).toEqual({
+        closed: true,
+        unsentAnnotations: 0,
+      });
+      expect(server.hostControl.close?.()).toEqual({
+        closed: false,
+        reason: "decided",
+      });
     } finally {
       server.stop();
     }
@@ -178,11 +235,23 @@ describe("host control: review", () => {
       hostControlToken: TOKEN,
     } as Parameters<typeof startReviewServer>[0]);
     try {
-      await saveDraft(server.url, { annotations: [], codeAnnotations: [{ id: "c1" }], globalAttachments: [] });
-      expect(await (await status(server.url)).json()).toMatchObject({ kind: "review", unsentAnnotations: 1, decided: false });
+      await saveDraft(server.url, {
+        annotations: [],
+        codeAnnotations: [{ id: "c1" }],
+        globalAttachments: [],
+      });
+      expect(await (await status(server.url)).json()).toMatchObject({
+        kind: "review",
+        unsentAnnotations: 1,
+        decided: false,
+      });
       const response = await close(server.url);
       expect(await response.json()).toEqual({ unsentAnnotations: 1 });
-      expect(await server.waitForDecision()).toMatchObject({ approved: false, exit: true, closedBy: "agent" });
+      expect(await server.waitForDecision()).toMatchObject({
+        approved: false,
+        exit: true,
+        closedBy: "agent",
+      });
       const draft = await (await loadDraft(server.url)).json();
       expect(draft.codeAnnotations).toHaveLength(1);
       expect((await close(server.url)).status).toBe(409);
@@ -192,11 +261,19 @@ describe("host control: review", () => {
       const feedback = await fetch(`${server.url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approved: false, feedback: "late", annotations: [{ id: "c1" }] }),
+        body: JSON.stringify({
+          approved: false,
+          feedback: "late",
+          annotations: [{ id: "c1" }],
+        }),
       });
       expect(feedback.status).toBe(409);
-      expect((await fetch(`${server.url}/api/exit`, { method: "POST" })).status).toBe(409);
-      expect((await (await loadDraft(server.url)).json()).codeAnnotations).toHaveLength(1);
+      expect(
+        (await fetch(`${server.url}/api/exit`, { method: "POST" })).status
+      ).toBe(409);
+      expect(
+        (await (await loadDraft(server.url)).json()).codeAnnotations
+      ).toHaveLength(1);
     } finally {
       server.stop();
     }
@@ -212,7 +289,10 @@ describe("host control: plan", () => {
       hostControlToken: TOKEN,
     });
     try {
-      expect(await (await status(server.url)).json()).toMatchObject({ kind: "plan", decided: false });
+      expect(await (await status(server.url)).json()).toMatchObject({
+        kind: "plan",
+        decided: false,
+      });
       const response = await close(server.url);
       expect(response.status).toBe(409);
       expect((await response.json()).code).toBe("not_closable");

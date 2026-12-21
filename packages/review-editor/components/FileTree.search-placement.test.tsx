@@ -1,9 +1,11 @@
 /** DOM-gated coverage for the file-tree search field's local placement. */
 import { afterEach, describe, expect, test } from "bun:test";
+
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { FileTree } from "./FileTree";
+
 import type { DiffFile } from "../types";
+import { FileTree } from "./FileTree";
 
 const hasDom = typeof document !== "undefined";
 let host: HTMLDivElement | null = null;
@@ -67,6 +69,6 @@ describe("FileTree search placement", () => {
       search = host.querySelector("[data-panel-search-field]");
       expect(controls?.nextElementSibling).toBe(search);
       expect(host.textContent).toContain("No matches found");
-    },
+    }
   );
 });

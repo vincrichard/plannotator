@@ -61,7 +61,10 @@ const FLAG_MAP = {
   "--render-html": "renderHtml",
   "--markdown": "renderMarkdown",
   "--no-jina": "noJina",
-} as const satisfies Record<string, keyof Omit<ParsedAnnotateArgs, "filePath" | "rawFilePath">>;
+} as const satisfies Record<
+  string,
+  keyof Omit<ParsedAnnotateArgs, "filePath" | "rawFilePath">
+>;
 
 /** Live-mode flags, recognized only where the host actually supports live
  * app sessions (`liveFlags: true` — Pi today). A host that cannot act on
@@ -71,16 +74,31 @@ const FLAG_MAP = {
 const LIVE_FLAG_MAP = {
   "--app": "app",
   "--static": "static",
-} as const satisfies Record<string, keyof Omit<ParsedAnnotateArgs, "filePath" | "rawFilePath">>;
+} as const satisfies Record<
+  string,
+  keyof Omit<ParsedAnnotateArgs, "filePath" | "rawFilePath">
+>;
 
 export interface ParseAnnotateArgsOptions {
   /** Recognize --app / --static (hosts with live app annotation support). */
   liveFlags?: boolean;
 }
 
-export function parseAnnotateArgs(raw: string, opts?: ParseAnnotateArgsOptions): ParsedAnnotateArgs {
+export function parseAnnotateArgs(
+  raw: string,
+  opts?: ParseAnnotateArgsOptions
+): ParsedAnnotateArgs {
   const s = (raw ?? "").trim();
-  const flags = { gate: false, json: false, hook: false, renderHtml: false, renderMarkdown: false, noJina: false, app: false, static: false };
+  const flags = {
+    gate: false,
+    json: false,
+    hook: false,
+    renderHtml: false,
+    renderMarkdown: false,
+    noJina: false,
+    app: false,
+    static: false,
+  };
   const flagMap: Record<string, keyof typeof flags> = opts?.liveFlags
     ? { ...FLAG_MAP, ...LIVE_FLAG_MAP }
     : { ...FLAG_MAP };
@@ -122,7 +140,7 @@ export function parseAnnotateArgs(raw: string, opts?: ParseAnnotateArgsOptions):
       .filter((_, j) => keep[j])
       .map((seg) => seg.text)
       .join("")
-      .trim(),
+      .trim()
   );
 
   if (flags.hook) flags.gate = true;
@@ -147,19 +165,29 @@ export function parseAnnotateArgs(raw: string, opts?: ParseAnnotateArgsOptions):
  * Read from the raw text rather than `rawFilePath`, whose wrapping-quote strip
  * turns `"a b.md" "c d.md"` into `a b.md" "c d.md`.
  */
-export function annotateTargetWords(raw: string, opts?: ParseAnnotateArgsOptions): string[] {
+export function annotateTargetWords(
+  raw: string,
+  opts?: ParseAnnotateArgsOptions
+): string[] {
   const text = (raw ?? "").trim();
   const scanned = scanAnnotateWords(text);
   const words = scanned.unterminated ? text.split(/\s+/) : scanned.words;
-  const flags = new Set<string>([...Object.keys(FLAG_MAP), ...(opts?.liveFlags ? Object.keys(LIVE_FLAG_MAP) : [])]);
+  const flags = new Set<string>([
+    ...Object.keys(FLAG_MAP),
+    ...(opts?.liveFlags ? Object.keys(LIVE_FLAG_MAP) : []),
+  ]);
   return words.filter((word) => word && !flags.has(word));
 }
 
-function scanAnnotateWords(text: string): { words: string[]; unterminated: boolean } {
+function scanAnnotateWords(text: string): {
+  words: string[];
+  unterminated: boolean;
+} {
   const words: string[] = [];
   let current = "";
-  let quote: "'" | "\"" | undefined;
-  const isSpace = (char: string | undefined) => char === undefined || /\s/.test(char);
+  let quote: "'" | '"' | undefined;
+  const isSpace = (char: string | undefined) =>
+    char === undefined || /\s/.test(char);
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
     if (quote) {
@@ -172,7 +200,7 @@ function scanAnnotateWords(text: string): { words: string[]; unterminated: boole
       }
       continue;
     }
-    if ((char === "'" || char === "\"") && !current && isSpace(text[i - 1])) {
+    if ((char === "'" || char === '"') && !current && isSpace(text[i - 1])) {
       quote = char;
       continue;
     }

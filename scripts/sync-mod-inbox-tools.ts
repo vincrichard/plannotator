@@ -15,27 +15,48 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
 import { format } from "oxfmt";
+
 import oxfmtConfig from "../oxfmt.config";
 
-const dataDir = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-sync-mod-tools-")));
+const dataDir = realpathSync(
+  mkdtempSync(join(tmpdir(), "plannotator-sync-mod-tools-"))
+);
 // The Inbox reads config.json through the env even when given dataDir.
 process.env.PLANNOTATOR_DATA_DIR = dataDir;
 
 const { startInboxServer } = await import("../packages/server/inbox");
-const { mcpAnswerOf, parseInboxToolList } = await import("../packages/shared/inbox/connection");
+const { mcpAnswerOf, parseInboxToolList } =
+  await import("../packages/shared/inbox/connection");
 
-const inbox = await startInboxServer({ dataDir, version: "sync", binaryPath: null, phones: false });
+const inbox = await startInboxServer({
+  dataDir,
+  version: "sync",
+  binaryPath: null,
+  phones: false,
+});
 try {
   const response = await fetch(`http://127.0.0.1:${inbox.port}/mcp`, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: {},
+    }),
   });
   const answer = mcpAnswerOf(await response.text());
   const tools = parseInboxToolList(answer?.result);
   if (tools.length === 0) throw new Error("the Inbox listed no tools");
-  const out = resolve(import.meta.dir, "../apps/hook/hooks/mod/inbox-default-tools.ts");
+  const out = resolve(
+    import.meta.dir,
+    "../apps/hook/hooks/mod/inbox-default-tools.ts"
+  );
   const { code } = await format(
     out,
     [
@@ -50,7 +71,7 @@ try {
       `export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = ${JSON.stringify(tools, null, 2)}`,
       "",
     ].join("\n"),
-    oxfmtConfig,
+    oxfmtConfig
   );
   writeFileSync(out, code);
   process.stdout.write(`wrote ${out} (${tools.length} tools)\n`);

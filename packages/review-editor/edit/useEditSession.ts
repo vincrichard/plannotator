@@ -1,24 +1,34 @@
-import { useMemo, useRef, useState } from 'react';
-import type React from 'react';
-import { processFile } from '@pierre/diffs';
-import type { CodeViewItem, FileDiffMetadata } from '@pierre/diffs';
-import { useStableCallback } from '@pierre/diffs/react';
-import type { CodeViewHandle, CreateEditor } from '@pierre/diffs/react';
-import type { CodeAnnotation, DiffAnnotationMetadata } from '@plannotator/ui/types';
-import type { DiffFile } from '../types';
-import { displayPatch } from '@plannotator/shared/patch-hunks';
-import { isContentConsistentWithPatch } from '../utils/patchConsistency';
-import { deriveSuggestionHunks, type SuggestionHunk } from './deriveSuggestions';
-import { cloneFileDiff } from './cloneDiff';
-import { mapEditedRangeToPristine, selectionToLineRange } from './selectionAnchor';
-import { buildSelectionActionElement } from './selectionActionPopover';
+import { processFile } from "@pierre/diffs";
+import type { CodeViewItem, FileDiffMetadata } from "@pierre/diffs";
+import { useStableCallback } from "@pierre/diffs/react";
+import type { CodeViewHandle, CreateEditor } from "@pierre/diffs/react";
+import { displayPatch } from "@plannotator/shared/patch-hunks";
+import type {
+  CodeAnnotation,
+  DiffAnnotationMetadata,
+} from "@plannotator/ui/types";
+import { useMemo, useRef, useState } from "react";
+import type React from "react";
+
+import type { DiffFile } from "../types";
+import { isContentConsistentWithPatch } from "../utils/patchConsistency";
+import { cloneFileDiff } from "./cloneDiff";
+import {
+  deriveSuggestionHunks,
+  type SuggestionHunk,
+} from "./deriveSuggestions";
 import {
   createPierreEditor,
   loadPierreEdit,
   type PierreEditorInstance,
   type PierreEditorOptions,
   type PierreSelectionActionContext,
-} from './pierreEditAdapter';
+} from "./pierreEditAdapter";
+import { buildSelectionActionElement } from "./selectionActionPopover";
+import {
+  mapEditedRangeToPristine,
+  selectionToLineRange,
+} from "./selectionAnchor";
 
 /**
  * Controller for the flag-gated "edit code to author a suggestion" session
@@ -166,12 +176,12 @@ export interface EditSessionApi {
   /** CodeView prop: fires per document change while a session is active. */
   onItemEditChange: (
     item: CodeViewItem<DiffAnnotationMetadata>,
-    file?: { contents: string },
+    file?: { contents: string }
   ) => void;
   /** CodeView prop: fires once when a session with changes ends. */
   onItemEditComplete: (
     item: CodeViewItem<DiffAnnotationMetadata>,
-    file: { contents: string },
+    file: { contents: string }
   ) => void;
   /** EditProvider factory. Returns undefined until the lazy editor chunk has
    * loaded — a defensive guard the wired flow never hits (startEdit awaits
@@ -265,7 +275,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       },
       getSnapshot: () => changeCountRef.current,
     }),
-    [],
+    []
   );
 
   const setEditing = (itemId: string | null) => {
@@ -288,7 +298,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     if (fileSetKeyRef.current !== session.generation) return;
     const handle = viewerRef.current;
     const item = handle?.getItem(session.itemId);
-    if (handle == null || item == null || item.type !== 'diff') return;
+    if (handle == null || item == null || item.type !== "diff") return;
     const restored = session.pristine;
     session.seq += 1;
     restored.cacheKey = `${session.generation}::${session.itemId}#edit-restore${session.seq}`;
@@ -316,7 +326,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         .getInstance()
         ?.getRenderedItems()
         .find((r) => r.id === session.itemId);
-      if (rendered != null && rendered.type === 'diff') {
+      if (rendered != null && rendered.type === "diff") {
         const instance = rendered.instance as unknown as {
           hunksRenderer?: { clearRenderCache(): void };
           rerender(): void;
@@ -383,7 +393,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         const hunks = recoverDirtySessionHunks(session);
         if (hunks.length > 0) {
           const keep = window.confirm(
-            `The file view changed and ended your edit session on ${session.filePath}. Keep your changes there as suggestions?`,
+            `The file view changed and ended your edit session on ${session.filePath}. Keep your changes there as suggestions?`
           );
           if (keep) onAddSuggestionsRef.current?.(session.filePath, hunks);
         }
@@ -397,35 +407,51 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
    * Pierre's applyDocumentChange THROWS on partial diffs, so this is a hard
    * precondition for starting a session. */
   const ensureFullContent = useStableCallback(
-    async (itemId: string, file: DiffFile): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    async (
+      itemId: string,
+      file: DiffFile
+    ): Promise<{ ok: true } | { ok: false; reason: string }> => {
       const handle = viewerRef.current;
       const item = handle?.getItem(itemId);
-      if (handle == null || item == null || item.type !== 'diff') {
-        return { ok: false, reason: 'File is not available' };
+      if (handle == null || item == null || item.type !== "diff") {
+        return { ok: false, reason: "File is not available" };
       }
       if (item.fileDiff.isPartial !== true) return { ok: true };
 
       const generation = fileSetKeyRef.current;
       const params = new URLSearchParams({ path: file.path });
-      if (file.oldPath) params.set('oldPath', file.oldPath);
+      if (file.oldPath) params.set("oldPath", file.oldPath);
       const base = reviewBaseRef.current;
-      if (base) params.set('base', base);
+      if (base) params.set("base", base);
       const snapshot = reviewSnapshotIdRef.current;
-      if (snapshot) params.set('snapshot', snapshot);
+      if (snapshot) params.set("snapshot", snapshot);
 
-      let data: { oldContent: string | null; newContent: string | null } | null = null;
+      let data: {
+        oldContent: string | null;
+        newContent: string | null;
+      } | null = null;
       try {
         const res = await fetch(`/api/file-content?${params}`);
         data = res.ok ? await res.json() : null;
       } catch {
         data = null;
       }
-      if (fileSetKeyRef.current !== generation) return { ok: false, reason: 'Diff changed' };
+      if (fileSetKeyRef.current !== generation)
+        return { ok: false, reason: "Diff changed" };
       if (!data || data.newContent == null) {
-        return { ok: false, reason: 'Full file content unavailable' };
+        return { ok: false, reason: "Full file content unavailable" };
       }
-      if (!isContentConsistentWithPatch(file.patch, data.oldContent, data.newContent)) {
-        return { ok: false, reason: 'File changed since the diff was captured' };
+      if (
+        !isContentConsistentWithPatch(
+          file.patch,
+          data.oldContent,
+          data.newContent
+        )
+      ) {
+        return {
+          ok: false,
+          reason: "File changed since the diff was captured",
+        };
       }
 
       let augmented: FileDiffMetadata | null = null;
@@ -441,19 +467,20 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       } catch {
         augmented = null;
       }
-      if (!augmented) return { ok: false, reason: 'Full file content unavailable' };
+      if (!augmented)
+        return { ok: false, reason: "Full file content unavailable" };
 
       const liveHandle = viewerRef.current;
       const liveItem = liveHandle?.getItem(itemId);
-      if (liveHandle == null || liveItem == null || liveItem.type !== 'diff') {
-        return { ok: false, reason: 'File is not available' };
+      if (liveHandle == null || liveItem == null || liveItem.type !== "diff") {
+        return { ok: false, reason: "File is not available" };
       }
       augmented.cacheKey = `${generation}::${itemId}#edit-full`;
       liveItem.fileDiff = augmented;
       liveItem.version = (liveItem.version ?? 0) + 1;
       liveHandle.updateItem(liveItem);
       return { ok: true };
-    },
+    }
   );
 
   const startEdit = useStableCallback((itemId: string) => {
@@ -463,7 +490,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     if (current) {
       if (current.dirty) {
         const proceed = window.confirm(
-          `Finish editing ${current.filePath} first? Your changes there will become suggestions.`,
+          `Finish editing ${current.filePath} first? Your changes there will become suggestions.`
         );
         if (!proceed) return;
         endSession(false);
@@ -474,8 +501,8 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
 
     const file = itemIdToFileRef.current.get(itemId);
     if (!file) return;
-    if (file.status === 'deleted') {
-      markUnavailable(file.path, 'Deleted files have no content to edit');
+    if (file.status === "deleted") {
+      markUnavailable(file.path, "Deleted files have no content to edit");
       refreshItem(itemId);
       return;
     }
@@ -485,7 +512,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       try {
         await loadPierreEdit();
       } catch {
-        markUnavailable(file.path, 'Editor failed to load');
+        markUnavailable(file.path, "Editor failed to load");
         refreshItem(itemId);
         return;
       }
@@ -500,13 +527,13 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       if (sessionRef.current) return;
       const handle = viewerRef.current;
       const item = handle?.getItem(itemId);
-      if (handle == null || item == null || item.type !== 'diff') return;
+      if (handle == null || item == null || item.type !== "diff") return;
 
       let pristine: FileDiffMetadata;
       try {
         pristine = cloneFileDiff(item.fileDiff);
       } catch {
-        markUnavailable(file.path, 'This diff cannot be edited');
+        markUnavailable(file.path, "This diff cannot be edited");
         refreshItem(itemId);
         return;
       }
@@ -517,7 +544,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         pristine,
         // The editor document is additionLines joined verbatim (they carry
         // their own line breaks) — this is the derivation baseline.
-        preEditContent: (item.fileDiff.additionLines ?? []).join(''),
+        preEditContent: (item.fileDiff.additionLines ?? []).join(""),
         generation,
         dirty: false,
         latestContents: null,
@@ -536,7 +563,10 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
   });
 
   const onItemEditChange = useStableCallback(
-    (item: CodeViewItem<DiffAnnotationMetadata>, file?: { contents: string }) => {
+    (
+      item: CodeViewItem<DiffAnnotationMetadata>,
+      file?: { contents: string }
+    ) => {
       const session = sessionRef.current;
       if (session && session.itemId === item.id) {
         session.dirty = true;
@@ -548,7 +578,8 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         // Refresh the HUD's net change count on a short debounce: the count is
         // a full-content line diff, so once per pause rather than per
         // keystroke. Guarded against the session ending before the timer fires.
-        if (changeTimerRef.current != null) clearTimeout(changeTimerRef.current);
+        if (changeTimerRef.current != null)
+          clearTimeout(changeTimerRef.current);
         changeTimerRef.current = setTimeout(() => {
           changeTimerRef.current = null;
           const live = sessionRef.current;
@@ -556,11 +587,14 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
           publishChangeCount(recoverDirtySessionHunks(live).length);
         }, 250);
       }
-    },
+    }
   );
 
   const onItemEditComplete = useStableCallback(
-    (item: CodeViewItem<DiffAnnotationMetadata>, file: { contents: string }) => {
+    (
+      item: CodeViewItem<DiffAnnotationMetadata>,
+      file: { contents: string }
+    ) => {
       const session = sessionRef.current;
       if (!session || session.itemId !== item.id) return;
       if (!session.suppressSuggestions) {
@@ -568,7 +602,8 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         // cleaned-up) session document.
         const edited = String(file.contents);
         const hunks = deriveSuggestionHunks(session.preEditContent, edited);
-        if (hunks.length > 0) onAddSuggestionsRef.current?.(session.filePath, hunks);
+        if (hunks.length > 0)
+          onAddSuggestionsRef.current?.(session.filePath, hunks);
       }
       // External session end (a Pierre-initiated teardown we didn't route
       // through endSession, e.g. an unrouted collapse): restore on a fresh
@@ -582,7 +617,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         resetChangeCount();
         setTimeout(() => writeRestore(session), 0);
       }
-    },
+    }
   );
 
   // Cast rationale: our factory returns undefined before the lazy chunk has
@@ -591,7 +626,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
   // return). Upstream's React `CreateEditor` type does not model the
   // undefined return, hence the cast.
   const createEditor = useStableCallback((options: PierreEditorOptions) =>
-    createPierreEditor(options),
+    createPierreEditor(options)
   ) as unknown as CreateEditor<DiffAnnotationMetadata>;
 
   /** Marker projection is intentionally disabled: wavy underlines read as
@@ -608,7 +643,9 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     try {
       const sel = editor.getState().selections?.at(-1);
       if (!sel) return;
-      editor.setSelections([{ start: sel.end, end: sel.end, direction: 'none' }]);
+      editor.setSelections([
+        { start: sel.end, end: sel.end, direction: "none" },
+      ]);
     } catch {
       // Cosmetic cleanup only; the session must never break over it.
     }
@@ -623,7 +660,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       const session = sessionRef.current;
       const sink = onSelectionAnnotationRef.current;
       if (!session || !sink) return;
-      let selectedText = '';
+      let selectedText = "";
       try {
         selectedText = context.getSelectionText();
       } catch {
@@ -637,13 +674,20 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         edited = context.textDocument.getText();
       } catch {
         try {
-          edited = session.latestContents ? String(session.latestContents.contents) : session.preEditContent;
+          edited = session.latestContents
+            ? String(session.latestContents.contents)
+            : session.preEditContent;
         } catch {
           edited = session.preEditContent;
         }
       }
       const { lineStart, lineEnd } = selectionToLineRange(context.selection);
-      const anchor = mapEditedRangeToPristine(session.preEditContent, edited, lineStart, lineEnd);
+      const anchor = mapEditedRangeToPristine(
+        session.preEditContent,
+        edited,
+        lineStart,
+        lineEnd
+      );
       sink({
         filePath: session.filePath,
         lineStart: anchor.lineStart,
@@ -657,7 +701,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       } catch {
         // Popover teardown is Pierre's job; a failure here is cosmetic.
       }
-    },
+    }
   );
 
   // Editor construction options. Markers surface the file's existing line
@@ -671,7 +715,9 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     () => ({
       enabledSelectionAction: true,
       renderSelectionAction: (context: PierreSelectionActionContext) =>
-        buildSelectionActionElement((anchorRect) => handleMakeAnnotation(context, anchorRect)),
+        buildSelectionActionElement((anchorRect) =>
+          handleMakeAnnotation(context, anchorRect)
+        ),
       onAttach: (editor: unknown) => {
         const session = sessionRef.current;
         if (!session) return;
@@ -681,7 +727,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    []
   );
 
   return {

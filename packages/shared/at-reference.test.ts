@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+
 import { stripAtPrefix, resolveAtReference } from "./at-reference";
 
 // The `@foo.md` convention — popularised by Claude Code but supported by
@@ -66,7 +67,9 @@ describe("resolveAtReference", () => {
   // Fallback: literal path used only when stripped form doesn't resolve.
   test("falls back to the literal path when only that resolves", () => {
     const exists = (p: string) => p === "@scope/pkg/README.md";
-    expect(resolveAtReference("@scope/pkg/README.md", exists)).toBe("@scope/pkg/README.md");
+    expect(resolveAtReference("@scope/pkg/README.md", exists)).toBe(
+      "@scope/pkg/README.md"
+    );
   });
 
   // When BOTH resolve, stripped form wins (reference-mode primacy).
@@ -84,7 +87,10 @@ describe("resolveAtReference", () => {
   // Inputs without @ have no fallback, just a single existence check.
   test("handles non-@ inputs with a single check", () => {
     let calls = 0;
-    const exists = (p: string) => { calls++; return p === "plain.md"; };
+    const exists = (p: string) => {
+      calls++;
+      return p === "plain.md";
+    };
     expect(resolveAtReference("plain.md", exists)).toBe("plain.md");
     expect(calls).toBe(1);
   });
@@ -92,7 +98,10 @@ describe("resolveAtReference", () => {
   // Non-@ input that doesn't resolve returns null without a retry.
   test("returns null for non-@ input that doesn't resolve", () => {
     let calls = 0;
-    const exists = (_p: string) => { calls++; return false; };
+    const exists = (_p: string) => {
+      calls++;
+      return false;
+    };
     expect(resolveAtReference("missing.md", exists)).toBeNull();
     expect(calls).toBe(1);
   });

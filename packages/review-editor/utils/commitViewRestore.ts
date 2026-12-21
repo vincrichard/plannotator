@@ -1,4 +1,4 @@
-import type { DiffOption } from '@plannotator/shared/types';
+import type { DiffOption } from "@plannotator/shared/types";
 
 /** The diff a Commits-view exit should switch the session back to. */
 export interface CommitViewRestoreTarget {
@@ -38,17 +38,19 @@ export function resolveCommitExitDiff(
   memo: CommitViewRestoreTarget | null,
   fallback: {
     preferredDefault: string | null | undefined;
-    diffOptions: ReadonlyArray<Pick<DiffOption, 'id'>>;
+    diffOptions: ReadonlyArray<Pick<DiffOption, "id">>;
     activeWorktreePath: string | null;
-  },
+  }
 ): CommitViewRestoreTarget {
   if (memo) return memo;
   const { preferredDefault, diffOptions, activeWorktreePath } = fallback;
   const resolved = diffOptions.some((o) => o.id === preferredDefault)
     ? (preferredDefault as string)
-    : (diffOptions[0]?.id ?? 'uncommitted');
+    : (diffOptions[0]?.id ?? "uncommitted");
   return {
-    diffType: activeWorktreePath ? `worktree:${activeWorktreePath}:${resolved}` : resolved,
+    diffType: activeWorktreePath
+      ? `worktree:${activeWorktreePath}:${resolved}`
+      : resolved,
     base: null,
   };
 }

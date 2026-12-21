@@ -9,7 +9,8 @@
  */
 
 const graphemes: Intl.Segmenter | null =
-  typeof Intl !== "undefined" && typeof (Intl as { Segmenter?: unknown }).Segmenter === "function"
+  typeof Intl !== "undefined" &&
+  typeof (Intl as { Segmenter?: unknown }).Segmenter === "function"
     ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
     : null;
 
@@ -27,7 +28,9 @@ export function sliceText(text: string, max: number): string {
   if (graphemes) {
     let end = 0;
     // Only the start is segmented: the work never grows with the text.
-    for (const { segment } of graphemes.segment(text.slice(0, max + LOOKAHEAD))) {
+    for (const { segment } of graphemes.segment(
+      text.slice(0, max + LOOKAHEAD)
+    )) {
       if (end + segment.length > max) break;
       end += segment.length;
     }

@@ -1,8 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-  isOversizedReviewStubPatch,
-  OVERSIZED_REVIEW_STUB_LIMIT_LABEL,
-} from "./diff-paths";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -18,6 +14,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
+
+import {
+  isOversizedReviewStubPatch,
+  OVERSIZED_REVIEW_STUB_LIMIT_LABEL,
+} from "./diff-paths";
 import {
   detectRemoteDefaultInfo,
   nextRemoteBaseCheckInterval,
@@ -52,13 +53,20 @@ import {
 } from "./review-core";
 
 const unavailableFileMethods = {
-  async getFileInfo() { return null; },
-  async readLink() { return null; },
+  async getFileInfo() {
+    return null;
+  },
+  async readLink() {
+    return null;
+  },
 };
 
 describe("splitPorcelainRename", () => {
   test("splits a plain rename on the top-level separator", () => {
-    expect(splitPorcelainRename("old.txt -> new.txt")).toEqual(["old.txt", "new.txt"]);
+    expect(splitPorcelainRename("old.txt -> new.txt")).toEqual([
+      "old.txt",
+      "new.txt",
+    ]);
   });
   test("returns a single token for a non-rename path", () => {
     expect(splitPorcelainRename("src/app.ts")).toEqual(["src/app.ts"]);
@@ -66,7 +74,9 @@ describe("splitPorcelainRename", () => {
   test("does NOT split on ` -> ` inside a quoted filename", () => {
     // A file literally named `weird -> file.txt` is git-quoted; the internal
     // separator must be ignored so the real file keeps its entry.
-    expect(splitPorcelainRename('"weird -> file.txt"')).toEqual(['"weird -> file.txt"']);
+    expect(splitPorcelainRename('"weird -> file.txt"')).toEqual([
+      '"weird -> file.txt"',
+    ]);
   });
   test("splits a rename whose sides are both quoted and contain the separator", () => {
     expect(splitPorcelainRename('"a -> b.txt" -> "c -> d.txt"')).toEqual([
@@ -75,7 +85,10 @@ describe("splitPorcelainRename", () => {
     ]);
   });
   test("splits a rename with only the from-side quoted", () => {
-    expect(splitPorcelainRename('"a b.txt" -> new.txt')).toEqual(['"a b.txt"', "new.txt"]);
+    expect(splitPorcelainRename('"a b.txt" -> new.txt')).toEqual([
+      '"a b.txt"',
+      "new.txt",
+    ]);
   });
 });
 
@@ -114,7 +127,9 @@ function makeRuntime(baseCwd: string): ReviewGitRuntime {
 
     async readTextFile(path: string) {
       try {
-        const fullPath = path.startsWith("/") ? path : resolvePath(baseCwd, path);
+        const fullPath = path.startsWith("/")
+          ? path
+          : resolvePath(baseCwd, path);
         return readFileSync(fullPath, "utf-8");
       } catch {
         return null;
@@ -157,7 +172,7 @@ function makeRuntime(baseCwd: string): ReviewGitRuntime {
  */
 function makeConfigForwardingRuntime(
   baseCwd: string,
-  intercept?: (args: string[]) => GitCommandResult | null,
+  intercept?: (args: string[]) => GitCommandResult | null
 ): ReviewGitRuntime {
   const base = makeRuntime(baseCwd);
   return {
@@ -212,7 +227,7 @@ describe("review-core", () => {
     const command = prepareGitCommand(
       ["ls-remote", "--symref", "origin", "HEAD"],
       { timeoutMs: 5_000, interaction: "forbid" },
-      environment,
+      environment
     );
 
     expect(environment).toEqual({
@@ -233,7 +248,8 @@ describe("review-core", () => {
     expect(command.env).toMatchObject({
       PATH: "/usr/bin",
       GIT_TERMINAL_PROMPT: "0",
-      GIT_SSH_COMMAND: "custom-ssh --proxy jump-host -o BatchMode=yes -o ConnectTimeout=5",
+      GIT_SSH_COMMAND:
+        "custom-ssh --proxy jump-host -o BatchMode=yes -o ConnectTimeout=5",
       SSH_ASKPASS_REQUIRE: "never",
     });
     expect(command.isolateProcessGroup).toBe(true);
@@ -246,12 +262,12 @@ describe("review-core", () => {
       {
         GIT_SSH: "C:\\Program Files\\PuTTY\\plink.exe",
         GIT_SSH_VARIANT: "plink",
-      },
+      }
     );
 
     expect(command.env?.GIT_TERMINAL_PROMPT).toBe("0");
     expect(command.env?.GIT_SSH_COMMAND).toBe(
-      '"C:\\\\Program Files\\\\PuTTY\\\\plink.exe" -batch',
+      '"C:\\\\Program Files\\\\PuTTY\\\\plink.exe" -batch'
     );
     expect(command.isolateProcessGroup).toBe(true);
   });
@@ -263,19 +279,35 @@ describe("review-core", () => {
       {
         GIT_TERMINAL_PROMPT: "1",
         GIT_SSH_COMMAND: "custom-ssh",
-      },
+      }
     );
 
     expect(command).toEqual({
-      args: [...GIT_COLOR_FREE_ARGS, "-c", "core.quotePath=false", "fetch", "origin", "main"],
+      args: [
+        ...GIT_COLOR_FREE_ARGS,
+        "-c",
+        "core.quotePath=false",
+        "fetch",
+        "origin",
+        "main",
+      ],
       isolateProcessGroup: false,
     });
   });
 
   test("forbidding a lazy fetch closes every transport, with or without prompts", () => {
     for (const interaction of ["allow", "forbid"] as const) {
-      expect(prepareGitCommand(["cat-file", "--batch"], { interaction, lazyFetch: "forbid" }, { PATH: "/usr/bin" }).env)
-        .toMatchObject({ PATH: "/usr/bin", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" });
+      expect(
+        prepareGitCommand(
+          ["cat-file", "--batch"],
+          { interaction, lazyFetch: "forbid" },
+          { PATH: "/usr/bin" }
+        ).env
+      ).toMatchObject({
+        PATH: "/usr/bin",
+        GIT_NO_LAZY_FETCH: "1",
+        GIT_ALLOW_PROTOCOL: "none",
+      });
     }
   });
 
@@ -283,12 +315,19 @@ describe("review-core", () => {
     const command = prepareGitCommand(
       ["diff", "--no-ext-diff", "--cached"],
       { config: { "core.bigFileThreshold": "5242880" } },
-      { PATH: "/usr/bin" },
+      { PATH: "/usr/bin" }
     );
 
     // argv must stay byte-identical to the configless invocation: callers and
     // test mocks match on the exact argument vector.
-    expect(command.args).toEqual([...GIT_COLOR_FREE_ARGS, "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--cached"]);
+    expect(command.args).toEqual([
+      ...GIT_COLOR_FREE_ARGS,
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "--no-ext-diff",
+      "--cached",
+    ]);
     expect(command.env).toEqual({
       PATH: "/usr/bin",
       GIT_CONFIG_COUNT: "1",
@@ -306,7 +345,7 @@ describe("review-core", () => {
         GIT_CONFIG_COUNT: "1",
         GIT_CONFIG_KEY_0: "user.name",
         GIT_CONFIG_VALUE_0: "Env User",
-      },
+      }
     );
 
     expect(command.env).toMatchObject({
@@ -321,8 +360,12 @@ describe("review-core", () => {
   test("per-command config combines with the noninteractive policy environment", () => {
     const command = prepareGitCommand(
       ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
-      { timeoutMs: 5_000, interaction: "forbid", config: { "core.bigFileThreshold": "1" } },
-      { PATH: "/usr/bin" },
+      {
+        timeoutMs: 5_000,
+        interaction: "forbid",
+        config: { "core.bigFileThreshold": "1" },
+      },
+      { PATH: "/usr/bin" }
     );
 
     expect(command.env).toMatchObject({
@@ -389,7 +432,9 @@ describe("review-core", () => {
 
     expect(result.label).toBe("Uncommitted changes");
     expect(result.patch).toContain("diff --git a/tracked.txt b/tracked.txt");
-    expect(result.patch).toContain("diff --git a/untracked.txt b/untracked.txt");
+    expect(result.patch).toContain(
+      "diff --git a/untracked.txt b/untracked.txt"
+    );
     expect(result.patch).toContain("+++ b/untracked.txt");
   });
 
@@ -398,13 +443,17 @@ describe("review-core", () => {
     const runtime = makeRuntime(repoDir);
     writeFileSync(
       join(repoDir, "large build.bin"),
-      Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
+      Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 1)
     );
 
     const result = await runGitDiff(runtime, "uncommitted", "main");
 
-    expect(result.patch).toContain('diff --git "a/large build.bin" "b/large build.bin"');
-    expect(result.patch).toContain('Binary files /dev/null and "b/large build.bin" differ');
+    expect(result.patch).toContain(
+      'diff --git "a/large build.bin" "b/large build.bin"'
+    );
+    expect(result.patch).toContain(
+      'Binary files /dev/null and "b/large build.bin" differ'
+    );
     expect(listPatchFiles(result.patch)).toContainEqual({
       path: "large build.bin",
       additions: 0,
@@ -444,18 +493,20 @@ describe("review-core", () => {
       runtime,
       "uncommitted",
       "main",
-      repoDir,
+      repoDir
     );
 
     expect(visible.patch).toContain("Binary files");
     expect(visible.patch).not.toContain("GIT binary patch");
     expect(materialization?.match(/GIT binary patch/g)).toHaveLength(2);
-    expect(materialization).toMatch(/^index [0-9a-f]{40,64}\.\.[0-9a-f]{40,64}/m);
+    expect(materialization).toMatch(
+      /^index [0-9a-f]{40,64}\.\.[0-9a-f]{40,64}/m
+    );
   });
 
   test("the UI's size-cap label matches the enforced byte cap", () => {
     expect(OVERSIZED_REVIEW_STUB_LIMIT_LABEL).toBe(
-      `${MAX_REVIEW_FILE_CONTENT_BYTES / (1024 * 1024)} MB`,
+      `${MAX_REVIEW_FILE_CONTENT_BYTES / (1024 * 1024)} MB`
     );
   });
 
@@ -471,7 +522,9 @@ describe("review-core", () => {
 
     const staged = await runGitDiff(runtime, "staged", "main");
     expect(staged.patch).toContain("diff --git a/artifact.js b/artifact.js");
-    expect(staged.patch).toContain("Binary files /dev/null and b/artifact.js differ");
+    expect(staged.patch).toContain(
+      "Binary files /dev/null and b/artifact.js differ"
+    );
     expect(isBinaryPatchFile(staged.patch, "artifact.js")).toBe(true);
     // The oversized contents never entered the buffered patch.
     expect(staged.patch).not.toContain("aaaaaaaaaa");
@@ -489,22 +542,26 @@ describe("review-core", () => {
 
   test("equal-sized tracked worktree edits stay bounded with textconv and change the fingerprint", async () => {
     const repoDir = initRepo();
-    writeFileSync(join(repoDir, ".gitattributes"), "tracked.txt diff=force-text\n", "utf-8");
+    writeFileSync(
+      join(repoDir, ".gitattributes"),
+      "tracked.txt diff=force-text\n",
+      "utf-8"
+    );
     git(repoDir, ["add", ".gitattributes"]);
     git(repoDir, ["commit", "-m", "configure textconv"]);
     git(repoDir, ["config", "diff.force-text.textconv", "cat"]);
 
     const largeSize = MAX_REVIEW_FILE_CONTENT_BYTES + 1;
-    writeFileSync(
-      join(repoDir, "tracked.txt"),
-      "a".repeat(largeSize),
-      "utf-8",
-    );
+    writeFileSync(join(repoDir, "tracked.txt"), "a".repeat(largeSize), "utf-8");
     git(repoDir, ["add", "tracked.txt"]);
     git(repoDir, ["commit", "-m", "add large tracked text"]);
 
     writeFileSync(join(repoDir, "tracked.txt"), "b".repeat(largeSize), "utf-8");
-    const direct = await runGitDiff(makeRuntime(repoDir), "uncommitted", "main");
+    const direct = await runGitDiff(
+      makeRuntime(repoDir),
+      "uncommitted",
+      "main"
+    );
     expect(direct.patch.length).toBeLessThan(2_000);
     expect(direct.patch).not.toContain("bbbbbbbbbb");
     expect(direct.patch).toContain("Binary files");
@@ -515,7 +572,8 @@ describe("review-core", () => {
       ...baseRuntime,
       async runGit(args, options) {
         const result = await baseRuntime.runGit(args, options);
-        const commandArgs = args[0] === "--no-optional-locks" ? args.slice(1) : args;
+        const commandArgs =
+          args[0] === "--no-optional-locks" ? args.slice(1) : args;
         if (commandArgs[0] === "diff" && !commandArgs.includes("--raw")) {
           renderedPatches.push(result.stdout);
         }
@@ -571,16 +629,36 @@ describe("review-core", () => {
     const renamedTo = "rename to [*]?.txt";
     const added = "add [*]?.txt";
 
-    writeFileSync(join(repoDir, modified), "m".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1), "utf-8");
-    writeFileSync(join(repoDir, deleted), "d".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1), "utf-8");
-    writeFileSync(join(repoDir, renamedFrom), "r".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1), "utf-8");
+    writeFileSync(
+      join(repoDir, modified),
+      "m".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
+      "utf-8"
+    );
+    writeFileSync(
+      join(repoDir, deleted),
+      "d".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
+      "utf-8"
+    );
+    writeFileSync(
+      join(repoDir, renamedFrom),
+      "r".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
+      "utf-8"
+    );
     git(repoDir, ["add", "."]);
     git(repoDir, ["commit", "-m", "add oversized tracked files"]);
     git(repoDir, ["config", "diff.renames", "false"]);
 
-    writeFileSync(join(repoDir, modified), "n".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1), "utf-8");
+    writeFileSync(
+      join(repoDir, modified),
+      "n".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
+      "utf-8"
+    );
     git(repoDir, ["rm", deleted]);
-    writeFileSync(join(repoDir, added), "z".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1), "utf-8");
+    writeFileSync(
+      join(repoDir, added),
+      "z".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
+      "utf-8"
+    );
     git(repoDir, ["add", "."]);
 
     const changed = await runGitDiff(runtime, "staged", "main");
@@ -590,10 +668,12 @@ describe("review-core", () => {
     expect(changed.patch).not.toContain("mmmmmmmmmm");
     expect(changed.patch).not.toContain("nnnnnnnnnn");
     expect(listPatchFiles(changed.patch).map((file) => file.path)).toEqual(
-      expect.arrayContaining([modified, deleted, added]),
+      expect.arrayContaining([modified, deleted, added])
     );
     for (const path of [modified, deleted, added]) {
-      expect(gitCalls.some((args) => args.includes(`:(top,exclude,literal)${path}`))).toBe(true);
+      expect(
+        gitCalls.some((args) => args.includes(`:(top,exclude,literal)${path}`))
+      ).toBe(true);
     }
 
     git(repoDir, ["reset", "--hard", "HEAD"]);
@@ -603,7 +683,9 @@ describe("review-core", () => {
     const renamed = await runGitDiff(runtime, "staged", "main");
     expect(renamed.patch.length).toBeLessThan(2_000);
     expect(renamed.patch).not.toContain("Binary files");
-    expect(listPatchFiles(renamed.patch).map((file) => file.path)).toContain(renamedTo);
+    expect(listPatchFiles(renamed.patch).map((file) => file.path)).toContain(
+      renamedTo
+    );
   }, 20_000);
 
   test("keeps gitlink pointers as normal subproject diffs and fingerprints them", async () => {
@@ -643,7 +725,14 @@ describe("review-core", () => {
       "fetch",
       "origin",
     ]);
-    git(superproject, ["-C", "deps/module", "-c", "core.hooksPath=/dev/null", "checkout", second]);
+    git(superproject, [
+      "-C",
+      "deps/module",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "checkout",
+      second,
+    ]);
     git(superproject, ["add", "deps/module"]);
 
     const runtime = makeRuntime(superproject);
@@ -651,7 +740,11 @@ describe("review-core", () => {
     expect(staged.patch).toContain(`-Subproject commit ${first}`);
     expect(staged.patch).toContain(`+Subproject commit ${second}`);
     expect(staged.patch).not.toContain("Binary files");
-    const firstFingerprint = await getGitDiffFingerprint(runtime, "staged", "main");
+    const firstFingerprint = await getGitDiffFingerprint(
+      runtime,
+      "staged",
+      "main"
+    );
 
     writeFileSync(join(submoduleSource, "module.txt"), "third\n", "utf-8");
     git(submoduleSource, ["add", "module.txt"]);
@@ -667,10 +760,21 @@ describe("review-core", () => {
       "fetch",
       "origin",
     ]);
-    git(superproject, ["-C", "deps/module", "-c", "core.hooksPath=/dev/null", "checkout", third]);
+    git(superproject, [
+      "-C",
+      "deps/module",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "checkout",
+      third,
+    ]);
     git(superproject, ["add", "deps/module"]);
 
-    const secondFingerprint = await getGitDiffFingerprint(runtime, "staged", "main");
+    const secondFingerprint = await getGitDiffFingerprint(
+      runtime,
+      "staged",
+      "main"
+    );
     expect(secondFingerprint).not.toBe(firstFingerprint);
   }, 20_000);
 
@@ -680,15 +784,19 @@ describe("review-core", () => {
     writeFileSync(
       textconv,
       ["#!/bin/sh", "printf 'rendered:'", 'cat "$1"', ""].join("\n"),
-      "utf-8",
+      "utf-8"
     );
     chmodSync(textconv, 0o755);
-    writeFileSync(join(repoDir, ".gitattributes"), "*.txt diff=rendered\n", "utf-8");
+    writeFileSync(
+      join(repoDir, ".gitattributes"),
+      "*.txt diff=rendered\n",
+      "utf-8"
+    );
     writeFileSync(join(repoDir, "small.txt"), "small before\n", "utf-8");
     writeFileSync(
       join(repoDir, "large.txt"),
       "a".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
-      "utf-8",
+      "utf-8"
     );
     git(repoDir, ["add", ".gitattributes", "small.txt", "large.txt"]);
     git(repoDir, ["commit", "-m", "configure textconv"]);
@@ -698,10 +806,14 @@ describe("review-core", () => {
     writeFileSync(
       join(repoDir, "large.txt"),
       "b".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
-      "utf-8",
+      "utf-8"
     );
 
-    const result = await runGitDiff(makeRuntime(repoDir), "uncommitted", "main");
+    const result = await runGitDiff(
+      makeRuntime(repoDir),
+      "uncommitted",
+      "main"
+    );
 
     expect(result.patch).toContain("+rendered:small after");
     expect(result.patch).toContain("Binary files");
@@ -728,17 +840,24 @@ describe("review-core", () => {
             exitCode: 0,
           };
         }
-        if (args[0] === "cat-file" && args.some((arg) => arg.startsWith("--batch-check"))) {
-          const input = (options as { stdin?: string } | undefined)?.stdin ?? "";
+        if (
+          args[0] === "cat-file" &&
+          args.some((arg) => arg.startsWith("--batch-check"))
+        ) {
+          const input =
+            (options as { stdin?: string } | undefined)?.stdin ?? "";
           return {
-            stdout: input.trim().split("\n").map((id) =>
-              `${id} blob ${MAX_REVIEW_FILE_CONTENT_BYTES + 1}`,
-            ).join("\n"),
+            stdout: input
+              .trim()
+              .split("\n")
+              .map((id) => `${id} blob ${MAX_REVIEW_FILE_CONTENT_BYTES + 1}`)
+              .join("\n"),
             stderr: "",
             exitCode: 0,
           };
         }
-        if (args[0] === "rev-parse") return { stdout: "/repo\n", stderr: "", exitCode: 0 };
+        if (args[0] === "rev-parse")
+          return { stdout: "/repo\n", stderr: "", exitCode: 0 };
         if (args[0] === "diff") return { stdout: "", stderr: "", exitCode: 0 };
         throw new Error(`Unexpected git command: ${args.join(" ")}`);
       },
@@ -775,7 +894,11 @@ describe("review-core", () => {
 
     writeFileSync(join(repoDir, "tracked.txt"), "b".repeat(largeSize), "utf-8");
     const first = await getGitDiffFingerprint(runtime, "uncommitted", "main");
-    writeFileSync(join(repoDir, "tracked.txt"), `b${"b".repeat(largeSize)}`, "utf-8");
+    writeFileSync(
+      join(repoDir, "tracked.txt"),
+      `b${"b".repeat(largeSize)}`,
+      "utf-8"
+    );
     const second = await getGitDiffFingerprint(runtime, "uncommitted", "main");
 
     expect(first).not.toBeNull();
@@ -784,7 +907,9 @@ describe("review-core", () => {
   }, 20_000);
 
   test("preflights many tracked objects with one cat-file batch query", async () => {
-    const objectIds = Array.from({ length: 12 }, (_, index) => index.toString(16).padStart(40, "0"));
+    const objectIds = Array.from({ length: 12 }, (_, index) =>
+      index.toString(16).padStart(40, "0")
+    );
     let individualSizeCalls = 0;
     let batchCalls = 0;
     const runtime: ReviewGitRuntime = {
@@ -792,29 +917,46 @@ describe("review-core", () => {
       async runGit(args, options) {
         if (args[0] === "diff" && args.includes("--raw")) {
           return {
-            stdout: objectIds.map((objectId, index) =>
-              `:100644 100644 ${objectId} ${objectId} M\0file-${index}.txt\0`,
-            ).join(""),
+            stdout: objectIds
+              .map(
+                (objectId, index) =>
+                  `:100644 100644 ${objectId} ${objectId} M\0file-${index}.txt\0`
+              )
+              .join(""),
             stderr: "",
             exitCode: 0,
           };
         }
         if (args[0] === "cat-file" && args[1] === "-s") {
           individualSizeCalls++;
-          return { stdout: `${MAX_REVIEW_FILE_CONTENT_BYTES + 1}\n`, stderr: "", exitCode: 0 };
-        }
-        if (args[0] === "cat-file" && args.some((arg) => arg.startsWith("--batch-check"))) {
-          batchCalls++;
-          const input = (options as { stdin?: string } | undefined)?.stdin ?? "";
           return {
-            stdout: input.trim().split("\n").map((objectId) =>
-              `${objectId} blob ${MAX_REVIEW_FILE_CONTENT_BYTES + 1}`,
-            ).join("\n"),
+            stdout: `${MAX_REVIEW_FILE_CONTENT_BYTES + 1}\n`,
             stderr: "",
             exitCode: 0,
           };
         }
-        if (args[0] === "rev-parse") return { stdout: "/repo\n", stderr: "", exitCode: 0 };
+        if (
+          args[0] === "cat-file" &&
+          args.some((arg) => arg.startsWith("--batch-check"))
+        ) {
+          batchCalls++;
+          const input =
+            (options as { stdin?: string } | undefined)?.stdin ?? "";
+          return {
+            stdout: input
+              .trim()
+              .split("\n")
+              .map(
+                (objectId) =>
+                  `${objectId} blob ${MAX_REVIEW_FILE_CONTENT_BYTES + 1}`
+              )
+              .join("\n"),
+            stderr: "",
+            exitCode: 0,
+          };
+        }
+        if (args[0] === "rev-parse")
+          return { stdout: "/repo\n", stderr: "", exitCode: 0 };
         if (args[0] === "diff") return { stdout: "", stderr: "", exitCode: 0 };
         throw new Error(`Unexpected git command: ${args.join(" ")}`);
       },
@@ -845,11 +987,20 @@ describe("review-core", () => {
             exitCode: 0,
           };
         }
-        if (args[0] === "cat-file" && args.some((arg) => arg.startsWith("--batch-check"))) {
-          return { stdout: "", stderr: "fatal: unable to read object database", exitCode: 128 };
+        if (
+          args[0] === "cat-file" &&
+          args.some((arg) => arg.startsWith("--batch-check"))
+        ) {
+          return {
+            stdout: "",
+            stderr: "fatal: unable to read object database",
+            exitCode: 128,
+          };
         }
-        if (args[0] === "rev-parse") return { stdout: "/repo\n", stderr: "", exitCode: 0 };
-        if (args[0] === "diff") return { stdout: renderedPatch, stderr: "", exitCode: 0 };
+        if (args[0] === "rev-parse")
+          return { stdout: "/repo\n", stderr: "", exitCode: 0 };
+        if (args[0] === "diff")
+          return { stdout: renderedPatch, stderr: "", exitCode: 0 };
         throw new Error(`Unexpected git command: ${args.join(" ")}`);
       },
       async readTextFile() {
@@ -863,18 +1014,23 @@ describe("review-core", () => {
     expect(result.patch).toContain("+new");
     expect(result.patch).not.toContain("Binary files");
     expect(
-      calls.some(({ args }) => args.some((arg) => arg.startsWith(":(top,exclude,literal)"))),
+      calls.some(({ args }) =>
+        args.some((arg) => arg.startsWith(":(top,exclude,literal)"))
+      )
     ).toBe(false);
 
     // The probe is timeout-guarded and noninteractive so a hung git cannot
     // stall the review server.
     const probe = calls.find(({ args }) => args[0] === "cat-file");
-    expect(probe?.options).toMatchObject({ timeoutMs: 5000, interaction: "forbid" });
+    expect(probe?.options).toMatchObject({
+      timeoutMs: 5000,
+      interaction: "forbid",
+    });
 
     // Memory stays bounded by git itself: the rendered diff carries the
     // core.bigFileThreshold config while argv stays byte-identical.
     const rendered = calls.filter(
-      ({ args }) => args[0] === "diff" && !args.includes("--raw"),
+      ({ args }) => args[0] === "diff" && !args.includes("--raw")
     );
     expect(rendered.length).toBeGreaterThan(0);
     for (const { args, options } of rendered) {
@@ -915,24 +1071,34 @@ describe("review-core", () => {
             exitCode: 0,
           };
         }
-        if (args[0] === "cat-file" && args.some((arg) => arg.startsWith("--batch-check"))) {
-          const input = (options as { stdin?: string } | undefined)?.stdin ?? "";
+        if (
+          args[0] === "cat-file" &&
+          args.some((arg) => arg.startsWith("--batch-check"))
+        ) {
+          const input =
+            (options as { stdin?: string } | undefined)?.stdin ?? "";
           return {
-            stdout: input.trim().split("\n").filter(Boolean).map((objectId) => {
-              if (objectId === missingNew) return `${objectId} missing`;
-              if (objectId === hugeNew) {
-                return `${objectId} blob ${MAX_REVIEW_FILE_CONTENT_BYTES + 1}`;
-              }
-              return `${objectId} blob 10`;
-            }).join("\n"),
+            stdout: input
+              .trim()
+              .split("\n")
+              .filter(Boolean)
+              .map((objectId) => {
+                if (objectId === missingNew) return `${objectId} missing`;
+                if (objectId === hugeNew) {
+                  return `${objectId} blob ${MAX_REVIEW_FILE_CONTENT_BYTES + 1}`;
+                }
+                return `${objectId} blob 10`;
+              })
+              .join("\n"),
             stderr: "",
             exitCode: 0,
           };
         }
-        if (args[0] === "rev-parse") return { stdout: "/repo\n", stderr: "", exitCode: 0 };
+        if (args[0] === "rev-parse")
+          return { stdout: "/repo\n", stderr: "", exitCode: 0 };
         if (args[0] === "diff") {
           excludedPaths.push(
-            ...args.filter((arg) => arg.startsWith(":(top,exclude,literal)")),
+            ...args.filter((arg) => arg.startsWith(":(top,exclude,literal)"))
           );
           return { stdout: renderedPatch, stderr: "", exitCode: 0 };
         }
@@ -946,7 +1112,9 @@ describe("review-core", () => {
     const result = await runGitDiff(runtime, "staged", "main", "/repo");
 
     expect(result.patch).toContain("+new");
-    expect(result.patch).toContain("Binary files a/huge.bin and b/huge.bin differ");
+    expect(result.patch).toContain(
+      "Binary files a/huge.bin and b/huge.bin differ"
+    );
     expect(excludedPaths).toEqual([":(top,exclude,literal)huge.bin"]);
     // The unfetchable object's path is not stubbed away: git renders it, and
     // a git that truly cannot read it fails loudly instead of blanking it.
@@ -965,7 +1133,7 @@ describe("review-core", () => {
     const runtime = makeConfigForwardingRuntime(repoDir, (args) =>
       args.some((arg) => arg.startsWith("--batch-check"))
         ? { stdout: "", stderr: "fatal: probe unavailable", exitCode: 128 }
-        : null,
+        : null
     );
 
     const result = await runGitDiff(runtime, "staged", "main");
@@ -994,7 +1162,7 @@ describe("review-core", () => {
     const runtime = makeConfigForwardingRuntime(repoDir, (args) =>
       args.some((arg) => arg.startsWith("--batch-check"))
         ? { stdout: "", stderr: "fatal: probe unavailable", exitCode: 128 }
-        : null,
+        : null
     );
 
     const result = await runGitDiff(runtime, "uncommitted", "main");
@@ -1015,7 +1183,7 @@ describe("review-core", () => {
     const runtime = makeConfigForwardingRuntime(repoDir, (args) =>
       args.some((arg) => arg.startsWith("--batch-check"))
         ? { stdout: "", stderr: "fatal: probe unavailable", exitCode: 128 }
-        : null,
+        : null
     );
 
     writeFileSync(join(repoDir, "big.txt"), "b".repeat(largeSize), "utf-8");
@@ -1037,7 +1205,10 @@ describe("review-core", () => {
     // "oversized" dropped the whole renamed file out of the review (#1167).
     const repoDir = initRepo();
     mkdirSync(join(repoDir, "src"));
-    const original = Array.from({ length: 40 }, (_, index) => `line ${index + 1}`).join("\n");
+    const original = Array.from(
+      { length: 40 },
+      (_, index) => `line ${index + 1}`
+    ).join("\n");
     writeFileSync(join(repoDir, "src/Card.tsx"), `${original}\n`, "utf-8");
     git(repoDir, ["add", "-A"]);
     git(repoDir, ["commit", "-m", "add card"]);
@@ -1047,7 +1218,7 @@ describe("review-core", () => {
     writeFileSync(
       join(repoDir, "src/Panel.tsx"),
       `${original}\nline 41 unstaged\n`,
-      "utf-8",
+      "utf-8"
     );
 
     const runtime = makeConfigForwardingRuntime(repoDir);
@@ -1066,7 +1237,11 @@ describe("review-core", () => {
     git(repoDir, ["rm", "-q", "tracked.txt"]);
     git(repoDir, ["add", "-A"]);
     git(repoDir, ["commit", "-m", "replace tracked file"]);
-    writeFileSync(join(repoDir, "replacement.txt"), "fresh content\nedited later\n", "utf-8");
+    writeFileSync(
+      join(repoDir, "replacement.txt"),
+      "fresh content\nedited later\n",
+      "utf-8"
+    );
 
     const runtime = makeConfigForwardingRuntime(repoDir);
     const patch = await getWorkingTreeDiffFromBase(runtime, base);
@@ -1080,10 +1255,17 @@ describe("review-core", () => {
     // Partial clones (and pruned object databases) can report `missing` for an
     // index blob git can still diff perfectly well from the working tree.
     const repoDir = initRepo();
-    writeFileSync(join(repoDir, "added.txt"), "content from the index\n", "utf-8");
+    writeFileSync(
+      join(repoDir, "added.txt"),
+      "content from the index\n",
+      "utf-8"
+    );
     git(repoDir, ["add", "added.txt"]);
     const blobId = git(repoDir, ["rev-parse", ":added.txt"]);
-    rmSync(join(repoDir, ".git", "objects", blobId.slice(0, 2), blobId.slice(2)), { force: true });
+    rmSync(
+      join(repoDir, ".git", "objects", blobId.slice(0, 2), blobId.slice(2)),
+      { force: true }
+    );
 
     const runtime = makeConfigForwardingRuntime(repoDir);
     const result = await runGitDiff(runtime, "uncommitted", "main");
@@ -1140,19 +1322,33 @@ describe("review-core", () => {
           };
         }
         if (args[0] === "cat-file" && args[1] === "-s") {
-          return { stdout: `${MAX_REVIEW_FILE_CONTENT_BYTES + 1}\n`, stderr: "", exitCode: 0 };
-        }
-        if (args[0] === "cat-file" && args.some((arg) => arg.startsWith("--batch-check"))) {
-          const input = (options as { stdin?: string } | undefined)?.stdin ?? "";
           return {
-            stdout: input.trim().split("\n").map((objectId) =>
-              `${objectId} blob ${MAX_REVIEW_FILE_CONTENT_BYTES + 1}`,
-            ).join("\n"),
+            stdout: `${MAX_REVIEW_FILE_CONTENT_BYTES + 1}\n`,
             stderr: "",
             exitCode: 0,
           };
         }
-        if (args[0] === "rev-parse") return { stdout: "/repo\n", stderr: "", exitCode: 0 };
+        if (
+          args[0] === "cat-file" &&
+          args.some((arg) => arg.startsWith("--batch-check"))
+        ) {
+          const input =
+            (options as { stdin?: string } | undefined)?.stdin ?? "";
+          return {
+            stdout: input
+              .trim()
+              .split("\n")
+              .map(
+                (objectId) =>
+                  `${objectId} blob ${MAX_REVIEW_FILE_CONTENT_BYTES + 1}`
+              )
+              .join("\n"),
+            stderr: "",
+            exitCode: 0,
+          };
+        }
+        if (args[0] === "rev-parse")
+          return { stdout: "/repo\n", stderr: "", exitCode: 0 };
         if (args[0] === "diff") return { stdout: "", stderr: "", exitCode: 0 };
         throw new Error(`Unexpected git command: ${args.join(" ")}`);
       },
@@ -1164,7 +1360,9 @@ describe("review-core", () => {
     const result = await runGitDiff(runtime, "staged", "main", "/repo");
 
     expect(result.patch).toContain("similarity index 87%");
-    expect(result.patch).toContain(`rename from ${JSON.stringify(renamedFrom)}`);
+    expect(result.patch).toContain(
+      `rename from ${JSON.stringify(renamedFrom)}`
+    );
     expect(result.patch).toContain(`rename to ${JSON.stringify(renamedTo)}`);
     expect(result.patch).toContain("old mode 100644\nnew mode 100755");
     expect(result.patch).toContain("similarity index 65%");
@@ -1186,9 +1384,14 @@ describe("review-core", () => {
     expect(isBinaryPatchFile(patch, "new name.bin")).toBe(true);
     expect(isBinaryPatchFile(patch, "old name.bin")).toBe(false);
     // The next mail's message is not part of the file.
-    const moved = "diff --git a/old.ts b/new.ts\nsimilarity index 100%\nrename from old.ts\nrename to new.ts\n";
+    const moved =
+      "diff --git a/old.ts b/new.ts\nsimilarity index 100%\nrename from old.ts\nrename to new.ts\n";
     const mail = `-- \n2.43.0\n\nFrom ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\nBinary files are no longer read.\n@@ -1 +1 @@ is how a hunk starts.\n`;
-    expect(findPatchFileEntry(moved + mail, "new.ts")).toMatchObject({ isBinary: false, hasHunks: false, status: "renamed" });
+    expect(findPatchFileEntry(moved + mail, "new.ts")).toMatchObject({
+      isBinary: false,
+      hasHunks: false,
+      status: "renamed",
+    });
     expect(isBinaryPatchFile(patch + mail, "new name.bin")).toBe(true);
   });
 
@@ -1203,7 +1406,8 @@ describe("review-core", () => {
     const runtime: ReviewGitRuntime = {
       ...baseRuntime,
       async runGit(args, options) {
-        if (!args.includes("--no-index")) return baseRuntime.runGit(args, options);
+        if (!args.includes("--no-index"))
+          return baseRuntime.runGit(args, options);
         active++;
         peak = Math.max(peak, active);
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -1235,7 +1439,11 @@ describe("review-core", () => {
           return { stdout: "blocked.txt\n", stderr: "", exitCode: 0 };
         }
         if (args[0] === "diff" && args.includes("--no-index")) {
-          return { stdout: "", stderr: "error: Could not access blocked.txt", exitCode: 128 };
+          return {
+            stdout: "",
+            stderr: "error: Could not access blocked.txt",
+            exitCode: 128,
+          };
         }
         if (args[0] === "diff") {
           return { stdout: "tracked patch\n", stderr: "", exitCode: 0 };
@@ -1247,12 +1455,18 @@ describe("review-core", () => {
       },
     };
 
-    await expect(getWorkingTreeDiffFromBase(runtime, "abc123", "/repo")).resolves.toBe(
-      "tracked patch\n",
-    );
-    await expect(getWorkingTreeDiffFromBase(runtime, "abc123", "/repo", undefined, "strict")).rejects.toThrow(
-      "Could not access blocked.txt",
-    );
+    await expect(
+      getWorkingTreeDiffFromBase(runtime, "abc123", "/repo")
+    ).resolves.toBe("tracked patch\n");
+    await expect(
+      getWorkingTreeDiffFromBase(
+        runtime,
+        "abc123",
+        "/repo",
+        undefined,
+        "strict"
+      )
+    ).rejects.toThrow("Could not access blocked.txt");
   });
 
   test("ordinary working-tree diffs keep tracked changes when untracked discovery fails", async () => {
@@ -1266,7 +1480,11 @@ describe("review-core", () => {
           return { stdout: "", stderr: "", exitCode: 0 };
         }
         if (args[0] === "ls-files") {
-          return { stdout: "", stderr: "fatal: cannot read index", exitCode: 128 };
+          return {
+            stdout: "",
+            stderr: "fatal: cannot read index",
+            exitCode: 128,
+          };
         }
         if (args[0] === "diff") {
           return { stdout: "tracked patch\n", stderr: "", exitCode: 0 };
@@ -1278,11 +1496,18 @@ describe("review-core", () => {
       },
     };
 
-    await expect(getWorkingTreeDiffFromBase(runtime, "abc123", "/repo")).resolves.toBe(
-      "tracked patch\n",
-    );
-    await expect(getWorkingTreeDiffFromBase(runtime, "abc123", "/repo", undefined, "strict"))
-      .rejects.toThrow("cannot read index");
+    await expect(
+      getWorkingTreeDiffFromBase(runtime, "abc123", "/repo")
+    ).resolves.toBe("tracked patch\n");
+    await expect(
+      getWorkingTreeDiffFromBase(
+        runtime,
+        "abc123",
+        "/repo",
+        undefined,
+        "strict"
+      )
+    ).rejects.toThrow("cannot read index");
   });
 
   test("since-base includes committed, dirty, and untracked changes", async () => {
@@ -1298,9 +1523,13 @@ describe("review-core", () => {
     const result = await runGitDiff(runtime, "since-base", "main", repoDir);
 
     expect(result.error).toBeUndefined();
-    expect(result.patch).toContain("diff --git a/committed.txt b/committed.txt");
+    expect(result.patch).toContain(
+      "diff --git a/committed.txt b/committed.txt"
+    );
     expect(result.patch).toContain("diff --git a/tracked.txt b/tracked.txt");
-    expect(result.patch).toContain("diff --git a/untracked.txt b/untracked.txt");
+    expect(result.patch).toContain(
+      "diff --git a/untracked.txt b/untracked.txt"
+    );
   });
 
   test("local-vs-remote includes committed, dirty, and untracked changes since the tracked branch", async () => {
@@ -1318,7 +1547,12 @@ describe("review-core", () => {
 
     const runtime = makeRuntime(repoDir);
     const context = await getGitContext(runtime, repoDir);
-    const result = await runGitDiff(runtime, "local-vs-remote", context.defaultBranch, repoDir);
+    const result = await runGitDiff(
+      runtime,
+      "local-vs-remote",
+      context.defaultBranch,
+      repoDir
+    );
 
     // Intentional copy pins: these labels are the product terminology shown in the diff picker and header.
     expect(context.diffOptions).toContainEqual({
@@ -1327,16 +1561,22 @@ describe("review-core", () => {
     });
     expect(result.error).toBeUndefined();
     expect(result.label).toBe("main: Local vs origin/main");
-    expect(result.patch).toContain("diff --git a/committed.txt b/committed.txt");
+    expect(result.patch).toContain(
+      "diff --git a/committed.txt b/committed.txt"
+    );
     expect(result.patch).toContain("diff --git a/tracked.txt b/tracked.txt");
-    expect(result.patch).toContain("diff --git a/untracked.txt b/untracked.txt");
+    expect(result.patch).toContain(
+      "diff --git a/untracked.txt b/untracked.txt"
+    );
   });
 
   test("git context hides local-vs-remote when the current branch has no upstream", async () => {
     const repoDir = initRepo();
     const context = await getGitContext(makeRuntime(repoDir), repoDir);
 
-    expect(context.diffOptions.map((option) => option.id)).not.toContain("local-vs-remote");
+    expect(context.diffOptions.map((option) => option.id)).not.toContain(
+      "local-vs-remote"
+    );
   });
 
   test("git context names the repository top level when started from a subfolder", async () => {
@@ -1356,11 +1596,18 @@ describe("review-core", () => {
     writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
     writeFileSync(join(repoDir, "untracked.txt"), "new\n", "utf-8");
 
-    const result = await runGitDiff(runtime, "since-base", "missing-base", repoDir);
+    const result = await runGitDiff(
+      runtime,
+      "since-base",
+      "missing-base",
+      repoDir
+    );
 
     expect(result.error).toBeUndefined();
     expect(result.patch).toContain("diff --git a/tracked.txt b/tracked.txt");
-    expect(result.patch).toContain("diff --git a/untracked.txt b/untracked.txt");
+    expect(result.patch).toContain(
+      "diff --git a/untracked.txt b/untracked.txt"
+    );
   });
 
   test("since-base handles an unborn HEAD without invoking merge-base", async () => {
@@ -1412,10 +1659,24 @@ describe("review-core", () => {
 
     for (const diffType of ["since-base", "uncommitted", "unstaged"] as const) {
       // A file inside the subdir (would double-prefix: pkg/pkg/mod.ts)…
-      const sub = await getFileContentsForDiff(runtime, diffType, "main", "pkg/mod.ts", undefined, subCwd);
+      const sub = await getFileContentsForDiff(
+        runtime,
+        diffType,
+        "main",
+        "pkg/mod.ts",
+        undefined,
+        subCwd
+      );
       expect(sub.newContent).toBe("after\n");
       // …and a root-level file (invisible from the subdir entirely).
-      const root = await getFileContentsForDiff(runtime, diffType, "main", "tracked.txt", undefined, subCwd);
+      const root = await getFileContentsForDiff(
+        runtime,
+        diffType,
+        "main",
+        "tracked.txt",
+        undefined,
+        subCwd
+      );
       expect(root.newContent).toBe("root after\n");
     }
   });
@@ -1433,22 +1694,36 @@ describe("review-core", () => {
     // toplevel or it fails with "pathspec did not match".
     await gitAddFile(runtime, "root-new.txt", subCwd);
     await gitAddFile(runtime, "pkg/sub-new.txt", subCwd);
-    expect(git(repoDir, ["status", "--porcelain"])).toContain("A  root-new.txt");
-    expect(git(repoDir, ["status", "--porcelain"])).toContain("A  pkg/sub-new.txt");
+    expect(git(repoDir, ["status", "--porcelain"])).toContain(
+      "A  root-new.txt"
+    );
+    expect(git(repoDir, ["status", "--porcelain"])).toContain(
+      "A  pkg/sub-new.txt"
+    );
 
     await gitResetFile(runtime, "root-new.txt", subCwd);
-    expect(git(repoDir, ["status", "--porcelain"])).toContain("?? root-new.txt");
+    expect(git(repoDir, ["status", "--porcelain"])).toContain(
+      "?? root-new.txt"
+    );
   });
 
   test("uncommitted diff includes untracked files when CWD is a subdirectory", async () => {
     const repoDir = initRepo();
 
     mkdirSync(join(repoDir, "packages", "infra", "lib"), { recursive: true });
-    writeFileSync(join(repoDir, "packages", "infra", "lib", "Stack.ts"), "new stack\n", "utf-8");
+    writeFileSync(
+      join(repoDir, "packages", "infra", "lib", "Stack.ts"),
+      "new stack\n",
+      "utf-8"
+    );
 
     writeFileSync(join(repoDir, "root-new.txt"), "root untracked\n", "utf-8");
     mkdirSync(join(repoDir, ".github", "workflows"), { recursive: true });
-    writeFileSync(join(repoDir, ".github", "workflows", "ci.yml"), "name: CI\n", "utf-8");
+    writeFileSync(
+      join(repoDir, ".github", "workflows", "ci.yml"),
+      "name: CI\n",
+      "utf-8"
+    );
 
     writeFileSync(join(repoDir, "tracked.txt"), "after\n", "utf-8");
 
@@ -1460,9 +1735,13 @@ describe("review-core", () => {
     const result = await runGitDiff(runtime, "uncommitted", "main");
 
     expect(result.patch).toContain("diff --git a/tracked.txt b/tracked.txt");
-    expect(result.patch).toContain("diff --git a/packages/infra/lib/Stack.ts b/packages/infra/lib/Stack.ts");
+    expect(result.patch).toContain(
+      "diff --git a/packages/infra/lib/Stack.ts b/packages/infra/lib/Stack.ts"
+    );
     expect(result.patch).toContain("diff --git a/root-new.txt b/root-new.txt");
-    expect(result.patch).toContain("diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml");
+    expect(result.patch).toContain(
+      "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml"
+    );
   });
 
   test("unstaged diff includes untracked files", async () => {
@@ -1490,12 +1769,16 @@ describe("review-core", () => {
     writeFileSync(join(repoDir, "draft.txt"), "not staged yet\n", "utf-8");
 
     const stagedOnly = await runGitDiff(runtime, "staged", "main");
-    expect(stagedOnly.patch).toContain("diff --git a/tracked.txt b/tracked.txt");
+    expect(stagedOnly.patch).toContain(
+      "diff --git a/tracked.txt b/tracked.txt"
+    );
     expect(stagedOnly.patch).not.toContain("draft.txt");
 
     git(repoDir, ["add", "draft.txt"]);
     const stagedWithNewFile = await runGitDiff(runtime, "staged", "main");
-    expect(stagedWithNewFile.patch).toContain("diff --git a/draft.txt b/draft.txt");
+    expect(stagedWithNewFile.patch).toContain(
+      "diff --git a/draft.txt b/draft.txt"
+    );
   });
 
   test("branch diff returns an error when the default branch ref is invalid", async () => {
@@ -1532,17 +1815,24 @@ describe("review-core", () => {
 
     const context = await getGitContext(runtime);
     expect(context.diffOptions.map((option) => option.id)).toEqual(
-      expect.arrayContaining(["uncommitted", "staged", "unstaged", "last-commit"]),
+      expect.arrayContaining([
+        "uncommitted",
+        "staged",
+        "unstaged",
+        "last-commit",
+      ])
     );
     expect(
-      context.worktrees.some((worktree) => worktree.path.endsWith("/feature-worktree")),
+      context.worktrees.some((worktree) =>
+        worktree.path.endsWith("/feature-worktree")
+      )
     ).toBe(true);
 
     const trackedContents = await getFileContentsForDiff(
       runtime,
       "uncommitted",
       context.defaultBranch,
-      "tracked.txt",
+      "tracked.txt"
     );
     expect(trackedContents.oldContent).toBe("before\n");
     expect(trackedContents.newContent).toBe("after\n");
@@ -1551,7 +1841,7 @@ describe("review-core", () => {
       runtime,
       "uncommitted",
       context.defaultBranch,
-      "new-file.txt",
+      "new-file.txt"
     );
     expect(newFileContents.oldContent).toBeNull();
     expect(newFileContents.newContent).toBe("brand new\n");
@@ -1572,7 +1862,9 @@ describe("review-core", () => {
       },
       async readTextFile(path: string) {
         readPaths.push(path);
-        return path === "/virtual/repo/generated.ts" ? "runtime content\n" : null;
+        return path === "/virtual/repo/generated.ts"
+          ? "runtime content\n"
+          : null;
       },
       async getFileInfo(basePath: string | undefined, path: string) {
         if (!basePath) return null;
@@ -1591,12 +1883,9 @@ describe("review-core", () => {
       },
     };
 
-    await expect(getFileContentsForDiff(
-      runtime,
-      "uncommitted",
-      "main",
-      "generated.ts",
-    )).resolves.toEqual({ oldContent: null, newContent: "runtime content\n" });
+    await expect(
+      getFileContentsForDiff(runtime, "uncommitted", "main", "generated.ts")
+    ).resolves.toEqual({ oldContent: null, newContent: "runtime content\n" });
     expect(inspectedPaths).toEqual([["/virtual/repo", "generated.ts"]]);
     expect(readPaths).toEqual(["/virtual/repo/generated.ts"]);
   });
@@ -1606,14 +1895,14 @@ describe("review-core", () => {
     const runtime = makeRuntime(repoDir);
     writeFileSync(
       join(repoDir, "large-generated.js"),
-      Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 1, 0x20),
+      Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 1, 0x20)
     );
 
     const contents = await getFileContentsForDiff(
       runtime,
       "uncommitted",
       "main",
-      "large-generated.js",
+      "large-generated.js"
     );
 
     expect(contents).toEqual({ oldContent: null, newContent: null });
@@ -1624,7 +1913,7 @@ describe("review-core", () => {
     const runtime = makeRuntime(repoDir);
     writeFileSync(
       join(repoDir, "large-target.bin"),
-      Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
+      Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 1)
     );
     symlinkSync("large-target.bin", join(repoDir, "generated-link"));
 
@@ -1632,10 +1921,13 @@ describe("review-core", () => {
       runtime,
       "uncommitted",
       "main",
-      "generated-link",
+      "generated-link"
     );
 
-    expect(contents).toEqual({ oldContent: null, newContent: "large-target.bin" });
+    expect(contents).toEqual({
+      oldContent: null,
+      newContent: "large-target.bin",
+    });
   });
 
   test("getDefaultBranch falls back to local when origin/HEAD points at an unfetched ref", () => {
@@ -1647,7 +1939,11 @@ describe("review-core", () => {
     const repoDir = initRepo();
 
     // Manually set origin/HEAD → origin/phantom without ever fetching it.
-    git(repoDir, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/phantom"]);
+    git(repoDir, [
+      "symbolic-ref",
+      "refs/remotes/origin/HEAD",
+      "refs/remotes/origin/phantom",
+    ]);
 
     const runtime = makeRuntime(repoDir);
     return getDefaultBranch(runtime).then((result) => {
@@ -1734,12 +2030,16 @@ describe("review-core", () => {
   });
 
   test("parseWorktreeDiffType recognises commit:<sha> sub-types", () => {
-    expect(parseWorktreeDiffType("worktree:/tmp/my-worktree:commit:abc1234")).toEqual({
+    expect(
+      parseWorktreeDiffType("worktree:/tmp/my-worktree:commit:abc1234")
+    ).toEqual({
       path: "/tmp/my-worktree",
       subType: "commit:abc1234",
     });
     // A non-hex suffix is not a commit sub-type — falls back to the path.
-    expect(parseWorktreeDiffType("worktree:/tmp/my-worktree:commit:not-hex")).toEqual({
+    expect(
+      parseWorktreeDiffType("worktree:/tmp/my-worktree:commit:not-hex")
+    ).toEqual({
       path: "/tmp/my-worktree:commit:not-hex",
       subType: "uncommitted",
     });
@@ -1758,23 +2058,35 @@ describe("review-core", () => {
 describe("isSameCwdCommitSwitch", () => {
   test("true for commit switches within the same cwd, plain and worktree", () => {
     expect(isSameCwdCommitSwitch("since-base", "commit:abc1234")).toBe(true);
-    expect(isSameCwdCommitSwitch("commit:abc1234", "commit:def5678")).toBe(true);
+    expect(isSameCwdCommitSwitch("commit:abc1234", "commit:def5678")).toBe(
+      true
+    );
     expect(
-      isSameCwdCommitSwitch("worktree:/tmp/wt:uncommitted", "worktree:/tmp/wt:commit:abc1234"),
+      isSameCwdCommitSwitch(
+        "worktree:/tmp/wt:uncommitted",
+        "worktree:/tmp/wt:commit:abc1234"
+      )
     ).toBe(true);
   });
   test("false when the target isn't a commit diff or the cwd changes", () => {
     expect(isSameCwdCommitSwitch("commit:abc1234", "since-base")).toBe(false);
-    expect(isSameCwdCommitSwitch("uncommitted", "worktree:/tmp/wt:commit:abc1234")).toBe(false);
     expect(
-      isSameCwdCommitSwitch("worktree:/tmp/a:commit:abc1234", "worktree:/tmp/b:commit:abc1234"),
+      isSameCwdCommitSwitch("uncommitted", "worktree:/tmp/wt:commit:abc1234")
+    ).toBe(false);
+    expect(
+      isSameCwdCommitSwitch(
+        "worktree:/tmp/a:commit:abc1234",
+        "worktree:/tmp/b:commit:abc1234"
+      )
     ).toBe(false);
   });
 });
 
 describe("jj-commit family", () => {
   test("parses bare hex commit ids only, and reads as a commit detour", () => {
-    expect(parseJjCommitDiffType(`jj-commit:${"a".repeat(40)}`)).toEqual({ commitId: "a".repeat(40) });
+    expect(parseJjCommitDiffType(`jj-commit:${"a".repeat(40)}`)).toEqual({
+      commitId: "a".repeat(40),
+    });
     expect(parseJjCommitDiffType("jj-commit:main")).toBeNull();
     expect(parseJjCommitDiffType("jj-commit:@-")).toBeNull();
     expect(parseJjCommitDiffType("commit:abc1234")).toBeNull();
@@ -1789,7 +2101,9 @@ describe("jj-commit family", () => {
 describe("parseCommitDiffType", () => {
   test("accepts full and abbreviated hex shas", () => {
     expect(parseCommitDiffType("commit:abc1234")).toEqual({ sha: "abc1234" });
-    expect(parseCommitDiffType(`commit:${"a".repeat(40)}`)).toEqual({ sha: "a".repeat(40) });
+    expect(parseCommitDiffType(`commit:${"a".repeat(40)}`)).toEqual({
+      sha: "a".repeat(40),
+    });
   });
   test("rejects revspec operators, flags, and non-commit types", () => {
     expect(parseCommitDiffType("commit:HEAD~1")).toBeNull();
@@ -1817,7 +2131,11 @@ describe("commit diff mode", () => {
     git(repoDir, ["commit", "-m", "third commit"]);
     writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
 
-    const result = await runGitDiff(runtime, `commit:${secondSha}` as DiffType, "main");
+    const result = await runGitDiff(
+      runtime,
+      `commit:${secondSha}` as DiffType,
+      "main"
+    );
 
     expect(result.error).toBeUndefined();
     expect(result.label).toMatch(/^Commit [0-9a-f]+ — second commit$/);
@@ -1832,7 +2150,11 @@ describe("commit diff mode", () => {
     const runtime = makeRuntime(repoDir);
     const rootSha = git(repoDir, ["rev-parse", "HEAD"]);
 
-    const result = await runGitDiff(runtime, `commit:${rootSha}` as DiffType, "main");
+    const result = await runGitDiff(
+      runtime,
+      `commit:${rootSha}` as DiffType,
+      "main"
+    );
 
     expect(result.error).toBeUndefined();
     expect(result.patch).toContain("diff --git a/tracked.txt b/tracked.txt");
@@ -1844,7 +2166,11 @@ describe("commit diff mode", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
 
-    const result = await runGitDiff(runtime, "commit:HEAD~1" as DiffType, "main");
+    const result = await runGitDiff(
+      runtime,
+      "commit:HEAD~1" as DiffType,
+      "main"
+    );
 
     expect(result.patch).toBe("");
     expect(result.error).toBe("Invalid commit ref");
@@ -1864,7 +2190,7 @@ describe("commit diff mode", () => {
       runtime,
       `commit:${secondSha}` as DiffType,
       "main",
-      "tracked.txt",
+      "tracked.txt"
     );
 
     expect(contents.oldContent).toBe("before\n");
@@ -1876,7 +2202,11 @@ describe("commit diff mode", () => {
     const runtime = makeRuntime(repoDir);
     const rootSha = git(repoDir, ["rev-parse", "HEAD"]);
 
-    const before = await getGitDiffFingerprint(runtime, `commit:${rootSha}` as DiffType, "main");
+    const before = await getGitDiffFingerprint(
+      runtime,
+      `commit:${rootSha}` as DiffType,
+      "main"
+    );
     expect(before).toBe(`git:commit:${rootSha}:present`);
 
     writeFileSync(join(repoDir, "later.txt"), "later\n", "utf-8");
@@ -1884,7 +2214,11 @@ describe("commit diff mode", () => {
     git(repoDir, ["commit", "-m", "later commit"]);
     writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
 
-    const after = await getGitDiffFingerprint(runtime, `commit:${rootSha}` as DiffType, "main");
+    const after = await getGitDiffFingerprint(
+      runtime,
+      `commit:${rootSha}` as DiffType,
+      "main"
+    );
     expect(after).toBe(before);
   });
 });
@@ -1918,15 +2252,20 @@ describe("nextRemoteBaseCheckInterval", () => {
   });
 
   test("a success resets to the base interval from any backoff level", () => {
-    expect(nextRemoteBaseCheckInterval(REMOTE_BASE_CHECK_MAX_INTERVAL_MS, true))
-      .toBe(REMOTE_BASE_CHECK_INTERVAL_MS);
-    expect(nextRemoteBaseCheckInterval(240_000, true)).toBe(REMOTE_BASE_CHECK_INTERVAL_MS);
-    expect(nextRemoteBaseCheckInterval(REMOTE_BASE_CHECK_INTERVAL_MS, true))
-      .toBe(REMOTE_BASE_CHECK_INTERVAL_MS);
+    expect(
+      nextRemoteBaseCheckInterval(REMOTE_BASE_CHECK_MAX_INTERVAL_MS, true)
+    ).toBe(REMOTE_BASE_CHECK_INTERVAL_MS);
+    expect(nextRemoteBaseCheckInterval(240_000, true)).toBe(
+      REMOTE_BASE_CHECK_INTERVAL_MS
+    );
+    expect(
+      nextRemoteBaseCheckInterval(REMOTE_BASE_CHECK_INTERVAL_MS, true)
+    ).toBe(REMOTE_BASE_CHECK_INTERVAL_MS);
   });
 
   test("the cap is never exceeded even from an already-capped interval", () => {
-    expect(nextRemoteBaseCheckInterval(REMOTE_BASE_CHECK_MAX_INTERVAL_MS, false))
-      .toBe(REMOTE_BASE_CHECK_MAX_INTERVAL_MS);
+    expect(
+      nextRemoteBaseCheckInterval(REMOTE_BASE_CHECK_MAX_INTERVAL_MS, false)
+    ).toBe(REMOTE_BASE_CHECK_MAX_INTERVAL_MS);
   });
 });

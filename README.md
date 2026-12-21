@@ -18,8 +18,6 @@
   <img src=".github/assets/banner.webp" alt="Plannotator" width="640" />
 </p>
 
-
-
 <p align="center">
   <strong>Everything you need to annotate and stay in the loop with your agents</strong><br/>
   <strong>Markdown Review • Code Review • HTML Artifacts</strong><br/>
@@ -53,7 +51,7 @@
 
 # Plannotator
 
-Plannotator is a local, browser-based review surface for AI coding agents: Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode, Kiro, Droid, Amp, and Pi. 
+Plannotator is a local, browser-based review surface for AI coding agents: Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode, Kiro, Droid, Amp, and Pi.
 
 **It plugs directly into your agent** through its hooks and commands. When the agent proposes a plan, html, or finishes writing code, the work opens in your browser and you mark it up, comment, and send feedback directly to the agent for it to act on it.
 
@@ -63,7 +61,7 @@ Plannotator is a local, browser-based review surface for AI coding agents: Claud
 
 ### Review documents, plans, and agent messages
 
-Annotate plans, specs, messages, html, then send the feedback to your agent. 
+Annotate plans, specs, messages, html, then send the feedback to your agent.
 
 <p><strong>Demo:</strong> <a href="https://youtu.be/XqFun9XCXPw">Plan review with Pi</a></p>
 
@@ -239,7 +237,7 @@ curl -fsSL https://plannotator.ai/install.sh | bash -s -- --minimal
 Then finish the step for your agent:
 
 | Agent | After the installer | Details |
-|---|---|---|
+| --- | --- | --- |
 | **Amp** | Copy [`plannotator.ts`](apps/amp-plugin/plannotator.ts) into `~/.config/amp/plugins/`, then `plugins: reload`. Workflows live in the command palette. | [README](apps/amp-plugin/README.md) |
 | **Claude Code** | `/plugin marketplace add backnotprop/plannotator`, then `/plugin install plannotator@plannotator`. Restart Claude Code. | [README](apps/hook/README.md) |
 | **Codex** | Nothing. Plan review is enabled automatically via Codex's experimental `Stop` hook (macOS/Linux/WSL; on native Windows, Codex hooks are experimental and the installer prints manual setup steps). `$plannotator-review`, `$plannotator-annotate`, and `$plannotator-last` skills included. | [README](apps/codex/README.md) |
@@ -258,8 +256,7 @@ Full walkthroughs live in the [installation docs](https://docs.plannotator.ai/op
 
 ### Uninstall
 
-The safe default removes recognized Plannotator-installed components and keeps
-your local plans, history, drafts, guides, and settings:
+The safe default removes recognized Plannotator-installed components and keeps your local plans, history, drafts, guides, and settings:
 
 ```bash
 plannotator uninstall
@@ -271,43 +268,11 @@ Use `--purge` for a full removal of known local Plannotator data as well:
 plannotator uninstall --purge
 ```
 
-Purge requires typing `purge` at the prompt and explains that the data is
-local-only: it is not stored on a Plannotator server and cannot be recovered.
-For automation, pass `--yes` (or `-y`); non-interactive removal refuses to run
-without it. Use `--dry-run` to preview recognized work without making changes.
-Host integrations are always part of uninstall. If a broken or unavailable
-host prevents safe cleanup, the command names the blocking plugin manager or
-configuration, gives exact manual cleanup instructions, and stops before
-deleting the binary. Complete that cleanup and rerun uninstall.
-These mechanics keep the ordinary confirmation default-negative, make the
-irreversible outcome require a stronger explicit word, and still give package
-managers and scripts a conventional non-interactive flag.
+Purge requires typing `purge` at the prompt and explains that the data is local-only: it is not stored on a Plannotator server and cannot be recovered. For automation, pass `--yes` (or `-y`); non-interactive removal refuses to run without it. Use `--dry-run` to preview recognized work without making changes. Host integrations are always part of uninstall. If a broken or unavailable host prevents safe cleanup, the command names the blocking plugin manager or configuration, gives exact manual cleanup instructions, and stops before deleting the binary. Complete that cleanup and rerun uninstall. These mechanics keep the ordinary confirmation default-negative, make the irreversible outcome require a stronger explicit word, and still give package managers and scripts a conventional non-interactive flag.
 
-The command covers the conventional macOS, Linux, WSL, and Windows binary
-locations; the managed `sem` sidecar and agent-terminal runtime; installer
-skills, commands, hooks, policies, caches, and recognizable Amp/Kiro files; and
-detected Claude Code, Copilot CLI, Droid, Pi, and VS Code installations through
-their host CLIs. Shared JSONC settings are edited surgically, while strict JSON
-updates preserve the file's indentation, line endings, and trailing-newline
-style. Custom
-or unrecognized files, separately installed optional skills, project-local
-integrations, external plan-save locations, and invalid configs are preserved
-(malformed host config is a fail-safe error). If cleanup reports an error,
-the CLI remains available for a safe retry, and its Windows PATH entry is
-retained or restored when possible. If PATH restoration itself fails, the
-output gives the full CLI path for retry and asks for manual PATH repair.
-For safety, purge refuses filesystem roots, the home directory, the shared
-temporary directory, symlinked data directories, and non-directory data paths.
-Existing paths are compared by filesystem identity, so case aliases, symlinks,
-hardlinks, and bind mounts cannot bypass the root/home/ancestor checks.
-That identity and every containment guard are revalidated after awaited host
-commands, immediately before the synchronous data-removal block; a replaced
-data directory is refused without touching either the old or replacement data.
-If your dedicated data directory is symlinked, point `PLANNOTATOR_DATA_DIR` at
-its resolved target and retry.
+The command covers the conventional macOS, Linux, WSL, and Windows binary locations; the managed `sem` sidecar and agent-terminal runtime; installer skills, commands, hooks, policies, caches, and recognizable Amp/Kiro files; and detected Claude Code, Copilot CLI, Droid, Pi, and VS Code installations through their host CLIs. Shared JSONC settings are edited surgically, while strict JSON updates preserve the file's indentation, line endings, and trailing-newline style. Custom or unrecognized files, separately installed optional skills, project-local integrations, external plan-save locations, and invalid configs are preserved (malformed host config is a fail-safe error). If cleanup reports an error, the CLI remains available for a safe retry, and its Windows PATH entry is retained or restored when possible. If PATH restoration itself fails, the output gives the full CLI path for retry and asks for manual PATH repair. For safety, purge refuses filesystem roots, the home directory, the shared temporary directory, symlinked data directories, and non-directory data paths. Existing paths are compared by filesystem identity, so case aliases, symlinks, hardlinks, and bind mounts cannot bypass the root/home/ancestor checks. That identity and every containment guard are revalidated after awaited host commands, immediately before the synchronous data-removal block; a replaced data directory is refused without touching either the old or replacement data. If your dedicated data directory is symlinked, point `PLANNOTATOR_DATA_DIR` at its resolved target and retry.
 
-If you installed only the standalone Pi extension and do not have the
-`plannotator` CLI, use `pi remove npm:@plannotator/pi-extension`.
+If you installed only the standalone Pi extension and do not have the `plannotator` CLI, use `pi remove npm:@plannotator/pi-extension`.
 
 <details>
 <summary>Claude Code: manual hook setup (without the plugin system)</summary>
@@ -479,31 +444,10 @@ Settings are saved in cookies (not localStorage) because each hook invocation ru
 
 ### Optional Vim controls
 
-Plan and annotate views offer a default-off **Vim controls** profile under
-**Settings → Vim**. Once enabled, focus the document and use `j` / `k`
-to move one rendered block at a time. After `l` refines into a semantic level,
-`j` / `k` move among sibling rows, cells, or inline targets; `h` moves back to
-the containing target. Refining past the deepest target enters text. `v`
-starts characterwise Visual selection and
-`V` selects whole blocks. `Space` opens the normal annotation toolbar; `c`,
-`d`, `m`, and `t` select comment, redline, markup, and label actions. The same
-semantic target graph drives pointer Pinpoint and keyboard navigation. Press
-`?` in the document for the contextual key reference. Inputs, dialogs,
-editors, `Tab`, and all pointer interactions retain their native behavior.
-The document takes focus automatically when the page is otherwise neutral;
-press `Escape` from app chrome to return to it without clicking.
-An additional default-off **Vim HUD** toggle appears beneath Vim controls. It
-uses the product-demo styling for the live target reticle and navigation
-context. Its bottom-right **Key panel** is independently hideable while the
-reticle remains active; `?` still opens the complete key map on demand. The
-panel shows recent handled keys, the current block/line/word/Visual phase, and
-the command meaning without capturing text typed into comments or other
-controls.
-See [Vim controls](docs/vim-controls.md) for the interaction contract and
-implementation architecture.
+Plan and annotate views offer a default-off **Vim controls** profile under **Settings → Vim**. Once enabled, focus the document and use `j` / `k` to move one rendered block at a time. After `l` refines into a semantic level, `j` / `k` move among sibling rows, cells, or inline targets; `h` moves back to the containing target. Refining past the deepest target enters text. `v` starts characterwise Visual selection and `V` selects whole blocks. `Space` opens the normal annotation toolbar; `c`, `d`, `m`, and `t` select comment, redline, markup, and label actions. The same semantic target graph drives pointer Pinpoint and keyboard navigation. Press `?` in the document for the contextual key reference. Inputs, dialogs, editors, `Tab`, and all pointer interactions retain their native behavior. The document takes focus automatically when the page is otherwise neutral; press `Escape` from app chrome to return to it without clicking. An additional default-off **Vim HUD** toggle appears beneath Vim controls. It uses the product-demo styling for the live target reticle and navigation context. Its bottom-right **Key panel** is independently hideable while the reticle remains active; `?` still opens the complete key map on demand. The panel shows recent handled keys, the current block/line/word/Visual phase, and the command meaning without capturing text typed into comments or other controls. See [Vim controls](docs/vim-controls.md) for the interaction contract and implementation architecture.
 
 | Variable | Description |
-|---|---|
+| --- | --- |
 | `PLANNOTATOR_REMOTE` | `1`/`true` for remote mode, `0`/`false` for local, unset for SSH auto-detection |
 | `PLANNOTATOR_PORT` | Fixed port (default: random locally, `19432` remote) |
 | `PLANNOTATOR_BROWSER` | Custom browser to open plans in |
@@ -563,7 +507,6 @@ Full binary build:
 bun run --cwd apps/review build && bun run build:hook && \
   bun build apps/hook/server/index.ts --compile --outfile ~/.local/bin/plannotator
 ```
-
 
 ---
 

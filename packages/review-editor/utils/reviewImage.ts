@@ -10,7 +10,7 @@
  * shown through `<img src=blob:…>`: no script, no external fetch, no DOM.
  */
 
-export type ReviewImageSide = 'old' | 'new';
+export type ReviewImageSide = "old" | "new";
 
 export interface ReviewImageData {
   url: string;
@@ -49,7 +49,8 @@ let cachedSnapshot: string | undefined;
 const urlUsers = new Map<string, number>();
 const pendingRevoke = new Set<string>();
 
-const cacheKey = (snapshot: string, path: string, side: ReviewImageSide) => `${snapshot}|${side}|${path}`;
+const cacheKey = (snapshot: string, path: string, side: ReviewImageSide) =>
+  `${snapshot}|${side}|${path}`;
 
 function revokeWhenUnused(url: string): void {
   if (urlUsers.has(url)) pendingRevoke.add(url);
@@ -104,7 +105,7 @@ export function retainReviewImageUrl(url: string): () => void {
 export function peekReviewImage(
   snapshot: string,
   path: string,
-  side: ReviewImageSide,
+  side: ReviewImageSide
 ): ReviewImageData | undefined {
   if (cachedSnapshot !== snapshot) return undefined;
   const key = cacheKey(snapshot, path, side);
@@ -118,11 +119,16 @@ export function peekReviewImage(
 }
 
 async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', buffer);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  const digest = await crypto.subtle.digest("SHA-256", buffer);
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("");
 }
 
-const numericHeader = (response: Response, name: string): number | undefined => {
+const numericHeader = (
+  response: Response,
+  name: string
+): number | undefined => {
   const value = Number(response.headers.get(name));
   return Number.isFinite(value) && value > 0 ? value : undefined;
 };
@@ -131,7 +137,7 @@ export async function fetchReviewImage(
   snapshot: string,
   path: string,
   side: ReviewImageSide,
-  signal: AbortSignal,
+  signal: AbortSignal
 ): Promise<ReviewImageResult> {
   const cached = peekReviewImage(snapshot, path, side);
   if (cached) return { ok: true, image: cached };
@@ -143,7 +149,7 @@ export async function fetchReviewImage(
     response = await fetch(`/api/review-image?${params}`, { signal });
   } catch (error) {
     if (signal.aborted) throw error;
-    return { ok: false, error: { status: 0, reason: 'network' } };
+    return { ok: false, error: { status: 0, reason: "network" } };
   }
   if (!response.ok) {
     let body: Partial<ReviewImageError> = {};
@@ -156,29 +162,31 @@ export async function fetchReviewImage(
       ok: false,
       error: {
         status: response.status,
-        reason: typeof body.reason === 'string' ? body.reason : 'error',
-        ...(typeof body.bytes === 'number' ? { bytes: body.bytes } : {}),
-        ...(typeof body.width === 'number' ? { width: body.width } : {}),
-        ...(typeof body.height === 'number' ? { height: body.height } : {}),
+        reason: typeof body.reason === "string" ? body.reason : "error",
+        ...(typeof body.bytes === "number" ? { bytes: body.bytes } : {}),
+        ...(typeof body.width === "number" ? { width: body.width } : {}),
+        ...(typeof body.height === "number" ? { height: body.height } : {}),
       },
     };
   }
 
   const buffer = await response.arrayBuffer();
-  const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
+  const contentType =
+    response.headers.get("content-type") ?? "application/octet-stream";
   const digest = await sha256Hex(buffer);
-  if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
   // The page moved to a newer snapshot while this was in flight: its card is
   // gone, and caching it would evict the current snapshot's entries.
-  if (cachedSnapshot !== snapshot) throw new DOMException('Superseded', 'AbortError');
+  if (cachedSnapshot !== snapshot)
+    throw new DOMException("Superseded", "AbortError");
 
   const image: ReviewImageData = {
     url: URL.createObjectURL(new Blob([buffer], { type: contentType })),
     bytes: buffer.byteLength,
     contentType,
     digest,
-    width: numericHeader(response, 'x-image-width'),
-    height: numericHeader(response, 'x-image-height'),
+    width: numericHeader(response, "x-image-width"),
+    height: numericHeader(response, "x-image-height"),
   };
   const key = cacheKey(snapshot, path, side);
   // Two fetches for the same side can overlap (a card remounting mid-fetch).
@@ -192,7 +200,10 @@ export async function fetchReviewImage(
   cachedBytes += image.bytes;
   // Evict least recently used first, by count and by bytes; the entry just
   // added always survives so the caller gets a live URL.
-  while ((cache.size > MAX_CACHED_IMAGES || cachedBytes > MAX_CACHED_IMAGE_BYTES) && cache.size > 1) {
+  while (
+    (cache.size > MAX_CACHED_IMAGES || cachedBytes > MAX_CACHED_IMAGE_BYTES) &&
+    cache.size > 1
+  ) {
     dropEntry(cache.keys().next().value as string);
   }
   return { ok: true, image };
@@ -205,7 +216,11 @@ export function resetReviewImageCache(): void {
 }
 
 /** Test seam: what the cache currently holds. */
-export function reviewImageCacheStats(): { entries: number; bytes: number; snapshot?: string } {
+export function reviewImageCacheStats(): {
+  entries: number;
+  bytes: number;
+  snapshot?: string;
+} {
   return { entries: cache.size, bytes: cachedBytes, snapshot: cachedSnapshot };
 }
 

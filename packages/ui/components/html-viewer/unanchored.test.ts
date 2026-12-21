@@ -6,6 +6,7 @@
  * union NOT equalling the bridge list when nothing needs completing.
  */
 import { describe, expect, test } from "bun:test";
+
 import { AnnotationType, type Annotation } from "../../types";
 import { isTextlessPageAnnotation, mergeUnanchoredIds } from "./unanchored";
 
@@ -26,12 +27,29 @@ describe("isTextlessPageAnnotation", () => {
   test("a page row with nothing to restore by is textless; anchored, quoted, and global rows are not", () => {
     expect(isTextlessPageAnnotation(row("a", { originalText: "" }))).toBe(true);
     expect(isTextlessPageAnnotation(row("b"))).toBe(false);
-    expect(isTextlessPageAnnotation(row("c", { originalText: "", htmlAnchor: { selector: "img", tagName: "img" } }))).toBe(false);
-    expect(isTextlessPageAnnotation(row("d", {
-      originalText: "",
-      htmlAdditionalTargets: [{ text: "Go", anchor: { selector: "#go", tagName: "button" } }],
-    }))).toBe(false);
-    expect(isTextlessPageAnnotation(row("e", { originalText: "", type: AnnotationType.GLOBAL_COMMENT }))).toBe(false);
+    expect(
+      isTextlessPageAnnotation(
+        row("c", {
+          originalText: "",
+          htmlAnchor: { selector: "img", tagName: "img" },
+        })
+      )
+    ).toBe(false);
+    expect(
+      isTextlessPageAnnotation(
+        row("d", {
+          originalText: "",
+          htmlAdditionalTargets: [
+            { text: "Go", anchor: { selector: "#go", tagName: "button" } },
+          ],
+        })
+      )
+    ).toBe(false);
+    expect(
+      isTextlessPageAnnotation(
+        row("e", { originalText: "", type: AnnotationType.GLOBAL_COMMENT })
+      )
+    ).toBe(false);
   });
 });
 
@@ -40,11 +58,21 @@ describe("mergeUnanchoredIds", () => {
 
   test("with nothing to complete, the union is exactly the bridge list", () => {
     const bridgeIds = ["a-1", "b-2"];
-    const result = mergeUnanchoredIds({ bridgeIds, annotations: [row("a-1"), row("b-2"), row("c-3")], createdIds: none });
+    const result = mergeUnanchoredIds({
+      bridgeIds,
+      annotations: [row("a-1"), row("b-2"), row("c-3")],
+      createdIds: none,
+    });
     expect(result).toEqual(bridgeIds);
     // Ids the host never listed still pass through: hosts painting through
     // the imperative handle keep today's raw delivery.
-    expect(mergeUnanchoredIds({ bridgeIds: ["lost-1"], annotations: [], createdIds: none })).toEqual(["lost-1"]);
+    expect(
+      mergeUnanchoredIds({
+        bridgeIds: ["lost-1"],
+        annotations: [],
+        createdIds: none,
+      })
+    ).toEqual(["lost-1"]);
   });
 
   test("textless page rows join the report; global comments do not", () => {
@@ -53,7 +81,10 @@ describe("mergeUnanchoredIds", () => {
       annotations: [
         row("dead-1"),
         row("textless-1", { originalText: "" }),
-        row("global-1", { originalText: "", type: AnnotationType.GLOBAL_COMMENT }),
+        row("global-1", {
+          originalText: "",
+          type: AnnotationType.GLOBAL_COMMENT,
+        }),
       ],
       createdIds: none,
     });
@@ -73,7 +104,10 @@ describe("mergeUnanchoredIds", () => {
   test("the result is sorted and deduplicated like the bridge emission", () => {
     const result = mergeUnanchoredIds({
       bridgeIds: ["z", "a", "a"],
-      annotations: [row("m", { originalText: "" }), row("m", { originalText: "" })],
+      annotations: [
+        row("m", { originalText: "" }),
+        row("m", { originalText: "" }),
+      ],
       createdIds: none,
     });
     expect(result).toEqual(["a", "m", "z"]);

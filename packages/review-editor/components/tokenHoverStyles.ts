@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties } from "react";
 
 /**
  * The hovered-token treatment, for the two places it has to exist.
@@ -20,10 +20,10 @@ import type { CSSProperties } from 'react';
  *    already wins, and forcing it would be noise.
  */
 const UNDERLINE = {
-  textDecorationLine: 'underline',
-  textDecorationThickness: '1.5px',
-  textUnderlineOffset: '2px',
-  cursor: 'pointer',
+  textDecorationLine: "underline",
+  textDecorationThickness: "1.5px",
+  textUnderlineOffset: "2px",
+  cursor: "pointer",
 } as const;
 
 /**
@@ -42,5 +42,5 @@ export function tokenHoverUnderlineCss(primaryColor: string): string {
 /** The main-document form, for the announcement dialog's example. */
 export const TOKEN_HOVER_UNDERLINE_STYLE: CSSProperties = {
   ...UNDERLINE,
-  textDecorationColor: 'var(--primary)',
+  textDecorationColor: "var(--primary)",
 };

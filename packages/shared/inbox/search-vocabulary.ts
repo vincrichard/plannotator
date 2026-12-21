@@ -55,7 +55,11 @@ function grownLength(current: number, need: number): number {
   return Math.max(need, Math.ceil(current * 1.5), 1024);
 }
 
-function growInt32(array: Int32Array<ArrayBuffer>, need: number, fill = 0): Int32Array<ArrayBuffer> {
+function growInt32(
+  array: Int32Array<ArrayBuffer>,
+  need: number,
+  fill = 0
+): Int32Array<ArrayBuffer> {
   if (need <= array.length) return array;
   const grown = new Int32Array(grownLength(array.length, need));
   grown.set(array);
@@ -63,7 +67,10 @@ function growInt32(array: Int32Array<ArrayBuffer>, need: number, fill = 0): Int3
   return grown;
 }
 
-function growUint8(array: Uint8Array<ArrayBuffer>, need: number): Uint8Array<ArrayBuffer> {
+function growUint8(
+  array: Uint8Array<ArrayBuffer>,
+  need: number
+): Uint8Array<ArrayBuffer> {
   if (need <= array.length) return array;
   const grown = new Uint8Array(grownLength(array.length, need));
   grown.set(array);
@@ -72,7 +79,8 @@ function growUint8(array: Uint8Array<ArrayBuffer>, need: number): Uint8Array<Arr
 
 export function fnvString(text: string): number {
   let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  for (let i = 0; i < text.length; i++)
+    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return h >>> 0;
 }
 
@@ -191,11 +199,13 @@ export class Vocabulary {
   }
 
   private hashOf(id: number): number {
-    if (this.length[id] === RICH) return fnvString(this.rich[-1 - this.start[id]!]!);
+    if (this.length[id] === RICH)
+      return fnvString(this.rich[-1 - this.start[id]!]!);
     let h = 0x811c9dc5;
     const start = this.start[id]!;
     const end = start + this.length[id]!;
-    for (let i = start; i < end; i++) h = Math.imul(h ^ this.pool[i]!, 0x01000193);
+    for (let i = start; i < end; i++)
+      h = Math.imul(h ^ this.pool[i]!, 0x01000193);
     return h >>> 0;
   }
 
@@ -204,11 +214,16 @@ export class Vocabulary {
     if (length === RICH) return this.rich[-1 - this.start[id]!] === token;
     if (length !== token.length) return false;
     const start = this.start[id]!;
-    for (let i = 0; i < length; i++) if (this.pool[start + i] !== token.charCodeAt(i)) return false;
+    for (let i = 0; i < length; i++)
+      if (this.pool[start + i] !== token.charCodeAt(i)) return false;
     return true;
   }
 
-  private bucketId(hash: number, create: boolean, table: Int32Array = this.buckets): number {
+  private bucketId(
+    hash: number,
+    create: boolean,
+    table: Int32Array = this.buckets
+  ): number {
     const bucket = hash % ID_BUCKETS;
     const known = table[bucket]!;
     if (known !== 0) return known;
@@ -231,7 +246,15 @@ export class Vocabulary {
   }
 
   /** An id: its bucket (by its first 7 characters, or a number's whole value); its hash and first characters kept for the caller. */
-  private idHit(text: string, start: number, end: number, upper: boolean, hash: number, prefixHash: number, letter: boolean): number {
+  private idHit(
+    text: string,
+    start: number,
+    end: number,
+    upper: boolean,
+    hash: number,
+    prefixHash: number,
+    letter: boolean
+  ): number {
     this.lastWasId = true;
     this.lastHash = hash;
     this.lastPrefixHash = prefixHash;
@@ -243,7 +266,9 @@ export class Vocabulary {
     }
     this.lastPrefixLength = keep;
     this.lastIdLength = end - start;
-    return letter ? this.bucketId(prefixHash, true, this.prefixBuckets) : this.bucketId(hash, true);
+    return letter
+      ? this.bucketId(prefixHash, true, this.prefixBuckets)
+      : this.bucketId(hash, true);
   }
 
   private newId(): number {
@@ -264,7 +289,14 @@ export class Vocabulary {
   }
 
   /** The ASCII span's id in one table, else `-1 - the empty slot` where it would go. */
-  private probeSpan(table: Int32Array, text: string, start: number, end: number, upper: boolean, h: number): number {
+  private probeSpan(
+    table: Int32Array,
+    text: string,
+    start: number,
+    end: number,
+    upper: boolean,
+    h: number
+  ): number {
     const mask = table.length - 1;
     const length = end - start;
     for (let i = h & mask; ; i = (i + 1) & mask) {
@@ -288,7 +320,10 @@ export class Vocabulary {
   /** The id of a folded token (its bucket for an id-like one), or -1 for one never seen. */
   idOf(token: string): number {
     const h = fnvString(token);
-    if (isIdLikeToken(token)) return /[a-z]/.test(token) ? this.prefixBucketOf(fnvString(token.slice(0, ID_PREFIX_LENGTH))) : this.numberBucketOf(h);
+    if (isIdLikeToken(token))
+      return /[a-z]/.test(token)
+        ? this.prefixBucketOf(fnvString(token.slice(0, ID_PREFIX_LENGTH)))
+        : this.numberBucketOf(h);
     const id = this.probeString(this.slots, token, h);
     if (id >= 0 || !this.old) return id;
     return this.probeString(this.old, token, h);
@@ -309,7 +344,8 @@ export class Vocabulary {
       if (k === prefixEnd) prefixHash = h >>> 0;
     }
     h >>>= 0;
-    if (isIdLikeSpan(text, start, end)) return this.idHit(text, start, end, upper, h, prefixHash, letter);
+    if (isIdLikeSpan(text, start, end))
+      return this.idHit(text, start, end, upper, h, prefixHash, letter);
     const length = end - start;
     if (length >= RICH) {
       const raw = text.slice(start, end);
@@ -340,12 +376,22 @@ export class Vocabulary {
   /** The id of a folded token, added when new (its bucket for an id-like one). */
   idOfToken(token: string): number {
     this.lastWasId = false;
-    if (isIdLikeToken(token)) return this.idHit(token, 0, token.length, false, fnvString(token), fnvString(token.slice(0, ID_PREFIX_LENGTH)), /[a-z]/.test(token));
+    if (isIdLikeToken(token))
+      return this.idHit(
+        token,
+        0,
+        token.length,
+        false,
+        fnvString(token),
+        fnvString(token.slice(0, ID_PREFIX_LENGTH)),
+        /[a-z]/.test(token)
+      );
     const known = this.idOf(token);
     if (known >= 0) return known;
     const h = fnvString(token);
     let ascii = token.length < RICH;
-    for (let i = 0; ascii && i < token.length; i++) if (token.charCodeAt(i) > 0x7f) ascii = false;
+    for (let i = 0; ascii && i < token.length; i++)
+      if (token.charCodeAt(i) > 0x7f) ascii = false;
     if (ascii) return this.idOfSpan(token, 0, token.length, false);
     this.rich.push(token);
     const id = this.newId();
@@ -354,7 +400,12 @@ export class Vocabulary {
     const mask = this.slots.length - 1;
     let i = h & mask;
     while (this.slots[i] !== 0) i = (i + 1) & mask;
-    this.placeWord(id, i, token.charCodeAt(0), token.length > 1 ? token.charCodeAt(1) : -1);
+    this.placeWord(
+      id,
+      i,
+      token.charCodeAt(0),
+      token.length > 1 ? token.charCodeAt(1) : -1
+    );
     return id;
   }
 
@@ -421,16 +472,19 @@ export class Vocabulary {
     if (length === RICH) return this.rich[-1 - this.start[id]!]!;
     let out = "";
     const start = this.start[id]!;
-    for (let i = start; i < start + length; i++) out += String.fromCharCode(this.pool[i]!);
+    for (let i = start; i < start + length; i++)
+      out += String.fromCharCode(this.pool[i]!);
     return out;
   }
 
   private startsWith(id: number, prefix: string): boolean {
     const length = this.length[id]!;
-    if (length === RICH) return this.rich[-1 - this.start[id]!]!.startsWith(prefix);
+    if (length === RICH)
+      return this.rich[-1 - this.start[id]!]!.startsWith(prefix);
     if (length < prefix.length) return false;
     const start = this.start[id]!;
-    for (let i = 0; i < prefix.length; i++) if (this.pool[start + i] !== prefix.charCodeAt(i)) return false;
+    for (let i = 0; i < prefix.length; i++)
+      if (this.pool[start + i] !== prefix.charCodeAt(i)) return false;
     return true;
   }
 
@@ -442,11 +496,14 @@ export class Vocabulary {
       const list = this.byPrefix.get(key);
       if (!list) return;
       const used = this.byPrefixUsed.get(key)!;
-      for (let i = 0; i < used; i++) if (this.startsWith(list[i]!, prefix)) out.push(list[i]!);
+      for (let i = 0; i < used; i++)
+        if (this.startsWith(list[i]!, prefix)) out.push(list[i]!);
     };
     const c0 = prefix.charCodeAt(0);
     if (prefix.length >= 2) scan(c0 * 65537 + (prefix.charCodeAt(1) + 1));
-    else for (const key of this.byPrefix.keys()) if (Math.floor(key / 65537) === c0) scan(key);
+    else
+      for (const key of this.byPrefix.keys())
+        if (Math.floor(key / 65537) === c0) scan(key);
     return out;
   }
 
@@ -467,7 +524,15 @@ export class Vocabulary {
     for (const list of this.byPrefix.values()) prefixes += list.byteLength + 96;
     let rich = 0;
     for (const word of this.rich) rich += 24 + word.length * 2;
-    return this.pool.byteLength + this.start.byteLength + this.length.byteLength + this.buckets.byteLength + this.slots.byteLength + prefixes + rich;
+    return (
+      this.pool.byteLength +
+      this.start.byteLength +
+      this.length.byteLength +
+      this.buckets.byteLength +
+      this.slots.byteLength +
+      prefixes +
+      rich
+    );
   }
 }
 
@@ -566,7 +631,11 @@ export class Postings {
     arena[p++] = delta;
     this.view.setUint16(tail + USED, p - tail - HEADER, true);
     this.view.setInt32(head + LAST, doc, true);
-    this.view.setInt32(head + COUNT, this.view.getInt32(head + COUNT, true) + 1, true);
+    this.view.setInt32(
+      head + COUNT,
+      this.view.getInt32(head + COUNT, true) + 1,
+      true
+    );
   }
 
   /** The documents under `id`, in increasing order. */
@@ -584,7 +653,11 @@ export class Postings {
     let doc = view.getInt32(-2 - v + FIRST, true);
     out[0] = doc;
     let k = 1;
-    for (let at = -2 - v; at >= 0 && k < n; at = view.getInt32(at + NEXT, true)) {
+    for (
+      let at = -2 - v;
+      at >= 0 && k < n;
+      at = view.getInt32(at + NEXT, true)
+    ) {
       let p = at + HEADER;
       const end = p + view.getUint16(at + USED, true);
       while (p < end) {

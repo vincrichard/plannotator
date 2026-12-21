@@ -33,7 +33,7 @@ export interface ExternalAnnotationHandler {
   handle: (
     req: Request,
     url: URL,
-    options?: { disableIdleTimeout?: () => void },
+    options?: { disableIdleTimeout?: () => void }
   ) => Promise<Response | null>;
   /** Push annotations directly into the store (bypasses HTTP, reuses same validation). */
   addAnnotations: (body: unknown) => { ids: string[] } | { error: string };
@@ -53,7 +53,7 @@ const STREAM = `${BASE}/stream`;
 // ---------------------------------------------------------------------------
 
 export function createExternalAnnotationHandler(
-  mode: "plan" | "review",
+  mode: "plan" | "review"
 ): ExternalAnnotationHandler {
   const store: AnnotationStore<StorableAnnotation> = createAnnotationStore();
   const subscribers = new Set<ReadableStreamDefaultController>();
@@ -88,7 +88,7 @@ export function createExternalAnnotationHandler(
     async handle(
       req: Request,
       url: URL,
-      options?: { disableIdleTimeout?: () => void },
+      options?: { disableIdleTimeout?: () => void }
     ): Promise<Response | null> {
       // --- SSE stream ---
       if (url.pathname === STREAM && req.method === "GET") {
@@ -164,7 +164,7 @@ export function createExternalAnnotationHandler(
           const created = store.add(parsed.annotations);
           return Response.json(
             { ids: created.map((a) => a.id) },
-            { status: 201 },
+            { status: 201 }
           );
         } catch {
           return Response.json({ error: "Invalid JSON" }, { status: 400 });
@@ -175,7 +175,10 @@ export function createExternalAnnotationHandler(
       if (url.pathname === BASE && req.method === "PATCH") {
         const id = url.searchParams.get("id");
         if (!id) {
-          return Response.json({ error: "Missing ?id parameter" }, { status: 400 });
+          return Response.json(
+            { error: "Missing ?id parameter" },
+            { status: 400 }
+          );
         }
         let body: unknown;
         try {
@@ -196,10 +199,18 @@ export function createExternalAnnotationHandler(
         // roots, but the invalid state should not be creatable in the first
         // place. (POST never carries inReplyTo, so PATCH is the only ingest.)
         if ("inReplyTo" in patch.fields) {
-          const problem = validateReplyTarget(store.getAll(), id, patch.fields.inReplyTo);
-          if (problem) return Response.json({ error: problem }, { status: 400 });
+          const problem = validateReplyTarget(
+            store.getAll(),
+            id,
+            patch.fields.inReplyTo
+          );
+          if (problem)
+            return Response.json({ error: problem }, { status: 400 });
         }
-        const updated = store.update(id, patch.fields as Partial<StorableAnnotation>);
+        const updated = store.update(
+          id,
+          patch.fields as Partial<StorableAnnotation>
+        );
         if (!updated) {
           return Response.json({ error: "Not found" }, { status: 404 });
         }

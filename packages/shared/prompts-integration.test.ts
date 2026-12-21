@@ -13,8 +13,8 @@
 
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
-import { join } from "path";
 import { tmpdir } from "os";
+import { join } from "path";
 
 const TEST_HOME = join(tmpdir(), `prompts-integration-test-${Date.now()}`);
 const CONFIG_DIR = join(TEST_HOME, ".plannotator");
@@ -35,7 +35,12 @@ function cleanTestHome() {
 async function runScript(script: string): Promise<string> {
   const proc = Bun.spawn(["bun", "-e", script], {
     // Exercise the fake HOME rather than inheriting the parent test sandbox.
-    env: { ...process.env, HOME: TEST_HOME, USERPROFILE: TEST_HOME, PLANNOTATOR_DATA_DIR: "" },
+    env: {
+      ...process.env,
+      HOME: TEST_HOME,
+      USERPROFILE: TEST_HOME,
+      PLANNOTATOR_DATA_DIR: "",
+    },
     cwd: PROJECT_ROOT,
     stdout: "pipe",
     stderr: "pipe",
@@ -351,7 +356,7 @@ describe("prompts integration (config from disk)", () => {
     `);
 
     expect(result).toBe(
-      "APPROVED File: src/app.ts\n\nNotes: Keep the retry bounded.",
+      "APPROVED File: src/app.ts\n\nNotes: Keep the retry bounded."
     );
   });
 

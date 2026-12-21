@@ -1,19 +1,22 @@
-import type { AgentCapabilities } from '@plannotator/ui/types';
-import type { AgentLaunchParams } from '@plannotator/ui/hooks/useAgentJobs';
-import { useEffect } from 'react';
-import { useAgentSettings } from '@plannotator/ui/hooks/useAgentSettings';
-import { useModelCatalogs, type ModelCatalogs } from '@plannotator/ui/hooks/useModelCatalogs';
-import type { ReviewEngine } from '@plannotator/ui/hooks/useAgentSettings';
-import { REVIEW_ENGINE_LABEL } from '@plannotator/ui/components/AgentsTab';
+import { REVIEW_ENGINE_LABEL } from "@plannotator/ui/components/AgentsTab";
+import type { AgentLaunchParams } from "@plannotator/ui/hooks/useAgentJobs";
+import { useAgentSettings } from "@plannotator/ui/hooks/useAgentSettings";
+import type { ReviewEngine } from "@plannotator/ui/hooks/useAgentSettings";
+import {
+  useModelCatalogs,
+  type ModelCatalogs,
+} from "@plannotator/ui/hooks/useModelCatalogs";
+import type { AgentCapabilities } from "@plannotator/ui/types";
+import { useEffect } from "react";
 
 export const GUIDE_ENGINES = Object.keys(REVIEW_ENGINE_LABEL) as ReviewEngine[];
 
 // Marker-engine fallbacks until the server delivers the live catalogs on the
 // capability entries (mirrors AgentsTab's fallbacks).
-const CURSOR_FALLBACK = [{ value: 'auto', label: 'Auto' }];
-const OPENCODE_FALLBACK = [{ value: '', label: 'Default' }];
-const PI_FALLBACK = [{ value: '', label: 'Default' }];
-const COPILOT_FALLBACK = [{ value: '', label: 'Default' }];
+const CURSOR_FALLBACK = [{ value: "auto", label: "Auto" }];
+const OPENCODE_FALLBACK = [{ value: "", label: "Default" }];
+const PI_FALLBACK = [{ value: "", label: "Default" }];
+const COPILOT_FALLBACK = [{ value: "", label: "Default" }];
 
 export type GuideModelOption = { value: string; label: string };
 
@@ -58,7 +61,7 @@ export function useGuideLaunch(
   /** Fetch the guide engine's model catalog. Off where no launch is offered
    *  (viewing a guide that is not outdated), so merely reading a saved guide
    *  never spawns a CLI. */
-  { loadModels = true }: { loadModels?: boolean } = {},
+  { loadModels = true }: { loadModels?: boolean } = {}
 ): GuideLaunchState {
   const catalogs = useModelCatalogs(capabilities);
   const settings = useAgentSettings(catalogs);
@@ -77,12 +80,14 @@ export function useGuideLaunch(
 
   const providerAvailable = (id: string) =>
     capabilities?.providers.some((p) => p.id === id && p.available) ?? false;
-  const guideAvailable = providerAvailable('guide');
+  const guideAvailable = providerAvailable("guide");
   const forkProvider = capabilities?.guideForkProvider;
   const availableEngines = GUIDE_ENGINES.filter(providerAvailable);
   // A persisted engine can be unavailable on this machine — fall back to the
   // first available one rather than a dead selection.
-  const engine: ReviewEngine = providerAvailable(guideEngine) ? guideEngine : (availableEngines[0] ?? guideEngine);
+  const engine: ReviewEngine = providerAvailable(guideEngine)
+    ? guideEngine
+    : (availableEngines[0] ?? guideEngine);
   const loadCatalog = catalogs.load;
   useEffect(() => {
     if (loadModels && !forkProvider) loadCatalog(engine);
@@ -96,29 +101,40 @@ export function useGuideLaunch(
   // saved-default user with a blank pill and no way back after picking a
   // concrete model. Cursor REPLACES: its discovered list natively includes
   // 'auto', so prepending would duplicate it.
-  const markerModels = (id: 'cursor' | 'opencode' | 'pi' | 'copilot', fallback: GuideModelOption[]): GuideModelOption[] => {
+  const markerModels = (
+    id: "cursor" | "opencode" | "pi" | "copilot",
+    fallback: GuideModelOption[]
+  ): GuideModelOption[] => {
     const models = capabilities?.providers.find((p) => p.id === id)?.models;
     if (!models || models.length === 0) return fallback;
     const discovered = models.map((m) => ({ value: m.id, label: m.label }));
-    return id === 'cursor' ? discovered : [...fallback, ...discovered];
+    return id === "cursor" ? discovered : [...fallback, ...discovered];
   };
 
-  const cursorOptions = markerModels('cursor', CURSOR_FALLBACK);
-  const opencodeOptions = markerModels('opencode', OPENCODE_FALLBACK);
-  const piOptions = markerModels('pi', PI_FALLBACK);
-  const copilotOptions = markerModels('copilot', COPILOT_FALLBACK);
+  const cursorOptions = markerModels("cursor", CURSOR_FALLBACK);
+  const opencodeOptions = markerModels("opencode", OPENCODE_FALLBACK);
+  const piOptions = markerModels("pi", PI_FALLBACK);
+  const copilotOptions = markerModels("copilot", COPILOT_FALLBACK);
 
   // A stale saved model id is reconciled at read time: if it's not in the
   // current catalog, fall back to the catalog's first entry rather than
   // POSTing a dead model id to the server. ('' / Default is present in the
   // opencode/pi catalogs after the prepend above, so a saved '' stays valid.)
   const effectiveModel = (saved: string, options: GuideModelOption[]): string =>
-    options.some((o) => o.value === saved) ? saved : (options[0]?.value ?? saved);
+    options.some((o) => o.value === saved)
+      ? saved
+      : (options[0]?.value ?? saved);
 
   const effectiveCursorModel = effectiveModel(guideCursorModel, cursorOptions);
-  const effectiveOpencodeModel = effectiveModel(guideOpencodeModel, opencodeOptions);
+  const effectiveOpencodeModel = effectiveModel(
+    guideOpencodeModel,
+    opencodeOptions
+  );
   const effectivePiModel = effectiveModel(guidePiModel, piOptions);
-  const effectiveCopilotModel = effectiveModel(guideCopilotModel, copilotOptions);
+  const effectiveCopilotModel = effectiveModel(
+    guideCopilotModel,
+    copilotOptions
+  );
 
   // Config shapes mirror AgentsTab's buildGuideLaunch exactly — one shape
   // per engine, so the server sees identical launches from every surface.
@@ -128,53 +144,63 @@ export function useGuideLaunch(
   // stored standing instructions itself.
   const buildParams = (instructions?: string): AgentLaunchParams => {
     const live = instructions?.trim();
-    const params = forkProvider ? { provider: 'guide', label: 'Guided Review' } : buildEngineParams();
+    const params = forkProvider
+      ? { provider: "guide", label: "Guided Review" }
+      : buildEngineParams();
     return live ? { ...params, instructions: live } : params;
   };
 
   const buildEngineParams = (): AgentLaunchParams =>
-    engine === 'cursor'
+    engine === "cursor"
       ? {
-          provider: 'guide',
-          label: 'Guided Review',
-          engine: 'cursor',
-          ...(effectiveCursorModel && effectiveCursorModel.toLowerCase() !== 'auto' ? { model: effectiveCursorModel } : {}),
+          provider: "guide",
+          label: "Guided Review",
+          engine: "cursor",
+          ...(effectiveCursorModel &&
+          effectiveCursorModel.toLowerCase() !== "auto"
+            ? { model: effectiveCursorModel }
+            : {}),
         }
-      : engine === 'opencode'
+      : engine === "opencode"
         ? {
-            provider: 'guide',
-            label: 'Guided Review',
-            engine: 'opencode',
-            ...(effectiveOpencodeModel ? { model: effectiveOpencodeModel } : {}),
+            provider: "guide",
+            label: "Guided Review",
+            engine: "opencode",
+            ...(effectiveOpencodeModel
+              ? { model: effectiveOpencodeModel }
+              : {}),
           }
-        : engine === 'pi'
+        : engine === "pi"
           ? {
-              provider: 'guide',
-              label: 'Guided Review',
-              engine: 'pi',
+              provider: "guide",
+              label: "Guided Review",
+              engine: "pi",
               ...(effectivePiModel ? { model: effectivePiModel } : {}),
               thinking: guidePiThinking,
             }
-          : engine === 'copilot'
+          : engine === "copilot"
             ? {
-                provider: 'guide',
-                label: 'Guided Review',
-                engine: 'copilot',
-                ...(effectiveCopilotModel ? { model: effectiveCopilotModel } : {}),
+                provider: "guide",
+                label: "Guided Review",
+                engine: "copilot",
+                ...(effectiveCopilotModel
+                  ? { model: effectiveCopilotModel }
+                  : {}),
               }
             : {
-                provider: 'guide',
-                label: 'Guided Review',
+                provider: "guide",
+                label: "Guided Review",
                 engine,
-                model: engine === 'claude' ? guideClaudeModel : guideCodexModel,
-                ...(engine === 'claude'
+                model: engine === "claude" ? guideClaudeModel : guideCodexModel,
+                ...(engine === "claude"
                   ? { effort: guideClaudeEffort }
                   : { reasoningEffort: guideCodexReasoning }),
               };
 
   // Claude/Codex launches wait for their catalog to settle so a launch never
   // uses an unresolved pick (the catalog always settles; fallback on failure).
-  const modelsReady = engine === 'claude' || engine === 'codex' ? catalogs[engine].settled : true;
+  const modelsReady =
+    engine === "claude" || engine === "codex" ? catalogs[engine].settled : true;
 
   return {
     settings,
@@ -191,7 +217,9 @@ export function useGuideLaunch(
     effectiveOpencodeModel,
     effectivePiModel,
     effectiveCopilotModel,
-    canLaunch: guideAvailable && (!!forkProvider || (availableEngines.length > 0 && modelsReady)),
+    canLaunch:
+      guideAvailable &&
+      (!!forkProvider || (availableEngines.length > 0 && modelsReady)),
     buildParams,
   };
 }

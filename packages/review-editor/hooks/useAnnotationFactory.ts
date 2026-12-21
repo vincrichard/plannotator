@@ -1,10 +1,11 @@
-import { useMemo, useCallback } from 'react';
-import { getDisplayRepo, getPRNumber } from '@plannotator/shared/pr-types';
-import type { PRMetadata } from '@plannotator/shared/pr-types';
-import type { PRDiffScope } from '@plannotator/shared/pr-stack';
-import type { CodeAnnotation } from '@plannotator/ui/types';
-import type { DiffFile } from '../types';
-import { captureAnchor } from '../utils/codeAnnotationAnchor';
+import type { PRDiffScope } from "@plannotator/shared/pr-stack";
+import { getDisplayRepo, getPRNumber } from "@plannotator/shared/pr-types";
+import type { PRMetadata } from "@plannotator/shared/pr-types";
+import type { CodeAnnotation } from "@plannotator/ui/types";
+import { useMemo, useCallback } from "react";
+
+import type { DiffFile } from "../types";
+import { captureAnchor } from "../utils/codeAnnotationAnchor";
 
 /** The active commit diff, if any — stamped onto annotations created while a
  *  commit:<sha> diff is on screen. Mirrors the PR fields: both exist so an
@@ -34,39 +35,57 @@ export function useAnnotationFactory(
   /** Snapshot id of the diff `files` belong to; stamped on PR line comments
    *  so a later diff (push, scope switch, restore) can tell whether their
    *  coordinates still apply. */
-  snapshotId?: string,
+  snapshotId?: string
 ) {
-  const prContext = useMemo(() => ({
-    ...(prMetadata ? {
-      prUrl: prMetadata.url,
-      prNumber: getPRNumber(prMetadata),
-      prTitle: prMetadata.title,
-      prRepo: getDisplayRepo(prMetadata),
-      ...(diffScope ? { diffScope } : {}),
-    } : {}),
-    ...(commitContext ? {
-      commitSha: commitContext.sha,
-      ...(commitContext.subject ? { commitSubject: commitContext.subject } : {}),
-    } : {}),
-    ...(gitButlerContext ? {
-      gitButlerDiffType: gitButlerContext.diffType,
-      ...(gitButlerContext.label ? { gitButlerDiffLabel: gitButlerContext.label } : {}),
-      ...(gitButlerContext.base ? { gitButlerBase: gitButlerContext.base } : {}),
-      ...(gitButlerContext.snapshotId ? { gitButlerSnapshotId: gitButlerContext.snapshotId } : {}),
-    } : {}),
-  }), [prMetadata, diffScope, commitContext, gitButlerContext]);
+  const prContext = useMemo(
+    () => ({
+      ...(prMetadata
+        ? {
+            prUrl: prMetadata.url,
+            prNumber: getPRNumber(prMetadata),
+            prTitle: prMetadata.title,
+            prRepo: getDisplayRepo(prMetadata),
+            ...(diffScope ? { diffScope } : {}),
+          }
+        : {}),
+      ...(commitContext
+        ? {
+            commitSha: commitContext.sha,
+            ...(commitContext.subject
+              ? { commitSubject: commitContext.subject }
+              : {}),
+          }
+        : {}),
+      ...(gitButlerContext
+        ? {
+            gitButlerDiffType: gitButlerContext.diffType,
+            ...(gitButlerContext.label
+              ? { gitButlerDiffLabel: gitButlerContext.label }
+              : {}),
+            ...(gitButlerContext.base
+              ? { gitButlerBase: gitButlerContext.base }
+              : {}),
+            ...(gitButlerContext.snapshotId
+              ? { gitButlerSnapshotId: gitButlerContext.snapshotId }
+              : {}),
+          }
+        : {}),
+    }),
+    [prMetadata, diffScope, commitContext, gitButlerContext]
+  );
 
   const withPRContext = useCallback(
     (annotation: CodeAnnotation, file?: DiffFile): CodeAnnotation => {
       const stamped = { ...annotation, ...prContext };
-      if (!prMetadata || !files || (stamped.scope ?? 'line') !== 'line') return stamped;
+      if (!prMetadata || !files || (stamped.scope ?? "line") !== "line")
+        return stamped;
       return {
         ...stamped,
         ...captureAnchor(stamped, file ? [file] : files),
         ...(snapshotId ? { anchorSnapshot: snapshotId } : {}),
       };
     },
-    [prContext, prMetadata, files, snapshotId],
+    [prContext, prMetadata, files, snapshotId]
   );
 
   return { withPRContext };

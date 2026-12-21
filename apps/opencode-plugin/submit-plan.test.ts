@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "path";
+
 import {
   applyEdits,
   formatWithLineNumbers,
@@ -11,7 +12,10 @@ import {
 
 describe("applyEdits", () => {
   test("initial full write (start=1, no end)", () => {
-    const result = applyEdits([], [{ start: 1, content: "# Plan\n\n## Goals\nDo the thing" }]);
+    const result = applyEdits(
+      [],
+      [{ start: 1, content: "# Plan\n\n## Goals\nDo the thing" }]
+    );
     expect(result).toEqual(["# Plan", "", "## Goals", "Do the thing"]);
   });
 
@@ -23,7 +27,9 @@ describe("applyEdits", () => {
 
   test("replaces a range of lines", () => {
     const lines = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"];
-    const result = applyEdits(lines, [{ start: 5, end: 10, content: "new section" }]);
+    const result = applyEdits(lines, [
+      { start: 5, end: 10, content: "new section" },
+    ]);
     expect(result).toEqual(["a", "b", "c", "d", "new section", "k"]);
   });
 
@@ -55,7 +61,10 @@ describe("applyEdits", () => {
   });
 
   test("edit on empty file (start=1, end=1) — splice clamps gracefully (#742)", () => {
-    const result = applyEdits([], [{ start: 1, end: 1, content: "# Plan\nGoals" }]);
+    const result = applyEdits(
+      [],
+      [{ start: 1, end: 1, content: "# Plan\nGoals" }]
+    );
     expect(result).toEqual(["# Plan", "Goals"]);
   });
 
@@ -83,7 +92,9 @@ describe("validateEdits", () => {
 
   test("rejects end < start", () => {
     const lines = ["a", "b", "c"];
-    expect(validateEdits(lines, [{ start: 3, end: 2, content: "x" }])).not.toBeNull();
+    expect(
+      validateEdits(lines, [{ start: 3, end: 2, content: "x" }])
+    ).not.toBeNull();
   });
 
   test("rejects start beyond file length + 1", () => {
@@ -94,7 +105,9 @@ describe("validateEdits", () => {
 
   test("rejects end beyond file length", () => {
     const lines = ["a", "b", "c"];
-    expect(validateEdits(lines, [{ start: 1, end: 4, content: "x" }])).not.toBeNull();
+    expect(
+      validateEdits(lines, [{ start: 1, end: 4, content: "x" }])
+    ).not.toBeNull();
   });
 
   test("rejects overlapping edits", () => {
@@ -117,7 +130,9 @@ describe("validateEdits", () => {
 
   test("accepts a valid single edit", () => {
     const lines = ["a", "b", "c"];
-    expect(validateEdits(lines, [{ start: 2, end: 2, content: "x" }])).toBeNull();
+    expect(
+      validateEdits(lines, [{ start: 2, end: 2, content: "x" }])
+    ).toBeNull();
   });
 
   test("accepts valid multiple non-overlapping edits", () => {
@@ -136,7 +151,9 @@ describe("validateEdits", () => {
   test("passes for empty file with start=1 and end=1 (#742)", () => {
     // Agent or framework may include end on first call; validation should
     // not reject it since applyEdits handles this via splice clamping.
-    expect(validateEdits([], [{ start: 1, end: 1, content: "# Plan\nGoals" }])).toBeNull();
+    expect(
+      validateEdits([], [{ start: 1, end: 1, content: "# Plan\nGoals" }])
+    ).toBeNull();
   });
 });
 
@@ -148,7 +165,9 @@ describe("formatWithLineNumbers", () => {
   });
 
   test("9 lines use 1-digit padding", () => {
-    const content = Array.from({ length: 9 }, (_, i) => `line${i + 1}`).join("\n");
+    const content = Array.from({ length: 9 }, (_, i) => `line${i + 1}`).join(
+      "\n"
+    );
     const result = formatWithLineNumbers(content);
     const resultLines = result.split("\n");
     expect(resultLines[0]).toBe("1| line1");
@@ -158,7 +177,9 @@ describe("formatWithLineNumbers", () => {
   });
 
   test("10 lines use 2-digit padding", () => {
-    const content = Array.from({ length: 10 }, (_, i) => `line${i + 1}`).join("\n");
+    const content = Array.from({ length: 10 }, (_, i) => `line${i + 1}`).join(
+      "\n"
+    );
     const result = formatWithLineNumbers(content);
     const resultLines = result.split("\n");
     // Width is 2, so single-digit lines get a leading space
@@ -179,7 +200,9 @@ describe("getPlanBackingPath", () => {
     // The test preload sandboxes the data dir; never compare against the real one.
     const dataDir = process.env.PLANNOTATOR_DATA_DIR!;
     expect(dataDir).toBeTruthy();
-    expect(result).toBe(path.join(dataDir, "active", "myproject", "_active-plan.md"));
+    expect(result).toBe(
+      path.join(dataDir, "active", "myproject", "_active-plan.md")
+    );
   });
 
   test("uses the provided project name as the directory segment", () => {

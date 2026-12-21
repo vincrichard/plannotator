@@ -64,6 +64,7 @@ Or set it persistently in `~/.plannotator/config.json`:
 The environment variable takes precedence over the config file.
 
 When sharing is disabled:
+
 - The Share tab is hidden from the Export modal
 - The "Copy Share Link" quick action is removed
 - The Import Review option is hidden

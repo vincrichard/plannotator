@@ -8,7 +8,7 @@ Accepted
 
 ## Context
 
-Large changesets are hard to review file-by-file. Linear's Guides (beta) showed a better shape: an agent breaks the diff into chapters ordered the way the work was reasoned through — core implementation first, consequences next, glue code and low-signal changes separated out — with each chapter pairing a prose explanation of *why* the change exists alongside the relevant diffs.
+Large changesets are hard to review file-by-file. Linear's Guides (beta) showed a better shape: an agent breaks the diff into chapters ordered the way the work was reasoned through — core implementation first, consequences next, glue code and low-signal changes separated out — with each chapter pairing a prose explanation of _why_ the change exists alongside the relevant diffs.
 
 Plannotator already has nearly all the infrastructure this needs: the agent-jobs engine (spawned CLI providers, SSE status/log streaming, structured-output parsing), the Code Tour provider as a precedent for schema-constrained narrative output, the shared agent-review prompt machine that describes any diff mode (PR or local), Pierre-based diff rendering (`FileDiff` / virtualized `CodeView`), and a single annotation system (`useAnnotationToolbar` → `CodeAnnotation` → `/api/feedback`) that already accepts annotations from multiple surfaces.
 

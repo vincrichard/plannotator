@@ -17,10 +17,16 @@ export type ForgePlatform = "github" | "gitlab";
  * is a local SSH alias or a parse artifact that says nothing reliable about
  * the forge, so callers treat it as absent.
  */
-export function normalizeForgeHost(host: string | null | undefined): string | null {
+export function normalizeForgeHost(
+  host: string | null | undefined
+): string | null {
   if (!host) return null;
   let h = host.trim().toLowerCase().replace(/:\d+$/, "");
-  if (h === "www.github.com" || h === "ssh.github.com" || h.startsWith("github.com-")) {
+  if (
+    h === "www.github.com" ||
+    h === "ssh.github.com" ||
+    h.startsWith("github.com-")
+  ) {
     h = "github.com";
   } else if (h === "altssh.gitlab.com") {
     h = "gitlab.com";
@@ -38,7 +44,11 @@ export function normalizeForgeHost(host: string | null | undefined): string | nu
  */
 export function classifyForgeHost(host: string): ForgePlatform | null {
   if (host === "github.com" || host.startsWith("github.")) return "github";
-  if (host === "gitlab.com" || host.startsWith("gitlab.") || host.includes(".gitlab.")) {
+  if (
+    host === "gitlab.com" ||
+    host.startsWith("gitlab.") ||
+    host.includes(".gitlab.")
+  ) {
     return "gitlab";
   }
   return null;
@@ -61,14 +71,20 @@ export interface ForgeRefLinks {
  * - GitLab-like host → `https://<host>/<path>/-/issues/N`.
  * - Any other host → null: a wrong-forge link is worse than no link.
  */
-export function forgeRefLinks(repo: { display?: string; host?: string }): ForgeRefLinks | null {
+export function forgeRefLinks(repo: {
+  display?: string;
+  host?: string;
+}): ForgeRefLinks | null {
   const path = repo.display;
   if (!path || !path.includes("/")) return null;
   const host = normalizeForgeHost(repo.host) ?? "github.com";
   const platform = classifyForgeHost(host);
   if (!platform) return null;
   const base = `https://${host}`;
-  const issues = platform === "gitlab" ? `${base}/${path}/-/issues` : `${base}/${path}/issues`;
+  const issues =
+    platform === "gitlab"
+      ? `${base}/${path}/-/issues`
+      : `${base}/${path}/issues`;
   return {
     issue: (num) => `${issues}/${num}`,
     user: (handle) => `${base}/${handle}`,

@@ -28,7 +28,13 @@
             "additionalProperties": false
           }
         },
-        "required": ["title", "body", "confidence_score", "priority", "code_location"],
+        "required": [
+          "title",
+          "body",
+          "confidence_score",
+          "priority",
+          "code_location"
+        ],
         "additionalProperties": false
       }
     },
@@ -36,6 +42,11 @@
     "overall_explanation": { "type": "string" },
     "overall_confidence_score": { "type": "number" }
   },
-  "required": ["findings", "overall_correctness", "overall_explanation", "overall_confidence_score"],
+  "required": [
+    "findings",
+    "overall_correctness",
+    "overall_explanation",
+    "overall_confidence_score"
+  ],
   "additionalProperties": false
 }

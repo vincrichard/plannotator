@@ -22,7 +22,10 @@
  * there), so core's export map is unchanged.
  */
 
-import type { InboxAnnotationRecord, InboxAttachmentState } from "./inbox-attachments";
+import type {
+  InboxAnnotationRecord,
+  InboxAttachmentState,
+} from "./inbox-attachments";
 import type { InboxGuideRef } from "./inbox-types";
 
 /** The version both sides speak; `ready` carries it as `bridge`. */
@@ -255,7 +258,10 @@ export interface SurfaceError {
  * - `bad_message`: not a message this surface knows, or missing what it needs.
  * - `guide_invalid`: the snapshot did not parse as a guided review.
  */
-export type SurfaceErrorCode = "bridge_version" | "bad_message" | "guide_invalid";
+export type SurfaceErrorCode =
+  | "bridge_version"
+  | "bad_message"
+  | "guide_invalid";
 
 export type SurfaceMessage =
   | SurfaceReady
@@ -283,51 +289,104 @@ const SHELL_TYPES: ReadonlySet<string> = new Set<SurfaceShellMessage["type"]>([
   "remove_annotation",
 ]);
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Read a message from the shell. The shell is the app itself, so this checks
  * the envelope and what the surface needs to draw, not every field.
  */
-export function readSurfaceShellMessage(value: unknown): { ok: true; message: SurfaceShellMessage } | { ok: false; code: SurfaceErrorCode; message: string } {
-  if (!isObject(value) || typeof value.type !== "string") return { ok: false, code: "bad_message", message: "A bridge message is an object with a type." };
+export function readSurfaceShellMessage(
+  value: unknown
+):
+  | { ok: true; message: SurfaceShellMessage }
+  | { ok: false; code: SurfaceErrorCode; message: string } {
+  if (!isObject(value) || typeof value.type !== "string")
+    return {
+      ok: false,
+      code: "bad_message",
+      message: "A bridge message is an object with a type.",
+    };
   if (value.v !== INBOX_SURFACE_BRIDGE_VERSION) {
-    return { ok: false, code: "bridge_version", message: `This surface speaks bridge version ${INBOX_SURFACE_BRIDGE_VERSION}, not ${String(value.v)}.` };
+    return {
+      ok: false,
+      code: "bridge_version",
+      message: `This surface speaks bridge version ${INBOX_SURFACE_BRIDGE_VERSION}, not ${String(value.v)}.`,
+    };
   }
-  if (!SHELL_TYPES.has(value.type)) return { ok: false, code: "bad_message", message: `Unknown message type "${value.type}".` };
-  const bad = (what: string) => ({ ok: false as const, code: "bad_message" as const, message: `${value.type}: ${what}` });
+  if (!SHELL_TYPES.has(value.type))
+    return {
+      ok: false,
+      code: "bad_message",
+      message: `Unknown message type "${value.type}".`,
+    };
+  const bad = (what: string) => ({
+    ok: false as const,
+    code: "bad_message" as const,
+    message: `${value.type}: ${what}`,
+  });
   switch (value.type) {
     case "export_feedback":
-      if (typeof value.id !== "string" || typeof value.project_root !== "string") return bad("id and project_root are strings.");
-      if (!Array.isArray(value.annotations) || !Array.isArray(value.attachments) || !Array.isArray(value.texts)) return bad("annotations, attachments and texts are lists.");
+      if (
+        typeof value.id !== "string" ||
+        typeof value.project_root !== "string"
+      )
+        return bad("id and project_root are strings.");
+      if (
+        !Array.isArray(value.annotations) ||
+        !Array.isArray(value.attachments) ||
+        !Array.isArray(value.texts)
+      )
+        return bad("annotations, attachments and texts are lists.");
       break;
     case "open_attachment":
-      if (!isObject(value.attachment) || typeof value.attachment.kind !== "string") return bad("attachment is missing.");
-      if (typeof value.text !== "string" || typeof value.version !== "string") return bad("text and version are strings.");
-      if (value.attachment.kind === "html" && typeof value.html !== "string") return bad("an HTML attachment carries html.");
-      if (!Array.isArray(value.annotations)) return bad("annotations is a list.");
+      if (
+        !isObject(value.attachment) ||
+        typeof value.attachment.kind !== "string"
+      )
+        return bad("attachment is missing.");
+      if (typeof value.text !== "string" || typeof value.version !== "string")
+        return bad("text and version are strings.");
+      if (value.attachment.kind === "html" && typeof value.html !== "string")
+        return bad("an HTML attachment carries html.");
+      if (!Array.isArray(value.annotations))
+        return bad("annotations is a list.");
       break;
     case "open_guide":
-      if (typeof value.message_id !== "string" || !isObject(value.snapshot)) return bad("message_id and snapshot are required.");
+      if (typeof value.message_id !== "string" || !isObject(value.snapshot))
+        return bad("message_id and snapshot are required.");
       break;
     case "open_section":
-      if (value.section !== null && !(Number.isInteger(value.section) && (value.section as number) >= 0)) return bad("section is an index or null.");
+      if (
+        value.section !== null &&
+        !(Number.isInteger(value.section) && (value.section as number) >= 0)
+      )
+        return bad("section is an index or null.");
       break;
     case "set_wrap":
       if (typeof value.wrap !== "boolean") return bad("wrap is a boolean.");
       break;
     case "set_mode":
-      if (value.mode !== "annotate" && value.mode !== "interact") return bad('mode is "annotate" or "interact".');
+      if (value.mode !== "annotate" && value.mode !== "interact")
+        return bad('mode is "annotate" or "interact".');
       break;
     case "step_pin":
-      if (value.direction !== "parent" && value.direction !== "child") return bad('direction is "parent" or "child".');
+      if (value.direction !== "parent" && value.direction !== "child")
+        return bad('direction is "parent" or "child".');
       break;
     case "set_appearance":
-      if (value.theme !== "light" && value.theme !== "dark") return bad('theme is "light" or "dark".');
-      if (typeof value.text_scale !== "number" || !(value.text_scale > 0)) return bad("text_scale is a positive number.");
+      if (value.theme !== "light" && value.theme !== "dark")
+        return bad('theme is "light" or "dark".');
+      if (typeof value.text_scale !== "number" || !(value.text_scale > 0))
+        return bad("text_scale is a positive number.");
       break;
     case "commit_annotation":
-      if (!isObject(value.annotation) || typeof value.annotation.id !== "string" || !isObject(value.annotation.annotation)) return bad("annotation is the door's record.");
+      if (
+        !isObject(value.annotation) ||
+        typeof value.annotation.id !== "string" ||
+        !isObject(value.annotation.annotation)
+      )
+        return bad("annotation is the door's record.");
       break;
     case "remove_annotation":
       if (typeof value.id !== "string") return bad("id is a string.");

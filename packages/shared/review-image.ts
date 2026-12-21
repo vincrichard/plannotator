@@ -67,14 +67,19 @@ export interface ReviewImageResponse {
 
 const LFS_POINTER_PREFIX = "version https://git-lfs.github.com/spec/v1";
 
-function startsWith(bytes: Uint8Array, signature: number[], offset = 0): boolean {
+function startsWith(
+  bytes: Uint8Array,
+  signature: number[],
+  offset = 0
+): boolean {
   if (bytes.byteLength < offset + signature.length) return false;
   return signature.every((value, index) => bytes[offset + index] === value);
 }
 
 function ascii(bytes: Uint8Array, start: number, end: number): string {
   let out = "";
-  for (let i = start; i < Math.min(end, bytes.byteLength); i++) out += String.fromCharCode(bytes[i]);
+  for (let i = start; i < Math.min(end, bytes.byteLength); i++)
+    out += String.fromCharCode(bytes[i]);
   return out;
 }
 
@@ -85,7 +90,8 @@ export function isLfsPointer(bytes: Uint8Array): boolean {
 
 function isIsoBmffAvif(bytes: Uint8Array): boolean {
   if (ascii(bytes, 4, 8) !== "ftyp") return false;
-  const boxSize = (bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]) >>> 0;
+  const boxSize =
+    ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
   const end = Math.min(boxSize || 32, bytes.byteLength, 64);
   const major = ascii(bytes, 8, 12);
   if (major === "avif" || major === "avis") return true;
@@ -102,7 +108,9 @@ function isIsoBmffAvif(bytes: Uint8Array): boolean {
  * named `.svg` is rejected, so it can never be served as an image.
  */
 function isSvg(bytes: Uint8Array): boolean {
-  let text = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 64 * 1024));
+  let text = new TextDecoder("utf-8", { fatal: false }).decode(
+    bytes.subarray(0, 64 * 1024)
+  );
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   let i = 0;
   while (i < text.length) {
@@ -137,14 +145,17 @@ function isSvg(bytes: Uint8Array): boolean {
 
 /** The image content type from magic bytes, or null when it is not an image we serve. */
 export function sniffImageContentType(bytes: Uint8Array): string | null {
-  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    return "image/png";
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "image/jpeg";
   const head6 = ascii(bytes, 0, 6);
   if (head6 === "GIF87a" || head6 === "GIF89a") return "image/gif";
-  if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 12) === "WEBP") return "image/webp";
+  if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 12) === "WEBP")
+    return "image/webp";
   if (isIsoBmffAvif(bytes)) return "image/avif";
   if (ascii(bytes, 0, 2) === "BM" && bytes.byteLength >= 26) return "image/bmp";
-  if (startsWith(bytes, [0x00, 0x00, 0x01, 0x00]) && bytes.byteLength >= 22) return "image/x-icon";
+  if (startsWith(bytes, [0x00, 0x00, 0x01, 0x00]) && bytes.byteLength >= 22)
+    return "image/x-icon";
   if (isSvg(bytes)) return "image/svg+xml";
   return null;
 }
@@ -158,7 +169,8 @@ export interface ImageDimensions {
 
 const u16be = (b: Uint8Array, o: number) => (b[o] << 8) | b[o + 1];
 const u16le = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
-const u24le = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8) | (b[o + 2] << 16);
+const u24le = (b: Uint8Array, o: number) =>
+  b[o] | (b[o + 1] << 8) | (b[o + 2] << 16);
 const u32be = (b: Uint8Array, o: number) =>
   ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
 const i32le = (b: Uint8Array, o: number) =>
@@ -174,14 +186,24 @@ function jpegDimensions(b: Uint8Array): ImageDimensions | null {
       continue;
     }
     // Standalone markers carry no length.
-    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+    if (
+      marker === 0xd8 ||
+      marker === 0x01 ||
+      (marker >= 0xd0 && marker <= 0xd7)
+    ) {
       offset += 2;
       continue;
     }
     const length = u16be(b, offset + 2);
     if (length < 2) return null;
-    const isSof = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-    if (isSof) return { height: u16be(b, offset + 5), width: u16be(b, offset + 7) };
+    const isSof =
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      marker !== 0xc4 &&
+      marker !== 0xc8 &&
+      marker !== 0xcc;
+    if (isSof)
+      return { height: u16be(b, offset + 5), width: u16be(b, offset + 7) };
     offset += 2 + length;
   }
   return null;
@@ -190,7 +212,12 @@ function jpegDimensions(b: Uint8Array): ImageDimensions | null {
 function avifDimensions(b: Uint8Array): ImageDimensions | null {
   const limit = Math.min(b.byteLength, 64 * 1024) - 16;
   for (let i = 0; i < limit; i++) {
-    if (b[i] === 0x69 && b[i + 1] === 0x73 && b[i + 2] === 0x70 && b[i + 3] === 0x65) {
+    if (
+      b[i] === 0x69 &&
+      b[i + 1] === 0x73 &&
+      b[i + 2] === 0x70 &&
+      b[i + 3] === 0x65
+    ) {
       return { width: u32be(b, i + 8), height: u32be(b, i + 12) };
     }
   }
@@ -203,15 +230,20 @@ function avifDimensions(b: Uint8Array): ImageDimensions | null {
  * caller then serves without the pixel guard (the browser decodes at display
  * size for SVG).
  */
-export function readImageDimensions(bytes: Uint8Array, contentType: string): ImageDimensions | null {
+export function readImageDimensions(
+  bytes: Uint8Array,
+  contentType: string
+): ImageDimensions | null {
   const b = bytes;
   let dims: ImageDimensions | null = null;
   switch (contentType) {
     case "image/png":
-      if (b.byteLength >= 24 && ascii(b, 12, 16) === "IHDR") dims = { width: u32be(b, 16), height: u32be(b, 20) };
+      if (b.byteLength >= 24 && ascii(b, 12, 16) === "IHDR")
+        dims = { width: u32be(b, 16), height: u32be(b, 20) };
       break;
     case "image/gif":
-      if (b.byteLength >= 10) dims = { width: u16le(b, 6), height: u16le(b, 8) };
+      if (b.byteLength >= 10)
+        dims = { width: u16le(b, 6), height: u16le(b, 8) };
       break;
     case "image/jpeg":
       dims = jpegDimensions(b);
@@ -223,7 +255,8 @@ export function readImageDimensions(bytes: Uint8Array, contentType: string): Ima
       } else if (chunk === "VP8L" && b.byteLength >= 25 && b[20] === 0x2f) {
         dims = {
           width: 1 + (((b[22] & 0x3f) << 8) | b[21]),
-          height: 1 + (((b[24] & 0x0f) << 10) | (b[23] << 2) | ((b[22] & 0xc0) >> 6)),
+          height:
+            1 + (((b[24] & 0x0f) << 10) | (b[23] << 2) | ((b[22] & 0xc0) >> 6)),
         };
       } else if (chunk === "VP8X" && b.byteLength >= 30) {
         dims = { width: 1 + u24le(b, 24), height: 1 + u24le(b, 27) };
@@ -234,9 +267,17 @@ export function readImageDimensions(bytes: Uint8Array, contentType: string): Ima
       dims = avifDimensions(b);
       break;
     case "image/bmp": {
-      const headerSize = b.byteLength >= 18 ? (b[14] | (b[15] << 8) | (b[16] << 16) | (b[17] << 24)) : 0;
-      if (headerSize === 12 && b.byteLength >= 22) dims = { width: u16le(b, 18), height: u16le(b, 20) };
-      else if (headerSize >= 40 && b.byteLength >= 26) dims = { width: Math.abs(i32le(b, 18)), height: Math.abs(i32le(b, 22)) };
+      const headerSize =
+        b.byteLength >= 18
+          ? b[14] | (b[15] << 8) | (b[16] << 16) | (b[17] << 24)
+          : 0;
+      if (headerSize === 12 && b.byteLength >= 22)
+        dims = { width: u16le(b, 18), height: u16le(b, 20) };
+      else if (headerSize >= 40 && b.byteLength >= 26)
+        dims = {
+          width: Math.abs(i32le(b, 18)),
+          height: Math.abs(i32le(b, 22)),
+        };
       break;
     }
     case "image/x-icon":
@@ -269,7 +310,11 @@ export function throwIfReviewImageAborted(signal?: AbortSignal): void {
  */
 export function createConcurrencyLimiter(limit: number) {
   let active = 0;
-  const queue: Array<{ start: () => void; cancel: () => void; signal?: AbortSignal }> = [];
+  const queue: Array<{
+    start: () => void;
+    cancel: () => void;
+    signal?: AbortSignal;
+  }> = [];
   const pump = () => {
     while (active < limit && queue.length > 0) {
       const entry = queue.shift()!;
@@ -277,7 +322,10 @@ export function createConcurrencyLimiter(limit: number) {
       else entry.start();
     }
   };
-  return function run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  return function run<T>(
+    task: () => Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (signal?.aborted) {
         reject(new ReviewImageAbortError());
@@ -331,18 +379,25 @@ export async function readPRImageSide(options: {
   filePath: string;
   oldPath?: string;
   maxBytes: number;
-  fetchBytes: (sha: string, path: string, maxBytes: number) => Promise<FileBytesRead>;
+  fetchBytes: (
+    sha: string,
+    path: string,
+    maxBytes: number
+  ) => Promise<FileBytesRead>;
   /** The request's abort signal: no platform call is made for a request that is gone. */
   signal?: AbortSignal;
 }): Promise<FileBytesRead> {
   const sha = options.side === "old" ? options.oldSha : options.headSha;
-  const path = options.side === "old" ? options.oldPath ?? options.filePath : options.filePath;
+  const path =
+    options.side === "old"
+      ? (options.oldPath ?? options.filePath)
+      : options.filePath;
   if (options.poolCwd) {
     const local = await readDiffSideBytes(
       options.gitRuntime,
       { kind: "object", rev: sha, path },
       options.maxBytes,
-      options.poolCwd,
+      options.poolCwd
     );
     if (local.kind === "ok" || local.kind === "too-large") return local;
   }
@@ -374,14 +429,18 @@ export interface ReviewImageRequest {
     filePath: string,
     oldPath: string | undefined,
     maxBytes: number,
-    signal?: AbortSignal,
+    signal?: AbortSignal
   ) => Promise<FileBytesRead>;
 }
 
-const IMAGE_RESPONSE_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
+const IMAGE_RESPONSE_CSP =
+  "sandbox; default-src 'none'; style-src 'unsafe-inline'";
 
 /** A JSON refusal with the image routes' no-store / nosniff headers. */
-export function reviewImageErrorResponse(status: number, body: ReviewImageErrorBody): ReviewImageResponse {
+export function reviewImageErrorResponse(
+  status: number,
+  body: ReviewImageErrorBody
+): ReviewImageResponse {
   return {
     status,
     headers: {
@@ -398,37 +457,60 @@ function formatMegabytes(bytes: number): string {
 }
 
 function isEligibleEntry(entry: PatchFileEntry): boolean {
-  return !entry.hasHunks && (isReviewImagePath(entry.newPath) || isReviewImagePath(entry.oldPath));
+  return (
+    !entry.hasHunks &&
+    (isReviewImagePath(entry.newPath) || isReviewImagePath(entry.oldPath))
+  );
 }
 
 /** Resolve one `GET /api/review-image` request to a transport-neutral response. */
-export async function handleReviewImageRequest(request: ReviewImageRequest): Promise<ReviewImageResponse> {
+export async function handleReviewImageRequest(
+  request: ReviewImageRequest
+): Promise<ReviewImageResponse> {
   if (!request.available) {
-    return reviewImageErrorResponse(400, { reason: "unavailable", error: "Image preview is unavailable for this review" });
+    return reviewImageErrorResponse(400, {
+      reason: "unavailable",
+      error: "Image preview is unavailable for this review",
+    });
   }
   const path = request.params.get("path");
   const side = request.params.get("side");
   const snapshot = request.params.get("snapshot");
   if (!path || (side !== "old" && side !== "new") || !snapshot) {
-    return reviewImageErrorResponse(400, { reason: "bad-request", error: "Expected path, side=old|new and snapshot" });
+    return reviewImageErrorResponse(400, {
+      reason: "bad-request",
+      error: "Expected path, side=old|new and snapshot",
+    });
   }
   if (!request.isCurrentSnapshot(snapshot)) {
-    return reviewImageErrorResponse(409, { reason: "stale", error: "Diff snapshot is stale; refresh the review" });
+    return reviewImageErrorResponse(409, {
+      reason: "stale",
+      error: "Diff snapshot is stale; refresh the review",
+    });
   }
 
   const entry = findPatchFileEntry(request.patch, path);
   if (!entry || !isEligibleEntry(entry)) {
-    return reviewImageErrorResponse(404, { reason: "not-in-diff", error: "No previewable image by that path in this diff" });
+    return reviewImageErrorResponse(404, {
+      reason: "not-in-diff",
+      error: "No previewable image by that path in this diff",
+    });
   }
   const sidePath = side === "old" ? entry.oldPath : entry.newPath;
   if (!sidePath) {
-    return reviewImageErrorResponse(404, { reason: "absent", error: `This file has no ${side === "old" ? "before" : "after"} version` });
+    return reviewImageErrorResponse(404, {
+      reason: "absent",
+      error: `This file has no ${side === "old" ? "before" : "after"} version`,
+    });
   }
   try {
     validateFilePath(sidePath);
     if (entry.newPath) validateFilePath(entry.newPath);
   } catch {
-    return reviewImageErrorResponse(404, { reason: "not-in-diff", error: "Invalid file path" });
+    return reviewImageErrorResponse(404, {
+      reason: "not-in-diff",
+      error: "Invalid file path",
+    });
   }
 
   let read: FileBytesRead;
@@ -439,16 +521,20 @@ export async function handleReviewImageRequest(request: ReviewImageRequest): Pro
       entry.newPath ?? sidePath,
       entry.oldPath,
       MAX_REVIEW_IMAGE_PREVIEW_BYTES,
-      request.signal,
+      request.signal
     );
   } catch (error) {
     if (error instanceof ReviewImageAbortError || request.signal?.aborted) {
       // Nobody is listening; the status only matters to logs.
-      return reviewImageErrorResponse(499, { reason: "aborted", error: "The request was aborted" });
+      return reviewImageErrorResponse(499, {
+        reason: "aborted",
+        error: "The request was aborted",
+      });
     }
     return reviewImageErrorResponse(502, {
       reason: "fetch-failed",
-      error: error instanceof Error ? error.message : "Failed to read the image",
+      error:
+        error instanceof Error ? error.message : "Failed to read the image",
     });
   }
 
@@ -464,13 +550,19 @@ export async function handleReviewImageRequest(request: ReviewImageRequest): Pro
  */
 export function reviewImageBytesResponse(
   read: FileBytesRead,
-  ifNoneMatch?: string | null,
+  ifNoneMatch?: string | null
 ): ReviewImageResponse {
   switch (read.kind) {
     case "unavailable":
-      return reviewImageErrorResponse(400, { reason: "unavailable", error: "Image preview is unavailable for this review" });
+      return reviewImageErrorResponse(400, {
+        reason: "unavailable",
+        error: "Image preview is unavailable for this review",
+      });
     case "missing":
-      return reviewImageErrorResponse(404, { reason: "missing", error: "The file could not be found at this version" });
+      return reviewImageErrorResponse(404, {
+        reason: "missing",
+        error: "The file could not be found at this version",
+      });
     case "too-large":
       return reviewImageErrorResponse(413, {
         reason: "too-large",
@@ -488,11 +580,17 @@ export function reviewImageBytesResponse(
     });
   }
   if (isLfsPointer(bytes)) {
-    return reviewImageErrorResponse(415, { reason: "lfs-pointer", error: "The file is stored in Git LFS" });
+    return reviewImageErrorResponse(415, {
+      reason: "lfs-pointer",
+      error: "The file is stored in Git LFS",
+    });
   }
   const contentType = sniffImageContentType(bytes);
   if (!contentType) {
-    return reviewImageErrorResponse(415, { reason: "not-image", error: "The file is not a recognized image format" });
+    return reviewImageErrorResponse(415, {
+      reason: "not-image",
+      error: "The file is not a recognized image format",
+    });
   }
   const dims = readImageDimensions(bytes, contentType);
   if (dims && dims.width * dims.height > MAX_REVIEW_IMAGE_PREVIEW_PIXELS) {
@@ -512,7 +610,12 @@ export function reviewImageBytesResponse(
     "Content-Security-Policy": IMAGE_RESPONSE_CSP,
     "Cross-Origin-Resource-Policy": "same-origin",
     ...(read.etag ? { ETag: read.etag } : {}),
-    ...(dims ? { "X-Image-Width": String(dims.width), "X-Image-Height": String(dims.height) } : {}),
+    ...(dims
+      ? {
+          "X-Image-Width": String(dims.width),
+          "X-Image-Height": String(dims.height),
+        }
+      : {}),
   };
   if (read.etag && ifNoneMatch && ifNoneMatch === read.etag) {
     const { "Content-Length": _length, ...rest } = headers;

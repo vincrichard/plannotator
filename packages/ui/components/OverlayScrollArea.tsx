@@ -6,7 +6,7 @@ import {
   type CSSProperties,
   type ElementType,
   type ReactNode,
-} from 'react';
+} from "react";
 
 /**
  * Native scroll container.
@@ -29,17 +29,19 @@ export interface OverlayScrollAreaHandle {
   getViewport(): HTMLElement | null;
 }
 
-export interface OverlayScrollAreaProps
-  extends Omit<React.HTMLAttributes<HTMLElement>, 'children'> {
+export interface OverlayScrollAreaProps extends Omit<
+  React.HTMLAttributes<HTMLElement>,
+  "children"
+> {
   /** Root element tag (default 'div'). Use 'main' for the primary plan viewport. */
   element?: ElementType;
   children?: ReactNode;
   /** Fires with the scroll element on mount, and `null` on unmount. */
   onViewportReady?: (viewport: HTMLElement | null) => void;
   /** Horizontal overflow (default 'hidden'). */
-  overflowX?: 'hidden' | 'scroll' | 'visible' | 'auto';
+  overflowX?: "hidden" | "scroll" | "visible" | "auto";
   /** Vertical overflow (default 'auto'). */
-  overflowY?: 'hidden' | 'scroll' | 'visible' | 'auto';
+  overflowY?: "hidden" | "scroll" | "visible" | "auto";
 }
 
 export const OverlayScrollArea = forwardRef<
@@ -47,15 +49,15 @@ export const OverlayScrollArea = forwardRef<
   OverlayScrollAreaProps
 >(function OverlayScrollArea(
   {
-    element = 'div',
+    element = "div",
     children,
     onViewportReady,
-    overflowX = 'hidden',
-    overflowY = 'auto',
+    overflowX = "hidden",
+    overflowY = "auto",
     style,
     ...rest
   },
-  ref,
+  ref
 ) {
   const elRef = useRef<HTMLElement | null>(null);
   // Hold the latest callback without changing the ref-callback identity, so the

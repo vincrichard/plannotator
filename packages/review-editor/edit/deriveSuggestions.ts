@@ -1,4 +1,4 @@
-import { diffLines } from 'diff';
+import { diffLines } from "diff";
 
 /**
  * One contiguous changed region of an edit session, expressed as a suggestion
@@ -24,14 +24,14 @@ export interface SuggestionHunk {
  * versa) doesn't report every untouched line as changed. Suggestions are
  * emitted LF-only; the applying agent re-normalizes to the file's own style. */
 function normalize(content: string): string {
-  return content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  return content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
 
 function splitLines(content: string): string[] {
-  if (content === '') return [];
-  const lines = content.split('\n');
+  if (content === "") return [];
+  const lines = content.split("\n");
   // A trailing newline yields a final empty element that is not a real line.
-  if (lines[lines.length - 1] === '') lines.pop();
+  if (lines[lines.length - 1] === "") lines.pop();
   return lines;
 }
 
@@ -88,7 +88,10 @@ interface PendingHunk {
  * merging any violating hunk into its predecessor rather than ever returning
  * overlapping ranges.
  */
-export function deriveSuggestionHunks(preEditContent: string, editedContent: string): SuggestionHunk[] {
+export function deriveSuggestionHunks(
+  preEditContent: string,
+  editedContent: string
+): SuggestionHunk[] {
   const original = normalize(preEditContent);
   const edited = normalize(editedContent);
   if (original === edited) return [];
@@ -104,10 +107,12 @@ export function deriveSuggestionHunks(preEditContent: string, editedContent: str
   for (const part of parts) {
     const lines = splitLines(part.value);
     if (part.added) {
-      if (!current) current = { start: origLine, originalLines: [], suggestedLines: [] };
+      if (!current)
+        current = { start: origLine, originalLines: [], suggestedLines: [] };
       current.suggestedLines.push(...lines);
     } else if (part.removed) {
-      if (!current) current = { start: origLine, originalLines: [], suggestedLines: [] };
+      if (!current)
+        current = { start: origLine, originalLines: [], suggestedLines: [] };
       current.originalLines.push(...lines);
       origLine += lines.length;
     } else {
@@ -122,7 +127,8 @@ export function deriveSuggestionHunks(preEditContent: string, editedContent: str
 
   const lineCount = originalLines.length;
   const hunks: PendingHunk[] = [];
-  const prevEnd = () => (hunks.length > 0 ? hunks[hunks.length - 1].lineEnd : 0);
+  const prevEnd = () =>
+    hunks.length > 0 ? hunks[hunks.length - 1].lineEnd : 0;
 
   for (const region of regions) {
     const rawStart = region.start;
@@ -165,7 +171,7 @@ export function deriveSuggestionHunks(preEditContent: string, editedContent: str
               lineEnd: rawEnd,
               origLines: [anchor, ...region.originalLines],
               suggLines: [anchor],
-            },
+            }
       );
     } else if (canForward) {
       const anchor = originalLines[forwardLine - 1];
@@ -182,7 +188,7 @@ export function deriveSuggestionHunks(preEditContent: string, editedContent: str
               lineEnd: forwardLine,
               origLines: [...region.originalLines, anchor],
               suggLines: [anchor],
-            },
+            }
       );
     } else if (hunks.length > 0 && prevEnd() === rawStart - 1) {
       // Both anchor directions are taken (previous hunk claims the preceding
@@ -224,7 +230,7 @@ export function deriveSuggestionHunks(preEditContent: string, editedContent: str
   return folded.map((hunk) => ({
     lineStart: hunk.lineStart,
     lineEnd: hunk.lineEnd,
-    originalCode: hunk.origLines.join('\n'),
-    suggestedCode: hunk.suggLines.join('\n'),
+    originalCode: hunk.origLines.join("\n"),
+    suggestedCode: hunk.suggLines.join("\n"),
   }));
 }

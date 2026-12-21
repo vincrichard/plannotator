@@ -8,16 +8,20 @@
  * Same idiom as autoViewedCallSites.test.ts: which call sites pass the field
  * is only visible in the source.
  */
-import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { callArguments } from '../../../tests/helpers/source-text';
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-const APP = readFileSync(join(import.meta.dir, '..', 'App.tsx'), 'utf8');
+import { callArguments } from "../../../tests/helpers/source-text";
 
-test('every /api/feedback post carries draftGeneration', () => {
-  const calls = callArguments(APP, 'fetch').filter((args) => args.startsWith("'/api/feedback',"));
+const APP = readFileSync(join(import.meta.dir, "..", "App.tsx"), "utf8");
+
+test("every /api/feedback post carries draftGeneration", () => {
+  const calls = callArguments(APP, "fetch").filter((args) =>
+    args.startsWith("'/api/feedback',")
+  );
   // Sanity: the regex finds the agent-path and platform-path posts.
   expect(calls.length).toBeGreaterThanOrEqual(3);
-  for (const body of calls) expect(body).toContain('draftGeneration:getDraftGeneration()');
+  for (const body of calls)
+    expect(body).toContain("draftGeneration:getDraftGeneration()");
 });

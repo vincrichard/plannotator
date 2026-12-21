@@ -1,5 +1,13 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve as resolvePath, posix as pathPosix, sep } from "node:path";
+import {
+  dirname,
+  isAbsolute,
+  relative,
+  resolve as resolvePath,
+  posix as pathPosix,
+  sep,
+} from "node:path";
+
 import {
   htmlAssetContentType,
   refusesHiddenHtmlAssetPath,
@@ -21,15 +29,17 @@ export const MAX_HTML_ASSET_BYTES = 50 * 1024 * 1024;
  */
 export function htmlAssetContext(
   htmlFilePath: string,
-  folderPath?: string,
+  folderPath?: string
 ): { root: string; basePath: string; docDir: string | null } {
   const directory = dirname(resolvePath(htmlFilePath));
   const ownFolder = { root: directory, basePath: "", docDir: null };
-  if (!folderPath || !isWithinDirectory(htmlFilePath, folderPath)) return ownFolder;
+  if (!folderPath || !isWithinDirectory(htmlFilePath, folderPath))
+    return ownFolder;
   const root = realpathSync(folderPath);
   const documentDirectory = dirname(realpathSync(htmlFilePath));
   const basePath = relative(root, documentDirectory).split(sep).join("/");
-  if (basePath.split("/").some((segment) => segment.startsWith("."))) return ownFolder;
+  if (basePath.split("/").some((segment) => segment.startsWith(".")))
+    return ownFolder;
   return { root, basePath, docDir: documentDirectory };
 }
 
@@ -42,7 +52,11 @@ export function htmlAssetContext(
  * hidden or in the dotenv family. A symlink in the document's directory that
  * leads elsewhere in the folder is judged by the second rule.
  */
-export function folderSessionAssetAllowed(root: string, docDir: string, assetPath: string): boolean {
+export function folderSessionAssetAllowed(
+  root: string,
+  docDir: string,
+  assetPath: string
+): boolean {
   if (isWithinDirectory(resolvePath(root, assetPath), docDir)) return true;
   return !htmlAssetPathRefused(root, assetPath, refusesHiddenHtmlAssetPath);
 }
@@ -56,7 +70,7 @@ export function folderSessionAssetAllowed(root: string, docDir: string, assetPat
 export function htmlAssetPathRefused(
   root: string,
   assetPath: string,
-  refuse: (relativePath: string) => boolean,
+  refuse: (relativePath: string) => boolean
 ): boolean {
   if (refuse(assetPath)) return true;
   let real = resolvePath(root, assetPath);
@@ -70,11 +84,18 @@ export function htmlAssetPathRefused(
   return refuse(relative(realRoot, real).split(sep).join("/"));
 }
 
-export function inlineHtmlLocalAssets(html: string, htmlFilePath: string, folderPath?: string): string {
+export function inlineHtmlLocalAssets(
+  html: string,
+  htmlFilePath: string,
+  folderPath?: string
+): string {
   if (/^https?:\/\//i.test(htmlFilePath)) return html;
 
   try {
-    const { root, basePath, docDir } = htmlAssetContext(htmlFilePath, folderPath);
+    const { root, basePath, docDir } = htmlAssetContext(
+      htmlFilePath,
+      folderPath
+    );
     const activeCss = new Set<string>();
 
     const dataUrlFor = (assetPath: string): string | null => {
@@ -84,7 +105,8 @@ export function inlineHtmlLocalAssets(html: string, htmlFilePath: string, folder
 
         const resolved = resolvePath(root, assetPath);
         if (!isWithinDirectory(resolved, root)) return null;
-        if (docDir && !folderSessionAssetAllowed(root, docDir, assetPath)) return null;
+        if (docDir && !folderSessionAssetAllowed(root, docDir, assetPath))
+          return null;
         if (!existsSync(resolved)) return null;
 
         const stat = statSync(resolved);
@@ -98,7 +120,7 @@ export function inlineHtmlLocalAssets(html: string, htmlFilePath: string, folder
             const rewrittenCss = rewriteCssAssetReferences(
               bytes.toString("utf-8"),
               dataUrlFor,
-              cssBase === "." ? "" : cssBase,
+              cssBase === "." ? "" : cssBase
             );
             bytes = Buffer.from(rewrittenCss, "utf-8");
           } finally {
@@ -118,7 +140,10 @@ export function inlineHtmlLocalAssets(html: string, htmlFilePath: string, folder
     // a base nothing resolves against, so an embed renders EMPTY on the share
     // portal instead of resolving onto the portal's own catch-all and rendering
     // the app inside the frame (which is exactly the bug this fixes locally).
-    return rewriteHtmlAssetReferences(html, dataUrlFor, { inertBase: true, assetBasePath: basePath });
+    return rewriteHtmlAssetReferences(html, dataUrlFor, {
+      inertBase: true,
+      assetBasePath: basePath,
+    });
   } catch {
     return html;
   }
@@ -169,7 +194,7 @@ export function isWithinDirectory(filePath: string, root: string): boolean {
 export function resolveOpenInTarget(
   filePath: string,
   base: string | null,
-  resolveRoot?: () => string | string[],
+  resolveRoot?: () => string | string[]
 ): string | null {
   const provided = resolveRoot?.();
   const roots = (

@@ -1,4 +1,4 @@
-import { storage } from '@plannotator/ui/utils/storage';
+import { storage } from "@plannotator/ui/utils/storage";
 
 /**
  * One-time gate for the PR feedback-destination spotlight — the coachmark that
@@ -6,8 +6,8 @@ import { storage } from '@plannotator/ui/utils/storage';
  * switcher. Cookie-based, mirroring the other review first-run gates.
  * Versioned so a meaningful revision can re-show it.
  */
-const SPOTLIGHT_SEEN_KEY = 'plannotator-review-dest-spotlight-seen';
-const SPOTLIGHT_VERSION = '1';
+const SPOTLIGHT_SEEN_KEY = "plannotator-review-dest-spotlight-seen";
+const SPOTLIGHT_VERSION = "1";
 
 export function needsDestinationSpotlight(): boolean {
   return storage.getItem(SPOTLIGHT_SEEN_KEY) !== SPOTLIGHT_VERSION;

@@ -11,19 +11,19 @@ export class OpenCodePromptDeliveryError extends Error {
 }
 
 export function isOpenCodePromptDeliveryError(
-  error: unknown,
+  error: unknown
 ): error is OpenCodePromptDeliveryError {
-  return error instanceof OpenCodePromptDeliveryError
-    || (
-      error instanceof Error
-      && (error as Error & { code?: string }).code
-        === OPENCODE_PROMPT_DELIVERY_ERROR_CODE
-    );
+  return (
+    error instanceof OpenCodePromptDeliveryError ||
+    (error instanceof Error &&
+      (error as Error & { code?: string }).code ===
+        OPENCODE_PROMPT_DELIVERY_ERROR_CODE)
+  );
 }
 
 export function shouldFallbackAfterEmbeddedError(
   runtime: string,
-  error: unknown,
+  error: unknown
 ): boolean {
   return runtime !== "embedded" && !isOpenCodePromptDeliveryError(error);
 }

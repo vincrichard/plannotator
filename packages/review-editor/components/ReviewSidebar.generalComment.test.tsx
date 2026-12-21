@@ -16,9 +16,11 @@
  *    comment is not thrown away by the Esc ladder.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+
+import type { CodeAnnotation } from "@plannotator/ui/types";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { CodeAnnotation } from "@plannotator/ui/types";
+
 import { ReviewSidebar } from "./ReviewSidebar";
 
 const hasDom = typeof document !== "undefined";
@@ -60,23 +62,27 @@ async function renderSidebar(annotations: CodeAnnotation[]): Promise<void> {
         onNavigateToAnnotation={() => {}}
         onDeleteAnnotation={() => {}}
         onAddGeneralComment={(text) => added.push(text)}
-      />,
+      />
     );
   });
 }
 
 function addButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>("[data-add-general-comment]");
+  return document.querySelector<HTMLButtonElement>(
+    "[data-add-general-comment]"
+  );
 }
 
 function noteInput(): HTMLTextAreaElement | null {
   return document.querySelector<HTMLTextAreaElement>(
-    "[data-review-general-composer] [data-decision-note-input]",
+    "[data-review-general-composer] [data-decision-note-input]"
   );
 }
 
 function commitButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>("[data-general-comment-add]");
+  return document.querySelector<HTMLButtonElement>(
+    "[data-general-comment-add]"
+  );
 }
 
 async function openComposer(): Promise<void> {
@@ -87,7 +93,10 @@ async function typeNote(text: string): Promise<void> {
   const input = noteInput();
   if (!input) throw new Error("composer is not open");
   await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )!.set!;
     setter.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -126,7 +135,12 @@ describe.if(hasDom)("review sidebar + General comment", () => {
     // Mod+Enter commits too — same field contract as the decision composers.
     await act(async () => {
       noteInput()!.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }),
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
       );
     });
     expect(added).toEqual(["overall: needs a migration plan"]);
@@ -166,7 +180,11 @@ describe.if(hasDom)("review sidebar + General comment", () => {
     await typeNote("half-typed thought");
     await act(async () => {
       noteInput()!.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
       );
     });
     expect(noteInput()).toBeNull();

@@ -10,39 +10,54 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+
 import { useVimDocumentFocus } from "../../hooks/useVimDocumentFocus";
 import {
   isVimSelectionActionId,
   type VimSelectionHudContext,
 } from "../../shortcuts";
-import type { Annotation, EditorMode, HostDraft, ImageAttachment, InputMethod } from "../../types";
+import type {
+  Annotation,
+  EditorMode,
+  HostDraft,
+  ImageAttachment,
+  InputMethod,
+} from "../../types";
 import { AnnotationType } from "../../types";
 import { copyTextPreservingFocus } from "../../utils/clipboard";
-import { elementIdentityForAskAI } from "../../utils/parser";
 import { getIdentity } from "../../utils/identity";
+import type { MentionSource } from "../../utils/mentions";
+import { elementIdentityForAskAI } from "../../utils/parser";
 import { THUMBS_UP_LABEL } from "../../utils/quickLabels";
+import type { SelectionAction } from "../../utils/selectionActions";
 import {
   createVimHudCommand,
   getVimHudPhase,
   type VimHudCommand,
 } from "../../utils/vimHud";
 import { AnnotationToolbar } from "../AnnotationToolbar";
-import type { SelectionAction } from "../../utils/selectionActions";
-import type { MentionSource } from "../../utils/mentions";
 import { AttachmentsButton } from "../AttachmentsButton";
 import {
   CommentPopover,
   type CommentAskAIHandler,
   type CommentTargetChip,
 } from "../CommentPopover";
-import { VimKeyHud } from "../VimKeyHud";
 import type { ViewerHandle } from "../Viewer";
+import { VimKeyHud } from "../VimKeyHud";
+import { buildSyncNumbering } from "./annotationNumbering";
 import {
   computeComposerYield,
   distanceToRect,
   type ComposerYieldState,
 } from "./composerYield";
-import { buildSyncNumbering } from "./annotationNumbering";
+import {
+  THEME_TOKENS,
+  buildSrcdocInjection,
+  buildThemeTokenPayload,
+  hasHostThemeOptIn,
+  injectIntoHead,
+  resolveBridgeScriptUrl,
+} from "./srcdoc";
 import { mergeUnanchoredIds } from "./unanchored";
 import {
   MAX_PAGE_URL_LENGTH,
@@ -52,14 +67,6 @@ import {
   useHtmlAnnotation,
   type HtmlLiveSession,
 } from "./useHtmlAnnotation";
-import {
-  THEME_TOKENS,
-  buildSrcdocInjection,
-  buildThemeTokenPayload,
-  hasHostThemeOptIn,
-  injectIntoHead,
-  resolveBridgeScriptUrl,
-} from "./srcdoc";
 
 const PREFIX = "plannotator-bridge-";
 
@@ -78,10 +85,12 @@ function isLightTheme(): boolean {
 }
 
 function isBridgeReadyMessage(value: unknown): boolean {
-  return typeof value === "object"
-    && value !== null
-    && "type" in value
-    && value.type === `${PREFIX}ready`;
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "type" in value &&
+    value.type === `${PREFIX}ready`
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -89,15 +98,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function parseVimSelectionHudContext(
-  value: unknown,
+  value: unknown
 ): VimSelectionHudContext | null {
-  return value === "inactive"
-    || value === "block"
-    || value === "inline"
-    || value === "text"
-    || value === "visual"
-    || value === "visual-block"
-    || value === "action"
+  return value === "inactive" ||
+    value === "block" ||
+    value === "inline" ||
+    value === "text" ||
+    value === "visual" ||
+    value === "visual-block" ||
+    value === "action"
     ? value
     : null;
 }
@@ -110,17 +119,15 @@ interface VimBridgeCommand {
 
 function parseVimBridgeCommand(value: unknown): VimBridgeCommand | null {
   if (
-    !isRecord(value)
-    || value.type !== `${PREFIX}vim-command`
-    || !isVimSelectionActionId(value.actionId)
-    || typeof value.key !== "string"
+    !isRecord(value) ||
+    value.type !== `${PREFIX}vim-command` ||
+    !isVimSelectionActionId(value.actionId) ||
+    typeof value.key !== "string"
   ) {
     return null;
   }
   const context = parseVimSelectionHudContext(value.context);
-  return context
-    ? { actionId: value.actionId, key: value.key, context }
-    : null;
+  return context ? { actionId: value.actionId, key: value.key, context } : null;
 }
 
 function parseVimBridgeState(value: unknown): VimSelectionHudContext | null {
@@ -130,9 +137,9 @@ function parseVimBridgeState(value: unknown): VimSelectionHudContext | null {
 }
 
 function parseVimBridgeHelp(value: unknown): boolean | null {
-  return isRecord(value)
-    && value.type === `${PREFIX}vim-help`
-    && typeof value.open === "boolean"
+  return isRecord(value) &&
+    value.type === `${PREFIX}vim-help` &&
+    typeof value.open === "boolean"
     ? value.open
     : null;
 }
@@ -163,20 +170,25 @@ export type BridgeUnavailableInfo =
     };
 
 /** User-facing message for the in-surface error banner. */
-export function formatBridgeUnavailableMessage(info: BridgeUnavailableInfo): string {
+export function formatBridgeUnavailableMessage(
+  info: BridgeUnavailableInfo
+): string {
   if (info.kind === "timeout") {
     return `Annotation tools did not load: the bridge script at ${info.url} sent no ready signal within ${info.timeoutMs} ms. The page is shown without annotation. Check that the URL is reachable and that your Content Security Policy allows script-src for that origin.`;
   }
-  const reported = info.reportedVersion === undefined ? "no version" : `version ${info.reportedVersion}`;
+  const reported =
+    info.reportedVersion === undefined
+      ? "no version"
+      : `version ${info.reportedVersion}`;
   return `Annotation tools may not work: this viewer expects bridge protocol version ${info.expectedVersion}, but the script at ${info.url} reported ${reported}. Serve the bridge-script asset from the same @plannotator/ui version as the viewer.`;
 }
 
 function parseVimBridgeCopy(value: unknown): string | null {
-  return isRecord(value)
-    && value.type === `${PREFIX}vim-copy`
-    && typeof value.text === "string"
-    && value.text.length > 0
-    && value.text.length <= MAX_VIM_COPY_TEXT_LENGTH
+  return isRecord(value) &&
+    value.type === `${PREFIX}vim-copy` &&
+    typeof value.text === "string" &&
+    value.text.length > 0 &&
+    value.text.length <= MAX_VIM_COPY_TEXT_LENGTH
     ? value.text
     : null;
 }
@@ -295,7 +307,7 @@ export interface HtmlViewerProps {
   /** scrollIntoView behavior when a selected annotation is scrolled into
    *  view inside the page. Default 'smooth'; pass 'auto' to carry the
    *  parent's reduced-motion preference across the iframe boundary. */
-  scrollBehavior?: 'smooth' | 'auto';
+  scrollBehavior?: "smooth" | "auto";
   /** Accessible iframe title. */
   title?: string;
   /**
@@ -413,7 +425,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       onHostDraft,
       hostNavigates = false,
     },
-    ref,
+    ref
   ) => {
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const globalCommentButtonRef = useRef<HTMLButtonElement>(null);
@@ -424,7 +436,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     const [iframeFocused, setIframeFocused] = useState(false);
     const [vimBridgePhase, setVimBridgePhase] =
       useState<VimSelectionHudContext>("inactive");
-    const [vimHudCommand, setVimHudCommand] = useState<VimHudCommand | null>(null);
+    const [vimHudCommand, setVimHudCommand] = useState<VimHudCommand | null>(
+      null
+    );
     const [vimHelpOpen, setVimHelpOpen] = useState(false);
     const vimHudSequenceRef = useRef(0);
     const vimHudActive = !readOnly && vimModeEnabled && vimHudEnabled;
@@ -475,16 +489,20 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
 
     // Host theming is opt-in per document (Plannotator-generated artifacts tag
     // themselves); arbitrary HTML renders untouched, like a standalone tab.
-    const hostTheme = useMemo(() => !liveMode && hasHostThemeOptIn(rawHtml), [liveMode, rawHtml]);
+    const hostTheme = useMemo(
+      () => !liveMode && hasHostThemeOptIn(rawHtml),
+      [liveMode, rawHtml]
+    );
 
     // The URL path is srcdoc-only: live mode has the proxy inject the bridge.
     // Resolved against THIS document's base before it is written into the
     // srcdoc, so a framed page's own <base href> can never re-anchor it.
     const bridgeUrl = useMemo(
-      () => (!liveMode && bridgeScriptUrl
-        ? resolveBridgeScriptUrl(bridgeScriptUrl, document.baseURI)
-        : undefined),
-      [liveMode, bridgeScriptUrl],
+      () =>
+        !liveMode && bridgeScriptUrl
+          ? resolveBridgeScriptUrl(bridgeScriptUrl, document.baseURI)
+          : undefined,
+      [liveMode, bridgeScriptUrl]
     );
     const bridgeUrlRef = useRef(bridgeUrl);
     bridgeUrlRef.current = bridgeUrl;
@@ -504,7 +522,8 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // Error state for the bridgeScriptUrl path only: the inline path never
     // sets it (no timer, and a version mismatch there can only be a forged
     // message, which is warned about and otherwise ignored).
-    const [bridgeError, setBridgeError] = useState<BridgeUnavailableInfo | null>(null);
+    const [bridgeError, setBridgeError] =
+      useState<BridgeUnavailableInfo | null>(null);
     // A version-mismatch banner is dismissible (the older bridge keeps
     // working); reset whenever the error itself changes.
     const [bridgeErrorDismissed, setBridgeErrorDismissed] = useState(false);
@@ -537,31 +556,38 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       if (bridgeError) onBridgeUnavailableRef.current?.(bridgeError);
     }, [bridgeError]);
 
-    const handleResize = useCallback((height: number) => {
-      if (liveMode) return; // live surfaces are full-viewport; height is ignored
-      setIframeHeight(height);
-    }, [liveMode]);
+    const handleResize = useCallback(
+      (height: number) => {
+        if (liveMode) return; // live surfaces are full-viewport; height is ignored
+        setIframeHeight(height);
+      },
+      [liveMode]
+    );
 
     // Composer yield while shift-selecting (multi-target drafts): fade the
     // composer as the pointer approaches, click-through when over it. Pointer
     // positions arrive from parent mousemoves AND from the bridge (the iframe
     // consumes moves over the page, so the bridge relays them).
-    const [composerYield, setComposerYield] = useState<ComposerYieldState>("none");
+    const [composerYield, setComposerYield] =
+      useState<ComposerYieldState>("none");
     const composerYieldRef = useRef(composerYield);
     composerYieldRef.current = composerYield;
     const shiftHeldRef = useRef(false);
 
-    const handleYieldPointer = useCallback((clientX: number, clientY: number) => {
-      if (!shiftHeldRef.current) return;
-      const popover = document.querySelector("[data-comment-popover]");
-      if (!popover) return;
-      const rect = popover.getBoundingClientRect();
-      const next = computeComposerYield(
-        composerYieldRef.current,
-        distanceToRect(clientX, clientY, rect),
-      );
-      if (next !== composerYieldRef.current) setComposerYield(next);
-    }, []);
+    const handleYieldPointer = useCallback(
+      (clientX: number, clientY: number) => {
+        if (!shiftHeldRef.current) return;
+        const popover = document.querySelector("[data-comment-popover]");
+        if (!popover) return;
+        const rect = popover.getBoundingClientRect();
+        const next = computeComposerYield(
+          composerYieldRef.current,
+          distanceToRect(clientX, clientY, rect)
+        );
+        if (next !== composerYieldRef.current) setComposerYield(next);
+      },
+      []
+    );
 
     const handleBridgePointer = useCallback(
       (x: number, y: number, shift: boolean) => {
@@ -578,7 +604,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         if (!iframeRect) return;
         handleYieldPointer(iframeRect.left + x, iframeRect.top + y);
       },
-      [handleYieldPointer],
+      [handleYieldPointer]
     );
 
     // Unanchored union: the bridge reports ids with no live representation,
@@ -609,34 +635,46 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // last-delivered key is reset so the new document's first answer is
     // delivered even when it equals the old one. First mount is not a swap.
     const awaitingReadyRef = useRef(false);
-    const documentIdentityRef = useRef<{ rawHtml: string; src: string | undefined } | null>(null);
+    const documentIdentityRef = useRef<{
+      rawHtml: string;
+      src: string | undefined;
+    } | null>(null);
     const previousIdentity = documentIdentityRef.current;
-    if (previousIdentity && (previousIdentity.rawHtml !== rawHtml || previousIdentity.src !== src)) {
+    if (
+      previousIdentity &&
+      (previousIdentity.rawHtml !== rawHtml || previousIdentity.src !== src)
+    ) {
       awaitingReadyRef.current = true;
       bridgeReportedRef.current = false;
       lastDeliveredUnanchoredRef.current = "[]";
       bridgeUnanchoredRef.current = [];
     }
     documentIdentityRef.current = { rawHtml, src };
-    const deliverUnanchored = useCallback((ids: string[], onlyIfChanged: boolean) => {
-      const key = JSON.stringify(ids);
-      if (onlyIfChanged && key === lastDeliveredUnanchoredRef.current) return;
-      lastDeliveredUnanchoredRef.current = key;
-      onUnanchoredChangeRef.current?.(ids);
-    }, []);
-    const handleBridgeUnanchored = useCallback((ids: string[]) => {
-      if (awaitingReadyRef.current) return;
-      bridgeUnanchoredRef.current = ids;
-      bridgeReportedRef.current = true;
-      deliverUnanchored(
-        mergeUnanchoredIds({
-          bridgeIds: ids,
-          annotations: annotationsRef.current,
-          createdIds: createdIdsRef.current,
-        }),
-        false,
-      );
-    }, [deliverUnanchored]);
+    const deliverUnanchored = useCallback(
+      (ids: string[], onlyIfChanged: boolean) => {
+        const key = JSON.stringify(ids);
+        if (onlyIfChanged && key === lastDeliveredUnanchoredRef.current) return;
+        lastDeliveredUnanchoredRef.current = key;
+        onUnanchoredChangeRef.current?.(ids);
+      },
+      []
+    );
+    const handleBridgeUnanchored = useCallback(
+      (ids: string[]) => {
+        if (awaitingReadyRef.current) return;
+        bridgeUnanchoredRef.current = ids;
+        bridgeReportedRef.current = true;
+        deliverUnanchored(
+          mergeUnanchoredIds({
+            bridgeIds: ids,
+            annotations: annotationsRef.current,
+            createdIds: createdIdsRef.current,
+          }),
+          false
+        );
+      },
+      [deliverUnanchored]
+    );
 
     const hook = useHtmlAnnotation({
       iframeRef,
@@ -666,11 +704,12 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           annotations,
           createdIds: hook.createdAnnotationIds,
         }),
-        true,
+        true
       );
     }, [annotations, hook.createdAnnotationIds, deliverUnanchored]);
 
-    const multiSelectActive = !readOnly && !!hook.commentPopover && hook.draftTargets.length > 0;
+    const multiSelectActive =
+      !readOnly && !!hook.commentPopover && hook.draftTargets.length > 0;
 
     // Track Shift while a multi-select draft composer is open; releasing it
     // (or losing window focus) always restores the composer.
@@ -721,7 +760,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // in the identity lines the feedback export prints (no outline).
     const askAIElementDetail = useMemo(
       () => elementIdentityForAskAI(hook.draftTargets) || undefined,
-      [hook.draftTargets],
+      [hook.draftTargets]
     );
 
     // Registered in the commit that inserts the iframe (a layout effect), so
@@ -760,7 +799,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
                     url,
                     expectedVersion: verdict.expected,
                     reportedVersion: verdict.reported,
-                  },
+                  }
             );
           }
           setIframeReadyVersion((version) => version + 1);
@@ -772,9 +811,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           if (live && isRecord(e.data)) {
             const pageUrl = e.data.pageUrl;
             if (
-              typeof pageUrl === "string"
-              && pageUrl.length > 0
-              && pageUrl.length <= MAX_PAGE_URL_LENGTH
+              typeof pageUrl === "string" &&
+              pageUrl.length > 0 &&
+              pageUrl.length <= MAX_PAGE_URL_LENGTH
             ) {
               onPageChangeRef.current?.(pageUrl);
             }
@@ -801,10 +840,12 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           // armed, and at most one step per STEP_MESSAGE_MIN_INTERVAL_MS (a
           // page cannot push itself out of view by posting in a loop).
           const dir = e.data.dir;
-          if (!annotateModeActiveRef.current || (dir !== 1 && dir !== -1)) return;
+          if (!annotateModeActiveRef.current || (dir !== 1 && dir !== -1))
+            return;
           if (document.activeElement !== iframeRef.current) return;
           const now = Date.now();
-          if (now - lastStepAtRef.current < STEP_MESSAGE_MIN_INTERVAL_MS) return;
+          if (now - lastStepAtRef.current < STEP_MESSAGE_MIN_INTERVAL_MS)
+            return;
           lastStepAtRef.current = now;
           onStepRef.current?.(dir);
           return;
@@ -813,10 +854,10 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         if (vimCopy !== null) {
           const iframe = iframeRef.current;
           if (
-            !readOnly
-            && vimModeEnabled
-            && iframe
-            && document.activeElement === iframe
+            !readOnly &&
+            vimModeEnabled &&
+            iframe &&
+            document.activeElement === iframe
           ) {
             copyTextPreservingFocus(vimCopy, iframe);
           }
@@ -836,12 +877,14 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         const vimCommand = parseVimBridgeCommand(e.data);
         if (vimCommand) {
           vimHudSequenceRef.current += 1;
-          setVimHudCommand(createVimHudCommand(
-            vimHudSequenceRef.current,
-            vimCommand.actionId,
-            vimCommand.key,
-            vimCommand.context,
-          ));
+          setVimHudCommand(
+            createVimHudCommand(
+              vimHudSequenceRef.current,
+              vimCommand.actionId,
+              vimCommand.key,
+              vimCommand.context
+            )
+          );
         }
       }
       window.addEventListener("message", handler);
@@ -857,9 +900,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
 
     const handleVimHelpOpenChange = useCallback((open: boolean) => {
       setVimHelpOpen(open);
-      postToBridge(
-        { type: `${PREFIX}set-vim-help`, open },
-      );
+      postToBridge({ type: `${PREFIX}set-vim-help`, open });
     }, []);
 
     const handleVimHudFocusLeave = useCallback(() => {
@@ -873,15 +914,14 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       if (document.activeElement === iframe) return false;
       iframe.focus({ preventScroll: true });
       if (document.activeElement !== iframe) return false;
-      postToBridge(
-        { type: `${PREFIX}focus-vim` },
-      );
+      postToBridge({ type: `${PREFIX}focus-vim` });
       return true;
     }, [readOnly, vimModeEnabled]);
 
     useVimDocumentFocus({
       enabled: !readOnly && vimModeEnabled,
-      blocked: !!hook.toolbarState || !!hook.commentPopover || !!hook.quickLabelPicker,
+      blocked:
+        !!hook.toolbarState || !!hook.commentPopover || !!hook.quickLabelPicker,
       focusDocument: focusVimDocument,
     });
 
@@ -892,7 +932,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     const forCurrentPage = useCallback(
       (anns: Annotation[]) =>
         anns.filter((a) => !a.pageUrl || a.pageUrl === currentPageUrl),
-      [currentPageUrl],
+      [currentPageUrl]
     );
 
     useEffect(() => {
@@ -914,7 +954,10 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // has no URL, so the fragment is replayed once its bridge is ready.
     useEffect(() => {
       if (iframeReadyVersion === 0 || !initialFragment) return;
-      postToBridge({ type: `${PREFIX}scroll-to-fragment`, fragment: initialFragment });
+      postToBridge({
+        type: `${PREFIX}scroll-to-fragment`,
+        fragment: initialFragment,
+      });
     }, [iframeReadyVersion, initialFragment, postToBridge]);
 
     // Live page navigation with a ready iframe: explicitly clear the previous
@@ -953,18 +996,17 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // order is only a pre-sync fallback.
     useEffect(() => {
       if (iframeReadyVersion === 0) return;
-      postToBridge(
-        { type: `${PREFIX}sync-annotations`, annotations: buildSyncNumbering(annotations) },
-      );
+      postToBridge({
+        type: `${PREFIX}sync-annotations`,
+        annotations: buildSyncNumbering(annotations),
+      });
     }, [iframeReadyVersion, annotations]);
 
     // Tell the bridge the current input method (drag vs pinpoint). Re-posts on
     // ready (fresh iframe) and whenever the user switches it in the toolstrip.
     useEffect(() => {
       if (iframeReadyVersion === 0) return;
-      postToBridge(
-        { type: `${PREFIX}set-input-method`, method: inputMethod },
-      );
+      postToBridge({ type: `${PREFIX}set-input-method`, method: inputMethod });
     }, [iframeReadyVersion, inputMethod]);
 
     // Tell the bridge whether Annotate is armed. Same re-post pattern as
@@ -972,9 +1014,10 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // and bridge re-injection without ever reloading the iframe.
     useEffect(() => {
       if (iframeReadyVersion === 0) return;
-      postToBridge(
-        { type: `${PREFIX}set-annotate-mode`, active: annotateModeActive },
-      );
+      postToBridge({
+        type: `${PREFIX}set-annotate-mode`,
+        active: annotateModeActive,
+      });
     }, [iframeReadyVersion, annotateModeActive]);
 
     // A native host decides link navigations itself (`hostNavigates`).
@@ -990,18 +1033,28 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     useEffect(() => {
       if (readOnly || !annotateModeActive || !onAnnotateModeExit) return;
       const overlayOpen =
-        !!hook.toolbarState || !!hook.commentPopover || !!hook.quickLabelPicker || !!globalCommentPopover;
+        !!hook.toolbarState ||
+        !!hook.commentPopover ||
+        !!hook.quickLabelPicker ||
+        !!globalCommentPopover;
       const onKeyDown = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (e.key !== "Escape" || e.defaultPrevented) return;
         if (overlayOpen) return;
         // A text field or dialog owns its own Escape.
         const target = e.target as HTMLElement | null;
-        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-        if (document.querySelector('[data-plannotator-confirm-dialog="true"]')) return;
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable)
+        )
+          return;
+        if (document.querySelector('[data-plannotator-confirm-dialog="true"]'))
+          return;
         onAnnotateModeExit();
       };
-      window.addEventListener('keydown', onKeyDown);
-      return () => window.removeEventListener('keydown', onKeyDown);
+      window.addEventListener("keydown", onKeyDown);
+      return () => window.removeEventListener("keydown", onKeyDown);
     }, [
       readOnly,
       annotateModeActive,
@@ -1015,54 +1068,59 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     useEffect(() => {
       if (iframeReadyVersion === 0) return;
       const iframe = iframeRef.current;
-      postToBridge(
-        {
-          type: `${PREFIX}set-vim-mode`,
-          enabled: !readOnly && vimModeEnabled,
-          hudEnabled: vimHudEnabled,
-          mode,
-        },
-      );
-      if (!readOnly && vimModeEnabled && iframe && iframe === document.activeElement) {
+      postToBridge({
+        type: `${PREFIX}set-vim-mode`,
+        enabled: !readOnly && vimModeEnabled,
+        hudEnabled: vimHudEnabled,
+        mode,
+      });
+      if (
+        !readOnly &&
+        vimModeEnabled &&
+        iframe &&
+        iframe === document.activeElement
+      ) {
         // The initial parent focus can land before the sandbox bridge is ready.
         // Reassert it after configuration so raw HTML enters BLOCK immediately,
         // matching the Markdown surface instead of waiting for the first key.
-        postToBridge(
-          { type: `${PREFIX}focus-vim` },
-        );
+        postToBridge({ type: `${PREFIX}focus-vim` });
       }
     }, [iframeReadyVersion, mode, readOnly, vimHudEnabled, vimModeEnabled]);
 
     const vimOverlayWasOpenRef = useRef(false);
     useEffect(() => {
-      const overlayOpen = !!hook.toolbarState || !!hook.commentPopover || !!hook.quickLabelPicker;
+      const overlayOpen =
+        !!hook.toolbarState || !!hook.commentPopover || !!hook.quickLabelPicker;
       const wasOpen = vimOverlayWasOpenRef.current;
       vimOverlayWasOpenRef.current = overlayOpen;
       if (
-        !readOnly
-        && vimModeEnabled
-        && wasOpen
-        && !overlayOpen
-        && (document.activeElement === document.body || document.activeElement === null)
+        !readOnly &&
+        vimModeEnabled &&
+        wasOpen &&
+        !overlayOpen &&
+        (document.activeElement === document.body ||
+          document.activeElement === null)
       ) {
         iframeRef.current?.focus({ preventScroll: true });
-        postToBridge(
-          { type: `${PREFIX}focus-vim` },
-        );
+        postToBridge({ type: `${PREFIX}focus-vim` });
       }
-    }, [hook.commentPopover, hook.quickLabelPicker, hook.toolbarState, readOnly, vimModeEnabled]);
+    }, [
+      hook.commentPopover,
+      hook.quickLabelPicker,
+      hook.toolbarState,
+      readOnly,
+      vimModeEnabled,
+    ]);
 
     useEffect(() => {
       if (iframeReadyVersion === 0) return;
       function sendTheme() {
-        postToBridge(
-          {
-            type: `${PREFIX}theme`,
-            tokens: buildThemeTokenPayload(readThemeTokens(), hostTheme),
-            isLight: isLightTheme(),
-            hostTheme,
-          },
-        );
+        postToBridge({
+          type: `${PREFIX}theme`,
+          tokens: buildThemeTokenPayload(readThemeTokens(), hostTheme),
+          isLight: isLightTheme(),
+          hostTheme,
+        });
       }
       sendTheme();
       const observer = new MutationObserver(sendTheme);
@@ -1085,7 +1143,11 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     }));
 
     const handleGlobalCommentSubmit = useCallback(
-      (text: string, images?: ImageAttachment[], mentions?: readonly string[]) => {
+      (
+        text: string,
+        images?: ImageAttachment[],
+        mentions?: readonly string[]
+      ) => {
         if (readOnly) return;
         onAddAnnotation({
           id: `global-${Date.now()}`,
@@ -1102,14 +1164,15 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         });
         setGlobalCommentPopover(null);
       },
-      [onAddAnnotation, readOnly],
+      [onAddAnnotation, readOnly]
     );
 
     useEffect(() => {
       if (readOnly) setGlobalCommentPopover(null);
     }, [readOnly]);
 
-    const hasActionButtons = !readOnly || Boolean(diffAvailable && onToggleDiff);
+    const hasActionButtons =
+      !readOnly || Boolean(diffAvailable && onToggleDiff);
 
     // Document-level controls (attachments + global comment). Shared between the
     // normal layout (bar above the card) and full-viewport (floating overlay), so
@@ -1119,11 +1182,25 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         {diffAvailable && onToggleDiff && (
           <button
             onClick={onToggleDiff}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${diffActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted"}`}
-            title={diffActive ? "Hide changes vs previous version" : "Show changes vs previous version"}
+            className={`flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${diffActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted"}`}
+            title={
+              diffActive
+                ? "Hide changes vs previous version"
+                : "Show changes vs previous version"
+            }
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-9L21 3m0 0l-4.5 4.5M21 3H7.5" />
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-9L21 3m0 0l-4.5 4.5M21 3H7.5"
+              />
             </svg>
             <span>{diffActive ? "Hide changes" : "Show changes"}</span>
           </button>
@@ -1144,11 +1221,21 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
               if (!anchorEl) return;
               setGlobalCommentPopover({ anchorEl, contextText: "" });
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted rounded-md transition-colors cursor-pointer"
+            className="text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
             title="Add global comment"
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 011.037-.443 48.282 48.282 0 005.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 011.037-.443 48.282 48.282 0 005.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"
+              />
             </svg>
             <span>Comment</span>
           </button>
@@ -1159,41 +1246,53 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     return (
       <>
         <div
-          className={`relative w-full${fullViewport ? " h-full flex flex-col" : ""}`}
+          className={`relative w-full${fullViewport ? " flex h-full flex-col" : ""}`}
           style={fullViewport ? undefined : { maxWidth: maxWidth ?? undefined }}
         >
           {/* Action bar — above the iframe in normal mode (outside overflow:hidden). */}
           {!fullViewport && hasActionButtons && (
-            <div data-print-hide className="flex justify-end gap-1 md:gap-2 mb-2">
+            <div
+              data-print-hide
+              className="mb-2 flex justify-end gap-1 md:gap-2"
+            >
               {actionButtons}
             </div>
           )}
 
           <article
             data-print-region="article"
-            className={fullViewport ? "relative overflow-hidden w-full flex-1" : "relative bg-card rounded-xl shadow-xl overflow-hidden w-full"}
+            className={
+              fullViewport
+                ? "relative w-full flex-1 overflow-hidden"
+                : "bg-card relative w-full overflow-hidden rounded-xl shadow-xl"
+            }
           >
             {/* Armed affordance: a subtle accent ring floats over the iframe
                 while Annotate is armed (hosts that wire the toggle only).
                 Overlaid + pointer-transparent, so it never shifts layout and
                 never eats a click; an inset shadow on the article itself
                 would paint UNDER the covering iframe. */}
-            {!readOnly && annotateModeActive && (onAnnotateModeExit || onAnnotateModeToggle) && (
-              <div
-                aria-hidden
-                data-print-hide
-                data-annotate-armed-ring
-                className="pointer-events-none absolute inset-0 z-10"
-                style={{ boxShadow: "inset 0 0 0 2px color-mix(in srgb, var(--primary) 45%, transparent)" }}
-              />
-            )}
+            {!readOnly &&
+              annotateModeActive &&
+              (onAnnotateModeExit || onAnnotateModeToggle) && (
+                <div
+                  aria-hidden
+                  data-print-hide
+                  data-annotate-armed-ring
+                  className="pointer-events-none absolute inset-0 z-10"
+                  style={{
+                    boxShadow:
+                      "inset 0 0 0 2px color-mix(in srgb, var(--primary) 45%, transparent)",
+                  }}
+                />
+              )}
             {/* Full-viewport mode has no card chrome, so float the same controls
                 over the top-right of the iframe (with a backdrop so they read over
                 any HTML). The selection toolbar is portaled separately. */}
             {fullViewport && !hideControls && hasActionButtons && (
               <div
                 data-print-hide
-                className="absolute top-3 right-3 z-10 flex items-center gap-1 md:gap-2 rounded-lg border border-border/50 bg-background/80 px-1.5 py-1 shadow-md backdrop-blur-sm"
+                className="border-border/50 bg-background/80 absolute top-3 right-3 z-10 flex items-center gap-1 rounded-lg border px-1.5 py-1 shadow-md backdrop-blur-sm md:gap-2"
               >
                 {actionButtons}
               </div>
@@ -1204,39 +1303,58 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
                 page renders in; the page itself stays visible. A host that
                 renders its own notice from onBridgeUnavailable passes
                 bridgeErrorDisplay="none" and no strip is rendered at all. */}
-            {bridgeError && !bridgeErrorDismissed && bridgeErrorDisplay !== "none" && (
-              <div
-                role="alert"
-                data-print-hide
-                data-bridge-error={bridgeError.kind}
-                className="absolute inset-x-0 top-0 z-20 border-b border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive backdrop-blur-sm"
-                style={{ display: "flex", alignItems: "flex-start", gap: 8 }}
-              >
-                <span style={{ flex: 1 }}>{formatBridgeUnavailableMessage(bridgeError)}</span>
-                {/* Only the mismatch state is dismissible: the older bridge
+            {bridgeError &&
+              !bridgeErrorDismissed &&
+              bridgeErrorDisplay !== "none" && (
+                <div
+                  role="alert"
+                  data-print-hide
+                  data-bridge-error={bridgeError.kind}
+                  className="border-destructive/40 bg-destructive/10 text-destructive absolute inset-x-0 top-0 z-20 border-b px-3 py-2 text-xs backdrop-blur-sm"
+                  style={{ display: "flex", alignItems: "flex-start", gap: 8 }}
+                >
+                  <span style={{ flex: 1 }}>
+                    {formatBridgeUnavailableMessage(bridgeError)}
+                  </span>
+                  {/* Only the mismatch state is dismissible: the older bridge
                     still works there. A timeout leaves a dead surface, so
                     that banner stays. Inline styles on purpose: hosts that
                     build the guides.show viewer scan this file for utility
                     classes, and this banner must not grow that stylesheet. */}
-                {bridgeError.kind === "version-mismatch" && (
-                  <button
-                    type="button"
-                    data-bridge-error-dismiss
-                    aria-label="Dismiss"
-                    style={{ flexShrink: 0, borderRadius: 4, padding: "2px 6px", fontWeight: 500, cursor: "pointer", background: "transparent", border: "1px solid currentColor", color: "inherit" }}
-                    onClick={() => setBridgeErrorDismissed(true)}
-                  >
-                    Dismiss
-                  </button>
-                )}
-              </div>
-            )}
+                  {bridgeError.kind === "version-mismatch" && (
+                    <button
+                      type="button"
+                      data-bridge-error-dismiss
+                      aria-label="Dismiss"
+                      style={{
+                        flexShrink: 0,
+                        borderRadius: 4,
+                        padding: "2px 6px",
+                        fontWeight: 500,
+                        cursor: "pointer",
+                        background: "transparent",
+                        border: "1px solid currentColor",
+                        color: "inherit",
+                      }}
+                      onClick={() => setBridgeErrorDismissed(true)}
+                    >
+                      Dismiss
+                    </button>
+                  )}
+                </div>
+              )}
             {/* Live proxied-app mode navigates a real loopback origin: no
                 sandbox (the user's own app needs cookies, storage, and
                 same-origin XHR) and no srcdoc. Srcdoc mode is unchanged. */}
             <iframe
               ref={iframeRef}
-              {...(src ? { src } : { srcDoc: srcdoc, sandbox: "allow-scripts" + (hostNavigates ? " allow-popups" : "") })}
+              {...(src
+                ? { src }
+                : {
+                    srcDoc: srcdoc,
+                    sandbox:
+                      "allow-scripts" + (hostNavigates ? " allow-popups" : ""),
+                  })}
               style={{
                 width: "100%",
                 height: fullViewport ? "100%" : `${iframeHeight}px`,
@@ -1249,8 +1367,8 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
               onFocus={() => setIframeFocused(true)}
               onBlur={(event) => {
                 if (
-                  event.relatedTarget instanceof Element
-                  && event.relatedTarget.closest('[data-vim-key-hud]')
+                  event.relatedTarget instanceof Element &&
+                  event.relatedTarget.closest("[data-vim-key-hud]")
                 ) {
                   return;
                 }
@@ -1260,13 +1378,11 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           </article>
         </div>
 
-        {vimHudActive
-          && (vimHelpOpen || (
-            vimHudKeyPanelEnabled
-            && vimBridgePhase !== "inactive"
-          ))
-          && (iframeFocused || vimBridgePhase === "action" || vimHelpOpen)
-          && createPortal(
+        {vimHudActive &&
+          (vimHelpOpen ||
+            (vimHudKeyPanelEnabled && vimBridgePhase !== "inactive")) &&
+          (iframeFocused || vimBridgePhase === "action" || vimHelpOpen) &&
+          createPortal(
             <VimKeyHud
               command={vimHudCommand}
               phase={getVimHudPhase(vimBridgePhase, vimHudCommand?.actionId)}
@@ -1276,18 +1392,19 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
               onHide={
                 onVimHudKeyPanelChange
                   ? () => {
-                    handleVimHelpOpenChange(false);
-                    onVimHudKeyPanelChange(false);
-                  }
+                      handleVimHelpOpenChange(false);
+                      onVimHudKeyPanelChange(false);
+                    }
                   : undefined
               }
               onFocusLeave={handleVimHudFocusLeave}
             />,
-            document.body,
+            document.body
           )}
 
         {/* Toolbar portal */}
-        {!readOnly && hook.toolbarState &&
+        {!readOnly &&
+          hook.toolbarState &&
           createPortal(
             <AnnotationToolbar
               positionMode="center-above"
@@ -1302,17 +1419,19 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
               selectionActions={selectionActions}
               selectionActionsIcon={selectionActionsIcon}
               onQuickLabel={(label) => {
-                if (label.id === THUMBS_UP_LABEL.id) hook.handleQuickLabel(label);
+                if (label.id === THUMBS_UP_LABEL.id)
+                  hook.handleQuickLabel(label);
               }}
               onAnnotate={hook.handleAnnotate}
               onRequestComment={hook.handleRequestComment}
               onClose={hook.handleToolbarClose}
             />,
-            document.body,
+            document.body
           )}
 
         {/* Comment popover portal */}
-        {!readOnly && hook.commentPopover &&
+        {!readOnly &&
+          hook.commentPopover &&
           createPortal(
             <CommentPopover
               anchorEl={hook.commentPopover.anchorEl}
@@ -1333,21 +1452,28 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
               askAIContext={{
                 kind: "selection",
                 label: "Selected HTML",
-                text: hook.commentPopover.selectedText ?? hook.commentPopover.contextText,
+                text:
+                  hook.commentPopover.selectedText ??
+                  hook.commentPopover.contextText,
                 ...(askAIElementDetail ? { detail: askAIElementDetail } : {}),
               }}
               targetChips={targetChips}
-              onRemoveTargetChip={targetChips ? hook.removeDraftTarget : undefined}
-              onHoverTargetChip={targetChips ? hook.flashDraftTarget : undefined}
+              onRemoveTargetChip={
+                targetChips ? hook.removeDraftTarget : undefined
+              }
+              onHoverTargetChip={
+                targetChips ? hook.flashDraftTarget : undefined
+              }
               refocusToken={targetChips ? hook.composerFocusToken : undefined}
               captureStrayKeys={multiSelectActive}
               yieldState={multiSelectActive ? composerYield : undefined}
             />,
-            document.body,
+            document.body
           )}
 
         {/* Global comment popover portal */}
-        {!readOnly && globalCommentPopover &&
+        {!readOnly &&
+          globalCommentPopover &&
           createPortal(
             <CommentPopover
               anchorEl={globalCommentPopover.anchorEl}
@@ -1360,11 +1486,11 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
               onAskAI={onAskAI}
               askAIContext={{ kind: "general", label: "Document" }}
             />,
-            document.body,
+            document.body
           )}
       </>
     );
-  },
+  }
 );
 
 HtmlViewer.displayName = "HtmlViewer";

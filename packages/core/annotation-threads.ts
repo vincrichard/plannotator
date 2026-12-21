@@ -29,7 +29,10 @@ export interface ThreadableAnnotation {
 }
 
 /** The id `item` points at when that target could be a parent: present, and not itself. */
-function replyTarget<T extends ThreadableAnnotation>(item: T, byId: Map<string, T>): string | null {
+function replyTarget<T extends ThreadableAnnotation>(
+  item: T,
+  byId: Map<string, T>
+): string | null {
   const target = typeof item.inReplyTo === "string" ? item.inReplyTo : null;
   if (!target || target === item.id || !byId.has(target)) return null;
   return target;
@@ -41,7 +44,7 @@ function replyTarget<T extends ThreadableAnnotation>(item: T, byId: Map<string, 
  * O(n): ids are classified once, with path compression along each chain.
  */
 export function resolveReplyParents<T extends ThreadableAnnotation>(
-  items: readonly T[],
+  items: readonly T[]
 ): Map<string, string | null> {
   const byId = new Map<string, T>();
   for (const item of items) byId.set(item.id, item);
@@ -88,9 +91,11 @@ export function resolveReplyParents<T extends ThreadableAnnotation>(
  * root), keyed by id, in one linear pass over `parents`. Panels sort threads
  * by this so a reply sits at its root's position on the timeline.
  */
-export function resolveThreadRootTimestamps<T extends ThreadableAnnotation & { createdA: number }>(
+export function resolveThreadRootTimestamps<
+  T extends ThreadableAnnotation & { createdA: number },
+>(
   items: readonly T[],
-  parents: ReadonlyMap<string, string | null> = resolveReplyParents(items),
+  parents: ReadonlyMap<string, string | null> = resolveReplyParents(items)
 ): Map<string, number> {
   const byId = new Map<string, T>();
   for (const item of items) byId.set(item.id, item);
@@ -130,7 +135,7 @@ export function resolveThreadRootTimestamps<T extends ThreadableAnnotation & { c
 export function validateReplyTarget(
   all: readonly ThreadableAnnotation[],
   id: string,
-  inReplyTo: unknown,
+  inReplyTo: unknown
 ): string | null {
   if (inReplyTo === undefined || inReplyTo === null) return null;
   if (typeof inReplyTo !== "string" || inReplyTo.length === 0) {
@@ -154,7 +159,8 @@ export function validateReplyTarget(
     }
     if (seen.has(current.id)) break; // pre-existing cycle elsewhere; not ours to close
     seen.add(current.id);
-    const next = typeof current.inReplyTo === "string" ? current.inReplyTo : null;
+    const next =
+      typeof current.inReplyTo === "string" ? current.inReplyTo : null;
     current = next ? byId.get(next) : undefined;
   }
   return null;

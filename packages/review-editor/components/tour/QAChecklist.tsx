@@ -1,7 +1,8 @@
-import React from 'react';
-import { motion } from 'motion/react';
-import { Checkbox } from '@base-ui/react/checkbox';
-import type { TourQAItem, TourStop } from '../../hooks/tour/useTourData';
+import { Checkbox } from "@base-ui/react/checkbox";
+import { motion } from "motion/react";
+import React from "react";
+
+import type { TourQAItem, TourStop } from "../../hooks/tour/useTourData";
 
 interface QAChecklistProps {
   items: TourQAItem[];
@@ -30,16 +31,20 @@ export const QAChecklist: React.FC<QAChecklistProps> = ({
       {items.map((item, i) => (
         <motion.label
           key={i}
-          className="flex items-start gap-3 py-2 px-1 rounded-md hover:bg-muted/20 transition-colors cursor-pointer"
+          className="hover:bg-muted/20 flex cursor-pointer items-start gap-3 rounded-md px-1 py-2 transition-colors"
           variants={{
             hidden: { opacity: 0, y: 4 },
-            visible: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 220, damping: 24 } },
+            visible: {
+              opacity: 1,
+              y: 0,
+              transition: { type: "spring", stiffness: 220, damping: 24 },
+            },
           }}
         >
           <Checkbox.Root
             checked={checked[i] ?? false}
             onCheckedChange={() => onToggle(i)}
-            className="tour-checkbox mt-0.5 w-[18px] h-[18px] rounded-[4px] flex-shrink-0 border border-foreground/25 dark:border-border/50 bg-muted/40 dark:bg-background shadow-[inset_0_0_0_1px_rgba(0,0,0,0.02)] dark:shadow-none data-checked:bg-primary data-checked:border-primary data-checked:shadow-none flex items-center justify-center"
+            className="tour-checkbox border-foreground/25 dark:border-border/50 bg-muted/40 dark:bg-background data-checked:bg-primary data-checked:border-primary mt-0.5 flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-[4px] border shadow-[inset_0_0_0_1px_rgba(0,0,0,0.02)] data-checked:shadow-none dark:shadow-none"
           >
             <Checkbox.Indicator>
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -54,19 +59,21 @@ export const QAChecklist: React.FC<QAChecklistProps> = ({
             </Checkbox.Indicator>
           </Checkbox.Root>
 
-          <div className="flex-1 min-w-0">
+          <div className="min-w-0 flex-1">
             <span
               className={`text-sm leading-relaxed transition-[opacity,text-decoration] duration-150 ${
-                checked[i] ? 'line-through opacity-50 text-foreground/50' : 'text-foreground'
+                checked[i]
+                  ? "text-foreground/50 line-through opacity-50"
+                  : "text-foreground"
               }`}
             >
               {item.question}
             </span>
             {item.stop_indices.length > 0 && (
-              <span className="ml-2 text-[10px] text-muted-foreground/50">
+              <span className="text-muted-foreground/50 ml-2 text-[10px]">
                 {item.stop_indices.map((si, j) => (
                   <React.Fragment key={si}>
-                    {j > 0 && ', '}
+                    {j > 0 && ", "}
                     <button
                       onClick={(e) => {
                         e.preventDefault();

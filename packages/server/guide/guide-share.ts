@@ -23,7 +23,11 @@
  */
 import { compress } from "@plannotator/shared/compress";
 import { encrypt } from "@plannotator/shared/crypto";
-import { GUIDE_SHARE_KEY_PARAM, type GuideSnapshot, type GuideViewerAssets } from "@plannotator/shared/guide-format";
+import {
+  GUIDE_SHARE_KEY_PARAM,
+  type GuideSnapshot,
+  type GuideViewerAssets,
+} from "@plannotator/shared/guide-format";
 
 export type GuideShareMode = "encrypted" | "plain";
 
@@ -68,25 +72,38 @@ export class GuideShareError extends Error {
 }
 
 /** Reachable host, HTTP error → a message the CLI and the UI can show as-is. */
-async function describeHttpError(res: Response, verb: string): Promise<GuideShareError> {
+async function describeHttpError(
+  res: Response,
+  verb: string
+): Promise<GuideShareError> {
   let body: Record<string, unknown> = {};
   try {
     const parsed: unknown = await res.json();
-    if (parsed && typeof parsed === "object") body = parsed as Record<string, unknown>;
+    if (parsed && typeof parsed === "object")
+      body = parsed as Record<string, unknown>;
   } catch {
     // Not JSON (a proxy page, an empty body): fall through to the status text.
   }
   const hostMessage = typeof body.error === "string" ? body.error : undefined;
   if (res.status === 413) {
-    const max = typeof body.maxBytes === "number" ? ` (limit ${(body.maxBytes / (1024 * 1024)).toFixed(0)} MB)` : "";
-    return new GuideShareError(`Guide is too large for the share service${max}. Download the portable file instead.`, 413);
+    const max =
+      typeof body.maxBytes === "number"
+        ? ` (limit ${(body.maxBytes / (1024 * 1024)).toFixed(0)} MB)`
+        : "";
+    return new GuideShareError(
+      `Guide is too large for the share service${max}. Download the portable file instead.`,
+      413
+    );
   }
   const detail = hostMessage
     ? typeof body.path === "string" && typeof body.message === "string"
       ? `${hostMessage} (${body.path}: ${body.message})`
       : hostMessage
     : res.statusText || `HTTP ${res.status}`;
-  return new GuideShareError(`Could not ${verb} the guide: ${detail}`, res.status);
+  return new GuideShareError(
+    `Could not ${verb} the guide: ${detail}`,
+    res.status
+  );
 }
 
 /**
@@ -102,14 +119,25 @@ async function callService(
   serviceUrl: string,
   path: string,
   init: RequestInit,
-  verb: string,
+  verb: string
 ): Promise<Response> {
   const target = `${serviceUrl}${path}`;
   try {
-    return await doFetch(target, { ...init, signal: init.signal ?? AbortSignal.timeout(GUIDE_SHARE_REQUEST_TIMEOUT_MS) });
+    return await doFetch(target, {
+      ...init,
+      signal:
+        init.signal ?? AbortSignal.timeout(GUIDE_SHARE_REQUEST_TIMEOUT_MS),
+    });
   } catch (e) {
-    const reason = e instanceof Error ? (e.name === "TimeoutError" ? `no response within ${GUIDE_SHARE_REQUEST_TIMEOUT_MS / 1000}s` : e.message) : String(e);
-    throw new GuideShareError(`Guide share service unreachable at ${serviceUrl}: ${reason}`);
+    const reason =
+      e instanceof Error
+        ? e.name === "TimeoutError"
+          ? `no response within ${GUIDE_SHARE_REQUEST_TIMEOUT_MS / 1000}s`
+          : e.message
+        : String(e);
+    throw new GuideShareError(
+      `Guide share service unreachable at ${serviceUrl}: ${reason}`
+    );
   }
 }
 
@@ -123,10 +151,15 @@ function utf8Bytes(text: string): number {
  * the returned `url` carries the key in its fragment. Throws `GuideShareError`
  * on any failure — never returns a half result.
  */
-export async function shareGuide(snapshot: GuideSnapshot, opts: ShareGuideOptions): Promise<ShareGuideResult> {
+export async function shareGuide(
+  snapshot: GuideSnapshot,
+  opts: ShareGuideOptions
+): Promise<ShareGuideResult> {
   // shortcut: the hosted viewer does not support focused blocks yet; remove when that viewer is deployed.
   if (snapshot.guide.focused) {
-    throw new GuideShareError("The hosted viewer does not support focused guide blocks yet. Download the portable guide instead; it includes every code block and works offline.");
+    throw new GuideShareError(
+      "The hosted viewer does not support focused guide blocks yet. Download the portable guide instead; it includes every code block and works offline."
+    );
   }
   const doFetch = opts.fetch ?? fetch;
   let data: string;
@@ -149,25 +182,44 @@ export async function shareGuide(snapshot: GuideSnapshot, opts: ShareGuideOption
     doFetch,
     opts.serviceUrl,
     "/api/g",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
-    "share",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    "share"
   );
-  if (res.status !== 201 && res.status !== 200) throw await describeHttpError(res, "share");
+  if (res.status !== 201 && res.status !== 200)
+    throw await describeHttpError(res, "share");
   let created: Record<string, unknown>;
   try {
     created = (await res.json()) as Record<string, unknown>;
   } catch {
-    throw new GuideShareError("Could not share the guide: the share service returned an unreadable response", res.status);
+    throw new GuideShareError(
+      "Could not share the guide: the share service returned an unreadable response",
+      res.status
+    );
   }
-  if (typeof created.id !== "string" || typeof created.url !== "string" || typeof created.deleteToken !== "string") {
-    throw new GuideShareError("Could not share the guide: the share service returned an incomplete response", res.status);
+  if (
+    typeof created.id !== "string" ||
+    typeof created.url !== "string" ||
+    typeof created.deleteToken !== "string"
+  ) {
+    throw new GuideShareError(
+      "Could not share the guide: the share service returned an incomplete response",
+      res.status
+    );
   }
-  const url = key ? `${created.url}#${GUIDE_SHARE_KEY_PARAM}=${key}` : created.url;
+  const url = key
+    ? `${created.url}#${GUIDE_SHARE_KEY_PARAM}=${key}`
+    : created.url;
   return {
     id: created.id,
     url,
     deleteToken: created.deleteToken,
-    ...(typeof created.expiresAt === "string" ? { expiresAt: created.expiresAt } : {}),
+    ...(typeof created.expiresAt === "string"
+      ? { expiresAt: created.expiresAt }
+      : {}),
     bytes: utf8Bytes(data),
   };
 }
@@ -183,18 +235,30 @@ export interface UnshareGuideOptions {
  * removed or expired), 401 when the token is wrong, or without a status when
  * the host is unreachable.
  */
-export async function unshareGuide(id: string, deleteToken: string, opts: UnshareGuideOptions): Promise<void> {
+export async function unshareGuide(
+  id: string,
+  deleteToken: string,
+  opts: UnshareGuideOptions
+): Promise<void> {
   const doFetch = opts.fetch ?? fetch;
   const res = await callService(
     doFetch,
     opts.serviceUrl,
     `/api/g/${encodeURIComponent(id)}`,
     { method: "DELETE", headers: { Authorization: `Bearer ${deleteToken}` } },
-    "remove",
+    "remove"
   );
   if (res.status === 204 || res.status === 200) return;
-  if (res.status === 404) throw new GuideShareError("No shared guide with that id (already removed or expired)", 404);
-  if (res.status === 401) throw new GuideShareError("The share service rejected the delete token", 401);
+  if (res.status === 404)
+    throw new GuideShareError(
+      "No shared guide with that id (already removed or expired)",
+      404
+    );
+  if (res.status === 401)
+    throw new GuideShareError(
+      "The share service rejected the delete token",
+      401
+    );
   throw await describeHttpError(res, "remove");
 }
 
@@ -206,15 +270,22 @@ export async function unshareGuide(id: string, deleteToken: string, opts: Unshar
  * the delete.
  */
 export async function unshareBeforeDelete(
-  share: { id: string; url: string; deleteToken: string; serviceUrl: string } | undefined,
-  doFetch?: typeof fetch,
+  share:
+    | { id: string; url: string; deleteToken: string; serviceUrl: string }
+    | undefined,
+  doFetch?: typeof fetch
 ): Promise<void> {
   if (!share) return;
   try {
-    await unshareGuide(share.id, share.deleteToken, { serviceUrl: share.serviceUrl, fetch: doFetch });
+    await unshareGuide(share.id, share.deleteToken, {
+      serviceUrl: share.serviceUrl,
+      fetch: doFetch,
+    });
   } catch (e) {
     if (e instanceof GuideShareError && e.status === 404) return;
     const reason = e instanceof Error ? e.message : String(e);
-    console.error(`[guide] Could not remove the share link ${share.url} (${reason}). Remove it with: plannotator guide unshare ${share.id} --token ${share.deleteToken}`);
+    console.error(
+      `[guide] Could not remove the share link ${share.url} (${reason}). Remove it with: plannotator guide unshare ${share.id} --token ${share.deleteToken}`
+    );
   }
 }

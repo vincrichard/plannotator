@@ -1,4 +1,5 @@
 import { classifyFindingPlacement } from "@plannotator/shared/external-annotation";
+
 import { toRelativePath } from "./path-utils";
 
 /**
@@ -49,12 +50,14 @@ export function transformSeverityFindings(
   source: string,
   author: string,
   cwd?: string,
-  pathTransform?: (path: string) => string,
+  pathTransform?: (path: string) => string
 ): ReviewAnnotationInput[] {
   return findings.map((f) => {
     const rawFile = typeof f.file === "string" ? f.file : "";
     const filePath = rawFile
-      ? (pathTransform ? pathTransform(toRelativePath(rawFile, cwd)) : toRelativePath(rawFile, cwd))
+      ? pathTransform
+        ? pathTransform(toRelativePath(rawFile, cwd))
+        : toRelativePath(rawFile, cwd)
       : "";
     const placement = classifyFindingPlacement(filePath, f.line, f.end_line);
     return {

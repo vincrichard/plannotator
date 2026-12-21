@@ -1,16 +1,17 @@
-import React, { useMemo, useCallback } from 'react';
-import type { Block, Annotation } from '../types';
-import {
-  buildTocHierarchy,
-  getAnnotationCountBySection,
-  type TocItem,
-} from '../utils/annotationHelpers';
+import React, { useMemo, useCallback } from "react";
+
 import {
   getScrollViewportRect,
   getScrollViewportTop,
   scrollViewportTo,
   useScrollViewport,
-} from '../hooks/useScrollViewport';
+} from "../hooks/useScrollViewport";
+import type { Block, Annotation } from "../types";
+import {
+  buildTocHierarchy,
+  getAnnotationCountBySection,
+  type TocItem,
+} from "../utils/annotationHelpers";
 
 interface TableOfContentsProps {
   blocks: Block[];
@@ -43,12 +44,12 @@ function flattenToc(items: TocItem[]): TocItem[] {
 // H1 flush + near-full strength, H2/H3 indented and dimmed to muted. Active row
 // is a soft neutral surface tint (not a loud primary fill).
 function itemClasses(level: number, isActive: boolean): string {
-  const indent = level <= 1 ? '' : level === 2 ? 'ml-3' : 'ml-6';
+  const indent = level <= 1 ? "" : level === 2 ? "ml-3" : "ml-6";
   const tone = isActive
-    ? 'bg-surface-1 text-foreground'
+    ? "bg-surface-1 text-foreground"
     : level <= 1
-      ? 'text-foreground/80 hover:bg-surface-1/70'
-      : 'text-muted-foreground hover:bg-surface-1/70';
+      ? "text-foreground/80 hover:bg-surface-1/70"
+      : "text-muted-foreground hover:bg-surface-1/70";
   return `${indent} ${tone}`;
 }
 
@@ -57,7 +58,7 @@ export function TableOfContents({
   annotations,
   activeId,
   onNavigate,
-  className = '',
+  className = "",
   style,
   linkedDocFilepath,
   onLinkedDocBack,
@@ -83,15 +84,22 @@ export function TableOfContents({
   const handleNavigate = useCallback(
     (blockId: string) => {
       onNavigate(blockId);
-      const target = (scrollViewport ?? document).querySelector(`[data-block-id="${blockId}"]`);
+      const target = (scrollViewport ?? document).querySelector(
+        `[data-block-id="${blockId}"]`
+      );
       if (target && scrollViewport) {
         const scrollContainer = scrollViewport;
         const headerOffset = 80; // sticky header (h-12) + breathing room
         const containerRect = getScrollViewportRect(scrollContainer);
         const targetRect = target.getBoundingClientRect();
         const offsetPosition =
-          getScrollViewportTop(scrollContainer) + (targetRect.top - containerRect.top) - headerOffset;
-        scrollViewportTo(scrollContainer, { top: offsetPosition, behavior: 'smooth' });
+          getScrollViewportTop(scrollContainer) +
+          (targetRect.top - containerRect.top) -
+          headerOffset;
+        scrollViewportTo(scrollContainer, {
+          top: offsetPosition,
+          behavior: "smooth",
+        });
       }
     },
     [onNavigate, scrollViewport]
@@ -110,29 +118,47 @@ export function TableOfContents({
       // Use ?? not || — an explicit empty string from a caller means "I'm
       // managing my own container styling" (e.g. SidebarContainer wrapping
       // us in an OverlayScrollArea), which should NOT trigger the default.
-      className={className ?? 'bg-card/50 backdrop-blur-sm border-r border-border overflow-y-auto'}
+      className={
+        className ??
+        "bg-card/50 border-border overflow-y-auto border-r backdrop-blur-sm"
+      }
       aria-label="Table of contents"
       style={style}
     >
       <div className="p-1.5">
         {linkedDocFilepath && (
-          <div className="mb-2 px-0.5 pb-1.5 border-b border-border/50">
+          <div className="border-border/50 mb-2 border-b px-0.5 pb-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-medium text-primary/80">Viewing</span>
+              <span className="text-primary/80 text-[10px] font-medium">
+                Viewing
+              </span>
               {onLinkedDocBack && (
                 <button
                   onClick={onLinkedDocBack}
-                  className="flex items-center gap-0.5 text-[10px] font-medium text-primary hover:text-primary/80 transition-colors"
+                  className="text-primary hover:text-primary/80 flex items-center gap-0.5 text-[10px] font-medium transition-colors"
                 >
-                  <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                  <svg
+                    className="h-2.5 w-2.5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2.5}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
+                    />
                   </svg>
-                  Back to {backLabel || 'plan'}
+                  Back to {backLabel || "plan"}
                 </button>
               )}
             </div>
-            <p className="text-[11px] text-foreground/70 truncate mt-0.5" title={linkedDocFilepath}>
-              {linkedDocFilepath.split('/').pop()}
+            <p
+              className="text-foreground/70 mt-0.5 truncate text-[11px]"
+              title={linkedDocFilepath}
+            >
+              {linkedDocFilepath.split("/").pop()}
             </p>
           </div>
         )}
@@ -144,15 +170,15 @@ export function TableOfContents({
                 key={item.id}
                 type="button"
                 onClick={() => handleNavigate(item.id)}
-                aria-current={isActive ? 'location' : undefined}
-                className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] font-medium leading-snug transition-colors ${itemClasses(
+                aria-current={isActive ? "location" : undefined}
+                className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] leading-snug font-medium transition-colors ${itemClasses(
                   item.level,
                   isActive
                 )}`}
               >
                 <span className="line-clamp-2">{item.content}</span>
                 {item.annotationCount > 0 && (
-                  <span className="ml-1 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary/10 px-1 font-mono text-[9px] text-primary">
+                  <span className="bg-primary/10 text-primary ml-1 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[9px]">
                     {item.annotationCount}
                   </span>
                 )}

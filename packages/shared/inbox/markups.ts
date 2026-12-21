@@ -15,14 +15,26 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join, sep } from "node:path";
+
 import { sniffImageContentType } from "../review-image";
 import { InboxError } from "./schema";
 
 export const MARKUPS_DIR = "markups";
 
-const EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+const EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+};
 const NAME_RE = /^[0-9a-f]{64}\.(png|jpg|webp)$/;
 
 export function inboxMarkupsDir(inboxDirPath: string): string {
@@ -34,10 +46,17 @@ export function isInboxMarkupName(name: string): boolean {
 }
 
 /** Keep a marked-up image (PNG, JPEG or WebP by its bytes), once. Returns its absolute path and file name. */
-export function writeInboxMarkup(inboxDirPath: string, bytes: Uint8Array): { path: string; name: string; contentType: string } {
+export function writeInboxMarkup(
+  inboxDirPath: string,
+  bytes: Uint8Array
+): { path: string; name: string; contentType: string } {
   const contentType = sniffImageContentType(bytes);
   const ext = contentType ? EXTENSIONS[contentType] : undefined;
-  if (!contentType || !ext) throw new InboxError("validation_error", "body: a PNG, JPEG or WebP image.");
+  if (!contentType || !ext)
+    throw new InboxError(
+      "validation_error",
+      "body: a PNG, JPEG or WebP image."
+    );
   const sha = createHash("sha256").update(bytes).digest("hex");
   const name = `${sha}.${ext}`;
   const dir = inboxMarkupsDir(inboxDirPath);
@@ -52,7 +71,10 @@ export function writeInboxMarkup(inboxDirPath: string, bytes: Uint8Array): { pat
 }
 
 /** A markup's bytes by its file name, or null. */
-export function readInboxMarkup(inboxDirPath: string, name: string): { bytes: Buffer; contentType: string } | null {
+export function readInboxMarkup(
+  inboxDirPath: string,
+  name: string
+): { bytes: Buffer; contentType: string } | null {
   if (!isInboxMarkupName(name)) return null;
   try {
     const bytes = readFileSync(join(inboxMarkupsDir(inboxDirPath), name));
@@ -64,13 +86,19 @@ export function readInboxMarkup(inboxDirPath: string, name: string): { bytes: Bu
 }
 
 /** The markup file names an annotation's `images` name (paths under the markups dir). */
-export function inboxMarkupNamesOf(inboxDirPath: string, annotation: Record<string, unknown>): string[] {
+export function inboxMarkupNamesOf(
+  inboxDirPath: string,
+  annotation: Record<string, unknown>
+): string[] {
   const images = annotation.images;
   if (!Array.isArray(images)) return [];
   const dir = inboxMarkupsDir(inboxDirPath);
   const out: string[] = [];
   for (const image of images) {
-    const path = image && typeof image === "object" ? (image as { path?: unknown }).path : undefined;
+    const path =
+      image && typeof image === "object"
+        ? (image as { path?: unknown }).path
+        : undefined;
     if (typeof path !== "string" || !path.startsWith(`${dir}${sep}`)) continue;
     const name = path.slice(dir.length + 1);
     if (isInboxMarkupName(name)) out.push(name);
@@ -79,7 +107,10 @@ export function inboxMarkupNamesOf(inboxDirPath: string, annotation: Record<stri
 }
 
 /** Remove these markups (by file name): the deleted records' markups no remaining annotation names. */
-export function removeInboxMarkups(inboxDirPath: string, names: readonly string[]): void {
+export function removeInboxMarkups(
+  inboxDirPath: string,
+  names: readonly string[]
+): void {
   for (const name of names) {
     if (!isInboxMarkupName(name)) continue;
     try {

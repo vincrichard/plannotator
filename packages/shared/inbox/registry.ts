@@ -22,9 +22,19 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
+
 import { isInboxHealth, type InboxHealth } from "@plannotator/core/inbox-types";
+
 import { inboxDir } from "./schema";
 
 export const INBOX_REGISTRY_FILE = "inbox.json";
@@ -63,7 +73,12 @@ export interface InboxRegistryEntry {
    * its tailnet-only loopback listener), kept after a stop whose take-down
    * failed so the next start or `uninstall --purge` can take it down.
    */
-  tailscale?: { url: string | null; error: string | null; https_port?: number; proxy_port?: number };
+  tailscale?: {
+    url: string | null;
+    error: string | null;
+    https_port?: number;
+    proxy_port?: number;
+  };
 }
 
 export function inboxRegistryPath(dataDir: string): string {
@@ -107,7 +122,10 @@ export function readInboxRegistry(dataDir: string): InboxRegistryEntry | null {
 }
 
 /** Write the entry atomically (temp file, then rename), owner-only. */
-export function writeInboxRegistry(dataDir: string, entry: InboxRegistryEntry): void {
+export function writeInboxRegistry(
+  dataDir: string,
+  entry: InboxRegistryEntry
+): void {
   const dir = inboxDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = inboxRegistryPath(dataDir);
@@ -140,7 +158,7 @@ export function writeInboxRegistry(dataDir: string, entry: InboxRegistryEntry): 
 export function updateOwnInboxRegistry(
   dataDir: string,
   serverSession: string,
-  change: (entry: InboxRegistryEntry) => void,
+  change: (entry: InboxRegistryEntry) => void
 ): boolean {
   const current = readInboxRegistry(dataDir);
   if (current?.serverSession !== serverSession) return false;
@@ -162,7 +180,8 @@ function errnoOf(error: unknown): string | undefined {
   return (error as NodeJS.ErrnoException | undefined)?.code;
 }
 
-const isMissing = (code: string | undefined) => code === "ENOENT" || code === "ENOTDIR";
+const isMissing = (code: string | undefined) =>
+  code === "ENOENT" || code === "ENOTDIR";
 
 /**
  * Whether the running Inbox `serverSession` still has its data: `inbox.json`
@@ -177,7 +196,10 @@ const isMissing = (code: string | undefined) => code === "ENOENT" || code === "E
  * Unlike `readInboxRegistry` (null on anything, for callers that only ask
  * "is there an entry"), this keeps the errno.
  */
-export function probeInboxData(dataDir: string, serverSession: string): InboxDataProbe {
+export function probeInboxData(
+  dataDir: string,
+  serverSession: string
+): InboxDataProbe {
   const dir = inboxDir(dataDir);
   const path = inboxRegistryPath(dataDir);
   let text: string;
@@ -185,14 +207,18 @@ export function probeInboxData(dataDir: string, serverSession: string): InboxDat
     text = readFileSync(path, "utf8");
   } catch (error) {
     const code = errnoOf(error);
-    if (!isMissing(code)) return { state: "unknown", detail: `${path}: ${code ?? String(error)}` };
+    if (!isMissing(code))
+      return { state: "unknown", detail: `${path}: ${code ?? String(error)}` };
     let folderGone = false;
     try {
       statSync(dir);
     } catch (folderError) {
       folderGone = isMissing(errnoOf(folderError));
     }
-    return { state: "gone", reason: folderGone ? `its data folder ${dir} is gone` : `${path} is gone` };
+    return {
+      state: "gone",
+      reason: folderGone ? `its data folder ${dir} is gone` : `${path} is gone`,
+    };
   }
   let value: unknown;
   try {
@@ -200,8 +226,13 @@ export function probeInboxData(dataDir: string, serverSession: string): InboxDat
   } catch {
     return { state: "unknown", detail: `${path} does not parse` };
   }
-  if (!isEntry(value)) return { state: "unknown", detail: `${path} is not an Inbox entry` };
-  if (value.serverSession !== serverSession) return { state: "gone", reason: `another Inbox (pid ${value.pid}) owns ${dir} now` };
+  if (!isEntry(value))
+    return { state: "unknown", detail: `${path} is not an Inbox entry` };
+  if (value.serverSession !== serverSession)
+    return {
+      state: "gone",
+      reason: `another Inbox (pid ${value.pid}) owns ${dir} now`,
+    };
   return { state: "ok" };
 }
 
@@ -222,29 +253,43 @@ type HealthProbe =
   /** Refused, or an answer that is not an Inbox's. */
   | { kind: "none" };
 
-async function probeInboxHealth(port: number, timeoutMs: number): Promise<HealthProbe> {
+async function probeInboxHealth(
+  port: number,
+  timeoutMs: number
+): Promise<HealthProbe> {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/inbox/health`, {
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return { kind: "none" };
     const body: unknown = await response.json();
-    return isInboxHealth(body) ? { kind: "health", health: body } : { kind: "none" };
+    return isInboxHealth(body)
+      ? { kind: "health", health: body }
+      : { kind: "none" };
   } catch (error) {
     const name = (error as { name?: string } | null)?.name;
-    return name === "TimeoutError" || name === "AbortError" ? { kind: "timeout" } : { kind: "none" };
+    return name === "TimeoutError" || name === "AbortError"
+      ? { kind: "timeout" }
+      : { kind: "none" };
   }
 }
 
 /** `GET /api/inbox/health` on the entry's loopback port, or null when nothing answers as an Inbox. */
-export async function fetchInboxHealth(port: number, timeoutMs = 2000): Promise<InboxHealth | null> {
+export async function fetchInboxHealth(
+  port: number,
+  timeoutMs = 2000
+): Promise<InboxHealth | null> {
   const probe = await probeInboxHealth(port, timeoutMs);
   return probe.kind === "health" ? probe.health : null;
 }
 
 export type InboxStatus =
   | { state: "missing" }
-  | { state: "stopped"; entry: InboxRegistryEntry; reason: "dead_pid" | "no_answer" | "other_session" }
+  | {
+      state: "stopped";
+      entry: InboxRegistryEntry;
+      reason: "dead_pid" | "no_answer" | "other_session";
+    }
   /**
    * The registry's pid is alive and its port accepted the health request but
    * did not answer in time: an Inbox that is busy or paused, not a stopped
@@ -255,18 +300,25 @@ export type InboxStatus =
   | { state: "running"; entry: InboxRegistryEntry; health: InboxHealth };
 
 /** Read the registry and check it against the process and the port. */
-export async function inboxStatus(dataDir: string, timeoutMs = 2000): Promise<InboxStatus> {
+export async function inboxStatus(
+  dataDir: string,
+  timeoutMs = 2000
+): Promise<InboxStatus> {
   const entry = readInboxRegistry(dataDir);
   if (!entry) return { state: "missing" };
   const probe = await probeInboxHealth(entry.port, timeoutMs);
   if (probe.kind === "health") {
-    if (probe.health.serverSession === entry.serverSession) return { state: "running", entry, health: probe.health };
+    if (probe.health.serverSession === entry.serverSession)
+      return { state: "running", entry, health: probe.health };
     return { state: "stopped", entry, reason: "other_session" };
   }
-  if (!isPidAlive(entry.pid)) return { state: "stopped", entry, reason: "dead_pid" };
+  if (!isPidAlive(entry.pid))
+    return { state: "stopped", entry, reason: "dead_pid" };
   // A live pid whose port takes the connection but never answers is a busy or
   // paused Inbox; a live pid with nothing listening is a reused pid.
-  return probe.kind === "timeout" ? { state: "busy", entry } : { state: "stopped", entry, reason: "no_answer" };
+  return probe.kind === "timeout"
+    ? { state: "busy", entry }
+    : { state: "stopped", entry, reason: "no_answer" };
 }
 
 /**
@@ -285,7 +337,8 @@ export function acquireInboxStartLock(dataDir: string): (() => void) | null {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       try {
-        if (Date.now() - statSync(lock).mtimeMs <= INBOX_START_LOCK_STALE_MS) return null;
+        if (Date.now() - statSync(lock).mtimeMs <= INBOX_START_LOCK_STALE_MS)
+          return null;
         rmSync(lock, { recursive: true, force: true });
       } catch {
         // Gone in between: try again.
@@ -296,7 +349,11 @@ export function acquireInboxStartLock(dataDir: string): (() => void) | null {
 }
 
 /** Wait until `check` answers non-null, polling; null on timeout. */
-export async function waitForInbox<T>(check: () => Promise<T | null>, timeoutMs: number, intervalMs = 100): Promise<T | null> {
+export async function waitForInbox<T>(
+  check: () => Promise<T | null>,
+  timeoutMs: number,
+  intervalMs = 100
+): Promise<T | null> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();
@@ -314,8 +371,12 @@ export async function waitForInbox<T>(check: () => Promise<T | null>, timeoutMs:
  */
 export async function stopInbox(
   dataDir: string,
-  options: { timeoutMs?: number } = {},
-): Promise<{ state: "not_running" } | { state: "stopped"; pid: number } | { state: "still_running"; pid: number }> {
+  options: { timeoutMs?: number } = {}
+): Promise<
+  | { state: "not_running" }
+  | { state: "stopped"; pid: number }
+  | { state: "still_running"; pid: number }
+> {
   const timeoutMs = options.timeoutMs ?? 5000;
   let status = await inboxStatus(dataDir);
   if (status.state === "busy") {
@@ -339,16 +400,26 @@ export async function stopInbox(
   } catch {
     // Fall through to the signal below.
   }
-  const exited = await waitForInbox(async () => (isPidAlive(entry.pid) ? null : true), timeoutMs);
+  const exited = await waitForInbox(
+    async () => (isPidAlive(entry.pid) ? null : true),
+    timeoutMs
+  );
   if (exited) return { state: "stopped", pid: entry.pid };
   const health = await fetchInboxHealth(entry.port);
-  if (health && health.serverSession === entry.serverSession && health.pid === entry.pid) {
+  if (
+    health &&
+    health.serverSession === entry.serverSession &&
+    health.pid === entry.pid
+  ) {
     try {
       process.kill(entry.pid, "SIGTERM");
     } catch {
       // Already gone.
     }
-    const killed = await waitForInbox(async () => (isPidAlive(entry.pid) ? null : true), timeoutMs);
+    const killed = await waitForInbox(
+      async () => (isPidAlive(entry.pid) ? null : true),
+      timeoutMs
+    );
     if (killed) return { state: "stopped", pid: entry.pid };
   }
   return { state: "still_running", pid: entry.pid };

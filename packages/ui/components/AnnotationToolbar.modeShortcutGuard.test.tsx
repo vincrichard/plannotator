@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import React, { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { AnnotationToolbar } from './AnnotationToolbar';
-import { useAnnotationModeShortcuts } from '../shortcuts/plan-review/annotationMode.shortcuts';
+import { afterEach, describe, expect, test } from "bun:test";
+
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { useAnnotationModeShortcuts } from "../shortcuts/plan-review/annotationMode.shortcuts";
+import { AnnotationToolbar } from "./AnnotationToolbar";
 
 /**
  * Shift+1..4 vs type-to-comment (DOM-gated, #1244 follow-up).
@@ -15,7 +17,7 @@ import { useAnnotationModeShortcuts } from '../shortcuts/plan-review/annotationM
  * With no toolbar open, the shortcuts must keep working.
  */
 
-const hasDom = typeof document !== 'undefined';
+const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let anchor: HTMLElement | null = null;
@@ -33,17 +35,17 @@ afterEach(async () => {
 function ModeShortcutHost({ onMode }: { onMode: (mode: string) => void }) {
   useAnnotationModeShortcuts({
     handlers: {
-      selectMarkupMode: () => onMode('selection'),
-      selectCommentMode: () => onMode('comment'),
-      selectRedlineMode: () => onMode('redline'),
-      selectQuickLabelMode: () => onMode('quickLabel'),
+      selectMarkupMode: () => onMode("selection"),
+      selectCommentMode: () => onMode("comment"),
+      selectRedlineMode: () => onMode("redline"),
+      selectQuickLabelMode: () => onMode("quickLabel"),
     },
   });
   return null;
 }
 
 function pressShiftDigit(digit: number, key: string): KeyboardEvent {
-  const event = new KeyboardEvent('keydown', {
+  const event = new KeyboardEvent("keydown", {
     key,
     code: `Digit${digit}`,
     shiftKey: true,
@@ -55,7 +57,7 @@ function pressShiftDigit(digit: number, key: string): KeyboardEvent {
 }
 
 async function mount(ui: React.ReactElement): Promise<void> {
-  host = document.createElement('div');
+  host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
@@ -63,21 +65,21 @@ async function mount(ui: React.ReactElement): Promise<void> {
   });
 }
 
-describe.if(hasDom)('annotation-mode shortcuts vs type-to-comment', () => {
-  test('with no toolbar open, Shift+3 switches to redline', async () => {
+describe.if(hasDom)("annotation-mode shortcuts vs type-to-comment", () => {
+  test("with no toolbar open, Shift+3 switches to redline", async () => {
     const modes: string[] = [];
     await mount(<ModeShortcutHost onMode={(m) => modes.push(m)} />);
     await act(async () => {
-      pressShiftDigit(3, '#');
+      pressShiftDigit(3, "#");
     });
-    expect(modes).toEqual(['redline']);
+    expect(modes).toEqual(["redline"]);
   });
 
   test('with the toolbar open, typing "!" starts a comment and does NOT switch mode', async () => {
     const modes: string[] = [];
     const commentChars: Array<string | undefined> = [];
-    anchor = document.createElement('p');
-    anchor.textContent = 'annotated paragraph';
+    anchor = document.createElement("p");
+    anchor.textContent = "annotated paragraph";
     document.body.appendChild(anchor);
     await mount(
       <>
@@ -89,22 +91,22 @@ describe.if(hasDom)('annotation-mode shortcuts vs type-to-comment', () => {
           onClose={() => {}}
           onRequestComment={(initialChar) => commentChars.push(initialChar)}
         />
-      </>,
+      </>
     );
-    expect(document.querySelector('.annotation-toolbar')).not.toBeNull();
+    expect(document.querySelector(".annotation-toolbar")).not.toBeNull();
     await act(async () => {
-      pressShiftDigit(1, '!');
+      pressShiftDigit(1, "!");
     });
     // The character reached the comment path with its identity intact...
-    expect(commentChars).toEqual(['!']);
+    expect(commentChars).toEqual(["!"]);
     // ...and no mode changed underneath the user.
     expect(modes).toEqual([]);
   });
 
-  test('closing the toolbar releases the capture: the shortcut works again', async () => {
+  test("closing the toolbar releases the capture: the shortcut works again", async () => {
     const modes: string[] = [];
-    anchor = document.createElement('p');
-    anchor.textContent = 'annotated paragraph';
+    anchor = document.createElement("p");
+    anchor.textContent = "annotated paragraph";
     document.body.appendChild(anchor);
     const withToolbar = (
       <>
@@ -120,7 +122,7 @@ describe.if(hasDom)('annotation-mode shortcuts vs type-to-comment', () => {
     );
     await mount(withToolbar);
     await act(async () => {
-      pressShiftDigit(2, '@');
+      pressShiftDigit(2, "@");
     });
     expect(modes).toEqual([]);
     // The toolbar unmounts (selection resolved/dismissed): shortcuts return.
@@ -128,8 +130,8 @@ describe.if(hasDom)('annotation-mode shortcuts vs type-to-comment', () => {
       root?.render(<ModeShortcutHost onMode={(m) => modes.push(m)} />);
     });
     await act(async () => {
-      pressShiftDigit(2, '@');
+      pressShiftDigit(2, "@");
     });
-    expect(modes).toEqual(['comment']);
+    expect(modes).toEqual(["comment"]);
   });
 });

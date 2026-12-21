@@ -1,8 +1,4 @@
-import type {
-  SignupContext,
-  SignupRow,
-  WaitlistStore,
-} from "../core/storage";
+import type { SignupContext, SignupRow, WaitlistStore } from "../core/storage";
 import type { NormalizedSignup } from "../core/validation";
 
 // Shape of rows in the `waitlist` D1 table. The `name`, `role`, `tools`, and
@@ -89,9 +85,7 @@ export class D1WaitlistStore implements WaitlistStore {
 
   async list(limit: number): Promise<SignupRow[]> {
     const { results } = await this.db
-      .prepare(
-        `SELECT * FROM waitlist ORDER BY created_at DESC LIMIT ?`
-      )
+      .prepare(`SELECT * FROM waitlist ORDER BY created_at DESC LIMIT ?`)
       .bind(limit)
       .all<WaitlistRow>();
     return (results ?? []).map(rowToSignup);

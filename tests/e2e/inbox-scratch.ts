@@ -24,11 +24,25 @@
  * a spec does not rely on that.
  */
 
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
-import { type InboxEntry, inboxEntryOf, mustSignalInbox, readInboxEntry, stopProvenInboxes, waitGone } from '../helpers/inbox-process';
-import { refuseRealDataDir } from '../helpers/real-data-dir';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
+
+import {
+  type InboxEntry,
+  inboxEntryOf,
+  mustSignalInbox,
+  readInboxEntry,
+  stopProvenInboxes,
+  waitGone,
+} from "../helpers/inbox-process";
+import { refuseRealDataDir } from "../helpers/real-data-dir";
 
 /** Each scratch folder and the entries remembered for it. */
 const roots = new Map<string, Map<string, InboxEntry>>();
@@ -42,11 +56,12 @@ export function inboxScratch(prefix: string): string {
   return root;
 }
 
-const inside = (path: string, root: string) => path === root || path.startsWith(`${root}${sep}`);
+const inside = (path: string, root: string) =>
+  path === root || path.startsWith(`${root}${sep}`);
 
 /** The scratch folder holding `dataDir`, after refusing the real data directory. */
 function rootOf(dataDir: string): string | undefined {
-  refuseRealDataDir(dataDir, 'tests/e2e/inbox-scratch.ts');
+  refuseRealDataDir(dataDir, "tests/e2e/inbox-scratch.ts");
   return [...roots.keys()].find((r) => inside(dataDir, r));
 }
 
@@ -64,19 +79,32 @@ export function rememberInboxOf(dataDir: string): void {
  * that means to stop its own Inbox must never signal something else.
  * Returns the pid it stopped.
  */
-export async function stopScratchInbox(dataDir: string, signal: NodeJS.Signals = 'SIGTERM'): Promise<number> {
+export async function stopScratchInbox(
+  dataDir: string,
+  signal: NodeJS.Signals = "SIGTERM"
+): Promise<number> {
   const root = rootOf(dataDir);
-  if (!root) throw new Error(`${dataDir} is not inside a scratch folder from inboxScratch()`);
+  if (!root)
+    throw new Error(
+      `${dataDir} is not inside a scratch folder from inboxScratch()`
+    );
   const entry = await mustSignalInbox(inboxEntryOf(dataDir), root, signal);
   roots.get(root)!.set(keyOf(entry), entry);
-  if ((await waitGone([entry.pid], 10_000)).length > 0) throw new Error(`the Inbox (pid ${entry.pid}) did not exit after ${signal}`);
+  if ((await waitGone([entry.pid], 10_000)).length > 0)
+    throw new Error(
+      `the Inbox (pid ${entry.pid}) did not exit after ${signal}`
+    );
   return entry.pid;
 }
 
 /** Every `inbox/inbox.json` under `dir`, a few levels down (data dirs sit at root/data or root/home/.plannotator). */
-function registriesUnder(dir: string, depth: number, found: string[] = []): string[] {
+function registriesUnder(
+  dir: string,
+  depth: number,
+  found: string[] = []
+): string[] {
   if (depth < 0) return found;
-  let entries: import('node:fs').Dirent[];
+  let entries: import("node:fs").Dirent[];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
   } catch {
@@ -85,7 +113,8 @@ function registriesUnder(dir: string, depth: number, found: string[] = []): stri
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const path = join(dir, entry.name);
-    if (entry.name === 'inbox' && existsSync(join(path, 'inbox.json'))) found.push(join(path, 'inbox.json'));
+    if (entry.name === "inbox" && existsSync(join(path, "inbox.json")))
+      found.push(join(path, "inbox.json"));
     else registriesUnder(path, depth - 1, found);
   }
   return found;

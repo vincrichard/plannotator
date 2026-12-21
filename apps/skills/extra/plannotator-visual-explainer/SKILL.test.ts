@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 const themeOverride = readFileSync(
   join(import.meta.dir, "references/theme-override.md"),
-  "utf-8",
+  "utf-8"
 );
 const mermaidStart = themeOverride.indexOf("## Mermaid theming");
 const mermaidEnd = themeOverride.indexOf("\n## ", mermaidStart + 1);
@@ -16,7 +16,7 @@ const exampleStart = mermaidSection.indexOf("```javascript");
 const exampleEnd = mermaidSection.indexOf("```", exampleStart + 3);
 const mermaidExample = mermaidSection.slice(exampleStart, exampleEnd);
 const mermaidExampleCode = mermaidExample.slice(
-  mermaidExample.indexOf("\n") + 1,
+  mermaidExample.indexOf("\n") + 1
 );
 const skill = readFileSync(join(import.meta.dir, "SKILL.md"), "utf-8");
 
@@ -32,7 +32,7 @@ function captureMermaidConfig(colorScheme: "light" | "dark") {
     "getComputedStyle",
     "window",
     "document",
-    mermaidExampleCode,
+    mermaidExampleCode
   );
 
   runExample(
@@ -43,11 +43,13 @@ function captureMermaidConfig(colorScheme: "light" | "dark") {
     },
     () => ({ colorScheme }),
     { matchMedia: () => ({ matches: colorScheme === "dark" }) },
-    { documentElement: {} },
+    { documentElement: {} }
   );
 
   if (!captured?.themeVariables) {
-    throw new Error(`Mermaid example did not initialize the ${colorScheme} palette`);
+    throw new Error(
+      `Mermaid example did not initialize the ${colorScheme} palette`
+    );
   }
 
   return { name: colorScheme, config: captured };
@@ -76,12 +78,15 @@ describe("plannotator-visual-explainer Mermaid theming", () => {
   test("preserves OKLCH for ordinary page CSS", () => {
     expect(themeOverride).toMatch(/--background:\s+oklch\(/);
     expect(themeOverride).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*--background:\s+oklch\(/,
+      /@media \(prefers-color-scheme: dark\)[\s\S]*--background:\s+oklch\(/
     );
   });
 
   test("renders representative Mermaid 12 diagrams in both palettes", async () => {
-    const palettes = [captureMermaidConfig("light"), captureMermaidConfig("dark")];
+    const palettes = [
+      captureMermaidConfig("light"),
+      captureMermaidConfig("dark"),
+    ];
     const uiPackageDir = join(import.meta.dir, "../../../../packages/ui");
     const renderProbe = String.raw`
       import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -172,7 +177,7 @@ describe("plannotator-visual-explainer Mermaid theming", () => {
         },
         stdout: "pipe",
         stderr: "pipe",
-      },
+      }
     );
     const [exitCode, stdout, stderr] = await Promise.all([
       child.exited,
@@ -184,7 +189,7 @@ describe("plannotator-visual-explainer Mermaid theming", () => {
       throw new Error(`Mermaid render probe failed:\n${stderr || stdout}`);
     }
     expect(stdout).toMatch(
-      /Rendered 4 Mermaid 12\.[0-9.]+\.[0-9]+ SVGs without error signatures/,
+      /Rendered 4 Mermaid 12\.[0-9.]+\.[0-9]+ SVGs without error signatures/
     );
   }, 20_000);
 
@@ -198,7 +203,7 @@ describe("plannotator-visual-explainer Mermaid theming", () => {
 
 const diagramShell = readFileSync(
   join(import.meta.dir, "references/diagram-shell.md"),
-  "utf-8",
+  "utf-8"
 );
 
 describe("plannotator-visual-explainer diagram shell", () => {
@@ -209,7 +214,11 @@ describe("plannotator-visual-explainer diagram shell", () => {
   });
 
   test("shell reference keeps its sections", () => {
-    for (const heading of ["## Clipping contract", "## Skeleton", "## Self-check"]) {
+    for (const heading of [
+      "## Clipping contract",
+      "## Skeleton",
+      "## Self-check",
+    ]) {
       expect(diagramShell).toContain(heading);
     }
   });
@@ -218,7 +227,8 @@ describe("plannotator-visual-explainer diagram shell", () => {
     // Deliberate contract pin (#1546): an absolutely-positioned canvas escapes
     // a static viewport's overflow, painting the zoomed diagram over the
     // caption. The reference viewport rule must keep both declarations.
-    const rule = diagramShell.match(/\.mermaid-viewport\s*\{([^}]*)\}/)?.[1] ?? "";
+    const rule =
+      diagramShell.match(/\.mermaid-viewport\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toMatch(/position:\s*relative/);
     expect(rule).toMatch(/overflow:\s*hidden/);
   });
@@ -227,7 +237,8 @@ describe("plannotator-visual-explainer diagram shell", () => {
     // Failure caught: the canvas losing absolute positioning, which would put
     // the zoomed SVG back in flow and push the caption down the page instead
     // of panning inside the viewport.
-    const rule = diagramShell.match(/\.mermaid-canvas\s*\{([^}]*)\}/)?.[1] ?? "";
+    const rule =
+      diagramShell.match(/\.mermaid-canvas\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toMatch(/position:\s*absolute/);
   });
 });

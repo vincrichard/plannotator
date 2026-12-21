@@ -40,19 +40,19 @@ Click any finding to navigate to the relevant file and line. Use the copy button
 ### Severity (Claude)
 
 | Level | Meaning |
-|-------|---------|
+| --- | --- |
 | **Important** | Fix before merging. Build failures, logic errors, security issues. |
 | **Nit** | Worth fixing, not blocking. Style, edge cases, code quality. |
 | **Pre-existing** | Bug in surrounding code, not introduced by this PR. |
 
 ### Priority (Codex)
 
-| Level | Meaning |
-|-------|---------|
+| Level  | Meaning                    |
+| ------ | -------------------------- |
 | **P0** | Blocking. Drop everything. |
-| **P1** | Urgent. Next cycle. |
-| **P2** | Normal. Fix eventually. |
-| **P3** | Low. Nice to have. |
+| **P1** | Urgent. Next cycle.        |
+| **P2** | Normal. Fix eventually.    |
+| **P3** | Low. Nice to have.         |
 
 ## Local worktree
 
@@ -310,14 +310,25 @@ codex exec \
             "required": ["absolute_file_path", "line_range"]
           }
         },
-        "required": ["title", "body", "confidence_score", "priority", "code_location"]
+        "required": [
+          "title",
+          "body",
+          "confidence_score",
+          "priority",
+          "code_location"
+        ]
       }
     },
     "overall_correctness": { "type": "string" },
     "overall_explanation": { "type": "string" },
     "overall_confidence_score": { "type": "number" }
   },
-  "required": ["findings", "overall_correctness", "overall_explanation", "overall_confidence_score"]
+  "required": [
+    "findings",
+    "overall_correctness",
+    "overall_explanation",
+    "overall_confidence_score"
+  ]
 }
 ```
 

@@ -1,29 +1,30 @@
-import React, { useCallback, useEffect, useRef } from 'react';
 import type {
   CodeAnnotationType,
   ConventionalDecoration,
   ConventionalLabel,
   SelectedLineRange,
   TokenAnnotationMeta,
-} from '@plannotator/ui/types';
-import type { DiffFile } from '../types';
+} from "@plannotator/ui/types";
+import React, { useCallback, useEffect, useRef } from "react";
+
 import type {
   LineAnnotationComposeRequest,
   ReviewState,
-} from '../dock/ReviewStateContext';
-import type { AIChatEntry } from '../hooks/useAIChat';
-import { ToolbarHost, type ToolbarHostHandle } from './ToolbarHost';
+} from "../dock/ReviewStateContext";
+import type { AIChatEntry } from "../hooks/useAIChat";
+import type { DiffFile } from "../types";
+import { ToolbarHost, type ToolbarHostHandle } from "./ToolbarHost";
 
 interface ExternalLineAnnotationComposerProps {
   readonly request: LineAnnotationComposeRequest;
   readonly file: DiffFile;
-  readonly onLineSelection: ReviewState['onLineSelection'];
-  readonly onAddAnnotationForFile: ReviewState['onAddAnnotationForFile'];
-  readonly onEditAnnotation: ReviewState['onEditAnnotation'];
+  readonly onLineSelection: ReviewState["onLineSelection"];
+  readonly onAddAnnotationForFile: ReviewState["onAddAnnotationForFile"];
+  readonly onEditAnnotation: ReviewState["onEditAnnotation"];
   readonly aiAvailable: boolean;
-  readonly onAskAIForFile: ReviewState['onAskAIForFile'];
+  readonly onAskAIForFile: ReviewState["onAskAIForFile"];
   readonly isAILoading: boolean;
-  readonly onViewAIResponse: ReviewState['onViewAIResponse'];
+  readonly onViewAIResponse: ReviewState["onViewAIResponse"];
   readonly aiHistoryMessages: AIChatEntry[];
 }
 
@@ -50,30 +51,36 @@ export function ExternalLineAnnotationComposer({
     toolbarRef.current?.openLineAnnotation(request.range);
   }, [request.id, request.range]);
 
-  const addAnnotation = useCallback((
-    type: CodeAnnotationType,
-    text?: string,
-    suggestedCode?: string,
-    originalCode?: string,
-    conventionalLabel?: ConventionalLabel,
-    decorations?: ConventionalDecoration[],
-    tokenMeta?: TokenAnnotationMeta,
-  ) => {
-    onAddAnnotationForFile(
-      file.path,
-      type,
-      text,
-      suggestedCode,
-      originalCode,
-      conventionalLabel,
-      decorations,
-      tokenMeta,
-    );
-  }, [file.path, onAddAnnotationForFile]);
+  const addAnnotation = useCallback(
+    (
+      type: CodeAnnotationType,
+      text?: string,
+      suggestedCode?: string,
+      originalCode?: string,
+      conventionalLabel?: ConventionalLabel,
+      decorations?: ConventionalDecoration[],
+      tokenMeta?: TokenAnnotationMeta
+    ) => {
+      onAddAnnotationForFile(
+        file.path,
+        type,
+        text,
+        suggestedCode,
+        originalCode,
+        conventionalLabel,
+        decorations,
+        tokenMeta
+      );
+    },
+    [file.path, onAddAnnotationForFile]
+  );
 
-  const askAI = useCallback((question: string) => {
-    return onAskAIForFile(file.path, question);
-  }, [file.path, onAskAIForFile]);
+  const askAI = useCallback(
+    (question: string) => {
+      return onAskAIForFile(file.path, question);
+    },
+    [file.path, onAskAIForFile]
+  );
 
   return (
     <ToolbarHost

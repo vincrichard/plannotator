@@ -25,6 +25,7 @@ This is the most important phase. The release notes are the public face of each 
 This is critical. Every person who participated in the release gets credit — not just PR authors.
 
 For each PR and linked issue, collect:
+
 - **PR authors** — the person who wrote the code
 - **Issue reporters** — who filed the bug or feature request
 - **Issue commenters** — who participated in the discussion with useful context
@@ -32,6 +33,7 @@ For each PR and linked issue, collect:
 - **Feature requestors** — check the linked "closes #N" issues and their authors
 
 Use the GitHub API via `gh`:
+
 ```bash
 # Get issue details including author
 gh issue view <number> --json author,title,body
@@ -58,6 +60,7 @@ Write the file to the repo root as `RELEASE_NOTES_v<VERSION>.md`.
 #### Structure
 
 1. **X/Twitter follow link** — first line, always the same:
+
    ```
    Follow [@plannotator](https://x.com/plannotator) on X for updates
    ```
@@ -78,11 +81,13 @@ Write the file to the repo root as `RELEASE_NOTES_v<VERSION>.md`.
 4. **Install / Update** — standard block, read from the previous release notes and reuse verbatim
 
 5. **"What's Changed"** — bullet list of every PR in the release:
+
    ```
    - feat: descriptive PR title by @author in [#N](url)
    ```
 
 6. **"New Contributors"** — if any first-time contributors:
+
    ```
    - @username made their first contribution in [#N](url)
    ```
@@ -119,15 +124,15 @@ Write the draft to `RELEASE_NOTES_v<VERSION>.md` in the repo root and tell the u
 
 Bump the version string in these **7 files** (and only these — other package.json files use stub versions):
 
-| File | Field |
-|------|-------|
-| `package.json` (root) | `"version"` |
-| `apps/opencode-plugin/package.json` | `"version"` |
-| `apps/pi-extension/package.json` | `"version"` |
+| File                                   | Field       |
+| -------------------------------------- | ----------- |
+| `package.json` (root)                  | `"version"` |
+| `apps/opencode-plugin/package.json`    | `"version"` |
+| `apps/pi-extension/package.json`       | `"version"` |
 | `apps/hook/.claude-plugin/plugin.json` | `"version"` |
-| `apps/copilot/plugin.json` | `"version"` |
-| `openpackage.yml` (root) | `version:` |
-| `packages/server/package.json` | `"version"` |
+| `apps/copilot/plugin.json`             | `"version"` |
+| `openpackage.yml` (root)               | `version:`  |
+| `packages/server/package.json`         | `"version"` |
 
 Read each file, confirm the current version matches expectations, then update all 7 atomically.
 
@@ -163,6 +168,7 @@ After builds pass, audit the Pi extension to ensure all server-side imports reso
 4. **Quick smoke test.** Confirm `generated/` contains all expected files after build, especially any new ones (e.g., a new shared module added in this release cycle).
 
 If anything is missing, fix it before proceeding to Phase 4. Common fixes:
+
 - Add the file to `vendor.sh`'s copy loop
 - Add the file or directory to the `files` array in `package.json`
 - Add an import path fix (Pi uses `../generated/` not `@plannotator/shared` or `@plannotator/ai`)
@@ -172,17 +178,21 @@ If anything is missing, fix it before proceeding to Phase 4. Common fixes:
 ## Phase 4: Commit, Tag, and Release
 
 1. **Commit the version bump:**
+
    ```
    chore: bump version to X.Y.Z
    ```
+
    Stage only the 7 version-bumped files. Do not stage the release notes file (it's untracked by design).
 
 2. **Create and push the tag:**
+
    ```bash
    git tag vX.Y.Z
    git push origin main
    git push origin vX.Y.Z
    ```
+
    The `v*` tag push triggers the release pipeline (`.github/workflows/release.yml`).
 
 3. **The pipeline handles everything else:**
@@ -204,12 +214,13 @@ If anything is missing, fix it before proceeding to Phase 4. Common fixes:
 
    **Note on immutable releases:** The repo has GitHub Immutable Releases enabled, so once the `v*` tag is pushed and the release is created, the tag→commit and tag→asset bindings are permanent. You cannot delete and re-create a tag to "fix" a bad release — you must ship a new version. Release notes remain editable (see step 5), but everything else is locked.
 
-4. **Monitor the pipeline:**
-   Watch the release workflow run until it completes:
+4. **Monitor the pipeline:** Watch the release workflow run until it completes:
+
    ```bash
    gh run list --workflow=release.yml --limit=1
    gh run view <run-id> --log
    ```
+
    Verify:
    - All jobs pass, including `release-security`, `attest`, `release`, and `npm-publish`
    - `release-security-evidence` records the Syft/Grype versions, active database schema/build/checksum/update status, all Grype matches, and an `ACCEPT` policy decision
@@ -244,8 +255,7 @@ If anything is missing, fix it before proceeding to Phase 4. Common fixes:
 
    If anything fails, investigate the logs and report to the user before retrying.
 
-5. **Replace the release notes:**
-   Once the release is live and verified, replace the auto-generated notes body with the drafted release notes:
+5. **Replace the release notes:** Once the release is live and verified, replace the auto-generated notes body with the drafted release notes:
    ```bash
    gh release edit vX.Y.Z --notes-file RELEASE_NOTES_v<VERSION>.md
    ```
@@ -255,6 +265,7 @@ If anything is missing, fix it before proceeding to Phase 4. Common fixes:
 ## Checklist
 
 Before tagging, verify:
+
 - [ ] All 7 version files bumped consistently
 - [ ] Release notes drafted and reviewed
 - [ ] `bun run build:review` succeeded
@@ -269,6 +280,7 @@ Before tagging, verify:
 - [ ] For the first SBOM-enabled release, the canonical Mintlify install/verification page contains the README's SBOM scope, policy, checksum, SLSA, and CycloneDX commands (do not edit the deprecated Astro docs instead)
 
 After tagging, verify:
+
 - [ ] Release workflow completed with `release-security`, `attest`, `release`, and `npm-publish` green
 - [ ] GitHub Release created with all binaries, sidecars, SBOM, and SBOM sidecar
 - [ ] One native binary passes both the explicit SLSA and CycloneDX predicate checks pinned to the tag and signer workflow

@@ -16,6 +16,7 @@
 
 import type { InboxProjectRepo } from "@plannotator/core/inbox-types";
 import { parseRemoteHost, parseRemoteUrl } from "@plannotator/shared/repo";
+
 import { runtime } from "./git";
 
 /** How long a resolved remote counts as fresh before a read refreshes it in the background. */
@@ -26,11 +27,18 @@ export const INBOX_REPO_GIT_TIMEOUT_MS = 3_000;
 export const INBOX_REPO_MAX_CONCURRENT = 4;
 
 /** The repository a project root's `origin` names, or null. Never throws. */
-export async function readInboxProjectRepo(root: string, timeoutMs = INBOX_REPO_GIT_TIMEOUT_MS): Promise<InboxProjectRepo | null> {
+export async function readInboxProjectRepo(
+  root: string,
+  timeoutMs = INBOX_REPO_GIT_TIMEOUT_MS
+): Promise<InboxProjectRepo | null> {
   try {
     // `prepareGitCommand` (inside runGit) keeps color and pagers out; "forbid"
     // also rules out a credential prompt, though get-url never asks for one.
-    const result = await runtime.runGit(["remote", "get-url", "origin"], { cwd: root, timeoutMs, interaction: "forbid" });
+    const result = await runtime.runGit(["remote", "get-url", "origin"], {
+      cwd: root,
+      timeoutMs,
+      interaction: "forbid",
+    });
     if (result.exitCode !== 0) return null;
     const url = result.stdout.trim();
     const display = parseRemoteUrl(url);
@@ -48,18 +56,26 @@ export interface InboxRepoCache {
   refresh(root: string): Promise<InboxProjectRepo | null>;
 }
 
-export function createInboxRepoCache(options: {
-  ttlMs?: number;
-  now?: () => number;
-  read?: (root: string) => Promise<InboxProjectRepo | null>;
-  /** At most this many reads run at once; the rest wait their turn. */
-  maxConcurrent?: number;
-} = {}): InboxRepoCache {
+export function createInboxRepoCache(
+  options: {
+    ttlMs?: number;
+    now?: () => number;
+    read?: (root: string) => Promise<InboxProjectRepo | null>;
+    /** At most this many reads run at once; the rest wait their turn. */
+    maxConcurrent?: number;
+  } = {}
+): InboxRepoCache {
   const ttlMs = options.ttlMs ?? INBOX_REPO_TTL_MS;
   const now = options.now ?? Date.now;
   const read = options.read ?? ((root: string) => readInboxProjectRepo(root));
-  const maxConcurrent = Math.max(1, options.maxConcurrent ?? INBOX_REPO_MAX_CONCURRENT);
-  const entries = new Map<string, { repo: InboxProjectRepo | null; at: number }>();
+  const maxConcurrent = Math.max(
+    1,
+    options.maxConcurrent ?? INBOX_REPO_MAX_CONCURRENT
+  );
+  const entries = new Map<
+    string,
+    { repo: InboxProjectRepo | null; at: number }
+  >();
   const pending = new Map<string, Promise<InboxProjectRepo | null>>();
   let running = 0;
   const waiting: (() => void)[] = [];
@@ -67,7 +83,8 @@ export function createInboxRepoCache(options: {
   /** Run one read once a slot is free (an Inbox start with hundreds of projects never forks hundreds of gits). */
   const limited = async (root: string): Promise<InboxProjectRepo | null> => {
     // A finished read hands its slot straight to the next waiter, so the count never overshoots.
-    if (running >= maxConcurrent) await new Promise<void>((resolve) => waiting.push(resolve));
+    if (running >= maxConcurrent)
+      await new Promise<void>((resolve) => waiting.push(resolve));
     else running++;
     try {
       return await read(root);

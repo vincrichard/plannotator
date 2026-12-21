@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { sliceText } from '@plannotator/core/inbox-questions';
+import { sliceText } from "@plannotator/core/inbox-questions";
+import { useEffect } from "react";
 
 /**
  * A file name that is cut in the middle when it runs short, never at its
@@ -15,13 +15,21 @@ import { sliceText } from '@plannotator/core/inbox-questions';
  * (the download card). A cut name gets its whole name as hover text
  * (`data-clip`, clipTitle.ts) only while it is cut.
  */
-export function FileName({ name, className, wrap = false }: { name: string; className?: string; wrap?: boolean }) {
+export function FileName({
+  name,
+  className,
+  wrap = false,
+}: {
+  name: string;
+  className?: string;
+  wrap?: boolean;
+}) {
   useEffect(keepNamesWholeOnCopy, []);
   const [head, tail] = splitFileName(name);
-  const cls = `ib-fname${wrap ? ' ib-fname-wrap' : ''}${className ? ` ${className}` : ''}`;
+  const cls = `ib-fname${wrap ? " ib-fname-wrap" : ""}${className ? ` ${className}` : ""}`;
   if (wrap || !tail) {
     return (
-      <span className={cls} dir="auto" data-clip={wrap ? undefined : ''}>
+      <span className={cls} dir="auto" data-clip={wrap ? undefined : ""}>
         <span className="ib-fname-h">{name}</span>
       </span>
     );
@@ -50,9 +58,9 @@ let copyListeners = 0;
  * whole instead. Installed once while any FileName is on the page.
  */
 function keepNamesWholeOnCopy(): () => void {
-  if (copyListeners++ === 0) document.addEventListener('copy', onCopy);
+  if (copyListeners++ === 0) document.addEventListener("copy", onCopy);
   return () => {
-    if (--copyListeners === 0) document.removeEventListener('copy', onCopy);
+    if (--copyListeners === 0) document.removeEventListener("copy", onCopy);
   };
 }
 
@@ -61,17 +69,21 @@ function onCopy(event: ClipboardEvent): void {
   if (!selection || selection.isCollapsed || !event.clipboardData) return;
   const text = selection.toString();
   let whole = text;
-  for (const el of document.querySelectorAll<HTMLElement>('.ib-fname[data-name]')) {
+  for (const el of document.querySelectorAll<HTMLElement>(
+    ".ib-fname[data-name]"
+  )) {
     if (!selection.containsNode(el, true)) continue;
-    const head = el.querySelector('.ib-fname-h')?.textContent ?? '';
-    const tail = el.querySelector('.ib-fname-t')?.textContent ?? '';
+    const head = el.querySelector(".ib-fname-h")?.textContent ?? "";
+    const tail = el.querySelector(".ib-fname-t")?.textContent ?? "";
     if (!head || !tail) continue;
     // A selection across the cut holds the head's last character, the break, then the tail's first, however
     // much of either part it took.
-    whole = whole.split(`${head.slice(-1)}\n${tail.slice(0, 1)}`).join(`${head.slice(-1)}${tail.slice(0, 1)}`);
+    whole = whole
+      .split(`${head.slice(-1)}\n${tail.slice(0, 1)}`)
+      .join(`${head.slice(-1)}${tail.slice(0, 1)}`);
   }
   if (whole === text) return;
-  event.clipboardData.setData('text/plain', whole);
+  event.clipboardData.setData("text/plain", whole);
   event.preventDefault();
 }
 
@@ -87,12 +99,20 @@ const TAIL_STEM = 12;
  * splitting a character. `end` is empty for a short name.
  */
 export function splitFileName(name: string): [string, string] {
-  if (name.length <= SHORT) return [name, ''];
-  const dot = name.lastIndexOf('.');
+  if (name.length <= SHORT) return [name, ""];
+  const dot = name.lastIndexOf(".");
   // An extension: a dot that is not the first character, 1 to 8 letters or digits after it.
-  const ext = dot > 0 && /^\.[\p{L}\p{N}]{1,8}$/u.test(name.slice(dot)) ? name.slice(dot) : '';
+  const ext =
+    dot > 0 && /^\.[\p{L}\p{N}]{1,8}$/u.test(name.slice(dot))
+      ? name.slice(dot)
+      : "";
   const stem = ext ? name.slice(0, -ext.length) : name;
-  const sep = Math.max(stem.lastIndexOf('-'), stem.lastIndexOf('_'), stem.lastIndexOf(' '), stem.lastIndexOf('.'));
+  const sep = Math.max(
+    stem.lastIndexOf("-"),
+    stem.lastIndexOf("_"),
+    stem.lastIndexOf(" "),
+    stem.lastIndexOf(".")
+  );
   let keep: string;
   if (sep > 0 && stem.length - sep <= TAIL_STEM + 1) keep = stem.slice(sep);
   else {
@@ -102,5 +122,5 @@ export function splitFileName(name: string): [string, string] {
   }
   const tail = `${keep}${ext}`;
   const head = name.slice(0, name.length - tail.length);
-  return head ? [head, tail] : [name, ''];
+  return head ? [head, tail] : [name, ""];
 }

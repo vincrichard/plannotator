@@ -5,22 +5,31 @@
  * card is covered by `useReferencePanel.test.tsx` and, through a real click,
  * by `tests/e2e/review-patch-file.spec.ts`.
  */
-import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { callArguments, normalizeSource } from '../../../tests/helpers/source-text';
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-const APP = join(import.meta.dir, '..', 'App.tsx');
+import {
+  callArguments,
+  normalizeSource,
+} from "../../../tests/helpers/source-text";
 
-describe('the gestures that open References', () => {
-  test('the Alt+click alias shares the meta/ctrl branch in both diff views', () => {
+const APP = join(import.meta.dir, "..", "App.tsx");
+
+describe("the gestures that open References", () => {
+  test("the Alt+click alias shares the meta/ctrl branch in both diff views", () => {
     // Alt+click is the quiet alias INTO References; the trigger's own key is
     // Cmd/Ctrl, so the two are separate gestures onto one destination. Both
     // still have to dismiss an open card, which the one handler they share
     // (`handleCodeNavRequest`) does.
-    for (const view of ['components/DiffViewer.tsx', 'components/AllFilesCodeView.tsx']) {
-      const source = readFileSync(join(import.meta.dir, '..', view), 'utf8');
-      expect(source).toMatch(/event\.metaKey \|\| event\.ctrlKey \|\| event\.altKey/);
+    for (const view of [
+      "components/DiffViewer.tsx",
+      "components/AllFilesCodeView.tsx",
+    ]) {
+      const source = readFileSync(join(import.meta.dir, "..", view), "utf8");
+      expect(source).toMatch(
+        /event\.metaKey \|\| event\.ctrlKey \|\| event\.altKey/
+      );
     }
   });
 });
@@ -34,32 +43,37 @@ describe('the gestures that open References', () => {
  * that does not paint, which reads as harmless and silently returns the mode
  * to opening cards on tokens wearing no affordance.
  */
-describe('the modifier gate paints the navigable-target affordance', () => {
-  test('App passes onModifierGate and the handler toggles pn-token-nav', () => {
-    const source = readFileSync(APP, 'utf8');
+describe("the modifier gate paints the navigable-target affordance", () => {
+  test("App passes onModifierGate and the handler toggles pn-token-nav", () => {
+    const source = readFileSync(APP, "utf8");
 
-    expect(source).toContain('onModifierGate: handleModifierGate');
+    expect(source).toContain("onModifierGate: handleModifierGate");
 
-    const start = source.indexOf('const handleModifierGate = useCallback(');
+    const start = source.indexOf("const handleModifierGate = useCallback(");
     expect(start).toBeGreaterThan(0);
-    const [body] = callArguments(source.slice(start), 'useCallback');
+    const [body] = callArguments(source.slice(start), "useCallback");
     expect(body).toContain("classList.add('pn-token-nav')");
     expect(body).toContain("classList.remove('pn-token-nav')");
   });
 
-  test('both diff views gate the hovered-token class on a hover handler', () => {
+  test("both diff views gate the hovered-token class on a hover handler", () => {
     // pn-token-hover carries a `cursor: pointer !important`, so painting it
     // unconditionally promises clickability on every token in a session where
     // hover cards are switched off — and paints it in the portable viewer,
     // which wires no hover handler at all.
-    for (const view of ['components/DiffViewer.tsx', 'components/AllFilesCodeView.tsx']) {
-      const source = readFileSync(join(import.meta.dir, '..', view), 'utf8');
-      const start = source.indexOf('const handleTokenEnter =');
+    for (const view of [
+      "components/DiffViewer.tsx",
+      "components/AllFilesCodeView.tsx",
+    ]) {
+      const source = readFileSync(join(import.meta.dir, "..", view), "utf8");
+      const start = source.indexOf("const handleTokenEnter =");
       expect(start).toBeGreaterThan(0);
-      const body = normalizeSource(source.slice(start, source.indexOf('const handleTokenLeave =', start)));
+      const body = normalizeSource(
+        source.slice(start, source.indexOf("const handleTokenLeave =", start))
+      );
 
       const paint = body.indexOf("classList.add('pn-token-hover')");
-      const guard = body.indexOf('onTokenHoverEnter');
+      const guard = body.indexOf("onTokenHoverEnter");
       expect(paint).toBeGreaterThan(0);
       // The handler reads the hover prop BEFORE painting: either arm is a
       // guard (`if (onTokenHoverEnter)` / an early return on its absence), and

@@ -47,8 +47,16 @@
 
 import { appendFileSync, mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
-import { parseDiagramAnchor, type DiagramAnchor } from "@plannotator/core/diagram-anchor";
-import { parseQuestionAnswer, type QuestionAnswer } from "@plannotator/core/question-block";
+
+import {
+  parseDiagramAnchor,
+  type DiagramAnchor,
+} from "@plannotator/core/diagram-anchor";
+import {
+  parseQuestionAnswer,
+  type QuestionAnswer,
+} from "@plannotator/core/question-block";
+
 import { getPlannotatorDataDir } from "./data-dir";
 import { extractDirName, extractRepoName, sanitizeTag } from "./project";
 
@@ -263,7 +271,9 @@ export interface FeedbackArchiveInput {
  * sanitizeTag'd, which is also what keeps a caller-derived name (the review
  * server reads it off the repo path) from ever escaping the archive directory.
  */
-export function normalizeFeedbackProject(project: string | null | undefined): string {
+export function normalizeFeedbackProject(
+  project: string | null | undefined
+): string {
   if (!project) return "_unknown";
   if (project === "_unknown") return project;
   return sanitizeTag(project) ?? "_unknown";
@@ -281,7 +291,11 @@ export function deriveFeedbackProject(cwd: string | undefined): string {
 }
 
 function feedbackProjectDir(project: string): string {
-  return join(getPlannotatorDataDir(), "feedback", normalizeFeedbackProject(project));
+  return join(
+    getPlannotatorDataDir(),
+    "feedback",
+    normalizeFeedbackProject(project)
+  );
 }
 
 /** Filesystem-safe ISO stamp, same convention as `saveAnnotateSubmission`. */
@@ -294,7 +308,9 @@ function asString(value: unknown): string | undefined {
 }
 
 function asNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
 }
 
 /**
@@ -318,11 +334,15 @@ function normalizeAnnotation(raw: unknown): FeedbackAnnotationRecord {
   const text = asString(a.text);
   if (text) record.text = text;
   // A code-review comment made in a Markdown preview quotes rendered text.
-  const markdownPreview = typeof a.markdownPreview === "object" && a.markdownPreview !== null
-    ? (a.markdownPreview as Record<string, unknown>)
-    : undefined;
-  const originalText = asString(a.originalText) ?? asString(a.selectedText) ?? asString(a.tokenText)
-    ?? asString(markdownPreview?.originalText);
+  const markdownPreview =
+    typeof a.markdownPreview === "object" && a.markdownPreview !== null
+      ? (a.markdownPreview as Record<string, unknown>)
+      : undefined;
+  const originalText =
+    asString(a.originalText) ??
+    asString(a.selectedText) ??
+    asString(a.tokenText) ??
+    asString(markdownPreview?.originalText);
   if (originalText) record.originalText = originalText;
   const file = asString(a.filePath) ?? asString(a.file);
   if (file) record.file = file;
@@ -346,9 +366,16 @@ function normalizeAnnotation(raw: unknown): FeedbackAnnotationRecord {
   if (source) record.source = source;
   const author = asString(a.author);
   if (author) record.author = author;
-  if (Array.isArray(a.images) && a.images.length > 0) record.images = a.images.length;
-  const anchor = typeof a.htmlAnchor === "object" && a.htmlAnchor !== null ? (a.htmlAnchor as Record<string, unknown>) : undefined;
-  const context = typeof a.elementContext === "object" && a.elementContext !== null ? (a.elementContext as Record<string, unknown>) : undefined;
+  if (Array.isArray(a.images) && a.images.length > 0)
+    record.images = a.images.length;
+  const anchor =
+    typeof a.htmlAnchor === "object" && a.htmlAnchor !== null
+      ? (a.htmlAnchor as Record<string, unknown>)
+      : undefined;
+  const context =
+    typeof a.elementContext === "object" && a.elementContext !== null
+      ? (a.elementContext as Record<string, unknown>)
+      : undefined;
   const elementTag = asString(context?.tag) ?? asString(anchor?.tagName);
   if (elementTag) record.elementTag = elementTag;
   const elementSelector = asString(anchor?.selector);
@@ -363,9 +390,13 @@ function normalizeAnnotation(raw: unknown): FeedbackAnnotationRecord {
   if (pageUrl) record.pageUrl = pageUrl;
   const documentPath = asString(a.documentPath);
   if (documentPath) record.documentPath = documentPath;
-  const diagramAnchor = a.diagramAnchor === undefined ? null : parseDiagramAnchor(a.diagramAnchor);
+  const diagramAnchor =
+    a.diagramAnchor === undefined ? null : parseDiagramAnchor(a.diagramAnchor);
   if (diagramAnchor !== null) record.diagramAnchor = diagramAnchor;
-  const questionAnswer = a.questionAnswer === undefined ? null : parseQuestionAnswer(a.questionAnswer);
+  const questionAnswer =
+    a.questionAnswer === undefined
+      ? null
+      : parseQuestionAnswer(a.questionAnswer);
   if (questionAnswer !== null) record.questionAnswer = questionAnswer;
   return record;
 }
@@ -386,7 +417,10 @@ const SURFACE_TITLES: Record<FeedbackSurface, string> = {
  * feedback text the agent received.
  */
 export function renderFeedbackRecordMarkdown(record: FeedbackRecord): string {
-  const lines: string[] = [`# ${SURFACE_TITLES[record.surface] ?? "Feedback"}`, ""];
+  const lines: string[] = [
+    `# ${SURFACE_TITLES[record.surface] ?? "Feedback"}`,
+    "",
+  ];
   lines.push(`- Submitted: ${record.ts}`);
   lines.push(`- Surface: ${record.surface}`);
   lines.push(`- Decision: ${record.decision}`);
@@ -396,28 +430,42 @@ export function renderFeedbackRecordMarkdown(record: FeedbackRecord): string {
   if (target?.filePath) lines.push(`- File: ${target.filePath}`);
   if (target?.url) lines.push(`- URL: ${target.url}`);
   for (const document of target?.documents ?? []) {
-    lines.push(`- File: ${document.path} (${document.annotationCount} ${document.annotationCount === 1 ? "comment" : "comments"})`);
+    lines.push(
+      `- File: ${document.path} (${document.annotationCount} ${document.annotationCount === 1 ? "comment" : "comments"})`
+    );
   }
   if (target?.slug) {
     lines.push(
-      `- Plan: ${target.slug}${target.planVersion ? ` (version ${target.planVersion})` : ""}`,
+      `- Plan: ${target.slug}${target.planVersion ? ` (version ${target.planVersion})` : ""}`
     );
   }
-  if (target?.planVersionFile) lines.push(`- Plan version file: ${target.planVersionFile}`);
+  if (target?.planVersionFile)
+    lines.push(`- Plan version file: ${target.planVersionFile}`);
   const review = target?.review;
   if (review) {
-    const bits = [review.diffType, review.base ? `base ${review.base}` : null, review.gitRef ? `ref ${review.gitRef}` : null]
+    const bits = [
+      review.diffType,
+      review.base ? `base ${review.base}` : null,
+      review.gitRef ? `ref ${review.gitRef}` : null,
+    ]
       .filter(Boolean)
       .join(", ");
     if (bits) lines.push(`- Diff: ${bits}`);
     if (review.cwd) lines.push(`- Repository: ${review.cwd}`);
-    if (review.pr) lines.push(`- Pull request: ${review.pr.provider} ${review.pr.repo}#${review.pr.number}`);
+    if (review.pr)
+      lines.push(
+        `- Pull request: ${review.pr.provider} ${review.pr.repo}#${review.pr.number}`
+      );
   }
   lines.push(
-    `- Annotations: ${record.counts.annotations}${record.counts.external > 0 ? ` (${record.counts.external} external)` : ""}`,
+    `- Annotations: ${record.counts.annotations}${record.counts.external > 0 ? ` (${record.counts.external} external)` : ""}`
   );
   lines.push("", "---", "");
-  lines.push(record.feedback && record.feedback.trim() ? record.feedback : "_No feedback text submitted._");
+  lines.push(
+    record.feedback && record.feedback.trim()
+      ? record.feedback
+      : "_No feedback text submitted._"
+  );
   lines.push("");
   return lines.join("\n");
 }
@@ -435,12 +483,16 @@ export function renderFeedbackRecordMarkdown(record: FeedbackRecord): string {
  * index line can never name a file that does not exist. An orphan sidecar
  * after a failed append is harmless; a dangling reference would not be.
  */
-export function appendFeedbackRecord(input: FeedbackArchiveInput): string | null {
+export function appendFeedbackRecord(
+  input: FeedbackArchiveInput
+): string | null {
   try {
     const now = input.now ?? new Date();
     const project = normalizeFeedbackProject(input.project);
     const feedback = typeof input.feedback === "string" ? input.feedback : "";
-    const rawAnnotations = Array.isArray(input.annotations) ? input.annotations : [];
+    const rawAnnotations = Array.isArray(input.annotations)
+      ? input.annotations
+      : [];
     const annotations = rawAnnotations.map(normalizeAnnotation);
     const counts = {
       annotations: annotations.length,
@@ -480,7 +532,10 @@ export function appendFeedbackRecord(input: FeedbackArchiveInput): string | null
       const body = renderFeedbackRecordMarkdown(record);
       for (let n = 2; ; n++) {
         try {
-          writeFileSync(join(recordsDir, name), body, { encoding: "utf-8", flag: "wx" });
+          writeFileSync(join(recordsDir, name), body, {
+            encoding: "utf-8",
+            flag: "wx",
+          });
           break;
         } catch (err) {
           if ((err as NodeJS.ErrnoException)?.code !== "EEXIST") throw err;
@@ -490,7 +545,7 @@ export function appendFeedbackRecord(input: FeedbackArchiveInput): string | null
           // a bare EEXIST that reads like a transient disk problem.
           if (n > 100) {
             throw new Error(
-              `sidecar name collision exceeded 100 attempts for ${base}.md (clock stuck or runaway writer)`,
+              `sidecar name collision exceeded 100 attempts for ${base}.md (clock stuck or runaway writer)`
             );
           }
           name = `${base}-${n}.md`;
@@ -519,7 +574,7 @@ export function appendFeedbackRecord(input: FeedbackArchiveInput): string | null
     return indexPath;
   } catch (error) {
     console.error(
-      `[plannotator] warning: could not archive submitted feedback (${error instanceof Error ? error.message : String(error)}); keeping the annotation draft as the recovery copy`,
+      `[plannotator] warning: could not archive submitted feedback (${error instanceof Error ? error.message : String(error)}); keeping the annotation draft as the recovery copy`
     );
     return null;
   }
@@ -545,7 +600,8 @@ export function parseFeedbackIndex(contents: string): FeedbackRecord[] {
     if (!trimmed) continue;
     try {
       const parsed = JSON.parse(trimmed) as FeedbackRecord;
-      if (parsed && typeof parsed === "object" && typeof parsed.v === "number") records.push(parsed);
+      if (parsed && typeof parsed === "object" && typeof parsed.v === "number")
+        records.push(parsed);
     } catch {
       // Torn last line from a concurrent append — skip it, keep the rest.
     }

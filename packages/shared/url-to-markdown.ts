@@ -19,8 +19,9 @@ export interface UrlToMarkdownResult {
 
 /** True when the source indicates the markdown was converted from HTML,
  *  not returned as-is from the origin. */
-export const isConvertedSource = (source: UrlToMarkdownResult["source"]): boolean =>
-  source === "jina" || source === "fetch+turndown";
+export const isConvertedSource = (
+  source: UrlToMarkdownResult["source"]
+): boolean => source === "jina" || source === "fetch+turndown";
 
 const FETCH_TIMEOUT_MS = 30_000;
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
@@ -42,7 +43,8 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024;
  *
  * The unbracketed "::1" check (line below) covers the edge case defensively.
  */
-const PRIVATE_IPV4 = /^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}\.\d{1,3}$/;
+const PRIVATE_IPV4 =
+  /^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}\.\d{1,3}$/;
 // Bracketed IPv6 private/reserved prefixes (matches WHATWG URL hostname getter output).
 // fc00::/7 covers fc00:: through fdff::, so match [fc or [fd prefix.
 const PRIVATE_IPV6 = /^\[(::1|::ffff:|fe80:|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:)/i;
@@ -78,7 +80,7 @@ function isLocalUrl(url: string): boolean {
  */
 export async function urlToMarkdown(
   url: string,
-  options: UrlToMarkdownOptions,
+  options: UrlToMarkdownOptions
 ): Promise<UrlToMarkdownResult> {
   // URLs pointing to markdown files — fetch raw if the server returns plain text.
   // If the server returns HTML (e.g. GitHub's .md viewer), fall through to Jina/Turndown.
@@ -107,7 +109,7 @@ export async function urlToMarkdown(
       return { markdown, source: "jina" };
     } catch (err) {
       process.stderr.write(
-        `[plannotator] Warning: Jina Reader failed (${err instanceof Error ? err.message : String(err)}), falling back to direct fetch...\n`,
+        `[plannotator] Warning: Jina Reader failed (${err instanceof Error ? err.message : String(err)}), falling back to direct fetch...\n`
       );
     }
   }
@@ -123,7 +125,9 @@ async function readBodyWithLimit(res: Response): Promise<string> {
     const bytes = parseInt(contentLength, 10);
     if (bytes > MAX_BODY_BYTES) {
       res.body?.cancel();
-      throw new Error(`Response too large (${Math.round(bytes / 1024 / 1024)}MB, max 10MB)`);
+      throw new Error(
+        `Response too large (${Math.round(bytes / 1024 / 1024)}MB, max 10MB)`
+      );
     }
   }
   const reader = res.body?.getReader();
@@ -132,7 +136,9 @@ async function readBodyWithLimit(res: Response): Promise<string> {
     // the size limit via the text result length as a best-effort fallback.
     const text = await res.text();
     if (text.length > MAX_BODY_BYTES) {
-      throw new Error(`Response too large (>${Math.round(MAX_BODY_BYTES / 1024 / 1024)}MB, max 10MB)`);
+      throw new Error(
+        `Response too large (>${Math.round(MAX_BODY_BYTES / 1024 / 1024)}MB, max 10MB)`
+      );
     }
     return text;
   }
@@ -145,7 +151,9 @@ async function readBodyWithLimit(res: Response): Promise<string> {
     totalBytes += value.byteLength;
     if (totalBytes > MAX_BODY_BYTES) {
       reader.cancel();
-      throw new Error(`Response too large (>${Math.round(MAX_BODY_BYTES / 1024 / 1024)}MB, max 10MB)`);
+      throw new Error(
+        `Response too large (>${Math.round(MAX_BODY_BYTES / 1024 / 1024)}MB, max 10MB)`
+      );
     }
     chunks.push(value);
   }
@@ -163,12 +171,23 @@ async function readBodyWithLimit(res: Response): Promise<string> {
 async function fetchRawText(url: string): Promise<string | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  const headers = { "User-Agent": "Mozilla/5.0 (compatible; Plannotator/1.0; +https://plannotator.ai)" };
+  const headers = {
+    "User-Agent":
+      "Mozilla/5.0 (compatible; Plannotator/1.0; +https://plannotator.ai)",
+  };
   try {
     let currentUrl = url;
-    let res = await fetch(currentUrl, { headers, redirect: "manual", signal: controller.signal });
+    let res = await fetch(currentUrl, {
+      headers,
+      redirect: "manual",
+      signal: controller.signal,
+    });
 
-    for (let i = 0; i < MAX_REDIRECTS && REDIRECT_STATUSES.has(res.status); i++) {
+    for (
+      let i = 0;
+      i < MAX_REDIRECTS && REDIRECT_STATUSES.has(res.status);
+      i++
+    ) {
       const location = res.headers.get("location");
       if (!location) break;
       currentUrl = new URL(location, currentUrl).href;
@@ -176,7 +195,11 @@ async function fetchRawText(url: string): Promise<string | null> {
         throw new Error(`Redirect to private/local URL blocked: ${currentUrl}`);
       }
       res.body?.cancel();
-      res = await fetch(currentUrl, { headers, redirect: "manual", signal: controller.signal });
+      res = await fetch(currentUrl, {
+        headers,
+        redirect: "manual",
+        signal: controller.signal,
+      });
     }
 
     if (REDIRECT_STATUSES.has(res.status)) {
@@ -217,15 +240,24 @@ async function fetchViaContentNegotiation(url: string): Promise<string | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), NEGOTIATION_TIMEOUT_MS);
   const headers = {
-    "User-Agent": "Mozilla/5.0 (compatible; Plannotator/1.0; +https://plannotator.ai)",
+    "User-Agent":
+      "Mozilla/5.0 (compatible; Plannotator/1.0; +https://plannotator.ai)",
     Accept: "text/markdown, text/html;q=0.9",
   };
 
   try {
     let currentUrl = url;
-    let res = await fetch(currentUrl, { headers, redirect: "manual", signal: controller.signal });
+    let res = await fetch(currentUrl, {
+      headers,
+      redirect: "manual",
+      signal: controller.signal,
+    });
 
-    for (let i = 0; i < MAX_REDIRECTS && REDIRECT_STATUSES.has(res.status); i++) {
+    for (
+      let i = 0;
+      i < MAX_REDIRECTS && REDIRECT_STATUSES.has(res.status);
+      i++
+    ) {
       const location = res.headers.get("location");
       if (!location) break;
       currentUrl = new URL(location, currentUrl).href;
@@ -234,7 +266,11 @@ async function fetchViaContentNegotiation(url: string): Promise<string | null> {
         return null;
       }
       res.body?.cancel();
-      res = await fetch(currentUrl, { headers, redirect: "manual", signal: controller.signal });
+      res = await fetch(currentUrl, {
+        headers,
+        redirect: "manual",
+        signal: controller.signal,
+      });
     }
 
     if (!res.ok) {
@@ -306,9 +342,17 @@ async function fetchViaTurndown(url: string): Promise<string> {
 
   try {
     let currentUrl = url;
-    let res = await fetch(currentUrl, { headers, redirect: "manual", signal: controller.signal });
+    let res = await fetch(currentUrl, {
+      headers,
+      redirect: "manual",
+      signal: controller.signal,
+    });
 
-    for (let i = 0; i < MAX_REDIRECTS && REDIRECT_STATUSES.has(res.status); i++) {
+    for (
+      let i = 0;
+      i < MAX_REDIRECTS && REDIRECT_STATUSES.has(res.status);
+      i++
+    ) {
       const location = res.headers.get("location");
       if (!location) break;
 
@@ -317,7 +361,11 @@ async function fetchViaTurndown(url: string): Promise<string> {
         throw new Error(`Redirect to private/local URL blocked: ${currentUrl}`);
       }
       res.body?.cancel();
-      res = await fetch(currentUrl, { headers, redirect: "manual", signal: controller.signal });
+      res = await fetch(currentUrl, {
+        headers,
+        redirect: "manual",
+        signal: controller.signal,
+      });
     }
 
     if (REDIRECT_STATUSES.has(res.status)) {
@@ -334,9 +382,7 @@ async function fetchViaTurndown(url: string): Promise<string> {
       !contentType.includes("application/xhtml+xml")
     ) {
       res.body?.cancel();
-      throw new Error(
-        `Not an HTML page (content-type: ${contentType})`,
-      );
+      throw new Error(`Not an HTML page (content-type: ${contentType})`);
     }
     const html = await readBodyWithLimit(res);
     return htmlToMarkdown(html);

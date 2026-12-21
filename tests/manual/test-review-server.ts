@@ -96,7 +96,8 @@ const server = await startReviewServer({
   gitRef: "working tree",
   origin: "opencode",
   htmlContent: html as unknown as string,
-  onReady: (url, isRemote, port) => handleReviewServerReady(url, isRemote, port),
+  onReady: (url, isRemote, port) =>
+    handleReviewServerReady(url, isRemote, port),
 });
 
 const result = await server.waitForDecision();

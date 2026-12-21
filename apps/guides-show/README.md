@@ -1,7 +1,6 @@
 # guides.show
 
-The portable Guided Review viewer and its Cloudflare Worker.
-Decision record: `adr/decisions/007-portable-guided-reviews-20260815.md`; spec: `adr/implementation/portable-guided-reviews.md`.
+The portable Guided Review viewer and its Cloudflare Worker. Decision record: `adr/decisions/007-portable-guided-reviews-20260815.md`; spec: `adr/implementation/portable-guided-reviews.md`.
 
 ## What lives here
 
@@ -51,11 +50,11 @@ The binding is declared in `wrangler.toml`:
 ```toml
 [[ratelimits]]
 name = "GUIDE_CREATE_LIMITER"
-namespace_id = "1001"        # any id you have not used for another limiter in this account
+namespace_id = "1001" # any id you have not used for another limiter in this account
 
-  [ratelimits.simple]
-  limit = 20
-  period = 60                # only 10 or 60 are accepted
+[ratelimits.simple]
+limit = 20
+period = 60 # only 10 or 60 are accepted
 ```
 
 It is **optional** in the Worker's `Env`: delete the block, or run `wrangler dev` / the local stand-in, and creation is simply not limited. The limiter also fails open when it throws and when there is no `CF-Connecting-IP` to key on (nothing is in front of the Worker), because a broken brake must never be what stops people sharing guides.
@@ -65,7 +64,7 @@ Guides are kept indefinitely. That is a deliberate decision, not an oversight: a
 ### Pointing Plannotator at your host
 
 | Setting | Effect |
-|---|---|
+| --- | --- |
 | `PLANNOTATOR_GUIDE_SHARE_URL=https://guides.example.com` (or `{ "guideShareUrl": "..." }` in `~/.plannotator/config.json`) | Where `plannotator guide share`, the review UI's share dialog and `unshare` upload to and delete from. |
 | `PLANNOTATOR_GUIDE_VIEWER_URL=https://guides.example.com/v1/` | The viewer base that downloaded portable guides pin, so exports open against your `/v1/` instead of guides.show. Must be https (or http on localhost). |
 | `PLANNOTATOR_SHARE=disabled` (or `{ "share": "disabled" }`) | Turns sharing off entirely; the share commands refuse and the UI hides the option. |
@@ -75,14 +74,14 @@ Guides are kept indefinitely. That is a deliberate decision, not an oversight: a
 Guides are encrypted by default: the uploader keeps the key in the URL fragment (`#key=...`) and the host only ever sees ciphertext; `plain` guides (`--public` / "allow link previews") are stored as snapshot JSON so the page can carry `og:title` and friends.
 
 | Route | Request | Response |
-|---|---|---|
+| --- | --- | --- |
 | `POST /api/g` | JSON `{ mode: "encrypted" \| "plain", data: string, viewer?: { js, css, jsIntegrity?, cssIntegrity?, langs? }, ttlSeconds?: number }` | `201 { id, url, deleteToken, expiresAt? }`; `url = <origin>/g/<id>` (the uploader appends `#key=...` for encrypted). `400` bad shape or a plain snapshot that fails validation (`{ error, path, message }`), `413 { error: "too large", maxBytes }` over 25 MiB, `429 { error: "too many requests" }` with `Retry-After` past the per-IP create limit. `expiresAt` is present only when the upload asked for a `ttlSeconds`. |
-| `GET /g/<id>` | | `200 text/html`: plain guides render the full page with the pinned viewer; encrypted guides get the shell that fetches `/api/g/<id>` and decrypts in the browser. `Cache-Control: public, max-age=300`. `404`: a small "not found" page. |
-| `GET /api/g/<id>` | | The stored body: `text/plain` ciphertext (encrypted) or `application/json` (plain). `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`. `404 { error: "not found" }`. |
+| `GET /g/<id>` |  | `200 text/html`: plain guides render the full page with the pinned viewer; encrypted guides get the shell that fetches `/api/g/<id>` and decrypts in the browser. `Cache-Control: public, max-age=300`. `404`: a small "not found" page. |
+| `GET /api/g/<id>` |  | The stored body: `text/plain` ciphertext (encrypted) or `application/json` (plain). `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`. `404 { error: "not found" }`. |
 | `DELETE /api/g/<id>` | `Authorization: Bearer <deleteToken>` | `204`; `401` missing or wrong token; `404` unknown or expired. |
-| `OPTIONS /api/g*` | | CORS preflight: `*`, `POST, GET, DELETE, OPTIONS`, `Content-Type, Authorization`. |
-| `GET /v1/*` | | Immutable viewer assets, CORS `*`. |
-| `GET /healthz` | | `{ "ok": true }`. |
+| `OPTIONS /api/g*` |  | CORS preflight: `*`, `POST, GET, DELETE, OPTIONS`, `Content-Type, Authorization`. |
+| `GET /v1/*` |  | Immutable viewer assets, CORS `*`. |
+| `GET /healthz` |  | `{ "ok": true }`. |
 
 The `viewer` pin is the `{ js, css, jsIntegrity, cssIntegrity, langs? }` the uploader embeds in its own exports; the host renders the page with it, on its own `/v1/`. Without a pin the host uses its bundled manifest. Ids and delete tokens are 16 random bytes as base64url; the token is stored as a SHA-256 hash and shown once at create.
 

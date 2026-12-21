@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
+
 import { makeAppHtml } from "../../tests/helpers/app-html";
-import { encodeAppHtml, negotiateAppHtmlEncoding, prepareAppHtml } from "./app-html";
+import {
+  encodeAppHtml,
+  negotiateAppHtmlEncoding,
+  prepareAppHtml,
+} from "./app-html";
 
 describe("negotiateAppHtmlEncoding", () => {
   test.each([
@@ -40,7 +45,10 @@ describe("prepareAppHtml", () => {
     const prepared = await prepareAppHtml(html, undefined, true);
     expect(prepared.encoding).toBe("identity");
     expect(prepared.body).toBe(html);
-    expect(prepared.headers).toEqual({ "Content-Type": "text/html", Vary: "Accept-Encoding" });
+    expect(prepared.headers).toEqual({
+      "Content-Type": "text/html",
+      Vary: "Accept-Encoding",
+    });
   });
 
   test("a non-compressing (local) session returns the pre-#1617 response for any header", async () => {
@@ -59,7 +67,9 @@ describe("prepareAppHtml", () => {
     const gzip = await prepareAppHtml(html, "gzip", true);
     expect(brotliDecompressSync(br.body as Buffer).equals(original)).toBe(true);
     expect(gunzipSync(gzip.body as Buffer).equals(original)).toBe(true);
-    expect(br.headers["Content-Length"]).toBe(String((br.body as Buffer).length));
+    expect(br.headers["Content-Length"]).toBe(
+      String((br.body as Buffer).length)
+    );
     expect(br.headers["Content-Encoding"]).toBe("br");
     expect(gzip.headers["Content-Encoding"]).toBe("gzip");
   });
@@ -67,7 +77,10 @@ describe("prepareAppHtml", () => {
   test("each body is compressed once per encoding and then reused", async () => {
     const html = makeAppHtml("cache-unit");
     // Concurrent first requests share one in-flight compression.
-    const [a, b] = await Promise.all([encodeAppHtml(html, "br"), encodeAppHtml(html, "br")]);
+    const [a, b] = await Promise.all([
+      encodeAppHtml(html, "br"),
+      encodeAppHtml(html, "br"),
+    ]);
     expect(a).toBe(b);
     expect(await encodeAppHtml(html, "br")).toBe(a);
     // A different body does not collide with the cached one.

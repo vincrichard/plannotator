@@ -29,6 +29,7 @@
  */
 
 import { existsSync } from "node:fs";
+
 import { loadConfig, resolveInboxTool } from "@plannotator/shared/config";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import {
@@ -38,7 +39,12 @@ import {
   InboxWake,
   type InboxWakeTarget,
 } from "@plannotator/shared/inbox/agent-link";
-import { INBOX_REMINDER_TEXT_NO_WAKE, INBOX_TOOL_NAME, inboxAgentTool } from "@plannotator/shared/inbox/connection";
+import {
+  INBOX_REMINDER_TEXT_NO_WAKE,
+  INBOX_TOOL_NAME,
+  inboxAgentTool,
+} from "@plannotator/shared/inbox/connection";
+
 import { createOpenCodeMessageId } from "./opencode-session-bridge";
 import type { V2ContextLike } from "./v2-client";
 
@@ -57,7 +63,14 @@ export async function findInboxConnection(): Promise<InboxAgentConnection | null
   const dataDir = getPlannotatorDataDir();
   if (!existsSync(inboxRegistryFileOf(dataDir))) return null;
   const tools = await discoverInboxTools(dataDir);
-  return tools ? new InboxAgentConnection({ dataDir, host: OPENCODE_INBOX_HOST, agentName: OPENCODE_INBOX_AGENT_NAME, tools }) : null;
+  return tools
+    ? new InboxAgentConnection({
+        dataDir,
+        host: OPENCODE_INBOX_HOST,
+        agentName: OPENCODE_INBOX_AGENT_NAME,
+        tools,
+      })
+    : null;
 }
 
 /**
@@ -72,20 +85,26 @@ export async function findInboxConnection(): Promise<InboxAgentConnection | null
  */
 export function addInboxReminderOpenCode1(system: string[]): void {
   const lower = system.join("\n").toLowerCase();
-  if (lower.includes("title generator") || lower.includes("generate a title")) return;
+  if (lower.includes("title generator") || lower.includes("generate a title"))
+    return;
   if (system.some((part) => part.includes(INBOX_REMINDER_TEXT_NO_WAKE))) return;
   const last = system.length - 1;
   if (last < 0) {
     system.push(INBOX_REMINDER_TEXT_NO_WAKE);
     return;
   }
-  system[last] = system[last] ? `${system[last]}\n\n${INBOX_REMINDER_TEXT_NO_WAKE}` : INBOX_REMINDER_TEXT_NO_WAKE;
+  system[last] = system[last]
+    ? `${system[last]}\n\n${INBOX_REMINDER_TEXT_NO_WAKE}`
+    : INBOX_REMINDER_TEXT_NO_WAKE;
 }
 
 /** A name against an OpenCode tool-switch key, which may hold `*` wildcards. */
 function toolKeyMatches(key: string, name: string): boolean {
   if (!key.includes("*")) return key === name;
-  const pattern = key.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  const pattern = key
+    .split("*")
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join(".*");
   return new RegExp(`^${pattern}$`).test(name);
 }
 
@@ -96,20 +115,28 @@ function toolKeyMatches(key: string, name: string): boolean {
  * could not attribute) counts as having it: the tool is registered for every
  * agent, and a stable answer keeps the system prompt the same per session.
  */
-export function openCode1AgentHasInbox(agent: { mode?: unknown; tools?: unknown } | undefined): boolean {
+export function openCode1AgentHasInbox(
+  agent: { mode?: unknown; tools?: unknown } | undefined
+): boolean {
   if (!agent) return true;
   if (agent.mode === "subagent") return false;
-  const tools = agent.tools && typeof agent.tools === "object" ? (agent.tools as Record<string, unknown>) : {};
+  const tools =
+    agent.tools && typeof agent.tools === "object"
+      ? (agent.tools as Record<string, unknown>)
+      : {};
   let enabled = true;
   for (const [key, value] of Object.entries(tools)) {
-    if (typeof value === "boolean" && toolKeyMatches(key, INBOX_TOOL_NAME)) enabled = value;
+    if (typeof value === "boolean" && toolKeyMatches(key, INBOX_TOOL_NAME))
+      enabled = value;
   }
   return enabled;
 }
 
 /** The part of OpenCode 2's tool domain the tool needs (probed: older hosts differ). */
 export interface InboxToolDomainLike {
-  transform?: (apply: (tools: { add?: (tool: Record<string, unknown>) => void }) => void) => Promise<unknown> | unknown;
+  transform?: (
+    apply: (tools: { add?: (tool: Record<string, unknown>) => void }) => void
+  ) => Promise<unknown> | unknown;
 }
 
 /**
@@ -125,16 +152,24 @@ export async function registerInboxOpenCode2(
   v2: V2ContextLike,
   connection: InboxAgentConnection,
   resolveRoot: (sessionID: string) => Promise<{ root: string }>,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal } = {}
 ): Promise<boolean> {
   const transform = toolDomain?.transform;
-  const spec = inboxAgentTool(connection.tools, { wakes: typeof v2.session?.prompt === "function" });
+  const spec = inboxAgentTool(connection.tools, {
+    wakes: typeof v2.session?.prompt === "function",
+  });
   if (typeof transform !== "function" || !spec) return false;
-  const wakes = typeof v2.session?.prompt === "function" ? new OpenCode2Wakes(v2, connection, resolveRoot) : null;
+  const wakes =
+    typeof v2.session?.prompt === "function"
+      ? new OpenCode2Wakes(v2, connection, resolveRoot)
+      : null;
   // `signal` ends the wakes (their event subscription and lease timers): the plugin's lifetime otherwise.
   if (wakes && options.signal) {
     if (options.signal.aborted) wakes.dispose();
-    else options.signal.addEventListener("abort", () => wakes.dispose(), { once: true });
+    else
+      options.signal.addEventListener("abort", () => wakes.dispose(), {
+        once: true,
+      });
   }
   let added = false;
   await transform((tools) => {
@@ -155,11 +190,21 @@ export async function registerInboxOpenCode2(
         wakes?.watch(root);
         let cwd = v2.location?.directory ?? process.cwd();
         try {
-          cwd = (await v2.session?.get?.({ sessionID: toolContext.sessionID }))?.location?.directory ?? cwd;
+          cwd =
+            (await v2.session?.get?.({ sessionID: toolContext.sessionID }))
+              ?.location?.directory ?? cwd;
         } catch {
           // The plugin's own folder stands.
         }
-        return { content: (await connection.callTool(input, { sessionId: root, cwd, wakes: wakes !== null })).text };
+        return {
+          content: (
+            await connection.callTool(input, {
+              sessionId: root,
+              cwd,
+              wakes: wakes !== null,
+            })
+          ).text,
+        };
       },
     });
   });
@@ -183,14 +228,17 @@ class OpenCode2Wakes {
   constructor(
     private readonly v2: V2ContextLike,
     private readonly connection: InboxAgentConnection,
-    private readonly resolveRoot: (sessionID: string) => Promise<{ root: string }>,
+    private readonly resolveRoot: (
+      sessionID: string
+    ) => Promise<{ root: string }>
   ) {
     const subscribe = v2.event?.subscribe;
     if (typeof subscribe !== "function") return;
     this.eventsAvailable = true;
     void (async () => {
       try {
-        for await (const event of subscribe({ signal: this.controller.signal })) this.onEvent(event);
+        for await (const event of subscribe({ signal: this.controller.signal }))
+          this.onEvent(event);
       } catch {
         // Best effort (#44788): without events, busy is read from `session.wait`.
       } finally {
@@ -213,7 +261,11 @@ class OpenCode2Wakes {
       known.touch();
       return;
     }
-    const wake = new InboxWake(this.connection, sessionID, this.target(sessionID));
+    const wake = new InboxWake(
+      this.connection,
+      sessionID,
+      this.target(sessionID)
+    );
     this.wakes.set(sessionID, wake);
     wake.start();
   }
@@ -229,8 +281,12 @@ class OpenCode2Wakes {
 
   private onEvent(event: unknown): void {
     if (!event || typeof event !== "object") return;
-    const { type, data } = event as { type?: unknown; data?: Record<string, unknown> };
-    const sessionID = typeof data?.sessionID === "string" ? data.sessionID : null;
+    const { type, data } = event as {
+      type?: unknown;
+      data?: Record<string, unknown>;
+    };
+    const sessionID =
+      typeof data?.sessionID === "string" ? data.sessionID : null;
     if (typeof type !== "string" || !sessionID) return;
     const state = this.state(sessionID);
     state.lastEventAt = Date.now();
@@ -266,7 +322,7 @@ class OpenCode2Wakes {
     this.seen.add(sessionID);
     void this.resolveRoot(sessionID).then(
       ({ root }) => this.watch(root),
-      () => undefined,
+      () => undefined
     );
   }
 
@@ -279,7 +335,13 @@ class OpenCode2Wakes {
       timer = setTimeout(() => resolve(false), IDLE_PROBE_MS);
     });
     try {
-      return await Promise.race([wait({ sessionID }).then(() => true, () => false), late]);
+      return await Promise.race([
+        wait({ sessionID }).then(
+          () => true,
+          () => false
+        ),
+        late,
+      ]);
     } finally {
       clearTimeout(timer);
     }
@@ -292,7 +354,8 @@ class OpenCode2Wakes {
         if (!this.eventsAvailable) return !(await this.idleProbe(sessionID));
         if (!state.running) return false;
         // A lost end event must not hold replies forever.
-        if (Date.now() - state.lastEventAt < RUNNING_CROSS_CHECK_MS) return true;
+        if (Date.now() - state.lastEventAt < RUNNING_CROSS_CHECK_MS)
+          return true;
         state.lastEventAt = Date.now();
         if (!(await this.idleProbe(sessionID))) return true;
         state.running = false;
@@ -300,11 +363,20 @@ class OpenCode2Wakes {
       },
       deliver: async (text) => {
         const prompt = this.v2.session?.prompt;
-        if (typeof prompt !== "function") throw new Error("this OpenCode cannot receive a prompt from a plugin");
+        if (typeof prompt !== "function")
+          throw new Error(
+            "this OpenCode cannot receive a prompt from a plugin"
+          );
         // "queue": the decision runs as a turn of its own once the session is
         // idle. Never "steer" (it would join a run that started this instant,
         // and an idle session promotes pending steer rows alone, #1734).
-        await prompt({ sessionID, id: createOpenCodeMessageId(), text, delivery: "queue", metadata: { source: INBOX_PROMPT_SOURCE } });
+        await prompt({
+          sessionID,
+          id: createOpenCodeMessageId(),
+          text,
+          delivery: "queue",
+          metadata: { source: INBOX_PROMPT_SOURCE },
+        });
       },
       notify: (message) => {
         console.error(`[Plannotator] ${message}`);
@@ -319,20 +391,33 @@ class OpenCode2Wakes {
  * enum, integer, number, boolean, array). Bounds stay with the Inbox, which
  * validates every call; `z` is the plugin package's own `tool.schema`.
  */
-export function inboxToolArgs(schema: Record<string, unknown>, z: any): Record<string, any> {
-  const properties = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
-  const required = new Set(Array.isArray(schema.required) ? schema.required : []);
+export function inboxToolArgs(
+  schema: Record<string, unknown>,
+  z: any
+): Record<string, any> {
+  const properties = (schema.properties ?? {}) as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const required = new Set(
+    Array.isArray(schema.required) ? schema.required : []
+  );
   const args: Record<string, any> = {};
   for (const [name, property] of Object.entries(properties)) {
     let type = zodOf(property, z);
-    if (typeof property.description === "string" && property.description) type = type.describe(property.description);
+    if (typeof property.description === "string" && property.description)
+      type = type.describe(property.description);
     args[name] = required.has(name) ? type : type.optional();
   }
   return args;
 }
 
 function zodOf(property: Record<string, unknown>, z: any): any {
-  if (Array.isArray(property.enum) && property.enum.length > 0 && property.enum.every((value) => typeof value === "string")) {
+  if (
+    Array.isArray(property.enum) &&
+    property.enum.length > 0 &&
+    property.enum.every((value) => typeof value === "string")
+  ) {
     return z.enum(property.enum);
   }
   switch (property.type) {
@@ -345,7 +430,11 @@ function zodOf(property: Record<string, unknown>, z: any): any {
     case "boolean":
       return z.boolean();
     case "array":
-      return z.array(property.items && typeof property.items === "object" ? zodOf(property.items as Record<string, unknown>, z) : z.unknown());
+      return z.array(
+        property.items && typeof property.items === "object"
+          ? zodOf(property.items as Record<string, unknown>, z)
+          : z.unknown()
+      );
     default:
       return z.unknown();
   }

@@ -6,12 +6,13 @@
  *
  * DOM-gated (DOM_TESTS=1).
  */
-import { afterEach, describe, expect, test } from 'bun:test';
-import React, { useRef } from 'react';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, test } from "bun:test";
 
-const hasDom = typeof document !== 'undefined';
+import React, { useRef } from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+const hasDom = typeof document !== "undefined";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -25,15 +26,19 @@ afterEach(async () => {
   if (hasDom) globalThis.IntersectionObserver = original!;
 });
 
-describe.if(hasDom)('useActiveSection', () => {
-  test('observes document headings only, never a heading inside a question context', async () => {
-    const { useActiveSection } = await import('./useActiveSection');
+describe.if(hasDom)("useActiveSection", () => {
+  test("observes document headings only, never a heading inside a question context", async () => {
+    const { useActiveSection } = await import("./useActiveSection");
     const observed: Element[] = [];
     globalThis.IntersectionObserver = class {
-      observe(el: Element) { observed.push(el); }
+      observe(el: Element) {
+        observed.push(el);
+      }
       unobserve() {}
       disconnect() {}
-      takeRecords() { return []; }
+      takeRecords() {
+        return [];
+      }
     } as unknown as typeof IntersectionObserver;
 
     function Doc() {
@@ -41,7 +46,9 @@ describe.if(hasDom)('useActiveSection', () => {
       useActiveSection(ref, 2);
       return (
         <div ref={ref}>
-          <h2 data-block-id="block-0" data-block-type="heading">Plan</h2>
+          <h2 data-block-id="block-0" data-block-type="heading">
+            Plan
+          </h2>
           <fieldset className="question-block" data-block-id="block-1">
             <div data-question-part="context">
               <h3 data-block-type="heading">Inside the card</h3>
@@ -50,10 +57,10 @@ describe.if(hasDom)('useActiveSection', () => {
         </div>
       );
     }
-    host = document.createElement('div');
+    host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => root!.render(<Doc />));
-    expect(observed.map((el) => el.textContent)).toEqual(['Plan']);
+    expect(observed.map((el) => el.textContent)).toEqual(["Plan"]);
   });
 });

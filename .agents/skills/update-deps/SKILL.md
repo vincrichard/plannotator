@@ -19,6 +19,7 @@ bun outdated
 ```
 
 Parse the output into a structured list. For each package, note:
+
 - Package name
 - Current version
 - Available update version
@@ -105,7 +106,7 @@ As sub-agents complete, collect their JSON reports. If a sub-agent fails or time
 After collecting all results, classify packages into tiers. This helps the user understand the risk profile at a glance:
 
 | Tier | Description | Typical action |
-|------|-------------|----------------|
+| --- | --- | --- |
 | **Runtime, high surface** | Libraries your code calls directly (parsers, diff engines, UI libs) | Check provenance, review diff, run tests |
 | **SDK/API deps** | Third-party service SDKs (agent SDKs, platform integrations) | Read changelog for API changes, test integration |
 | **Dev-only** | Type definitions, build tools, test frameworks | Update freely — these don't ship |
@@ -175,15 +176,19 @@ To check: for each previously deferred entry, see if the current installed versi
 Present a clear summary to the user:
 
 ### Updated
+
 List each bumped package with version change and one-line reason it was safe.
 
 ### Deferred
+
 List each deferred package with version change and reason for deferral.
 
 ### Still Deferred (from previous audits)
+
 List any packages that were deferred in previous audit sessions and still haven't been bumped. Include the original deferral date and reason. This is the "you've been putting this off" section — it keeps deferred packages from being forgotten.
 
 If the still-deferred list is empty, say so — that's a good sign.
 
 ### Age Gate Exclusions
+
 If any packages were added to `minimumReleaseAgeExcludes`, note them and why.

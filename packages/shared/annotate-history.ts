@@ -21,8 +21,13 @@
  * non-Bun runtimes can vendor it unmodified.
  */
 
-import { saveToHistory, getPlanVersion, getVersionCount, saveAnnotateSubmission } from "./storage";
 import { contentHash } from "./draft";
+import {
+  saveToHistory,
+  getPlanVersion,
+  getVersionCount,
+  saveAnnotateSubmission,
+} from "./storage";
 
 export interface AnnotateVersionInfo {
   version: number;
@@ -70,13 +75,15 @@ export function deriveAnnotateHistorySlug(resolvedFilePath: string): string {
 export function computeAnnotateHistory(
   project: string,
   resolvedFilePath: string,
-  content: string,
+  content: string
 ): AnnotateHistoryResult | null {
   const slug = deriveAnnotateHistorySlug(resolvedFilePath);
   try {
     const saved = saveToHistory(project, slug, content);
     const previousPlan =
-      saved.version > 1 ? getPlanVersion(project, slug, saved.version - 1) : null;
+      saved.version > 1
+        ? getPlanVersion(project, slug, saved.version - 1)
+        : null;
     return {
       slug,
       diffCurrent: content,
@@ -89,7 +96,7 @@ export function computeAnnotateHistory(
     };
   } catch (error) {
     console.error(
-      `[plannotator] warning: annotate history unavailable (${error instanceof Error ? error.message : String(error)}); continuing without version diff`,
+      `[plannotator] warning: annotate history unavailable (${error instanceof Error ? error.message : String(error)}); continuing without version diff`
     );
     return null;
   }
@@ -131,7 +138,9 @@ export interface AnnotateSubmissionInput {
  * caller can react (the servers keep the draft as the recovery copy when this
  * returns null).
  */
-export function persistAnnotateSubmission(input: AnnotateSubmissionInput): string | null {
+export function persistAnnotateSubmission(
+  input: AnnotateSubmissionInput
+): string | null {
   try {
     const slug = deriveAnnotateHistorySlug(input.sessionPath);
     // The exported feedback text already embeds every annotation in
@@ -155,7 +164,7 @@ export function persistAnnotateSubmission(input: AnnotateSubmissionInput): strin
     return saveAnnotateSubmission(input.project, slug, content);
   } catch (error) {
     console.error(
-      `[plannotator] warning: could not persist submitted annotate feedback (${error instanceof Error ? error.message : String(error)}); keeping the annotation draft as the recovery copy`,
+      `[plannotator] warning: could not persist submitted annotate feedback (${error instanceof Error ? error.message : String(error)}); keeping the annotation draft as the recovery copy`
     );
     return null;
   }

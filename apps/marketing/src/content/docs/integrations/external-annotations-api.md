@@ -59,7 +59,7 @@ The `source` field identifies the tool and appears as a badge in the UI. The ser
 ## API at a glance
 
 | Method | Endpoint | What it does |
-|--------|----------|--------------|
+| --- | --- | --- |
 | GET | `/api/external-annotations/stream` | SSE stream (real-time updates) |
 | GET | `/api/external-annotations` | JSON snapshot (polling fallback, `?since=N` for version gating) |
 | POST | `/api/external-annotations` | Add one or many annotations |

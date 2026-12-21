@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
 import type {
   SemanticDiffBinaryChange,
   SemanticDiffChange,
   SemanticDiffResponse,
-} from '@plannotator/shared/semantic-diff-types';
-import { isOrphanChange } from '../dock/panels/semanticDiffShared';
+} from "@plannotator/shared/semantic-diff-types";
+import { useEffect, useState } from "react";
+
+import { isOrphanChange } from "../dock/panels/semanticDiffShared";
 
 /**
  * Single shared fetch of the semantic diff, cached by the active patch so every
@@ -27,8 +28,8 @@ const RETRY_DELAYS_MS = [5_000, 15_000, 30_000];
 const FAILURE_RETRY_COOLDOWN_MS = 60_000;
 
 async function fetchSemanticDiff(): Promise<SemanticDiffResponse> {
-  const res = await fetch('/api/semantic-diff');
-  if (!res.ok) throw new Error('Semantic diff failed');
+  const res = await fetch("/api/semantic-diff");
+  if (!res.ok) throw new Error("Semantic diff failed");
   return res.json() as Promise<SemanticDiffResponse>;
 }
 
@@ -43,13 +44,14 @@ function loadSemanticDiff(rawPatch: string): Promise<SemanticDiffResponse> {
         result = await fetchSemanticDiff();
       } catch (error) {
         result = {
-          status: 'error',
-          reason: 'fetch-failed',
+          status: "error",
+          reason: "fetch-failed",
           message: error instanceof Error ? error.message : String(error),
         };
       }
       // 'unavailable' means sem isn't installed — retrying won't change that.
-      if (result.status !== 'error' || i >= RETRY_DELAYS_MS.length) return result;
+      if (result.status !== "error" || i >= RETRY_DELAYS_MS.length)
+        return result;
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[i]));
       if (cacheKey !== rawPatch) return result; // patch changed mid-retry; let the new fetch win
     }
@@ -58,10 +60,17 @@ function loadSemanticDiff(rawPatch: string): Promise<SemanticDiffResponse> {
   const promise = attempt().then((data) => {
     // Logged once per patch (the promise is cached) rather than per badge, so a
     // systemic failure leaves a trace instead of every badge vanishing silently.
-    if (data.status !== 'ok') {
-      console.error('Failed to load semantic diff for file badges:', data.message ?? data.reason ?? data.status);
+    if (data.status !== "ok") {
+      console.error(
+        "Failed to load semantic diff for file badges:",
+        data.message ?? data.reason ?? data.status
+      );
     }
-    if (data.status === 'error' && cacheKey === rawPatch && cachePromise === promise) {
+    if (
+      data.status === "error" &&
+      cacheKey === rawPatch &&
+      cachePromise === promise
+    ) {
       setTimeout(() => {
         if (cacheKey === rawPatch && cachePromise === promise) {
           cacheKey = null;
@@ -81,15 +90,21 @@ export interface FileSemanticChanges {
   binaryChanges: SemanticDiffBinaryChange[];
 }
 
-const EMPTY: FileSemanticChanges = { loading: false, changes: [], binaryChanges: [] };
+const EMPTY: FileSemanticChanges = {
+  loading: false,
+  changes: [],
+  binaryChanges: [],
+};
 
 /** Named (non-orphan) semantic changes for a single file, or empty when disabled/unavailable. */
 export function useFileSemanticChanges(
   filePath: string,
   rawPatch: string,
-  enabled: boolean,
+  enabled: boolean
 ): FileSemanticChanges {
-  const [state, setState] = useState<FileSemanticChanges>(enabled ? { ...EMPTY, loading: true } : EMPTY);
+  const [state, setState] = useState<FileSemanticChanges>(
+    enabled ? { ...EMPTY, loading: true } : EMPTY
+  );
 
   useEffect(() => {
     if (!enabled) {
@@ -102,14 +117,18 @@ export function useFileSemanticChanges(
 
     loadSemanticDiff(rawPatch).then((data) => {
       if (cancelled) return;
-      if (data.status !== 'ok') {
+      if (data.status !== "ok") {
         setState(EMPTY);
         return;
       }
       setState({
         loading: false,
-        changes: data.changes.filter((c) => c.filePath === filePath && !isOrphanChange(c)),
-        binaryChanges: data.binaryChanges.filter((c) => c.filePath === filePath),
+        changes: data.changes.filter(
+          (c) => c.filePath === filePath && !isOrphanChange(c)
+        ),
+        binaryChanges: data.binaryChanges.filter(
+          (c) => c.filePath === filePath
+        ),
       });
     });
 

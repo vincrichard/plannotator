@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import {
   absolutizeGitLabAvatar,
   buildGitHubEmailAvatarMap,
@@ -22,8 +23,12 @@ describe("classifyAvatarRemote", () => {
   });
 
   test("recognises GHE and self-hosted GitLab by hostname", () => {
-    expect(classifyAvatarRemote("git@github.corp.example:owner/repo.git")?.platform).toBe("github");
-    expect(classifyAvatarRemote("https://gitlab.example.io/group/sub/project.git")).toEqual({
+    expect(
+      classifyAvatarRemote("git@github.corp.example:owner/repo.git")?.platform
+    ).toBe("github");
+    expect(
+      classifyAvatarRemote("https://gitlab.example.io/group/sub/project.git")
+    ).toEqual({
       platform: "gitlab",
       host: "gitlab.example.io",
       path: "group/sub/project",
@@ -31,7 +36,9 @@ describe("classifyAvatarRemote", () => {
   });
 
   test("returns null for opaque hosts and unparseable urls", () => {
-    expect(classifyAvatarRemote("git@git.internal.example:owner/repo.git")).toBeNull();
+    expect(
+      classifyAvatarRemote("git@git.internal.example:owner/repo.git")
+    ).toBeNull();
     expect(classifyAvatarRemote("")).toBeNull();
   });
 });
@@ -45,7 +52,11 @@ describe("buildGitHubEmailAvatarMap", () => {
         author: { avatar_url: "https://avatars.example/1" },
       },
       // Unlinked email — the GitHub `author` account is null.
-      { sha: "a2", commit: { author: { email: "ghost@example.com" } }, author: null },
+      {
+        sha: "a2",
+        commit: { author: { email: "ghost@example.com" } },
+        author: null,
+      },
       // Duplicate email — first mapping wins.
       {
         sha: "a3",
@@ -66,18 +77,26 @@ describe("buildGitHubEmailAvatarMap", () => {
 
 describe("absolutizeGitLabAvatar", () => {
   test("pins relative self-hosted paths to the GitLab host", () => {
-    expect(absolutizeGitLabAvatar("gitlab.example.io", "/uploads/u/avatar.png")).toBe(
-      "https://gitlab.example.io/uploads/u/avatar.png",
-    );
-    expect(absolutizeGitLabAvatar("gitlab.com", "https://secure.gravatar.com/x")).toBe(
-      "https://secure.gravatar.com/x",
-    );
+    expect(
+      absolutizeGitLabAvatar("gitlab.example.io", "/uploads/u/avatar.png")
+    ).toBe("https://gitlab.example.io/uploads/u/avatar.png");
+    expect(
+      absolutizeGitLabAvatar("gitlab.com", "https://secure.gravatar.com/x")
+    ).toBe("https://secure.gravatar.com/x");
   });
 });
 
 describe("createCommitAvatarResolver", () => {
-  const ok = (stdout: string): CommandResult => ({ stdout, stderr: "", exitCode: 0 });
-  const fail = (stderr = "boom"): CommandResult => ({ stdout: "", stderr, exitCode: 1 });
+  const ok = (stdout: string): CommandResult => ({
+    stdout,
+    stderr: "",
+    exitCode: 0,
+  });
+  const fail = (stderr = "boom"): CommandResult => ({
+    stdout: "",
+    stderr,
+    exitCode: 1,
+  });
 
   function makeRunner(handler: (cmd: string, args: string[]) => CommandResult) {
     const calls: Array<{ cmd: string; args: string[] }> = [];
@@ -102,20 +121,26 @@ describe("createCommitAvatarResolver", () => {
               commit: { author: { email: "dev@example.com" } },
               author: { avatar_url: "https://avatars.example/dev" },
             },
-          ]),
+          ])
         );
       }
       return fail();
     });
     const resolver = createCommitAvatarResolver(runner);
 
-    const first = await resolver.resolve("/repo", ["dev@example.com", "ghost@example.com"]);
+    const first = await resolver.resolve("/repo", [
+      "dev@example.com",
+      "ghost@example.com",
+    ]);
     expect(first.get("dev@example.com")).toBe("https://avatars.example/dev");
     expect(first.has("ghost@example.com")).toBe(false);
 
     // Second page: everything answered from cache — no new subprocesses.
     const before = calls.length;
-    const second = await resolver.resolve("/repo", ["dev@example.com", "ghost@example.com"]);
+    const second = await resolver.resolve("/repo", [
+      "dev@example.com",
+      "ghost@example.com",
+    ]);
     expect(second.get("dev@example.com")).toBe("https://avatars.example/dev");
     expect(calls.length).toBe(before);
   });
@@ -143,15 +168,21 @@ describe("createCommitAvatarResolver", () => {
     });
     const resolver = createCommitAvatarResolver(runner);
 
-    const result = await resolver.resolve("/repo", ["dev@example.com", "dev@example.com"]);
-    expect(result.get("dev@example.com")).toBe("https://gitlab.example.io/uploads/u/dev.png");
+    const result = await resolver.resolve("/repo", [
+      "dev@example.com",
+      "dev@example.com",
+    ]);
+    expect(result.get("dev@example.com")).toBe(
+      "https://gitlab.example.io/uploads/u/dev.png"
+    );
     expect(calls.filter((c) => c.cmd === "glab").length).toBe(1);
   });
 
   test("the GitLab per-call cap does not memoize un-attempted emails as misses", async () => {
     const { calls, runner } = makeRunner((cmd) => {
       if (cmd === "git") return ok("git@gitlab.com:group/project.git\n");
-      if (cmd === "glab") return ok(JSON.stringify({ avatar_url: "https://grav.example/x" }));
+      if (cmd === "glab")
+        return ok(JSON.stringify({ avatar_url: "https://grav.example/x" }));
       return fail();
     });
     const resolver = createCommitAvatarResolver(runner);
@@ -175,7 +206,9 @@ describe("createCommitAvatarResolver", () => {
       async runCommand(cmd: string): Promise<CommandResult> {
         if (cmd === "git") return ok("git@github.com:owner/repo.git\n");
         // gh hangs until the test releases it — a black-holed network.
-        return new Promise<CommandResult>((res) => { releaseGh = res; });
+        return new Promise<CommandResult>((res) => {
+          releaseGh = res;
+        });
       },
     };
     const resolver = createCommitAvatarResolver(runner, { fetchTimeoutMs: 20 });
@@ -187,9 +220,16 @@ describe("createCommitAvatarResolver", () => {
 
     // The background fetch completes later; its results serve the next call
     // (timeout must NOT have memoized the email as a permanent miss).
-    releaseGh(ok(JSON.stringify([
-      { commit: { author: { email: "dev@example.com" } }, author: { avatar_url: "https://avatars.example/dev" } },
-    ])));
+    releaseGh(
+      ok(
+        JSON.stringify([
+          {
+            commit: { author: { email: "dev@example.com" } },
+            author: { avatar_url: "https://avatars.example/dev" },
+          },
+        ])
+      )
+    );
     await new Promise((r) => setTimeout(r, 0));
     const second = await resolver.resolve("/repo", ["dev@example.com"]);
     expect(second.get("dev@example.com")).toBe("https://avatars.example/dev");

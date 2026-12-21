@@ -1,5 +1,5 @@
-import React from 'react';
-import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
+import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
+import React from "react";
 
 /**
  * TooltipProvider keeps the Radix-era prop names (`delayDuration`,
@@ -34,8 +34,8 @@ export const TooltipProvider: React.FC<TooltipProviderProps> = ({
 interface TooltipProps {
   content: React.ReactNode;
   children: React.ReactElement;
-  side?: 'top' | 'right' | 'bottom' | 'left';
-  align?: 'start' | 'center' | 'end';
+  side?: "top" | "right" | "bottom" | "left";
+  align?: "start" | "center" | "end";
   delayDuration?: number;
   sideOffset?: number;
   /**
@@ -49,8 +49,8 @@ interface TooltipProps {
 export const Tooltip: React.FC<TooltipProps> = ({
   content,
   children,
-  side = 'top',
-  align = 'center',
+  side = "top",
+  align = "center",
   delayDuration,
   sideOffset = 8,
   wide = false,
@@ -60,12 +60,17 @@ export const Tooltip: React.FC<TooltipProps> = ({
     <BaseTooltip.Root disableHoverablePopup={disableHoverablePopup}>
       <BaseTooltip.Trigger render={children} delay={delayDuration} />
       <BaseTooltip.Portal>
-        <BaseTooltip.Positioner side={side} align={align} sideOffset={sideOffset} className="isolate z-50">
+        <BaseTooltip.Positioner
+          side={side}
+          align={align}
+          sideOffset={sideOffset}
+          className="isolate z-50"
+        >
           <BaseTooltip.Popup
-            className={`z-50 px-2 py-1 text-xs bg-popover text-popover-foreground border border-border rounded shadow-md origin-[var(--transform-origin)] transition-[opacity,scale] duration-150 ease-out data-[starting-style]:opacity-0 data-[starting-style]:scale-95 data-[ending-style]:opacity-0 data-[ending-style]:scale-95 ${
+            className={`bg-popover text-popover-foreground border-border z-50 origin-[var(--transform-origin)] rounded border px-2 py-1 text-xs shadow-md transition-[opacity,scale] duration-150 ease-out data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 ${
               wide
-                ? 'max-w-[min(260px,calc(100vw-1rem))] leading-snug whitespace-normal [overflow-wrap:anywhere]'
-                : 'whitespace-nowrap'
+                ? "max-w-[min(260px,calc(100vw-1rem))] leading-snug [overflow-wrap:anywhere] whitespace-normal"
+                : "whitespace-nowrap"
             }`}
           >
             {content}

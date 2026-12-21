@@ -18,7 +18,18 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 /** Files larger than this are never edited. */
@@ -31,7 +42,16 @@ export type AgentFileRead =
    * writing); `crlf`: CRLF is the file's dominant line ending (more CRLF than
    * lone LF), which new text takes.
    */
-  | { kind: "file"; path: string; target: string; text: string; mode: number; crlf: boolean; bom: boolean; linked: boolean }
+  | {
+      kind: "file";
+      path: string;
+      target: string;
+      text: string;
+      mode: number;
+      crlf: boolean;
+      bom: boolean;
+      linked: boolean;
+    }
   | { kind: "refused"; path: string; target: string; reason: string };
 
 /** Where `path` leads: its target when it is a symlink (followed as far as it exists), else itself. */
@@ -65,11 +85,19 @@ export function readAgentFile(path: string): AgentFileRead {
   try {
     stat = statSync(target);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "missing", path, target };
+    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      return { kind: "missing", path, target };
     return { kind: "refused", path, target, reason: describeFsError(error) };
   }
-  if (!stat.isFile()) return { kind: "refused", path, target, reason: "it is not a regular file" };
-  if (stat.size > AGENT_FILE_MAX_BYTES) return { kind: "refused", path, target, reason: "it is larger than 1 MiB" };
+  if (!stat.isFile())
+    return {
+      kind: "refused",
+      path,
+      target,
+      reason: "it is not a regular file",
+    };
+  if (stat.size > AGENT_FILE_MAX_BYTES)
+    return { kind: "refused", path, target, reason: "it is larger than 1 MiB" };
   let bytes: Buffer;
   try {
     bytes = readFileSync(target);
@@ -83,9 +111,22 @@ export function readAgentFile(path: string): AgentFileRead {
     return { kind: "refused", path, target, reason: "it is not UTF-8 text" };
   }
   // TextDecoder drops a leading BOM; the bytes say whether there was one.
-  const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  const bom =
+    bytes.length >= 3 &&
+    bytes[0] === 0xef &&
+    bytes[1] === 0xbb &&
+    bytes[2] === 0xbf;
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-  return { kind: "file", path, target, text, mode: stat.mode & 0o777, crlf: dominantCrlf(text), bom, linked };
+  return {
+    kind: "file",
+    path,
+    target,
+    text,
+    mode: stat.mode & 0o777,
+    crlf: dominantCrlf(text),
+    bom,
+    linked,
+  };
 }
 
 /** More CRLF than lone LF line endings. */
@@ -110,7 +151,12 @@ export function withLineEndings(text: string, crlf: boolean): string {
  * Write `text` to `target` atomically: a temp file beside it, then a rename,
  * keeping `mode`. Creates the folder when missing (`mkdirParents`).
  */
-export function writeAgentFileAtomic(target: string, text: string, mode: number, mkdirParents = true): void {
+export function writeAgentFileAtomic(
+  target: string,
+  text: string,
+  mode: number,
+  mkdirParents = true
+): void {
   const dir = dirname(target);
   if (mkdirParents) mkdirSync(dir, { recursive: true });
   const temp = join(dir, `.${randomBytes(6).toString("hex")}.plannotator.tmp`);

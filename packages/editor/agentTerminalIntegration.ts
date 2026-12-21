@@ -47,18 +47,20 @@ export function buildAgentTerminalDeliveryRecord(options: {
 
 export function isMatchingAgentTerminalDelivery(
   delivered: AgentTerminalDeliveryRecord | null,
-  current: AgentTerminalDeliveryRecord | null,
+  current: AgentTerminalDeliveryRecord | null
 ): boolean {
-  return !!delivered &&
+  return (
+    !!delivered &&
     !!current &&
     delivered.terminalSessionId === current.terminalSessionId &&
     delivered.feedbackKey === current.feedbackKey &&
-    delivered.targetPath === current.targetPath;
+    delivered.targetPath === current.targetPath
+  );
 }
 
 export function shouldSendAgentTerminalFeedback(
   delivered: AgentTerminalDeliveryRecord | null,
-  current: AgentTerminalDeliveryRecord | null,
+  current: AgentTerminalDeliveryRecord | null
 ): boolean {
   return !isMatchingAgentTerminalDelivery(delivered, current);
 }
@@ -75,15 +77,22 @@ export const ASK_DRAFTS_CLEARED =
 
 /** Text inside a draft list that reads like the end marker (same rule as
  *  the bridge's frame). */
-const ASK_DRAFTS_END_LOOKALIKE = /\[\s*end\s+of\s+(?:the\s+)?draft\s+annotations?\b[^\]\n]*\]/gi;
+const ASK_DRAFTS_END_LOOKALIKE =
+  /\[\s*end\s+of\s+(?:the\s+)?draft\s+annotations?\b[^\]\n]*\]/gi;
 
 function terminalDraftBlock(draftAnnotations: string | undefined): string {
   if (draftAnnotations === undefined) return "";
-  const list = draftAnnotations.replace(ASK_DRAFTS_END_LOOKALIKE, "(quoted: end of draft annotations)").trim();
-  return list ? [ASK_DRAFTS_LABEL, list, ASK_DRAFTS_END].join("\n") : ASK_DRAFTS_CLEARED;
+  const list = draftAnnotations
+    .replace(ASK_DRAFTS_END_LOOKALIKE, "(quoted: end of draft annotations)")
+    .trim();
+  return list
+    ? [ASK_DRAFTS_LABEL, list, ASK_DRAFTS_END].join("\n")
+    : ASK_DRAFTS_CLEARED;
 }
 
-export function buildTerminalAskPrompt(params: TerminalAskPromptParams): string {
+export function buildTerminalAskPrompt(
+  params: TerminalAskPromptParams
+): string {
   const hasReadableFile = !!params.readableFilePath;
   const parts = [
     "# Plannotator Ask",

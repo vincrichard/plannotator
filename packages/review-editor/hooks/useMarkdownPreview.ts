@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { storage } from '@plannotator/ui/utils/storage';
-import { useReviewMarkdownPreviewShortcuts } from '@plannotator/ui/shortcuts';
-import { isTypingTarget } from './useReviewSearch';
-import type { DiffFile } from '../types';
+import { useReviewMarkdownPreviewShortcuts } from "@plannotator/ui/shortcuts";
+import { storage } from "@plannotator/ui/utils/storage";
+import { useCallback, useMemo, useRef, useState } from "react";
+
+import type { DiffFile } from "../types";
 import {
   isMarkdownPreviewFile,
   markdownViewsFor,
@@ -10,9 +10,10 @@ import {
   parseMarkdownFileView,
   resolveMarkdownView,
   type MarkdownFileView,
-} from '../utils/markdownPreview';
+} from "../utils/markdownPreview";
+import { isTypingTarget } from "./useReviewSearch";
 
-export type { MarkdownFileView } from '../utils/markdownPreview';
+export type { MarkdownFileView } from "../utils/markdownPreview";
 
 /**
  * The view Markdown files start in, remembered across reviews in a cookie
@@ -20,20 +21,23 @@ export type { MarkdownFileView } from '../utils/markdownPreview';
  * settings-registry entry: the registry is bundled into the portable
  * guides.show viewer.
  */
-export const MARKDOWN_VIEW_COOKIE = 'plannotator-markdown-view';
+export const MARKDOWN_VIEW_COOKIE = "plannotator-markdown-view";
 /** The earlier "Preview .md" switch: `true` reads once as Changes. */
-export const LEGACY_MARKDOWN_PREVIEW_ALL_COOKIE = 'plannotator-markdown-preview-all';
+export const LEGACY_MARKDOWN_PREVIEW_ALL_COOKIE =
+  "plannotator-markdown-preview-all";
 
 /**
  * The remembered starting view. An old "Preview .md" cookie that was on is
  * carried over as Changes (and rewritten under the new name) the first time.
  */
 export function readStartingMarkdownView(): MarkdownFileView {
-  const remembered = parseMarkdownFileView(storage.getItem(MARKDOWN_VIEW_COOKIE));
+  const remembered = parseMarkdownFileView(
+    storage.getItem(MARKDOWN_VIEW_COOKIE)
+  );
   if (remembered) return remembered;
   const legacy = storage.getItem(LEGACY_MARKDOWN_PREVIEW_ALL_COOKIE);
-  if (legacy === null) return 'source';
-  const migrated: MarkdownFileView = legacy === 'true' ? 'changes' : 'source';
+  if (legacy === null) return "source";
+  const migrated: MarkdownFileView = legacy === "true" ? "changes" : "source";
   writeStartingMarkdownView(migrated);
   return migrated;
 }
@@ -44,7 +48,7 @@ function writeStartingMarkdownView(view: MarkdownFileView): void {
 }
 
 /** Why a file's view cannot change while it holds the edit session. */
-export const MARKDOWN_VIEW_EDITING_REASON = 'Finish editing first';
+export const MARKDOWN_VIEW_EDITING_REASON = "Finish editing first";
 
 /**
  * True when a key event comes from somewhere the person types. Reads
@@ -53,20 +57,26 @@ export const MARKDOWN_VIEW_EDITING_REASON = 'Finish editing first';
  * would otherwise look like a key pressed on the page.
  */
 export function isTypingKeyEvent(event: KeyboardEvent): boolean {
-  const origin = (event.composedPath?.()[0] ?? event.target) as EventTarget | null;
-  return isTypingTarget(origin) || (origin as HTMLElement | null)?.tagName === 'SELECT';
+  const origin = (event.composedPath?.()[0] ??
+    event.target) as EventTarget | null;
+  return (
+    isTypingTarget(origin) ||
+    (origin as HTMLElement | null)?.tagName === "SELECT"
+  );
 }
 
 /** Which rendered view a previewed file shows: the rendered diff or the whole document. */
-export type MarkdownPreviewView = 'diff' | 'whole';
+export type MarkdownPreviewView = "diff" | "whole";
 
 export function renderedViewOf(view: MarkdownFileView): MarkdownPreviewView {
-  return view === 'read' ? 'whole' : 'diff';
+  return view === "read" ? "whole" : "diff";
 }
 
 /** The file view a comment made in a rendered view lives in. */
-export function fileViewOfRendered(view: MarkdownPreviewView): MarkdownFileView {
-  return view === 'whole' ? 'read' : 'changes';
+export function fileViewOfRendered(
+  view: MarkdownPreviewView
+): MarkdownFileView {
+  return view === "whole" ? "read" : "changes";
 }
 
 /**
@@ -77,9 +87,13 @@ export function fileViewOfRendered(view: MarkdownPreviewView): MarkdownFileView 
  */
 export interface MarkdownPreviewController {
   /** True when this file offers rendered views (by name; before any fetch). */
-  isPreviewable: (file: Pick<DiffFile, 'path' | 'oldPath' | 'status'>) => boolean;
+  isPreviewable: (
+    file: Pick<DiffFile, "path" | "oldPath" | "status">
+  ) => boolean;
   /** The views this file offers (added / deleted: Source and Read). */
-  viewsFor: (file: Pick<DiffFile, 'status' | 'patch'>) => readonly MarkdownFileView[];
+  viewsFor: (
+    file: Pick<DiffFile, "status" | "patch">
+  ) => readonly MarkdownFileView[];
   /** The view a file shows: its own when set by hand, else the starting view. */
   viewOf: (path: string) => MarkdownFileView;
   /** True when the file shows a rendered view (Changes or Read). */
@@ -126,109 +140,161 @@ export function useMarkdownPreview(options: {
   supported: boolean;
 }): MarkdownPreviewController | undefined {
   const { files, supported } = options;
-  const [startingView, setStartingView] = useState<MarkdownFileView>(() => readStartingMarkdownView());
-  const [overrides, setOverrides] = useState<ReadonlyMap<string, MarkdownFileView>>(() => new Map());
+  const [startingView, setStartingView] = useState<MarkdownFileView>(() =>
+    readStartingMarkdownView()
+  );
+  const [overrides, setOverrides] = useState<
+    ReadonlyMap<string, MarkdownFileView>
+  >(() => new Map());
   const [editingFile, setEditingFileState] = useState<string | null>(null);
   const viewTargetRef = useRef<(() => string | null) | null>(null);
   const lockReason = useCallback(
-    (path: string) => (editingFile !== null && path === editingFile ? MARKDOWN_VIEW_EDITING_REASON : null),
-    [editingFile],
+    (path: string) =>
+      editingFile !== null && path === editingFile
+        ? MARKDOWN_VIEW_EDITING_REASON
+        : null,
+    [editingFile]
   );
 
   // Markdown files by path (the first, for a duplicate display path).
   const markdownFiles = useMemo(() => {
     const map = new Map<string, DiffFile>();
     for (const file of files) {
-      if (!map.has(file.path) && isMarkdownPreviewFile(file)) map.set(file.path, file);
+      if (!map.has(file.path) && isMarkdownPreviewFile(file))
+        map.set(file.path, file);
     }
     return map;
   }, [files]);
 
-  const viewOf = useCallback((path: string): MarkdownFileView => {
-    const file = markdownFiles.get(path);
-    if (!file) return 'source';
-    return resolveMarkdownView(overrides.get(path) ?? startingView, markdownViewsFor(file));
-  }, [markdownFiles, overrides, startingView]);
+  const viewOf = useCallback(
+    (path: string): MarkdownFileView => {
+      const file = markdownFiles.get(path);
+      if (!file) return "source";
+      return resolveMarkdownView(
+        overrides.get(path) ?? startingView,
+        markdownViewsFor(file)
+      );
+    },
+    [markdownFiles, overrides, startingView]
+  );
   const viewOfRef = useRef(viewOf);
   viewOfRef.current = viewOf;
 
   // Locking a file pins the view it shows now, so a pick on another file
   // (which moves every file not set by hand) cannot move it mid-edit.
-  const setEditingFile = useCallback((path: string | null) => {
-    if (path !== null && markdownFiles.has(path)) {
-      const pinned = viewOfRef.current(path);
+  const setEditingFile = useCallback(
+    (path: string | null) => {
+      if (path !== null && markdownFiles.has(path)) {
+        const pinned = viewOfRef.current(path);
+        setOverrides((current) => {
+          if (current.get(path) === pinned) return current;
+          const next = new Map(current);
+          next.set(path, pinned);
+          return next;
+        });
+      }
+      setEditingFileState(path);
+    },
+    [markdownFiles]
+  );
+
+  const setOverride = useCallback(
+    (path: string, view: MarkdownFileView) => {
+      if (lockReason(path)) return;
       setOverrides((current) => {
-        if (current.get(path) === pinned) return current;
+        if (current.get(path) === view) return current;
         const next = new Map(current);
-        next.set(path, pinned);
+        next.set(path, view);
         return next;
       });
-    }
-    setEditingFileState(path);
-  }, [markdownFiles]);
+    },
+    [lockReason]
+  );
 
-  const setOverride = useCallback((path: string, view: MarkdownFileView) => {
-    if (lockReason(path)) return;
-    setOverrides((current) => {
-      if (current.get(path) === view) return current;
-      const next = new Map(current);
-      next.set(path, view);
-      return next;
-    });
-  }, [lockReason]);
+  const choose = useCallback(
+    (path: string, view: MarkdownFileView) => {
+      if (lockReason(path)) return;
+      setOverride(path, view);
+      setStartingView(view);
+      writeStartingMarkdownView(view);
+    },
+    [setOverride, lockReason]
+  );
 
-  const choose = useCallback((path: string, view: MarkdownFileView) => {
-    if (lockReason(path)) return;
-    setOverride(path, view);
-    setStartingView(view);
-    writeStartingMarkdownView(view);
-  }, [setOverride, lockReason]);
+  const registerViewTarget = useCallback(
+    (resolve: (() => string | null) | null) => {
+      viewTargetRef.current = resolve;
+    },
+    []
+  );
+  const resolveViewTarget = useCallback(
+    () => viewTargetRef.current?.() ?? null,
+    []
+  );
 
-  const registerViewTarget = useCallback((resolve: (() => string | null) | null) => {
-    viewTargetRef.current = resolve;
-  }, []);
-  const resolveViewTarget = useCallback(() => viewTargetRef.current?.() ?? null, []);
-
-  const cycle = useCallback((path: string) => {
-    const file = markdownFiles.get(path);
-    if (!file) return;
-    choose(path, nextMarkdownView(viewOf(path), markdownViewsFor(file)));
-  }, [markdownFiles, viewOf, choose]);
+  const cycle = useCallback(
+    (path: string) => {
+      const file = markdownFiles.get(path);
+      if (!file) return;
+      choose(path, nextMarkdownView(viewOf(path), markdownViewsFor(file)));
+    },
+    [markdownFiles, viewOf, choose]
+  );
 
   const previewedPaths = useMemo(() => {
     const set = new Set<string>();
     for (const path of markdownFiles.keys()) {
-      if (viewOf(path) !== 'source') set.add(path);
+      if (viewOf(path) !== "source") set.add(path);
     }
     return set;
   }, [markdownFiles, viewOf]);
 
-  const isPreviewed = useCallback((path: string) => previewedPaths.has(path), [previewedPaths]);
+  const isPreviewed = useCallback(
+    (path: string) => previewedPaths.has(path),
+    [previewedPaths]
+  );
   const isPreviewable = useCallback(
-    (file: Pick<DiffFile, 'path' | 'oldPath' | 'status'>) => isMarkdownPreviewFile(file),
-    [],
+    (file: Pick<DiffFile, "path" | "oldPath" | "status">) =>
+      isMarkdownPreviewFile(file),
+    []
   );
 
   return useMemo(
-    () => (supported
-      ? {
-          isPreviewable,
-          viewsFor: markdownViewsFor,
-          viewOf,
-          isPreviewed,
-          choose,
-          show: setOverride,
-          lockReason,
-          setEditingFile,
-          registerViewTarget,
-          resolveViewTarget,
-          cycle,
-          startingView,
-          hasMarkdownFiles: markdownFiles.size > 0,
-          previewedPaths,
-        }
-      : undefined),
-    [supported, isPreviewable, viewOf, isPreviewed, choose, setOverride, lockReason, setEditingFile, registerViewTarget, resolveViewTarget, cycle, startingView, markdownFiles, previewedPaths],
+    () =>
+      supported
+        ? {
+            isPreviewable,
+            viewsFor: markdownViewsFor,
+            viewOf,
+            isPreviewed,
+            choose,
+            show: setOverride,
+            lockReason,
+            setEditingFile,
+            registerViewTarget,
+            resolveViewTarget,
+            cycle,
+            startingView,
+            hasMarkdownFiles: markdownFiles.size > 0,
+            previewedPaths,
+          }
+        : undefined,
+    [
+      supported,
+      isPreviewable,
+      viewOf,
+      isPreviewed,
+      choose,
+      setOverride,
+      lockReason,
+      setEditingFile,
+      registerViewTarget,
+      resolveViewTarget,
+      cycle,
+      startingView,
+      markdownFiles,
+      previewedPaths,
+    ]
   );
 }
 
@@ -253,15 +319,23 @@ export function useMarkdownPreviewKeys(options: {
     handlers: {
       cycleMarkdownView: {
         when: (event) => {
-          if (!controller || !enabled || event.defaultPrevented || isTypingKeyEvent(event)) return false;
-          const path = typeof targetPath === 'function' ? targetPath() : targetPath;
+          if (
+            !controller ||
+            !enabled ||
+            event.defaultPrevented ||
+            isTypingKeyEvent(event)
+          )
+            return false;
+          const path =
+            typeof targetPath === "function" ? targetPath() : targetPath;
           if (!path) return false;
           const file = files.find((candidate) => candidate.path === path);
           return !!file && controller.isPreviewable(file);
         },
         handle: (event) => {
           event.preventDefault();
-          const path = typeof targetPath === 'function' ? targetPath() : targetPath;
+          const path =
+            typeof targetPath === "function" ? targetPath() : targetPath;
           if (!path || !controller) return;
           const locked = controller.lockReason(path);
           if (locked) onLocked?.(locked);

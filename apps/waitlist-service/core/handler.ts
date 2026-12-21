@@ -50,7 +50,10 @@ export async function handleRequest(
 
   if (url.pathname === "/admin/count" && request.method === "GET") {
     if (!authorizeAdmin(request, opts.adminToken)) {
-      return Response.json({ error: "Unauthorized" }, { status: 401, headers: cors });
+      return Response.json(
+        { error: "Unauthorized" },
+        { status: 401, headers: cors }
+      );
     }
     const n = await store.count();
     return Response.json({ count: n }, { headers: cors });
@@ -58,7 +61,10 @@ export async function handleRequest(
 
   if (url.pathname === "/admin/list" && request.method === "GET") {
     if (!authorizeAdmin(request, opts.adminToken)) {
-      return Response.json({ error: "Unauthorized" }, { status: 401, headers: cors });
+      return Response.json(
+        { error: "Unauthorized" },
+        { status: 401, headers: cors }
+      );
     }
     const limit = Math.min(
       Math.max(parseInt(url.searchParams.get("limit") ?? "500", 10) || 500, 1),

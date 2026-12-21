@@ -11,8 +11,9 @@
  * so they remain valid even when configure.test.ts's mock.module() replaces
  * the module exports later during test execution.
  */
-import { afterEach, describe, expect, it } from 'bun:test';
-import * as identityModule from './identity';
+import { afterEach, describe, expect, it } from "bun:test";
+
+import * as identityModule from "./identity";
 
 // Capture real function references at import time (before configure.test.ts's
 // mock.module() runs and replaces setIdentityProvider/resetIdentityProvider exports).
@@ -26,11 +27,14 @@ afterEach(() => {
   resetIdentityProvider();
 });
 
-describe('IdentityProvider seam', () => {
-  it('routes getIdentity() through the fake provider', () => {
+describe("IdentityProvider seam", () => {
+  it("routes getIdentity() through the fake provider", () => {
     const calls: string[] = [];
     const fake = {
-      getIdentity: () => { calls.push('getIdentity'); return 'workspace-user@example.com'; },
+      getIdentity: () => {
+        calls.push("getIdentity");
+        return "workspace-user@example.com";
+      },
       isCurrentUser: (_author: string | undefined) => false,
     };
 
@@ -38,52 +42,52 @@ describe('IdentityProvider seam', () => {
 
     const result = getIdentity();
 
-    expect(calls).toEqual(['getIdentity']);
-    expect(result).toBe('workspace-user@example.com');
+    expect(calls).toEqual(["getIdentity"]);
+    expect(result).toBe("workspace-user@example.com");
   });
 
-  it('routes isCurrentUser() through the fake provider', () => {
+  it("routes isCurrentUser() through the fake provider", () => {
     const checked: Array<string | undefined> = [];
     const fake = {
-      getIdentity: () => 'user@example.com',
+      getIdentity: () => "user@example.com",
       isCurrentUser: (author: string | undefined) => {
         checked.push(author);
-        return author === 'user@example.com';
+        return author === "user@example.com";
       },
     };
 
     setIdentityProvider(fake);
 
-    expect(isCurrentUser('user@example.com')).toBe(true);
-    expect(isCurrentUser('other@example.com')).toBe(false);
-    expect(checked).toEqual(['user@example.com', 'other@example.com']);
+    expect(isCurrentUser("user@example.com")).toBe(true);
+    expect(isCurrentUser("other@example.com")).toBe(false);
+    expect(checked).toEqual(["user@example.com", "other@example.com"]);
   });
 
-  it('isIdentityEditable() reflects the fake provider (host owns identity ⇒ false)', () => {
+  it("isIdentityEditable() reflects the fake provider (host owns identity ⇒ false)", () => {
     setIdentityProvider({
-      getIdentity: () => 'workspace-user',
+      getIdentity: () => "workspace-user",
       isCurrentUser: () => false,
       isEditable: () => false,
     });
     expect(isIdentityEditable()).toBe(false);
   });
 
-  it('isIdentityEditable() defaults to true when the provider omits isEditable', () => {
+  it("isIdentityEditable() defaults to true when the provider omits isEditable", () => {
     setIdentityProvider({
-      getIdentity: () => 'legacy-host',
+      getIdentity: () => "legacy-host",
       isCurrentUser: () => false,
     });
     expect(isIdentityEditable()).toBe(true);
   });
 
-  it('default (tater) provider is editable', () => {
+  it("default (tater) provider is editable", () => {
     resetIdentityProvider();
     expect(isIdentityEditable()).toBe(true);
   });
 
-  it('resetIdentityProvider restores the default (ConfigStore-backed) provider', () => {
+  it("resetIdentityProvider restores the default (ConfigStore-backed) provider", () => {
     const fake = {
-      getIdentity: () => 'should-not-appear',
+      getIdentity: () => "should-not-appear",
       isCurrentUser: () => false,
     };
 
@@ -93,8 +97,8 @@ describe('IdentityProvider seam', () => {
     // After reset the default provider returns a non-empty tater name from ConfigStore,
     // NOT the fake's sentinel value.
     const result = getIdentity();
-    expect(result).not.toBe('should-not-appear');
-    expect(typeof result).toBe('string');
+    expect(result).not.toBe("should-not-appear");
+    expect(typeof result).toBe("string");
     expect(result.length).toBeGreaterThan(0);
   });
 });

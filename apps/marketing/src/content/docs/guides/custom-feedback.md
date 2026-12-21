@@ -35,7 +35,7 @@ There are three sections: `plan`, `annotate`, and `review`. Each has its own set
 These are sent when you approve or deny a plan in the review UI.
 
 | Key | When it's used | Available variables |
-|-----|---------------|-------------------|
+| --- | --- | --- |
 | `denied` | You deny a plan (with or without annotations) | `{{toolName}}`, `{{feedback}}`, `{{planFileRule}}` |
 | `answered` | You click **Send answers**: your only feedback is answers to the plan's [questions](/docs/guides/questions/) | `{{toolName}}`, `{{feedback}}`, `{{planFileRule}}` |
 | `approved` | You approve a plan without notes | `{{planFilePath}}`, `{{doneMsg}}` |
@@ -47,7 +47,7 @@ These are sent when you approve or deny a plan in the review UI.
 These are sent when you annotate a file (`/plannotator-annotate`) or the last assistant message (`/plannotator-last`).
 
 | Key | When it's used | Available variables |
-|-----|---------------|-------------------|
+| --- | --- | --- |
 | `fileFeedback` | You annotate a file or folder | `{{fileHeader}}`, `{{filePath}}`, `{{feedback}}` |
 | `messageFeedback` | You annotate the last assistant message | `{{feedback}}` |
 | `approvedWithNotes` | You approve a capable annotation gate with notes | `{{contextBlock}}`, `{{context}}`, `{{feedback}}` |
@@ -59,7 +59,7 @@ These are sent when you annotate a file (`/plannotator-annotate`) or the last as
 These are sent during code review (`/plannotator-review`).
 
 | Key | When it's used | Available variables |
-|-----|---------------|-------------------|
+| --- | --- | --- |
 | `approved` | You approve a code review with no feedback | none |
 | `denied` | Appended after your review feedback | none |
 
@@ -70,7 +70,7 @@ The built-in `review.denied` suffix asks the receiving agent to verify only the 
 Templates use `{{variable}}` placeholders. Here's what each one contains:
 
 | Variable | Description |
-|----------|-------------|
+| --- | --- |
 | `{{feedback}}` | Your annotations, exported as structured text. This is the main content. |
 | `{{toolName}}` | The tool the agent needs to call to resubmit (`ExitPlanMode`, `submit_plan`, etc.). Varies by runtime. |
 | `{{planFileRule}}` | A conditional line about the plan file location. In edit-based mode (OpenCode), this is always empty since the plugin manages the backing file internally. |
@@ -217,9 +217,7 @@ unless the user explicitly requests it. Carry the notes into
 subsequent work where applicable.
 ```
 
-The default uses `{{contextBlock}}` rather than `{{context}}` so message
-annotations — which have no target file — don't leave a stray blank line
-where the context would have been.
+The default uses `{{contextBlock}}` rather than `{{context}}` so message annotations — which have no target file — don't leave a stray blank line where the context would have been.
 
 **Review feedback suffix (default):**
 
@@ -257,7 +255,7 @@ You can implement this entirely through feedback customization. Add a `## Contex
 
 This works because the plan is already a persistent artifact (saved to version history on every submission). The Decisions Log travels with every revision, is visible in the plan diff view, and survives context window resets since it lives in the document, not just the conversation.
 
-*This example is based on a contribution by [Aviad Shiber](https://github.com/aviadshiber).*
+_This example is based on a contribution by [Aviad Shiber](https://github.com/aviadshiber)._
 
 ## Tips
 

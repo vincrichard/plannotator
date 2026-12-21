@@ -6,9 +6,9 @@
  * a new shared module is imported but never vendored (#391 pattern).
  */
 
+import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "bun:test";
 
 const ROOT = join(import.meta.dir, "../..");
 const PI_DIR = join(ROOT, "apps/pi-extension");
@@ -37,7 +37,8 @@ function collectTsFiles(dir: string): string[] {
 function extractGeneratedImports(filePath: string): string[] {
   const src = readFileSync(filePath, "utf-8");
   const modules: string[] = [];
-  const re = /(?:from\s+|import\s*\(\s*)["']\.\.?\/generated\/(.+?)\.(?:js|ts)["']/g;
+  const re =
+    /(?:from\s+|import\s*\(\s*)["']\.\.?\/generated\/(.+?)\.(?:js|ts)["']/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src)) !== null) {
     modules.push(m[1]);

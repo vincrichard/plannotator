@@ -19,27 +19,36 @@
  * review-editor's index.css; its pinned manifest follows the viewer build).
  */
 
-import { useCallback, useMemo, useRef, useState, type FC } from 'react';
-import type { CodeGuideData } from '@plannotator/core/guide';
-import type { GuideSnapshot } from '@plannotator/core/guide-format';
+import type { CodeGuideData } from "@plannotator/core/guide";
+import type { GuideSnapshot } from "@plannotator/core/guide-format";
+import {
+  GuideHostProvider,
+  GuideView,
+  type GuideDiffRendererContext,
+  type GuideDiffRendererProps,
+} from "@plannotator/guide-viewer";
+import { parseDiffToFiles } from "@plannotator/guide-viewer/diffParser";
+import { engineLabel } from "@plannotator/guide-viewer/GuideViewer";
+import {
+  AllFilesCodeView,
+  type AllFilesCodeViewProps,
+} from "@plannotator/review-editor/components/AllFilesCodeView";
+import { extractLinesFromPatch } from "@plannotator/review-editor/utils/patchParser";
+import { useConfigValue } from "@plannotator/ui/config";
 import type {
   CodeAnnotation,
   CodeAnnotationType,
   ConventionalDecoration,
   ConventionalLabel,
   TokenAnnotationMeta,
-} from '@plannotator/ui/types';
-import type { GuideReaderProps } from './types';
-import type ReaderShape from './reader-module';
-import { GuideHostProvider, GuideView, type GuideDiffRendererContext, type GuideDiffRendererProps } from '@plannotator/guide-viewer';
-import { parseDiffToFiles } from '@plannotator/guide-viewer/diffParser';
-import { engineLabel } from '@plannotator/guide-viewer/GuideViewer';
-import { AllFilesCodeView, type AllFilesCodeViewProps } from '@plannotator/review-editor/components/AllFilesCodeView';
-import { extractLinesFromPatch } from '@plannotator/review-editor/utils/patchParser';
-import { useConfigValue } from '@plannotator/ui/config';
+} from "@plannotator/ui/types";
+import { useCallback, useMemo, useRef, useState, type FC } from "react";
+
+import type ReaderShape from "./reader-module";
+import type { GuideReaderProps } from "./types";
 
 /** A line range the review app selects on (Pierre's). */
-type SelectedLineRange = NonNullable<AllFilesCodeViewProps['pendingSelection']>;
+type SelectedLineRange = NonNullable<AllFilesCodeViewProps["pendingSelection"]>;
 
 const NO_ANNOTATIONS: never[] = [];
 const noop = () => {};
@@ -59,7 +68,7 @@ export interface GuideDiffComments {
     originalCode?: string,
     conventionalLabel?: ConventionalLabel,
     decorations?: ConventionalDecoration[],
-    tokenMeta?: TokenAnnotationMeta,
+    tokenMeta?: TokenAnnotationMeta
   ) => void;
   onEditAnnotation: (
     id: string,
@@ -67,7 +76,7 @@ export interface GuideDiffComments {
     suggestedCode?: string,
     originalCode?: string,
     conventionalLabel?: ConventionalLabel | null,
-    decorations?: ConventionalDecoration[],
+    decorations?: ConventionalDecoration[]
   ) => void;
   onSelectAnnotation: (id: string | null) => void;
   onDeleteAnnotation: (id: string) => void;
@@ -78,16 +87,21 @@ export interface GuideDiffComments {
  * `compactTouchLayout` is the review app's own phone header (the surface passes it): the full path, its ellipsis at the leading edge
  * only when it does not fit, and 44 pt targets. `comments` turns on line comments; without it the diff is read-only.
  */
-export const GuideDiff: FC<GuideDiffRendererProps & { compactTouchLayout?: boolean; comments?: GuideDiffComments }> = ({ comments, ...props }) => {
-  const diffStyle = useConfigValue('diffStyle');
-  const diffOverflow = useConfigValue('diffOverflow');
-  const diffIndicators = useConfigValue('diffIndicators');
-  const lineDiffType = useConfigValue('diffLineDiffType');
-  const showLineNumbers = useConfigValue('diffShowLineNumbers');
-  const showBackground = useConfigValue('diffShowBackground');
-  const expandUnchanged = useConfigValue('diffExpandUnchanged');
-  const fontFamily = useConfigValue('diffFontFamily');
-  const fontSize = useConfigValue('diffFontSize');
+export const GuideDiff: FC<
+  GuideDiffRendererProps & {
+    compactTouchLayout?: boolean;
+    comments?: GuideDiffComments;
+  }
+> = ({ comments, ...props }) => {
+  const diffStyle = useConfigValue("diffStyle");
+  const diffOverflow = useConfigValue("diffOverflow");
+  const diffIndicators = useConfigValue("diffIndicators");
+  const lineDiffType = useConfigValue("diffLineDiffType");
+  const showLineNumbers = useConfigValue("diffShowLineNumbers");
+  const showBackground = useConfigValue("diffShowBackground");
+  const expandUnchanged = useConfigValue("diffExpandUnchanged");
+  const fontFamily = useConfigValue("diffFontFamily");
+  const fontSize = useConfigValue("diffFontSize");
   return (
     <AllFilesCodeView
       {...props}
@@ -118,15 +132,25 @@ export const GuideDiff: FC<GuideDiffRendererProps & { compactTouchLayout?: boole
 
 /** The provenance line guides.show draws under the counts: repository, branch, the reviewed range. */
 function sourceLine(snapshot: GuideSnapshot): string {
-  return [snapshot.source.repo, snapshot.source.branch, snapshot.review.gitRef].filter(Boolean).join(' · ');
+  return [snapshot.source.repo, snapshot.source.branch, snapshot.review.gitRef]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function newCommentId(): string {
-  return `ann-guide-${typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
+  return `ann-guide-${typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
 }
 
-export default function GuideReader({ snapshot, reviewed, onReviewedChange, comments }: GuideReaderProps) {
-  const files = useMemo(() => parseDiffToFiles(snapshot.review.rawPatch), [snapshot.review.rawPatch]);
+export default function GuideReader({
+  snapshot,
+  reviewed,
+  onReviewedChange,
+  comments,
+}: GuideReaderProps) {
+  const files = useMemo(
+    () => parseDiffToFiles(snapshot.review.rawPatch),
+    [snapshot.review.rawPatch]
+  );
   const guide = useMemo<CodeGuideData>(
     () => ({
       focused: snapshot.guide.focused,
@@ -136,34 +160,59 @@ export default function GuideReader({ snapshot, reviewed, onReviewedChange, comm
       unplacedFiles: snapshot.guide.unplacedFiles,
       reviewed: [...snapshot.guide.reviewed],
     }),
-    [snapshot.guide],
+    [snapshot.guide]
   );
-  const ticks = useMemo(() => guide.sections.map((_, i) => reviewed[i] ?? snapshot.guide.reviewed[i] ?? false), [guide.sections, reviewed, snapshot.guide.reviewed]);
+  const ticks = useMemo(
+    () =>
+      guide.sections.map(
+        (_, i) => reviewed[i] ?? snapshot.guide.reviewed[i] ?? false
+      ),
+    [guide.sections, reviewed, snapshot.guide.reviewed]
+  );
   const [focusedFile, setFocusedFile] = useState<string | null>(null);
-  const toggle = useCallback((index: number) => onReviewedChange(ticks.map((value, i) => (i === index ? !value : value))), [ticks, onReviewedChange]);
+  const toggle = useCallback(
+    (index: number) =>
+      onReviewedChange(ticks.map((value, i) => (i === index ? !value : value))),
+    [ticks, onReviewedChange]
+  );
 
   // Line comments: the selection the toolbar opens on, as the review app keeps it (one, on the focused card).
-  const [pendingSelection, setPendingSelection] = useState<SelectedLineRange | null>(null);
+  const [pendingSelection, setPendingSelection] =
+    useState<SelectedLineRange | null>(null);
   const commentsRef = useRef(comments);
   commentsRef.current = comments;
   const pendingRef = useRef(pendingSelection);
   pendingRef.current = pendingSelection;
-  const annotations = useMemo(() => (comments ? [...comments.annotations] : NO_ANNOTATIONS), [comments?.annotations]);
-  const addComment = useCallback<GuideDiffComments['onAddAnnotationForFile']>(
-    (filePath, type, text, suggestedCode, originalCode, conventionalLabel, decorations, tokenMeta) => {
+  const annotations = useMemo(
+    () => (comments ? [...comments.annotations] : NO_ANNOTATIONS),
+    [comments?.annotations]
+  );
+  const addComment = useCallback<GuideDiffComments["onAddAnnotationForFile"]>(
+    (
+      filePath,
+      type,
+      text,
+      suggestedCode,
+      originalCode,
+      conventionalLabel,
+      decorations,
+      tokenMeta
+    ) => {
       const range = pendingRef.current;
       const wiring = commentsRef.current;
       if (!range || !wiring) return;
       const lineStart = Math.min(range.start, range.end);
       const lineEnd = Math.max(range.start, range.end);
-      const side = range.side === 'additions' ? 'new' : 'old';
+      const side = range.side === "additions" ? "new" : "old";
       const file = files.find((f) => f.path === filePath);
       // The lines as the person read them, quoted in the reply.
-      const selectedText = file ? extractLinesFromPatch(file.patch, lineStart, lineEnd, side) : '';
+      const selectedText = file
+        ? extractLinesFromPatch(file.patch, lineStart, lineEnd, side)
+        : "";
       wiring.onSave({
         id: newCommentId(),
         type,
-        scope: 'line',
+        scope: "line",
         filePath,
         lineStart,
         lineEnd,
@@ -171,7 +220,11 @@ export default function GuideReader({ snapshot, reviewed, onReviewedChange, comm
         text,
         suggestedCode,
         originalCode,
-        ...(tokenMeta && { charStart: tokenMeta.charStart, charEnd: tokenMeta.charEnd, tokenText: tokenMeta.tokenText }),
+        ...(tokenMeta && {
+          charStart: tokenMeta.charStart,
+          charEnd: tokenMeta.charEnd,
+          tokenText: tokenMeta.tokenText,
+        }),
         ...(selectedText && { selectedText }),
         createdAt: Date.now(),
         conventionalLabel,
@@ -179,43 +232,71 @@ export default function GuideReader({ snapshot, reviewed, onReviewedChange, comm
       });
       setPendingSelection(null);
     },
-    [files],
+    [files]
   );
-  const editComment = useCallback<GuideDiffComments['onEditAnnotation']>((id, text, suggestedCode, originalCode, conventionalLabel, decorations) => {
-    const wiring = commentsRef.current;
-    const before = wiring?.annotations.find((a) => a.id === id);
-    if (!wiring || !before) return;
-    wiring.onSave({
-      ...before,
-      ...(text !== undefined && { text }),
-      ...(suggestedCode !== undefined && { suggestedCode }),
-      ...(originalCode !== undefined && { originalCode }),
-      // null clears the label; undefined keeps it.
-      ...(conventionalLabel !== undefined && { conventionalLabel: conventionalLabel ?? undefined }),
-      ...(decorations !== undefined && { decorations }),
-    });
-  }, []);
-  const selectComment = useCallback((id: string | null) => commentsRef.current?.onSelect(id), []);
-  const deleteComment = useCallback((id: string) => commentsRef.current?.onDelete(id), []);
+  const editComment = useCallback<GuideDiffComments["onEditAnnotation"]>(
+    (id, text, suggestedCode, originalCode, conventionalLabel, decorations) => {
+      const wiring = commentsRef.current;
+      const before = wiring?.annotations.find((a) => a.id === id);
+      if (!wiring || !before) return;
+      wiring.onSave({
+        ...before,
+        ...(text !== undefined && { text }),
+        ...(suggestedCode !== undefined && { suggestedCode }),
+        ...(originalCode !== undefined && { originalCode }),
+        // null clears the label; undefined keeps it.
+        ...(conventionalLabel !== undefined && {
+          conventionalLabel: conventionalLabel ?? undefined,
+        }),
+        ...(decorations !== undefined && { decorations }),
+      });
+    },
+    []
+  );
+  const selectComment = useCallback(
+    (id: string | null) => commentsRef.current?.onSelect(id),
+    []
+  );
+  const deleteComment = useCallback(
+    (id: string) => commentsRef.current?.onDelete(id),
+    []
+  );
 
   // A comment chosen in the panel: its file's card comes into view first.
   const scrollTarget = comments?.scrollTarget ?? null;
   const revealFile = useMemo(() => {
     if (!scrollTarget) return null;
     const target = annotations.find((a) => a.id === scrollTarget.id);
-    return target ? { path: target.filePath, token: scrollTarget.token, lineNumber: target.lineStart, side: target.side } : null;
+    return target
+      ? {
+          path: target.filePath,
+          token: scrollTarget.token,
+          lineNumber: target.lineStart,
+          side: target.side,
+        }
+      : null;
     // Only a new target moves the view, not an edit of the comments.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollTarget]);
 
   const getDiffRendererProps = useCallback(
-    ({ file, focused }: GuideDiffRendererContext): { comments?: GuideDiffComments } =>
+    ({
+      file,
+      focused,
+    }: GuideDiffRendererContext): { comments?: GuideDiffComments } =>
       comments
         ? {
             comments: {
               annotations,
               selectedAnnotationId: comments.selectedId,
-              scrollTargetAnnotation: focused && scrollTarget && annotations.some((a) => a.id === scrollTarget.id && a.filePath === file.path) ? scrollTarget : null,
+              scrollTargetAnnotation:
+                focused &&
+                scrollTarget &&
+                annotations.some(
+                  (a) => a.id === scrollTarget.id && a.filePath === file.path
+                )
+                  ? scrollTarget
+                  : null,
               // Only the focused card is the selection target, as in the review app.
               pendingSelection: focused ? pendingSelection : null,
               onLineSelection: setPendingSelection,
@@ -226,11 +307,25 @@ export default function GuideReader({ snapshot, reviewed, onReviewedChange, comm
             },
           }
         : {},
-    [comments, annotations, scrollTarget, pendingSelection, addComment, editComment, selectComment, deleteComment],
+    [
+      comments,
+      annotations,
+      scrollTarget,
+      pendingSelection,
+      addComment,
+      editComment,
+      selectComment,
+      deleteComment,
+    ]
   );
   const host = useMemo(
-    () => ({ files, DiffRenderer: GuideDiff, getDiffRendererProps, ...(revealFile ? { revealFile } : {}) }),
-    [files, getDiffRendererProps, revealFile],
+    () => ({
+      files,
+      DiffRenderer: GuideDiff,
+      getDiffRendererProps,
+      ...(revealFile ? { revealFile } : {}),
+    }),
+    [files, getDiffRendererProps, revealFile]
   );
 
   return (
@@ -239,7 +334,10 @@ export default function GuideReader({ snapshot, reviewed, onReviewedChange, comm
         guide={guide}
         reviewed={ticks}
         onToggleReviewed={toggle}
-        engineLabel={engineLabel(snapshot.generator?.engine, snapshot.generator?.model)}
+        engineLabel={engineLabel(
+          snapshot.generator?.engine,
+          snapshot.generator?.model
+        )}
         focusedFile={focusedFile}
         onFocusFile={setFocusedFile}
         sourceLine={sourceLine(snapshot)}

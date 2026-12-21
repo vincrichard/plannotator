@@ -90,13 +90,15 @@ function parseAcceptEncoding(header: string): Coding[] {
  * — including an absent header — is identity.
  */
 export function negotiateAppHtmlEncoding(
-  acceptEncoding: string | null | undefined,
+  acceptEncoding: string | null | undefined
 ): AppHtmlEncoding {
   if (!acceptEncoding) return "identity";
   const codings = parseAcceptEncoding(acceptEncoding);
   const wildcard = codings.find((c) => c.name === "*");
   const qualityOf = (name: string): number => {
-    const explicit = codings.find((c) => c.name === name || (name === "gzip" && c.name === "x-gzip"));
+    const explicit = codings.find(
+      (c) => c.name === name || (name === "gzip" && c.name === "x-gzip")
+    );
     if (explicit) return explicit.q;
     return wildcard ? wildcard.q : 0;
   };
@@ -123,7 +125,8 @@ const cache: CacheEntry[] = [];
 function compress(html: string, encoding: "br" | "gzip"): Promise<Buffer> {
   const input = Buffer.from(html, "utf8");
   return new Promise((resolve, reject) => {
-    const done = (err: Error | null, out: Buffer) => (err ? reject(err) : resolve(out));
+    const done = (err: Error | null, out: Buffer) =>
+      err ? reject(err) : resolve(out);
     if (encoding === "br") {
       zlib.brotliCompress(
         input,
@@ -134,7 +137,7 @@ function compress(html: string, encoding: "br" | "gzip"): Promise<Buffer> {
             [zlib.constants.BROTLI_PARAM_SIZE_HINT]: input.length,
           },
         },
-        done,
+        done
       );
     } else {
       zlib.gzip(input, { level: APP_HTML_GZIP_LEVEL }, done);
@@ -143,7 +146,10 @@ function compress(html: string, encoding: "br" | "gzip"): Promise<Buffer> {
 }
 
 /** The cached compressed bytes of `html`, compressing on first use. */
-export function encodeAppHtml(html: string, encoding: "br" | "gzip"): Promise<Buffer> {
+export function encodeAppHtml(
+  html: string,
+  encoding: "br" | "gzip"
+): Promise<Buffer> {
   let entry = cache.find((e) => e.html === html);
   if (!entry) {
     entry = { html, encoded: {} };
@@ -168,7 +174,9 @@ export function encodeAppHtml(html: string, encoding: "br" | "gzip"): Promise<Bu
  * brotli behind `tailscale serve` (HTTPS), gzip for direct remote mode (plain
  * http, where browsers do not advertise br).
  */
-export function likelyAppHtmlEncoding(tailnetPublished: boolean): "br" | "gzip" {
+export function likelyAppHtmlEncoding(
+  tailnetPublished: boolean
+): "br" | "gzip" {
   return tailnetPublished ? "br" : "gzip";
 }
 
@@ -198,10 +206,14 @@ const CONTENT_TYPE = "text/html";
 export async function prepareAppHtml(
   html: string,
   acceptEncoding: string | null | undefined,
-  compress: boolean,
+  compress: boolean
 ): Promise<PreparedAppHtml> {
   if (!compress) {
-    return { encoding: "identity", body: html, headers: { "Content-Type": CONTENT_TYPE } };
+    return {
+      encoding: "identity",
+      body: html,
+      headers: { "Content-Type": CONTENT_TYPE },
+    };
   }
   const encoding = negotiateAppHtmlEncoding(acceptEncoding);
   if (encoding !== "identity") {
@@ -218,7 +230,10 @@ export async function prepareAppHtml(
         },
       };
     } catch (err) {
-      console.error("[plannotator] App HTML compression failed; serving uncompressed:", err);
+      console.error(
+        "[plannotator] App HTML compression failed; serving uncompressed:",
+        err
+      );
     }
   }
   return {
@@ -229,8 +244,16 @@ export async function prepareAppHtml(
 }
 
 /** Fetch-API flavor for the Bun servers. */
-export async function appHtmlResponse(req: Request, html: string, compress: boolean): Promise<Response> {
-  const prepared = await prepareAppHtml(html, req.headers.get("accept-encoding"), compress);
+export async function appHtmlResponse(
+  req: Request,
+  html: string,
+  compress: boolean
+): Promise<Response> {
+  const prepared = await prepareAppHtml(
+    html,
+    req.headers.get("accept-encoding"),
+    compress
+  );
   // A Buffer is a valid fetch body in both runtimes; the lib types lag.
   return new Response(prepared.body as BodyInit, { headers: prepared.headers });
 }

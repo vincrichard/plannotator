@@ -7,7 +7,7 @@
  * Module-level and dependency-free; a browser without WebMCP never records a
  * call, so subscribers render nothing and the store never changes.
  */
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from "react";
 
 export interface WebMcpActivity {
   /** Successful tool calls in this page load. */
@@ -42,5 +42,9 @@ export function resetWebMcpActivity(): void {
 }
 
 export function useWebMcpActivity(): WebMcpActivity {
-  return useSyncExternalStore(subscribeWebMcpActivity, getWebMcpActivity, getWebMcpActivity);
+  return useSyncExternalStore(
+    subscribeWebMcpActivity,
+    getWebMcpActivity,
+    getWebMcpActivity
+  );
 }

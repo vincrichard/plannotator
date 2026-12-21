@@ -16,8 +16,16 @@
  */
 
 import { createHash } from "node:crypto";
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
+
 import { inboxDir } from "./schema";
 
 export const INBOX_DEVICES_FILE = "devices.jsonl";
@@ -75,7 +83,8 @@ export class JsonLines<T> {
       if (!raw.trim()) continue;
       try {
         const value = JSON.parse(raw);
-        if (value && typeof value === "object" && !Array.isArray(value)) out.push(value as T);
+        if (value && typeof value === "object" && !Array.isArray(value))
+          out.push(value as T);
       } catch {
         // A torn line: skipped.
       }
@@ -86,7 +95,9 @@ export class JsonLines<T> {
   append(line: T): void {
     const prefix = this.torn ? "\n" : "";
     try {
-      appendFileSync(this.path, `${prefix}${JSON.stringify(line)}\n`, { mode: 0o600 });
+      appendFileSync(this.path, `${prefix}${JSON.stringify(line)}\n`, {
+        mode: 0o600,
+      });
     } catch (error) {
       this.torn = true;
       throw error;
@@ -128,9 +139,13 @@ export class InboxDevices {
     this.lines = new JsonLines(join(dir, INBOX_DEVICES_FILE));
     this.secretsDir = join(dir, INBOX_DEVICE_SECRETS_DIR);
     for (const line of this.lines.read()) {
-      if (line.v !== 1 || !isDevice(line.record) || line.record.id !== line.id) continue;
+      if (line.v !== 1 || !isDevice(line.record) || line.record.id !== line.id)
+        continue;
       // Fields are only added: a line from before `carriage` existed reads as on.
-      this.remember({ ...line.record, carriage: line.record.carriage !== false });
+      this.remember({
+        ...line.record,
+        carriage: line.record.carriage !== false,
+      });
     }
   }
 
@@ -151,7 +166,12 @@ export class InboxDevices {
 
   /** Every device not revoked, newest first. */
   list(): InboxDevice[] {
-    return [...this.devices.values()].filter((d) => d.revoked_at === null).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+    return [...this.devices.values()]
+      .filter((d) => d.revoked_at === null)
+      .sort(
+        (a, b) =>
+          b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)
+      );
   }
 
   get(id: string): InboxDevice | null {
@@ -165,14 +185,23 @@ export class InboxDevices {
   }
 
   /** A new paired device, with its pairing secret kept beside it (0600 in a 0700 folder). */
-  add(input: { id: string; name: string; platform: string; token: string; secret: string; at: string }): InboxDevice {
+  add(input: {
+    id: string;
+    name: string;
+    platform: string;
+    token: string;
+    secret: string;
+    at: string;
+  }): InboxDevice {
     mkdirSync(this.secretsDir, { recursive: true, mode: 0o700 });
     try {
       chmodSync(this.secretsDir, 0o700);
     } catch {
       // Best effort where the filesystem has no modes.
     }
-    writeFileSync(join(this.secretsDir, input.id), input.secret, { mode: 0o600 });
+    writeFileSync(join(this.secretsDir, input.id), input.secret, {
+      mode: 0o600,
+    });
     return this.write(
       {
         id: input.id,
@@ -184,7 +213,7 @@ export class InboxDevices {
         revoked_at: null,
         carriage: true,
       },
-      input.at,
+      input.at
     );
   }
 
@@ -209,7 +238,8 @@ export class InboxDevices {
   /** The phone's relay switch, as the relay reports it (contract section 4). A line only when it changes. */
   setCarriage(id: string, on: boolean, at: string): void {
     const device = this.devices.get(id);
-    if (device && device.carriage !== on) this.write({ ...device, carriage: on }, at);
+    if (device && device.carriage !== on)
+      this.write({ ...device, carriage: on }, at);
   }
 
   /** A request from this device: in memory always, on disk when the UTC day changed. */

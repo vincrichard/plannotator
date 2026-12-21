@@ -1,9 +1,17 @@
-import React, { useCallback, useMemo } from 'react';
-import { GuideHostProvider, type GuideDiffRendererContext, type GuideHostValue } from '@plannotator/guide-viewer/host';
-import { DiscussionMarkdown } from '../DiscussionResponse';
-import { AnnotationBadge, QuestionBadge } from '../FileRowBits';
-import { useReviewState } from '../../dock/ReviewStateContext';
-import { AllFilesCodeView, type AllFilesCodeViewProps } from '../AllFilesCodeView';
+import {
+  GuideHostProvider,
+  type GuideDiffRendererContext,
+  type GuideHostValue,
+} from "@plannotator/guide-viewer/host";
+import React, { useCallback, useMemo } from "react";
+
+import { useReviewState } from "../../dock/ReviewStateContext";
+import {
+  AllFilesCodeView,
+  type AllFilesCodeViewProps,
+} from "../AllFilesCodeView";
+import { DiscussionMarkdown } from "../DiscussionResponse";
+import { AnnotationBadge, QuestionBadge } from "../FileRowBits";
 
 /**
  * The review app's guide host: adapts ReviewState into the narrow contract the
@@ -17,30 +25,41 @@ import { AllFilesCodeView, type AllFilesCodeViewProps } from '../AllFilesCodeVie
  */
 type InAppRendererProps = Omit<
   AllFilesCodeViewProps,
-  | 'files'
-  | 'fileScrollTarget'
-  | 'fileOrder'
-  | 'mountCollapsed'
-  | 'initialScrollPosition'
-  | 'onScrollPositionChange'
-  | 'onFileCollapsedChange'
-  | 'isActive'
-  | 'allowScrollChaining'
+  | "files"
+  | "fileScrollTarget"
+  | "fileOrder"
+  | "mountCollapsed"
+  | "initialScrollPosition"
+  | "onScrollPositionChange"
+  | "onFileCollapsedChange"
+  | "isActive"
+  | "allowScrollChaining"
 >;
 
-export const ReviewGuideHost: React.FC<{ active: boolean; children: React.ReactNode }> = ({ active, children }) => {
+export const ReviewGuideHost: React.FC<{
+  active: boolean;
+  children: React.ReactNode;
+}> = ({ active, children }) => {
   const state = useReviewState();
 
   const annotationCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const annotation of state.allAnnotations) {
-      counts.set(annotation.filePath, (counts.get(annotation.filePath) ?? 0) + 1);
+      counts.set(
+        annotation.filePath,
+        (counts.get(annotation.filePath) ?? 0) + 1
+      );
     }
     return counts;
   }, [state.allAnnotations]);
 
   const getDiffRendererProps = useCallback(
-    ({ focused, blockId, contextOnly, guideContext }: GuideDiffRendererContext): InAppRendererProps => ({
+    ({
+      focused,
+      blockId,
+      contextOnly,
+      guideContext,
+    }: GuideDiffRendererContext): InAppRendererProps => ({
       diffStyle: state.diffStyle,
       diffOverflow: state.diffOverflow,
       diffIndicators: state.diffIndicators,
@@ -52,7 +71,8 @@ export const ReviewGuideHost: React.FC<{ active: boolean; children: React.ReactN
       fontSize: state.fontSize,
       annotations: state.allAnnotations,
       selectedAnnotationId: state.selectedAnnotationId,
-      scrollTargetAnnotation: active && focused ? state.scrollTargetAnnotation : null,
+      scrollTargetAnnotation:
+        active && focused ? state.scrollTargetAnnotation : null,
       // Only the focused card is the selection target; a shared pending
       // selection painted on every mounted card would highlight the wrong file.
       pendingSelection: active && focused ? state.pendingSelection : null,
@@ -66,7 +86,8 @@ export const ReviewGuideHost: React.FC<{ active: boolean; children: React.ReactN
       onAddFileCommentForFile: state.onAddFileCommentForFile,
       viewedFiles: state.viewedFiles,
       onToggleViewed: contextOnly ? undefined : state.onToggleViewed,
-      showViewedControls: state.showViewedControls && (!blockId || state.isCompactTouchLayout),
+      showViewedControls:
+        state.showViewedControls && (!blockId || state.isCompactTouchLayout),
       stagedFiles: state.stagedFiles,
       onStage: state.onStage,
       canStageFiles: contextOnly ? false : state.canStageFiles,
@@ -76,20 +97,25 @@ export const ReviewGuideHost: React.FC<{ active: boolean; children: React.ReactN
       stageError: state.stageError,
       prUrl: state.prMetadata?.url,
       prDiffScope: state.prDiffScope,
-      searchQuery: state.isSearchPending ? '' : state.debouncedSearchQuery,
+      searchQuery: state.isSearchPending ? "" : state.debouncedSearchQuery,
       searchMatches: state.searchMatches,
       activeSearchMatchId: state.activeSearchMatchId,
       activeSearchMatch: active ? state.allFilesActiveSearchMatch : null,
       onCodeNavRequest: state.onCodeNavRequest,
       aiAvailable: state.aiAvailable,
-      onAskAIForFile: (filePath, question, selection) => state.onAskAIForFile(filePath, question, selection ? { ...selection, guideContext } : undefined),
+      onAskAIForFile: (filePath, question, selection) =>
+        state.onAskAIForFile(
+          filePath,
+          question,
+          selection ? { ...selection, guideContext } : undefined
+        ),
       isAILoading: state.isAILoading,
       onViewAIResponse: state.onViewAIResponse,
       aiMessages: state.aiMessages,
       onClickAIMarker: state.onClickAIMarker,
       getAIHistoryForFile: state.getAIHistoryForFile,
     }),
-    [state, active],
+    [state, active]
   );
 
   const value = useMemo<GuideHostValue<InAppRendererProps>>(
@@ -98,16 +124,26 @@ export const ReviewGuideHost: React.FC<{ active: boolean; children: React.ReactN
       files: state.files,
       DiffRenderer: AllFilesCodeView,
       getDiffRendererProps,
-      renderExplanation: text => <DiscussionMarkdown text={text} />,
-      renderFileBadges: filePath => <>
-        <AnnotationBadge count={annotationCounts.get(filePath) ?? 0} />
-        <QuestionBadge filePath={filePath} />
-      </>,
+      renderExplanation: (text) => <DiscussionMarkdown text={text} />,
+      renderFileBadges: (filePath) => (
+        <>
+          <AnnotationBadge count={annotationCounts.get(filePath) ?? 0} />
+          <QuestionBadge filePath={filePath} />
+        </>
+      ),
       revealFile: state.guideRevealFile,
       onRevealFile: state.onGuideRevealFile,
       activeSearchMatch: active ? state.allFilesActiveSearchMatch : null,
     }),
-    [active, state.files, annotationCounts, getDiffRendererProps, state.guideRevealFile, state.onGuideRevealFile, state.allFilesActiveSearchMatch],
+    [
+      active,
+      state.files,
+      annotationCounts,
+      getDiffRendererProps,
+      state.guideRevealFile,
+      state.onGuideRevealFile,
+      state.allFilesActiveSearchMatch,
+    ]
   );
 
   return <GuideHostProvider value={value}>{children}</GuideHostProvider>;

@@ -29,7 +29,7 @@ export type AlertSummary = {
 
 function assertRecord(
   value: unknown,
-  label: string,
+  label: string
 ): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${label} must be a JSON object.`);
@@ -51,7 +51,7 @@ export function parseZapReport(raw: string, label: string): ZapReport {
     assertRecord(site, `${label} site ${index}`);
     if (!Array.isArray(site.alerts)) {
       throw new Error(
-        `${label} site ${index} does not contain an alerts array.`,
+        `${label} site ${index} does not contain an alerts array.`
       );
     }
   }
@@ -64,7 +64,7 @@ export function flattenAlerts(report: ZapReport): ZapAlert[] {
 
 export function assertExpectedHost(
   report: ZapReport,
-  expectedHost: string,
+  expectedHost: string
 ): void {
   const hosts = (report.site ?? []).map((site, index) => {
     if (site["@host"]) return site["@host"];
@@ -79,7 +79,7 @@ export function assertExpectedHost(
   });
   if (!hosts.includes(expectedHost)) {
     throw new Error(
-      `ZAP report does not contain expected host ${expectedHost}.`,
+      `ZAP report does not contain expected host ${expectedHost}.`
     );
   }
   const unexpectedHosts = [
@@ -87,14 +87,14 @@ export function assertExpectedHost(
   ];
   if (unexpectedHosts.length > 0) {
     throw new Error(
-      `ZAP report contains hosts outside the allowlist: ${unexpectedHosts.join(", ")}.`,
+      `ZAP report contains hosts outside the allowlist: ${unexpectedHosts.join(", ")}.`
     );
   }
 }
 
 export function assertAlert(report: ZapReport, ruleId: string): void {
   const found = flattenAlerts(report).some(
-    (alert) => alert.pluginid === ruleId || alert.alertRef === ruleId,
+    (alert) => alert.pluginid === ruleId || alert.alertRef === ruleId
   );
   if (!found) {
     throw new Error(`Controlled ZAP fixture did not trigger rule ${ruleId}.`);
@@ -109,7 +109,7 @@ export function extractCrawledUrlCount(log: string): number {
   const count = Math.max(...matches.map((match) => Number(match[1])));
   if (!Number.isSafeInteger(count) || count < 1) {
     throw new Error(
-      `ZAP reported an invalid crawled URL count: ${String(count)}.`,
+      `ZAP reported an invalid crawled URL count: ${String(count)}.`
     );
   }
   return count;
@@ -118,7 +118,7 @@ export function extractCrawledUrlCount(log: string): number {
 export function assertMinimumCoverage(count: number, minimum: number): void {
   if (!Number.isSafeInteger(minimum) || minimum < 1) {
     throw new Error(
-      `Minimum URL coverage must be a positive integer; got ${minimum}.`,
+      `Minimum URL coverage must be a positive integer; got ${minimum}.`
     );
   }
   if (count < minimum) {
@@ -140,7 +140,7 @@ export function assertHealthyZapLog(log: string): void {
   const matched = unhealthyPatterns.find((pattern) => pattern.test(log));
   if (matched) {
     throw new Error(
-      `ZAP engine log contains an unhealthy condition (${matched}).`,
+      `ZAP engine log contains an unhealthy condition (${matched}).`
     );
   }
 }
@@ -187,7 +187,7 @@ function parseArgs(args: string[]): CliOptions {
     const value = args[index + 1];
     if (!name?.startsWith("--") || !value) {
       throw new Error(
-        `Expected --name value arguments; received ${args.join(" ")}.`,
+        `Expected --name value arguments; received ${args.join(" ")}.`
       );
     }
     values.set(name.slice(2), value);
@@ -246,11 +246,11 @@ function main(args: string[]): void {
   const options = parseArgs(args);
   const report = parseZapReport(
     readFileSync(options.report, "utf8"),
-    "application report",
+    "application report"
   );
   const sentinel = parseZapReport(
     readFileSync(options.sentinelReport, "utf8"),
-    "detector-health report",
+    "detector-health report"
   );
   assertExpectedHost(report, options.expectedHost);
   assertExpectedHost(sentinel, options.expectedHost);
@@ -314,8 +314,8 @@ function main(args: string[]): void {
         enforcement: "monitor-findings-fail-closed-health",
       },
       null,
-      2,
-    )}\n`,
+      2
+    )}\n`
   );
 }
 

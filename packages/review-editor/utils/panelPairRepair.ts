@@ -21,6 +21,6 @@ export function shouldRepairPanelPair(session: {
 }): boolean {
   if (session.openStatePinned) return false;
   if (!session.sectionsCapable) return false;
-  if (session.persistedPanelView !== 'sections') return false;
-  return session.defaultDiffType !== 'since-base';
+  if (session.persistedPanelView !== "sections") return false;
+  return session.defaultDiffType !== "since-base";
 }

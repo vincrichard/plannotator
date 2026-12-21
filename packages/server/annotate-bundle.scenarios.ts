@@ -9,9 +9,18 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { AnnotateBundleFile } from "../shared/annotate-bundle.ts";
 
 export interface BundleScenarioServer {
@@ -51,11 +60,17 @@ const comment = (id: string, documentPath?: string) => ({
   ...(documentPath ? { documentPath } : {}),
 });
 
-const idsOf = (body: { annotations?: { id: string }[] }) => (body.annotations ?? []).map((a) => a.id);
+const idsOf = (body: { annotations?: { id: string }[] }) =>
+  (body.annotations ?? []).map((a) => a.id);
 
-export function defineAnnotateBundleScenarios(runtime: string, start: StartBundleScenarioServer): void {
+export function defineAnnotateBundleScenarios(
+  runtime: string,
+  start: StartBundleScenarioServer
+): void {
   describe(`${runtime} annotate bundles`, () => {
-    const saved: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
+    const saved: Partial<
+      Record<(typeof ENV_KEYS)[number], string | undefined>
+    > = {};
     let root = "";
     let spec = "";
     let mock = "";
@@ -65,7 +80,9 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
 
     beforeEach(() => {
       for (const key of ENV_KEYS) saved[key] = process.env[key];
-      root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-annotate-bundle-")));
+      root = realpathSync(
+        mkdtempSync(join(tmpdir(), "plannotator-annotate-bundle-"))
+      );
       process.env.PLANNOTATOR_DATA_DIR = join(root, "data");
       delete process.env.PLANNOTATOR_PORT;
       process.env.PLANNOTATOR_REMOTE = "0";
@@ -99,7 +116,9 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       { path: flow, renderAs: "mermaid" },
     ];
 
-    async function openBundle(hostControlToken?: string): Promise<BundleScenarioServer> {
+    async function openBundle(
+      hostControlToken?: string
+    ): Promise<BundleScenarioServer> {
       const server = await start({
         markdown: "",
         filePath: join(root, "work"),
@@ -151,7 +170,9 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       const server = await openBundle();
       // A document beside a bundle file opens as a linked document, exactly as
       // it would from that file opened alone.
-      const linked = await fetch(`${server.url}/api/doc?path=unlisted.md&base=${encodeURIComponent(join(root, "work/docs"))}`);
+      const linked = await fetch(
+        `${server.url}/api/doc?path=unlisted.md&base=${encodeURIComponent(join(root, "work/docs"))}`
+      );
       expect(linked.status).toBe(200);
       expect((await linked.json()).filepath).toBe(sibling);
       expect((await doc(server, outside)).status).toBe(403);
@@ -159,7 +180,9 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
 
     test("the host's status lists the bundle's files in order", async () => {
       const server = await openBundle(HOST_TOKEN);
-      const status = await fetch(`${server.url}/api/host/status`, { headers: { Authorization: `Bearer ${HOST_TOKEN}` } });
+      const status = await fetch(`${server.url}/api/host/status`, {
+        headers: { Authorization: `Bearer ${HOST_TOKEN}` },
+      });
       expect(status.status).toBe(200);
       expect((await status.json()).documents).toEqual([mock, spec, flow]);
     });
@@ -175,7 +198,10 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
         markdown: "",
         filePath: join(root, "work"),
         mode: "annotate-bundle",
-        bundleFiles: [{ path: link, renderAs: "markdown" }, { path: spec, renderAs: "markdown" }],
+        bundleFiles: [
+          { path: link, renderAs: "markdown" },
+          { path: spec, renderAs: "markdown" },
+        ],
       });
       servers.push(server);
       const served = await doc(server, link);
@@ -185,14 +211,33 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
 
     // Edit Mode: a bundle is several single-file sessions in one review, so
     // each listed file saves back to disk the way it would opened alone.
-    const save = (server: BundleScenarioServer, path: string, text: string, baseHash: string) =>
-      post(server, "/api/source/save", { path, text, baseHash, allowMissingBase: true });
+    const save = (
+      server: BundleScenarioServer,
+      path: string,
+      text: string,
+      baseHash: string
+    ) =>
+      post(server, "/api/source/save", {
+        path,
+        text,
+        baseHash,
+        allowMissingBase: true,
+      });
 
     test("a bundle file saves", async () => {
       const server = await openBundle();
       const served = await (await doc(server, spec)).json();
-      expect(served.sourceSave).toMatchObject({ enabled: true, scope: "folder-file", path: spec });
-      const response = await save(server, spec, "# Spec\n\nEdited body.\n", served.sourceSave.hash);
+      expect(served.sourceSave).toMatchObject({
+        enabled: true,
+        scope: "folder-file",
+        path: spec,
+      });
+      const response = await save(
+        server,
+        spec,
+        "# Spec\n\nEdited body.\n",
+        served.sourceSave.hash
+      );
       expect(response.status).toBe(200);
       expect((await response.json()).ok).toBe(true);
       expect(readFileSync(spec, "utf-8")).toBe("# Spec\n\nEdited body.\n");
@@ -201,7 +246,9 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       expect(stale.status).toBe(409);
       expect(readFileSync(spec, "utf-8")).toBe("# Spec\n\nEdited body.\n");
       // Raw HTML stays read-only, as it is for a single file.
-      expect((await (await doc(server, mock)).json()).sourceSave).toMatchObject({ enabled: false });
+      expect((await (await doc(server, mock)).json()).sourceSave).toMatchObject(
+        { enabled: false }
+      );
     });
 
     test("a path outside the bundle is refused (403)", async () => {
@@ -213,12 +260,20 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       const linked = await (await doc(server, sibling)).json();
       expect(linked.sourceSave?.enabled ?? false).toBe(false);
       const hash = (await (await doc(server, spec)).json()).sourceSave.hash;
-      for (const target of [sibling, outside, join(root, "work/docs/new.md"), "../elsewhere.md"]) {
+      for (const target of [
+        sibling,
+        outside,
+        join(root, "work/docs/new.md"),
+        "../elsewhere.md",
+      ]) {
         const response = await save(server, target, "# Overwritten\n", hash);
         expect(response.status).toBe(403);
       }
       // A save without a path names no file at all.
-      const noPath = await post(server, "/api/source/save", { text: "x", baseHash: hash });
+      const noPath = await post(server, "/api/source/save", {
+        text: "x",
+        baseHash: hash,
+      });
       expect(noPath.status).toBe(403);
       expect(readFileSync(sibling, "utf-8")).toBe("# Unlisted\n");
       expect(readFileSync(outside, "utf-8")).toBe("# Elsewhere\n");
@@ -237,27 +292,48 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
         markdown: "",
         filePath: join(root, "work"),
         mode: "annotate-bundle",
-        bundleFiles: [{ path: link, renderAs: "markdown" }, { path: spec, renderAs: "markdown" }],
+        bundleFiles: [
+          { path: link, renderAs: "markdown" },
+          { path: spec, renderAs: "markdown" },
+        ],
       });
       servers.push(server);
       const served = await (await doc(server, link)).json();
       // The capability names the file the link points to.
       expect(served.sourceSave).toMatchObject({ enabled: true, path: real });
-      const viaLink = await save(server, link, "# Real\n\nEdited through the link.\n", served.sourceSave.hash);
+      const viaLink = await save(
+        server,
+        link,
+        "# Real\n\nEdited through the link.\n",
+        served.sourceSave.hash
+      );
       expect(viaLink.status).toBe(200);
       const after = await viaLink.json();
-      expect(readFileSync(real, "utf-8")).toBe("# Real\n\nEdited through the link.\n");
+      expect(readFileSync(real, "utf-8")).toBe(
+        "# Real\n\nEdited through the link.\n"
+      );
       // The real path names the same file, so it saves too.
-      const viaReal = await save(server, real, "# Real\n\nAgain.\n", after.hash);
+      const viaReal = await save(
+        server,
+        real,
+        "# Real\n\nAgain.\n",
+        after.hash
+      );
       expect(viaReal.status).toBe(200);
       expect(readFileSync(real, "utf-8")).toBe("# Real\n\nAgain.\n");
       // The link's directory on the far side is not the bundle: its other files stay read-only.
-      expect((await save(server, other, "# Overwritten\n", after.hash)).status).toBe(403);
+      expect(
+        (await save(server, other, "# Overwritten\n", after.hash)).status
+      ).toBe(403);
       expect(readFileSync(other, "utf-8")).toBe("# Other\n");
     });
 
     // The guards every state-changing endpoint carries, on source save too.
-    const saveWith = (server: BundleScenarioServer, body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+    const saveWith = (
+      server: BundleScenarioServer,
+      body: Record<string, unknown>,
+      headers: Record<string, string> = {}
+    ) =>
       fetch(`${server.url}/api/source/save`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
@@ -276,7 +352,11 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
         { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
         { "Sec-Fetch-Site": "same-site", Origin: "http://localhost:1" },
       ]) {
-        const response = await saveWith(server, { path: spec, text: "# Pwned\n", baseHash: hash }, headers);
+        const response = await saveWith(
+          server,
+          { path: spec, text: "# Pwned\n", baseHash: hash },
+          headers
+        );
         expect(response.status).toBe(403);
       }
       expect(readFileSync(spec, "utf-8")).toBe(original);
@@ -288,7 +368,7 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       const response = await saveWith(
         server,
         { path: spec, text: "# Spec\n\nFrom the panel.\n", baseHash: hash },
-        { Origin: "http://127.0.0.1:1", "Sec-Fetch-Site": "same-origin" },
+        { Origin: "http://127.0.0.1:1", "Sec-Fetch-Site": "same-origin" }
       );
       expect(response.status).toBe(200);
       expect(readFileSync(spec, "utf-8")).toBe("# Spec\n\nFrom the panel.\n");
@@ -299,25 +379,47 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       const plan = await (await fetch(`${server.url}/api/plan`)).json();
       expect(typeof plan.serverSession).toBe("string");
       const hash = await specHash(server);
-      const stale = await saveWith(server, { path: spec, text: "# Stale\n", baseHash: hash, serverSession: "0".repeat(32) });
+      const stale = await saveWith(server, {
+        path: spec,
+        text: "# Stale\n",
+        baseHash: hash,
+        serverSession: "0".repeat(32),
+      });
       expect(stale.status).toBe(409);
       expect((await stale.json()).code).toBe("session_mismatch");
       expect(readFileSync(spec, "utf-8")).toBe(original);
       // This session's own nonce saves.
-      const own = await saveWith(server, { path: spec, text: "# Spec\n\nOwn.\n", baseHash: hash, serverSession: plan.serverSession });
+      const own = await saveWith(server, {
+        path: spec,
+        text: "# Spec\n\nOwn.\n",
+        baseHash: hash,
+        serverSession: plan.serverSession,
+      });
       expect(own.status).toBe(200);
       expect(readFileSync(spec, "utf-8")).toBe("# Spec\n\nOwn.\n");
     });
 
     for (const [label, decide] of [
-      ["feedback", (server: BundleScenarioServer) => post(server, "/api/feedback", { feedback: "Done", annotations: [] })],
-      ["Close", (server: BundleScenarioServer) => fetch(`${server.url}/api/exit`, { method: "POST" })],
+      [
+        "feedback",
+        (server: BundleScenarioServer) =>
+          post(server, "/api/feedback", { feedback: "Done", annotations: [] }),
+      ],
+      [
+        "Close",
+        (server: BundleScenarioServer) =>
+          fetch(`${server.url}/api/exit`, { method: "POST" }),
+      ],
     ] as const) {
       test(`a save after the review is decided (${label}) is refused (409)`, async () => {
         const server = await openBundle();
         const hash = await specHash(server);
         expect((await decide(server)).ok).toBe(true);
-        const late = await saveWith(server, { path: spec, text: "# Late\n", baseHash: hash });
+        const late = await saveWith(server, {
+          path: spec,
+          text: "# Late\n",
+          baseHash: hash,
+        });
         expect(late.status).toBe(409);
         expect(await late.json()).toMatchObject({ ok: false, decided: true });
         expect(readFileSync(spec, "utf-8")).toBe(original);
@@ -332,7 +434,12 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       const hash = await specHash(server);
       rmSync(spec);
       symlinkSync(secret, spec);
-      const response = await saveWith(server, { path: spec, text: "# Overwritten\n", baseHash: hash, allowMissingBase: true });
+      const response = await saveWith(server, {
+        path: spec,
+        text: "# Overwritten\n",
+        baseHash: hash,
+        allowMissingBase: true,
+      });
       expect(response.status).toBe(403);
       expect(readFileSync(secret, "utf-8")).toBe("# Secret\n");
     });
@@ -342,21 +449,45 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       const hash = await specHash(server);
       rmSync(spec);
       // A save that does not allow a missing base names nothing on disk.
-      const strict = await saveWith(server, { path: spec, text: "# Back\n", baseHash: hash });
+      const strict = await saveWith(server, {
+        path: spec,
+        text: "# Back\n",
+        baseHash: hash,
+      });
       expect(strict.status).toBe(403);
       expect(() => readFileSync(spec, "utf-8")).toThrow();
-      const recreated = await saveWith(server, { path: spec, text: "# Back\n", baseHash: hash, allowMissingBase: true });
+      const recreated = await saveWith(server, {
+        path: spec,
+        text: "# Back\n",
+        baseHash: hash,
+        allowMissingBase: true,
+      });
       expect(recreated.status).toBe(200);
       expect(readFileSync(spec, "utf-8")).toBe("# Back\n");
       // A file that never belonged to the bundle is not created beside it.
       const stranger = join(root, "work/docs/new.md");
-      expect((await saveWith(server, { path: stranger, text: "# New\n", baseHash: hash, allowMissingBase: true })).status).toBe(403);
+      expect(
+        (
+          await saveWith(server, {
+            path: stranger,
+            text: "# New\n",
+            baseHash: hash,
+            allowMissingBase: true,
+          })
+        ).status
+      ).toBe(403);
     });
 
     test("each text file's version history is saved when the review opens", async () => {
       const server = await openBundle();
       const versions = async (path: string) =>
-        (await (await fetch(`${server.url}/api/plan/versions?path=${encodeURIComponent(path)}`)).json()).versions as unknown[];
+        (
+          await (
+            await fetch(
+              `${server.url}/api/plan/versions?path=${encodeURIComponent(path)}`
+            )
+          ).json()
+        ).versions as unknown[];
       // Never opened through /api/doc, yet saved.
       expect(await versions(spec)).toHaveLength(1);
       expect(await versions(flow)).toHaveLength(1);
@@ -368,10 +499,20 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       const server = await openBundle();
       const response = await post(server, "/api/feedback", {
         feedback: "Feedback on two files",
-        annotations: [comment("a", spec), comment("b", spec), comment("c", mock), comment("bundle-note")],
+        annotations: [
+          comment("a", spec),
+          comment("b", spec),
+          comment("c", mock),
+          comment("bundle-note"),
+        ],
       });
       expect(response.ok).toBe(true);
-      const index = readFileSync(join(root, "data/feedback/bundle-scenarios/index.jsonl"), "utf-8").trim().split("\n");
+      const index = readFileSync(
+        join(root, "data/feedback/bundle-scenarios/index.jsonl"),
+        "utf-8"
+      )
+        .trim()
+        .split("\n");
       expect(index).toHaveLength(1);
       const record = JSON.parse(index[0]!);
       expect(record.surface).toBe("annotate-bundle");
@@ -393,14 +534,24 @@ export function defineAnnotateBundleScenarios(runtime: string, start: StartBundl
       bundle.stop();
       servers.splice(servers.indexOf(bundle), 1);
 
-      const alone = await start({ markdown: readFileSync(spec, "utf-8"), filePath: spec });
+      const alone = await start({
+        markdown: readFileSync(spec, "utf-8"),
+        filePath: spec,
+      });
       servers.push(alone);
-      expect(idsOf(await (await fetch(`${alone.url}/api/draft`)).json())).toEqual(["from-bundle"]);
+      expect(
+        idsOf(await (await fetch(`${alone.url}/api/draft`)).json())
+      ).toEqual(["from-bundle"]);
     });
 
     test("a bundle of fewer than two files is refused at startup", async () => {
       await expect(
-        start({ markdown: "", filePath: root, mode: "annotate-bundle", bundleFiles: [{ path: spec, renderAs: "markdown" }] }),
+        start({
+          markdown: "",
+          filePath: root,
+          mode: "annotate-bundle",
+          bundleFiles: [{ path: spec, renderAs: "markdown" }],
+        })
       ).rejects.toThrow("at least two files");
     });
   });

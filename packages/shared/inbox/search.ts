@@ -48,7 +48,6 @@ import {
   type InboxSearchRow,
   type InboxSearchThreadRow,
 } from "@plannotator/core/inbox-search";
-import { findQuestionBlocks, QUESTION_ANSWERS_HEADING, type QuestionAnswer } from "@plannotator/core/question-block";
 import {
   inboxAgentName,
   isInboxNote,
@@ -60,8 +59,23 @@ import {
   type InboxQuestion,
   type InboxSectionId,
 } from "@plannotator/core/inbox-types";
+import {
+  findQuestionBlocks,
+  QUESTION_ANSWERS_HEADING,
+  type QuestionAnswer,
+} from "@plannotator/core/question-block";
+
 import { inboxRowArchived } from "./list";
-import { canPrefixId, fnvString, ID_BUCKETS, ID_PREFIX_KEEP, ID_PREFIX_LENGTH, isIdLikeToken, Postings, Vocabulary } from "./search-vocabulary";
+import {
+  canPrefixId,
+  fnvString,
+  ID_BUCKETS,
+  ID_PREFIX_KEEP,
+  ID_PREFIX_LENGTH,
+  isIdLikeToken,
+  Postings,
+  Vocabulary,
+} from "./search-vocabulary";
 import type { InboxStore } from "./store";
 
 // The wire (answers, rows, the query) is @plannotator/core/inbox-search's, so the window reads it without this package.
@@ -88,7 +102,9 @@ export {
 
 // ─────────────────────────────── Text ───────────────────────────────
 
-const ANSWERS_HEADING_LINE = new RegExp(`^#{1,6}\\s+${QUESTION_ANSWERS_HEADING}\\s*$`);
+const ANSWERS_HEADING_LINE = new RegExp(
+  `^#{1,6}\\s+${QUESTION_ANSWERS_HEADING}\\s*$`
+);
 
 /** A line with something `plainInline` rewrites. */
 const INLINE_MARKUP = /[[<*_~`|]/;
@@ -98,10 +114,16 @@ function plainInline(text: string): string {
   return text
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_m, target: string, label?: string) => label ?? target)
+    .replace(
+      /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g,
+      (_m, target: string, label?: string) => label ?? target
+    )
     .replace(/<(?:https?|mailto):[^>\s]*>/g, "")
     .replace(/<\/?[A-Za-z][^>]*>/g, "")
-    .replace(/(^|[^\w*~])(\*\*|__|~~|\*)(?=\S)([^\n]*?\S)\2(?=$|[\s,;:!?)\]"'.])/g, "$1$3")
+    .replace(
+      /(^|[^\w*~])(\*\*|__|~~|\*)(?=\S)([^\n]*?\S)\2(?=$|[\s,;:!?)\]"'.])/g,
+      "$1$3"
+    )
     .replace(/`+/g, "");
 }
 
@@ -118,18 +140,29 @@ export function inboxSearchBodyText(markdown: string): string {
 }
 
 /** `inboxSearchBodyText`'s lines, one at a time (the index tokenizes them without joining them). */
-export function forEachInboxSearchBodyLine(markdown: string, visit: (line: string) => void): void {
-  const skips = markdown.includes(":::question") ? findQuestionBlocks(markdown, { frontmatter: false }).map((b) => [b.startLine, b.endLine] as const) : [];
+export function forEachInboxSearchBodyLine(
+  markdown: string,
+  visit: (line: string) => void
+): void {
+  const skips = markdown.includes(":::question")
+    ? findQuestionBlocks(markdown, { frontmatter: false }).map(
+        (b) => [b.startLine, b.endLine] as const
+      )
+    : [];
   let fence: string | null = null;
   let lineNo = 0;
-  for (let at = 0; at <= markdown.length; ) {
+  for (let at = 0; at <= markdown.length;) {
     let next = markdown.indexOf("\n", at);
     if (next < 0) next = markdown.length;
     let raw = markdown.slice(at, next);
     at = next + 1;
     lineNo += 1;
     if (raw.endsWith("\r")) raw = raw.slice(0, -1);
-    if (skips.length > 0 && skips.some(([from, to]) => lineNo >= from && lineNo <= to)) continue;
+    if (
+      skips.length > 0 &&
+      skips.some(([from, to]) => lineNo >= from && lineNo <= to)
+    )
+      continue;
     const line = raw.trim();
     if (fence !== null) {
       if (line.startsWith(fence)) fence = null;
@@ -146,9 +179,29 @@ export function forEachInboxSearchBodyLine(markdown: string, visit: (line: strin
       }
     }
     // Most lines are prose: only a line that starts with a mark, or holds inline markup, is rewritten.
-    const marked = first === 0x23 || first === 0x3e || first === 0x2d || first === 0x2a || first === 0x2b || first === 0x3a || first === 0x7c || first === 0x5f || (first >= 0x30 && first <= 0x39);
-    if (marked && (/^:{3,}/.test(line) || /^[-*_]{3,}$/.test(line) || /^\|?\s*:?-{3,}/.test(line))) continue;
-    let text = marked ? line.replace(/^#{1,6}\s+/, "").replace(/^>\s?/, "").replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "") : line;
+    const marked =
+      first === 0x23 ||
+      first === 0x3e ||
+      first === 0x2d ||
+      first === 0x2a ||
+      first === 0x2b ||
+      first === 0x3a ||
+      first === 0x7c ||
+      first === 0x5f ||
+      (first >= 0x30 && first <= 0x39);
+    if (
+      marked &&
+      (/^:{3,}/.test(line) ||
+        /^[-*_]{3,}$/.test(line) ||
+        /^\|?\s*:?-{3,}/.test(line))
+    )
+      continue;
+    let text = marked
+      ? line
+          .replace(/^#{1,6}\s+/, "")
+          .replace(/^>\s?/, "")
+          .replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "")
+      : line;
     if (INLINE_MARKUP.test(text)) text = plainInline(text.replace(/\|/g, " "));
     visit(text);
   }
@@ -159,7 +212,12 @@ export function inboxSearchReplyText(body: string): string {
   const lines = body.split(/\r?\n/);
   const at = lines.findIndex((line) => ANSWERS_HEADING_LINE.test(line.trim()));
   const kept = (at >= 0 ? lines.slice(0, at) : lines).join("\n");
-  return inboxSearchBodyText(kept.replace(/^\s*(?:Answered \d+ questions?(?:, skipped \d+)?|Skipped \d+ questions?)\.\s*/, ""));
+  return inboxSearchBodyText(
+    kept.replace(
+      /^\s*(?:Answered \d+ questions?(?:, skipped \d+)?|Skipped \d+ questions?)\.\s*/,
+      ""
+    )
+  );
 }
 
 function answerText(answer: QuestionAnswer | null): string {
@@ -177,7 +235,12 @@ function fileFolder(path: string): string | null {
 
 function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
-  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase().slice(0, 8) : "file";
+  return dot > 0 && dot < name.length - 1
+    ? name
+        .slice(dot + 1)
+        .toLowerCase()
+        .slice(0, 8)
+    : "file";
 }
 
 /** Marks as the wire carries them: [start, length]. */
@@ -222,7 +285,9 @@ class Bytes {
   }
   push(value: number): void {
     if (this.len + 5 > this.buf.length) {
-      const grown = new Uint8Array(Math.max(this.buf.length * 2, this.len + 16));
+      const grown = new Uint8Array(
+        Math.max(this.buf.length * 2, this.len + 16)
+      );
       grown.set(this.buf.subarray(0, this.len));
       this.buf = grown;
     }
@@ -268,7 +333,11 @@ export interface InboxSearchIndexOptions {
 }
 
 const defaultYield = (): Promise<void> =>
-  new Promise((resolve) => (typeof setImmediate === "function" ? setImmediate(resolve) : setTimeout(resolve, 0)));
+  new Promise((resolve) =>
+    typeof setImmediate === "function"
+      ? setImmediate(resolve)
+      : setTimeout(resolve, 0)
+  );
 
 /** What a build or a flush measured (the window never sees it; tests and the benchmark read it). */
 export interface InboxSearchBuildStats {
@@ -347,7 +416,11 @@ export class InboxSearchIndex {
 
   /** The index is built and current with the store's last re-read. */
   ready(): boolean {
-    return this.built && this.reloadsSeen === this.store.reloadCount() && !this.tooManyDead();
+    return (
+      this.built &&
+      this.reloadsSeen === this.store.reloadCount() &&
+      !this.tooManyDead()
+    );
   }
 
   /** Threads the index covers, or is building over. */
@@ -384,7 +457,8 @@ export class InboxSearchIndex {
     switch (line.kind) {
       case "project":
         // A new project can change the others' names too ("api" becomes "api · work"): every label is read again.
-        for (const project of this.store.listProjects()) this.dirtyProjects.add(project.id);
+        for (const project of this.store.listProjects())
+          this.dirtyProjects.add(project.id);
         break;
       case "message":
         this.dirtyMessages.add(line.record.id);
@@ -403,7 +477,10 @@ export class InboxSearchIndex {
         return;
     }
     if (line.kind === "message" || line.kind === "question") {
-      const threadId = line.kind === "message" ? line.record.thread_id : this.store.message(line.record.message_id)?.thread_id;
+      const threadId =
+        line.kind === "message"
+          ? line.record.thread_id
+          : this.store.message(line.record.message_id)?.thread_id;
       if (threadId) this.facts.delete(threadId);
     }
     if (this.built && !this.flushTimer) {
@@ -451,7 +528,9 @@ export class InboxSearchIndex {
       slices += 1;
       sliceStart = this.now();
       // A re-read or a newer build while this one waited: this build is void.
-      return this.generation === generation && this.store.reloadCount() === reloads;
+      return (
+        this.generation === generation && this.store.reloadCount() === reloads
+      );
     };
     for (const project of this.store.listProjects()) this.indexProject(project);
     for (const threadId of threadIds) {
@@ -478,12 +557,17 @@ export class InboxSearchIndex {
       await this.yieldNow();
       slices += 1;
       sliceStart = this.now();
-      if (this.generation !== generation || this.store.reloadCount() !== reloads) return;
+      if (
+        this.generation !== generation ||
+        this.store.reloadCount() !== reloads
+      )
+        return;
       part.compact();
     }
     longest = Math.max(longest, this.now() - sliceStart);
     if (this.now() - sliceStart > 8) over += 1;
-    if (this.generation !== generation || this.store.reloadCount() !== reloads) return;
+    if (this.generation !== generation || this.store.reloadCount() !== reloads)
+      return;
     this.reloadsSeen = reloads;
     this.built = true;
     // Lines that arrived while building touched records already read or not yet: re-index them now.
@@ -510,9 +594,14 @@ export class InboxSearchIndex {
     for (const id of this.dirtyProjects) {
       const project = this.store.project(id);
       if (project) {
-        const renamed = this.projectNames.has(id) && this.projectNames.get(id) !== project.name;
+        const renamed =
+          this.projectNames.has(id) &&
+          this.projectNames.get(id) !== project.name;
         this.indexProject(project);
-        if (renamed) for (const threadId of this.store.threadIds()) if (this.store.message(threadId)?.project_id === id) this.dirtyThreads.add(threadId);
+        if (renamed)
+          for (const threadId of this.store.threadIds())
+            if (this.store.message(threadId)?.project_id === id)
+              this.dirtyThreads.add(threadId);
       }
     }
     this.dirtyProjects.clear();
@@ -535,7 +624,19 @@ export class InboxSearchIndex {
 
   // ── documents ──
 
-  private put(key: string, type: DocType, meta: { ref: string; threadId: string | null; projectId: string; at: string; from: InboxSearchFrom | null }, fields: FieldSet, sig: string): void {
+  private put(
+    key: string,
+    type: DocType,
+    meta: {
+      ref: string;
+      threadId: string | null;
+      projectId: string;
+      at: string;
+      from: InboxSearchFrom | null;
+    },
+    fields: FieldSet,
+    sig: string
+  ): void {
     const existing = this.byKey.get(key);
     const at = Date.parse(meta.at) || 0;
     if (existing !== undefined) {
@@ -575,7 +676,8 @@ export class InboxSearchIndex {
     };
     const visit = (token: string) => add(vocab.idOfToken(token));
     let current = "";
-    const visitSpan = (start: number, end: number, upper: boolean) => add(vocab.idOfSpan(current, start, end, upper));
+    const visitSpan = (start: number, end: number, upper: boolean) =>
+      add(vocab.idOfSpan(current, start, end, upper));
     const scan = (text: string) => {
       current = text;
       scanInboxSearchTokens(text, visitSpan, visit);
@@ -597,7 +699,19 @@ export class InboxSearchIndex {
     push(fields.other);
     if (count === 0) return;
     const tokens = seq.take();
-    this.docs.push({ key, type, ref: meta.ref, threadId: meta.threadId, projectId: meta.projectId, at, from: meta.from, tokens, count, titleLen, sig });
+    this.docs.push({
+      key,
+      type,
+      ref: meta.ref,
+      threadId: meta.threadId,
+      projectId: meta.projectId,
+      at,
+      from: meta.from,
+      tokens,
+      count,
+      titleLen,
+      sig,
+    });
     this.byKey.set(key, number);
   }
 
@@ -609,8 +723,13 @@ export class InboxSearchIndex {
   /** What the index holds in memory, roughly (typed arrays' capacity, the token sequences, the per-document records). */
   indexBytes(): number {
     let docs = 0;
-    for (const doc of this.docs) docs += doc ? 160 + doc.tokens.byteLength + doc.key.length * 2 + doc.sig.length * 2 : 8;
-    return this.vocab.bytes() + this.postings.bytes() + this.termOf.byteLength + docs;
+    for (const doc of this.docs)
+      docs += doc
+        ? 160 + doc.tokens.byteLength + doc.key.length * 2 + doc.sig.length * 2
+        : 8;
+    return (
+      this.vocab.bytes() + this.postings.bytes() + this.termOf.byteLength + docs
+    );
   }
 
   private remove(key: string): void {
@@ -623,16 +742,37 @@ export class InboxSearchIndex {
 
   private indexProject(project: InboxProject): void {
     this.projectNames.set(project.id, project.name);
-    this.put(`p:${project.id}`, "project", { ref: project.id, threadId: null, projectId: project.id, at: project.created_at, from: null }, { title: [project.name], other: [project.root] }, `${project.name}\u0001${project.root}`);
+    this.put(
+      `p:${project.id}`,
+      "project",
+      {
+        ref: project.id,
+        threadId: null,
+        projectId: project.id,
+        at: project.created_at,
+        from: null,
+      },
+      { title: [project.name], other: [project.root] },
+      `${project.name}\u0001${project.root}`
+    );
   }
 
   private indexDecision(decision: InboxDecision): void {
     this.put(
       `d:${decision.id}`,
       "decision",
-      { ref: decision.id, threadId: decision.source.thread_id, projectId: decision.project_id, at: decision.changed_at ?? decision.created_at, from: decision.source.kind === "agent" ? "agent" : "me" },
-      { title: [decision.text], other: decision.reason ? [decision.reason] : [] },
-      `${decision.text}\u0001${decision.reason ?? ""}`,
+      {
+        ref: decision.id,
+        threadId: decision.source.thread_id,
+        projectId: decision.project_id,
+        at: decision.changed_at ?? decision.created_at,
+        from: decision.source.kind === "agent" ? "agent" : "me",
+      },
+      {
+        title: [decision.text],
+        other: decision.reason ? [decision.reason] : [],
+      },
+      `${decision.text}\u0001${decision.reason ?? ""}`
     );
   }
 
@@ -644,28 +784,49 @@ export class InboxSearchIndex {
       this.facts.delete(threadId);
       return;
     }
-    if (withMessages) for (const id of this.store.threadMessageIds(threadId)) {
-      const message = this.store.message(id);
-      if (message) this.indexMessage(message);
-    }
+    if (withMessages)
+      for (const id of this.store.threadMessageIds(threadId)) {
+        const message = this.store.message(id);
+        if (message) this.indexMessage(message);
+      }
     const facts = this.factsOf(threadId);
     const project = this.store.project(root.project_id);
     const subject = facts?.subject ?? root.subject ?? "";
     this.put(
       `t:${threadId}`,
       "thread",
-      { ref: threadId, threadId, projectId: root.project_id, at: facts?.lastAt ?? root.created_at, from: null },
-      { title: [subject, root.thread_name ?? ""], other: project ? [project.name] : [] },
-      `${subject}\u0001${root.thread_name ?? ""}\u0001${project?.name ?? ""}`,
+      {
+        ref: threadId,
+        threadId,
+        projectId: root.project_id,
+        at: facts?.lastAt ?? root.created_at,
+        from: null,
+      },
+      {
+        title: [subject, root.thread_name ?? ""],
+        other: project ? [project.name] : [],
+      },
+      `${subject}\u0001${root.thread_name ?? ""}\u0001${project?.name ?? ""}`
     );
   }
 
   private indexMessage(message: InboxMessage): void {
-    const meta = { ref: message.id, threadId: message.thread_id, projectId: message.project_id, at: message.created_at };
+    const meta = {
+      ref: message.id,
+      threadId: message.thread_id,
+      projectId: message.project_id,
+      at: message.created_at,
+    };
     if (message.author.kind === "person") {
       if (isInboxNote(message)) return;
       // A message's body never changes once stored: its length stands for it.
-      this.put(`m:${message.id}`, "message", { ...meta, from: "me" }, { title: [], other: [inboxSearchReplyText(message.body)] }, `${message.body.length}`);
+      this.put(
+        `m:${message.id}`,
+        "message",
+        { ...meta, from: "me" },
+        { title: [], other: [inboxSearchReplyText(message.body)] },
+        `${message.body.length}`
+      );
       return;
     }
     const questions = this.store.questionsOf(message.id).flatMap(questionTexts);
@@ -673,15 +834,37 @@ export class InboxSearchIndex {
     const sig = `${message.body.length}\u0001${name}\u0001${questions.join("\u0001")}`;
     const existing = this.byKey.get(`m:${message.id}`);
     if (existing === undefined || this.docs[existing]!.sig !== sig) {
-      this.put(`m:${message.id}`, "message", { ...meta, from: "agent" }, { title: [], other: [{ body: message.body }, ...questions, name] }, sig);
+      this.put(
+        `m:${message.id}`,
+        "message",
+        { ...meta, from: "agent" },
+        { title: [], other: [{ body: message.body }, ...questions, name] },
+        sig
+      );
     } else {
       this.docs[existing]!.at = Date.parse(message.created_at) || 0;
     }
     for (const attachment of message.attachments ?? []) {
-      const tail = attachment.path.split(/[\\/]+/).slice(-2).join("/");
-      this.put(`f:${attachment.id}`, "file", { ...meta, ref: attachment.id, from: "agent" }, { title: [attachment.name], other: [tail] }, `${attachment.name}\u0001${tail}`);
+      const tail = attachment.path
+        .split(/[\\/]+/)
+        .slice(-2)
+        .join("/");
+      this.put(
+        `f:${attachment.id}`,
+        "file",
+        { ...meta, ref: attachment.id, from: "agent" },
+        { title: [attachment.name], other: [tail] },
+        `${attachment.name}\u0001${tail}`
+      );
     }
-    if (message.guide) this.put(`g:${message.id}`, "guide", { ...meta, from: "agent" }, { title: [message.guide.title], other: [] }, message.guide.title);
+    if (message.guide)
+      this.put(
+        `g:${message.id}`,
+        "guide",
+        { ...meta, from: "agent" },
+        { title: [message.guide.title], other: [] },
+        message.guide.title
+      );
   }
 
   // ── facts ──
@@ -730,16 +913,24 @@ export class InboxSearchIndex {
   }
 
   /** An id-like term matched by its whole value: its bucket and what each tail shape compares (null: no id has its bucket). */
-  private wholeIdTerm(term: string, bit: number, last: boolean): WholeIdTerm | null {
+  private wholeIdTerm(
+    term: string,
+    bit: number,
+    last: boolean
+  ): WholeIdTerm | null {
     const hash = fnvString(term);
     const letter = /[a-z]/.test(term);
-    const bucket = letter ? this.vocab.prefixBucketOf(fnvString(term.slice(0, ID_PREFIX_LENGTH))) : this.vocab.numberBucketOf(hash);
+    const bucket = letter
+      ? this.vocab.prefixBucketOf(fnvString(term.slice(0, ID_PREFIX_LENGTH)))
+      : this.vocab.numberBucketOf(hash);
     if (bucket < 0) return null;
     return {
       bucket,
       high: Math.floor(hash / ID_BUCKETS),
       hashBits: hash >>> 11,
-      chars: Uint8Array.from(term.slice(0, ID_PREFIX_KEEP), (c) => c.charCodeAt(0)),
+      chars: Uint8Array.from(term.slice(0, ID_PREFIX_KEEP), (c) =>
+        c.charCodeAt(0)
+      ),
       length: term.length,
       term,
       // A number, or an id longer than the 12 characters kept, is told apart by hash bits only.
@@ -757,7 +948,8 @@ export class InboxSearchIndex {
       grown.set(this.termOf);
       this.termOf = grown;
     }
-    for (let id = this.termFlagged; id < size; id++) if (this.vocab.isBucket(id)) this.termOf[id] = BUCKET_FLAG;
+    for (let id = this.termFlagged; id < size; id++)
+      if (this.vocab.isBucket(id)) this.termOf[id] = BUCKET_FLAG;
     this.termFlagged = size;
     return this.termOf;
   }
@@ -771,7 +963,9 @@ export class InboxSearchIndex {
    * with the first 12 characters kept beside each id, and when it is longer
    * than 12, the rest is read from those documents' text.
    */
-  private match(terms: readonly string[]): { doc: number; tier: number; title: boolean }[] {
+  private match(
+    terms: readonly string[]
+  ): { doc: number; tier: number; title: boolean }[] {
     const n = terms.length;
     const vocab = this.vocab;
     const exactIds: number[] = [];
@@ -805,11 +999,15 @@ export class InboxSearchIndex {
     }
     let prefixNeedsText = false;
     if (canPrefixId(last)) {
-      const bucket = vocab.prefixBucketOf(fnvString(last.slice(0, ID_PREFIX_LENGTH)));
+      const bucket = vocab.prefixBucketOf(
+        fnvString(last.slice(0, ID_PREFIX_LENGTH))
+      );
       if (bucket >= 0) {
         // An id-like last term with a letter is already there: its whole value and its starts share one bucket.
         if (!sources.includes(bucket)) sources.push(bucket);
-        ids.prefix = Uint8Array.from(last.slice(0, ID_PREFIX_KEEP), (c) => c.charCodeAt(0));
+        ids.prefix = Uint8Array.from(last.slice(0, ID_PREFIX_KEEP), (c) =>
+          c.charCodeAt(0)
+        );
         ids.prefixBit = lastBit;
         prefixNeedsText = last.length > ID_PREFIX_KEEP;
       }
@@ -831,18 +1029,23 @@ export class InboxSearchIndex {
       let candidates: Int32Array;
       const alive = (list: Int32Array) => {
         let k = 0;
-        for (let i = 0; i < list.length; i++) if (this.docs[list[i]!] !== null) list[k++] = list[i]!;
+        for (let i = 0; i < list.length; i++)
+          if (this.docs[list[i]!] !== null) list[k++] = list[i]!;
         return list.subarray(0, k);
       };
       if (exactIds.length > 0) {
-        const order = [...exactIds].sort((a, b) => this.postings.count(a) - this.postings.count(b));
+        const order = [...exactIds].sort(
+          (a, b) => this.postings.count(a) - this.postings.count(b)
+        );
         candidates = alive(this.postingsOf(order[0]!));
         for (const id of order.slice(1)) {
           const epoch = this.nextEpoch();
           const list = this.postingsOf(id);
           for (let i = 0; i < list.length; i++) this.mark[list[i]!] = epoch;
           let k = 0;
-          for (let i = 0; i < candidates.length; i++) if (this.mark[candidates[i]!] === epoch) candidates[k++] = candidates[i]!;
+          for (let i = 0; i < candidates.length; i++)
+            if (this.mark[candidates[i]!] === epoch)
+              candidates[k++] = candidates[i]!;
           candidates = candidates.subarray(0, k);
           if (candidates.length === 0) return [];
         }
@@ -856,7 +1059,9 @@ export class InboxSearchIndex {
             for (let i = 0; i < list.length; i++) this.mark[list[i]!] = epoch;
           }
           let k = 0;
-          for (let i = 0; i < candidates.length; i++) if (this.mark[candidates[i]!] === epoch) candidates[k++] = candidates[i]!;
+          for (let i = 0; i < candidates.length; i++)
+            if (this.mark[candidates[i]!] === epoch)
+              candidates[k++] = candidates[i]!;
           candidates = candidates.subarray(0, k);
         }
       } else {
@@ -891,13 +1096,30 @@ export class InboxSearchIndex {
         const doc = this.docs[d]!;
         if (n === 1 && !withIds) {
           // One word: every candidate holds it, and the title needs only the leading tokens.
-          out.push({ doc: d, tier: exactEpoch >= 0 && this.mark[d] === exactEpoch ? 2 : 1, title: scanTitle(doc.tokens, doc.titleLen, termOf) });
+          out.push({
+            doc: d,
+            tier: exactEpoch >= 0 && this.mark[d] === exactEpoch ? 2 : 1,
+            title: scanTitle(doc.tokens, doc.titleLen, termOf),
+          });
           continue;
         }
-        const found = scanDocument(doc.tokens, doc.titleLen, termOf, lastExact, lastBit, all, withIds ? ids : null);
+        const found = scanDocument(
+          doc.tokens,
+          doc.titleLen,
+          termOf,
+          lastExact,
+          lastBit,
+          all,
+          withIds ? ids : null
+        );
         if (found < 0) continue;
         // The last term only as the start of an id, longer than the 12 characters kept: the text decides.
-        if ((found & 8) !== 0 && prefixNeedsText && !this.textHasToken(doc, last, false)) continue;
+        if (
+          (found & 8) !== 0 &&
+          prefixNeedsText &&
+          !this.textHasToken(doc, last, false)
+        )
+          continue;
         let tier = found & 3;
         // An id told apart by hash bits only matched them (a number, an id longer than 12 characters; rare unless it is
         // there): the text confirms the exact token. A last term whose whole value is not there may still start an id.
@@ -905,8 +1127,16 @@ export class InboxSearchIndex {
         if (hashOnly !== 0) {
           let holds = true;
           for (const w of ids.whole) {
-            if ((w.bit & hashOnly) === 0 || this.textHasToken(doc, w.term, true)) continue;
-            if (w.last && canPrefixId(last) && this.textHasToken(doc, last, false)) {
+            if (
+              (w.bit & hashOnly) === 0 ||
+              this.textHasToken(doc, w.term, true)
+            )
+              continue;
+            if (
+              w.last &&
+              canPrefixId(last) &&
+              this.textHasToken(doc, last, false)
+            ) {
               tier = 1;
               continue;
             }
@@ -930,7 +1160,8 @@ export class InboxSearchIndex {
    */
   private textHasToken(doc: Doc, term: string, whole: boolean): boolean {
     const pattern = tokenPattern(term, whole);
-    for (const text of this.docTexts(doc)) if (text && pattern.test(text)) return true;
+    for (const text of this.docTexts(doc))
+      if (text && pattern.test(text)) return true;
     return false;
   }
 
@@ -941,17 +1172,34 @@ export class InboxSearchIndex {
         const root = this.store.message(doc.ref);
         if (!root) return [];
         const facts = this.factsOf(doc.ref);
-        return [facts?.subject ?? root.subject ?? "", root.thread_name ?? "", this.store.project(root.project_id)?.name ?? ""];
+        return [
+          facts?.subject ?? root.subject ?? "",
+          root.thread_name ?? "",
+          this.store.project(root.project_id)?.name ?? "",
+        ];
       }
       case "message": {
         const message = this.store.message(doc.ref);
         if (!message) return [];
-        if (message.author.kind === "person") return [inboxSearchReplyText(message.body)];
-        return [inboxSearchBodyText(message.body), ...this.store.questionsOf(message.id).flatMap(questionTexts), inboxAgentName(message.author)];
+        if (message.author.kind === "person")
+          return [inboxSearchReplyText(message.body)];
+        return [
+          inboxSearchBodyText(message.body),
+          ...this.store.questionsOf(message.id).flatMap(questionTexts),
+          inboxAgentName(message.author),
+        ];
       }
       case "file": {
         const hit = this.store.attachment(doc.ref);
-        return hit ? [hit.attachment.name, hit.attachment.path.split(/[\\/]+/).slice(-2).join("/")] : [];
+        return hit
+          ? [
+              hit.attachment.name,
+              hit.attachment.path
+                .split(/[\\/]+/)
+                .slice(-2)
+                .join("/"),
+            ]
+          : [];
       }
       case "guide":
         return [this.store.message(doc.ref)?.guide?.title ?? ""];
@@ -979,24 +1227,39 @@ export class InboxSearchIndex {
     const base = { q, terms, indexing: false, threads: this.threadCount() };
     const labels = projectLabels(this.store.listProjects());
     if (terms.length === 0 && !filtered) {
-      return { ...base, took_ms: this.now() - started, totals: null, groups: null, recent: this.recentThreads(labels) };
+      return {
+        ...base,
+        took_ms: this.now() - started,
+        totals: null,
+        groups: null,
+        recent: this.recentThreads(labels),
+      };
     }
-    const groups: Record<InboxSearchGroupId, { doc: number; score: number }[]> = { threads: [], messages: [], files: [], decisions: [], projects: [] };
+    const groups: Record<InboxSearchGroupId, { doc: number; score: number }[]> =
+      { threads: [], messages: [], files: [], decisions: [], projects: [] };
 
     const statusOk = (facts: ThreadFacts | null): boolean => {
       if (!query.status) return true;
       if (!facts) return false;
       if (query.status === "archived") return facts.archived;
       if (facts.archived) return false;
-      if (query.status === "waiting") return facts.section === "stopped" || facts.section === "holding" || facts.section === "waiting";
+      if (query.status === "waiting")
+        return (
+          facts.section === "stopped" ||
+          facts.section === "holding" ||
+          facts.section === "waiting"
+        );
       return facts.section === query.status;
     };
     const fromOk = (doc: Doc, facts: ThreadFacts | null): boolean => {
       if (!query.from) return true;
-      if (doc.type === "thread") return query.from === "me" ? !!facts?.me : !!facts?.agent;
+      if (doc.type === "thread")
+        return query.from === "me" ? !!facts?.me : !!facts?.agent;
       return doc.from === query.from;
     };
-    const admit = (doc: Doc): { group: InboxSearchGroupId; facts: ThreadFacts | null } | null => {
+    const admit = (
+      doc: Doc
+    ): { group: InboxSearchGroupId; facts: ThreadFacts | null } | null => {
       if (query.project && doc.projectId !== query.project) return null;
       let group: InboxSearchGroupId;
       switch (doc.type) {
@@ -1019,14 +1282,28 @@ export class InboxSearchIndex {
           return { group: "projects", facts: null };
       }
       // A decision recorded from no thread (an agent's record_decision) has no section.
-      if (doc.type === "decision" && !doc.threadId) return query.status ? null : fromOk(doc, null) ? { group, facts: null } : null;
+      if (doc.type === "decision" && !doc.threadId)
+        return query.status
+          ? null
+          : fromOk(doc, null)
+            ? { group, facts: null }
+            : null;
       const facts = doc.threadId ? this.factsOf(doc.threadId) : null;
       if (doc.threadId && !facts) return null;
       if (!statusOk(facts) || !fromOk(doc, facts)) return null;
       return { group, facts };
     };
-    const score = (tier: number, title: boolean, archived: boolean, current: boolean, at: number): number =>
-      ((((tier * 2 + (title ? 1 : 0)) * 2 + (archived ? 0 : 1)) * 2 + (current ? 1 : 0)) * 1e13) + Math.max(0, Math.min(at, 9.99e12));
+    const score = (
+      tier: number,
+      title: boolean,
+      archived: boolean,
+      current: boolean,
+      at: number
+    ): number =>
+      (((tier * 2 + (title ? 1 : 0)) * 2 + (archived ? 0 : 1)) * 2 +
+        (current ? 1 : 0)) *
+        1e13 +
+      Math.max(0, Math.min(at, 9.99e12));
 
     if (terms.length === 0) {
       // Filters with no words: the matching threads, newest first.
@@ -1043,8 +1320,20 @@ export class InboxSearchIndex {
         const admitted = admit(doc);
         if (!admitted) continue;
         // A decision ranks as its row reads: archived when replaced or retired, whatever its thread's state.
-        const archived = doc.type === "decision" ? this.store.decision(doc.ref)?.state !== "current" : (admitted.facts?.archived ?? false);
-        groups[admitted.group].push({ doc: hit.doc, score: score(hit.tier, hit.title, archived, !!query.current && doc.projectId === query.current, doc.at) });
+        const archived =
+          doc.type === "decision"
+            ? this.store.decision(doc.ref)?.state !== "current"
+            : (admitted.facts?.archived ?? false);
+        groups[admitted.group].push({
+          doc: hit.doc,
+          score: score(
+            hit.tier,
+            hit.title,
+            archived,
+            !!query.current && doc.projectId === query.current,
+            doc.at
+          ),
+        });
       }
     }
     const totals = {} as Record<InboxSearchGroupId, number>;
@@ -1054,20 +1343,39 @@ export class InboxSearchIndex {
       totals[id] = list.length;
       if (query.group && query.group !== id) continue;
       if (terms.length === 0 && id !== "threads") continue;
-      const limit = Math.min(INBOX_SEARCH_LIMIT_MAX, query.limit ?? (query.group ? INBOX_SEARCH_LIMIT_MAX : terms.length === 0 ? INBOX_SEARCH_BROWSE_LIMIT : INBOX_SEARCH_CAPS[id]));
+      const limit = Math.min(
+        INBOX_SEARCH_LIMIT_MAX,
+        query.limit ??
+          (query.group
+            ? INBOX_SEARCH_LIMIT_MAX
+            : terms.length === 0
+              ? INBOX_SEARCH_BROWSE_LIMIT
+              : INBOX_SEARCH_CAPS[id])
+      );
       const offset = query.group ? Math.max(0, query.offset ?? 0) : 0;
       const rows: InboxSearchRow[] = [];
-      for (const { doc } of topOf(list, offset + limit).slice(offset, offset + limit)) {
+      for (const { doc } of topOf(list, offset + limit).slice(
+        offset,
+        offset + limit
+      )) {
         const row = this.row(this.docs[doc]!, terms, labels);
         if (row) rows.push(row);
       }
       answer[id] = rows;
     }
-    return { ...base, took_ms: this.now() - started, totals, groups: answer, recent: null };
+    return {
+      ...base,
+      took_ms: this.now() - started,
+      totals,
+      groups: answer,
+      recent: null,
+    };
   }
 
   /** The threads the person looked at last (`person_seen_seq`), newest look first. */
-  private recentThreads(labels: Map<string, InboxSearchProjectRef>): InboxSearchThreadRow[] {
+  private recentThreads(
+    labels: Map<string, InboxSearchProjectRef>
+  ): InboxSearchThreadRow[] {
     const looked: { id: string; seq: number }[] = [];
     for (const id of this.store.threadIds()) {
       const seq = this.store.message(id)?.person_seen_seq;
@@ -1083,7 +1391,10 @@ export class InboxSearchIndex {
         type: "thread",
         id,
         thread_id: id,
-        project: labels.get(facts.projectId) ?? { id: facts.projectId, name: "" },
+        project: labels.get(facts.projectId) ?? {
+          id: facts.projectId,
+          name: "",
+        },
         title: facts.subject || "(no subject)",
         title_marks: [],
         thread_name: facts.threadName,
@@ -1096,15 +1407,35 @@ export class InboxSearchIndex {
   }
 
   /** A result row as the window draws it, with marks only in the fields that matched. */
-  private row(doc: Doc, terms: readonly string[], labels: Map<string, InboxSearchProjectRef>): InboxSearchRow | null {
-    const project = labels.get(doc.projectId) ?? { id: doc.projectId, name: "" };
+  private row(
+    doc: Doc,
+    terms: readonly string[],
+    labels: Map<string, InboxSearchProjectRef>
+  ): InboxSearchRow | null {
+    const project = labels.get(doc.projectId) ?? {
+      id: doc.projectId,
+      name: "",
+    };
     const facts = doc.threadId ? this.factsOf(doc.threadId) : null;
-    const where = { project, section: facts?.section ?? null, archived: facts?.archived ?? false };
+    const where = {
+      project,
+      section: facts?.section ?? null,
+      archived: facts?.archived ?? false,
+    };
     switch (doc.type) {
       case "thread": {
         if (!facts) return null;
         const title = facts.subject || "(no subject)";
-        return { type: "thread", id: doc.ref, thread_id: doc.ref, ...where, title, title_marks: toMarks(inboxSearchRanges(title, terms)), thread_name: facts.threadName, at: facts.lastAt };
+        return {
+          type: "thread",
+          id: doc.ref,
+          thread_id: doc.ref,
+          ...where,
+          title,
+          title_marks: toMarks(inboxSearchRanges(title, terms)),
+          thread_name: facts.threadName,
+          at: facts.lastAt,
+        };
       }
       case "message": {
         const message = this.store.message(doc.ref);
@@ -1115,9 +1446,15 @@ export class InboxSearchIndex {
           id: message.id,
           thread_id: message.thread_id,
           ...where,
-          author: message.author.kind === "agent" ? { kind: "agent", name: inboxAgentName(message.author) } : { kind: "me", name: "You" },
+          author:
+            message.author.kind === "agent"
+              ? { kind: "agent", name: inboxAgentName(message.author) }
+              : { kind: "me", name: "You" },
           title: facts.subject || "(no subject)",
-          snippet: inboxSearchSnippet(best.text, inboxSearchRanges(best.text, terms)),
+          snippet: inboxSearchSnippet(
+            best.text,
+            inboxSearchRanges(best.text, terms)
+          ),
           question: best.question,
           at: message.created_at,
         };
@@ -1176,7 +1513,15 @@ export class InboxSearchIndex {
       case "project": {
         const record = this.store.project(doc.ref);
         if (!record) return null;
-        return { type: "project", id: record.id, project, name: project.name, name_marks: toMarks(inboxSearchRanges(project.name, terms)), root: record.root, at: record.created_at };
+        return {
+          type: "project",
+          id: record.id,
+          project,
+          name: project.name,
+          name_marks: toMarks(inboxSearchRanges(project.name, terms)),
+          root: record.root,
+          at: record.created_at,
+        };
       }
     }
   }
@@ -1186,17 +1531,35 @@ export class InboxSearchIndex {
    * else a question's prompt, its prompt with a choice or the answer, its
    * context), else the field holding the most of them.
    */
-  private bestMessageText(message: InboxMessage, terms: readonly string[]): { text: string; question: { key: string; replaced: boolean } | null } {
-    const candidates: { text: string; question: { key: string; replaced: boolean } | null }[] = [];
-    if (message.author.kind === "person") candidates.push({ text: inboxSearchReplyText(nearFirstHit(message.body, terms)), question: null });
+  private bestMessageText(
+    message: InboxMessage,
+    terms: readonly string[]
+  ): { text: string; question: { key: string; replaced: boolean } | null } {
+    const candidates: {
+      text: string;
+      question: { key: string; replaced: boolean } | null;
+    }[] = [];
+    if (message.author.kind === "person")
+      candidates.push({
+        text: inboxSearchReplyText(nearFirstHit(message.body, terms)),
+        question: null,
+      });
     else {
-      candidates.push({ text: inboxSearchBodyText(nearFirstHit(message.body, terms)), question: null });
+      candidates.push({
+        text: inboxSearchBodyText(nearFirstHit(message.body, terms)),
+        question: null,
+      });
       for (const q of this.store.questionsOf(message.id)) {
         const ref = { key: q.key, replaced: q.state === "superseded" };
         const answer = answerText(q.answer);
         candidates.push({ text: q.prompt, question: ref });
-        if (answer) candidates.push({ text: `${q.prompt} → ${answer}`, question: ref });
-        for (const choice of q.choices) candidates.push({ text: `${q.prompt} → ${choice.label}`, question: ref });
+        if (answer)
+          candidates.push({ text: `${q.prompt} → ${answer}`, question: ref });
+        for (const choice of q.choices)
+          candidates.push({
+            text: `${q.prompt} → ${choice.label}`,
+            question: ref,
+          });
         if (q.context) candidates.push({ text: q.context, question: ref });
       }
       candidates.push({ text: inboxAgentName(message.author), question: null });
@@ -1205,10 +1568,17 @@ export class InboxSearchIndex {
     let bestCount = -1;
     for (const candidate of candidates) {
       if (!candidate.text) continue;
-      const tokens = new Set(tokenizeInboxSearchText(candidate.text).map((t) => t.token));
+      const tokens = new Set(
+        tokenizeInboxSearchText(candidate.text).map((t) => t.token)
+      );
       let count = 0;
       terms.forEach((term, i) => {
-        if (tokens.has(term) || (i === terms.length - 1 && [...tokens].some((t) => t.startsWith(term)))) count += 1;
+        if (
+          tokens.has(term) ||
+          (i === terms.length - 1 &&
+            [...tokens].some((t) => t.startsWith(term)))
+        )
+          count += 1;
       });
       if (count === terms.length) return candidate;
       if (count > bestCount) {
@@ -1250,7 +1620,12 @@ interface WholeIdTerm {
 }
 
 /** Whether `count` bytes at `at` equal `chars`' first `count`. */
-function sameBytes(bytes: Uint8Array, at: number, chars: Uint8Array, count: number): boolean {
+function sameBytes(
+  bytes: Uint8Array,
+  at: number,
+  chars: Uint8Array,
+  count: number
+): boolean {
   for (let k = 0; k < count; k++) if (bytes[at + k] !== chars[k]) return false;
   return true;
 }
@@ -1272,7 +1647,12 @@ const tail = { bits: 0, wholeLast: false, prefix: false, hashOnly: 0 };
  * terms into `tail`, and return the position after it. Only bucket tokens
  * come here, so the scanners' loops stay as fast as for words.
  */
-function readIdTail(bytes: Uint8Array, p: number, id: number, ids: IdQuery | null): number {
+function readIdTail(
+  bytes: Uint8Array,
+  p: number,
+  id: number,
+  ids: IdQuery | null
+): number {
   const flags = bytes[p++]!;
   const kept = flags & ID_TAIL_KEPT;
   const complete = (flags & ID_TAIL_COMPLETE) !== 0;
@@ -1304,14 +1684,20 @@ function readIdTail(bytes: Uint8Array, p: number, id: number, ids: IdQuery | nul
           ? high === w.high
           : complete
             ? w.length === kept && sameBytes(bytes, at, w.chars, kept)
-            : w.length > ID_PREFIX_KEEP && (high >>> 0) === w.hashBits && sameBytes(bytes, at, w.chars, ID_PREFIX_KEEP);
+            : w.length > ID_PREFIX_KEEP &&
+              high >>> 0 === w.hashBits &&
+              sameBytes(bytes, at, w.chars, ID_PREFIX_KEEP);
       if (!same) continue;
       tail.bits |= w.bit;
       if (w.hashOnly) tail.hashOnly |= w.bit;
       if (w.last) tail.wholeLast = true;
     }
     const prefix = ids.prefix;
-    if (prefix !== null && kept >= prefix.length && sameBytes(bytes, at, prefix, prefix.length)) {
+    if (
+      prefix !== null &&
+      kept >= prefix.length &&
+      sameBytes(bytes, at, prefix, prefix.length)
+    ) {
       tail.bits |= ids.prefixBit;
       tail.prefix = true;
     }
@@ -1320,7 +1706,11 @@ function readIdTail(bytes: Uint8Array, p: number, id: number, ids: IdQuery | nul
 }
 
 /** Any of the first `titleLen` tokens is a word term (one word, no id terms). */
-function scanTitle(bytes: Uint8Array, titleLen: number, termOf: Uint16Array): boolean {
+function scanTitle(
+  bytes: Uint8Array,
+  titleLen: number,
+  termOf: Uint16Array
+): boolean {
   let p = 0;
   for (let t = 0; t < titleLen; t++) {
     let id = bytes[p++]!;
@@ -1354,7 +1744,15 @@ function scanTitle(bytes: Uint8Array, titleLen: number, termOf: Uint16Array): bo
  * the start of an id, plus the bits of the id terms matched by hash bits only
  * shifted left by 8 (the text confirms those).
  */
-function scanDocument(bytes: Uint8Array, titleLen: number, termOf: Uint16Array, lastExact: number, lastBit: number, all: number, ids: IdQuery | null): number {
+function scanDocument(
+  bytes: Uint8Array,
+  titleLen: number,
+  termOf: Uint16Array,
+  lastExact: number,
+  lastBit: number,
+  all: number,
+  ids: IdQuery | null
+): number {
   const length = bytes.length;
   let seen = 0;
   let seenTitle = 0;
@@ -1404,7 +1802,12 @@ function scanDocument(bytes: Uint8Array, titleLen: number, termOf: Uint16Array, 
     if (phrase && whole && t >= titleLen && seen === all) break;
   }
   if (seen !== all) return -1;
-  return (phrase ? 3 : whole ? 2 : 1) | (seenTitle === all ? 4 : 0) | (!lastOther && lastAsIdPrefix ? 8 : 0) | (hashOnly << 8);
+  return (
+    (phrase ? 3 : whole ? 2 : 1) |
+    (seenTitle === all ? 4 : 0) |
+    (!lastOther && lastAsIdPrefix ? 8 : 0) |
+    (hashOnly << 8)
+  );
 }
 
 /**
@@ -1414,7 +1817,10 @@ function scanDocument(bytes: Uint8Array, titleLen: number, termOf: Uint16Array, 
  */
 function tokenPattern(term: string, whole: boolean): RegExp {
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![A-Za-z0-9])${escaped}${whole ? "(?![A-Za-z0-9])" : ""}`, "i");
+  return new RegExp(
+    `(?<![A-Za-z0-9])${escaped}${whole ? "(?![A-Za-z0-9])" : ""}`,
+    "i"
+  );
 }
 
 /** A body longer than this is read only around its first hit when a row is drawn. */
@@ -1440,14 +1846,23 @@ function nearFirstHit(body: string, terms: readonly string[]): string {
     if (at >= 0 && (first < 0 || at < first)) first = at;
   }
   if (first < 0) return body;
-  const start = first <= ROW_TEXT_WINDOW_SIDE ? 0 : body.lastIndexOf("\n", first - ROW_TEXT_WINDOW_SIDE) + 1;
+  const start =
+    first <= ROW_TEXT_WINDOW_SIDE
+      ? 0
+      : body.lastIndexOf("\n", first - ROW_TEXT_WINDOW_SIDE) + 1;
   const end = body.indexOf("\n", first + ROW_TEXT_WINDOW_SIDE);
   return body.slice(start, end < 0 ? body.length : end);
 }
 
 /** The best `k` hits, best first (ties: the older document first, so the order is total). A partial selection when `k` is small. */
-function topOf(list: { doc: number; score: number }[], k: number): { doc: number; score: number }[] {
-  const better = (a: { doc: number; score: number }, b: { doc: number; score: number }) => b.score - a.score || a.doc - b.doc;
+function topOf(
+  list: { doc: number; score: number }[],
+  k: number
+): { doc: number; score: number }[] {
+  const better = (
+    a: { doc: number; score: number },
+    b: { doc: number; score: number }
+  ) => b.score - a.score || a.doc - b.doc;
   if (k > 64 || list.length <= k * 4) return list.sort(better).slice(0, k);
   const best: { doc: number; score: number }[] = [];
   for (const hit of list) {
@@ -1464,7 +1879,12 @@ function topOf(list: { doc: number; score: number }[], k: number): { doc: number
 }
 
 function questionTexts(question: InboxQuestion): string[] {
-  return [question.prompt, question.context ?? "", ...question.choices.map((c) => c.label), answerText(question.answer)].filter(Boolean);
+  return [
+    question.prompt,
+    question.context ?? "",
+    ...question.choices.map((c) => c.label),
+    answerText(question.answer),
+  ].filter(Boolean);
 }
 
 /** The kind chip: the file's extension (`md`, `pdf`, `png`, `log`), else its kind. */
@@ -1478,6 +1898,13 @@ function fileKind(kind: string, name: string): string {
  * Project names as the person reads them: the store's names (`inboxProjectLabels`:
  * the folder's real name, with its parent folder when two match), never the slug.
  */
-export function projectLabels(projects: readonly InboxProject[]): Map<string, InboxSearchProjectRef> {
-  return new Map(projects.map((project) => [project.id, { id: project.id, name: project.name }]));
+export function projectLabels(
+  projects: readonly InboxProject[]
+): Map<string, InboxSearchProjectRef> {
+  return new Map(
+    projects.map((project) => [
+      project.id,
+      { id: project.id, name: project.name },
+    ])
+  );
 }

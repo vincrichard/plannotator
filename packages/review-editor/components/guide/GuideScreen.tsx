@@ -1,19 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
-import type { AgentJobInfo, AgentCapabilities } from '@plannotator/ui/types';
-import { jobMatchesReviewContext } from '@plannotator/ui/hooks/useAgentJobs';
-import type { AgentLaunchParams } from '@plannotator/ui/hooks/useAgentJobs';
-import type { ReviewEngine } from '@plannotator/ui/hooks/useAgentSettings';
-import { REVIEW_ENGINE_LABEL } from '@plannotator/ui/components/AgentsTab';
-import { isTerminalStatus } from '@plannotator/shared/agent-jobs';
-import { useGuideData } from '../../hooks/guide/useGuideData';
-import { useGuideLaunch } from '../../hooks/guide/useGuideLaunch';
-import { useReviewState } from '../../dock/ReviewStateContext';
-import { GuideEmptyState } from './GuideEmptyState';
-import { GuideGenerating } from './GuideGenerating';
-import { GuideSectionSkeleton } from '@plannotator/guide-viewer/GuideSkeleton';
-import { GuideView } from '@plannotator/guide-viewer/GuideView';
-import { ReviewGuideHost } from './ReviewGuideHost';
-import { GuideExportButton } from './GuideExportButton';
+import { GuideSectionSkeleton } from "@plannotator/guide-viewer/GuideSkeleton";
+import { GuideView } from "@plannotator/guide-viewer/GuideView";
+import { isTerminalStatus } from "@plannotator/shared/agent-jobs";
+import { REVIEW_ENGINE_LABEL } from "@plannotator/ui/components/AgentsTab";
+import { jobMatchesReviewContext } from "@plannotator/ui/hooks/useAgentJobs";
+import type { AgentLaunchParams } from "@plannotator/ui/hooks/useAgentJobs";
+import type { ReviewEngine } from "@plannotator/ui/hooks/useAgentSettings";
+import type { AgentJobInfo, AgentCapabilities } from "@plannotator/ui/types";
+import React, { useEffect, useRef, useState } from "react";
+
+import { useReviewState } from "../../dock/ReviewStateContext";
+import { useGuideData } from "../../hooks/guide/useGuideData";
+import { useGuideLaunch } from "../../hooks/guide/useGuideLaunch";
+import { GuideEmptyState } from "./GuideEmptyState";
+import { GuideExportButton } from "./GuideExportButton";
+import { GuideGenerating } from "./GuideGenerating";
+import { ReviewGuideHost } from "./ReviewGuideHost";
 
 interface GuideScreenProps {
   active: boolean;
@@ -75,7 +76,11 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   //     matches — see state.currentWorktreePath (App.tsx) and
   //     jobMatchesReviewContext's worktreePath handling.
   const matchesContext = (job: AgentJobInfo): boolean =>
-    jobMatchesReviewContext(job, state.prMetadata?.url, state.currentWorktreePath ?? null);
+    jobMatchesReviewContext(
+      job,
+      state.prMetadata?.url,
+      state.currentWorktreePath ?? null
+    );
   // jobs is append-ordered (see upsertJob in useAgentJobs) — the takeover
   // follows the NEWEST launched guide, so a plain `.find` (first match) would
   // stick with a stale running job if a second guide got launched while an
@@ -84,7 +89,14 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   // current context first — a running guide job for a different PR/context
   // must not steal the takeover.
   const runningJob =
-    [...jobs].reverse().find((j) => j.provider === 'guide' && matchesContext(j) && !isTerminalStatus(j.status)) ?? null;
+    [...jobs]
+      .reverse()
+      .find(
+        (j) =>
+          j.provider === "guide" &&
+          matchesContext(j) &&
+          !isTerminalStatus(j.status)
+      ) ?? null;
 
   if (runningJob) {
     return (
@@ -109,8 +121,11 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   // above an already-successful guide. Scoped to the current context — a
   // guide (or failure) from a different PR/local-diff context is irrelevant
   // to what's on screen right now.
-  const guideJobs = jobs.filter((j) => j.provider === 'guide' && matchesContext(j));
-  const latestGuideJob = guideJobs.length > 0 ? guideJobs[guideJobs.length - 1] : null;
+  const guideJobs = jobs.filter(
+    (j) => j.provider === "guide" && matchesContext(j)
+  );
+  const latestGuideJob =
+    guideJobs.length > 0 ? guideJobs[guideJobs.length - 1] : null;
 
   // The job behind activeGuideJobId may belong to a DIFFERENT context (e.g.
   // it was set while reviewing PR A, and the reviewer has since switched to
@@ -129,9 +144,12 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   // guide. Without the fallback, switching from PR A (guide open) to PR B
   // (which has its own finished guide) landed on the empty state — B's guide
   // existed but nothing selected it, since activeGuideJobId still pointed at A.
-  const newestDoneGuideJob = [...guideJobs].reverse().find((j) => j.status === 'done') ?? null;
+  const newestDoneGuideJob =
+    [...guideJobs].reverse().find((j) => j.status === "done") ?? null;
   const displayGuideJobId =
-    activeGuideJobId && activeGuideMatchesContext ? activeGuideJobId : newestDoneGuideJob?.id ?? null;
+    activeGuideJobId && activeGuideMatchesContext
+      ? activeGuideJobId
+      : (newestDoneGuideJob?.id ?? null);
 
   if (displayGuideJobId) {
     // A guide can already be showing (activeGuideJobId) while a LATER launch
@@ -142,11 +160,14 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
     // the active one (e.g. a repair attempt for a guide from before this one)
     // must never outrank what's already on screen.
     const activeIndex = jobs.findIndex((j) => j.id === displayGuideJobId);
-    const latestIndex = latestGuideJob ? jobs.findIndex((j) => j.id === latestGuideJob.id) : -1;
+    const latestIndex = latestGuideJob
+      ? jobs.findIndex((j) => j.id === latestGuideJob.id)
+      : -1;
     const newerFailedJob =
       latestGuideJob &&
       latestGuideJob.id !== displayGuideJobId &&
-      (latestGuideJob.status === 'failed' || latestGuideJob.status === 'killed') &&
+      (latestGuideJob.status === "failed" ||
+        latestGuideJob.status === "killed") &&
       latestIndex > activeIndex
         ? latestGuideJob
         : null;
@@ -174,7 +195,9 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   // that instead of a plain "start a guide?" landing page, so the failure
   // isn't invisible.
   const failedGuideJob =
-    latestGuideJob && latestGuideJob.id !== activeGuideJobId && (latestGuideJob.status === 'failed' || latestGuideJob.status === 'killed')
+    latestGuideJob &&
+    latestGuideJob.id !== activeGuideJobId &&
+    (latestGuideJob.status === "failed" || latestGuideJob.status === "killed")
       ? latestGuideJob
       : null;
 
@@ -191,7 +214,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
         failure={{
           jobId: failedGuideJob.id,
           engine: failedGuideJob.engine,
-          error: failedGuideJob.error ?? 'Guide generation failed.',
+          error: failedGuideJob.error ?? "Guide generation failed.",
         }}
         onOpenFixedGuide={onOpenFixedGuide}
         onOpenSavedGuide={onOpenSavedGuide}
@@ -199,7 +222,14 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
     );
   }
 
-  return <GuideEmptyState capabilities={capabilities} launchJob={launchJob} onBack={onClose} onOpenSavedGuide={onOpenSavedGuide} />;
+  return (
+    <GuideEmptyState
+      capabilities={capabilities}
+      launchJob={launchJob}
+      onBack={onClose}
+      onOpenSavedGuide={onOpenSavedGuide}
+    />
+  );
 };
 
 function ActiveGuide({
@@ -224,14 +254,17 @@ function ActiveGuide({
   onOpenFixedGuide?: (jobId: string) => void;
   onOpenSavedGuide?: (jobId: string) => void;
 }) {
-  const { guide, loading, error, reviewed, toggleReviewed, retry } = useGuideData(jobId);
+  const { guide, loading, error, reviewed, toggleReviewed, retry } =
+    useGuideData(jobId);
   const [focusedFile, setFocusedFile] = useState<string | null>(null);
   const state = useReviewState();
   // Shared guide-launch defaults, for the outdated-saved-guide "Regenerate"
   // hint (#1112) — same params GuideEmptyState's Generate button would send.
   // Only an outdated guide offers Regenerate, so only then load the model
   // catalog (which spawns the engine's CLI once per server process).
-  const guideLaunch = useGuideLaunch(capabilities, { loadModels: !!guide?.moved });
+  const guideLaunch = useGuideLaunch(capabilities, {
+    loadModels: !!guide?.moved,
+  });
   const [regenerating, setRegenerating] = useState(false);
   const handleRegenerate = async () => {
     if (!guideLaunch.canLaunch || regenerating) return;
@@ -275,7 +308,11 @@ function ActiveGuide({
     const allRefs = guide.sections
       .flatMap((s) => s.diffs)
       .concat((guide.unplacedFiles ?? []).map((file) => ({ file })));
-    const firstResolvable = allRefs.find((ref) => filePathsInDiff.has(ref.file) || ('kind' in ref && ref.kind === 'context'));
+    const firstResolvable = allRefs.find(
+      (ref) =>
+        filePathsInDiff.has(ref.file) ||
+        ("kind" in ref && ref.kind === "context")
+    );
     if (firstResolvable) setFocusedFile(firstResolvable.file);
   }, [guide, focusedFile, state.files]);
 
@@ -285,8 +322,8 @@ function ActiveGuide({
     setRepairError(null);
     try {
       await launchJob({
-        provider: 'guide',
-        label: 'Guide Repair',
+        provider: "guide",
+        label: "Guide Repair",
         repairOf: failedJob.id,
         ...(failedJob.engine ? { engine: failedJob.engine } : {}),
       });
@@ -294,7 +331,9 @@ function ActiveGuide({
       // running-job branch takes over from here automatically (same as
       // GuideEmptyState's handleFixOutput).
     } catch (err) {
-      setRepairError(err instanceof Error ? err.message : 'Could not start the repair.');
+      setRepairError(
+        err instanceof Error ? err.message : "Could not start the repair."
+      );
     } finally {
       setRepairing(false);
     }
@@ -310,7 +349,7 @@ function ActiveGuide({
         failure={{
           jobId: failedJob.id,
           engine: failedJob.engine,
-          error: failedJob.error ?? 'Guide generation failed.',
+          error: failedJob.error ?? "Guide generation failed.",
         }}
         onOpenFixedGuide={onOpenFixedGuide}
         onOpenSavedGuide={onOpenSavedGuide}
@@ -319,43 +358,54 @@ function ActiveGuide({
   }
 
   const showStrip = !!failedJob && !dismissedRef.current.has(failedJob.id);
-  const failureStrip = showStrip && failedJob ? (
-    <div className="flex items-center gap-3 border-b border-destructive/20 bg-destructive/10 px-4 py-1.5 text-xs text-destructive">
-      <span className="min-w-0 flex-1 truncate">{(failedJob.error ?? 'Guide generation failed.').split('\n')[0]}</span>
-      {repairError && <span className="shrink-0 truncate text-destructive/70">{repairError}</span>}
-      <button
-        type="button"
-        onClick={handleFixOutput}
-        disabled={repairing}
-        className="shrink-0 font-medium underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {repairing ? 'Starting repair…' : 'Fix output'}
-      </button>
-      <button type="button" onClick={() => setShowRecovery(true)} className="shrink-0 text-destructive/80 underline-offset-2 hover:underline">
-        Details
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          dismissedRef.current.add(failedJob.id);
-          bumpDismissTick((t) => t + 1);
-        }}
-        aria-label="Dismiss guide failure notice"
-        className="shrink-0 text-destructive/60 hover:text-destructive"
-      >
-        ×
-      </button>
-    </div>
-  ) : null;
+  const failureStrip =
+    showStrip && failedJob ? (
+      <div className="border-destructive/20 bg-destructive/10 text-destructive flex items-center gap-3 border-b px-4 py-1.5 text-xs">
+        <span className="min-w-0 flex-1 truncate">
+          {(failedJob.error ?? "Guide generation failed.").split("\n")[0]}
+        </span>
+        {repairError && (
+          <span className="text-destructive/70 shrink-0 truncate">
+            {repairError}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={handleFixOutput}
+          disabled={repairing}
+          className="shrink-0 font-medium underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {repairing ? "Starting repair…" : "Fix output"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowRecovery(true)}
+          className="text-destructive/80 shrink-0 underline-offset-2 hover:underline"
+        >
+          Details
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            dismissedRef.current.add(failedJob.id);
+            bumpDismissTick((t) => t + 1);
+          }}
+          aria-label="Dismiss guide failure notice"
+          className="text-destructive/60 hover:text-destructive shrink-0"
+        >
+          ×
+        </button>
+      </div>
+    ) : null;
 
   if (loading) {
     return (
       <div className="w-full">
         {failureStrip}
         <div className="px-10 py-8">
-          <div className="h-7 w-80 animate-pulse rounded bg-muted/30" />
-          <div className="mt-3 h-4 w-full max-w-md animate-pulse rounded bg-muted/20" />
-          <div className="mt-2 h-3 w-48 animate-pulse rounded bg-muted/20" />
+          <div className="bg-muted/30 h-7 w-80 animate-pulse rounded" />
+          <div className="bg-muted/20 mt-3 h-4 w-full max-w-md animate-pulse rounded" />
+          <div className="bg-muted/20 mt-2 h-3 w-48 animate-pulse rounded" />
           <GuideSectionSkeleton />
         </div>
       </div>
@@ -367,8 +417,13 @@ function ActiveGuide({
       <div className="w-full">
         {failureStrip}
         <div className="px-10 py-16 text-center">
-          <p className="text-sm text-muted-foreground">{error ?? 'Guide not found'}</p>
-          <button onClick={retry} className="mt-3 text-xs text-primary hover:text-primary/80 transition-colors">
+          <p className="text-muted-foreground text-sm">
+            {error ?? "Guide not found"}
+          </p>
+          <button
+            onClick={retry}
+            className="text-primary hover:text-primary/80 mt-3 text-xs transition-colors"
+          >
             Retry
           </button>
         </div>
@@ -387,16 +442,33 @@ function ActiveGuide({
           guide={guide}
           reviewed={reviewed}
           onToggleReviewed={toggleReviewed}
-          engineLabel={engine ? `${REVIEW_ENGINE_LABEL[engine as ReviewEngine] ?? engine}${model ? ` · ${model}` : ''}` : undefined}
+          engineLabel={
+            engine
+              ? `${REVIEW_ENGINE_LABEL[engine as ReviewEngine] ?? engine}${model ? ` · ${model}` : ""}`
+              : undefined
+          }
           focusedFile={focusedFile}
           onFocusFile={setFocusedFile}
-          onRegenerate={guideLaunch.canLaunch && !regenerating ? handleRegenerate : undefined}
-          headerActions={<>
-            {guide.focused && <button type="button" onClick={retry}
-              className="rounded border border-border/60 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-              title="Reload blocks after the author updates this guide">Refresh guide</button>}
-            <GuideExportButton jobId={jobId} />
-          </>}
+          onRegenerate={
+            guideLaunch.canLaunch && !regenerating
+              ? handleRegenerate
+              : undefined
+          }
+          headerActions={
+            <>
+              {guide.focused && (
+                <button
+                  type="button"
+                  onClick={retry}
+                  className="border-border/60 text-muted-foreground hover:text-foreground rounded border px-2.5 py-1.5 text-xs"
+                  title="Reload blocks after the author updates this guide"
+                >
+                  Refresh guide
+                </button>
+              )}
+              <GuideExportButton jobId={jobId} />
+            </>
+          }
         />
       </ReviewGuideHost>
     </div>

@@ -6,11 +6,23 @@
  * config). Every test uses its own temp data dir.
  */
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import type { InboxProjectRepo } from "@plannotator/core/inbox-types";
+
 import { startInboxServer, type InboxServer } from "./inbox";
 import { createInboxRepoCache, readInboxProjectRepo } from "./inbox-repos";
 
@@ -25,9 +37,14 @@ const ENV_KEYS = ["PATH", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"] as const;
 let saved: Record<string, string | undefined> = {};
 beforeEach(() => {
   saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-inbox-repos-bin-")));
+  const bin = realpathSync(
+    mkdtempSync(join(tmpdir(), "plannotator-inbox-repos-bin-"))
+  );
   roots.push(bin);
-  writeFileSync(join(bin, "tailscale"), "#!/bin/sh\necho 'inbox-repos.test: tailscale must not run' >&2\nexit 97\n");
+  writeFileSync(
+    join(bin, "tailscale"),
+    "#!/bin/sh\necho 'inbox-repos.test: tailscale must not run' >&2\nexit 97\n"
+  );
   chmodSync(join(bin, "tailscale"), 0o755);
   process.env.PATH = `${bin}:${saved.PATH ?? ""}`;
   process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -37,7 +54,8 @@ beforeEach(() => {
 afterEach(async () => {
   for (const client of clients.splice(0)) await client.close().catch(() => {});
   for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  for (const root of roots.splice(0))
+    rmSync(root, { recursive: true, force: true });
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) delete process.env[key];
     else process.env[key] = saved[key];
@@ -45,7 +63,9 @@ afterEach(async () => {
 });
 
 function tempRoot(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-inbox-repos-")));
+  const root = realpathSync(
+    mkdtempSync(join(tmpdir(), "plannotator-inbox-repos-"))
+  );
   roots.push(root);
   return root;
 }
@@ -54,27 +74,51 @@ function gitProject(root: string, name: string, origin: string | null): string {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
   Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
-  if (origin) Bun.spawnSync(["git", "remote", "add", "origin", origin], { cwd: dir });
+  if (origin)
+    Bun.spawnSync(["git", "remote", "add", "origin", origin], { cwd: dir });
   return dir;
 }
 
-async function send(server: InboxServer, projectPath: string, body: string): Promise<string> {
+async function send(
+  server: InboxServer,
+  projectPath: string,
+  body: string
+): Promise<string> {
   const client = new Client({ name: "inbox-repos-test", version: "1.0.0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`)));
+  await client.connect(
+    new StreamableHTTPClientTransport(
+      new URL(`http://127.0.0.1:${server.port}/mcp`)
+    )
+  );
   clients.push(client);
-  const result = (await client.callTool({ name: "send_message", arguments: { project_path: projectPath, body } })) as {
+  const result = (await client.callTool({
+    name: "send_message",
+    arguments: { project_path: projectPath, body },
+  })) as {
     structuredContent: { thread_id: string };
   };
   return result.structuredContent.thread_id;
 }
 
-async function threadRepo(server: InboxServer, threadId: string): Promise<InboxProjectRepo | null | undefined> {
-  const response = await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`);
-  return ((await response.json()) as { thread: { project: { repo?: InboxProjectRepo | null } } }).thread.project.repo;
+async function threadRepo(
+  server: InboxServer,
+  threadId: string
+): Promise<InboxProjectRepo | null | undefined> {
+  const response = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
+  );
+  return (
+    (await response.json()) as {
+      thread: { project: { repo?: InboxProjectRepo | null } };
+    }
+  ).thread.project.repo;
 }
 
 /** The thread's repo once the background resolve has landed (a read never waits for git). */
-async function settledRepo(server: InboxServer, threadId: string): Promise<InboxProjectRepo | null | undefined> {
+async function settledRepo(
+  server: InboxServer,
+  threadId: string
+): Promise<InboxProjectRepo | null | undefined> {
   for (let i = 0; i < 100; i++) {
     const repo = await threadRepo(server, threadId);
     if (repo) return repo;
@@ -85,7 +129,11 @@ async function settledRepo(server: InboxServer, threadId: string): Promise<Inbox
 
 test("a git project's origin rides on the thread payload; a folder without git, or without origin, reads null", async () => {
   const root = tempRoot();
-  const widgets = gitProject(root, "widgets", "git@github.com:acme/widgets.git");
+  const widgets = gitProject(
+    root,
+    "widgets",
+    "git@github.com:acme/widgets.git"
+  );
   const noOrigin = gitProject(root, "scratch", null);
   const notes = join(root, "notes");
   mkdirSync(notes);
@@ -96,7 +144,10 @@ test("a git project's origin rides on the thread payload; a folder without git, 
   const scratchThread = await send(server, noOrigin, "A local experiment.");
   const widgetsThread = await send(server, widgets, "This fixes #123.");
 
-  expect(await settledRepo(server, widgetsThread)).toEqual({ display: "acme/widgets", host: "github.com" });
+  expect(await settledRepo(server, widgetsThread)).toEqual({
+    display: "acme/widgets",
+    host: "github.com",
+  });
   // The field is always present on the thread payload, null when there is no origin.
   expect(await threadRepo(server, notesThread)).toBeNull();
   expect(await threadRepo(server, scratchThread)).toBeNull();
@@ -108,7 +159,11 @@ test("a git project's origin rides on the thread payload; a folder without git, 
 test("an Inbox that starts on an existing store resolves its projects' remotes; GitLab subgroups and https URLs parse", async () => {
   const root = tempRoot();
   const dataDir = join(root, "data");
-  const platform = gitProject(root, "platform", "https://gitlab.example.com/group/sub/platform.git");
+  const platform = gitProject(
+    root,
+    "platform",
+    "https://gitlab.example.com/group/sub/platform.git"
+  );
   const first = await startInboxServer({ dataDir });
   servers.push(first);
   const threadId = await send(first, platform, "See #7.");
@@ -130,7 +185,10 @@ test("an Inbox that starts on an existing store resolves its projects' remotes; 
   servers.push(second);
   for (let i = 0; i < 100 && reads.length === 0; i++) await Bun.sleep(10);
   expect(reads).toEqual([{ root: platform, afterStart: true }]);
-  expect(await settledRepo(second, threadId)).toEqual({ display: "group/sub/platform", host: "gitlab.example.com" });
+  expect(await settledRepo(second, threadId)).toEqual({
+    display: "group/sub/platform",
+    host: "gitlab.example.com",
+  });
 });
 
 test("the cache runs at most four reads at once and queues the rest", async () => {
@@ -148,13 +206,18 @@ test("the cache runs at most four reads at once and queues the rest", async () =
   const roots = Array.from({ length: 12 }, (_, i) => `/p${i}`);
   const answers = await Promise.all(roots.map((root) => cache.refresh(root)));
   expect(peak).toBe(4);
-  expect(answers.map((a) => a?.display)).toEqual(roots.map((root) => `acme/${root.slice(1)}`));
+  expect(answers.map((a) => a?.display)).toEqual(
+    roots.map((root) => `acme/${root.slice(1)}`)
+  );
 });
 
 test("the cache answers without waiting, dedupes a running resolve, and refreshes a stale entry in the background", async () => {
   let clock = 0;
   const calls: string[] = [];
-  let answer: InboxProjectRepo | null = { display: "acme/one", host: "github.com" };
+  let answer: InboxProjectRepo | null = {
+    display: "acme/one",
+    host: "github.com",
+  };
   const cache = createInboxRepoCache({
     ttlMs: 1_000,
     now: () => clock,

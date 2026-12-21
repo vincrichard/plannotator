@@ -10,7 +10,9 @@ export function isTextlessPageAnnotation(annotation: Annotation): boolean {
   if (annotation.type === AnnotationType.GLOBAL_COMMENT) return false;
   if (annotation.originalText) return false;
   if (annotation.htmlAnchor) return false;
-  return !(annotation.htmlAdditionalTargets ?? []).some((target) => !!target.anchor);
+  return !(annotation.htmlAdditionalTargets ?? []).some(
+    (target) => !!target.anchor
+  );
 }
 
 /**

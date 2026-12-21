@@ -1,9 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+
 import { AGENT_TERMINAL_WS_BASE_PATH } from "@plannotator/shared/agent-terminal";
+
 import { createBunAgentTerminalBridge } from "./agent-terminal";
 
 describe("bun agent terminal bridge", () => {
@@ -17,7 +25,9 @@ describe("bun agent terminal bridge", () => {
     const corePath = join(tmp, "webtui-core.mjs");
     const serverPath = join(tmp, "webtui-server.mjs");
 
-    writeFileSync(corePath, `
+    writeFileSync(
+      corePath,
+      `
 export function listBuiltInAgents() {
   return ["claude"];
 }
@@ -34,8 +44,11 @@ export function buildAgentLaunchPlan(options) {
     promptDelivery: "none",
   };
 }
-`);
-    writeFileSync(serverPath, `
+`
+    );
+    writeFileSync(
+      serverPath,
+      `
 import { writeFileSync } from "node:fs";
 
 export class NodePtyBackend {
@@ -61,9 +74,13 @@ export function createNodePtyWebSocketServer(options) {
     address: () => null,
   };
 }
-`);
+`
+    );
 
-    const sidecarPath = join(import.meta.dir, "agent-terminal-node-sidecar.mjs");
+    const sidecarPath = join(
+      import.meta.dir,
+      "agent-terminal-node-sidecar.mjs"
+    );
     const proc = Bun.spawn([nodePath, sidecarPath], {
       cwd: tmp,
       env: {
@@ -135,7 +152,9 @@ export function createNodePtyWebSocketServer(options) {
       if (!bridge.capability.enabled) {
         throw new Error("Expected enabled agent terminal capability");
       }
-      expect(bridge.capability.wsPath.startsWith(`${AGENT_TERMINAL_WS_BASE_PATH}/`)).toBe(true);
+      expect(
+        bridge.capability.wsPath.startsWith(`${AGENT_TERMINAL_WS_BASE_PATH}/`)
+      ).toBe(true);
       expect(bridge.capability.wsPath).not.toBe(AGENT_TERMINAL_WS_BASE_PATH);
       expect(bridge.matches(bridge.capability.wsPath)).toBe(true);
       expect(bridge.matches(AGENT_TERMINAL_WS_BASE_PATH)).toBe(false);
@@ -163,12 +182,15 @@ export function createNodePtyWebSocketServer(options) {
         enabled: false,
         reason: "remote-disabled",
       });
-      expect(bridge.matches(`${AGENT_TERMINAL_WS_BASE_PATH}/anything`)).toBe(false);
+      expect(bridge.matches(`${AGENT_TERMINAL_WS_BASE_PATH}/anything`)).toBe(
+        false
+      );
       bridge.dispose();
     } finally {
       if (previousRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
       else process.env.PLANNOTATOR_REMOTE = previousRemote;
-      if (previousAgentRemote === undefined) delete process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE;
+      if (previousAgentRemote === undefined)
+        delete process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE;
       else process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE = previousAgentRemote;
     }
   });
@@ -189,7 +211,9 @@ export function createNodePtyWebSocketServer(options) {
         if (!bridge.capability.enabled) {
           throw new Error("Expected enabled agent terminal capability");
         }
-        expect(bridge.capability.wsPath.startsWith(`${AGENT_TERMINAL_WS_BASE_PATH}/`)).toBe(true);
+        expect(
+          bridge.capability.wsPath.startsWith(`${AGENT_TERMINAL_WS_BASE_PATH}/`)
+        ).toBe(true);
         expect(bridge.matches(bridge.capability.wsPath)).toBe(true);
       } finally {
         bridge.dispose();
@@ -197,7 +221,8 @@ export function createNodePtyWebSocketServer(options) {
     } finally {
       if (previousRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
       else process.env.PLANNOTATOR_REMOTE = previousRemote;
-      if (previousAgentRemote === undefined) delete process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE;
+      if (previousAgentRemote === undefined)
+        delete process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE;
       else process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE = previousAgentRemote;
     }
   });
@@ -212,7 +237,10 @@ async function waitForFile(path: string): Promise<void> {
   throw new Error(`Timed out waiting for ${path}`);
 }
 
-async function readFirstLine(stream: ReadableStream<Uint8Array> | null, timeoutMs: number): Promise<string> {
+async function readFirstLine(
+  stream: ReadableStream<Uint8Array> | null,
+  timeoutMs: number
+): Promise<string> {
   if (!stream) throw new Error("Missing stream");
   const reader = stream.getReader();
   const decoder = new TextDecoder();

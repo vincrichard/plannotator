@@ -25,7 +25,9 @@ if (!targetUrl) {
 
 const proxy = await startLiveAppProxyNode({
   targetUrl,
-  editorOrigins: (process.env.LIVE_PROXY_EDITOR_ORIGINS ?? "").split(",").filter(Boolean),
+  editorOrigins: (process.env.LIVE_PROXY_EDITOR_ORIGINS ?? "")
+    .split(",")
+    .filter(Boolean),
   bridgeJs: process.env.LIVE_PROXY_BRIDGE ?? "// bridge",
 });
 

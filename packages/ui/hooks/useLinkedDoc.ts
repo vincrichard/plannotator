@@ -6,15 +6,16 @@
  * annotation caching per filepath, and highlight re-application.
  */
 
-import { useState, useCallback, useRef } from "react";
-import { normalizeBrowserPath } from "@plannotator/core/browser-paths";
 import { isDiagramRenderKind } from "@plannotator/core/annotatable";
-import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
-import type { ViewerHandle } from "../components/Viewer";
-import type { SidebarTab } from "./useSidebar";
+import { normalizeBrowserPath } from "@plannotator/core/browser-paths";
 import type { SourceSaveCapability } from "@plannotator/core/source-save";
-import type { VersionInfo } from "./usePlanDiff";
+import { useState, useCallback, useRef } from "react";
+
+import type { ViewerHandle } from "../components/Viewer";
+import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
 import { annotationOwnsHighlight } from "../utils/annotationOwnsHighlight";
+import type { VersionInfo } from "./usePlanDiff";
+import type { SidebarTab } from "./useSidebar";
 
 export interface LinkedDocLoadData {
   markdown?: string;
@@ -54,11 +55,17 @@ export interface LinkedDocLoadData {
  * missing-on-disk openLoaded path, which never fetches /api/doc).
  */
 export function resolveDiffBaseline(
-  cached: Pick<CachedDocState, 'previousPlan' | 'versionInfo'> | undefined,
-  data: Pick<LinkedDocLoadData, 'previousPlan' | 'versionInfo'>,
-): { previousPlan: string | null | undefined; versionInfo: VersionInfo | null | undefined } {
+  cached: Pick<CachedDocState, "previousPlan" | "versionInfo"> | undefined,
+  data: Pick<LinkedDocLoadData, "previousPlan" | "versionInfo">
+): {
+  previousPlan: string | null | undefined;
+  versionInfo: VersionInfo | null | undefined;
+} {
   if (cached && cached.versionInfo !== undefined) {
-    return { previousPlan: cached.previousPlan, versionInfo: cached.versionInfo };
+    return {
+      previousPlan: cached.previousPlan,
+      versionInfo: cached.versionInfo,
+    };
   }
   return { previousPlan: data.previousPlan, versionInfo: data.versionInfo };
 }
@@ -97,7 +104,10 @@ export interface UseLinkedDocOptions {
    *  activated, including HTML documents and backlinks to the source. */
   onDocumentActivated?: (doc: LinkedDocLoadData & { filepath: string }) => void;
   /** Read current host-owned text when caching a linked doc. */
-  getDocumentMarkdown?: (filepath: string, fallback?: string) => string | undefined;
+  getDocumentMarkdown?: (
+    filepath: string,
+    fallback?: string
+  ) => string | undefined;
   /** Let the host restore any state that was suspended while a linked doc was active. */
   onAfterBack?: () => void;
 }
@@ -168,13 +178,13 @@ export interface UseLinkedDocReturn {
     docPath: string,
     buildUrl?: (path: string) => string,
     targetTab?: SidebarTab,
-    options?: { revealSidebar?: boolean },
+    options?: { revealSidebar?: boolean }
   ) => Promise<void>;
   /** Open an already-loaded linked document without refetching from disk */
   openLoaded: (
     doc: LinkedDocLoadData & { filepath: string },
     targetTab?: SidebarTab,
-    options?: { notifyDocumentLoaded?: boolean; revealSidebar?: boolean },
+    options?: { notifyDocumentLoaded?: boolean; revealSidebar?: boolean }
   ) => void;
   /** Return to the plan (caches doc annotations, restores plan state) */
   back: () => void;
@@ -198,7 +208,7 @@ export interface UseLinkedDocReturn {
    */
   updateStoredAnnotations: (
     filepath: string,
-    update: (annotations: Annotation[]) => Annotation[],
+    update: (annotations: Annotation[]) => Annotation[]
   ) => boolean;
   /** Snapshot the root document plus linked-doc cache for cross-document session swaps */
   snapshotSession: () => LinkedDocSessionState;
@@ -282,7 +292,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
       docCache.current.set(linkedDoc.filepath, {
         annotations: [...annotations],
         globalAttachments: [...globalAttachments],
-        markdown: getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ?? linkedDoc.markdown,
+        markdown:
+          getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ??
+          linkedDoc.markdown,
         isConverted: linkedDoc.isConverted,
         previousPlan: linkedDoc.previousPlan,
         versionInfo: linkedDoc.versionInfo,
@@ -313,7 +325,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
     if (saved.annotations.length) {
       setTimeout(() => {
         viewerRef.current?.clearAllHighlights();
-        viewerRef.current?.applySharedAnnotations(saved.annotations.filter(annotationOwnsHighlight));
+        viewerRef.current?.applySharedAnnotations(
+          saved.annotations.filter(annotationOwnsHighlight)
+        );
       }, HIGHLIGHT_REAPPLY_DELAY);
     }
   }, [
@@ -333,163 +347,186 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
     onAfterBack,
   ]);
 
-  const activateDocument = useCallback((
-    data: LinkedDocLoadData & { filepath: string },
-    targetTab?: SidebarTab,
-    options: {
-      snapshotCurrent?: boolean;
-      notifyDocumentLoaded?: boolean;
-      revealSidebar?: boolean;
-    } = {},
-  ) => {
-    const snapshotCurrent = options.snapshotCurrent ?? true;
-    const notifyDocumentLoaded = options.notifyDocumentLoaded ?? true;
-    // Opening a document reveals the sidebar so its "Viewing / Back to …"
-    // header is in reach. A host whose surface has its own way back (the
-    // raw-HTML header's Back control) passes false, and the sidebar is left
-    // exactly as the user had it — closed stays closed, open stays put.
-    const revealSidebar = options.revealSidebar ?? true;
-    if (snapshotCurrent) onBeforeNavigate?.();
+  const activateDocument = useCallback(
+    (
+      data: LinkedDocLoadData & { filepath: string },
+      targetTab?: SidebarTab,
+      options: {
+        snapshotCurrent?: boolean;
+        notifyDocumentLoaded?: boolean;
+        revealSidebar?: boolean;
+      } = {}
+    ) => {
+      const snapshotCurrent = options.snapshotCurrent ?? true;
+      const notifyDocumentLoaded = options.notifyDocumentLoaded ?? true;
+      // Opening a document reveals the sidebar so its "Viewing / Back to …"
+      // header is in reach. A host whose surface has its own way back (the
+      // raw-HTML header's Back control) passes false, and the sidebar is left
+      // exactly as the user had it — closed stays closed, open stays put.
+      const revealSidebar = options.revealSidebar ?? true;
+      if (snapshotCurrent) onBeforeNavigate?.();
 
-    // Backlink detection: if a linked doc links back to the source file (e.g.,
-    // original.md → design.md → link back to original.md), opening it as a linked
-    // doc would create two competing Map entries for the same filepath in
-    // getDocAnnotations(), and the empty linked-doc entry would overwrite the
-    // stashed annotations. Instead, treat the backlink as a back() navigation —
-    // the current linked doc gets cached and the source file restores with its
-    // annotations intact.
-    if (sourceFilePath && data.filepath === sourceFilePath && savedPlanState.current) {
-      back();
-      onDocumentActivated?.(data);
-      return;
-    }
-
-    // Clear web-highlighter marks before swapping content to prevent React DOM mismatch
-    viewerRef.current?.clearAllHighlights();
-
-    // Save current state (plan or another linked doc)
-    if (!savedPlanState.current) {
-      savedPlanState.current = {
-        markdown,
-        annotations: [...annotations],
-        selectedAnnotationId,
-        globalAttachments: [...globalAttachments],
-        renderAs,
-        rawHtml,
-        shareHtml,
-      };
-      let total = annotations.length + globalAttachments.length;
-      for (const [fp, cached] of docCache.current.entries()) {
-        if (fp === data.filepath) continue; // destination becomes active — don't double-count
-        total += cached.annotations.length + cached.globalAttachments.length;
+      // Backlink detection: if a linked doc links back to the source file (e.g.,
+      // original.md → design.md → link back to original.md), opening it as a linked
+      // doc would create two competing Map entries for the same filepath in
+      // getDocAnnotations(), and the empty linked-doc entry would overwrite the
+      // stashed annotations. Instead, treat the backlink as a back() navigation —
+      // the current linked doc gets cached and the source file restores with its
+      // annotations intact.
+      if (
+        sourceFilePath &&
+        data.filepath === sourceFilePath &&
+        savedPlanState.current
+      ) {
+        back();
+        onDocumentActivated?.(data);
+        return;
       }
-      setDocAnnotationCount(total);
-    } else if (linkedDoc) {
-      // Already viewing a linked doc — cache its annotations before moving on
-      docCache.current.set(linkedDoc.filepath, {
-        annotations: [...annotations],
-        globalAttachments: [...globalAttachments],
-        markdown: getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ?? linkedDoc.markdown,
-        isConverted: linkedDoc.isConverted,
-        previousPlan: linkedDoc.previousPlan,
-        versionInfo: linkedDoc.versionInfo,
+
+      // Clear web-highlighter marks before swapping content to prevent React DOM mismatch
+      viewerRef.current?.clearAllHighlights();
+
+      // Save current state (plan or another linked doc)
+      if (!savedPlanState.current) {
+        savedPlanState.current = {
+          markdown,
+          annotations: [...annotations],
+          selectedAnnotationId,
+          globalAttachments: [...globalAttachments],
+          renderAs,
+          rawHtml,
+          shareHtml,
+        };
+        let total = annotations.length + globalAttachments.length;
+        for (const [fp, cached] of docCache.current.entries()) {
+          if (fp === data.filepath) continue; // destination becomes active — don't double-count
+          total += cached.annotations.length + cached.globalAttachments.length;
+        }
+        setDocAnnotationCount(total);
+      } else if (linkedDoc) {
+        // Already viewing a linked doc — cache its annotations before moving on
+        docCache.current.set(linkedDoc.filepath, {
+          annotations: [...annotations],
+          globalAttachments: [...globalAttachments],
+          markdown:
+            getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ??
+            linkedDoc.markdown,
+          isConverted: linkedDoc.isConverted,
+          previousPlan: linkedDoc.previousPlan,
+          versionInfo: linkedDoc.versionInfo,
+        });
+        let total = 0;
+        for (const [fp, cached] of docCache.current.entries()) {
+          if (fp === data.filepath) continue; // destination becomes active — don't double-count
+          total += cached.annotations.length + cached.globalAttachments.length;
+        }
+        if (savedPlanState.current) {
+          total +=
+            savedPlanState.current.annotations.length +
+            savedPlanState.current.globalAttachments.length;
+        }
+        setDocAnnotationCount(total);
+      }
+
+      // Check cache for previous annotations on this file
+      const cached = docCache.current.get(data.filepath);
+
+      // Swap to linked doc — an .html file renders raw (HtmlViewer), a markdown
+      // file parses to blocks (Viewer). Drive renderAs/rawHtml per file so the
+      // App's renderAs === 'html' ? HtmlViewer : Viewer switch flips automatically.
+      // A diagram source (.mmd/.dot) keeps the markdown state path — the raw
+      // text is the document body — but names its engine so the App renders it
+      // as one diagram instead of parsing it as markdown.
+      const docRenderAs: DocumentRenderAs =
+        data.renderAs === "html"
+          ? "html"
+          : isDiagramRenderKind(data.renderAs)
+            ? data.renderAs
+            : "markdown";
+      const hostMarkdown =
+        docRenderAs === "html" || !notifyDocumentLoaded
+          ? undefined
+          : onDocumentLoaded?.(data);
+      const nextMarkdown = notifyDocumentLoaded
+        ? (hostMarkdown ?? cached?.markdown ?? data.markdown ?? "")
+        : (data.markdown ?? cached?.markdown ?? "");
+      setRenderAs(docRenderAs);
+      setRawHtml(docRenderAs === "html" ? (data.rawHtml ?? "") : "");
+      setShareHtml(docRenderAs === "html" ? (data.shareHtml ?? "") : "");
+      setMarkdown(docRenderAs === "html" ? "" : nextMarkdown);
+      setAnnotations(cached?.annotations ?? []);
+      setGlobalAttachments(cached?.globalAttachments ?? []);
+      setSelectedAnnotationId(null);
+      const diffBaseline = resolveDiffBaseline(cached, data);
+      setLinkedDoc({
+        filepath: data.filepath,
+        isConverted: !!data.isConverted,
+        markdown: nextMarkdown,
+        previousPlan: diffBaseline.previousPlan,
+        versionInfo: diffBaseline.versionInfo,
       });
-      let total = 0;
-      for (const [fp, cached] of docCache.current.entries()) {
-        if (fp === data.filepath) continue; // destination becomes active — don't double-count
-        total += cached.annotations.length + cached.globalAttachments.length;
+      setError(null);
+      if (revealSidebar) sidebar.open(targetTab ?? "toc");
+      onDocumentActivated?.(data);
+
+      // Re-apply cached annotations after DOM settles
+      if (cached?.annotations.length) {
+        setTimeout(() => {
+          viewerRef.current?.clearAllHighlights();
+          viewerRef.current?.applySharedAnnotations(
+            cached.annotations.filter(annotationOwnsHighlight)
+          );
+        }, HIGHLIGHT_REAPPLY_DELAY);
       }
-      if (savedPlanState.current) {
-        total += savedPlanState.current.annotations.length + savedPlanState.current.globalAttachments.length;
-      }
-      setDocAnnotationCount(total);
-    }
+    },
+    [
+      markdown,
+      annotations,
+      selectedAnnotationId,
+      globalAttachments,
+      renderAs,
+      rawHtml,
+      shareHtml,
+      linkedDoc,
+      setMarkdown,
+      setAnnotations,
+      setSelectedAnnotationId,
+      setGlobalAttachments,
+      setRenderAs,
+      setRawHtml,
+      setShareHtml,
+      viewerRef,
+      sidebar,
+      sourceFilePath,
+      onBeforeNavigate,
+      onDocumentLoaded,
+      onDocumentActivated,
+      getDocumentMarkdown,
+      back,
+    ]
+  );
 
-    // Check cache for previous annotations on this file
-    const cached = docCache.current.get(data.filepath);
-
-    // Swap to linked doc — an .html file renders raw (HtmlViewer), a markdown
-    // file parses to blocks (Viewer). Drive renderAs/rawHtml per file so the
-    // App's renderAs === 'html' ? HtmlViewer : Viewer switch flips automatically.
-    // A diagram source (.mmd/.dot) keeps the markdown state path — the raw
-    // text is the document body — but names its engine so the App renders it
-    // as one diagram instead of parsing it as markdown.
-    const docRenderAs: DocumentRenderAs =
-      data.renderAs === 'html' ? 'html' : isDiagramRenderKind(data.renderAs) ? data.renderAs : 'markdown';
-    const hostMarkdown = docRenderAs === 'html' || !notifyDocumentLoaded ? undefined : onDocumentLoaded?.(data);
-    const nextMarkdown = notifyDocumentLoaded
-      ? hostMarkdown ?? cached?.markdown ?? data.markdown ?? ''
-      : data.markdown ?? cached?.markdown ?? '';
-    setRenderAs(docRenderAs);
-    setRawHtml(docRenderAs === 'html' ? (data.rawHtml ?? '') : '');
-    setShareHtml(docRenderAs === 'html' ? (data.shareHtml ?? '') : '');
-    setMarkdown(docRenderAs === 'html' ? '' : nextMarkdown);
-    setAnnotations(cached?.annotations ?? []);
-    setGlobalAttachments(cached?.globalAttachments ?? []);
-    setSelectedAnnotationId(null);
-    const diffBaseline = resolveDiffBaseline(cached, data);
-    setLinkedDoc({
-      filepath: data.filepath,
-      isConverted: !!data.isConverted,
-      markdown: nextMarkdown,
-      previousPlan: diffBaseline.previousPlan,
-      versionInfo: diffBaseline.versionInfo,
-    });
-    setError(null);
-    if (revealSidebar) sidebar.open(targetTab ?? "toc");
-    onDocumentActivated?.(data);
-
-    // Re-apply cached annotations after DOM settles
-    if (cached?.annotations.length) {
-      setTimeout(() => {
-        viewerRef.current?.clearAllHighlights();
-        viewerRef.current?.applySharedAnnotations(cached.annotations.filter(annotationOwnsHighlight));
-      }, HIGHLIGHT_REAPPLY_DELAY);
-    }
-  }, [
-    markdown,
-    annotations,
-    selectedAnnotationId,
-    globalAttachments,
-    renderAs,
-    rawHtml,
-    shareHtml,
-    linkedDoc,
-    setMarkdown,
-    setAnnotations,
-    setSelectedAnnotationId,
-    setGlobalAttachments,
-    setRenderAs,
-    setRawHtml,
-    setShareHtml,
-    viewerRef,
-    sidebar,
-    sourceFilePath,
-    onBeforeNavigate,
-    onDocumentLoaded,
-    onDocumentActivated,
-    getDocumentMarkdown,
-    back,
-  ]);
-
-  const openLoaded = useCallback((
-    doc: LinkedDocLoadData & { filepath: string },
-    targetTab?: SidebarTab,
-    options?: { notifyDocumentLoaded?: boolean; revealSidebar?: boolean },
-  ) => {
-    activateDocument(doc, targetTab, {
-      snapshotCurrent: true,
-      notifyDocumentLoaded: options?.notifyDocumentLoaded,
-      revealSidebar: options?.revealSidebar,
-    });
-  }, [activateDocument]);
+  const openLoaded = useCallback(
+    (
+      doc: LinkedDocLoadData & { filepath: string },
+      targetTab?: SidebarTab,
+      options?: { notifyDocumentLoaded?: boolean; revealSidebar?: boolean }
+    ) => {
+      activateDocument(doc, targetTab, {
+        snapshotCurrent: true,
+        notifyDocumentLoaded: options?.notifyDocumentLoaded,
+        revealSidebar: options?.revealSidebar,
+      });
+    },
+    [activateDocument]
+  );
 
   const open = useCallback(
     async (
       docPath: string,
       buildUrl?: (path: string) => string,
       targetTab?: SidebarTab,
-      options?: { revealSidebar?: boolean },
+      options?: { revealSidebar?: boolean }
     ) => {
       onBeforeNavigate?.();
       setIsLoading(true);
@@ -522,10 +559,7 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
         setIsLoading(false);
       }
     },
-    [
-      onBeforeNavigate,
-      activateDocument,
-    ]
+    [onBeforeNavigate, activateDocument]
   );
 
   const dismissError = useCallback(() => setError(null), []);
@@ -536,7 +570,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
       docs.set(linkedDoc.filepath, {
         annotations: [...annotations],
         globalAttachments: [...globalAttachments],
-        markdown: getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ?? linkedDoc.markdown,
+        markdown:
+          getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ??
+          linkedDoc.markdown,
         isConverted: linkedDoc.isConverted,
         previousPlan: linkedDoc.previousPlan,
         versionInfo: linkedDoc.versionInfo,
@@ -564,89 +600,124 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
         };
 
     return { root, docs };
-  }, [linkedDoc, annotations, globalAttachments, markdown, renderAs, rawHtml, shareHtml, selectedAnnotationId, getDocumentMarkdown]);
-
-  const restoreSession = useCallback((state: LinkedDocSessionState) => {
-    viewerRef.current?.clearAllHighlights();
-
-    savedPlanState.current = null;
-    docCache.current = new Map(state.docs);
-    let total = 0;
-    for (const cached of docCache.current.values()) {
-      total += cached.annotations.length + cached.globalAttachments.length;
-    }
-    setDocAnnotationCount(total);
-
-    setMarkdown(state.root.markdown);
-    setRenderAs(state.root.renderAs);
-    setRawHtml(state.root.rawHtml);
-    setShareHtml(state.root.shareHtml);
-    setAnnotations([...state.root.annotations]);
-    setGlobalAttachments([...state.root.globalAttachments]);
-    setSelectedAnnotationId(state.root.selectedAnnotationId);
-    setLinkedDoc(null);
-    setError(null);
-
-    if (state.root.annotations.length) {
-      setTimeout(() => {
-        viewerRef.current?.clearAllHighlights();
-        viewerRef.current?.applySharedAnnotations(state.root.annotations.filter(annotationOwnsHighlight));
-      }, HIGHLIGHT_REAPPLY_DELAY);
-    }
   }, [
-    setMarkdown,
-    setAnnotations,
-    setSelectedAnnotationId,
-    setGlobalAttachments,
-    setRenderAs,
-    setRawHtml,
-    setShareHtml,
-    viewerRef,
+    linkedDoc,
+    annotations,
+    globalAttachments,
+    markdown,
+    renderAs,
+    rawHtml,
+    shareHtml,
+    selectedAnnotationId,
+    getDocumentMarkdown,
   ]);
 
-  const updateStoredAnnotations = useCallback((
-    filepath: string,
-    update: (annotations: Annotation[]) => Annotation[],
-  ): boolean => {
-    // Callers address documents by whatever spelling their list carries — the
-    // panel's groups are normalized (forward slashes, collapsed separators)
-    // while the cache is keyed by the raw server path. On Windows those differ
-    // (`C:/repo/a.md` vs `C:\repo\a.md`) and an unnormalized lookup missed
-    // every time, so a cross-file edit or delete silently did nothing.
-    const wanted = normalizeBrowserPath(filepath);
+  const restoreSession = useCallback(
+    (state: LinkedDocSessionState) => {
+      viewerRef.current?.clearAllHighlights();
 
-    // The active document's annotations live in host state, not the cache — a
-    // write here would be silently overwritten the next time it is cached.
-    if (linkedDoc && wanted === normalizeBrowserPath(linkedDoc.filepath)) return false;
+      savedPlanState.current = null;
+      docCache.current = new Map(state.docs);
+      let total = 0;
+      for (const cached of docCache.current.values()) {
+        total += cached.annotations.length + cached.globalAttachments.length;
+      }
+      setDocAnnotationCount(total);
 
-    let cacheKey: string | undefined;
-    for (const key of docCache.current.keys()) {
-      if (normalizeBrowserPath(key) === wanted) { cacheKey = key; break; }
-    }
-    const cached = cacheKey === undefined ? undefined : docCache.current.get(cacheKey);
-    if (cached && cacheKey !== undefined) {
-      docCache.current.set(cacheKey, { ...cached, annotations: update([...cached.annotations]) });
-    } else if (savedPlanState.current && sourceFilePath && wanted === normalizeBrowserPath(sourceFilePath)) {
-      const saved = savedPlanState.current;
-      savedPlanState.current = { ...saved, annotations: update([...saved.annotations]) };
-    } else {
-      return false;
-    }
+      setMarkdown(state.root.markdown);
+      setRenderAs(state.root.renderAs);
+      setRawHtml(state.root.rawHtml);
+      setShareHtml(state.root.shareHtml);
+      setAnnotations([...state.root.annotations]);
+      setGlobalAttachments([...state.root.globalAttachments]);
+      setSelectedAnnotationId(state.root.selectedAnnotationId);
+      setLinkedDoc(null);
+      setError(null);
 
-    // Same accounting as activateDocument/back: everything except the document
-    // that is active right now.
-    let total = 0;
-    for (const [fp, entry] of docCache.current.entries()) {
-      if (linkedDoc && fp === linkedDoc.filepath) continue;
-      total += entry.annotations.length + entry.globalAttachments.length;
-    }
-    if (linkedDoc && savedPlanState.current) {
-      total += savedPlanState.current.annotations.length + savedPlanState.current.globalAttachments.length;
-    }
-    setDocAnnotationCount(total);
-    setStoreRevision((r) => r + 1);
-    return true;
-  }, [linkedDoc, sourceFilePath]);
+      if (state.root.annotations.length) {
+        setTimeout(() => {
+          viewerRef.current?.clearAllHighlights();
+          viewerRef.current?.applySharedAnnotations(
+            state.root.annotations.filter(annotationOwnsHighlight)
+          );
+        }, HIGHLIGHT_REAPPLY_DELAY);
+      }
+    },
+    [
+      setMarkdown,
+      setAnnotations,
+      setSelectedAnnotationId,
+      setGlobalAttachments,
+      setRenderAs,
+      setRawHtml,
+      setShareHtml,
+      viewerRef,
+    ]
+  );
+
+  const updateStoredAnnotations = useCallback(
+    (
+      filepath: string,
+      update: (annotations: Annotation[]) => Annotation[]
+    ): boolean => {
+      // Callers address documents by whatever spelling their list carries — the
+      // panel's groups are normalized (forward slashes, collapsed separators)
+      // while the cache is keyed by the raw server path. On Windows those differ
+      // (`C:/repo/a.md` vs `C:\repo\a.md`) and an unnormalized lookup missed
+      // every time, so a cross-file edit or delete silently did nothing.
+      const wanted = normalizeBrowserPath(filepath);
+
+      // The active document's annotations live in host state, not the cache — a
+      // write here would be silently overwritten the next time it is cached.
+      if (linkedDoc && wanted === normalizeBrowserPath(linkedDoc.filepath))
+        return false;
+
+      let cacheKey: string | undefined;
+      for (const key of docCache.current.keys()) {
+        if (normalizeBrowserPath(key) === wanted) {
+          cacheKey = key;
+          break;
+        }
+      }
+      const cached =
+        cacheKey === undefined ? undefined : docCache.current.get(cacheKey);
+      if (cached && cacheKey !== undefined) {
+        docCache.current.set(cacheKey, {
+          ...cached,
+          annotations: update([...cached.annotations]),
+        });
+      } else if (
+        savedPlanState.current &&
+        sourceFilePath &&
+        wanted === normalizeBrowserPath(sourceFilePath)
+      ) {
+        const saved = savedPlanState.current;
+        savedPlanState.current = {
+          ...saved,
+          annotations: update([...saved.annotations]),
+        };
+      } else {
+        return false;
+      }
+
+      // Same accounting as activateDocument/back: everything except the document
+      // that is active right now.
+      let total = 0;
+      for (const [fp, entry] of docCache.current.entries()) {
+        if (linkedDoc && fp === linkedDoc.filepath) continue;
+        total += entry.annotations.length + entry.globalAttachments.length;
+      }
+      if (linkedDoc && savedPlanState.current) {
+        total +=
+          savedPlanState.current.annotations.length +
+          savedPlanState.current.globalAttachments.length;
+      }
+      setDocAnnotationCount(total);
+      setStoreRevision((r) => r + 1);
+      return true;
+    },
+    [linkedDoc, sourceFilePath]
+  );
 
   const getDocAnnotations = useCallback((): Map<string, CachedDocState> => {
     const result = new Map(docCache.current);
@@ -663,14 +734,24 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
       result.set(linkedDoc.filepath, {
         annotations: [...annotations],
         globalAttachments: [...globalAttachments],
-        markdown: getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ?? linkedDoc.markdown,
+        markdown:
+          getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ??
+          linkedDoc.markdown,
         isConverted: linkedDoc.isConverted,
       });
     }
     return result;
     // storeRevision: cross-file edits mutate docCache in place, so the
     // identity of this callback is what tells memoized readers to recompute.
-  }, [linkedDoc, annotations, globalAttachments, sourceFilePath, sourceConverted, getDocumentMarkdown, storeRevision]);
+  }, [
+    linkedDoc,
+    annotations,
+    globalAttachments,
+    sourceFilePath,
+    sourceConverted,
+    getDocumentMarkdown,
+    storeRevision,
+  ]);
 
   const getFeedbackDocuments = useCallback((): FeedbackDocuments => {
     const documents = new Map(docCache.current);
@@ -678,7 +759,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
       documents.set(linkedDoc.filepath, {
         annotations: [...annotations],
         globalAttachments: [...globalAttachments],
-        markdown: getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ?? linkedDoc.markdown,
+        markdown:
+          getDocumentMarkdown?.(linkedDoc.filepath, linkedDoc.markdown) ??
+          linkedDoc.markdown,
         isConverted: linkedDoc.isConverted,
       });
     }
@@ -701,7 +784,14 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
       documents,
     };
     // storeRevision: same reason as getDocAnnotations above.
-  }, [linkedDoc, annotations, globalAttachments, sourceConverted, getDocumentMarkdown, storeRevision]);
+  }, [
+    linkedDoc,
+    annotations,
+    globalAttachments,
+    sourceConverted,
+    getDocumentMarkdown,
+    storeRevision,
+  ]);
 
   return {
     isActive: linkedDoc !== null,

@@ -11,7 +11,9 @@ import type { OpenCodeBridgeAgent } from "./cli-bridge";
 
 /** The subset of the V2 session domain this plugin touches. */
 export interface V2SessionDomain {
-  get?: (input: { sessionID: string }) => Promise<{ location?: { directory?: string } }>;
+  get?: (input: {
+    sessionID: string;
+  }) => Promise<{ location?: { directory?: string } }>;
   prompt?: (input: {
     sessionID: string;
     text: string;
@@ -23,10 +25,16 @@ export interface V2SessionDomain {
   /** "Ask this session" only: answer from the session's context without a turn. */
   generate?: (input: { sessionID: string; prompt: string }) => Promise<unknown>;
   /** Stops the session's whole current execution. */
-  interrupt?: (input: { sessionID: string; resume?: boolean }) => Promise<unknown>;
+  interrupt?: (input: {
+    sessionID: string;
+    resume?: boolean;
+  }) => Promise<unknown>;
   /** Resolves once the session is idle (at once when it already is). */
   wait?: (input: { sessionID: string }) => Promise<unknown>;
-  switchAgent?: (input: { sessionID: string; agent: string }) => Promise<unknown>;
+  switchAgent?: (input: {
+    sessionID: string;
+    agent: string;
+  }) => Promise<unknown>;
   switchModel?: (input: {
     sessionID: string;
     model: { providerID: string; id: string; variant?: string };
@@ -61,7 +69,9 @@ export interface V2SessionDomain {
  * of `transform` as support.
  */
 export interface V2CommandDomain {
-  transform?: (apply: (draft: V2CommandDraft) => void) => Promise<unknown> | unknown;
+  transform?: (
+    apply: (draft: V2CommandDraft) => void
+  ) => Promise<unknown> | unknown;
   list?: (input?: unknown) => Promise<unknown>;
   reload?: () => Promise<unknown>;
 }
@@ -131,7 +141,10 @@ export interface V2BridgeClient {
    * `session.synthetic`: shows the person that the command failed, as a
    * transcript notice that starts no model turn (`createCommandFailureNotifier`).
    */
-  notifyFailure?: (input: { command: string; message: string }) => Promise<unknown>;
+  notifyFailure?: (input: {
+    command: string;
+    message: string;
+  }) => Promise<unknown>;
   app: {
     log: (entry: { level: "info" | "error"; message: string }) => void;
     agents: () => Promise<{ data: OpenCodeBridgeAgent[] }>;
@@ -175,7 +188,8 @@ export function readListPayload(response: unknown): V2CommandListEntry[] {
     if (!isRecord(entry) || typeof entry.name !== "string") continue;
     entries.push({
       name: entry.name,
-      description: typeof entry.description === "string" ? entry.description : undefined,
+      description:
+        typeof entry.description === "string" ? entry.description : undefined,
     });
   }
   return entries;
@@ -188,13 +202,17 @@ export function normalizeAgentList(response: unknown): OpenCodeBridgeAgent[] {
   const agents: OpenCodeBridgeAgent[] = [];
   for (const entry of entries) {
     if (!isRecord(entry)) continue;
-    const name = typeof entry.id === "string"
-      ? entry.id
-      : typeof entry.name === "string" ? entry.name : undefined;
+    const name =
+      typeof entry.id === "string"
+        ? entry.id
+        : typeof entry.name === "string"
+          ? entry.name
+          : undefined;
     if (!name) continue;
     agents.push({
       name,
-      description: typeof entry.description === "string" ? entry.description : undefined,
+      description:
+        typeof entry.description === "string" ? entry.description : undefined,
       mode: typeof entry.mode === "string" ? entry.mode : undefined,
       hidden: entry.hidden === true,
       model: normalizeAgentModel(entry.model),
@@ -205,9 +223,11 @@ export function normalizeAgentList(response: unknown): OpenCodeBridgeAgent[] {
 
 function normalizeAgentModel(value: unknown): OpenCodeBridgeAgent["model"] {
   if (!isRecord(value)) return undefined;
-  if (typeof value.providerID !== "string" || !value.providerID) return undefined;
+  if (typeof value.providerID !== "string" || !value.providerID)
+    return undefined;
   if (typeof value.id !== "string" || !value.id) return undefined;
-  if (value.variant !== undefined && typeof value.variant !== "string") return undefined;
+  if (value.variant !== undefined && typeof value.variant !== "string")
+    return undefined;
   return {
     providerID: value.providerID,
     id: value.id,
@@ -241,10 +261,14 @@ export function toBridgeMessages(context: unknown): unknown[] {
     info: {
       id: typeof message.id === "string" ? message.id : undefined,
       role: typeof message.type === "string" ? message.type : undefined,
-      time: isRecord(message.time) ? { created: message.time.created } : undefined,
+      time: isRecord(message.time)
+        ? { created: message.time.created }
+        : undefined,
       // V2 assistant messages record their writer (`Session.Message.Assistant`
       // carries `agent: Agent.ID`); /plannotator-last routes feedback to it.
-      ...(typeof message.agent === "string" && message.agent ? { agent: message.agent } : {}),
+      ...(typeof message.agent === "string" && message.agent
+        ? { agent: message.agent }
+        : {}),
     },
     parts: Array.isArray(message.content) ? message.content : [],
   }));
@@ -252,17 +276,24 @@ export function toBridgeMessages(context: unknown): unknown[] {
 
 function joinTextParts(parts: unknown[]): string {
   return parts
-    .filter((part): part is { type: string; text: string } =>
-      isRecord(part) && part.type === "text" && typeof part.text === "string")
+    .filter(
+      (part): part is { type: string; text: string } =>
+        isRecord(part) && part.type === "text" && typeof part.text === "string"
+    )
     .map((part) => part.text)
     .join("\n");
 }
 
 /** The session's current agent, or undefined when the host cannot say. */
-async function readSessionAgent(ctx: V2ContextLike, sessionID: string): Promise<string | undefined> {
+async function readSessionAgent(
+  ctx: V2ContextLike,
+  sessionID: string
+): Promise<string | undefined> {
   try {
     const session: unknown = await ctx.session?.get?.({ sessionID });
-    return isRecord(session) && typeof session.agent === "string" ? session.agent : undefined;
+    return isRecord(session) && typeof session.agent === "string"
+      ? session.agent
+      : undefined;
   } catch {
     return undefined;
   }
@@ -349,15 +380,18 @@ const NOTICE_SETTLED_EVENT_TYPES = new Set([
  * host generations disagree on the field name.
  */
 function readSettledInboxRef(
-  event: unknown,
+  event: unknown
 ): { sessionID: string; inboxID: string } | undefined {
   if (!isRecord(event) || typeof event.type !== "string") return undefined;
   if (!NOTICE_SETTLED_EVENT_TYPES.has(event.type)) return undefined;
   const data = isRecord(event.data) ? event.data : undefined;
   if (!data || typeof data.sessionID !== "string") return undefined;
-  const inboxID = typeof data.inboxID === "string"
-    ? data.inboxID
-    : typeof data.inputID === "string" ? data.inputID : undefined;
+  const inboxID =
+    typeof data.inboxID === "string"
+      ? data.inboxID
+      : typeof data.inputID === "string"
+        ? data.inputID
+        : undefined;
   if (!inboxID) return undefined;
   return { sessionID: data.sessionID, inboxID };
 }
@@ -436,7 +470,7 @@ export interface NoticePendingTracker {
 
 export function createNoticePendingTracker(
   ctx: V2ContextLike,
-  sessionID: string | undefined,
+  sessionID: string | undefined
 ): NoticePendingTracker {
   let pending = false;
   let noticeID: string | undefined;
@@ -524,13 +558,15 @@ export function formatSessionUrlNotice(url: string): string {
   return `${SESSION_URL_NOTICE_PREFIX}${url}`;
 }
 
-
 /**
  * The notice a slash command posts when it fails (a refused argument, the
  * CLI's startup error): the command and the reason, which is all the person
  * needs to run it again.
  */
-export function formatCommandFailureNotice(command: string, message: string): string {
+export function formatCommandFailureNotice(
+  command: string,
+  message: string
+): string {
   return `Plannotator /${command} failed: ${message.trim()}`;
 }
 
@@ -542,28 +578,39 @@ export function formatCommandFailureNotice(command: string, message: string): st
  * model reads. In the one request where the notice is kept (see
  * `dropSessionUrlNotices`), it also tells the model there is nothing to do.
  */
-const COMMAND_FAILURE_NOTICE_MARKER = "\n\n(Plannotator notice for the person; not a request.)";
+const COMMAND_FAILURE_NOTICE_MARKER =
+  "\n\n(Plannotator notice for the person; not a request.)";
 
 /** The `text` of a failure notice: the visible line plus the marker. */
-export function commandFailureNoticeText(command: string, message: string): string {
+export function commandFailureNoticeText(
+  command: string,
+  message: string
+): string {
   return `${formatCommandFailureNotice(command, message)}${COMMAND_FAILURE_NOTICE_MARKER}`;
 }
 
-const COMMAND_FAILURE_NOTICE_RE = /^Plannotator \/plannotator-(?:review|annotate|last) failed: \S[\s\S]*\n\n\(Plannotator notice for the person; not a request\.\)$/;
+const COMMAND_FAILURE_NOTICE_RE =
+  /^Plannotator \/plannotator-(?:review|annotate|last) failed: \S[\s\S]*\n\n\(Plannotator notice for the person; not a request\.\)$/;
 
 /** Is this model-context message one of our transcript notices (session URL or command failure)? */
 function isSessionUrlNoticeMessage(message: unknown): boolean {
   if (!isRecord(message) || message.role !== "user") return false;
   const content = message.content;
-  const text = typeof content === "string"
-    ? content
-    : Array.isArray(content) && content.length === 1 && isRecord(content[0]) && content[0].type === "text"
-      ? content[0].text
-      : undefined;
+  const text =
+    typeof content === "string"
+      ? content
+      : Array.isArray(content) &&
+          content.length === 1 &&
+          isRecord(content[0]) &&
+          content[0].type === "text"
+        ? content[0].text
+        : undefined;
   if (typeof text !== "string") return false;
   if (COMMAND_FAILURE_NOTICE_RE.test(text)) return true;
-  return text.startsWith(SESSION_URL_NOTICE_PREFIX)
-    && /^https?:\/\/\S+$/.test(text.slice(SESSION_URL_NOTICE_PREFIX.length));
+  return (
+    text.startsWith(SESSION_URL_NOTICE_PREFIX) &&
+    /^https?:\/\/\S+$/.test(text.slice(SESSION_URL_NOTICE_PREFIX.length))
+  );
 }
 
 /**
@@ -604,7 +651,8 @@ export function dropSessionUrlNotices(messages: unknown[]): number {
     let previous = lastNotice - 1;
     while (previous >= 0 && notices.includes(previous)) previous--;
     const before = messages[previous];
-    if (previous < 0 || (isRecord(before) && before.role === "assistant")) keep = lastNotice;
+    if (previous < 0 || (isRecord(before) && before.role === "assistant"))
+      keep = lastNotice;
   }
 
   let removed = 0;
@@ -692,7 +740,7 @@ export function createSessionUrlNotifier(
      * keeps its plain late-arrival delivery.
      */
     rejected?: () => void;
-  },
+  }
 ): ((input: { url: string; message: string }) => Promise<unknown>) | undefined {
   const synthetic = ctx.session?.synthetic;
   if (typeof synthetic !== "function" || !sessionID) return undefined;
@@ -727,7 +775,8 @@ export function createSessionUrlNotifier(
  * Undefined for any other shape, which degrades the tracker to the old flag.
  */
 function readAdmittedInboxID(response: unknown): string | undefined {
-  if (!isRecord(response) || typeof response.id !== "string" || !response.id) return undefined;
+  if (!isRecord(response) || typeof response.id !== "string" || !response.id)
+    return undefined;
   return response.id;
 }
 
@@ -753,14 +802,22 @@ function readAdmittedInboxID(response: unknown): string | undefined {
  */
 export function createCommandFailureNotifier(
   ctx: V2ContextLike,
-  sessionID: string | undefined,
-): ((input: { command: string; message: string }) => Promise<unknown>) | undefined {
+  sessionID: string | undefined
+):
+  | ((input: { command: string; message: string }) => Promise<unknown>)
+  | undefined {
   const synthetic = ctx.session?.synthetic;
   if (typeof synthetic !== "function" || !sessionID) return undefined;
   return async ({ command, message }) => {
     const description = formatCommandFailureNotice(command, message);
     const text = commandFailureNoticeText(command, message);
-    return await synthetic({ sessionID, text, description, resume: false, delivery: CO_PROMOTED_DELIVERY });
+    return await synthetic({
+      sessionID,
+      text,
+      description,
+      resume: false,
+      delivery: CO_PROMOTED_DELIVERY,
+    });
   };
 }
 
@@ -825,11 +882,15 @@ export function createV2BridgeClient(input: {
     rejected: notice.rejected,
   });
   const noticeOpen = input.notice?.open;
-  const notifyUrl = postNotice && noticeOpen
-    // Checked synchronously at the call, before anything is posted.
-    ? async (url: { url: string; message: string }) => (noticeOpen() ? postNotice(url) : undefined)
-    : postNotice;
-  const notifyFailure = input.failureNotices ? createCommandFailureNotifier(input.ctx, input.sessionID) : undefined;
+  const notifyUrl =
+    postNotice && noticeOpen
+      ? // Checked synchronously at the call, before anything is posted.
+        async (url: { url: string; message: string }) =>
+          noticeOpen() ? postNotice(url) : undefined
+      : postNotice;
+  const notifyFailure = input.failureNotices
+    ? createCommandFailureNotifier(input.ctx, input.sessionID)
+    : undefined;
   return {
     ...(notifyUrl && { notifyUrl }),
     ...(notifyFailure && { notifyFailure }),
@@ -852,8 +913,12 @@ export function createV2BridgeClient(input: {
       },
       prompt: async (request) => {
         const sessionID = readSessionId(request);
-        if (!sessionID) throw new Error("Plannotator feedback has no OpenCode session to deliver to.");
-        const body = isRecord(request) && isRecord(request.body) ? request.body : {};
+        if (!sessionID)
+          throw new Error(
+            "Plannotator feedback has no OpenCode session to deliver to."
+          );
+        const body =
+          isRecord(request) && isRecord(request.body) ? request.body : {};
         const agent = typeof body.agent === "string" ? body.agent : undefined;
         if (agent && typeof input.ctx.session?.switchAgent === "function") {
           // A failed switch must never cost the reviewer their feedback: the
@@ -863,24 +928,31 @@ export function createV2BridgeClient(input: {
             // row unconditionally, so skip it when the session is already on
             // that agent — upstream's own command plugin guards the same way
             // (`packages/core/src/config/plugin/command.ts`).
-            if (await readSessionAgent(input.ctx, sessionID) !== agent) {
+            if ((await readSessionAgent(input.ctx, sessionID)) !== agent) {
               await input.ctx.session.switchAgent({ sessionID, agent });
             }
           } catch (error) {
-            warn(`[Plannotator] Could not switch the OpenCode session to "${agent}": ${error instanceof Error ? error.message : String(error)}`);
+            warn(
+              `[Plannotator] Could not switch the OpenCode session to "${agent}": ${error instanceof Error ? error.message : String(error)}`
+            );
           }
         }
         const prompt = input.ctx.session?.prompt;
         if (typeof prompt !== "function") {
-          throw new Error("OpenCode 2 host exposes no session.prompt; cannot deliver Plannotator feedback.");
+          throw new Error(
+            "OpenCode 2 host exposes no session.prompt; cannot deliver Plannotator feedback."
+          );
         }
         const delivered = await prompt({
           sessionID,
           text: joinTextParts(Array.isArray(body.parts) ? body.parts : []),
           // Co-promotion only helps a notice in THIS session's inbox.
-          delivery: notice.pending() && !input.alwaysQueue && sessionID === noticeSessionID
-            ? CO_PROMOTED_DELIVERY
-            : FEEDBACK_DELIVERY,
+          delivery:
+            notice.pending() &&
+            !input.alwaysQueue &&
+            sessionID === noticeSessionID
+              ? CO_PROMOTED_DELIVERY
+              : FEEDBACK_DELIVERY,
         });
         // Admitted: the notice is no longer the row ahead of us, so any later
         // delivery on this client is a plain late arrival again.

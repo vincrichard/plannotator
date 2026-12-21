@@ -28,10 +28,13 @@ This is the new omitted-config default:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "plan-agent",
-      "planningAgents": ["plan"]
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "plan-agent",
+        "planningAgents": ["plan"]
+      }
+    ]
   ]
 }
 ```
@@ -57,9 +60,12 @@ If you want the pre-`0.19.1` broad behavior back, opt into `all-agents`:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "all-agents"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "all-agents"
+      }
+    ]
   ]
 }
 ```
@@ -74,9 +80,12 @@ If you do not want automatic plan review at all, switch to `manual`:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "manual"
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "manual"
+      }
+    ]
   ]
 }
 ```
@@ -127,10 +136,13 @@ Add it explicitly. OpenCode's built-in `plan` agent stays enabled in `plan-agent
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "plan-agent",
-      "planningAgents": ["planner"]
-    }]
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "plan-agent",
+        "planningAgents": ["planner"]
+      }
+    ]
   ]
 }
 ```
@@ -141,10 +153,13 @@ If you also use other OpenCode plugins, keep Plannotator as the two-item array e
 {
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
-    ["@plannotator/opencode@latest", {
-      "workflow": "plan-agent",
-      "planningAgents": ["planner", "sisyphus"]
-    }],
+    [
+      "@plannotator/opencode@latest",
+      {
+        "workflow": "plan-agent",
+        "planningAgents": ["planner", "sisyphus"]
+      }
+    ],
     "oh-my-opencode-slim",
     "openviking-opencode"
   ]

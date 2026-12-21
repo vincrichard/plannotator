@@ -1,10 +1,10 @@
-import { Toolbar } from '../components/ImageAnnotator/Toolbar';
-import type { AnnotatorState } from '../components/ImageAnnotator/types';
+import { Toolbar } from "../components/ImageAnnotator/Toolbar";
+import type { AnnotatorState } from "../components/ImageAnnotator/types";
 
 /** Legacy state literal retained as a compile-time published-contract check. */
 export const legacyAnnotatorState: AnnotatorState = {
-  tool: 'pen',
-  color: '#ffffff',
+  tool: "pen",
+  color: "#ffffff",
   strokeSize: 6,
   strokes: [],
   currentStroke: null,

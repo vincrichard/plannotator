@@ -20,7 +20,7 @@ Copy/vendor loses on two facts we've since measured:
 - **The reusable pieces sit deep in the package graph.** `packages/ui` imported freely from `@plannotator/shared`, which is Node-bound (fs/git/server). A copy would have to sever those imports by hand and re-sever them on every sync.
 - **Main moves too fast for a fork.** During the packaging PR (#957) alone, the branch was rebased onto main **four times** (46 commits, then #979/#980, #981/#983, #878 + the 0.21.4 release). A vendored copy would already be four syncs behind; every UI feature landing on main (math rendering, parser hardening, PR-context work) would need manual porting.
 
-Seams beat surgery for the same reason: an override point whose default *is* today's code keeps one source of truth, whereas editing call sites per-consumer creates two.
+Seams beat surgery for the same reason: an override point whose default _is_ today's code keeps one source of truth, whereas editing call sites per-consumer creates two.
 
 ## Decision
 

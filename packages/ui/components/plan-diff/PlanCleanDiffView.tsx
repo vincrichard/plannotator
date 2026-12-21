@@ -6,14 +6,31 @@
  * hover in Viewer) — no text selection, no web-highlighter.
  */
 
-import React, { useEffect, useRef, useState, useCallback, createContext, useContext, useMemo } from "react";
-import { parseMarkdownToBlocks, computeListIndices } from "../../utils/parser";
-import { applyHighlight, codeBlockClassName, codeBlockKeepsLayout } from "../../utils/codeHighlight";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  createContext,
+  useContext,
+  useMemo,
+} from "react";
+
 import { useFenceTheme } from "../../hooks/useFenceTheme";
-import { ListItemBody } from "../ListItemBody";
-import { BlockquoteBlock, BLOCKQUOTE_CLASS_NAME } from "../blocks/BlockquoteBlock";
-import type { Block, Annotation, EditorMode, ImageAttachment } from "../../types";
+import type {
+  Block,
+  Annotation,
+  EditorMode,
+  ImageAttachment,
+} from "../../types";
 import { AnnotationType } from "../../types";
+import {
+  applyHighlight,
+  codeBlockClassName,
+  codeBlockKeepsLayout,
+} from "../../utils/codeHighlight";
+import { getIdentity } from "../../utils/identity";
+import { parseMarkdownToBlocks, computeListIndices } from "../../utils/parser";
 import {
   foldUnchangedPlanDiff,
   type PlanDiffBlock,
@@ -23,9 +40,13 @@ import {
 } from "../../utils/planDiffEngine";
 import type { QuickLabel } from "../../utils/quickLabels";
 import { AnnotationToolbar } from "../AnnotationToolbar";
+import {
+  BlockquoteBlock,
+  BLOCKQUOTE_CLASS_NAME,
+} from "../blocks/BlockquoteBlock";
 import { CommentPopover } from "../CommentPopover";
 import { FloatingQuickLabelPicker } from "../FloatingQuickLabelPicker";
-import { getIdentity } from "../../utils/identity";
+import { ListItemBody } from "../ListItemBody";
 
 /**
  * Which version a rendered chunk comes from: 'old' for a removed block and
@@ -37,7 +58,7 @@ export type PlanDiffSide = "old" | "new";
 export type PlanDiffBlockRenderer = (
   block: Block,
   orderedIndex: number | null,
-  side: PlanDiffSide,
+  side: PlanDiffSide
 ) => React.ReactNode;
 
 /** Provided only when a host passes `renderBlock`; absent, chunks render as always. */
@@ -82,7 +103,8 @@ interface PlanCleanDiffViewProps {
   unchangedClassName?: string;
 }
 
-const DEFAULT_UNCHANGED_CLASS = "opacity-60 hover:opacity-100 transition-opacity";
+const DEFAULT_UNCHANGED_CLASS =
+  "opacity-60 hover:opacity-100 transition-opacity";
 
 export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   blocks,
@@ -106,7 +128,7 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
     element: HTMLElement;
     block: PlanDiffBlock;
     index: number;
-    diffContext: Annotation['diffContext'];
+    diffContext: Annotation["diffContext"];
   } | null>(null);
   const [isExiting, setIsExiting] = useState(false);
 
@@ -116,18 +138,22 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
     initialText?: string;
     block: PlanDiffBlock;
     index: number;
-    diffContext: Annotation['diffContext'];
+    diffContext: Annotation["diffContext"];
   } | null>(null);
 
   const [quickLabelPicker, setQuickLabelPicker] = useState<{
     anchorEl: HTMLElement;
     block: PlanDiffBlock;
     index: number;
-    diffContext: Annotation['diffContext'];
+    diffContext: Annotation["diffContext"];
   } | null>(null);
 
-  useEffect(() => { modeRef.current = mode; }, [mode]);
-  useEffect(() => { onAddAnnotationRef.current = onAddAnnotation; }, [onAddAnnotation]);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+  useEffect(() => {
+    onAddAnnotationRef.current = onAddAnnotation;
+  }, [onAddAnnotation]);
 
   // Clean up timers on unmount
   useEffect(() => {
@@ -145,18 +171,20 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   useEffect(() => {
     if (!selectedAnnotationId) return;
 
-    const ann = annotationsRef.current.find(a => a.id === selectedAnnotationId);
-    if (!ann?.blockId?.startsWith('diff-block-')) return;
+    const ann = annotationsRef.current.find(
+      (a) => a.id === selectedAnnotationId
+    );
+    if (!ann?.blockId?.startsWith("diff-block-")) return;
 
-    const idx = ann.blockId.replace('diff-block-', '');
+    const idx = ann.blockId.replace("diff-block-", "");
     const el = document.querySelector(`[data-diff-block-index="${idx}"]`);
     if (!el) return;
 
-    el.classList.add('annotation-highlight', 'focused');
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add("annotation-highlight", "focused");
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
 
     const timer = setTimeout(() => {
-      el.classList.remove('annotation-highlight', 'focused');
+      el.classList.remove("annotation-highlight", "focused");
     }, 2000);
     return () => clearTimeout(timer);
   }, [selectedAnnotationId]);
@@ -164,7 +192,7 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   // Build set of annotated block IDs for highlight rings
   const annotatedBlockIds = React.useMemo(() => {
     const set = new Set<string>();
-    annotations.forEach(ann => {
+    annotations.forEach((ann) => {
       if (ann.diffContext && ann.blockId) {
         set.add(ann.blockId);
       }
@@ -179,63 +207,77 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
    * so comments about a struck-through deleted word preserve that word in
    * the exported feedback, instead of sending only the new content.
    */
-  const getBlockContent = useCallback((block: PlanDiffBlock, diffContext: Annotation['diffContext']) => {
-    if (block.type === 'modified') {
-      if (diffContext === 'removed') return block.oldContent || block.content;
-      if (
-        diffContext === 'modified' &&
-        block.oldContent &&
-        block.oldContent !== block.content
-      ) {
-        return `- ${block.oldContent.trimEnd()}\n+ ${block.content.trimEnd()}`;
+  const getBlockContent = useCallback(
+    (block: PlanDiffBlock, diffContext: Annotation["diffContext"]) => {
+      if (block.type === "modified") {
+        if (diffContext === "removed") return block.oldContent || block.content;
+        if (
+          diffContext === "modified" &&
+          block.oldContent &&
+          block.oldContent !== block.content
+        ) {
+          return `- ${block.oldContent.trimEnd()}\n+ ${block.content.trimEnd()}`;
+        }
       }
-    }
-    return block.content;
-  }, []);
+      return block.content;
+    },
+    []
+  );
 
-  const createDiffAnnotation = useCallback((
-    block: PlanDiffBlock,
-    index: number,
-    diffContext: Annotation['diffContext'],
-    type: AnnotationType,
-    text?: string,
-    images?: ImageAttachment[],
-    isQuickLabel?: boolean,
-    quickLabelTip?: string,
-  ) => {
-    const content = getBlockContent(block, diffContext);
-    const now = Date.now();
+  const createDiffAnnotation = useCallback(
+    (
+      block: PlanDiffBlock,
+      index: number,
+      diffContext: Annotation["diffContext"],
+      type: AnnotationType,
+      text?: string,
+      images?: ImageAttachment[],
+      isQuickLabel?: boolean,
+      quickLabelTip?: string
+    ) => {
+      const content = getBlockContent(block, diffContext);
+      const now = Date.now();
 
-    const newAnnotation: Annotation = {
-      id: `diff-${now}-${index}`,
-      blockId: `diff-block-${index}`,
-      startOffset: 0,
-      endOffset: content.length,
-      type,
-      text,
-      originalText: content,
-      createdA: now,
-      author: getIdentity(),
-      images,
-      diffContext,
-      ...(isQuickLabel ? { isQuickLabel: true } : {}),
-      ...(quickLabelTip ? { quickLabelTip } : {}),
-    };
+      const newAnnotation: Annotation = {
+        id: `diff-${now}-${index}`,
+        blockId: `diff-block-${index}`,
+        startOffset: 0,
+        endOffset: content.length,
+        type,
+        text,
+        originalText: content,
+        createdA: now,
+        author: getIdentity(),
+        images,
+        diffContext,
+        ...(isQuickLabel ? { isQuickLabel: true } : {}),
+        ...(quickLabelTip ? { quickLabelTip } : {}),
+      };
 
-    onAddAnnotationRef.current?.(newAnnotation);
-  }, [getBlockContent]);
+      onAddAnnotationRef.current?.(newAnnotation);
+    },
+    [getBlockContent]
+  );
 
   // Hover handlers
-  const handleHover = useCallback((element: HTMLElement, block: PlanDiffBlock, index: number, diffContext: Annotation['diffContext']) => {
-    if (hoverTimeoutRef.current) {
-      clearTimeout(hoverTimeoutRef.current);
-      hoverTimeoutRef.current = null;
-    }
-    setIsExiting(false);
-    if (!commentPopover && !quickLabelPicker) {
-      setHoveredBlock({ element, block, index, diffContext });
-    }
-  }, [commentPopover, quickLabelPicker]);
+  const handleHover = useCallback(
+    (
+      element: HTMLElement,
+      block: PlanDiffBlock,
+      index: number,
+      diffContext: Annotation["diffContext"]
+    ) => {
+      if (hoverTimeoutRef.current) {
+        clearTimeout(hoverTimeoutRef.current);
+        hoverTimeoutRef.current = null;
+      }
+      setIsExiting(false);
+      if (!commentPopover && !quickLabelPicker) {
+        setHoveredBlock({ element, block, index, diffContext });
+      }
+    },
+    [commentPopover, quickLabelPicker]
+  );
 
   const handleLeave = useCallback(() => {
     hoverTimeoutRef.current = setTimeout(() => {
@@ -251,7 +293,12 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   // Toolbar handlers
   const handleAnnotate = (type: AnnotationType) => {
     if (!hoveredBlock) return;
-    createDiffAnnotation(hoveredBlock.block, hoveredBlock.index, hoveredBlock.diffContext, type);
+    createDiffAnnotation(
+      hoveredBlock.block,
+      hoveredBlock.index,
+      hoveredBlock.diffContext,
+      type
+    );
     setHoveredBlock(null);
     setIsExiting(false);
   };
@@ -259,8 +306,14 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   const handleQuickLabel = (label: QuickLabel) => {
     if (!hoveredBlock) return;
     createDiffAnnotation(
-      hoveredBlock.block, hoveredBlock.index, hoveredBlock.diffContext,
-      AnnotationType.COMMENT, `${label.emoji} ${label.text}`, undefined, true, label.tip
+      hoveredBlock.block,
+      hoveredBlock.index,
+      hoveredBlock.diffContext,
+      AnnotationType.COMMENT,
+      `${label.emoji} ${label.text}`,
+      undefined,
+      true,
+      label.tip
     );
     setHoveredBlock(null);
     setIsExiting(false);
@@ -273,7 +326,10 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
 
   const handleRequestComment = (initialChar?: string) => {
     if (!hoveredBlock) return;
-    const content = getBlockContent(hoveredBlock.block, hoveredBlock.diffContext);
+    const content = getBlockContent(
+      hoveredBlock.block,
+      hoveredBlock.diffContext
+    );
     setCommentPopover({
       anchorEl: hoveredBlock.element,
       contextText: content.slice(0, 80),
@@ -288,8 +344,12 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   const handleCommentSubmit = (text: string, images?: ImageAttachment[]) => {
     if (!commentPopover) return;
     createDiffAnnotation(
-      commentPopover.block, commentPopover.index, commentPopover.diffContext,
-      AnnotationType.COMMENT, text, images
+      commentPopover.block,
+      commentPopover.index,
+      commentPopover.diffContext,
+      AnnotationType.COMMENT,
+      text,
+      images
     );
     setCommentPopover(null);
   };
@@ -298,43 +358,68 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
     setCommentPopover(null);
   }, []);
 
-  const handleFloatingQuickLabel = useCallback((label: QuickLabel) => {
-    if (!quickLabelPicker) return;
-    createDiffAnnotation(
-      quickLabelPicker.block, quickLabelPicker.index, quickLabelPicker.diffContext,
-      AnnotationType.COMMENT, `${label.emoji} ${label.text}`, undefined, true, label.tip
-    );
-    setQuickLabelPicker(null);
-  }, [quickLabelPicker, createDiffAnnotation]);
+  const handleFloatingQuickLabel = useCallback(
+    (label: QuickLabel) => {
+      if (!quickLabelPicker) return;
+      createDiffAnnotation(
+        quickLabelPicker.block,
+        quickLabelPicker.index,
+        quickLabelPicker.diffContext,
+        AnnotationType.COMMENT,
+        `${label.emoji} ${label.text}`,
+        undefined,
+        true,
+        label.tip
+      );
+      setQuickLabelPicker(null);
+    },
+    [quickLabelPicker, createDiffAnnotation]
+  );
 
   const handleQuickLabelPickerDismiss = useCallback(() => {
     setQuickLabelPicker(null);
   }, []);
 
   // Mode-aware click on hovered block
-  const handleBlockClick = useCallback((block: PlanDiffBlock, index: number, element: HTMLElement, diffContext: Annotation['diffContext']) => {
-    if (modeRef.current === 'redline') {
-      createDiffAnnotation(block, index, diffContext, AnnotationType.DELETION);
-    } else if (modeRef.current === 'quickLabel') {
-      setQuickLabelPicker({ anchorEl: element, block, index, diffContext });
-    } else {
-      // selection or comment → open the comment popover directly on click
-      const content = getBlockContent(block, diffContext);
-      setCommentPopover({
-        anchorEl: element,
-        contextText: content.slice(0, 80),
-        block,
-        index,
-        diffContext,
-      });
-    }
-  }, [createDiffAnnotation, getBlockContent]);
+  const handleBlockClick = useCallback(
+    (
+      block: PlanDiffBlock,
+      index: number,
+      element: HTMLElement,
+      diffContext: Annotation["diffContext"]
+    ) => {
+      if (modeRef.current === "redline") {
+        createDiffAnnotation(
+          block,
+          index,
+          diffContext,
+          AnnotationType.DELETION
+        );
+      } else if (modeRef.current === "quickLabel") {
+        setQuickLabelPicker({ anchorEl: element, block, index, diffContext });
+      } else {
+        // selection or comment → open the comment popover directly on click
+        const content = getBlockContent(block, diffContext);
+        setCommentPopover({
+          anchorEl: element,
+          contextText: content.slice(0, 80),
+          block,
+          index,
+          diffContext,
+        });
+      }
+    },
+    [createDiffAnnotation, getBlockContent]
+  );
 
   // Check if a block index has been annotated (for highlight ring)
-  const isBlockAnnotated = (index: number) => annotatedBlockIds.has(`diff-block-${index}`);
+  const isBlockAnnotated = (index: number) =>
+    annotatedBlockIds.has(`diff-block-${index}`);
 
   // Fold state per fold key (expanded folds render their pieces in place).
-  const [expandedFolds, setExpandedFolds] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandedFolds, setExpandedFolds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
   const toggleFold = useCallback((key: string) => {
     setExpandedFolds((prev) => {
       const next = new Set(prev);
@@ -345,10 +430,14 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   }, []);
   const segments = useMemo(
     () => (foldUnchanged ? foldUnchangedPlanDiff(blocks) : null),
-    [blocks, foldUnchanged],
+    [blocks, foldUnchanged]
   );
 
-  const renderDiffBlock = (block: PlanDiffBlock, index: number, key: React.Key) => {
+  const renderDiffBlock = (
+    block: PlanDiffBlock,
+    index: number,
+    key: React.Key
+  ) => {
     const rendered = (
       <DiffBlockRenderer
         key={lineGutter ? undefined : key}
@@ -359,9 +448,18 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
         isBlockAnnotated={isBlockAnnotated}
         wordLevel={wordLevel}
         unchangedClassName={unchangedClassName}
-        onHover={onAddAnnotation ? (el, diffContext) => handleHover(el, block, index, diffContext) : undefined}
+        onHover={
+          onAddAnnotation
+            ? (el, diffContext) => handleHover(el, block, index, diffContext)
+            : undefined
+        }
         onLeave={onAddAnnotation ? handleLeave : undefined}
-        onClick={onAddAnnotation ? (el, diffContext) => handleBlockClick(block, index, el, diffContext) : undefined}
+        onClick={
+          onAddAnnotation
+            ? (el, diffContext) =>
+                handleBlockClick(block, index, el, diffContext)
+            : undefined
+        }
       />
     );
     if (!lineGutter) return rendered;
@@ -381,7 +479,7 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
         data-plan-diff-fold=""
         aria-expanded
         onClick={() => toggleFold(fold.key)}
-        className="annotation-exclude flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        className="annotation-exclude text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-primary/50 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs focus-visible:ring-2 focus-visible:outline-none"
       >
         <FoldChevron expanded />
         Hide {fold.sectionCount} unchanged {noun}
@@ -392,12 +490,14 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
         data-plan-diff-fold=""
         aria-expanded={false}
         onClick={() => toggleFold(fold.key)}
-        className="annotation-exclude flex w-full min-w-0 items-center gap-2 rounded-md bg-muted/40 px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        className="annotation-exclude bg-muted/40 text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-primary/50 flex w-full min-w-0 items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs focus-visible:ring-2 focus-visible:outline-none"
       >
         <FoldChevron expanded={false} />
-        <span className="flex-none">{fold.sectionCount} unchanged {noun}</span>
+        <span className="flex-none">
+          {fold.sectionCount} unchanged {noun}
+        </span>
         {fold.headings.length > 0 && (
-          <span className="min-w-0 truncate text-muted-foreground/70">
+          <span className="text-muted-foreground/70 min-w-0 truncate">
             · {fold.headings.join(" · ")}
           </span>
         )}
@@ -407,11 +507,20 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
     return (
       <React.Fragment key={fold.key}>
         {lineGutter ? (
-          <GutterRow labels={expanded ? [] : [rangeLabel(fold.newStart, fold.newEnd) ?? ""]}>{row}</GutterRow>
+          <GutterRow
+            labels={
+              expanded ? [] : [rangeLabel(fold.newStart, fold.newEnd) ?? ""]
+            }
+          >
+            {row}
+          </GutterRow>
         ) : (
           row
         )}
-        {expanded && fold.pieces.map((piece, i) => renderDiffBlock(piece, index, `${fold.key}-${i}`))}
+        {expanded &&
+          fold.pieces.map((piece, i) =>
+            renderDiffBlock(piece, index, `${fold.key}-${i}`)
+          )}
       </React.Fragment>
     );
   };
@@ -420,14 +529,16 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
     ? segments.map((segment, i) =>
         segment.kind === "fold"
           ? renderFold(segment, i)
-          : renderDiffBlock(segment.block, segment.index, `seg-${i}`),
+          : renderDiffBlock(segment.block, segment.index, `seg-${i}`)
       )
     : blocks.map((block, index) => renderDiffBlock(block, index, index));
 
   return (
     <div className="space-y-1">
       {renderBlock ? (
-        <RenderBlockContext.Provider value={renderBlock}>{body}</RenderBlockContext.Provider>
+        <RenderBlockContext.Provider value={renderBlock}>
+          {body}
+        </RenderBlockContext.Provider>
       ) : (
         body
       )}
@@ -495,7 +606,9 @@ function blockGutterLabels(block: PlanDiffBlock): string[] {
     case "removed":
       return oldLabel ? [`old ${oldLabel}`] : [];
     case "modified":
-      return [newLabel, oldLabel ? `old ${oldLabel}` : null].filter((l): l is string => !!l);
+      return [newLabel, oldLabel ? `old ${oldLabel}` : null].filter(
+        (l): l is string => !!l
+      );
     default:
       return newLabel ? [newLabel] : [];
   }
@@ -504,12 +617,15 @@ function blockGutterLabels(block: PlanDiffBlock): string[] {
 /** A block beside its source-line gutter. The gutter is never selectable or part of a quote. */
 // Baseline alignment puts the label beside the first line of text, past a
 // heading's top margin.
-const GutterRow: React.FC<{ labels: string[]; children: React.ReactNode }> = ({ labels, children }) => (
+const GutterRow: React.FC<{ labels: string[]; children: React.ReactNode }> = ({
+  labels,
+  children,
+}) => (
   <div className="flex items-baseline gap-3">
     <div
       data-plan-diff-gutter=""
       aria-hidden="true"
-      className="annotation-exclude w-[4.5rem] flex-none select-none text-right font-mono text-[11px] leading-4 tabular-nums text-muted-foreground/70"
+      className="annotation-exclude text-muted-foreground/70 w-[4.5rem] flex-none text-right font-mono text-[11px] leading-4 tabular-nums select-none"
     >
       {labels.map((label, i) => (
         <div key={i}>{label}</div>
@@ -540,40 +656,65 @@ interface DiffBlockRendererProps {
   block: PlanDiffBlock;
   index: number;
   hoveredIndex: number | null;
-  hoveredDiffContext?: Annotation['diffContext'];
+  hoveredDiffContext?: Annotation["diffContext"];
   isBlockAnnotated: (index: number) => boolean;
   /** When false, force block-level fallback even if inlineTokens is populated. */
   wordLevel: boolean;
   /** Replaces the default unchanged-block dimming classes when set. */
   unchangedClassName?: string;
-  onHover?: (element: HTMLElement, diffContext: Annotation['diffContext']) => void;
+  onHover?: (
+    element: HTMLElement,
+    diffContext: Annotation["diffContext"]
+  ) => void;
   onLeave?: () => void;
-  onClick?: (element: HTMLElement, diffContext: Annotation['diffContext']) => void;
+  onClick?: (
+    element: HTMLElement,
+    diffContext: Annotation["diffContext"]
+  ) => void;
 }
 
 const DiffBlockRenderer: React.FC<DiffBlockRendererProps> = ({
-  block, index, hoveredIndex, hoveredDiffContext, isBlockAnnotated, wordLevel, unchangedClassName, onHover, onLeave, onClick,
+  block,
+  index,
+  hoveredIndex,
+  hoveredDiffContext,
+  isBlockAnnotated,
+  wordLevel,
+  unchangedClassName,
+  onHover,
+  onLeave,
+  onClick,
 }) => {
-  const hoverProps = (diffContext: Annotation['diffContext']) => onHover ? {
-    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => onHover(e.currentTarget, diffContext),
-    onMouseLeave: () => onLeave?.(),
-    onClick: onClick ? (e: React.MouseEvent<HTMLElement>) => onClick(e.currentTarget, diffContext) : undefined,
-    style: { cursor: 'pointer' } as React.CSSProperties,
-  } : {};
+  const hoverProps = (diffContext: Annotation["diffContext"]) =>
+    onHover
+      ? {
+          onMouseEnter: (e: React.MouseEvent<HTMLElement>) =>
+            onHover(e.currentTarget, diffContext),
+          onMouseLeave: () => onLeave?.(),
+          onClick: onClick
+            ? (e: React.MouseEvent<HTMLElement>) =>
+                onClick(e.currentTarget, diffContext)
+            : undefined,
+          style: { cursor: "pointer" } as React.CSSProperties,
+        }
+      : {};
 
-  const isHovered = (diffContext: Annotation['diffContext']) =>
+  const isHovered = (diffContext: Annotation["diffContext"]) =>
     hoveredIndex === index && hoveredDiffContext === diffContext;
 
-  const ringClass = (diffContext: Annotation['diffContext']) => {
-    if (isHovered(diffContext)) return 'ring-1 ring-primary/30 rounded';
-    if (isBlockAnnotated(index)) return 'ring-2 ring-accent rounded outline-offset-2';
-    return '';
+  const ringClass = (diffContext: Annotation["diffContext"]) => {
+    if (isHovered(diffContext)) return "ring-1 ring-primary/30 rounded";
+    if (isBlockAnnotated(index))
+      return "ring-2 ring-accent rounded outline-offset-2";
+    return "";
   };
 
   switch (block.type) {
     case "unchanged":
       return (
-        <div className={`plan-diff-unchanged ${unchangedClassName ?? DEFAULT_UNCHANGED_CLASS}`}>
+        <div
+          className={`plan-diff-unchanged ${unchangedClassName ?? DEFAULT_UNCHANGED_CLASS}`}
+        >
           <MarkdownChunk content={block.content} />
         </div>
       );
@@ -581,9 +722,9 @@ const DiffBlockRenderer: React.FC<DiffBlockRendererProps> = ({
     case "added":
       return (
         <div
-          className={`plan-diff-added transition-shadow ${ringClass('added')}`}
+          className={`plan-diff-added transition-shadow ${ringClass("added")}`}
           data-diff-block-index={index}
-          {...hoverProps('added')}
+          {...hoverProps("added")}
         >
           <MarkdownChunk content={block.content} />
         </div>
@@ -592,9 +733,9 @@ const DiffBlockRenderer: React.FC<DiffBlockRendererProps> = ({
     case "removed":
       return (
         <div
-          className={`plan-diff-removed line-through decoration-destructive/30 opacity-70 transition-shadow ${ringClass('removed')}`}
+          className={`plan-diff-removed decoration-destructive/30 line-through opacity-70 transition-shadow ${ringClass("removed")}`}
           data-diff-block-index={index}
-          {...hoverProps('removed')}
+          {...hoverProps("removed")}
         >
           <MarkdownChunk content={block.content} side="old" />
         </div>
@@ -611,22 +752,22 @@ const DiffBlockRenderer: React.FC<DiffBlockRendererProps> = ({
             tokens={block.inlineTokens}
             wrap={block.inlineWrap}
             index={index}
-            ringClass={ringClass('modified')}
-            hoverProps={hoverProps('modified')}
+            ringClass={ringClass("modified")}
+            hoverProps={hoverProps("modified")}
           />
         );
       }
       return (
         <div data-diff-block-index={index}>
           <div
-            className={`plan-diff-removed line-through decoration-destructive/30 opacity-60 transition-shadow ${ringClass('removed')}`}
-            {...hoverProps('removed')}
+            className={`plan-diff-removed decoration-destructive/30 line-through opacity-60 transition-shadow ${ringClass("removed")}`}
+            {...hoverProps("removed")}
           >
             <MarkdownChunk content={block.oldContent!} side="old" />
           </div>
           <div
-            className={`plan-diff-added transition-shadow ${ringClass('modified')}`}
-            {...hoverProps('modified')}
+            className={`plan-diff-added transition-shadow ${ringClass("modified")}`}
+            {...hoverProps("modified")}
           >
             <MarkdownChunk content={block.content} />
           </div>
@@ -702,7 +843,7 @@ const InlineModifiedBlock: React.FC<InlineModifiedBlockProps> = ({
 
   if (wrap.type === "heading") {
     const level = wrap.level || 1;
-    const Tag = `h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+    const Tag = `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
     return (
       <Tag
         data-diff-block-index={index}
@@ -753,12 +894,12 @@ const InlineModifiedBlock: React.FC<InlineModifiedBlockProps> = ({
 
 // --- Rendering components (unchanged from main) ---
 
-const MarkdownChunk: React.FC<{ content: string; side?: PlanDiffSide }> = ({ content, side = "new" }) => {
+const MarkdownChunk: React.FC<{ content: string; side?: PlanDiffSide }> = ({
+  content,
+  side = "new",
+}) => {
   const renderBlock = useContext(RenderBlockContext);
-  const blocks = React.useMemo(
-    () => parseMarkdownToBlocks(content),
-    [content]
-  );
+  const blocks = React.useMemo(() => parseMarkdownToBlocks(content), [content]);
   // Compute ordered-list display indices across the entire chunk so every
   // list-item gets the right numeral even though we don't group here.
   // Non-list blocks pass through as `null` and act as streak-breaks — same
@@ -772,7 +913,9 @@ const MarkdownChunk: React.FC<{ content: string; side?: PlanDiffSide }> = ({ con
     return (
       <>
         {blocks.map((block, i) => (
-          <React.Fragment key={block.id}>{renderBlock(block, orderedIndices[i], side)}</React.Fragment>
+          <React.Fragment key={block.id}>
+            {renderBlock(block, orderedIndices[i], side)}
+          </React.Fragment>
         ))}
       </>
     );
@@ -791,7 +934,10 @@ const MarkdownChunk: React.FC<{ content: string; side?: PlanDiffSide }> = ({ con
   );
 };
 
-const SimpleBlockRenderer: React.FC<{ block: Block; orderedIndex?: number | null }> = ({ block, orderedIndex }) => {
+const SimpleBlockRenderer: React.FC<{
+  block: Block;
+  orderedIndex?: number | null;
+}> = ({ block, orderedIndex }) => {
   switch (block.type) {
     case "heading": {
       const level = block.level || 1;
@@ -820,7 +966,11 @@ const SimpleBlockRenderer: React.FC<{ block: Block; orderedIndex?: number | null
           </blockquote>
         );
       }
-      return <BlockquoteBlock block={{ ...block, id: undefined as unknown as string }} />;
+      return (
+        <BlockquoteBlock
+          block={{ ...block, id: undefined as unknown as string }}
+        />
+      );
     }
 
     case "list-item": {
@@ -851,10 +1001,14 @@ const SimpleBlockRenderer: React.FC<{ block: Block; orderedIndex?: number | null
       return <hr className="border-border/30 my-8" />;
 
     case "table": {
-      const lines = block.content.split('\n').filter(line => line.trim());
+      const lines = block.content.split("\n").filter((line) => line.trim());
       if (lines.length === 0) return null;
       const parseRow = (line: string): string[] =>
-        line.replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|'));
+        line
+          .replace(/^\|/, "")
+          .replace(/\|$/, "")
+          .split(/(?<!\\)\|/)
+          .map((cell) => cell.trim().replace(/\\\|/g, "|"));
       const headers = parseRow(lines[0]);
       const rows: string[][] = [];
       for (let i = 1; i < lines.length; i++) {
@@ -866,9 +1020,12 @@ const SimpleBlockRenderer: React.FC<{ block: Block; orderedIndex?: number | null
         <div className="my-4 overflow-x-auto">
           <table className="min-w-full border-collapse text-sm">
             <thead>
-              <tr className="border-b border-border">
+              <tr className="border-border border-b">
                 {headers.map((header, i) => (
-                  <th key={i} className="px-3 py-2 text-left font-semibold text-foreground/90 bg-muted/30">
+                  <th
+                    key={i}
+                    className="text-foreground/90 bg-muted/30 px-3 py-2 text-left font-semibold"
+                  >
                     <InlineMarkdown text={header} />
                   </th>
                 ))}
@@ -876,9 +1033,9 @@ const SimpleBlockRenderer: React.FC<{ block: Block; orderedIndex?: number | null
             </thead>
             <tbody>
               {rows.map((row, rowIdx) => (
-                <tr key={rowIdx} className="border-b border-border/50">
+                <tr key={rowIdx} className="border-border/50 border-b">
                   {row.map((cell, cellIdx) => (
-                    <td key={cellIdx} className="px-3 py-2 text-foreground/80">
+                    <td key={cellIdx} className="text-foreground/80 px-3 py-2">
                       <InlineMarkdown text={cell} />
                     </td>
                   ))}
@@ -907,23 +1064,30 @@ const SimpleCodeBlock: React.FC<{ block: Block }> = ({ block }) => {
     if (codeRef.current) {
       codeRef.current.className = codeBlockClassName(block.language);
       // Language-less fences stay plain (#1212) — applyHighlight never guesses.
-      applyHighlight(codeRef.current, block.content, block.language, fenceTheme);
+      applyHighlight(
+        codeRef.current,
+        block.content,
+        block.language,
+        fenceTheme
+      );
     }
   }, [block.content, block.language, fenceTheme]);
 
   return (
-    <div className="relative group my-5">
-      <pre className="bg-muted/50 border border-border/30 rounded-lg overflow-x-auto">
+    <div className="group relative my-5">
+      <pre className="bg-muted/50 border-border/30 overflow-x-auto rounded-lg border">
         <code
           ref={codeRef}
           className={codeBlockClassName(block.language)}
-          data-keep-layout={codeBlockKeepsLayout(block.content) ? "" : undefined}
+          data-keep-layout={
+            codeBlockKeepsLayout(block.content) ? "" : undefined
+          }
         >
           {block.content}
         </code>
       </pre>
       {block.language && (
-        <span className="absolute top-2 right-2 text-[9px] font-mono text-muted-foreground/50">
+        <span className="text-muted-foreground/50 absolute top-2 right-2 font-mono text-[9px]">
           {block.language}
         </span>
       )}
@@ -997,7 +1161,11 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
     // Italic: *text* or _text_ (avoid intraword underscores)
     match = remaining.match(/^\*([\s\S]+?)\*/);
     if (match) {
-      parts.push(<em key={key++}><InlineMarkdown text={match[1]} /></em>);
+      parts.push(
+        <em key={key++}>
+          <InlineMarkdown text={match[1]} />
+        </em>
+      );
       remaining = remaining.slice(match[0].length);
       previousChar = match[0][match[0].length - 1] || previousChar;
       continue;
@@ -1007,7 +1175,11 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
       ? remaining.match(/^_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/)
       : null;
     if (match) {
-      parts.push(<em key={key++}><InlineMarkdown text={match[1]} /></em>);
+      parts.push(
+        <em key={key++}>
+          <InlineMarkdown text={match[1]} />
+        </em>
+      );
       remaining = remaining.slice(match[0].length);
       previousChar = match[0][match[0].length - 1] || previousChar;
       continue;
@@ -1018,7 +1190,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
       parts.push(
         <code
           key={key++}
-          className="px-1.5 py-0.5 rounded bg-muted text-sm font-mono"
+          className="bg-muted rounded px-1.5 py-0.5 font-mono text-sm"
         >
           {match[1]}
         </code>
@@ -1049,7 +1221,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
             href={safeHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary underline underline-offset-2 hover:text-primary/80"
+            className="text-primary hover:text-primary/80 underline underline-offset-2"
           >
             <InlineMarkdown text={match[1]} />
           </a>

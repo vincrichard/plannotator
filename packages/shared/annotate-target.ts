@@ -32,7 +32,12 @@
  */
 
 import { existsSync, realpathSync, statSync } from "node:fs";
+
+import { diagramRenderKindForPath } from "@plannotator/core/annotatable";
+
+import type { AnnotateBundleFile } from "./annotate-bundle";
 import { resolveAtReference, stripAtPrefix } from "./at-reference";
+import { looksLikeFilePath } from "./plannotator-tool";
 import {
   getAnnotatableExtensionsHint,
   isAnnotatableDocPath,
@@ -40,9 +45,6 @@ import {
   resolveMarkdownFile,
   resolveUserPath,
 } from "./resolve-file";
-import { diagramRenderKindForPath } from "@plannotator/core/annotatable";
-import type { AnnotateBundleFile } from "./annotate-bundle";
-import { looksLikeFilePath } from "./plannotator-tool";
 
 export interface AnnotateTokenCandidate {
   /** The whitespace-delimited token the user typed. */
@@ -118,7 +120,7 @@ export interface ProbeAnnotateTokenOptions {
 export function probeAnnotateToken(
   token: string,
   projectRoot: string,
-  options?: ProbeAnnotateTokenOptions,
+  options?: ProbeAnnotateTokenOptions
 ): string | null {
   if (!token) return null;
 
@@ -177,7 +179,7 @@ export function probeAnnotateToken(
  */
 export function annotateInputNamesExistingTarget(
   input: string,
-  projectRoot: string,
+  projectRoot: string
 ): boolean {
   const trimmed = (input ?? "").trim();
   if (!trimmed) return false;
@@ -196,7 +198,10 @@ export function annotateInputNamesExistingTarget(
  * checked here (`resolveAnnotateBundleFiles` does that, so an unsupported file
  * fails naming itself instead of turning the input into prose).
  */
-export function probeAnnotateBundlePath(token: string, projectRoot: string): string | null {
+export function probeAnnotateBundlePath(
+  token: string,
+  projectRoot: string
+): string | null {
   if (!token) return null;
   if (/^https?:\/\//i.test(stripAtPrefix(token))) return null;
   const candidate = resolveAtReference(token, (value) => {
@@ -226,8 +231,15 @@ export interface SelectAnnotateTokenTargetOptions {
 }
 
 /** Whether anything (file or directory) exists at the path `token` names. */
-export function annotatePathExists(token: string, projectRoot: string): boolean {
-  return resolveAtReference(token, (value) => existsSync(resolveUserPath(value, projectRoot))) !== null;
+export function annotatePathExists(
+  token: string,
+  projectRoot: string
+): boolean {
+  return (
+    resolveAtReference(token, (value) =>
+      existsSync(resolveUserPath(value, projectRoot))
+    ) !== null
+  );
 }
 
 /** Identity of a file for dropping duplicates: its real path when it has one. */
@@ -251,11 +263,12 @@ function bundleIdentity(path: string): string {
 export function selectAnnotateTokenTarget(
   rawInput: string | string[],
   probe: AnnotateTokenProbe,
-  options: SelectAnnotateTokenTargetOptions = {},
+  options: SelectAnnotateTokenTargetOptions = {}
 ): AnnotateTokenSelection {
-  const tokens = (Array.isArray(rawInput)
-    ? rawInput.map((token) => token.trim())
-    : (rawInput ?? "").trim().split(/\s+/)
+  const tokens = (
+    Array.isArray(rawInput)
+      ? rawInput.map((token) => token.trim())
+      : (rawInput ?? "").trim().split(/\s+/)
   ).filter(Boolean);
 
   const flagTokens = tokens.filter((token) => token.startsWith("-"));
@@ -296,8 +309,13 @@ export function selectAnnotateTokenTarget(
     // `.`) is never "missing". Known edge: a dotted word such as `Node.js`
     // or `v2.0` reads as a file path too.
     const pathExists = options.pathExists;
-    if (pathExists && uniqueTokens.every((token) => looksLikeFilePath(stripAtPrefix(token)))) {
-      const missing = uniqueTokens.filter((token) => !pathExists(token) && probe(token) === null);
+    if (
+      pathExists &&
+      uniqueTokens.every((token) => looksLikeFilePath(stripAtPrefix(token)))
+    ) {
+      const missing = uniqueTokens.filter(
+        (token) => !pathExists(token) && probe(token) === null
+      );
       if (missing.length > 0) return { kind: "missing", missing };
     }
   }
@@ -332,11 +350,13 @@ export const ANNOTATE_USAGE_TARGET =
  */
 export function buildAmbiguousAnnotateArgsMessage(
   candidates: AnnotateTokenCandidate[],
-  options: { bundleHint?: boolean } = {},
+  options: { bundleHint?: boolean } = {}
 ): string {
   return [
     `Ambiguous annotate arguments: ${candidates.length} of them each resolve to an existing target.`,
-    ...candidates.map((candidate) => `  ${candidate.token} -> ${candidate.value}`),
+    ...candidates.map(
+      (candidate) => `  ${candidate.token} -> ${candidate.value}`
+    ),
     `Re-run with exactly one target: plannotator annotate ${ANNOTATE_USAGE_TARGET}`,
     ...(options.bundleHint ? [ANNOTATE_BUNDLE_HINT] : []),
   ].join("\n");
@@ -355,7 +375,9 @@ export const ANNOTATE_BUNDLE_HINT =
  * The `missing` selection's error: an explicit list of files with one or more
  * that do not exist. Nothing is opened.
  */
-export function buildMissingAnnotateFilesMessage(missing: readonly string[]): string {
+export function buildMissingAnnotateFilesMessage(
+  missing: readonly string[]
+): string {
   return [
     `${missing.length === 1 ? "File" : "Files"} not found: ${missing.join(", ")}`,
     "Every file of a review of several files must exist; nothing was opened. Fix the path and run the command again.",
@@ -376,7 +398,7 @@ export type AnnotateBundleResolution =
  */
 export function resolveAnnotateBundleFiles(
   paths: readonly string[],
-  options: { convertHtml?: boolean } = {},
+  options: { convertHtml?: boolean } = {}
 ): AnnotateBundleResolution {
   const files: AnnotateBundleFile[] = [];
   const identities = new Set<string>();
@@ -408,12 +430,19 @@ export function resolveAnnotateBundleFiles(
       };
     }
     if (size > MAX_ANNOTATABLE_FILE_BYTES) {
-      return { ok: false, message: `File too large to annotate (max 2MB): ${path}` };
+      return {
+        ok: false,
+        message: `File too large to annotate (max 2MB): ${path}`,
+      };
     }
     const isHtml = /\.html?$/i.test(path);
     files.push({
       path,
-      renderAs: isHtml ? (options.convertHtml ? "markdown" : "html") : diagramRenderKindForPath(path) ?? "markdown",
+      renderAs: isHtml
+        ? options.convertHtml
+          ? "markdown"
+          : "html"
+        : (diagramRenderKindForPath(path) ?? "markdown"),
     });
   }
   return { ok: true, files };
@@ -444,7 +473,7 @@ export function buildUnresolvedAnnotateArgsMessage(options: {
       "",
       "If you are an agent reading this: the arguments look like a natural-language description of what to annotate. Work out from the conversation which file, URL, or folder the user means, then run the command yourself with that concrete target:",
       "",
-      `  plannotator annotate <path-or-url>${flagSuffix}`,
+      `  plannotator annotate <path-or-url>${flagSuffix}`
     );
   }
   return lines.join("\n");

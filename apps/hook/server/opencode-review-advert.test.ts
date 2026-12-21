@@ -17,11 +17,21 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
+
+import {
+  removeStubbedHtml,
+  stubHookDistHtml,
+} from "../../../tests/helpers/hook-dist-stub";
 
 const entry = resolve(import.meta.dir, "index.ts");
 let stubbedDist: string[] = [];
@@ -33,12 +43,14 @@ beforeAll(() => {
 
 afterAll(() => {
   removeStubbedHtml(stubbedDist);
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 function git(cwd: string, args: string[]): void {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0) throw new Error(result.stderr || `git ${args.join(" ")} failed`);
+  if (result.status !== 0)
+    throw new Error(result.stderr || `git ${args.join(" ")} failed`);
 }
 
 function initRepo(): string {
@@ -101,7 +113,9 @@ async function runBridgeReview(stdinJson: object): Promise<{
       try {
         const res = await fetch(`${base}/api/diff`);
         if (res.ok) {
-          const data = (await res.json()) as { approvalNotesSupported?: boolean };
+          const data = (await res.json()) as {
+            approvalNotesSupported?: boolean;
+          };
           advert = data.approvalNotesSupported;
           up = true;
           break;
@@ -113,9 +127,14 @@ async function runBridgeReview(stdinJson: object): Promise<{
     }
     if (!up) throw new Error("review server did not come up");
     await fetch(`${base}/api/exit`, { method: "POST" });
-    const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+    const [stdout, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      proc.exited,
+    ]);
     expect(code).toBe(0);
-    const lines = stdout.split(/\r?\n/).filter((line) => line.trim().startsWith("{"));
+    const lines = stdout
+      .split(/\r?\n/)
+      .filter((line) => line.trim().startsWith("{"));
     const record = JSON.parse(lines[lines.length - 1]!) as { decision: string };
     return { advert, decision: record.decision };
   } finally {
@@ -134,7 +153,10 @@ describe("opencode-review approval-notes handshake", () => {
   }, 30_000);
 
   test("the plugin's supportsApprovalNotes: true declaration flips the advert on", async () => {
-    const result = await runBridgeReview({ arguments: "", supportsApprovalNotes: true });
+    const result = await runBridgeReview({
+      arguments: "",
+      supportsApprovalNotes: true,
+    });
     expect(result.advert).toBe(true);
     expect(result.decision).toBe("dismissed");
   }, 30_000);

@@ -8,10 +8,15 @@ import {
   handleHostControlRequest,
   type HostControl,
 } from "@plannotator/shared/host-control";
+
 import { takeEnvPullSessionBridgeConfig } from "./ai-runtime";
 import { isRemoteSession } from "./remote";
 
-export type { HostControl, HostSessionStatus, HostCloseOutcome } from "@plannotator/shared/host-control";
+export type {
+  HostControl,
+  HostSessionStatus,
+  HostCloseOutcome,
+} from "@plannotator/shared/host-control";
 
 /**
  * The token the host-control endpoints accept: `explicit` (tests, an
@@ -29,7 +34,11 @@ export function resolveHostControlToken(explicit?: string): string | undefined {
 export function handleHostControl(
   req: Request,
   url: URL,
-  route: { token: string | undefined; getServerPort: () => number | undefined; control: HostControl },
+  route: {
+    token: string | undefined;
+    getServerPort: () => number | undefined;
+    control: HostControl;
+  }
 ): Response | null {
   const answer = handleHostControlRequest(
     {
@@ -39,7 +48,7 @@ export function handleHostControl(
       origin: req.headers.get("origin"),
       authorization: req.headers.get("authorization"),
     },
-    route,
+    route
   );
   return answer ? Response.json(answer.body, { status: answer.status }) : null;
 }

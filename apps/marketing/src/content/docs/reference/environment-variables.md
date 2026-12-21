@@ -11,7 +11,7 @@ All Plannotator environment variables and their defaults.
 ## Core variables
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PLANNOTATOR_REMOTE` | auto-detect | Set to `1` or `true` to force remote mode, `0` or `false` to force local mode, or leave unset to auto-detect via `SSH_TTY` / `SSH_CONNECTION`. Uses a fixed port in remote mode; browser-opening behavior depends on the environment. Remote mode also turns off [live local app annotation](/docs/commands/annotate/#local-apps): `plannotator annotate http://localhost:5173` exits with a startup failure suggesting `--static` rather than opening a live session. |
 | `PLANNOTATOR_PORT` | random (local) / `19432` (remote) | Fixed server port or inclusive range such as `19432-19463`. A range uses the first available port. When not set, local sessions use a random port; remote sessions default to `19432`. |
 | `PLANNOTATOR_URL_HOST` | unset (`localhost`) | Display-only hostname for advertised session URLs, e.g. a Tailscale MagicDNS name or tailnet IP, so remote-mode links are reachable from another device instead of `http://localhost:<port>`. Host only: bare hostname, IPv4, or bracketed IPv6 such as `[fd7a::1]` — the runtime-chosen port is always appended, and a value carrying a scheme, port, path, or whitespace warns on stderr and falls back to `localhost`. Strictly display-only and remote-only: it never changes which interface the server binds (that stays governed by `PLANNOTATOR_REMOTE`), and a local session ignores the override — the advertised URL stays `localhost`, with a stderr warning to set `PLANNOTATOR_REMOTE=1`. Can also be set via `~/.plannotator/config.json` (`{ "urlHost": "host" }`); the env var takes precedence, and setting it to an empty value suppresses a config-file `urlHost`. |
@@ -45,7 +45,7 @@ All Plannotator environment variables and their defaults.
 ## Claude Code variables
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PLANNOTATOR_CLAUDE_MOD` | on | Controls the [Plannotator mod](/docs/guides/claude-code/#the-plannotator-mod) for Claude Code 2.1.287 or newer: plan review, code review, annotate and annotate-last without making Claude wait, the `plannotator` tool, and Ask this session. Set to `0`, `false`, `off` or `disabled` to turn it off and use the classic hook. `1`, `true` or `on` turn it on; an empty or other value counts as unset (on). Claude Code reads it when it starts, so restart after a change. Set it in the shell that starts Claude Code or in the `env` block of Claude Code's `settings.json`. Can also be set via `~/.plannotator/config.json` (`{ "claudeCodeMod": false }`); the env var takes precedence. The mod always stays off in `claude -p` and SDK runs and on Windows. |
 | `PLANNOTATOR_AGENT_TOOL` | on for Claude Code and Oh My Pi, off on Pi and OpenCode 2 | Controls the `plannotator` tool the agent uses to open Plannotator itself, on Claude Code (with the mod), Pi (and the Pi extension in Oh My Pi, which lists the tool as one short line and so has it on by default) and OpenCode 2. Set to `1`, `true` or `on` to give the agent the tool; `0`, `false`, `off` or `disabled` keep it out of the agent's tool list; an empty or other value counts as unset (the host's default). Only the tool is affected: the slash commands, plan review and Ask this session work as before. It is read when a session starts and never during one, because changing the tool list mid-session would invalidate the model's prompt cache: restart Claude Code, OpenCode or Oh My Pi, or start a new Pi session (or `/reload`), after a change. Can also be set via `~/.plannotator/config.json` (`{ "agentTool": true }` or `false`); the env var takes precedence. |
 | `PLANNOTATOR_INBOX_TOOL` | on for Claude Code, off on Pi and OpenCode | Controls the `plannotator_inbox` tool and the reply wake of the [Plannotator Inbox](/docs/reference/inbox/) on Claude Code (with the mod), Pi and OpenCode. On Pi and OpenCode the tool is only added where you have run the Inbox once; Claude Code adds it anyway, and its first call starts the Inbox. The same switch turns off the one-line reminder a session with the tool gets at its start (once the Inbox has run), which `inboxReminder` in `~/.plannotator/config.json` also turns off. Set to `1`, `true` or `on` to add it on every host; `0`, `false`, `off` or `disabled` keep it out; an empty or other value counts as unset (the host's default). Read when a session starts and never during one: restart Claude Code or OpenCode, or start a new Pi session (or `/reload`), after a change. Can also be set via `~/.plannotator/config.json` (`{ "inboxTool": true }`, or per host: `{ "inboxTool": { "pi": true } }`), which the Inbox's Settings writes; the env var takes precedence. Independent of `PLANNOTATOR_AGENT_TOOL`. |
@@ -56,7 +56,7 @@ All Plannotator environment variables and their defaults.
 ## Glimpse (native window)
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PLANNOTATOR_GLIMPSE` | enabled | Set to `0` or `false` to disable the Glimpse native window even when `glimpseui` is installed. Set to `1` or `true` to enable (this is the default). Can also be set via `~/.plannotator/config.json` (`{ "glimpse": false }`). |
 | `PLANNOTATOR_GLIMPSE_WIDTH` | `1280` | Width in pixels for the Glimpse native window. |
 | `PLANNOTATOR_GLIMPSE_HEIGHT` | `900` | Height in pixels for the Glimpse native window. |
@@ -64,14 +64,14 @@ All Plannotator environment variables and their defaults.
 ## Annotation variables
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PLANNOTATOR_JINA` | enabled | Set to `0` or `false` to disable Jina Reader for URL annotation. Set to `1` or `true` to enable (this is the default). Can also be set via `~/.plannotator/config.json` (`{ "jina": false }`) or per-invocation via `--no-jina`. |
 | `JINA_API_KEY` | (none) | Optional Jina Reader API key for higher rate limits. Without it: 20 req/min. With it: 500 req/min. Free keys available from [Jina](https://jina.ai/reader/) and include 10M tokens. |
 
 ## Code review variables
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PLANNOTATOR_GIT_REMOTE_CHECK` | enabled | Set to `0`, `false`, or `disabled` to stop local Git code review contacting the remote. By default a review runs `git ls-remote --symref origin HEAD` to find the remote default branch and to tell whether your baseline is behind it ("Baseline is behind GitHub"). It runs when the review opens, when the diff loads, when you switch diff type or base (including the "Diff out of date · Refresh" button), and when you press Fetch — at most once a minute, never on a timer, so an idle review page makes no requests. Turn it off when a remote probe is expensive or intrusive, most sharply when SSH authentication is backed by a hardware token: with the check off no `ls-remote` runs at all, the compare target comes from your local refs, and the "behind GitHub" banner never appears — and with it the one-click Fetch, since that button lives in the banner (the endpoint itself stays available). Fetching from your own terminal is unaffected. Can also be set via `~/.plannotator/config.json` (`{ "gitRemoteCheck": false }`) or per-invocation via `plannotator review --no-git-remote-check`; the flag beats the env var, which beats the config key. |
 | `PLANNOTATOR_CURSOR_SANDBOX` | enabled | Set to `0`, `false`, or `disabled` to stop passing `--sandbox enabled` when launching Cursor's `agent` CLI for review jobs. The flag pair is omitted entirely (never `--sandbox disabled`), so your own Cursor Agent sandbox configuration governs — for systems where Cursor's sandbox cannot start (e.g. NixOS or AppArmor-restricted Linux). Set to `1` or `true` to keep it enabled (this is the default). Can also be set via `~/.plannotator/config.json` (`{ "cursorSandbox": false }`); the env var takes precedence. Note: opting out means the review job's write protection relies on `--mode ask` plus your own Cursor configuration. |
 | `PLANNOTATOR_CLAUDE_SANDBOX` | enabled | Set to `0`, `false`, or `disabled` to turn Claude Code's sandbox off for Claude review, Code Tour, and Guided Review jobs (Plannotator passes `--settings '{"sandbox":{"enabled":false}}'`). Use it when your Claude Code settings enable the sandbox but it cannot start, for example on Linux without `bubblewrap` and `socat`: review jobs run in `dontAsk` mode, so the unsandboxed fallback is refused and every shell command fails. By default Plannotator passes nothing and your own Claude Code sandbox setting applies. Turning it off runs job commands without OS containment, the same as for anyone who never enabled Claude Code's sandbox (its default). The job's command allowlist still limits what the model can run, but it is not a containment boundary. Managed settings still take precedence. When a Claude job has every shell command refused, the Agents panel shows a warning pointing here. Can also be set via `~/.plannotator/config.json` (`{ "claudeSandbox": false }`); the env var takes precedence. |
@@ -79,7 +79,7 @@ All Plannotator environment variables and their defaults.
 ## Paste service variables
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PLANNOTATOR_PASTE_URL` | `https://plannotator-paste.plannotator.workers.dev` | Base URL of the paste service API. Set this when self-hosting the paste service. |
 
 ### Self-hosted paste service
@@ -87,7 +87,7 @@ All Plannotator environment variables and their defaults.
 When running your own paste service binary, these variables configure it:
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PASTE_PORT` | `19433` | Server port |
 | `PASTE_DATA_DIR` | `~/.plannotator/pastes` | Filesystem storage directory |
 | `PASTE_TTL_DAYS` | `7` | Paste expiration in days |
@@ -97,7 +97,7 @@ When running your own paste service binary, these variables configure it:
 ## Install script variables
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+| --- | --- | --- |
 | `PLANNOTATOR_VERIFY_ATTESTATION` | off | Set to `1` or `true` to have the install script run `gh attestation verify` on the downloaded binary. Requires the `gh` CLI but no login: the attestation bundle is fetched from GitHub's public attestations API and verified with `--bundle` (extraction needs node, python3, or jq on macOS/Linux); gh's authenticated fetch is the fallback. Can also be set via `~/.plannotator/config.json` (`{ "verifyAttestation": true }`) or per-invocation via `--verify-attestation`. |
 | `PLANNOTATOR_MINIMAL` | off | Set to `1` / `true` / `yes` to install **only** the `plannotator` binary — no sem sidecar, CallDiff runtime, agent-terminal runtime, skills, hooks, slash commands, or per-agent config. Equivalent to passing `--minimal` (aliased `--binary-only`); pass `--no-minimal` to override. Read by the install scripts only, not the runtime binary. |
 | `PLANNOTATOR_SKIP_SEM_INSTALL` | off | Set to `1` / `true` to skip installing the optional `sem` semantic-diff sidecar used by code review. Read by the install scripts only. |
@@ -125,9 +125,9 @@ When remote mode is forced with `PLANNOTATOR_REMOTE=1` / `true`, or SSH is detec
 
 These environment variables are still detected for backwards compatibility:
 
-| Variable | Description |
-|----------|-------------|
-| `SSH_TTY` | Set by SSH when a TTY is allocated |
+| Variable         | Description                        |
+| ---------------- | ---------------------------------- |
+| `SSH_TTY`        | Set by SSH when a TTY is allocated |
 | `SSH_CONNECTION` | Set by SSH with connection details |
 
 If either is present, Plannotator enables remote mode automatically when `PLANNOTATOR_REMOTE` is unset. Set `PLANNOTATOR_REMOTE=1` / `true` to force remote mode or `0` / `false` to force local mode.

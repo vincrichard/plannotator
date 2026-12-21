@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
-import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
+
+import {
+  removeStubbedHtml,
+  stubHookDistHtml,
+} from "../../../tests/helpers/hook-dist-stub";
 import {
   findClosestSubcommand,
   findUnknownSubcommand,
@@ -13,7 +23,7 @@ describe("unknown subcommand", () => {
   test("the known command registry matches the dispatcher", () => {
     const source = readFileSync(resolve(import.meta.dir, "index.ts"), "utf8");
     const dispatched = new Set(
-      [...source.matchAll(/args\[0\] === "([^"]+)"/g)].map((match) => match[1]),
+      [...source.matchAll(/args\[0\] === "([^"]+)"/g)].map((match) => match[1])
     );
 
     expect(dispatched.size).toBeGreaterThan(10);
@@ -73,30 +83,30 @@ describe("unknown subcommand", () => {
     // exits before either page is ever served, so content is irrelevant.
     const created = stubHookDistHtml();
     try {
-    const proc = Bun.spawn(
-      [
-        "bun",
-        "run",
-        resolve(import.meta.dir, "index.ts"),
-        "annotatte",
-        "README.md",
-      ],
-      {
-        stdin: "pipe",
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    const timeout = setTimeout(() => proc.kill(), 15_000);
-    const [stderr, code] = await Promise.all([
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    clearTimeout(timeout);
+      const proc = Bun.spawn(
+        [
+          "bun",
+          "run",
+          resolve(import.meta.dir, "index.ts"),
+          "annotatte",
+          "README.md",
+        ],
+        {
+          stdin: "pipe",
+          stdout: "pipe",
+          stderr: "pipe",
+        }
+      );
+      const timeout = setTimeout(() => proc.kill(), 15_000);
+      const [stderr, code] = await Promise.all([
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+      clearTimeout(timeout);
 
-    expect(code).toBe(1);
-    expect(stderr).toContain("Unknown command: annotatte");
-    expect(stderr).toContain("plannotator annotate");
+      expect(code).toBe(1);
+      expect(stderr).toContain("Unknown command: annotatte");
+      expect(stderr).toContain("plannotator annotate");
     } finally {
       // Only the stubs this test wrote; never the dist folder (a build may be writing into it).
       removeStubbedHtml(created);

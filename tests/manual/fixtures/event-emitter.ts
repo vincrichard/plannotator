@@ -17,7 +17,10 @@ export class EventEmitter<Events extends Record<string, unknown>> {
   /**
    * Subscribe to an event. Returns a subscription object with unsubscribe().
    */
-  on<K extends keyof Events>(event: K, handler: EventHandler<Events[K]>): EventSubscription {
+  on<K extends keyof Events>(
+    event: K,
+    handler: EventHandler<Events[K]>
+  ): EventSubscription {
     if (!this.handlers.has(event)) {
       this.handlers.set(event, new Set());
     }
@@ -33,7 +36,10 @@ export class EventEmitter<Events extends Record<string, unknown>> {
   /**
    * Subscribe to an event for a single emission only.
    */
-  once<K extends keyof Events>(event: K, handler: EventHandler<Events[K]>): EventSubscription {
+  once<K extends keyof Events>(
+    event: K,
+    handler: EventHandler<Events[K]>
+  ): EventSubscription {
     const wrapper: EventHandler<Events[K]> = (data) => {
       sub.unsubscribe();
       return handler(data);

@@ -31,7 +31,9 @@
   scrollbar-width: none;
 }
 
-[data-annotate-agent-terminal="true"] .webtui-shell .xterm-viewport::-webkit-scrollbar {
+[data-annotate-agent-terminal="true"]
+  .webtui-shell
+  .xterm-viewport::-webkit-scrollbar {
   display: none;
 }
 
@@ -85,7 +87,9 @@ pre code.pn-code[data-keep-layout] {
    ======================================== */
 
 .sidebar-tab-flag {
-  transition: transform 200ms ease, opacity 200ms ease;
+  transition:
+    transform 200ms ease,
+    opacity 200ms ease;
 }
 .sidebar-tab-flag:hover {
   transform: translateX(2px);

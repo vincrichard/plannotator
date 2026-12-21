@@ -36,8 +36,8 @@ The user message Plannotator sends is always:
 
 ## Matrix
 
-| | Claude review | Codex review | Code Tour (Claude or Codex) |
-|---|---|---|---|
+|  | Claude review | Codex review | Code Tour (Claude or Codex) |
+| --- | --- | --- | --- |
 | **System prompt** | Owned by `claude` CLI. We don't touch it. | Owned by `codex` CLI. We don't touch it. | Same as whichever engine runs. |
 | **Review prompt (static, ours)** | `CLAUDE_REVIEW_PROMPT` in `packages/server/claude-review.ts` | `CODEX_REVIEW_SYSTEM_PROMPT` in `packages/server/codex-review.ts` (misnamed; it's user content) | `TOUR_REVIEW_PROMPT` in `packages/server/tour/tour-review.ts` |
 | **User prompt (dynamic, ours)** | `buildAgentReviewUserMessage(patch, diffType, …)` | same function | `buildTourUserMessage(patch, diffType, …)` |
@@ -57,7 +57,7 @@ That's why this pattern works for review. You get agentic exploration (the whole
 From the **Agents** tab in the code-review UI, each provider exposes these settings:
 
 | Setting | Claude | Codex | Tour |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Model | yes (`--model`) | yes (`-m`) | yes (per engine) |
 | Reasoning effort | yes (`--effort`) | yes (`-c model_reasoning_effort=…`) | yes (per engine) |
 | Fast mode | no | yes (`-c service_tier=fast`) | Codex engine only |

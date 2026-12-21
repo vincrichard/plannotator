@@ -1,5 +1,9 @@
 import { describe, expect, mock, test } from "bun:test";
-import { resolveTargetAgent, resolveValidatedTargetAgent } from "./agent-switch";
+
+import {
+  resolveTargetAgent,
+  resolveValidatedTargetAgent,
+} from "./agent-switch";
 
 describe("OpenCode agent switch validation", () => {
   test("preserves no-agent defaults", () => {
@@ -11,10 +15,12 @@ describe("OpenCode agent switch validation", () => {
   test("normalizes no-agent defaults before validation", async () => {
     const agents = mock(async () => ({ data: [{ name: "build" }] }));
 
-    await expect(resolveValidatedTargetAgent({
-      client: { app: { agents } },
-      targetAgent: "disabled",
-    })).resolves.toBeUndefined();
+    await expect(
+      resolveValidatedTargetAgent({
+        client: { app: { agents } },
+        targetAgent: "disabled",
+      })
+    ).resolves.toBeUndefined();
 
     expect(agents).not.toHaveBeenCalled();
   });
@@ -29,11 +35,13 @@ describe("OpenCode agent switch validation", () => {
       tui: { showToast },
     };
 
-    await expect(resolveValidatedTargetAgent({
-      client,
-      targetAgent: "build",
-      directory: "/repo",
-    })).resolves.toBe("build");
+    await expect(
+      resolveValidatedTargetAgent({
+        client,
+        targetAgent: "build",
+        directory: "/repo",
+      })
+    ).resolves.toBe("build");
 
     expect(agents).toHaveBeenCalledWith({ query: { directory: "/repo" } });
     expect(showToast).not.toHaveBeenCalled();
@@ -48,19 +56,23 @@ describe("OpenCode agent switch validation", () => {
       tui: { showToast },
     };
 
-    await expect(resolveValidatedTargetAgent({
-      client,
-      targetAgent: "build",
-    })).resolves.toBeUndefined();
+    await expect(
+      resolveValidatedTargetAgent({
+        client,
+        targetAgent: "build",
+      })
+    ).resolves.toBeUndefined();
 
     expect(log).toHaveBeenCalledWith({
       level: "info",
-      message: '[Plannotator] Configured OpenCode agent "build" is not available; sending feedback without switching agents.',
+      message:
+        '[Plannotator] Configured OpenCode agent "build" is not available; sending feedback without switching agents.',
     });
     expect(showToast).toHaveBeenCalledWith({
       body: {
         title: "Plannotator",
-        message: 'Configured OpenCode agent "build" is not available; sending feedback without switching agents.',
+        message:
+          'Configured OpenCode agent "build" is not available; sending feedback without switching agents.',
         variant: "warning",
       },
     });
@@ -75,15 +87,18 @@ describe("OpenCode agent switch validation", () => {
       tui: { showToast },
     };
 
-    await expect(resolveValidatedTargetAgent({
-      client,
-      targetAgent: "build",
-      delivery: "plan-approval",
-    })).resolves.toBeUndefined();
+    await expect(
+      resolveValidatedTargetAgent({
+        client,
+        targetAgent: "build",
+        delivery: "plan-approval",
+      })
+    ).resolves.toBeUndefined();
 
     expect(log).toHaveBeenCalledWith({
       level: "info",
-      message: '[Plannotator] Configured OpenCode agent "build" is not available; approving the plan without switching agents.',
+      message:
+        '[Plannotator] Configured OpenCode agent "build" is not available; approving the plan without switching agents.',
     });
   });
 
@@ -97,10 +112,12 @@ describe("OpenCode agent switch validation", () => {
       tui: { showToast },
     };
 
-    await expect(resolveValidatedTargetAgent({
-      client,
-      targetAgent: "build",
-    })).resolves.toBeUndefined();
+    await expect(
+      resolveValidatedTargetAgent({
+        client,
+        targetAgent: "build",
+      })
+    ).resolves.toBeUndefined();
 
     expect(showToast).toHaveBeenCalled();
   });

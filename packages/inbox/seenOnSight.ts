@@ -16,10 +16,11 @@
  * first lines hides them (`onTop`).
  */
 
-import { useEffect, useRef } from 'react';
-import type { InboxMessageWire } from '@plannotator/core/inbox-types';
-import { isPersonReply } from './folding';
-import { pageInFront } from './sound';
+import type { InboxMessageWire } from "@plannotator/core/inbox-types";
+import { useEffect, useRef } from "react";
+
+import { isPersonReply } from "./folding";
+import { pageInFront } from "./sound";
 
 /** How long the first lines must stay on screen. */
 export const SEEN_DWELL_MS = 1000;
@@ -45,7 +46,11 @@ export interface FirstLines extends Span {
 }
 
 /** The first lines of a message: from the top of its sender row to 96 px under it, or its bottom when it is shorter. */
-export function firstLines(article: Span, senderTop: number | null, senderBottom: number | null): FirstLines {
+export function firstLines(
+  article: Span,
+  senderTop: number | null,
+  senderBottom: number | null
+): FirstLines {
   const top = senderTop ?? article.top;
   return {
     top,
@@ -60,7 +65,8 @@ export function firstLines(article: Span, senderTop: number | null, senderBottom
  * its side with the keyboard up), so a short view can still see a message.
  */
 export function requiredLines(lines: FirstLines, view: Span, band = 0): Span {
-  if (view.bottom - band - view.top >= lines.bottom - lines.top) return { top: lines.top, bottom: lines.bottom };
+  if (view.bottom - band - view.top >= lines.bottom - lines.top)
+    return { top: lines.top, bottom: lines.bottom };
   return { top: lines.top, bottom: lines.line };
 }
 
@@ -74,10 +80,15 @@ export function firstLinesInView(lines: Span, view: Span, band = 0): boolean {
  * The points to test for something drawn over the first lines: the middle
  * of the article's visible width, near the top of the lines and halfway down.
  */
-export function samplePoints(lines: Span, article: { left: number; right: number }, view: { left: number; right: number }): { x: number; y: number }[] {
+export function samplePoints(
+  lines: Span,
+  article: { left: number; right: number },
+  view: { left: number; right: number }
+): { x: number; y: number }[] {
   const left = Math.max(article.left, view.left);
   const right = Math.min(article.right, view.right);
-  const x = right > left ? (left + right) / 2 : (article.left + article.right) / 2;
+  const x =
+    right > left ? (left + right) / 2 : (article.left + article.right) / 2;
   const height = lines.bottom - lines.top;
   return [
     { x, y: lines.top + Math.min(8, height / 2) },
@@ -91,10 +102,14 @@ export function samplePoints(lines: Span, article: { left: number; right: number
  * carries no seqs (an older Inbox: the look then goes without the cap) or no
  * agent message.
  */
-export function latestAgentSeq(thread: { messages: readonly InboxMessageWire[] }): number | null {
-  if (thread.messages.some((m) => typeof m.seq !== 'number')) return null;
+export function latestAgentSeq(thread: {
+  messages: readonly InboxMessageWire[];
+}): number | null {
+  if (thread.messages.some((m) => typeof m.seq !== "number")) return null;
   let latest: number | null = null;
-  for (const message of thread.messages) if (message.author.kind === 'agent') latest = Math.max(latest ?? 0, message.seq!);
+  for (const message of thread.messages)
+    if (message.author.kind === "agent")
+      latest = Math.max(latest ?? 0, message.seq!);
   return latest;
 }
 
@@ -105,11 +120,19 @@ export function latestAgentSeq(thread: { messages: readonly InboxMessageWire[] }
  * message they answered is not waiting to be seen. Null `through`: the
  * thread carries no seqs (an older Inbox), and nothing is tracked.
  */
-export function unseenArrivals(messages: readonly InboxMessageWire[], through: number | null): InboxMessageWire[] {
+export function unseenArrivals(
+  messages: readonly InboxMessageWire[],
+  through: number | null
+): InboxMessageWire[] {
   if (through === null) return [];
   let floor = through;
-  for (const message of messages) if (isPersonReply(message) && typeof message.seq === 'number') floor = Math.max(floor, message.seq);
-  return messages.filter((m) => m.author.kind === 'agent' && typeof m.seq === 'number' && m.seq > floor);
+  for (const message of messages)
+    if (isPersonReply(message) && typeof message.seq === "number")
+      floor = Math.max(floor, message.seq);
+  return messages.filter(
+    (m) =>
+      m.author.kind === "agent" && typeof m.seq === "number" && m.seq > floor
+  );
 }
 
 /**
@@ -118,7 +141,10 @@ export function unseenArrivals(messages: readonly InboxMessageWire[], through: n
  * the first one still waits (the look never passes a message the person was
  * not shown: the store keeps one high-water mark per thread).
  */
-export function lookThrough(arrivals: readonly InboxMessageWire[], seen: ReadonlySet<string>): number | null {
+export function lookThrough(
+  arrivals: readonly InboxMessageWire[],
+  seen: ReadonlySet<string>
+): number | null {
   let through: number | null = null;
   for (const message of arrivals) {
     if (!seen.has(message.id)) break;
@@ -128,7 +154,9 @@ export function lookThrough(arrivals: readonly InboxMessageWire[], seen: Readonl
 }
 
 /** Scrolled to within AT_END_PX of the bottom. */
-export function atEnd(body: Pick<HTMLElement, 'scrollTop' | 'scrollHeight' | 'clientHeight'>): boolean {
+export function atEnd(
+  body: Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">
+): boolean {
   return body.scrollHeight - body.scrollTop - body.clientHeight <= AT_END_PX;
 }
 
@@ -142,7 +170,10 @@ export function followBy(lines: Span, view: Span, room = 12): number {
 
 /** A native modal dialog is open over the window (the Inbox's update and sound dialogs are `<dialog>`s). */
 function dialogOpen(): boolean {
-  return typeof document !== 'undefined' && document.querySelector('dialog[open]') !== null;
+  return (
+    typeof document !== "undefined" &&
+    document.querySelector("dialog[open]") !== null
+  );
 }
 
 /**
@@ -151,10 +182,18 @@ function dialogOpen(): boolean {
  * it sits is what counts.
  */
 function entranceShift(article: HTMLElement): number {
-  if (!article.hasAttribute('data-arrived') || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return 0;
+  if (
+    !article.hasAttribute("data-arrived") ||
+    typeof window === "undefined" ||
+    typeof window.getComputedStyle !== "function"
+  )
+    return 0;
   const transform = window.getComputedStyle(article).transform;
-  if (!transform || transform === 'none') return 0;
-  const values = /^matrix(3d)?\(([^)]*)\)$/.exec(transform)?.[2]?.split(',').map(Number);
+  if (!transform || transform === "none") return 0;
+  const values = /^matrix(3d)?\(([^)]*)\)$/
+    .exec(transform)?.[2]
+    ?.split(",")
+    .map(Number);
   if (!values) return 0;
   const ty = values.length === 16 ? values[13] : values[5];
   return ty !== undefined && Number.isFinite(ty) ? ty : 0;
@@ -164,9 +203,13 @@ function entranceShift(article: HTMLElement): number {
 export function measureFirstLines(article: HTMLElement): FirstLines {
   const shift = entranceShift(article);
   const box = article.getBoundingClientRect();
-  const sender = article.querySelector<HTMLElement>('.ib-sender, .ib-fline');
+  const sender = article.querySelector<HTMLElement>(".ib-sender, .ib-fline");
   const head = sender?.getBoundingClientRect() ?? null;
-  return firstLines({ top: box.top - shift, bottom: box.bottom - shift }, head ? head.top - shift : null, head ? head.bottom - shift : null);
+  return firstLines(
+    { top: box.top - shift, bottom: box.bottom - shift },
+    head ? head.top - shift : null,
+    head ? head.bottom - shift : null
+  );
 }
 
 /**
@@ -176,11 +219,13 @@ export function measureFirstLines(article: HTMLElement): FirstLines {
  * other checks decide alone.
  */
 function onTop(article: HTMLElement, lines: Span, view: DOMRect): boolean {
-  if (typeof document.elementFromPoint !== 'function') return true;
-  return samplePoints(lines, article.getBoundingClientRect(), view).every(({ x, y }) => {
-    const hit = document.elementFromPoint(x, y);
-    return hit !== null && article.contains(hit);
-  });
+  if (typeof document.elementFromPoint !== "function") return true;
+  return samplePoints(lines, article.getBoundingClientRect(), view).every(
+    ({ x, y }) => {
+      const hit = document.elementFromPoint(x, y);
+      return hit !== null && article.contains(hit);
+    }
+  );
 }
 
 export interface SeenOnSightOptions {
@@ -202,12 +247,18 @@ export interface SeenOnSightOptions {
  * the thread uncovered. Any break (scrolled away, the tab hidden, the window
  * behind, a cover) restarts that message's dwell.
  */
-export function useSeenOnSight({ bodyRef, candidates, covered, pill, onSeen }: SeenOnSightOptions): void {
+export function useSeenOnSight({
+  bodyRef,
+  candidates,
+  covered,
+  pill,
+  onSeen,
+}: SeenOnSightOptions): void {
   const onSeenRef = useRef(onSeen);
   onSeenRef.current = onSeen;
   const state = useRef({ covered, pill });
   state.current = { covered, pill };
-  const key = candidates.join(' ');
+  const key = candidates.join(" ");
   const evaluateRef = useRef<(() => void) | null>(null);
   const timersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   useEffect(() => {
@@ -233,7 +284,10 @@ export function useSeenOnSight({ bodyRef, candidates, covered, pill, onSeen }: S
     }
     const body = bodyRef.current;
     if (!body || candidates.length === 0) return;
-    const articleOf = (id: string) => body.querySelector<HTMLElement>(`[data-message-article="${CSS.escape(id)}"]`);
+    const articleOf = (id: string) =>
+      body.querySelector<HTMLElement>(
+        `[data-message-article="${CSS.escape(id)}"]`
+      );
     const showing = (id: string): boolean => {
       if (state.current.covered || dialogOpen() || !pageInFront()) return false;
       const article = articleOf(id);
@@ -258,25 +312,28 @@ export function useSeenOnSight({ bodyRef, candidates, covered, pill, onSeen }: S
             timers.delete(id);
             // Checked again at the end of the dwell: a dialog that opened meanwhile raises no event here.
             if (showing(id)) onSeenRef.current(id);
-          }, SEEN_DWELL_MS),
+          }, SEEN_DWELL_MS)
         );
       }
     };
     const observer =
-      typeof IntersectionObserver === 'function'
-        ? new IntersectionObserver(() => evaluate(), { root: body, threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] })
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver(() => evaluate(), {
+            root: body,
+            threshold: [0, 0.1, 0.25, 0.5, 0.75, 1],
+          })
         : null;
     for (const id of candidates) {
       const article = articleOf(id);
       if (article) observer?.observe(article);
     }
-    body.addEventListener('scroll', evaluate, { passive: true });
-    window.addEventListener('resize', evaluate);
-    window.addEventListener('focus', evaluate);
-    window.addEventListener('blur', evaluate);
-    document.addEventListener('visibilitychange', evaluate);
+    body.addEventListener("scroll", evaluate, { passive: true });
+    window.addEventListener("resize", evaluate);
+    window.addEventListener("focus", evaluate);
+    window.addEventListener("blur", evaluate);
+    document.addEventListener("visibilitychange", evaluate);
     // A dialog closing hands focus back inside the page.
-    document.addEventListener('focusin', evaluate);
+    document.addEventListener("focusin", evaluate);
     // A sheet, a popover or the toast opening or closing over the first lines
     // raises none of the events above: look again while there is something to see.
     const recheck = setInterval(evaluate, RECHECK_MS);
@@ -286,12 +343,12 @@ export function useSeenOnSight({ bodyRef, candidates, covered, pill, onSeen }: S
       evaluateRef.current = null;
       clearInterval(recheck);
       observer?.disconnect();
-      body.removeEventListener('scroll', evaluate);
-      window.removeEventListener('resize', evaluate);
-      window.removeEventListener('focus', evaluate);
-      window.removeEventListener('blur', evaluate);
-      document.removeEventListener('visibilitychange', evaluate);
-      document.removeEventListener('focusin', evaluate);
+      body.removeEventListener("scroll", evaluate);
+      window.removeEventListener("resize", evaluate);
+      window.removeEventListener("focus", evaluate);
+      window.removeEventListener("blur", evaluate);
+      document.removeEventListener("visibilitychange", evaluate);
+      document.removeEventListener("focusin", evaluate);
     };
     // The candidates by their ids (a new list each render).
     // eslint-disable-next-line react-hooks/exhaustive-deps

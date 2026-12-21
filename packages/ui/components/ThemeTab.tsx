@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { useTheme } from './ThemeProvider';
-import { THEME_MODES } from './themeModes';
-import { themesForHalf, type ThemeHalf } from '../utils/themeRegistry';
-import { configStore } from '../config/configStore';
-import { useConfigValue } from '../config/useConfig';
-import { faviconDataUrl, type FaviconStyle } from '@plannotator/core/favicon';
+import { faviconDataUrl, type FaviconStyle } from "@plannotator/core/favicon";
+import React, { useEffect, useState } from "react";
+
+import { configStore } from "../config/configStore";
+import { useConfigValue } from "../config/useConfig";
+import { themesForHalf, type ThemeHalf } from "../utils/themeRegistry";
+import { THEME_MODES } from "./themeModes";
+import { useTheme } from "./ThemeProvider";
 
 interface ThemeTabProps {
   onPreview?: () => void;
@@ -12,18 +13,28 @@ interface ThemeTabProps {
 }
 
 const HALVES: { id: ThemeHalf; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
 ];
 
 const FAVICON_STYLES: { id: FaviconStyle; label: string }[] = [
-  { id: 'totman', label: 'Totman' },
-  { id: 'classic', label: 'Classic P' },
+  { id: "totman", label: "Totman" },
+  { id: "classic", label: "Classic P" },
 ];
 
 const SyntaxLinesIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h7" />
+  <svg
+    className={className}
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2.5}
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M4 6h16M4 12h16M4 18h7"
+    />
   </svg>
 );
 
@@ -33,22 +44,28 @@ const SyntaxLinesIcon: React.FC<{ className?: string }> = ({ className }) => (
  * the group carries its own accessible name and two unlabelled image buttons are
  * never all a screen reader gets.
  */
-const FaviconStyleControl: React.FC<{ selected: FaviconStyle }> = ({ selected }) => (
+const FaviconStyleControl: React.FC<{ selected: FaviconStyle }> = ({
+  selected,
+}) => (
   <div className="flex gap-1" role="group" aria-label="Favicon style">
     {FAVICON_STYLES.map(({ id, label }) => (
       <button
         key={id}
         type="button"
         aria-pressed={selected === id}
-        onClick={() => configStore.set('faviconStyle', id)}
-        className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+        onClick={() => configStore.set("faviconStyle", id)}
+        className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
           selected === id
-            ? 'bg-primary text-primary-foreground'
-            : 'bg-muted text-muted-foreground hover:text-foreground'
+            ? "bg-primary text-primary-foreground"
+            : "bg-muted text-muted-foreground hover:text-foreground"
         }`}
       >
         <span className="flex items-center gap-1.5">
-          <img src={faviconDataUrl(id)} alt="" className="w-5 h-5 rounded-sm shrink-0" />
+          <img
+            src={faviconDataUrl(id)}
+            alt=""
+            className="h-5 w-5 shrink-0 rounded-sm"
+          />
           {label}
         </span>
       </button>
@@ -67,27 +84,33 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
     preferredMode,
     manageFavicon,
   } = useTheme();
-  const faviconStyle = useConfigValue('faviconStyle');
+  const faviconStyle = useConfigValue("faviconStyle");
 
   // Which half the grid assigns to. Follows the mode you are actually seeing,
   // so opening Settings in dark mode edits the dark half first.
   const [half, setHalf] = useState<ThemeHalf>(preferredMode);
   useEffect(() => setHalf(preferredMode), [preferredMode]);
 
-  const pair: Record<ThemeHalf, string> = { light: lightTheme, dark: darkTheme };
+  const pair: Record<ThemeHalf, string> = {
+    light: lightTheme,
+    dark: darkTheme,
+  };
   const themes = themesForHalf(availableThemes, half);
-  const nameOf = (id: string) => availableThemes.find(theme => theme.id === id)?.name ?? id;
+  const nameOf = (id: string) =>
+    availableThemes.find((theme) => theme.id === id)?.name ?? id;
 
   const summary = (
-    <div className={`flex items-center gap-1.5 text-[11px] text-muted-foreground ${compact ? '' : 'flex-wrap'}`}>
+    <div
+      className={`text-muted-foreground flex items-center gap-1.5 text-[11px] ${compact ? "" : "flex-wrap"}`}
+    >
       {HALVES.map(({ id, label }, index) => (
         <React.Fragment key={id}>
           {index > 0 && <span className="text-muted-foreground/40">·</span>}
           <button
             onClick={() => setHalf(id)}
             title={`Assign the ${label.toLowerCase()} theme`}
-            className={`rounded px-1 py-0.5 transition-colors hover:bg-muted ${
-              half === id ? 'text-foreground' : ''
+            className={`hover:bg-muted rounded px-1 py-0.5 transition-colors ${
+              half === id ? "text-foreground" : ""
             }`}
           >
             <span className="text-muted-foreground/70">{label}: </span>
@@ -99,24 +122,28 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
   );
 
   return (
-    <div className={compact ? '' : 'space-y-5'}>
+    <div className={compact ? "" : "space-y-5"}>
       {/* Mode */}
-      <div className={compact ? 'flex items-center gap-3 mb-2' : 'space-y-2'}>
-        {!compact && <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Mode</label>}
+      <div className={compact ? "mb-2 flex items-center gap-3" : "space-y-2"}>
+        {!compact && (
+          <label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+            Mode
+          </label>
+        )}
         <div className="flex gap-1">
           {THEME_MODES.map(({ id, label, Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setMode(id)}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 mode === id
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted text-muted-foreground hover:text-foreground'
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
               }`}
             >
               <span className="flex items-center gap-1.5">
-                <Icon className="w-3 h-3" />
+                <Icon className="h-3 w-3" />
                 {label}
               </span>
             </button>
@@ -124,12 +151,14 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
         </div>
         {!compact && manageFavicon && (
           <div className="space-y-1.5 pt-1">
-            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Favicon</label>
+            <label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+              Favicon
+            </label>
             <FaviconStyleControl selected={faviconStyle} />
           </div>
         )}
         {!compact && (
-          <p className="text-[11px] text-muted-foreground/70">
+          <p className="text-muted-foreground/70 text-[11px]">
             System follows your OS and switches between the two themes below.
           </p>
         )}
@@ -142,20 +171,22 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
       </div>
 
       {/* Theme pair */}
-      <div className={compact ? 'space-y-2' : 'space-y-3'}>
+      <div className={compact ? "space-y-2" : "space-y-3"}>
         {!compact && (
           <>
-            <div className="flex items-center justify-between border-t border-border pt-5">
-              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Theme</label>
+            <div className="border-border flex items-center justify-between border-t pt-5">
+              <label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                Theme
+              </label>
               <div className="flex items-center gap-3">
-                <span className="text-[10px] text-muted-foreground/70 flex items-center gap-1">
-                  <SyntaxLinesIcon className="w-2.5 h-2.5" />
-                  = matched syntax colors
+                <span className="text-muted-foreground/70 flex items-center gap-1 text-[10px]">
+                  <SyntaxLinesIcon className="h-2.5 w-2.5" />= matched syntax
+                  colors
                 </span>
                 {onPreview && (
                   <button
                     onClick={onPreview}
-                    className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 hover:border-primary/40 transition-colors"
+                    className="bg-primary/10 text-primary border-primary/20 hover:bg-primary/20 hover:border-primary/40 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors"
                   >
                     Preview Mode
                   </button>
@@ -168,8 +199,10 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
 
         {/* Which half the grid assigns to */}
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-muted-foreground/70">Assigning</span>
-          <div className="flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5">
+          <span className="text-muted-foreground/70 text-[11px]">
+            Assigning
+          </span>
+          <div className="bg-muted/50 flex items-center gap-0.5 rounded-lg p-0.5">
             {HALVES.map(({ id, label }) => (
               <button
                 key={id}
@@ -177,8 +210,8 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
                 aria-pressed={half === id}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
                   half === id
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {label} theme
@@ -187,42 +220,65 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
           </div>
         </div>
 
-        <div className={`grid gap-2 overflow-y-auto pr-1 ${compact ? 'grid-cols-4' : 'grid-cols-3'}`}>
-          {themes.map(theme => {
+        <div
+          className={`grid gap-2 overflow-y-auto pr-1 ${compact ? "grid-cols-4" : "grid-cols-3"}`}
+        >
+          {themes.map((theme) => {
             const isSelected = pair[half] === theme.id;
             const colors = theme.colors[half];
             return (
               <button
                 key={theme.id}
                 onClick={() => setHalfTheme(half, theme.id)}
-                className={`relative p-2 rounded-md border text-left transition-colors ${
+                className={`relative rounded-md border p-2 text-left transition-colors ${
                   isSelected
-                    ? 'border-primary bg-primary/5'
-                    : 'border-border hover:border-muted-foreground/30 hover:bg-muted/30'
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:border-muted-foreground/30 hover:bg-muted/30"
                 }`}
               >
                 {/* Syntax highlighting badge */}
                 {theme.syntaxHighlighting && (
-                  <div className="absolute top-1 right-1" title="Matched syntax highlighting in diffs">
-                    <SyntaxLinesIcon className="w-2.5 h-2.5 text-muted-foreground/50" />
+                  <div
+                    className="absolute top-1 right-1"
+                    title="Matched syntax highlighting in diffs"
+                  >
+                    <SyntaxLinesIcon className="text-muted-foreground/50 h-2.5 w-2.5" />
                   </div>
                 )}
                 {/* Color swatches */}
-                <div className="flex gap-1 mb-1.5">
-                  {[colors.primary, colors.secondary, colors.accent, colors.background, colors.foreground].map((color, i) => (
+                <div className="mb-1.5 flex gap-1">
+                  {[
+                    colors.primary,
+                    colors.secondary,
+                    colors.accent,
+                    colors.background,
+                    colors.foreground,
+                  ].map((color, i) => (
                     <div
                       key={i}
-                      className="w-3 h-3 rounded-full border border-border/50"
+                      className="border-border/50 h-3 w-3 rounded-full border"
                       style={{ backgroundColor: color }}
                     />
                   ))}
                 </div>
                 {/* Name + checkmark */}
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-foreground truncate">{theme.name}</span>
+                  <span className="text-foreground truncate text-xs">
+                    {theme.name}
+                  </span>
                   {isSelected && (
-                    <svg className="w-3 h-3 text-primary flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    <svg
+                      className="text-primary h-3 w-3 flex-shrink-0"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={3}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M5 13l4 4L19 7"
+                      />
                     </svg>
                   )}
                 </div>

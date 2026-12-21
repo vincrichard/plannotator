@@ -1,31 +1,46 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { INBOX_SOUND_MAX_VOLUME, INBOX_SOUND_MIN_VOLUME } from '@plannotator/core/inbox-types';
-import type { InboxSound } from '../sound';
-import type { AgentToolHost, SettingsModel } from '../api';
-import { formatBytes, formatCount, plural, tildePath } from '../format';
-import { HARNESSES, type ConnectContext } from '../harnesses';
-import { HostMark, Icon, type IconName } from '../icons';
-import { ConnectPicker } from './ConnectPicker';
-import { AgentsSettings } from './AgentsSettings';
-import type { InboxAgentsModel } from '@plannotator/core/inbox-types';
-import { DevicesSection, devicesNeedAttention, usePhones } from './Devices';
-import { SidebarTrigger } from '../shell/sidebar';
-import { useInboxTheme } from '../theme';
-import { SETTINGS_SECTION_LABEL, SETTINGS_SECTIONS, settingsHash, type SettingsSection } from '../settingsRoute';
+import {
+  INBOX_SOUND_MAX_VOLUME,
+  INBOX_SOUND_MIN_VOLUME,
+} from "@plannotator/core/inbox-types";
+import type { InboxAgentsModel } from "@plannotator/core/inbox-types";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+
+import type { AgentToolHost, SettingsModel } from "../api";
+import { formatBytes, formatCount, plural, tildePath } from "../format";
+import { HARNESSES, type ConnectContext } from "../harnesses";
+import { HostMark, Icon, type IconName } from "../icons";
+import {
+  SETTINGS_SECTION_LABEL,
+  SETTINGS_SECTIONS,
+  settingsHash,
+  type SettingsSection,
+} from "../settingsRoute";
+import { SidebarTrigger } from "../shell/sidebar";
+import type { InboxSound } from "../sound";
+import { useInboxTheme } from "../theme";
+import { AgentsSettings } from "./AgentsSettings";
+import { ConnectPicker } from "./ConnectPicker";
+import { DevicesSection, devicesNeedAttention, usePhones } from "./Devices";
 
 const TOOL_HOSTS: { host: AgentToolHost; name: string }[] = [
-  { host: 'claude-code', name: 'Claude Code' },
-  { host: 'pi', name: 'Pi' },
-  { host: 'opencode', name: 'OpenCode' },
+  { host: "claude-code", name: "Claude Code" },
+  { host: "pi", name: "Pi" },
+  { host: "opencode", name: "OpenCode" },
 ];
 
 const SECTION_ICON: Record<SettingsSection, IconName> = {
-  general: 'settings',
-  agents: 'chip',
-  devices: 'phone',
-  archived: 'archive',
-  storage: 'disk',
-  about: 'info',
+  general: "settings",
+  agents: "chip",
+  devices: "phone",
+  archived: "archive",
+  storage: "disk",
+  about: "info",
 };
 
 /** Projects listed before the rest fold under "N more projects". */
@@ -39,7 +54,7 @@ export interface SettingsPageProps {
   /** Over your tailnet: the switch, and whether a change is in flight. */
   onToggleTailscale: (next: boolean, replaceExposed?: boolean) => void;
   tailscaleBusy: boolean;
-  permission: NotificationPermission | 'unsupported';
+  permission: NotificationPermission | "unsupported";
   onToggleNotifications: (next: boolean) => void;
   /** Delete a thread or a project with its files as they were sent (blobs no other thread uses). */
   onDeleteThread: (threadId: string) => Promise<void>;
@@ -72,16 +87,40 @@ export interface SettingsPageProps {
   onAgents?: (next: InboxAgentsModel) => void;
 }
 
-const PERMISSION_LABEL: Record<NotificationPermission | 'unsupported', string> = {
-  granted: 'Allowed in this browser',
-  default: 'Not allowed in this browser yet',
-  denied: 'Blocked in this browser',
-  unsupported: 'This browser cannot show notifications',
-};
+const PERMISSION_LABEL: Record<NotificationPermission | "unsupported", string> =
+  {
+    granted: "Allowed in this browser",
+    default: "Not allowed in this browser yet",
+    denied: "Blocked in this browser",
+    unsupported: "This browser cannot show notifications",
+  };
 
 /** A row's switch, named by its visible title. */
-function Switch({ on, labelledBy, label, disabled, onClick }: { on: boolean; labelledBy?: string; label?: string; disabled?: boolean; onClick: () => void }) {
-  return <button type="button" role="switch" className="ib-sw" aria-checked={on} aria-labelledby={labelledBy} aria-label={label} disabled={disabled} onClick={onClick} />;
+function Switch({
+  on,
+  labelledBy,
+  label,
+  disabled,
+  onClick,
+}: {
+  on: boolean;
+  labelledBy?: string;
+  label?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="ib-sw"
+      aria-checked={on}
+      aria-labelledby={labelledBy}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+    />
+  );
 }
 
 /**
@@ -107,17 +146,19 @@ function SoundRow({ sound }: { sound: InboxSound }) {
       soundRef.current.preview(next);
       void soundRef.current.setVolume(next);
     };
-    el.addEventListener('change', release);
-    return () => el.removeEventListener('change', release);
+    el.addEventListener("change", release);
+    return () => el.removeEventListener("change", release);
   }, []);
   return (
     <>
-      <div className="ib-prow" data-settings-sound={enabled ? 'on' : 'off'}>
+      <div className="ib-prow" data-settings-sound={enabled ? "on" : "off"}>
         <span className="ib-txt">
           <span className="ib-l" id="ib-sound-label">
             Play a sound
           </span>
-          <span className="ib-desc">When an agent asks you, while no Inbox tab is in front</span>
+          <span className="ib-desc">
+            When an agent asks you, while no Inbox tab is in front
+          </span>
         </span>
         <span className="ib-ctl">
           <input
@@ -136,17 +177,25 @@ function SoundRow({ sound }: { sound: InboxSound }) {
           <button
             type="button"
             className="ib-btn ib-sm ib-icon"
-            aria-label={sound.playing ? 'Playing…' : 'Play the sound'}
+            aria-label={sound.playing ? "Playing…" : "Play the sound"}
             data-sound-play=""
             onClick={() => sound.preview(live)}
           >
             <Icon name="play" />
           </button>
-          <Switch on={enabled} labelledBy="ib-sound-label" onClick={() => void sound.setEnabled(!enabled)} />
+          <Switch
+            on={enabled}
+            labelledBy="ib-sound-label"
+            onClick={() => void sound.setEnabled(!enabled)}
+          />
         </span>
       </div>
       {enabled && !sound.armed && (
-        <div className="ib-callout ib-in-card" role="status" data-sound-click-hint="">
+        <div
+          className="ib-callout ib-in-card"
+          role="status"
+          data-sound-click-hint=""
+        >
           <Icon name="clickHere" />
           <span>Click once in this tab to allow sound.</span>
         </div>
@@ -156,9 +205,9 @@ function SoundRow({ sound }: { sound: InboxSound }) {
 }
 
 const THEME_CHOICES = [
-  { id: 'light', label: 'Light', icon: 'sun' },
-  { id: 'dark', label: 'Dark', icon: 'moon' },
-  { id: 'system', label: 'Match system', icon: 'system' },
+  { id: "light", label: "Light", icon: "sun" },
+  { id: "dark", label: "Dark", icon: "moon" },
+  { id: "system", label: "Match system", icon: "system" },
 ] as const;
 
 /**
@@ -174,15 +223,20 @@ function GeneralSection({
   sound,
 }: {
   settings: SettingsModel;
-  permission: NotificationPermission | 'unsupported';
+  permission: NotificationPermission | "unsupported";
   onToggleNotifications: (next: boolean) => void;
   sound?: InboxSound;
 }) {
   const { mode, shown, choose } = useInboxTheme();
-  const notificationsOn = settings.notifications.enabled && permission === 'granted';
+  const notificationsOn =
+    settings.notifications.enabled && permission === "granted";
   return (
     <>
-      <section className="ib-sgroup" data-settings-theme={mode} aria-labelledby="ib-g-appearance">
+      <section
+        className="ib-sgroup"
+        data-settings-theme={mode}
+        aria-labelledby="ib-g-appearance"
+      >
         <h2 id="ib-g-appearance">Appearance</h2>
         <div className="ib-card">
           <div className="ib-prow">
@@ -191,14 +245,30 @@ function GeneralSection({
                 Theme
               </span>
               <span className="ib-desc">
-                {mode === 'system' ? `Follows this computer, ${shown} now. Also plan review, code review and annotate.` : 'Also plan review, code review and annotate.'}
+                {mode === "system"
+                  ? `Follows this computer, ${shown} now. Also plan review, code review and annotate.`
+                  : "Also plan review, code review and annotate."}
               </span>
             </span>
             <span className="ib-ctl">
-              <span className="ib-seg" role="radiogroup" aria-labelledby="ib-theme-label">
+              <span
+                className="ib-seg"
+                role="radiogroup"
+                aria-labelledby="ib-theme-label"
+              >
                 {THEME_CHOICES.map((choice) => (
-                  <label key={choice.id} className="ib-seg-o" data-on={mode === choice.id ? '' : undefined}>
-                    <input type="radio" name="ib-theme" value={choice.id} checked={mode === choice.id} onChange={() => choose(choice.id)} />
+                  <label
+                    key={choice.id}
+                    className="ib-seg-o"
+                    data-on={mode === choice.id ? "" : undefined}
+                  >
+                    <input
+                      type="radio"
+                      name="ib-theme"
+                      value={choice.id}
+                      checked={mode === choice.id}
+                      onChange={() => choose(choice.id)}
+                    />
                     <Icon name={choice.icon} size={14} />
                     {choice.label}
                   </label>
@@ -208,7 +278,11 @@ function GeneralSection({
           </div>
         </div>
       </section>
-      <section className="ib-sgroup" data-settings-notifications="" aria-labelledby="ib-g-attention">
+      <section
+        className="ib-sgroup"
+        data-settings-notifications=""
+        aria-labelledby="ib-g-attention"
+      >
         <h2 id="ib-g-attention">When an agent asks you</h2>
         <div className="ib-card">
           <div className="ib-prow">
@@ -216,28 +290,39 @@ function GeneralSection({
               <span className="ib-l" id="ib-notify-label">
                 Desktop notifications
               </span>
-              <span className="ib-desc">For questions and stops · {PERMISSION_LABEL[permission]}</span>
+              <span className="ib-desc">
+                For questions and stops · {PERMISSION_LABEL[permission]}
+              </span>
             </span>
             <span className="ib-ctl">
               <Switch
                 on={notificationsOn}
                 labelledBy="ib-notify-label"
-                disabled={permission === 'unsupported' || permission === 'denied'}
+                disabled={
+                  permission === "unsupported" || permission === "denied"
+                }
                 onClick={() => onToggleNotifications(!notificationsOn)}
               />
             </span>
           </div>
-          {permission === 'denied' && (
-            <div className="ib-callout ib-warn ib-in-card" data-notifications-blocked="">
+          {permission === "denied" && (
+            <div
+              className="ib-callout ib-warn ib-in-card"
+              data-notifications-blocked=""
+            >
               <Icon name="warn" />
-              <span>This browser blocks notifications for this page: allow them in its site settings, then reload.</span>
+              <span>
+                This browser blocks notifications for this page: allow them in
+                its site settings, then reload.
+              </span>
             </div>
           )}
           {sound && <SoundRow sound={sound} />}
         </div>
         <div className="ib-note">
           <Icon name="info" />
-          Notifications are allowed per address, so a browser on another device asks once there.
+          Notifications are allowed per address, so a browser on another device
+          asks once there.
         </div>
       </section>
     </>
@@ -276,13 +361,17 @@ function AgentsSection({
       <section className="ib-sgroup" aria-labelledby="ib-g-tool">
         <h2 id="ib-g-tool">The Inbox in your agent&apos;s tools</h2>
         <p>
-          Lets an agent send, read and wait for replies from its own tool list. Pi and OpenCode send every tool&apos;s definition with each request, so they start
-          off.
+          Lets an agent send, read and wait for replies from its own tool list.
+          Pi and OpenCode send every tool&apos;s definition with each request,
+          so they start off.
         </p>
         {env !== null && (
           <div className="ib-callout" data-tool-locked="">
             <Icon name="lock" />
-            <span>PLANNOTATOR_INBOX_TOOL is set in this Inbox&apos;s environment, so every host is {env ? 'on' : 'off'}.</span>
+            <span>
+              PLANNOTATOR_INBOX_TOOL is set in this Inbox&apos;s environment, so
+              every host is {env ? "on" : "off"}.
+            </span>
           </div>
         )}
         <div className="ib-card">
@@ -295,7 +384,12 @@ function AgentsSection({
                   <span className="ib-l">{name}</span>
                 </span>
                 <span className="ib-ctl">
-                  <Switch on={on} label={`The Inbox tool in ${name}`} disabled={env !== null} onClick={() => onToggleTool(host, !on)} />
+                  <Switch
+                    on={on}
+                    label={`The Inbox tool in ${name}`}
+                    disabled={env !== null}
+                    onClick={() => onToggleTool(host, !on)}
+                  />
                 </span>
               </div>
             );
@@ -304,14 +398,27 @@ function AgentsSection({
         {env === null && (
           <div className="ib-note">
             <Icon name="info" />
-            Applies to the next session. Sessions already running keep what they started with.
+            Applies to the next session. Sessions already running keep what they
+            started with.
           </div>
         )}
       </section>
       <section className="ib-sgroup" aria-labelledby="ib-g-connect">
         <h2 id="ib-g-connect">Connect an agent</h2>
-        <p>Agents on this computer reach the Inbox at 127.0.0.1, and it keeps its port between runs when it can.</p>
-        <div className="ib-card ib-card-pad">{context && <ConnectPicker harnesses={HARNESSES} initial="other" context={context} compact />}</div>
+        <p>
+          Agents on this computer reach the Inbox at 127.0.0.1, and it keeps its
+          port between runs when it can.
+        </p>
+        <div className="ib-card ib-card-pad">
+          {context && (
+            <ConnectPicker
+              harnesses={HARNESSES}
+              initial="other"
+              context={context}
+              compact
+            />
+          )}
+        </div>
       </section>
     </>
   );
@@ -322,27 +429,39 @@ function AgentsSection({
  * Click again" for a few seconds, a second one deletes. Nothing is undone
  * once deleted, so one stray click never removes a project.
  */
-function DeleteLink({ label, what, onDelete }: { label: string; what: string; onDelete: () => Promise<void> }) {
-  const [state, setState] = useState<'idle' | 'confirm' | 'busy'>('idle');
+function DeleteLink({
+  label,
+  what,
+  onDelete,
+}: {
+  label: string;
+  what: string;
+  onDelete: () => Promise<void>;
+}) {
+  const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
   useEffect(() => {
-    if (state !== 'confirm') return;
-    const timer = setTimeout(() => setState('idle'), 4000);
+    if (state !== "confirm") return;
+    const timer = setTimeout(() => setState("idle"), 4000);
     return () => clearTimeout(timer);
   }, [state]);
   return (
     <button
       type="button"
-      className={`ib-del-l${state === 'confirm' ? ' ib-confirm' : ''}`}
-      disabled={state === 'busy'}
-      aria-label={state === 'confirm' ? `Delete ${what}: click again to delete` : `${label}: ${what}`}
+      className={`ib-del-l${state === "confirm" ? " ib-confirm" : ""}`}
+      disabled={state === "busy"}
+      aria-label={
+        state === "confirm"
+          ? `Delete ${what}: click again to delete`
+          : `${label}: ${what}`
+      }
       onClick={() => {
-        if (state === 'idle') return setState('confirm');
-        if (state !== 'confirm') return;
-        setState('busy');
-        onDelete().finally(() => setState('idle'));
+        if (state === "idle") return setState("confirm");
+        if (state !== "confirm") return;
+        setState("busy");
+        onDelete().finally(() => setState("idle"));
       }}
     >
-      {state === 'confirm' ? 'Delete? Click again' : label}
+      {state === "confirm" ? "Delete? Click again" : label}
     </button>
   );
 }
@@ -352,13 +471,17 @@ function StoreTable({
   onDeleteThread,
   onDeleteProject,
 }: {
-  store: SettingsModel['store'];
+  store: SettingsModel["store"];
   onDeleteThread: (threadId: string) => Promise<void>;
   onDeleteProject: (projectId: string) => Promise<void>;
 }) {
-  const [open, setOpen] = useState<string | null>(store.projects[0]?.id ?? null);
+  const [open, setOpen] = useState<string | null>(
+    store.projects[0]?.id ?? null
+  );
   const [showAll, setShowAll] = useState(false);
-  const shown = showAll ? store.projects : store.projects.slice(0, SHOWN_PROJECTS);
+  const shown = showAll
+    ? store.projects
+    : store.projects.slice(0, SHOWN_PROJECTS);
   const rest = store.projects.slice(SHOWN_PROJECTS);
   return (
     <table className="ib-stbl">
@@ -368,24 +491,44 @@ function StoreTable({
           return [
             <tr key={project.id} data-store-project={project.name}>
               <td>
-                <button type="button" className="ib-fold" onClick={() => setOpen(isOpen ? null : project.id)} aria-expanded={isOpen}>
-                  <Icon name={isOpen ? 'chevD' : 'chevR'} size={13} /> {project.name}
+                <button
+                  type="button"
+                  className="ib-fold"
+                  onClick={() => setOpen(isOpen ? null : project.id)}
+                  aria-expanded={isOpen}
+                >
+                  <Icon name={isOpen ? "chevD" : "chevR"} size={13} />{" "}
+                  {project.name}
                 </button>
               </td>
-              <td className="ib-n ib-n-threads">{plural(project.threads.length, 'thread')}</td>
+              <td className="ib-n ib-n-threads">
+                {plural(project.threads.length, "thread")}
+              </td>
               <td className="ib-n">{formatBytes(project.bytes)}</td>
               <td className="ib-a">
-                <DeleteLink label="Delete project" what={project.name} onDelete={() => onDeleteProject(project.id)} />
+                <DeleteLink
+                  label="Delete project"
+                  what={project.name}
+                  onDelete={() => onDeleteProject(project.id)}
+                />
               </td>
             </tr>,
             ...(isOpen
               ? project.threads.map((thread) => (
-                  <tr key={thread.thread_id} className="ib-sub" data-store-thread={thread.thread_id}>
-                    <td>{thread.subject ?? '(no subject)'}</td>
+                  <tr
+                    key={thread.thread_id}
+                    className="ib-sub"
+                    data-store-thread={thread.thread_id}
+                  >
+                    <td>{thread.subject ?? "(no subject)"}</td>
                     <td className="ib-n ib-n-threads" />
                     <td className="ib-n">{formatBytes(thread.bytes)}</td>
                     <td className="ib-a">
-                      <DeleteLink label="Delete thread" what={thread.subject ?? 'this thread'} onDelete={() => onDeleteThread(thread.thread_id)} />
+                      <DeleteLink
+                        label="Delete thread"
+                        what={thread.subject ?? "this thread"}
+                        onDelete={() => onDeleteThread(thread.thread_id)}
+                      />
                     </td>
                   </tr>
                 ))
@@ -395,12 +538,24 @@ function StoreTable({
         {!showAll && rest.length > 0 && (
           <tr>
             <td>
-              <button type="button" className="ib-fold" onClick={() => setShowAll(true)}>
-                <Icon name="chevR" size={13} /> {plural(rest.length, 'more project')}
+              <button
+                type="button"
+                className="ib-fold"
+                onClick={() => setShowAll(true)}
+              >
+                <Icon name="chevR" size={13} />{" "}
+                {plural(rest.length, "more project")}
               </button>
             </td>
-            <td className="ib-n ib-n-threads">{plural(rest.reduce((n, p) => n + p.threads.length, 0), 'thread')}</td>
-            <td className="ib-n">{formatBytes(rest.reduce((n, p) => n + p.bytes, 0))}</td>
+            <td className="ib-n ib-n-threads">
+              {plural(
+                rest.reduce((n, p) => n + p.threads.length, 0),
+                "thread"
+              )}
+            </td>
+            <td className="ib-n">
+              {formatBytes(rest.reduce((n, p) => n + p.bytes, 0))}
+            </td>
             <td className="ib-a" />
           </tr>
         )}
@@ -410,12 +565,14 @@ function StoreTable({
 }
 
 const LEDE: Record<SettingsSection, string> = {
-  general: 'How the Inbox looks, and how it gets your attention.',
-  agents: "How each agent on this computer reaches the Inbox and learns when to use it. A change applies to that agent's next session; sessions already running keep what they started with.",
-  devices: 'Your phone, and browsers on your other devices.',
-  archived: 'Threads you archived stay out of the list. Unarchive one to put it back and open it.',
-  storage: '',
-  about: 'The version, and how Plannotator keeps itself up to date.',
+  general: "How the Inbox looks, and how it gets your attention.",
+  agents:
+    "How each agent on this computer reaches the Inbox and learns when to use it. A change applies to that agent's next session; sessions already running keep what they started with.",
+  devices: "Your phone, and browsers on your other devices.",
+  archived:
+    "Threads you archived stay out of the list. Unarchive one to put it back and open it.",
+  storage: "",
+  about: "The version, and how Plannotator keeps itself up to date.",
 };
 
 /**
@@ -449,10 +606,11 @@ export function SettingsPage(props: SettingsPageProps) {
     onRetry,
     phone = false,
   } = props;
-  const section: SettingsSection | null = props.section ?? (phone ? null : 'general');
+  const section: SettingsSection | null =
+    props.section ?? (phone ? null : "general");
   const phonesOn = settings?.phones === true;
   const phones = usePhones(phonesOn);
-  const via = settings?.via ?? 'local';
+  const via = settings?.via ?? "local";
   const { mode } = useInboxTheme();
   const heading = useRef<HTMLHeadingElement>(null);
   const firstSection = useRef(true);
@@ -469,50 +627,95 @@ export function SettingsPage(props: SettingsPageProps) {
       return;
     }
     if (section === null) {
-      if (left) list.current?.querySelector<HTMLElement>(`[data-settings-link="${left}"]`)?.focus();
+      if (left)
+        list.current
+          ?.querySelector<HTMLElement>(`[data-settings-link="${left}"]`)
+          ?.focus();
       return;
     }
     heading.current?.focus();
   }, [section]);
 
-  const devicesDot = devicesNeedAttention(phonesOn ? phones : null, settings?.tailscale);
+  const devicesDot = devicesNeedAttention(
+    phonesOn ? phones : null,
+    settings?.tailscale
+  );
   const loadFailed = !settings && error !== null;
 
   const go = (next: SettingsSection | null) => (event: MouseEvent) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    )
+      return;
     event.preventDefault();
     onSection?.(next);
   };
 
   const badge = (id: SettingsSection): ReactNode => {
-    if (id === 'archived' && archivedTotal) return <span className="ib-scount">{formatCount(archivedTotal)}</span>;
-    if (id === 'about' && aboutDot) return <span className="ib-dot" aria-label="A new version is available" role="img" />;
-    if (id === 'devices' && devicesDot) return <span className="ib-dot ib-warn" aria-label="Something here is not working" role="img" />;
+    if (id === "archived" && archivedTotal)
+      return <span className="ib-scount">{formatCount(archivedTotal)}</span>;
+    if (id === "about" && aboutDot)
+      return (
+        <span
+          className="ib-dot"
+          aria-label="A new version is available"
+          role="img"
+        />
+      );
+    if (id === "devices" && devicesDot)
+      return (
+        <span
+          className="ib-dot ib-warn"
+          aria-label="Something here is not working"
+          role="img"
+        />
+      );
     return null;
   };
 
   /** The phone list's value beside each section. */
   const value = (id: SettingsSection): string => {
-    if (!settings) return '';
+    if (!settings) return "";
     switch (id) {
-      case 'general':
-        return mode === 'system' ? 'Match system' : mode === 'light' ? 'Light' : 'Dark';
-      case 'agents': {
+      case "general":
+        return mode === "system"
+          ? "Match system"
+          : mode === "light"
+            ? "Light"
+            : "Dark";
+      case "agents": {
         if (props.agents) {
-          const connected = props.agents.agents.filter((row) => row.detected && row.reach.on).map((row) => row.label);
-          return connected.length === 0 ? 'None' : connected.length === 1 ? connected[0]! : `${connected.length} agents`;
+          const connected = props.agents.agents
+            .filter((row) => row.detected && row.reach.on)
+            .map((row) => row.label);
+          return connected.length === 0
+            ? "None"
+            : connected.length === 1
+              ? connected[0]!
+              : `${connected.length} agents`;
         }
-        const on = TOOL_HOSTS.filter(({ host }) => settings.inbox_tool.hosts[host]).map(({ name }) => name);
-        return on.length === 0 ? 'Off' : on.length === 1 ? on[0]! : `${on.length} agents`;
+        const on = TOOL_HOSTS.filter(
+          ({ host }) => settings.inbox_tool.hosts[host]
+        ).map(({ name }) => name);
+        return on.length === 0
+          ? "Off"
+          : on.length === 1
+            ? on[0]!
+            : `${on.length} agents`;
       }
-      case 'devices':
-        if (phonesOn && phones.devices && phones.devices.length > 0) return plural(phones.devices.length, 'phone');
-        return settings.tailscale?.on ? 'Over your tailnet' : '';
-      case 'archived':
-        return archivedTotal ? formatCount(archivedTotal) : '';
-      case 'storage':
+      case "devices":
+        if (phonesOn && phones.devices && phones.devices.length > 0)
+          return plural(phones.devices.length, "phone");
+        return settings.tailscale?.on ? "Over your tailnet" : "";
+      case "archived":
+        return archivedTotal ? formatCount(archivedTotal) : "";
+      case "storage":
         return formatBytes(settings.store.bytes);
-      case 'about':
+      case "about":
         return settings.version;
     }
   };
@@ -520,13 +723,28 @@ export function SettingsPage(props: SettingsPageProps) {
   let body: ReactNode = null;
   if (section && settings) {
     switch (section) {
-      case 'general':
-        body = <GeneralSection settings={settings} permission={permission} onToggleNotifications={onToggleNotifications} sound={sound} />;
+      case "general":
+        body = (
+          <GeneralSection
+            settings={settings}
+            permission={permission}
+            onToggleNotifications={onToggleNotifications}
+            sound={sound}
+          />
+        );
         break;
-      case 'agents':
-        body = <AgentsSection settings={settings} context={context} onToggleTool={onToggleTool} agents={props.agents} onAgents={props.onAgents} />;
+      case "agents":
+        body = (
+          <AgentsSection
+            settings={settings}
+            context={context}
+            onToggleTool={onToggleTool}
+            agents={props.agents}
+            onAgents={props.onAgents}
+          />
+        );
         break;
-      case 'devices':
+      case "devices":
         body = (
           <DevicesSection
             phones={phonesOn ? phones : null}
@@ -539,7 +757,7 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         );
         break;
-      case 'archived':
+      case "archived":
         body = archived ?? (
           <div className="ib-card ib-sempty">
             <Icon name="archive" />
@@ -547,14 +765,21 @@ export function SettingsPage(props: SettingsPageProps) {
           </div>
         );
         break;
-      case 'storage':
+      case "storage":
         body = (
           <section className="ib-sgroup" aria-labelledby="ib-g-store">
             <h2 id="ib-g-store">By project</h2>
-            <p>Delete asks twice. A deleted thread or project cannot be brought back.</p>
+            <p>
+              Delete asks twice. A deleted thread or project cannot be brought
+              back.
+            </p>
             {settings.store.projects.length > 0 ? (
               <div className="ib-card">
-                <StoreTable store={settings.store} onDeleteThread={onDeleteThread} onDeleteProject={onDeleteProject} />
+                <StoreTable
+                  store={settings.store}
+                  onDeleteThread={onDeleteThread}
+                  onDeleteProject={onDeleteProject}
+                />
               </div>
             ) : (
               <div className="ib-card ib-sempty">
@@ -565,19 +790,22 @@ export function SettingsPage(props: SettingsPageProps) {
           </section>
         );
         break;
-      case 'about':
+      case "about":
         body = about;
         break;
     }
   }
 
   const lede =
-    section === 'storage' && settings ? (
+    section === "storage" && settings ? (
       <p className="ib-lede">
-        <b data-store-bytes={settings.store.bytes}>{formatBytes(settings.store.bytes)}</b> in {tildePath(settings.store.dir, settings.home)}: messages, attached
+        <b data-store-bytes={settings.store.bytes}>
+          {formatBytes(settings.store.bytes)}
+        </b>{" "}
+        in {tildePath(settings.store.dir, settings.home)}: messages, attached
         files as they were sent, and annotations.
       </p>
-    ) : section === 'devices' && settings && !phonesOn ? (
+    ) : section === "devices" && settings && !phonesOn ? (
       <p className="ib-lede">Browsers on your other devices.</p>
     ) : section ? (
       <p className="ib-lede">{LEDE[section]}</p>
@@ -590,28 +818,38 @@ export function SettingsPage(props: SettingsPageProps) {
           <SidebarTrigger />
           <h1>Settings</h1>
         </div>
-        {[SETTINGS_SECTIONS.slice(0, 3), SETTINGS_SECTIONS.slice(3)].map((group, i) => (
-          <ul className="ib-card" key={i} aria-label={i === 0 ? 'Settings' : 'Your data and Plannotator'}>
-            {group.map((id) => (
-              <li key={id}>
-                <a href={`#${settingsHash({ section: id })}`} onClick={go(id)} data-settings-link={id}>
-                  <span className="ib-tile">
-                    <Icon name={SECTION_ICON[id]} />
-                  </span>
-                  {SETTINGS_SECTION_LABEL[id]}
-                  <span className="ib-v">{value(id)}</span>
-                  {/* The archived count is the row's value here; only the dots add to it. */}
-                  {id !== 'archived' && badge(id)}
-                  <Icon name="chevR" size={15} className="ib-chev" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        ))}
+        {[SETTINGS_SECTIONS.slice(0, 3), SETTINGS_SECTIONS.slice(3)].map(
+          (group, i) => (
+            <ul
+              className="ib-card"
+              key={i}
+              aria-label={i === 0 ? "Settings" : "Your data and Plannotator"}
+            >
+              {group.map((id) => (
+                <li key={id}>
+                  <a
+                    href={`#${settingsHash({ section: id })}`}
+                    onClick={go(id)}
+                    data-settings-link={id}
+                  >
+                    <span className="ib-tile">
+                      <Icon name={SECTION_ICON[id]} />
+                    </span>
+                    {SETTINGS_SECTION_LABEL[id]}
+                    <span className="ib-v">{value(id)}</span>
+                    {/* The archived count is the row's value here; only the dots add to it. */}
+                    {id !== "archived" && badge(id)}
+                    <Icon name="chevR" size={15} className="ib-chev" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )
+        )}
         {loadFailed && <LoadError error={error} onRetry={onRetry} />}
       </div>
     ) : (
-      <div className="ib-spg" data-settings-section={section ?? 'general'}>
+      <div className="ib-spg" data-settings-section={section ?? "general"}>
         {phone && (
           <div className="ib-sphead">
             <a href="#settings" className="ib-pback" onClick={go(null)}>
@@ -620,7 +858,7 @@ export function SettingsPage(props: SettingsPageProps) {
           </div>
         )}
         <h1 ref={heading} tabIndex={-1}>
-          {section ? SETTINGS_SECTION_LABEL[section] : 'General'}
+          {section ? SETTINGS_SECTION_LABEL[section] : "General"}
         </h1>
         {loadFailed ? (
           <>
@@ -637,7 +875,11 @@ export function SettingsPage(props: SettingsPageProps) {
           <>
             {lede}
             {error && settings && (
-              <div className="ib-callout ib-err" role="alert" data-settings-error="">
+              <div
+                className="ib-callout ib-err"
+                role="alert"
+                data-settings-error=""
+              >
                 <Icon name="xCircle" />
                 <span>{error}</span>
               </div>
@@ -652,7 +894,12 @@ export function SettingsPage(props: SettingsPageProps) {
     <div className="ib-spage ib-sframe" aria-label="Settings">
       <div className="ib-sframe-in">
         {!phone && (
-          <button type="button" className="ib-sback" onClick={onBack} data-settings-back="">
+          <button
+            type="button"
+            className="ib-sback"
+            onClick={onBack}
+            data-settings-back=""
+          >
             <Icon name="back" size={15} /> Inbox
           </button>
         )}
@@ -665,7 +912,12 @@ export function SettingsPage(props: SettingsPageProps) {
               <ul>
                 {SETTINGS_SECTIONS.map((id) => (
                   <li key={id}>
-                    <a href={`#${settingsHash({ section: id })}`} aria-current={id === section ? 'page' : undefined} onClick={go(id)} data-settings-link={id}>
+                    <a
+                      href={`#${settingsHash({ section: id })}`}
+                      aria-current={id === section ? "page" : undefined}
+                      onClick={go(id)}
+                      data-settings-link={id}
+                    >
                       <Icon name={SECTION_ICON[id]} />
                       {SETTINGS_SECTION_LABEL[id]}
                       {badge(id)}
@@ -682,12 +934,19 @@ export function SettingsPage(props: SettingsPageProps) {
   );
 }
 
-function LoadError({ error, onRetry }: { error: string | null; onRetry?: () => void }) {
+function LoadError({
+  error,
+  onRetry,
+}: {
+  error: string | null;
+  onRetry?: () => void;
+}) {
   return (
     <div className="ib-callout ib-err" role="alert" data-settings-load-error="">
       <Icon name="xCircle" />
       <span>
-        <b>Settings did not load.</b> {error} It may have stopped: run <code>plannotator inbox</code>, then{' '}
+        <b>Settings did not load.</b> {error} It may have stopped: run{" "}
+        <code>plannotator inbox</code>, then{" "}
         <button type="button" className="ib-lnk" onClick={onRetry}>
           Try again
         </button>

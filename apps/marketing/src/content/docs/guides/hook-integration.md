@@ -21,7 +21,7 @@ plannotator annotate <file> --hook
 Agent hooks communicate via stdout and exit codes. Plannotator always exits `0`. The decision lives in stdout:
 
 | Decision | Stdout | Hook behavior |
-|---|---|---|
+| --- | --- | --- |
 | Approve | empty | passes, agent proceeds |
 | Close | empty | passes, agent proceeds |
 | Send Annotations | `{"decision":"block","reason":"<feedback>"}` | blocks, feedback shown to agent |
@@ -32,10 +32,10 @@ The `{"decision":"block","reason":"..."}` format is the native hook protocol use
 
 When a hook fires, the agent exposes tool inputs as environment variables. The variable names depend on the agent:
 
-| Agent | File path variable | Project root |
-|---|---|---|
+| Agent       | File path variable             | Project root          |
+| ----------- | ------------------------------ | --------------------- |
 | Claude Code | `$CLAUDE_TOOL_INPUT_file_path` | `$CLAUDE_PROJECT_DIR` |
-| Codex | `$CODEX_TOOL_INPUT_file_path` | `$CODEX_PROJECT_DIR` |
+| Codex       | `$CODEX_TOOL_INPUT_file_path`  | `$CODEX_PROJECT_DIR`  |
 
 The examples below use Claude Code's variable names. Substitute your agent's equivalents. See your agent's hook documentation for the full list of available variables.
 

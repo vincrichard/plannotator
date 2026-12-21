@@ -1,7 +1,6 @@
 # Spec: Phase 2 — annotate PR comments
 
-Date: 2026-06-30
-Status: draft → preflight
+Date: 2026-06-30 Status: draft → preflight
 
 Implements the comments slice of ADR 004. Design locked in discussion; this records it and the one correction preflight surfaced.
 
@@ -25,12 +24,14 @@ Comment-only (a note on the whole comment). **Not** text-selection inside commen
 **`exportMessageAnnotations` is the wrong export and will NOT be used.** Reading `parser.ts:755-812`: `MessageAnnotationEntry` and `exportMessageAnnotations` are built for annotating **assistant AI messages** — they expect text-anchored `annotations: Annotation[]` inside a message and hard-code "Message Feedback" / "assistant message" / "Message excerpt" wording. That misrepresents PR comments to the agent. ADR 004 assumed this fit; it doesn't.
 
 Instead:
+
 - **Store:** a simple new type `CommentAnnotation { id: string; commentId: string; commentAuthor: string; commentBody: string; text: string; createdAt: number }`. No text anchoring, no blocks.
 - **Export:** a small dedicated formatter `exportCommentAnnotations(anns): string`:
   ```markdown
   # PR Comment Feedback
 
   ## Comment by @author
+
   > quoted comment body (fenced/quoted)
 
   your note
@@ -39,6 +40,7 @@ Instead:
 ## The build
 
 ### 1. Store (App.tsx)
+
 - `const [commentAnnotations, setCommentAnnotations] = useState<CommentAnnotation[]>([])`
 - `const [selectedCommentAnnotationId, setSelectedCommentAnnotationId] = useState<string|null>(null)`
 - Handlers: `onAddCommentAnnotation(commentId, author, body, note)` (build the record, append), `onSelectCommentAnnotation(id)`, `onDeleteCommentAnnotation(id)`.
@@ -46,24 +48,27 @@ Instead:
 - Thread through `ReviewStateContext` (interface + value + deps), like the description store.
 
 ### 2. The Annotate button + popover (PRCommentsTab)
+
 - `PRCommentsTab` is props-based; it (or a small child) reads the add/ask handlers from `useReviewState()` — same move as `AnnotatableDescription`. Simplest: `PRCommentLinkActions` gains props `{ commentId, author, onAnnotate(el) }`; PRCommentsTab owns a small popover state `{ commentId, author, body, anchorEl } | null`.
 - Add the "Annotate" button (left of View on GitHub) in `PRCommentLinkActions`; onClick sets the popover state with the button element as anchor.
 - Render `CommentPopover` (one, at the tab root) when popover state is set: `anchorEl`, `contextText` = truncated comment, `isGlobal: false`, `onSubmit` = build the note → `onAddCommentAnnotation` → clear state, `onClose` = clear, `onAskAI` = `onAskAIForComment`, `askAIContext = { kind:'selection', label:'PR comment', text: body }`.
 
 ### 3. Sidebar "PR comments" group (ReviewSidebar)
+
 - Props `commentAnnotations?`, `selectedCommentAnnotationId?`, `onSelectCommentAnnotation?`, `onDeleteCommentAnnotation?`.
 - `renderCommentAnnotationCard` mirroring `renderDescriptionAnnotationCard`: "PR comment" label + `@author` + snippet of `commentBody` (line-clamp) + the note; select + delete.
 - Group rendered after "PR description"; fold `commentAnnotations.length` into `totalCount`.
 - Select → focuses/scrolls the target comment card **only while the PR Overview panel is open** (same cross-panel caveat as the description). v1 accepts.
 
 ### 4. Count + export (App.tsx)
+
 - `totalAnnotationCount += commentAnnotations.length`.
 - `feedbackMarkdown`: append `exportCommentAnnotations(commentAnnotations)` when non-empty (new formatter in `review-editor/utils/exportFeedback.ts` or `parser.ts`).
 
 ## Reuse map
 
 | Need | Reuse |
-|---|---|
+| --- | --- |
 | comment box + Ask AI | `CommentPopover` (`onAskAI`/`askAIContext`) |
 | Ask AI on a selection | `askAI({ scope:{ kind:'selection', label, text } })` |
 | sidebar group + card | mirror `renderDescriptionAnnotationCard` + the group block |

@@ -25,57 +25,65 @@ export const LIST_COLUMN_WIDTH_KEY = "plannotator-inbox-list-width";
  * the stylesheet.
  */
 export function ListColumnEdge({ controls }: { controls?: string }) {
-	// The edge's own element, not a ref from the list: a child's ref is set
-	// before its layout effects run, a parent's only after them.
-	const edge = useRef<HTMLDivElement>(null);
-	const columnOf = () => edge.current?.parentElement ?? null;
-	// The column shares `.ib-main` with the thread pane: that is the room.
-	const container = useCallback(() => edge.current?.parentElement?.parentElement, []);
-	const resize = useResizablePanel({
-		storageKey: LIST_COLUMN_WIDTH_KEY,
-		defaultWidth: LIST_COLUMN_MIN,
-		minWidth: LIST_COLUMN_MIN,
-		// No cap of its own: the thread pane's minimum is the only limit.
-		maxWidth: Number.POSITIVE_INFINITY,
-		reserveViewport: READING_PANE_MIN,
-		container,
-		side: "left",
-		apply: (w) => {
-			const column = columnOf();
-			if (column) column.style.width = `${w}px`;
-		},
-	});
+  // The edge's own element, not a ref from the list: a child's ref is set
+  // before its layout effects run, a parent's only after them.
+  const edge = useRef<HTMLDivElement>(null);
+  const columnOf = () => edge.current?.parentElement ?? null;
+  // The column shares `.ib-main` with the thread pane: that is the room.
+  const container = useCallback(
+    () => edge.current?.parentElement?.parentElement,
+    []
+  );
+  const resize = useResizablePanel({
+    storageKey: LIST_COLUMN_WIDTH_KEY,
+    defaultWidth: LIST_COLUMN_MIN,
+    minWidth: LIST_COLUMN_MIN,
+    // No cap of its own: the thread pane's minimum is the only limit.
+    maxWidth: Number.POSITIVE_INFINITY,
+    reserveViewport: READING_PANE_MIN,
+    container,
+    side: "left",
+    apply: (w) => {
+      const column = columnOf();
+      if (column) column.style.width = `${w}px`;
+    },
+  });
 
-	useLayoutEffect(() => {
-		const column = columnOf();
-		if (column) column.style.width = `${resize.width}px`;
-	}, [resize.width]);
-	useLayoutEffect(() => {
-		const column = columnOf();
-		return () => {
-			if (column) column.style.width = "";
-		};
-	}, []);
+  useLayoutEffect(() => {
+    const column = columnOf();
+    if (column) column.style.width = `${resize.width}px`;
+  }, [resize.width]);
+  useLayoutEffect(() => {
+    const column = columnOf();
+    return () => {
+      if (column) column.style.width = "";
+    };
+  }, []);
 
-	// The stylesheet keeps the reading pane's room after the window narrows;
-	// the separator announces the width that is drawn.
-	const value = Math.min(resize.width, resize.maxWidth);
-	// No room to widen into (the window leaves the pane less than 480px beside
-	// a 380px list): no separator, rather than one that cannot move. The
-	// wrapper stays, so the edge comes back when the room does.
-	const room = resize.maxWidth > resize.minWidth;
-	return (
-		<div ref={edge} className="ib-listedge">
-			{room && (
-				<CollapsibleEdge
-					label="List width"
-					controls={controls}
-					isDragging={resize.isDragging}
-					resize={{ value, min: resize.minWidth, max: resize.maxWidth, resizeTo: resize.resizeTo }}
-				>
-					<ResizeHandle {...resize.handleProps} />
-				</CollapsibleEdge>
-			)}
-		</div>
-	);
+  // The stylesheet keeps the reading pane's room after the window narrows;
+  // the separator announces the width that is drawn.
+  const value = Math.min(resize.width, resize.maxWidth);
+  // No room to widen into (the window leaves the pane less than 480px beside
+  // a 380px list): no separator, rather than one that cannot move. The
+  // wrapper stays, so the edge comes back when the room does.
+  const room = resize.maxWidth > resize.minWidth;
+  return (
+    <div ref={edge} className="ib-listedge">
+      {room && (
+        <CollapsibleEdge
+          label="List width"
+          controls={controls}
+          isDragging={resize.isDragging}
+          resize={{
+            value,
+            min: resize.minWidth,
+            max: resize.maxWidth,
+            resizeTo: resize.resizeTo,
+          }}
+        >
+          <ResizeHandle {...resize.handleProps} />
+        </CollapsibleEdge>
+      )}
+    </div>
+  );
 }

@@ -7,7 +7,11 @@
  */
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { createFakeAgents, type FakeAgents } from "../../tests/helpers/fake-agents";
+
+import {
+  createFakeAgents,
+  type FakeAgents,
+} from "../../tests/helpers/fake-agents";
 import { startInboxServer, type InboxServer } from "./inbox";
 import { createAgentEnvironmentFor } from "./inbox-agents";
 
@@ -27,7 +31,11 @@ async function start(): Promise<InboxServer> {
   server = await startInboxServer({
     dataDir: join(fake.root, "data"),
     selfCommand: ["/opt/plannotator"],
-    agentEnvironment: createAgentEnvironmentFor({ platform: "linux", homeDir: fake.home, env: fake.env }),
+    agentEnvironment: createAgentEnvironmentFor({
+      platform: "linux",
+      homeDir: fake.home,
+      env: fake.env,
+    }),
   });
   return server;
 }
@@ -35,7 +43,10 @@ async function start(): Promise<InboxServer> {
 const control = (s: InboxServer, token: string | null, method = "POST") =>
   fetch(`http://127.0.0.1:${s.port}/api/inbox/control/connect`, {
     method,
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" },
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      "Content-Type": "application/json",
+    },
     body: method === "POST" ? "{}" : undefined,
   });
 
@@ -51,12 +62,17 @@ test("the connect route needs the registry's token and connects the agents found
   const body = (await answer.json()) as { connect: { added: string[] } };
   expect(body.connect.added).toEqual(["codex"]);
 
-  const agents = (await (await fetch(`http://127.0.0.1:${s.port}/api/inbox/agents`)).json()) as {
+  const agents = (await (
+    await fetch(`http://127.0.0.1:${s.port}/api/inbox/agents`)
+  ).json()) as {
     records: Record<string, { state: string; path: string }>;
     last_report: { added: string[]; seen: boolean };
     connecting: boolean;
   };
-  expect(agents.records.codex).toMatchObject({ state: "added", path: "~/.codex/config.toml" });
+  expect(agents.records.codex).toMatchObject({
+    state: "added",
+    path: "~/.codex/config.toml",
+  });
   expect(agents.last_report).toMatchObject({ added: ["codex"], seen: false });
   expect(agents.connecting).toBe(false);
 });
@@ -74,26 +90,38 @@ test("the Inbox stopping mid-run kills the agent CLIs still running", async () =
   server = await startInboxServer({
     dataDir: join(fake.root, "data"),
     selfCommand: ["/opt/plannotator"],
-    agentEnvironment: createAgentEnvironmentFor({ platform: "linux", homeDir: fake.home, env: { ...fake.env, FAKE_AGENT_HANG: "amp" } }),
+    agentEnvironment: createAgentEnvironmentFor({
+      platform: "linux",
+      homeDir: fake.home,
+      env: { ...fake.env, FAKE_AGENT_HANG: "amp" },
+    }),
   });
   const running = server.connectAgents();
   const started = Date.now();
-  while (fake.calls().length === 0 && Date.now() - started < 5000) await Bun.sleep(25);
+  while (fake.calls().length === 0 && Date.now() - started < 5000)
+    await Bun.sleep(25);
   expect(fake.live().map((p) => p.name)).toEqual(["amp"]);
   server.stop();
   server = null;
   expect((await running).unfinished).toEqual(["amp"]);
-  for (let waited = 0; waited < 1000 && fake.live().length > 0; waited += 25) await Bun.sleep(25);
+  for (let waited = 0; waited < 1000 && fake.live().length > 0; waited += 25)
+    await Bun.sleep(25);
   expect(fake.live()).toEqual([]);
 });
 
 test("a browser request (an Origin) never reaches the connect route", async () => {
   const s = await start();
-  const answer = await fetch(`http://127.0.0.1:${s.port}/api/inbox/control/connect`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${s.token}`, Origin: `http://127.0.0.1:${s.port}` },
-    body: "{}",
-  });
+  const answer = await fetch(
+    `http://127.0.0.1:${s.port}/api/inbox/control/connect`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${s.token}`,
+        Origin: `http://127.0.0.1:${s.port}`,
+      },
+      body: "{}",
+    }
+  );
   expect(answer.status).toBe(403);
   expect(fake.calls()).toEqual([]);
 });

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { writeFile, mkdtemp } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { writeFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import {
   buildTourClaudeCommand,
   buildTourUserMessage,
@@ -15,7 +16,9 @@ const stop = {
   gist: "Wrap the fetch in a retry.",
   detail: "Three attempts, exponential backoff.",
   transition: "",
-  anchors: [{ file: "src/a.ts", line: 1, end_line: 10, hunk: "", label: "retry" }],
+  anchors: [
+    { file: "src/a.ts", line: 1, end_line: 10, hunk: "", label: "retry" },
+  ],
 };
 const validOutput = {
   title: "Retry pass",
@@ -32,39 +35,74 @@ describe("parseTourStreamOutput", () => {
   test("returns parsed output from terminal result event", () => {
     const stdout = [
       JSON.stringify({ type: "assistant" }),
-      JSON.stringify({ type: "result", is_error: false, structured_output: validOutput }),
+      JSON.stringify({
+        type: "result",
+        is_error: false,
+        structured_output: validOutput,
+      }),
     ].join("\n");
     expect(parseTourStreamOutput(stdout)).toEqual(validOutput);
   });
 
   test("returns null when result has is_error: true", () => {
-    const stdout = JSON.stringify({ type: "result", is_error: true, structured_output: validOutput });
+    const stdout = JSON.stringify({
+      type: "result",
+      is_error: true,
+      structured_output: validOutput,
+    });
     expect(parseTourStreamOutput(stdout)).toBeNull();
   });
 
   test("returns null when stops array is empty", () => {
-    const stdout = JSON.stringify({ type: "result", is_error: false, structured_output: { stops: [] } });
+    const stdout = JSON.stringify({
+      type: "result",
+      is_error: false,
+      structured_output: { stops: [] },
+    });
     expect(parseTourStreamOutput(stdout)).toBeNull();
   });
 
   test("returns null when structured_output has no stops key", () => {
-    const stdout = JSON.stringify({ type: "result", is_error: false, structured_output: {} });
+    const stdout = JSON.stringify({
+      type: "result",
+      is_error: false,
+      structured_output: {},
+    });
     expect(parseTourStreamOutput(stdout)).toBeNull();
   });
 
   // Multiple result events: see findClaudeStructuredOutput in claude-review.ts.
   test("reads an earlier result's tour when trailing results are empty or errors", () => {
     const stdout = [
-      JSON.stringify({ type: "result", is_error: false, result_index: 0, structured_output: validOutput }),
-      JSON.stringify({ type: "result", is_error: false, num_turns: 0, result_index: 1 }),
-      JSON.stringify({ type: "result", is_error: true, num_turns: 0, result_index: 2 }),
+      JSON.stringify({
+        type: "result",
+        is_error: false,
+        result_index: 0,
+        structured_output: validOutput,
+      }),
+      JSON.stringify({
+        type: "result",
+        is_error: false,
+        num_turns: 0,
+        result_index: 1,
+      }),
+      JSON.stringify({
+        type: "result",
+        is_error: true,
+        num_turns: 0,
+        result_index: 2,
+      }),
     ].join("\n");
     expect(parseTourStreamOutput(stdout)).toEqual(validOutput);
   });
 
   test("returns null when no result event carries a tour with stops", () => {
     const stdout = [
-      JSON.stringify({ type: "result", is_error: false, structured_output: { stops: [] } }),
+      JSON.stringify({
+        type: "result",
+        is_error: false,
+        structured_output: { stops: [] },
+      }),
       JSON.stringify({ type: "result", is_error: false, num_turns: 0 }),
     ].join("\n");
     expect(parseTourStreamOutput(stdout)).toBeNull();
@@ -83,7 +121,10 @@ describe("parseTourStreamOutput", () => {
 
 describe("parseTourFileOutput", () => {
   test("returns null when file missing", async () => {
-    const missing = join(tmpdir(), "plannotator-tour-missing-" + Date.now() + ".json");
+    const missing = join(
+      tmpdir(),
+      "plannotator-tour-missing-" + Date.now() + ".json"
+    );
     expect(await parseTourFileOutput(missing)).toBeNull();
   });
 
@@ -132,7 +173,9 @@ describe("buildTourUserMessage", () => {
     ] as const;
 
     for (const [diffType, command] of cases) {
-      const message = buildTourUserMessage(patch, diffType, { defaultBranch: "trunk()" });
+      const message = buildTourUserMessage(patch, diffType, {
+        defaultBranch: "trunk()",
+      });
       expect(message).toContain("Walk the reviewer through");
       expect(message).toContain(command);
       expect(message).not.toContain(patch);
@@ -142,7 +185,9 @@ describe("buildTourUserMessage", () => {
   test("falls back to the inline patch for unknown local diff types", () => {
     const message = buildTourUserMessage(patch, "p4-default");
 
-    expect(message).toContain("Walk the reviewer through the following code changes");
+    expect(message).toContain(
+      "Walk the reviewer through the following code changes"
+    );
     expect(message).toContain(patch);
   });
 });

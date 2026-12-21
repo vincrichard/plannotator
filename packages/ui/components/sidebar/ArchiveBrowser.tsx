@@ -5,8 +5,8 @@
  * during normal plan review sessions.
  */
 
-import React from "react";
 import type { ArchivedPlan } from "@plannotator/core/storage-types";
+import React from "react";
 
 export type { ArchivedPlan };
 
@@ -38,7 +38,7 @@ export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
 }) => {
   if (isLoading) {
     return (
-      <div className="p-4 text-xs text-muted-foreground text-center">
+      <div className="text-muted-foreground p-4 text-center text-xs">
         Loading archive...
       </div>
     );
@@ -46,7 +46,7 @@ export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
 
   if (plans.length === 0) {
     return (
-      <div className="p-4 text-xs text-muted-foreground text-center">
+      <div className="text-muted-foreground p-4 text-center text-xs">
         No archived plans found.
       </div>
     );
@@ -63,21 +63,21 @@ export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
           return (
             <React.Fragment key={plan.filename}>
               {showDateHeader && (
-                <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider px-2 pt-2 pb-1">
+                <div className="text-muted-foreground px-2 pt-2 pb-1 text-[10px] font-medium tracking-wider uppercase">
                   {relativeTime(plan.date)} — {plan.date}
                 </div>
               )}
               <button
                 onClick={() => onSelect(plan.filename)}
-                className={`w-full text-left px-2 py-1.5 rounded text-xs transition-colors ${
+                className={`w-full rounded px-2 py-1.5 text-left text-xs transition-colors ${
                   isSelected
-                    ? "bg-primary/10 text-primary border border-primary/30"
+                    ? "bg-primary/10 text-primary border-primary/30 border"
                     : "text-foreground hover:bg-muted/50 border border-transparent"
                 }`}
               >
                 <div className="flex items-center gap-1.5">
                   <span
-                    className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                    className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${
                       plan.status === "approved"
                         ? "bg-green-500"
                         : plan.status === "denied"
@@ -86,7 +86,7 @@ export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
                     }`}
                     title={plan.status}
                   />
-                  <span className="font-medium truncate">{plan.title}</span>
+                  <span className="truncate font-medium">{plan.title}</span>
                 </div>
               </button>
             </React.Fragment>

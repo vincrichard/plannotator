@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+
 import { getDefaultPlannotatorDataDir } from "../../packages/shared/data-dir";
 
 let accountHomeCache: string | null | undefined;
@@ -36,7 +37,10 @@ export function accountHome(): string | null {
   if (accountHomeCache !== undefined) return accountHomeCache;
   let home: string | null = null;
   if (process.platform !== "win32") {
-    const out = spawnSync("/bin/sh", ["-c", 'eval echo "~$(id -un)"'], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }).stdout?.trim();
+    const out = spawnSync("/bin/sh", ["-c", 'eval echo "~$(id -un)"'], {
+      encoding: "utf8",
+      env: { PATH: "/usr/bin:/bin" },
+    }).stdout?.trim();
     if (out && isAbsolute(out)) home = out;
   }
   if (!home) {
@@ -92,7 +96,10 @@ function canonical(path: string, depth = 0): string {
       continue;
     }
     if (link && !existsSync(head) && depth < 40) {
-      return canonical(join(resolve(dirname(head), readlinkSync(head)), ...tail), depth + 1);
+      return canonical(
+        join(resolve(dirname(head), readlinkSync(head)), ...tail),
+        depth + 1
+      );
     }
     try {
       head = realpathSync(head);
@@ -102,14 +109,17 @@ function canonical(path: string, depth = 0): string {
     break;
   }
   const full = tail.length > 0 ? join(head, ...tail) : head;
-  return process.platform === "darwin" || process.platform === "win32" ? full.toLowerCase() : full;
+  return process.platform === "darwin" || process.platform === "win32"
+    ? full.toLowerCase()
+    : full;
 }
 
 /** Expand `~` the way Plannotator expands PLANNOTATOR_DATA_DIR, against every home. */
 function expansions(dir: string): string[] {
   const trimmed = dir.trim();
   if (trimmed === "~") return homes();
-  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) return homes().map((home) => join(home, trimmed.slice(2)));
+  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\"))
+    return homes().map((home) => join(home, trimmed.slice(2)));
   return [resolve(trimmed)];
 }
 
@@ -118,7 +128,9 @@ export function isRealDataDir(dir: string): boolean {
   const reals = realDataDirs().map(canonical);
   return expansions(dir).some((candidate) => {
     const path = canonical(candidate);
-    return reals.some((real) => path === real || path.startsWith(`${real}${sep}`));
+    return reals.some(
+      (real) => path === real || path.startsWith(`${real}${sep}`)
+    );
   });
 }
 
@@ -132,7 +144,8 @@ export const TEST_SANDBOX_ENV = "PLANNOTATOR_TEST_SANDBOX";
 /** The folders a scratch data dir lives under: the OS temp dir, $TMPDIR, /tmp and /var/tmp. */
 function scratchRoots(): string[] {
   const roots = new Set<string>([tmpdir()]);
-  if (process.env.TMPDIR && isAbsolute(process.env.TMPDIR)) roots.add(process.env.TMPDIR);
+  if (process.env.TMPDIR && isAbsolute(process.env.TMPDIR))
+    roots.add(process.env.TMPDIR);
   if (process.platform !== "win32") {
     roots.add("/tmp");
     roots.add("/var/tmp");
@@ -155,7 +168,11 @@ export function isScratchDataDir(dir: string): boolean {
   const roots = scratchRoots();
   return expansions(dir).every((candidate) => {
     const path = canonical(candidate);
-    if (markerPath && (path === markerPath || path.startsWith(`${markerPath}${sep}`))) return true;
+    if (
+      markerPath &&
+      (path === markerPath || path.startsWith(`${markerPath}${sep}`))
+    )
+      return true;
     return roots.some((root) => path.startsWith(`${root}${sep}`));
   });
 }
@@ -164,15 +181,24 @@ export function isScratchDataDir(dir: string): boolean {
  * Throw unless `dir` is set and is a scratch folder (see `isScratchDataDir`):
  * never the person's real data directory, default or relocated. Returns `dir`.
  */
-export function refuseRealDataDir(dir: string | undefined, what: string): string {
+export function refuseRealDataDir(
+  dir: string | undefined,
+  what: string
+): string {
   if (!dir || !dir.trim()) {
-    throw new Error(`${what}: no data directory. Set PLANNOTATOR_DATA_DIR to a scratch folder; tests and dev scripts never use the default ~/.plannotator.`);
+    throw new Error(
+      `${what}: no data directory. Set PLANNOTATOR_DATA_DIR to a scratch folder; tests and dev scripts never use the default ~/.plannotator.`
+    );
   }
   if (isRealDataDir(dir)) {
-    throw new Error(`${what}: refusing ${dir}, the real Plannotator data directory (${realDataDirs().join(", ")}). Use a scratch folder.`);
+    throw new Error(
+      `${what}: refusing ${dir}, the real Plannotator data directory (${realDataDirs().join(", ")}). Use a scratch folder.`
+    );
   }
   if (!isScratchDataDir(dir)) {
-    throw new Error(`${what}: refusing ${dir}: not a scratch folder (inside ${tmpdir()} or /tmp). A data dir anywhere else may be a real Inbox.`);
+    throw new Error(
+      `${what}: refusing ${dir}: not a scratch folder (inside ${tmpdir()} or /tmp). A data dir anywhere else may be a real Inbox.`
+    );
   }
   return dir;
 }

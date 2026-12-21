@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 
 interface AnalysisLayerToggleProps {
   readonly checked: boolean;
@@ -16,7 +16,7 @@ export function AnalysisLayerToggle({
   label,
   description,
   disabled = false,
-  className = '',
+  className = "",
 }: AnalysisLayerToggleProps) {
   return (
     <button
@@ -28,18 +28,22 @@ export function AnalysisLayerToggle({
       className={`flex min-h-11 w-full items-center justify-between gap-4 bg-transparent text-left disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       <span className="min-w-0">
-        <span className="block text-sm font-medium text-foreground">{label}</span>
-        <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{description}</span>
+        <span className="text-foreground block text-sm font-medium">
+          {label}
+        </span>
+        <span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">
+          {description}
+        </span>
       </span>
       <span
         aria-hidden="true"
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-150 ease-out motion-reduce:transition-none ${
-          checked ? 'bg-primary' : 'bg-muted'
+          checked ? "bg-primary" : "bg-muted"
         }`}
       >
         <span
-          className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out motion-reduce:transition-none ${
-            checked ? 'translate-x-5' : 'translate-x-0'
+          className={`absolute top-1 left-1 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out motion-reduce:transition-none ${
+            checked ? "translate-x-5" : "translate-x-0"
           }`}
         />
       </span>

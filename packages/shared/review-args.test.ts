@@ -1,8 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { REVIEW_OPEN_DIFF_TYPES, formatIgnoredReviewWords, parseReviewArgs, resolveReviewTarget, withReviewDirectory } from "./review-args";
-import { mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  realpathSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
+
+import {
+  REVIEW_OPEN_DIFF_TYPES,
+  formatIgnoredReviewWords,
+  parseReviewArgs,
+  resolveReviewTarget,
+  withReviewDirectory,
+} from "./review-args";
 import { GIT_DIFF_TYPES } from "./vcs-core";
 
 describe("parseReviewArgs", () => {
@@ -34,13 +48,17 @@ describe("parseReviewArgs", () => {
   });
 
   test("parses PR URLs before or after --git", () => {
-    expect(parseReviewArgs("--git https://github.com/acme/repo/pull/12")).toEqual({
+    expect(
+      parseReviewArgs("--git https://github.com/acme/repo/pull/12")
+    ).toEqual({
       prUrl: "https://github.com/acme/repo/pull/12",
       vcsType: "git",
       useLocal: true,
       errors: [],
     });
-    expect(parseReviewArgs("https://github.com/acme/repo/pull/12 --git")).toEqual({
+    expect(
+      parseReviewArgs("https://github.com/acme/repo/pull/12 --git")
+    ).toEqual({
       prUrl: "https://github.com/acme/repo/pull/12",
       vcsType: "git",
       useLocal: true,
@@ -49,7 +67,9 @@ describe("parseReviewArgs", () => {
   });
 
   test("preserves --no-local for PR review mode", () => {
-    expect(parseReviewArgs("--no-local https://github.com/acme/repo/pull/12")).toEqual({
+    expect(
+      parseReviewArgs("--no-local https://github.com/acme/repo/pull/12")
+    ).toEqual({
       prUrl: "https://github.com/acme/repo/pull/12",
       vcsType: undefined,
       useLocal: false,
@@ -63,14 +83,18 @@ describe("parseReviewArgs", () => {
     // it would outrank PLANNOTATOR_GIT_REMOTE_CHECK and config.gitRemoteCheck and
     // make the env/config opt-out unreachable.
     expect(parseReviewArgs("--no-git-remote-check").gitRemoteCheck).toBe(false);
-    expect(parseReviewArgs(["--no-git-remote-check"]).gitRemoteCheck).toBe(false);
+    expect(parseReviewArgs(["--no-git-remote-check"]).gitRemoteCheck).toBe(
+      false
+    );
     expect(parseReviewArgs("--no-git-remote-check").errors).toEqual([]);
     expect("gitRemoteCheck" in parseReviewArgs("")).toBe(false);
     expect("gitRemoteCheck" in parseReviewArgs("--git")).toBe(false);
   });
 
   test("--no-git-remote-check composes with the other review selectors", () => {
-    const parsed = parseReviewArgs("--git --base develop --no-git-remote-check");
+    const parsed = parseReviewArgs(
+      "--git --base develop --no-git-remote-check"
+    );
     expect(parsed).toEqual({
       prUrl: undefined,
       patchFile: undefined,
@@ -84,7 +108,13 @@ describe("parseReviewArgs", () => {
   });
 
   test("accepts argv arrays from the compiled CLI", () => {
-    expect(parseReviewArgs(["--git", "--no-local", "https://github.com/acme/repo/pull/12"])).toEqual({
+    expect(
+      parseReviewArgs([
+        "--git",
+        "--no-local",
+        "https://github.com/acme/repo/pull/12",
+      ])
+    ).toEqual({
       prUrl: "https://github.com/acme/repo/pull/12",
       vcsType: "git",
       useLocal: false,
@@ -93,10 +123,12 @@ describe("parseReviewArgs", () => {
   });
 
   test("strips wrapping quotes from string and argv inputs", () => {
-    expect(parseReviewArgs(`--git "https://github.com/acme/repo/pull/12"`).prUrl)
-      .toBe("https://github.com/acme/repo/pull/12");
-    expect(parseReviewArgs(["--git", "\"https://github.com/acme/repo/pull/12\""]).prUrl)
-      .toBe("https://github.com/acme/repo/pull/12");
+    expect(
+      parseReviewArgs(`--git "https://github.com/acme/repo/pull/12"`).prUrl
+    ).toBe("https://github.com/acme/repo/pull/12");
+    expect(
+      parseReviewArgs(["--git", '"https://github.com/acme/repo/pull/12"']).prUrl
+    ).toBe("https://github.com/acme/repo/pull/12");
   });
 
   test("keeps non-URL positional words for the host's directory resolution", () => {
@@ -134,7 +166,9 @@ describe("parseReviewArgs", () => {
   test("parses --base and --diff-type values into the struct", () => {
     // Failure caught: the value never reaching the struct at all (the
     // pre-PR silent swallow, or a broken value-consuming loop).
-    const parsed = parseReviewArgs("--base feature/part-1 --diff-type merge-base");
+    const parsed = parseReviewArgs(
+      "--base feature/part-1 --diff-type merge-base"
+    );
     expect(parsed.base).toBe("feature/part-1");
     expect(parsed.diffType).toBe("merge-base");
     expect(parsed.errors).toEqual([]);
@@ -144,7 +178,9 @@ describe("parseReviewArgs", () => {
     // Failure caught: the value token landing in positional[0] and shadowing
     // the URL — a real regression path since only positional[0] is a URL
     // candidate.
-    const parsed = parseReviewArgs("--base main https://github.com/acme/repo/pull/12");
+    const parsed = parseReviewArgs(
+      "--base main https://github.com/acme/repo/pull/12"
+    );
     expect(parsed.base).toBe("main");
     expect(parsed.prUrl).toBe("https://github.com/acme/repo/pull/12");
     expect(parsed.errors).toEqual([]);
@@ -153,9 +189,15 @@ describe("parseReviewArgs", () => {
   test("--base at end of argv reports a missing value", () => {
     // Failure caught: a silently-undefined base that then diffs against the
     // detected default as if the flag had worked.
-    expect(parseReviewArgs("--base").errors).toEqual(["Missing value for --base"]);
-    expect(parseReviewArgs("--base --git").errors).toEqual(["Missing value for --base"]);
-    expect(parseReviewArgs("--diff-type").errors).toEqual(["Missing value for --diff-type"]);
+    expect(parseReviewArgs("--base").errors).toEqual([
+      "Missing value for --base",
+    ]);
+    expect(parseReviewArgs("--base --git").errors).toEqual([
+      "Missing value for --base",
+    ]);
+    expect(parseReviewArgs("--diff-type").errors).toEqual([
+      "Missing value for --diff-type",
+    ]);
   });
 
   test("--base twice is an error, not last-wins", () => {
@@ -195,7 +237,9 @@ describe("parseReviewArgs", () => {
     // Before the errors[] contract, `--bse` landed in positional[0] and the
     // real PR URL in positional[1] was never inspected — the PR silently
     // became a local review. Now the invocation refuses instead.
-    const parsed = parseReviewArgs("--bse https://github.com/acme/repo/pull/12");
+    const parsed = parseReviewArgs(
+      "--bse https://github.com/acme/repo/pull/12"
+    );
     expect(parsed.errors).toEqual(["Unknown review option: --bse"]);
     expect(parsed.prUrl).toBe("https://github.com/acme/repo/pull/12");
   });
@@ -215,9 +259,18 @@ describe("parseReviewArgs", () => {
 
   test("rejects patch file combined with VCS/PR selectors", () => {
     // given
-    const withPrUrl = ["https://github.com/acme/repo/pull/12", "--patch-file", "reading.diff"];
+    const withPrUrl = [
+      "https://github.com/acme/repo/pull/12",
+      "--patch-file",
+      "reading.diff",
+    ];
     const withBase = ["--patch-file", "reading.diff", "--base", "main"];
-    const withDiffType = ["--patch-file", "reading.diff", "--diff-type", "staged"];
+    const withDiffType = [
+      "--patch-file",
+      "reading.diff",
+      "--diff-type",
+      "staged",
+    ];
     const withProvider = ["--patch-file", "reading.diff", "--git"];
     const withLocal = ["--patch-file", "reading.diff", "--local"];
     // --no-local is a PR-review selector exactly like --local, and useLocal
@@ -225,17 +278,32 @@ describe("parseReviewArgs", () => {
     const withNoLocal = ["--patch-file", "reading.diff", "--no-local"];
 
     // when / then
-    expect(parseReviewArgs(withPrUrl).errors).toContain("--patch-file cannot be combined with a PR/MR URL");
-    expect(parseReviewArgs(withBase).errors).toContain("--patch-file cannot be combined with --base");
-    expect(parseReviewArgs(withDiffType).errors).toContain("--patch-file cannot be combined with --diff-type");
-    expect(parseReviewArgs(withProvider).errors).toContain("--patch-file cannot be combined with --git/--gitbutler");
-    expect(parseReviewArgs(withLocal).errors).toContain("--patch-file cannot be combined with --local/--no-local");
-    expect(parseReviewArgs(withNoLocal).errors).toContain("--patch-file cannot be combined with --local/--no-local");
+    expect(parseReviewArgs(withPrUrl).errors).toContain(
+      "--patch-file cannot be combined with a PR/MR URL"
+    );
+    expect(parseReviewArgs(withBase).errors).toContain(
+      "--patch-file cannot be combined with --base"
+    );
+    expect(parseReviewArgs(withDiffType).errors).toContain(
+      "--patch-file cannot be combined with --diff-type"
+    );
+    expect(parseReviewArgs(withProvider).errors).toContain(
+      "--patch-file cannot be combined with --git/--gitbutler"
+    );
+    expect(parseReviewArgs(withLocal).errors).toContain(
+      "--patch-file cannot be combined with --local/--no-local"
+    );
+    expect(parseReviewArgs(withNoLocal).errors).toContain(
+      "--patch-file cannot be combined with --local/--no-local"
+    );
   });
 
   test("leaves --no-local alone without a patch file", () => {
     // given / when
-    const result = parseReviewArgs(["https://github.com/acme/repo/pull/12", "--no-local"]);
+    const result = parseReviewArgs([
+      "https://github.com/acme/repo/pull/12",
+      "--no-local",
+    ]);
 
     // then
     expect(result.errors).toEqual([]);
@@ -245,11 +313,20 @@ describe("parseReviewArgs", () => {
   test("rejects a missing or duplicate patch file", () => {
     // given
     const missingPath = ["--patch-file"];
-    const duplicatePath = ["--patch-file", "one.diff", "--patch-file", "two.diff"];
+    const duplicatePath = [
+      "--patch-file",
+      "one.diff",
+      "--patch-file",
+      "two.diff",
+    ];
 
     // when / then
-    expect(parseReviewArgs(missingPath).errors).toEqual(["--patch-file requires a path or -"]);
-    expect(parseReviewArgs(duplicatePath).errors).toEqual(["--patch-file may only be specified once"]);
+    expect(parseReviewArgs(missingPath).errors).toEqual([
+      "--patch-file requires a path or -",
+    ]);
+    expect(parseReviewArgs(duplicatePath).errors).toEqual([
+      "--patch-file may only be specified once",
+    ]);
   });
 });
 
@@ -260,16 +337,27 @@ describe("review directory targets", () => {
       ["--base", "main", "../feature worktree", "--diff-type", "last-commit"],
     ]) {
       expect(parseReviewArgs(input)).toMatchObject({
-        words: ["../feature worktree"], base: "main", diffType: "last-commit", errors: [],
+        words: ["../feature worktree"],
+        base: "main",
+        diffType: "last-commit",
+        errors: [],
       });
     }
   });
 
   test("finds a PR/MR URL anywhere among the words and refuses two", () => {
-    expect(parseReviewArgs("please review https://github.com/a/b/pull/1")).toMatchObject({
-      prUrl: "https://github.com/a/b/pull/1", words: ["please", "review"], errors: [],
+    expect(
+      parseReviewArgs("please review https://github.com/a/b/pull/1")
+    ).toMatchObject({
+      prUrl: "https://github.com/a/b/pull/1",
+      words: ["please", "review"],
+      errors: [],
     });
-    expect(parseReviewArgs("https://github.com/a/b/pull/1 https://github.com/a/b/pull/2").errors).toHaveLength(1);
+    expect(
+      parseReviewArgs(
+        "https://github.com/a/b/pull/1 https://github.com/a/b/pull/2"
+      ).errors
+    ).toHaveLength(1);
   });
 
   function withTree(run: (root: string) => void) {
@@ -286,12 +374,17 @@ describe("review directory targets", () => {
       rmSync(root, { recursive: true, force: true });
     }
   }
-  const target = (input: string, cwd: string) => resolveReviewTarget(parseReviewArgs(input), cwd);
+  const target = (input: string, cwd: string) =>
+    resolveReviewTarget(parseReviewArgs(input), cwd);
 
   test("resolves against the caller, accepts symlinked directories, and refuses files", () => {
     withTree((root) => {
-      expect(target('"repo with spaces"', root).directory).toBe(join(root, "repo with spaces"));
-      expect(target(`"${join(root, "repo with spaces")}"`, "/elsewhere").directory).toBe(join(root, "repo with spaces"));
+      expect(target('"repo with spaces"', root).directory).toBe(
+        join(root, "repo with spaces")
+      );
+      expect(
+        target(`"${join(root, "repo with spaces")}"`, "/elsewhere").directory
+      ).toBe(join(root, "repo with spaces"));
       expect(target("link", root).directory).toBe(join(root, "link"));
       expect(target("backend", root).directory).toBe(join(root, "backend"));
       expect(target("~", root).directory).toBe(homedir());
@@ -302,7 +395,12 @@ describe("review directory targets", () => {
 
   test("a sole path-shaped typo fails loudly instead of reviewing the caller's repo", () => {
     withTree((root) => {
-      for (const input of ["./missing", "../missing", "missing/sub", "~/plannotator-missing-dir-xyz"]) {
+      for (const input of [
+        "./missing",
+        "../missing",
+        "missing/sub",
+        "~/plannotator-missing-dir-xyz",
+      ]) {
         expect(() => target(input, root)).toThrow("does not exist");
       }
       expect(() => target("./file", root)).toThrow("not a directory");
@@ -318,44 +416,72 @@ describe("review directory targets", () => {
         ignored: ["look", "at", "the", "api/users", "code"],
       });
       // A path-shaped word naming a file is prose too.
-      expect(target("look at ./file please", root)).toEqual({ ignored: ["look", "at", "./file", "please"] });
+      expect(target("look at ./file please", root)).toEqual({
+        ignored: ["look", "at", "./file", "please"],
+      });
       // An existing directory among the words still selects it.
       expect(target("look at ./backend please", root)).toEqual({
         directory: join(root, "backend"),
         ignored: ["look", "at", "please"],
       });
-      expect(target("./missing ./backend", root)).toEqual({ directory: join(root, "backend"), ignored: ["./missing"] });
+      expect(target("./missing ./backend", root)).toEqual({
+        directory: join(root, "backend"),
+        ignored: ["./missing"],
+      });
       // A path word next to a PR URL is not a sole target either.
-      expect(target("https://github.com/a/b/pull/1 ./missing", root)).toEqual({ ignored: ["./missing"] });
+      expect(target("https://github.com/a/b/pull/1 ./missing", root)).toEqual({
+        ignored: ["./missing"],
+      });
     });
   });
 
   test("prose that names no directory falls back to the invoking cwd (#1483)", () => {
     withTree((root) => {
-      expect(target("please review my changes", root)).toEqual({ ignored: ["please", "review", "my", "changes"] });
+      expect(target("please review my changes", root)).toEqual({
+        ignored: ["please", "review", "my", "changes"],
+      });
       expect(target("focus", root)).toEqual({ ignored: ["focus"] });
       // In prose a bare word that happens to match a directory never hijacks
       // the review; a path-shaped word is the target.
-      expect(target("please review backend", root)).toEqual({ ignored: ["please", "review", "backend"] });
-      expect(target("please review ./backend", root)).toEqual({ directory: join(root, "backend"), ignored: ["please", "review"] });
-      expect(target("review https://github.com/a/b/pull/1 now", root)).toEqual({ ignored: ["review", "now"] });
-      expect(formatIgnoredReviewWords(target("please review", root))).toContain("please review");
+      expect(target("please review backend", root)).toEqual({
+        ignored: ["please", "review", "backend"],
+      });
+      expect(target("please review ./backend", root)).toEqual({
+        directory: join(root, "backend"),
+        ignored: ["please", "review"],
+      });
+      expect(target("review https://github.com/a/b/pull/1 now", root)).toEqual({
+        ignored: ["review", "now"],
+      });
+      expect(formatIgnoredReviewWords(target("please review", root))).toContain(
+        "please review"
+      );
       expect(formatIgnoredReviewWords(target("backend", root))).toBeUndefined();
     });
   });
 
   test("refuses two targets and a directory combined with --patch-file", () => {
     withTree((root) => {
-      expect(() => target("./backend ./link", root)).toThrow("only one directory");
-      expect(() => target("./backend https://github.com/a/b/pull/1", root)).toThrow("only one directory");
-      expect(() => target("backend --patch-file change.patch", root)).toThrow("--patch-file cannot be combined with a review directory");
+      expect(() => target("./backend ./link", root)).toThrow(
+        "only one directory"
+      );
+      expect(() =>
+        target("./backend https://github.com/a/b/pull/1", root)
+      ).toThrow("only one directory");
+      expect(() => target("backend --patch-file change.patch", root)).toThrow(
+        "--patch-file cannot be combined with a review directory"
+      );
       // Prose alongside --patch-file stays tolerated.
-      expect(target("please --patch-file change.patch", root)).toEqual({ ignored: ["please"] });
+      expect(target("please --patch-file change.patch", root)).toEqual({
+        ignored: ["please"],
+      });
     });
   });
 
   test("labels targeted feedback without turning a bare approval into approval-with-notes", () => {
-    expect(withReviewDirectory("Fix this", "/other/repo")).toContain("/other/repo\n\nFix this");
+    expect(withReviewDirectory("Fix this", "/other/repo")).toContain(
+      "/other/repo\n\nFix this"
+    );
     expect(withReviewDirectory("", "/other/repo")).toBe("");
     expect(withReviewDirectory("Fix this")).toBe("Fix this");
   });

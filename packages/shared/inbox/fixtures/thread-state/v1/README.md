@@ -5,7 +5,7 @@ Event sequences with the list state the Inbox gives after each step. A phone kit
 `index.json` lists the trace files. Each trace is one JSON file:
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | `format`, `version` | `"plannotator-inbox-thread-state"`, `1` |
 | `name`, `description` | The trace and what it shows |
 | `source`, `seed` | `"hand"` (seed `null`) or `"generated"` (the fast-check seed it came from) |
@@ -16,7 +16,7 @@ Event sequences with the list state the Inbox gives after each step. A phone kit
 ## A step
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | `event` | The input (below) |
 | `outcome` | `"ok"`, or `"refused:<code>"` with the Inbox's error code (`thread_resolved`, `invalid_supersedes`, `validation_error`, `nothing_to_send`, `question_set_aside`, `question_superseded`). A refused event writes nothing |
 | `created` | Labels of the messages the event wrote, in order (an agent message, the person's reply, or the Inbox's notes) |
@@ -28,7 +28,7 @@ Labels: `m1`, `m2`, ... are messages in the order they were written; `t1`, `t2`,
 ## Events
 
 | `type` | Fields | What it is |
-|---|---|---|
+| --- | --- | --- |
 | `agent_message` | `project` (`repo0` or `repo1`), `session` (roots only: `ses_a`, `ses_b` or `null`), `reply_to` (a message label or `null`), `supersedes` (optional, one entry: the replied-to message, or its first question), `body` | An agent's `send_message`. Without `reply_to` it joins the newest unnamed thread that session started in the project, only while that thread is open (never an older open one), else starts a thread; with no session it always starts one. `lands_in` says where it went. The body is Markdown with `:::question` blocks |
 | `seen` | `thread`, `through` (optional, a message label) | The person looked at the thread (`POST /seen`). Without `through`: every agent message in it so far. With `through`: the look stops at that message's seq (`through_seq`), so an agent message written after it stays new; a cap at or behind the recorded look changes nothing, and one past the thread's newest message (it may name another thread's later message) covers all of it. Only `hand-18-look-capped-by-through` uses it; a kit that replays the field as the server does needs nothing else |
 | `pick` | `message`, `key`, `choice` (a choice label) or `text` | The person saved an answer, not sent |
@@ -41,7 +41,7 @@ Labels: `m1`, `m2`, ... are messages in the order they were written; `t1`, `t2`,
 ## expect
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | `sections` | The default list (`GET /api/inbox/threads`): the six sections in order, each with its thread labels in order. Archived threads are in `quiet` |
 | `sections_exclude_archived` | The window's list (`?archived=exclude`): archived threads are left out |
 | `archived` | The archived list (`GET /api/inbox/threads/archived`), newest archived first |

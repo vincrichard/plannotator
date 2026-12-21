@@ -8,9 +8,12 @@
  * Legacy (still supported): SSH_TTY, SSH_CONNECTION
  */
 
-import { parsePortSelection } from "@plannotator/shared/port-range";
 import { loadConfig, resolveUrlHost } from "@plannotator/shared/config";
-import { isAutoUrlHost, resolveAutoHostCached } from "@plannotator/shared/tailscale";
+import { parsePortSelection } from "@plannotator/shared/port-range";
+import {
+  isAutoUrlHost,
+  resolveAutoHostCached,
+} from "@plannotator/shared/tailscale";
 
 const DEFAULT_REMOTE_PORT = 19432;
 const LOOPBACK_HOST = "127.0.0.1";
@@ -19,9 +22,10 @@ const PORT_RETRY_DELAY_MS = 500;
 
 /** Return whether a runtime listen failure represents an occupied address. */
 export function isAddressInUseError(err: unknown): boolean {
-  return err instanceof Error && (
-    (err as NodeJS.ErrnoException).code === "EADDRINUSE" ||
-    err.message.includes("EADDRINUSE")
+  return (
+    err instanceof Error &&
+    ((err as NodeJS.ErrnoException).code === "EADDRINUSE" ||
+      err.message.includes("EADDRINUSE"))
   );
 }
 
@@ -37,7 +41,7 @@ export class PortInUseError extends Error {
     /** The configured range, when PLANNOTATOR_PORT names one. */
     readonly range: readonly [number, number] | null,
     /** True when the port came from PLANNOTATOR_PORT, false for the remote-mode default. */
-    readonly fromEnv: boolean,
+    readonly fromEnv: boolean
   ) {
     super(message);
     this.name = "PortInUseError";
@@ -50,7 +54,9 @@ export class PortInUseError extends Error {
     const what = this.fromEnv
       ? `port ${this.port} (PLANNOTATOR_PORT)`
       : `port ${this.port}`;
-    const why = this.fromEnv ? "" : " (remote mode uses a fixed port so it can be forwarded)";
+    const why = this.fromEnv
+      ? ""
+      : " (remote mode uses a fixed port so it can be forwarded)";
     return `Plannotator: ${what} is already in use, most likely by another Plannotator session${why}. Finish or close that session, or set PLANNOTATOR_PORT to a different port.`;
   }
 }
@@ -132,10 +138,13 @@ export function getServerPort(): number {
  * the existing five-attempt retry behavior for transient conflicts.
  */
 export async function startBunServerOnAvailablePort<TServer>(
-  startServer: (port: number) => TServer,
+  startServer: (port: number) => TServer
 ): Promise<TServer> {
   const { ports: configuredPorts, isRange } = getServerPortConfiguration();
-  const fromEnv = Boolean(process.env.PLANNOTATOR_PORT && parsePortSelection(process.env.PLANNOTATOR_PORT));
+  const fromEnv = Boolean(
+    process.env.PLANNOTATOR_PORT &&
+    parsePortSelection(process.env.PLANNOTATOR_PORT)
+  );
   const portsToTry = isRange
     ? configuredPorts
     : Array(MAX_FIXED_PORT_RETRIES).fill(configuredPorts[0]);
@@ -163,7 +172,7 @@ export async function startBunServerOnAvailablePort<TServer>(
           `Port ${port} in use after ${MAX_FIXED_PORT_RETRIES} retries${hint}`,
           port,
           null,
-          fromEnv,
+          fromEnv
         );
       }
 
@@ -176,7 +185,7 @@ export async function startBunServerOnAvailablePort<TServer>(
         `Port selection ${first}-${last} exhausted${hint}`,
         port,
         [first, last],
-        true,
+        true
       );
     }
   }
@@ -196,7 +205,8 @@ export function getServerHostname(): string {
 export function isUrlHostOverridden(): boolean {
   const host = resolveUrlHost(loadConfig());
   if (host === undefined) return false;
-  if (isAutoUrlHost(host)) return isRemoteSession() && resolveAutoHostCached() !== undefined;
+  if (isAutoUrlHost(host))
+    return isRemoteSession() && resolveAutoHostCached() !== undefined;
   return true;
 }
 
@@ -220,7 +230,7 @@ export function buildAdvertisedUrl(port: number): string {
     if (!warnedLocalUrlHost) {
       warnedLocalUrlHost = true;
       process.stderr.write(
-        `[plannotator] Warning: advertised URL host ${JSON.stringify(host)} ignored — this is a local session, so the server binds loopback and only localhost is reachable. Set PLANNOTATOR_REMOTE=1 to use the override.\n`,
+        `[plannotator] Warning: advertised URL host ${JSON.stringify(host)} ignored — this is a local session, so the server binds loopback and only localhost is reachable. Set PLANNOTATOR_REMOTE=1 to use the override.\n`
       );
     }
     return `http://localhost:${port}`;

@@ -1,26 +1,40 @@
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
-import type { IDockviewPanelProps } from 'dockview-react';
-import { SEVERITY_STYLES, type AgentJobInfo, type CodeAnnotation } from '@plannotator/ui/types';
-import { isTerminalStatus } from '@plannotator/shared/agent-jobs';
-import { jobMatchesReviewContext } from '@plannotator/ui/hooks/useAgentJobs';
-import { useReviewState } from '../ReviewStateContext';
-import { useJobLogs } from '../JobLogsContext';
-import { CopyButton } from '../../components/CopyButton';
-import { LiveLogViewer } from '../../components/LiveLogViewer';
-import { ScrollFade } from '../../components/ScrollFade';
-import { exportReviewFeedback } from '../../utils/exportFeedback';
-import { annotationScope, commentCopyText } from '../../utils/annotationDisplay';
+import { isTerminalStatus } from "@plannotator/shared/agent-jobs";
+import { jobMatchesReviewContext } from "@plannotator/ui/hooks/useAgentJobs";
+import {
+  SEVERITY_STYLES,
+  type AgentJobInfo,
+  type CodeAnnotation,
+} from "@plannotator/ui/types";
+import type { IDockviewPanelProps } from "dockview-react";
+import React, { useMemo, useState, useEffect, useCallback } from "react";
+
+import { CopyButton } from "../../components/CopyButton";
+import { LiveLogViewer } from "../../components/LiveLogViewer";
+import { ScrollFade } from "../../components/ScrollFade";
+import {
+  annotationScope,
+  commentCopyText,
+} from "../../utils/annotationDisplay";
+import { exportReviewFeedback } from "../../utils/exportFeedback";
+import { useJobLogs } from "../JobLogsContext";
+import { useReviewState } from "../ReviewStateContext";
 
 // ---------------------------------------------------------------------------
 // Panel
 // ---------------------------------------------------------------------------
 
-type DetailTab = 'findings' | 'logs';
+type DetailTab = "findings" | "logs";
 
-const SEVERITY_ORDER: Record<string, number> = { important: 0, nit: 1, pre_existing: 2 };
+const SEVERITY_ORDER: Record<string, number> = {
+  important: 0,
+  nit: 1,
+  pre_existing: 2,
+};
 
-export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (props) => {
-  const jobId: string = props.params?.jobId ?? '';
+export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
+  props
+) => {
+  const jobId: string = props.params?.jobId ?? "";
   const state = useReviewState();
 
   const job = useMemo(
@@ -29,23 +43,26 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (props) 
   );
 
   const terminal = job ? isTerminalStatus(job.status) : false;
-  const isTour = job?.provider === 'tour';
-  const isGuide = job?.provider === 'guide';
-  const [activeTab, setActiveTab] = useState<DetailTab>(isTour || isGuide ? 'logs' : 'findings');
+  const isTour = job?.provider === "tour";
+  const isGuide = job?.provider === "guide";
+  const [activeTab, setActiveTab] = useState<DetailTab>(
+    isTour || isGuide ? "logs" : "findings"
+  );
 
   const { fullCommand, userMessage, systemPrompt } = useMemo(() => {
     const cmd = job?.command ?? [];
-    const full = cmd.join(' ');
+    const full = cmd.join(" ");
 
     // Use job.prompt if available (stored explicitly for all providers),
     // fallback to parsing last command arg (legacy Codex behavior)
-    const promptText = job?.prompt || (cmd.length > 0 ? cmd[cmd.length - 1] : '');
-    const sep = '\n\n---\n\n';
+    const promptText =
+      job?.prompt || (cmd.length > 0 ? cmd[cmd.length - 1] : "");
+    const sep = "\n\n---\n\n";
     const i = promptText.indexOf(sep);
     return {
       fullCommand: full,
       userMessage: i !== -1 ? promptText.substring(i + sep.length) : promptText,
-      systemPrompt: i !== -1 ? promptText.substring(0, i) : '',
+      systemPrompt: i !== -1 ? promptText.substring(0, i) : "",
     };
   }, [job]);
 
@@ -56,97 +73,153 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (props) 
   useEffect(() => {
     if (!job) return;
     const currentIds = new Set(
-      state.externalAnnotations.filter((a) => a.source === job.source).map((a) => a.id)
+      state.externalAnnotations
+        .filter((a) => a.source === job.source)
+        .map((a) => a.id)
     );
     setAnnotationSnapshot((prev) => {
       const next = new Map(prev);
       for (const ann of state.externalAnnotations) {
         if (ann.source !== job.source) continue;
-        next.set(ann.id, { annotation: ann as CodeAnnotation, dismissed: false });
+        next.set(ann.id, {
+          annotation: ann as CodeAnnotation,
+          dismissed: false,
+        });
       }
       for (const [id, entry] of next) {
-        if (!entry.dismissed && !currentIds.has(id)) next.set(id, { ...entry, dismissed: true });
+        if (!entry.dismissed && !currentIds.has(id))
+          next.set(id, { ...entry, dismissed: true });
       }
       return next;
     });
   }, [state.externalAnnotations, job]);
 
-  const displayAnnotations = useMemo(() =>
-    Array.from(annotationSnapshot.values()).sort((a, b) => {
-      if (a.dismissed !== b.dismissed) return a.dismissed ? 1 : -1;
-      // Sort by severity (important first), then file path, then line
-      const sa = SEVERITY_ORDER[a.annotation.severity ?? ''] ?? 3;
-      const sb = SEVERITY_ORDER[b.annotation.severity ?? ''] ?? 3;
-      if (sa !== sb) return sa - sb;
-      return a.annotation.filePath.localeCompare(b.annotation.filePath) || a.annotation.lineStart - b.annotation.lineStart;
-    }),
-  [annotationSnapshot]);
+  const displayAnnotations = useMemo(
+    () =>
+      Array.from(annotationSnapshot.values()).sort((a, b) => {
+        if (a.dismissed !== b.dismissed) return a.dismissed ? 1 : -1;
+        // Sort by severity (important first), then file path, then line
+        const sa = SEVERITY_ORDER[a.annotation.severity ?? ""] ?? 3;
+        const sb = SEVERITY_ORDER[b.annotation.severity ?? ""] ?? 3;
+        if (sa !== sb) return sa - sb;
+        return (
+          a.annotation.filePath.localeCompare(b.annotation.filePath) ||
+          a.annotation.lineStart - b.annotation.lineStart
+        );
+      }),
+    [annotationSnapshot]
+  );
 
-  const activeAnnotations = useMemo(() => displayAnnotations.filter((d) => !d.dismissed).map((d) => d.annotation), [displayAnnotations]);
-  const dismissedCount = useMemo(() => displayAnnotations.filter((d) => d.dismissed).length, [displayAnnotations]);
+  const activeAnnotations = useMemo(
+    () =>
+      displayAnnotations.filter((d) => !d.dismissed).map((d) => d.annotation),
+    [displayAnnotations]
+  );
+  const dismissedCount = useMemo(
+    () => displayAnnotations.filter((d) => d.dismissed).length,
+    [displayAnnotations]
+  );
 
-  const handleAnnotationClick = useCallback((ann: CodeAnnotation) => {
-    // General comments belong to no file — nothing to open in the diff.
-    if (ann.filePath) state.openDiffFile(ann.filePath);
-    // Navigate (select + scroll): clicking a finding should jump the diff to it,
-    // not merely toggle its highlight.
-    state.onNavigateToAnnotation(ann.id);
-  }, [state.openDiffFile, state.onNavigateToAnnotation]);
+  const handleAnnotationClick = useCallback(
+    (ann: CodeAnnotation) => {
+      // General comments belong to no file — nothing to open in the diff.
+      if (ann.filePath) state.openDiffFile(ann.filePath);
+      // Navigate (select + scroll): clicking a finding should jump the diff to it,
+      // not merely toggle its highlight.
+      state.onNavigateToAnnotation(ann.id);
+    },
+    [state.openDiffFile, state.onNavigateToAnnotation]
+  );
 
   // Copy All uses the diff context snapshotted on the JOB at launch, not the
   // current UI state — so if the reviewer switches modes/bases after the job
   // ran, the exported markdown still describes the diff the agent actually
   // analyzed. Falls back to current UI state only if the job predates the
   // snapshotting (older jobs without diffContext).
-  const copyAllText = useMemo(
-    () => {
-      if (activeAnnotations.length === 0) return '';
-      const jobMatchesCurrent = !job?.prUrl || job.prUrl === state.prMetadata?.url;
-      return exportReviewFeedback(
-        activeAnnotations,
-        jobMatchesCurrent ? state.prMetadata : null,
-        job?.diffContext ?? state.feedbackDiffContext,
-      );
-    },
-    [activeAnnotations, state.prMetadata, job?.prUrl, job?.diffContext, state.feedbackDiffContext],
-  );
+  const copyAllText = useMemo(() => {
+    if (activeAnnotations.length === 0) return "";
+    const jobMatchesCurrent =
+      !job?.prUrl || job.prUrl === state.prMetadata?.url;
+    return exportReviewFeedback(
+      activeAnnotations,
+      jobMatchesCurrent ? state.prMetadata : null,
+      job?.diffContext ?? state.feedbackDiffContext
+    );
+  }, [
+    activeAnnotations,
+    state.prMetadata,
+    job?.prUrl,
+    job?.diffContext,
+    state.feedbackDiffContext,
+  ]);
 
   const { jobLogs } = useJobLogs();
-  const logContent = jobLogs.get(jobId) ?? '';
+  const logContent = jobLogs.get(jobId) ?? "";
 
   if (!job) {
-    return <div className="h-full flex items-center justify-center text-muted-foreground text-sm">Job not found</div>;
+    return (
+      <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
+        Job not found
+      </div>
+    );
   }
 
   const isCorrect = job.summary
-    ? job.summary.correctness.toLowerCase().includes('correct') && !job.summary.correctness.toLowerCase().includes('incorrect')
+    ? job.summary.correctness.toLowerCase().includes("correct") &&
+      !job.summary.correctness.toLowerCase().includes("incorrect")
     : null;
 
   return (
-    <div className="h-full flex flex-col overflow-hidden bg-background">
+    <div className="bg-background flex h-full flex-col overflow-hidden">
       {/* ── Header ── */}
-      <div className="flex-shrink-0 px-8 py-3 border-b border-border/40">
+      <div className="border-border/40 flex-shrink-0 border-b px-8 py-3">
         <div className="flex items-center gap-2">
           <StatusDot status={job.status} />
-          <ProviderPill provider={job.provider} engine={job.engine} model={job.model} />
-          <span className="text-sm font-medium text-foreground truncate">{job.label}</span>
-          <span className="ml-auto text-[10px] font-mono text-muted-foreground">
-            {terminal && job.endedAt ? formatDuration(job.endedAt - job.startedAt) : <ElapsedTime startedAt={job.startedAt} />}
+          <ProviderPill
+            provider={job.provider}
+            engine={job.engine}
+            model={job.model}
+          />
+          <span className="text-foreground truncate text-sm font-medium">
+            {job.label}
+          </span>
+          <span className="text-muted-foreground ml-auto font-mono text-[10px]">
+            {terminal && job.endedAt ? (
+              formatDuration(job.endedAt - job.startedAt)
+            ) : (
+              <ElapsedTime startedAt={job.startedAt} />
+            )}
           </span>
         </div>
         {job.cwd && (
-          <p className="text-[10px] font-mono text-muted-foreground/50 mt-1 truncate" title={job.cwd}>{job.cwd}</p>
+          <p
+            className="text-muted-foreground/50 mt-1 truncate font-mono text-[10px]"
+            title={job.cwd}
+          >
+            {job.cwd}
+          </p>
         )}
         {/* Inline details */}
-        <div className="flex items-center gap-3 mt-1.5 text-[10px] text-muted-foreground">
+        <div className="text-muted-foreground mt-1.5 flex items-center gap-3 text-[10px]">
           <span>Started {new Date(job.startedAt).toLocaleTimeString()}</span>
           {job.exitCode !== undefined && (
-            <span>Exit <span className={`font-mono ${job.exitCode === 0 ? 'text-success' : 'text-destructive'}`}>{job.exitCode}</span></span>
+            <span>
+              Exit{" "}
+              <span
+                className={`font-mono ${job.exitCode === 0 ? "text-success" : "text-destructive"}`}
+              >
+                {job.exitCode}
+              </span>
+            </span>
           )}
           <CopyButton text={fullCommand} variant="inline" label="Command" />
         </div>
         {job.warning && (
-          <p role="status" data-agent-job-warning className="mt-2 rounded bg-warning/10 border border-warning/30 px-3 py-2 text-xs text-foreground/80 whitespace-pre-wrap break-words">
+          <p
+            role="status"
+            data-agent-job-warning
+            className="bg-warning/10 border-warning/30 text-foreground/80 mt-2 rounded border px-3 py-2 text-xs break-words whitespace-pre-wrap"
+          >
             {job.warning}
           </p>
         )}
@@ -154,11 +227,25 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (props) 
         {userMessage && (
           <div className="mt-3 space-y-1.5">
             <Disclosure title="Prompt" copyText={userMessage} nested>
-              <pre className="text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{userMessage}</pre>
+              <pre className="text-foreground/80 max-h-48 overflow-y-auto font-mono text-xs break-words whitespace-pre-wrap">
+                {userMessage}
+              </pre>
             </Disclosure>
             {systemPrompt && (
-              <Disclosure title={isTour ? "Tour Prompt" : isGuide ? "Guide Prompt" : "Review Prompt"} copyText={systemPrompt} nested>
-                <pre className="text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{systemPrompt}</pre>
+              <Disclosure
+                title={
+                  isTour
+                    ? "Tour Prompt"
+                    : isGuide
+                      ? "Guide Prompt"
+                      : "Review Prompt"
+                }
+                copyText={systemPrompt}
+                nested
+              >
+                <pre className="text-foreground/80 max-h-48 overflow-y-auto font-mono text-xs break-words whitespace-pre-wrap">
+                  {systemPrompt}
+                </pre>
               </Disclosure>
             )}
           </div>
@@ -166,83 +253,123 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (props) 
       </div>
 
       {/* ── Tabs ── */}
-      <div className="flex-shrink-0 px-8 flex gap-0.5 border-b border-border/40">
+      <div className="border-border/40 flex flex-shrink-0 gap-0.5 border-b px-8">
         {!isTour && !isGuide && (
-          <TabButton active={activeTab === 'findings'} onClick={() => setActiveTab('findings')}>
-            Findings{activeAnnotations.length > 0 && ` (${activeAnnotations.length})`}
+          <TabButton
+            active={activeTab === "findings"}
+            onClick={() => setActiveTab("findings")}
+          >
+            Findings
+            {activeAnnotations.length > 0 && ` (${activeAnnotations.length})`}
           </TabButton>
         )}
         {(isTour || isGuide) && (
-          <TabButton active={activeTab === 'findings'} onClick={() => setActiveTab('findings')}>
+          <TabButton
+            active={activeTab === "findings"}
+            onClick={() => setActiveTab("findings")}
+          >
             Status
           </TabButton>
         )}
-        <TabButton active={activeTab === 'logs'} onClick={() => setActiveTab('logs')}>
+        <TabButton
+          active={activeTab === "logs"}
+          onClick={() => setActiveTab("logs")}
+        >
           Logs
-          {!terminal && <span className="ml-1.5 w-1.5 h-1.5 rounded-full bg-primary animate-pulse inline-block" />}
+          {!terminal && (
+            <span className="bg-primary ml-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full" />
+          )}
         </TabButton>
       </div>
 
       {/* ── Content ── */}
-      {activeTab === 'findings' ? (
+      {activeTab === "findings" ? (
         isTour ? (
           /* Tour status view — no findings, just status + Open Tour button */
           <ScrollFade>
-            <div className="px-8 py-3 space-y-4 max-w-2xl">
-              <TourStatusCard summary={job.summary} terminal={terminal} jobId={jobId} />
+            <div className="max-w-2xl space-y-4 px-8 py-3">
+              <TourStatusCard
+                summary={job.summary}
+                terminal={terminal}
+                jobId={jobId}
+              />
             </div>
           </ScrollFade>
         ) : isGuide ? (
           /* Guide status view — no findings, just status + Open guide button */
           <ScrollFade>
-            <div className="px-8 py-3 space-y-4 max-w-2xl">
+            <div className="max-w-2xl space-y-4 px-8 py-3">
               <GuideStatusCard job={job} terminal={terminal} jobId={jobId} />
             </div>
           </ScrollFade>
         ) : (
           /* Review findings view */
           <ScrollFade>
-          <div className="px-8 py-3 space-y-4 max-w-2xl">
-            <VerdictCard summary={job.summary} isCorrect={isCorrect} terminal={terminal} />
+            <div className="max-w-2xl space-y-4 px-8 py-3">
+              <VerdictCard
+                summary={job.summary}
+                isCorrect={isCorrect}
+                terminal={terminal}
+              />
 
-            {displayAnnotations.length > 0 && (
-              <>
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-muted-foreground">
-                    {activeAnnotations.length} finding{activeAnnotations.length !== 1 ? 's' : ''}
-                    {dismissedCount > 0 && ` · ${dismissedCount} dismissed`}
-                  </span>
-                  {copyAllText && <CopyButton text={copyAllText} variant="inline" label="Copy All" />}
-                </div>
-                {activeAnnotations.some(a => a.severity) && (
-                  <div className="flex items-center gap-3 text-[10px] text-muted-foreground/60">
-                    <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-destructive" /> Important</span>
-                    <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> Nit</span>
-                    <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-muted-foreground" /> Pre-existing</span>
+              {displayAnnotations.length > 0 && (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground text-[10px]">
+                      {activeAnnotations.length} finding
+                      {activeAnnotations.length !== 1 ? "s" : ""}
+                      {dismissedCount > 0 && ` · ${dismissedCount} dismissed`}
+                    </span>
+                    {copyAllText && (
+                      <CopyButton
+                        text={copyAllText}
+                        variant="inline"
+                        label="Copy All"
+                      />
+                    )}
                   </div>
-                )}
-              </>
-            )}
+                  {activeAnnotations.some((a) => a.severity) && (
+                    <div className="text-muted-foreground/60 flex items-center gap-3 text-[10px]">
+                      <span className="flex items-center gap-1">
+                        <span className="bg-destructive h-1.5 w-1.5 rounded-full" />{" "}
+                        Important
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />{" "}
+                        Nit
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="bg-muted-foreground h-1.5 w-1.5 rounded-full" />{" "}
+                        Pre-existing
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
 
-            {displayAnnotations.length === 0 ? (
-              <EmptyState terminal={terminal} />
-            ) : (
-              <div className="space-y-2">
-                {displayAnnotations.map(({ annotation: ann, dismissed }) => (
-                  <AnnotationRow key={ann.id} annotation={ann} dismissed={dismissed} onClick={handleAnnotationClick} />
-                ))}
-              </div>
-            )}
-
-          </div>
+              {displayAnnotations.length === 0 ? (
+                <EmptyState terminal={terminal} />
+              ) : (
+                <div className="space-y-2">
+                  {displayAnnotations.map(({ annotation: ann, dismissed }) => (
+                    <AnnotationRow
+                      key={ann.id}
+                      annotation={ann}
+                      dismissed={dismissed}
+                      onClick={handleAnnotationClick}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           </ScrollFade>
         )
       ) : (
-        <div className="flex-1 flex flex-col min-h-0 px-8 py-3">
+        <div className="flex min-h-0 flex-1 flex-col px-8 py-3">
           <LiveLogViewer content={logContent} isLive={!terminal} />
           {!logContent && job.error && terminal && (
             <div className="mt-2 flex-shrink-0">
-              <pre className="text-xs font-mono text-destructive bg-destructive/5 rounded p-3 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
+              <pre className="text-destructive bg-destructive/5 max-h-48 overflow-y-auto rounded p-3 font-mono text-xs break-words whitespace-pre-wrap">
                 {job.error}
               </pre>
             </div>
@@ -257,52 +384,74 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (props) 
 // Subcomponents
 // ---------------------------------------------------------------------------
 
-function VerdictCard({ summary, isCorrect, terminal }: {
-  summary: AgentJobInfo['summary'];
+function VerdictCard({
+  summary,
+  isCorrect,
+  terminal,
+}: {
+  summary: AgentJobInfo["summary"];
   isCorrect: boolean | null;
   terminal: boolean;
 }) {
   if (summary) {
-    const verdictText = `${isCorrect ? 'Correct' : 'Incorrect'} (${Math.round(summary.confidence * 100)}% confidence)\n\n${summary.explanation}`;
+    const verdictText = `${isCorrect ? "Correct" : "Incorrect"} (${Math.round(summary.confidence * 100)}% confidence)\n\n${summary.explanation}`;
     return (
-      <div className={`rounded px-3 py-2.5 ${
-        isCorrect ? 'bg-success/5' : 'bg-destructive/5'
-      }`}>
+      <div
+        className={`rounded px-3 py-2.5 ${
+          isCorrect ? "bg-success/5" : "bg-destructive/5"
+        }`}
+      >
         <div className="flex items-baseline gap-2">
-          <span className={`text-xs font-semibold ${isCorrect ? 'text-success' : 'text-destructive'}`}>
-            {isCorrect ? 'Correct' : 'Incorrect'}
+          <span
+            className={`text-xs font-semibold ${isCorrect ? "text-success" : "text-destructive"}`}
+          >
+            {isCorrect ? "Correct" : "Incorrect"}
           </span>
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-muted-foreground text-[10px]">
             Confidence {Math.round(summary.confidence * 100)}%
           </span>
-          <span className="ml-auto"><CopyButton text={verdictText} variant="inline" /></span>
+          <span className="ml-auto">
+            <CopyButton text={verdictText} variant="inline" />
+          </span>
         </div>
-        <p className="text-xs text-foreground/80 leading-relaxed mt-1.5">{summary.explanation}</p>
+        <p className="text-foreground/80 mt-1.5 text-xs leading-relaxed">
+          {summary.explanation}
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="rounded bg-muted/10 px-3 py-2.5">
+    <div className="bg-muted/10 rounded px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/50">
+        <span className="text-muted-foreground/50 text-[10px] font-semibold tracking-wider uppercase">
           Review Verdict
         </span>
         {!terminal && (
-          <span className="text-[10px] text-muted-foreground/40 animate-pulse">Pending...</span>
+          <span className="text-muted-foreground/40 animate-pulse text-[10px]">
+            Pending...
+          </span>
         )}
       </div>
       {terminal ? (
-        <p className="text-xs text-muted-foreground/50 mt-1">No verdict available.</p>
+        <p className="text-muted-foreground/50 mt-1 text-xs">
+          No verdict available.
+        </p>
       ) : (
-        <p className="text-xs text-muted-foreground/50 mt-1">Will appear when the review completes.</p>
+        <p className="text-muted-foreground/50 mt-1 text-xs">
+          Will appear when the review completes.
+        </p>
       )}
     </div>
   );
 }
 
-function TourStatusCard({ summary, terminal, jobId }: {
-  summary: AgentJobInfo['summary'];
+function TourStatusCard({
+  summary,
+  terminal,
+  jobId,
+}: {
+  summary: AgentJobInfo["summary"];
   terminal: boolean;
   jobId: string;
 }) {
@@ -311,19 +460,29 @@ function TourStatusCard({ summary, terminal, jobId }: {
   if (summary) {
     return (
       <div className="space-y-3">
-        <div className="rounded px-3 py-2.5 bg-success/5">
+        <div className="bg-success/5 rounded px-3 py-2.5">
           <div className="flex items-baseline gap-2">
-            <span className="text-xs font-semibold text-success">Tour Generated</span>
+            <span className="text-success text-xs font-semibold">
+              Tour Generated
+            </span>
           </div>
-          <p className="text-xs text-foreground/80 leading-relaxed mt-1.5">{summary.explanation}</p>
+          <p className="text-foreground/80 mt-1.5 text-xs leading-relaxed">
+            {summary.explanation}
+          </p>
         </div>
         <button
           onClick={() => state.openTourPanel(jobId)}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-xs font-medium active:scale-[0.98]"
+          className="bg-primary text-primary-foreground hover:bg-primary/90 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium transition-colors active:scale-[0.98]"
         >
           Open Tour
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M3 7h8M8 3.5L11 7l-3 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path
+              d="M3 7h8M8 3.5L11 7l-3 3.5"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         </button>
       </div>
@@ -331,25 +490,35 @@ function TourStatusCard({ summary, terminal, jobId }: {
   }
 
   return (
-    <div className="rounded bg-muted/10 px-3 py-2.5">
+    <div className="bg-muted/10 rounded px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/50">
+        <span className="text-muted-foreground/50 text-[10px] font-semibold tracking-wider uppercase">
           Tour Status
         </span>
         {!terminal && (
-          <span className="text-[10px] text-muted-foreground/40 animate-pulse">Generating...</span>
+          <span className="text-muted-foreground/40 animate-pulse text-[10px]">
+            Generating...
+          </span>
         )}
       </div>
       {terminal ? (
-        <p className="text-xs text-muted-foreground/50 mt-1">Tour generation failed.</p>
+        <p className="text-muted-foreground/50 mt-1 text-xs">
+          Tour generation failed.
+        </p>
       ) : (
-        <p className="text-xs text-muted-foreground/50 mt-1">The tour will be ready when the agent finishes.</p>
+        <p className="text-muted-foreground/50 mt-1 text-xs">
+          The tour will be ready when the agent finishes.
+        </p>
       )}
     </div>
   );
 }
 
-function GuideStatusCard({ job, terminal, jobId }: {
+function GuideStatusCard({
+  job,
+  terminal,
+  jobId,
+}: {
   job: AgentJobInfo;
   terminal: boolean;
   jobId: string;
@@ -359,31 +528,43 @@ function GuideStatusCard({ job, terminal, jobId }: {
   // Opening only sets activeGuideJobId/guideOpen — it does NOT switch PRs or
   // worktrees — so a guide from another review context can't meaningfully
   // open from here.
-  const inContext = jobMatchesReviewContext(job, state.prMetadata?.url, state.currentWorktreePath ?? null);
+  const inContext = jobMatchesReviewContext(
+    job,
+    state.prMetadata?.url,
+    state.currentWorktreePath ?? null
+  );
 
   if (summary) {
     return (
       <div className="space-y-3">
-        <div className="rounded px-3 py-2.5 bg-success/5">
+        <div className="bg-success/5 rounded px-3 py-2.5">
           <div className="flex items-baseline gap-2">
-            <span className="text-xs font-semibold text-success">{summary.correctness} · {summary.explanation}</span>
+            <span className="text-success text-xs font-semibold">
+              {summary.correctness} · {summary.explanation}
+            </span>
           </div>
         </div>
         {inContext ? (
           <button
             onClick={() => state.openGuide?.(jobId)}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-xs font-medium active:scale-[0.98]"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium transition-colors active:scale-[0.98]"
           >
             Open guide
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M3 7h8M8 3.5L11 7l-3 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M3 7h8M8 3.5L11 7l-3 3.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </button>
         ) : (
-          <p className="text-[11px] leading-snug text-muted-foreground/60">
+          <p className="text-muted-foreground/60 text-[11px] leading-snug">
             {job.prUrl
-              ? 'This guide belongs to a different PR — switch to it to open the guide.'
-              : 'This guide belongs to the local diff — leave PR mode to open it.'}
+              ? "This guide belongs to a different PR — switch to it to open the guide."
+              : "This guide belongs to the local diff — leave PR mode to open it."}
           </p>
         )}
       </div>
@@ -391,73 +572,138 @@ function GuideStatusCard({ job, terminal, jobId }: {
   }
 
   return (
-    <div className="rounded bg-muted/10 px-3 py-2.5">
+    <div className="bg-muted/10 rounded px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/50">
+        <span className="text-muted-foreground/50 text-[10px] font-semibold tracking-wider uppercase">
           Guide Status
         </span>
         {!terminal && (
-          <span className="text-[10px] text-muted-foreground/40 animate-pulse">Generating...</span>
+          <span className="text-muted-foreground/40 animate-pulse text-[10px]">
+            Generating...
+          </span>
         )}
       </div>
       {terminal ? (
         <>
-          <p className="text-xs text-muted-foreground/50 mt-1">{job.error || 'Guide generation failed.'}</p>
-          <p className="text-[11px] text-muted-foreground/40 mt-1">
-            Open the Guide screen for recovery options — it can fix the captured output or run a fresh attempt.
+          <p className="text-muted-foreground/50 mt-1 text-xs">
+            {job.error || "Guide generation failed."}
+          </p>
+          <p className="text-muted-foreground/40 mt-1 text-[11px]">
+            Open the Guide screen for recovery options — it can fix the captured
+            output or run a fresh attempt.
           </p>
         </>
       ) : (
-        <p className="text-xs text-muted-foreground/50 mt-1">The guide will be ready when the agent finishes.</p>
+        <p className="text-muted-foreground/50 mt-1 text-xs">
+          The guide will be ready when the agent finishes.
+        </p>
       )}
     </div>
   );
 }
 
-function StatusDot({ status }: { status: AgentJobInfo['status'] }) {
-  if (status === 'starting' || status === 'running') {
+function StatusDot({ status }: { status: AgentJobInfo["status"] }) {
+  if (status === "starting" || status === "running") {
     return (
       <span className="relative flex h-2 w-2 flex-shrink-0">
-        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-40" />
-        <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
+        <span className="bg-primary absolute inline-flex h-full w-full animate-ping rounded-full opacity-40" />
+        <span className="bg-primary relative inline-flex h-2 w-2 rounded-full" />
       </span>
     );
   }
-  const c: Record<string, string> = { done: 'bg-success', failed: 'bg-destructive', killed: 'bg-muted-foreground' };
-  return <span className={`inline-flex rounded-full h-2 w-2 flex-shrink-0 ${c[status] ?? c.killed}`} />;
+  const c: Record<string, string> = {
+    done: "bg-success",
+    failed: "bg-destructive",
+    killed: "bg-muted-foreground",
+  };
+  return (
+    <span
+      className={`inline-flex h-2 w-2 flex-shrink-0 rounded-full ${c[status] ?? c.killed}`}
+    />
+  );
 }
 
-function ProviderPill({ provider, engine, model }: { provider: string; engine?: string; model?: string }) {
+function ProviderPill({
+  provider,
+  engine,
+  model,
+}: {
+  provider: string;
+  engine?: string;
+  model?: string;
+}) {
   let label: string;
-  if (provider === 'tour') {
-    const engineLabel = engine === 'codex' ? 'Codex' : 'Claude';
-    label = model && engine !== 'codex' ? `Tour · ${engineLabel} ${model.charAt(0).toUpperCase() + model.slice(1)}` : `Tour · ${engineLabel}`;
-  } else if (provider === 'guide') {
+  if (provider === "tour") {
+    const engineLabel = engine === "codex" ? "Codex" : "Claude";
+    label =
+      model && engine !== "codex"
+        ? `Tour · ${engineLabel} ${model.charAt(0).toUpperCase() + model.slice(1)}`
+        : `Tour · ${engineLabel}`;
+  } else if (provider === "guide") {
     // Guide's engine union is wider than Tour's (marker engines included) —
     // only show the model for Claude, mirroring Tour's own "skip it for
     // engines with verbose/technical model ids" convention.
-    const engineLabel = engine === 'codex' ? 'Codex' : engine === 'cursor' ? 'Cursor' : engine === 'opencode' ? 'OpenCode' : engine === 'pi' ? 'Pi' : engine === 'copilot' ? 'Copilot' : 'Claude';
-    label = model && engine === 'claude' ? `Guide · ${engineLabel} ${model.charAt(0).toUpperCase() + model.slice(1)}` : `Guide · ${engineLabel}`;
+    const engineLabel =
+      engine === "codex"
+        ? "Codex"
+        : engine === "cursor"
+          ? "Cursor"
+          : engine === "opencode"
+            ? "OpenCode"
+            : engine === "pi"
+              ? "Pi"
+              : engine === "copilot"
+                ? "Copilot"
+                : "Claude";
+    label =
+      model && engine === "claude"
+        ? `Guide · ${engineLabel} ${model.charAt(0).toUpperCase() + model.slice(1)}`
+        : `Guide · ${engineLabel}`;
   } else {
-    label = provider === 'claude' ? 'Claude' : provider === 'codex' ? 'Codex' : provider === 'cursor' ? 'Cursor' : provider === 'opencode' ? 'OpenCode' : provider === 'pi' ? 'Pi' : provider === 'copilot' ? 'Copilot' : 'Shell';
+    label =
+      provider === "claude"
+        ? "Claude"
+        : provider === "codex"
+          ? "Codex"
+          : provider === "cursor"
+            ? "Cursor"
+            : provider === "opencode"
+              ? "OpenCode"
+              : provider === "pi"
+                ? "Pi"
+                : provider === "copilot"
+                  ? "Copilot"
+                  : "Shell";
   }
   return (
-    <span className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-      provider === 'tour' || provider === 'guide' ? 'bg-accent/10 text-accent' : 'bg-muted text-muted-foreground'
-    }`}>
+    <span
+      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase ${
+        provider === "tour" || provider === "guide"
+          ? "bg-accent/10 text-accent"
+          : "bg-muted text-muted-foreground"
+      }`}
+    >
       {label}
     </span>
   );
 }
 
-function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1 px-3 py-2 text-xs font-medium border-b-2 transition-all duration-150 -mb-px ${
+      className={`-mb-px flex items-center gap-1 border-b-2 px-3 py-2 text-xs font-medium transition-all duration-150 ${
         active
-          ? 'border-primary text-foreground'
-          : 'border-transparent text-muted-foreground hover:text-foreground'
+          ? "border-primary text-foreground"
+          : "text-muted-foreground hover:text-foreground border-transparent"
       }`}
     >
       {children}
@@ -465,7 +711,12 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
   );
 }
 
-function Disclosure({ title, copyText, nested, children }: {
+function Disclosure({
+  title,
+  copyText,
+  nested,
+  children,
+}: {
   title: string;
   copyText?: string;
   nested?: boolean;
@@ -473,16 +724,26 @@ function Disclosure({ title, copyText, nested, children }: {
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className={nested ? '' : 'pt-4 mt-2'}>
+    <div className={nested ? "" : "mt-2 pt-4"}>
       <div className="flex items-center justify-between">
         <button
           onClick={() => setOpen(!open)}
-          className="flex items-center gap-1.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors duration-150"
+          className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-[10px] transition-colors duration-150"
         >
-          <svg className={`w-2.5 h-2.5 transition-transform duration-150 ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          <svg
+            className={`h-2.5 w-2.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.5}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M9 5l7 7-7 7"
+            />
           </svg>
-          <span className="font-medium uppercase tracking-wider">{title}</span>
+          <span className="font-medium tracking-wider uppercase">{title}</span>
         </button>
         {open && copyText && <CopyButton text={copyText} variant="inline" />}
       </div>
@@ -491,65 +752,87 @@ function Disclosure({ title, copyText, nested, children }: {
   );
 }
 
-
-function AnnotationRow({ annotation: ann, dismissed, onClick }: {
+function AnnotationRow({
+  annotation: ann,
+  dismissed,
+  onClick,
+}: {
   annotation: CodeAnnotation;
   dismissed: boolean;
   onClick: (ann: CodeAnnotation) => void;
 }) {
   const scope = annotationScope(ann);
-  const copyText = ann.text ? commentCopyText(ann, scope) : '';
+  const copyText = ann.text ? commentCopyText(ann, scope) : "";
   const severity = ann.severity ? SEVERITY_STYLES[ann.severity] : null;
   return (
     <div
-      className={`group/finding w-full text-left px-3 py-2.5 rounded bg-card border transition-all duration-150 shadow-[0_1px_3px_rgba(0,0,0,0.06)] ${
-        dismissed ? 'opacity-30 cursor-default border-border/20' : 'border-border/40 hover:shadow-[0_2px_6px_rgba(0,0,0,0.08)] cursor-pointer'
+      className={`group/finding bg-card w-full rounded border px-3 py-2.5 text-left shadow-[0_1px_3px_rgba(0,0,0,0.06)] transition-all duration-150 ${
+        dismissed
+          ? "border-border/20 cursor-default opacity-30"
+          : "border-border/40 cursor-pointer hover:shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
       }`}
       onClick={() => !dismissed && onClick(ann)}
     >
       <div className="flex items-center gap-2 text-[10px]">
         {severity && (
-          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${severity.dot}`} title={severity.label} />
+          <span
+            className={`h-2 w-2 flex-shrink-0 rounded-full ${severity.dot}`}
+            title={severity.label}
+          />
         )}
-        {scope === 'general' ? (
-          <span className={`font-mono uppercase tracking-wider flex-shrink-0 ${dismissed ? 'line-through text-muted-foreground' : 'text-primary'}`}>
+        {scope === "general" ? (
+          <span
+            className={`flex-shrink-0 font-mono tracking-wider uppercase ${dismissed ? "text-muted-foreground line-through" : "text-primary"}`}
+          >
             general
           </span>
         ) : (
           <>
-            <span className={`font-mono truncate ${dismissed ? 'line-through text-muted-foreground' : 'text-primary'}`}>
+            <span
+              className={`truncate font-mono ${dismissed ? "text-muted-foreground line-through" : "text-primary"}`}
+            >
               {ann.filePath}
             </span>
-            {scope === 'file' ? (
-              <span className="text-muted-foreground flex-shrink-0 uppercase tracking-wider">file</span>
+            {scope === "file" ? (
+              <span className="text-muted-foreground flex-shrink-0 tracking-wider uppercase">
+                file
+              </span>
             ) : (
               <span className="text-muted-foreground flex-shrink-0">
-                L{ann.lineStart}{ann.lineEnd !== ann.lineStart ? `–${ann.lineEnd}` : ''}
+                L{ann.lineStart}
+                {ann.lineEnd !== ann.lineStart ? `–${ann.lineEnd}` : ""}
               </span>
             )}
           </>
         )}
         {ann.reviewProfileLabel && (
-          <span className="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wider bg-accent/10 text-accent/90 flex-shrink-0">
+          <span className="bg-accent/10 text-accent/90 flex-shrink-0 rounded px-1.5 py-0.5 text-[9px] tracking-wider uppercase">
             {ann.reviewProfileLabel}
           </span>
         )}
         {dismissed && (
-          <span className="px-1 py-0.5 rounded text-[10px] uppercase tracking-wider bg-muted text-muted-foreground/60">dismissed</span>
+          <span className="bg-muted text-muted-foreground/60 rounded px-1 py-0.5 text-[10px] tracking-wider uppercase">
+            dismissed
+          </span>
         )}
         {!dismissed && copyText && (
-          <span className="ml-auto opacity-0 group-hover/finding:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+          <span
+            className="ml-auto opacity-0 transition-opacity group-hover/finding:opacity-100"
+            onClick={(e) => e.stopPropagation()}
+          >
             <CopyButton text={copyText} variant="inline" />
           </span>
         )}
       </div>
       {ann.text && (
-        <p className={`text-xs mt-1 leading-relaxed break-words [overflow-wrap:anywhere] ${dismissed ? 'text-muted-foreground/40' : 'text-foreground/80'}`}>
+        <p
+          className={`mt-1 text-xs leading-relaxed [overflow-wrap:anywhere] break-words ${dismissed ? "text-muted-foreground/40" : "text-foreground/80"}`}
+        >
           {ann.text}
         </p>
       )}
       {ann.reasoning && (
-        <p className="text-[11px] text-muted-foreground/60 leading-relaxed mt-1.5 break-words [overflow-wrap:anywhere]">
+        <p className="text-muted-foreground/60 mt-1.5 text-[11px] leading-relaxed [overflow-wrap:anywhere] break-words">
           {ann.reasoning}
         </p>
       )}
@@ -559,9 +842,11 @@ function AnnotationRow({ annotation: ann, dismissed, onClick }: {
 
 function EmptyState({ terminal }: { terminal: boolean }) {
   return (
-    <div className="text-center py-8">
-      <p className="text-xs text-muted-foreground">
-        {terminal ? 'No findings were produced.' : 'Findings will appear as the agent works.'}
+    <div className="py-8 text-center">
+      <p className="text-muted-foreground text-xs">
+        {terminal
+          ? "No findings were produced."
+          : "Findings will appear as the agent works."}
       </p>
     </div>
   );

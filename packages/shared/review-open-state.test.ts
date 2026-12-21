@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+
+import type { DiffType } from "./review-core";
 import {
   BASE_RELATIVE_DIFF_TYPES,
   buildBaseNotFoundError,
@@ -6,9 +8,10 @@ import {
   suggestBaseRefs,
 } from "./review-open-state";
 import type { ReviewOpenStateInput } from "./review-open-state";
-import type { DiffType } from "./review-core";
 
-function input(overrides: Partial<ReviewOpenStateInput> = {}): ReviewOpenStateInput {
+function input(
+  overrides: Partial<ReviewOpenStateInput> = {}
+): ReviewOpenStateInput {
   return {
     parsed: {},
     isPRMode: false,
@@ -30,7 +33,7 @@ describe("resolveReviewOpenState", () => {
     // since-base — resolveRequestedDiffType honors owned requests regardless
     // of diffOptions. Dropping this reverts §4.6.
     const state = resolveReviewOpenState(
-      input({ parsed: { base: "feature/part-1" }, baseResolves: true }),
+      input({ parsed: { base: "feature/part-1" }, baseResolves: true })
     );
     expect(state.error).toBeUndefined();
     expect(state.requestedBase).toBe("feature/part-1");
@@ -45,11 +48,15 @@ describe("resolveReviewOpenState", () => {
       // (and p4 has no base at all): accepting the flag would quietly review
       // against the wrong base — the silent lie this matrix exists to prevent.
       const state = resolveReviewOpenState(
-        input({ providerId, parsed: { base: "feature/part-1" }, baseResolves: true }),
+        input({
+          providerId,
+          parsed: { base: "feature/part-1" },
+          baseResolves: true,
+        })
       );
       expect(state.error).toContain("--base is not supported");
       expect(state.requestedBase).toBeUndefined();
-    },
+    }
   );
 
   test.each(["gitbutler", "jj", "p4"] as const)(
@@ -58,30 +65,42 @@ describe("resolveReviewOpenState", () => {
       // ownsDiffType rejects git diff ids on these providers, so the request
       // would be silently dropped by resolveRequestedDiffType.
       const state = resolveReviewOpenState(
-        input({ providerId, parsed: { diffType: "since-base" } }),
+        input({ providerId, parsed: { diffType: "since-base" } })
       );
       expect(state.error).toContain("--diff-type is not supported");
-    },
+    }
   );
 
   test("workspace + either flag errors (a base parameter with nowhere to go)", () => {
     const base = resolveReviewOpenState(
-      input({ isWorkspace: true, providerId: undefined, parsed: { base: "main" } }),
+      input({
+        isWorkspace: true,
+        providerId: undefined,
+        parsed: { base: "main" },
+      })
     );
     expect(base.error).toContain("multi-repo workspace review");
     const diffType = resolveReviewOpenState(
-      input({ isWorkspace: true, providerId: undefined, parsed: { diffType: "uncommitted" } }),
+      input({
+        isWorkspace: true,
+        providerId: undefined,
+        parsed: { diffType: "uncommitted" },
+      })
     );
     expect(diffType.error).toContain("multi-repo workspace review");
   });
 
   test("PR mode + either flag errors (the base comes from the pull request)", () => {
     const base = resolveReviewOpenState(
-      input({ isPRMode: true, providerId: undefined, parsed: { base: "main" } }),
+      input({ isPRMode: true, providerId: undefined, parsed: { base: "main" } })
     );
     expect(base.error).toContain("pull request");
     const diffType = resolveReviewOpenState(
-      input({ isPRMode: true, providerId: undefined, parsed: { diffType: "merge-base" } }),
+      input({
+        isPRMode: true,
+        providerId: undefined,
+        parsed: { diffType: "merge-base" },
+      })
     );
     expect(diffType.error).toContain("pull request");
   });
@@ -95,7 +114,7 @@ describe("resolveReviewOpenState", () => {
         parsed: { base: "feature/part-1" },
         resolvedDefaultDiffType: "uncommitted",
         baseResolves: true,
-      }),
+      })
     );
     expect(state.error).toBeUndefined();
     expect(state.requestedDiffType).toBe("since-base");
@@ -109,9 +128,11 @@ describe("resolveReviewOpenState", () => {
       input({
         parsed: { base: "main", diffType: "uncommitted" },
         baseResolves: true,
-      }),
+      })
     );
-    expect(state.error).toContain("--base has no effect with --diff-type uncommitted");
+    expect(state.error).toContain(
+      "--base has no effect with --diff-type uncommitted"
+    );
     expect(state.error).toContain(BASE_RELATIVE_DIFF_TYPES.join(", "));
   });
 
@@ -122,7 +143,7 @@ describe("resolveReviewOpenState", () => {
         parsed: { base: "feature/part-1" },
         resolvedDefaultDiffType: "merge-base",
         baseResolves: true,
-      }),
+      })
     );
     expect(state.requestedDiffType).toBe("merge-base");
     expect(state.notices).toEqual([]);
@@ -133,14 +154,19 @@ describe("resolveReviewOpenState", () => {
     // a bad base to HEAD (review-core.ts merge-base fallback) under the label
     // "All changes since <bad-ref>" — a plausible, wrong, confident diff.
     const state = resolveReviewOpenState(
-      input({ parsed: { base: "feature/prat-1" }, baseResolves: false }),
+      input({ parsed: { base: "feature/prat-1" }, baseResolves: false })
     );
     expect(state.error).toContain("Base ref not found: feature/prat-1");
   });
 
   test("--diff-type alone seeds the diff type", () => {
-    const state = resolveReviewOpenState(input({ parsed: { diffType: "merge-base" } }));
-    expect(state).toEqual({ requestedDiffType: "merge-base" as DiffType, notices: [] });
+    const state = resolveReviewOpenState(
+      input({ parsed: { diffType: "merge-base" } })
+    );
+    expect(state).toEqual({
+      requestedDiffType: "merge-base" as DiffType,
+      notices: [],
+    });
   });
 });
 

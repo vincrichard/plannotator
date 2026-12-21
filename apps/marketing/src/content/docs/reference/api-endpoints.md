@@ -15,7 +15,7 @@ All servers use random ports locally or a fixed port (`19432` by default) in rem
 Used during plan review (`ExitPlanMode` hook).
 
 | Endpoint | Method | Purpose |
-|----------|--------|---------|
+| --- | --- | --- |
 | `/api/plan` | GET | Returns the plan and session info |
 | `/api/approve` | POST | Approve the plan |
 | `/api/deny` | POST | Deny the plan with feedback |
@@ -52,7 +52,11 @@ Body:
   "permissionMode": "bypassPermissions",
   "agentSwitch": "claude-3-5-sonnet",
   "planSave": { "enabled": true, "customPath": null },
-  "obsidian": { "vaultPath": "/path/to/vault", "folder": "plannotator", "plan": "..." },
+  "obsidian": {
+    "vaultPath": "/path/to/vault",
+    "folder": "plannotator",
+    "plan": "..."
+  },
   "bear": { "plan": "..." },
   "feedback": "optional annotations if present"
 }
@@ -76,7 +80,7 @@ Optional: `"answersOnly": true` when the only feedback is answers to the plan's 
 Used during code review (`/plannotator-review`).
 
 | Endpoint | Method | Purpose |
-|----------|--------|---------|
+| --- | --- | --- |
 | `/api/diff` | GET | Returns the diff and session info |
 | `/api/semantic-diff` | GET | Returns optional semantic analysis for the active patch |
 | `/api/call-flow` | GET | Returns snapshot-bound CallDiff trees, raw output, per-file impacts, and skipped-language metadata (`?snapshot=<id>`) |
@@ -122,7 +126,7 @@ Body:
 Used during file annotation (`/plannotator-annotate`).
 
 | Endpoint | Method | Purpose |
-|----------|--------|---------|
+| --- | --- | --- |
 | `/api/plan` | GET | Returns the file content in annotate mode |
 | `/api/feedback` | POST | Submit annotation feedback |
 | `/api/share-html` | GET | Lazily prepare portable raw HTML for sharing |
@@ -164,10 +168,10 @@ Stores compressed plan data for short URL sharing. Runs as a separate service fr
 
 Default: `https://plannotator-paste.plannotator.workers.dev` (or self-hosted)
 
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/api/paste` | POST | Store compressed plan data, returns `{ id }` |
-| `/api/paste/:id` | GET | Retrieve stored compressed data |
+| Endpoint         | Method | Purpose                                      |
+| ---------------- | ------ | -------------------------------------------- |
+| `/api/paste`     | POST   | Store compressed plan data, returns `{ id }` |
+| `/api/paste/:id` | GET    | Retrieve stored compressed data              |
 
 ### POST `/api/paste`
 
@@ -221,8 +225,22 @@ Batch:
 ```json
 {
   "annotations": [
-    { "source": "eslint", "type": "concern", "filePath": "src/a.ts", "lineStart": 5, "lineEnd": 5, "text": "Unused variable" },
-    { "source": "eslint", "type": "concern", "filePath": "src/b.ts", "lineStart": 12, "lineEnd": 14, "text": "Missing error handling" }
+    {
+      "source": "eslint",
+      "type": "concern",
+      "filePath": "src/a.ts",
+      "lineStart": 5,
+      "lineEnd": 5,
+      "text": "Unused variable"
+    },
+    {
+      "source": "eslint",
+      "type": "concern",
+      "filePath": "src/b.ts",
+      "lineStart": 12,
+      "lineEnd": 14,
+      "text": "Missing error handling"
+    }
   ]
 }
 ```

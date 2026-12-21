@@ -22,11 +22,13 @@ Same symptom with longer flags: `claude-code --model opus-4` works fine in code,
 The most common callout pattern on GitHub is a Note or Warning with a bulleted list inside. Right now the reader breaks that shape — the alert renders as an empty header, and the list items spill out below as separate italic quotes.
 
 > [!NOTE]
+>
 > - First install bun: `curl -fsSL https://bun.sh/install | bash`
 > - Then clone and run: `bun install && bun run dev`
 > - Report issues in #412
 
 > [!WARNING]
+>
 > 1. Stop the running server before migrating.
 > 2. Back up `~/.plannotator/plans` before running the command.
 > 3. Verify the backup before confirming.
@@ -81,7 +83,7 @@ Wikipedia URLs famously end in `(disambiguation)` or `(mathematics)`. Our autoli
 
 Read about this at https://en.wikipedia.org/wiki/Function_(mathematics) — click it and you land at `Function_(mathematics` with no closing paren, which 404s.
 
-Same thing for https://en.wikipedia.org/wiki/Plan_(drawing). Works fine when wrapped: [the drawing convention](https://en.wikipedia.org/wiki/Plan_(drawing)).
+Same thing for https://en.wikipedia.org/wiki/Plan_(drawing). Works fine when wrapped: [the drawing convention](<https://en.wikipedia.org/wiki/Plan_(drawing)>).
 
 **Impact:** whenever someone links Wikipedia or any URL with balanced parentheses in the path. Less common than the others, but noticeable when it hits.
 
@@ -118,11 +120,11 @@ The table hover toolbar and popout both offer "copy as markdown". When any cell 
 
 Source below (note the `\|` escape keeps the table parsed correctly here):
 
-| Case | Pattern | Notes |
-|---|---|---|
-| Regex alternation | `cat\|dog` | matches either word |
-| Shell pipe | `grep err \| wc -l` | count error lines |
-| Boolean | `A \| B` | logical or |
+| Case              | Pattern             | Notes               |
+| ----------------- | ------------------- | ------------------- |
+| Regex alternation | `cat\|dog`          | matches either word |
+| Shell pipe        | `grep err \| wc -l` | count error lines   |
+| Boolean           | `A \| B`            | logical or          |
 
 Now hover that table, click copy, paste it into any markdown doc — the "Pattern" column gets split into two columns wherever the `\|` was, shifting every header and cell after it. The table looks fine in the reader; it only goes sideways when copied.
 
@@ -133,7 +135,7 @@ Now hover that table, click copy, paste it into any markdown doc — the "Patter
 ## Ship plan
 
 | Issue | Category | Target | Notes |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1. CLI flag smartypants | Fix now | v0.19.1 | Narrow `--` rule to digits only |
 | 2. Alert + list body | Fix now | v0.19.1 | Merge into alert regardless of block marker |
 | 3. Non-GitHub forge support | Fix now | v0.19.1 | Plumb host through `repoInfo` |

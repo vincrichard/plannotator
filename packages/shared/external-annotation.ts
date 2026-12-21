@@ -1,1 +1,1 @@
-export * from '@plannotator/core/external-annotation';
+export * from "@plannotator/core/external-annotation";

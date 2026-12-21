@@ -8,7 +8,11 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { isLoopbackHostname, resolveAnnotateTarget } from "./annotate-resolution";
+
+import {
+  isLoopbackHostname,
+  resolveAnnotateTarget,
+} from "./annotate-resolution";
 
 let fakeApp: ReturnType<typeof Bun.serve>;
 let otherApp: ReturnType<typeof Bun.serve>;
@@ -25,7 +29,7 @@ beforeAll(() => {
     fetch() {
       return new Response(
         "<html><head><title>portal</title></head><body><h1>OffOriginPortal</h1></body></html>",
-        { headers: { "Content-Type": "text/html" } },
+        { headers: { "Content-Type": "text/html" } }
       );
     },
   });
@@ -51,7 +55,7 @@ beforeAll(() => {
       }
       return new Response(
         "<html><head><title>dev app</title></head><body><h1>App</h1></body></html>",
-        { headers: { "Content-Type": "text/html" } },
+        { headers: { "Content-Type": "text/html" } }
       );
     },
   });
@@ -66,7 +70,10 @@ afterAll(() => {
   otherApp.stop(true);
 });
 
-function resolve(rawFilePath: string, overrides: { forceApp?: boolean; forceStatic?: boolean } = {}) {
+function resolve(
+  rawFilePath: string,
+  overrides: { forceApp?: boolean; forceStatic?: boolean } = {}
+) {
   return resolveAnnotateTarget({
     rawFilePath,
     projectRoot: process.cwd(),
@@ -148,7 +155,9 @@ describe("annotate URL resolution: live app probe", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.notFound).toBe(false);
-      expect(result.message).toContain("--app requires a localhost/loopback URL");
+      expect(result.message).toContain(
+        "--app requires a localhost/loopback URL"
+      );
     }
   });
 
@@ -216,14 +225,20 @@ describe("annotate URL resolution: live app probe", () => {
       log: (line) => lines.push(line),
     });
     expect(result.ok).toBe(true);
-    expect(lines.some((line) => line.includes("static conversion"))).toBe(false);
+    expect(lines.some((line) => line.includes("static conversion"))).toBe(
+      false
+    );
   });
 
   test("a 127.-prefixed DNS name is not loopback: --app rejects it before any probe", async () => {
-    const result = await resolve("http://127.0.0.1.evil.example:5173/", { forceApp: true });
+    const result = await resolve("http://127.0.0.1.evil.example:5173/", {
+      forceApp: true,
+    });
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.message).toContain("--app requires a localhost/loopback URL");
+      expect(result.message).toContain(
+        "--app requires a localhost/loopback URL"
+      );
     }
   });
 
@@ -237,7 +252,9 @@ describe("annotate URL resolution: live app probe", () => {
   });
 
   test("a same-origin redirect keeps the target live-eligible", async () => {
-    const result = await resolve(`http://127.0.0.1:${fakeApp.port}/redirect-same`);
+    const result = await resolve(
+      `http://127.0.0.1:${fakeApp.port}/redirect-same`
+    );
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.liveApp).toBe(true);
@@ -252,7 +269,9 @@ describe("annotate URL resolution: live app probe", () => {
     // loopback redirect; its error surfaces verbatim, exactly like any
     // other static-pipeline terminal state. The invariant under test is
     // that no live session starts.
-    const result = await resolve(`http://127.0.0.1:${fakeApp.port}/redirect-away`);
+    const result = await resolve(
+      `http://127.0.0.1:${fakeApp.port}/redirect-away`
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.notFound).toBe(false);
@@ -261,7 +280,10 @@ describe("annotate URL resolution: live app probe", () => {
   });
 
   test("--app on an off-origin redirect fails naming the destination", async () => {
-    const result = await resolve(`http://127.0.0.1:${fakeApp.port}/redirect-away`, { forceApp: true });
+    const result = await resolve(
+      `http://127.0.0.1:${fakeApp.port}/redirect-away`,
+      { forceApp: true }
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.message).toContain("redirected off its loopback origin");

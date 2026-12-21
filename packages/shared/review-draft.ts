@@ -55,11 +55,12 @@ export type ReviewDraftLoadResult =
  * different patches with different line coordinates for the same PR.
  */
 export function prDraftTargetKey(meta: PRMetadata, scope: PRDiffScope): string {
-  const identity = meta.platform === "github"
-    ? `github|${meta.host.toLowerCase()}|${meta.owner.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`
-    : meta.platform === "bitbucket"
-      ? `bitbucket|${meta.host.toLowerCase()}|${meta.workspace.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`
-      : `gitlab|${meta.host.toLowerCase()}|${meta.projectPath.toLowerCase()}|${meta.iid}`;
+  const identity =
+    meta.platform === "github"
+      ? `github|${meta.host.toLowerCase()}|${meta.owner.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`
+      : meta.platform === "bitbucket"
+        ? `bitbucket|${meta.host.toLowerCase()}|${meta.workspace.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`
+        : `gitlab|${meta.host.toLowerCase()}|${meta.projectPath.toLowerCase()}|${meta.iid}`;
   return `pr-${contentHash(`v1|${identity}|${scope}`)}`;
 }
 
@@ -68,7 +69,10 @@ function generationOf(value: unknown): number | null {
   return typeof g === "number" && Number.isInteger(g) && g >= 0 ? g : null;
 }
 
-function killedByTombstone(generation: number | null, tombstone: number | null): boolean {
+function killedByTombstone(
+  generation: number | null,
+  tombstone: number | null
+): boolean {
   return generation !== null && tombstone !== null && generation <= tombstone;
 }
 
@@ -83,27 +87,43 @@ export function loadReviewDraft(keys: ReviewDraftKeys): ReviewDraftLoadResult {
 
   const tombstone = getDraftTombstoneGeneration(targetKey);
   let patchDraft = loadDraft(patchKey) as Record<string, unknown> | null;
-  if (patchDraft && killedByTombstone(generationOf(patchDraft), tombstone)) patchDraft = null;
+  if (patchDraft && killedByTombstone(generationOf(patchDraft), tombstone))
+    patchDraft = null;
   const targetDraft = loadDraft(targetKey) as Record<string, unknown> | null;
 
   if (patchDraft) {
     const patchGen = generationOf(patchDraft);
     const targetGen = generationOf(targetDraft);
-    const targetIsNewer = targetDraft !== null && targetGen !== null && (patchGen === null || targetGen > patchGen);
+    const targetIsNewer =
+      targetDraft !== null &&
+      targetGen !== null &&
+      (patchGen === null || targetGen > patchGen);
     if (!targetIsNewer) return { found: true, draft: patchDraft };
   }
 
   if (targetDraft) {
-    const { patchKey: savedOn, patchKeys: _remembered, ...rest } = targetDraft as { patchKey?: unknown; patchKeys?: unknown } & Record<string, unknown>;
+    const {
+      patchKey: savedOn,
+      patchKeys: _remembered,
+      ...rest
+    } = targetDraft as { patchKey?: unknown; patchKeys?: unknown } & Record<
+      string,
+      unknown
+    >;
     return {
       found: true,
       draft: savedOn === patchKey ? rest : { ...rest, patchChanged: true },
     };
   }
 
-  const generations = [getDraftGeneration(patchKey), getDraftGeneration(targetKey)]
-    .filter((g): g is number => g !== null);
-  return { found: false, draftGeneration: generations.length > 0 ? Math.max(...generations) : null };
+  const generations = [
+    getDraftGeneration(patchKey),
+    getDraftGeneration(targetKey),
+  ].filter((g): g is number => g !== null);
+  return {
+    found: false,
+    draftGeneration: generations.length > 0 ? Math.max(...generations) : null,
+  };
 }
 
 /** Most patch keys a target copy remembers (oldest dropped first). */
@@ -115,7 +135,7 @@ function rememberedPatchKeys(stored: Record<string, unknown> | null): string[] {
   if (!stored) return [];
   const list = Array.isArray(stored.patchKeys) ? stored.patchKeys : [];
   const keys = [...list, stored.patchKey].filter(
-    (k): k is string => typeof k === "string" && PATCH_KEY_RE.test(k),
+    (k): k is string => typeof k === "string" && PATCH_KEY_RE.test(k)
   );
   return [...new Set(keys)];
 }
@@ -125,19 +145,39 @@ export function saveReviewDraft(keys: ReviewDraftKeys, body: object): boolean {
   const { patchKey, targetKey } = keys;
   if (!targetKey) return saveDraft(patchKey, body);
 
-  if (killedByTombstone(generationOf(body), getDraftTombstoneGeneration(targetKey))) return false;
+  if (
+    killedByTombstone(
+      generationOf(body),
+      getDraftTombstoneGeneration(targetKey)
+    )
+  )
+    return false;
   // Never let a client-supplied field masquerade as the server's stamps.
-  const { patchChanged: _changed, patchKey: _key, patchKeys: _keys, ...clean } = body as Record<string, unknown>;
+  const {
+    patchChanged: _changed,
+    patchKey: _key,
+    patchKeys: _keys,
+    ...clean
+  } = body as Record<string, unknown>;
   // The target copy remembers every patch it was ever saved on, so a delete
   // can reach the patch-key copies of pushes long past, not only the last one.
-  const patchKeys = [...new Set([...rememberedPatchKeys(loadDraft(targetKey) as Record<string, unknown> | null), patchKey])]
-    .slice(-MAX_REMEMBERED_PATCH_KEYS);
+  const patchKeys = [
+    ...new Set([
+      ...rememberedPatchKeys(
+        loadDraft(targetKey) as Record<string, unknown> | null
+      ),
+      patchKey,
+    ]),
+  ].slice(-MAX_REMEMBERED_PATCH_KEYS);
   const savedPatch = saveDraft(patchKey, clean);
   const savedTarget = saveDraft(targetKey, { ...clean, patchKey, patchKeys });
   return savedPatch || savedTarget;
 }
 
-export function deleteReviewDraft(keys: ReviewDraftKeys, draftGeneration?: number): void {
+export function deleteReviewDraft(
+  keys: ReviewDraftKeys,
+  draftGeneration?: number
+): void {
   const { patchKey, targetKey } = keys;
   if (!targetKey) {
     deleteDraft(patchKey, draftGeneration);
@@ -146,10 +186,13 @@ export function deleteReviewDraft(keys: ReviewDraftKeys, draftGeneration?: numbe
   // Every patch-key copy the target copy was saved under is part of the same
   // logical draft, so they all go, even when no generation (and so no
   // tombstone) accompanies the delete.
-  const previous = rememberedPatchKeys(loadDraft(targetKey) as Record<string, unknown> | null);
+  const previous = rememberedPatchKeys(
+    loadDraft(targetKey) as Record<string, unknown> | null
+  );
   deleteDraft(patchKey, draftGeneration);
   deleteDraft(targetKey, draftGeneration);
-  for (const key of previous) if (key !== patchKey) deleteDraft(key, draftGeneration);
+  for (const key of previous)
+    if (key !== patchKey) deleteDraft(key, draftGeneration);
 }
 
 /** What a client needs after switching onto a draft target in place. */
@@ -164,10 +207,17 @@ export interface ReviewDraftState {
 
 export function reviewDraftState(keys: ReviewDraftKeys): ReviewDraftState {
   const loaded = loadReviewDraft(keys);
-  if (!loaded.found) return { found: false, draftGeneration: loaded.draftGeneration };
-  const gens = [generationOf(loaded.draft), getDraftGeneration(keys.patchKey), keys.targetKey ? getDraftGeneration(keys.targetKey) : null]
-    .filter((g): g is number => g !== null);
-  return { found: true, draftGeneration: gens.length > 0 ? Math.max(...gens) : null };
+  if (!loaded.found)
+    return { found: false, draftGeneration: loaded.draftGeneration };
+  const gens = [
+    generationOf(loaded.draft),
+    getDraftGeneration(keys.patchKey),
+    keys.targetKey ? getDraftGeneration(keys.targetKey) : null,
+  ].filter((g): g is number => g !== null);
+  return {
+    found: true,
+    draftGeneration: gens.length > 0 ? Math.max(...gens) : null,
+  };
 }
 
 /**
@@ -182,7 +232,8 @@ export function reviewDraftState(keys: ReviewDraftKeys): ReviewDraftState {
 export function createReviewDraftSession() {
   const touched = new Map<string, ReviewDraftKeys>();
   const remember = (keys: ReviewDraftKeys) => {
-    if (keys.targetKey) touched.set(`${keys.patchKey}|${keys.targetKey}`, { ...keys });
+    if (keys.targetKey)
+      touched.set(`${keys.patchKey}|${keys.targetKey}`, { ...keys });
   };
   return {
     load(keys: ReviewDraftKeys): ReviewDraftLoadResult {
@@ -202,7 +253,11 @@ export function createReviewDraftSession() {
     settle(keys: ReviewDraftKeys, draftGeneration?: number): void {
       deleteReviewDraft(keys, draftGeneration);
       for (const other of touched.values()) {
-        if (other.patchKey === keys.patchKey && other.targetKey === keys.targetKey) continue;
+        if (
+          other.patchKey === keys.patchKey &&
+          other.targetKey === keys.targetKey
+        )
+          continue;
         deleteReviewDraft(other, draftGeneration);
       }
       touched.clear();

@@ -10,15 +10,22 @@
  * to avoid SSE/polling in static or demo contexts where there is no server.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
-import type { AgentJobInfo, AgentJobEvent, AgentCapabilities } from '../types';
+import { useState, useEffect, useCallback, useRef } from "react";
+
+import type { AgentJobInfo, AgentJobEvent, AgentCapabilities } from "../types";
 
 const POLL_INTERVAL_MS = 500;
-const STREAM_URL = '/api/agents/jobs/stream';
-const JOBS_URL = '/api/agents/jobs';
-const CAPABILITIES_URL = '/api/agents/capabilities';
-const DEFAULT_LAUNCH_ERROR = 'Could not start agent job.';
-const AGENT_JOB_STATUSES = new Set(['starting', 'running', 'done', 'failed', 'killed']);
+const STREAM_URL = "/api/agents/jobs/stream";
+const JOBS_URL = "/api/agents/jobs";
+const CAPABILITIES_URL = "/api/agents/capabilities";
+const DEFAULT_LAUNCH_ERROR = "Could not start agent job.";
+const AGENT_JOB_STATUSES = new Set([
+  "starting",
+  "running",
+  "done",
+  "failed",
+  "killed",
+]);
 
 export type AgentLaunchParams = {
   provider?: string;
@@ -69,33 +76,37 @@ export type AgentLaunchParams = {
  *  vaporize a useful guide because the reviewer toggled since-base →
  *  uncommitted. Do not "tighten" this without a UX decision. */
 export function jobMatchesReviewContext(
-  job: Pick<AgentJobInfo, 'prUrl' | 'diffContext'>,
+  job: Pick<AgentJobInfo, "prUrl" | "diffContext">,
   currentPrUrl: string | undefined,
-  currentWorktreePath?: string | null,
+  currentWorktreePath?: string | null
 ): boolean {
   if (currentPrUrl) return job.prUrl === currentPrUrl;
   if (job.prUrl) return false;
-  return (job.diffContext?.worktreePath ?? null) === (currentWorktreePath ?? null);
+  return (
+    (job.diffContext?.worktreePath ?? null) === (currentWorktreePath ?? null)
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === "object" && value !== null;
 }
 
 function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
 }
 
 function isAgentJobInfo(value: unknown): value is AgentJobInfo {
   if (!isRecord(value)) return false;
   return (
-    typeof value.id === 'string' &&
-    typeof value.source === 'string' &&
-    typeof value.provider === 'string' &&
-    typeof value.label === 'string' &&
-    typeof value.status === 'string' &&
+    typeof value.id === "string" &&
+    typeof value.source === "string" &&
+    typeof value.provider === "string" &&
+    typeof value.label === "string" &&
+    typeof value.status === "string" &&
     AGENT_JOB_STATUSES.has(value.status) &&
-    typeof value.startedAt === 'number' &&
+    typeof value.startedAt === "number" &&
     isStringArray(value.command)
   );
 }
@@ -111,9 +122,9 @@ function upsertJob(jobs: AgentJobInfo[], job: AgentJobInfo): AgentJobInfo[] {
 async function readResponseError(response: Response): Promise<string> {
   try {
     const body: unknown = await response.json();
-    if (body && typeof body === 'object' && 'error' in body) {
+    if (body && typeof body === "object" && "error" in body) {
       const error = (body as { readonly error?: unknown }).error;
-      if (typeof error === 'string' && error.trim()) return error;
+      if (typeof error === "string" && error.trim()) return error;
     }
   } catch {
     // Fall through to the generic launch message.
@@ -137,13 +148,15 @@ interface UseAgentJobsReturn {
   killAll: () => Promise<void>;
 }
 
-export function useAgentJobs(
-  options?: { enabled?: boolean },
-): UseAgentJobsReturn {
+export function useAgentJobs(options?: {
+  enabled?: boolean;
+}): UseAgentJobsReturn {
   const enabled = options?.enabled ?? true;
   const [jobs, setJobs] = useState<AgentJobInfo[]>([]);
   const [jobLogs, setJobLogs] = useState<Map<string, string>>(new Map());
-  const [capabilities, setCapabilities] = useState<AgentCapabilities | null>(null);
+  const [capabilities, setCapabilities] = useState<AgentCapabilities | null>(
+    null
+  );
   // Zero is a valid empty-store version; -1 requests the initial full snapshot.
   const versionRef = useRef(-1);
   const fallbackRef = useRef(false);
@@ -184,27 +197,30 @@ export function useAgentJobs(
         const parsed: AgentJobEvent = JSON.parse(event.data);
 
         switch (parsed.type) {
-          case 'snapshot':
+          case "snapshot":
             receivedSnapshotRef.current = true;
             setJobs(parsed.jobs);
             break;
-          case 'job:started':
+          case "job:started":
             setJobs((prev) => upsertJob(prev, parsed.job));
             break;
-          case 'job:updated':
-          case 'job:completed':
+          case "job:updated":
+          case "job:completed":
             setJobs((prev) =>
-              prev.map((j) => (j.id === parsed.job.id ? parsed.job : j)),
+              prev.map((j) => (j.id === parsed.job.id ? parsed.job : j))
             );
             break;
-          case 'job:log':
+          case "job:log":
             setJobLogs((prev) => {
               const next = new Map(prev);
-              next.set(parsed.jobId, (prev.get(parsed.jobId) ?? '') + parsed.delta);
+              next.set(
+                parsed.jobId,
+                (prev.get(parsed.jobId) ?? "") + parsed.delta
+              );
               return next;
             });
             break;
-          case 'jobs:cleared':
+          case "jobs:cleared":
             // No-op: killAll() already broadcasts individual job:completed events
             // for each killed job, so the UI updates incrementally.
             break;
@@ -253,7 +269,7 @@ export function useAgentJobs(
         if (Array.isArray(data.jobs)) {
           setJobs(data.jobs);
         }
-        if (typeof data.version === 'number') {
+        if (typeof data.version === "number") {
           versionRef.current = data.version;
         }
       } catch {
@@ -274,8 +290,8 @@ export function useAgentJobs(
   const launchJob = useCallback(
     async (params: AgentLaunchParams): Promise<AgentJobInfo | null> => {
       const res = await fetch(JOBS_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(params),
       });
       if (!res.ok) {
@@ -287,13 +303,13 @@ export function useAgentJobs(
       if (job) setJobs((prev) => upsertJob(prev, job));
       return job;
     },
-    [],
+    []
   );
 
   const killJob = useCallback(async (id: string) => {
     try {
       await fetch(`${JOBS_URL}/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
+        method: "DELETE",
       });
     } catch {
       // SSE will reconcile
@@ -302,7 +318,7 @@ export function useAgentJobs(
 
   const killAll = useCallback(async () => {
     try {
-      await fetch(JOBS_URL, { method: 'DELETE' });
+      await fetch(JOBS_URL, { method: "DELETE" });
     } catch {
       // SSE will reconcile
     }

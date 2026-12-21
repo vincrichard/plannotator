@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type React from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type React from "react";
+
+import {
+  mentionAnchorOf,
+  type MentionAnchor,
+} from "../components/MentionPicker";
 import {
   applyMentionPick,
   mentionMatches,
@@ -8,8 +13,7 @@ import {
   type MentionPerson,
   type MentionSource,
   type MentionTrigger,
-} from '../utils/mentions';
-import { mentionAnchorOf, type MentionAnchor } from '../components/MentionPicker';
+} from "../utils/mentions";
 
 export interface MentionMenuState {
   items: readonly MentionPerson[];
@@ -89,20 +93,26 @@ export function useMentionAutocomplete(options: {
 
   // A token the author deleted stops being a tag, so the body and the
   // reported ids never disagree about who was named.
-  const survivors = useMemo(() => survivingMentions(text, tagged), [text, tagged]);
+  const survivors = useMemo(
+    () => survivingMentions(text, tagged),
+    [text, tagged]
+  );
   useEffect(() => {
     if (survivors.length !== tagged.length) setTagged(survivors);
   }, [survivors, tagged]);
 
-  const taggedIds = useMemo(() => new Set(survivors.map((p) => p.id)), [survivors]);
+  const taggedIds = useMemo(
+    () => new Set(survivors.map((p) => p.id)),
+    [survivors]
+  );
   const mentionIds = useMemo(
     () => (enabled ? survivors.map((p) => p.id) : NO_IDS),
-    [enabled, survivors],
+    [enabled, survivors]
   );
   const mentions = enabled ? survivors : NO_PEOPLE;
 
   const onMentionsChange = source?.onMentionsChange;
-  const mentionsKey = mentionIds.join('\u0000');
+  const mentionsKey = mentionIds.join("\u0000");
   const lastReported = useRef<string | null>(null);
   useEffect(() => {
     if (!onMentionsChange) return;
@@ -115,16 +125,19 @@ export function useMentionAutocomplete(options: {
   }, [mentionsKey, onMentionsChange]);
 
   const items = useMemo(
-    () => (source && trigger ? mentionMatches(source.people, trigger, taggedIds) : []),
-    [source, trigger, taggedIds],
+    () =>
+      source && trigger
+        ? mentionMatches(source.people, trigger, taggedIds)
+        : [],
+    [source, trigger, taggedIds]
   );
 
   const emptyNotice = source?.emptyNotice ?? null;
   const heading = source?.heading ?? null;
   const open =
-    trigger !== null
-    && trigger.from !== dismissedStart
-    && (items.length > 0 || !!emptyNotice);
+    trigger !== null &&
+    trigger.from !== dismissedStart &&
+    (items.length > 0 || !!emptyNotice);
 
   // A new trigger start clears the dismissal memory.
   const triggerStart = trigger?.from ?? null;
@@ -152,16 +165,18 @@ export function useMentionAutocomplete(options: {
     }
     const measure = () => setAnchor(mentionAnchorOf(textareaRef.current));
     measure();
-    window.addEventListener('scroll', measure, true);
-    window.addEventListener('resize', measure);
+    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measure);
     return () => {
-      window.removeEventListener('scroll', measure, true);
-      window.removeEventListener('resize', measure);
+      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
     };
   }, [open, textareaRef, triggerStart, triggerQuery]);
 
   const boundedActive =
-    activeIndex !== null && activeIndex >= 0 && activeIndex < items.length ? activeIndex : null;
+    activeIndex !== null && activeIndex >= 0 && activeIndex < items.length
+      ? activeIndex
+      : null;
 
   const readCaret = useCallback(() => {
     if (!enabled) return;
@@ -185,7 +200,9 @@ export function useMentionAutocomplete(options: {
       const result = applyMentionPick(text, trigger, person);
       setText(result.text);
       setCaret(result.caret);
-      setTagged((prev) => (prev.some((p) => p.id === person.id) ? prev : [...prev, person]));
+      setTagged((prev) =>
+        prev.some((p) => p.id === person.id) ? prev : [...prev, person]
+      );
       setActiveIndex(null);
       // Close deterministically: the DOM caret only moves in the timer below,
       // and React's select plugin can re-read the STALE caret before then,
@@ -197,7 +214,7 @@ export function useMentionAutocomplete(options: {
         el.setSelectionRange(result.caret, result.caret);
       }, 0);
     },
-    [items, setText, source, text, textareaRef, trigger],
+    [items, setText, source, text, textareaRef, trigger]
   );
 
   const onKeyDown = useCallback(
@@ -208,29 +225,31 @@ export function useMentionAutocomplete(options: {
       if (e.nativeEvent.isComposing) return false;
       if (e.metaKey || e.ctrlKey || e.altKey) return false;
       switch (e.key) {
-        case 'ArrowDown':
-        case 'ArrowUp':
+        case "ArrowDown":
+        case "ArrowUp":
           if (items.length === 0) return false; // the empty-notice row is not navigable
           e.preventDefault();
-          if (e.key === 'ArrowDown') {
-            setActiveIndex(boundedActive === null ? 0 : (boundedActive + 1) % items.length);
+          if (e.key === "ArrowDown") {
+            setActiveIndex(
+              boundedActive === null ? 0 : (boundedActive + 1) % items.length
+            );
           } else {
             setActiveIndex(
               boundedActive === null
                 ? items.length - 1
-                : (boundedActive - 1 + items.length) % items.length,
+                : (boundedActive - 1 + items.length) % items.length
             );
           }
           return true;
-        case 'Enter':
-        case 'Tab':
+        case "Enter":
+        case "Tab":
           // NO row active means these keys were NOT aimed at the menu: Enter
           // stays a newline, Tab still leaves the field.
           if (boundedActive === null) return false;
           e.preventDefault();
           select(boundedActive);
           return true;
-        case 'Escape':
+        case "Escape":
           e.preventDefault();
           e.stopPropagation();
           setActiveIndex(null);
@@ -240,13 +259,21 @@ export function useMentionAutocomplete(options: {
           return false;
       }
     },
-    [boundedActive, items.length, open, select, trigger],
+    [boundedActive, items.length, open, select, trigger]
   );
 
   return {
-    menu: open && trigger
-      ? { items, emptyNotice, heading, activeIndex: boundedActive, anchor, query: trigger.query }
-      : null,
+    menu:
+      open && trigger
+        ? {
+            items,
+            emptyNotice,
+            heading,
+            activeIndex: boundedActive,
+            anchor,
+            query: trigger.query,
+          }
+        : null,
     onKeyDown,
     onSelect: readCaret,
     select,

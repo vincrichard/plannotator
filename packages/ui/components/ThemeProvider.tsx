@@ -1,9 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { configStore } from '../config/configStore';
-import { readThemePairCookies, writeThemePairCookies } from '../config/settings';
-import { useConfigValue } from '../config/useConfig';
-import { faviconDataUrl } from '@plannotator/core/favicon';
-import { storage } from '../utils/storage';
+import { faviconDataUrl } from "@plannotator/core/favicon";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { configStore } from "../config/configStore";
+import {
+  readThemePairCookies,
+  writeThemePairCookies,
+} from "../config/settings";
+import { useConfigValue } from "../config/useConfig";
+import { usePrintMedia } from "../hooks/usePrintMedia";
+import { storage } from "../utils/storage";
 import {
   BUILT_IN_THEMES,
   getUnsupportedMode,
@@ -15,12 +28,11 @@ import {
   type ThemeHalf,
   type ThemeInfo,
   type ThemePair,
-} from '../utils/themeRegistry';
-import type { Mode } from './themeModes';
-import { usePrintMedia } from '../hooks/usePrintMedia';
+} from "../utils/themeRegistry";
+import type { Mode } from "./themeModes";
 
 // Kept here because published consumers already import Mode from ThemeProvider.
-export type { Mode } from './themeModes';
+export type { Mode } from "./themeModes";
 
 type ThemeProviderState = {
   // Mode (dark/light/system) — backward-compatible with old "theme" API
@@ -28,8 +40,8 @@ type ThemeProviderState = {
   setTheme: (mode: Mode) => void;
   mode: Mode;
   setMode: (mode: Mode) => void;
-  preferredMode: 'dark' | 'light';
-  resolvedMode: 'dark' | 'light';
+  preferredMode: "dark" | "light";
+  resolvedMode: "dark" | "light";
   // Color theme (the palette the current mode renders — pair[preferredMode])
   colorTheme: string;
   setColorTheme: (theme: string) => void;
@@ -47,41 +59,51 @@ type ThemeProviderState = {
 };
 
 const ThemeProviderContext = createContext<ThemeProviderState>({
-  theme: 'dark',
+  theme: "dark",
   setTheme: () => null,
-  mode: 'dark',
+  mode: "dark",
   setMode: () => null,
-  preferredMode: 'dark',
-  resolvedMode: 'dark',
-  colorTheme: 'plannotator',
+  preferredMode: "dark",
+  resolvedMode: "dark",
+  colorTheme: "plannotator",
   setColorTheme: () => null,
-  lightTheme: 'plannotator',
-  darkTheme: 'plannotator',
+  lightTheme: "plannotator",
+  darkTheme: "plannotator",
   setHalfTheme: () => null,
   availableThemes: BUILT_IN_THEMES,
   manageFavicon: false,
 });
 
 /** Sync theme classes on <html> without stripping non-theme classes (e.g. transitions-ready). */
-function applyThemeClasses(themeId: string, resolvedMode: 'dark' | 'light'): void {
+function applyThemeClasses(
+  themeId: string,
+  resolvedMode: "dark" | "light"
+): void {
   const el = document.documentElement;
   const themeClass = `theme-${themeId}`;
-  const wantLight = resolvedMode === 'light';
+  const wantLight = resolvedMode === "light";
 
-  if (el.classList.contains(themeClass) && el.classList.contains('light') === wantLight) return;
+  if (
+    el.classList.contains(themeClass) &&
+    el.classList.contains("light") === wantLight
+  )
+    return;
 
   for (const cls of Array.from(el.classList)) {
-    if (cls.startsWith('theme-')) el.classList.remove(cls);
+    if (cls.startsWith("theme-")) el.classList.remove(cls);
   }
-  el.classList.remove('light');
+  el.classList.remove("light");
 
   el.classList.add(themeClass);
-  if (wantLight) el.classList.add('light');
+  if (wantLight) el.classList.add("light");
 }
 
 /** Read system preference synchronously */
 function getSystemIsLight(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: light)').matches;
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-color-scheme: light)").matches
+  );
 }
 
 interface ThemeProviderProps {
@@ -119,15 +141,15 @@ interface ThemeProviderProps {
 
 export function ThemeProvider({
   children,
-  defaultTheme = 'dark',
-  defaultColorTheme = 'plannotator',
-  storageKey = 'plannotator-theme',
-  colorThemeStorageKey = 'plannotator-color-theme',
+  defaultTheme = "dark",
+  defaultColorTheme = "plannotator",
+  storageKey = "plannotator-theme",
+  colorThemeStorageKey = "plannotator-color-theme",
   manageFavicon = false,
 }: ThemeProviderProps) {
   const legacyKeys = useMemo(
     () => ({ mode: storageKey, colorTheme: colorThemeStorageKey }),
-    [storageKey, colorThemeStorageKey],
+    [storageKey, colorThemeStorageKey]
   );
 
   // Resolve the pair this provider starts on from ITS OWN storage keys: what
@@ -135,34 +157,35 @@ export function ThemeProvider({
   // The config store is a singleton that may already have resolved a default of
   // its own, so storage is asked directly rather than trusting that value.
   const [initialPair] = useState<ThemePair>(() => {
-    const resolved = readThemePairCookies(legacyKeys)
-      ?? seedThemePair(defaultColorTheme, defaultTheme);
+    const resolved =
+      readThemePairCookies(legacyKeys) ??
+      seedThemePair(defaultColorTheme, defaultTheme);
     setDefaultThemePair(resolved);
     return resolved;
   });
   const pendingSeed = useRef<ThemePair | null>(initialPair);
   const [, setSeedApplied] = useState(false);
 
-  const storePair = useConfigValue('themePair');
+  const storePair = useConfigValue("themePair");
   const pair = pendingSeed.current ?? storePair;
   const mode = pair.mode;
-  const faviconStyle = useConfigValue('faviconStyle');
+  const faviconStyle = useConfigValue("faviconStyle");
 
   useEffect(() => {
     if (!manageFavicon) return;
-    if (typeof document === 'undefined') return;
+    if (typeof document === "undefined") return;
     let link = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!link) {
-      link = document.createElement('link');
-      link.rel = 'icon';
+      link = document.createElement("link");
+      link.rel = "icon";
       document.head.appendChild(link);
     }
-    if (faviconStyle === 'classic') {
-      link.type = 'image/svg+xml';
-      link.removeAttribute('sizes');
+    if (faviconStyle === "classic") {
+      link.type = "image/svg+xml";
+      link.removeAttribute("sizes");
     } else {
-      link.type = 'image/png';
-      link.setAttribute('sizes', '64x64');
+      link.type = "image/png";
+      link.setAttribute("sizes", "64x64");
     }
     link.href = faviconDataUrl(faviconStyle);
   }, [faviconStyle, manageFavicon]);
@@ -176,7 +199,7 @@ export function ThemeProvider({
     const seed = pendingSeed.current;
     if (!seed) return;
     pendingSeed.current = null;
-    configStore.seed('themePair', seed);
+    configStore.seed("themePair", seed);
     setSeedApplied(true);
   }, []);
 
@@ -188,7 +211,10 @@ export function ThemeProvider({
   // not deliver on its own — a Mermaid label, drawn as HTML inside
   // `<foreignObject>`, took the stylesheet's near-black text onto a near-black
   // node fill and printed illegibly. Light-mode users see no change.
-  const printThemeRef = useRef<{ enter: () => void; exit: () => void }>({ enter: () => {}, exit: () => {} });
+  const printThemeRef = useRef<{ enter: () => void; exit: () => void }>({
+    enter: () => {},
+    exit: () => {},
+  });
   const printing = usePrintMedia({
     // Applied from inside `beforeprint`, because the print snapshot is taken
     // before React would flush the state update below. The re-render then
@@ -198,18 +224,20 @@ export function ThemeProvider({
   });
 
   // Keep the OS-resolved preference separate from the half it selects.
-  const screenPreferredMode: 'dark' | 'light' =
-    mode === 'system' ? (systemIsLight ? 'light' : 'dark') : mode;
-  const preferredMode: 'dark' | 'light' = printing ? 'light' : screenPreferredMode;
+  const screenPreferredMode: "dark" | "light" =
+    mode === "system" ? (systemIsLight ? "light" : "dark") : mode;
+  const preferredMode: "dark" | "light" = printing
+    ? "light"
+    : screenPreferredMode;
   const colorTheme = resolvePairTheme(pair, preferredMode);
   const resolvedMode = resolveThemeMode(colorTheme, preferredMode);
 
   const applyHalf = useCallback((half: ThemeHalf) => {
-    const theme = resolvePairTheme(configStore.get('themePair'), half);
+    const theme = resolvePairTheme(configStore.get("themePair"), half);
     applyThemeClasses(theme, resolveThemeMode(theme, half));
   }, []);
   printThemeRef.current = {
-    enter: () => applyHalf('light'),
+    enter: () => applyHalf("light"),
     exit: () => applyHalf(screenPreferredMode),
   };
 
@@ -221,7 +249,7 @@ export function ThemeProvider({
   // [P3 fix] Apply theme class synchronously during initialization to prevent
   // flash of unstyled content. CSS tokens live under .theme-* selectors, so
   // without this the first frame has no valid --background/--foreground.
-  if (typeof window !== 'undefined') {
+  if (typeof window !== "undefined") {
     applyThemeClasses(colorTheme, resolvedMode);
   }
 
@@ -234,33 +262,39 @@ export function ThemeProvider({
   // transition rule from firing during initial load.
   useEffect(() => {
     requestAnimationFrame(() => {
-      document.documentElement.classList.add('transitions-ready');
+      document.documentElement.classList.add("transitions-ready");
     });
   }, []);
 
   // [P2 fix] Listen for system theme changes AND re-read current value when
   // entering system mode (OS may have changed while pinned to explicit mode)
   useEffect(() => {
-    if (mode !== 'system') return;
+    if (mode !== "system") return;
 
     // Sync immediately — OS preference may have changed since we last checked
     setSystemIsLight(getSystemIsLight());
 
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: light)');
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: light)");
     const handleChange = () => setSystemIsLight(mediaQuery.matches);
 
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
+    mediaQuery.addEventListener("change", handleChange);
+    return () => mediaQuery.removeEventListener("change", handleChange);
   }, [mode]);
 
   const setMode = useCallback((newMode: Mode) => {
-    configStore.set('themePair', { ...configStore.get('themePair'), mode: newMode });
+    configStore.set("themePair", {
+      ...configStore.get("themePair"),
+      mode: newMode,
+    });
   }, []);
 
   /** Assign one palette to one half of the pair. */
   const setHalfTheme = useCallback((half: ThemeHalf, newTheme: string) => {
     if (!themeSupportsHalf(newTheme, half)) return;
-    configStore.set('themePair', { ...configStore.get('themePair'), [half]: newTheme });
+    configStore.set("themePair", {
+      ...configStore.get("themePair"),
+      [half]: newTheme,
+    });
   }, []);
 
   /**
@@ -277,12 +311,14 @@ export function ThemeProvider({
    * transport, matching the side effects this API had before the pair existed.
    */
   const setColorTheme = useCallback((newTheme: string) => {
-    const current = configStore.get('themePair');
+    const current = configStore.get("themePair");
     const unsupported = getUnsupportedMode(newTheme);
     const half: ThemeHalf = unsupported
-      ? (unsupported === 'light' ? 'dark' : 'light')
+      ? unsupported === "light"
+        ? "dark"
+        : "light"
       : preferredModeRef.current;
-    configStore.setLocal('themePair', { ...current, [half]: newTheme });
+    configStore.setLocal("themePair", { ...current, [half]: newTheme });
   }, []);
 
   // Mirror the resolved choice onto the keys older releases read, so a
@@ -297,21 +333,35 @@ export function ThemeProvider({
     }
   }, [pair, colorTheme, colorThemeStorageKey, legacyKeys]);
 
-  const value = useMemo<ThemeProviderState>(() => ({
-    theme: mode,
-    setTheme: setMode,
-    mode,
-    setMode,
-    preferredMode,
-    resolvedMode,
-    colorTheme,
-    setColorTheme,
-    lightTheme: pair.light,
-    darkTheme: pair.dark,
-    setHalfTheme,
-    availableThemes: BUILT_IN_THEMES,
-    manageFavicon,
-  }), [mode, preferredMode, resolvedMode, colorTheme, pair.light, pair.dark, setMode, setColorTheme, setHalfTheme, manageFavicon]);
+  const value = useMemo<ThemeProviderState>(
+    () => ({
+      theme: mode,
+      setTheme: setMode,
+      mode,
+      setMode,
+      preferredMode,
+      resolvedMode,
+      colorTheme,
+      setColorTheme,
+      lightTheme: pair.light,
+      darkTheme: pair.dark,
+      setHalfTheme,
+      availableThemes: BUILT_IN_THEMES,
+      manageFavicon,
+    }),
+    [
+      mode,
+      preferredMode,
+      resolvedMode,
+      colorTheme,
+      pair.light,
+      pair.dark,
+      setMode,
+      setColorTheme,
+      setHalfTheme,
+      manageFavicon,
+    ]
+  );
 
   return (
     <ThemeProviderContext.Provider value={value}>
@@ -323,7 +373,7 @@ export function ThemeProvider({
 export const useTheme = () => {
   const context = useContext(ThemeProviderContext);
   if (context === undefined) {
-    throw new Error('useTheme must be used within a ThemeProvider');
+    throw new Error("useTheme must be used within a ThemeProvider");
   }
   return context;
 };

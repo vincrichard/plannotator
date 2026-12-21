@@ -7,16 +7,19 @@ This directory contains the Claude Code plugin configuration for Plannotator.
 Install the `plannotator` command so Claude Code can use it:
 
 **macOS / Linux / WSL:**
+
 ```bash
 curl -fsSL https://plannotator.ai/install.sh | bash
 ```
 
 **Windows PowerShell:**
+
 ```powershell
 irm https://plannotator.ai/install.ps1 | iex
 ```
 
 **Windows CMD:**
+
 ```cmd
 curl -fsSL https://plannotator.ai/install.cmd -o install.cmd && install.cmd && del install.cmd
 ```
@@ -25,7 +28,7 @@ Released binaries ship with SHA256 sidecars and [SLSA build provenance](https://
 
 ---
 
-[Plugin Installation](#plugin-installation) · [Manual Installation (Hooks)](#manual-installation-hooks) · [Obsidian Integration](#obsidian-integration)  
+[Plugin Installation](#plugin-installation) · [Manual Installation (Hooks)](#manual-installation-hooks) · [Obsidian Integration](#obsidian-integration)
 
 ---
 
@@ -102,7 +105,7 @@ When Claude Code calls `ExitPlanMode`, this hook intercepts and waits for your d
 ## Environment Variables
 
 | Variable | Description |
-|----------|-------------|
+| --- | --- |
 | `PLANNOTATOR_REMOTE` | Set to `1` / `true` for remote mode, `0` / `false` for local mode, or leave unset for SSH auto-detection. Uses a fixed port in remote mode; browser-opening behavior depends on the environment. |
 | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. |
 | `PLANNOTATOR_BROWSER` | Custom browser to open plans in. macOS: app name or path. Linux/Windows: executable path. |
@@ -120,6 +123,7 @@ export PLANNOTATOR_PORT=9999  # Choose a port you'll forward
 ```
 
 This tells Plannotator to:
+
 - Use a fixed port instead of a random one (so you can set up port forwarding)
 - Use remote-friendly port/browser handling for forwarded environments
 - Print the URL to the terminal for you to access
@@ -127,6 +131,7 @@ This tells Plannotator to:
 **Port forwarding in VS Code devcontainers:** The port should be automatically forwarded. Check the "Ports" tab.
 
 **SSH port forwarding:** Add to your `~/.ssh/config`:
+
 ```
 Host your-server
     LocalForward 9999 localhost:9999
@@ -137,7 +142,7 @@ Host your-server
 Plannotator's slash commands are installed as Claude Code skills in `~/.claude/skills` by the install script (the canonical source is `apps/skills/core/`). Claude Code skills are user-invocable by directory name, so these three work like slash commands inside your session:
 
 | Command | Description |
-|---------|-------------|
+| --- | --- |
 | `/plannotator-review [--git \| --gitbutler] [DIRECTORY \| PR_URL]` | Open code review UI for current changes, another repository/worktree, or a PR; optionally force the Git or GitButler provider |
 | `/plannotator-annotate <file.md \| file.html \| https://... \| folder/>` | Annotate a file, URL, or folder |
 | `/plannotator-last` | Annotate the agent's last message |
@@ -147,18 +152,21 @@ Plannotator's slash commands are installed as Claude Code skills in `~/.claude/s
 Approved plans can be automatically saved to your Obsidian vault.
 
 **Setup:**
+
 1. Open Settings (gear icon) in Plannotator
 2. Enable "Obsidian Integration"
 3. Select your vault from the dropdown (auto-detected) or enter the path manually
 4. Set folder name (default: `plannotator`)
 
 **What gets saved:**
+
 - Plans saved with human-readable filenames: `Title - Jan 2, 2026 2-30pm.md`
 - YAML frontmatter with `created`, `source`, and `tags`
 - Tags extracted automatically from the plan title and code languages
 - Backlink to `[[Plannotator Plans]]` for graph connectivity
 
 **Example saved file:**
+
 ```markdown
 ---
 created: 2026-01-02T14:30:00.000Z
@@ -169,6 +177,7 @@ tags: [plan, authentication, typescript, sql]
 [[Plannotator Plans]]
 
 # Implementation Plan: User Authentication
+
 ...
 ```
 

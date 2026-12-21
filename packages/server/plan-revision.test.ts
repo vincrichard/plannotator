@@ -11,10 +11,17 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { startPlannotatorServer } from "./index";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
-const ENV_KEYS = ["PLANNOTATOR_DATA_DIR", "PLANNOTATOR_AI", "PLANNOTATOR_PORT", "PLANNOTATOR_REMOTE", "PLANNOTATOR_FEEDBACK_HISTORY"] as const;
+const ENV_KEYS = [
+  "PLANNOTATOR_DATA_DIR",
+  "PLANNOTATOR_AI",
+  "PLANNOTATOR_PORT",
+  "PLANNOTATOR_REMOTE",
+  "PLANNOTATOR_FEEDBACK_HISTORY",
+] as const;
 const saved: Record<string, string | undefined> = {};
 const tempDirs: string[] = [];
 
@@ -34,7 +41,8 @@ afterEach(() => {
     if (saved[key] === undefined) delete process.env[key];
     else process.env[key] = saved[key]!;
   }
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 function planPair() {
@@ -45,14 +53,24 @@ function planPair() {
 }
 
 const post = (url: string, body: Record<string, unknown>) =>
-  fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 
 describe("plan server revisions (Bun)", () => {
   test("without planRevisions the tab is not told to poll", async () => {
     const { v1 } = planPair();
-    const server = await startPlannotatorServer({ plan: v1, htmlContent: MINIMAL_HTML, origin: "claude-code" });
+    const server = await startPlannotatorServer({
+      plan: v1,
+      htmlContent: MINIMAL_HTML,
+      origin: "claude-code",
+    });
     try {
-      const payload = (await (await fetch(`${server.url}/api/plan`)).json()) as Record<string, unknown>;
+      const payload = (await (
+        await fetch(`${server.url}/api/plan`)
+      ).json()) as Record<string, unknown>;
       expect("planRevision" in payload).toBe(false);
     } finally {
       await server.stop();
@@ -61,17 +79,42 @@ describe("plan server revisions (Bun)", () => {
 
   test("a pushed revision is served, and a decision on the older one is refused", async () => {
     const { v1, v2 } = planPair();
-    const server = await startPlannotatorServer({ plan: v1, htmlContent: MINIMAL_HTML, origin: "pi", planRevisions: true });
+    const server = await startPlannotatorServer({
+      plan: v1,
+      htmlContent: MINIMAL_HTML,
+      origin: "pi",
+      planRevisions: true,
+    });
     try {
-      expect(server.updatePlan(v2)).toEqual({ revision: 1, version: 2, unchanged: false });
-      const payload = (await (await fetch(`${server.url}/api/plan`)).json()) as Record<string, any>;
-      expect(payload).toMatchObject({ plan: v2, planRevision: 1, previousPlan: v1 });
+      expect(server.updatePlan(v2)).toEqual({
+        revision: 1,
+        version: 2,
+        unchanged: false,
+      });
+      const payload = (await (
+        await fetch(`${server.url}/api/plan`)
+      ).json()) as Record<string, any>;
+      expect(payload).toMatchObject({
+        plan: v2,
+        planRevision: 1,
+        previousPlan: v1,
+      });
 
-      const stale = await post(`${server.url}/api/approve`, { planRevision: 0, planSave: { enabled: false } });
+      const stale = await post(`${server.url}/api/approve`, {
+        planRevision: 0,
+        planSave: { enabled: false },
+      });
       expect(stale.status).toBe(409);
-      const ok = await post(`${server.url}/api/deny`, { planRevision: 1, feedback: "Split it.", planSave: { enabled: false } });
+      const ok = await post(`${server.url}/api/deny`, {
+        planRevision: 1,
+        feedback: "Split it.",
+        planSave: { enabled: false },
+      });
       expect(ok.status).toBe(200);
-      expect(await server.waitForDecision()).toMatchObject({ approved: false, feedback: "Split it." });
+      expect(await server.waitForDecision()).toMatchObject({
+        approved: false,
+        feedback: "Split it.",
+      });
       expect(server.updatePlan(`${v2}\nMore.\n`)).toBeNull();
     } finally {
       await server.stop();

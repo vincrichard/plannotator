@@ -19,7 +19,7 @@
  * prefers-reduced-motion: the list changes in one frame.
  */
 
-import { shellSpring } from './shell/shell-motion';
+import { shellSpring } from "./shell/shell-motion";
 
 /**
  * Where the thread covers the list (a phone, a stacked window): when does the
@@ -32,7 +32,8 @@ import { shellSpring } from './shell/shell-motion';
  * person goes Back, with the same slide as a wide window. Changing this one
  * value is the whole switch.
  */
-export const COVERED_LIST_SETTLES: 'while-covered' | 'on-back' = 'while-covered';
+export const COVERED_LIST_SETTLES: "while-covered" | "on-back" =
+  "while-covered";
 
 /**
  * The beat between the list widening (the thread closed) and the rows
@@ -47,7 +48,8 @@ export const SETTLE_BEAT_MS = 160;
  * rows may change shape on the way, so the rows wait for the spring to end and
  * slide from the column's final width.
  */
-export const SETTLE_AFTER_SIDEBAR_MS = Math.round(shellSpring.duration * 1000) + 40;
+export const SETTLE_AFTER_SIDEBAR_MS =
+  Math.round(shellSpring.duration * 1000) + 40;
 
 /**
  * Rows already on screen moving to new places: an on-screen move, so a
@@ -55,7 +57,7 @@ export const SETTLE_AFTER_SIDEBAR_MS = Math.round(shellSpring.duration * 1000) +
  * "standard UI" so a list the person sees many times a day stays quick.
  */
 export const SETTLE_MOVE_MS = 220;
-export const SETTLE_MOVE_EASE = 'cubic-bezier(0.645, 0.045, 0.355, 1)';
+export const SETTLE_MOVE_EASE = "cubic-bezier(0.645, 0.045, 0.355, 1)";
 /** A row that left the rows on screen (for folded Quiet) fades where it was: an exit, faster than the move, ease-out. */
 export const SETTLE_LEAVE_MS = 160;
 /**
@@ -65,9 +67,9 @@ export const SETTLE_LEAVE_MS = 160;
  */
 export const SETTLE_ENTER_MS = 160;
 export const SETTLE_ENTER_DELAY_MS = 120;
-export const SETTLE_EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+export const SETTLE_EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 /** The id every settle animation carries, so a new settle can cancel the last one's. */
-export const SETTLE_ANIMATION_ID = 'ib-settle';
+export const SETTLE_ANIMATION_ID = "ib-settle";
 
 export interface Box {
   top: number;
@@ -97,7 +99,11 @@ function visible(box: Box, viewport: { top: number; bottom: number }): boolean {
  * sees it, so it costs nothing). Rows that enter or leave count only where
  * they can be seen.
  */
-export function planSettle(before: ReadonlyMap<string, Box>, after: ReadonlyMap<string, Box>, viewport: { top: number; bottom: number }): SettlePlan {
+export function planSettle(
+  before: ReadonlyMap<string, Box>,
+  after: ReadonlyMap<string, Box>,
+  viewport: { top: number; bottom: number }
+): SettlePlan {
   const plan: SettlePlan = { moves: [], enters: [], leaves: [] };
   for (const [key, now] of after) {
     const was = before.get(key);
@@ -112,31 +118,38 @@ export function planSettle(before: ReadonlyMap<string, Box>, after: ReadonlyMap<
     if (!visible(was, viewport) && !visible(now, viewport)) continue;
     plan.moves.push({ key, dx, dy });
   }
-  for (const [key, was] of before) if (!after.has(key) && visible(was, viewport)) plan.leaves.push(key);
+  for (const [key, was] of before)
+    if (!after.has(key) && visible(was, viewport)) plan.leaves.push(key);
   return plan;
 }
 
 export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 /** The list's scroll box (the full list, or the column beside a thread). */
 export function listBody(root: ParentNode | null): HTMLElement | null {
-  return root?.querySelector<HTMLElement>('.ib-listcol .ib-lbody') ?? null;
+  return root?.querySelector<HTMLElement>(".ib-listcol .ib-lbody") ?? null;
 }
 
 /** The elements that move: each row (with its hover action), a phone's row, and each section's band. */
-const MOVERS = ':scope > .ib-group > .ib-rw[data-row], :scope > .ib-group > .ib-mrow[data-thread-id], :scope > .ib-group > .ib-band';
+const MOVERS =
+  ":scope > .ib-group > .ib-rw[data-row], :scope > .ib-group > .ib-mrow[data-thread-id], :scope > .ib-group > .ib-band";
 
 function keyOf(el: HTMLElement): string {
-  const row = el.getAttribute('data-row') ?? el.getAttribute('data-thread-id');
+  const row = el.getAttribute("data-row") ?? el.getAttribute("data-thread-id");
   if (row) return `row:${row}`;
-  return `band:${el.closest('[data-section-id]')?.getAttribute('data-section-id') ?? ''}`;
+  return `band:${el.closest("[data-section-id]")?.getAttribute("data-section-id") ?? ""}`;
 }
 
 function movers(body: HTMLElement): Map<string, HTMLElement> {
   const out = new Map<string, HTMLElement>();
-  for (const el of body.querySelectorAll<HTMLElement>(MOVERS)) out.set(keyOf(el), el);
+  for (const el of body.querySelectorAll<HTMLElement>(MOVERS))
+    out.set(keyOf(el), el);
   return out;
 }
 
@@ -160,9 +173,10 @@ export interface SettleSnapshot {
  * narrows under the slide.
  */
 export function stopSettle(body: HTMLElement): void {
-  for (const ghost of body.querySelectorAll('.ib-settle-ghost')) ghost.remove();
-  if (typeof body.getAnimations !== 'function') return;
-  for (const animation of body.getAnimations({ subtree: true })) if (animation.id === SETTLE_ANIMATION_ID) animation.cancel();
+  for (const ghost of body.querySelectorAll(".ib-settle-ghost")) ghost.remove();
+  if (typeof body.getAnimations !== "function") return;
+  for (const animation of body.getAnimations({ subtree: true }))
+    if (animation.id === SETTLE_ANIMATION_ID) animation.cancel();
 }
 
 /**
@@ -175,28 +189,48 @@ export function captureSettle(body: HTMLElement): SettleSnapshot {
   const elements = movers(body);
   const boxes = new Map<string, Box>();
   for (const [key, el] of elements) boxes.set(key, boxOf(el));
-  return { order: [...elements.keys()].filter((k) => k.startsWith('row:')).map((k) => k.slice(4)), boxes, elements, bodyBox: boxOf(body), scrollTop: body.scrollTop };
+  return {
+    order: [...elements.keys()]
+      .filter((k) => k.startsWith("row:"))
+      .map((k) => k.slice(4)),
+    boxes,
+    elements,
+    bodyBox: boxOf(body),
+    scrollTop: body.scrollTop,
+  };
 }
 
 /**
  * Play the change from `before`: reads first (every row's new box), then
  * writes (the animations), never interleaved. Returns the plan it played.
  */
-export function playSettle(body: HTMLElement, before: SettleSnapshot): SettlePlan {
+export function playSettle(
+  body: HTMLElement,
+  before: SettleSnapshot
+): SettlePlan {
   stopSettle(body);
   const now = movers(body);
   const after = new Map<string, Box>();
   for (const [key, el] of now) after.set(key, boxOf(el));
   const bodyBox = boxOf(body);
-  const plan = planSettle(before.boxes, after, { top: bodyBox.top, bottom: bodyBox.top + bodyBox.height });
-  if (typeof HTMLElement.prototype.animate !== 'function') return plan;
+  const plan = planSettle(before.boxes, after, {
+    top: bodyBox.top,
+    bottom: bodyBox.top + bodyBox.height,
+  });
+  if (typeof HTMLElement.prototype.animate !== "function") return plan;
   for (const { key, dx, dy } of plan.moves) {
     // Above what is fading in or out on its way (a row is positioned; z-index holds only while it moves).
-    now.get(key)!.animate([{ transform: `translate(${dx}px, ${dy}px)`, zIndex: 1 }, { transform: 'none', zIndex: 1 }], {
-      id: SETTLE_ANIMATION_ID,
-      duration: SETTLE_MOVE_MS,
-      easing: SETTLE_MOVE_EASE,
-    });
+    now.get(key)!.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px)`, zIndex: 1 },
+        { transform: "none", zIndex: 1 },
+      ],
+      {
+        id: SETTLE_ANIMATION_ID,
+        duration: SETTLE_MOVE_MS,
+        easing: SETTLE_MOVE_EASE,
+      }
+    );
   }
   for (const key of plan.enters) {
     now.get(key)!.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -204,7 +238,7 @@ export function playSettle(body: HTMLElement, before: SettleSnapshot): SettlePla
       duration: SETTLE_ENTER_MS,
       delay: SETTLE_ENTER_DELAY_MS,
       easing: SETTLE_EASE_OUT,
-      fill: 'backwards',
+      fill: "backwards",
     });
   }
   for (const key of plan.leaves) {
@@ -214,22 +248,27 @@ export function playSettle(body: HTMLElement, before: SettleSnapshot): SettlePla
     // A copy of the row that left, drawn where it was and faded out: the slide
     // shows where the rows went, the fade shows that this one left.
     const ghost = source.cloneNode(true) as HTMLElement;
-    for (const el of [ghost, ...ghost.querySelectorAll<HTMLElement>('*')]) {
-      el.removeAttribute('data-row');
-      el.removeAttribute('data-thread-id');
-      el.removeAttribute('id');
-      el.removeAttribute('aria-current');
+    for (const el of [ghost, ...ghost.querySelectorAll<HTMLElement>("*")]) {
+      el.removeAttribute("data-row");
+      el.removeAttribute("data-thread-id");
+      el.removeAttribute("id");
+      el.removeAttribute("aria-current");
     }
-    ghost.classList.add('ib-settle-ghost');
-    ghost.setAttribute('aria-hidden', 'true');
-    ghost.setAttribute('inert', '');
+    ghost.classList.add("ib-settle-ghost");
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.setAttribute("inert", "");
     // In the list's content box (it scrolls with the rows), from where the row was when measured.
     ghost.style.top = `${was.top - before.bodyBox.top + before.scrollTop}px`;
     ghost.style.left = `${was.left - before.bodyBox.left}px`;
     ghost.style.width = `${was.width}px`;
     ghost.style.height = `${was.height}px`;
     body.appendChild(ghost);
-    const fade = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { id: SETTLE_ANIMATION_ID, duration: SETTLE_LEAVE_MS, easing: SETTLE_EASE_OUT, fill: 'forwards' });
+    const fade = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
+      id: SETTLE_ANIMATION_ID,
+      duration: SETTLE_LEAVE_MS,
+      easing: SETTLE_EASE_OUT,
+      fill: "forwards",
+    });
     const drop = () => ghost.remove();
     fade.onfinish = drop;
     fade.oncancel = drop;
@@ -242,7 +281,11 @@ export function playSettle(body: HTMLElement, before: SettleSnapshot): SettlePla
  * (it went to folded Quiet): the row that now sits in its slot, the next one
  * in the old order still on screen, else the one before it. Pure.
  */
-export function rowInSlot(order: readonly string[], gone: string, present: (id: string) => boolean): string | null {
+export function rowInSlot(
+  order: readonly string[],
+  gone: string,
+  present: (id: string) => boolean
+): string | null {
   const at = order.indexOf(gone);
   if (at < 0) return null;
   for (const id of order.slice(at + 1)) if (present(id)) return id;
