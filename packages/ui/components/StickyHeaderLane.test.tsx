@@ -222,15 +222,18 @@ afterEach(async () => {
   });
 });
 
+/** Class order means nothing to CSS, and the formatter sorts it. */
+const classSet = (className: string) => className.split(' ').sort();
+
 describe.if(hasDom)('StickyHeaderLane host seams', () => {
   test('default props preserve main resting markup and chrome while hidden', async () => {
     await mount();
 
-    expect(laneWrapper().className).toBe(
-      'sticky z-[60] w-full self-center pointer-events-none top-3',
+    expect(classSet(laneWrapper().className)).toEqual(
+      classSet('sticky z-[60] w-full self-center pointer-events-none top-3'),
     );
-    expect(laneBar().className).toBe(
-      'absolute left-3 md:left-5 top-0 inline-flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 overflow-hidden rounded-lg py-1 md:py-1.5 bg-card/95 backdrop-blur-sm shadow-sm border border-border/30 motion-reduce:transform-none opacity-0 -translate-y-1 pointer-events-none',
+    expect(classSet(laneBar().className)).toEqual(
+      classSet('absolute left-3 md:left-5 top-0 inline-flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 overflow-hidden rounded-lg py-1 md:py-1.5 bg-card/95 backdrop-blur-sm shadow-sm border border-border/30 motion-reduce:transform-none opacity-0 -translate-y-1 pointer-events-none'),
     );
     expect(laneBar().hasAttribute('inert')).toBe(true);
     expect(laneBar().style.paddingLeft).toBe('12px');

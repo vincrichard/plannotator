@@ -8,6 +8,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { normalizeSource } from '../../tests/helpers/source-text';
 import { DECISIONS_LIST_WIDTH, DECISION_MIN_WIDTH, FILE_MIN_WIDTH, LIST_MIN_WIDTH, THREAD_BESIDE_FILE_WIDTH, THREAD_MIN_WIDTH, stackFor } from './stack';
 
 // The docked sidebar's default width.
@@ -44,8 +45,9 @@ test('the edges: stacking starts exactly where a pane would get less than its mi
 });
 
 test('the widths are the ones inbox.css draws the columns at', () => {
-  const css = readFileSync(join(import.meta.dir, 'inbox.css'), 'utf8');
-  expect(css).toContain(`.ib-listcol.ib-resizable { position: relative; min-width: ${LIST_MIN_WIDTH}px; max-width: calc(100% - ${THREAD_MIN_WIDTH}px); }`);
-  expect(css).toContain(`.ib-pane.ib-withfile { flex: none; width: ${THREAD_BESIDE_FILE_WIDTH}px;`);
-  expect(css).toContain(`.ib-dpage.ib-narrow { flex: none; width: ${DECISIONS_LIST_WIDTH}px;`);
+  const css = normalizeSource(readFileSync(join(import.meta.dir, 'inbox.css'), 'utf8'));
+  const expectRule = (rule: string) => expect(css).toContain(normalizeSource(rule));
+  expectRule(`.ib-listcol.ib-resizable { position: relative; min-width: ${LIST_MIN_WIDTH}px; max-width: calc(100% - ${THREAD_MIN_WIDTH}px); }`);
+  expectRule(`.ib-pane.ib-withfile { flex: none; width: ${THREAD_BESIDE_FILE_WIDTH}px;`);
+  expectRule(`.ib-dpage.ib-narrow { flex: none; width: ${DECISIONS_LIST_WIDTH}px;`);
 });

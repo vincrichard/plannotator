@@ -15,12 +15,13 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { callArguments } from '../../../tests/helpers/source-text';
 
 const APP = readFileSync(join(import.meta.dir, '..', 'App.tsx'), 'utf8');
 
 /** Every `fetchDiffSwitch(...)` call in App.tsx, with its argument text. */
 function fetchDiffSwitchCalls(): string[] {
-  return [...APP.matchAll(/fetchDiffSwitch\(([^;\n]*)\)/g)].map((m) => m[1]);
+  return callArguments(APP, 'fetchDiffSwitch');
 }
 
 describe('Rule 5 call-site scope', () => {
@@ -28,11 +29,11 @@ describe('Rule 5 call-site scope', () => {
     const calls = fetchDiffSwitchCalls();
     // Sanity: the regex is finding real call sites, not nothing.
     expect(calls.length).toBeGreaterThanOrEqual(8);
-    const optedIn = calls.filter((args) => args.includes('contentRefresh: true'));
+    const optedIn = calls.filter((args) => args.includes('contentRefresh:true'));
     expect(optedIn).toHaveLength(2);
     // Both are the "same selection, fresh snapshot" shape: they also preserve
     // the active file, which is what a refresh does and a switch does not.
-    for (const args of optedIn) expect(args).toContain('preserveFile: true');
+    for (const args of optedIn) expect(args).toContain('preserveFile:true');
   });
 
   test('the hide-whitespace toggle does not opt in', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { normalizeSource } from "../../tests/helpers/source-text.ts";
 import { startServerWithSelfPreemption } from "./plannotator-browser.ts";
 
 // #1159: a fixed-port (remote mode) session whose tab was closed without a
@@ -102,8 +103,8 @@ describe("startServerWithSelfPreemption", () => {
 // forever once a session is abandoned (#1159). Source scan pins all four.
 describe("self-preemption call sites", () => {
 	test("all four server starts in plannotator-browser.ts are wrapped", () => {
-		const src = readFileSync(join(import.meta.dir, "plannotator-browser.ts"), "utf-8");
-		const count = (needle: string) => src.split(needle).length - 1;
+		const src = normalizeSource(readFileSync(join(import.meta.dir, "plannotator-browser.ts"), "utf-8"));
+		const count = (needle: string) => src.split(normalizeSource(needle)).length - 1;
 		expect(count("await startServerWithSelfPreemption(() => startPlanReviewServer(")).toBe(2);
 		expect(count("await startServerWithSelfPreemption(() => startReviewServer(")).toBe(1);
 		expect(count("await startServerWithSelfPreemption(() => startAnnotateServer(")).toBe(1);

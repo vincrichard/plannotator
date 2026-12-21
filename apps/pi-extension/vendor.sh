@@ -66,17 +66,17 @@ printf '// @generated — DO NOT EDIT. Source: packages/shared/read-only-fork.ts
 for f in agent-review-message codex-review claude-review review-findings marker-review path-utils review-skill-loader read-only-fork read-only-fork-process read-only-fork-codex read-only-fork-claude read-only-fork-opencode read-only-fork-antigravity; do
   src="../../packages/server/$f.ts"
   printf '// @generated — DO NOT EDIT. Source: packages/server/%s.ts\n' "$f" | cat - "$src" \
-    | sed 's|from "./vcs"|from "./review-core.ts"|' \
-    | sed 's|from "./pr"|from "./pr-provider.ts"|' \
-    | sed 's|from "./path-utils"|from "./path-utils.ts"|' \
-    | sed 's|from "./review-skill-loader"|from "./review-skill-loader.ts"|' \
-    | sed 's|from "@plannotator/shared/review-workspace"|from "./review-workspace.ts"|' \
-    | sed 's|from "@plannotator/shared/review-profiles"|from "./review-profiles.ts"|' \
-    | sed 's|from "@plannotator/shared/external-annotation"|from "./external-annotation.ts"|' \
-    | sed 's|from "@plannotator/shared/data-dir"|from "./data-dir.ts"|' \
-    | sed 's|from "@plannotator/shared/review-prompt"|from "./review-prompt.ts"|' \
-    | sed "s|from '@plannotator/shared/read-only-fork'|from './read-only-fork-types.ts'|" \
-    | sed "s|from '../ai/providers/|from './ai/providers/|" \
+    | sed "s|from \\(['\"]\\)./vcs\\1|from \\1./review-core.ts\\1|" \
+    | sed "s|from \\(['\"]\\)./pr\\1|from \\1./pr-provider.ts\\1|" \
+    | sed "s|from \\(['\"]\\)./path-utils\\1|from \\1./path-utils.ts\\1|" \
+    | sed "s|from \\(['\"]\\)./review-skill-loader\\1|from \\1./review-skill-loader.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/review-workspace\\1|from \\1./review-workspace.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/review-profiles\\1|from \\1./review-profiles.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/external-annotation\\1|from \\1./external-annotation.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/data-dir\\1|from \\1./data-dir.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/review-prompt\\1|from \\1./review-prompt.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/read-only-fork\\1|from \\1./read-only-fork-types.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./ai/providers/|from \\1./ai/providers/|" \
     | sed "s|from ['\"]@plannotator/core/\\([^'\"]*\\)['\"]|from './\\1.ts'|g" \
     > "generated/$f.ts"
 done
@@ -86,13 +86,13 @@ done
 for f in tour-review; do
   src="../../packages/server/tour/$f.ts"
   printf '// @generated — DO NOT EDIT. Source: packages/server/tour/%s.ts\n' "$f" | cat - "$src" \
-    | sed 's|from "\.\./vcs"|from "./review-core.ts"|' \
-    | sed 's|from "\.\./pr"|from "./pr-provider.ts"|' \
-    | sed 's|from "\.\./agent-review-message"|from "./agent-review-message.ts"|' \
-    | sed 's|from "\.\./claude-review"|from "./claude-review.ts"|' \
-    | sed 's|from "\.\./config"|from "./config.ts"|' \
-    | sed 's|from "@plannotator/shared/tour"|from "./tour.ts"|' \
-    | sed 's|from "@plannotator/shared/data-dir"|from "./data-dir.ts"|' \
+    | sed "s|from \\(['\"]\\)\\.\\./vcs\\1|from \\1./review-core.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./pr\\1|from \\1./pr-provider.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./agent-review-message\\1|from \\1./agent-review-message.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./claude-review\\1|from \\1./claude-review.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./config\\1|from \\1./config.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/tour\\1|from \\1./tour.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/data-dir\\1|from \\1./data-dir.ts\\1|" \
     > "generated/$f.ts"
 done
 
@@ -103,17 +103,17 @@ done
 for f in guide-review guide-block-authoring prompt-files; do
   src="../../packages/server/guide/$f.ts"
   printf '// @generated — DO NOT EDIT. Source: packages/server/guide/%s.ts\n' "$f" | cat - "$src" \
-    | sed 's|from "\.\./vcs"|from "./review-core.ts"|' \
-    | sed 's|from "\.\./pr"|from "./pr-provider.ts"|' \
-    | sed 's|from "\.\./agent-review-message"|from "./agent-review-message.ts"|' \
-    | sed 's|from "\.\./marker-review"|from "./marker-review.ts"|' \
-    | sed 's|from "\.\./read-only-fork"|from "./read-only-fork.ts"|' \
-    | sed 's|from "\.\./claude-review"|from "./claude-review.ts"|' \
-    | sed 's|from "\.\./config"|from "./config.ts"|' \
-    | sed 's|from "@plannotator/shared/guide"|from "./guide.ts"|' \
-    | sed 's|from "@plannotator/shared/guide-format"|from "./guide-format.ts"|' \
-    | sed 's|from "@plannotator/shared/data-dir"|from "./data-dir.ts"|' \
-    | sed 's|from "@plannotator/shared/guide-prompt"|from "./guide-prompt.ts"|' \
+    | sed "s|from \\(['\"]\\)\\.\\./vcs\\1|from \\1./review-core.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./pr\\1|from \\1./pr-provider.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./agent-review-message\\1|from \\1./agent-review-message.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./marker-review\\1|from \\1./marker-review.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./read-only-fork\\1|from \\1./read-only-fork.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./claude-review\\1|from \\1./claude-review.ts\\1|" \
+    | sed "s|from \\(['\"]\\)\\.\\./config\\1|from \\1./config.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/guide\\1|from \\1./guide.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/guide-format\\1|from \\1./guide-format.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/data-dir\\1|from \\1./data-dir.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/guide-prompt\\1|from \\1./guide-prompt.ts\\1|" \
     | sed "s|from ['\"]@plannotator/core/\\([^'\"]*\\)['\"]|from './\\1.ts'|g" \
     | sed "s|from ['\"]@plannotator/shared/guide['\"]|from './guide.ts'|g" \
     | sed "s|from ['\"]@plannotator/shared/data-dir['\"]|from './data-dir.ts'|g" \
@@ -127,9 +127,9 @@ done
 for f in guide-share; do
   src="../../packages/server/guide/$f.ts"
   printf '// @generated — DO NOT EDIT. Source: packages/server/guide/%s.ts\n' "$f" | cat - "$src" \
-    | sed 's|from "@plannotator/shared/compress"|from "./compress.ts"|' \
-    | sed 's|from "@plannotator/shared/crypto"|from "./crypto.ts"|' \
-    | sed 's|from "@plannotator/shared/guide-format"|from "./guide-format.ts"|' \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/compress\\1|from \\1./compress.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/crypto\\1|from \\1./crypto.ts\\1|" \
+    | sed "s|from \\(['\"]\\)@plannotator/shared/guide-format\\1|from \\1./guide-format.ts\\1|" \
     > "generated/$f.ts"
 done
 

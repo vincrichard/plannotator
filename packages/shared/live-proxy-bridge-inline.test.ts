@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 // Relative on purpose: @plannotator/ui is not a dependency of shared; only the
 // CLI and Pi import the bridge module, and this test reads the same file.
+import { normalizeSource } from "../../tests/helpers/source-text";
 import { BRIDGE_SCRIPT, LIVE_BRIDGE_BOOTSTRAP } from "../ui/components/html-viewer/bridge-script";
 import {
   LIVE_PROXY_BRIDGE_PATH,
@@ -54,8 +55,8 @@ describe("live proxy bridge delivery", () => {
   });
 
   test("both runtimes still hand the inline string exports to the composer", () => {
-    expect(read("apps/hook/server/index.ts")).toContain("bridgeScript: BRIDGE_SCRIPT,");
-    expect(read("apps/pi-extension/plannotator-browser.ts")).toContain("bridgeScript: bridge.BRIDGE_SCRIPT,");
-    expect(read("packages/shared/live-proxy-core.ts")).toContain("+ sources.bridgeScript");
+    expect(normalizeSource(read("apps/hook/server/index.ts"))).toContain("bridgeScript:BRIDGE_SCRIPT");
+    expect(normalizeSource(read("apps/pi-extension/plannotator-browser.ts"))).toContain("bridgeScript:bridge.BRIDGE_SCRIPT");
+    expect(normalizeSource(read("packages/shared/live-proxy-core.ts"))).toContain("+sources.bridgeScript");
   });
 });

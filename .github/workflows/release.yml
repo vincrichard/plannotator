@@ -66,8 +66,10 @@ jobs:
       - name: Generate Pi extension shared copies
         run: bash apps/pi-extension/vendor.sh
 
-      - name: Type check
-        run: bun run typecheck
+      # Format, suppression guard, lint and typecheck. Type-aware lint reads the
+      # generated Pi copies, so this must stay after vendor.sh.
+      - name: Check
+        run: bun run check
 
       - name: Run tests
         run: bun test

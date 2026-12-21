@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { normalizeSource } from './helpers/source-text';
 
 const root = resolve(import.meta.dir, '..');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
+
+/** Asserts that `path` contains `code`, whatever its quotes and line breaks. */
+const expectCode = (path: string, code: string) =>
+  expect(normalizeSource(read(path))).toContain(normalizeSource(code));
 
 describe('review entry assets', () => {
   test.each(['apps/portal/index.html', 'apps/hook/index.html', 'apps/review/index.html', 'apps/inbox/index.html', 'apps/inbox/surface.html'])(
@@ -30,39 +35,38 @@ describe('review entry assets', () => {
   );
 
   test('the plan surface extends its active canvas behind mobile browser controls', () => {
-    const editor = read('packages/editor/App.tsx');
-    const theme = read('packages/ui/theme.css');
+    const editor = 'packages/editor/App.tsx';
+    const theme = 'packages/ui/theme.css';
 
-    expect(editor).toContain("const browserCanvas = isHtmlSurface || gridEnabled ? 'background' : 'card';");
-    expect(editor).toContain('data-pn-browser-canvas={browserCanvas}');
-    expect(editor).toContain("data-pn-document-scroll={usesDocumentScroll ? 'true' : undefined}");
-    expect(editor).toContain('sticky={!usesDocumentScroll}');
-    expect(editor).toContain('stickyActions={uiPrefs.stickyActionsEnabled && !usesDocumentScroll}');
-    expect(editor).toContain("overflowY={usesDocumentScroll ? 'visible' : 'auto'}");
-    expect(theme).toContain('html:has([data-pn-browser-canvas="card"])');
-    expect(theme).toContain('html:has([data-pn-document-scroll="true"])');
-    expect(theme).toContain('background-color: var(--card);');
+    expectCode(editor, "const browserCanvas = isHtmlSurface || gridEnabled ? 'background' : 'card';");
+    expectCode(editor, 'data-pn-browser-canvas={browserCanvas}');
+    expectCode(editor, "data-pn-document-scroll={usesDocumentScroll ? 'true' : undefined}");
+    expectCode(editor, 'sticky={!usesDocumentScroll}');
+    expectCode(editor, 'stickyActions={uiPrefs.stickyActionsEnabled && !usesDocumentScroll}');
+    expectCode(editor, "overflowY={usesDocumentScroll ? 'visible' : 'auto'}");
+    expectCode(theme, 'html:has([data-pn-browser-canvas="card"])');
+    expectCode(theme, 'html:has([data-pn-document-scroll="true"])');
+    expectCode(theme, 'background-color: var(--card)');
   });
 
   test('the app bundles its default fonts and syntax highlighting', () => {
-    const editorCss = read('packages/editor/index.css');
-    expect(editorCss).toContain('@import "@fontsource-variable/inter";');
-    expect(editorCss).toContain('@import "@fontsource-variable/geist-mono";');
+    const editorCss = 'packages/editor/index.css';
+    expectCode(editorCss, '@import "@fontsource-variable/inter";');
+    expectCode(editorCss, '@import "@fontsource-variable/geist-mono";');
 
-    const theme = read('packages/ui/themes/plannotator.css');
-    expect(theme).toContain("--font-sans: 'Inter Variable'");
-    expect(theme).toContain("--font-mono: 'Geist Mono Variable'");
+    const theme = 'packages/ui/themes/plannotator.css';
+    expectCode(theme, "--font-sans: 'Inter Variable'");
+    expectCode(theme, "--font-mono: 'Geist Mono Variable'");
 
     // Syntax highlighting is the bundled Shiki instance @pierre/diffs already
     // runs (JavaScript regex engine, no WASM, no network). A CDN-loaded
     // highlighter or a runtime wasm fetch would break the single-file builds.
-    const codeBlock = read('packages/ui/components/blocks/CodeBlock.tsx');
-    expect(codeBlock).toContain("from '../../utils/codeHighlight'");
+    expectCode('packages/ui/components/blocks/CodeBlock.tsx', "from '../../utils/codeHighlight'");
 
-    const highlighter = read('packages/ui/utils/codeHighlight.ts');
-    expect(highlighter).toContain("import('@pierre/diffs')");
-    expect(highlighter).toContain("preferredHighlighter: 'shiki-js'");
-    expect(highlighter).not.toMatch(/https?:\/\//);
+    const highlighter = 'packages/ui/utils/codeHighlight.ts';
+    expectCode(highlighter, "import('@pierre/diffs')");
+    expectCode(highlighter, "preferredHighlighter: 'shiki-js'");
+    expect(read(highlighter)).not.toMatch(/https?:\/\//);
   });
 
   // @plannotator/ui loads KaTeX and the username dictionary through slots
@@ -74,9 +78,8 @@ describe('review entry assets', () => {
   test.each(['packages/editor/App.tsx', 'packages/review-editor/App.tsx'])(
     '%s registers the eager math renderer and identity dictionary',
     (path) => {
-      const source = read(path);
-      expect(source).toContain("import '@plannotator/ui/utils/math-eager';");
-      expect(source).toContain("import '@plannotator/ui/utils/identity-tater';");
+      expectCode(path, "import '@plannotator/ui/utils/math-eager';");
+      expectCode(path, "import '@plannotator/ui/utils/identity-tater';");
     },
   );
 
@@ -126,9 +129,9 @@ describe('review entry assets', () => {
     // (Comments name the call in prose, so this is matched as code: a call
     // that starts a line or an expression, never a backtick-quoted mention.)
     expect(read('packages/ui/utils/math.ts')).not.toMatch(/[^`'"]import\(['"]katex['"]\)/);
-    expect(read('packages/ui/utils/math.ts')).toContain("from './math-default-loader'");
+    expectCode('packages/ui/utils/math.ts', "from './math-default-loader'");
     expect(read('packages/ui/utils/math-default-loader.ts')).not.toMatch(staticImport('katex'));
-    expect(read('packages/ui/utils/math-default-loader.ts')).toContain("import('katex')");
+    expectCode('packages/ui/utils/math-default-loader.ts', "import('katex')");
     // The alias target for Mermaid's own `import("katex")` renders through
     // the slot; if it ever named katex itself, a host's redirect would
     // re-create the chunk it removes.
@@ -136,12 +139,12 @@ describe('review entry assets', () => {
     expect(read('packages/ui/utils/mermaid-math-slot.ts')).not.toMatch(/[^`'"]import\(['"]katex['"]\)/);
     expect(read('packages/ui/components/MermaidBlock.tsx')).not.toMatch(staticImport('mermaid'));
     expect(read('packages/ui/utils/mermaid.ts')).not.toMatch(staticImport('mermaid'));
-    expect(read('packages/ui/utils/mermaid.ts')).toContain("import('mermaid')");
+    expectCode('packages/ui/utils/mermaid.ts', "import('mermaid')");
     expect(read('packages/ui/components/GraphvizBlock.tsx')).not.toMatch(staticImport('@viz-js/viz'));
     expect(read('packages/ui/components/DiagramBlock.tsx')).not.toMatch(staticImport('@viz-js/viz'));
     expect(read('packages/ui/utils/diagram-render.ts')).not.toMatch(staticImport('@viz-js/viz'));
     expect(read('packages/ui/utils/graphviz.ts')).not.toMatch(staticImport('@viz-js/viz'));
-    expect(read('packages/ui/utils/graphviz.ts')).toContain("import('@viz-js/viz')");
+    expectCode('packages/ui/utils/graphviz.ts', "import('@viz-js/viz')");
     expect(read('packages/ui/utils/generateIdentity.ts')).not.toMatch(staticImport('unique-username-generator'));
   });
 
@@ -158,7 +161,7 @@ describe('review entry assets', () => {
   // virtual host the shell intercepts and never fetches (contract section 10).
   test('the surface forbids every connection and loads nothing from outside', () => {
     const html = read('apps/inbox/surface.html');
-    const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? '';
+    const csp = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/)?.[1] ?? '';
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("connect-src 'none'");
     expect(csp.replaceAll(' https://appassets.androidplatform.net;', ';').replaceAll(' https://appassets.androidplatform.net ', ' ')).not.toMatch(/https?:|wss?:|\*/);
@@ -179,10 +182,10 @@ describe('review entry assets', () => {
     const readers = ['packages/inbox/guide/GuideReader.tsx', 'packages/inbox/guide/SurfaceGuideReader.tsx'];
     const eager = walk('packages/inbox').filter((path) => !readers.includes(path) && heavy.test(read(path)));
     expect(eager).toEqual([]);
-    expect(read('packages/inbox/components/GuidePane.tsx')).toContain("lazy(() => import('#guide-reader'))");
+    expectCode('packages/inbox/components/GuidePane.tsx', "lazy(() => import('#guide-reader'))");
     // The surface's reader (one section per screen) and its diagram engine wait the same way.
-    expect(read('packages/inbox/surface/SurfaceGuide.tsx')).toContain("lazy(() => import('#surface-guide-reader'))");
-    expect(read('packages/inbox/surface/SurfaceDocument.tsx')).toContain("lazy(() => import('./SurfaceDiagram'))");
+    expectCode('packages/inbox/surface/SurfaceGuide.tsx', "lazy(() => import('#surface-guide-reader'))");
+    expectCode('packages/inbox/surface/SurfaceDocument.tsx', "lazy(() => import('./SurfaceDiagram'))");
   });
 
   // Inbox search's palette (the approved "inbox-search" design: "the palette
@@ -200,8 +203,8 @@ describe('review entry assets', () => {
       );
     const eager = [...walk('packages/inbox'), ...walk('apps/inbox')].filter((path) => palette.test(read(path)));
     expect(eager).toEqual([]);
-    expect(read('packages/inbox/components/SearchHost.tsx')).toContain("lazy(() => import('#search-palette'))");
-    expect(read('packages/inbox/package.json')).toContain('"#search-palette": "./search/SearchPalette.tsx"');
+    expectCode('packages/inbox/components/SearchHost.tsx', "lazy(() => import('#search-palette'))");
+    expectCode('packages/inbox/package.json', '"#search-palette": "./search/SearchPalette.tsx"');
   });
 
   // Built-artifact check: a lost eager import would still type-check and pass
@@ -275,7 +278,7 @@ describe('review entry assets', () => {
       'apps/portal/vite.config.ts',
       'apps/inbox/vite.config.ts',
     ]) {
-      expect(read(config)).toContain("'shiki/wasm': path.resolve(");
+      expectCode(config, "'shiki/wasm': path.resolve(");
     }
   });
 

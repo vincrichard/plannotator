@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { normalizeSource } from '../../../tests/helpers/source-text';
 
 /**
  * Adapter-wall invariant: every reference to Pierre's experimental
@@ -45,6 +46,6 @@ describe('pierre edit adapter wall', () => {
     // runtime reference must be a dynamic import().
     const staticValueImport = /^import\s+(?!type\b)[^;]*from\s+['"]@pierre\/diffs\/edit['"]/m;
     expect(staticValueImport.test(content)).toBe(false);
-    expect(content.includes("import('@pierre/diffs/edit')")).toBe(true);
+    expect(normalizeSource(content).includes("import('@pierre/diffs/edit')")).toBe(true);
   });
 });

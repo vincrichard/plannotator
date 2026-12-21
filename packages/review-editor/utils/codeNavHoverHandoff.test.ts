@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { callArguments, normalizeSource } from '../../../tests/helpers/source-text';
 
 const APP = join(import.meta.dir, '..', 'App.tsx');
 
@@ -41,7 +42,7 @@ describe('the modifier gate paints the navigable-target affordance', () => {
 
     const start = source.indexOf('const handleModifierGate = useCallback(');
     expect(start).toBeGreaterThan(0);
-    const body = source.slice(start, source.indexOf('\n  }, [', start));
+    const [body] = callArguments(source.slice(start), 'useCallback');
     expect(body).toContain("classList.add('pn-token-nav')");
     expect(body).toContain("classList.remove('pn-token-nav')");
   });
@@ -55,7 +56,7 @@ describe('the modifier gate paints the navigable-target affordance', () => {
       const source = readFileSync(join(import.meta.dir, '..', view), 'utf8');
       const start = source.indexOf('const handleTokenEnter =');
       expect(start).toBeGreaterThan(0);
-      const body = source.slice(start, source.indexOf('const handleTokenLeave =', start));
+      const body = normalizeSource(source.slice(start, source.indexOf('const handleTokenLeave =', start)));
 
       const paint = body.indexOf("classList.add('pn-token-hover')");
       const guard = body.indexOf('onTokenHoverEnter');

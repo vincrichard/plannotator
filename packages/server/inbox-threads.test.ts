@@ -11,7 +11,7 @@
  *  - a store written by step 1 replays, lists and routes.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -486,7 +486,14 @@ describe("a store written by step 1", () => {
     const root = tempRoot();
     const dataDir = join(root, "data");
     cpSync(FIXTURE, dataDir, { recursive: true });
-    const records = readdirSync(join(dataDir, "inbox", "projects")).flatMap((key) =>
+    const projects = readdirSync(join(dataDir, "inbox", "projects"));
+    for (const key of projects) {
+      // The store writes project.json as one line; the formatter spreads the
+      // checked-in copy over several, so put back what step 1 wrote.
+      const file = join(dataDir, "inbox", "projects", key, "project.json");
+      writeFileSync(file, `${JSON.stringify(JSON.parse(readFileSync(file, "utf8")))}\n`);
+    }
+    const records = projects.flatMap((key) =>
       readFileSync(join(dataDir, "inbox", "projects", key, "messages.jsonl"), "utf8")
         .split("\n")
         .map((line) => parseInboxLine(line))

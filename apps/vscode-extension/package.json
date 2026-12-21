@@ -96,7 +96,7 @@
     "build": "bun run ./scripts/build.ts",
     "watch": "bun run ./scripts/watch.ts",
     "test": "bun test",
-    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
     "vsce-package": "vsce package --no-dependencies",
     "package": "bun run build && bun run vsce-package",
     "clean": "rm -rf ./dist"

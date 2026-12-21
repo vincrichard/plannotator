@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { normalizeSource } from '../../../../tests/helpers/source-text';
 import { Button as LegacyButton } from '../core/button';
 import { Button } from './button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './dialog';
@@ -33,7 +34,7 @@ describe('shared mobile control foundation', () => {
     const theme = readFileSync(resolve(import.meta.dir, '../../theme.css'), 'utf8');
 
     expect(theme).toContain('--pn-touch-target: 2.75rem');
-    expect(theme).toContain("html:has([data-pn-compact-touch-layout='true'])");
+    expect(normalizeSource(theme)).toContain("html:has([data-pn-compact-touch-layout='true'])");
     expect(theme).toContain('min-block-size: var(--pn-touch-target)');
     expect(theme).toContain('min-inline-size: var(--pn-touch-target)');
     expect(theme).toContain('touch-action: manipulation');

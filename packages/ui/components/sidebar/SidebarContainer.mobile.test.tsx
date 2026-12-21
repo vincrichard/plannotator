@@ -49,7 +49,11 @@ describe('SidebarContainer compact presentation', () => {
   test('preserves the incumbent desktop rail geometry by default', () => {
     const html = renderToStaticMarkup(<SidebarContainer {...baseProps} />);
 
-    expect(html).toContain('hidden lg:flex flex-col sticky top-12 h-[calc(100vh-3rem)]');
+    // Class order means nothing to CSS, and the formatter sorts it.
+    const railClasses = /<aside class="([^"]*)"/.exec(html)?.[1].split(' ');
+    expect(railClasses).toEqual(
+      expect.arrayContaining(['hidden', 'lg:flex', 'flex-col', 'sticky', 'top-12', 'h-[calc(100vh-3rem)]']),
+    );
     expect(html).toContain('style="width:var(--toc-w, 240px)"');
     expect(html).not.toContain('data-pn-plan-navigator');
     expect(html).not.toContain('Close navigator');

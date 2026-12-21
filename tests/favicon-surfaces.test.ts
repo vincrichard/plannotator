@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
 import { CLASSIC_FAVICON_SVG, FAVICON_PNG_BYTES } from "../packages/core/favicon";
+import { normalizeSource } from "./helpers/source-text";
 
 // The two server-served entry points declare no type/sizes: their /favicon.png
 // is answered by handleFavicon(), which picks PNG or the classic SVG from the
@@ -110,24 +111,24 @@ async function readRepoFile(path: string): Promise<Buffer> {
 describe("favicon surfaces", () => {
   test("every product HTML entry point references the expected favicon", async () => {
     for (const path of ["apps/hook/index.html", "apps/review/index.html", "apps/inbox/index.html"]) {
-      const html = (await readRepoFile(path)).toString();
-      expect(html).toContain(SERVED_FAVICON_LINK);
-      expect(html).not.toContain('rel="icon" type=');
+      const html = normalizeSource((await readRepoFile(path)).toString());
+      expect(html).toContain(normalizeSource(SERVED_FAVICON_LINK));
+      expect(html).not.toContain(normalizeSource('rel="icon" type='));
     }
 
-    expect((await readRepoFile("apps/portal/index.html")).toString()).toContain(
-      STATIC_FAVICON_LINK,
+    expect(normalizeSource((await readRepoFile("apps/portal/index.html")).toString())).toContain(
+      normalizeSource(STATIC_FAVICON_LINK),
     );
 
-    expect((await readRepoFile("apps/marketing/src/layouts/Base.astro")).toString()).toContain(
-      MARKETING_FAVICON_LINK,
+    expect(normalizeSource((await readRepoFile("apps/marketing/src/layouts/Base.astro")).toString())).toContain(
+      normalizeSource(MARKETING_FAVICON_LINK),
     );
   });
 
   test("the share portal emits its favicon from the shared application asset", async () => {
-    const portalConfig = (await readRepoFile("apps/portal/vite.config.ts")).toString();
-    expect(portalConfig).toContain("fileName: 'favicon.png'");
-    expect(portalConfig).toContain("source: FAVICON_PNG_BYTES");
+    const portalConfig = normalizeSource((await readRepoFile("apps/portal/vite.config.ts")).toString());
+    expect(portalConfig).toContain("fileName:'favicon.png'");
+    expect(portalConfig).toContain("source:FAVICON_PNG_BYTES");
   });
 
   test("the shared application favicon is the selected production 64px asset", () => {

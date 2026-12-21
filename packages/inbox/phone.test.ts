@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { normalizeSource } from '../../tests/helpers/source-text';
 import { PHONE_QUERY, keyboardLayout } from './phone';
 
 describe('the keyboard on a phone', () => {
@@ -30,7 +31,7 @@ describe('the keyboard on a phone', () => {
 
 test("inbox.css spells PHONE_QUERY in its phone block, and no other phone break", () => {
   const css = readFileSync(join(import.meta.dir, 'inbox.css'), 'utf8');
-  expect(css).toContain(`@media ${PHONE_QUERY} {`);
+  expect(normalizeSource(css)).toContain(normalizeSource(`@media ${PHONE_QUERY} {`));
   // A phone rule elsewhere must use the same query, not a width of its own.
   expect(css).not.toMatch(/@media \(max-width: 767px\) \{/);
 });

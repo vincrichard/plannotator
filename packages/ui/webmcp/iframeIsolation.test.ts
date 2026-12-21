@@ -15,6 +15,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { normalizeSource } from '../../../tests/helpers/source-text';
 
 const UI = join(import.meta.dir, '..');
 const REPO = join(UI, '..', '..');
@@ -26,7 +27,7 @@ describe('iframe isolation', () => {
     const iframeStart = source.indexOf('<iframe');
     expect(iframeStart).toBeGreaterThan(0);
     const iframe = source.slice(iframeStart, source.indexOf('/>', iframeStart));
-    expect(iframe).toContain('sandbox: "allow-scripts"');
+    expect(normalizeSource(iframe)).toContain("sandbox:'allow-scripts'");
     expect(iframe).not.toMatch(/\ballow\s*[:=]/);
     // Only one iframe element in the viewer: the srcdoc/src branches share it.
     expect(source.indexOf('<iframe', iframeStart + 1)).toBe(-1);
@@ -55,7 +56,7 @@ describe('iframe isolation', () => {
     const dir = join(UI, 'webmcp');
     const offenders = readdirSync(dir).filter((name) => {
       if (!/\.tsx?$/.test(name) || /\.test\.tsx?$/.test(name)) return false;
-      return read(join(dir, name)).includes("'modelContext'");
+      return /(['"])modelContext\1/.test(read(join(dir, name)));
     });
     expect(offenders).toEqual(['modelContext.ts']);
   });
