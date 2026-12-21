@@ -15,11 +15,15 @@ export interface OpenCodeAgentLike {
 
 interface OpenCodeClientLike {
   app?: {
-    agents?: (input?: unknown) => Promise<{ data?: OpenCodeAgentLike[] }>;
+    agents?: (input?: {
+      query?: { directory?: string };
+    }) => Promise<{ data?: readonly { name?: string }[] | undefined }>;
     log?: (entry: { level: "info" | "error"; message: string }) => unknown;
   };
   tui?: {
-    showToast?: (input: unknown) => unknown;
+    showToast?: (input: {
+      body: { title: string; message: string; variant: "warning" };
+    }) => unknown;
   };
 }
 
@@ -75,9 +79,11 @@ export async function resolveValidatedTargetAgent(input: {
   }
 
   try {
-    const response = await input.client.app?.agents?.({
-      query: { directory: input.directory },
-    });
+    const response = await input.client.app?.agents?.(
+      input.directory !== undefined
+        ? { query: { directory: input.directory } }
+        : undefined
+    );
     const agents = response?.data ?? [];
     if (agents.some((agent) => agent.name === targetAgent)) {
       return targetAgent;

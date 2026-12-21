@@ -312,9 +312,9 @@ export async function handleReviewCommand(
         parsed: reviewArgs,
         isPRMode: false,
         isWorkspace: false,
-        providerId,
+        ...(providerId !== undefined ? { providerId } : {}),
         resolvedDefaultDiffType: resolveDefaultDiffType(config),
-        baseResolves,
+        ...(baseResolves !== undefined ? { baseResolves } : {}),
       });
       if (openState.error) {
         client.app.log({
@@ -397,30 +397,39 @@ export async function handleReviewCommand(
   const sessionId = readEventSessionId(event);
 
   const startServer = deps.startReviewServer ?? startReviewServer;
+  const reviewProject =
+    (await detectProjectName(reviewDirectory ? reviewCwd : undefined)) ??
+    undefined;
+  const reviewDiffType = isPRMode ? undefined : userDiffType;
+  const reviewShareBaseUrl = getShareBaseUrl();
   const server = await startServer({
     rawPatch,
     gitRef,
-    error: diffError,
+    ...(diffError !== undefined ? { error: diffError } : {}),
     origin: "opencode",
-    project:
-      (await detectProjectName(reviewDirectory ? reviewCwd : undefined)) ??
-      undefined,
+    ...(reviewProject !== undefined ? { project: reviewProject } : {}),
     includeReviewDirectory: !!reviewDirectory,
-    diffType: isPRMode ? undefined : userDiffType,
-    gitContext,
-    initialBase: initialBaseFromFlags,
+    ...(reviewDiffType !== undefined ? { diffType: reviewDiffType } : {}),
+    ...(gitContext !== undefined ? { gitContext } : {}),
+    ...(initialBaseFromFlags !== undefined
+      ? { initialBase: initialBaseFromFlags }
+      : {}),
     initialBaseExplicit: initialBaseFromFlags !== undefined,
     openStatePinned,
     // `--no-git-remote-check` (#1553): session-only, and only ever a disable —
     // undefined leaves PLANNOTATOR_GIT_REMOTE_CHECK / config.gitRemoteCheck deciding.
-    gitRemoteCheck: reviewArgs.gitRemoteCheck,
-    initialFingerprint,
-    initialFileIdentities,
-    prMetadata,
-    workspace,
-    agentCwd,
+    ...(reviewArgs.gitRemoteCheck !== undefined
+      ? { gitRemoteCheck: reviewArgs.gitRemoteCheck }
+      : {}),
+    ...(initialFingerprint !== undefined ? { initialFingerprint } : {}),
+    ...(initialFileIdentities !== undefined ? { initialFileIdentities } : {}),
+    ...(prMetadata !== undefined ? { prMetadata } : {}),
+    ...(workspace !== undefined ? { workspace } : {}),
+    ...(agentCwd !== undefined ? { agentCwd } : {}),
     sharingEnabled: await getSharingEnabled(),
-    shareBaseUrl: getShareBaseUrl(),
+    ...(reviewShareBaseUrl !== undefined
+      ? { shareBaseUrl: reviewShareBaseUrl }
+      : {}),
     // Approve-time notes are delivered below only when there is a session to
     // prompt into — same per-session gating as the annotate command's advert.
     approvalNotesSupported: Boolean(sessionId),
@@ -453,8 +462,10 @@ export async function handleReviewCommand(
     if (sessionId) {
       const targetAgent = await resolveValidatedTargetAgent({
         client,
-        targetAgent: result.agentSwitch,
-        directory,
+        ...(result.agentSwitch !== undefined
+          ? { targetAgent: result.agentSwitch }
+          : {}),
+        ...(directory !== undefined ? { directory } : {}),
       });
 
       // Append the verification-only suffix to everything the reviewer sent
@@ -711,7 +722,7 @@ export async function handleAnnotateCommand(
         });
         return;
       }
-      if (resolved.kind === "not_found") {
+      if (resolved.kind !== "found") {
         client.app.log({
           level: "error",
           message: `File not found: ${resolved.input}`,
@@ -736,25 +747,31 @@ export async function handleAnnotateCommand(
   // and Pi runtimes, which both pass it (otherwise history lands in the
   // shared "_unknown" bucket).
   const annotateProject = (await detectProjectName()) ?? undefined;
+  const annotateShareBaseUrl = getShareBaseUrl();
+  const annotatePasteApiUrl = getPasteApiUrl();
   const server = await startServer({
     markdown,
     filePath: absolutePath,
     origin: "opencode",
     mode: annotateMode,
-    project: annotateProject,
-    folderPath,
-    bundleFiles,
-    sourceInfo,
+    ...(annotateProject !== undefined ? { project: annotateProject } : {}),
+    ...(folderPath !== undefined ? { folderPath } : {}),
+    ...(bundleFiles !== undefined ? { bundleFiles } : {}),
+    ...(sourceInfo !== undefined ? { sourceInfo } : {}),
     sourceConverted,
-    rawHtml,
+    ...(rawHtml !== undefined ? { rawHtml } : {}),
     renderHtml: !!rawHtml,
     convertHtml: renderMarkdownFlag,
     sharingEnabled: await getSharingEnabled(),
-    shareBaseUrl: getShareBaseUrl(),
-    pasteApiUrl: getPasteApiUrl(),
+    ...(annotateShareBaseUrl !== undefined
+      ? { shareBaseUrl: annotateShareBaseUrl }
+      : {}),
+    ...(annotatePasteApiUrl !== undefined
+      ? { pasteApiUrl: annotatePasteApiUrl }
+      : {}),
     gate,
     approvalNotesSupported: Boolean(sessionId),
-    agentCwd,
+    ...(agentCwd !== undefined ? { agentCwd } : {}),
     htmlContent,
     onReady: (url, isRemote, port) => {
       handleAnnotateServerReady(url, isRemote, port);
@@ -791,8 +808,8 @@ export async function handleAnnotateCommand(
       }
       const agent = await resolveAddressableAgent({
         client,
-        agent: sessionAgent,
-        directory,
+        ...(sessionAgent !== undefined ? { agent: sessionAgent } : {}),
+        ...(directory !== undefined ? { directory } : {}),
       });
       // A bundle names every file of the review, in order.
       const fileHeader = bundleFiles ? "Files" : isFolder ? "Folder" : "File";
@@ -892,14 +909,19 @@ export async function handleAnnotateLastCommand(
         continue;
       }
       const messageId = msg.info.id ?? `opencode-${i}`;
+      const timestamp = msg.info.time?.created
+        ? new Date(msg.info.time.created).toISOString()
+        : undefined;
       recentMessages.push({
         messageId,
         text: textParts.join("\n"),
-        timestamp: msg.info.time?.created
-          ? new Date(msg.info.time.created).toISOString()
-          : undefined,
+        ...(timestamp !== undefined ? { timestamp } : {}),
       });
-      messageAgents.push({ messageId, agent: readMessageAgent(msg.info) });
+      const messageAgent = readMessageAgent(msg.info);
+      messageAgents.push({
+        messageId,
+        ...(messageAgent !== undefined ? { agent: messageAgent } : {}),
+      });
     }
   }
 
@@ -920,16 +942,20 @@ export async function handleAnnotateLastCommand(
   const pickerMessages = recentMessages.length > 1 ? recentMessages : undefined;
 
   const lastProject = (await detectProjectName()) ?? undefined;
+  const lastShareBaseUrl = getShareBaseUrl();
+  const lastPasteApiUrl = getPasteApiUrl();
   const server = await startServer({
     markdown: lastText,
     filePath: "last-message",
     origin: "opencode",
     mode: "annotate-last",
-    project: lastProject,
-    recentMessages: pickerMessages,
+    ...(lastProject !== undefined ? { project: lastProject } : {}),
+    ...(pickerMessages !== undefined ? { recentMessages: pickerMessages } : {}),
     sharingEnabled: await getSharingEnabled(),
-    shareBaseUrl: getShareBaseUrl(),
-    pasteApiUrl: getPasteApiUrl(),
+    ...(lastShareBaseUrl !== undefined
+      ? { shareBaseUrl: lastShareBaseUrl }
+      : {}),
+    ...(lastPasteApiUrl !== undefined ? { pasteApiUrl: lastPasteApiUrl } : {}),
     gate,
     approvalNotesSupported: true,
     htmlContent,
@@ -957,10 +983,16 @@ export async function handleAnnotateLastCommand(
 
   // The agent that wrote the annotated message answers the feedback (#1612);
   // unknown or no longer addressable leaves the prompt unnamed as before.
+  const resolvedMessageAgent = resolveAnnotatedMessageAgent(
+    messageAgents,
+    result
+  );
   const agent = await resolveAddressableAgent({
     client,
-    agent: resolveAnnotatedMessageAgent(messageAgents, result),
-    directory,
+    ...(resolvedMessageAgent !== undefined
+      ? { agent: resolvedMessageAgent }
+      : {}),
+    ...(directory !== undefined ? { directory } : {}),
   });
   return {
     approved: Boolean(result.approved),

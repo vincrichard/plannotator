@@ -54,10 +54,11 @@ export class SimAgent {
       name: `inbox-sim-${options.host}`,
       version: "1.0.0",
     });
+    const transportCwd = options.cwd ?? options.env.PLANNOTATOR_DATA_DIR;
     const transport = new StdioClientTransport({
       command: options.binary,
       args: ["inbox", "mcp"],
-      cwd: options.cwd ?? options.env.PLANNOTATOR_DATA_DIR,
+      ...(transportCwd !== undefined ? { cwd: transportCwd } : {}),
       env: options.env,
       stderr: "pipe",
     });

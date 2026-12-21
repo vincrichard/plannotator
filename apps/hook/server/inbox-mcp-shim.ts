@@ -82,16 +82,21 @@ export function inboxHostSessionFromEnv(
     const colon = tag.indexOf(":");
     const host = colon > 0 ? tag.slice(0, colon) : "";
     const session = tag.slice(colon + 1);
-    if (
-      Object.hasOwn(INBOX_SESSION_HOST_NAMES, host) &&
-      HOST_SESSION_ID.test(session)
-    ) {
-      return { host, session, name: INBOX_SESSION_HOST_NAMES[host] };
+    const hostName = Object.hasOwn(INBOX_SESSION_HOST_NAMES, host)
+      ? INBOX_SESSION_HOST_NAMES[host]
+      : undefined;
+    if (hostName !== undefined && HOST_SESSION_ID.test(session)) {
+      return { host, session, name: hostName };
     }
   }
   const pi = env.PI_SESSION_ID;
-  if (typeof pi === "string" && HOST_SESSION_ID.test(pi)) {
-    return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi };
+  const piName = INBOX_SESSION_HOST_NAMES.pi;
+  if (
+    typeof pi === "string" &&
+    HOST_SESSION_ID.test(pi) &&
+    piName !== undefined
+  ) {
+    return { host: "pi", session: pi, name: piName };
   }
   return null;
 }

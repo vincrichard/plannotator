@@ -294,7 +294,7 @@ export async function resolveAnnotateTarget(options: {
     return {
       ok: true,
       markdown,
-      rawHtml,
+      ...(rawHtml !== undefined ? { rawHtml } : {}),
       absolutePath: resolvedArg,
       annotateMode: "annotate",
       sourceInfo: path.basename(resolvedArg),

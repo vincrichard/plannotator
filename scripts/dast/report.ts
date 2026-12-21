@@ -160,7 +160,7 @@ export function summarizeAlerts(report: ZapReport): AlertSummary {
   };
   for (const alert of flattenAlerts(report)) {
     summary.total += 1;
-    const risk = (alert.riskdesc ?? "").split(" ", 1)[0].toLowerCase();
+    const risk = ((alert.riskdesc ?? "").split(" ", 1)[0] ?? "").toLowerCase();
     if (risk === "high") {
       summary.high += 1;
     } else if (risk === "medium") {

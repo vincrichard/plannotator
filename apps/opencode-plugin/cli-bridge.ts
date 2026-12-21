@@ -180,7 +180,7 @@ export interface CliLaunch extends CliLaunchObserver {
    * file): the fallback for the decision's `Target:` line when the CLI's
    * record carries none.
    */
-  readonly target?: string | string[];
+  readonly target?: string | string[] | undefined;
   /**
    * Deliver a bare approval as a message. A gate the agent opened itself (the
    * tool's `gate: true`) was told to wait for the sign-off; a slash command's
@@ -433,7 +433,7 @@ function parseLastJson<T>(stdout: string): T {
     .filter(Boolean);
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
-    if (!line.startsWith("{")) {
+    if (!line || !line.startsWith("{")) {
       continue;
     }
     return JSON.parse(line) as T;
@@ -633,7 +633,10 @@ function signalChildProcess(
 function reviewIdOf(
   observer: CliLaunchObserver | undefined
 ): string | undefined {
-  const id = observer?.sessionId;
+  if (!observer || !("sessionId" in observer)) {
+    return undefined;
+  }
+  const id = observer.sessionId;
   return typeof id === "string" && /^pn-[0-9a-f]{6}$/.test(id) ? id : undefined;
 }
 
@@ -1012,17 +1015,21 @@ export async function runCliPlanReview(input: {
   const result = await runPlannotatorCli({
     client: input.client,
     args: ["opencode-plan"],
-    sessionBridge: input.sessionBridge,
-    observer: input.observer,
-    cwd: input.cwd,
+    ...(input.sessionBridge !== undefined
+      ? { sessionBridge: input.sessionBridge }
+      : {}),
+    ...(input.observer !== undefined ? { observer: input.observer } : {}),
+    ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
     input: JSON.stringify({
       plan: input.planContent,
       timeoutSeconds: input.timeoutSeconds,
       ...buildBridgePayload(input.bridge),
     }),
     readyLabel: "plan review",
-    bridge: input.bridge,
-    abortSignal: input.abortSignal,
+    ...(input.bridge !== undefined ? { bridge: input.bridge } : {}),
+    ...(input.abortSignal !== undefined
+      ? { abortSignal: input.abortSignal }
+      : {}),
   });
 
   if (result.exitCode !== 0) {
@@ -1089,12 +1096,13 @@ export async function getRecentAssistantMessages(
       continue;
     }
     const agent = readMessageAgent(msg.info);
+    const timestamp = msg.info?.time?.created
+      ? new Date(msg.info.time.created).toISOString()
+      : undefined;
     recentMessages.push({
       messageId: msg.info?.id ?? `opencode-${i}`,
       text: textParts.join("\n"),
-      timestamp: msg.info?.time?.created
-        ? new Date(msg.info.time.created).toISOString()
-        : undefined,
+      ...(timestamp !== undefined ? { timestamp } : {}),
       ...(agent && { agent }),
     });
   }
@@ -1387,6 +1395,7 @@ export async function handleCliCommand(input: {
       const command = directoryTarget
         ? "opencode-review-directory"
         : "opencode-review";
+      const reviewSessionBridge = sessionBridge();
       const result = await runPlannotatorCli({
         client: input.client,
         args: [command],
@@ -1411,9 +1420,11 @@ export async function handleCliCommand(input: {
           PLANNOTATOR_DISCUSSION_PROVIDER: "opencode",
           PLANNOTATOR_DISCUSSION_SESSION_ID: input.sessionId,
         },
-        bridge: input.bridge,
-        sessionBridge: sessionBridge(),
-        observer: launch,
+        ...(input.bridge !== undefined ? { bridge: input.bridge } : {}),
+        ...(reviewSessionBridge !== undefined
+          ? { sessionBridge: reviewSessionBridge }
+          : {}),
+        ...(launch !== undefined ? { observer: launch } : {}),
       });
       if (result.exitCode !== 0) {
         // >= 0.27.11 answers "Unknown command"; older binaries fall into the
@@ -1446,7 +1457,7 @@ export async function handleCliCommand(input: {
       if (prompt.message) {
         const targetAgent = await resolveValidatedTargetAgent({
           client: input.client,
-          targetAgent: prompt.agent,
+          ...(prompt.agent !== undefined ? { targetAgent: prompt.agent } : {}),
           directory: cwd,
         });
         await injectSessionPrompt(
@@ -1458,7 +1469,7 @@ export async function handleCliCommand(input: {
             prompt.message,
             outcome.target
           ),
-          { agent: targetAgent }
+          targetAgent !== undefined ? { agent: targetAgent } : undefined
         );
       }
       return;
@@ -1501,14 +1512,17 @@ export async function handleCliCommand(input: {
         return;
       }
       const bundlePaths = bundleSelection;
+      const annotateSessionBridge = sessionBridge();
       const result = await runPlannotatorCli({
         client: input.client,
         args: buildAnnotateCliArgs(parsed, bundlePaths ?? slashTargets),
         cwd,
         readyLabel: "annotation UI",
-        bridge: input.bridge,
-        sessionBridge: sessionBridge(),
-        observer: launch,
+        ...(input.bridge !== undefined ? { bridge: input.bridge } : {}),
+        ...(annotateSessionBridge !== undefined
+          ? { sessionBridge: annotateSessionBridge }
+          : {}),
+        ...(launch !== undefined ? { observer: launch } : {}),
       });
       if (result.exitCode !== 0) {
         // A CLI that predates reviews of several files answers with its
@@ -1565,9 +1579,15 @@ export async function handleCliCommand(input: {
       if (prompt !== null && input.sessionId) {
         // No annotated message here: the agent the user is talking to reads
         // the feedback, not OpenCode's default agent (#1612).
+        const sessionUserAgent = await readSessionUserAgent(
+          input.client,
+          input.sessionId
+        );
         const agent = await resolveAddressableAgent({
           client: input.client,
-          agent: await readSessionUserAgent(input.client, input.sessionId),
+          ...(sessionUserAgent !== undefined
+            ? { agent: sessionUserAgent }
+            : {}),
           directory: cwd,
         });
         await injectSessionPrompt(
@@ -1579,7 +1599,7 @@ export async function handleCliCommand(input: {
             prompt,
             outcome.target
           ),
-          { agent }
+          agent !== undefined ? { agent } : undefined
         );
       }
       return;
@@ -1603,6 +1623,7 @@ export async function handleCliCommand(input: {
       }
 
       const parsed = parseAnnotateArgs(input.rawArgs);
+      const lastSessionBridge = sessionBridge();
       const result = await runPlannotatorCli({
         client: input.client,
         args: ["opencode-annotate-last"],
@@ -1615,9 +1636,11 @@ export async function handleCliCommand(input: {
           ...buildBridgePayload(input.bridge),
         }),
         readyLabel: "annotation UI",
-        bridge: input.bridge,
-        sessionBridge: sessionBridge(),
-        observer: launch,
+        ...(input.bridge !== undefined ? { bridge: input.bridge } : {}),
+        ...(lastSessionBridge !== undefined
+          ? { sessionBridge: lastSessionBridge }
+          : {}),
+        ...(launch !== undefined ? { observer: launch } : {}),
       });
       if (result.exitCode !== 0) {
         cliFailure(result);
@@ -1632,16 +1655,20 @@ export async function handleCliCommand(input: {
       if (prompt) {
         // The agent that wrote the annotated message answers the feedback
         // (#1612); unknown or unavailable leaves the prompt unnamed as before.
+        const annotatedAgent = resolveAnnotatedMessageAgent(
+          recentMessages,
+          outcome
+        );
         const agent = await resolveAddressableAgent({
           client: input.client,
-          agent: resolveAnnotatedMessageAgent(recentMessages, outcome),
+          ...(annotatedAgent !== undefined ? { agent: annotatedAgent } : {}),
           directory: cwd,
         });
         await injectSessionPrompt(
           input.client,
           input.sessionId,
           withDecisionHeading(launch, annotateDecisionOutcome(outcome), prompt),
-          { agent }
+          agent !== undefined ? { agent } : undefined
         );
       }
       return;

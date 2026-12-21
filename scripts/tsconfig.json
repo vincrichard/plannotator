@@ -1,14 +1,9 @@
 {
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "target": "ESNext",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "types": ["bun-types"],
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "noEmit": true,
-    "skipLibCheck": true
+    "allowImportingTsExtensions": true,
+    "types": ["bun-types", "node"]
   },
-  "files": ["check-no-suppressions.ts", "check-no-suppressions.test.ts"]
+  "include": ["**/*.ts"]
 }

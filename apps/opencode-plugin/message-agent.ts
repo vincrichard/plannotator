@@ -57,10 +57,7 @@ export function resolveAnnotatedMessageAgent(
     }
   }
 
-  if (messages.length === 0) {
-    return undefined;
-  }
-  const first = messages[0].agent;
+  const first = messages[0]?.agent;
   if (!first) {
     return undefined;
   }

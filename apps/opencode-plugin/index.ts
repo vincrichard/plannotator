@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { tool } from "@opencode-ai/plugin";
-import type { Plugin } from "@opencode-ai/plugin";
+import type { Hooks, Plugin } from "@opencode-ai/plugin";
 import {
   loadConfig,
   resolveInboxReminder,
@@ -202,7 +202,18 @@ interface EmbeddedRuntimeModule {
       getPasteApiUrl: () => string | undefined;
       directory?: string;
     }
-  ) => Promise<{ feedback?: string | null }>;
+  ) => Promise<{
+    approved?: boolean;
+    feedback?: string | null;
+    agent?: string;
+  }>;
+  deliverEmbeddedAnnotateMessagePrompt: (input: {
+    client: unknown;
+    sessionId: string;
+    approved: boolean;
+    feedback: string;
+    agent?: string;
+  }) => Promise<void>;
 }
 
 async function importEmbeddedRuntime(): Promise<EmbeddedRuntimeModule> {
@@ -242,8 +253,12 @@ async function runPlanReview(input: {
         client: input.client,
         planContent: input.planContent,
         sharingEnabled: input.sharingEnabled,
-        shareBaseUrl: input.shareBaseUrl,
-        pasteApiUrl: input.pasteApiUrl,
+        ...(input.shareBaseUrl !== undefined
+          ? { shareBaseUrl: input.shareBaseUrl }
+          : {}),
+        ...(input.pasteApiUrl !== undefined
+          ? { pasteApiUrl: input.pasteApiUrl }
+          : {}),
         htmlContent: input.htmlContent,
         timeoutSeconds: input.timeoutSeconds,
         abortSignal: input.abortSignal,
@@ -268,7 +283,7 @@ async function runPlanReview(input: {
   return await runCliPlanReview({
     client: input.client,
     planContent: input.planContent,
-    cwd: input.cwd,
+    ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
     timeoutSeconds: input.timeoutSeconds,
     abortSignal: input.abortSignal,
     bridge: input.bridge,
@@ -383,11 +398,11 @@ const PlannotatorPlugin: Plugin = async (
     const hostVersion =
       typeof sessionVersion === "string" ? sessionVersion : undefined;
     return resolveFeedbackTarget({
-      namedAgent,
+      ...(namedAgent !== undefined ? { namedAgent } : {}),
       agents: agentList,
-      defaultAgent,
-      sessionModel,
-      hostVersion,
+      ...(defaultAgent !== undefined ? { defaultAgent } : {}),
+      ...(sessionModel !== undefined ? { sessionModel } : {}),
+      ...(hostVersion !== undefined ? { hostVersion } : {}),
       // `provider.getModel` in createUserMessage: an unknown model offers no
       // variants. Undefined only when the listing itself failed.
       modelVariants: (model) => {
@@ -442,11 +457,14 @@ const PlannotatorPlugin: Plugin = async (
   }
 
   async function getBridgeContext(): Promise<OpenCodeBridgeContext> {
+    const shareBaseUrl = getShareBaseUrl();
+    const pasteApiUrl = getPasteApiUrl();
+    const agents = await getOpenCodeAgents();
     return {
       sharingEnabled: await getSharingEnabled(),
-      shareBaseUrl: getShareBaseUrl(),
-      pasteApiUrl: getPasteApiUrl(),
-      agents: await getOpenCodeAgents(),
+      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
+      ...(agents !== undefined ? { agents } : {}),
     };
   }
 
@@ -475,7 +493,7 @@ const PlannotatorPlugin: Plugin = async (
     return val === "1" || val === "true";
   }
 
-  const plugin: any = {
+  const plugin: Hooks = {
     config: async (opencodeConfig) => {
       applyWorkflowConfig(opencodeConfig, workflowOptions, allowSubagents());
     },
@@ -744,7 +762,7 @@ Do NOT proceed with implementation until your plan is approved.`;
             sessionId: input.sessionID,
             approved: Boolean(result.approved),
             feedback: result.feedback,
-            agent: result.agent,
+            ...(result.agent !== undefined ? { agent: result.agent } : {}),
           });
         }
         return;
@@ -754,8 +772,11 @@ Do NOT proceed with implementation until your plan is approved.`;
         }
         try {
           void ctx.client.app.log({
-            level: "error",
-            message: `[Plannotator] Embedded runtime unavailable; falling back to CLI: ${error instanceof Error ? error.message : String(error)}`,
+            body: {
+              service: "plannotator",
+              level: "error",
+              message: `[Plannotator] Embedded runtime unavailable; falling back to CLI: ${error instanceof Error ? error.message : String(error)}`,
+            },
           });
         } catch {}
       }
@@ -764,8 +785,11 @@ Do NOT proceed with implementation until your plan is approved.`;
     if (workflowOptions.runtime === "embedded" && !hasEmbeddedRuntime()) {
       try {
         void ctx.client.app.log({
-          level: "error",
-          message: `[Plannotator] ${getEmbeddedRuntimeError()}`,
+          body: {
+            service: "plannotator",
+            level: "error",
+            message: `[Plannotator] ${getEmbeddedRuntimeError()}`,
+          },
         });
       } catch {}
       return;
@@ -820,28 +844,44 @@ Do NOT proceed with implementation until your plan is approved.`;
               workflowOptions,
             },
             {
-              reviewPlan: async ({ planContent }) =>
-                await runPlanReview({
+              reviewPlan: async ({ planContent }) => {
+                const shareBaseUrl = getShareBaseUrl();
+                const pasteApiUrl = getPasteApiUrl();
+                return await runPlanReview({
                   client: ctx.client,
                   runtime: workflowOptions.runtime,
                   planContent,
                   sharingEnabled: await getSharingEnabled(),
-                  shareBaseUrl: getShareBaseUrl(),
-                  pasteApiUrl: getPasteApiUrl(),
+                  ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+                  ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
                   htmlContent: getPlanHtml(),
                   timeoutSeconds: getPlanTimeoutSeconds(),
                   abortSignal: context.abort,
                   cwd: ctx.directory,
                   bridge: await getBridgeContext(),
-                }),
+                });
+              },
               resolveTargetAgent: async ({
                 requestedAgent,
                 directory,
                 delivery,
               }) =>
                 await resolveValidatedTargetAgent({
-                  client: ctx.client,
-                  targetAgent: requestedAgent,
+                  client: {
+                    app: {
+                      agents: (options) => ctx.client.app.agents(options),
+                      log: (entry) =>
+                        ctx.client.app.log({
+                          body: { service: "plannotator", ...entry },
+                        }),
+                    },
+                    tui: {
+                      showToast: (input) => ctx.client.tui.showToast(input),
+                    },
+                  },
+                  ...(requestedAgent !== undefined
+                    ? { targetAgent: requestedAgent }
+                    : {}),
                   directory,
                   delivery,
                 }),

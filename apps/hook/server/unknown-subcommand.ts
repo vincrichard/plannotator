@@ -36,17 +36,19 @@ function levenshteinDistance(left: string, right: string): number {
   for (let leftIndex = 1; leftIndex <= left.length; leftIndex += 1) {
     const current = [leftIndex];
     for (let rightIndex = 1; rightIndex <= right.length; rightIndex += 1) {
+      const above = previous[rightIndex] ?? 0;
+      const leftVal = current[rightIndex - 1] ?? 0;
+      const diag = previous[rightIndex - 1] ?? 0;
       current[rightIndex] = Math.min(
-        previous[rightIndex] + 1,
-        current[rightIndex - 1] + 1,
-        previous[rightIndex - 1] +
-          (left[leftIndex - 1] === right[rightIndex - 1] ? 0 : 1)
+        above + 1,
+        leftVal + 1,
+        diag + (left[leftIndex - 1] === right[rightIndex - 1] ? 0 : 1)
       );
     }
     previous = current;
   }
 
-  return previous[right.length];
+  return previous[right.length] ?? 0;
 }
 
 /**

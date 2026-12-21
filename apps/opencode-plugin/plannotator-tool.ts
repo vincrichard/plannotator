@@ -165,12 +165,17 @@ export class OpenCodeLaunchRegistry {
       },
       ...(options.deliverApproval ? { deliverApproval: true } : {}),
       onSpawn: ({ token, terminate }) => {
-        launch.token = token;
+        if (token !== undefined) {
+          launch.token = token;
+        }
         launch.terminate = terminate;
       },
       onServer: ({ url, port, isRemote, target }) => {
         launch.url = url;
-        launch.port = port ?? portFromUrl(url);
+        const resolvedPort = port ?? portFromUrl(url);
+        if (resolvedPort !== undefined) {
+          launch.port = resolvedPort;
+        }
         launch.isRemote = isRemote;
         if (target !== undefined) {
           launch.target = target;
@@ -336,6 +341,9 @@ export function commandSubject(
       const targets: string[] = [];
       for (let index = 0; index < all.length; index++) {
         const word = all[index];
+        if (word === undefined) {
+          continue;
+        }
         if (word === "--base" || word === "--diff-type") {
           index++;
           continue;
@@ -407,6 +415,12 @@ export function toolLaunchRequest(call: PlannotatorToolInput):
     case "annotate": {
       const targets = plannotatorToolTargets(call);
       const target = targets[0];
+      if (target === undefined) {
+        return {
+          ok: false,
+          error: "Invalid plannotator call: annotate requires a target.",
+        };
+      }
       return {
         ok: true,
         command: "plannotator-annotate",

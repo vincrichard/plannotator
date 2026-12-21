@@ -80,7 +80,7 @@ const START_TIMEOUT_MS = 20_000;
  * entry script. Exported for `plannotator inbox --help`, whose agent guide
  * names it, as the window's connect snippets do (`mcp_command`).
  */
-export function selfCommand(): string[] {
+export function selfCommand(): [string, ...string[]] {
   const script = process.argv[1];
   if (script && /\.(?:[cm]?[jt]s)$/.test(script) && existsSync(script)) {
     return [process.execPath, script];
@@ -367,7 +367,7 @@ async function serveInbox(
     inbox = await startInboxServer({
       dataDir,
       version: getCliVersion() ?? "dev",
-      htmlContent,
+      ...(htmlContent !== undefined ? { htmlContent } : {}),
       selfCommand: selfCommand(),
       publishTailnet: tailscale,
       // The stop route (uninstall --purge) ends the process.
@@ -535,12 +535,13 @@ export async function runInboxCommand(
   }
 
   if (args[0] === "--notes") {
-    if (args.length !== 2) {
+    const agentsArg = args[1];
+    if (args.length !== 2 || agentsArg === undefined) {
       usageError(
         "--notes takes one list of agents, e.g. --notes codex,gemini, and no other option."
       );
     }
-    process.exit(await writeNotes(dataDir, args[1]));
+    process.exit(await writeNotes(dataDir, agentsArg));
   }
 
   let background = false;

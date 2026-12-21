@@ -239,7 +239,8 @@ function findLastIndex(
   predicate: (entry: RolloutEntry) => boolean
 ): number {
   for (let i = entries.length - 1; i >= 0; i--) {
-    if (predicate(entries[i])) {
+    const entry = entries[i];
+    if (entry !== undefined && predicate(entry)) {
       return i;
     }
   }
@@ -291,7 +292,7 @@ function findTurnStartIndex(entries: RolloutEntry[], turnId: string): number {
 function findLatestRolloutTurnId(entries: RolloutEntry[]): string | null {
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i];
-    if (!isTurnMarker(entry)) {
+    if (!entry || !isTurnMarker(entry)) {
       continue;
     }
     const turnId = getTurnId(entry);
@@ -342,7 +343,8 @@ function findLastHookPromptIndex(
   startIndex: number
 ): number {
   for (let i = entries.length - 1; i >= Math.max(startIndex, 0); i--) {
-    if (isHookPromptMessage(entries[i])) {
+    const entry = entries[i];
+    if (entry !== undefined && isHookPromptMessage(entry)) {
       return i;
     }
   }
@@ -383,7 +385,8 @@ function findLastDeveloperMessageIndex(
   startIndex: number
 ): number {
   for (let i = entries.length - 1; i >= Math.max(startIndex, 0); i--) {
-    if (isDeveloperMessage(entries[i])) {
+    const entry = entries[i];
+    if (entry !== undefined && isDeveloperMessage(entry)) {
       return i;
     }
   }
@@ -476,6 +479,9 @@ function collectPlanCandidates(
 
   for (let i = Math.max(startIndex, 0); i < entries.length; i++) {
     const entry = entries[i];
+    if (!entry) {
+      continue;
+    }
     if (isTurnMarker(entry)) {
       // A `turn_context` line may omit the id; those keep the active turn.
       const boundaryTurnId = getTurnId(entry);
@@ -542,7 +548,7 @@ export function getLastCodexMessage(
   // Walk backward
   for (let i = endIndex; i >= 0; i--) {
     const entry = entries[i];
-    if (entry.type !== "response_item") {
+    if (!entry || entry.type !== "response_item") {
       continue;
     }
     if (entry.payload?.type !== "message") {
@@ -596,7 +602,7 @@ export function getRecentCodexMessages(
       break;
     }
     const entry = entries[i];
-    if (entry.type !== "response_item") {
+    if (!entry || entry.type !== "response_item") {
       continue;
     }
     if (entry.payload?.type !== "message") {
@@ -615,7 +621,7 @@ export function getRecentCodexMessages(
     messages.push({
       messageId: `codex-msg-${i}`,
       text,
-      timestamp: entry.timestamp,
+      ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
     });
   }
   return messages;

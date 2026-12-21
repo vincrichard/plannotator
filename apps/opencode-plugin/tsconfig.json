@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "types": ["bun-types", "node"]
+  },
+  "include": ["*.ts"],
+  "exclude": ["*.test.ts", "dist", "fixtures"]
+}

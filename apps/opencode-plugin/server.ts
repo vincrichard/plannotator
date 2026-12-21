@@ -212,8 +212,12 @@ const serverPlugin = {
                 nativeDeps,
                 {
                   launch: request.launch,
-                  annotateArgs: request.annotateArgs,
-                  annotateBundle: request.annotateBundle,
+                  ...(request.annotateArgs !== undefined
+                    ? { annotateArgs: request.annotateArgs }
+                    : {}),
+                  ...(request.annotateBundle !== undefined
+                    ? { annotateBundle: request.annotateBundle }
+                    : {}),
                   notice: request.notice,
                 }
               ),
@@ -455,19 +459,25 @@ const serverPlugin = {
                     runtime: workflowOptions.runtime,
                     planContent,
                     sharingEnabled: bridge.sharingEnabled ?? true,
-                    shareBaseUrl: bridge.shareBaseUrl,
-                    pasteApiUrl: bridge.pasteApiUrl,
+                    ...(bridge.shareBaseUrl !== undefined
+                      ? { shareBaseUrl: bridge.shareBaseUrl }
+                      : {}),
+                    ...(bridge.pasteApiUrl !== undefined
+                      ? { pasteApiUrl: bridge.pasteApiUrl }
+                      : {}),
                     timeoutSeconds: getPlanTimeoutSeconds(),
                     directory,
                     bridge,
-                    sessionBridge: planBridge,
+                    ...(planBridge !== undefined
+                      ? { sessionBridge: planBridge }
+                      : {}),
                     launch: planLaunch,
                   }),
                 resolveTargetAgent: async ({ requestedAgent }) =>
                   await switchV2SessionAgent({
                     ctx: v2,
                     sessionID: toolContext.sessionID,
-                    requestedAgent,
+                    ...(requestedAgent !== undefined ? { requestedAgent } : {}),
                     getAgents,
                   }),
                 // The switch above is the whole handoff on V2. Its session.prompt
@@ -526,10 +536,12 @@ async function getBridgeContext(
   /** The host has a tool domain, so it can register the `plannotator` tool. */
   toolCapable: boolean
 ): Promise<OpenCodeBridgeContext> {
+  const shareBaseUrl = process.env.PLANNOTATOR_SHARE_URL || undefined;
+  const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
   return {
     sharingEnabled: resolveSharingEnabled(loadConfig()),
-    shareBaseUrl: process.env.PLANNOTATOR_SHARE_URL || undefined,
-    pasteApiUrl: process.env.PLANNOTATOR_PASTE_URL || undefined,
+    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+    ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
     agents: await getAgents(),
     ...(toolCapable ? { toolCapable: true } : {}),
   };
@@ -642,16 +654,24 @@ async function runPlanReview(input: {
         client: input.client,
         planContent: input.planContent,
         sharingEnabled: input.sharingEnabled,
-        shareBaseUrl: input.shareBaseUrl,
-        pasteApiUrl: input.pasteApiUrl,
+        ...(input.shareBaseUrl !== undefined
+          ? { shareBaseUrl: input.shareBaseUrl }
+          : {}),
+        ...(input.pasteApiUrl !== undefined
+          ? { pasteApiUrl: input.pasteApiUrl }
+          : {}),
         htmlContent: getPlanHtml(),
         timeoutSeconds: input.timeoutSeconds,
-        abortSignal: input.abortSignal,
+        ...(input.abortSignal !== undefined
+          ? { abortSignal: input.abortSignal }
+          : {}),
         logReady: createPlanReadyNotifier(
           input.client,
           input.launch?.observer.onServer
         ),
-        sessionBridge: input.sessionBridge,
+        ...(input.sessionBridge !== undefined
+          ? { sessionBridge: input.sessionBridge }
+          : {}),
         ...(input.bridge.toolCapable ? { opencodeToolCapable: true } : {}),
       });
     } catch (error) {
@@ -669,9 +689,13 @@ async function runPlanReview(input: {
     planContent: input.planContent,
     cwd: input.directory,
     timeoutSeconds: input.timeoutSeconds,
-    abortSignal: input.abortSignal,
+    ...(input.abortSignal !== undefined
+      ? { abortSignal: input.abortSignal }
+      : {}),
     bridge: input.bridge,
-    sessionBridge: input.sessionBridge,
+    ...(input.sessionBridge !== undefined
+      ? { sessionBridge: input.sessionBridge }
+      : {}),
     ...(input.launch ? { observer: input.launch.observer } : {}),
   });
 }

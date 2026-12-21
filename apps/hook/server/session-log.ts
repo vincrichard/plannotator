@@ -291,7 +291,7 @@ export function resolveDroidSessionLogForCwd(
 ): string | null {
   const sessionsDir = sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR;
   const exactLogs = findDroidSessionLogsForCwd(cwd, sessionsDir);
-  if (exactLogs.length > 0) {
+  if (exactLogs[0] !== undefined) {
     return exactLogs[0];
   }
 
@@ -425,12 +425,12 @@ export function parseProcessTablePs(stdout: string): Map<number, number> {
     if (!trimmed) {
       continue;
     }
-    const parts = trimmed.split(/\s+/);
-    if (parts.length < 2) {
+    const [pidStr, ppidStr] = trimmed.split(/\s+/);
+    if (pidStr === undefined || ppidStr === undefined) {
       continue;
     }
-    const pid = Number.parseInt(parts[0], 10);
-    const ppid = Number.parseInt(parts[1], 10);
+    const pid = Number.parseInt(pidStr, 10);
+    const ppid = Number.parseInt(ppidStr, 10);
     if (Number.isFinite(pid) && Number.isFinite(ppid)) {
       table.set(pid, ppid);
     }
@@ -447,8 +447,12 @@ export function parseProcessTableCsv(stdout: string): Map<number, number> {
   const lines = stdout.split(/\r?\n/);
   // Skip the CSV header row if present
   for (let i = 1; i < lines.length; i++) {
-    const match = /^"?(\d+)"?\s*,\s*"?(\d+)"?$/.exec(lines[i].trim());
-    if (!match) {
+    const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
+    const match = /^"?(\d+)"?\s*,\s*"?(\d+)"?$/.exec(line.trim());
+    if (!match?.[1] || !match[2]) {
       continue;
     }
     const pid = Number.parseInt(match[1], 10);
@@ -984,15 +988,14 @@ export function findAnchorIndex(
 ): number {
   const end = beforeIndex ?? entries.length - 1;
   for (let i = end; i >= 0; i--) {
-    if (!isHumanPrompt(entries[i])) {
+    const entry = entries[i];
+    if (!entry || !isHumanPrompt(entry)) {
       continue;
     }
     if (!anchorText) {
       return i;
     }
-    const content = getVisibleTextBlocks(entries[i].message?.content).join(
-      "\n"
-    );
+    const content = getVisibleTextBlocks(entry.message?.content).join("\n");
     if (content.includes(anchorText)) {
       return i;
     }
@@ -1018,6 +1021,9 @@ export function extractLastRenderedMessage(
 
   for (let i = beforeIndex - 1; i >= 0; i--) {
     const entry = entries[i];
+    if (!entry) {
+      continue;
+    }
 
     // Skip noise
     if (entry.type === "progress" || entry.type === "system") {
@@ -1239,7 +1245,7 @@ export function extractRecentRenderedMessages(
       }
       const ts =
         typeof entry.timestamp === "string" ? entry.timestamp : undefined;
-      bucket = { chunks: [], timestamp: ts };
+      bucket = { chunks: [], ...(ts !== undefined ? { timestamp: ts } : {}) };
       buckets.set(msgId, bucket);
     }
     bucket.chunks.push({ texts, lineNum: i + 1 });
@@ -1252,7 +1258,7 @@ export function extractRecentRenderedMessages(
       messageId,
       text: chrono.flatMap((e) => e.texts).join("\n"),
       lineNumbers: chrono.map((e) => e.lineNum),
-      timestamp: b.timestamp,
+      ...(b.timestamp !== undefined ? { timestamp: b.timestamp } : {}),
     };
   });
 }
@@ -1449,7 +1455,7 @@ export function getRecentVibeMessages(
   >();
 
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim();
+    const line = lines[i]?.trim();
     if (!line) {
       continue;
     }

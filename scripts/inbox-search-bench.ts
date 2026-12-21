@@ -27,6 +27,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { inboxAttachmentId } from "../packages/core/inbox-attachments";
 import { inboxId } from "../packages/core/inbox-types";
 import type {
   InboxAuthor,
@@ -132,8 +133,13 @@ export function seedInboxSearchWorld(
 ): { store: InboxStore; textChars: number; threadIds: string[] } {
   refuseRealDataDir(dataDir, "scripts/inbox-search-bench.ts");
   const random = rng(seed);
-  const pick = <T>(items: readonly T[]): T =>
-    items[Math.floor(random() * items.length)];
+  const pick = <T>(items: readonly T[]): T => {
+    const item = items[Math.floor(random() * items.length)];
+    if (item === undefined) {
+      throw new Error("pick() called on empty array");
+    }
+    return item;
+  };
   const invented = Array.from({ length: 4000 }, () =>
     Array.from({ length: 2 + Math.floor(random() * 3) }, () =>
       pick(SYLLABLES)
@@ -152,17 +158,14 @@ export function seedInboxSearchWorld(
     ),
   ];
   const topics = Array.from({ length: shape.projects }, (_, i) => {
-    const own = Array.from(
-      { length: 60 },
-      () => pool[Math.floor(random() * pool.length)]
-    );
+    const own = Array.from({ length: 60 }, () => pick(pool));
     // Each named word leads in a few projects.
     for (let k = 0; k < 6; k++) {
       own[k] = TECH[(i * 6 + k) % TECH.length]!;
     }
     return own;
   });
-  let topical = topics[0];
+  let topical = topics[0] ?? [];
   const zipf = (n: number) =>
     Math.min(n - 1, Math.floor(Math.exp(random() * Math.log(n + 1)) - 1));
   const HEX = "0123456789abcdef";
@@ -213,10 +216,12 @@ export function seedInboxSearchWorld(
       return pick(COMMON);
     }
     if (r < 0.7) {
-      return topical[zipf(topical.length)];
+      return topical[zipf(topical.length)] ?? pick(COMMON);
     }
     if (r < 0.985) {
-      return invented[Math.floor(random() ** 2 * invented.length)];
+      return (
+        invented[Math.floor(random() ** 2 * invented.length)] ?? pick(COMMON)
+      );
     }
     if (r < 0.993) {
       return pick(JAPANESE);
@@ -225,7 +230,10 @@ export function seedInboxSearchWorld(
   };
   const sentence = (n: number) => {
     const words = Array.from({ length: n }, word);
-    words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
+    const first = words[0];
+    if (first !== undefined) {
+      words[0] = first.charAt(0).toUpperCase() + first.slice(1);
+    }
     return `${words.join(" ")}.`;
   };
   let clock = Date.parse("2026-06-01T09:00:00Z");
@@ -276,7 +284,10 @@ export function seedInboxSearchWorld(
   let sent = 0;
   for (let t = 0; t < shape.threads; t++) {
     const project = projects[t % projects.length];
-    topical = topics[t % projects.length]!;
+    if (!project) {
+      continue;
+    }
+    topical = topics[t % projects.length] ?? [];
     const author: Extract<InboxAuthor, { kind: "agent" }> = {
       kind: "agent",
       host: pick(["claude-code", "pi", "opencode", "codex"]),
@@ -300,7 +311,7 @@ export function seedInboxSearchWorld(
         random() < 0.05
           ? [
               {
-                id: inboxId("att"),
+                id: inboxAttachmentId(),
                 path: `/src/${project.name}/docs/${pick(TECH)}-${pick(TECH)}.md`,
                 named_path: null,
                 name: `${pick(TECH)}-${pick(TECH)}.md`,
@@ -400,9 +411,11 @@ const QUERIES = [
 
 function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[
-    Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))
-  ];
+  return (
+    sorted[
+      Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))
+    ] ?? 0
+  );
 }
 
 /**
@@ -428,10 +441,9 @@ async function main() {
     kind: args.includes("--unique-words") ? "words" : "ids",
   };
   const keepAt = args.indexOf("--keep");
+  const keepDir = keepAt === -1 ? undefined : args[keepAt + 1];
   const root =
-    keepAt === -1
-      ? mkdtempSync(join(tmpdir(), "plannotator-inbox-search-bench-"))
-      : args[keepAt + 1];
+    keepDir ?? mkdtempSync(join(tmpdir(), "plannotator-inbox-search-bench-"));
   mkdirSync(root, { recursive: true });
   const dataDir = join(root, "data");
   refuseRealDataDir(dataDir, "scripts/inbox-search-bench.ts");
@@ -492,7 +504,11 @@ async function main() {
     const took: number[] = [];
     const roundTrip: number[] = [];
     const byQuery = new Map<string, number[]>();
-    const project = server.store.listProjects()[0].id;
+    const firstProject = server.store.listProjects()[0];
+    if (!firstProject) {
+      throw new Error("expected at least one seeded project");
+    }
+    const project = firstProject.id;
     for (let round = 0; round < 10; round++) {
       for (const q of QUERIES) {
         for (const extra of [
@@ -516,6 +532,9 @@ async function main() {
     }
     // A message sent after the build is found by the next search.
     const p = server.store.listProjects()[1];
+    if (!p) {
+      throw new Error("expected at least two seeded projects");
+    }
     server.store.sendMessage({
       project_id: p.id,
       author: { kind: "agent", host: "pi", session: "ses_late", name: null },

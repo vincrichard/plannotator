@@ -194,8 +194,9 @@ export function readListPayload(response: unknown): V2CommandListEntry[] {
     }
     entries.push({
       name: entry.name,
-      description:
-        typeof entry.description === "string" ? entry.description : undefined,
+      ...(typeof entry.description === "string"
+        ? { description: entry.description }
+        : {}),
     });
   }
   return entries;
@@ -219,13 +220,15 @@ export function normalizeAgentList(response: unknown): OpenCodeBridgeAgent[] {
     if (!name) {
       continue;
     }
+    const model = normalizeAgentModel(entry.model);
     agents.push({
       name,
-      description:
-        typeof entry.description === "string" ? entry.description : undefined,
-      mode: typeof entry.mode === "string" ? entry.mode : undefined,
+      ...(typeof entry.description === "string"
+        ? { description: entry.description }
+        : {}),
+      ...(typeof entry.mode === "string" ? { mode: entry.mode } : {}),
       hidden: entry.hidden === true,
-      model: normalizeAgentModel(entry.model),
+      ...(model !== undefined ? { model } : {}),
     });
   }
   return agents;
@@ -710,10 +713,11 @@ export function dropSessionUrlNotices(messages: unknown[]): number {
 
   let removed = 0;
   for (let i = notices.length - 1; i >= 0; i--) {
-    if (notices[i] === keep) {
+    const noticeIndex = notices[i];
+    if (noticeIndex === undefined || noticeIndex === keep) {
       continue;
     }
-    messages.splice(notices[i], 1);
+    messages.splice(noticeIndex, 1);
     removed++;
   }
   return removed;

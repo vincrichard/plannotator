@@ -427,7 +427,7 @@ function exitPortInUse(message: string): never {
   process.exit(
     annotateStartupFailureExitCode({
       requireApproval: requireApprovalFlag,
-      resultFile,
+      ...(resultFile !== undefined ? { resultFile } : {}),
     })
   );
 }
@@ -527,7 +527,7 @@ async function handleTailscaleReady(port: number): Promise<void> {
     process.exit(
       annotateStartupFailureExitCode({
         requireApproval: requireApprovalFlag,
-        resultFile,
+        ...(resultFile !== undefined ? { resultFile } : {}),
       })
     );
   }
@@ -682,10 +682,12 @@ async function resolveCliReviewOpenState(
     parsed: reviewArgs,
     isPRMode: options.isPRMode,
     isWorkspace: options.isWorkspace,
-    providerId: options.providerId,
+    ...(options.providerId !== undefined
+      ? { providerId: options.providerId }
+      : {}),
     resolvedDefaultDiffType: options.resolvedDefaultDiffType,
-    baseResolves,
-    availableBranches,
+    ...(baseResolves !== undefined ? { baseResolves } : {}),
+    ...(availableBranches !== undefined ? { availableBranches } : {}),
   });
   if (openState.error) {
     console.error(openState.error);
@@ -1463,8 +1465,8 @@ if (args[0] === "sessions") {
           opts: { cwd?: string; env?: Record<string, string> } = {}
         ): Promise<{ exitCode: number; stderr: string }> => {
           const proc = Bun.spawn(cmd, {
-            cwd: opts.cwd,
-            env: opts.env,
+            ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
+            ...(opts.env !== undefined ? { env: opts.env } : {}),
             stdout: "ignore",
             stderr: "pipe",
           });
@@ -1556,9 +1558,10 @@ if (args[0] === "sessions") {
                 : undefined;
 
               // Step 1: Fast skeleton clone (no checkout, depth 1 — minimal data transfer)
-              const cloneResult = await runStep(cloneCommand.argv, {
-                env: cloneEnv,
-              });
+              const cloneResult = await runStep(
+                cloneCommand.argv,
+                cloneEnv !== undefined ? { env: cloneEnv } : {}
+              );
               if (cloneResult.exitCode !== 0) {
                 throw new Error(
                   `${cloneCommand.argv[0] === "git" ? "git clone" : `${cloneCommand.argv[0]} repo clone`} failed: ${cloneResult.stderr.trim()}`
@@ -1570,7 +1573,7 @@ if (args[0] === "sessions") {
                 ["git", "fetch", "--depth=200", headRemote, fetchRefStr],
                 {
                   cwd: warmupPath,
-                  ...(cloneCommand.env ? { env: cloneEnv } : {}),
+                  ...(cloneEnv !== undefined ? { env: cloneEnv } : {}),
                 }
               );
               if (fetchResult.exitCode !== 0) {
@@ -1718,7 +1721,7 @@ if (args[0] === "sessions") {
       const openState = await resolveCliReviewOpenState(reviewArgs, {
         isPRMode: false,
         isWorkspace: false,
-        providerId,
+        ...(providerId !== undefined ? { providerId } : {}),
         resolvedDefaultDiffType: resolveDefaultDiffType(config),
         cwd: reviewCwd,
       });
@@ -1773,49 +1776,57 @@ if (args[0] === "sessions") {
   // What this review is of, in full: named by the ready file, the registry
   // and every decision record, so a host never guesses it from words.
   const reviewTarget = reviewDecisionTarget({
-    prUrl: urlArg,
-    patchFile: reviewArgs.patchFile,
+    ...(urlArg !== undefined ? { prUrl: urlArg } : {}),
+    ...(reviewArgs.patchFile !== undefined
+      ? { patchFile: reviewArgs.patchFile }
+      : {}),
     cwd: reviewCwd,
     invocationCwd: process.env.PLANNOTATOR_CWD || process.cwd(),
   });
   setServerReadyTarget(reviewTarget);
 
+  const resolvedDiffType = workspace
+    ? (initialDiffType ?? workspace.diffType)
+    : gitContext
+      ? (initialDiffType ?? "unstaged")
+      : initialDiffType;
+
   // Start review server (even if empty - user can switch diff types in local mode)
   const server = await startReviewServer({
     rawPatch,
     gitRef,
-    error: diffError,
+    ...(diffError !== undefined ? { error: diffError } : {}),
     origin: detectedOrigin,
     project: reviewProject,
     includeReviewDirectory: !!reviewDirectory,
-    diffType: workspace
-      ? (initialDiffType ?? workspace.diffType)
-      : gitContext
-        ? (initialDiffType ?? "unstaged")
-        : initialDiffType,
-    gitContext,
-    initialBase: initialBaseFromFlags,
+    ...(resolvedDiffType !== undefined ? { diffType: resolvedDiffType } : {}),
+    ...(gitContext !== undefined ? { gitContext } : {}),
+    ...(initialBaseFromFlags !== undefined
+      ? { initialBase: initialBaseFromFlags }
+      : {}),
     initialBaseExplicit: initialBaseFromFlags !== undefined,
     openStatePinned,
     // `--no-git-remote-check` (#1553): session-only, and only ever a disable —
     // undefined leaves PLANNOTATOR_GIT_REMOTE_CHECK / config.gitRemoteCheck deciding.
-    gitRemoteCheck: reviewArgs.gitRemoteCheck,
-    initialFingerprint,
-    initialFileIdentities,
-    prMetadata,
-    prPatchIncomplete,
-    workspace,
-    agentCwd,
-    patchBacking,
-    worktreePool,
+    ...(reviewArgs.gitRemoteCheck !== undefined
+      ? { gitRemoteCheck: reviewArgs.gitRemoteCheck }
+      : {}),
+    ...(initialFingerprint !== undefined ? { initialFingerprint } : {}),
+    ...(initialFileIdentities !== undefined ? { initialFileIdentities } : {}),
+    ...(prMetadata !== undefined ? { prMetadata } : {}),
+    ...(prPatchIncomplete !== undefined ? { prPatchIncomplete } : {}),
+    ...(workspace !== undefined ? { workspace } : {}),
+    ...(agentCwd !== undefined ? { agentCwd } : {}),
+    ...(patchBacking !== undefined ? { patchBacking } : {}),
+    ...(worktreePool !== undefined ? { worktreePool } : {}),
     sharingEnabled,
-    shareBaseUrl,
+    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
     // The approved branch below prints result.feedback after the prompt, so
     // this CLI's origins may see approve-carrying menu items (spec §6.4).
     approvalNotesSupported: supportsReviewApprovalNotes(detectedOrigin),
     htmlContent: reviewHtmlContent,
     tailnetPublished: tailscaleFlag,
-    onCleanup: worktreeCleanup,
+    ...(worktreeCleanup !== undefined ? { onCleanup: worktreeCleanup } : {}),
     onReady: async (url, isRemote, port) => {
       if (tailscaleFlag) {
         await handleTailscaleReady(port);
@@ -1864,8 +1875,13 @@ if (args[0] === "sessions") {
   const output = buildReviewOutput(result, detectedOrigin);
   // The server names the target as it stands at decision time (an in-place
   // PR switch or a worktree diff moves it); a static patch keeps the file.
+  const finalReviewTarget = result.target ?? reviewTarget;
   publishHostResult(
-    reviewHostResult(result, output, { target: result.target ?? reviewTarget })
+    reviewHostResult(
+      result,
+      output,
+      finalReviewTarget !== undefined ? { target: finalReviewTarget } : {}
+    )
   );
   console.log(jsonFlag ? JSON.stringify(output) : output.message);
   process.exit(0);
@@ -1881,7 +1897,7 @@ if (args[0] === "sessions") {
     process.exit(
       annotateStartupFailureExitCode({
         requireApproval: requireApprovalFlag,
-        resultFile,
+        ...(resultFile !== undefined ? { resultFile } : {}),
       })
     );
   }
@@ -1916,7 +1932,7 @@ if (args[0] === "sessions") {
   // two cannot drift.
   const strictAnnotate = isStrictAnnotateInvocation({
     requireApproval: requireApprovalFlag,
-    resultFile,
+    ...(resultFile !== undefined ? { resultFile } : {}),
   });
 
   // Several arguments (#1182 tolerance, 0.29 bundles): slash-command hosts
@@ -2106,8 +2122,8 @@ if (args[0] === "sessions") {
   // What this session is of, in full: named by the ready file, the registry,
   // the --json record and the host result, never guessed from the words.
   const annotateTarget = annotateDecisionTarget({
-    bundlePaths,
-    folderPath,
+    ...(bundlePaths !== undefined ? { bundlePaths } : {}),
+    ...(folderPath !== undefined ? { folderPath } : {}),
     absolutePath,
   });
   setServerReadyTarget(annotateTarget);
@@ -2118,21 +2134,23 @@ if (args[0] === "sessions") {
     filePath: absolutePath,
     origin: detectedOrigin,
     mode: liveAppResolved ? "annotate-app" : annotateMode,
-    liveApp: liveAppResolved
+    ...(liveAppResolved
       ? {
-          targetUrl: absolutePath,
-          bridgeScript: BRIDGE_SCRIPT,
-          bridgeBootstrap: LIVE_BRIDGE_BOOTSTRAP,
-          annotationCss: ANNOTATION_HIGHLIGHT_CSS,
+          liveApp: {
+            targetUrl: absolutePath,
+            bridgeScript: BRIDGE_SCRIPT,
+            bridgeBootstrap: LIVE_BRIDGE_BOOTSTRAP,
+            annotationCss: ANNOTATION_HIGHLIGHT_CSS,
+          },
         }
-      : undefined,
-    folderPath,
-    bundleFiles,
-    sourceInfo,
+      : {}),
+    ...(folderPath !== undefined ? { folderPath } : {}),
+    ...(bundleFiles !== undefined ? { bundleFiles } : {}),
+    ...(sourceInfo !== undefined ? { sourceInfo } : {}),
     sourceConverted,
     sharingEnabled,
-    shareBaseUrl,
-    pasteApiUrl,
+    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+    ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
     gate: gateFlag,
     approvalNotesSupported: supportsAnnotateApprovalNotes({
       gate: gateFlag,
@@ -2144,7 +2162,7 @@ if (args[0] === "sessions") {
       hook: hookFlag,
       isRemote: isRemoteSession(),
     }),
-    rawHtml,
+    ...(rawHtml !== undefined ? { rawHtml } : {}),
     renderHtml: !!rawHtml,
     convertHtml: renderMarkdownFlag,
     agentCwd: projectRoot,
@@ -2167,7 +2185,7 @@ if (args[0] === "sessions") {
             "HTML document only",
             {
               rawHtml: inlineHtmlLocalAssets(rawHtml, absolutePath),
-              pasteApiUrl,
+              ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
             }
           ).catch(() => {});
         } else if (markdown) {
@@ -2182,6 +2200,7 @@ if (args[0] === "sessions") {
     },
   });
 
+  const annotateTargetText = targetText(annotateTarget);
   registerCliSession({
     pid: process.pid,
     port: server.port,
@@ -2194,9 +2213,7 @@ if (args[0] === "sessions") {
       : folderPath
         ? `annotate-${path.basename(folderPath)}`
         : `annotate-${isUrl ? hostnameOrFallback(absolutePath) : path.basename(absolutePath)}`,
-    ...(targetText(annotateTarget)
-      ? { target: targetText(annotateTarget) }
-      : {}),
+    ...(annotateTargetText ? { target: annotateTargetText } : {}),
   });
 
   await completeAnnotateCommand({
@@ -2204,7 +2221,7 @@ if (args[0] === "sessions") {
     settleAfterDecision: () => Bun.sleep(1500),
     stopServer: server.stop,
     requireApproval: requireApprovalFlag,
-    resultFile,
+    ...(resultFile !== undefined ? { resultFile } : {}),
     emitLegacyOutcome: (outcome) => {
       const hostContext: AnnotateHostContext = bundlePaths
         ? { kind: "bundle", bundlePaths, origin: detectedOrigin }
@@ -2217,7 +2234,7 @@ if (args[0] === "sessions") {
       emitAnnotateOutcome(outcome, {
         runtime: detectedOrigin,
         context: annotateContextLine(hostContext),
-        target: annotateTarget,
+        ...(annotateTarget !== undefined ? { target: annotateTarget } : {}),
       });
     },
   });
@@ -2297,11 +2314,11 @@ if (args[0] === "sessions") {
         messageId: m.messageId,
         text: m.text,
         lineNumbers: [],
-        timestamp: m.timestamp,
+        ...(m.timestamp !== undefined ? { timestamp: m.timestamp } : {}),
       }));
       if (recent.length > 0) {
         recentMessages = recent;
-        lastMessage = recent[0];
+        lastMessage = recent[0] ?? null;
         break;
       }
     }
@@ -2365,7 +2382,7 @@ if (args[0] === "sessions") {
         messageId: m.messageId,
         text: m.text,
         lineNumbers: [],
-        timestamp: m.timestamp,
+        ...(m.timestamp !== undefined ? { timestamp: m.timestamp } : {}),
       }));
       lastMessage = recentMessages[0] ?? null;
     }
@@ -2388,7 +2405,7 @@ if (args[0] === "sessions") {
         messageId: m.messageId,
         text: m.text,
         lineNumbers: [],
-        timestamp: m.timestamp,
+        ...(m.timestamp !== undefined ? { timestamp: m.timestamp } : {}),
       }));
       lastMessage = recentMessages[0] ?? null;
     }
@@ -2427,7 +2444,7 @@ if (args[0] === "sessions") {
         );
         if (recent.length > 0) {
           recentMessages = recent;
-          lastMessage = recent[0];
+          lastMessage = recent[0] ?? null;
           return;
         }
       }
@@ -2479,7 +2496,7 @@ if (args[0] === "sessions") {
       ? recentMessages.map((m) => ({
           messageId: m.messageId,
           text: m.text,
-          timestamp: m.timestamp,
+          ...(m.timestamp !== undefined ? { timestamp: m.timestamp } : {}),
         }))
       : undefined;
 
@@ -2489,8 +2506,8 @@ if (args[0] === "sessions") {
     origin: copilotDetected ? "copilot-cli" : detectedOrigin,
     mode: "annotate-last",
     sharingEnabled,
-    shareBaseUrl,
-    pasteApiUrl,
+    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+    ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
     gate: gateFlag,
     approvalNotesSupported: supportsAnnotateApprovalNotes({
       gate: gateFlag,
@@ -2503,7 +2520,7 @@ if (args[0] === "sessions") {
       isRemote: isRemoteSession(),
     }),
     htmlContent: planHtmlContent,
-    recentMessages: pickerMessages,
+    ...(pickerMessages !== undefined ? { recentMessages: pickerMessages } : {}),
     tailnetPublished: tailscaleFlag,
     onReady: async (url, isRemote, port) => {
       if (tailscaleFlag) {
@@ -2575,7 +2592,7 @@ if (args[0] === "sessions") {
     origin: detectedOrigin,
     mode: "archive",
     sharingEnabled,
-    shareBaseUrl,
+    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
     htmlContent: planHtmlContent,
     onReady: (url, isRemote, port) => {
       handleServerReady(url, isRemote, port);
@@ -2630,14 +2647,21 @@ if (args[0] === "sessions") {
   const bridgeSharingEnabled = getBridgeSharingEnabled(input);
   const bridgeShareBaseUrl = getBridgeShareBaseUrl(input);
   const bridgePasteApiUrl = getBridgePasteApiUrl(input);
+  const bridgeOpencodeClient = makeOpenCodeBridgeClient(input.agents);
   const server = await startPlannotatorServer({
     plan: planContent,
     origin: "opencode",
     sharingEnabled: bridgeSharingEnabled,
-    shareBaseUrl: bridgeShareBaseUrl,
-    pasteApiUrl: bridgePasteApiUrl,
+    ...(bridgeShareBaseUrl !== undefined
+      ? { shareBaseUrl: bridgeShareBaseUrl }
+      : {}),
+    ...(bridgePasteApiUrl !== undefined
+      ? { pasteApiUrl: bridgePasteApiUrl }
+      : {}),
     htmlContent: planHtmlContent,
-    opencodeClient: makeOpenCodeBridgeClient(input.agents),
+    ...(bridgeOpencodeClient !== undefined
+      ? { opencodeClient: bridgeOpencodeClient }
+      : {}),
     onReady: async (url, isRemote, port) => {
       await handleServerReady(url, isRemote, port);
 
@@ -2825,7 +2849,7 @@ if (args[0] === "sessions") {
       const openState = await resolveCliReviewOpenState(reviewArgs, {
         isPRMode: false,
         isWorkspace: false,
-        providerId,
+        ...(providerId !== undefined ? { providerId } : {}),
         resolvedDefaultDiffType: resolveDefaultDiffType(config),
         cwd,
       });
@@ -2880,37 +2904,47 @@ if (args[0] === "sessions") {
   // What this review is of, in full: the ready file and the JSON record name
   // it, so the plugin's decision message never guesses it from words.
   const reviewTarget = reviewDecisionTarget({
-    prUrl: urlArg,
-    patchFile: reviewArgs.patchFile,
+    ...(urlArg !== undefined ? { prUrl: urlArg } : {}),
+    ...(reviewArgs.patchFile !== undefined
+      ? { patchFile: reviewArgs.patchFile }
+      : {}),
     cwd: reviewCwd,
     invocationCwd: process.env.PLANNOTATOR_CWD || process.cwd(),
   });
   setServerReadyTarget(reviewTarget);
 
+  const reviewOpencodeClient = makeOpenCodeBridgeClient(input.agents);
+  const opencodeDiffType = isPRMode ? undefined : userDiffType;
   const server = await startReviewServer({
     rawPatch,
     gitRef,
-    error: diffError,
+    ...(diffError !== undefined ? { error: diffError } : {}),
     origin: "opencode",
     project: reviewProject,
     includeReviewDirectory: !!reviewDirectory,
-    diffType: isPRMode ? undefined : userDiffType,
-    gitContext,
-    initialBase: initialBaseFromFlags,
+    ...(opencodeDiffType !== undefined ? { diffType: opencodeDiffType } : {}),
+    ...(gitContext !== undefined ? { gitContext } : {}),
+    ...(initialBaseFromFlags !== undefined
+      ? { initialBase: initialBaseFromFlags }
+      : {}),
     initialBaseExplicit: initialBaseFromFlags !== undefined,
     openStatePinned,
     // `--no-git-remote-check` (#1553): session-only, and only ever a disable —
     // undefined leaves PLANNOTATOR_GIT_REMOTE_CHECK / config.gitRemoteCheck deciding.
-    gitRemoteCheck: reviewArgs.gitRemoteCheck,
-    initialFingerprint,
-    initialFileIdentities,
-    prMetadata,
-    prPatchIncomplete,
-    workspace,
-    agentCwd,
-    patchBacking,
+    ...(reviewArgs.gitRemoteCheck !== undefined
+      ? { gitRemoteCheck: reviewArgs.gitRemoteCheck }
+      : {}),
+    ...(initialFingerprint !== undefined ? { initialFingerprint } : {}),
+    ...(initialFileIdentities !== undefined ? { initialFileIdentities } : {}),
+    ...(prMetadata !== undefined ? { prMetadata } : {}),
+    ...(prPatchIncomplete !== undefined ? { prPatchIncomplete } : {}),
+    ...(workspace !== undefined ? { workspace } : {}),
+    ...(agentCwd !== undefined ? { agentCwd } : {}),
+    ...(patchBacking !== undefined ? { patchBacking } : {}),
     sharingEnabled: bridgeSharingEnabled,
-    shareBaseUrl: bridgeShareBaseUrl,
+    ...(bridgeShareBaseUrl !== undefined
+      ? { shareBaseUrl: bridgeShareBaseUrl }
+      : {}),
     // Fail-closed approval-notes handshake: this branch's JSON record already
     // carries feedback on approve, but DELIVERY to the agent lives in the
     // independently-versioned plugin (buildReviewPromptFromBridgeOutcome,
@@ -2922,7 +2956,9 @@ if (args[0] === "sessions") {
       supportsReviewApprovalNotes("opencode") &&
       input.supportsApprovalNotes === true,
     htmlContent: reviewHtmlContent,
-    opencodeClient: makeOpenCodeBridgeClient(input.agents),
+    ...(reviewOpencodeClient !== undefined
+      ? { opencodeClient: reviewOpencodeClient }
+      : {}),
     onReady: (url, isRemote, port) => {
       handleReviewServerReady(url, isRemote, port);
     },
@@ -3043,10 +3079,14 @@ if (args[0] === "sessions") {
     filePath: "last-message",
     origin: "opencode",
     mode: "annotate-last",
-    recentMessages: pickerMessages,
+    ...(pickerMessages !== undefined ? { recentMessages: pickerMessages } : {}),
     sharingEnabled: bridgeSharingEnabled,
-    shareBaseUrl: bridgeShareBaseUrl,
-    pasteApiUrl: bridgePasteApiUrl,
+    ...(bridgeShareBaseUrl !== undefined
+      ? { shareBaseUrl: bridgeShareBaseUrl }
+      : {}),
+    ...(bridgePasteApiUrl !== undefined
+      ? { pasteApiUrl: bridgePasteApiUrl }
+      : {}),
     gate: input.gate === true,
     approvalNotesSupported: input.gate === true,
     // Same predicate as the CLI-flag branches, with this transport's inputs
@@ -3130,8 +3170,8 @@ if (args[0] === "sessions") {
     plan: planContent,
     origin: "copilot-cli",
     sharingEnabled,
-    shareBaseUrl,
-    pasteApiUrl,
+    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+    ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
     htmlContent: planHtmlContent,
     onReady: async (url, isRemote, port) => {
       handleServerReady(url, isRemote, port);
@@ -3177,7 +3217,9 @@ if (args[0] === "sessions") {
         planFileRule: "",
         feedback: result.feedback || "Plan changes requested",
       },
-      { answersOnly: result.answersOnly }
+      result.answersOnly !== undefined
+        ? { answersOnly: result.answersOnly }
+        : {}
     );
     console.log(
       JSON.stringify({
@@ -3238,9 +3280,9 @@ if (args[0] === "sessions") {
     filePath: "last-message",
     origin: "copilot-cli",
     mode: "annotate-last",
-    recentMessages: pickerMessages,
+    ...(pickerMessages !== undefined ? { recentMessages: pickerMessages } : {}),
     sharingEnabled,
-    shareBaseUrl,
+    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
     gate: gateFlag,
     approvalNotesSupported: supportsAnnotateApprovalNotes({
       gate: gateFlag,
@@ -3342,12 +3384,16 @@ if (args[0] === "sessions") {
   const server = await startPlannotatorServer({
     plan: input.plan,
     origin: "claude-code",
-    planFilePath: input.planFilePath,
-    permissionMode: input.permissionMode,
+    ...(input.planFilePath !== undefined
+      ? { planFilePath: input.planFilePath }
+      : {}),
+    ...(input.permissionMode !== undefined
+      ? { permissionMode: input.permissionMode }
+      : {}),
     planRevisions: true,
     sharingEnabled,
-    shareBaseUrl,
-    pasteApiUrl,
+    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+    ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
     htmlContent: planHtmlContent,
     onReady: async (url, isRemote, port) => {
       handleServerReady(url, isRemote, port);
@@ -3412,7 +3458,9 @@ if (args[0] === "sessions") {
   // exact text the reviewer decided on.
   const record = planHostResult(result, {
     approvedPlan: currentPlan,
-    planFilePath: input.planFilePath,
+    ...(input.planFilePath !== undefined
+      ? { planFilePath: input.planFilePath }
+      : {}),
   });
   publishHostResult(record);
   console.log(JSON.stringify(record));
@@ -3469,21 +3517,27 @@ if (args[0] === "sessions") {
     // a truncated or foreign payload and must still fail closed, so it is passed
     // through as a blank string rather than collapsed to "absent".
     const rawTurnId = event.turn_id;
+    const codexTurnId =
+      rawTurnId === undefined
+        ? undefined
+        : typeof rawTurnId === "string"
+          ? rawTurnId
+          : "";
     const {
       plan: latestPlan,
       skipReason,
       fallbackTurnId,
     } = resolveCodexStopPlan(rolloutPath, {
-      turnId:
-        rawTurnId === undefined
-          ? undefined
-          : typeof rawTurnId === "string"
-            ? rawTurnId
-            : "",
+      ...(codexTurnId !== undefined ? { turnId: codexTurnId } : {}),
       stopHookActive: !!event.stop_hook_active,
     });
     if (skipReason) {
-      logCodexStopSkip(skipReason, { debug: process.env.PLANNOTATOR_DEBUG });
+      logCodexStopSkip(
+        skipReason,
+        process.env.PLANNOTATOR_DEBUG !== undefined
+          ? { debug: process.env.PLANNOTATOR_DEBUG }
+          : {}
+      );
     }
     if (fallbackTurnId) {
       logCodexStopTurnIdFallback(fallbackTurnId);
@@ -3498,8 +3552,8 @@ if (args[0] === "sessions") {
       plan: latestPlan.text,
       origin: "codex",
       sharingEnabled,
-      shareBaseUrl,
-      pasteApiUrl,
+      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
       htmlContent: planHtmlContent,
       onReady: async (url, isRemote, port) => {
         handleServerReady(url, isRemote, port);
@@ -3543,7 +3597,9 @@ if (args[0] === "sessions") {
               planFileRule: "",
               feedback: result.feedback || "Plan changes requested",
             },
-            { answersOnly: result.answersOnly }
+            result.answersOnly !== undefined
+              ? { answersOnly: result.answersOnly }
+              : {}
           ),
         })
       );
@@ -3567,9 +3623,9 @@ if (args[0] === "sessions") {
       typeof event.transcript_path === "string"
         ? event.transcript_path
         : undefined;
-    const vibePlanContent = resolveLatestVibePlan({
-      transcriptPath: vibeTranscript,
-    });
+    const vibePlanContent = resolveLatestVibePlan(
+      vibeTranscript !== undefined ? { transcriptPath: vibeTranscript } : {}
+    );
     if (!vibePlanContent) {
       console.error(
         "No plan file found in $VIBE_HOME/plans. Vibe may not have written the plan yet, or VIBE_HOME is set to a non-default location."
@@ -3583,8 +3639,8 @@ if (args[0] === "sessions") {
       plan: vibePlanContent,
       origin: "mistral-vibe",
       sharingEnabled,
-      shareBaseUrl,
-      pasteApiUrl,
+      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
       htmlContent: planHtmlContent,
       onReady: async (url, isRemote, port) => {
         handleServerReady(url, isRemote, port);
@@ -3627,7 +3683,9 @@ if (args[0] === "sessions") {
               planFileRule: "",
               feedback: vibeResult.feedback || "Plan changes requested",
             },
-            { answersOnly: vibeResult.answersOnly }
+            vibeResult.answersOnly !== undefined
+              ? { answersOnly: vibeResult.answersOnly }
+              : {}
           ),
         })
       );
@@ -3672,15 +3730,21 @@ if (args[0] === "sessions") {
   const planProject = (await detectProjectName()) ?? "_unknown";
 
   // Start the plan review server
+  const claudePlanFilePath =
+    !isGemini && typeof event.tool_input?.planFilePath === "string"
+      ? event.tool_input.planFilePath
+      : undefined;
   const server = await startPlannotatorServer({
     plan: planContent,
     origin: isGemini ? "gemini-cli" : detectedOrigin,
     // Claude Code writes the plan to disk before the hook fires.
-    planFilePath: isGemini ? undefined : event.tool_input?.planFilePath,
+    ...(claudePlanFilePath !== undefined
+      ? { planFilePath: claudePlanFilePath }
+      : {}),
     permissionMode,
     sharingEnabled,
-    shareBaseUrl,
-    pasteApiUrl,
+    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+    ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
     htmlContent: planHtmlContent,
     onReady: async (url, isRemote, port) => {
       handleServerReady(url, isRemote, port);
@@ -3738,7 +3802,9 @@ if (args[0] === "sessions") {
               ),
               feedback: result.feedback || "Plan changes requested",
             },
-            { answersOnly: result.answersOnly }
+            result.answersOnly !== undefined
+              ? { answersOnly: result.answersOnly }
+              : {}
           ),
         })
       );
@@ -3788,7 +3854,9 @@ if (args[0] === "sessions") {
                   planFileRule: "",
                   feedback: result.feedback || "Plan changes requested",
                 },
-                { answersOnly: result.answersOnly }
+                result.answersOnly !== undefined
+                  ? { answersOnly: result.answersOnly }
+                  : {}
               ),
             },
           },

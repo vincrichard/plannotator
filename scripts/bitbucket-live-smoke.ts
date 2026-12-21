@@ -73,6 +73,12 @@ const authHeader = EMAIL
   ? `Basic ${btoa(`${EMAIL}:${TOKEN}`)}`
   : `Bearer ${TOKEN}`;
 async function bb(method: string, path: string, body?: unknown): Promise<any> {
+  const reqBody =
+    body instanceof FormData
+      ? body
+      : body === undefined
+        ? undefined
+        : JSON.stringify(body);
   const res = await fetch(path.startsWith("http") ? path : `${API}${path}`, {
     method,
     headers: {
@@ -82,12 +88,7 @@ async function bb(method: string, path: string, body?: unknown): Promise<any> {
         ? { "Content-Type": "application/json" }
         : {}),
     },
-    body:
-      body instanceof FormData
-        ? body
-        : body === undefined
-          ? undefined
-          : JSON.stringify(body),
+    ...(reqBody !== undefined ? { body: reqBody } : {}),
   });
   const text = await res.text();
   if (!res.ok) {
@@ -114,7 +115,8 @@ async function commit(
     if (c === null) {
       fd.append("files", p);
     } else {
-      fd.append(p, new Blob([c]), p.split("/").pop());
+      const part: BlobPart = typeof c === "string" ? c : new Uint8Array(c);
+      fd.append(p, new Blob([part]), p.split("/").pop());
     }
   }
   await bb("POST", `/repositories/${WS}/${REPO}/src`, fd);

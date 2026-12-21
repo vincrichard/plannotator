@@ -331,7 +331,9 @@ export function agentVariantRule(
   if (!match) {
     return "agent-model";
   }
-  const [major, minor, patch] = match.slice(1).map(Number);
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
   const before = (a: number, b: number, c: number) =>
     major < a || (major === a && (minor < b || (minor === b && patch < c)));
   if (major !== 1) {

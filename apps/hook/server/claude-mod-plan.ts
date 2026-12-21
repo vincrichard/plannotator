@@ -35,11 +35,14 @@ export function parseModPlanInput(raw: string): ModPlanInput | null {
   }
   const text = (key: string) =>
     typeof record[key] === "string" && record[key] ? record[key] : undefined;
+  const planFilePath = text("planFilePath");
+  const permissionMode = text("permissionMode");
+  const revisionFile = text("revisionFile");
   return {
     plan: record.plan,
-    planFilePath: text("planFilePath"),
-    permissionMode: text("permissionMode"),
-    revisionFile: text("revisionFile"),
+    ...(planFilePath !== undefined ? { planFilePath } : {}),
+    ...(permissionMode !== undefined ? { permissionMode } : {}),
+    ...(revisionFile !== undefined ? { revisionFile } : {}),
   };
 }
 

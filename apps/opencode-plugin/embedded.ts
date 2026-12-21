@@ -85,11 +85,17 @@ export async function runEmbeddedPlanReview(
     plan: input.planContent,
     origin: "opencode",
     sharingEnabled: input.sharingEnabled,
-    shareBaseUrl: input.shareBaseUrl,
-    pasteApiUrl: input.pasteApiUrl,
+    ...(input.shareBaseUrl !== undefined
+      ? { shareBaseUrl: input.shareBaseUrl }
+      : {}),
+    ...(input.pasteApiUrl !== undefined
+      ? { pasteApiUrl: input.pasteApiUrl }
+      : {}),
     htmlContent: input.htmlContent,
     opencodeClient: input.client,
-    sessionBridge: input.sessionBridge,
+    ...(input.sessionBridge !== undefined
+      ? { sessionBridge: input.sessionBridge }
+      : {}),
     ...(input.opencodeToolCapable ? { opencodeToolCapable: true } : {}),
     onReady: async (url, isRemote, port) => {
       await handleServerReady(url, isRemote, port);
@@ -107,7 +113,7 @@ export async function runEmbeddedPlanReview(
         approved: false,
         feedback: `[Plannotator] No response within ${input.timeoutSeconds} seconds. Port released automatically. Please call submit_plan again.`,
       },
-      signal: input.abortSignal,
+      ...(input.abortSignal !== undefined ? { signal: input.abortSignal } : {}),
     });
 
     await waitForPlanReviewCloseDelay(1500, input.abortSignal);

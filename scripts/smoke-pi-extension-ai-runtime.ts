@@ -120,7 +120,11 @@ setInterval(() => {}, 1000);
     }
 
     try {
-      const response = await runtime.endpoints["/api/ai/capabilities"](
+      const capabilitiesHandler = runtime.endpoints["/api/ai/capabilities"];
+      if (!capabilitiesHandler) {
+        throw new Error("/api/ai/capabilities endpoint missing");
+      }
+      const response = await capabilitiesHandler(
         // Pi model discovery is deferred until the provider is activated
         // (#1692), so ask for it the way the client does when Pi is picked.
         new Request("http://localhost/api/ai/capabilities?activate=pi-sdk")

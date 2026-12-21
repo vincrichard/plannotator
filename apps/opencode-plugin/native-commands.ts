@@ -387,7 +387,7 @@ export async function registerNativeCommands(
     ctx: deps.ctx,
     apply,
     isSupported: () => supported,
-    wait: deps.wait,
+    ...(deps.wait !== undefined ? { wait: deps.wait } : {}),
   });
 
   return supported;

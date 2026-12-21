@@ -4,7 +4,7 @@ import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 
 export interface PlanEdit {
   start: number;
-  end?: number | null;
+  end?: number | null | undefined;
   content: string;
 }
 
@@ -90,7 +90,7 @@ export function validateEdits(
   for (let i = 1; i < sorted.length; i++) {
     const prev = sorted[i - 1];
     const curr = sorted[i];
-    if (prev.start > lineCount) {
+    if (!prev || !curr || prev.start > lineCount) {
       continue;
     }
     const prevEnd = prev.end ?? lineCount;

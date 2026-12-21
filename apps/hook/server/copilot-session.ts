@@ -282,11 +282,12 @@ export function findCopilotPlanContent(sessionId?: string): string | null {
     .filter(Boolean) as { path: string; mtime: number }[];
 
   candidates.sort((a, b) => b.mtime - a.mtime);
-  if (candidates.length === 0) {
+  const latest = candidates[0];
+  if (!latest) {
     return null;
   }
 
-  return readFileSync(candidates[0].path, "utf-8");
+  return readFileSync(latest.path, "utf-8");
 }
 
 // --- Message Extraction ---
@@ -309,9 +310,13 @@ export function getRecentCopilotMessages(
 
   const out: { messageId: string; text: string; timestamp?: string }[] = [];
   for (let i = lines.length - 1; i >= 0 && out.length < limit; i--) {
+    const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
     let event: CopilotEvent;
     try {
-      event = JSON.parse(lines[i]);
+      event = JSON.parse(line);
     } catch {
       continue;
     }

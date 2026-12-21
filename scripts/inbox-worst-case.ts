@@ -220,7 +220,7 @@ const CRC_TABLE = (() => {
 function crc32(bytes: Buffer): number {
   let c = 0xff_ff_ff_ff;
   for (const byte of bytes) {
-    c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+    c = (CRC_TABLE[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
   }
   return (c ^ 0xff_ff_ff_ff) >>> 0;
 }
@@ -521,6 +521,9 @@ export async function seedWorstCase(options: {
     [join(docs, files.long)],
     { base: roots.long, at: clock.toISOString() }
   );
+  if (!longOnly) {
+    throw new Error("expected recorded attachment for longOnly");
+  }
   tick();
   threads.longFile = store.sendMessage({
     project_id: ids.long,
@@ -586,7 +589,11 @@ export async function seedWorstCase(options: {
     }
   );
   threads.replaced = old.thread_id;
-  const oldKey = store.questionsOf(old.id)[0].key;
+  const oldQuestion = store.questionsOf(old.id)[0];
+  if (!oldQuestion) {
+    throw new Error("expected question on old message");
+  }
+  const oldKey = oldQuestion.key;
   send(
     "billing",
     CLAUDE,
@@ -837,6 +844,9 @@ export async function seedWorstCase(options: {
   );
   threads.cards = cardsMessage.thread_id;
   const paging = store.questionsOf(cardsMessage.id)[1];
+  if (!paging) {
+    throw new Error("expected second question on cardsMessage");
+  }
   tick();
   store.savePicks(cardsMessage.id, [
     {
@@ -972,9 +982,10 @@ async function main(): Promise<void> {
     process.exit(2);
   }
   const now = flag("--now");
+  const src = flag("--src");
   const world = await seedWorstCase({
     dataDir,
-    src: flag("--src"),
+    ...(src !== undefined ? { src } : {}),
     bulk: Number(flag("--bulk") ?? 0),
     ...(now ? { now: new Date(now) } : {}),
   });

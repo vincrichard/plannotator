@@ -2855,7 +2855,12 @@ exit 1`
   const binaryChecksum = opts.binary
     ? createHash("sha256").update(opts.binary).digest("hex")
     : FAKE_BINARY_SHA256;
-  return { home, stub, binarySource, binaryChecksum };
+  return {
+    home,
+    stub,
+    ...(binarySource !== undefined ? { binarySource } : {}),
+    binaryChecksum,
+  };
 }
 
 function runInstallSh(
@@ -3567,7 +3572,7 @@ function decodeCmdFetcherBlob(): string {
   // Decoding it yields exactly the PowerShell the installer runs.
   const cmd = readScript("install.cmd");
   const m = /^set "ATT_FETCH_B64=([A-Za-z0-9+/=]+)"$/m.exec(cmd);
-  if (!m) {
+  if (!m?.[1]) {
     throw new Error("could not locate the ATT_FETCH_B64 blob in install.cmd");
   }
   return Buffer.from(m[1], "base64").toString("utf16le");
@@ -3681,15 +3686,13 @@ describe.skipIf(!pwshBin)(
         () => {
           const lines = runScanner(body, fixtureRaw);
           expect(lines.length).toBe(fixture.attestations.length);
-          for (let i = 0; i < lines.length; i++) {
+          for (const [i, line] of lines.entries()) {
             // Byte-stability by construction: every emitted bundle is a literal
             // substring of the API response.
-            expect(fixtureRaw).toContain(lines[i]);
+            expect(fixtureRaw).toContain(line);
             // And it is the RIGHT substring: parsing it yields exactly the
             // bundle object the response carried.
-            expect(JSON.parse(lines[i])).toEqual(
-              fixture.attestations[i].bundle
-            );
+            expect(JSON.parse(line)).toEqual(fixture.attestations[i].bundle);
           }
         },
         PWSH_SCANNER_TIMEOUT_MS
@@ -3718,8 +3721,12 @@ describe.skipIf(!pwshBin)(
           const synthetic = JSON.stringify({ attestations: [{ bundle }] });
           const lines = runScanner(body, synthetic);
           expect(lines.length).toBe(1);
-          expect(JSON.parse(lines[0])).toEqual(bundle);
-          expect(synthetic).toContain(lines[0]);
+          const first = lines[0];
+          if (first === undefined) {
+            throw new Error("expected one extracted bundle line");
+          }
+          expect(JSON.parse(first)).toEqual(bundle);
+          expect(synthetic).toContain(first);
         },
         PWSH_SCANNER_TIMEOUT_MS
       );
@@ -4189,7 +4196,7 @@ function legacyPluginHooks(opts: {
 }
 
 const WIN_EXE = "C:/Users/John Smith/AppData/Local/plannotator/plannotator.exe";
-const LEGACY_REWRITES: Record<string, string> = {
+const LEGACY_REWRITES = {
   "install.sh #230": legacyPluginHooks({
     command: "plannotator",
     improveContext: false,
@@ -4218,10 +4225,10 @@ const LEGACY_REWRITES: Record<string, string> = {
     improveContext: true,
     eol: "\r\n",
   }),
-};
+} satisfies Record<string, string>;
 
 // Shapes that are NOT an installer's rewrite and must never be discarded.
-const NOT_LEGACY: Record<string, string> = {
+const NOT_LEGACY = {
   "the repo's hooks.json": REPO_HOOKS_JSON,
   "a user's changed timeout": legacyPluginHooks({
     command: "plannotator",
@@ -4235,7 +4242,7 @@ const NOT_LEGACY: Record<string, string> = {
     command: "my-review-tool",
     improveContext: false,
   }),
-};
+} satisfies Record<string, string>;
 
 function compactHooks(text: string): string {
   return text.replaceAll(/[\s\uFEFF]/g, "");
@@ -4590,7 +4597,7 @@ describe("Windows installers clear the OpenCode 2 plugin cache (source scan)", (
 // CLI, ~/.claude or the network.
 // ---------------------------------------------------------------------------
 
-const CLAUDE_PLUGIN_COMMANDS = [
+const CLAUDE_PLUGIN_COMMANDS: [string, string] = [
   "plugin marketplace update plannotator",
   "plugin update plannotator@plannotator --scope user",
 ];
@@ -4663,8 +4670,10 @@ function setupClaudePluginSandbox(opts: {
 }) {
   const sandbox = setupInstallSandbox({
     gh: "pass-all",
-    git: opts.git,
-    plannotatorConfig: opts.plannotatorConfig,
+    ...(opts.git !== undefined ? { git: opts.git } : {}),
+    ...(opts.plannotatorConfig !== undefined
+      ? { plannotatorConfig: opts.plannotatorConfig }
+      : {}),
   });
   const configDir = opts.configDir
     ? join(sandbox.home, "claude-config")
@@ -4866,7 +4875,9 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
     ];
     for (const [name, args, env, config, source] of optOuts) {
       test(`opted out by ${name}: nothing runs, the manual commands are printed`, () => {
-        const s = setupClaudePluginSandbox({ plannotatorConfig: config });
+        const s = setupClaudePluginSandbox(
+          config !== undefined ? { plannotatorConfig: config } : {}
+        );
         const { code, out } = runInstallSh(
           s.sandbox,
           [...PLUGIN_INSTALL_ARGS, ...args],
@@ -5151,7 +5162,7 @@ function extractCmdClaudePluginCommand(): string {
     /^powershell -NoProfile -ExecutionPolicy Bypass -Command "(.*)"$/m.exec(
       sub
     );
-  if (!m) {
+  if (!m?.[1]) {
     throw new Error(
       "could not locate the :UpdateClaudePlugin PowerShell in install.cmd"
     );

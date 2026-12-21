@@ -43,7 +43,7 @@ interface OpenCodeConfig {
     primary_tools?: unknown;
     [key: string]: any;
   };
-  agent?: Record<string, AgentConfig>;
+  agent?: Record<string, AgentConfig | undefined>;
   [key: string]: any;
 }
 
@@ -233,7 +233,7 @@ export function applyWorkflowConfig(
       continue;
     }
 
-    if (isPrimaryCapableAgent(agentConfig, allowSubagents)) {
+    if (agentConfig && isPrimaryCapableAgent(agentConfig, allowSubagents)) {
       denySubmitPlan(opencodeConfig, agentName);
     }
   }
@@ -300,8 +300,12 @@ function ensureAgentConfig(
 ): AgentConfig {
   opencodeConfig.agent ??= {};
   const resolvedAgentName = resolveAgentConfigKey(opencodeConfig, agentName);
-  opencodeConfig.agent[resolvedAgentName] ??= {};
-  return opencodeConfig.agent[resolvedAgentName];
+  let existing = opencodeConfig.agent[resolvedAgentName];
+  if (!existing) {
+    existing = {};
+    opencodeConfig.agent[resolvedAgentName] = existing;
+  }
+  return existing;
 }
 
 function ensurePermission(agent: AgentConfig): Record<string, any> {

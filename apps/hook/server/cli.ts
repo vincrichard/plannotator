@@ -72,6 +72,9 @@ export function parseStrictAnnotateOptions(
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
+    if (arg === undefined) {
+      continue;
+    }
     if (arg === "--require-approval") {
       if (requireApproval) {
         throw new Error("--require-approval may only be specified once");
@@ -113,7 +116,11 @@ export function parseStrictAnnotateOptions(
     );
   }
 
-  return { requireApproval, resultFile, remainingArgs };
+  return {
+    requireApproval,
+    ...(resultFile !== undefined ? { resultFile } : {}),
+    remainingArgs,
+  };
 }
 
 /** True when any token is a help flag (`--help` / `-h`). */
@@ -122,7 +129,8 @@ export function hasHelpFlag(args: string[]): boolean {
 }
 
 export function isTopLevelHelpInvocation(args: string[]): boolean {
-  return args.length > 0 && HELP_FLAGS.has(args[0]);
+  const first = args[0];
+  return first !== undefined && HELP_FLAGS.has(first);
 }
 
 export function isVersionInvocation(args: string[]): boolean {

@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "types": ["bun-types", "node"],
+    "paths": {
+      "vite": ["../apps/hook/node_modules/vite"]
+    }
+  },
+  "include": ["**/*.ts"]
+}
