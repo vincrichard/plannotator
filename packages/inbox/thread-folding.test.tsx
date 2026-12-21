@@ -157,14 +157,35 @@ function message(
   };
 }
 
+function questionAt(
+  questions: readonly InboxQuestion[],
+  index: number
+): InboxQuestion {
+  const q = questions[index];
+  if (!q) {
+    throw new Error(`Expected question at index ${index}`);
+  }
+  return q;
+}
+
+function messageAt(thread: InboxThread, index: number): InboxMessageWire {
+  const m = thread.messages[index];
+  if (!m) {
+    throw new Error(`Expected message at index ${index}`);
+  }
+  return m;
+}
+
 /**
  * Seven messages: two questions answered, a reply, a plan with a file and an
  * answered question, a reply with two annotations, a plain note, the person's
  * last reply (read by the agent), and one message after the person's look.
  */
 function seven(options: { lookAt?: number } = {}): InboxThread {
-  const [index, sections] = questionsOf(ROOT, ASK);
-  const [shortcut] = questionsOf("msg_A2", ONE_OPEN);
+  const rootQs = questionsOf(ROOT, ASK);
+  const index = questionAt(rootQs, 0);
+  const sections = questionAt(rootQs, 1);
+  const shortcut = questionAt(questionsOf("msg_A2", ONE_OPEN), 0);
   const messages = [
     message(ROOT, AGENT, 2, ASK, {
       questions: [
@@ -306,7 +327,7 @@ function pane(thread: InboxThread, lookSeq?: number | null) {
         file={null}
         onOpenFile={() => {}}
         onOpenGuide={() => {}}
-        lookSeq={lookSeq}
+        {...(lookSeq !== undefined ? { lookSeq } : {})}
       />
     </div>
   );
@@ -404,8 +425,8 @@ test.skipIf(!hasDom)(
 
     // A message holding a pick not sent stays open though it was read and is not the last.
     const thread = seven();
-    const a3 = thread.messages[4];
-    const [q] = questionsOf("msg_A3", ONE_OPEN);
+    const a3 = messageAt(thread, 4);
+    const q = questionAt(questionsOf("msg_A3", ONE_OPEN), 0);
     thread.messages[4] = {
       ...a3,
       body: ONE_OPEN,
@@ -502,9 +523,11 @@ test.skipIf(!hasDom)(
 
     // One question answered, one still open: the first words, and "1 open question".
     const thread = seven();
-    const [index, sections] = questionsOf(ROOT, ASK);
+    const rootQs = questionsOf(ROOT, ASK);
+    const index = questionAt(rootQs, 0);
+    const sections = questionAt(rootQs, 1);
     thread.messages[0] = {
-      ...thread.messages[0],
+      ...messageAt(thread, 0),
       questions: [sentAs(index, ["Pagefind"], "msg_P1"), sections],
     };
     act(() => {
@@ -813,7 +836,7 @@ test.skipIf(!hasDom)(
     const thread = seven();
     const one: InboxThread = {
       ...thread,
-      messages: [{ ...thread.messages[0], person_seen_seq: 0 }],
+      messages: [{ ...messageAt(thread, 0), person_seen_seq: 0 }],
     };
     const el = await render(one);
     expect(el.querySelector("[data-fold-head]")).toBeNull();
@@ -851,10 +874,12 @@ test.skipIf(!hasDom)(
   "a link to a replaced card in a folded message opens the message, then lands on the card",
   async () => {
     const thread = seven();
-    const [index, sections] = questionsOf(ROOT, ASK);
-    const [latest] = questionsOf("msg_A4", LATEST);
+    const rootQs = questionsOf(ROOT, ASK);
+    const index = questionAt(rootQs, 0);
+    const sections = questionAt(rootQs, 1);
+    const latest = questionAt(questionsOf("msg_A4", LATEST), 0);
     thread.messages[0] = {
-      ...thread.messages[0],
+      ...messageAt(thread, 0),
       questions: [
         {
           ...index,
@@ -944,11 +969,11 @@ test.skipIf(!hasDom)(
     const only =
       ":::question\nWhich **shortcut** opens `search`?\n\n- [ ] /\n- [ ] Cmd K\n:::";
     thread.messages[1] = {
-      ...thread.messages[1],
+      ...messageAt(thread, 1),
       body: `Answered 2 questions.\n\n${ANSWERS_SECTION}`,
     };
     thread.messages[4] = {
-      ...thread.messages[4],
+      ...messageAt(thread, 4),
       body: only,
       questions: questionsOf("msg_A3", only),
     };
@@ -973,13 +998,13 @@ test.skipIf(!hasDom)(
   "the meta line says one time when the thread began and ended in the same minute; nothing inside a fold button is a div",
   async () => {
     const thread = seven();
-    const at = thread.messages[0].created_at;
+    const at = messageAt(thread, 0).created_at;
     const el = await render({
       ...thread,
       messages: thread.messages.map((m) => ({ ...m, created_at: at })),
     });
-    const span = el.querySelectorAll("[data-thread-meta] > span")[2]
-      .textContent;
+    const span =
+      el.querySelectorAll("[data-thread-meta] > span")[2]?.textContent ?? "";
     expect(span).not.toContain(" to ");
     expect(span).toMatch(/\d{1,2}:\d{2} [AP]M$/);
     expect(el.querySelectorAll("button div").length).toBe(0);
@@ -1187,7 +1212,7 @@ async function renderWithSent(
           file={null}
           onOpenFile={() => {}}
           onOpenGuide={() => {}}
-          lookSeq={lookSeq}
+          {...(lookSeq !== undefined ? { lookSeq } : {})}
         />
       </div>
     );
@@ -1199,7 +1224,7 @@ async function renderWithSent(
 test.skipIf(!hasDom)(
   "a reply, then the Inbox's set-aside note: the Saved for / Delivered to line sits on the reply, never on the note",
   async () => {
-    const [q] = questionsOf(ROOT, ONE_OPEN);
+    const q = questionAt(questionsOf(ROOT, ONE_OPEN), 0);
     const thread: InboxThread = {
       thread_id: ROOT,
       project: PROJECT,
@@ -1224,7 +1249,7 @@ test.skipIf(!hasDom)(
       ],
     };
     const saved = await renderWithSent(thread, {
-      at: thread.messages[1].created_at,
+      at: messageAt(thread, 1).created_at,
       checked_at: null,
     });
     // The reply stays open with the note after it, so its line shows.
@@ -1240,7 +1265,7 @@ test.skipIf(!hasDom)(
     });
     host!.remove();
     const delivered = await renderWithSent(thread, {
-      at: thread.messages[1].created_at,
+      at: messageAt(thread, 1).created_at,
       checked_at: "2026-10-10T13:00:00.000Z",
     });
     expect(
@@ -1256,7 +1281,7 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "an agent message posted inside the Undo window still reads New after the set-aside note; the visit boundary ignores the note",
   async () => {
-    const [q] = questionsOf(ROOT, ONE_OPEN);
+    const q = questionAt(questionsOf(ROOT, ONE_OPEN), 0);
     const thread: InboxThread = {
       thread_id: ROOT,
       project: PROJECT,

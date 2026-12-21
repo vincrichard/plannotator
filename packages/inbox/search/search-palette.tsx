@@ -709,7 +709,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
       event.preventDefault();
       items[
         (at + (event.shiftKey ? -1 : 1) + items.length) % items.length
-      ].focus();
+      ]?.focus();
     }
   };
 
@@ -766,7 +766,10 @@ export default function SearchPalette(props: SearchPaletteProps) {
       setMenu({ ...menu, hl: event.key === "Home" ? 0 : items.length - 1 });
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      pick(menu.kind, items[menu.hl].value);
+      const item = items[menu.hl];
+      if (item) {
+        pick(menu.kind, item.value);
+      }
     }
   };
   // A click outside an open menu closes it.

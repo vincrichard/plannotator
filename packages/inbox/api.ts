@@ -458,7 +458,7 @@ export async function searchInbox(
     await fetch(`/api/inbox/search?${query}`, {
       headers: { Accept: "application/json" },
       cache: "no-store",
-      signal,
+      ...(signal !== undefined ? { signal } : {}),
     })
   );
 }

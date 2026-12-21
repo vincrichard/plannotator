@@ -41,8 +41,10 @@ function newerThan(a: string, b: string): boolean {
     return false;
   }
   for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) {
-      return pa[i] > pb[i];
+    const av = pa[i] ?? 0;
+    const bv = pb[i] ?? 0;
+    if (av !== bv) {
+      return av > bv;
     }
   }
   return false;
@@ -258,11 +260,11 @@ export function Modal({
                 ...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ??
                   []),
               ];
-              if (items.length === 0) {
-                return;
-              }
               const first = items[0];
               const last = items[items.length - 1];
+              if (!first || !last) {
+                return;
+              }
               const active = document.activeElement;
               if (!ref.current?.contains(active)) {
                 event.preventDefault();

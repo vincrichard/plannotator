@@ -58,7 +58,7 @@ describe("heldNotice", () => {
       text: "2 new in docs-site",
     });
     const across = sections(
-      ...fresh[0].threads,
+      ...(fresh[0]?.threads ?? []),
       row("d", "billing-svc", "2026-10-07T10:08:00Z", "agent")
     );
     expect(heldNotice(shown, across)).toEqual({ count: 3, text: "3 new" });
@@ -137,7 +137,7 @@ describe("heldNotice", () => {
       sent: { at: "2026-10-12T10:02:00Z", checked_at: null },
     } as InboxListRow;
     expect(heldNotice(shown, sections(replacedThenSent)).count).toBe(0);
-    expect(settleOwn(shown, sections(replacedThenSent))[0].threads[0]).toBe(
+    expect(settleOwn(shown, sections(replacedThenSent))[0]?.threads[0]).toBe(
       replacedThenSent
     );
     // The same with a note after the reply: still the person's.
@@ -270,9 +270,9 @@ describe("refreshHeldRows", () => {
       ["a"],
     ]);
     // The delivered row shows its state as it now is.
-    expect(next[1].threads[0]).toBe(delivered);
+    expect(next[1]?.threads[0]).toBe(delivered);
     // The row with a newer agent message keeps what was on screen, and still counts behind "N new".
-    expect(next[0].threads[0]).toBe(other);
+    expect(next[0]?.threads[0]).toBe(other);
     expect(heldNotice(next, latest).count).toBe(1);
   });
 });
@@ -327,7 +327,7 @@ describe("settleOwn", () => {
       quiet: ["read"],
     });
     // The held row keeps the state that was on screen.
-    expect(settled.find((s) => s.id === "waiting")!.threads[0].last_at).toBe(
+    expect(settled.find((s) => s.id === "waiting")?.threads[0]?.last_at).toBe(
       at(2)
     );
     expect(heldNotice(settled, latest)).toEqual({
@@ -498,19 +498,19 @@ describe("markHeldRowArchived", () => {
       "a",
       "2026-10-07T10:30:00Z"
     );
-    expect(marked[0].threads.map((r) => r.thread_id)).toEqual(["a", "b"]);
-    expect(marked[0].threads[0]).toMatchObject({
+    expect(marked[0]?.threads.map((r) => r.thread_id)).toEqual(["a", "b"]);
+    expect(marked[0]?.threads[0]).toMatchObject({
       resolved_at: "2026-10-07T10:30:00Z",
       section: "quiet",
       unread: false,
     });
-    expect(marked[0].threads[1]).toBe(b);
+    expect(marked[0]?.threads[1]).toBe(b);
     // The next read of the list (archived left out) keeps it as shown.
-    expect(refreshHeldRows(marked, sections(b))[0].threads[0]).toBe(
-      marked[0].threads[0]
+    expect(refreshHeldRows(marked, sections(b))[0]?.threads[0]).toBe(
+      marked[0]?.threads[0]
     );
     // Unarchived again: the list has it, and its fresh state replaces the archived one.
-    expect(refreshHeldRows(marked, sections(a, b))[0].threads[0]).toBe(a);
+    expect(refreshHeldRows(marked, sections(a, b))[0]?.threads[0]).toBe(a);
   });
 });
 

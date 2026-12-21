@@ -20,10 +20,10 @@ import * as React from "react";
  * (the document rail, the board) keep `motion.*`.
  */
 export interface MotionStyleValues {
-  width?: MotionValue<number>;
-  left?: MotionValue<number>;
-  opacity?: MotionValue<number>;
-  x?: MotionValue<number>;
+  width?: MotionValue<number> | undefined;
+  left?: MotionValue<number> | undefined;
+  opacity?: MotionValue<number> | undefined;
+  x?: MotionValue<number> | undefined;
 }
 
 type MotionStyleKey = keyof MotionStyleValues;

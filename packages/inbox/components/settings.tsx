@@ -733,7 +733,7 @@ export function SettingsPage(props: SettingsPageProps) {
           return connected.length === 0
             ? "None"
             : connected.length === 1
-              ? connected[0]
+              ? (connected[0] ?? "None")
               : `${connected.length} agents`;
         }
         const on = TOOL_HOSTS.filter(
@@ -742,7 +742,7 @@ export function SettingsPage(props: SettingsPageProps) {
         return on.length === 0
           ? "Off"
           : on.length === 1
-            ? on[0]
+            ? (on[0] ?? "Off")
             : `${on.length} agents`;
       }
       case "devices": {
@@ -772,7 +772,7 @@ export function SettingsPage(props: SettingsPageProps) {
             settings={settings}
             permission={permission}
             onToggleNotifications={onToggleNotifications}
-            sound={sound}
+            {...(sound !== undefined ? { sound } : {})}
           />
         );
         break;
@@ -783,8 +783,10 @@ export function SettingsPage(props: SettingsPageProps) {
             settings={settings}
             context={context}
             onToggleTool={onToggleTool}
-            agents={props.agents}
-            onAgents={props.onAgents}
+            {...(props.agents !== undefined ? { agents: props.agents } : {})}
+            {...(props.onAgents !== undefined
+              ? { onAgents: props.onAgents }
+              : {})}
           />
         );
         break;
@@ -895,7 +897,12 @@ export function SettingsPage(props: SettingsPageProps) {
             </ul>
           )
         )}
-        {loadFailed && <LoadError error={error} onRetry={onRetry} />}
+        {loadFailed && (
+          <LoadError
+            error={error}
+            {...(onRetry !== undefined ? { onRetry } : {})}
+          />
+        )}
       </div>
     ) : (
       <div className="ib-spg" data-settings-section={section ?? "general"}>
@@ -911,7 +918,10 @@ export function SettingsPage(props: SettingsPageProps) {
         </h1>
         {loadFailed ? (
           <>
-            <LoadError error={error} onRetry={onRetry} />
+            <LoadError
+              error={error}
+              {...(onRetry !== undefined ? { onRetry } : {})}
+            />
             <div className="ib-skel" aria-hidden="true" />
             <div className="ib-skel" aria-hidden="true" />
           </>

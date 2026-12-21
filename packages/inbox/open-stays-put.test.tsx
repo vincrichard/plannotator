@@ -378,12 +378,20 @@ function mouseClick(el: HTMLElement) {
   });
 }
 
+function newsAt(index: number): string {
+  const id = world.news[index];
+  if (!id) {
+    throw new Error(`Expected world.news[${index}]`);
+  }
+  return id;
+}
+
 test.skipIf(!hasDom)(
   "opening a New row unbolds it where it is, keeps it selected and keeps focus on it",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
     // By id, never by position: rows written in the same millisecond order by id.
-    const first = world.news[0];
+    const first = newsAt(0);
     expect(sectionOfRow(el, first)).toBe("new");
     expect(rowOf(el, first)!.classList.contains("ib-u")).toBe(true);
     const before = order(el);
@@ -402,7 +410,8 @@ test.skipIf(!hasDom)(
   "opening a second row while one is open moves nothing; closing settles both, and focus goes to the row now in the slot",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
-    const [first, second] = world.news;
+    const first = newsAt(0);
+    const second = newsAt(1);
     const before = order(el);
     await openRow(el, first);
     await openRow(el, second);
@@ -437,7 +446,7 @@ test.skipIf(!hasDom)(
   "an agent's message that arrives while reading stays behind Show after the close; Show brings it in",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
-    const first = world.news[0];
+    const first = newsAt(0);
     await openRow(el, first);
     const late = await agentSends("A late note from the agent.");
     act(() => {
@@ -485,7 +494,7 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "the look sent on open covers the newest agent message the window read, and an arrival after it stays unseen",
   async () => {
-    const first = world.news[0];
+    const first = newsAt(0);
     // The thread holds two agent messages before the person opens it.
     await agentSends("A follow-up before you looked.", first);
     const read = JSON.parse(
@@ -502,7 +511,7 @@ test.skipIf(!hasDom)(
       p.path.startsWith(`/api/inbox/threads/${first}/seen`)
     );
     expect(looks.length).toBe(1);
-    expect(looks[0].body.through_seq).toBe(newest);
+    expect(looks[0]?.body.through_seq).toBe(newest);
 
     // An agent message lands in the open thread: drawn, but not shown long enough to count (happy-dom lays
     // nothing out), so the store keeps it unseen and the list's "N new" never names the open thread.
@@ -541,7 +550,7 @@ test.skipIf(!hasDom)(
     };
     try {
       const el = await renderApp(`#project=${world.project}`);
-      const first = world.news[0];
+      const first = newsAt(0);
       await openRow(el, first);
       closeThread();
       // No beat: the list is settled in the same commit as the close.
@@ -561,7 +570,8 @@ test.skipIf(!hasDom)(
   async () => {
     media.phone = true;
     const el = await renderApp(`#project=${world.project}`);
-    const [first, second] = world.news;
+    const first = newsAt(0);
+    const second = newsAt(1);
     const before = order(el);
     await openRow(el, first);
     // Back from the keyboard (Escape).
@@ -598,7 +608,7 @@ test.skipIf(!hasDom)(
   "after a mouse close the window hands no row focus, and E marks nothing the person did not choose",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
-    const first = world.news[0];
+    const first = newsAt(0);
     await openRow(el, first);
     // A row that waits on the person (a question), so Mark read would apply to it.
     const asked = await agentSends(
@@ -637,7 +647,7 @@ test.skipIf(!hasDom)(
   "Mark read inside an open thread: the toast says the row will move, and it moves when the list settles",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
-    const first = world.news[0];
+    const first = newsAt(0);
     await openRow(el, first);
     // A New row once looked at waits on nobody (Mark read is off): a question from an agent does.
     const asked = await agentSends(
@@ -682,7 +692,7 @@ test.skipIf(!hasDom)(
   "a screen reader closing the thread (a click with no pointer and no key before it) keeps focus on the row",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
-    const first = world.news[0];
+    const first = newsAt(0);
     await openRow(el, first);
     // The person used a mouse earlier; then their screen reader presses Close, which is a click counting none.
     pointerDown();

@@ -305,7 +305,7 @@ function renderPane(
       onVersion={noop}
       full={options.phone === true}
       fullLocked={options.phone === true}
-      phone={options.phone}
+      {...(options.phone !== undefined ? { phone: options.phone } : {})}
       onToggleFull={noop}
       focusId={null}
       readOnly={false}

@@ -358,7 +358,7 @@ test.skipIf(!hasDom)(
     await settle();
     expect(el.querySelector("[data-route-choice]")).toBeNull();
     expect(replies()).toHaveLength(1);
-    expect(replies()[0].body.to).toBeUndefined();
+    expect(replies()[0]?.body.to).toBeUndefined();
   }
 );
 
@@ -382,7 +382,7 @@ test.skipIf(!hasDom)(
     await settle();
     expect(el.querySelector("[data-route-choice]")).toBeNull();
     expect(replies()).toHaveLength(1);
-    expect(replies()[0].body.to).toBeUndefined();
+    expect(replies()[0]?.body.to).toBeUndefined();
   }
 );
 
@@ -439,7 +439,7 @@ test.skipIf(!hasDom)(
     key(radio(el, "ses_pi"), { key: "Enter" });
     await settle();
     expect(replies()).toHaveLength(1);
-    expect(replies()[0].body).toMatchObject({
+    expect(replies()[0]?.body).toMatchObject({
       words: WORDS,
       to: { host: "pi", session: "ses_pi" },
     });
@@ -507,7 +507,7 @@ test.skipIf(!hasDom)(
     });
     await settle();
     expect(replies()).toHaveLength(1);
-    expect(replies()[0].body.to).toBeUndefined();
+    expect(replies()[0]?.body.to).toBeUndefined();
   }
 );
 
@@ -603,7 +603,7 @@ test.skipIf(!hasDom)(
     await settle();
     expect(el.querySelector("[data-route-choice]")).toBeNull();
     expect(replies()).toHaveLength(1);
-    expect(replies()[0].body.to).toBeUndefined();
+    expect(replies()[0]?.body.to).toBeUndefined();
 
     act(() => root?.unmount());
     host?.remove();
@@ -889,7 +889,7 @@ test.skipIf(!hasDom)(
     expect(replies().map((r) => r.path)).toEqual([
       `/api/inbox/messages/${M1}/reply`,
     ]);
-    expect(replies()[0].body.to).toBeUndefined();
+    expect(replies()[0]?.body.to).toBeUndefined();
   }
 );
 

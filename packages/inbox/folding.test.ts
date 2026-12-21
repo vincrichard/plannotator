@@ -234,13 +234,10 @@ test("a long prompt is cut at a word near 40 characters, so the answer after it 
   if (snippet.kind !== "answers") {
     return;
   }
-  expect(snippet.parts[0].prompt).toBe(
-    "Which of the three options in the search…"
-  );
-  expect(snippet.parts[0].prompt.length).toBeLessThanOrEqual(
-    SNIPPET_PROMPT_MAX + 1
-  );
-  expect(snippet.parts[0].full).toBe(
+  const part = snippet.parts[0];
+  expect(part?.prompt).toBe("Which of the three options in the search…");
+  expect(part?.prompt.length).toBeLessThanOrEqual(SNIPPET_PROMPT_MAX + 1);
+  expect(part?.full).toBe(
     "Which of the three options in the search table should the docs site use for its first release, given the deploy cost"
   );
   expect(cutAtWord("short", 40)).toBe("short");

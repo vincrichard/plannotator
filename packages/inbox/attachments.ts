@@ -156,15 +156,14 @@ export function hasLineLongerThan(text: string, max: number): boolean {
  * CODE_HIGHLIGHT_MAX_CHARS.
  */
 export function codeDocumentBlocks(text: string, name: string): Block[] {
+  const language =
+    text.length <= CODE_HIGHLIGHT_MAX_CHARS ? codeLanguageOf(name) : undefined;
   return [
     {
       id: "block-0",
       type: "code",
       content: text.replace(/\n$/, ""),
-      language:
-        text.length <= CODE_HIGHLIGHT_MAX_CHARS
-          ? codeLanguageOf(name)
-          : undefined,
+      ...(language !== undefined ? { language } : {}),
       order: 1,
       startLine: 1,
     },
@@ -368,7 +367,7 @@ export function codeAnnotationOf(
     lineStart: range.lineStart,
     lineEnd: range.lineEnd,
     side: "new",
-    text: annotation.text,
+    ...(annotation.text !== undefined ? { text: annotation.text } : {}),
     originalCode: range.code,
     createdAt: annotation.createdA,
     ...(annotation.author ? { author: annotation.author } : {}),

@@ -113,8 +113,8 @@ export const GuideDiff: FC<
       disableLineNumbers={!showLineNumbers}
       disableBackground={!showBackground}
       expandUnchanged={expandUnchanged}
-      fontFamily={fontFamily || undefined}
-      fontSize={fontSize || undefined}
+      {...(fontFamily ? { fontFamily } : {})}
+      {...(fontSize ? { fontSize } : {})}
       annotations={comments?.annotations ?? NO_ANNOTATIONS}
       selectedAnnotationId={comments?.selectedAnnotationId ?? null}
       scrollTargetAnnotation={comments?.scrollTargetAnnotation ?? null}
@@ -151,11 +151,13 @@ export default function GuideReader({
   );
   const guide = useMemo<CodeGuideData>(
     () => ({
-      focused: snapshot.guide.focused,
+      ...(snapshot.guide.focused ? { focused: snapshot.guide.focused } : {}),
       title: snapshot.guide.title,
       intent: snapshot.guide.intent,
       sections: snapshot.guide.sections,
-      unplacedFiles: snapshot.guide.unplacedFiles,
+      ...(snapshot.guide.unplacedFiles !== undefined
+        ? { unplacedFiles: snapshot.guide.unplacedFiles }
+        : {}),
       reviewed: [...snapshot.guide.reviewed],
     }),
     [snapshot.guide]
@@ -219,9 +221,9 @@ export default function GuideReader({
         lineStart,
         lineEnd,
         side,
-        text,
-        suggestedCode,
-        originalCode,
+        ...(text !== undefined ? { text } : {}),
+        ...(suggestedCode !== undefined ? { suggestedCode } : {}),
+        ...(originalCode !== undefined ? { originalCode } : {}),
         ...(tokenMeta && {
           charStart: tokenMeta.charStart,
           charEnd: tokenMeta.charEnd,
@@ -229,8 +231,8 @@ export default function GuideReader({
         }),
         ...(selectedText && { selectedText }),
         createdAt: Date.now(),
-        conventionalLabel,
-        decorations,
+        ...(conventionalLabel !== undefined ? { conventionalLabel } : {}),
+        ...(decorations !== undefined ? { decorations } : {}),
       });
       setPendingSelection(null);
     },
@@ -243,17 +245,20 @@ export default function GuideReader({
       if (!wiring || !before) {
         return;
       }
-      wiring.onSave({
+      const next: CodeAnnotation = {
         ...before,
         ...(text !== undefined && { text }),
         ...(suggestedCode !== undefined && { suggestedCode }),
         ...(originalCode !== undefined && { originalCode }),
         // null clears the label; undefined keeps it.
-        ...(conventionalLabel !== undefined && {
-          conventionalLabel: conventionalLabel ?? undefined,
-        }),
+        ...(conventionalLabel !== undefined &&
+          conventionalLabel !== null && { conventionalLabel }),
         ...(decorations !== undefined && { decorations }),
-      });
+      };
+      if (conventionalLabel === null) {
+        delete next.conventionalLabel;
+      }
+      wiring.onSave(next);
     },
     []
   );
@@ -335,16 +340,20 @@ export default function GuideReader({
     [files, getDiffRendererProps, revealFile]
   );
 
+  const generatorLabel = engineLabel(
+    snapshot.generator?.engine,
+    snapshot.generator?.model
+  );
+
   return (
     <GuideHostProvider value={host}>
       <GuideView
         guide={guide}
         reviewed={ticks}
         onToggleReviewed={toggle}
-        engineLabel={engineLabel(
-          snapshot.generator?.engine,
-          snapshot.generator?.model
-        )}
+        {...(generatorLabel !== undefined
+          ? { engineLabel: generatorLabel }
+          : {})}
         focusedFile={focusedFile}
         onFocusFile={setFocusedFile}
         sourceLine={sourceLine(snapshot)}

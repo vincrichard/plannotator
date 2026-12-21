@@ -156,11 +156,15 @@ async function spawnServer(name: string, extra: string[]): Promise<Server> {
     port: number;
     worlds: { waiting: string }[];
   };
+  const firstWorld = started.worlds[0];
+  if (!firstWorld) {
+    throw new Error("Expected a seeded world");
+  }
   return {
     child,
     port: started.port,
     dataDir,
-    thread: started.worlds[0].waiting,
+    thread: firstWorld.waiting,
   };
 }
 

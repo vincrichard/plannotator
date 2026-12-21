@@ -78,7 +78,7 @@ export function ListColumnEdge({ controls }: { controls?: string }) {
       {room && (
         <CollapsibleEdge
           label="List width"
-          controls={controls}
+          {...(controls !== undefined ? { controls } : {})}
           isDragging={resize.isDragging}
           resize={{
             value,

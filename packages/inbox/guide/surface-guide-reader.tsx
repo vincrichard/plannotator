@@ -88,12 +88,15 @@ export default function SurfaceGuideReader({
       { ...guide, reviewed: [...guide.reviewed] },
       files
     );
-    const list: Page[] = guide.sections.map((s, i) => ({
-      section: s,
-      files: resolved.sectionFiles[i] ?? [],
-      blocks: resolved.sectionBlocks?.[i],
-      reviewable: true,
-    }));
+    const list: Page[] = guide.sections.map((s, i) => {
+      const blocks = resolved.sectionBlocks?.[i];
+      return {
+        section: s,
+        files: resolved.sectionFiles[i] ?? [],
+        ...(blocks !== undefined ? { blocks } : {}),
+        reviewable: true,
+      };
+    });
     if (resolved.unplacedFiles.length > 0) {
       list.push({
         section: {
@@ -195,7 +198,7 @@ export default function SurfaceGuideReader({
                     toggle(i);
                   }}
                 >
-                  <Tick on={ticks[i]} />
+                  <Tick on={ticks[i] ?? false} />
                 </button>
               )}
             </li>
@@ -232,8 +235,12 @@ export default function SurfaceGuideReader({
           <GuideSectionCard
             section={page.section}
             files={page.files}
-            blocks={page.blocks}
-            focusedBlock={focusedBlock ?? page.blocks?.[0]?.id}
+            {...(page.blocks !== undefined ? { blocks: page.blocks } : {})}
+            {...(focusedBlock !== undefined
+              ? { focusedBlock }
+              : page.blocks?.[0]?.id !== undefined
+                ? { focusedBlock: page.blocks[0].id }
+                : {})}
             index={section}
             total={pages.length}
             showReviewed={false}
@@ -276,7 +283,7 @@ export default function SurfaceGuideReader({
                 toggle(section);
               }}
             >
-              <Tick on={ticks[section]} />
+              <Tick on={ticks[section] ?? false} />
               Reviewed
             </button>
           ) : (

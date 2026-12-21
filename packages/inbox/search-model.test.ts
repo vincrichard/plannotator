@@ -95,7 +95,8 @@ test('groups in the fixed order, empty ones left out, "Show all" while a group h
     recent: null,
   });
   expect(groups.map((g) => g.id)).toEqual(["threads", "messages", "decisions"]);
-  const more = groups[1].options.at(-1)!;
+  const messagesGroup = groups[1];
+  const more = messagesGroup?.options.at(-1);
   expect(more).toEqual({
     kind: "more",
     group: "messages",
@@ -106,7 +107,7 @@ test('groups in the fixed order, empty ones left out, "Show all" while a group h
   expect(
     moreLabel({ kind: "more", group: "messages", total: 1284, shown: 50 })
   ).toBe("Show 50 more");
-  expect(groups[1].total).toBe(23);
+  expect(messagesGroup?.total).toBe(23);
 });
 
 test("the recent view: recent searches, then the threads looked at last", () => {

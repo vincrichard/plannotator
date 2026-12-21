@@ -115,14 +115,13 @@ test("each agent is asked once: an agent asked before is left out, one that conn
 });
 
 test("an Inbox of 0.28.18 or older (no notes_asked): answered means nobody is asked; never answered means everyone", () => {
-  expect(ids(model({ notes_asked: undefined, notes_offered: true }))).toEqual(
-    []
-  );
-  expect(ids(model({ notes_asked: undefined, notes_offered: false }))).toEqual([
-    "codex",
-    "gemini",
-    "claude-code",
-  ]);
+  const legacy = (notes_offered: boolean): InboxAgentsModel => {
+    const m = model({ notes_offered });
+    delete m.notes_asked;
+    return m;
+  };
+  expect(ids(legacy(true))).toEqual([]);
+  expect(ids(legacy(false))).toEqual(["codex", "gemini", "claude-code"]);
 });
 
 test("PLANNOTATOR_INBOX_NOTES=0: nobody is asked", () => {

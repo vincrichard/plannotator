@@ -1,16 +1,13 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "skipLibCheck": true,
     "types": ["node"],
-    "moduleResolution": "bundler",
-    "isolatedModules": true,
-    "moduleDetection": "force",
     "allowJs": true,
     "jsx": "react-jsx",
+    "resolveJsonModule": true,
     "paths": {
+      "vite": ["./node_modules/vite"],
       "@plannotator/ui/*": ["../../packages/ui/*"],
       "@plannotator/inbox": ["../../packages/inbox/index.ts"],
       "@plannotator/inbox/*": ["../../packages/inbox/*"],
@@ -20,8 +17,12 @@
       ],
       "#search-palette": ["../../packages/inbox/search/search-palette.tsx"]
     },
-    "allowImportingTsExtensions": true,
-    "noEmit": true
+    "allowImportingTsExtensions": true
   },
-  "include": ["index.tsx", "surface.tsx"]
+  "include": [
+    "index.tsx",
+    "surface.tsx",
+    "vite.config.ts",
+    "vite.surface.config.ts"
+  ]
 }

@@ -873,9 +873,13 @@ describe("the rules", () => {
     expect(unseenArrivals(messages, 8)).toEqual([]);
     expect(unseenArrivals(messages, null)).toEqual([]);
     expect(latestAgentSeq({ messages })).toBe(8);
-    expect(
-      latestAgentSeq({ messages: [{ ...messages[0], seq: undefined }] })
-    ).toBeNull();
+    const first = messages[0];
+    if (!first) {
+      throw new Error("Expected first message");
+    }
+    const withoutSeq = { ...first };
+    delete withoutSeq.seq;
+    expect(latestAgentSeq({ messages: [withoutSeq] })).toBeNull();
   });
 
   test("the look goes as far as every arrival up to it was seen", () => {

@@ -159,14 +159,14 @@ describe.if(hasDom)("the wide list", () => {
       const r = rowEl(el, id);
       const cells = [...r.children];
       expect(cells.length).toBe(5);
-      expect(cells[0].className).toBe("ib-p");
-      expect(cells[0].textContent).toBe("billing-svc");
-      expect(cells[2].className).toBe("ib-subj");
+      expect(cells[0]?.className).toBe("ib-p");
+      expect(cells[0]?.textContent).toBe("billing-svc");
+      expect(cells[2]?.className).toBe("ib-subj");
       // The badge sits in its own column, never inside the subject cell.
-      expect(cells[2].querySelector(".ib-badge")).toBeNull();
+      expect(cells[2]?.querySelector(".ib-badge")).toBeNull();
     }
     expect(
-      rowEl(el, "msg_stop").children[1].querySelector(".ib-badge")!.textContent
+      rowEl(el, "msg_stop").children[1]?.querySelector(".ib-badge")?.textContent
     ).toBe("Stopped");
   });
 
@@ -199,9 +199,9 @@ describe.if(hasDom)("the wide list", () => {
       ["msg_hold", "Holds up 2"],
     ] as const) {
       const subj = rowEl(el, id).querySelector(".ib-subj")!;
-      expect(subj.children[0].className).toBe("ib-badge");
-      expect(subj.children[0].textContent).toBe(badge);
-      expect(subj.children[1].className).toBe("ib-mk");
+      expect(subj.children[0]?.className).toBe("ib-badge");
+      expect(subj.children[0]?.textContent).toBe(badge);
+      expect(subj.children[1]?.className).toBe("ib-mk");
     }
     // The thread chip and the guided review mark stay in the subject cell.
     const wait = rowEl(el, "msg_wait").querySelector(".ib-subj")!;

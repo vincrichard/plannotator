@@ -27,8 +27,8 @@ export const inboxSearchShortcuts = defineShortcutScope({
   },
 });
 
-export const OPEN_SEARCH_BINDING =
-  inboxSearchShortcuts.shortcuts.openSearch.bindings[0];
+export const OPEN_SEARCH_BINDING: string =
+  inboxSearchShortcuts.shortcuts.openSearch.bindings[0] ?? "Mod+K";
 
 type KeyEventLike = Pick<
   KeyboardEvent,

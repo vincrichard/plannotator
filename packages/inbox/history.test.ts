@@ -25,7 +25,7 @@ function fakeHistory(): HistoryLike & {
     backs: 0,
     queued: 0,
     get state() {
-      return h.entries[h.index].state;
+      return h.entries[h.index]?.state ?? null;
     },
     pushState(state: unknown, _title: string, url?: string | URL | null) {
       h.entries.splice(h.index + 1);
@@ -53,7 +53,7 @@ describe("the history stack", () => {
     expect(backTo("", h)).toBe(true);
     h.land();
     expect(h.index).toBe(0);
-    expect(h.entries[h.index].url).toBe("/");
+    expect(h.entries[h.index]?.url).toBe("/");
   });
 
   test("a file goes back to its thread, then the thread to the list", () => {

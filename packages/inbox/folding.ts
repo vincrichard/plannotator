@@ -29,16 +29,14 @@ import type { QuestionAnswer } from "@plannotator/core/question-block";
  * carries no seqs (an older Inbox): nothing is new then.
  */
 export function lookBoundary(thread: InboxThread): number | null {
-  if (
-    thread.messages.length === 0 ||
-    thread.messages.some((m) => typeof m.seq !== "number")
-  ) {
+  const first = thread.messages[0];
+  if (!first || thread.messages.some((m) => typeof m.seq !== "number")) {
     return null;
   }
-  let seen = thread.messages[0].person_seen_seq ?? 0;
+  let seen = first.person_seen_seq ?? 0;
   for (const message of thread.messages) {
-    if (isPersonReply(message)) {
-      seen = Math.max(seen, message.seq!);
+    if (isPersonReply(message) && typeof message.seq === "number") {
+      seen = Math.max(seen, message.seq);
     }
   }
   return seen;
@@ -49,8 +47,9 @@ export function lastNonNote(
   messages: readonly InboxMessageWire[]
 ): InboxMessageWire | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (!isInboxNote(messages[i])) {
-      return messages[i];
+    const message = messages[i];
+    if (message && !isInboxNote(message)) {
+      return message;
     }
   }
   return undefined;
@@ -271,8 +270,9 @@ export function foldSnippet(
     return { kind: "answers", parts: answeredParts(questions) };
   }
   const words = firstWords(message.body);
-  if (!words && questions.length > 0) {
-    return { kind: "words", text: plainPrompt(questions[0].prompt) };
+  const firstQuestion = questions[0];
+  if (!words && firstQuestion) {
+    return { kind: "words", text: plainPrompt(firstQuestion.prompt) };
   }
   return { kind: "words", text: words };
 }

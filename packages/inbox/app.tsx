@@ -224,7 +224,10 @@ function routeOf(fullHash: string): Route {
 function hashOf(route: Route): string {
   let hash = "";
   if (route.page === "settings") {
-    hash = settingsHash({ section: route.section ?? null, pair: route.pair });
+    hash = settingsHash({
+      section: route.section ?? null,
+      ...(route.pair !== undefined ? { pair: route.pair } : {}),
+    });
   } else if (route.page === "whats-new") {
     hash = new URLSearchParams({ "whats-new": route.version ?? "" }).toString();
   } else if (route.page === "decisions") {
@@ -2296,7 +2299,7 @@ function Inbox() {
         onToggleNotifications={(next) => void notifications.setEnabled(next)}
         onDeleteThread={deleteThread}
         onDeleteProject={deleteProject}
-        sound={settings?.sound ? sound : undefined}
+        {...(settings?.sound ? { sound } : {})}
         archived={
           <ArchivedBlock
             refreshKey={latest?.cursor ?? null}
@@ -2480,9 +2483,12 @@ function Inbox() {
             sent={openThreadRow?.sent ?? null}
             row={openThreadRow}
             onMarkRead={(read) => void markRead(thread.thread_id, read)}
-            onArchive={(next) =>
-              void archive(thread.thread_id, thread.messages[0].id, next)
-            }
+            onArchive={(next) => {
+              const rootId = thread.messages[0]?.id;
+              if (rootId) {
+                void archive(thread.thread_id, rootId, next);
+              }
+            }}
             replyRequest={replyFor}
             onReplyOpened={() => {
               setReplyFor(null);
@@ -2526,7 +2532,9 @@ function Inbox() {
                 : null
             }
             onLanded={landed}
-            lookSeq={look?.threadId === thread.thread_id ? look.seq : undefined}
+            {...(look?.threadId === thread.thread_id
+              ? { lookSeq: look.seq }
+              : {})}
             seenThrough={
               look?.threadId === thread.thread_id ? look.through : null
             }

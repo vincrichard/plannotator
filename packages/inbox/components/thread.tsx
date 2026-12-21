@@ -270,7 +270,10 @@ export function sendTargetsOf(
     thread.messages.filter((m) => m.author.kind === "agent").at(-1) ??
     thread.messages[0];
   const last = targets.at(-1)?.message;
-  if (!last || (last.id !== latest.id && !sameSession(last, latest))) {
+  if (
+    latest &&
+    (!last || (last.id !== latest.id && !sameSession(last, latest)))
+  ) {
     targets.push({ message: latest, questions: [], skips: false });
   }
   return targets;
@@ -736,7 +739,7 @@ export function ThreadPane({
   onLanded,
 }: ThreadPaneProps) {
   const root = thread.messages[0];
-  const asker = agentName(root.author);
+  const asker = root ? agentName(root.author) : "Agent";
   // Archived (resolved). What an agent wrote after the archive line behaves as
   // an open thread's: its questions are live, Reply goes to it, its files take
   // comments; the thread stays archived. `resolved` is the thread with nothing
@@ -1022,7 +1025,9 @@ export function ThreadPane({
       );
       setHeaderFiles({
         threadId: thread.thread_id,
-        open: new Set([...headerOpen].filter((id) => id === last.id)),
+        open: new Set(
+          [...headerOpen].filter((id) => last !== undefined && id === last.id)
+        ),
       });
       announce("Earlier messages folded");
     } else {
@@ -1281,11 +1286,12 @@ export function ThreadPane({
     const sessions = now?.sessions ?? [];
     setBox({ open: false, text: "" });
     setRoute(CLOSED_ROUTE);
+    const onlySession = sessions.length === 1 ? sessions[0] : undefined;
     setNewMessage(
       sessions.length === 0
         ? { kind: "none" }
-        : sessions.length === 1
-          ? { kind: "compose", target: sessions[0] }
+        : onlySession
+          ? { kind: "compose", target: onlySession }
           : { kind: "pick" }
     );
   };
@@ -1585,6 +1591,9 @@ export function ThreadPane({
       ]),
     }));
     const first = added[0];
+    if (!first) {
+      return;
+    }
     const asks = added.some((m) =>
       (m.questions ?? []).some((q) => q.state === "open")
     );
@@ -2271,6 +2280,9 @@ export function ThreadPane({
       onArchive(next);
       return;
     }
+    if (!root) {
+      return;
+    }
     try {
       await inboxApi.resolve(root.id, next);
       await onChanged();
@@ -2303,7 +2315,7 @@ export function ThreadPane({
       ? redirectedName(to, askedBy(message))
       : hostName(to.host);
   const delivered =
-    last.author.kind === "person"
+    last?.author.kind === "person"
       ? last.to
         ? last.delivery
           ? {
@@ -2333,7 +2345,7 @@ export function ThreadPane({
 
   const waitingHoldsUp = [
     ...new Set(
-      lastAgent.questions
+      lastAgent?.questions
         ?.filter((q) => q.state === "open")
         .flatMap((q) => q.holds_up) ?? []
     ),
@@ -2351,7 +2363,7 @@ export function ThreadPane({
     !route.open &&
     !(guard && staleQuestions.length > 0) &&
     newMessage?.kind !== "compose" &&
-    (box.open || waiting || last.author.kind !== "person");
+    (box.open || waiting || last?.author.kind !== "person");
 
   const routeChoice = asking ? (
     <RouteChoice
@@ -2641,32 +2653,36 @@ export function ThreadPane({
               )}
             </div>
           )}
-          {!one && (
-            <div className="ib-tmeta" data-thread-meta="">
-              <span>{plural(thread.messages.length, "message")}</span>
-              <span className="ib-tdot" aria-hidden="true" />
-              <span>
-                {spanWords(
-                  root.created_at,
-                  thread.messages[thread.messages.length - 1].created_at
-                )}
-              </span>
-              {showNew && (
-                <>
+          {!one &&
+            root &&
+            (() => {
+              const tail = thread.messages.at(-1);
+              if (!tail) {
+                return null;
+              }
+              return (
+                <div className="ib-tmeta" data-thread-meta="">
+                  <span>{plural(thread.messages.length, "message")}</span>
                   <span className="ib-tdot" aria-hidden="true" />
-                  <b>{fresh.size} new since you looked</b>
-                </>
-              )}
-            </div>
-          )}
+                  <span>{spanWords(root.created_at, tail.created_at)}</span>
+                  {showNew && (
+                    <>
+                      <span className="ib-tdot" aria-hidden="true" />
+                      <b>{fresh.size} new since you looked</b>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
           {thread.messages.flatMap((message, index) => {
             const before: React.ReactNode[] = [];
             // The middle of a long read run: one "N earlier messages" in place of its messages.
             const run = fold.hidden.findIndex(
               (ids, i) => !fold.revealed.has(i) && ids[0] === message.id
             );
-            if (run !== -1) {
-              const n = fold.hidden[run].length;
+            const runIds = run !== -1 ? fold.hidden[run] : undefined;
+            if (runIds) {
+              const n = runIds.length;
               before.push(
                 <div
                   className="ib-mfold"
@@ -2720,7 +2736,7 @@ export function ThreadPane({
             const open = one || !fold.folded.has(message.id);
             if (!open) {
               const holdings = holdingsOf(message, {
-                delivered: isDelivered(message, root),
+                delivered: root ? isDelivered(message, root) : false,
                 picked: (q) => {
                   const id = `${message.id}/${q.key}`;
                   return pending.has(id)
@@ -3391,7 +3407,9 @@ export function ThreadPane({
             <NewMessagePopover
               thread={thread}
               asker={asker}
-              askerHost={root.author.kind === "agent" ? root.author.host : null}
+              askerHost={
+                root?.author.kind === "agent" ? root.author.host : null
+              }
               live={live}
               mode={newMessage}
               onPick={(target) => {
@@ -3465,12 +3483,12 @@ export function ThreadPane({
           }}
           focusId={file!.focus}
           focusRequest={paneFocus}
-          readOnly={
-            !liveMessage(
+          readOnly={(() => {
+            const owner =
               thread.messages.find((m) => m.id === openAttachment.message_id) ??
-                root
-            )
-          }
+              root;
+            return owner ? !liveMessage(owner) : true;
+          })()}
           onSaved={saveRecord}
           onRemoved={dropRecord}
           onOpenAt={(attachmentId, version, focus) => {

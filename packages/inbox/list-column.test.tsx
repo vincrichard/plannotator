@@ -144,7 +144,7 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {
       for (let i = observed.length - 1; i >= 0; i--) {
-        if (observed[i].callback === this.callback) {
+        if (observed[i]?.callback === this.callback) {
           observed.splice(i, 1);
         }
       }

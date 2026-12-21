@@ -672,11 +672,11 @@ test.skipIf(!hasDom)(
       `/api/inbox/messages/${ids.mixed}/reply`,
       `/api/inbox/messages/${ids.update}/reply`,
     ]);
-    expect(replies[0].body).toMatchObject({
+    expect(replies[0]?.body).toMatchObject({
       words: "",
       skip_unanswered: true,
     });
-    expect(replies[1].body).toMatchObject({
+    expect(replies[1]?.body).toMatchObject({
       words: "Thanks, carry on.",
       questions: [],
     });
@@ -741,7 +741,7 @@ test.skipIf(!hasDom)(
     expect(replies.map((p) => p.path)).toEqual([
       `/api/inbox/messages/${ids.same}/reply`,
     ]);
-    expect(replies[0].body).toMatchObject({
+    expect(replies[0]?.body).toMatchObject({
       words: "Ship it as it is.",
       questions: [],
       skip_unanswered: true,
@@ -749,9 +749,9 @@ test.skipIf(!hasDom)(
     // On the server: one person message, the skip and the words together.
     const mine = await personMessages(ids.same);
     expect(mine).toHaveLength(1);
-    expect(mine[0].reply_to).toBe(ids.same);
-    expect(mine[0].body).toStartWith("Skipped 1 question.");
-    expect(mine[0].body).toContain("Ship it as it is.");
+    expect(mine[0]?.reply_to).toBe(ids.same);
+    expect(mine[0]?.body).toStartWith("Skipped 1 question.");
+    expect(mine[0]?.body).toContain("Ship it as it is.");
     expect((await questionStates(ids.same)).map((q) => q.state)).toEqual([
       "sent",
     ]);
@@ -776,11 +776,13 @@ test.skipIf(!hasDom)(
     expect(replies.map((p) => p.path)).toEqual([
       `/api/inbox/messages/${ids.picked}/reply`,
     ]);
-    expect(replies[0].body).toMatchObject({
+    expect(replies[0]?.body).toMatchObject({
       words: "",
       skip_unanswered: true,
     });
-    expect((replies[0].body.questions as unknown[]).length).toBe(1);
+    expect(
+      Array.isArray(replies[0]?.body.questions) ? replies[0].body.questions : []
+    ).toHaveLength(1);
     expect(await personMessages(ids.picked)).toHaveLength(1);
     expect((await questionStates(ids.picked)).map((q) => q.state)).toEqual([
       "sent",
@@ -808,7 +810,7 @@ test.skipIf(!hasDom)(
     expect(replies.map((p) => p.path)).toEqual([
       `/api/inbox/messages/${ids.sameUpdate}/reply`,
     ]);
-    expect(replies[0].body).toMatchObject({
+    expect(replies[0]?.body).toMatchObject({
       words: "Still deciding.",
       questions: [],
       skip_unanswered: false,

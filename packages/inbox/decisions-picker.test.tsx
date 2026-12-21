@@ -150,20 +150,25 @@ beforeAll(async () => {
   const started = JSON.parse(line.trim()) as { port: number; worlds: World[] };
   port = started.port;
   worlds = started.worlds;
+  const w0 = worldAt(0);
+  const w2 = worldAt(2);
 
   // billing-0: both stopped questions record a decision (2 waiting); the waiting question is answered and sent with its switch on (1 settled).
-  for (const q of await questions(worlds[0].stopped)) {
-    await post(`/api/inbox/messages/${worlds[0].stopped}/decision`, {
+  for (const q of await questions(w0.stopped)) {
+    await post(`/api/inbox/messages/${w0.stopped}/decision`, {
       key: q.key,
       recording: true,
     });
   }
-  const [ask] = await questions(worlds[0].waiting);
-  await post(`/api/inbox/messages/${worlds[0].waiting}/decision`, {
+  const [ask] = await questions(w0.waiting);
+  if (!ask) {
+    throw new Error("Expected waiting question in billing-0");
+  }
+  await post(`/api/inbox/messages/${w0.waiting}/decision`, {
     key: ask.key,
     recording: true,
   });
-  await post(`/api/inbox/messages/${worlds[0].waiting}/picks`, {
+  await post(`/api/inbox/messages/${w0.waiting}/picks`, {
     questions: [
       {
         key: ask.key,
@@ -178,17 +183,28 @@ beforeAll(async () => {
       },
     ],
   });
-  await post(`/api/inbox/messages/${worlds[0].waiting}/reply`, {
+  await post(`/api/inbox/messages/${w0.waiting}/reply`, {
     idempotency_key: "picker-send",
     questions: [{ key: ask.key, revision: ask.revision + 1 }],
   });
   // billing-2: one question waiting.
-  const [two] = await questions(worlds[2].waiting);
-  await post(`/api/inbox/messages/${worlds[2].waiting}/decision`, {
+  const [two] = await questions(w2.waiting);
+  if (!two) {
+    throw new Error("Expected waiting question in billing-2");
+  }
+  await post(`/api/inbox/messages/${w2.waiting}/decision`, {
     key: two.key,
     recording: true,
   });
 });
+
+function worldAt(index: number): World {
+  const world = worlds[index];
+  if (!world) {
+    throw new Error(`Expected world at index ${index}`);
+  }
+  return world;
+}
 
 afterAll(async () => {
   if (!hasDom) {
@@ -301,7 +317,10 @@ const press = (target: HTMLElement, key: string) => {
 test.skipIf(!hasDom)(
   "the switch names the project and its counts, and the list shows every project's folder and counts from the server",
   async () => {
-    const el = await renderDecisions(worlds[0].project);
+    const w0 = worldAt(0);
+    const w1 = worldAt(1);
+    const w2 = worldAt(2);
+    const el = await renderDecisions(w0.project);
     expect(trigger(el).getAttribute("aria-label")).toBe(
       "Project: billing-0, 2 waiting · 1 settled"
     );
@@ -331,69 +350,68 @@ test.skipIf(!hasDom)(
     expect(options.map((o) => o.getAttribute("data-project-option"))).toEqual(
       worlds.map((w) => w.project)
     );
-    expect(option(el, worlds[0].project).getAttribute("aria-label")).toBe(
+    expect(option(el, w0.project).getAttribute("aria-label")).toBe(
       "billing-0, ~/projects/billing-0, 2 waiting · 1 settled"
     );
-    expect(option(el, worlds[1].project).getAttribute("aria-label")).toBe(
+    expect(option(el, w1.project).getAttribute("aria-label")).toBe(
       "billing-1, ~/projects/billing-1, No decisions yet"
     );
-    expect(option(el, worlds[2].project).getAttribute("aria-label")).toBe(
+    expect(option(el, w2.project).getAttribute("aria-label")).toBe(
       "billing-2, ~/projects/billing-2, 1 waiting"
     );
     // What a sighted reader sees: the counts drawn per row, the folder muted under the name.
     expect(
-      option(el, worlds[0].project).querySelector('[data-count="waiting"]')
+      option(el, w0.project).querySelector('[data-count="waiting"]')
         ?.textContent
     ).toBe("2 waiting");
     expect(
-      option(el, worlds[0].project).querySelector('[data-count="settled"]')
+      option(el, w0.project).querySelector('[data-count="settled"]')
         ?.textContent
     ).toBe("1 settled");
-    expect(option(el, worlds[1].project).textContent).toContain(
-      "No decisions yet"
-    );
+    expect(option(el, w1.project).textContent).toContain("No decisions yet");
     expect(
-      option(el, worlds[2].project).querySelector('[data-count="settled"]')
+      option(el, w2.project).querySelector('[data-count="settled"]')
     ).toBeNull();
     expect(
-      option(el, worlds[2].project).querySelector(".ib-ppick-p")?.textContent
+      option(el, w2.project).querySelector(".ib-ppick-p")?.textContent
     ).toBe("~/projects/billing-2");
     // The current project is checked and takes focus.
-    expect(option(el, worlds[0].project).getAttribute("aria-selected")).toBe(
-      "true"
-    );
+    expect(option(el, w0.project).getAttribute("aria-selected")).toBe("true");
     expect(
       options.filter((o) => o.getAttribute("aria-selected") === "true")
     ).toHaveLength(1);
-    expect(document.activeElement).toBe(option(el, worlds[0].project));
+    expect(document.activeElement).toBe(option(el, w0.project));
   }
 );
 
 test.skipIf(!hasDom)(
   "the keyboard: arrows, Home, End and type-ahead move; Enter picks, the route follows and focus returns to the button",
   async () => {
-    const el = await renderDecisions(worlds[0].project);
+    const w0 = worldAt(0);
+    const w1 = worldAt(1);
+    const w2 = worldAt(2);
+    const el = await renderDecisions(w0.project);
     trigger(el).focus();
     press(trigger(el), "ArrowDown");
     expect(list(el)).not.toBeNull();
-    expect(document.activeElement).toBe(option(el, worlds[0].project));
+    expect(document.activeElement).toBe(option(el, w0.project));
     press(document.activeElement as HTMLElement, "ArrowDown");
-    expect(document.activeElement).toBe(option(el, worlds[1].project));
+    expect(document.activeElement).toBe(option(el, w1.project));
     press(document.activeElement as HTMLElement, "End");
-    expect(document.activeElement).toBe(option(el, worlds[2].project));
+    expect(document.activeElement).toBe(option(el, w2.project));
     press(document.activeElement as HTMLElement, "ArrowDown");
-    expect(document.activeElement).toBe(option(el, worlds[2].project));
+    expect(document.activeElement).toBe(option(el, w2.project));
     press(document.activeElement as HTMLElement, "Home");
-    expect(document.activeElement).toBe(option(el, worlds[0].project));
+    expect(document.activeElement).toBe(option(el, w0.project));
     // Type-ahead: "billing-1" typed quickly lands on billing-1.
     for (const key of "billing-1") {
       press(document.activeElement as HTMLElement, key);
     }
-    expect(document.activeElement).toBe(option(el, worlds[1].project));
+    expect(document.activeElement).toBe(option(el, w1.project));
     press(document.activeElement as HTMLElement, "ArrowDown");
     press(document.activeElement as HTMLElement, "Enter");
     expect(list(el)).toBeNull();
-    expect(window.location.hash).toBe(`#decisions=${worlds[2].project}`);
+    expect(window.location.hash).toBe(`#decisions=${w2.project}`);
     expect(document.activeElement).toBe(trigger(el));
     await until(
       () =>
@@ -408,7 +426,10 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "Escape closes the list without a change and puts focus back on the button; a press outside closes it too",
   async () => {
-    const el = await renderDecisions(worlds[1].project);
+    const w0 = worldAt(0);
+    const w1 = worldAt(1);
+    const w2 = worldAt(2);
+    const el = await renderDecisions(w1.project);
     expect(trigger(el).getAttribute("aria-label")).toBe(
       "Project: billing-1, No decisions yet"
     );
@@ -416,12 +437,12 @@ test.skipIf(!hasDom)(
       trigger(el).click();
     });
     press(document.activeElement as HTMLElement, "ArrowDown");
-    expect(document.activeElement).toBe(option(el, worlds[2].project));
+    expect(document.activeElement).toBe(option(el, w2.project));
     press(document.activeElement as HTMLElement, "Escape");
     expect(list(el)).toBeNull();
     expect(document.activeElement).toBe(trigger(el));
     expect(trigger(el).getAttribute("aria-expanded")).toBe("false");
-    expect(window.location.hash).toBe(`#decisions=${worlds[1].project}`);
+    expect(window.location.hash).toBe(`#decisions=${w1.project}`);
 
     act(() => {
       trigger(el).click();
@@ -433,16 +454,16 @@ test.skipIf(!hasDom)(
       );
     });
     expect(list(el)).toBeNull();
-    expect(window.location.hash).toBe(`#decisions=${worlds[1].project}`);
+    expect(window.location.hash).toBe(`#decisions=${w1.project}`);
 
     // A click on a row picks it.
     act(() => {
       trigger(el).click();
     });
     act(() => {
-      option(el, worlds[0].project).click();
+      option(el, w0.project).click();
     });
-    expect(window.location.hash).toBe(`#decisions=${worlds[0].project}`);
+    expect(window.location.hash).toBe(`#decisions=${w0.project}`);
     await until(
       () =>
         trigger(el).getAttribute("aria-label") ===
@@ -455,7 +476,8 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "the press that closes the list never also opens what lay under it; the next press works as usual",
   async () => {
-    const el = await renderDecisions(worlds[0].project);
+    const w0 = worldAt(0);
+    const el = await renderDecisions(w0.project);
     await until(
       () =>
         el.querySelector(
@@ -476,7 +498,7 @@ test.skipIf(!hasDom)(
       primaryPress(row());
     });
     expect(list(el)).toBeNull();
-    expect(window.location.hash).toBe(`#decisions=${worlds[0].project}`);
+    expect(window.location.hash).toBe(`#decisions=${w0.project}`);
     expect(el.querySelector("[data-decision-pane]")).toBeNull();
     // The list is closed now: the next press opens the decision.
     act(() => {
@@ -489,7 +511,8 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "a press that makes no click (a right click, a cancelled touch) never eats a later keyboard click",
   async () => {
-    const el = await renderDecisions(worlds[0].project);
+    const w0 = worldAt(0);
+    const el = await renderDecisions(w0.project);
     await until(
       () =>
         el.querySelector(
@@ -536,7 +559,7 @@ test.skipIf(!hasDom)(
     expect(window.location.hash).toStartWith("#thread=");
 
     // A touch that turns into a scroll: pointerdown, pointercancel, no click. The swallower disarms on the next tick.
-    window.location.hash = `#decisions=${worlds[0].project}`;
+    window.location.hash = `#decisions=${w0.project}`;
     await until(
       () =>
         el.querySelector(
@@ -574,7 +597,9 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "the browser's Back, or any route change, closes the list",
   async () => {
-    const el = await renderDecisions(worlds[0].project);
+    const w0 = worldAt(0);
+    const w2 = worldAt(2);
+    const el = await renderDecisions(w0.project);
     act(() => {
       trigger(el).click();
     });
@@ -590,7 +615,7 @@ test.skipIf(!hasDom)(
     expect(list(el)).not.toBeNull();
     // The route moves to another project under the open list (as Back does on a phone).
     act(() => {
-      window.history.replaceState(null, "", `#decisions=${worlds[2].project}`);
+      window.history.replaceState(null, "", `#decisions=${w2.project}`);
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     await until(
@@ -607,21 +632,24 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "type-ahead: the same letter again cycles through the projects it starts; a space while typing never picks",
   async () => {
-    const el = await renderDecisions(worlds[0].project);
+    const w0 = worldAt(0);
+    const w1 = worldAt(1);
+    const w2 = worldAt(2);
+    const el = await renderDecisions(w0.project);
     act(() => {
       trigger(el).click();
     });
-    expect(document.activeElement).toBe(option(el, worlds[0].project));
+    expect(document.activeElement).toBe(option(el, w0.project));
     press(document.activeElement as HTMLElement, "b");
-    expect(document.activeElement).toBe(option(el, worlds[1].project));
+    expect(document.activeElement).toBe(option(el, w1.project));
     press(document.activeElement as HTMLElement, "b");
-    expect(document.activeElement).toBe(option(el, worlds[2].project));
+    expect(document.activeElement).toBe(option(el, w2.project));
     press(document.activeElement as HTMLElement, "b");
-    expect(document.activeElement).toBe(option(el, worlds[0].project));
+    expect(document.activeElement).toBe(option(el, w0.project));
     // "b", then a space inside the window: part of a name being typed, not a pick.
     press(document.activeElement as HTMLElement, " ");
     expect(list(el)).not.toBeNull();
-    expect(window.location.hash).toBe(`#decisions=${worlds[0].project}`);
+    expect(window.location.hash).toBe(`#decisions=${w0.project}`);
     // Once the typing has lapsed, Space picks again.
     await act(async () => {
       await new Promise((r) => setTimeout(r, 700));
@@ -629,7 +657,7 @@ test.skipIf(!hasDom)(
     press(document.activeElement as HTMLElement, "ArrowDown");
     press(document.activeElement as HTMLElement, " ");
     expect(list(el)).toBeNull();
-    expect(window.location.hash).toBe(`#decisions=${worlds[1].project}`);
+    expect(window.location.hash).toBe(`#decisions=${w1.project}`);
   }
 );
 
@@ -665,13 +693,17 @@ test.skipIf(!hasDom)(
     const picks: string[] = [];
     host = document.createElement("div");
     document.body.append(host);
-    const draw = (current: number) => {
+    const draw = (current: 0 | 1) => {
+      const selected = projects[current];
+      if (!selected) {
+        throw new Error(`Expected project at index ${current}`);
+      }
       act(() => {
         root ??= createRoot(host!);
         root.render(
           <DecisionsProjectPicker
             projects={projects}
-            current={projects[current]}
+            current={selected}
             counts={counts}
             home="/home/me"
             phone

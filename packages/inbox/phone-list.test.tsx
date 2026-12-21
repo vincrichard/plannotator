@@ -151,6 +151,9 @@ function lines(
   const r = el.querySelector<HTMLElement>(`.ib-mrow[data-thread-id="${id}"]`);
   expect(r).not.toBeNull();
   const [m1, m2, m3] = [...r!.children] as HTMLElement[];
+  if (!m1 || !m2) {
+    throw new Error(`Expected two lines in phone row ${id}`);
+  }
   expect(m1.className).toBe("ib-m1");
   expect(m2.className).toBe("ib-m2");
   return {

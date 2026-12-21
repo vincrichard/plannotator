@@ -167,7 +167,8 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
   const nextLabel = next
     ? `Next attachment: ${next.attachment.name}`
     : "Next attachment";
-  const label = `${index + 1} of ${total}, ${current.attachment.name}. Show all attachments`;
+  const currentName = current?.attachment.name ?? "";
+  const label = `${index + 1} of ${total}, ${currentName}. Show all attachments`;
 
   const list = menuOpen && (
     <div
@@ -180,7 +181,8 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
       data-step-list=""
     >
       {steps.map((step, i) => {
-        const group = i === 0 || steps[i - 1].messageId !== step.messageId;
+        const prevStep = i > 0 ? steps[i - 1] : undefined;
+        const group = !prevStep || prevStep.messageId !== step.messageId;
         const { attachment } = step;
         const count = props.annotationCounts.get(attachment.path) ?? 0;
         const changed = changedLine(attachment, true);
@@ -378,7 +380,7 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
             ·
           </span>
           <span className="ib-stepnm" data-step-name="">
-            <FileName name={current.attachment.name} />
+            <FileName name={currentName} />
           </span>
           <Icon name="chevD" size={13} />
         </button>

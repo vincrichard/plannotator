@@ -303,8 +303,9 @@ export function useInboxNotifications(options: {
     }
     let text: { title: string; body: string };
     let open: () => void;
-    if (away.current.size === 1) {
-      const [threadId, author] = [...threads][0];
+    const singleEntry = away.current.size === 1 ? [...threads][0] : undefined;
+    if (singleEntry) {
+      const [threadId, author] = singleEntry;
       const row = rows.get(threadId);
       text = threadNotificationText({
         project: row?.project.name ?? "Plannotator Inbox",

@@ -58,7 +58,12 @@ function ArtefactView({ artefact }: { artefact: Artefact }) {
       </div>
     );
   }
-  return <CodeBox text={artefact.text} label={artefact.label} />;
+  return (
+    <CodeBox
+      text={artefact.text}
+      {...(artefact.label !== undefined ? { label: artefact.label } : {})}
+    />
+  );
 }
 
 function Another({ summary, body }: { summary: string; body?: Artefact }) {
@@ -111,6 +116,9 @@ export function ConnectPicker({
 }: ConnectPickerProps) {
   const [selected, setSelected] = useState<HarnessId>(initial);
   const harness = harnesses.find((h) => h.id === selected) ?? harnesses[0];
+  if (!harness) {
+    return null;
+  }
   const panel = harnessPanel(harness.id, context);
   return (
     <div className={`ib-connect${compact ? " ib-compact" : ""}`}>
@@ -137,7 +145,12 @@ export function ConnectPicker({
         ))}
         {panel.note && <p className="ib-cnote">{panel.note}</p>}
         {panel.another && (
-          <Another summary={panel.another.summary} body={panel.another.body} />
+          <Another
+            summary={panel.another.summary}
+            {...(panel.another.body !== undefined
+              ? { body: panel.another.body }
+              : {})}
+          />
         )}
       </div>
     </div>

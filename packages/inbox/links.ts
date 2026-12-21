@@ -129,8 +129,9 @@ export function attachmentForLink<T extends LinkableAttachment>(
     const named = attachments.filter(
       (attachment) => attachment.name === candidate
     );
-    if (named.length === 1) {
-      return named[0];
+    const only = named[0];
+    if (named.length === 1 && only !== undefined) {
+      return only;
     }
   }
   return null;

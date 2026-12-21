@@ -19,7 +19,12 @@ import {
   recordTag,
 } from "./attachments";
 
-const comments: CodeAnnotation[] = [
+const comments: [
+  CodeAnnotation,
+  CodeAnnotation,
+  CodeAnnotation,
+  CodeAnnotation,
+] = [
   {
     id: "a",
     type: "comment",

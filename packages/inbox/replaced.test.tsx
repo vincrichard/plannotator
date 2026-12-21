@@ -130,9 +130,22 @@ function message(
 
 const PICK = "Fail the job and send it to the dead-letter queue";
 
+function questionAt(
+  questions: readonly InboxQuestion[] | undefined,
+  index: number
+): InboxQuestion {
+  const q = questions?.[index];
+  if (!q) {
+    throw new Error(`Expected question at index ${index}`);
+  }
+  return q;
+}
+
 /** The thread before the replacement: question 1 picked at 10:51, not sent. */
 function before(): InboxThread {
-  const [q1, q2] = questionsOf(M1, BODY1);
+  const qs = questionsOf(M1, BODY1);
+  const q1 = questionAt(qs, 0);
+  const q2 = questionAt(qs, 1);
   const picked: InboxQuestion = {
     ...q1,
     state: "picked",
@@ -159,9 +172,10 @@ function before(): InboxThread {
 /** After: the agent replaced question 1 with the queue question (or withdrew the whole message). */
 function after(kind: "replace" | "withdraw"): InboxThread {
   const base = before();
-  const [q1, q2] = base.messages[0].questions!;
+  const q1 = questionAt(base.messages[0]?.questions, 0);
+  const q2 = questionAt(base.messages[0]?.questions, 1);
   if (kind === "replace") {
-    const [qn] = questionsOf(M2, BODY2);
+    const qn = questionAt(questionsOf(M2, BODY2), 0);
     const old: InboxQuestion = {
       ...q1,
       state: "superseded",
@@ -311,7 +325,8 @@ test.skipIf(!hasDom)(
   async () => {
     const thread = after("replace");
     const el = await render(thread);
-    const [q1, q2] = thread.messages[0].questions!;
+    const q1 = questionAt(thread.messages[0]?.questions, 0);
+    const q2 = questionAt(thread.messages[0]?.questions, 1);
     const old = card(el, M1, q1.key);
     expect(old.getAttribute("data-question-state")).toBe("superseded");
     expect(old.querySelector("[data-replaced-tag]")?.textContent).toBe(
@@ -342,7 +357,11 @@ test.skipIf(!hasDom)(
     // The other question of the message is still an answer card.
     expect(card(el, M1, q2.key).getAttribute("data-question-state")).toBeNull();
     // The newer card says what it replaces, and that the pick there was not sent.
-    const fresh = card(el, M2, thread.messages[1].questions![0].key);
+    const fresh = card(
+      el,
+      M2,
+      questionAt(thread.messages[1]?.questions, 0).key
+    );
     expect(fresh.querySelector("[data-replaces-line]")?.textContent).toBe(
       "Replaces Which way should the worker go on a Stripe 409?↑. Your pick there was not sent."
     );
@@ -358,8 +377,12 @@ test.skipIf(!hasDom)(
   async () => {
     const thread = after("replace");
     const el = await render(thread);
-    const [q1] = thread.messages[0].questions!;
-    const fresh = card(el, M2, thread.messages[1].questions![0].key);
+    const q1 = questionAt(thread.messages[0]?.questions, 0);
+    const fresh = card(
+      el,
+      M2,
+      questionAt(thread.messages[1]?.questions, 0).key
+    );
     act(() => {
       (
         card(el, M1, q1.key).querySelector(".ib-q-link") as HTMLButtonElement
@@ -379,7 +402,7 @@ test.skipIf(!hasDom)(
   async () => {
     const thread = after("withdraw");
     const el = await render(thread);
-    const old = card(el, M1, thread.messages[0].questions![0].key);
+    const old = card(el, M1, questionAt(thread.messages[0]?.questions, 0).key);
     expect(old.querySelector("[data-replaced-tag]")?.textContent).toBe(
       "No longer applies"
     );
@@ -458,11 +481,13 @@ test.skipIf(!hasDom)(
     await settle();
     const replies = posted.filter((p) => p.path.endsWith("/reply"));
     expect(replies).toHaveLength(1);
-    expect((replies[0].body as { questions: unknown[] }).questions).toEqual([]);
+    expect((replies[0]?.body as { questions: unknown[] }).questions).toEqual(
+      []
+    );
     expect(
-      (replies[0].body as { skip_unanswered?: boolean }).skip_unanswered
+      (replies[0]?.body as { skip_unanswered?: boolean }).skip_unanswered
     ).toBe(false);
-    expect((replies[0].body as { words: string }).words).toBe(
+    expect((replies[0]?.body as { words: string }).words).toBe(
       text.value.trim()
     );
   }
@@ -493,7 +518,7 @@ test.skipIf(!hasDom)(
     const thread = after("replace");
     expect(el.querySelector("[data-stale-guard]")).toBeNull();
     expect(document.activeElement).toBe(
-      card(el, M2, thread.messages[1].questions![0].key)
+      card(el, M2, questionAt(thread.messages[1]?.questions, 0).key)
     );
     expect(
       (el.querySelector("textarea") as HTMLTextAreaElement).value
@@ -539,7 +564,7 @@ test.skipIf(!hasDom)(
   "a pick that meets 422 question_superseded shows no error: the thread is read again and the card redraws as Replaced",
   async () => {
     let current = before();
-    const [, q2] = current.messages[0].questions!;
+    const q2 = questionAt(current.messages[0]?.questions, 1);
     let reads = 0;
     const onChanged = async () => {
       reads += 1;

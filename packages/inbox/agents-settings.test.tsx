@@ -220,12 +220,12 @@ test.skipIf(!hasDom)(
         sub: null,
       },
     ]);
-    expect(rows(group(el, "pi"))[2].sub).toBe(
+    expect(rows(group(el, "pi"))[2]?.sub).toBe(
       "You edited this note, so Plannotator won't update it. Turning it off removes it as you left it."
     );
     const opencode = rows(group(el, "opencode"))[2];
-    expect(opencode.sw).toBeNull();
-    expect(opencode.sub).toContain("OpenCode 1");
+    expect(opencode?.sw).toBeNull();
+    expect(opencode?.sub).toContain("OpenCode 1");
     expect(group(el, "cursor").querySelector(".ib-agstate")?.textContent).toBe(
       "Removed outside Plannotator"
     );
@@ -257,9 +257,10 @@ test.skipIf(!hasDom)(
     ) => {
       sent.push(JSON.parse(String(init?.body)));
       const next = model();
+      const piBefore = next.agents[2];
       next.agents[2] = tool("pi", "Pi", {
         reminder: { on: false, locked: false, needs_tool: false },
-        note: next.agents[2].note,
+        ...(piBefore ? { note: piBefore.note } : {}),
       });
       return new Response(JSON.stringify({ ...next, error: null }), {
         status: 200,
@@ -277,7 +278,7 @@ test.skipIf(!hasDom)(
     expect(
       group(el, "pi")
         .querySelectorAll('[role="switch"]')[1]
-        .getAttribute("aria-checked")
+        ?.getAttribute("aria-checked")
     ).toBe("false");
     expect(group(el, "pi").querySelector(".ib-agpending")?.textContent).toBe(
       "Pi's next session"
@@ -320,7 +321,7 @@ test.skipIf(!hasDom)(
     expect([...switches].map((s) => (s as HTMLButtonElement).disabled)).toEqual(
       [true, true]
     );
-    expect(rows(group(el, "claude-code"))[1].v).toBe("Needs the tool");
+    expect(rows(group(el, "claude-code"))[1]?.v).toBe("Needs the tool");
   }
 );
 
@@ -367,7 +368,11 @@ test.skipIf(!hasDom)(
       tool: { on: false, locked: false },
       reminder: { on: false, locked: false, needs_tool: true },
     };
-    const el = mount({ ...base, agents: [base.agents[1], piCli, notFound] });
+    const secondAgent = base.agents[1];
+    if (!secondAgent) {
+      throw new Error("Expected second agent row");
+    }
+    const el = mount({ ...base, agents: [secondAgent, piCli, notFound] });
     expect(
       group(el, "opencode").querySelector(".ib-agstate")?.textContent
     ).toBe("Not found on this computer");
@@ -422,7 +427,7 @@ test.skipIf(!hasDom)(
   'OpenCode with no AGENTS.md says "no file yet", never "would create"; PLANNOTATOR_INBOX_NOTES=0 says notes are off',
   () => {
     const el = mount(model({ notes_env_off: true }));
-    expect(rows(group(el, "opencode"))[2].v).toBe(
+    expect(rows(group(el, "opencode"))[2]?.v).toBe(
       "~/.config/opencode/AGENTS.md · no file yetShow"
     );
     expect(

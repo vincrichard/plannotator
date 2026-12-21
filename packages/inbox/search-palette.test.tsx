@@ -278,27 +278,35 @@ test.skipIf(!hasDom)(
             .textContent
       )
     ).toEqual(["Threads", "Messages12"]);
-    expect(options().at(-1)!.textContent).toBe("Show all 12 messages");
-    expect(input().getAttribute("aria-activedescendant")).toBe(options()[0].id);
-    expect(options()[0].getAttribute("aria-selected")).toBe("true");
+    expect(options().at(-1)?.textContent).toBe("Show all 12 messages");
+    expect(input().getAttribute("aria-activedescendant")).toBe(
+      options()[0]?.id ?? null
+    );
+    expect(options()[0]?.getAttribute("aria-selected")).toBe("true");
     // Matched words in semibold, only where they matched.
     expect(
-      [...options()[0].querySelectorAll(".ib-sp-m")].map((m) => m.textContent)
+      [...(options()[0]?.querySelectorAll(".ib-sp-m") ?? [])].map(
+        (m) => m.textContent
+      )
     ).toEqual(["rate"]);
     await key(input(), { key: "ArrowUp" });
     expect(input().getAttribute("aria-activedescendant")).toBe(
-      options().at(-1)!.id
+      options().at(-1)?.id ?? null
     );
     await key(input(), { key: "ArrowDown" });
-    expect(input().getAttribute("aria-activedescendant")).toBe(options()[0].id);
+    expect(input().getAttribute("aria-activedescendant")).toBe(
+      options()[0]?.id ?? null
+    );
     await key(input(), { key: "ArrowDown" });
-    expect(input().getAttribute("aria-activedescendant")).toBe(options()[1].id);
+    expect(input().getAttribute("aria-activedescendant")).toBe(
+      options()[1]?.id ?? null
+    );
     await act(async () => {
-      options()[3].dispatchEvent(
+      options()[3]?.dispatchEvent(
         new PointerEvent("pointermove", { bubbles: true })
       );
     });
-    expect(options()[3].getAttribute("aria-selected")).toBe("true");
+    expect(options()[3]?.getAttribute("aria-selected")).toBe("true");
     // The live region spoke once for the settled answer.
     expect(host!.querySelector("[data-search-live]")!.textContent).toBe(
       "13 results in 2 groups"
@@ -359,7 +367,7 @@ test.skipIf(!hasDom)(
       await type(value);
     }
     await waitFor(() => searches().length === 2);
-    expect(searches()[1].url.searchParams.get("q")).toBe("rate");
+    expect(searches()[1]?.url.searchParams.get("q")).toBe("rate");
     await waitFor(() => options().length > 0);
     // A slow query then a quick one: the slow answer, landing last, is dropped.
     await type("slow");
@@ -372,7 +380,7 @@ test.skipIf(!hasDom)(
     await type("quick");
     await key(input(), { key: "Enter" });
     await waitFor(() => opened.length === 1);
-    expect(opened[0].hash).toBe("#thread=msg_t1");
+    expect(opened[0]?.hash).toBe("#thread=msg_t1");
     gates.get("slow")?.();
   }
 );
@@ -440,9 +448,12 @@ test.skipIf(!hasDom)(
     // A press on a row, a group heading and Show all is not a focus change (the click still runs).
     for (const target of [
       options()[1],
-      host!.querySelector(".ib-sp-gh")!,
-      options().at(-1)!,
+      host?.querySelector(".ib-sp-gh"),
+      options().at(-1),
     ]) {
+      if (!target) {
+        throw new Error("Expected clickable target");
+      }
       const press = new MouseEvent("mousedown", {
         bubbles: true,
         cancelable: true,
@@ -537,8 +548,8 @@ test.skipIf(!hasDom)(
     };
     await render({ currentProject: project.id });
     await waitFor(() => searches().length === 1);
-    expect(searches()[0].url.searchParams.get("project")).toBe(project.id);
-    expect(searches()[0].url.searchParams.get("current")).toBe(project.id);
+    expect(searches()[0]?.url.searchParams.get("project")).toBe(project.id);
+    expect(searches()[0]?.url.searchParams.get("current")).toBe(project.id);
     expect(host!.querySelector('[data-chip="project"]')!.textContent).toBe(
       "in plannotator"
     );

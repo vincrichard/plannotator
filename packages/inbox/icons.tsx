@@ -257,7 +257,10 @@ export function AuthorMark({
   big?: boolean;
 }) {
   return (
-    <HostMark host={author?.kind === "agent" ? author.host : null} big={big} />
+    <HostMark
+      host={author?.kind === "agent" ? author.host : null}
+      {...(big !== undefined ? { big } : {})}
+    />
   );
 }
 

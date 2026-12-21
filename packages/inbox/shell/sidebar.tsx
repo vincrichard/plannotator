@@ -241,7 +241,7 @@ function Sidebar({
   const desktopMotion = useShellProgress(state === "expanded");
   const desktopClamped = useCombinedMotionValue(
     [desktopMotion.progress],
-    ([value]) => Math.min(1, Math.max(0, value))
+    ([value = 0]) => Math.min(1, Math.max(0, value))
   );
   const allocation = useCombinedMotionValue(
     [widthValue, desktopClamped],
@@ -256,12 +256,12 @@ function Sidebar({
   const mobileMotion = useShellProgress(isMobile && openMobile);
   const mobileClamped = useCombinedMotionValue(
     [mobileMotion.progress],
-    ([value]) => Math.min(1, Math.max(0, value))
+    ([value = 0]) => Math.min(1, Math.max(0, value))
   );
   const mobileOffset = -8;
   const mobileX = useCombinedMotionValue(
     [mobileClamped],
-    ([value]) => mobileOffset + (0 - mobileOffset) * value
+    ([value = 0]) => mobileOffset + (0 - mobileOffset) * value
   );
 
   // The closed sidebar deliberately stays MOUNTED (reversible animation),

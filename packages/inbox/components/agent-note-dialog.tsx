@@ -185,7 +185,7 @@ export function AgentNoteDialog({
     ? okRows.length > 0
       ? `Added the note to ${whoLabel(okRows.map((row) => row.label))}`
       : "The note was not added"
-    : single
+    : single && rows[0]
       ? `Add the note to ${rows[0].label}?`
       : "Tell your agents about the Inbox";
   const desc = done
@@ -197,7 +197,7 @@ export function AgentNoteDialog({
   return (
     <Modal
       labelledBy={`${id}-title`}
-      describedBy={desc ? `${id}-desc` : undefined}
+      {...(desc ? { describedBy: `${id}-desc` } : {})}
       testId="agent-note"
       onClose={() => {
         done ? close() : decline();
@@ -278,6 +278,9 @@ export function AgentNoteDialog({
             <ul className="ib-anote-table" aria-label="What was written">
               {doneRows.map((row) => {
                 const s = status[row.id];
+                if (!s) {
+                  return null;
+                }
                 return (
                   <li key={row.id}>
                     <div

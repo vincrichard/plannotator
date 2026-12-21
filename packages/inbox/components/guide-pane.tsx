@@ -338,7 +338,9 @@ export function GuidePane({
                 snapshot={snapshot}
                 reviewed={reviewed}
                 onReviewedChange={changeReviewed}
-                comments={readerComments}
+                {...(readerComments !== undefined
+                  ? { comments: readerComments }
+                  : {})}
               />
             </Suspense>
           ) : null}

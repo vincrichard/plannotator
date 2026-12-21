@@ -443,7 +443,7 @@ export function StaleGuard({
     own.current?.focus();
   }, []);
   const first = questions[0];
-  const firstReplacement = replacementOf(thread.messages, first);
+  const firstReplacement = first ? replacementOf(thread.messages, first) : null;
   const rest = [
     words ? "your words" : "",
     otherPicks > 0
@@ -458,7 +458,7 @@ export function StaleGuard({
       ? `${rest.slice(0, -1).join(", ")} and ${rest.at(-1)}`
       : (rest[0] ?? "");
   const heading =
-    questions.length === 1
+    questions.length === 1 && first
       ? `${questionName(first)} changed before you sent`
       : `${questions.length} questions changed before you sent`;
   return (

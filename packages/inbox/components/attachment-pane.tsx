@@ -1064,28 +1064,32 @@ export const AttachmentPane = forwardRef<
               />
             </div>
           )}
-          {isImage && (
-            <ImageAttachmentView
-              // Its own comment box per file: typed text never carries over to the next image.
-              key={attachment.id}
-              attachment={attachment}
-              version={effectiveVersion}
-              annotations={annotations}
-              selectedId={selectedId}
-              readOnly={props.readOnly}
-              onSave={save}
-              onError={setError}
-              initialFit={memory.current.get(attachment.id)?.fit}
-              onFitChange={(fit) => remember(attachment.id, { fit })}
-              onSwipe={
-                multi
-                  ? (dir) => {
-                      step(dir, "key");
-                    }
-                  : undefined
-              }
-            />
-          )}
+          {isImage &&
+            (() => {
+              const initialFit = memory.current.get(attachment.id)?.fit;
+              return (
+                <ImageAttachmentView
+                  // Its own comment box per file: typed text never carries over to the next image.
+                  key={attachment.id}
+                  attachment={attachment}
+                  version={effectiveVersion}
+                  annotations={annotations}
+                  selectedId={selectedId}
+                  readOnly={props.readOnly}
+                  onSave={save}
+                  onError={setError}
+                  {...(initialFit !== undefined ? { initialFit } : {})}
+                  onFitChange={(fit) => remember(attachment.id, { fit })}
+                  {...(multi
+                    ? {
+                        onSwipe: (dir: -1 | 1) => {
+                          step(dir, "key");
+                        },
+                      }
+                    : {})}
+                />
+              );
+            })()}
           {isDownload && (
             <div className="ib-docscroll" data-download-card="">
               <div className="ib-att-t ib-dlcard">
@@ -1133,10 +1137,10 @@ export const AttachmentPane = forwardRef<
                 annotations={codeAnnotations}
                 selectedAnnotationId={selectedId}
                 onSelectAnnotation={setSelectedId}
-                onAddAnnotation={
-                  props.readOnly
-                    ? undefined
-                    : (input) =>
+                {...(props.readOnly
+                  ? {}
+                  : {
+                      onAddAnnotation: (input) =>
                         void save(
                           codeCommentAnnotation({
                             id: `ann-code-${typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Date.now().toString(36)}`,
@@ -1145,26 +1149,23 @@ export const AttachmentPane = forwardRef<
                             text: input.text,
                             code: input.originalCode,
                           })
-                        )
-                }
-                onEditAnnotation={
-                  props.readOnly
-                    ? undefined
-                    : (id, updates) => {
-                        edit(id, { text: updates.text });
-                      }
-                }
-                onDeleteAnnotation={
-                  props.readOnly ? undefined : (id) => void remove(id)
-                }
+                        ),
+                      onEditAnnotation: (id, updates) => {
+                        edit(
+                          id,
+                          updates.text !== undefined
+                            ? { text: updates.text }
+                            : {}
+                        );
+                      },
+                      onDeleteAnnotation: (id) => void remove(id),
+                    })}
                 allowImages={false}
-                lang={
-                  view.text.length > CODE_HIGHLIGHT_MAX_CHARS
-                    ? "text"
-                    : undefined
-                }
+                {...(view.text.length > CODE_HIGHLIGHT_MAX_CHARS
+                  ? { lang: "text" }
+                  : {})}
                 // A minified file's one line wraps (no toggle: a line this long is never read by scrolling sideways).
-                overflow={wrapCode ? "wrap" : undefined}
+                {...(wrapCode ? { overflow: "wrap" as const } : {})}
                 className="ib-codebody"
               />
             </div>

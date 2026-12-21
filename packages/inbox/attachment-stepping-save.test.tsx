@@ -251,6 +251,9 @@ function serve(): Server {
         (a) => a.id === view[1]
       )!;
       const body = TEXT[attachment.id];
+      if (!body) {
+        throw new Error(`Missing fixture text for ${attachment.id}`);
+      }
       return new Response(
         JSON.stringify({
           serverSession: "s",
@@ -525,8 +528,8 @@ test.skipIf(!hasDom)(
     await waitFor(() => {
       expect(steps.map((s) => s.id)).toEqual([page.id]);
     });
-    expect(server.saved[0].attachment_id).toBe(scope.id);
-    expect(server.saved[0].annotation.text).toBe(
+    expect(server.saved[0]?.attachment_id).toBe(scope.id);
+    expect(server.saved[0]?.annotation.text).toBe(
       "Partial refunds are in for v1."
     );
   }
@@ -571,11 +574,11 @@ test.skipIf(!hasDom)(
       expect(steps.map((s) => s.id)).toEqual([flow.id]);
     });
     expect(server.saved).toHaveLength(1);
-    expect(server.saved[0].attachment_id).toBe(page.id);
-    expect(server.saved[0].annotation.text).toBe(
+    expect(server.saved[0]?.attachment_id).toBe(page.id);
+    expect(server.saved[0]?.annotation.text).toBe(
       "Say the amount on the button."
     );
-    expect(server.saved[0].annotation.htmlAnchor).toBeTruthy();
+    expect(server.saved[0]?.annotation.htmlAnchor).toBeTruthy();
   }
 );
 
@@ -599,9 +602,9 @@ test.skipIf(!hasDom)(
       expect(steps.map((s) => s.id)).toEqual([policy.id]);
     });
     expect(server.saved).toHaveLength(1);
-    expect(server.saved[0].attachment_id).toBe(flow.id);
-    expect(server.saved[0].annotation.text).toBe("Who approves on a holiday?");
-    expect(server.saved[0].annotation.diagramAnchor).toBeTruthy();
+    expect(server.saved[0]?.attachment_id).toBe(flow.id);
+    expect(server.saved[0]?.annotation.text).toBe("Who approves on a holiday?");
+    expect(server.saved[0]?.annotation.diagramAnchor).toBeTruthy();
   }
 );
 
@@ -704,7 +707,7 @@ test.skipIf(!hasDom)(
     expect(server.saved.map((s) => s.annotation.text)).toEqual([
       "Make it eight for big accounts.",
     ]);
-    expect(server.saved[0].annotation.id).toBe("ann-1");
+    expect(server.saved[0]?.annotation.id).toBe("ann-1");
   }
 );
 

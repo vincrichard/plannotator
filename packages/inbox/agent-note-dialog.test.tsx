@@ -244,15 +244,15 @@ test.skipIf(!hasDom)(
     const boxes = () =>
       [...el.querySelectorAll(".ib-anote-table input")] as HTMLInputElement[];
     act(() => {
-      boxes()[2].click();
+      boxes()[2]?.click();
     });
     expect(primary(el).textContent).toBe("Add to Codex and Gemini CLI");
     expect(el.querySelectorAll(".ib-anote-unpicked")).toHaveLength(1);
     act(() => {
-      boxes()[0].click();
+      boxes()[0]?.click();
     });
     act(() => {
-      boxes()[1].click();
+      boxes()[1]?.click();
     });
     expect(primary(el).textContent).toBe("Don't add a note");
     expect(primary(el).hasAttribute("disabled")).toBe(false);
@@ -421,7 +421,7 @@ test.skipIf(!hasDom)(
     });
     await flush();
     expect(title(el)).toBe("The note was not added");
-    expect(rowsOf(el)[0].state).toBe("Not added");
+    expect(rowsOf(el)[0]?.state).toBe("Not added");
     expect(button(el, "Try again")).toBeDefined();
     expect(button(el, "Done")).toBeDefined();
   }
@@ -455,7 +455,7 @@ test.skipIf(!hasDom)("Not now without news: seen is false", async () => {
     button(el, "Not now").click();
   });
   await flush();
-  expect(calls[0].body).toEqual({ add: [], asked: ["codex"], seen: false });
+  expect(calls[0]?.body).toEqual({ add: [], asked: ["codex"], seen: false });
 });
 
 test.skipIf(!hasDom)(
@@ -467,7 +467,7 @@ test.skipIf(!hasDom)(
       button(el, "Settings → Agents").click();
     });
     await flush();
-    expect(calls[0].body).toEqual({ add: [], asked: ["codex"], seen: true });
+    expect(calls[0]?.body).toEqual({ add: [], asked: ["codex"], seen: true });
     expect(seen).toMatchObject({ closed: 1, settings: 1 });
   }
 );
@@ -502,9 +502,10 @@ test.skipIf(!hasDom)(
       "AGENTS.override.md"
     );
     expect(
-      [...el.querySelectorAll(".ib-anote-path")[1].querySelectorAll("bdi")].map(
-        (b) => b.textContent
-      )
+      [
+        ...(el.querySelectorAll(".ib-anote-path")[1]?.querySelectorAll("bdi") ??
+          []),
+      ].map((b) => b.textContent)
     ).toEqual(["Users", "ジョン・スミス", ".config", "مشاريع", "AGENTS.md"]);
     expect(el.querySelector(".ib-anote-name")?.getAttribute("dir")).toBe(
       "auto"

@@ -88,7 +88,11 @@ describe("the sound itself", () => {
   test("two triangle notes a major third apart, the second at +0.32 s, each with a quiet sine an octave up", () => {
     const triangles = DING_DONG.filter((n) => n.type === "triangle");
     expect(triangles.map((n) => n.t)).toEqual([0, 0.32]);
-    expect(triangles[0].freq / triangles[1].freq).toBeCloseTo(2 ** (4 / 12), 6);
+    const [first, second] = triangles;
+    if (!first || !second) {
+      throw new Error("Expected two triangle notes");
+    }
+    expect(first.freq / second.freq).toBeCloseTo(2 ** (4 / 12), 6);
     for (const tri of triangles) {
       expect(
         DING_DONG.some(

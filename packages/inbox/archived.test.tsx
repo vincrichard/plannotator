@@ -278,10 +278,18 @@ test.skipIf(!hasDom)("Settings says when nothing is archived", async () => {
   expect(el.querySelector("[data-archived-project]")).toBeNull();
 });
 
+function worldAt(index: number): (typeof worlds)[number] {
+  const world = worlds[index];
+  if (!world) {
+    throw new Error(`Expected world at index ${index}`);
+  }
+  return world;
+}
+
 test.skipIf(!hasDom)(
   "archive the open thread: its row stays until the person leaves; Settings lists it; Unarchive puts it back and opens it",
   async () => {
-    const world = worlds[0];
+    const world = worldAt(0);
     const el = await renderApp(`#thread=${world.waiting}`);
     await until(
       () =>
@@ -364,7 +372,7 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "a deep link opens an archived thread with Unarchive in its foot, and the list leaves it out",
   async () => {
-    const world = worlds[0];
+    const world = worldAt(0);
     await setArchived(world.mixed, true);
     try {
       const el = await renderApp(`#thread=${world.mixed}`);
@@ -401,7 +409,8 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "several projects: rows grouped under a header per project with its count, newest archived first, no dropdown",
   async () => {
-    const [a, b] = [worlds[0], worlds[1]];
+    const a = worldAt(0);
+    const b = worldAt(1);
     await setArchived(a.stopped, true);
     await setArchived(b.waiting, true);
     await setArchived(a.filed, true);
@@ -431,13 +440,13 @@ test.skipIf(!hasDom)(
         expect.stringMatching(/ · 1$/),
       ]);
       expect(
-        [...groups[0].querySelectorAll("[data-archived-thread]")].map((r) =>
-          r.getAttribute("data-archived-thread")
+        [...(groups[0]?.querySelectorAll("[data-archived-thread]") ?? [])].map(
+          (r) => r.getAttribute("data-archived-thread")
         )
       ).toEqual([a.filed, a.stopped]);
       expect(
-        [...groups[1].querySelectorAll("[data-archived-thread]")].map((r) =>
-          r.getAttribute("data-archived-thread")
+        [...(groups[1]?.querySelectorAll("[data-archived-thread]") ?? [])].map(
+          (r) => r.getAttribute("data-archived-thread")
         )
       ).toEqual([b.waiting]);
     } finally {
@@ -502,7 +511,7 @@ function agentReply(
 test.skipIf(!hasDom)(
   "an agent's reply into an archived thread brings it back to the list and out of the Archived block",
   async () => {
-    const world = worlds[1];
+    const world = worldAt(1);
     await setArchived(world.filed, true);
     try {
       const el = await renderApp("#settings/archived");
@@ -568,7 +577,7 @@ function type(el: HTMLElement, words: string) {
 test.skipIf(!hasDom)(
   "a came-back thread is answered without unarchiving: its later message takes a reply, the foot says so, the thread stays archived",
   async () => {
-    const world = worlds[0];
+    const world = worldAt(0);
     await setArchived(world.waiting, true);
     try {
       const answer = await agentReply(

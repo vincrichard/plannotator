@@ -148,13 +148,13 @@ test.skipIf(!hasDom)(
 
 test("a code file over the highlight bound is one block with no language (plain text, no Shiki pass)", () => {
   const small = codeDocumentBlocks("const a = 1;\n", "app.ts");
-  expect(small[0].language).toBe("ts");
+  expect(small[0]?.language).toBe("ts");
   const large = codeDocumentBlocks(
     "x".repeat(CODE_HIGHLIGHT_MAX_CHARS + 1),
     "bundle.min.js"
   );
   expect(large).toHaveLength(1);
-  expect(large[0].language).toBeUndefined();
+  expect(large[0]?.language).toBeUndefined();
 });
 
 test.skipIf(!hasDom)(

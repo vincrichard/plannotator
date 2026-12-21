@@ -65,7 +65,7 @@ async function render(
       <MessageBody
         message={message(body, author)}
         projectRoot="/work/widgets"
-        repo={repo}
+        {...(repo !== undefined ? { repo } : {})}
         onOpenAttachment={() => {}}
         readOnly
         answers={new Map()}

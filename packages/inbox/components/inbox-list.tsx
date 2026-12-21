@@ -453,7 +453,9 @@ export function InboxList(props: InboxListProps) {
                     <RowWithAction
                       key={row.thread_id}
                       row={row}
-                      onMarkRead={props.onMarkRead}
+                      {...(props.onMarkRead !== undefined
+                        ? { onMarkRead: props.onMarkRead }
+                        : {})}
                     >
                       {twoLine ? (
                         <NarrowRow

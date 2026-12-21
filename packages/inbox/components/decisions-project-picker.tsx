@@ -246,14 +246,14 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
       key.toLowerCase();
     typed.current = { text, at: now };
     const repeated = [...text].every((c) => c === text[0]);
-    const prefix = repeated ? text[0] : text;
+    const prefix = repeated ? (text[0] ?? "") : text;
     const start = repeated ? at + 1 : Math.max(at, 0);
     const names = items.map((o) =>
       (o.getAttribute("data-project-name") ?? "").toLowerCase()
     );
     for (let i = 0; i < items.length; i++) {
       const j = (start + i) % items.length;
-      if (names[j].startsWith(prefix)) {
+      if (names[j]?.startsWith(prefix)) {
         return items[j];
       }
     }
@@ -285,7 +285,7 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
     } else if ((event.key === "Enter" || event.key === " ") && at !== -1) {
       event.preventDefault();
       event.stopPropagation();
-      const id = items[at].getAttribute("data-project-option");
+      const id = items[at]?.getAttribute("data-project-option");
       if (id) {
         pick(id);
       }

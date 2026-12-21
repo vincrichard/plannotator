@@ -134,7 +134,9 @@ export function mergeRouteRows(
   if (askerBack) {
     const index = rows.findIndex((row) => row.live.session === asking.session);
     const [row] = rows.splice(index, 1);
-    rows.unshift({ ...row, asker: true });
+    if (row) {
+      rows.unshift({ ...row, asker: true });
+    }
     cameBack = !current.rows.some(
       (r) => r.live.session === asking.session && !r.ended
     );

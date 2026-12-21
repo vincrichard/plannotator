@@ -291,7 +291,7 @@ let front = { visible: true, focused: true };
 const saved: {
   ctx?: unknown;
   hasFocus?: () => boolean;
-  visibility?: PropertyDescriptor;
+  visibility?: PropertyDescriptor | undefined;
 } = {};
 
 function installStubs() {
