@@ -4,7 +4,7 @@
   // runs under bun and is checked by its own run.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "ES2024.Promise"],
     "types": ["@cloudflare/workers-types"]
   },
   "include": ["src/**/*.ts"]

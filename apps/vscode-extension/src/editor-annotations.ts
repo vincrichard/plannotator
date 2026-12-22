@@ -6,8 +6,9 @@
  * POSTs captured selections to the plannotator server through the cookie proxy.
  */
 
+import { once } from "node:events";
 import * as http from "node:http";
-import * as path from "node:path";
+import path from "node:path";
 
 import * as vscode from "vscode";
 
@@ -22,6 +23,44 @@ const threadIds = new Map<vscode.CommentThread, string>();
 
 /** Map of file URI string → decorated ranges */
 const decoratedRanges = new Map<string, vscode.Range[]>();
+
+// ── Thread helpers ─────────────────────────────────────────────────
+
+const disposeAllThreads = (): void => {
+  for (const [thread] of threadIds) {
+    thread.dispose();
+  }
+  threadIds.clear();
+};
+
+const clearAllDecorations = (): void => {
+  if (!annotationDecorationType) {
+    return;
+  }
+  for (const editor of vscode.window.visibleTextEditors) {
+    editor.setDecorations(annotationDecorationType, []);
+  }
+  decoratedRanges.clear();
+};
+
+const createController = (): void => {
+  if (commentController) {
+    return;
+  }
+
+  commentController = vscode.comments.createCommentController(
+    "plannotator",
+    "Plannotator"
+  );
+
+  // No commentingRangeProvider — we don't show the + gutter icons on every line.
+  // Users create annotations via keyboard shortcut, right-click, or lightbulb.
+
+  commentController.options = {
+    prompt: "Add annotation comment (optional)",
+    placeHolder: "Your comment...",
+  };
+};
 
 // ── Public API ─────────────────────────────────────────────────────
 
@@ -39,27 +78,99 @@ export const setActiveProxyPort = (port: number | null): void => {
   }
 };
 
-function createController(): void {
-  if (commentController) {
+// ── HTTP helpers ───────────────────────────────────────────────────
+
+const requestProxy = async (
+  port: number,
+  method: string,
+  urlPath: string,
+  body?: string
+): Promise<string> => {
+  const headers: Record<string, string | number> = {};
+  if (typeof body === "string" && body.length > 0) {
+    headers["Content-Type"] = "application/json";
+    headers["Content-Length"] = Buffer.byteLength(body);
+  }
+
+  const req = http.request({
+    hostname: "127.0.0.1",
+    port,
+    path: urlPath,
+    method,
+    headers,
+  });
+  const response = once(req, "response");
+  req.end(body);
+  const args: unknown[] = await response;
+  const [res] = args;
+  if (!(res instanceof http.IncomingMessage)) {
+    throw new TypeError("Missing response");
+  }
+  let data = "";
+  for await (const chunk of res) {
+    data += String(chunk);
+  }
+  if (
+    res.statusCode !== undefined &&
+    res.statusCode >= 200 &&
+    res.statusCode < 300
+  ) {
+    return data;
+  }
+  throw new Error(`HTTP ${res.statusCode}: ${data}`);
+};
+
+const refreshDecorations = (editor: vscode.TextEditor): void => {
+  if (!annotationDecorationType) {
+    return;
+  }
+  const uri = editor.document.uri.toString();
+  const ranges = decoratedRanges.get(uri) ?? [];
+  editor.setDecorations(annotationDecorationType, ranges);
+};
+
+// ── Decoration helpers ─────────────────────────────────────────────
+
+const addDecoration = (uri: vscode.Uri, range: vscode.Range): void => {
+  const key = uri.toString();
+  const ranges = decoratedRanges.get(key) ?? [];
+  ranges.push(range);
+  decoratedRanges.set(key, ranges);
+
+  // Apply to visible editor if it matches
+  const editor = vscode.window.visibleTextEditors.find(
+    (e) => e.document.uri.toString() === key
+  );
+  if (editor) {
+    refreshDecorations(editor);
+  }
+};
+
+const removeDecoration = (uri: vscode.Uri, range: vscode.Range): void => {
+  const key = uri.toString();
+  const ranges = decoratedRanges.get(key);
+  if (!ranges) {
     return;
   }
 
-  commentController = vscode.comments.createCommentController(
-    "plannotator",
-    "Plannotator"
+  const idx = ranges.findIndex((r) => r.isEqual(range));
+  if (idx !== -1) {
+    ranges.splice(idx, 1);
+  }
+  if (ranges.length === 0) {
+    decoratedRanges.delete(key);
+  }
+
+  const editor = vscode.window.visibleTextEditors.find(
+    (e) => e.document.uri.toString() === key
   );
-
-  // No commentingRangeProvider — we don't show the + gutter icons on every line.
-  // Users create annotations via keyboard shortcut, right-click, or lightbulb.
-
-  commentController.options = {
-    prompt: "Add annotation comment (optional)",
-    placeHolder: "Your comment...",
-  };
-}
+  if (editor) {
+    refreshDecorations(editor);
+  }
+};
 
 export const registerEditorAnnotationCommand = (
-  context: vscode.ExtensionContext,
+  context: Pick<vscode.ExtensionContext, "extensionPath" | "subscriptions">,
   log: vscode.LogOutputChannel
 ): void => {
   // Create decoration type with gutter icon
@@ -114,7 +225,16 @@ export const registerEditorAnnotationCommand = (
           "/api/editor-annotation",
           body
         );
-        const { id } = JSON.parse(responseBody);
+        const replyBody: unknown = JSON.parse(responseBody);
+        if (
+          typeof replyBody !== "object" ||
+          replyBody === null ||
+          !("id" in replyBody) ||
+          typeof replyBody.id !== "string"
+        ) {
+          throw new Error("Missing annotation id");
+        }
+        const { id } = replyBody;
 
         // Set thread to preview mode with the comment
         const comment: vscode.Comment = {
@@ -134,7 +254,7 @@ export const registerEditorAnnotationCommand = (
           `[editor-annotation] added: ${filePath}:${lineStart}-${lineEnd}`
         );
       } catch (error) {
-        log.error(`[editor-annotation] failed: ${error}`);
+        log.error(`[editor-annotation] failed: ${String(error)}`);
         vscode.window.showErrorMessage("Plannotator: Failed to add annotation");
         thread.dispose();
       }
@@ -152,7 +272,7 @@ export const registerEditorAnnotationCommand = (
       }
 
       const id = threadIds.get(thread);
-      if (id) {
+      if (typeof id === "string" && id.length > 0) {
         try {
           await requestProxy(
             activeProxyPort,
@@ -160,7 +280,7 @@ export const registerEditorAnnotationCommand = (
             `/api/editor-annotation?id=${encodeURIComponent(id)}`
           );
         } catch (error) {
-          log.error(`[editor-annotation] delete failed: ${error}`);
+          log.error(`[editor-annotation] delete failed: ${String(error)}`);
         }
         threadIds.delete(thread);
       }
@@ -177,8 +297,8 @@ export const registerEditorAnnotationCommand = (
 
   const addCommand = vscode.commands.registerCommand(
     "plannotator-webview.addEditorAnnotation",
-    async () => {
-      if (activeProxyPort === null) {
+    () => {
+      if (activeProxyPort === null || !commentController) {
         vscode.window.showInformationMessage(
           "No active Plannotator session. Open a plan review first."
         );
@@ -198,7 +318,7 @@ export const registerEditorAnnotationCommand = (
         editor.selection.start,
         editor.selection.end
       );
-      const thread = commentController!.createCommentThread(
+      const thread = commentController.createCommentThread(
         editor.document.uri,
         range,
         []
@@ -231,10 +351,10 @@ export const registerEditorAnnotationCommand = (
     },
     { providedCodeActionKinds: [vscode.CodeActionKind.RefactorInline] }
   );
-  context.subscriptions.push(codeActionProvider);
 
-  // Refresh decorations when switching editor tabs
   context.subscriptions.push(
+    codeActionProvider,
+    // Refresh decorations when switching editor tabs
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor) {
         refreshDecorations(editor);
@@ -242,108 +362,3 @@ export const registerEditorAnnotationCommand = (
     })
   );
 };
-
-// ── Decoration helpers ─────────────────────────────────────────────
-
-function addDecoration(uri: vscode.Uri, range: vscode.Range): void {
-  const key = uri.toString();
-  const ranges = decoratedRanges.get(key) ?? [];
-  ranges.push(range);
-  decoratedRanges.set(key, ranges);
-
-  // Apply to visible editor if it matches
-  const editor = vscode.window.visibleTextEditors.find(
-    (e) => e.document.uri.toString() === key
-  );
-  if (editor) {
-    refreshDecorations(editor);
-  }
-}
-
-function removeDecoration(uri: vscode.Uri, range: vscode.Range): void {
-  const key = uri.toString();
-  const ranges = decoratedRanges.get(key);
-  if (!ranges) {
-    return;
-  }
-
-  const idx = ranges.findIndex((r) => r.isEqual(range));
-  if (idx !== -1) {
-    ranges.splice(idx, 1);
-  }
-  if (ranges.length === 0) {
-    decoratedRanges.delete(key);
-  }
-
-  const editor = vscode.window.visibleTextEditors.find(
-    (e) => e.document.uri.toString() === key
-  );
-  if (editor) {
-    refreshDecorations(editor);
-  }
-}
-
-function refreshDecorations(editor: vscode.TextEditor): void {
-  if (!annotationDecorationType) {
-    return;
-  }
-  const uri = editor.document.uri.toString();
-  const ranges = decoratedRanges.get(uri) ?? [];
-  editor.setDecorations(annotationDecorationType, ranges);
-}
-
-function clearAllDecorations(): void {
-  if (!annotationDecorationType) {
-    return;
-  }
-  for (const editor of vscode.window.visibleTextEditors) {
-    editor.setDecorations(annotationDecorationType, []);
-  }
-  decoratedRanges.clear();
-}
-
-// ── Thread helpers ─────────────────────────────────────────────────
-
-function disposeAllThreads(): void {
-  for (const [thread] of threadIds) {
-    thread.dispose();
-  }
-  threadIds.clear();
-}
-
-// ── HTTP helpers ───────────────────────────────────────────────────
-
-function requestProxy(
-  port: number,
-  method: string,
-  urlPath: string,
-  body?: string
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const headers: Record<string, string | number> = {};
-    if (body) {
-      headers["Content-Type"] = "application/json";
-      headers["Content-Length"] = Buffer.byteLength(body);
-    }
-
-    const req = http.request(
-      { hostname: "127.0.0.1", port, path: urlPath, method, headers },
-      (res) => {
-        let data = "";
-        res.on("data", (chunk: string) => (data += chunk));
-        res.on("end", () => {
-          if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-            resolve(data);
-          } else {
-            reject(new Error(`HTTP ${res.statusCode}: ${data}`));
-          }
-        });
-      }
-    );
-    req.on("error", reject);
-    if (body) {
-      req.write(body);
-    }
-    req.end();
-  });
-}

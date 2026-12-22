@@ -27,7 +27,7 @@ const { crossed, replacement } = Astro.props;
 </span>
 
 <script is:inline>
-  (function() {
+  (() => {
     const trigger = document.querySelector('#anno-replace-trigger');
     const popover = document.querySelector('#anno-replace-popover');
     if (!trigger || !popover) {return;}

@@ -11,10 +11,14 @@ export class MemoryGuideStore implements GuideStore {
     { body: string; meta: StoredGuideMeta }
   >();
 
-  constructor(private readonly now: () => number = () => Date.now()) {}
+  private readonly now: () => number;
+  constructor(now: () => number = () => Date.now()) {
+    this.now = now;
+  }
 
   async put(id: string, body: string, meta: StoredGuideMeta): Promise<void> {
     this.entries.set(id, { body, meta });
+    await Promise.resolve();
   }
 
   async get(
@@ -28,11 +32,12 @@ export class MemoryGuideStore implements GuideStore {
       this.entries.delete(id);
       return null;
     }
-    return entry;
+    return await Promise.resolve(entry);
   }
 
   async delete(id: string): Promise<void> {
     this.entries.delete(id);
+    await Promise.resolve();
   }
 
   /** Test helper: what is currently held, expired or not. */

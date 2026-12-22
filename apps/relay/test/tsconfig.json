@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["bun-types", "node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["*.ts"]
+}

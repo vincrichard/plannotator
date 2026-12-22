@@ -24,7 +24,11 @@ import { $ } from "bun";
 // Embed the built HTML at compile time
 import indexHtml from "../dist/index.html" with { type: "text" };
 
-const htmlContent = indexHtml as unknown as string;
+const embedded: unknown = indexHtml;
+if (typeof embedded !== "string") {
+  throw new TypeError("Missing embedded review HTML");
+}
+const htmlContent = embedded;
 
 // Parse CLI arguments
 const args = process.argv.slice(2);
@@ -73,7 +77,7 @@ const server = await startReviewServer({
   // approve — so it advertises approve-with-notes (spec §6.4).
   approvalNotesSupported: true,
   onReady: (url, isRemote, port) => {
-    handleReviewServerReady(url, isRemote, port);
+    void handleReviewServerReady(url, isRemote, port);
     console.error(`Code review at ${url}`);
     if (isRemote) {
       console.error(

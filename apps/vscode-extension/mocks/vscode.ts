@@ -1,8 +1,18 @@
 // Mock VS Code module for bun:test
 // Only implements the APIs that plannotator-webview actually uses.
 
+import type { CodeAction } from "./code-action";
+import type { Range } from "./range";
+import type { Uri } from "./uri";
+
+export { CodeAction } from "./code-action";
+export { Uri } from "./uri";
+export { Range } from "./range";
+const noop = () => {
+  /* inert mock */
+};
 export interface UriHandler {
-  handleUri(uri: Uri): ProviderResult<void>;
+  handleUri: (uri: Uri) => ProviderResult<void>;
 }
 
 export type ProviderResult<T> =
@@ -12,31 +22,30 @@ export type ProviderResult<T> =
   | Thenable<T | undefined | null>;
 
 export interface Memento {
-  get<T>(key: string): T | undefined;
-  get<T>(key: string, defaultValue: T): T;
-  update(key: string, value: unknown): Thenable<void>;
+  get: (key: string, defaultValue?: unknown) => unknown;
+  update: (key: string, value: unknown) => Thenable<void>;
 }
 
 export interface ExtensionContext {
-  subscriptions: { dispose(): void }[];
+  subscriptions: { dispose: () => void }[];
   extensionPath: string;
   environmentVariableCollection: {
-    replace(variable: string, value: string): void;
-    append(variable: string, value: string): void;
-    prepend(variable: string, value: string): void;
-    delete(variable: string): void;
+    replace: (variable: string, value: string) => void;
+    append: (variable: string, value: string) => void;
+    prepend: (variable: string, value: string) => void;
+    delete: (variable: string) => void;
   };
   globalState: Memento;
   workspaceState: Memento;
 }
 
 export interface LogOutputChannel {
-  info(message: string, ...args: unknown[]): void;
-  warn(message: string, ...args: unknown[]): void;
-  error(message: string | Error, ...args: unknown[]): void;
-  debug(message: string, ...args: unknown[]): void;
-  appendLine(value: string): void;
-  dispose(): void;
+  info: (message: string, ...args: unknown[]) => void;
+  warn: (message: string, ...args: unknown[]) => void;
+  error: (message: string | Error, ...args: unknown[]) => void;
+  debug: (message: string, ...args: unknown[]) => void;
+  appendLine: (value: string) => void;
+  dispose: () => void;
 }
 
 export interface Position {
@@ -52,20 +61,20 @@ export interface Selection {
 
 export interface TextDocument {
   uri: Uri;
-  getText(range?: Range): string;
+  getText: (range?: Range) => string;
 }
 
 export interface TextEditorDecorationType {
-  dispose(): void;
+  dispose: () => void;
 }
 
 export interface TextEditor {
   document: TextDocument;
   selection: Selection;
-  setDecorations(
+  setDecorations: (
     decorationType: TextEditorDecorationType,
     rangesOrOptions: readonly Range[]
-  ): void;
+  ) => void;
 }
 
 export interface Comment {
@@ -81,7 +90,7 @@ export interface CommentThread {
   collapsibleState: number;
   canReply: boolean;
   contextValue?: string;
-  dispose(): void;
+  dispose: () => void;
 }
 
 export interface CommentReply {
@@ -94,105 +103,44 @@ export interface CommentController {
     prompt?: string;
     placeHolder?: string;
   };
-  createCommentThread(
+  createCommentThread: (
     uri: Uri,
     range: Range,
     comments: readonly Comment[]
-  ): CommentThread;
-  dispose(): void;
+  ) => CommentThread;
+  dispose: () => void;
 }
 
 export interface CodeActionProvider {
-  provideCodeActions(
+  provideCodeActions: (
     document: TextDocument,
     range: Range
-  ): CodeAction[] | undefined;
-}
-
-export class CodeAction {
-  title: string;
-  kind?: { value: string };
-  command?: { command: string; title: string };
-
-  constructor(title: string, kind?: { value: string }) {
-    this.title = title;
-    if (kind !== undefined) {
-      this.kind = kind;
-    }
-  }
-}
-
-export class Uri {
-  scheme: string;
-  authority: string;
-  path: string;
-  query: string;
-  fragment: string;
-  fsPath: string;
-
-  constructor(
-    scheme: string,
-    authority: string,
-    path: string,
-    query: string,
-    fragment: string
-  ) {
-    this.scheme = scheme;
-    this.authority = authority;
-    this.path = path;
-    this.query = query;
-    this.fragment = fragment;
-    this.fsPath = path;
-  }
-
-  static file(fsPath: string): Uri {
-    return new Uri("file", "", fsPath, "", "");
-  }
-
-  static parse(value: string): Uri {
-    const parsed = new globalThis.URL(value);
-    return new Uri(
-      parsed.protocol.replace(":", ""),
-      parsed.host,
-      parsed.pathname,
-      parsed.search.replace("?", ""),
-      parsed.hash.replace("#", "")
-    );
-  }
-
-  toString(): string {
-    let result = `${this.scheme}://${this.authority}${this.path}`;
-    if (this.query) {
-      result += `?${this.query}`;
-    }
-    if (this.fragment) {
-      result += `#${this.fragment}`;
-    }
-    return result;
-  }
+  ) => CodeAction[] | undefined;
 }
 
 export const commands = {
   registerCommand(_id: string, _handler: (...args: never[]) => unknown) {
-    return { dispose() {} };
+    return { dispose: noop };
   },
-  async executeCommand(_command: string, ..._args: unknown[]) {},
+  async executeCommand(_command: string, ..._args: unknown[]) {
+    await Promise.resolve();
+  },
 };
 
 export interface Webview {
   html: string;
-  onDidReceiveMessage(listener: (message: unknown) => void): {
-    dispose(): void;
+  onDidReceiveMessage: (listener: (message: unknown) => void) => {
+    dispose: () => void;
   };
-  postMessage(message: unknown): Thenable<boolean>;
+  postMessage: (message: unknown) => Thenable<boolean>;
 }
 
 export interface WebviewPanel {
   webview: Webview;
   iconPath?: Uri;
-  reveal(viewColumn?: number): void;
-  dispose(): void;
-  onDidDispose(listener: () => void): { dispose(): void };
+  reveal: (viewColumn?: number) => void;
+  dispose: () => void;
+  onDidDispose: (listener: () => void) => { dispose: () => void };
 }
 
 export const ViewColumn = {
@@ -203,25 +151,25 @@ export const ViewColumn = {
 
 export const window = {
   registerUriHandler(_handler: unknown) {
-    return { dispose() {} };
+    return { dispose: noop };
   },
   async showInformationMessage(_message: string): Promise<string | undefined> {
-    return undefined;
+    return await Promise.resolve<string | undefined>(undefined);
   },
   async showErrorMessage(_message: string): Promise<string | undefined> {
-    return undefined;
+    return await Promise.resolve<string | undefined>(undefined);
   },
   async showInputBox(_options?: unknown): Promise<string | undefined> {
-    return undefined;
+    return await Promise.resolve<string | undefined>(undefined);
   },
   createOutputChannel(_name: string, _options?: unknown): LogOutputChannel {
     return {
-      info() {},
-      warn() {},
-      error() {},
-      debug() {},
-      appendLine() {},
-      dispose() {},
+      info: noop,
+      warn: noop,
+      error: noop,
+      debug: noop,
+      appendLine: noop,
+      dispose: noop,
     };
   },
   createWebviewPanel(
@@ -235,24 +183,24 @@ export const window = {
       webview: {
         html: "",
         onDidReceiveMessage() {
-          return { dispose() {} };
+          return { dispose: noop };
         },
-        postMessage() {
-          return Promise.resolve(true);
+        async postMessage() {
+          return await Promise.resolve(true);
         },
       },
-      reveal() {},
+      reveal: noop,
       dispose() {
         disposeListener?.();
       },
       onDidDispose(listener: () => void) {
         disposeListener = listener;
-        return { dispose() {} };
+        return { dispose: noop };
       },
     };
   },
   createTextEditorDecorationType(_options: unknown): TextEditorDecorationType {
-    return { dispose() {} };
+    return { dispose: noop };
   },
   get activeTextEditor(): TextEditor | undefined {
     return undefined;
@@ -263,22 +211,24 @@ export const window = {
   onDidChangeActiveTextEditor(
     _listener: (editor: TextEditor | undefined) => unknown
   ) {
-    return { dispose() {} };
+    return { dispose: noop };
   },
 };
 
 export const env = {
   async asExternalUri(uri: Uri): Promise<Uri> {
-    return uri;
+    return await Promise.resolve(uri);
   },
   clipboard: {
     async readText(): Promise<string> {
-      return "";
+      return await Promise.resolve("");
     },
-    async writeText(_value: string): Promise<void> {},
+    async writeText(_value: string): Promise<void> {
+      await Promise.resolve();
+    },
   },
   async openExternal(_uri: Uri): Promise<boolean> {
-    return true;
+    return await Promise.resolve(true);
   },
 };
 
@@ -286,7 +236,7 @@ export const comments = {
   createCommentController(_id: string, _label: string): CommentController {
     return {
       options: {},
-      dispose() {},
+      dispose: noop,
       createCommentThread(
         uri: Uri,
         range: Range,
@@ -299,7 +249,7 @@ export const comments = {
           collapsibleState: 0,
           canReply: true,
           contextValue: "",
-          dispose() {},
+          dispose: noop,
         };
       },
     };
@@ -312,44 +262,9 @@ export const languages = {
     _provider: CodeActionProvider,
     _metadata?: unknown
   ) {
-    return { dispose() {} };
+    return { dispose: noop };
   },
 };
-
-export class Range {
-  start: Position;
-  end: Position;
-  isEmpty: boolean;
-  constructor(
-    startLine: number | Position,
-    startChar?: number | Position,
-    endLine?: number,
-    endChar?: number
-  ) {
-    if (typeof startLine === "object") {
-      this.start = startLine;
-      this.end =
-        typeof startChar === "object" ? startChar : { line: 0, character: 0 };
-    } else {
-      this.start = {
-        line: startLine,
-        character: typeof startChar === "number" ? startChar : 0,
-      };
-      this.end = { line: endLine ?? 0, character: endChar ?? 0 };
-    }
-    this.isEmpty =
-      this.start.line === this.end.line &&
-      this.start.character === this.end.character;
-  }
-  isEqual(other: Range) {
-    return (
-      this.start.line === other.start.line &&
-      this.start.character === other.start.character &&
-      this.end.line === other.end.line &&
-      this.end.character === other.end.character
-    );
-  }
-}
 
 export const CommentMode = { Preview: 1, Editing: 0 };
 export const CommentThreadCollapsibleState = { Collapsed: 0, Expanded: 1 };
@@ -362,14 +277,14 @@ export const OverviewRulerLane = { Left: 1, Center: 2, Right: 4, Full: 7 };
 
 export const workspace: {
   workspaceFolders: readonly { uri: Uri }[] | undefined;
-  getConfiguration(_section?: string): {
-    get(_key: string, defaultValue?: unknown): unknown;
+  getConfiguration: (_section?: string) => {
+    get: (_key: string, defaultValue?: unknown) => unknown;
   };
-  openTextDocument(uri: Uri): Promise<TextDocument>;
-  asRelativePath(
+  openTextDocument: (uri: Uri) => Promise<TextDocument>;
+  asRelativePath: (
     pathOrUri: string | Uri,
     _includeWorkspaceFolder?: boolean
-  ): string;
+  ) => string;
 } = {
   workspaceFolders: undefined,
   getConfiguration(_section?: string) {
@@ -380,6 +295,7 @@ export const workspace: {
     };
   },
   async openTextDocument(uri: Uri): Promise<TextDocument> {
+    await Promise.resolve();
     return {
       uri,
       getText() {
@@ -404,11 +320,11 @@ class MockEnvironmentVariableCollection {
   }
 
   append(variable: string, value: string) {
-    this._vars.set(variable, (this._vars.get(variable) || "") + value);
+    this._vars.set(variable, (this._vars.get(variable) ?? "") + value);
   }
 
   prepend(variable: string, value: string) {
-    this._vars.set(variable, value + (this._vars.get(variable) || ""));
+    this._vars.set(variable, value + (this._vars.get(variable) ?? ""));
   }
 
   delete(variable: string) {
@@ -430,16 +346,12 @@ class MockEnvironmentVariableCollection {
 
 const createMockMemento = (): Memento => {
   const store = new Map<string, unknown>();
-  function get<T>(key: string): T | undefined;
-  function get<T>(key: string, defaultValue: T): T;
-  function get<T>(key: string, defaultValue?: T): T | undefined {
-    return (store.has(key) ? store.get(key) : defaultValue) as T | undefined;
-  }
   return {
-    get,
-    update(key: string, value: unknown): Promise<void> {
+    get: (key, defaultValue) =>
+      store.has(key) ? store.get(key) : defaultValue,
+    async update(key: string, value: unknown): Promise<void> {
       store.set(key, value);
-      return Promise.resolve();
+      await Promise.resolve();
     },
   };
 };

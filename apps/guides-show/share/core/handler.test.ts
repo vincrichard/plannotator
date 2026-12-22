@@ -21,6 +21,7 @@ import {
   sha256Hex,
 } from "./handler";
 import type { GuideShareContext } from "./handler";
+import { createdGuide } from "./test-response";
 
 const ORIGIN = "https://guides.show";
 const MANIFEST = {
@@ -31,25 +32,25 @@ const MANIFEST = {
 };
 
 const context = (
-  overrides: Partial<GuideShareContext> = {}
+  overrides: Partial<Omit<GuideShareContext, "store">> = {}
 ): GuideShareContext & { store: MemoryGuideStore } => {
   const store = new MemoryGuideStore();
   return {
     store,
     viewerManifest: MANIFEST,
     ...overrides,
-  } as GuideShareContext & { store: MemoryGuideStore };
+  };
 };
 
-const call = (ctx: GuideShareContext, path: string, init?: RequestInit) =>
-  handleGuideShareRequest(new Request(`${ORIGIN}${path}`, init), ctx);
+const call = async (ctx: GuideShareContext, path: string, init?: RequestInit) =>
+  await handleGuideShareRequest(new Request(`${ORIGIN}${path}`, init), ctx);
 
-const post = (
+const post = async (
   ctx: GuideShareContext,
   body: unknown,
   headers: Record<string, string> = {}
 ) =>
-  call(ctx, "/api/g", {
+  await call(ctx, "/api/g", {
     method: "POST",
     body: JSON.stringify(body),
     headers: { "Content-Type": "application/json", ...headers },
@@ -72,7 +73,8 @@ const createPlain = async (
     ...extra,
   });
   expect(res.status).toBe(201);
-  return (await res.json()) as Created;
+  const created = await createdGuide(res);
+  return created;
 };
 
 const createEncrypted = async (
@@ -86,7 +88,8 @@ const createEncrypted = async (
     ...extra,
   });
   expect(res.status).toBe(201);
-  return { ...((await res.json()) as Created), key };
+  const created = await createdGuide(res);
+  return { ...created, key };
 };
 
 describe("share handler: create", () => {
@@ -133,50 +136,52 @@ describe("share handler: create", () => {
 
   test("rejects malformed requests with 400 and a reason", async () => {
     const ctx = context();
-    expect(
-      (await call(ctx, "/api/g", { method: "POST", body: "{nope" })).status
-    ).toBe(400);
-    expect((await post(ctx, { mode: "secret", data: "abc" })).status).toBe(400);
-    expect((await post(ctx, { mode: "encrypted" })).status).toBe(400);
-    expect((await post(ctx, { mode: "encrypted", data: "" })).status).toBe(400);
-    expect(
-      (await post(ctx, { mode: "encrypted", data: "not base64url!" })).status
-    ).toBe(400);
-    expect(
-      (await post(ctx, { mode: "encrypted", data: "abc", ttlSeconds: -5 }))
-        .status
-    ).toBe(400);
-    expect(
-      (await post(ctx, { mode: "encrypted", data: "abc", ttlSeconds: "soon" }))
-        .status
-    ).toBe(400);
-    expect(
-      (
-        await post(ctx, {
-          mode: "encrypted",
-          data: "abc",
-          viewer: { js: "/etc/passwd", css: "x.css" },
-        })
-      ).status
-    ).toBe(400);
-    expect(
-      (
-        await post(ctx, {
-          mode: "encrypted",
-          data: "abc",
-          viewer: { js: "https://evil.example/v.js", css: "x.css" },
-        })
-      ).status
-    ).toBe(400);
-    expect(
-      (
-        await post(ctx, {
-          mode: "encrypted",
-          data: "abc",
-          viewer: { js: "v.js", css: "v.css", jsIntegrity: "md5-nope" },
-        })
-      ).status
-    ).toBe(400);
+    const callResponse = await call(ctx, "/api/g", {
+      method: "POST",
+      body: "{nope",
+    });
+    expect(callResponse.status).toBe(400);
+    const postResponse = await post(ctx, { mode: "secret", data: "abc" });
+    expect(postResponse.status).toBe(400);
+    const postResponse2 = await post(ctx, { mode: "encrypted" });
+    expect(postResponse2.status).toBe(400);
+    const postResponse3 = await post(ctx, { mode: "encrypted", data: "" });
+    expect(postResponse3.status).toBe(400);
+    const postResponse4 = await post(ctx, {
+      mode: "encrypted",
+      data: "not base64url!",
+    });
+    expect(postResponse4.status).toBe(400);
+    const postResponse5 = await post(ctx, {
+      mode: "encrypted",
+      data: "abc",
+      ttlSeconds: -5,
+    });
+    expect(postResponse5.status).toBe(400);
+    const postResponse6 = await post(ctx, {
+      mode: "encrypted",
+      data: "abc",
+      ttlSeconds: "soon",
+    });
+    expect(postResponse6.status).toBe(400);
+    const postResponse7 = await post(ctx, {
+      mode: "encrypted",
+      data: "abc",
+      viewer: { js: "/etc/passwd", css: "x.css" },
+    });
+    expect(postResponse7.status).toBe(400);
+    const postResponse8 = await post(ctx, {
+      mode: "encrypted",
+      data: "abc",
+      viewer: { js: "https://evil.example/v.js", css: "x.css" },
+    });
+    expect(postResponse8.status).toBe(400);
+    const postResponse9 = await post(ctx, {
+      mode: "encrypted",
+      data: "abc",
+      viewer: { js: "v.js", css: "v.css", jsIntegrity: "md5-nope" },
+    });
+    expect(postResponse9.status).toBe(400);
     expect(ctx.store.size).toBe(0);
   });
 
@@ -191,17 +196,23 @@ describe("share handler: create", () => {
       data: JSON.stringify(broken),
     });
     expect(res.status).toBe(400);
-    const body = (await res.json()) as {
-      error: string;
-      path: string;
-      message: string;
-    };
+    const body: unknown = await res.json();
+    if (
+      typeof body !== "object" ||
+      !body ||
+      !("error" in body) ||
+      !("path" in body) ||
+      !("message" in body) ||
+      typeof body.message !== "string"
+    ) {
+      throw new TypeError("Invalid error body");
+    }
     expect(body.error).toBe("invalid snapshot");
     expect(body.path).toBe("$.guide.sections");
     expect(body.message.length).toBeGreaterThan(0);
 
     const notJson = await post(ctx, { mode: "plain", data: "{" });
-    expect(((await notJson.json()) as { path: string }).path).toBe("$");
+    expect(await notJson.json()).toMatchObject({ path: "$" });
     expect(ctx.store.size).toBe(0);
   });
 
@@ -236,18 +247,18 @@ describe("share handler: create", () => {
     };
     const created = await createPlain(ctx, { ttlSeconds: 3600 });
     expect(created.expiresAt).toBe("2026-08-15T13:00:00.000Z");
-    expect((await call(ctx, `/g/${created.id}`)).status).toBe(200);
+    const callResponse = await call(ctx, `/g/${created.id}`);
+    expect(callResponse.status).toBe(200);
     now += 3600 * 1000 + 1;
-    expect((await call(ctx, `/g/${created.id}`)).status).toBe(404);
-    expect((await call(ctx, `/api/g/${created.id}`)).status).toBe(404);
-    expect(
-      (
-        await call(ctx, `/api/g/${created.id}`, {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${created.deleteToken}` },
-        })
-      ).status
-    ).toBe(404);
+    const callResponse2 = await call(ctx, `/g/${created.id}`);
+    expect(callResponse2.status).toBe(404);
+    const callResponse3 = await call(ctx, `/api/g/${created.id}`);
+    expect(callResponse3.status).toBe(404);
+    const callResponse4 = await call(ctx, `/api/g/${created.id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${created.deleteToken}` },
+    });
+    expect(callResponse4.status).toBe(404);
   });
 });
 
@@ -285,7 +296,8 @@ describe("share handler: pages", () => {
   test("encrypted page is the shell: payload meta pointing at /api/g/<id>, hosted meta, no title, intent, or snapshot", async () => {
     const ctx = context();
     const created = await createEncrypted(ctx);
-    const html = await (await call(ctx, `/g/${created.id}`)).text();
+    const callResponse = await call(ctx, `/g/${created.id}`);
+    const html = await callResponse.text();
     expect(html).toContain(
       `<meta name="${GUIDE_PAYLOAD_META_NAME}" content="/api/g/${created.id}">`
     );
@@ -306,7 +318,8 @@ describe("share handler: pages", () => {
       langs: { typescript: "chunks/typescript.abc.js" },
     };
     const created = await createPlain(ctx, { viewer: pin });
-    const html = await (await call(ctx, `/g/${created.id}`)).text();
+    const callResponse = await call(ctx, `/g/${created.id}`);
+    const html = await callResponse.text();
     expect(html).toContain(
       `src="${ORIGIN}/v1/viewer.pinned.js" integrity="sha384-pinnedjs"`
     );
@@ -324,14 +337,20 @@ describe("share handler: pages", () => {
 
   test("unknown, malformed, and removed ids get the styled 404 page, named after the serving host", async () => {
     const ctx = context();
-    for (const path of ["/g/doesnotexist0000000000", "/g/short", "/g/", "/g"]) {
-      const res = await call(ctx, path);
-      expect(res.status).toBe(404);
-      expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
-      const html = await res.text();
-      expect(html).toContain('class="pgr-fallback"');
-      expect(html).toContain('<meta name="robots" content="noindex">');
-    }
+    await Promise.all(
+      ["/g/doesnotexist0000000000", "/g/short", "/g/", "/g"].map(
+        async (path) => {
+          const res = await call(ctx, path);
+          expect(res.status).toBe(404);
+          expect(res.headers.get("Content-Type")).toBe(
+            "text/html; charset=utf-8"
+          );
+          const html = await res.text();
+          expect(html).toContain('class="pgr-fallback"');
+          expect(html).toContain('<meta name="robots" content="noindex">');
+        }
+      )
+    );
     // A self-host's failure page is not branded guides.show.
     const selfHosted = await handleGuideShareRequest(
       new Request("https://guides.example.com:8443/g/doesnotexist0000000000"),
@@ -340,10 +359,10 @@ describe("share handler: pages", () => {
     const selfHtml = await selfHosted.text();
     expect(selfHtml).toContain('<a href="/">guides.example.com:8443</a>');
     expect(selfHtml).not.toContain("guides.show");
-    expect((await call(ctx, "/api/g/doesnotexist0000000000")).status).toBe(404);
-    expect(
-      await (await call(ctx, "/api/g/doesnotexist0000000000")).json()
-    ).toEqual({ error: "not found" });
+    const callResponse = await call(ctx, "/api/g/doesnotexist0000000000");
+    expect(callResponse.status).toBe(404);
+    const callResponse2 = await call(ctx, "/api/g/doesnotexist0000000000");
+    expect(await callResponse2.json()).toEqual({ error: "not found" });
   });
 });
 
@@ -351,22 +370,29 @@ describe("share handler: delete", () => {
   test("bearer token semantics: missing 401, wrong 401, right 204, then 404 everywhere", async () => {
     const ctx = context();
     const created = await createPlain(ctx);
-    const del = (headers: Record<string, string> = {}) =>
-      call(ctx, `/api/g/${created.id}`, { method: "DELETE", headers });
-    expect((await del()).status).toBe(401);
-    expect((await del({ Authorization: "Bearer nope" })).status).toBe(401);
-    expect(
-      (await del({ Authorization: `Basic ${created.deleteToken}` })).status
-    ).toBe(401);
-    expect((await call(ctx, `/g/${created.id}`)).status).toBe(200);
+    const del = async (headers: Record<string, string> = {}) =>
+      await call(ctx, `/api/g/${created.id}`, { method: "DELETE", headers });
+    const delResponse = await del();
+    expect(delResponse.status).toBe(401);
+    const delResponse2 = await del({ Authorization: "Bearer nope" });
+    expect(delResponse2.status).toBe(401);
+    const delResponse3 = await del({
+      Authorization: `Basic ${created.deleteToken}`,
+    });
+    expect(delResponse3.status).toBe(401);
+    const callResponse = await call(ctx, `/g/${created.id}`);
+    expect(callResponse.status).toBe(200);
     const ok = await del({ Authorization: `Bearer ${created.deleteToken}` });
     expect(ok.status).toBe(204);
     expect(ok.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect((await call(ctx, `/g/${created.id}`)).status).toBe(404);
-    expect((await call(ctx, `/api/g/${created.id}`)).status).toBe(404);
-    expect(
-      (await del({ Authorization: `Bearer ${created.deleteToken}` })).status
-    ).toBe(404);
+    const callResponse2 = await call(ctx, `/g/${created.id}`);
+    expect(callResponse2.status).toBe(404);
+    const callResponse3 = await call(ctx, `/api/g/${created.id}`);
+    expect(callResponse3.status).toBe(404);
+    const delResponse4 = await del({
+      Authorization: `Bearer ${created.deleteToken}`,
+    });
+    expect(delResponse4.status).toBe(404);
   });
 
   test("a token for one guide does not open another", async () => {
@@ -378,32 +404,39 @@ describe("share handler: delete", () => {
       headers: { Authorization: `Bearer ${a.deleteToken}` },
     });
     expect(res.status).toBe(401);
-    expect((await call(ctx, `/api/g/${b.id}`)).status).toBe(200);
+    const callResponse = await call(ctx, `/api/g/${b.id}`);
+    expect(callResponse.status).toBe(200);
   });
 });
 
 describe("share handler: routing and CORS", () => {
   test("OPTIONS preflight on /api/g* allows the API verbs and headers", async () => {
     const ctx = context();
-    for (const path of ["/api/g", "/api/g/whatever"]) {
-      const res = await call(ctx, path, { method: "OPTIONS" });
-      expect(res.status).toBe(204);
-      expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
-      expect(res.headers.get("Access-Control-Allow-Methods")).toBe(
-        "POST, GET, DELETE, OPTIONS"
-      );
-      expect(res.headers.get("Access-Control-Allow-Headers")).toBe(
-        "Content-Type, Authorization"
-      );
-    }
+    await Promise.all(
+      ["/api/g", "/api/g/whatever"].map(async (path) => {
+        const res = await call(ctx, path, { method: "OPTIONS" });
+        expect(res.status).toBe(204);
+        expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+        expect(res.headers.get("Access-Control-Allow-Methods")).toBe(
+          "POST, GET, DELETE, OPTIONS"
+        );
+        expect(res.headers.get("Access-Control-Allow-Headers")).toBe(
+          "Content-Type, Authorization"
+        );
+      })
+    );
   });
 
   test("wrong verbs are 405 with Allow; unknown api paths are 404 JSON", async () => {
     const ctx = context();
-    expect((await call(ctx, "/api/g")).status).toBe(405);
-    expect((await call(ctx, "/api/g/abc", { method: "PUT" })).status).toBe(405);
-    expect((await call(ctx, "/g/abc", { method: "POST" })).status).toBe(405);
-    expect((await call(ctx, "/api/g/a/b")).status).toBe(404);
+    const callResponse = await call(ctx, "/api/g");
+    expect(callResponse.status).toBe(405);
+    const callResponse2 = await call(ctx, "/api/g/abc", { method: "PUT" });
+    expect(callResponse2.status).toBe(405);
+    const callResponse3 = await call(ctx, "/g/abc", { method: "POST" });
+    expect(callResponse3.status).toBe(405);
+    const callResponse4 = await call(ctx, "/api/g/a/b");
+    expect(callResponse4.status).toBe(404);
   });
 
   test("isGuideShareRoute claims exactly the share paths", () => {
@@ -422,20 +455,19 @@ describe("share handler: routing and CORS", () => {
     const boom = new Error(
       "EACCES: permission denied, open '/srv/guides-data/x.meta.json'"
     );
-    const ctx = context({
+    const ctx: GuideShareContext = {
+      ...context(),
       store: {
         put: async () => {
-          throw boom;
+          await Promise.reject(boom);
         },
-        get: async () => {
-          throw boom;
-        },
+        get: async () => await Promise.reject(boom),
         delete: async () => {},
       },
       logError: (_message, error) => {
         logged.push(error);
       },
-    });
+    };
     const api = await call(ctx, "/api/g/doesnotexist0000000000");
     expect(api.status).toBe(500);
     expect(api.headers.get("Cache-Control")).toBe("no-store");

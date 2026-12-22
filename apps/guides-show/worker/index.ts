@@ -20,12 +20,20 @@ import {
   isGuideShareRoute,
 } from "../share/core/handler";
 import { R2GuideStore } from "../share/stores/r2";
+import type { R2GuideBucket } from "../share/stores/r2";
 
+type AssetInfo = Pick<R2Object, "httpEtag" | "size">;
+interface ViewerBucket {
+  head: (key: string) => Promise<AssetInfo | null>;
+  get: (
+    key: string
+  ) => Promise<(AssetInfo & { body: R2ObjectBody["body"] | string }) | null>;
+}
 export interface Env {
-  VIEWER: R2Bucket;
+  VIEWER: ViewerBucket;
   /** Shared guides: `g/<id>` bodies + `g/<id>.meta` records (see share/stores/r2.ts). */
-  GUIDES: R2Bucket;
-  ASSETS: Fetcher;
+  GUIDES: R2GuideBucket;
+  ASSETS: Pick<Fetcher, "fetch">;
   /**
    * Cloudflare's native rate limiting binding, declared in `wrangler.toml` as
    * `[[ratelimits]] name = "GUIDE_CREATE_LIMITER"`. OPTIONAL on purpose: a
@@ -62,7 +70,8 @@ const CONTENT_TYPES: Record<string, string> = {
 const contentTypeFor = (key: string): string => {
   const dot = key.lastIndexOf(".");
   return (
-    (dot !== -1 && CONTENT_TYPES[key.slice(dot)]) || "application/octet-stream"
+    (dot !== -1 && (CONTENT_TYPES[key.slice(dot)] ?? "")) ||
+    "application/octet-stream"
   );
 };
 
@@ -93,7 +102,7 @@ const json = (
   status = 200,
   extra?: Record<string, string>
 ): Response =>
-  new Response(JSON.stringify(body), {
+  Response.json(body, {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
@@ -128,7 +137,7 @@ export const rateLimitGuideCreate = async (
     return null;
   }
   const ip = req.headers.get("CF-Connecting-IP");
-  if (!ip) {
+  if (!(typeof ip === "string" && ip.length > 0)) {
     return null;
   }
   try {
@@ -166,16 +175,21 @@ export const viewerKeyFromPath = (pathname: string): string | null => {
   ) {
     return null;
   }
-  if (!/^v1\/[A-Za-z0-9._\-\/]+$/u.test(key)) {
+  if (!/^v1\/[A-Za-z0-9._/-]+$/u.test(key)) {
     return null;
   }
   return key;
 };
 
+const notFound = () =>
+  new Response("not found", {
+    status: 404,
+    headers: { "Cache-Control": "public, max-age=60" },
+  });
 const serveViewerAsset = async (
   req: Request,
   key: string,
-  bucket: R2Bucket
+  bucket: ViewerBucket
 ): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, {
@@ -189,12 +203,8 @@ const serveViewerAsset = async (
       headers: { Allow: "GET, HEAD, OPTIONS" },
     });
   }
-  const notFound = () =>
-    new Response("not found", {
-      status: 404,
-      headers: { "Cache-Control": "public, max-age=60" },
-    });
-  const headersFor = (object: R2Object) =>
+
+  const headersFor = (object: AssetInfo) =>
     viewerAssetHeaders(key, {
       ETag: object.httpEtag,
       "Content-Length": String(object.size),
@@ -218,7 +228,7 @@ export default {
 
     if (path.startsWith("/v1/")) {
       const key = viewerKeyFromPath(path);
-      if (!key) {
+      if (!(typeof key === "string" && key.length > 0)) {
         return new Response("bad request", { status: 400 });
       }
       return await serveViewerAsset(req, key, env.VIEWER);

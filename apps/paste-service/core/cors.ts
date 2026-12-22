@@ -9,7 +9,7 @@ const BASE_CORS_HEADERS = {
 // to their own portal origin so requests from the hosted share.plannotator.ai
 // portal are not granted CORS access against their service.
 export const getAllowedOrigins = (envValue?: string): string[] => {
-  if (envValue) {
+  if (typeof envValue === "string" && envValue.length > 0) {
     return envValue.split(",").map((o) => o.trim());
   }
   return ["https://share.plannotator.ai", "http://localhost:3001"];
@@ -19,7 +19,9 @@ export const corsHeaders = (
   requestOrigin: string,
   allowedOrigins: string[]
 ): Record<string, string> => {
-  const isLocalhost = /^https?:\/\/localhost(:\d+)?$/u.test(requestOrigin);
+  const isLocalhost = /^https?:\/\/localhost(?<port>:\d+)?$/u.test(
+    requestOrigin
+  );
   if (
     isLocalhost ||
     allowedOrigins.includes(requestOrigin) ||

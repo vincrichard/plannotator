@@ -1,10 +1,12 @@
 import type { GuideDiffRendererProps } from "@plannotator/guide-viewer/host";
 import { AllFilesCodeView } from "@plannotator/review-editor/components/all-files-code-view";
 import { useConfigValue } from "@plannotator/ui/config";
-import React from "react";
+import * as React from "react";
 
 const EMPTY_ANNOTATIONS: never[] = [];
-const noop = () => {};
+const noop = () => {
+  /* intentionally inert */
+};
 
 /**
  * The portable viewer's diff renderer: Plannotator's own `AllFilesCodeView`
@@ -36,7 +38,7 @@ const useNarrowViewport = (): boolean => {
       typeof window === "undefined" ||
       typeof window.matchMedia !== "function"
     ) {
-      return;
+      return noop;
     }
     const mql = window.matchMedia(NARROW_VIEWPORT);
     const onChange = () => {

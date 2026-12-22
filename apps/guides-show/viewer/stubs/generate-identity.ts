@@ -9,4 +9,6 @@ export type IdentityGenerator = () => string;
  * real module) ever enter its import graph. The viewer never mints a name, so
  * there is nothing to register into.
  */
-export const setIdentityGenerator = (_next: IdentityGenerator): void => {};
+export const setIdentityGenerator = (_next: IdentityGenerator): void => {
+  /* intentionally inert */
+};

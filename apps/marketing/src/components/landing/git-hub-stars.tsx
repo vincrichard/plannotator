@@ -1,17 +1,29 @@
 import { useState, useEffect } from "react";
 
-export default function GitHubStars() {
+const GitHubStars = () => {
   const [stars, setStars] = useState<number | null>(null);
 
   useEffect(() => {
-    fetch("https://api.github.com/repos/backnotprop/plannotator")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.stargazers_count) {
+    const load = async () => {
+      try {
+        const response = await fetch(
+          "https://api.github.com/repos/backnotprop/plannotator"
+        );
+        const data: unknown = await response.json();
+        if (
+          typeof data === "object" &&
+          data !== null &&
+          "stargazers_count" in data &&
+          typeof data.stargazers_count === "number" &&
+          data.stargazers_count > 0
+        ) {
           setStars(data.stargazers_count);
         }
-      })
-      .catch(() => {});
+      } catch {
+        /* keep the default label */
+      }
+    };
+    void load();
   }, []);
 
   if (stars === null) {
@@ -30,4 +42,5 @@ export default function GitHubStars() {
       {stars.toLocaleString()} stars
     </span>
   );
-}
+};
+export default GitHubStars;

@@ -54,18 +54,18 @@ const formattedDate = date.toLocaleDateString('en-US', {
   </dialog>
   <script is:inline>
     // Click a post image to view it full-size in a native <dialog>.
-    (function () {
+    (() => {
       const dialog = document.querySelector('#img-lightbox');
       if (!dialog || !dialog.showModal) {return;}
       const dialogImg = dialog.querySelector('img');
-      document.querySelectorAll('.prose img').forEach((img) => {
+      for (const img of document.querySelectorAll('.prose img')) {
         img.classList.add('lightboxable');
         img.addEventListener('click', () => {
           dialogImg.src = img.src;
           dialogImg.alt = img.alt || '';
           dialog.showModal();
         });
-      });
+      }
       // Native <dialog> handles Escape; this covers click-anywhere-to-close.
       dialog.addEventListener('click', () => {
         dialog.close();

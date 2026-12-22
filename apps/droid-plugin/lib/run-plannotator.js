@@ -1,18 +1,15 @@
 #!/usr/bin/env node
 
-const childProcess = require("node:child_process");
-const fs = require("node:fs");
-const path = require("node:path");
+import childProcess from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const bundledRepoBin = path.resolve(
-  __dirname,
-  "..",
-  "..",
-  "..",
-  "bin",
-  "plannotator.js"
+const bundledRepoBin = fileURLToPath(
+  new URL("../../../bin/plannotator.js", import.meta.url)
 );
 
+/** @param {string} startDir Directory to search from. */
 const findRepoBin = (startDir) => {
   let dir = path.resolve(startDir);
 
@@ -22,8 +19,14 @@ const findRepoBin = (startDir) => {
 
     if (fs.existsSync(packageJsonPath) && fs.existsSync(candidateBin)) {
       try {
+        /** @type {unknown} */
         const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
-        if (pkg && pkg.name === "plannotator") {
+        if (
+          typeof pkg === "object" &&
+          pkg !== null &&
+          "name" in pkg &&
+          pkg.name === "plannotator"
+        ) {
           return candidateBin;
         }
       } catch {
@@ -41,6 +44,7 @@ const findRepoBin = (startDir) => {
   return fs.existsSync(bundledRepoBin) ? bundledRepoBin : null;
 };
 
+/** @param {NodeJS.WritableStream} stream @param {string} text */
 const writeIfPresent = (stream, text) => {
   if (!text) {
     return;
@@ -48,6 +52,7 @@ const writeIfPresent = (stream, text) => {
   stream.write(text.endsWith("\n") ? text : `${text}\n`);
 };
 
+/** @param {string[]} args CLI arguments. */
 const runPlannotator = (args) => {
   const repoBin = findRepoBin(process.cwd());
   const env = {
@@ -61,7 +66,12 @@ const runPlannotator = (args) => {
     env,
   });
 
-  if (result.error && result.error.code === "ENOENT" && repoBin) {
+  if (
+    result.error &&
+    "code" in result.error &&
+    result.error.code === "ENOENT" &&
+    repoBin !== null
+  ) {
     result = childProcess.spawnSync(process.execPath, [repoBin, ...args], {
       encoding: "utf-8",
       env,
@@ -71,11 +81,16 @@ const runPlannotator = (args) => {
   return result;
 };
 
+/** @param {ReturnType<typeof runPlannotator>} result @param {string} invocation */
 const exitWithFailure = (result, invocation) => {
   writeIfPresent(process.stderr, result.stderr);
   writeIfPresent(process.stderr, result.stdout);
 
-  if (result.error && result.error.code === "ENOENT") {
+  if (
+    result.error &&
+    "code" in result.error &&
+    result.error.code === "ENOENT"
+  ) {
     writeIfPresent(
       process.stderr,
       [
@@ -93,6 +108,7 @@ const exitWithFailure = (result, invocation) => {
   process.exit(typeof result.status === "number" ? result.status : 1);
 };
 
+/** @param {string} rawOutput @param {string} heading */
 const emitAnnotateDecision = (rawOutput, heading) => {
   const output = rawOutput.trim();
   if (!output) {
@@ -101,13 +117,16 @@ const emitAnnotateDecision = (rawOutput, heading) => {
   }
 
   try {
+    /** @type {unknown} */
     const parsed = JSON.parse(output);
-    if (parsed && typeof parsed === "object") {
+    if (parsed !== null && typeof parsed === "object" && "decision" in parsed) {
       if (parsed.decision === "approved") {
         // Approve-with-Notes (#1092): `approved` may carry reviewer notes in
         // `feedback`. Only a note-less approval is a plain "Approved."
         const feedback =
-          typeof parsed.feedback === "string" ? parsed.feedback.trim() : "";
+          "feedback" in parsed && typeof parsed.feedback === "string"
+            ? parsed.feedback.trim()
+            : "";
         if (!feedback) {
           process.stdout.write("Approved.\n");
           return;
@@ -127,10 +146,15 @@ const emitAnnotateDecision = (rawOutput, heading) => {
 
       if (parsed.decision === "annotated") {
         const feedback =
-          typeof parsed.feedback === "string" ? parsed.feedback.trim() : "";
+          "feedback" in parsed && typeof parsed.feedback === "string"
+            ? parsed.feedback.trim()
+            : "";
         // A Done with nothing to send (#1701): the zero-state sentence rides
         // `feedback`, and nothing should reach the agent.
-        if (!feedback || parsed.nothingToSend === true) {
+        if (
+          !feedback ||
+          ("nothingToSend" in parsed && parsed.nothingToSend === true)
+        ) {
           process.stdout.write("Annotation session closed.\n");
           return;
         }
@@ -147,8 +171,4 @@ const emitAnnotateDecision = (rawOutput, heading) => {
   writeIfPresent(process.stdout, output);
 };
 
-module.exports = {
-  emitAnnotateDecision,
-  exitWithFailure,
-  runPlannotator,
-};
+export { emitAnnotateDecision, exitWithFailure, runPlannotator };

@@ -15,6 +15,7 @@ const indexableBlogPages = new Set([
 
 // The Inbox screens and OG image live outside public/ so the deployed site
 // ships none of them until launch (src/lib/inbox-launch.ts).
+/** @type {import("astro").AstroIntegration} */
 const inboxAssets = {
   name: "inbox-assets",
   hooks: {

@@ -7,7 +7,7 @@ import type {
 // relative-base CDN build). NOT `?worker&inline`: inlining would put ~200 KB
 // of base64 back into the entry, and NOT a bare `?worker`: Vite would emit
 // `new Worker("<absolute cdn url>")`, which browsers reject cross-origin.
-import workerUrl from "@pierre/diffs/worker/worker.js?worker&url";
+import workerUrl from "guide-highlight-worker?worker&url";
 import React, { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -58,7 +58,7 @@ const toWorkerUrl = (source: string, kind: WorkerStrategy["kind"]): string => {
   const bytes = new TextEncoder().encode(source);
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x80_00) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x80_00));
+    binary += String.fromCodePoint(...bytes.subarray(i, i + 0x80_00));
   }
   return `data:text/javascript;base64,${btoa(binary)}`;
 };
@@ -71,42 +71,40 @@ const probeStrategy = (
   strategy: WorkerStrategy
 ): {
   done: Promise<boolean>;
-  cancel(): void;
+  cancel: () => void;
 } => {
-  let cancel = () => {};
-  const done = new Promise<boolean>((resolve) => {
-    let worker: Worker | undefined;
-    let settled = false;
-    const finish = (ok: boolean) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timer);
-      worker?.terminate();
-      resolve(ok);
-    };
-    const timer = setTimeout(() => {
-      finish(false);
-    }, PROBE_TIMEOUT_MS);
-    cancel = () => {
-      finish(false);
-    };
-    try {
-      worker = new Worker(
-        toWorkerUrl("self.postMessage(1)", strategy.kind),
-        workerOptions(strategy)
-      );
-      worker.onmessage = () => {
-        finish(true);
-      };
-      worker.onerror = () => {
-        finish(false);
-      };
-    } catch {
-      finish(false);
+  const { resolve, promise: done } = Promise.withResolvers<boolean>();
+  let worker: Worker | undefined;
+  let settled = false;
+  const finish = (ok: boolean) => {
+    if (settled) {
+      return;
     }
-  });
+    settled = true;
+    clearTimeout(timer);
+    worker?.terminate();
+    resolve(ok);
+  };
+  const timer = setTimeout(() => {
+    finish(false);
+  }, PROBE_TIMEOUT_MS);
+  const cancel = () => {
+    finish(false);
+  };
+  try {
+    worker = new Worker(
+      toWorkerUrl("self.postMessage(1)", strategy.kind),
+      workerOptions(strategy)
+    );
+    worker.addEventListener("message", () => {
+      finish(true);
+    });
+    worker.addEventListener("error", () => {
+      finish(false);
+    });
+  } catch {
+    finish(false);
+  }
   return { done, cancel };
 };
 
@@ -127,13 +125,19 @@ export const preparePortableWorkerFactory = async (): Promise<
     // answers in STRATEGIES order wins and the rest are terminated. Worst case
     // is one PROBE_TIMEOUT_MS before the first paint, not one per strategy.
     const probes = STRATEGIES.map(probeStrategy);
-    let strategy: WorkerStrategy | undefined;
-    for (const [i, probe] of probes.entries()) {
-      if (await probe.done) {
-        strategy = STRATEGIES[i];
-        break;
+    const firstWorking = async (
+      i: number
+    ): Promise<WorkerStrategy | undefined> => {
+      const probe = probes[i];
+      if (!probe) {
+        return undefined;
       }
-    }
+      if (await probe.done) {
+        return STRATEGIES[i];
+      }
+      return await firstWorking(i + 1);
+    };
+    const strategy = await firstWorking(0);
     for (const probe of probes) {
       probe.cancel();
     }
@@ -177,11 +181,15 @@ const POOL_READY_TIMEOUT_MS = 4000;
 const PoolWatchdog = ({ onDead }: { onDead: () => void }) => {
   const pool = useWorkerPool();
   useEffect(() => {
-    if (pool == null) {
-      return;
+    if (pool === null || pool === undefined) {
+      return () => {
+        /* no pool */
+      };
     }
     if (pool.isInitialized()) {
-      return;
+      return () => {
+        /* already ready */
+      };
     }
     let ready = false;
     const timer = setTimeout(() => {
@@ -229,7 +237,7 @@ export const PortableWorkerPool = ({
     workerFactory,
   };
   if (dead) {
-    return <>{children}</>;
+    return React.createElement(React.Fragment, null, children);
   }
   return (
     <WorkerPoolContextProvider

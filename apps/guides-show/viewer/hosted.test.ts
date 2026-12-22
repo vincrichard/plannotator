@@ -26,12 +26,16 @@ import type { ViewerDocumentLike } from "./hosted";
 
 const PAYLOAD_URL = "https://guides.example/api/g/abc";
 
-const fakeFetch = (body: string | null, status = 200): typeof fetch => {
+const failing = async () =>
+  await Promise.reject(new TypeError("Failed to fetch"));
+const fakeFetch = (body: string | null, status = 200) => {
   const impl = async () =>
-    body === null
-      ? new Response('{"error":"not found"}', { status: 404 })
-      : new Response(body, { status });
-  return impl as unknown as typeof fetch;
+    await Promise.resolve(
+      body === null
+        ? new Response('{"error":"not found"}', { status: 404 })
+        : new Response(body, { status })
+    );
+  return impl;
 };
 
 describe("readShareKey", () => {
@@ -62,10 +66,10 @@ describe("loadHostedEncryptedSnapshot", () => {
 
   test("a link without its fragment is missing-key and never fetches", async () => {
     let calls = 0;
-    const counting = (async () => {
+    const counting = async () => {
       calls += 1;
-      return new Response("x");
-    }) as unknown as typeof fetch;
+      return await Promise.resolve(new Response("x"));
+    };
     const result = await loadHostedEncryptedSnapshot(PAYLOAD_URL, "", counting);
     expect(result.kind).toBe("missing-key");
     expect(calls).toBe(0);
@@ -78,9 +82,7 @@ describe("loadHostedEncryptedSnapshot", () => {
       fakeFetch(null)
     );
     expect(gone.kind).toBe("unavailable");
-    const failing = (async () => {
-      throw new TypeError("Failed to fetch");
-    }) as unknown as typeof fetch;
+
     const down = await loadHostedEncryptedSnapshot(
       PAYLOAD_URL,
       "#key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
@@ -116,37 +118,36 @@ describe("loadHostedEncryptedSnapshot", () => {
   });
 });
 
-describe("readViewerAssetsFromDocument + buildPortableGuideFile", () => {
-  const SCRIPT_URL = "https://guides.show/v1/viewer.abc123.js";
+const SCRIPT_URL = "https://guides.show/v1/viewer.abc123.js";
 
-  /** A DOM-free stand-in: elements are attribute bags, selectors are matched by tag + rel/type. */
-  const hostedDocument = (
-    overrides: { cssHref?: string } = {}
-  ): ViewerDocumentLike => {
-    const el = (attrs: Record<string, string>) => ({
-      getAttribute: (name: string) => attrs[name] ?? null,
-    });
-    const link = el({
-      rel: "stylesheet",
-      href: overrides.cssHref ?? "https://guides.show/v1/viewer.def456.css",
-      integrity: "sha384-css",
-    });
-    const script = el({
-      type: "module",
-      src: SCRIPT_URL,
-      integrity: "sha384-js",
-    });
-    return {
-      baseURI: "https://guides.show/g/id",
-      querySelectorAll: (selectors: string) =>
-        selectors.startsWith("link")
-          ? [link]
-          : selectors.startsWith("script")
-            ? [script]
-            : [],
-    };
+/** A DOM-free stand-in: elements are attribute bags, selectors are matched by tag + rel/type. */
+const el = (attrs: Record<string, string>) => ({
+  getAttribute: (name: string) => attrs[name] ?? null,
+});
+const hostedDocument = (
+  overrides: { cssHref?: string } = {}
+): ViewerDocumentLike => {
+  const link = el({
+    rel: "stylesheet",
+    href: overrides.cssHref ?? "https://guides.show/v1/viewer.def456.css",
+    integrity: "sha384-css",
+  });
+  const script = el({
+    type: "module",
+    src: SCRIPT_URL,
+    integrity: "sha384-js",
+  });
+  return {
+    baseURI: "https://guides.show/g/id",
+    querySelectorAll: (selectors: string) => {
+      if (selectors.startsWith("link")) {
+        return [link];
+      }
+      return selectors.startsWith("script") ? [script] : [];
+    },
   };
-
+};
+describe("readViewerAssetsFromDocument + buildPortableGuideFile", () => {
   test("rebuilds the pin from the stylesheet and module script this page loaded", () => {
     const viewer = readViewerAssetsFromDocument(hostedDocument(), SCRIPT_URL);
     expect(viewer).toEqual({
@@ -175,8 +176,14 @@ describe("readViewerAssetsFromDocument + buildPortableGuideFile", () => {
   });
 
   test("the client-built file is a plain export: embedded snapshot, pinned viewer, no host metas", () => {
-    const viewer = readViewerAssetsFromDocument(hostedDocument(), SCRIPT_URL)!;
-    const file = buildPortableGuideFile(FIXTURE_V1_PR, viewer)!;
+    const viewer = readViewerAssetsFromDocument(hostedDocument(), SCRIPT_URL);
+    if (!viewer) {
+      throw new Error("Viewer missing");
+    }
+    const file = buildPortableGuideFile(FIXTURE_V1_PR, viewer);
+    if (!file) {
+      throw new Error("Missing export");
+    }
     expect(file.filename).toBe(guideExportFilename(FIXTURE_V1_PR.guide.title));
     expect(file.html).toContain(`src="${SCRIPT_URL}" integrity="sha384-js"`);
     expect(file.html).toContain(
@@ -185,14 +192,15 @@ describe("readViewerAssetsFromDocument + buildPortableGuideFile", () => {
     expect(file.html).not.toContain(GUIDE_HOSTED_META_NAME);
     expect(file.html).not.toContain(GUIDE_PAYLOAD_META_NAME);
     const embedded =
-      /<script id="plannotator-guided-review" type="application\/json">([\s\S]*?)<\/script>/u.exec(
+      /<script id="plannotator-guided-review" type="application\/json">(?<snapshot>[\s\S]*?)<\/script>/u.exec(
         file.html
       );
     const parsed = readEmbeddedGuideSnapshot({
-      getElementById: () => (embedded ? { textContent: embedded[1] } : null),
+      getElementById: () =>
+        embedded ? { textContent: embedded[1] ?? null } : null,
     });
     expect(parsed?.ok).toBe(true);
-    if (parsed?.ok) {
+    if (parsed?.ok === true) {
       expect(parsed.value).toEqual(FIXTURE_V1_PR);
     }
   });

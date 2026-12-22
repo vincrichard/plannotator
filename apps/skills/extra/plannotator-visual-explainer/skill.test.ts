@@ -3,10 +3,11 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
+import { runInNewContext } from "node:vm";
 
 const themeOverride = readFileSync(
-  join(import.meta.dir, "references/theme-override.md"),
+  path.join(import.meta.dir, "references/theme-override.md"),
   "utf-8"
 );
 const mermaidStart = themeOverride.indexOf("## Mermaid theming");
@@ -18,7 +19,7 @@ const mermaidExample = mermaidSection.slice(exampleStart, exampleEnd);
 const mermaidExampleCode = mermaidExample.slice(
   mermaidExample.indexOf("\n") + 1
 );
-const skill = readFileSync(join(import.meta.dir, "SKILL.md"), "utf-8");
+const skill = readFileSync(path.join(import.meta.dir, "SKILL.md"), "utf-8");
 
 interface CapturedMermaidConfig {
   theme?: string;
@@ -27,24 +28,16 @@ interface CapturedMermaidConfig {
 
 const captureMermaidConfig = (colorScheme: "light" | "dark") => {
   let captured: CapturedMermaidConfig | undefined;
-  const runExample = new Function(
-    "mermaid",
-    "getComputedStyle",
-    "window",
-    "document",
-    mermaidExampleCode
-  );
-
-  runExample(
-    {
+  runInNewContext(mermaidExampleCode, {
+    mermaid: {
       initialize: (config: CapturedMermaidConfig) => {
         captured = config;
       },
     },
-    () => ({ colorScheme }),
-    { matchMedia: () => ({ matches: colorScheme === "dark" }) },
-    { documentElement: {} }
-  );
+    getComputedStyle: () => ({ colorScheme }),
+    window: { matchMedia: () => ({ matches: colorScheme === "dark" }) },
+    document: { documentElement: {} },
+  });
 
   if (!captured?.themeVariables) {
     throw new Error(
@@ -87,7 +80,7 @@ describe("plannotator-visual-explainer Mermaid theming", () => {
       captureMermaidConfig("light"),
       captureMermaidConfig("dark"),
     ];
-    const uiPackageDir = join(import.meta.dir, "../../../../packages/ui");
+    const uiPackageDir = path.join(import.meta.dir, "../../../../packages/ui");
     const renderProbe = String.raw`
       import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
@@ -202,7 +195,7 @@ describe("plannotator-visual-explainer Mermaid theming", () => {
 });
 
 const diagramShell = readFileSync(
-  join(import.meta.dir, "references/diagram-shell.md"),
+  path.join(import.meta.dir, "references/diagram-shell.md"),
   "utf-8"
 );
 
@@ -228,7 +221,8 @@ describe("plannotator-visual-explainer diagram shell", () => {
     // a static viewport's overflow, painting the zoomed diagram over the
     // caption. The reference viewport rule must keep both declarations.
     const rule =
-      /\.mermaid-viewport\s*\{([^}]*)\}/u.exec(diagramShell)?.[1] ?? "";
+      /\.mermaid-viewport\s*\{(?<styles>[^}]*)\}/u.exec(diagramShell)?.[1] ??
+      "";
     expect(rule).toMatch(/position:\s*relative/u);
     expect(rule).toMatch(/overflow:\s*hidden/u);
   });
@@ -238,7 +232,7 @@ describe("plannotator-visual-explainer diagram shell", () => {
     // the zoomed SVG back in flow and push the caption down the page instead
     // of panning inside the viewport.
     const rule =
-      /\.mermaid-canvas\s*\{([^}]*)\}/u.exec(diagramShell)?.[1] ?? "";
+      /\.mermaid-canvas\s*\{(?<styles>[^}]*)\}/u.exec(diagramShell)?.[1] ?? "";
     expect(rule).toMatch(/position:\s*absolute/u);
   });
 });

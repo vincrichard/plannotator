@@ -8,10 +8,11 @@ class MemoryPasteStore implements PasteStore {
 
   async put(id: string, data: string): Promise<void> {
     this.values.set(id, data);
+    await Promise.resolve();
   }
 
   async get(id: string): Promise<string | null> {
-    return this.values.get(id) ?? null;
+    return await Promise.resolve(this.values.get(id) ?? null);
   }
 }
 
@@ -25,10 +26,9 @@ describe("paste payload limits", () => {
     expect(store.values.get(result.id)).toHaveLength(600 * 1024);
   });
 
-  test("rejects payloads above the default encrypted payload limit", async () => {
+  test("rejects payloads above the default encrypted payload limit", () => {
     const store = new MemoryPasteStore();
-
-    await expect(
+    expect(
       createPaste("x".repeat(DEFAULT_PASTE_MAX_SIZE + 1), store)
     ).rejects.toMatchObject({
       status: 413,

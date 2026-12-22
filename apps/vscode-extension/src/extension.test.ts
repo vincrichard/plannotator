@@ -1,16 +1,14 @@
 import { describe, it, expect, spyOn, beforeEach, afterEach } from "bun:test";
 
-import * as vscode from "vscode";
-
-import { createMockExtensionContext } from "../mocks/vscode";
+import * as vscode from "../mocks/vscode";
 import { activate } from "./extension";
 
 describe("activate", () => {
-  let context: ReturnType<typeof createMockExtensionContext>;
+  let context: ReturnType<typeof vscode.createMockExtensionContext>;
   const spies: { mockRestore: () => void }[] = [];
 
   beforeEach(() => {
-    context = createMockExtensionContext("/test/extension/path");
+    context = vscode.createMockExtensionContext("/test/extension/path");
   });
 
   afterEach(() => {
@@ -25,7 +23,7 @@ describe("activate", () => {
   });
 
   it("starts IPC server and injects port env var when config enabled", async () => {
-    await activate(context as unknown as vscode.ExtensionContext);
+    await activate(context);
 
     const port = context.environmentVariableCollection.get(
       "PLANNOTATOR_VSCODE_PORT"
@@ -43,10 +41,10 @@ describe("activate", () => {
         }
         return defaultValue;
       },
-    } as ReturnType<typeof vscode.workspace.getConfiguration>);
+    });
     spies.push(spy);
 
-    await activate(context as unknown as vscode.ExtensionContext);
+    await activate(context);
 
     expect(
       context.environmentVariableCollection.get("PLANNOTATOR_BROWSER")
@@ -62,10 +60,10 @@ describe("activate", () => {
         }
         return defaultValue;
       },
-    } as ReturnType<typeof vscode.workspace.getConfiguration>);
+    });
     spies.push(spy);
 
-    await activate(context as unknown as vscode.ExtensionContext);
+    await activate(context);
 
     const pathValue = context.environmentVariableCollection.get("PATH");
     expect(pathValue).toContain("/test/extension/path/bin");
@@ -80,10 +78,10 @@ describe("activate", () => {
         }
         return defaultValue;
       },
-    } as ReturnType<typeof vscode.workspace.getConfiguration>);
+    });
     spies.push(spy);
 
-    await activate(context as unknown as vscode.ExtensionContext);
+    await activate(context);
 
     expect(context.environmentVariableCollection.get("PATH")).toBeUndefined();
   });
@@ -97,10 +95,10 @@ describe("activate", () => {
         }
         return defaultValue;
       },
-    } as ReturnType<typeof vscode.workspace.getConfiguration>);
+    });
     spies.push(spy);
 
-    await activate(context as unknown as vscode.ExtensionContext);
+    await activate(context);
 
     expect(
       context.environmentVariableCollection.get("PLANNOTATOR_BROWSER")
@@ -114,7 +112,7 @@ describe("activate", () => {
     const spy = spyOn(vscode.commands, "registerCommand");
     spies.push(spy);
 
-    await activate(context as unknown as vscode.ExtensionContext);
+    await activate(context);
 
     expect(spy).toHaveBeenCalledWith(
       "plannotator-webview.openUrl",
@@ -123,7 +121,7 @@ describe("activate", () => {
   });
 
   it("pushes disposables to context.subscriptions", async () => {
-    await activate(context as unknown as vscode.ExtensionContext);
+    await activate(context);
 
     // IPC server + command = at least 2 subscriptions
     // (cookie proxies are created per-panel, not at activation)

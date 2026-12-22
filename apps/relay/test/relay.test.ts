@@ -39,6 +39,7 @@ import { Database } from "bun:sqlite";
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -51,7 +52,7 @@ import {
 } from "node:fs";
 import http2 from "node:http2";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   decryptWithKey,
@@ -74,21 +75,87 @@ import {
 import type { InboxWorld } from "../../../tests/helpers/inbox-world";
 import { fcmMessage } from "../src/fcm";
 
-type Json = Record<string, any>;
+type Json = Record<string, unknown>;
+const required = <T>(value: T | null | undefined): T => {
+  if (value === undefined || value === null) {
+    throw new Error("Missing fixture value");
+  }
+  return value;
+};
+const recordOf = (value: unknown): Json => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("Expected a JSON object");
+  }
+  return { ...value };
+};
+const recordsOf = (value: unknown): Json[] => {
+  if (!Array.isArray(value)) {
+    throw new TypeError("Expected a list");
+  }
+  return value.map(recordOf);
+};
+const stringOf = (value: unknown): string => {
+  if (typeof value !== "string") {
+    throw new TypeError("Expected a string");
+  }
+  return value;
+};
+const numberOf = (value: unknown): number => {
+  if (typeof value !== "number") {
+    throw new TypeError("Expected a number");
+  }
+  return value;
+};
+const parseObject = (raw: string) => recordOf(JSON.parse(raw));
+const readMailboxConfig = (raw: string) => {
+  const config = parseObject(raw);
+  return {
+    ...config,
+    url: stringOf(config.url),
+    mailbox_id: stringOf(config.mailbox_id),
+    secret: stringOf(config.secret),
+  };
+};
+const readPair = (value: unknown) => {
+  const body = recordOf(value);
+  return {
+    ...body,
+    relay: body.relay,
+    device: {
+      id: stringOf(recordOf(body.device).id),
+      platform: recordOf(body.device).platform,
+    },
+    secret: stringOf(body.secret),
+    token: stringOf(body.token),
+  };
+};
+const currentEnvironment = () => {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) {
+      env[key] = value;
+    }
+  }
+  return env;
+};
+const serial = async function* serial<T>(values: Iterable<T>) {
+  yield* values;
+};
 
-const relayDir = resolve(import.meta.dir, "..");
-const wrangler = join(relayDir, "node_modules", ".bin", "wrangler");
+const questionMatcher: unknown = expect.stringMatching(/^q-/u);
+const retryMatcher: unknown = expect.stringContaining(
+  "Retry at most three times"
+);
+const stringMatcher: unknown = expect.any(String);
+const relayDir = nodePath.resolve(import.meta.dir, "..");
+const wrangler = nodePath.join(relayDir, "node_modules", ".bin", "wrangler");
 const TOKEN_OK = "a".repeat(64);
 const TOKEN_GONE = `4100${"0".repeat(60)}`;
 const SUBJECT = "Run the retry tests against the Stripe test clock?";
 
 const sha256 = (value: string) =>
   new Bun.CryptoHasher("sha256").update(value).digest("hex");
-const sleep = (ms: number) =>
-  new Promise((done) => {
-    setTimeout(done, ms);
-  });
-
+const { sleep } = Bun;
 const until = async <T>(
   read: () => T | Promise<T>,
   ok: (value: T) => boolean,
@@ -96,7 +163,7 @@ const until = async <T>(
   ms = 15_000
 ): Promise<T> => {
   const end = Date.now() + ms;
-  for (;;) {
+  const check = async (): Promise<T> => {
     const value = await read();
     if (ok(value)) {
       return value;
@@ -107,7 +174,9 @@ const until = async <T>(
       );
     }
     await sleep(100);
-  }
+    return await check();
+  };
+  return await check();
 };
 
 const freePort = (): number => {
@@ -145,13 +214,13 @@ const verifyJwt = async (
   authorization: string | undefined,
   publicKey: CryptoKey
 ): Promise<boolean> => {
-  const jwt = /^bearer (.+)$/u.exec(authorization ?? "")?.[1];
-  if (!jwt) {
+  const jwt = /^bearer (?<jwt>.+)$/u.exec(authorization ?? "")?.[1];
+  if (!(typeof jwt === "string" && jwt.length > 0)) {
     return false;
   }
-  const [header, claims, signature] = jwt.split(".");
-  const parsed = JSON.parse(Buffer.from(header, "base64url").toString());
-  const payload = JSON.parse(Buffer.from(claims, "base64url").toString());
+  const [header = "", claims = "", signature = ""] = jwt.split(".");
+  const parsed = parseObject(Buffer.from(header, "base64url").toString());
+  const payload = parseObject(Buffer.from(claims, "base64url").toString());
   if (
     parsed.alg !== "ES256" ||
     parsed.kid !== "KEY0000000" ||
@@ -162,20 +231,22 @@ const verifyJwt = async (
   return await crypto.subtle.verify(
     { name: "ECDSA", hash: "SHA-256" },
     publicKey,
-    Buffer.from(signature, "base64url"),
+    new Uint8Array(Buffer.from(signature, "base64url")),
     new TextEncoder().encode(`${header}.${claims}`)
   );
 };
 
-const fakeApns = (
+const fakeApns = async (
   publicKey: CryptoKey
 ): Promise<{ port: number; pushes: Pushed[]; close: () => void }> => {
   const pushes: Pushed[] = [];
   const server = http2.createServer();
-  server.on("stream", (stream, headers) => {
+  server.on("stream", (stream: http2.ServerHttp2Stream, headers) => {
     let body = "";
-    stream.on("data", (chunk) => (body += chunk));
-    stream.on("end", async () => {
+    stream.on("data", (chunk: Buffer) => {
+      body += chunk.toString();
+    });
+    const respond = async () => {
       const flat = Object.fromEntries(
         Object.entries(headers).map(([k, v]) => [k, String(v)])
       );
@@ -184,7 +255,7 @@ const fakeApns = (
       if (!jwtValid) {
         stream.respond({ ":status": 403 });
         stream.end(JSON.stringify({ reason: "InvalidProviderToken" }));
-      } else if (flat[":path"].startsWith("/3/device/4100")) {
+      } else if (flat[":path"]?.startsWith("/3/device/4100") === true) {
         stream.respond({ ":status": 410 });
         stream.end(
           JSON.stringify({ reason: "Unregistered", timestamp: Date.now() })
@@ -193,17 +264,24 @@ const fakeApns = (
         stream.respond({ ":status": 200, "apns-id": crypto.randomUUID() });
         stream.end();
       }
+    };
+    stream.on("end", () => {
+      void respond();
     });
   });
-  return new Promise((ready) => {
-    server.listen(0, "127.0.0.1", () => {
-      ready({
-        port: (server.address() as { port: number }).port,
-        pushes,
-        close: () => server.close(),
-      });
-    });
-  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("Missing port");
+  }
+  return {
+    port: address.port,
+    pushes,
+    close: () => {
+      server.close();
+    },
+  };
 };
 
 // ── Google, played locally ──
@@ -228,7 +306,7 @@ const throwawayServiceAccount = async () => {
   const der = Buffer.from(
     await crypto.subtle.exportKey("pkcs8", pair.privateKey)
   ).toString("base64");
-  const pem = `-----BEGIN PRIVATE KEY-----\n${der.match(/.{1,64}/gu)!.join("\n")}\n-----END PRIVATE KEY-----\n`;
+  const pem = `-----BEGIN PRIVATE KEY-----\n${required(der.match(/.{1,64}/gu)).join("\n")}\n-----END PRIVATE KEY-----\n`;
   const json = JSON.stringify({
     type: "service_account",
     project_id: FCM_PROJECT,
@@ -253,7 +331,24 @@ interface FcmSent {
  * that token and answers by the registration token: `fcm-gone…` UNREGISTERED
  * (404), `fcm-down…` UNAVAILABLE (503), anything else 200.
  */
-const fakeGoogle = async (publicKey: CryptoKey) => {
+const fcmError = (code: number, status: string, errorCode: string) =>
+  Response.json(
+    {
+      error: {
+        code,
+        message: status,
+        status,
+        details: [
+          {
+            "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError",
+            errorCode,
+          },
+        ],
+      },
+    },
+    { status: code }
+  );
+const fakeGoogle = (publicKey: CryptoKey) => {
   const exchanges: { header: Json; claims: Json; valid: boolean }[] = [];
   const minted = new Set<string>();
   let mintedCount = 0;
@@ -264,16 +359,20 @@ const fakeGoogle = async (publicKey: CryptoKey) => {
     async fetch(req) {
       const form = new URLSearchParams(await req.text());
       const assertion = form.get("assertion") ?? "";
-      const [header, claims, signature] = assertion.split(".");
-      let parsed = { header: {} as Json, claims: {} as Json, valid: false };
+      const [header = "", claims = "", signature = ""] = assertion.split(".");
+      let parsed: { header: Json; claims: Json; valid: boolean } = {
+        header: {},
+        claims: {},
+        valid: false,
+      };
       try {
         parsed = {
-          header: JSON.parse(Buffer.from(header, "base64url").toString()),
-          claims: JSON.parse(Buffer.from(claims, "base64url").toString()),
+          header: parseObject(Buffer.from(header, "base64url").toString()),
+          claims: parseObject(Buffer.from(claims, "base64url").toString()),
           valid: await crypto.subtle.verify(
             "RSASSA-PKCS1-v1_5",
             publicKey,
-            Buffer.from(signature, "base64url"),
+            new Uint8Array(Buffer.from(signature, "base64url")),
             new TextEncoder().encode(`${header}.${claims}`)
           ),
         };
@@ -295,7 +394,7 @@ const fakeGoogle = async (publicKey: CryptoKey) => {
         c.iss === FCM_CLIENT &&
         c.scope === "https://www.googleapis.com/auth/firebase.messaging" &&
         c.aud === "https://oauth2.googleapis.com/token" &&
-        c.exp - c.iat === 3600;
+        numberOf(c.exp) - numberOf(c.iat) === 3600;
       if (!ok) {
         return Response.json(
           {
@@ -305,7 +404,8 @@ const fakeGoogle = async (publicKey: CryptoKey) => {
           { status: 400 }
         );
       }
-      const token = `ya29.proof-${++mintedCount}`;
+      mintedCount += 1;
+      const token = `ya29.proof-${mintedCount}`;
       minted.add(token);
       return Response.json({
         access_token: token,
@@ -320,26 +420,9 @@ const fakeGoogle = async (publicKey: CryptoKey) => {
     async fetch(req) {
       const path = new URL(req.url).pathname;
       const authorization = req.headers.get("authorization") ?? "";
-      const body = (await req.json().catch(() => ({}))) as Json;
+      const body = recordOf(await req.json().catch(() => ({})));
       sent.push({ path, authorization, body });
-      const fcmError = (code: number, status: string, errorCode: string) =>
-        Response.json(
-          {
-            error: {
-              code,
-              message: status,
-              status,
-              details: [
-                {
-                  "@type":
-                    "type.googleapis.com/google.firebase.fcm.v1.FcmError",
-                  errorCode,
-                },
-              ],
-            },
-          },
-          { status: code }
-        );
+
       if (
         req.method !== "POST" ||
         path !== `/v1/projects/${FCM_PROJECT}/messages:send`
@@ -355,7 +438,7 @@ const fakeGoogle = async (publicKey: CryptoKey) => {
           { status: 401 }
         );
       }
-      const token = String(body.message?.token ?? "");
+      const token = stringOf(recordOf(body.message).token);
       if (token.startsWith("fcm-gone")) {
         return fcmError(404, "NOT_FOUND", "UNREGISTERED");
       }
@@ -375,8 +458,8 @@ const fakeGoogle = async (publicKey: CryptoKey) => {
     /** FCM stops accepting an access token it minted, as Google does for one revoked or expired early. */
     revoke: (token: string) => minted.delete(token),
     close: () => {
-      oauth.stop(true);
-      fcm.stop(true);
+      void oauth.stop(true);
+      void fcm.stop(true);
     },
   };
 };
@@ -390,20 +473,24 @@ const helloOf = async (
   // Bun's WebSocket takes headers as its second argument.
   const socket = new WebSocket(
     `${relayUrl.replace(/^http/u, "ws")}/v1/mailboxes/${mailboxId}/socket`,
-    { headers: { Authorization: `Bearer ${secret}` } } as unknown as string[]
+    { headers: { Authorization: `Bearer ${secret}` } }
   );
   try {
-    return await new Promise<Json>((done, fail) => {
-      socket.onmessage = (event) => {
-        done(JSON.parse(String(event.data)));
-      };
-      socket.onerror = () => {
-        fail(new Error("the socket failed"));
-      };
-      setTimeout(() => {
-        fail(new Error("no hello"));
-      }, 10_000);
+    const { promise, resolve, reject } = Promise.withResolvers<Json>();
+    socket.addEventListener("message", (event) => {
+      resolve(parseObject(stringOf(event.data)));
     });
+    socket.addEventListener("error", () => {
+      reject(new Error("the socket failed"));
+    });
+    const timer = setTimeout(() => {
+      reject(new Error("no hello"));
+    }, 10_000);
+    try {
+      return await promise;
+    } finally {
+      clearTimeout(timer);
+    }
   } finally {
     socket.close();
   }
@@ -425,14 +512,14 @@ const startRelay = async (
   options: { keep?: boolean } = {}
 ): Promise<Relay> => {
   const port = freePort();
-  const persist = join(relayDir, ".wrangler", `proof-${name}`);
+  const persist = nodePath.join(relayDir, ".wrangler", `proof-${name}`);
   // `keep`: start again on the storage a stopped relay left (a mailbox made by an older schema).
-  if (!options.keep) {
+  if (options.keep !== true) {
     rmSync(persist, { recursive: true, force: true });
   }
   mkdirSync(persist, { recursive: true });
   // The throwaway key lives in this env file for the run only (.wrangler/ is not committed), never on a command line.
-  const envFile = join(persist, "relay.env");
+  const envFile = nodePath.join(persist, "relay.env");
   // A value that is not plain (the FCM service account's JSON) goes single-quoted: dotenv reads it literally.
   writeFileSync(
     envFile,
@@ -468,17 +555,17 @@ const startRelay = async (
       env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" },
     }
   );
-  for (const stream of [child.stdout, child.stderr]) {
-    void (async () => {
-      for await (const chunk of stream) {
-        output += new TextDecoder().decode(chunk);
-      }
-    })();
-  }
+  const collect = async (stream: ReadableStream<Uint8Array>) => {
+    for await (const chunk of stream) {
+      output += new TextDecoder().decode(chunk);
+    }
+  };
+  void collect(child.stdout);
+  void collect(child.stderr);
   const url = `http://127.0.0.1:${port}`;
   await until(
-    () =>
-      fetch(`${url}/v1/nothing`)
+    async () =>
+      await fetch(`${url}/v1/nothing`)
         .then((r) => r.status)
         .catch(() => 0),
     (status) => status === 404,
@@ -493,7 +580,7 @@ const startRelay = async (
       child.kill();
       rmSync(envFile, { force: true });
       // The relay's own log, kept beside its storage for whoever reads the run (the workflow uploads it).
-      writeFileSync(join(persist, "wrangler.log"), output);
+      writeFileSync(nodePath.join(persist, "wrangler.log"), output);
       await child.exited;
     },
   };
@@ -501,11 +588,16 @@ const startRelay = async (
 
 /** The relay's Durable Object storage: the SQLite file of each mailbox. */
 const mailboxFiles = (relay: Relay): string[] => {
-  const dir = join(relay.persist, "v3", "do", "plannotator-relay-Mailbox");
+  const dir = nodePath.join(
+    relay.persist,
+    "v3",
+    "do",
+    "plannotator-relay-Mailbox"
+  );
   return existsSync(dir)
     ? readdirSync(dir)
         .filter((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite")
-        .map((f) => join(dir, f))
+        .map((f) => nodePath.join(dir, f))
     : [];
 };
 
@@ -516,23 +608,24 @@ const readMailbox = (
   for (const file of mailboxFiles(relay)) {
     const db = new Database(file, { readonly: true });
     try {
-      const name = db.query("SELECT name FROM __miniflare_do_name").get() as {
-        name: string;
-      } | null;
+      const name = db
+        .query<{ name: string }, []>("SELECT name FROM __miniflare_do_name")
+        .get();
       if (name?.name !== mailboxId) {
         continue;
       }
-      const tables = (
-        db
-          .query("SELECT name FROM sqlite_master WHERE type = 'table'")
-          .all() as { name: string }[]
-      ).map((t) => t.name);
+      const tables = db
+        .query<{ name: string }, []>(
+          "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+        .all()
+        .map((t) => t.name);
       if (!tables.includes("mailbox")) {
         return { mailbox: null, devices: [] };
       }
       return {
-        mailbox: db.query("SELECT * FROM mailbox").get() as Json,
-        devices: db.query("SELECT * FROM devices ORDER BY id").all() as Json[],
+        mailbox: db.query<Json, []>("SELECT * FROM mailbox").get(),
+        devices: db.query<Json, []>("SELECT * FROM devices ORDER BY id").all(),
       };
     } finally {
       db.close();
@@ -542,25 +635,27 @@ const readMailbox = (
 };
 
 /** The mailbox's tables as they are on disk, for the proof's record: ids, numbers, hashes and envelopes. */
-const dumpMailbox = (relay: Relay, mailboxId: string): Json => {
+const dumpMailbox = (
+  relay: Relay,
+  mailboxId: string
+): Record<string, Json[]> => {
   for (const file of mailboxFiles(relay)) {
     const db = new Database(file, { readonly: true });
     try {
-      const name = db.query("SELECT name FROM __miniflare_do_name").get() as {
-        name: string;
-      } | null;
+      const name = db
+        .query<{ name: string }, []>("SELECT name FROM __miniflare_do_name")
+        .get();
       if (name?.name !== mailboxId) {
         continue;
       }
-      const tables = (
-        db
-          .query(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'"
-          )
-          .all() as { name: string }[]
-      ).map((t) => t.name);
+      const tables = db
+        .query<{ name: string }, []>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'"
+        )
+        .all()
+        .map((t) => t.name);
       return Object.fromEntries(
-        tables.map((t) => [t, db.query(`SELECT * FROM ${t}`).all()])
+        tables.map((t) => [t, db.query<Json, []>(`SELECT * FROM ${t}`).all()])
       );
     } finally {
       db.close();
@@ -571,8 +666,15 @@ const dumpMailbox = (relay: Relay, mailboxId: string): Json => {
 
 /** Every byte the relay's storage holds, to search for what it must never hold. */
 const storageBytes = (relay: Relay): Buffer => {
-  const dir = join(relay.persist, "v3", "do", "plannotator-relay-Mailbox");
-  return Buffer.concat(readdirSync(dir).map((f) => readFileSync(join(dir, f))));
+  const dir = nodePath.join(
+    relay.persist,
+    "v3",
+    "do",
+    "plannotator-relay-Mailbox"
+  );
+  return Buffer.concat(
+    readdirSync(dir).map((f) => readFileSync(nodePath.join(dir, f)))
+  );
 };
 
 const holds = (bytes: Buffer, text: string): boolean =>
@@ -599,27 +701,27 @@ describe("the relay with an Inbox, under wrangler dev", () => {
   };
   let mailbox: { url: string; mailbox_id: string; secret: string };
 
-  const win = (path: string, body?: unknown) =>
-    fetch(`${base}${path}`, {
+  const win = async (path: string, body?: unknown) =>
+    await fetch(`${base}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": "application/json", Origin: base },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
   /** The phone at the relay, with its relay secret (or another bearer). */
-  const atRelay = (
+  const atRelay = async (
     method: string,
     path: string,
     body?: unknown,
     bearer = phone.relaySecret
   ) =>
-    fetch(`${mailbox.url}/v1/mailboxes/${mailbox.mailbox_id}${path}`, {
+    await fetch(`${mailbox.url}/v1/mailboxes/${mailbox.mailbox_id}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${bearer}`,
         "Content-Type": "application/json",
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
   const startTheInbox = () => {
@@ -627,7 +729,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     expect(realpathSync(w.root).startsWith(realpathSync(tmpdir()))).toBe(true);
     expect(env.PLANNOTATOR_DATA_DIR).toBe(w.dataDir);
     const run = Bun.spawnSync(
-      [join(w.bin, "plannotator"), "inbox", "--background"],
+      [nodePath.join(w.bin, "plannotator"), "inbox", "--background"],
       { env, cwd: w.root }
     );
     if (run.exitCode !== 0) {
@@ -637,31 +739,33 @@ describe("the relay with an Inbox, under wrangler dev", () => {
   };
 
   const inboxLog = () =>
-    readFileSync(join(w.dataDir, "inbox", "inbox.log"), "utf-8");
+    readFileSync(nodePath.join(w.dataDir, "inbox", "inbox.log"), "utf-8");
 
   /** The window makes an offer; the phone redeems its QR secret at the device door. */
   const pair = async (name: string) => {
-    const health = (await (
-      await fetch(`${base}/api/inbox/health`)
-    ).json()) as Json;
-    const offer = (await (
-      await win("/api/inbox/pairing", { serverSession: health.serverSession })
-    ).json()) as Json;
-    const secret = /[?&]secret=([A-Za-z0-9_-]+)/u.exec(offer.link)![1];
+    const fetchResponse = await fetch(`${base}/api/inbox/health`);
+    const health = recordOf(await fetchResponse.json());
+    const winResponse = await win("/api/inbox/pairing", {
+      serverSession: health.serverSession,
+    });
+    const offer = recordOf(await winResponse.json());
+    const secret = required(
+      /[?&]secret=(?<secret>[A-Za-z0-9_-]+)/u.exec(stringOf(offer.link))?.[1]
+    );
     const answer = await fetch(`${base}/api/inbox/device/pair`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret, name, platform: "ios" }),
     });
     expect(answer.status).toBe(201);
-    const body = (await answer.json()) as Json;
+    const body = readPair(await answer.json());
     const derived = await deriveRelayKeys(body.secret, body.device.id);
     return {
       body,
       phone: {
-        id: body.device.id as string,
-        token: body.token as string,
-        secret: body.secret as string,
+        id: body.device.id,
+        token: body.token,
+        secret: body.secret,
         ...derived,
       },
     };
@@ -673,10 +777,12 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       .update(threadId)
       .digest("hex");
 
-  const device = async (id: string) =>
-    ((await (await win("/api/inbox/devices")).json()) as Json).devices.find(
+  const device = async (id: string) => {
+    const winResponse = await win("/api/inbox/devices");
+    return recordsOf(recordOf(await winResponse.json()).devices).find(
       (d: Json) => d.id === id
     );
+  };
 
   beforeAll(async () => {
     const key = await throwawayKey();
@@ -692,13 +798,13 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       phones: true,
     });
     env = {
-      ...(process.env as Record<string, string>),
+      ...currentEnvironment(),
       ...worldEnv(w),
       PLANNOTATOR_RELAY_URL: relay.url,
     };
     startTheInbox();
     agent = await SimAgent.connect({
-      binary: join(w.bin, "plannotator"),
+      binary: nodePath.join(w.bin, "plannotator"),
       env,
       name: "Claude Code",
       host: "claude-code",
@@ -708,21 +814,21 @@ describe("the relay with an Inbox, under wrangler dev", () => {
 
   afterAll(async () => {
     await agent?.close().catch(() => {});
-    if (w) {
+    if (w !== undefined) {
       await destroyInboxWorld(w);
     }
     removeStubbedHtml(stubs);
-    relay?.stop();
+    void relay?.stop();
     apple?.close();
   });
 
   test("7.26, 7.27: the first pairing makes the mailbox, keeps it in relay.json (0600) and registers the phone by its relay secret's hash", async () => {
     const paired = await pair("iPhone");
-    phone = paired.phone;
-    const file = join(w.dataDir, "inbox", "relay.json");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
-    const kept = JSON.parse(readFileSync(file, "utf-8"));
-    expect(Object.keys(kept).sort()).toEqual([
+    ({ phone } = paired);
+    const file = nodePath.join(w.dataDir, "inbox", "relay.json");
+    expect(statSync(file).mode % 0o1000).toBe(0o600);
+    const kept = readMailboxConfig(readFileSync(file, "utf-8"));
+    expect(Object.keys(kept).toSorted()).toEqual([
       "mailbox_id",
       "secret",
       "url",
@@ -749,18 +855,16 @@ describe("the relay with an Inbox, under wrangler dev", () => {
         fcm_token: null,
       },
     ]);
-    expect((await device(phone.id)).carriage).toBe(true);
+    const deviceResult = await device(phone.id);
+    expect(required(deviceResult).carriage).toBe(true);
   });
 
   test("7.27 again: a replayed registration changes nothing; a wrong mailbox bearer is 401; an unknown mailbox is 404", async () => {
-    expect(
-      (
-        await atRelay("PUT", `/devices/${phone.id}/apns`, {
-          token: TOKEN_OK,
-          environment: "sandbox",
-        })
-      ).status
-    ).toBe(204);
+    const atRelayResponse = await atRelay("PUT", `/devices/${phone.id}/apns`, {
+      token: TOKEN_OK,
+      environment: "sandbox",
+    });
+    expect(atRelayResponse.status).toBe(204);
     const before = readMailbox(relay, mailbox.mailbox_id).devices;
     const again = await atRelay(
       "PUT",
@@ -771,7 +875,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ device_id: phone.id });
     expect(readMailbox(relay, mailbox.mailbox_id).devices).toEqual(before);
-    expect(before[0].apns_token).toBe(TOKEN_OK);
+    expect(required(before[0]).apns_token).toBe(TOKEN_OK);
 
     const wrong = await atRelay(
       "PUT",
@@ -793,13 +897,16 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       }
     );
     expect(unknown.status).toBe(404);
-    expect(((await unknown.json()) as Json).code).toBe("mailbox_not_found");
+    expect(recordOf(await unknown.json()).code).toBe("mailbox_not_found");
   });
 
   test("creation is the Worker's alone: a client's /create neither replaces a mailbox's hash nor makes one under an id it picks", async () => {
     const attacker = "attacker-bearer";
     const before = readMailbox(relay, mailbox.mailbox_id).mailbox;
-    for (const id of [mailbox.mailbox_id, "mbx_QQQQQQQQQQQQQQQQQQQQQQ"]) {
+    for await (const id of serial([
+      mailbox.mailbox_id,
+      "mbx_QQQQQQQQQQQQQQQQQQQQQQ",
+    ])) {
       const probe = await fetch(`${relay.url}/v1/mailboxes/${id}/create`, {
         method: "POST",
         body: JSON.stringify({ secret_sha256: sha256(attacker) }),
@@ -819,57 +926,58 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       attacker
     );
     expect(push.status).toBe(401);
-    expect(
-      (
-        await atRelay(
-          "PUT",
-          "/devices/dev_EVIL",
-          { secret_sha256: sha256(attacker), cursor: 0 },
-          attacker
-        )
-      ).status
-    ).toBe(401);
+    const atRelayResponse = await atRelay(
+      "PUT",
+      "/devices/dev_EVIL",
+      { secret_sha256: sha256(attacker), cursor: 0 },
+      attacker
+    );
+    expect(atRelayResponse.status).toBe(401);
   });
 
   test("7.35: the phone's relay switch reaches the Inbox over its socket and flips carriage in the device record", async () => {
-    expect(
-      (await atRelay("PUT", `/devices/${phone.id}/carriage`, { on: false }))
-        .status
-    ).toBe(204);
+    const atRelayResponse = await atRelay(
+      "PUT",
+      `/devices/${phone.id}/carriage`,
+      { on: false }
+    );
+    expect(atRelayResponse.status).toBe(204);
     await until(
-      () => device(phone.id),
-      (d) => d.carriage === false,
+      async () => await device(phone.id),
+      (d) => d?.carriage === false,
       "carriage off"
     );
-    expect(readMailbox(relay, mailbox.mailbox_id).devices[0].carriage).toBe(0);
     expect(
-      (
-        await atRelay("PUT", `/devices/${phone.id}/carriage`, {
-          on: true,
-          cursor: 7,
-        })
-      ).status
-    ).toBe(204);
+      required(readMailbox(relay, mailbox.mailbox_id).devices[0]).carriage
+    ).toBe(0);
+    const atRelayResponse2 = await atRelay(
+      "PUT",
+      `/devices/${phone.id}/carriage`,
+      {
+        on: true,
+        cursor: 7,
+      }
+    );
+    expect(atRelayResponse2.status).toBe(204);
     await until(
-      () => device(phone.id),
-      (d) => d.carriage === true,
+      async () => await device(phone.id),
+      (d) => d?.carriage === true,
       "carriage on"
     );
-    expect(readMailbox(relay, mailbox.mailbox_id).devices[0]).toMatchObject({
+    expect(
+      required(readMailbox(relay, mailbox.mailbox_id).devices[0])
+    ).toMatchObject({
       carriage: 1,
       cursor: 7,
     });
     // The phone's own bearer only: the Inbox's is refused on the phone's routes.
-    expect(
-      (
-        await atRelay(
-          "PUT",
-          `/devices/${phone.id}/carriage`,
-          { on: false },
-          mailbox.secret
-        )
-      ).status
-    ).toBe(401);
+    const atRelayResponse3 = await atRelay(
+      "PUT",
+      `/devices/${phone.id}/carriage`,
+      { on: false },
+      mailbox.secret
+    );
+    expect(atRelayResponse3.status).toBe(401);
   });
 
   test("7.30: an agent's question fires one push, sealed under the phone's key; Apple gets ciphertext and a generic alert only", async () => {
@@ -894,7 +1002,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     );
     await sleep(1000);
     expect(apple.pushes.length).toBe(1);
-    const push = apple.pushes[0];
+    const push = required(required(apple.pushes[0]));
     expect(push.jwtValid).toBe(true);
     expect(push.headers).toMatchObject({
       ":method": "POST",
@@ -902,27 +1010,29 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       "apns-push-type": "alert",
       "apns-priority": "10",
       "apns-topic": "ai.plannotator.app",
-      "apns-collapse-id": collapseOf(sent.thread_id),
+      "apns-collapse-id": collapseOf(stringOf(sent.thread_id)),
     });
-    const body = JSON.parse(push.body);
+    const body = parseObject(push.body);
     expect(body.aps).toEqual({
       alert: { title: "Plannotator", body: "New in your Inbox" },
       "mutable-content": 1,
       sound: "default",
     });
-    expect(Object.keys(body).sort()).toEqual(["aps", "e"]);
+    expect(Object.keys(body).toSorted()).toEqual(["aps", "e"]);
     expect(push.body).not.toContain("retry");
-    const summary = JSON.parse(await decryptWithKey(body.e, phone.key));
+    const summary = parseObject(
+      await decryptWithKey(stringOf(body.e), phone.key)
+    );
     expect(summary).toEqual({
       v: 1,
       type: "push",
-      thread_id: sent.thread_id,
-      message_id: sent.message_id ?? sent.thread_id,
+      thread_id: stringOf(sent.thread_id),
+      message_id: stringOf(sent.message_id ?? stringOf(sent.thread_id)),
       subject: SUBJECT,
       project: "refund-service",
       agent: "Claude Code",
       question: {
-        key: expect.stringMatching(/^q-/u),
+        key: questionMatcher,
         revision: 0,
         prompt: SUBJECT,
         context: "They take about four minutes against the test key.",
@@ -959,12 +1069,15 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       "one push for two questions"
     );
     expect(
-      JSON.parse(
-        await decryptWithKey(JSON.parse(apple.pushes[0].body).e, phone.key)
+      parseObject(
+        await decryptWithKey(
+          stringOf(parseObject(required(apple.pushes[0]).body).e),
+          phone.key
+        )
       ).question
     ).toBeNull();
-    expect(apple.pushes[0].headers["apns-collapse-id"]).toBe(
-      collapseOf(two.thread_id)
+    expect(required(apple.pushes[0]).headers["apns-collapse-id"]).toBe(
+      collapseOf(stringOf(two.thread_id))
     );
 
     await agent.send({
@@ -986,8 +1099,11 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     await sleep(1000);
     expect(apple.pushes.length).toBe(2);
     expect(
-      JSON.parse(
-        await decryptWithKey(JSON.parse(apple.pushes[1].body).e, phone.key)
+      parseObject(
+        await decryptWithKey(
+          stringOf(parseObject(required(apple.pushes[1]).body).e),
+          phone.key
+        )
       ).thread_id
     ).toBe(guided.thread_id);
   });
@@ -1014,9 +1130,14 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       (n) => n === 1,
       "one push"
     );
-    expect(Buffer.byteLength(apple.pushes[0].body)).toBeLessThanOrEqual(4096);
-    const summary = JSON.parse(
-      await decryptWithKey(JSON.parse(apple.pushes[0].body).e, phone.key)
+    expect(
+      Buffer.byteLength(required(apple.pushes[0]).body)
+    ).toBeLessThanOrEqual(4096);
+    const summary = parseObject(
+      await decryptWithKey(
+        stringOf(parseObject(required(apple.pushes[0]).body).e),
+        phone.key
+      )
     );
     expect(summary.question).toMatchObject({
       prompt: "Run the long suite?",
@@ -1027,13 +1148,15 @@ describe("the relay with an Inbox, under wrangler dev", () => {
 
   test("with the phone's relay switch off, no push goes to it", async () => {
     apple.pushes.length = 0;
-    expect(
-      (await atRelay("PUT", `/devices/${phone.id}/carriage`, { on: false }))
-        .status
-    ).toBe(204);
+    const atRelayResponse = await atRelay(
+      "PUT",
+      `/devices/${phone.id}/carriage`,
+      { on: false }
+    );
+    expect(atRelayResponse.status).toBe(204);
     await until(
-      () => device(phone.id),
-      (d) => d.carriage === false,
+      async () => await device(phone.id),
+      (d) => d?.carriage === false,
       "carriage off"
     );
     await agent.send({
@@ -1043,17 +1166,18 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     });
     await sleep(1500);
     expect(apple.pushes.length).toBe(0);
-    expect(
-      (
-        await atRelay("PUT", `/devices/${phone.id}/carriage`, {
-          on: true,
-          cursor: 0,
-        })
-      ).status
-    ).toBe(204);
+    const atRelayResponse2 = await atRelay(
+      "PUT",
+      `/devices/${phone.id}/carriage`,
+      {
+        on: true,
+        cursor: 0,
+      }
+    );
+    expect(atRelayResponse2.status).toBe(204);
     await until(
-      () => device(phone.id),
-      (d) => d.carriage === true,
+      async () => await device(phone.id),
+      (d) => d?.carriage === true,
       "carriage on"
     );
   });
@@ -1077,14 +1201,11 @@ describe("the relay with an Inbox, under wrangler dev", () => {
   });
 
   test("a 410 from Apple deletes the token: the next push answers no_push_token", async () => {
-    expect(
-      (
-        await atRelay("PUT", `/devices/${phone.id}/apns`, {
-          token: TOKEN_GONE,
-          environment: "production",
-        })
-      ).status
-    ).toBe(204);
+    const atRelayResponse = await atRelay("PUT", `/devices/${phone.id}/apns`, {
+      token: TOKEN_GONE,
+      environment: "production",
+    });
+    expect(atRelayResponse.status).toBe(204);
     apple.pushes.length = 0;
     await agent.send({
       project_path: w.project,
@@ -1097,7 +1218,8 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       "the push Apple refuses"
     );
     await until(
-      () => readMailbox(relay, mailbox.mailbox_id).devices[0].apns_token,
+      () =>
+        required(readMailbox(relay, mailbox.mailbox_id).devices[0]).apns_token,
       (t) => t === null,
       "the token deleted"
     );
@@ -1122,7 +1244,8 @@ describe("the relay with an Inbox, under wrangler dev", () => {
   });
 
   test("hello: a restarted Inbox registers a phone the relay does not list and takes each phone's switch from the relay", async () => {
-    const second = (await pair("iPad")).phone;
+    const pairResult = await pair("iPad");
+    const second = pairResult.phone;
     await until(
       () => readMailbox(relay, mailbox.mailbox_id).devices.map((d) => d.id),
       (ids) => ids.includes(second.id),
@@ -1130,20 +1253,19 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     );
     await stopInbox(w);
     // While the Inbox is stopped: the relay loses the second phone, and the first turns its switch off.
-    expect(
-      (
-        await atRelay(
-          "DELETE",
-          `/devices/${second.id}`,
-          undefined,
-          mailbox.secret
-        )
-      ).status
-    ).toBe(204);
-    expect(
-      (await atRelay("PUT", `/devices/${phone.id}/carriage`, { on: false }))
-        .status
-    ).toBe(204);
+    const atRelayResponse = await atRelay(
+      "DELETE",
+      `/devices/${second.id}`,
+      undefined,
+      mailbox.secret
+    );
+    expect(atRelayResponse.status).toBe(204);
+    const atRelayResponse2 = await atRelay(
+      "PUT",
+      `/devices/${phone.id}/carriage`,
+      { on: false }
+    );
+    expect(atRelayResponse2.status).toBe(204);
     startTheInbox();
     await until(
       () =>
@@ -1154,23 +1276,19 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       "registered again on hello"
     );
     await until(
-      () => device(phone.id),
-      (d) => d.carriage === false,
+      async () => await device(phone.id),
+      (d) => d?.carriage === false,
       "the switch taken from hello"
     );
   });
 
   test("7.37, 7.28: a removed phone is gone from the relay with everything it held", async () => {
-    const health = (await (
-      await fetch(`${base}/api/inbox/health`)
-    ).json()) as Json;
-    expect(
-      (
-        await win(`/api/inbox/devices/${phone.id}/revoke`, {
-          serverSession: health.serverSession,
-        })
-      ).status
-    ).toBe(200);
+    const fetchResponse = await fetch(`${base}/api/inbox/health`);
+    const health = recordOf(await fetchResponse.json());
+    const winResponse = await win(`/api/inbox/devices/${phone.id}/revoke`, {
+      serverSession: health.serverSession,
+    });
+    expect(winResponse.status).toBe(200);
     await until(
       () => readMailbox(relay, mailbox.mailbox_id).devices.map((d) => d.id),
       (ids) => !ids.includes(phone.id),
@@ -1181,9 +1299,9 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       environment: "sandbox",
     });
     expect(after.status).toBe(404);
-    expect(((await after.json()) as Json).code).toBe("device_not_found");
+    expect(recordOf(await after.json()).code).toBe("device_not_found");
     expect(
-      existsSync(join(w.dataDir, "inbox", "device-secrets", phone.id))
+      existsSync(nodePath.join(w.dataDir, "inbox", "device-secrets", phone.id))
     ).toBe(false);
   });
 });
@@ -1215,9 +1333,11 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
   let threadId = "";
   let messageId = "";
   let questionKey = "";
-  const proofDir = process.env.INBOX_PROOF_DIR
-    ? join(process.env.INBOX_PROOF_DIR, "R2")
-    : null;
+  const proofDir =
+    typeof process.env.INBOX_PROOF_DIR === "string" &&
+    process.env.INBOX_PROOF_DIR.length > 0
+      ? nodePath.join(process.env.INBOX_PROOF_DIR, "R2")
+      : null;
   const PNG = Buffer.concat([
     Buffer.from("89504e470d0a1a0a", "hex"),
     Buffer.alloc(1_400_000, 7),
@@ -1227,29 +1347,29 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     w.proof(line);
   };
   const record = (name: string, value: unknown) => {
-    if (proofDir) {
+    if (typeof proofDir === "string" && proofDir.length > 0) {
       writeFileSync(
-        join(proofDir, name),
+        nodePath.join(proofDir, name),
         `${JSON.stringify(value, null, 2)}\n`
       );
     }
   };
 
-  const win = (path: string, body?: unknown) =>
-    fetch(`${base}${path}`, {
+  const win = async (path: string, body?: unknown) =>
+    await fetch(`${base}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": "application/json", Origin: base },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
-  const atRelay = (
+  const atRelay = async (
     phone: Phone,
     method: string,
     path: string,
     body?: unknown,
     bearer = phone.relaySecret
   ) =>
-    fetch(
+    await fetch(
       `${mailbox.url}/v1/mailboxes/${mailbox.mailbox_id}/devices/${phone.id}${path}`,
       {
         method,
@@ -1257,7 +1377,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
           Authorization: `Bearer ${bearer}`,
           "Content-Type": "application/json",
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }
     );
 
@@ -1266,7 +1386,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     expect(realpathSync(w.root).startsWith(realpathSync(tmpdir()))).toBe(true);
     expect(env.PLANNOTATOR_DATA_DIR).toBe(w.dataDir);
     const run = Bun.spawnSync(
-      [join(w.bin, "plannotator"), "inbox", "--background"],
+      [nodePath.join(w.bin, "plannotator"), "inbox", "--background"],
       { env, cwd: w.root }
     );
     if (run.exitCode !== 0) {
@@ -1276,25 +1396,27 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
   };
 
   const inboxLog = () =>
-    readFileSync(join(w.dataDir, "inbox", "inbox.log"), "utf-8");
+    readFileSync(nodePath.join(w.dataDir, "inbox", "inbox.log"), "utf-8");
 
   const pair = async (name: string): Promise<Phone> => {
-    const health = (await (
-      await fetch(`${base}/api/inbox/health`)
-    ).json()) as Json;
-    const offer = (await (
-      await win("/api/inbox/pairing", { serverSession: health.serverSession })
-    ).json()) as Json;
-    const secret = /[?&]secret=([A-Za-z0-9_-]+)/u.exec(offer.link)![1];
+    const fetchResponse = await fetch(`${base}/api/inbox/health`);
+    const health = recordOf(await fetchResponse.json());
+    const winResponse = await win("/api/inbox/pairing", {
+      serverSession: health.serverSession,
+    });
+    const offer = recordOf(await winResponse.json());
+    const secret = required(
+      /[?&]secret=(?<secret>[A-Za-z0-9_-]+)/u.exec(stringOf(offer.link))?.[1]
+    );
     const answer = await fetch(`${base}/api/inbox/device/pair`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret, name, platform: "ios" }),
     });
     expect(answer.status).toBe(201);
-    const body = (await answer.json()) as Json;
-    mailbox ??= JSON.parse(
-      readFileSync(join(w.dataDir, "inbox", "relay.json"), "utf-8")
+    const body = readPair(await answer.json());
+    mailbox ??= readMailboxConfig(
+      readFileSync(nodePath.join(w.dataDir, "inbox", "relay.json"), "utf-8")
     );
     return {
       id: body.device.id,
@@ -1312,17 +1434,19 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
   ): Promise<{ items: Json[]; inbox_online: boolean }> => {
     const answer = await atRelay(phone, "GET", `/items?after=${phone.n}`);
     expect(answer.status).toBe(200);
-    const body = (await answer.json()) as {
-      items: { n: number; ciphertext: string }[];
-      inbox_online: boolean;
-    };
+    const body = recordOf(await answer.json());
+    if (typeof body.inbox_online !== "boolean") {
+      throw new TypeError("Expected inbox status");
+    }
     const opened: Json[] = [];
-    for (const item of body.items) {
+    for await (const item of serial(recordsOf(body.items))) {
       opened.push({
         n: item.n,
-        ...JSON.parse(await decryptWithKey(item.ciphertext, phone.key)),
+        ...parseObject(
+          await decryptWithKey(stringOf(item.ciphertext), phone.key)
+        ),
       });
-      phone.n = Math.max(phone.n, item.n);
+      phone.n = Math.max(phone.n, numberOf(item.n));
     }
     phone.seen.push(...opened);
     return { items: opened, inbox_online: body.inbox_online };
@@ -1336,7 +1460,9 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     body?: Json
   ) => {
     const id =
-      (body?.idempotency_key as string | undefined) ?? crypto.randomUUID();
+      typeof body?.idempotency_key === "string"
+        ? body.idempotency_key
+        : crypto.randomUUID();
     const ciphertext = await encryptWithKey(
       JSON.stringify({
         v: 1,
@@ -1355,7 +1481,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       id,
       ciphertext,
       status: answer.status,
-      body: (await answer.json()) as Json,
+      body: recordOf(await answer.json()),
     };
   };
 
@@ -1371,12 +1497,12 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       (item) => item !== undefined,
       `the result of ${id}`
     );
-    const bytes = Buffer.from(found!.body_b64, "base64");
+    const bytes = Buffer.from(stringOf(required(found).body_b64), "base64");
     return {
-      status: found!.status as number,
-      contentType: found!.content_type as string,
+      status: numberOf(required(found).status),
+      contentType: stringOf(required(found).content_type),
       bytes,
-      json: () => JSON.parse(bytes.toString("utf-8")) as Json,
+      json: () => parseObject(bytes.toString("utf-8")),
     };
   };
 
@@ -1397,7 +1523,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
   };
 
   const rows = (table: string): Json[] =>
-    (dumpMailbox(relay, mailbox.mailbox_id)[table] as Json[] | undefined) ?? [];
+    dumpMailbox(relay, mailbox.mailbox_id)[table] ?? [];
 
   beforeAll(async () => {
     relay = await startRelay("carriage", {});
@@ -1405,33 +1531,33 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     w = createInboxWorld("plannotator-relay-carriage-", "carriage", "R2", {
       phones: true,
     });
-    if (proofDir) {
+    if (proofDir !== null && proofDir !== "") {
       mkdirSync(proofDir, { recursive: true });
     }
     env = {
-      ...(process.env as Record<string, string>),
+      ...currentEnvironment(),
       ...worldEnv(w),
       PLANNOTATOR_RELAY_URL: relay.url,
     };
     // The files an agent attaches: a plan, and an HTML page with an image beside it (1.4 MB: its envelope passes one storage row).
     writeFileSync(
-      join(w.project, "retry-plan.md"),
+      nodePath.join(w.project, "retry-plan.md"),
       "# Retry plan\n\nRetry at most three times, 2, 4 and 8 seconds apart.\n"
     );
-    mkdirSync(join(w.project, "pages", "images"), { recursive: true });
+    mkdirSync(nodePath.join(w.project, "pages", "images"), { recursive: true });
     writeFileSync(
-      join(w.project, "pages", "ticket.html"),
+      nodePath.join(w.project, "pages", "ticket.html"),
       '<!doctype html><html><head><title>Low Tide</title></head><body><img src="images/sun.png" alt="sun"></body></html>'
     );
-    writeFileSync(join(w.project, "pages", "images", "sun.png"), PNG);
+    writeFileSync(nodePath.join(w.project, "pages", "images", "sun.png"), PNG);
     // Past Cloudflare's 32 MiB WebSocket message once sealed (base64 twice): its result is a 413 in its place.
     writeFileSync(
-      join(w.project, "pages", "images", "tide.png"),
+      nodePath.join(w.project, "pages", "images", "tide.png"),
       Buffer.concat([PNG.subarray(0, 8), Buffer.alloc(26_000_000, 9)])
     );
     startTheInbox();
     agent = await SimAgent.connect({
-      binary: join(w.bin, "plannotator"),
+      binary: nodePath.join(w.bin, "plannotator"),
       env,
       name: "Claude Code",
       host: "claude-code",
@@ -1444,24 +1570,25 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
 
   afterAll(async () => {
     await agent?.close().catch(() => {});
-    if (w) {
+    if (w !== undefined) {
       await destroyInboxWorld(w);
     }
     removeStubbedHtml(stubs);
-    relay?.stop();
+    void relay?.stop();
   });
 
   test("two phones pair; one turns its relay switch off; an agent's question goes down to the other only, sealed", async () => {
     a = await pair("iPhone");
     b = await pair("iPad");
-    expect((await atRelay(b, "PUT", "/carriage", { on: false })).status).toBe(
-      204
-    );
+    const atRelayResponse = await atRelay(b, "PUT", "/carriage", { on: false });
+    expect(atRelayResponse.status).toBe(204);
     await until(
-      async () =>
-        ((await (await win("/api/inbox/devices")).json()) as Json).devices.find(
+      async () => {
+        const winResponse = await win("/api/inbox/devices");
+        return recordsOf(recordOf(await winResponse.json()).devices).find(
           (d: Json) => d.id === b.id
-        )?.carriage,
+        )?.carriage;
+      },
       (on) => on === false,
       "b's switch off"
     );
@@ -1487,17 +1614,20 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       ].join("\n"),
       attachments: ["retry-plan.md", "pages/ticket.html"],
     });
-    threadId = sent.thread_id;
-    messageId = sent.message_id ?? sent.thread_id;
+    threadId = stringOf(sent.thread_id);
+    messageId = stringOf(sent.message_id ?? stringOf(sent.thread_id));
     const down = await until(
-      async () => (await fetchItems(a), a.seen),
+      async () => {
+        await fetchItems(a);
+        return a.seen;
+      },
       (seen) =>
         seen.some((item) => item.type === "record" && item.kind === "question"),
       "the question down to the iPhone"
     );
-    const message = down.find(
-      (item) => item.kind === "message" && item.id === messageId
-    )!;
+    const message = required(
+      down.find((item) => item.kind === "message" && item.id === messageId)
+    );
     expect(message).toMatchObject({
       v: 1,
       type: "record",
@@ -1505,16 +1635,18 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       message: { id: messageId, subject: SUBJECT },
     });
     expect(typeof message.seq).toBe("number");
-    questionKey = down.find((item) => item.kind === "question")!.question.key;
+    questionKey = stringOf(
+      recordOf(down.find((item) => item.kind === "question")?.question).key
+    );
     // In seq order, each after the cursor the relay held at pairing.
     const seqs = down
       .filter((item) => item.type === "record")
-      .map((item) => item.seq);
-    expect(seqs).toEqual([...seqs].sort((x, y) => x - y));
+      .map((item) => numberOf(item.seq));
+    expect(seqs).toEqual([...seqs].toSorted((x, y) => x - y));
     // Each record names the seq the previous one reached, so a phone notices a delayed or dropped item.
     const records = down.filter((item) => item.type === "record");
     for (let i = 1; i < records.length; i += 1) {
-      expect(records[i].after).toBe(records[i - 1].seq);
+      expect(required(records[i]).after).toBe(required(records[i - 1]).seq);
     }
     say(
       `down to the iPhone: ${down.length} record items (${[...new Set(down.map((item) => item.kind))].join(", ")}), seq ${seqs[0]} to ${seqs.at(-1)}`
@@ -1523,7 +1655,8 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     const held = rows("items");
     expect(held.length).toBeGreaterThan(0);
     expect(held.every((row) => row.device_id === a.id)).toBe(true);
-    expect((await fetchItems(b)).items).toEqual([]);
+    const fetchItemsResult = await fetchItems(b);
+    expect(fetchItemsResult.items).toEqual([]);
     say("the iPad, its switch off: no items held, none fetched");
     // Storage holds ciphertext: no subject, body, file name or key.
     const bytes = storageBytes(relay);
@@ -1550,7 +1683,12 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     expect(list.contentType).toContain("application/json");
     expect(JSON.stringify(list.json().sections)).toContain(threadId);
     const thread = await ask(a, "GET", `threads/${threadId}`);
-    expect(thread.json().thread.messages[0].questions[0]).toMatchObject({
+    expect(
+      recordsOf(
+        required(recordsOf(recordOf(thread.json().thread).messages)[0])
+          .questions
+      )[0]
+    ).toMatchObject({
       key: questionKey,
       state: "open",
       revision: 0,
@@ -1576,7 +1714,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       ],
     });
     expect(pick.status).toBe(200);
-    expect(pick.json().questions[0]).toMatchObject({
+    expect(recordsOf(pick.json().questions)[0]).toMatchObject({
       state: "picked",
       revision: 1,
     });
@@ -1592,10 +1730,10 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     });
     const got = await agent.waitForReply(threadId, 20);
     expect(got.status).toBe("replied");
-    expect(got.reply.body).toContain("Go ahead.");
-    expect(got.reply.body).toContain("Yes");
+    expect(stringOf(recordOf(got.reply).body)).toContain("Go ahead.");
+    expect(stringOf(recordOf(got.reply).body)).toContain("Yes");
     say(
-      `pick and Send as commands: results 200; the agent's wait_for_reply: replied, "${got.reply.body.split("\n")[0]}"`
+      `pick and Send as commands: results 200; the agent's wait_for_reply: replied, "${stringOf(recordOf(got.reply).body).split("\n")[0]}"`
     );
     // Both commands are gone from the relay once applied.
     await until(
@@ -1605,39 +1743,39 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     );
 
     // A replayed command writes nothing: the same reply, sealed again, answers the stored result.
-    const cursorBefore = (
-      (await (await fetch(`${base}/api/inbox/threads`)).json()) as Json
-    ).cursor;
+    const fetchResponse = await fetch(`${base}/api/inbox/threads`);
+    const cursorBefore = recordOf(await fetchResponse.json()).cursor;
     const again = await ask(a, "POST", `messages/${messageId}/reply`, {
       idempotency_key: "00000000-0000-4000-8000-0000000000a2",
       words: "Go ahead.",
       questions: [{ key: questionKey, revision: 1 }],
     });
     expect(again.status).toBe(200);
-    expect(again.json().reply.id).toBe(reply.json().reply.id);
-    const cursorAfter = (
-      (await (await fetch(`${base}/api/inbox/threads`)).json()) as Json
-    ).cursor;
+    expect(stringOf(recordOf(again.json().reply).id)).toBe(
+      stringOf(recordOf(reply.json().reply).id)
+    );
+    const fetchResponse2 = await fetch(`${base}/api/inbox/threads`);
+    const cursorAfter = recordOf(await fetchResponse2.json()).cursor;
     expect(cursorAfter).toBe(cursorBefore);
+    const readThreadResult = await agent.readThread(threadId);
     expect(
-      (await agent.readThread(threadId)).messages.filter(
-        (m: Json) => m.author.kind === "person"
+      recordsOf(readThreadResult.messages).filter(
+        (m: Json) => recordOf(m.author).kind === "person"
       ).length
     ).toBe(1);
     say(
-      `the same reply command again: result 200 with the same reply id ${again.json().reply.id}; store cursor ${cursorBefore} before and after`
+      `the same reply command again: result 200 with the same reply id ${stringOf(recordOf(again.json().reply).id)}; store cursor ${String(cursorBefore)} before and after`
     );
   }, 60_000);
 
   test("a down envelope reflected up as a command is refused: the up key does not open it, and nothing is written", async () => {
-    const item = rows("items").find((row) => row.device_id === a.id)!;
+    const item = required(rows("items").find((row) => row.device_id === a.id));
     const whole = rows("items")
       .filter((row) => row.device_id === a.id && row.n === item.n)
       .map((row) => row.data)
       .join("");
-    const cursorBefore = (
-      (await (await fetch(`${base}/api/inbox/threads`)).json()) as Json
-    ).cursor;
+    const fetchResponse = await fetch(`${base}/api/inbox/threads`);
+    const cursorBefore = recordOf(await fetchResponse.json()).cursor;
     const answer = await atRelay(a, "POST", "/commands", {
       id: "reflected-1",
       ciphertext: whole,
@@ -1655,9 +1793,8 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     );
     await fetchItems(a);
     expect(a.seen.some((s) => s.id === "reflected-1")).toBe(false);
-    expect(
-      ((await (await fetch(`${base}/api/inbox/threads`)).json()) as Json).cursor
-    ).toBe(cursorBefore);
+    const fetchResponse2 = await fetch(`${base}/api/inbox/threads`);
+    expect(recordOf(await fetchResponse2.json()).cursor).toBe(cursorBefore);
     say(
       "a held down item posted back as a command: refused (no result item, store cursor unchanged), and deleted at the relay"
     );
@@ -1672,14 +1809,11 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       }),
       a.upKey
     );
-    expect(
-      (
-        await atRelay(a, "POST", "/commands", {
-          id: "frame-label-x",
-          ciphertext,
-        })
-      ).status
-    ).toBe(202);
+    const atRelayResponse = await atRelay(a, "POST", "/commands", {
+      id: "frame-label-x",
+      ciphertext,
+    });
+    expect(atRelayResponse.status).toBe(202);
     await until(
       inboxLog,
       (log) =>
@@ -1703,32 +1837,35 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
   }, 60_000);
 
   test("an attachment's view and an HTML asset's bytes arrive by request", async () => {
-    const attachments = (
-      await ask(a, "GET", `threads/${threadId}/attachments`)
-    ).json().attachments as Json[];
-    const plan = attachments.find((x) => x.name === "retry-plan.md")!;
-    const page = attachments.find((x) => x.name === "ticket.html")!;
+    const askResult = await ask(a, "GET", `threads/${threadId}/attachments`);
+    const attachments = recordsOf(askResult.json().attachments);
+    const plan = required(attachments.find((x) => x.name === "retry-plan.md"));
+    const page = required(attachments.find((x) => x.name === "ticket.html"));
     const planView = await ask(
       a,
       "GET",
-      `attachments/${plan.id}/view?version=sent`
+      `attachments/${String(plan.id)}/view?version=sent`
     );
     expect(planView.json()).toMatchObject({
       version: plan.sent_sha256,
-      text: expect.stringContaining("Retry at most three times"),
+      text: retryMatcher,
     });
-    const pageView = (
-      await ask(a, "GET", `attachments/${page.id}/view`)
-    ).json();
-    const baseHref = /<base href="\/api\/html-assets\/([^/"]+)\//u.exec(
-      pageView.html
-    )![1];
+    const askResult2 = await ask(
+      a,
+      "GET",
+      `attachments/${String(page.id)}/view`
+    );
+    const pageView = askResult2.json();
+    const [, baseHref] =
+      /<base href="\/api\/html-assets\/(?<assetToken>[^/"]+)\//u.exec(
+        stringOf(pageView.html)
+      ) ?? [];
     const sun = await ask(a, "GET", `html-assets/${baseHref}/images/sun.png`);
     expect(sun.status).toBe(200);
     expect(sun.contentType).toBe("image/png");
     expect(sun.bytes.equals(PNG)).toBe(true);
     // Its envelope is held in more than one row: the relay sets no item size of its own.
-    expect(rows("items").some((row) => row.part > 0)).toBe(true);
+    expect(rows("items").some((row) => numberOf(row.part) > 0)).toBe(true);
 
     // An answer past the platform's WebSocket message limit comes back as a 413, and the next command is still answered.
     const tide = await ask(a, "GET", `html-assets/${baseHref}/images/tide.png`);
@@ -1737,12 +1874,13 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       code: "result_too_large",
       limit_bytes: 32 * 1024 * 1024,
     });
-    expect((await ask(a, "GET", "threads")).status).toBe(200);
+    const askResult3 = await ask(a, "GET", "threads");
+    expect(askResult3.status).toBe(200);
     say(
       "html-assets/<token>/images/tide.png (26 MB, past the 32 MiB WebSocket message once sealed): result 413 result_too_large; the next GET threads: 200"
     );
     say(
-      `attachments/${plan.id}/view?version=sent: the plan's text as sent; html-assets/<token>/images/sun.png: ${sun.bytes.length} bytes, equal to the file, image/png`
+      `attachments/${String(plan.id)}/view?version=sent: the plan's text as sent; html-assets/<token>/images/sun.png: ${sun.bytes.length} bytes, equal to the file, image/png`
     );
   }, 60_000);
 
@@ -1758,15 +1896,16 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
         ":::",
       ].join("\n"),
     });
-    const secondId = second.message_id ?? second.thread_id;
+    const secondId = stringOf(second.message_id ?? stringOf(second.thread_id));
     const q = await until(
-      async () => (
-        await fetchItems(a),
-        a.seen.find(
+      async () => {
+        await fetchItems(a);
+        return a.seen.find(
           (item) =>
-            item.kind === "question" && item.question.message_id === secondId
-        )
-      ),
+            item.kind === "question" &&
+            recordOf(item.question).message_id === secondId
+        );
+      },
       (item) => item !== undefined,
       "the second question down"
     );
@@ -1774,8 +1913,11 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     await agent.close();
     // The relay learns the socket closed when the stopped Inbox's close reaches it.
     await until(
-      async () => (await fetchItems(a)).inbox_online,
-      (online) => online === false,
+      async () => {
+        const fetchItemsResult = await fetchItems(a);
+        return fetchItemsResult.inbox_online;
+      },
+      (online) => !online,
       "the relay to see the Inbox gone"
     );
     const key = "00000000-0000-4000-8000-0000000000b1";
@@ -1783,11 +1925,11 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       idempotency_key: key,
       questions: [
         {
-          key: q!.question.key,
+          key: stringOf(recordOf(q?.question).key),
           revision: 0,
           answer: {
             v: 1,
-            key: q!.question.key,
+            key: stringOf(recordOf(q?.question).key),
             kind: "single",
             prompt: "Deploy to staging now?",
             selected: ["No"],
@@ -1817,7 +1959,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
 
     startTheInbox();
     agent = await SimAgent.connect({
-      binary: join(w.bin, "plannotator"),
+      binary: nodePath.join(w.bin, "plannotator"),
       env,
       name: "Claude Code",
       host: "claude-code",
@@ -1825,16 +1967,20 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     });
     const result = await resultOf(a, key);
     expect(result.status).toBe(200);
-    const got = await agent.waitForReply(second.thread_id, 20);
+    const got = await agent.waitForReply(stringOf(second.thread_id), 20);
     expect(got.status).toBe("replied");
-    expect(got.reply.body).toContain("No");
+    expect(stringOf(recordOf(got.reply).body)).toContain("No");
     // Waiting again from the cursor that answer returned: no second reply comes.
+    const waitForReplyResult = await agent.waitForReply(
+      stringOf(second.thread_id),
+      2,
+      numberOf(got.cursor)
+    );
+    expect(waitForReplyResult.status).toBe("waiting");
+    const readThreadResult = await agent.readThread(stringOf(second.thread_id));
     expect(
-      (await agent.waitForReply(second.thread_id, 2, got.cursor)).status
-    ).toBe("waiting");
-    expect(
-      (await agent.readThread(second.thread_id)).messages.filter(
-        (m: Json) => m.author.kind === "person"
+      recordsOf(readThreadResult.messages).filter(
+        (m: Json) => recordOf(m.author).kind === "person"
       ).length
     ).toBe(1);
     await until(
@@ -1849,9 +1995,8 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
 
   test("acknowledged items are deleted: the storage is empty of envelopes", async () => {
     await fetchItems(a);
-    expect((await atRelay(a, "POST", "/ack", { through: a.n })).status).toBe(
-      204
-    );
+    const atRelayResponse = await atRelay(a, "POST", "/ack", { through: a.n });
+    expect(atRelayResponse.status).toBe(204);
     expect(rows("items")).toEqual([]);
     expect(rows("commands")).toEqual([]);
     record("storage-3-after-ack.json", dumpMailbox(relay, mailbox.mailbox_id));
@@ -1860,23 +2005,25 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
 
   test("a store line past the WebSocket message limit goes down as a placeholder, and the next line still arrives; a command past it is refused at the relay", async () => {
     // The person pastes a 25 MiB log into a reply on the computer (the store caps nothing); sealed, its item would pass 32 MiB.
-    const health = (await (
-      await fetch(`${base}/api/inbox/health`)
-    ).json()) as Json;
+    const fetchResponse = await fetch(`${base}/api/inbox/health`);
+    const health = recordOf(await fetchResponse.json());
     const pasted = await win(`/api/inbox/messages/${messageId}/reply`, {
       serverSession: health.serverSession,
       idempotency_key: "00000000-0000-4000-8000-0000000000c1",
       words: `The whole log:\n\n${"x".repeat(25 * 1024 * 1024)}`,
     });
     expect(pasted.status).toBe(200);
-    const giantId = ((await pasted.json()) as Json).reply.id as string;
+    const giantId = stringOf(recordOf(recordOf(await pasted.json()).reply).id);
     const after = await agent.send({
       project_path: w.project,
       thread: "after the giant",
       body: "The line after the giant one.",
     });
     const seen = await until(
-      async () => (await fetchItems(a), a.seen),
+      async () => {
+        await fetchItems(a);
+        return a.seen;
+      },
       (items) =>
         items.some(
           (item) =>
@@ -1886,9 +2033,9 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       "the line after the giant one",
       60_000
     );
-    const placeholder = seen.find(
-      (item) => item.kind === "message" && item.id === giantId
-    )!;
+    const placeholder = required(
+      seen.find((item) => item.kind === "message" && item.id === giantId)
+    );
     expect(placeholder).toEqual({
       n: expect.any(Number),
       v: 1,
@@ -1901,11 +2048,12 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     });
     await until(
       inboxLog,
-      (log) => log.includes(`record ${placeholder.seq} too large for ${a.id}`),
+      (log) =>
+        log.includes(`record ${String(placeholder.seq)} too large for ${a.id}`),
       "the log line"
     );
     say(
-      `a 25 MiB reply: down as the placeholder { seq ${placeholder.seq}, kind message, too_large: true }; the message after it delivered`
+      `a 25 MiB reply: down as the placeholder { seq ${String(placeholder.seq)}, kind message, too_large: true }; the message after it delivered`
     );
 
     const huge = await atRelay(a, "POST", "/commands", {
@@ -1918,14 +2066,14 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       limit_bytes: 32 * 1024 * 1024,
     });
     expect(rows("commands")).toEqual([]);
-    expect((await ask(a, "GET", "threads")).status).toBe(200);
+    const askResult = await ask(a, "GET", "threads");
+    expect(askResult.status).toBe(200);
     say(
       "a 32 MiB command: 413 command_too_large at the relay, not held; the next command answered"
     );
     await fetchItems(a);
-    expect((await atRelay(a, "POST", "/ack", { through: a.n })).status).toBe(
-      204
-    );
+    const atRelayResponse = await atRelay(a, "POST", "/ack", { through: a.n });
+    expect(atRelayResponse.status).toBe(204);
   }, 120_000);
 
   test("a phone that read the store directly acknowledges by cursor; a removed phone's items are gone with it", async () => {
@@ -1939,10 +2087,10 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       (n) => n > 0,
       "news held for the iPhone"
     );
-    const { cursor } = (await (
-      await fetch(`${base}/api/inbox/threads`)
-    ).json()) as Json;
-    expect((await atRelay(a, "POST", "/ack", { cursor })).status).toBe(204);
+    const fetchResponse = await fetch(`${base}/api/inbox/threads`);
+    const { cursor } = recordOf(await fetchResponse.json());
+    const atRelayResponse = await atRelay(a, "POST", "/ack", { cursor });
+    expect(atRelayResponse.status).toBe(204);
     expect(rows("items").filter((row) => row.device_id === a.id)).toEqual([]);
 
     await agent.send({
@@ -1955,23 +2103,20 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       (n) => n > 0,
       "held again"
     );
-    const health = (await (
-      await fetch(`${base}/api/inbox/health`)
-    ).json()) as Json;
-    expect(
-      (
-        await win(`/api/inbox/devices/${a.id}/revoke`, {
-          serverSession: health.serverSession,
-        })
-      ).status
-    ).toBe(200);
+    const fetchResponse2 = await fetch(`${base}/api/inbox/health`);
+    const health = recordOf(await fetchResponse2.json());
+    const winResponse = await win(`/api/inbox/devices/${a.id}/revoke`, {
+      serverSession: health.serverSession,
+    });
+    expect(winResponse.status).toBe(200);
     await until(
       () => rows("devices").map((row) => row.id),
       (ids) => !ids.includes(a.id),
       "the iPhone removed"
     );
     expect(rows("items").filter((row) => row.device_id === a.id)).toEqual([]);
-    expect((await atRelay(a, "GET", "/items?after=0")).status).toBe(404);
+    const atRelayResponse2 = await atRelay(a, "GET", "/items?after=0");
+    expect(atRelayResponse2.status).toBe(404);
     record(
       "storage-4-after-revoke.json",
       dumpMailbox(relay, mailbox.mailbox_id)
@@ -1996,11 +2141,13 @@ describe("a relay without the APNs key or an FCM service account", () => {
         body: JSON.stringify({ secret_sha256: sha256(secret) }),
       });
       expect(made.status).toBe(201);
-      return ((await made.json()) as Json).mailbox_id as string;
+      return stringOf(recordOf(await made.json()).mailbox_id);
     };
     tokenMailbox = await make(tokenSecret);
   }, 90_000);
-  afterAll(() => relay?.stop());
+  afterAll(async () => {
+    await relay?.stop();
+  });
 
   test("every push answers no_apns_key, logged once; mailbox creation is braked by the reused rule", async () => {
     const secret = "mailbox-secret-for-the-no-key-proof";
@@ -2009,35 +2156,36 @@ describe("a relay without the APNs key or an FCM service account", () => {
       body: JSON.stringify({ secret_sha256: sha256(secret) }),
     });
     expect(made.status).toBe(201);
-    const { mailbox_id } = (await made.json()) as Json;
-    const at = (method: string, path: string, body: unknown, bearer: string) =>
-      fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
+    const mailbox_id = stringOf(recordOf(await made.json()).mailbox_id);
+    const at = async (
+      method: string,
+      path: string,
+      body: unknown,
+      bearer: string
+    ) =>
+      await fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
         method,
         headers: { Authorization: `Bearer ${bearer}` },
         body: JSON.stringify(body),
       });
     const dev = "dev_00000000000000000000000000";
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}`,
-          { secret_sha256: sha256("phone"), cursor: 0 },
-          secret
-        )
-      ).status
-    ).toBe(200);
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}/apns`,
-          { token: TOKEN_OK, environment: "sandbox" },
-          "phone"
-        )
-      ).status
-    ).toBe(204);
-    for (let i = 0; i < 2; i += 1) {
+    const atResponse = await at(
+      "PUT",
+      `/devices/${dev}`,
+      { secret_sha256: sha256("phone"), cursor: 0 },
+      secret
+    );
+    expect(atResponse.status).toBe(200);
+    const atResponse2 = await at(
+      "PUT",
+      `/devices/${dev}/apns`,
+      { token: TOKEN_OK, environment: "sandbox" },
+      "phone"
+    );
+    expect(atResponse2.status).toBe(204);
+    for await (const _attempt of serial(
+      Array.from({ length: 2 }, (_, index) => index)
+    )) {
       const push = await at(
         "POST",
         "/push",
@@ -2060,7 +2208,9 @@ describe("a relay without the APNs key or an FCM service account", () => {
 
     // The creation brake guides.show uses (20 per minute per IP); wrangler dev sets CF-Connecting-IP.
     const statuses: number[] = [];
-    for (let i = 0; i < 21; i += 1) {
+    for await (const i of serial(
+      Array.from({ length: 21 }, (_, index) => index)
+    )) {
       const r = await fetch(`${relay.url}/v1/mailboxes`, {
         method: "POST",
         body: JSON.stringify({ secret_sha256: sha256(`m${i}`) }),
@@ -2080,18 +2230,26 @@ describe("a relay without the APNs key or an FCM service account", () => {
   test("10.1: one push token per device, its kind in hello; no FCM service account answers no_fcm_key, neither token no_push_token", async () => {
     const secret = tokenSecret;
     const mailbox_id = tokenMailbox;
-    const at = (method: string, path: string, body: unknown, bearer: string) =>
-      fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
+    const at = async (
+      method: string,
+      path: string,
+      body: unknown,
+      bearer: string
+    ) =>
+      await fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
         method,
         headers: { Authorization: `Bearer ${bearer}` },
         body: JSON.stringify(body),
       });
     const dev = "dev_00000000000000000000000001";
     const row = () => readMailbox(relay, mailbox_id).devices[0];
-    const flags = async () =>
-      ((await helloOf(relay.url, mailbox_id, secret)).devices as Json[]).map(
-        (d) => ({ apns: d.apns, fcm: d.fcm })
-      );
+    const flags = async () => {
+      const helloOfResult = await helloOf(relay.url, mailbox_id, secret);
+      return recordsOf(helloOfResult.devices).map((d) => ({
+        apns: d.apns,
+        fcm: d.fcm,
+      }));
+    };
     const push = async () => {
       const answer = await at(
         "POST",
@@ -2103,18 +2261,15 @@ describe("a relay without the APNs key or an FCM service account", () => {
         },
         secret
       );
-      return { status: answer.status, body: (await answer.json()) as Json };
+      return { status: answer.status, body: recordOf(await answer.json()) };
     };
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}`,
-          { secret_sha256: sha256("phone"), cursor: 0 },
-          secret
-        )
-      ).status
-    ).toBe(200);
+    const atResponse = await at(
+      "PUT",
+      `/devices/${dev}`,
+      { secret_sha256: sha256("phone"), cursor: 0 },
+      secret
+    );
+    expect(atResponse.status).toBe(200);
     expect(row()).toMatchObject({ apns_token: null, fcm_token: null });
     expect(await flags()).toEqual([{ apns: false, fcm: false }]);
     expect(await push()).toEqual({
@@ -2123,63 +2278,50 @@ describe("a relay without the APNs key or an FCM service account", () => {
     });
 
     // The FCM token: kept plain, only the device's own bearer, a token that is not one refused.
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}/fcm`,
-          { token: "fcm-ok:APA91bExample_token-1" },
-          secret
-        )
-      ).status
-    ).toBe(401);
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}/fcm`,
-          { token: "not a token" },
-          "phone"
-        )
-      ).status
-    ).toBe(400);
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}/fcm`,
-          { token: "f".repeat(4097) },
-          "phone"
-        )
-      ).status
-    ).toBe(400);
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}/fcm`,
-          { token: "f".repeat(4096) },
-          "phone"
-        )
-      ).status
-    ).toBe(204);
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}/fcm`,
-          { token: "fcm-ok:APA91bExample_token-1" },
-          "phone"
-        )
-      ).status
-    ).toBe(204);
+    const atResponse2 = await at(
+      "PUT",
+      `/devices/${dev}/fcm`,
+      { token: "fcm-ok:APA91bExample_token-1" },
+      secret
+    );
+    expect(atResponse2.status).toBe(401);
+    const atResponse3 = await at(
+      "PUT",
+      `/devices/${dev}/fcm`,
+      { token: "not a token" },
+      "phone"
+    );
+    expect(atResponse3.status).toBe(400);
+    const atResponse4 = await at(
+      "PUT",
+      `/devices/${dev}/fcm`,
+      { token: "f".repeat(4097) },
+      "phone"
+    );
+    expect(atResponse4.status).toBe(400);
+    const atResponse5 = await at(
+      "PUT",
+      `/devices/${dev}/fcm`,
+      { token: "f".repeat(4096) },
+      "phone"
+    );
+    expect(atResponse5.status).toBe(204);
+    const atResponse6 = await at(
+      "PUT",
+      `/devices/${dev}/fcm`,
+      { token: "fcm-ok:APA91bExample_token-1" },
+      "phone"
+    );
+    expect(atResponse6.status).toBe(204);
     expect(row()).toMatchObject({
       apns_token: null,
       apns_environment: null,
       fcm_token: "fcm-ok:APA91bExample_token-1",
     });
     expect(await flags()).toEqual([{ apns: false, fcm: true }]);
-    for (let i = 0; i < 2; i += 1) {
+    for await (const _attempt of serial(
+      Array.from({ length: 2 }, (_, index) => index)
+    )) {
       expect(await push()).toEqual({
         status: 200,
         body: { sent: false, reason: "no_fcm_key" },
@@ -2193,16 +2335,13 @@ describe("a relay without the APNs key or an FCM service account", () => {
     expect(relay.log().split("no FCM service account").length - 1).toBe(1);
 
     // Registering APNs clears FCM, and the reverse.
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}/apns`,
-          { token: TOKEN_OK, environment: "sandbox" },
-          "phone"
-        )
-      ).status
-    ).toBe(204);
+    const atResponse7 = await at(
+      "PUT",
+      `/devices/${dev}/apns`,
+      { token: TOKEN_OK, environment: "sandbox" },
+      "phone"
+    );
+    expect(atResponse7.status).toBe(204);
     expect(row()).toMatchObject({
       apns_token: TOKEN_OK,
       apns_environment: "sandbox",
@@ -2213,10 +2352,13 @@ describe("a relay without the APNs key or an FCM service account", () => {
       status: 200,
       body: { sent: false, reason: "no_apns_key" },
     });
-    expect(
-      (await at("PUT", `/devices/${dev}/fcm`, { token: "fcm-ok-2" }, "phone"))
-        .status
-    ).toBe(204);
+    const atResponse8 = await at(
+      "PUT",
+      `/devices/${dev}/fcm`,
+      { token: "fcm-ok-2" },
+      "phone"
+    );
+    expect(atResponse8.status).toBe(204);
     expect(row()).toMatchObject({
       apns_token: null,
       apns_environment: null,
@@ -2225,71 +2367,83 @@ describe("a relay without the APNs key or an FCM service account", () => {
     expect(await flags()).toEqual([{ apns: false, fcm: true }]);
 
     // `token: null` removes it; a removed device takes its token with it.
-    expect(
-      (await at("PUT", `/devices/${dev}/fcm`, { token: null }, "phone")).status
-    ).toBe(204);
+    const atResponse9 = await at(
+      "PUT",
+      `/devices/${dev}/fcm`,
+      { token: null },
+      "phone"
+    );
+    expect(atResponse9.status).toBe(204);
     expect(row()).toMatchObject({ apns_token: null, fcm_token: null });
     expect(await push()).toEqual({
       status: 200,
       body: { sent: false, reason: "no_push_token" },
     });
-    expect(
-      (await at("PUT", `/devices/${dev}/fcm`, { token: "fcm-ok-3" }, "phone"))
-        .status
-    ).toBe(204);
-    expect(
-      (await at("DELETE", `/devices/${dev}`, undefined, secret)).status
-    ).toBe(204);
+    const atResponse10 = await at(
+      "PUT",
+      `/devices/${dev}/fcm`,
+      { token: "fcm-ok-3" },
+      "phone"
+    );
+    expect(atResponse10.status).toBe(204);
+    const atResponse11 = await at(
+      "DELETE",
+      `/devices/${dev}`,
+      undefined,
+      secret
+    );
+    expect(atResponse11.status).toBe(204);
     expect(readMailbox(relay, mailbox_id).devices).toEqual([]);
   }, 30_000);
 
   test("a mailbox made before R3 (R2's devices table, no fcm_token) gains the column on its first request", async () => {
-    const at = (method: string, path: string, body: unknown, bearer: string) =>
-      fetch(`${relay.url}/v1/mailboxes/${tokenMailbox}${path}`, {
+    const at = async (
+      method: string,
+      path: string,
+      body: unknown,
+      bearer: string
+    ) =>
+      await fetch(`${relay.url}/v1/mailboxes/${tokenMailbox}${path}`, {
         method,
         headers: { Authorization: `Bearer ${bearer}` },
         body: JSON.stringify(body),
       });
     const dev = "dev_00000000000000000000000003";
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}`,
-          { secret_sha256: sha256("phone"), cursor: 5 },
-          tokenSecret
-        )
-      ).status
-    ).toBe(200);
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}/apns`,
-          { token: TOKEN_OK, environment: "sandbox" },
-          "phone"
-        )
-      ).status
-    ).toBe(204);
+    const atResponse = await at(
+      "PUT",
+      `/devices/${dev}`,
+      { secret_sha256: sha256("phone"), cursor: 5 },
+      tokenSecret
+    );
+    expect(atResponse.status).toBe(200);
+    const atResponse2 = await at(
+      "PUT",
+      `/devices/${dev}/apns`,
+      { token: TOKEN_OK, environment: "sandbox" },
+      "phone"
+    );
+    expect(atResponse2.status).toBe(204);
     await relay.stop();
     // Rewrite the devices table exactly as R2 made it, keeping the row.
-    const file = mailboxFiles(relay).find((f) => {
-      const db = new Database(f, { readonly: true });
-      try {
-        return (
-          (
-            db.query("SELECT name FROM __miniflare_do_name").get() as {
-              name: string;
-            } | null
-          )?.name === tokenMailbox
-        );
-      } finally {
-        db.close();
-      }
-    })!;
+    const file = required(
+      mailboxFiles(relay).find((f) => {
+        const db = new Database(f, { readonly: true });
+        try {
+          return (
+            db
+              .query<{ name: string }, []>(
+                "SELECT name FROM __miniflare_do_name"
+              )
+              .get()?.name === tokenMailbox
+          );
+        } finally {
+          db.close();
+        }
+      })
+    );
     const db = new Database(file);
     try {
-      db.exec(
+      db.run(
         "BEGIN; CREATE TABLE devices_r2 (id TEXT PRIMARY KEY, secret_sha256 TEXT NOT NULL, carriage INTEGER NOT NULL, cursor INTEGER NOT NULL, apns_token TEXT, apns_environment TEXT, next_n INTEGER NOT NULL DEFAULT 1); " +
           "INSERT INTO devices_r2 SELECT id, secret_sha256, carriage, cursor, apns_token, apns_environment, next_n FROM devices; DROP TABLE devices; ALTER TABLE devices_r2 RENAME TO devices; COMMIT;"
       );
@@ -2297,29 +2451,35 @@ describe("a relay without the APNs key or an FCM service account", () => {
       db.close();
     }
     expect(
-      Object.keys(readMailbox(relay, tokenMailbox).devices[0])
+      Object.keys(required(readMailbox(relay, tokenMailbox).devices[0]))
     ).not.toContain("fcm_token");
 
     relay = await startRelay("no-key", {}, { keep: true });
-    expect(
-      (await helloOf(relay.url, tokenMailbox, tokenSecret)).devices
-    ).toEqual([
+    const helloOfResult = await helloOf(relay.url, tokenMailbox, tokenSecret);
+    expect(helloOfResult.devices).toEqual([
       { device_id: dev, cursor: 5, carriage: true, apns: true, fcm: false },
     ]);
-    expect(readMailbox(relay, tokenMailbox).devices[0]).toMatchObject({
-      id: dev,
-      apns_token: TOKEN_OK,
-      fcm_token: null,
-    });
-    expect(
-      (await at("PUT", `/devices/${dev}/fcm`, { token: "fcm-ok-r2" }, "phone"))
-        .status
-    ).toBe(204);
-    expect(readMailbox(relay, tokenMailbox).devices[0]).toMatchObject({
-      id: dev,
-      apns_token: null,
-      fcm_token: "fcm-ok-r2",
-    });
+    expect(required(readMailbox(relay, tokenMailbox).devices[0])).toMatchObject(
+      {
+        id: dev,
+        apns_token: TOKEN_OK,
+        fcm_token: null,
+      }
+    );
+    const atResponse3 = await at(
+      "PUT",
+      `/devices/${dev}/fcm`,
+      { token: "fcm-ok-r2" },
+      "phone"
+    );
+    expect(atResponse3.status).toBe(204);
+    expect(required(readMailbox(relay, tokenMailbox).devices[0])).toMatchObject(
+      {
+        id: dev,
+        apns_token: null,
+        fcm_token: "fcm-ok-r2",
+      }
+    );
   }, 120_000);
 });
 
@@ -2344,46 +2504,48 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
   const FCM_OK =
     "fcm-ok:APA91bH0000000000000000000000000000000000000000000000000000000000000_proof";
 
-  const win = (path: string, body?: unknown) =>
-    fetch(`${base}${path}`, {
+  const win = async (path: string, body?: unknown) =>
+    await fetch(`${base}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": "application/json", Origin: base },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
-  const atRelay = (
+  const atRelay = async (
     method: string,
     path: string,
     body?: unknown,
     bearer = phone.relaySecret
   ) =>
-    fetch(`${mailbox.url}/v1/mailboxes/${mailbox.mailbox_id}${path}`, {
+    await fetch(`${mailbox.url}/v1/mailboxes/${mailbox.mailbox_id}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${bearer}`,
         "Content-Type": "application/json",
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
   const inboxLog = () =>
-    readFileSync(join(w.dataDir, "inbox", "inbox.log"), "utf-8");
+    readFileSync(nodePath.join(w.dataDir, "inbox", "inbox.log"), "utf-8");
   const collapseOf = (threadId: string) =>
     createHmac("sha256", Buffer.from(phone.collapseKey, "base64url"))
       .update(threadId)
       .digest("hex");
   const row = () =>
-    readMailbox(relay, mailbox.mailbox_id).devices.find(
-      (d) => d.id === phone.id
-    )!;
-  const question = (thread: string, prompt: string, context?: string) =>
-    agent.send({
+    required(
+      readMailbox(relay, mailbox.mailbox_id).devices.find(
+        (d) => d.id === phone.id
+      )
+    );
+  const question = async (thread: string, prompt: string, context?: string) =>
+    await agent.send({
       project_path: w.project,
       thread,
       body: [
         ":::question",
         prompt,
-        ...(context ? [context] : []),
+        ...(typeof context === "string" && context.length > 0 ? [context] : []),
         "- Yes",
         "- No",
         "Recommended: Yes",
@@ -2402,12 +2564,12 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
       },
       mailbox.secret
     );
-    return { status: answer.status, body: (await answer.json()) as Json };
+    return { status: answer.status, body: recordOf(await answer.json()) };
   };
 
   beforeAll(async () => {
     const account = await throwawayServiceAccount();
-    google = await fakeGoogle(account.publicKey);
+    google = fakeGoogle(account.publicKey);
     relay = await startRelay("fcm", {
       FCM_SERVICE_ACCOUNT: account.json,
       FCM_ORIGIN: google.fcmOrigin,
@@ -2418,7 +2580,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
       phones: true,
     });
     env = {
-      ...(process.env as Record<string, string>),
+      ...currentEnvironment(),
       ...worldEnv(w),
       PLANNOTATOR_RELAY_URL: relay.url,
     };
@@ -2426,7 +2588,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     expect(realpathSync(w.root).startsWith(realpathSync(tmpdir()))).toBe(true);
     expect(env.PLANNOTATOR_DATA_DIR).toBe(w.dataDir);
     const run = Bun.spawnSync(
-      [join(w.bin, "plannotator"), "inbox", "--background"],
+      [nodePath.join(w.bin, "plannotator"), "inbox", "--background"],
       { env, cwd: w.root }
     );
     if (run.exitCode !== 0) {
@@ -2434,7 +2596,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     }
     base = `http://127.0.0.1:${registry(w).port}`;
     agent = await SimAgent.connect({
-      binary: join(w.bin, "plannotator"),
+      binary: nodePath.join(w.bin, "plannotator"),
       env,
       name: "Claude Code",
       host: "claude-code",
@@ -2444,42 +2606,44 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
 
   afterAll(async () => {
     await agent?.close().catch(() => {});
-    if (w) {
+    if (w !== undefined) {
       await destroyInboxWorld(w);
     }
     removeStubbedHtml(stubs);
-    relay?.stop();
+    void relay?.stop();
     google?.close();
   });
 
   test("an Android phone pairs and registers its FCM token; an agent's question is one data-only FCM message, sealed, collapsed per thread", async () => {
-    const health = (await (
-      await fetch(`${base}/api/inbox/health`)
-    ).json()) as Json;
-    const offer = (await (
-      await win("/api/inbox/pairing", { serverSession: health.serverSession })
-    ).json()) as Json;
-    const secret = /[?&]secret=([A-Za-z0-9_-]+)/u.exec(offer.link)![1];
+    const fetchResponse = await fetch(`${base}/api/inbox/health`);
+    const health = recordOf(await fetchResponse.json());
+    const winResponse = await win("/api/inbox/pairing", {
+      serverSession: health.serverSession,
+    });
+    const offer = recordOf(await winResponse.json());
+    const secret = required(
+      /[?&]secret=(?<secret>[A-Za-z0-9_-]+)/u.exec(stringOf(offer.link))?.[1]
+    );
     const paired = await fetch(`${base}/api/inbox/device/pair`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret, name: "Pixel", platform: "android" }),
     });
     expect(paired.status).toBe(201);
-    const body = (await paired.json()) as Json;
+    const body = readPair(await paired.json());
     expect(body.device.platform).toBe("android");
     phone = {
       id: body.device.id,
       secret: body.secret,
       ...(await deriveRelayKeys(body.secret, body.device.id)),
     };
-    mailbox = JSON.parse(
-      readFileSync(join(w.dataDir, "inbox", "relay.json"), "utf-8")
+    mailbox = readMailboxConfig(
+      readFileSync(nodePath.join(w.dataDir, "inbox", "relay.json"), "utf-8")
     );
-    expect(
-      (await atRelay("PUT", `/devices/${phone.id}/fcm`, { token: FCM_OK }))
-        .status
-    ).toBe(204);
+    const atRelayResponse = await atRelay("PUT", `/devices/${phone.id}/fcm`, {
+      token: FCM_OK,
+    });
+    expect(atRelayResponse.status).toBe(204);
     expect(row()).toMatchObject({ fcm_token: FCM_OK, apns_token: null });
 
     const sent = await question(
@@ -2494,29 +2658,37 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     );
     await sleep(1000);
     expect(google.sent.length).toBe(1);
-    const message = google.sent[0];
+    const message = required(required(google.sent[0]));
     expect(message.path).toBe(`/v1/projects/${FCM_PROJECT}/messages:send`);
     expect(message.authorization).toBe("Bearer ya29.proof-1");
     // Exactly the contract's body: data only, the envelope as `e`, high priority, the collapse id as the collapse key.
     expect(Object.keys(message.body)).toEqual(["message"]);
     expect(message.body.message).toEqual({
       token: FCM_OK,
-      data: { e: expect.any(String) },
-      android: { priority: "high", collapse_key: collapseOf(sent.thread_id) },
+      data: { e: stringMatcher },
+      android: {
+        priority: "high",
+        collapse_key: collapseOf(stringOf(sent.thread_id)),
+      },
     });
     expect(JSON.stringify(message.body)).not.toContain("retry");
     expect(
-      JSON.parse(await decryptWithKey(message.body.message.data.e, phone.key))
+      parseObject(
+        await decryptWithKey(
+          stringOf(recordOf(recordOf(message.body.message).data).e),
+          phone.key
+        )
+      )
     ).toEqual({
       v: 1,
       type: "push",
-      thread_id: sent.thread_id,
-      message_id: sent.message_id ?? sent.thread_id,
+      thread_id: stringOf(sent.thread_id),
+      message_id: stringOf(sent.message_id ?? stringOf(sent.thread_id)),
       subject: SUBJECT,
       project: "refund-service",
       agent: "Claude Code",
       question: {
-        key: expect.stringMatching(/^q-/u),
+        key: questionMatcher,
         revision: 0,
         prompt: SUBJECT,
         context: "They take about four minutes against the test key.",
@@ -2528,7 +2700,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     });
     // The JWT the relay signed: RS256 under the service account's key, checked by the token endpoint.
     expect(google.exchanges).toHaveLength(1);
-    expect(google.exchanges[0]).toMatchObject({
+    expect(required(google.exchanges[0])).toMatchObject({
       valid: true,
       header: { alg: "RS256", typ: "JWT", kid: FCM_KEY_ID },
       claims: { iss: FCM_CLIENT, aud: "https://oauth2.googleapis.com/token" },
@@ -2548,12 +2720,17 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
       "the second FCM message"
     );
     expect(google.exchanges).toHaveLength(1);
-    expect(google.sent[1].authorization).toBe("Bearer ya29.proof-1");
-    expect(google.sent[1].body.message.android.collapse_key).toBe(
-      collapseOf(sent.thread_id)
-    );
-    expect(google.sent[1].body.message.android.collapse_key).toBe(
-      google.sent[0].body.message.android.collapse_key
+    expect(required(google.sent[1]).authorization).toBe("Bearer ya29.proof-1");
+    expect(
+      recordOf(recordOf(required(google.sent[1]).body.message).android)
+        .collapse_key
+    ).toBe(collapseOf(stringOf(sent.thread_id)));
+    expect(
+      recordOf(recordOf(required(google.sent[1]).body.message).android)
+        .collapse_key
+    ).toBe(
+      recordOf(recordOf(required(google.sent[0]).body.message).android)
+        .collapse_key
     );
   }, 60_000);
 
@@ -2569,15 +2746,17 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
       (n) => n === before + 1,
       "one FCM message"
     );
-    const e = google.sent[before].body.message.data.e as string;
-    const summary = JSON.parse(await decryptWithKey(e, phone.key));
+    const e = stringOf(
+      recordOf(recordOf(required(google.sent[before]).body.message).data).e
+    );
+    const summary = parseObject(await decryptWithKey(e, phone.key));
     expect(summary.question).toMatchObject({
       prompt: "Run the long suite?",
       context: null,
     });
     // FCM counts the data payload (`{"e":"<envelope>"}`) against its 4096 bytes; the Inbox measures the APNs body around the same envelope.
     const data = Buffer.byteLength(
-      JSON.stringify(google.sent[before].body.message.data)
+      JSON.stringify(recordOf(required(google.sent[before]).body.message).data)
     );
     expect(data).toBeLessThan(Buffer.byteLength(apnsBody(e)));
     expect(Buffer.byteLength(apnsBody(e))).toBeLessThanOrEqual(4096);
@@ -2610,17 +2789,16 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     const before = google.sent.length;
     expect(await pushByHand()).toEqual({ status: 202, body: { sent: true } });
     expect(google.exchanges).toHaveLength(2);
-    expect(google.sent[before].authorization).toBe("Bearer ya29.proof-2");
+    expect(required(google.sent[before]).authorization).toBe(
+      "Bearer ya29.proof-2"
+    );
   }, 30_000);
 
   test("a 5xx from FCM is 502 fcm_failed with FCM's status and errorCode, and keeps the token", async () => {
-    expect(
-      (
-        await atRelay("PUT", `/devices/${phone.id}/fcm`, {
-          token: "fcm-down-1",
-        })
-      ).status
-    ).toBe(204);
+    const atRelayResponse = await atRelay("PUT", `/devices/${phone.id}/fcm`, {
+      token: "fcm-down-1",
+    });
+    expect(atRelayResponse.status).toBe(204);
     expect(await pushByHand()).toEqual({
       status: 502,
       body: {
@@ -2640,26 +2818,20 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
   }, 60_000);
 
   test("UNREGISTERED deletes the token and answers fcm_gone; the next push answers no_push_token", async () => {
-    expect(
-      (
-        await atRelay("PUT", `/devices/${phone.id}/fcm`, {
-          token: "fcm-gone-1",
-        })
-      ).status
-    ).toBe(204);
+    const atRelayResponse = await atRelay("PUT", `/devices/${phone.id}/fcm`, {
+      token: "fcm-gone-1",
+    });
+    expect(atRelayResponse.status).toBe(204);
     expect(await pushByHand()).toEqual({
       status: 200,
       body: { sent: false, reason: "fcm_gone" },
     });
     expect(row()).toMatchObject({ fcm_token: null, apns_token: null });
 
-    expect(
-      (
-        await atRelay("PUT", `/devices/${phone.id}/fcm`, {
-          token: "fcm-gone-2",
-        })
-      ).status
-    ).toBe(204);
+    const atRelayResponse2 = await atRelay("PUT", `/devices/${phone.id}/fcm`, {
+      token: "fcm-gone-2",
+    });
+    expect(atRelayResponse2.status).toBe(204);
     const before = google.sent.length;
     await question("gone", "Roll back?");
     await until(
@@ -2687,10 +2859,10 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
   }, 60_000);
 
   test("the relay's storage holds the FCM token in the clear, and no key, secret, subject, body or Google credential", async () => {
-    expect(
-      (await atRelay("PUT", `/devices/${phone.id}/fcm`, { token: FCM_OK }))
-        .status
-    ).toBe(204);
+    const atRelayResponse = await atRelay("PUT", `/devices/${phone.id}/fcm`, {
+      token: FCM_OK,
+    });
+    expect(atRelayResponse.status).toBe(204);
     const bytes = storageBytes(relay);
     expect(holds(bytes, FCM_OK)).toBe(true);
     expect(holds(bytes, sha256(phone.relaySecret))).toBe(true);
@@ -2718,7 +2890,7 @@ describe("FCM with a service account Google refuses", () => {
     // The relay signs with one throwaway key; Google knows another.
     const signer = await throwawayServiceAccount();
     const known = await throwawayServiceAccount();
-    google = await fakeGoogle(known.publicKey);
+    google = fakeGoogle(known.publicKey);
     relay = await startRelay("fcm-refused", {
       FCM_SERVICE_ACCOUNT: signer.json,
       FCM_ORIGIN: google.fcmOrigin,
@@ -2726,20 +2898,26 @@ describe("FCM with a service account Google refuses", () => {
     });
   }, 90_000);
   afterAll(() => {
-    relay?.stop();
+    void relay?.stop();
     google?.close();
   });
 
   test("concurrent pushes share one refused token exchange: 502 fcm_failed for each, nothing reaches FCM, the refusal is remembered, the tokens kept", async () => {
     const secret = "mailbox-secret-for-the-refused-proof";
-    const { mailbox_id } = (await (
-      await fetch(`${relay.url}/v1/mailboxes`, {
-        method: "POST",
-        body: JSON.stringify({ secret_sha256: sha256(secret) }),
-      })
-    ).json()) as Json;
-    const at = (method: string, path: string, body: unknown, bearer: string) =>
-      fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
+    const fetchResponse = await fetch(`${relay.url}/v1/mailboxes`, {
+      method: "POST",
+      body: JSON.stringify({ secret_sha256: sha256(secret) }),
+    });
+    const mailbox_id = stringOf(
+      recordOf(await fetchResponse.json()).mailbox_id
+    );
+    const at = async (
+      method: string,
+      path: string,
+      body: unknown,
+      bearer: string
+    ) =>
+      await fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
         method,
         headers: { Authorization: `Bearer ${bearer}` },
         body: JSON.stringify(body),
@@ -2749,23 +2927,20 @@ describe("FCM with a service account Google refuses", () => {
       "dev_00000000000000000000000001",
       "dev_00000000000000000000000002",
     ];
-    for (const dev of devs) {
+    for await (const dev of serial(devs)) {
       await at(
         "PUT",
         `/devices/${dev}`,
         { secret_sha256: sha256(`phone-${dev}`), cursor: 0 },
         secret
       );
-      expect(
-        (
-          await at(
-            "PUT",
-            `/devices/${dev}/fcm`,
-            { token: `fcm-ok-${dev}` },
-            `phone-${dev}`
-          )
-        ).status
-      ).toBe(204);
+      const atResponse = await at(
+        "PUT",
+        `/devices/${dev}/fcm`,
+        { token: `fcm-ok-${dev}` },
+        `phone-${dev}`
+      );
+      expect(atResponse.status).toBe(204);
     }
     const push = async (dev: string) => {
       const answer = await at(
@@ -2778,7 +2953,7 @@ describe("FCM with a service account Google refuses", () => {
         },
         secret
       );
-      return { status: answer.status, body: (await answer.json()) as Json };
+      return { status: answer.status, body: recordOf(await answer.json()) };
     };
     const refused = {
       status: 502,
@@ -2793,9 +2968,9 @@ describe("FCM with a service account Google refuses", () => {
       refused,
     ]);
     expect(google.exchanges).toHaveLength(1);
-    expect(google.exchanges[0].valid).toBe(false);
+    expect(required(google.exchanges[0]).valid).toBe(false);
     // Within the minute the refusal is answered from memory: Google is not asked again.
-    expect(await push(devs[0])).toEqual(refused);
+    expect(await push(required(devs[0]))).toEqual(refused);
     expect(google.exchanges).toHaveLength(1);
     expect(google.sent).toEqual([]);
     expect(
@@ -2827,18 +3002,26 @@ describe("overrides that do not name a loopback host, and a private key that can
       APNS_ORIGIN: "http://apple.example.invalid:2197",
     });
   }, 90_000);
-  afterAll(() => relay?.stop());
+  afterAll(async () => {
+    await relay?.stop();
+  });
 
   test("each override is ignored with one log line; an unreadable private key is fcm_failed, not a transport failure", async () => {
     const secret = "mailbox-secret-for-the-fenced-proof";
-    const { mailbox_id } = (await (
-      await fetch(`${relay.url}/v1/mailboxes`, {
-        method: "POST",
-        body: JSON.stringify({ secret_sha256: sha256(secret) }),
-      })
-    ).json()) as Json;
-    const at = (method: string, path: string, body: unknown, bearer: string) =>
-      fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
+    const fetchResponse = await fetch(`${relay.url}/v1/mailboxes`, {
+      method: "POST",
+      body: JSON.stringify({ secret_sha256: sha256(secret) }),
+    });
+    const mailbox_id = stringOf(
+      recordOf(await fetchResponse.json()).mailbox_id
+    );
+    const at = async (
+      method: string,
+      path: string,
+      body: unknown,
+      bearer: string
+    ) =>
+      await fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
         method,
         headers: { Authorization: `Bearer ${bearer}` },
         body: JSON.stringify(body),
@@ -2854,11 +3037,11 @@ describe("overrides that do not name a loopback host, and a private key that can
         },
         secret
       );
-      return { status: answer.status, body: (await answer.json()) as Json };
+      return { status: answer.status, body: recordOf(await answer.json()) };
     };
     const android = "dev_00000000000000000000000000";
     const iphone = "dev_00000000000000000000000001";
-    for (const dev of [android, iphone]) {
+    for await (const dev of serial([android, iphone])) {
       await at(
         "PUT",
         `/devices/${dev}`,
@@ -2866,26 +3049,20 @@ describe("overrides that do not name a loopback host, and a private key that can
         secret
       );
     }
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${android}/fcm`,
-          { token: "fcm-ok-1" },
-          "phone"
-        )
-      ).status
-    ).toBe(204);
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${iphone}/apns`,
-          { token: TOKEN_OK, environment: "sandbox" },
-          "phone"
-        )
-      ).status
-    ).toBe(204);
+    const atResponse = await at(
+      "PUT",
+      `/devices/${android}/fcm`,
+      { token: "fcm-ok-1" },
+      "phone"
+    );
+    expect(atResponse.status).toBe(204);
+    const atResponse2 = await at(
+      "PUT",
+      `/devices/${iphone}/apns`,
+      { token: TOKEN_OK, environment: "sandbox" },
+      "phone"
+    );
+    expect(atResponse2.status).toBe(204);
 
     const unreadable = {
       status: 502,
@@ -2897,8 +3074,9 @@ describe("overrides that do not name a loopback host, and a private key that can
     expect(await push(android)).toEqual(unreadable);
     expect(await push(android)).toEqual(unreadable);
     expect(
-      readMailbox(relay, mailbox_id).devices.find((d) => d.id === android)!
-        .fcm_token
+      required(
+        readMailbox(relay, mailbox_id).devices.find((d) => d.id === android)
+      ).fcm_token
     ).toBe("fcm-ok-1");
     expect(await push(iphone)).toMatchObject({
       status: 502,
@@ -2906,7 +3084,11 @@ describe("overrides that do not name a loopback host, and a private key that can
     });
     await push(iphone);
 
-    for (const name of ["FCM_ORIGIN", "FCM_OAUTH_ORIGIN", "APNS_ORIGIN"]) {
+    for await (const name of serial([
+      "FCM_ORIGIN",
+      "FCM_OAUTH_ORIGIN",
+      "APNS_ORIGIN",
+    ])) {
       await until(
         relay.log,
         (log) => log.includes(`relay: ${name} ignored (not loopback)`),
@@ -2919,43 +3101,43 @@ describe("overrides that do not name a loopback host, and a private key that can
   }, 30_000);
 });
 
+const frame = (
+  type: number,
+  flags: number,
+  stream: number,
+  payload: Uint8Array
+) => {
+  const out = new Uint8Array(9 + payload.length);
+  out.set(
+    [
+      Math.floor(payload.length / 2 ** 16) % 256,
+      Math.floor(payload.length / 2 ** 8) % 256,
+      payload.length % 256,
+      type,
+      flags,
+      0,
+      0,
+      0,
+      stream,
+    ],
+    0
+  );
+  out.set(payload, 9);
+  return out;
+};
 describe("a hostile server in Apple's place", () => {
   let relay: Relay;
-  let server: ReturnType<typeof Bun.listen>;
+  let server: Bun.TCPSocketListener<{ answered?: boolean } | undefined>;
   let mode: "oversized" | "flood" | "graceful-goaway" = "oversized";
-  const frame = (
-    type: number,
-    flags: number,
-    stream: number,
-    payload: Uint8Array
-  ) => {
-    const out = new Uint8Array(9 + payload.length);
-    out.set(
-      [
-        (payload.length >> 16) & 255,
-        (payload.length >> 8) & 255,
-        payload.length & 255,
-        type,
-        flags,
-        0,
-        0,
-        0,
-        stream,
-      ],
-      0
-    );
-    out.set(payload, 9);
-    return out;
-  };
 
   beforeAll(async () => {
     // A raw TCP peer that answers each connection by `mode`, never by the protocol's rules.
-    server = Bun.listen({
+    server = Bun.listen<{ answered?: boolean } | undefined>({
       hostname: "127.0.0.1",
       port: 0,
       socket: {
         data(socket) {
-          if ((socket.data as { answered?: boolean } | undefined)?.answered) {
+          if (socket.data?.answered === true) {
             return;
           }
           socket.data = { answered: true };
@@ -2981,8 +3163,8 @@ describe("a hostile server in Apple's place", () => {
           }
         },
       },
-      data: undefined as unknown,
-    } as Parameters<typeof Bun.listen>[0]);
+      data: undefined,
+    });
     const key = await throwawayKey();
     relay = await startRelay("hostile", {
       APNS_KEY: key.pkcs8,
@@ -2992,20 +3174,26 @@ describe("a hostile server in Apple's place", () => {
     });
   }, 90_000);
   afterAll(() => {
-    relay?.stop();
+    void relay?.stop();
     server?.stop(true);
   });
 
   test("a frame over 16 KiB and a flood of body fail at once, never buffered to the timeout; a graceful GOAWAY that covers the push still answers", async () => {
     const secret = "mailbox-secret-for-the-hostile-proof";
-    const { mailbox_id } = (await (
-      await fetch(`${relay.url}/v1/mailboxes`, {
-        method: "POST",
-        body: JSON.stringify({ secret_sha256: sha256(secret) }),
-      })
-    ).json()) as Json;
-    const at = (method: string, path: string, body: unknown, bearer: string) =>
-      fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
+    const fetchResponse = await fetch(`${relay.url}/v1/mailboxes`, {
+      method: "POST",
+      body: JSON.stringify({ secret_sha256: sha256(secret) }),
+    });
+    const mailbox_id = stringOf(
+      recordOf(await fetchResponse.json()).mailbox_id
+    );
+    const at = async (
+      method: string,
+      path: string,
+      body: unknown,
+      bearer: string
+    ) =>
+      await fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
         method,
         headers: { Authorization: `Bearer ${bearer}` },
         body: JSON.stringify(body),
@@ -3017,16 +3205,13 @@ describe("a hostile server in Apple's place", () => {
       { secret_sha256: sha256("phone"), cursor: 0 },
       secret
     );
-    expect(
-      (
-        await at(
-          "PUT",
-          `/devices/${dev}/apns`,
-          { token: TOKEN_OK, environment: "sandbox" },
-          "phone"
-        )
-      ).status
-    ).toBe(204);
+    const atResponse = await at(
+      "PUT",
+      `/devices/${dev}/apns`,
+      { token: TOKEN_OK, environment: "sandbox" },
+      "phone"
+    );
+    expect(atResponse.status).toBe(204);
     const push = async () => {
       const started = Date.now();
       const answer = await at(
@@ -3041,7 +3226,7 @@ describe("a hostile server in Apple's place", () => {
       );
       return {
         status: answer.status,
-        body: (await answer.json()) as Json,
+        body: recordOf(await answer.json()),
         ms: Date.now() - started,
       };
     };
@@ -3061,20 +3246,17 @@ describe("a hostile server in Apple's place", () => {
     mode = "graceful-goaway";
     expect(await push()).toMatchObject({ status: 202, body: { sent: true } });
     // Apple's own ceiling on the collapse id, at the relay.
-    expect(
-      (
-        await at(
-          "POST",
-          "/push",
-          {
-            device_id: dev,
-            collapse_id: "c".repeat(65),
-            ciphertext: "AAAAexample",
-          },
-          secret
-        )
-      ).status
-    ).toBe(400);
+    const atResponse2 = await at(
+      "POST",
+      "/push",
+      {
+        device_id: dev,
+        collapse_id: "c".repeat(65),
+        ciphertext: "AAAAexample",
+      },
+      secret
+    );
+    expect(atResponse2.status).toBe(400);
   }, 30_000);
 });
 
@@ -3092,23 +3274,26 @@ describe.skipIf(process.env.RELAY_PROOF_APPLE !== "1")(
         APNS_TEAM_ID: "TEAM000000",
       });
     }, 90_000);
-    afterAll(() => relay?.stop());
+    afterAll(async () => {
+      await relay?.stop();
+    });
 
     test("an HTTP/2 push over connect() and TLS gets Apple's own answer: 403 InvalidProviderToken for a throwaway key", async () => {
       const secret = "mailbox-secret-for-the-apple-proof";
-      const { mailbox_id } = (await (
-        await fetch(`${relay.url}/v1/mailboxes`, {
-          method: "POST",
-          body: JSON.stringify({ secret_sha256: sha256(secret) }),
-        })
-      ).json()) as Json;
-      const at = (
+      const fetchResponse = await fetch(`${relay.url}/v1/mailboxes`, {
+        method: "POST",
+        body: JSON.stringify({ secret_sha256: sha256(secret) }),
+      });
+      const mailbox_id = stringOf(
+        recordOf(await fetchResponse.json()).mailbox_id
+      );
+      const at = async (
         method: string,
         path: string,
         body: unknown,
         bearer: string
       ) =>
-        fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
+        await fetch(`${relay.url}/v1/mailboxes/${mailbox_id}${path}`, {
           method,
           headers: { Authorization: `Bearer ${bearer}` },
           body: JSON.stringify(body),
@@ -3120,17 +3305,14 @@ describe.skipIf(process.env.RELAY_PROOF_APPLE !== "1")(
         { secret_sha256: sha256("phone"), cursor: 0 },
         secret
       );
-      for (const environment of ["sandbox", "production"]) {
-        expect(
-          (
-            await at(
-              "PUT",
-              `/devices/${dev}/apns`,
-              { token: TOKEN_OK, environment },
-              "phone"
-            )
-          ).status
-        ).toBe(204);
+      for await (const environment of serial(["sandbox", "production"])) {
+        const atResponse = await at(
+          "PUT",
+          `/devices/${dev}/apns`,
+          { token: TOKEN_OK, environment },
+          "phone"
+        );
+        expect(atResponse.status).toBe(204);
         const push = await at(
           "POST",
           "/push",

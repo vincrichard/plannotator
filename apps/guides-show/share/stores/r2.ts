@@ -15,34 +15,72 @@ import type { GuideStore, StoredGuideMeta } from "../core/storage";
 
 /** The slice of `R2Bucket` this store touches; typed structurally so tests can hand in a fake without the Workers types. */
 export interface R2GuideBucket {
-  put(
+  put: (
     key: string,
     value: string,
     options?: { httpMetadata?: { contentType?: string } }
-  ): Promise<unknown>;
-  get(key: string): Promise<{ text(): Promise<string> } | null>;
-  delete(keys: string | string[]): Promise<void>;
+  ) => Promise<unknown>;
+  get: (key: string) => Promise<{ text: () => Promise<string> } | null>;
+  delete: (keys: string | string[]) => Promise<void>;
 }
 
+const isMetadata = (value: unknown): value is StoredGuideMeta => {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const meta: Record<string, unknown> = { ...value };
+  if (meta.viewer !== undefined) {
+    if (typeof meta.viewer !== "object" || meta.viewer === null) {
+      return false;
+    }
+    const pin: Record<string, unknown> = { ...meta.viewer };
+    if (
+      typeof pin.js !== "string" ||
+      typeof pin.css !== "string" ||
+      [pin.jsIntegrity, pin.cssIntegrity].some(
+        (v) => v !== undefined && typeof v !== "string"
+      )
+    ) {
+      return false;
+    }
+    if (
+      pin.langs !== undefined &&
+      (typeof pin.langs !== "object" ||
+        pin.langs === null ||
+        !Object.values({ ...pin.langs }).every((v) => typeof v === "string"))
+    ) {
+      return false;
+    }
+  }
+  return (
+    (meta.mode === "encrypted" || meta.mode === "plain") &&
+    typeof meta.createdAt === "string" &&
+    (meta.expiresAt === undefined || typeof meta.expiresAt === "string") &&
+    typeof meta.deleteTokenHash === "string" &&
+    typeof meta.bytes === "number"
+  );
+};
 export class R2GuideStore implements GuideStore {
-  constructor(
-    private readonly bucket: R2GuideBucket,
-    private readonly now: () => number = () => Date.now()
-  ) {}
+  private readonly bucket: R2GuideBucket;
+  private readonly now: () => number;
+  constructor(bucket: R2GuideBucket, now: () => number = () => Date.now()) {
+    this.bucket = bucket;
+    this.now = now;
+  }
 
-  private bodyKey(id: string): string {
+  private static bodyKey(id: string): string {
     return `g/${id}`;
   }
 
-  private metaKey(id: string): string {
+  private static metaKey(id: string): string {
     return `g/${id}.meta`;
   }
 
   async put(id: string, body: string, meta: StoredGuideMeta): Promise<void> {
-    await this.bucket.put(this.metaKey(id), JSON.stringify(meta), {
+    await this.bucket.put(R2GuideStore.metaKey(id), JSON.stringify(meta), {
       httpMetadata: { contentType: "application/json" },
     });
-    await this.bucket.put(this.bodyKey(id), body, {
+    await this.bucket.put(R2GuideStore.bodyKey(id), body, {
       httpMetadata: {
         contentType: meta.mode === "plain" ? "application/json" : "text/plain",
       },
@@ -52,13 +90,17 @@ export class R2GuideStore implements GuideStore {
   async get(
     id: string
   ): Promise<{ body: string; meta: StoredGuideMeta } | null> {
-    const metaObject = await this.bucket.get(this.metaKey(id));
+    const metaObject = await this.bucket.get(R2GuideStore.metaKey(id));
     if (!metaObject) {
       return null;
     }
     let meta: StoredGuideMeta;
     try {
-      meta = JSON.parse(await metaObject.text()) as StoredGuideMeta;
+      const value: unknown = JSON.parse(await metaObject.text());
+      if (!isMetadata(value)) {
+        return null;
+      }
+      meta = value;
     } catch {
       return null;
     }
@@ -66,7 +108,7 @@ export class R2GuideStore implements GuideStore {
       await this.delete(id);
       return null;
     }
-    const bodyObject = await this.bucket.get(this.bodyKey(id));
+    const bodyObject = await this.bucket.get(R2GuideStore.bodyKey(id));
     if (!bodyObject) {
       return null;
     }
@@ -74,6 +116,9 @@ export class R2GuideStore implements GuideStore {
   }
 
   async delete(id: string): Promise<void> {
-    await this.bucket.delete([this.bodyKey(id), this.metaKey(id)]);
+    await this.bucket.delete([
+      R2GuideStore.bodyKey(id),
+      R2GuideStore.metaKey(id),
+    ]);
   }
 }

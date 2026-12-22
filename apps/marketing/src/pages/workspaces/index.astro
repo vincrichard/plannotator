@@ -307,7 +307,22 @@ const teamSizes = [
     is:inline
     define:vars={{ waitlistUrl, turnstileEnabled: !!turnstileSitekey }}
   >
-    (function () {
+    const clearErr = (el) => {
+      const f = el.closest('.ws-field');
+      if (!f) {return;}
+      const existing = f.querySelector('.ws-err');
+      if (existing) {existing.remove();}
+    };
+    const showErr = (el, msg) => {
+      clearErr(el);
+      const f = el.closest('.ws-field');
+      if (!f) {return;}
+      const e = document.createElement('div');
+      e.className = 'ws-err';
+      e.textContent = `↳ ${msg}`;
+      f.append(e);
+    };
+    (() => {
       const form = document.querySelector('#signup-form');
       if (!form) {return;}
 
@@ -318,61 +333,62 @@ const teamSizes = [
       const fields = { teamSize: '' };
       let contributor = false;
 
-      window.onWsTurnstile = function  onWsTurnstile(token) {
+      window.onWsTurnstile = function onWsTurnstile(token) {
         // Useful breadcrumb when debugging signup failures from devtools.
         console.info('[waitlist] turnstile token received');
         turnstileToken = token;
         const waiters = turnstileWaiters;
         turnstileWaiters = [];
-        waiters.forEach((resolve) => { resolve(token); });
+        for (const resolve of waiters) { resolve(token); }
       };
-      window.onWsTurnstileExpired = function  onWsTurnstileExpired() {
+      window.onWsTurnstileExpired = function onWsTurnstileExpired() {
         console.info('[waitlist] turnstile token expired');
         turnstileToken = null;
         if (window.turnstile && turnstileEl) {
-          try { window.turnstile.reset(turnstileEl); } catch {}
+          try { window.turnstile.reset(turnstileEl); } catch {
+            // Turnstile may already have been removed.
+          }
         }
       };
-      window.onWsTurnstileError = function  onWsTurnstileError(err) {
+      window.onWsTurnstileError = function onWsTurnstileError(err) {
         console.warn('[waitlist] turnstile error:', err);
         turnstileToken = null;
       };
 
-      // Resolves with `{ token, reason }`. `reason` is null on success,
+      // Calls ready with `{ token, reason }`. `reason` is null on success,
       // 'no-script' if the Turnstile API never loaded (usually a content
       // blocker), 'timeout' if it loaded but didn't issue a token in time.
-      function awaitTurnstileToken() {
-        if (!turnstileEnabled) {return Promise.resolve({ token: null, reason: null });}
-        if (turnstileToken) {return Promise.resolve({ token: turnstileToken, reason: null });}
+      const withTurnstileToken = (ready) => {
+        if (!turnstileEnabled) {return queueMicrotask(() => ready({ token: null, reason: null }));}
+        if (turnstileToken) {return queueMicrotask(() => ready({ token: turnstileToken, reason: null }));}
 
         if (!window.turnstile) {
           // Script never executed — extension blocked it, or the user is
           // offline. Surface a clear, actionable error instead of a generic
           // "couldn't verify" 400 from the worker.
-          return Promise.resolve({ token: null, reason: 'no-script' });
+          return queueMicrotask(() => ready({ token: null, reason: 'no-script' }));
         }
         if (turnstileEl) {
-          try { window.turnstile.execute(turnstileEl); } catch {}
+          try { window.turnstile.execute(turnstileEl); } catch {
+            // Turnstile may already have been removed.
+          }
         }
-        return new Promise((resolve) => {
-          let done = false;
-          turnstileWaiters.push((token) => {
-            if (done) {return;}
-            done = true;
-            resolve({ token, reason: null });
-          });
-          // 10s gives Turnstile plenty of time on slow networks. Most
-          // legit visitors get a token in well under 1s.
-          setTimeout(() => {
-            if (done) {return;}
-            done = true;
-            resolve({ token: null, reason: 'timeout' });
-          }, 10_000);
+        let done = false;
+        turnstileWaiters.push((token) => {
+          if (done) {return;}
+          done = true;
+          ready({ token, reason: null });
         });
-      }
+        // Allow slow networks ten seconds to issue a token.
+        setTimeout(() => {
+          if (done) {return;}
+          done = true;
+          ready({ token: null, reason: 'timeout' });
+        }, 10_000);
+      };
 
       // Pill picker
-      document.querySelectorAll('.ws-pills').forEach((group) => {
+      for (const group of document.querySelectorAll('.ws-pills')) {
         const key = group.dataset.field;
         const single = group.dataset.single === '1';
         group.addEventListener('click', (e) => {
@@ -380,25 +396,25 @@ const teamSizes = [
           if (!p) {return;}
           const {v} = p.dataset;
           if (single) {
-            group.querySelectorAll('.ws-pill').forEach((x) => {
+            for (const x of group.querySelectorAll('.ws-pill')) {
               x.classList.remove('on');
               x.setAttribute('aria-pressed', 'false');
-            });
+            }
             p.classList.add('on');
             p.setAttribute('aria-pressed', 'true');
             fields[key] = v;
           }
           clearErr(group);
         });
-      });
+      }
 
       // Contributor toggle (click + keyboard)
       const contribEl = document.querySelector('#contributor-toggle');
-      function toggleContributor() {
+      const toggleContributor = () => {
         contributor = !contributor;
         contribEl.classList.toggle('on', contributor);
         contribEl.setAttribute('aria-checked', contributor ? 'true' : 'false');
-      }
+      };
       if (contribEl) {
         contribEl.addEventListener('click', toggleContributor);
         contribEl.addEventListener('keydown', (e) => {
@@ -409,30 +425,15 @@ const teamSizes = [
         });
       }
 
-      function clearErr(el) {
-        const f = el.closest('.ws-field');
-        if (!f) {return;}
-        const existing = f.querySelector('.ws-err');
-        if (existing) {existing.remove();}
-      }
-      function showErr(el, msg) {
-        clearErr(el);
-        const f = el.closest('.ws-field');
-        if (!f) {return;}
-        const e = document.createElement('div');
-        e.className = 'ws-err';
-        e.textContent = `↳ ${  msg}`;
-        f.append(e);
-      }
-      function clearAllFormErrors() {
-        form.querySelectorAll('.ws-err').forEach((n) => { n.remove(); });
-      }
+      const clearAllFormErrors = () => {
+        for (const n of form.querySelectorAll('.ws-err')) { n.remove(); }
+      };
 
-      form.querySelectorAll('input, textarea').forEach((el) => {
+      for (const el of form.querySelectorAll('input, textarea')) {
         el.addEventListener('input', () => { clearErr(el); });
-      });
+      }
 
-      function setBusy(busy, label) {
+      const setBusy = (busy, label) => {
         const btn = form.querySelector('.ws-submit');
         if (!btn) {return;}
         btn.disabled = busy;
@@ -441,14 +442,14 @@ const teamSizes = [
           const labelEl = btn.querySelector('.ws-submit-busy-label');
           if (labelEl && label) {labelEl.textContent = label;}
         }
-      }
+      };
 
-      function teamSizeLabel(slug) {
-        const pill = form.querySelector(`[data-field="teamSize"] [data-v="${  slug  }"]`);
+      const teamSizeLabel = (slug) => {
+        const pill = form.querySelector(`[data-field="teamSize"] [data-v="${slug}"]`);
         return pill ? pill.textContent : slug;
-      }
+      };
 
-      function renderReceipt(data) {
+      const renderReceipt = (data) => {
         const {company} = data;
         // Derive a 2-letter sigil from email + company. Email gives the user's
         // initial, company gives the org's. Avoids needing the user's name.
@@ -481,14 +482,14 @@ const teamSizes = [
           `<div class="ws-r"><span class="ws-r-k">${  r[0] 
             }</span><span class="ws-r-v">${  r[1] || '-'  }</span></div>`
         ).join('');
-      }
+      };
 
+      const get = (name) => form.querySelector(`[name="${name}"]`);
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         if (isSubmitting) {return;}
         clearAllFormErrors();
 
-        const get = function  get(n) { return form.querySelector(`[name="${  n  }"]`); };
         const email = (get('email').value || '').trim();
         let company = (get('company').value || '').trim();
         const note = (get('note').value || '').trim();
@@ -496,7 +497,7 @@ const teamSizes = [
 
         let ok = true;
         if (!email) { showErr(get('email'), 'Required'); ok = false; }
-        else if (!/^[^\s@]+@[^\s@.]+\.[^\s@]+$/.test(email)) {
+        else if (!/^[^\s@]+@[^\s@.]+\.[^\s@]+$/u.test(email)) {
           showErr(get('email'), 'Looks invalid'); ok = false;
         }
         // Company is presented as optional in the UI. The worker still
@@ -521,56 +522,52 @@ const teamSizes = [
         isSubmitting = true;
         setBusy(true, turnstileEnabled ? 'Verifying…' : 'Submitting…');
 
-        awaitTurnstileToken()
-          .then((result) => {
-            if (result.reason === 'no-script') {
+        withTurnstileToken(async ({ token, reason }) => {
+          try {
+            if (reason === 'no-script') {
               showErr(get('email'),
                 "Couldn't load Cloudflare's verification. Try disabling your ad/content blocker for this site, then retry.");
-              return null;
+              return;
             }
-            if (result.reason === 'timeout') {
+            if (reason === 'timeout') {
               showErr(get('email'),
                 'Verification timed out. Refresh the page and try again.');
               if (window.turnstile && turnstileEl) {
-                try { window.turnstile.reset(turnstileEl); } catch {}
+                try { window.turnstile.reset(turnstileEl); } catch {
+                  // Turnstile may already have been removed.
+                }
               }
-              return null;
+              return;
             }
-            // Token may be null when Turnstile is disabled entirely; that's
-            // fine — the worker won't enforce verification in that mode.
-            if (result.token) {payload.turnstile_token = result.token;}
+            // The worker permits a missing token when Turnstile is disabled.
+            if (token) {payload.turnstile_token = token;}
             setBusy(true, 'Submitting…');
-            return fetch(`${waitlistUrl  }/signup`, {
+            const res = await fetch(`${waitlistUrl}/signup`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload),
             });
-          })
-          .then((res) => {
-            if (!res) {return null;} // Turnstile failure — already surfaced.
-            return res.json().then((body) => ( { res, body } ));
-          })
-          .then((result) => {
-            if (!result) {return;} // Turnstile failure path.
-            if (!result.res.ok) {
-              const msg = (result.body && result.body.error) || 'Something went wrong. Please try again.';
+            const body = await res.json();
+            if (!res.ok) {
+              const msg = (body && body.error) || 'Something went wrong. Please try again.';
               showErr(get('email'), msg);
               if (turnstileEnabled && window.turnstile && turnstileEl) {
                 turnstileToken = null;
-                try { window.turnstile.reset(turnstileEl); } catch {}
+                try { window.turnstile.reset(turnstileEl); } catch {
+                  // Turnstile may already have been removed.
+                }
               }
               return;
             }
             renderReceipt(payload);
             form.classList.add('ws-submitted');
-          })
-          .catch(() => {
+          } catch {
             showErr(get('email'), "Couldn't reach the waitlist server. Try again.");
-          })
-          .finally(() => {
+          } finally {
             isSubmitting = false;
             setBusy(false);
-          });
+          }
+        });
       });
     })();
   </script>

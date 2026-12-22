@@ -27,6 +27,149 @@ interface RequestContext {
   referer: string | null;
 }
 
+const parseDecimal = (value: string, radix: number) =>
+  Number.parseInt(value, radix);
+const parseBody = (raw: string): RawSignup | null => {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return typeof value === "object" && value !== null ? { ...value } : {};
+  } catch {
+    return null;
+  }
+};
+const clipped = (value: string | null) =>
+  value === null || value === "" ? null : value.slice(0, 500);
+const handleSignup = async (
+  request: Request,
+  store: WaitlistStore,
+  cors: Record<string, string>,
+  ctx: RequestContext,
+  opts: HandlerOptions
+): Promise<Response> => {
+  // Reject oversized bodies up-front. Content-Length is advisory but good
+  // enough for honest clients; misbehaving ones still hit the parse step
+  // which streams from a bounded request body in Workers.
+  const declaredLength = request.headers.get("Content-Length");
+  if (typeof declaredLength === "string" && declaredLength.length > 0) {
+    const n = parseDecimal(declaredLength, 10);
+    if (Number.isFinite(n) && n > MAX_BODY_BYTES) {
+      return Response.json(
+        { error: "Request body too large" },
+        { status: 413, headers: cors }
+      );
+    }
+  }
+
+  let raw: string;
+  try {
+    raw = await request.text();
+  } catch {
+    return Response.json(
+      { error: "Could not read request body" },
+      { status: 400, headers: cors }
+    );
+  }
+  if (raw.length > MAX_BODY_BYTES) {
+    return Response.json(
+      { error: "Request body too large" },
+      { status: 413, headers: cors }
+    );
+  }
+
+  const body = parseBody(raw);
+  if (!body) {
+    return Response.json(
+      { error: "Invalid JSON body" },
+      { status: 400, headers: cors }
+    );
+  }
+  let normalized;
+  try {
+    normalized = normalizeSignup(body);
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      // Honeypot: pretend success. Bot can't distinguish.
+      if (error.message === "__honeypot__") {
+        return Response.json({ ok: true }, { status: 200, headers: cors });
+      }
+      return Response.json(
+        { error: error.message },
+        { status: error.status, headers: cors }
+      );
+    }
+    throw error;
+  }
+
+  // Verify Turnstile token if a secret is configured. We treat this as the
+  // primary defense; rate limiting and the honeypot stay as belt-and-suspenders.
+  if (
+    typeof opts.turnstileSecret === "string" &&
+    opts.turnstileSecret.length > 0
+  ) {
+    const token =
+      typeof body.turnstile_token === "string" ? body.turnstile_token : null;
+    const result = await verifyTurnstile(token, opts.turnstileSecret, ctx.ip);
+    if (!result.success) {
+      return Response.json(
+        {
+          error:
+            "Couldn't verify you're human. Please refresh the page and try again.",
+          codes: result.errorCodes,
+        },
+        { status: 400, headers: cors }
+      );
+    }
+  }
+
+  // Rate-limit per IP / day. Skip if we have no IP (very rare; CF always
+  // sets CF-Connecting-IP). Fail-open on store errors so a hiccup in D1
+  // can't block legitimate signups — Turnstile is the primary defense.
+  if (typeof ctx.ip === "string" && ctx.ip.length > 0) {
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      const hits = await store.bumpRateLimit(ctx.ip, day);
+      if (hits > opts.rateLimitPerDay) {
+        return Response.json(
+          { error: "Too many requests, please try again tomorrow." },
+          { status: 429, headers: cors }
+        );
+      }
+    } catch (error) {
+      console.error("rate-limit bump failed:", error);
+    }
+  }
+
+  try {
+    await store.insert(normalized, {
+      ip: ctx.ip,
+      country: ctx.country,
+      user_agent: clipped(ctx.user_agent),
+      referer: clipped(ctx.referer),
+    });
+    // Always return a generic success — whether the row was new or already
+    // existed. Surfacing the duplicate flag would let anyone probe for which
+    // emails are on the list.
+    return Response.json({ ok: true }, { status: 201, headers: cors });
+  } catch (error) {
+    console.error("signup insert failed:", error);
+    return Response.json(
+      { error: "Failed to record signup" },
+      { status: 500, headers: cors }
+    );
+  }
+};
+
+const authorizeAdmin = (request: Request, adminToken?: string): boolean => {
+  if (!(typeof adminToken === "string" && adminToken.length > 0)) {
+    return false;
+  }
+  const auth = request.headers.get("Authorization") ?? "";
+  const expected = `Bearer ${adminToken}`;
+  // Constant-time-ish: rely on TextEncoder length check; not security-critical
+  // here because the token gates a list endpoint, not credentials.
+  return auth.length === expected.length && auth === expected;
+};
+
 export const handleRequest = async (
   request: Request,
   store: WaitlistStore,
@@ -69,7 +212,7 @@ export const handleRequest = async (
     }
     const limit = Math.min(
       Math.max(
-        Number.parseInt(url.searchParams.get("limit") ?? "500", 10) || 500,
+        parseDecimal(url.searchParams.get("limit") ?? "500", 10) || 500,
         1
       ),
       5000
@@ -83,134 +226,3 @@ export const handleRequest = async (
     { status: 404, headers: cors }
   );
 };
-
-function authorizeAdmin(request: Request, adminToken?: string): boolean {
-  if (!adminToken) {
-    return false;
-  }
-  const auth = request.headers.get("Authorization") ?? "";
-  const expected = `Bearer ${adminToken}`;
-  // Constant-time-ish: rely on TextEncoder length check; not security-critical
-  // here because the token gates a list endpoint, not credentials.
-  return auth.length === expected.length && auth === expected;
-}
-
-async function handleSignup(
-  request: Request,
-  store: WaitlistStore,
-  cors: Record<string, string>,
-  ctx: RequestContext,
-  opts: HandlerOptions
-): Promise<Response> {
-  // Reject oversized bodies up-front. Content-Length is advisory but good
-  // enough for honest clients; misbehaving ones still hit the parse step
-  // which streams from a bounded request body in Workers.
-  const declaredLength = request.headers.get("Content-Length");
-  if (declaredLength) {
-    const n = Number.parseInt(declaredLength, 10);
-    if (Number.isFinite(n) && n > MAX_BODY_BYTES) {
-      return Response.json(
-        { error: "Request body too large" },
-        { status: 413, headers: cors }
-      );
-    }
-  }
-
-  let raw: string;
-  try {
-    raw = await request.text();
-  } catch {
-    return Response.json(
-      { error: "Could not read request body" },
-      { status: 400, headers: cors }
-    );
-  }
-  if (raw.length > MAX_BODY_BYTES) {
-    return Response.json(
-      { error: "Request body too large" },
-      { status: 413, headers: cors }
-    );
-  }
-
-  let body: RawSignup;
-  try {
-    body = JSON.parse(raw) as RawSignup;
-  } catch {
-    return Response.json(
-      { error: "Invalid JSON body" },
-      { status: 400, headers: cors }
-    );
-  }
-
-  let normalized;
-  try {
-    normalized = normalizeSignup(body);
-  } catch (error) {
-    if (error instanceof ValidationError) {
-      // Honeypot: pretend success. Bot can't distinguish.
-      if (error.message === "__honeypot__") {
-        return Response.json({ ok: true }, { status: 200, headers: cors });
-      }
-      return Response.json(
-        { error: error.message },
-        { status: error.status, headers: cors }
-      );
-    }
-    throw error;
-  }
-
-  // Verify Turnstile token if a secret is configured. We treat this as the
-  // primary defense; rate limiting and the honeypot stay as belt-and-suspenders.
-  if (opts.turnstileSecret) {
-    const token =
-      typeof body.turnstile_token === "string" ? body.turnstile_token : null;
-    const result = await verifyTurnstile(token, opts.turnstileSecret, ctx.ip);
-    if (!result.success) {
-      return Response.json(
-        {
-          error:
-            "Couldn't verify you're human. Please refresh the page and try again.",
-          codes: result.errorCodes,
-        },
-        { status: 400, headers: cors }
-      );
-    }
-  }
-
-  // Rate-limit per IP / day. Skip if we have no IP (very rare; CF always
-  // sets CF-Connecting-IP). Fail-open on store errors so a hiccup in D1
-  // can't block legitimate signups — Turnstile is the primary defense.
-  if (ctx.ip) {
-    try {
-      const day = new Date().toISOString().slice(0, 10);
-      const hits = await store.bumpRateLimit(ctx.ip, day);
-      if (hits > opts.rateLimitPerDay) {
-        return Response.json(
-          { error: "Too many requests, please try again tomorrow." },
-          { status: 429, headers: cors }
-        );
-      }
-    } catch (error) {
-      console.error("rate-limit bump failed:", error);
-    }
-  }
-
-  try {
-    await store.insert(normalized, {
-      ip: ctx.ip,
-      country: ctx.country,
-      user_agent: ctx.user_agent ? ctx.user_agent.slice(0, 500) : null,
-      referer: ctx.referer ? ctx.referer.slice(0, 500) : null,
-    });
-    // Always return a generic success — whether the row was new or already
-    // existed. Surfacing the duplicate flag would let anyone probe for which
-    // emails are on the list.
-    return Response.json({ ok: true }, { status: 201, headers: cors });
-  } catch (error) {
-    console.error("signup insert failed:", error);
-    return Response.json(
-      { error: "Failed to record signup" },
-      { status: 500, headers: cors }
-    );
-  }
-}

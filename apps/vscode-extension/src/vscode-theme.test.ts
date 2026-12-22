@@ -21,6 +21,7 @@
 // its tsconfig deliberately ships `lib: ["ESNext"]`, so the source cannot reach
 // for browser globals by accident. Only this harness runs in a DOM.
 import { describe, it, expect } from "bun:test";
+import { runInNewContext } from "node:vm";
 
 import {
   applyPanelCookieDefaults,
@@ -85,11 +86,11 @@ const mountBridge = (classes: string, cookie = ""): Bridge => {
   const js = buildThemeListenerScript()
     .replace(/^<script>/u, "")
     .replace(/<\/script>$/u, "");
-  new Function("window", "document", "MutationObserver", js)(
-    fakeWindow,
-    fakeDocument,
-    MutationObserver
-  );
+  runInNewContext(js, {
+    window: fakeWindow,
+    document: fakeDocument,
+    MutationObserver,
+  });
 
   return {
     root,
@@ -105,9 +106,7 @@ const mountBridge = (classes: string, cookie = ""): Bridge => {
 
 /** Let a MutationObserver callback run. */
 const settle = async (): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
+  await Bun.sleep(0);
 };
 
 describe.skipIf(!hasDom)("theme bridge precedence", () => {
@@ -206,13 +205,12 @@ describe.skipIf(!hasDom)("theme bridge precedence", () => {
  * choice and stayed off. These run the real seeding function into the real
  * bridge, which is the only place that gap is visible.
  */
+/** The jar the proxy hands the page, as a cookie string. */
+const seededCookie = (store: Record<string, string>): string =>
+  Object.entries(applyPanelCookieDefaults(store))
+    .map(([k, v]) => `${k}=${v}`)
+    .join("; ");
 describe.skipIf(!hasDom)("panel cookie seed feeding the bridge", () => {
-  /** The jar the proxy hands the page, as a cookie string. */
-  const seededCookie = (store: Record<string, string>): string =>
-    Object.entries(applyPanelCookieDefaults(store))
-      .map(([k, v]) => `${k}=${v}`)
-      .join("; ");
-
   it("upgrades a legacy dark panel to follow a light IDE (issue #1053)", () => {
     // A panel that ran before the seeding rules: `dark` in the store, written
     // by the app on first mount, never chosen by anyone.

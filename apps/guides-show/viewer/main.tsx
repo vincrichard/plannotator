@@ -33,7 +33,7 @@ import { TooltipProvider } from "@plannotator/ui/components/tooltip";
 // statically imports every host seam and their UI, which drags markdown/math
 // renderers into a bundle that never uses them.
 import { setStorageBackend } from "@plannotator/ui/utils/storage";
-import React from "react";
+import * as React from "react";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -97,26 +97,33 @@ const SourceLine = ({ snapshot }: { snapshot: GuideSnapshot }) => {
         className="hover:text-foreground underline-offset-2 hover:underline"
       >
         {s.pr.number === undefined ? "Pull request" : `PR #${s.pr.number}`}
-        {s.pr.title ? ` — ${s.pr.title}` : ""}
+        {typeof s.pr.title === "string" && s.pr.title.length > 0
+          ? ` — ${s.pr.title}`
+          : ""}
       </a>
     );
   } else if (s.kind === "commit") {
     parts.push(
-      <span key="c">commit {s.commitSha ? s.commitSha.slice(0, 12) : ""}</span>
+      <span key="c">
+        commit{" "}
+        {typeof s.commitSha === "string" && s.commitSha.length > 0
+          ? s.commitSha.slice(0, 12)
+          : ""}
+      </span>
     );
   } else if (s.kind === "workspace") {
     parts.push(<span key="w">multi-repository workspace</span>);
   } else {
     parts.push(<span key="l">local changes</span>);
   }
-  if (s.repo) {
+  if (typeof s.repo === "string" && s.repo.length > 0) {
     parts.push(<span key="repo"> · {s.repo}</span>);
   }
-  if (s.branch) {
+  if (typeof s.branch === "string" && s.branch.length > 0) {
     parts.push(<span key="branch"> · {s.branch}</span>);
   }
   parts.push(<span key="ref"> · {snapshot.review.gitRef}</span>);
-  return <>{parts}</>;
+  return parts;
 };
 
 const ErrorCard = ({ title, detail }: { title: string; detail: string }) => (
@@ -188,6 +195,24 @@ const App = ({
   );
 };
 
+const shell = (children: React.ReactNode, palette: string | undefined) => (
+  <React.StrictMode>
+    {/* `system` follows the OS live (ThemeProvider watches prefers-color-scheme);
+          a stored choice from the header toggle wins over it (readThemePairCookies
+          via the storage backend above). Keyed on the palette: the encrypted path
+          learns the guide's palette only after the fetch, and the provider reads
+          its default once. */}
+    <ThemeProvider
+      key={palette ?? ""}
+      defaultTheme="system"
+      defaultColorTheme={palette ?? "plannotator"}
+    >
+      <TooltipProvider delayDuration={200} skipDelayDuration={100}>
+        {children}
+      </TooltipProvider>
+    </ThemeProvider>
+  </React.StrictMode>
+);
 const boot = async () => {
   const rootEl = document.querySelector("#root");
   if (!rootEl) {
@@ -213,24 +238,7 @@ const boot = async () => {
   // here on the theme owns the body background.
   document.body.classList.remove("pgr-fallback-body");
   const root = createRoot(rootEl);
-  const shell = (children: React.ReactNode, palette: string | undefined) => (
-    <React.StrictMode>
-      {/* `system` follows the OS live (ThemeProvider watches prefers-color-scheme);
-          a stored choice from the header toggle wins over it (readThemePairCookies
-          via the storage backend above). Keyed on the palette: the encrypted path
-          learns the guide's palette only after the fetch, and the provider reads
-          its default once. */}
-      <ThemeProvider
-        key={palette ?? ""}
-        defaultTheme="system"
-        defaultColorTheme={palette ?? "plannotator"}
-      >
-        <TooltipProvider delayDuration={200} skipDelayDuration={100}>
-          {children}
-        </TooltipProvider>
-      </ThemeProvider>
-    </React.StrictMode>
-  );
+
   const skeleton = (palette: string | undefined) => {
     root.render(
       shell(
@@ -303,6 +311,9 @@ const boot = async () => {
         parsed = { ok: true, value: loaded.snapshot };
         break;
       }
+      default: {
+        throw new Error("Unknown guide response");
+      }
     }
   }
 
@@ -318,7 +329,7 @@ const boot = async () => {
     );
     return;
   }
-  if (parsed.ok === false) {
+  if (!parsed.ok) {
     root.render(
       shell(
         <ErrorCard

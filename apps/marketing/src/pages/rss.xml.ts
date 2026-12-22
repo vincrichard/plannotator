@@ -27,11 +27,37 @@ interface BlogEntry {
   };
 }
 
+const isPost = (post: unknown): post is BlogEntry => {
+  if (
+    post === null ||
+    typeof post !== "object" ||
+    !("id" in post) ||
+    typeof post.id !== "string" ||
+    !("data" in post) ||
+    typeof post.data !== "object" ||
+    post.data === null
+  ) {
+    return false;
+  }
+  const { title, description, date, draft }: Record<string, unknown> = {
+    ...post.data,
+  };
+  return (
+    typeof title === "string" &&
+    typeof description === "string" &&
+    date instanceof Date &&
+    (draft === undefined || typeof draft === "boolean")
+  );
+};
 export const GET = async (context: APIContext) => {
-  const allPosts: BlogEntry[] = await getCollection("blog");
+  const entries: unknown = await getCollection("blog");
+  if (!Array.isArray(entries) || !context.site) {
+    throw new Error("Missing RSS site or blog collection");
+  }
+  const allPosts = entries.filter(isPost);
   const posts = allPosts
-    .filter((post: BlogEntry) => !post.data.draft)
-    .sort(
+    .filter((post: BlogEntry) => post.data.draft !== true)
+    .toSorted(
       (a: BlogEntry, b: BlogEntry) =>
         b.data.date.getTime() - a.data.date.getTime()
     );
@@ -39,7 +65,7 @@ export const GET = async (context: APIContext) => {
   return await rss({
     title: "Plannotator Blog",
     description: "News and updates from Plannotator",
-    site: context.site!,
+    site: context.site,
     items: posts.map((post: BlogEntry) => ({
       title: post.data.title,
       description: post.data.description,

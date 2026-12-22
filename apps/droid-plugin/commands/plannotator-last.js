@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
-const {
+import {
   emitAnnotateDecision,
   exitWithFailure,
   runPlannotator,
-} = require("../lib/run-plannotator");
+} from "../lib/run-plannotator.js";
 
 const result = runPlannotator([
   "annotate-last",

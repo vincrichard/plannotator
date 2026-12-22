@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
 interface CloudFrontRequest {
   uri: string;
@@ -17,11 +18,47 @@ const source = readFileSync(
   new URL("url-rewrite.js", import.meta.url),
   "utf-8"
 );
-const handler = new Function(`${source}; return handler;`)() as (event: {
-  request: CloudFrontRequest;
-}) => CloudFrontResult;
-
-const run = (uri: string): CloudFrontResult => handler({ request: { uri } });
+const run = (uri: string): CloudFrontResult => {
+  const result: unknown = runInNewContext(
+    `${source}\nhandler({request:{uri}})`,
+    { uri }
+  );
+  if (typeof result !== "object" || result === null) {
+    throw new Error("Invalid CloudFront result");
+  }
+  if ("uri" in result && typeof result.uri === "string") {
+    return { uri: result.uri };
+  }
+  if (!(
+    "statusCode" in result &&
+    typeof result.statusCode === "number" &&
+    "headers" in result &&
+    typeof result.headers === "object" &&
+    result.headers !== null
+  )) {
+    throw new Error("Invalid redirect");
+  }
+  const headers: Record<string, { value: string }> = {};
+  for (const [key, header] of Object.entries<unknown>({ ...result.headers })) {
+    if (
+      typeof header !== "object" ||
+      header === null ||
+      !("value" in header) ||
+      typeof header.value !== "string"
+    ) {
+      throw new Error("Invalid header");
+    }
+    headers[key] = { value: header.value };
+  }
+  return {
+    statusCode: result.statusCode,
+    headers,
+    ...("statusDescription" in result &&
+    typeof result.statusDescription === "string"
+      ? { statusDescription: result.statusDescription }
+      : {}),
+  };
+};
 
 describe("marketing CloudFront URL handling", () => {
   test("redirects old documentation URLs directly to the matching new page", () => {
@@ -44,10 +81,10 @@ describe("marketing CloudFront URL handling", () => {
   });
 
   test("redirects the legacy self-hosting guide directly to its canonical Docs page", () => {
-    const result = run("/docs/guides/self-hosting") as {
-      statusCode: number;
-      headers: Record<string, { value: string }>;
-    };
+    const result = run("/docs/guides/self-hosting");
+    if (!("statusCode" in result)) {
+      throw new Error("Expected redirect");
+    }
 
     expect(result.statusCode).toBe(301);
     expect(result.headers.location?.value).toBe(
@@ -57,10 +94,10 @@ describe("marketing CloudFront URL handling", () => {
   });
 
   test("redirects the old sharing article directly to the current sharing guide", () => {
-    const result = run("/blog/sharing-plans-with-your-team") as {
-      statusCode: number;
-      headers: Record<string, { value: string }>;
-    };
+    const result = run("/blog/sharing-plans-with-your-team");
+    if (!("statusCode" in result)) {
+      throw new Error("Expected redirect");
+    }
 
     expect(result.statusCode).toBe(301);
     expect(result.headers.location?.value).toBe(

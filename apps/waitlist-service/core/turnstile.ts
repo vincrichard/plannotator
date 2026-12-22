@@ -26,10 +26,10 @@ export const verifyTurnstile = async (
   secret: string | undefined,
   remoteIp: string | null
 ): Promise<TurnstileVerifyResult> => {
-  if (!secret) {
+  if (!(typeof secret === "string" && secret.length > 0)) {
     return { success: false, errorCodes: ["missing-secret"] };
   }
-  if (!token) {
+  if (!(typeof token === "string" && token.length > 0)) {
     return { success: false, errorCodes: ["missing-input-response"] };
   }
   if (token.length > MAX_TOKEN_LENGTH) {
@@ -39,7 +39,7 @@ export const verifyTurnstile = async (
   const body = new FormData();
   body.append("secret", secret);
   body.append("response", token);
-  if (remoteIp) {
+  if (typeof remoteIp === "string" && remoteIp.length > 0) {
     body.append("remoteip", remoteIp);
   }
 
@@ -51,12 +51,12 @@ export const verifyTurnstile = async (
     if (!res.ok) {
       return { success: false, errorCodes: [`http-${res.status}`] };
     }
-    const data = (await res.json()) as {
+    const data: {
       success?: boolean;
       "error-codes"?: string[];
-    };
+    } = await res.json();
     return {
-      success: !!data.success,
+      success: Boolean(data.success),
       errorCodes: data["error-codes"] ?? [],
     };
   } catch {

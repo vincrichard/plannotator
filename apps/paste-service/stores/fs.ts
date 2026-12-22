@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import type { PasteStore } from "../core/storage";
 
@@ -8,17 +8,29 @@ interface PasteFile {
   expiresAt: number;
 }
 
+const isPasteFile = (value: unknown): value is PasteFile =>
+  typeof value === "object" &&
+  value !== null &&
+  "data" in value &&
+  typeof value.data === "string" &&
+  "expiresAt" in value &&
+  typeof value.expiresAt === "number";
 export class FsPasteStore implements PasteStore {
   private readonly resolvedDir: string;
 
-  constructor(private readonly dataDir: string) {
+  private readonly dataDir: string;
+  constructor(dataDir: string) {
+    this.dataDir = dataDir;
+
     mkdirSync(dataDir, { recursive: true });
-    this.resolvedDir = resolve(dataDir);
+    this.resolvedDir = nodePath.resolve(dataDir);
     this.sweep();
   }
 
   private safePath(id: string): string {
-    const filePath = resolve(join(this.dataDir, `${id}.json`));
+    const filePath = nodePath.resolve(
+      nodePath.join(this.dataDir, `${id}.json`)
+    );
     if (!filePath.startsWith(this.resolvedDir)) {
       throw new Error("Invalid paste ID");
     }
@@ -36,7 +48,10 @@ export class FsPasteStore implements PasteStore {
   async get(id: string): Promise<string | null> {
     const path = this.safePath(id);
     try {
-      const entry: PasteFile = JSON.parse(await Bun.file(path).text());
+      const entry: unknown = JSON.parse(await Bun.file(path).text());
+      if (!isPasteFile(entry)) {
+        throw new Error("Invalid paste");
+      }
       if (Date.now() > entry.expiresAt) {
         unlinkSync(path);
         return null;
@@ -55,10 +70,13 @@ export class FsPasteStore implements PasteStore {
       );
       const now = Date.now();
       for (const file of files) {
-        const path = join(this.dataDir, file);
+        const path = nodePath.join(this.dataDir, file);
         try {
           const raw = readFileSync(path, "utf-8");
-          const entry: PasteFile = JSON.parse(raw);
+          const entry: unknown = JSON.parse(raw);
+          if (!isPasteFile(entry)) {
+            throw new Error("Invalid paste");
+          }
           if (now > entry.expiresAt) {
             unlinkSync(path);
           }

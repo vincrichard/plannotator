@@ -8,9 +8,8 @@ import installPrompt from '../lib/inbox-prompt.md?raw';
 
 // /inbox/ is generated only once the Inbox launches: until then the deployed
 // site has no such page (src/lib/inbox-launch.ts).
-export function getStaticPaths() {
-  return INBOX_LAUNCHED ? [{ params: { inbox: 'inbox' } }] : [];
-}
+export const getStaticPaths = () =>
+  INBOX_LAUNCHED ? [{ params: { inbox: 'inbox' } }] : [];
 
 // Words of record: research/design/plannotator-inbox-marketing-2026-10-07
 // (LANDING-v5.md, with LANDING-v4.md sections 3 to 8). Visual spec: that
@@ -486,6 +485,35 @@ const steps = [
     <script is:inline type="application/json" id="ib-install-prompt" set:html={promptJson} />
 
     <script is:inline>
+      // Try the clipboard API first, then a selected textarea on insecure
+      // origins, in older browsers or when clipboard access is denied.
+      const copyText = async (text) => {
+        if (navigator.clipboard && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(text);
+            return;
+          } catch {
+            // Fall through to the legacy clipboard API.
+          }
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.setAttribute('aria-hidden', 'true');
+        ta.style.position = 'fixed';
+        ta.style.top = '0';
+        ta.style.left = '0';
+        ta.style.opacity = '0';
+        document.body.append(ta);
+        const focused = document.activeElement;
+        ta.select();
+        try {
+          if (!document.execCommand('copy')) {throw new Error('copy failed');}
+        } finally {
+          ta.remove();
+          if (focused && focused.focus) {focused.focus();}
+        }
+      };
       (() => {
         const live = document.querySelector('[data-copy-live]');
         const announce = (message) => {
@@ -494,102 +522,68 @@ const steps = [
           setTimeout(() => { live.textContent = message; }, 50);
         };
 
-        // The clipboard API, else a selected off-screen textarea (plain http,
-        // older browsers, a denied permission).
-        const copyText = (text) => {
-          const fallback = () =>
-            new Promise((resolve, reject) => {
-              const ta = document.createElement('textarea');
-              ta.value = text;
-              ta.setAttribute('readonly', '');
-              ta.setAttribute('aria-hidden', 'true');
-              ta.style.position = 'fixed';
-              ta.style.top = '0';
-              ta.style.left = '0';
-              ta.style.opacity = '0';
-              document.body.append(ta);
-              const focused = document.activeElement;
-              ta.select();
-              try {
-                document.execCommand('copy') ? resolve() : reject(new Error('copy failed'));
-              } catch (error) {
-                reject(error);
-              } finally {
-                ta.remove();
-                if (focused && focused.focus) {focused.focus();}
-              }
-            });
-          if (navigator.clipboard && window.isSecureContext) {
-            return navigator.clipboard.writeText(text).catch(fallback);
-          }
-          return fallback();
-        };
-
         // Copy buttons in the command blocks.
         const check =
           '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>';
-        document.querySelectorAll('[data-copy]').forEach((b) => {
+        for (const b of document.querySelectorAll('[data-copy]')) {
           const icon = b.innerHTML;
-          b.addEventListener('click', () => {
-            copyText(b.getAttribute('data-copy') || '').then(() => {
+          b.addEventListener('click', async () => {
+            try {
+              await copyText(b.dataset.copy || '');
               b.innerHTML = check;
               announce('Copied.');
               setTimeout(() => { b.innerHTML = icon; }, 1500);
-            }, () => announce('Copy failed. Select the command and copy it by hand.'));
+            } catch { announce('Copy failed. Select the command and copy it by hand.'); }
           });
-        });
+        }
 
         // "Copy install prompt": the text /inbox/prompt.md serves, inlined.
         const promptNode = document.querySelector('#ib-install-prompt');
         const prompt = promptNode ? JSON.parse(promptNode.textContent || '""') : '';
-        document.querySelectorAll('[data-copy-prompt]').forEach((b) => {
+        for (const b of document.querySelectorAll('[data-copy-prompt]')) {
           const label = b.querySelector('[data-label]');
           let timer;
           const reset = () => {
-            b.removeAttribute('data-copied');
+            delete b.dataset.copied;
             if (label) {label.textContent = 'Copy install prompt';}
           };
-          b.addEventListener('click', () => {
+          b.addEventListener('click', async () => {
             clearTimeout(timer);
-            copyText(prompt).then(
-              () => {
-                b.setAttribute('data-copied', '');
+            try {
+              await copyText(prompt);
+                b.dataset.copied = '';
                 if (label) {label.textContent = 'Copied. Paste it into your agent';}
                 announce('Install prompt copied. Paste it into your agent.');
                 timer = setTimeout(reset, 3500);
-              },
-              () => {
-                announce('Copy failed. The prompt is at plannotator.ai/inbox/prompt.md.');
-              },
-            );
+              } catch {
+              announce('Copy failed. The prompt is at plannotator.ai/inbox/prompt.md.');
+            }
           });
-        });
+        }
 
         // "Prefer to do it yourself?": the four manual steps.
         const manual = document.querySelector('#ib-manual');
-        document.querySelectorAll('[data-manual-toggle]').forEach((t) =>
-          t.addEventListener('click', () => {
+        for (const t of document.querySelectorAll('[data-manual-toggle]')) { t.addEventListener('click', () => {
             if (!manual) {return;}
             const open = manual.hidden;
             manual.hidden = !open;
             t.setAttribute('aria-expanded', String(open));
-          }),
-        );
+          }); }
 
         // Tabs: click, or arrow keys / Home / End within a tablist.
-        document.querySelectorAll('.ib-setup [role="tablist"]').forEach((list) => {
+        for (const list of document.querySelectorAll('.ib-setup [role="tablist"]')) {
           const tabs = [...list.querySelectorAll('[role="tab"]')];
           const select = (tab, focus) => {
-            tabs.forEach((t) => {
+            for (const t of tabs) {
               const on = t === tab;
               t.setAttribute('aria-selected', String(on));
               t.tabIndex = on ? 0 : -1;
-              const panel = document.getElementById(t.getAttribute('aria-controls') || '');
+              const panel = document.querySelector(`#${CSS.escape(t.getAttribute('aria-controls') || 'missing-panel')}`);
               if (panel) {panel.hidden = !on;}
-            });
+            }
             if (focus) {tab.focus();}
           };
-          tabs.forEach((t, i) => {
+          for (const [i, t] of tabs.entries()) {
             t.addEventListener('click', () => select(t, false));
             t.addEventListener('keydown', (e) => {
               let j = null;
@@ -602,8 +596,8 @@ const steps = [
                 select(tabs[j], true);
               }
             });
-          });
-        });
+          }
+        }
 
         // The film: the poster and one play button until it plays, then the
         // native controls.
@@ -614,7 +608,9 @@ const steps = [
           filmVideo.controls = false;
           filmPlay.hidden = false;
           filmPlay.addEventListener('click', () => {
-            filmVideo.play().catch(() => {});
+            filmVideo.play().catch(() => {
+              // Autoplay may be blocked.
+            });
           });
           filmVideo.addEventListener('play', () => {
             filmPlay.hidden = true;
@@ -631,16 +627,14 @@ const steps = [
           document.body.style.overflow = '';
           img.removeAttribute('src');
         };
-        document.querySelectorAll('[data-lightbox-dark]').forEach((b) =>
-          b.addEventListener('click', () => {
+        for (const b of document.querySelectorAll('[data-lightbox-dark]')) { b.addEventListener('click', () => {
             const light = document.documentElement.classList.contains('light');
             img.src = b.getAttribute(light ? 'data-lightbox-light' : 'data-lightbox-dark');
-            img.alt = b.getAttribute('data-lightbox-alt') || '';
+            img.alt = b.dataset.lightboxAlt || '';
             lb.hidden = false;
             document.body.style.overflow = 'hidden';
-          }),
-        );
-        document.querySelectorAll('[data-close-lightbox]').forEach((b) => b.addEventListener('click', close));
+          }); }
+        for (const b of document.querySelectorAll('[data-close-lightbox]')) { b.addEventListener('click', close); }
         document.addEventListener('keydown', (e) => {
           if (e.key === 'Escape' && !lb.hidden) {close();}
         });

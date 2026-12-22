@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 /**
  * Build-time stand-in for review-editor's ToolbarHost in the portable viewer.
  * AllFilesCodeView never renders it in readOnly mode; aliasing it away keeps
@@ -8,3 +8,4 @@ import React from "react";
 export const ToolbarHost = React.forwardRef<unknown, Record<string, unknown>>(
   () => null
 );
+ToolbarHost.displayName = "ToolbarHost";

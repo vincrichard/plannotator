@@ -46,7 +46,7 @@ export const readHostedPage = (doc: Document): HostedPageInfo => {
   const meta = (name: string): string | null => {
     const el = doc.querySelector(`meta[name="${name}"]`);
     const content = el?.getAttribute("content")?.trim();
-    return content ? content : null;
+    return typeof content === "string" && content.length > 0 ? content : null;
   };
   return {
     hostedUrl: meta(GUIDE_HOSTED_META_NAME),
@@ -61,7 +61,7 @@ export const readShareKey = (hash: string): string | null => {
     return null;
   }
   const key = new URLSearchParams(fragment).get(GUIDE_SHARE_KEY_PARAM)?.trim();
-  return key ? key : null;
+  return typeof key === "string" && key.length > 0 ? key : null;
 };
 
 export type HostedLoadResult =
@@ -86,13 +86,13 @@ export type HostedLoadResult =
 export const loadHostedEncryptedSnapshot = async (
   payloadUrl: string,
   hash: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: (url: string, options: RequestInit) => Promise<Response> = fetch,
   baseUrl: string | undefined = typeof document === "undefined"
     ? undefined
     : document.baseURI
 ): Promise<HostedLoadResult> => {
   const key = readShareKey(hash);
-  if (!key) {
+  if (key === null || key === "") {
     return { kind: "missing-key" };
   }
 
@@ -111,7 +111,8 @@ export const loadHostedEncryptedSnapshot = async (
         detail: `${response.status} ${response.statusText}`.trim(),
       };
     }
-    body = (await response.text()).trim();
+    const text = await response.text();
+    body = text.trim();
     if (!body) {
       return { kind: "unavailable", detail: "empty payload" };
     }
@@ -146,7 +147,7 @@ export const loadHostedEncryptedSnapshot = async (
     };
   }
   const parsed = parseGuideSnapshot(value);
-  if (parsed.ok === false) {
+  if (!parsed.ok) {
     return {
       kind: "invalid",
       path: parsed.error.path,
@@ -159,10 +160,21 @@ export const loadHostedEncryptedSnapshot = async (
 /** The slice of `Document` the pin rebuild reads; structural so tests need no DOM. */
 export interface ViewerDocumentLike {
   readonly baseURI: string;
-  querySelectorAll(
+  querySelectorAll: (
     selectors: string
-  ): ArrayLike<{ getAttribute(name: string): string | null }>;
+  ) => Iterable<{ getAttribute: (name: string) => string | null }>;
 }
+
+const safeHref = (value: string | null, base: string): string | null => {
+  if (value === null) {
+    return null;
+  }
+  try {
+    return new URL(value, base).href;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * Rebuild the viewer pin from what this page actually loaded: the module
@@ -190,21 +202,17 @@ export const readViewerAssetsFromDocument = (
       ? href.slice(baseHref.length)
       : null;
   const js = relativeTo(script.href);
-  if (!js) {
+  if (!(typeof js === "string" && js.length > 0)) {
     return null;
   }
 
-  const scripts = Array.from(
-    doc.querySelectorAll('script[type="module"][src]')
-  );
+  const scripts = [...doc.querySelectorAll('script[type="module"][src]')];
   const scriptEl =
     scripts.find(
       (el) => safeHref(el.getAttribute("src"), doc.baseURI) === script.href
     ) ?? null;
 
-  const links = Array.from(
-    doc.querySelectorAll('link[rel="stylesheet"][href]')
-  );
+  const links = [...doc.querySelectorAll('link[rel="stylesheet"][href]')];
   const cssEl =
     links.find(
       (el) =>
@@ -213,31 +221,22 @@ export const readViewerAssetsFromDocument = (
   const css = cssEl
     ? relativeTo(safeHref(cssEl.getAttribute("href"), doc.baseURI))
     : null;
-  if (!css) {
+  if (!(typeof css === "string" && css.length > 0)) {
     return null;
   }
 
-  const jsIntegrity = scriptEl?.getAttribute("integrity")?.trim() || undefined;
-  const cssIntegrity = cssEl?.getAttribute("integrity")?.trim() || undefined;
+  const jsIntegrity = scriptEl?.getAttribute("integrity")?.trim();
+  const cssIntegrity = cssEl?.getAttribute("integrity")?.trim();
   return {
     baseUrl: baseHref,
     js,
     css,
-    ...(jsIntegrity === undefined ? {} : { jsIntegrity }),
-    ...(cssIntegrity === undefined ? {} : { cssIntegrity }),
+    ...(jsIntegrity === undefined || jsIntegrity === "" ? {} : { jsIntegrity }),
+    ...(cssIntegrity === undefined || cssIntegrity === ""
+      ? {}
+      : { cssIntegrity }),
   };
 };
-
-function safeHref(value: string | null, base: string): string | null {
-  if (value === null) {
-    return null;
-  }
-  try {
-    return new URL(value, base).href;
-  } catch {
-    return null;
-  }
-}
 
 /** Build the portable file for `snapshot` against `viewer`; null when the head cannot be built (non-https base). */
 export const buildPortableGuideFile = (

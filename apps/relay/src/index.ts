@@ -21,10 +21,10 @@
  * Owner-deployed (`wrangler deploy` from this folder, never from CI); lanes
  * run it under `wrangler dev` only.
  */
-import { HASH, Mailbox, json, refuse } from "./mailbox";
+import { HASH, json, refuse } from "./mailbox";
 import type { Env } from "./mailbox";
 
-export { Mailbox };
+export { Mailbox } from "./mailbox";
 
 /**
  * The `simple.period` of the `[[ratelimits]]` block, echoed as `Retry-After`.
@@ -49,11 +49,12 @@ const braked = async (
     return null;
   }
   const ip = req.headers.get("CF-Connecting-IP");
-  if (!ip) {
+  if (!(typeof ip === "string" && ip.length > 0)) {
     return null;
   }
   try {
-    if ((await limiter.limit({ key: ip })).success) {
+    const { success } = await limiter.limit({ key: ip });
+    if (success) {
       return null;
     }
   } catch (error) {
@@ -72,9 +73,12 @@ const mailboxId = (): string => {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let binary = "";
   for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+    binary += String.fromCodePoint(byte);
   }
-  return `mbx_${btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "")}`;
+  return `mbx_${btoa(binary)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/(?:=)+$/u, "")}`;
 };
 
 export default {
@@ -90,8 +94,8 @@ export default {
       }
       let hash: unknown;
       try {
-        hash = ((await req.json()) as { secret_sha256?: unknown } | null)
-          ?.secret_sha256;
+        const parsed: { secret_sha256?: unknown } | null = await req.json();
+        hash = parsed?.secret_sha256;
       } catch {
         hash = undefined;
       }
@@ -105,8 +109,10 @@ export default {
       }
       return json({ mailbox_id: id }, 201);
     }
-    const match = /^\/v1\/mailboxes\/([^/]+)(\/.+)$/u.exec(url.pathname);
-    if (!match?.[1] || !match[2]) {
+    const match = /^\/v1\/mailboxes\/(?<mailboxId>[^/]+)(?<path>\/.+)$/u.exec(
+      url.pathname
+    );
+    if (match?.[1] === undefined || match[2] === undefined) {
       return refuse(404, "not_found");
     }
     if (!MAILBOX_ID.test(match[1])) {

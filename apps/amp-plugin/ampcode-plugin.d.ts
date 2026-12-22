@@ -1,8 +1,8 @@
 declare module "@ampcode/plugin" {
   export interface PluginLogger {
-    log(...args: unknown[]): void;
-    warn?(...args: unknown[]): void;
-    error?(...args: unknown[]): void;
+    log: (...args: unknown[]) => void;
+    warn?: (...args: unknown[]) => void;
+    error?: (...args: unknown[]) => void;
   }
 
   export interface PluginCommandOptions {
@@ -20,8 +20,8 @@ declare module "@ampcode/plugin" {
   }
 
   export interface PluginUI {
-    input(options: PluginUIInputOptions): Promise<string | undefined>;
-    notify(message: string): Promise<void> | void;
+    input: (options: PluginUIInputOptions) => Promise<string | undefined>;
+    notify: (message: string) => Promise<void> | void;
   }
 
   export type ThreadMessageContentBlock =
@@ -47,10 +47,10 @@ declare module "@ampcode/plugin" {
   }
 
   export interface PluginThread {
-    messages(options?: ThreadMessagesOptions): Promise<ThreadMessage[]>;
-    append(
+    messages: (options?: ThreadMessagesOptions) => Promise<ThreadMessage[]>;
+    append: (
       messages: { type: "user-message"; content: string }[]
-    ): Promise<void>;
+    ) => Promise<void>;
   }
 
   export interface ShellCommandResult {
@@ -70,10 +70,10 @@ declare module "@ampcode/plugin" {
 
   export interface PluginAPI {
     logger: PluginLogger;
-    registerCommand(
+    registerCommand: (
       name: string,
       options: PluginCommandOptions,
       handler: (ctx: PluginCommandContext) => void | Promise<void>
-    ): void;
+    ) => void;
   }
 }

@@ -1,6 +1,5 @@
 import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
+import path from "node:path";
 
 import * as vscode from "vscode";
 
@@ -17,7 +16,17 @@ const IPC_REGISTRY = path.join(getPlannotatorDataDir(), "vscode-ipc.json");
 
 const readIpcRegistry = (): Record<string, number> => {
   try {
-    return JSON.parse(fs.readFileSync(IPC_REGISTRY, "utf-8"));
+    const value: unknown = JSON.parse(fs.readFileSync(IPC_REGISTRY, "utf-8"));
+    if (typeof value !== "object" || value === null) {
+      return {};
+    }
+    const registry: Record<string, number> = {};
+    for (const [key, port] of Object.entries<unknown>({ ...value })) {
+      if (typeof port === "number") {
+        registry[key] = port;
+      }
+    }
+    return registry;
   } catch {
     return {};
   }
@@ -37,7 +46,7 @@ const registerIpcPort = (workspacePath: string, port: number): void => {
 
 const unregisterIpcPort = (workspacePath: string): void => {
   const registry = readIpcRegistry();
-  delete registry[workspacePath];
+  Reflect.deleteProperty(registry, workspacePath);
   writeIpcRegistry(registry);
 };
 
@@ -45,9 +54,23 @@ const COOKIE_KEY = "plannotator-cookies";
 
 const log = vscode.window.createOutputChannel("Plannotator", { log: true });
 
-export const activate = async (
-  context: vscode.ExtensionContext
-): Promise<void> => {
+interface StateStore {
+  get: (key: string) => unknown;
+  update: (key: string, value: unknown) => Thenable<void>;
+}
+interface ExtensionHost extends Pick<
+  vscode.ExtensionContext,
+  "extensionPath" | "subscriptions"
+> {
+  globalState: StateStore;
+  workspaceState: StateStore;
+  environmentVariableCollection: Pick<
+    vscode.EnvironmentVariableCollection,
+    "replace" | "prepend"
+  >;
+}
+
+export const activate = async (context: ExtensionHost): Promise<void> => {
   const panelManager = new PanelManager();
   panelManager.setExtensionPath(context.extensionPath);
 
@@ -58,7 +81,8 @@ export const activate = async (
     // can point to different upstream servers without conflicts.
     const proxy = await createCookieProxy({
       loadCookies: () => {
-        const cookies = context.globalState.get<string>(COOKIE_KEY) ?? "";
+        const value: unknown = context.globalState.get(COOKIE_KEY);
+        const cookies = typeof value === "string" ? value : "";
         log.info(`[load] ${cookies.length} chars: ${cookies.slice(0, 120)}…`);
         return cookies;
       },
@@ -75,7 +99,7 @@ export const activate = async (
     setActiveProxyPort(proxy.port);
 
     // Auto-close this specific panel when plannotator signals completion
-    proxy.events.on("close", () => {
+    proxy.events.addEventListener("close", () => {
       panel.dispose();
     });
 
@@ -88,14 +112,20 @@ export const activate = async (
     vscode.window.showInformationMessage("Plannotator panel opened");
   };
 
+  const tryOpen = async (url: string) => {
+    try {
+      await openInPanel(url);
+    } catch (error) {
+      log.error(`[open] failed: ${String(error)}`);
+      vscode.window.showErrorMessage(`Plannotator: ${String(error)}`);
+    }
+  };
   // Start local IPC server to receive URLs from the router script.
   // Reuse the last port so restored terminals still have a valid PLANNOTATOR_VSCODE_PORT.
-  const lastPort = context.workspaceState.get<number>("ipcPort");
+  const storedPort: unknown = context.workspaceState.get("ipcPort");
+  const lastPort = typeof storedPort === "number" ? storedPort : undefined;
   const { server, port } = await createIpcServer((url) => {
-    openInPanel(url).catch((error) => {
-      log.error(`[open] failed: ${error}`);
-      vscode.window.showErrorMessage(`Plannotator: ${error}`);
-    });
+    void tryOpen(url);
   }, lastPort);
   context.workspaceState.update("ipcPort", port);
   context.subscriptions.push({ dispose: () => server.close() });
@@ -115,7 +145,7 @@ export const activate = async (
 
   // Inject env vars into integrated terminals
   const config = vscode.workspace.getConfiguration("plannotatorWebview");
-  const injectBrowser = config.get("injectBrowser", true) as boolean;
+  const injectBrowser = config.get("injectBrowser", true);
 
   if (injectBrowser) {
     const binDir = path.join(context.extensionPath, "bin");
@@ -142,11 +172,8 @@ export const activate = async (
         prompt: "Enter the Plannotator URL to open",
         placeHolder: "http://localhost:3000",
       });
-      if (url) {
-        openInPanel(url).catch((error) => {
-          log.error(`[open] failed: ${error}`);
-          vscode.window.showErrorMessage(`Plannotator: ${error}`);
-        });
+      if (typeof url === "string" && url.length > 0) {
+        void tryOpen(url);
       }
     }
   );
@@ -156,4 +183,6 @@ export const activate = async (
   registerEditorAnnotationCommand(context, log);
 };
 
-export const deactivate = (): void => {};
+export const deactivate = (): void => {
+  /* VS Code disposes subscriptions. */
+};

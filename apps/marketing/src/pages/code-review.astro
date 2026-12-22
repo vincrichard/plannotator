@@ -472,7 +472,11 @@ const description =
           if (!modal) {return;}
           modal.hidden = false;
           document.body.style.overflow = 'hidden';
-          if (video) {video.play().catch(() => {});}
+          if (video) {
+            video.play().catch(() => {
+              // Autoplay may be blocked.
+            });
+          }
         };
         const closeDemo = () => {
           if (!modal) {return;}
@@ -480,8 +484,8 @@ const description =
           document.body.style.overflow = '';
           if (video) {video.pause();}
         };
-        document.querySelectorAll('[data-open-demo]').forEach((b) => b.addEventListener('click', openDemo));
-        document.querySelectorAll('[data-close-demo]').forEach((b) => b.addEventListener('click', closeDemo));
+        for (const b of document.querySelectorAll('[data-open-demo]')) { b.addEventListener('click', openDemo); }
+        for (const b of document.querySelectorAll('[data-close-demo]')) { b.addEventListener('click', closeDemo); }
 
         // Screenshot / video lightbox
         const lb = document.querySelector('[data-lightbox-modal]');
@@ -493,7 +497,9 @@ const description =
             lbImg.hidden = true;
             lbVideo.hidden = false;
             lbVideo.src = src;
-            lbVideo.play().catch(() => {});
+            lbVideo.play().catch(() => {
+              // Autoplay may be blocked.
+            });
           } else if (lbImg) {
             if (lbVideo) {lbVideo.hidden = true;}
             lbImg.hidden = false;
@@ -510,16 +516,14 @@ const description =
           if (lbImg) {lbImg.removeAttribute('src');}
           if (lbVideo) { lbVideo.pause(); lbVideo.removeAttribute('src'); }
         };
-        document.querySelectorAll('[data-lightbox]').forEach((b) =>
-          b.addEventListener('click', () =>
+        for (const b of document.querySelectorAll('[data-lightbox]')) { b.addEventListener('click', () =>
             openLightbox(
-              b.getAttribute('data-lightbox'),
-              b.getAttribute('data-lightbox-alt'),
-              b.getAttribute('data-lightbox-video') === 'true',
+              b.dataset.lightbox,
+              b.dataset.lightboxAlt,
+              b.dataset.lightboxVideo === 'true',
             ),
-          ),
-        );
-        document.querySelectorAll('[data-close-lightbox]').forEach((b) => b.addEventListener('click', closeLightbox));
+          ); }
+        for (const b of document.querySelectorAll('[data-close-lightbox]')) { b.addEventListener('click', closeLightbox); }
 
         document.addEventListener('keydown', (e) => {
           if (e.key !== 'Escape') {return;}

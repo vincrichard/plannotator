@@ -4,7 +4,7 @@
   // The React viewer half has its own config, tsconfig.viewer.json.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "ES2023.Array"],
     "allowImportingTsExtensions": true,
     "types": ["@cloudflare/workers-types", "node", "bun-types"]
   },
@@ -14,5 +14,5 @@
     "build/**/*.ts",
     "vite.viewer.config.ts"
   ],
-  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+  "exclude": ["node_modules", "dist"]
 }

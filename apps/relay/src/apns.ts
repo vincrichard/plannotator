@@ -46,12 +46,12 @@ export const apnsBody = (envelope: string): string =>
 const base64url = (bytes: Uint8Array): string => {
   let binary = "";
   for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+    binary += String.fromCodePoint(byte);
   }
   return btoa(binary)
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/u, "");
+    .replace(/(?:=)+$/u, "");
 };
 
 const encoder = new TextEncoder();
@@ -69,7 +69,7 @@ const providerToken = async (apns: ApnsKey, now: number): Promise<string> => {
   }
   const der = Uint8Array.from(
     atob(apns.key.replaceAll(/-----[^-]+-----/gu, "").replaceAll(/\s+/gu, "")),
-    (c) => c.charCodeAt(0)
+    (c) => c.codePointAt(0) ?? 0
   );
   const key = await crypto.subtle.importKey(
     "pkcs8",
@@ -123,7 +123,7 @@ export const sendPush = async (input: {
   origin?: string;
 }): Promise<ApnsResult> => {
   const target = new URL(
-    loopbackOverride("APNS_ORIGIN", input.origin) ||
+    loopbackOverride("APNS_ORIGIN", input.origin) ??
       APNS_HOSTS[input.environment]
   );
   const tls = target.protocol === "https:";
@@ -150,9 +150,14 @@ export const sendPush = async (input: {
   let reason: string | null = null;
   if (answer.status !== 200 && answer.body) {
     try {
-      const parsed = JSON.parse(answer.body) as { reason?: unknown };
-      if (typeof parsed.reason === "string") {
-        reason = parsed.reason;
+      const parsed: unknown = JSON.parse(answer.body);
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "reason" in parsed &&
+        typeof parsed.reason === "string"
+      ) {
+        ({ reason } = parsed);
       }
     } catch {
       // Not JSON: no reason.

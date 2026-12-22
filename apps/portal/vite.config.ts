@@ -45,15 +45,18 @@ export default defineConfig({
     alias: {
       // Drop the dead Oniguruma WASM (~622 KB base64). See
       // build/shiki-wasm-stub.ts.
-      "shiki/wasm": path.resolve(__dirname, "../../build/shiki-wasm-stub.ts"),
-      "@": path.resolve(__dirname, "."),
-      "@plannotator/ui": path.resolve(__dirname, "../../packages/ui"),
+      "shiki/wasm": path.resolve(
+        import.meta.dirname,
+        "../../build/shiki-wasm-stub.ts"
+      ),
+      "@": path.resolve(import.meta.dirname, "."),
+      "@plannotator/ui": path.resolve(import.meta.dirname, "../../packages/ui"),
       "@plannotator/editor/styles": path.resolve(
-        __dirname,
+        import.meta.dirname,
         "../../packages/editor/index.css"
       ),
       "@plannotator/editor": path.resolve(
-        __dirname,
+        import.meta.dirname,
         "../../packages/editor/app.tsx"
       ),
     },

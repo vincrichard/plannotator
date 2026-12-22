@@ -14,14 +14,17 @@ const demoFileContentPlugin = (): Plugin => ({
   name: "demo-file-content",
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
-      if (!req.url?.startsWith("/api/file-content")) {
+      if (req.url?.startsWith("/api/file-content") !== true) {
         next();
         return;
       }
       const filePath = new URL(req.url, "http://localhost").searchParams.get(
         "path"
       );
-      const entry = filePath ? DEMO_FILE_CONTENTS[filePath] : undefined;
+      const entry =
+        filePath !== null && filePath !== ""
+          ? DEMO_FILE_CONTENTS[filePath]
+          : undefined;
       if (!entry) {
         next();
         return;
@@ -57,20 +60,26 @@ export default defineConfig({
       // Drop the dead Oniguruma WASM (~622 KB base64, inlined twice here: main
       // thread + worker). See build/shiki-wasm-stub.ts. `resolve.alias` is
       // shared with the worker build below; `plugins` would not be.
-      "shiki/wasm": path.resolve(__dirname, "../../build/shiki-wasm-stub.ts"),
-      "@": path.resolve(__dirname, "."),
-      "@plannotator/shared": path.resolve(__dirname, "../../packages/shared"),
-      "@plannotator/ui": path.resolve(__dirname, "../../packages/ui"),
+      "shiki/wasm": path.resolve(
+        import.meta.dirname,
+        "../../build/shiki-wasm-stub.ts"
+      ),
+      "@": path.resolve(import.meta.dirname, "."),
+      "@plannotator/shared": path.resolve(
+        import.meta.dirname,
+        "../../packages/shared"
+      ),
+      "@plannotator/ui": path.resolve(import.meta.dirname, "../../packages/ui"),
       "@plannotator/review-editor/styles": path.resolve(
-        __dirname,
+        import.meta.dirname,
         "../../packages/review-editor/index.css"
       ),
       "@plannotator/review-editor/worker-pool": path.resolve(
-        __dirname,
+        import.meta.dirname,
         "../../packages/review-editor/worker-pool.tsx"
       ),
       "@plannotator/review-editor": path.resolve(
-        __dirname,
+        import.meta.dirname,
         "../../packages/review-editor/app.tsx"
       ),
     },

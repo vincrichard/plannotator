@@ -14,7 +14,7 @@ export const loopbackOverride = (
   name: string,
   value: string | undefined
 ): string | undefined => {
-  if (!value) {
+  if (!(typeof value === "string" && value.length > 0)) {
     return undefined;
   }
   let url: URL | null = null;

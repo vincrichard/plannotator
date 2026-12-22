@@ -3,12 +3,17 @@ import { useState, useRef, useEffect } from "react";
 type Theme = "dark" | "light" | "system";
 
 const getCookie = (key: string): string | null => {
-  const match = new RegExp(`(?:^|; )${key}=([^;]*)`).exec(document.cookie);
+  const match = new RegExp(`(?:^|; )${key}=(?<value>[^;]*)`, "u").exec(
+    document.cookie
+  );
   return match?.[1] === undefined ? null : decodeURIComponent(match[1]);
 };
 
 const setCookie = (key: string, value: string) => {
-  document.cookie = `${key}=${encodeURIComponent(value)};path=/;max-age=31536000;SameSite=Lax`;
+  // Set the cookie synchronously so navigation sees the selected mode.
+  Object.assign(document, {
+    cookie: `${key}=${encodeURIComponent(value)};path=/;max-age=31536000;SameSite=Lax`,
+  });
 };
 
 const applyTheme = (theme: Theme) => {
@@ -25,10 +30,11 @@ const applyTheme = (theme: Theme) => {
   }
 };
 
-export default function ModeToggleIsland() {
-  const [theme, setTheme] = useState<Theme>(
-    () => (getCookie("plannotator-theme") as Theme) || "dark"
-  );
+const ModeToggleIsland = () => {
+  const [theme, setTheme] = useState<Theme>(() => {
+    const mode = getCookie("plannotator-theme");
+    return mode === "light" || mode === "system" ? mode : "dark";
+  });
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -38,7 +44,9 @@ export default function ModeToggleIsland() {
 
   useEffect(() => {
     if (theme !== "system") {
-      return;
+      return () => {
+        /* no media listener */
+      };
     }
     const mq = window.matchMedia("(prefers-color-scheme: light)");
     const handler = () => {
@@ -52,7 +60,10 @@ export default function ModeToggleIsland() {
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      if (
+        ref.current &&
+        (!(e.target instanceof Node) || !ref.current.contains(e.target))
+      ) {
         setIsOpen(false);
       }
     };
@@ -71,6 +82,7 @@ export default function ModeToggleIsland() {
   return (
     <div className="relative" ref={ref}>
       <button
+        type="button"
         onClick={() => {
           setIsOpen(!isOpen);
         }}
@@ -104,6 +116,7 @@ export default function ModeToggleIsland() {
         <div className="border-border bg-popover absolute right-0 z-50 mt-1 w-32 overflow-hidden rounded-lg border py-1 shadow-xl">
           {(["light", "dark", "system"] as const).map((t) => (
             <button
+              type="button"
               key={t}
               onClick={() => {
                 handleSelect(t);
@@ -121,4 +134,5 @@ export default function ModeToggleIsland() {
       )}
     </div>
   );
-}
+};
+export default ModeToggleIsland;

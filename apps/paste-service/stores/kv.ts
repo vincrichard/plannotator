@@ -5,13 +5,16 @@ import type { PasteStore } from "../core/storage";
  * Uses KV's native expirationTtl for automatic cleanup.
  */
 export class KvPasteStore implements PasteStore {
-  constructor(private readonly kv: KVNamespace) {}
+  private readonly kv: KVNamespace;
+  constructor(kv: KVNamespace) {
+    this.kv = kv;
+  }
 
   async put(id: string, data: string, ttlSeconds: number): Promise<void> {
     await this.kv.put(`paste:${id}`, data, { expirationTtl: ttlSeconds });
   }
 
   async get(id: string): Promise<string | null> {
-    return this.kv.get(`paste:${id}`);
+    return await this.kv.get(`paste:${id}`);
   }
 }

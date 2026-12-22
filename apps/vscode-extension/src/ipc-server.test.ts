@@ -14,7 +14,7 @@ describe("createIpcServer", () => {
   it("starts on a random port", async () => {
     const onUrl = mock((_url: string) => {});
     const result = await createIpcServer(onUrl);
-    server = result.server;
+    ({ server } = result);
 
     expect(result.port).toBeGreaterThan(0);
   });
@@ -22,9 +22,9 @@ describe("createIpcServer", () => {
   it("calls onUrl for GET /open?url=...", async () => {
     const onUrl = mock((_url: string) => {});
     const result = await createIpcServer(onUrl);
-    server = result.server;
+    ({ server } = result);
 
-    const res = await fetch(
+    const res = await Bun.fetch(
       `http://127.0.0.1:${result.port}/open?url=${encodeURIComponent("http://localhost:3000")}`
     );
 
@@ -35,9 +35,9 @@ describe("createIpcServer", () => {
   it("returns 404 for unknown paths", async () => {
     const onUrl = mock((_url: string) => {});
     const result = await createIpcServer(onUrl);
-    server = result.server;
+    ({ server } = result);
 
-    const res = await fetch(`http://127.0.0.1:${result.port}/other`);
+    const res = await Bun.fetch(`http://127.0.0.1:${result.port}/other`);
 
     expect(res.status).toBe(404);
     expect(onUrl).not.toHaveBeenCalled();
@@ -46,9 +46,9 @@ describe("createIpcServer", () => {
   it("returns 404 when url param is missing", async () => {
     const onUrl = mock((_url: string) => {});
     const result = await createIpcServer(onUrl);
-    server = result.server;
+    ({ server } = result);
 
-    const res = await fetch(`http://127.0.0.1:${result.port}/open`);
+    const res = await Bun.fetch(`http://127.0.0.1:${result.port}/open`);
 
     expect(res.status).toBe(404);
     expect(onUrl).not.toHaveBeenCalled();
@@ -57,10 +57,10 @@ describe("createIpcServer", () => {
   it("handles URLs with query parameters", async () => {
     const onUrl = mock((_url: string) => {});
     const result = await createIpcServer(onUrl);
-    server = result.server;
+    ({ server } = result);
 
     const target = "http://localhost:3000?tab=review&id=123";
-    const res = await fetch(
+    const res = await Bun.fetch(
       `http://127.0.0.1:${result.port}/open?url=${encodeURIComponent(target)}`
     );
 

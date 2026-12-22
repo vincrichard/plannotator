@@ -6,20 +6,22 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import nodePath from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const marketingRoot = fileURLToPath(new URL(".", import.meta.url));
-const switchFile = join(marketingRoot, "src/lib/inbox-launch.ts");
+const switchFile = nodePath.join(marketingRoot, "src/lib/inbox-launch.ts");
 const postPath = "blog/the-age-of-the-inbox/index.html";
 
 let temporaryRoot = "";
 const dist = { on: "" };
 
 const build = async (name: "on"): Promise<string> => {
-  const outDir = join(temporaryRoot, name);
-  const configPath = join(temporaryRoot, `astro.${name}.config.mjs`);
-  const configUrl = pathToFileURL(join(marketingRoot, "astro.config.mjs")).href;
+  const outDir = nodePath.join(temporaryRoot, name);
+  const configPath = nodePath.join(temporaryRoot, `astro.${name}.config.mjs`);
+  const configUrl = pathToFileURL(
+    nodePath.join(marketingRoot, "astro.config.mjs")
+  ).href;
   await writeFile(
     configPath,
     `import config from ${JSON.stringify(configUrl)};\n` +
@@ -28,10 +30,10 @@ const build = async (name: "on"): Promise<string> => {
   const proc = Bun.spawn(
     [
       process.execPath,
-      join(marketingRoot, "node_modules/astro/bin/astro.mjs"),
+      nodePath.join(marketingRoot, "node_modules/astro/bin/astro.mjs"),
       "build",
       "--config",
-      relative(marketingRoot, configPath),
+      nodePath.relative(marketingRoot, configPath),
     ],
     {
       cwd: marketingRoot,
@@ -54,8 +56,8 @@ const build = async (name: "on"): Promise<string> => {
   return outDir;
 };
 
-const read = (root: string, path: string) =>
-  readFile(join(root, path), "utf-8");
+const read = async (root: string, path: string) =>
+  await readFile(nodePath.join(root, path), "utf-8");
 const text = (html: string) =>
   html
     .replaceAll(/<[^>]*>/gu, "")
@@ -68,7 +70,9 @@ const files = (root: string) => [
 ];
 
 beforeAll(async () => {
-  temporaryRoot = await mkdtemp(join(marketingRoot, ".astro-inbox-launch-"));
+  temporaryRoot = await mkdtemp(
+    nodePath.join(marketingRoot, ".astro-inbox-launch-")
+  );
   dist.on = await build("on");
 }, 120_000);
 
@@ -86,7 +90,7 @@ describe("Plannotator Inbox launch switch", () => {
   });
 
   test("on: the page, the post and the images are built and linked", async () => {
-    expect(files(join(dist.on, "assets/inbox")).length).toBe(33);
+    expect(files(nodePath.join(dist.on, "assets/inbox")).length).toBe(33);
     const home = inboxLinks(await read(dist.on, "index.html")).map(text);
     // Nav, the announcement bar (src/components/landing/announce-bar.astro), Footer.
     expect(home).toHaveLength(3);
@@ -113,13 +117,18 @@ describe("Plannotator Inbox launch switch", () => {
   });
 
   test("on: no comma in any h1 h2 h3 or button on the page and the post", async () => {
-    for (const path of ["inbox/index.html", postPath]) {
-      const html = await read(dist.on, path);
+    const pages = ["inbox/index.html", postPath];
+    const contents = await Promise.all(
+      pages.map(async (path) => await read(dist.on, path))
+    );
+    for (const [index, html] of contents.entries()) {
+      const path = pages[index];
       const elements =
-        html.match(/<(h1|h2|h3|button)\b[^>]*>[\s\S]*?<\/\1>/gu) ?? [];
+        html.match(/<(?<tag>h1|h2|h3|button)\b[^>]*>[\s\S]*?<\/\1>/gu) ?? [];
       expect(elements.length).toBeGreaterThan(0);
       for (const element of elements) {
-        const label = /^<[^>]*aria-label="([^"]*)"/u.exec(element)?.[1] ?? "";
+        const label =
+          /^<[^>]*aria-label="(?<label>[^"]*)"/u.exec(element)?.[1] ?? "";
         expect(`${text(element)} ${label}`, path).not.toContain(",");
       }
     }
@@ -130,25 +139,31 @@ describe("Plannotator Inbox launch switch", () => {
   // ASCII only because S3 serves .md as text/markdown without a charset.
   test("on: the install prompt is served and inlined from one source", async () => {
     const source = await readFile(
-      join(marketingRoot, "src/lib/inbox-prompt.md"),
+      nodePath.join(marketingRoot, "src/lib/inbox-prompt.md"),
       "utf-8"
     );
-    expect(source).toMatch(/^[\u0009\u000A\u0020-\u007E]*$/u);
+    expect(source).toMatch(/^[\t\n\u0020-\u007E]*$/u);
     expect(await read(dist.on, "inbox/prompt.md")).toBe(source);
     const inbox = await read(dist.on, "inbox/index.html");
     const inlined =
-      /<script type="application\/json" id="ib-install-prompt">([\s\S]*?)<\/script>/u.exec(
+      /<script type="application\/json" id="ib-install-prompt">(?<prompt>[\s\S]*?)<\/script>/u.exec(
         inbox
       )?.[1];
-    expect(inlined && JSON.parse(inlined)).toBe(source);
+    expect(
+      typeof inlined === "string" && inlined.length > 0 && JSON.parse(inlined)
+    ).toBe(source);
   });
 
   test("on: every image on the page and the post resolves", async () => {
-    for (const path of ["inbox/index.html", postPath]) {
-      const html = await read(dist.on, path);
+    const pages = ["inbox/index.html", postPath];
+    const contents = await Promise.all(
+      pages.map(async (path) => await read(dist.on, path))
+    );
+    for (const [index, html] of contents.entries()) {
+      const path = pages[index];
       const urls = new Set<string>();
       for (const [, attr, value] of html.matchAll(
-        /\b(src|srcset|data-lightbox-dark|data-lightbox-light|content)="([^"]*)"/gu
+        /\b(?<attribute>src|srcset|data-lightbox-dark|data-lightbox-light|content)="(?<value>[^"]*)"/gu
       )) {
         if (value === undefined) {
           continue;
@@ -157,9 +172,10 @@ describe("Plannotator Inbox launch switch", () => {
           continue;
         }
         for (const part of attr === "srcset" ? value.split(",") : [value]) {
-          const url = part.trim().split(/\s+/u)[0];
+          const [url] = part.trim().split(/\s+/u);
           if (
-            url &&
+            typeof url === "string" &&
+            url.length > 0 &&
             (url.startsWith("/") || url.startsWith("https://plannotator.ai/"))
           ) {
             urls.add(url.replace("https://plannotator.ai", ""));
@@ -168,8 +184,11 @@ describe("Plannotator Inbox launch switch", () => {
       }
       expect(urls.size).toBeGreaterThan(path === postPath ? 3 : 30);
       for (const url of urls) {
-        if (/\.(webp|png|jpe?g|svg)$/u.test(url)) {
-          expect(existsSync(join(dist.on, url)), `${path}: ${url}`).toBe(true);
+        if (/\.(?<imageExtension>webp|png|jpe?g|svg)$/u.test(url)) {
+          expect(
+            existsSync(nodePath.join(dist.on, url)),
+            `${path}: ${url}`
+          ).toBe(true);
         }
       }
     }

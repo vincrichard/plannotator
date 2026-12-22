@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 
-const skill = readFileSync(join(import.meta.dir, "SKILL.md"), "utf-8");
+const skill = readFileSync(path.join(import.meta.dir, "SKILL.md"), "utf-8");
 
 describe("plannotator-setup-goal skill", () => {
   test("uses bundled goal setup UI as the default interview path", () => {

@@ -5,9 +5,10 @@ import Footer from '../../components/footer.astro';
 import BlogCard from '../../components/blog-card.astro';
 import { getCollection } from 'astro:content';
 
-const posts = (await getCollection('blog'))
+const entries = await getCollection('blog');
+const posts = entries
   .filter((post) => !post.data.draft)
-  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+  .toSorted((a, b) => b.data.date.getTime() - a.data.date.getTime());
 ---
 <Base title="Blog - Plannotator" description="News and updates from Plannotator">
   <div class="min-h-screen bg-background text-foreground">

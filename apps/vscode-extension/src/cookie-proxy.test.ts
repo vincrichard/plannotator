@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterEach } from "bun:test";
+import { once } from "node:events";
 
 import {
   applyPanelCookieDefaults,
@@ -115,10 +116,13 @@ describe("createCookieProxy", () => {
       onSaveCookies: onSave,
     });
 
-    const res = await fetch(`http://127.0.0.1:${proxy.port}/___ext/cookies`, {
-      method: "POST",
-      body: "plannotator-identity=tater-123; plannotator-save-enabled=true",
-    });
+    const res = await Bun.fetch(
+      `http://127.0.0.1:${proxy.port}/___ext/cookies`,
+      {
+        method: "POST",
+        body: "plannotator-identity=tater-123; plannotator-save-enabled=true",
+      }
+    );
 
     expect(res.status).toBe(200);
     expect(onSave).toHaveBeenCalledWith(
@@ -133,9 +137,9 @@ describe("createCookieProxy", () => {
     });
 
     const onClose = mock(() => {});
-    proxy.events.on("close", onClose);
+    proxy.events.addEventListener("close", onClose);
 
-    const res = await fetch(`http://127.0.0.1:${proxy.port}/___ext/close`, {
+    const res = await Bun.fetch(`http://127.0.0.1:${proxy.port}/___ext/close`, {
       method: "POST",
     });
 
@@ -149,7 +153,7 @@ describe("createCookieProxy", () => {
       onSaveCookies: () => {},
     });
 
-    const res = await fetch(`http://127.0.0.1:${proxy.port}/some-path`);
+    const res = await Bun.fetch(`http://127.0.0.1:${proxy.port}/some-path`);
     expect(res.status).toBe(502);
   });
 
@@ -172,10 +176,13 @@ describe("createCookieProxy", () => {
         "<html><head><title>Test</title></head><body>Hello</body></html>"
       );
     });
-    await new Promise<void>((resolve) => {
-      upstream.listen(0, "127.0.0.1", resolve);
-    });
-    const upstreamPort = (upstream.address() as { port: number }).port;
+    upstream.listen(0, "127.0.0.1");
+    await once(upstream, "listening");
+    const addr = upstream.address();
+    if (addr === null || typeof addr === "string") {
+      throw new Error("Missing address");
+    }
+    const { port: upstreamPort } = addr;
 
     try {
       proxy = await createCookieProxy({
@@ -185,7 +192,7 @@ describe("createCookieProxy", () => {
 
       // Set upstream by rewriting a URL
       const url = proxy.rewriteUrl(`http://127.0.0.1:${upstreamPort}/`);
-      const res = await fetch(url);
+      const res = await Bun.fetch(url);
       const html = await res.text();
 
       // Should contain the injected script
@@ -211,10 +218,13 @@ describe("createCookieProxy", () => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end('{"status":"ok"}');
     });
-    await new Promise<void>((resolve) => {
-      upstream.listen(0, "127.0.0.1", resolve);
-    });
-    const upstreamPort = (upstream.address() as { port: number }).port;
+    upstream.listen(0, "127.0.0.1");
+    await once(upstream, "listening");
+    const addr = upstream.address();
+    if (addr === null || typeof addr === "string") {
+      throw new Error("Missing address");
+    }
+    const { port: upstreamPort } = addr;
 
     try {
       proxy = await createCookieProxy({
@@ -223,8 +233,8 @@ describe("createCookieProxy", () => {
       });
 
       const url = proxy.rewriteUrl(`http://127.0.0.1:${upstreamPort}/api/plan`);
-      const res = await fetch(url);
-      const body = await res.json();
+      const res = await Bun.fetch(url);
+      const body: unknown = await res.json();
 
       expect(body).toEqual({ status: "ok" });
     } finally {

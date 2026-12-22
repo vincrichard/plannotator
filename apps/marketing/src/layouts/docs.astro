@@ -16,7 +16,8 @@ interface Props {
 const { title, description, headings, currentId } = Astro.props;
 
 // Compute prev/next
-const allDocs = (await getCollection('docs')).sort(
+const docs = await getCollection('docs');
+const allDocs = docs.toSorted(
   (a, b) => a.data.sidebar.order - b.data.sidebar.order
 );
 const currentIndex = allDocs.findIndex((d) => d.id === currentId);

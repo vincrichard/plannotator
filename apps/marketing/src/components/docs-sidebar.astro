@@ -6,10 +6,10 @@ const currentPath = Astro.url.pathname;
 
 // Group by section, sort by sidebar.order
 const sections = new Map<string, typeof docs>();
-for (const doc of docs.sort((a, b) => a.data.sidebar.order - b.data.sidebar.order)) {
+for (const doc of docs.toSorted((a, b) => a.data.sidebar.order - b.data.sidebar.order)) {
   const section = doc.data.section || 'General';
   if (!sections.has(section)) {sections.set(section, []);}
-  sections.get(section)!.push(doc);
+  sections.get(section)?.push(doc);
 }
 ---
 <aside class="w-56 shrink-0 border-r border-border/30 overflow-y-auto py-6 px-4 hidden md:block">

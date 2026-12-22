@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-const childProcess = require("node:child_process");
-const fs = require("node:fs");
-const path = require("node:path");
+import childProcess from "node:child_process";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 
-const repoRoot = path.resolve(path.dirname(__filename), "..");
-const sourceEntry = path.join(repoRoot, "apps", "hook", "server", "index.ts");
+const sourceEntry = fileURLToPath(
+  new URL("../apps/hook/server/index.ts", import.meta.url)
+);
 
 if (!fs.existsSync(sourceEntry)) {
   console.error(`Could not find Plannotator source entry at ${sourceEntry}`);

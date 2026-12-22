@@ -1,4 +1,3 @@
-import { corsHeaders } from "./cors";
 import type { PasteStore } from "./storage";
 
 export interface PasteOptions {
@@ -14,7 +13,7 @@ const DEFAULT_OPTIONS: PasteOptions = {
   ttlSeconds: 7 * 24 * 60 * 60,
 };
 
-const ID_PATTERN = /^\/api\/paste\/([A-Za-z0-9]{6,16})$/u;
+const ID_PATTERN = /^\/api\/paste\/(?<id>[A-Za-z0-9]{6,16})$/u;
 
 /**
  * Generate a short URL-safe ID (8 chars, ~47.6 bits of entropy).
@@ -45,14 +44,30 @@ const generateId = (): string => {
   return id.join("");
 };
 
+export class PasteError extends Error {
+  public status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "PasteError";
+    this.status = status;
+  }
+}
+
+const formatByteLimit = (bytes: number): string => {
+  if (bytes >= 1024 * 1024) {
+    return `${Math.round(bytes / 1024 / 1024)} MB`;
+  }
+  return `${Math.round(bytes / 1024)} KB`;
+};
+
 export const createPaste = async (
-  data: string,
+  data: unknown,
   store: PasteStore,
   options: Partial<PasteOptions> = {}
 ): Promise<{ id: string }> => {
   const opts = { ...DEFAULT_OPTIONS, ...options };
 
-  if (!data || typeof data !== "string") {
+  if (typeof data !== "string" || !data) {
     throw new PasteError('Missing or invalid "data" field', 400);
   }
 
@@ -68,26 +83,10 @@ export const createPaste = async (
   return { id };
 };
 
-function formatByteLimit(bytes: number): string {
-  if (bytes >= 1024 * 1024) {
-    return `${Math.round(bytes / 1024 / 1024)} MB`;
-  }
-  return `${Math.round(bytes / 1024)} KB`;
-}
-
 export const getPaste = async (
   id: string,
   store: PasteStore
 ): Promise<string | null> => await store.get(id);
-
-export class PasteError extends Error {
-  constructor(
-    message: string,
-    public status: number
-  ) {
-    super(message);
-  }
-}
 
 /**
  * Shared HTTP request handler for the paste service.
@@ -108,7 +107,7 @@ export const handleRequest = async (
   if (url.pathname === "/api/paste" && request.method === "POST") {
     let body: { data?: unknown };
     try {
-      body = (await request.json()) as { data?: unknown };
+      body = await request.json();
     } catch {
       return Response.json(
         { error: "Invalid JSON body" },
@@ -116,7 +115,7 @@ export const handleRequest = async (
       );
     }
     try {
-      const result = await createPaste(body.data as string, store, options);
+      const result = await createPaste(body.data, store, options);
       return Response.json(result, { status: 201, headers: cors });
     } catch (error) {
       if (error instanceof PasteError) {
@@ -133,9 +132,9 @@ export const handleRequest = async (
   }
 
   const match = ID_PATTERN.exec(url.pathname);
-  if (match?.[1] && request.method === "GET") {
+  if (match?.[1] !== undefined && request.method === "GET") {
     const data = await getPaste(match[1], store);
-    if (!data) {
+    if (!(typeof data === "string" && data.length > 0)) {
       return Response.json(
         { error: "Paste not found or expired" },
         { status: 404, headers: cors }

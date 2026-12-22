@@ -1,16 +1,19 @@
-const { afterEach, beforeEach, describe, expect, test } = require("bun:test");
-const { emitAnnotateDecision } = require("./run-plannotator");
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { emitAnnotateDecision } from "./run-plannotator.js";
 
 // #1137: approved decisions carrying Approve-with-Notes feedback (#1092) were
 // collapsed to a bare "Approved." and the reviewer's notes were silently
 // dropped. These tests pin the full decision -> stdout contract.
 describe("emitAnnotateDecision", () => {
+  /** @type {string[]} */
   let written;
+  /** @type {typeof process.stdout.write} */
   let originalWrite;
 
   beforeEach(() => {
     written = [];
-    originalWrite = process.stdout.write;
+    originalWrite = process.stdout.write.bind(process.stdout);
     process.stdout.write = (chunk) => {
       written.push(String(chunk));
       return true;

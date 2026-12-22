@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import nodePath from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 
 const marketingRoot = fileURLToPath(new URL(".", import.meta.url));
 const hostileWaitlistUrl =
@@ -15,32 +16,34 @@ const listFiles = async (
   directory: string,
   relative = ""
 ): Promise<string[]> => {
-  const files: string[] = [];
-
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const entryRelative = join(relative, entry.name);
-    if (entry.isDirectory()) {
-      files.push(
-        ...(await listFiles(join(directory, entry.name), entryRelative))
-      );
-    } else {
-      files.push(entryRelative);
-    }
-  }
-
-  return files;
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = await Promise.all(
+    entries.map(async (entry) => {
+      const entryRelative = nodePath.join(relative, entry.name);
+      return entry.isDirectory()
+        ? await listFiles(nodePath.join(directory, entry.name), entryRelative)
+        : [entryRelative];
+    })
+  );
+  return files.flat();
 };
 
-const stripAnsi = (value: string): string =>
-  value.replaceAll(/\u001B\[[0-?]*[ -/]*[@-~]/gu, "");
+const stripAnsi = (value: string): string => stripVTControlCharacters(value);
 
 beforeAll(async () => {
-  temporaryRoot = await mkdtemp(join(marketingRoot, ".astro-security-"));
-  outputRoot = join(temporaryRoot, "dist");
+  temporaryRoot = await mkdtemp(
+    nodePath.join(marketingRoot, ".astro-security-")
+  );
+  outputRoot = nodePath.join(temporaryRoot, "dist");
 
-  const configPath = join(temporaryRoot, "astro.config.mjs");
-  const configUrl = pathToFileURL(join(marketingRoot, "astro.config.mjs")).href;
-  const astroCli = join(marketingRoot, "node_modules/astro/bin/astro.mjs");
+  const configPath = nodePath.join(temporaryRoot, "astro.config.mjs");
+  const configUrl = pathToFileURL(
+    nodePath.join(marketingRoot, "astro.config.mjs")
+  ).href;
+  const astroCli = nodePath.join(
+    marketingRoot,
+    "node_modules/astro/bin/astro.mjs"
+  );
 
   await writeFile(
     configPath,
@@ -54,7 +57,7 @@ beforeAll(async () => {
       astroCli,
       "build",
       "--config",
-      relative(marketingRoot, configPath),
+      nodePath.relative(marketingRoot, configPath),
     ],
     {
       cwd: marketingRoot,
@@ -90,7 +93,7 @@ afterAll(async () => {
 describe("marketing security build", () => {
   test("escapes define:vars values that contain HTML script terminators", async () => {
     const html = await readFile(
-      join(outputRoot, "workspaces/index.html"),
+      nodePath.join(outputRoot, "workspaces/index.html"),
       "utf-8"
     );
 
@@ -115,14 +118,17 @@ describe("marketing security build", () => {
     expect(files.some((file) => file.startsWith("_server-islands/"))).toBe(
       false
     );
-    expect(files.some((file) => /(^|\/)manifest(?:\.|$)/u.test(file))).toBe(
-      false
-    );
+    expect(
+      files.some((file) => /(?<boundary>^|\/)manifest(?:\.|$)/u.test(file))
+    ).toBe(false);
     expect(files.some((file) => /\.(?:cjs|mjs)$/u.test(file))).toBe(false);
   });
 
   test("indexes live root blog pages without indexing migrated redirects", async () => {
-    const sitemap = await readFile(join(outputRoot, "sitemap-0.xml"), "utf-8");
+    const sitemap = await readFile(
+      nodePath.join(outputRoot, "sitemap-0.xml"),
+      "utf-8"
+    );
 
     expect(sitemap).toContain("<loc>https://plannotator.ai/blog/</loc>");
     expect(sitemap).toContain(

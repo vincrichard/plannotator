@@ -22,11 +22,17 @@ export default defineConfig({
     alias: {
       // Drop the dead Oniguruma WASM (~622 KB base64). The message body's code
       // fences reach Pierre's shared highlighter. See build/shiki-wasm-stub.ts.
-      "shiki/wasm": path.resolve(__dirname, "../../build/shiki-wasm-stub.ts"),
-      "@plannotator/shared": path.resolve(__dirname, "../../packages/shared"),
-      "@plannotator/ui": path.resolve(__dirname, "../../packages/ui"),
+      "shiki/wasm": path.resolve(
+        import.meta.dirname,
+        "../../build/shiki-wasm-stub.ts"
+      ),
+      "@plannotator/shared": path.resolve(
+        import.meta.dirname,
+        "../../packages/shared"
+      ),
+      "@plannotator/ui": path.resolve(import.meta.dirname, "../../packages/ui"),
       "@plannotator/inbox": path.resolve(
-        __dirname,
+        import.meta.dirname,
         "../../packages/inbox/index.ts"
       ),
     },

@@ -10,16 +10,21 @@ class FakeBucket implements R2GuideBucket {
   readonly objects = new Map<string, string>();
   async put(key: string, value: string) {
     this.objects.set(key, value);
-    return {};
+    return await Promise.resolve({});
   }
   async get(key: string) {
     const body = this.objects.get(key);
-    return body === undefined ? null : { text: async () => body };
+    return await Promise.resolve(
+      body === undefined
+        ? null
+        : { text: async () => await Promise.resolve(body) }
+    );
   }
   async delete(keys: string | string[]) {
     for (const key of Array.isArray(keys) ? keys : [keys]) {
       this.objects.delete(key);
     }
+    await Promise.resolve();
   }
 }
 
@@ -33,7 +38,10 @@ const META: StoredGuideMeta = {
 
 interface Harness {
   name: string;
-  make(now: () => number): { store: GuideStore; objects?: Map<string, string> };
+  make: (now: () => number) => {
+    store: GuideStore;
+    objects?: Map<string, string>;
+  };
 }
 
 const harnesses: Harness[] = [
@@ -81,6 +89,9 @@ describe.each(harnesses)("$name GuideStore", ({ make }) => {
 test("r2 layout keeps body and meta as separate objects under g/", async () => {
   const bucket = new FakeBucket();
   await new R2GuideStore(bucket).put("abc", "body", META);
-  expect([...bucket.objects.keys()].sort()).toEqual(["g/abc", "g/abc.meta"]);
+  expect([...bucket.objects.keys()].toSorted()).toEqual([
+    "g/abc",
+    "g/abc.meta",
+  ]);
   expect(bucket.objects.get("g/abc")).toBe("body");
 });

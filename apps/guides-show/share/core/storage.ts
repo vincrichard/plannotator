@@ -31,10 +31,10 @@ export interface StoredGuideMeta {
 }
 
 export interface GuideStore {
-  put(id: string, body: string, meta: StoredGuideMeta): Promise<void>;
+  put: (id: string, body: string, meta: StoredGuideMeta) => Promise<void>;
   /** `null` when the id is unknown OR the guide has expired (a store may lazily delete an expired guide on read). */
-  get(id: string): Promise<{ body: string; meta: StoredGuideMeta } | null>;
-  delete(id: string): Promise<void>;
+  get: (id: string) => Promise<{ body: string; meta: StoredGuideMeta } | null>;
+  delete: (id: string) => Promise<void>;
 }
 
 /** True when `meta.expiresAt` is set and already in the past. Shared by every store's lazy-expiry check. */
@@ -42,7 +42,7 @@ export const isStoredGuideExpired = (
   meta: StoredGuideMeta,
   now: number = Date.now()
 ): boolean => {
-  if (!meta.expiresAt) {
+  if (!(typeof meta.expiresAt === "string" && meta.expiresAt.length > 0)) {
     return false;
   }
   const at = Date.parse(meta.expiresAt);

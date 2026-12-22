@@ -37,14 +37,16 @@ const REQUEST_TIMEOUT_MS = 15_000;
  * Read the secret: the service account's JSON key file. Null when it is not
  * one (the relay then answers as if it held no key, and logs it once).
  */
+const fields = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null ? { ...value } : {};
 export const parseServiceAccount = (
   text: string | undefined
 ): FcmServiceAccount | null => {
-  if (!text) {
+  if (!(typeof text === "string" && text.length > 0)) {
     return null;
   }
   try {
-    const value = JSON.parse(text) as Record<string, unknown>;
+    const value = fields(JSON.parse(text));
     const { project_id, client_email, private_key, private_key_id } = value;
     if (typeof project_id !== "string" || !/^[a-z0-9-]+$/u.test(project_id)) {
       return null;
@@ -89,12 +91,12 @@ export const fcmMessage = (
 const base64url = (bytes: Uint8Array): string => {
   let binary = "";
   for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+    binary += String.fromCodePoint(byte);
   }
   return btoa(binary)
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/u, "");
+    .replace(/(?:=)+$/u, "");
 };
 
 const encoder = new TextEncoder();
@@ -107,7 +109,9 @@ const refused = new Map<string, { error: FcmAuthError; until: number }>();
 const REFUSAL_MEMORY_MS = 60_000;
 
 /** Raised when the service account's key cannot be read, or Google's token endpoint refuses it or cannot be reached. */
-export class FcmAuthError extends Error {}
+export class FcmAuthError extends Error {
+  override name = "FcmAuthError";
+}
 
 /** The signed JWT bearer grant. A key that cannot be read or used is an FcmAuthError, never a transport failure. */
 const assertion = async (
@@ -120,7 +124,10 @@ const assertion = async (
       JSON.stringify({
         alg: "RS256",
         typ: "JWT",
-        ...(account.privateKeyId ? { kid: account.privateKeyId } : {}),
+        ...(typeof account.privateKeyId === "string" &&
+        account.privateKeyId.length > 0
+          ? { kid: account.privateKeyId }
+          : {}),
       })
     )
   );
@@ -142,7 +149,7 @@ const assertion = async (
           .replaceAll(/-----[^-]+-----/gu, "")
           .replaceAll(/\s+/gu, "")
       ),
-      (c) => c.charCodeAt(0)
+      (c) => c.codePointAt(0) ?? 0
     );
     const key = await crypto.subtle.importKey(
       "pkcs8",
@@ -194,7 +201,7 @@ const exchange = async (
     error?: unknown;
   } = {};
   try {
-    parsed = JSON.parse(text);
+    parsed = fields(JSON.parse(text));
   } catch {
     // Not JSON: refused below.
   }
@@ -231,18 +238,20 @@ const accessToken = async (
   }
   let pending = inflight.get(signer);
   if (!pending) {
-    pending = exchange(account, oauthOrigin, signer, now)
-      .then((token) => {
+    pending = (async () => {
+      try {
+        const token = await exchange(account, oauthOrigin, signer, now);
         refused.delete(signer);
         return token;
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         if (error instanceof FcmAuthError) {
           refused.set(signer, { error, until: Date.now() + REFUSAL_MEMORY_MS });
         }
         throw error;
-      })
-      .finally(() => inflight.delete(signer));
+      } finally {
+        inflight.delete(signer);
+      }
+    })();
     inflight.set(signer, pending);
   }
   return await pending;
@@ -269,10 +278,10 @@ export const sendFcm = async (input: {
   oauthOrigin?: string;
 }): Promise<FcmResult> => {
   const origin = (
-    loopbackOverride("FCM_ORIGIN", input.origin) || FCM_ORIGIN
+    loopbackOverride("FCM_ORIGIN", input.origin) ?? FCM_ORIGIN
   ).replace(/\/+$/u, "");
   const oauthOrigin = (
-    loopbackOverride("FCM_OAUTH_ORIGIN", input.oauthOrigin) || FCM_OAUTH_ORIGIN
+    loopbackOverride("FCM_OAUTH_ORIGIN", input.oauthOrigin) ?? FCM_OAUTH_ORIGIN
   ).replace(/\/+$/u, "");
   const bearer = await accessToken(input.account, oauthOrigin, Date.now());
   const answer = await fetch(
@@ -297,11 +306,10 @@ export const sendFcm = async (input: {
   let reason: string | null = null;
   if (answer.status !== 200) {
     try {
-      const details = (JSON.parse(text) as { error?: { details?: unknown } })
-        .error?.details;
+      const { details } = fields(fields(JSON.parse(text)).error);
       if (Array.isArray(details)) {
         for (const detail of details) {
-          const code = (detail as { errorCode?: unknown } | null)?.errorCode;
+          const code = fields(detail).errorCode;
           if (typeof code === "string") {
             reason = code;
             break;

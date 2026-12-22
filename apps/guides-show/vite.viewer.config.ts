@@ -20,7 +20,7 @@ import { readOnlyStubsPlugin } from "./build/read-only-stubs-plugin";
  * any origin/prefix; the exported HTML pins the absolute entry URLs.
  */
 export default defineConfig({
-  root: __dirname,
+  root: import.meta.dirname,
   base: "./",
   plugins: [
     readOnlyStubsPlugin(),
@@ -31,15 +31,20 @@ export default defineConfig({
   server: { port: 3011 },
   resolve: {
     alias: {
+      "guide-highlight-worker?worker&url":
+        "@pierre/diffs/worker/worker.js?worker&url",
       // Same as apps/review: drop the dead Oniguruma WASM. resolve.alias is
       // shared with the worker build; plugins would not be.
-      "shiki/wasm": path.resolve(__dirname, "../../build/shiki-wasm-stub.ts"),
+      "shiki/wasm": path.resolve(
+        import.meta.dirname,
+        "../../build/shiki-wasm-stub.ts"
+      ),
       // Read-only hosts never render the annotation composer, comment popover
       // or reviewer identity — stub them at build time so their dependency
       // tails (markdown/sanitizer, base-ui dialogs, the username wordlist)
       // stay out of the CDN entry. The app's own import graph is untouched.
       "katex/dist/katex.min.css": path.resolve(
-        __dirname,
+        import.meta.dirname,
         "viewer/stubs/empty.css"
       ),
     },
@@ -55,23 +60,23 @@ export default defineConfig({
   },
   build: {
     target: "esnext",
-    outDir: path.resolve(__dirname, "dist/viewer"),
+    outDir: path.resolve(import.meta.dirname, "dist/viewer"),
     emptyOutDir: true,
     cssCodeSplit: false,
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
-      input: { viewer: path.resolve(__dirname, "viewer/main.tsx") },
+      input: { viewer: path.resolve(import.meta.dirname, "viewer/main.tsx") },
       output: {
         inlineDynamicImports: false,
         entryFileNames: "viewer.[hash].js",
         chunkFileNames: "chunks/[name].[hash].js",
         assetFileNames: (info) => {
-          const name = info.names?.[0] ?? info.name ?? "asset";
+          const name = info.names?.[0] ?? "asset";
           if (name.endsWith(".css")) {
             return "viewer.[hash].css";
           }
-          if (/\.(woff2?|ttf|otf)$/u.test(name)) {
+          if (/\.(?<fontExtension>woff2?|ttf|otf)$/u.test(name)) {
             return "fonts/[name].[hash][extname]";
           }
           return "assets/[name].[hash][extname]";

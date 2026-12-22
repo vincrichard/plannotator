@@ -10,7 +10,10 @@ interface Env {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(
+    request: Request & { cf?: IncomingRequestCfProperties },
+    env: Env
+  ): Promise<Response> {
     const origin = request.headers.get("Origin") ?? "";
     const allowed = getAllowedOrigins(env.ALLOWED_ORIGINS);
     const cors = corsHeaders(origin, allowed);
@@ -23,7 +26,7 @@ export default {
     const store = new D1WaitlistStore(env.WAITLIST_DB);
 
     // Cloudflare populates request.cf with the geo + connection info.
-    const { cf } = request as unknown as { cf?: IncomingRequestCfProperties };
+    const { cf } = request;
     const ip = request.headers.get("CF-Connecting-IP");
 
     return await handleRequest(

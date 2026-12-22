@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { PluginAPI, PluginCommandContext } from "@ampcode/plugin";
@@ -24,6 +24,32 @@ import {
   resolveCwd,
   splitCommandArgs,
 } from "./plannotator";
+
+const isPlugin = (value: unknown): value is (api: PluginAPI) => void =>
+  typeof value === "function";
+const cases = async function* cases<T>(values: T[]) {
+  yield* values;
+};
+const commandContextWithCwd = (
+  cwd: string
+): Parameters<typeof resolveCwd>[0] => ({
+  ui: {
+    input: async () => await Promise.resolve(""),
+    notify: () => {
+      /* no notifications */
+    },
+  },
+  $: async () =>
+    await Promise.resolve({ exitCode: 0, stdout: `${cwd}\n`, stderr: "" }),
+});
+
+const restoreEnv = (key: string, value: string | undefined): void => {
+  if (value === undefined) {
+    Reflect.deleteProperty(process.env, key);
+  } else {
+    process.env[key] = value;
+  }
+};
 
 describe("Amp Plannotator plugin helpers", () => {
   test("extracts visible assistant text blocks", () => {
@@ -81,8 +107,12 @@ describe("Amp Plannotator plugin helpers", () => {
   });
 
   test("prefers Amp command cwd over process PWD", async () => {
-    const processPwd = mkdtempSync(join(tmpdir(), "plannotator-amp-process-"));
-    const commandCwd = mkdtempSync(join(tmpdir(), "plannotator-amp-command-"));
+    const processPwd = mkdtempSync(
+      path.join(tmpdir(), "plannotator-amp-process-")
+    );
+    const commandCwd = mkdtempSync(
+      path.join(tmpdir(), "plannotator-amp-command-")
+    );
     const originalPwd = process.env.PWD;
     const originalOverride = process.env.PLANNOTATOR_CWD;
     const originalLogFile = process.env.AMP_LOG_FILE;
@@ -90,7 +120,7 @@ describe("Amp Plannotator plugin helpers", () => {
     try {
       process.env.PWD = processPwd;
       delete process.env.PLANNOTATOR_CWD;
-      process.env.AMP_LOG_FILE = join(processPwd, "missing-amp.log");
+      process.env.AMP_LOG_FILE = path.join(processPwd, "missing-amp.log");
 
       const cwd = await resolveCwd(commandContextWithCwd(commandCwd));
 
@@ -105,10 +135,12 @@ describe("Amp Plannotator plugin helpers", () => {
   });
 
   test("resolves Amp workspace root from the parent CLI log", () => {
-    const tempDir = mkdtempSync(join(tmpdir(), "plannotator-amp-log-"));
-    const oldWorkspace = mkdtempSync(join(tempDir, "old-workspace-"));
-    const currentWorkspace = mkdtempSync(join(tempDir, "current-workspace-"));
-    const logPath = join(tempDir, "cli.log");
+    const tempDir = mkdtempSync(path.join(tmpdir(), "plannotator-amp-log-"));
+    const oldWorkspace = mkdtempSync(path.join(tempDir, "old-workspace-"));
+    const currentWorkspace = mkdtempSync(
+      path.join(tempDir, "current-workspace-")
+    );
+    const logPath = path.join(tempDir, "cli.log");
 
     try {
       writeFileSync(
@@ -138,10 +170,10 @@ describe("Amp Plannotator plugin helpers", () => {
   });
 
   test("uses Amp workspace log before plugin runtime cwd", async () => {
-    const tempDir = mkdtempSync(join(tmpdir(), "plannotator-amp-cwd-"));
-    const workspace = mkdtempSync(join(tempDir, "workspace-"));
-    const pluginCwd = mkdtempSync(join(tempDir, "plugins-"));
-    const logPath = join(tempDir, "cli.log");
+    const tempDir = mkdtempSync(path.join(tmpdir(), "plannotator-amp-cwd-"));
+    const workspace = mkdtempSync(path.join(tempDir, "workspace-"));
+    const pluginCwd = mkdtempSync(path.join(tempDir, "plugins-"));
+    const logPath = path.join(tempDir, "cli.log");
     const originalLogFile = process.env.AMP_LOG_FILE;
     const originalOverride = process.env.PLANNOTATOR_CWD;
 
@@ -169,9 +201,11 @@ describe("Amp Plannotator plugin helpers", () => {
 
   test("lets PLANNOTATOR_CWD override Amp command cwd", async () => {
     const explicitCwd = mkdtempSync(
-      join(tmpdir(), "plannotator-amp-explicit-")
+      path.join(tmpdir(), "plannotator-amp-explicit-")
     );
-    const commandCwd = mkdtempSync(join(tmpdir(), "plannotator-amp-command-"));
+    const commandCwd = mkdtempSync(
+      path.join(tmpdir(), "plannotator-amp-command-")
+    );
     const originalOverride = process.env.PLANNOTATOR_CWD;
 
     try {
@@ -213,11 +247,13 @@ describe("Amp Plannotator plugin helpers", () => {
 
     try {
       process.env.PLANNOTATOR_DATA_DIR = String.raw`~\plannotator-data`;
-      expect(getPlannotatorDataDir()).toBe(join(homedir(), "plannotator-data"));
+      expect(getPlannotatorDataDir()).toBe(
+        path.join(homedir(), "plannotator-data")
+      );
 
       process.env.PLANNOTATOR_DATA_DIR = "relative-plannotator-data";
       expect(getPlannotatorDataDir()).toBe(
-        resolve("relative-plannotator-data")
+        path.resolve("relative-plannotator-data")
       );
     } finally {
       restoreEnv("PLANNOTATOR_DATA_DIR", originalDataDir);
@@ -267,6 +303,135 @@ describe("Amp Plannotator plugin helpers", () => {
   });
 });
 
+const withCommandHarness = async (
+  run: (harness: CommandHarness) => Promise<void>
+): Promise<void> => {
+  const root = mkdtempSync(path.join(tmpdir(), "plannotator-amp-commands-"));
+  const originalEnv = { ...process.env };
+  try {
+    const home = path.join(root, "home");
+    const dataDir = path.join(root, "data");
+    mkdirSync(home);
+    mkdirSync(dataDir);
+    const cliPath = path.join(root, "fake-cli.ts");
+    const resultPath = path.join(root, "result.json");
+    const pluginPath = path.join(root, "plannotator.ts");
+    // A separate module instance keeps the cached CLI runtime local to this test.
+    copyFileSync(path.join(import.meta.dir, "plannotator.ts"), pluginPath);
+    writeFileSync(
+      cliPath,
+      `
+const result = await Bun.file(${JSON.stringify(resultPath)}).json();
+if (process.argv.includes("--stdin")) await Bun.stdin.text();
+process.stdout.write(process.argv.includes("--json") ? result.stdout : "CLI plaintext without --json");
+process.stderr.write(result.stderr ?? "");
+process.exit(result.status ?? 0);
+`
+    );
+    Object.assign(process.env, {
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CONFIG_HOME: path.join(home, ".config"),
+      XDG_DATA_HOME: path.join(home, ".local", "share"),
+      XDG_CACHE_HOME: path.join(home, ".cache"),
+      PLANNOTATOR_DATA_DIR: dataDir,
+      PLANNOTATOR_CWD: root,
+      PLANNOTATOR_AMP_SOURCE_ENTRY: cliPath,
+      AMP_LOG_FILE: path.join(root, "missing-amp.log"),
+      PWD: root,
+    });
+    delete process.env.PLANNOTATOR_AMP_USE_SOURCE;
+    delete process.env.PLANNOTATOR_BIN;
+
+    const module: unknown = await import(pathToFileURL(pluginPath).href);
+    if (
+      typeof module !== "object" ||
+      module === null ||
+      !("default" in module) ||
+      typeof module.default !== "function"
+    ) {
+      throw new Error("Missing plugin");
+    }
+
+    const { default: plugin } = module;
+    if (!isPlugin(plugin)) {
+      throw new Error("Missing plugin");
+    }
+    const commands = new Map<
+      string,
+      (ctx: PluginCommandContext) => Promise<void>
+    >();
+    plugin({
+      logger: { log: () => {} },
+      registerCommand(
+        name: string,
+        _options: unknown,
+        handler: (ctx: PluginCommandContext) => void | Promise<void>
+      ) {
+        commands.set(name, async (ctx) => {
+          await handler(ctx);
+        });
+      },
+    } satisfies PluginAPI);
+
+    await run({
+      configPath: path.join(dataDir, "config.json"),
+      async run(command, stdout, options = {}) {
+        writeFileSync(
+          resultPath,
+          JSON.stringify({
+            stdout,
+            stderr: options.stderr,
+            status: options.status,
+          })
+        );
+        const appended: { type: string; content: string }[] = [];
+        const notifications: string[] = [];
+        const ctx: PluginCommandContext = {
+          $: commandContextWithCwd(root).$,
+          ui: {
+            input: async () =>
+              await Promise.resolve(options.input ?? "docs/plan.md"),
+            notify: (message: string) => {
+              notifications.push(message);
+            },
+          },
+          thread: {
+            append: async (messages: typeof appended) => {
+              appended.push(...messages);
+              await Promise.resolve();
+            },
+            messages: async () =>
+              await Promise.resolve([
+                {
+                  role: "assistant",
+                  id: "message-1",
+                  content: [{ type: "text", text: "The answer to annotate." }],
+                },
+              ]),
+          },
+        };
+        const handler = commands.get(command);
+        if (!handler) {
+          throw new Error(`Command was not registered: ${command}`);
+        }
+        await handler(ctx);
+        return { appended, notifications };
+      },
+    });
+  } finally {
+    for (const key of Object.keys(process.env)) {
+      if (!(key in originalEnv)) {
+        Reflect.deleteProperty(process.env, key);
+      }
+    }
+    for (const [key, value] of Object.entries(originalEnv)) {
+      restoreEnv(key, value);
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
+};
+
 describe("Amp Plannotator registered commands", () => {
   test.each(["plannotator-review", "plannotator-review-target"])(
     "%s delivers rendered review messages and classifies only the decision",
@@ -274,7 +439,7 @@ describe("Amp Plannotator registered commands", () => {
       await withCommandHarness(async ({ run }) => {
         // #1456: this reviewer sentence used to be mistaken for a closed session.
         const feedback = "This path has no feedback loop, add one.";
-        for (const result of [
+        for await (const result of cases([
           {
             decision: "annotated",
             message: `  Review guidance:\n\n${feedback}\n  `,
@@ -287,7 +452,7 @@ describe("Amp Plannotator registered commands", () => {
             decision: "approved",
             message: "Code review completed — no changes requested.",
           },
-        ]) {
+        ])) {
           const delivered = await run(command, JSON.stringify(result), {
             input: "--git",
           });
@@ -314,19 +479,16 @@ describe("Amp Plannotator registered commands", () => {
     async (command) => {
       await withCommandHarness(async ({ run }) => {
         const feedback = "This path has no feedback loop, add one.";
-        for (const decision of ["annotated", "approved"]) {
+        for await (const decision of cases(["annotated", "approved"])) {
           const delivered = await run(
             command,
             JSON.stringify({ decision, feedback })
           );
-          expect(delivered.appended).toEqual([
-            {
-              type: "user-message",
-              content: expect.stringContaining(feedback),
-            },
-          ]);
+          expect(delivered.appended).toHaveLength(1);
+          expect(delivered.appended[0]?.type).toBe("user-message");
+          expect(delivered.appended[0]?.content).toContain(feedback);
           expect(delivered.notifications).toEqual([]);
-          const { content } = delivered.appended[0];
+          const content = delivered.appended[0]?.content;
           if (command === "plannotator-annotate") {
             expect(content).toContain("docs/plan.md");
           } else {
@@ -339,15 +501,14 @@ describe("Amp Plannotator registered commands", () => {
           }
         }
 
-        for (const feedback of [undefined, "   "]) {
+        for await (const blankFeedback of cases([undefined, "   "])) {
           const approved = await run(
             command,
-            JSON.stringify({ decision: "approved", feedback })
+            JSON.stringify({ decision: "approved", feedback: blankFeedback })
           );
           expect(approved.appended).toEqual([]);
-          expect(approved.notifications).toEqual([
-            expect.stringMatching(/approved/iu),
-          ]);
+          expect(approved.notifications).toHaveLength(1);
+          expect(approved.notifications[0]).toMatch(/approved/iu);
         }
 
         const dismissed = await run(
@@ -355,18 +516,16 @@ describe("Amp Plannotator registered commands", () => {
           JSON.stringify({ decision: "dismissed", feedback })
         );
         expect(dismissed.appended).toEqual([]);
-        expect(dismissed.notifications).toEqual([
-          expect.stringMatching(/closed/iu),
-        ]);
+        expect(dismissed.notifications).toHaveLength(1);
+        expect(dismissed.notifications[0]).toMatch(/closed/iu);
 
         const empty = await run(
           command,
           JSON.stringify({ decision: "annotated", feedback: "" })
         );
         expect(empty.appended).toEqual([]);
-        expect(empty.notifications).toEqual([
-          expect.stringMatching(/closed/iu),
-        ]);
+        expect(empty.notifications).toHaveLength(1);
+        expect(empty.notifications[0]).toMatch(/closed/iu);
 
         // #1701: a bare Done keeps the zero-state sentence as feedback and
         // marks it; it must not become a "please address the feedback" turn.
@@ -379,7 +538,8 @@ describe("Amp Plannotator registered commands", () => {
           })
         );
         expect(done.appended).toEqual([]);
-        expect(done.notifications).toEqual([expect.stringMatching(/closed/iu)]);
+        expect(done.notifications).toHaveLength(1);
+        expect(done.notifications[0]).toMatch(/closed/iu);
       });
     }
   );
@@ -487,10 +647,11 @@ describe("Amp Plannotator registered commands", () => {
         const stderr = "Diagnostic from the CLI";
         const delivered = await run(command, stdout, { stderr });
         expect(delivered.appended).toEqual([]);
-        expect(delivered.notifications).toEqual([
-          expect.stringMatching(/invalid structured output/iu),
-        ]);
-        const notice = delivered.notifications[0];
+        expect(delivered.notifications).toHaveLength(1);
+        expect(delivered.notifications[0]).toMatch(
+          /invalid structured output/iu
+        );
+        const [notice] = delivered.notifications;
         expect(notice).toMatch(/update.*CLI/iu);
         expect(notice).toContain(
           "https://plannotator.ai/docs/getting-started/installation/"
@@ -514,9 +675,8 @@ describe("Amp Plannotator registered commands", () => {
         status: 7,
       });
       expect(delivered.appended).toEqual([]);
-      expect(delivered.notifications).toEqual([
-        expect.stringMatching(/review failed/iu),
-      ]);
+      expect(delivered.notifications).toHaveLength(1);
+      expect(delivered.notifications[0]).toMatch(/review failed/iu);
       expect(delivered.notifications[0]).toContain(stdout);
       expect(delivered.notifications[0]).toContain(stderr);
     });
@@ -533,128 +693,4 @@ interface CommandHarness {
     appended: { type: string; content: string }[];
     notifications: string[];
   }>;
-}
-
-async function withCommandHarness(
-  run: (harness: CommandHarness) => Promise<void>
-): Promise<void> {
-  const root = mkdtempSync(join(tmpdir(), "plannotator-amp-commands-"));
-  const originalEnv = { ...process.env };
-  try {
-    const home = join(root, "home");
-    const dataDir = join(root, "data");
-    mkdirSync(home);
-    mkdirSync(dataDir);
-    const cliPath = join(root, "fake-cli.ts");
-    const resultPath = join(root, "result.json");
-    const pluginPath = join(root, "plannotator.ts");
-    // A separate module instance keeps the cached CLI runtime local to this test.
-    copyFileSync(join(import.meta.dir, "plannotator.ts"), pluginPath);
-    writeFileSync(
-      cliPath,
-      `
-const result = await Bun.file(${JSON.stringify(resultPath)}).json();
-if (process.argv.includes("--stdin")) await Bun.stdin.text();
-process.stdout.write(process.argv.includes("--json") ? result.stdout : "CLI plaintext without --json");
-process.stderr.write(result.stderr ?? "");
-process.exit(result.status ?? 0);
-`
-    );
-    Object.assign(process.env, {
-      HOME: home,
-      USERPROFILE: home,
-      XDG_CONFIG_HOME: join(home, ".config"),
-      XDG_DATA_HOME: join(home, ".local", "share"),
-      XDG_CACHE_HOME: join(home, ".cache"),
-      PLANNOTATOR_DATA_DIR: dataDir,
-      PLANNOTATOR_CWD: root,
-      PLANNOTATOR_AMP_SOURCE_ENTRY: cliPath,
-      AMP_LOG_FILE: join(root, "missing-amp.log"),
-      PWD: root,
-    });
-    delete process.env.PLANNOTATOR_AMP_USE_SOURCE;
-    delete process.env.PLANNOTATOR_BIN;
-
-    const { default: plugin } = await import(pathToFileURL(pluginPath).href);
-    const commands = new Map<
-      string,
-      (ctx: PluginCommandContext) => Promise<void>
-    >();
-    plugin({
-      logger: { log() {} },
-      registerCommand(
-        name: string,
-        _options: unknown,
-        handler: (ctx: PluginCommandContext) => Promise<void>
-      ) {
-        commands.set(name, handler);
-      },
-    });
-
-    await run({
-      configPath: join(dataDir, "config.json"),
-      async run(command, stdout, options = {}) {
-        writeFileSync(
-          resultPath,
-          JSON.stringify({
-            stdout,
-            stderr: options.stderr,
-            status: options.status,
-          })
-        );
-        const appended: { type: string; content: string }[] = [];
-        const notifications: string[] = [];
-        const ctx = {
-          ui: {
-            input: async () => options.input ?? "docs/plan.md",
-            notify: async (message: string) => {
-              notifications.push(message);
-            },
-          },
-          thread: {
-            append: async (messages: typeof appended) => {
-              appended.push(...messages);
-            },
-            messages: async () => [
-              {
-                role: "assistant",
-                id: "message-1",
-                content: [{ type: "text", text: "The answer to annotate." }],
-              },
-            ],
-          },
-        } as unknown as PluginCommandContext;
-        const handler = commands.get(command);
-        if (!handler) {
-          throw new Error(`Command was not registered: ${command}`);
-        }
-        await handler(ctx);
-        return { appended, notifications };
-      },
-    });
-  } finally {
-    for (const key of Object.keys(process.env)) {
-      if (!(key in originalEnv)) {
-        delete process.env[key];
-      }
-    }
-    for (const [key, value] of Object.entries(originalEnv)) {
-      restoreEnv(key, value);
-    }
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-function restoreEnv(key: string, value: string | undefined): void {
-  if (value === undefined) {
-    delete process.env[key];
-  } else {
-    process.env[key] = value;
-  }
-}
-
-function commandContextWithCwd(cwd: string): Parameters<typeof resolveCwd>[0] {
-  return {
-    $: async () => ({ exitCode: 0, stdout: `${cwd}\n`, stderr: "" }),
-  } as Parameters<typeof resolveCwd>[0];
 }

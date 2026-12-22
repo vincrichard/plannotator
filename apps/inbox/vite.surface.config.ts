@@ -16,14 +16,19 @@ export default mergeConfig(
     resolve: {
       alias: [
         {
-          find: /^@plannotator\/inbox\/(.+)$/u,
-          replacement: path.resolve(__dirname, "../../packages/inbox/$1"),
+          find: /^@plannotator\/inbox\/(?<modulePath>.+)$/u,
+          replacement: path.resolve(
+            import.meta.dirname,
+            "../../packages/inbox/$1"
+          ),
         },
       ],
     },
     build: {
       emptyOutDir: false,
-      rollupOptions: { input: path.resolve(__dirname, "surface.html") },
+      rollupOptions: {
+        input: path.resolve(import.meta.dirname, "surface.html"),
+      },
     },
   })
 );

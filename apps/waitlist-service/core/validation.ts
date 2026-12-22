@@ -68,11 +68,11 @@ export interface NormalizedSignup {
 }
 
 export class ValidationError extends Error {
-  constructor(
-    message: string,
-    public status: number = 400
-  ) {
+  public status: number;
+  constructor(message: string, status = 400) {
     super(message);
+    this.name = "ValidationError";
+    this.status = status;
   }
 }
 
@@ -141,7 +141,7 @@ const inferCompanyFromEmail = (email: string): string | null => {
   }
 
   const label = parts[labelIndex];
-  if (!label) {
+  if (!(typeof label === "string" && label.length > 0)) {
     return null;
   }
   return label.charAt(0).toUpperCase() + label.slice(1);
@@ -155,7 +155,7 @@ export const normalizeSignup = (raw: RawSignup): NormalizedSignup => {
   }
 
   const emailRaw = trimStr(raw.email, 320);
-  if (!emailRaw) {
+  if (!(typeof emailRaw === "string" && emailRaw.length > 0)) {
     throw new ValidationError("Email is required");
   }
   const email = emailRaw.toLowerCase();
@@ -168,19 +168,19 @@ export const normalizeSignup = (raw: RawSignup): NormalizedSignup => {
   // 400 someone who hit "submit" without filling the field.
   let company = trimStr(raw.company, 160);
   let companyInferred = false;
-  if (!company) {
+  if (!(typeof company === "string" && company.length > 0)) {
     const inferred = inferCompanyFromEmail(email);
-    if (inferred) {
+    if (typeof inferred === "string" && inferred.length > 0) {
       company = inferred;
       companyInferred = true;
     }
   }
-  if (!company) {
+  if (company === null) {
     throw new ValidationError("Company is required");
   }
 
   const teamSizeRaw = trimStr(raw.team_size, 16)?.toLowerCase() ?? null;
-  if (!teamSizeRaw || !ALLOWED_TEAM_SIZES.has(teamSizeRaw)) {
+  if (teamSizeRaw === null || !ALLOWED_TEAM_SIZES.has(teamSizeRaw)) {
     throw new ValidationError("Team size is required");
   }
 

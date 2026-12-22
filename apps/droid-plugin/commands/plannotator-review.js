@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { exitWithFailure, runPlannotator } = require("../lib/run-plannotator");
+import { exitWithFailure, runPlannotator } from "../lib/run-plannotator.js";
 
 const result = runPlannotator(["review", ...process.argv.slice(2)]);
 

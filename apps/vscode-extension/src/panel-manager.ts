@@ -1,4 +1,4 @@
-import * as path from "node:path";
+import path from "node:path";
 
 import * as vscode from "vscode";
 
@@ -27,6 +27,25 @@ type WebviewMessage =
   | ClipboardReadMessage
   | OpenExternalMessage;
 
+const isMessage = (message: unknown): message is WebviewMessage => {
+  if (typeof message !== "object" || message === null || !("type" in message)) {
+    return false;
+  }
+  switch (message.type) {
+    case "plannotator-clipboard-write": {
+      return "text" in message && typeof message.text === "string";
+    }
+    case "plannotator-clipboard-read": {
+      return "id" in message && typeof message.id === "number";
+    }
+    case "plannotator-open-external": {
+      return "url" in message && typeof message.url === "string";
+    }
+    default: {
+      return false;
+    }
+  }
+};
 /** The http(s) URL an open-external message may open, or null. */
 export const externalUrlToOpen = (raw: unknown): string | null => {
   if (typeof raw !== "string" || raw.length > 4096) {
@@ -43,68 +62,7 @@ export const externalUrlToOpen = (raw: unknown): string | null => {
   }
 };
 
-export class PanelManager {
-  private readonly panels = new Set<vscode.WebviewPanel>();
-  private extensionPath: string = "";
-
-  setExtensionPath(p: string): void {
-    this.extensionPath = p;
-  }
-
-  async open(url: string): Promise<vscode.WebviewPanel> {
-    const resolved = await vscode.env.asExternalUri(vscode.Uri.parse(url));
-    const resolvedUrl = resolved.toString();
-
-    const panel = vscode.window.createWebviewPanel(
-      "plannotator",
-      "Plannotator",
-      vscode.ViewColumn.One,
-      { enableScripts: true, retainContextWhenHidden: true }
-    );
-    panel.iconPath = vscode.Uri.file(
-      path.join(this.extensionPath, "images", "icon.png")
-    );
-    const origin = `${resolved.scheme}://${resolved.authority}`;
-    panel.webview.html = getHtml(resolvedUrl, origin);
-
-    const messageSub = panel.webview.onDidReceiveMessage(
-      async (raw: unknown) => {
-        const msg = raw as WebviewMessage;
-        if (msg.type === "plannotator-clipboard-write") {
-          await vscode.env.clipboard.writeText(msg.text ?? "");
-        } else if (msg.type === "plannotator-clipboard-read") {
-          const text = await vscode.env.clipboard.readText();
-          panel.webview.postMessage({
-            type: "plannotator-clipboard-data",
-            id: msg.id,
-            text,
-          });
-        } else if (msg.type === "plannotator-open-external") {
-          const target = externalUrlToOpen(msg.url);
-          // VS Code asks before opening an untrusted domain.
-          if (target) {
-            await vscode.env.openExternal(vscode.Uri.parse(target));
-          }
-        }
-      }
-    );
-
-    this.panels.add(panel);
-    panel.onDidDispose(() => {
-      messageSub.dispose();
-      this.panels.delete(panel);
-    });
-    return panel;
-  }
-
-  closeAll(): void {
-    for (const panel of this.panels) {
-      panel.dispose();
-    }
-  }
-}
-
-function getHtml(url: string, origin: string): string {
+const getHtml = (url: string, origin: string): string => {
   const themeScript = buildWrapperThemeScript();
   return `<!DOCTYPE html>
 <html lang="en">
@@ -167,4 +125,71 @@ function getHtml(url: string, origin: string): string {
   </script>
 </body>
 </html>`;
+};
+
+export class PanelManager {
+  private readonly panels = new Set<vscode.WebviewPanel>();
+  private extensionPath = "";
+
+  setExtensionPath(p: string): void {
+    this.extensionPath = p;
+  }
+
+  async open(url: string): Promise<vscode.WebviewPanel> {
+    const resolved = await vscode.env.asExternalUri(vscode.Uri.parse(url));
+    const resolvedUrl = resolved.toString();
+
+    const panel = vscode.window.createWebviewPanel(
+      "plannotator",
+      "Plannotator",
+      vscode.ViewColumn.One,
+      { enableScripts: true, retainContextWhenHidden: true }
+    );
+    panel.iconPath = vscode.Uri.file(
+      path.join(this.extensionPath, "images", "icon.png")
+    );
+    const origin = `${resolved.scheme}://${resolved.authority}`;
+    panel.webview.html = getHtml(resolvedUrl, origin);
+
+    const messageSub = panel.webview.onDidReceiveMessage(
+      async (raw: unknown) => {
+        if (!isMessage(raw)) {
+          return;
+        }
+        const msg = raw;
+        if (msg.type === "plannotator-clipboard-write") {
+          await vscode.env.clipboard.writeText(msg.text ?? "");
+        } else if (msg.type === "plannotator-clipboard-read") {
+          const text = await vscode.env.clipboard.readText();
+          const response = {
+            type: "plannotator-clipboard-data",
+            id: msg.id,
+            text,
+          };
+          // VS Code's Webview API sends to this panel only.
+          const sendToPanel = panel.webview.postMessage.bind(panel.webview);
+          void sendToPanel(response);
+        } else if (msg.type === "plannotator-open-external") {
+          const target = externalUrlToOpen(msg.url);
+          // VS Code asks before opening an untrusted domain.
+          if (typeof target === "string" && target.length > 0) {
+            await vscode.env.openExternal(vscode.Uri.parse(target));
+          }
+        }
+      }
+    );
+
+    this.panels.add(panel);
+    panel.onDidDispose(() => {
+      messageSub.dispose();
+      this.panels.delete(panel);
+    });
+    return panel;
+  }
+
+  closeAll(): void {
+    for (const panel of this.panels) {
+      panel.dispose();
+    }
+  }
 }

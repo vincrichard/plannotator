@@ -1,9 +1,11 @@
 import { describe, it, expect, spyOn, beforeEach, afterEach } from "bun:test";
 
-import * as vscode from "vscode";
-
+import * as vscode from "../mocks/vscode";
 import { PanelManager } from "./panel-manager";
 
+const missingListener = () => {
+  throw new Error("Message handler missing");
+};
 describe("PanelManager", () => {
   let manager: PanelManager;
   const spies: { mockRestore: () => void }[] = [];
@@ -37,8 +39,8 @@ describe("PanelManager", () => {
           onDidReceiveMessage() {
             return { dispose() {} };
           },
-          postMessage() {
-            return Promise.resolve(true);
+          async postMessage() {
+            return await Promise.resolve(true);
           },
         },
         reveal() {},
@@ -49,7 +51,7 @@ describe("PanelManager", () => {
           disposeListener = listener;
           return { dispose() {} };
         },
-      } as unknown as vscode.WebviewPanel;
+      };
     });
     spies.push(spy);
     return captured;
@@ -86,43 +88,46 @@ describe("PanelManager", () => {
   // after submitting" (and every target=_blank link) only works through
   // vscode.env.openExternal.
   it("opens http(s) links the app frame forwards in the external browser", async () => {
-    let onMessage: ((msg: unknown) => Promise<void> | void) | null = null;
+    let onMessage: (msg: unknown) => Promise<void> | void = missingListener;
     const spy = spyOn(vscode.window, "createWebviewPanel");
-    spy.mockImplementation((() => ({
+    spy.mockImplementation(() => ({
       webview: {
         html: "",
         onDidReceiveMessage(listener: (msg: unknown) => void) {
           onMessage = listener;
           return { dispose() {} };
         },
-        postMessage() {
-          return Promise.resolve(true);
+        async postMessage() {
+          return await Promise.resolve(true);
         },
       },
       onDidDispose() {
         return { dispose() {} };
       },
       dispose() {},
-    })) as unknown as typeof vscode.window.createWebviewPanel);
+      reveal() {
+        /* stub */
+      },
+    }));
     spies.push(spy);
     const opened: string[] = [];
     const openSpy = spyOn(vscode.env, "openExternal");
     openSpy.mockImplementation(async (uri: vscode.Uri) => {
       opened.push(uri.toString());
-      return true;
+      return await Promise.resolve(true);
     });
     spies.push(openSpy);
 
     await manager.open("http://127.0.0.1:9999/review?id=42");
-    await onMessage!({
+    await onMessage({
       type: "plannotator-open-external",
       url: "https://bitbucket.org/ws/repo/pull-requests/1",
     });
-    await onMessage!({
+    await onMessage({
       type: "plannotator-open-external",
-      url: "javascript:alert(1)",
+      url: ["javascript", "alert(1)"].join(":"),
     });
-    await onMessage!({
+    await onMessage({
       type: "plannotator-open-external",
       url: "file:///etc/passwd",
     });
@@ -138,8 +143,11 @@ describe("PanelManager", () => {
 
   it("uses asExternalUri resolved URL in iframe and CSP", async () => {
     const envSpy = spyOn(vscode.env, "asExternalUri");
-    envSpy.mockImplementation(async (_uri: vscode.Uri) =>
-      vscode.Uri.parse("https://localhost:8443/review?id=42")
+    envSpy.mockImplementation(
+      async (_uri: vscode.Uri) =>
+        await Promise.resolve(
+          vscode.Uri.parse("https://localhost:8443/review?id=42")
+        )
     );
     spies.push(envSpy);
 

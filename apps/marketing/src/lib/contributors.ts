@@ -14,16 +14,41 @@ export interface Contributors {
 
 let cached: Contributors | null = null;
 
-const COAUTHOR_RE = /^Co-authored-by:\s*.+?\s*<([^>]+)>\s*$/gimu;
-const NOREPLY_ID_RE = /^(\d+)\+([^@]+)@users\.noreply\.github\.com$/u;
-const NOREPLY_LOGIN_RE = /^([^@]+)@users\.noreply\.github\.com$/u;
+const COAUTHOR_RE = /^Co-authored-by:\s*.+?\s*<(?<email>[^>]+)>\s*$/gimu;
+const NOREPLY_ID_RE =
+  /^(?<userId>\d+)\+(?<login>[^@]+)@users\.noreply\.github\.com$/u;
+const NOREPLY_LOGIN_RE = /^(?<login>[^@]+)@users\.noreply\.github\.com$/u;
 
-const fetchJSON = async (url: string, headers: Record<string, string>) => {
+const fields = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null ? { ...value } : {};
+const rows = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const person = (value: unknown, rest: boolean): Person | undefined => {
+  const user = fields(value);
+  if (rest && user.type !== "User") {
+    return undefined;
+  }
+  const { login } = user;
+  const avatarUrl = rest ? user.avatar_url : user.avatarUrl;
+  const url = rest ? user.html_url : user.url;
+  if (
+    typeof login === "string" &&
+    login &&
+    typeof avatarUrl === "string" &&
+    typeof url === "string"
+  ) {
+    return { login, avatarUrl, url };
+  }
+  return undefined;
+};
+const fetchJSON = async (
+  url: string,
+  headers: Record<string, string>
+): Promise<unknown> => {
   const res = await fetch(url, { headers });
   return res.ok ? await res.json() : null;
 };
 
-const fetchGraphQL = async (token: string, query: string) => {
+const fetchGraphQL = async (token: string, query: string): Promise<unknown> => {
   const res = await fetch("https://api.github.com/graphql", {
     method: "POST",
     headers: {
@@ -35,17 +60,23 @@ const fetchGraphQL = async (token: string, query: string) => {
   return res.ok ? await res.json() : null;
 };
 
+const repository = (response: unknown) =>
+  fields(fields(fields(response).data).repository);
+
 export const getContributors = async (): Promise<Contributors> => {
   if (cached) {
     return cached;
   }
-
   const authors = new Map<string, Person>();
   const headers: Record<string, string> = {
     Accept: "application/vnd.github.v3+json",
   };
-  const token = import.meta.env.GITHUB_TOKEN || process.env.GITHUB_TOKEN;
-  if (token) {
+  const configured: unknown = import.meta.env.GITHUB_TOKEN;
+  const token =
+    typeof configured === "string" && configured
+      ? configured
+      : process.env.GITHUB_TOKEN;
+  if (typeof token === "string" && token.length > 0) {
     headers.Authorization = `bearer ${token}`;
   }
 
@@ -55,29 +86,27 @@ export const getContributors = async (): Promise<Contributors> => {
       "https://api.github.com/repos/backnotprop/plannotator/contributors?per_page=100",
       headers
     );
-    if (data) {
-      for (const c of data) {
-        if (c.type === "User" && c.login) {
-          authors.set(c.login, {
-            login: c.login,
-            avatarUrl: c.avatar_url,
-            url: c.html_url,
-          });
-        }
+    for (const row of rows(data)) {
+      const user = person(row, true);
+      if (user) {
+        authors.set(user.login, user);
       }
     }
-  } catch {}
+  } catch {
+    /* render the remaining contributors */
+  }
 
   const community = new Map<string, Person>();
 
-  if (token) {
+  if (typeof token === "string" && token.length > 0) {
     try {
       // Paginate through all commits to collect every Co-authored-by trailer
       const coAuthorEmails = new Set<string>();
-      let cursor: string | null = null;
-      let hasNextPage = true;
-      while (hasNextPage) {
-        const afterClause = cursor ? `, after: "${cursor}"` : "";
+      const collect = async (cursor: string | null): Promise<void> => {
+        const afterClause =
+          typeof cursor === "string" && cursor.length > 0
+            ? `, after: "${cursor}"`
+            : "";
         const json = await fetchGraphQL(
           token,
           `{
@@ -95,62 +124,61 @@ export const getContributors = async (): Promise<Contributors> => {
           }
         }`
         );
-        const history =
-          json?.data?.repository?.defaultBranchRef?.target?.history;
-        if (!history) {
-          break;
-        }
-        for (const node of history.nodes || []) {
-          const message: string = node?.message || "";
+        const branch = fields(repository(json).defaultBranchRef);
+        const history = fields(fields(branch.target).history);
+        for (const node of rows(history.nodes)) {
+          const { message } = fields(node);
+          if (typeof message !== "string") {
+            continue;
+          }
           for (const match of message.matchAll(COAUTHOR_RE)) {
-            const email = match[1];
-            if (email) {
+            const [, email] = match;
+            if (typeof email === "string" && email.length > 0) {
               coAuthorEmails.add(email.toLowerCase());
             }
           }
         }
-        hasNextPage = history.pageInfo.hasNextPage;
-        cursor = history.pageInfo.endCursor;
-      }
-
-      // Resolve co-author emails — these are code authors too
-      for (const email of coAuthorEmails) {
+        const page = fields(history.pageInfo);
+        if (page.hasNextPage === true && typeof page.endCursor === "string") {
+          await collect(page.endCursor);
+        }
+      };
+      await collect(null);
+      const emails = coAuthorEmails.values();
+      const resolveNext = async (): Promise<void> => {
+        const next = emails.next();
+        if (next.done === true) {
+          return;
+        }
+        const email = next.value;
+        const login =
+          NOREPLY_ID_RE.exec(email)?.[2] ?? NOREPLY_LOGIN_RE.exec(email)?.[1];
+        let user: Person | undefined;
         if (email.includes("noreply.github.com")) {
-          const login =
-            NOREPLY_ID_RE.exec(email)?.[2] ?? NOREPLY_LOGIN_RE.exec(email)?.[1];
-          if (login && !authors.has(login)) {
-            const user = await fetchJSON(
-              `https://api.github.com/users/${login}`,
-              headers
+          if (login !== undefined && login !== "" && !authors.has(login)) {
+            user = person(
+              await fetchJSON(`https://api.github.com/users/${login}`, headers),
+              true
             );
-            if (user?.login && user?.type === "User") {
-              authors.set(user.login, {
-                login: user.login,
-                avatarUrl: user.avatar_url,
-                url: user.html_url,
-              });
-            }
           }
         } else {
-          const data = await fetchJSON(
-            `https://api.github.com/search/users?q=${encodeURIComponent(email)}+in:email`,
-            headers
+          const data = fields(
+            await fetchJSON(
+              `https://api.github.com/search/users?q=${encodeURIComponent(email)}+in:email`,
+              headers
+            )
           );
-          const item = data?.items?.[0];
-          if (
-            item?.login &&
-            item?.type === "User" &&
-            !authors.has(item.login)
-          ) {
-            authors.set(item.login, {
-              login: item.login,
-              avatarUrl: item.avatar_url,
-              url: item.html_url,
-            });
-          }
+          user = person(rows(data.items)[0], true);
         }
-      }
-
+        if (
+          user &&
+          (!authors.has(user.login) || email.includes("noreply.github.com"))
+        ) {
+          authors.set(user.login, user);
+        }
+        await resolveNext();
+      };
+      await resolveNext();
       // Issue and discussion authors who aren't code contributors
       const json = await fetchGraphQL(
         token,
@@ -165,20 +193,18 @@ export const getContributors = async (): Promise<Contributors> => {
         }
       }`
       );
-      const repo = json?.data?.repository;
-      for (const node of repo?.issues?.nodes || []) {
-        const u = node?.author;
-        if (u?.login && !authors.has(u.login)) {
-          community.set(u.login, u);
+      const repo = repository(json);
+      for (const group of [repo.issues, repo.discussions]) {
+        for (const node of rows(fields(group).nodes)) {
+          const user = person(fields(node).author, false);
+          if (user && !authors.has(user.login)) {
+            community.set(user.login, user);
+          }
         }
       }
-      for (const node of repo?.discussions?.nodes || []) {
-        const u = node?.author;
-        if (u?.login && !authors.has(u.login)) {
-          community.set(u.login, u);
-        }
-      }
-    } catch {}
+    } catch {
+      /* Retain contributors fetched before a network failure. */
+    }
   }
 
   cached = {

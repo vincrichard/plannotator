@@ -1,10 +1,12 @@
+/** @param {{request:{uri:string}}} event CloudFront viewer request. */
 const handler = (event) => {
-  var { request } = event;
-  var { uri } = request;
-  var normalizedUri =
+  const { request } = event;
+  const { uri } = request;
+  const normalizedUri =
     uri.length > 1 && uri.endsWith("/") ? uri.slice(0, -1) : uri;
 
-  var redirects = {
+  /** @type {Record<string,string>} */
+  const redirects = {
     "/docs": "https://docs.plannotator.ai/",
     "/docs/commands/annotate-last":
       "https://docs.plannotator.ai/open-source/reference/cli#annotate-the-last-agent-message",
@@ -78,7 +80,7 @@ const handler = (event) => {
     "/blog/welcome": "https://docs.plannotator.ai/open-source/",
   };
 
-  if (redirects[normalizedUri]) {
+  if (redirects[normalizedUri] !== undefined) {
     return {
       statusCode: 301,
       statusDescription: "Moved Permanently",
@@ -97,3 +99,7 @@ const handler = (event) => {
 
   return request;
 };
+// Expose the entry point when loaded as a script.
+if (typeof globalThis !== "undefined") {
+  globalThis.handler = handler;
+}
