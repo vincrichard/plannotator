@@ -16,13 +16,14 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type { InboxQuestion } from "@plannotator/core/inbox-types";
+import { inOrder } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
@@ -35,13 +36,22 @@ import {
   waitingDecisionCount,
   waitingDecisions,
 } from "./inbox-decisions";
+import {
+  questionSchema,
+  defined,
+  fields,
+  rows,
+  textValue,
+} from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -76,7 +86,7 @@ const start = async (dataDir: string): Promise<InboxServer> => {
   return server;
 };
 
-async function agent(server: InboxServer) {
+const agent = async (server: InboxServer) => {
   const client = new Client({ name: "inbox-decisions-test", version: "1.0.0" });
   await client.connect(
     new StreamableHTTPClientTransport(
@@ -85,34 +95,41 @@ async function agent(server: InboxServer) {
   );
   clients.push(client);
   return async (name: string, args: Record<string, unknown>) => {
-    const result = (await client.callTool({ name, arguments: args })) as {
-      isError?: boolean;
-      content: { text: string }[];
-      structuredContent?: any;
-    };
-    return result.isError
-      ? { error: result.content[0].text }
+    const result = z
+      .looseObject({
+        isError: z.boolean().optional(),
+        content: z.looseObject({ text: z.string() }).array(),
+        structuredContent: z.record(z.string(), z.unknown()).optional(),
+      })
+      .parse(await client.callTool({ name, arguments: args }));
+    return result.isError === true
+      ? { error: defined(result.content[0]).text }
       : result.structuredContent;
   };
-}
+};
 
 const post = async (
   server: InboxServer,
   path: string,
   body: Record<string, unknown>
-): Promise<{ status: number; body: any }> => {
+): Promise<{ status: number; body: Record<string, unknown> }> => {
   const response = await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...body, serverSession: server.serverSession }),
   });
-  return { status: response.status, body: await response.json() };
+  return { status: response.status, body: fields(await response.json()) };
 };
 
-const thread = async (server: InboxServer, threadId: string): Promise<any> =>
-  await (
-    await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`)
-  ).json();
+const thread = async (
+  server: InboxServer,
+  threadId: string
+): Promise<Record<string, unknown>> => {
+  const response10 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
+  );
+  return fields(await response10.json());
+};
 
 const ASK = [
   ":::question",
@@ -133,9 +150,14 @@ const askAndPick = async (server: InboxServer, project: string) => {
     agent_name: "Claude Code",
     agent_host: "claude-code",
   });
-  const key = sent.questions[0].key as string;
-  const before = (await thread(server, sent.thread_id)).thread.messages[0]
-    .questions[0] as InboxQuestion;
+  const key = z.string().parse(defined(rows(defined(sent).questions)[0]).key);
+  const result2 = await thread(server, textValue(defined(sent).thread_id));
+  const before = defined(
+    questionSchema
+      .array()
+      .nonempty()
+      .parse(defined(rows(fields(result2.thread).messages)[0]).questions)[0]
+  );
   const answer = {
     v: 1,
     key,
@@ -145,7 +167,7 @@ const askAndPick = async (server: InboxServer, project: string) => {
   };
   const picked = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/picks`,
+    `/api/inbox/messages/${String(defined(sent).message_id)}/picks`,
     { questions: [{ key, revision: 0, answer }] }
   );
   expect(picked.status).toBe(200);
@@ -154,7 +176,7 @@ const askAndPick = async (server: InboxServer, project: string) => {
 
 const decisionsFile = (dataDir: string): string => {
   const projects = join(dataDir, "inbox", "projects");
-  return join(projects, readdirSync(projects)[0], "decisions.jsonl");
+  return join(projects, defined(readdirSync(projects)[0]), "decisions.jsonl");
 };
 
 test("a decision that cannot be written never undoes the sent answer, and the Send's retry records it", async () => {
@@ -166,42 +188,48 @@ test("a decision that cannot be written never undoes the sent answer, and the Se
 
   const send = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/reply`,
+    `/api/inbox/messages/${String(defined(sent).message_id)}/reply`,
     { idempotency_key: "send-1", questions: [{ key, revision: 1 }] }
   );
   expect(send.status).toBe(200);
   expect(send.body.decisions).toEqual([]);
   expect(send.body.decisions_refused).toHaveLength(1);
-  expect(send.body.decisions_refused[0].key).toBe(key);
-  const question = send.body.questions[0] as InboxQuestion;
+  expect(defined(rows(send.body.decisions_refused)[0]).key).toBe(key);
+  const question = defined(
+    questionSchema.array().nonempty().parse(send.body.questions)[0]
+  );
   expect(question.state).toBe("sent");
   expect(question.decision_id).toBeNull();
+  const result3 = await thread(server, textValue(defined(sent).thread_id));
   expect(
-    (await thread(server, sent.thread_id)).thread.messages.at(-1).author.kind
+    fields(defined(rows(fields(result3.thread).messages).at(-1)).author).kind
   ).toBe("person");
 
   // The window keeps its idempotency key for a retry: the reply is not sent twice, the decision is filled in.
   rmSync(decisionsFile(dataDir), { recursive: true });
   const retry = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/reply`,
+    `/api/inbox/messages/${String(defined(sent).message_id)}/reply`,
     { idempotency_key: "send-1", questions: [{ key, revision: 1 }] }
   );
   expect(retry.body.replayed).toBe(true);
   expect(retry.body.decisions).toHaveLength(1);
-  expect(retry.body.decisions[0].text).toBe(
+  expect(defined(rows(retry.body.decisions)[0]).text).toBe(
     "Retry with the same idempotency key."
   );
-  expect(retry.body.questions[0].decision_id).toBe(retry.body.decisions[0].id);
+  expect(defined(rows(retry.body.questions)[0]).decision_id).toBe(
+    defined(rows(retry.body.decisions)[0]).id
+  );
+  const result4 = await thread(server, textValue(defined(sent).thread_id));
   expect(
-    (await thread(server, sent.thread_id)).thread.messages.filter(
-      (m: any) => m.author.kind === "person"
+    rows(fields(result4.thread).messages).filter(
+      (m: Record<string, unknown>) => fields(m.author).kind === "person"
     )
   ).toHaveLength(1);
   // A third replay records nothing more.
   const again = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/reply`,
+    `/api/inbox/messages/${String(defined(sent).message_id)}/reply`,
     { idempotency_key: "send-1", questions: [{ key, revision: 1 }] }
   );
   expect(again.body.decisions).toEqual([]);
@@ -216,21 +244,25 @@ test("the switch, the card's words and the decisions come back after a restart",
   const { call, sent, key } = await askAndPick(server, project);
   const kept = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/decision`,
+    `/api/inbox/messages/${String(defined(sent).message_id)}/decision`,
     {
       key,
       recording: true,
       draft: { text: "Retry a 409 with the same key.", reason: null },
     }
   );
-  expect(kept.body.question.decision_draft).toEqual({
+  expect(fields(kept.body.question).decision_draft).toEqual({
     text: "Retry a 409 with the same key.",
     reason: null,
   });
-  await post(server, `/api/inbox/messages/${sent.message_id}/reply`, {
-    idempotency_key: "s",
-    questions: [{ key, revision: 1 }],
-  });
+  await post(
+    server,
+    `/api/inbox/messages/${String(defined(sent).message_id)}/reply`,
+    {
+      idempotency_key: "s",
+      questions: [{ key, revision: 1 }],
+    }
+  );
   await call("record_decision", {
     project_path: project,
     text: "Webhooks are verified first.",
@@ -240,8 +272,13 @@ test("the switch, the card's words and the decisions come back after a restart",
   servers.splice(servers.indexOf(server), 1);
 
   const again = await start(dataDir);
-  const q = (await thread(again, sent.thread_id)).thread.messages[0]
-    .questions[0] as InboxQuestion;
+  const result5 = await thread(again, textValue(defined(sent).thread_id));
+  const q = defined(
+    questionSchema
+      .array()
+      .nonempty()
+      .parse(defined(rows(fields(result5.thread).messages)[0]).questions)[0]
+  );
   expect(q.decision_draft).toEqual({
     text: "Retry a 409 with the same key.",
     reason: null,
@@ -250,11 +287,16 @@ test("the switch, the card's words and the decisions come back after a restart",
   const listed = await (
     await agent(again)
   )("list_decisions", { project_path: project });
-  expect(listed.decisions.map((d: any) => [d.text, d.source.kind])).toEqual([
+  expect(
+    rows(defined(listed).decisions).map((d: Record<string, unknown>) => [
+      d.text,
+      fields(d.source).kind,
+    ])
+  ).toEqual([
     ["Retry a 409 with the same key.", "answer"],
     ["Webhooks are verified first.", "agent"],
   ]);
-  expect(listed.decisions[0].id).toBe(q.decision_id);
+  expect(defined(rows(defined(listed).decisions)[0]).id).toBe(q.decision_id);
 });
 
 test("refusals: a stale version, an ended decision, a reused key with other words, a switch on a sent answer, a stale tab", async () => {
@@ -266,24 +308,21 @@ test("refusals: a stale version, an ended decision, a reused key with other word
     text: "Refunds stay a person's call.",
     idempotency_key: "k1",
   });
-  const id = recorded.decision.id as string;
+  const id = z.string().parse(fields(defined(recorded).decision).id);
 
-  expect(
-    (await post(server, `/api/inbox/decisions/${id}/retire`, { version: 0 }))
-      .body.code
-  ).toBe("decision_version_conflict");
-  expect(
-    (
-      await post(server, `/api/inbox/decisions/${id}/replace`, {
-        version: 1,
-        text: "Refunds stay a person's call.",
-      })
-    ).body.code
-  ).toBe("validation_error");
-  expect(
-    (await post(server, `/api/inbox/decisions/${id}/retire`, { version: 1 }))
-      .status
-  ).toBe(200);
+  const response2 = await post(server, `/api/inbox/decisions/${id}/retire`, {
+    version: 0,
+  });
+  expect(response2.body.code).toBe("decision_version_conflict");
+  const response3 = await post(server, `/api/inbox/decisions/${id}/replace`, {
+    version: 1,
+    text: "Refunds stay a person's call.",
+  });
+  expect(response3.body.code).toBe("validation_error");
+  const response4 = await post(server, `/api/inbox/decisions/${id}/retire`, {
+    version: 1,
+  });
+  expect(response4.status).toBe(200);
   const ended = await post(server, `/api/inbox/decisions/${id}/replace`, {
     version: 2,
     text: "Something else.",
@@ -293,26 +332,29 @@ test("refusals: a stale version, an ended decision, a reused key with other word
     "decision_not_current",
   ]);
 
-  expect(
-    (
-      await call("record_decision", {
-        project_path: project,
-        text: "Other words.",
-        idempotency_key: "k1",
-      })
-    ).error
-  ).toStartWith("idempotency_key_reused:");
-  expect(
-    (await call("record_decision", { project_path: project, text: "  " })).error
-  ).toStartWith("validation_error:");
-
-  await post(server, `/api/inbox/messages/${sent.message_id}/reply`, {
-    idempotency_key: "s",
-    questions: [{ key, revision: 1 }],
+  const result6 = await call("record_decision", {
+    project_path: project,
+    text: "Other words.",
+    idempotency_key: "k1",
   });
+  expect(defined(result6).error).toStartWith("idempotency_key_reused:");
+  const result7 = await call("record_decision", {
+    project_path: project,
+    text: "  ",
+  });
+  expect(defined(result7).error).toStartWith("validation_error:");
+
+  await post(
+    server,
+    `/api/inbox/messages/${String(defined(sent).message_id)}/reply`,
+    {
+      idempotency_key: "s",
+      questions: [{ key, revision: 1 }],
+    }
+  );
   const late = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/decision`,
+    `/api/inbox/messages/${String(defined(sent).message_id)}/decision`,
     { key, recording: false }
   );
   expect([late.status, late.body.code]).toEqual([409, "question_already_sent"]);
@@ -327,7 +369,7 @@ test("refusals: a stale version, an ended decision, a reused key with other word
   );
   expect(stale.status).toBe(409);
   const crossSite = await fetch(
-    `http://127.0.0.1:${server.port}/api/inbox/messages/${sent.message_id}/decision`,
+    `http://127.0.0.1:${server.port}/api/inbox/messages/${String(defined(sent).message_id)}/decision`,
     {
       method: "POST",
       headers: {
@@ -370,7 +412,7 @@ test("the one-pass counts equal each project's Waiting group and current decisio
       // Some questions turn their switch off, some threads are resolved: neither waits.
       if (q === 1) {
         setQuestionDecision(store, sent.id, {
-          key: store.questionsOf(sent.id)[0].key,
+          key: defined(store.questionsOf(sent.id)[0]).key,
           recording: false,
         });
       }
@@ -413,7 +455,7 @@ test("the one-pass counts equal each project's Waiting group and current decisio
     store.listProjects().map((p) => p.id)
   );
   for (const id of ids) {
-    const one = counts.find((c) => c.project_id === id)!;
+    const one = defined(counts.find((c) => c.project_id === id));
     expect(one.waiting).toBe(waitingDecisions(store, id).length);
     expect(one.settled).toBe(
       store.decisionsOf(id).filter((d) => d.state === "current").length
@@ -428,9 +470,10 @@ test("the one-pass counts equal each project's Waiting group and current decisio
   ]);
   // The sidebar's Decisions count is the same rule, in the same pass.
   expect(waitingDecisionCount(store)).toBe(waitingDecisions(store).length);
-  const list = await (
-    await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads`)
-  ).json();
+  const response5 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/threads`
+  );
+  const list = fields(await response5.json());
   expect(list.decisions_waiting).toBe(5);
 });
 
@@ -455,13 +498,14 @@ test("the Decisions route carries every project's waiting and settled counts, fo
     text: "Refunds stay a person's call.",
     idempotency_key: "b",
   });
-  expect(
-    (
-      await post(server, `/api/inbox/decisions/${retired.decision.id}/retire`, {
-        version: 1,
-      })
-    ).status
-  ).toBe(200);
+  const response6 = await post(
+    server,
+    `/api/inbox/decisions/${String(fields(defined(retired).decision).id)}/retire`,
+    {
+      version: 1,
+    }
+  );
+  expect(response6.status).toBe(200);
   // docs: a project with nothing to decide.
   const docs = join(dataDir, "..", "docs");
   mkdirSync(docs);
@@ -470,31 +514,38 @@ test("the Decisions route carries every project's waiting and settled counts, fo
     body: "The docs build is green.",
   });
 
-  const projects = (
-    await (
-      await fetch(`http://127.0.0.1:${server.port}/api/inbox/projects`)
-    ).json()
-  ).projects as { id: string; name: string }[];
-  const billing = projects.find((p) => p.name === "billing-svc")!;
-  const quiet = projects.find((p) => p.name === "docs")!;
-  const model = await (
-    await fetch(
-      `http://127.0.0.1:${server.port}/api/inbox/decisions?project=${quiet.id}`
-    )
-  ).json();
+  const response7 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/projects`
+  );
+  const payload = fields(await response7.json());
+  const projects = z
+    .looseObject({ id: z.string(), name: z.string() })
+    .array()
+    .parse(payload.projects);
+  const billing = defined(projects.find((p) => p.name === "billing-svc"));
+  const quiet = defined(projects.find((p) => p.name === "docs"));
+  const response8 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/decisions?project=${quiet.id}`
+  );
+  const model = fields(await response8.json());
   // Asked from one project, every project's counts come back, in the sidebar's order.
   expect(model.project_counts).toEqual([
     { project_id: billing.id, waiting: 1, settled: 1 },
     { project_id: quiet.id, waiting: 0, settled: 0 },
   ]);
-  expect(
-    model.project_counts.map((c: { project_id: string }) => c.project_id)
-  ).toEqual(projects.map((p) => p.id));
+  expect(rows(model.project_counts).map((c) => c.project_id)).toEqual(
+    projects.map((p) => p.id)
+  );
 
   // The answer sent with its switch on: no longer waiting, one more settled.
-  const key = asked.questions[0].key as string;
-  const before = (await thread(server, asked.thread_id)).thread.messages[0]
-    .questions[0] as InboxQuestion;
+  const key = z.string().parse(defined(rows(defined(asked).questions)[0]).key);
+  const result8 = await thread(server, textValue(defined(asked).thread_id));
+  const before = defined(
+    questionSchema
+      .array()
+      .nonempty()
+      .parse(defined(rows(fields(result8.thread).messages)[0]).questions)[0]
+  );
   const answer = {
     v: 1,
     key,
@@ -502,19 +553,26 @@ test("the Decisions route carries every project's waiting and settled counts, fo
     prompt: before.prompt,
     selected: ["Fail the job"],
   };
-  await post(server, `/api/inbox/messages/${asked.message_id}/picks`, {
-    questions: [{ key, revision: 0, answer }],
-  });
-  await post(server, `/api/inbox/messages/${asked.message_id}/reply`, {
-    idempotency_key: "send",
-    questions: [{ key, revision: 1 }],
-  });
-  const after = await (
-    await fetch(
-      `http://127.0.0.1:${server.port}/api/inbox/decisions?project=${billing.id}`
-    )
-  ).json();
-  expect(after.project_counts[0]).toEqual({
+  await post(
+    server,
+    `/api/inbox/messages/${String(defined(asked).message_id)}/picks`,
+    {
+      questions: [{ key, revision: 0, answer }],
+    }
+  );
+  await post(
+    server,
+    `/api/inbox/messages/${String(defined(asked).message_id)}/reply`,
+    {
+      idempotency_key: "send",
+      questions: [{ key, revision: 1 }],
+    }
+  );
+  const response9 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/decisions?project=${billing.id}`
+  );
+  const after = fields(await response9.json());
+  expect(rows(after.project_counts)[0]).toEqual({
     project_id: billing.id,
     waiting: 0,
     settled: 2,

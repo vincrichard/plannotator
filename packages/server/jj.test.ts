@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder } from "@plannotator/ai/types";
 
 import {
   getJjDiffArgs,
@@ -9,6 +11,8 @@ import {
   runtime as jjRuntime,
   selectDefaultJjCompareTarget,
 } from "./jj";
+
+const { join } = nodePath;
 
 describe("jj diff args", () => {
   test("builds git-format diff args for each jj mode", () => {
@@ -66,20 +70,20 @@ describe("jj diff args", () => {
 
 describe("jj compare targets", () => {
   test("uses the exact commit ID for the detected line base", async () => {
-    for (const bookmarks of [
+    for await (const bookmarks of inOrder([
       '[{"name":"main"},{"name":"main","remote":"origin"}]',
       '[{"name":"main"}]',
       "[]",
       '[{"name":"push-vmopwunwxopv","remote":"origin"}]',
-    ]) {
-      await expect(
+    ])) {
+      expect(
         selectDefaultJjCompareTarget({
           async runJj() {
-            return {
+            return await Promise.resolve({
               stdout: `${bookmarks}\\t0123456789abcdef\\t"Base"\\n`,
               stderr: "",
               exitCode: 0,
-            };
+            });
           },
         })
       ).resolves.toBe("0123456789abcdef");
@@ -87,10 +91,14 @@ describe("jj compare targets", () => {
 
     // An unresolvable base degrades to the previous default instead of aborting
     // review startup, which has no handler for a throw.
-    await expect(
+    expect(
       selectDefaultJjCompareTarget({
         async runJj() {
-          return { stdout: "", stderr: "unknown function", exitCode: 1 };
+          return await Promise.resolve({
+            stdout: "",
+            stderr: "unknown function",
+            exitCode: 1,
+          });
         },
       })
     ).resolves.toBe("trunk()");

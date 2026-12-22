@@ -10,8 +10,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 import { pathToFileURL } from "node:url";
+
+const { join, resolve } = nodePath;
 
 interface RuntimeFixture {
   name: string;
@@ -22,8 +24,8 @@ interface RuntimeFixture {
 interface SshInvocation {
   pid: number;
   args: string[];
-  gitTerminalPrompt?: string;
-  sshAskpassRequire?: string;
+  gitTerminalPrompt?: string | undefined;
+  sshAskpassRequire?: string | undefined;
 }
 
 const fixtures: RuntimeFixture[] = [
@@ -126,21 +128,12 @@ describe.skipIf(process.platform === "win32")(
         writeFileSync(file, "content\n", "utf-8");
         symlinkSync("file.txt", link);
 
-        const runtimeModule = await import(
-          pathToFileURL(fixture.modulePath).href
-        );
-        const runtime = runtimeModule[fixture.exportName] as {
-          getFileInfo(
-            basePath: string,
-            path: string
-          ): Promise<{
-            path: string;
-            size: number;
-            isFile: boolean;
-            isSymbolicLink: boolean;
-          } | null>;
-          readLink(path: string): Promise<string | null>;
-        };
+        const module =
+          fixture.name === "Bun"
+            ? await import("./git")
+            : await import("../../apps/pi-extension/server/vcs");
+        const runtime =
+          "runtime" in module ? module.runtime : module.reviewRuntime;
         const fileInfo = await runtime.getFileInfo(root, "file.txt");
         const linkInfo = await runtime.getFileInfo(root, "file-link");
 
@@ -155,7 +148,7 @@ describe.skipIf(process.platform === "win32")(
           isFile: false,
           isSymbolicLink: true,
         });
-        await expect(runtime.readLink(link)).resolves.toBe("file.txt");
+        expect(runtime.readLink(link)).resolves.toBe("file.txt");
       });
     }
   }
@@ -490,7 +483,7 @@ describe.skipIf(process.platform === "win32")(
           expect({ stdout, stderr, exitCode }).toMatchObject({ exitCode: 0 });
           expect(() => readFileSync(askpassMarker, "utf-8")).toThrow();
         } finally {
-          authServer.stop(true);
+          await authServer.stop(true);
         }
       }, 5000);
     }

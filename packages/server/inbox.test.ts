@@ -19,13 +19,15 @@ import {
 } from "node:fs";
 import { connect } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { inOrder, fromCallback, attempts } from "@plannotator/ai/types";
 import type { InboxQuestion } from "@plannotator/core/inbox-types";
+import { hasValue } from "@plannotator/core/project";
 import { questionKey } from "@plannotator/core/question-block";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 import { INBOX_SERVER_SESSION_MISMATCH_ERROR } from "@plannotator/core/server-session";
@@ -33,17 +35,27 @@ import {
   inboxStatus,
   readInboxRegistry,
 } from "@plannotator/shared/inbox/registry";
+import { z } from "zod";
 
 import { INBOX_FORBIDDEN_PORT, startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
 import { INBOX_MCP_INSTRUCTIONS, INBOX_MCP_TOOLS } from "./inbox-mcp";
+import {
+  fields,
+  questionSchema,
+  defined,
+  rows,
+  textValue,
+} from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -98,19 +110,21 @@ const mcpClient = async (server: InboxServer): Promise<Client> => {
 };
 
 /** A raw HTTP/1.1 request, so the Host and Origin headers are exactly what the test sends. */
-const raw = (
+const raw = async (
   port: number,
   lines: string[],
   body = ""
 ): Promise<{ status: number; text: string }> =>
-  new Promise((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     const socket = connect(port, "127.0.0.1");
     let data = "";
-    socket.on("data", (chunk) => (data += chunk.toString("utf-8")));
+    socket.on("data", (chunk) => {
+      data += chunk.toString("utf-8");
+    });
     socket.on("error", reject);
     socket.on("end", () => {
       resolve({
-        status: Number(/^HTTP\/1\.1 (\d{3})/u.exec(data)?.[1] ?? 0),
+        status: Number(/^HTTP\/1\.1 (?<capture1>\d{3})/u.exec(data)?.[1] ?? 0),
         text: data,
       });
     });
@@ -156,16 +170,18 @@ const QUESTION_MESSAGE = [
   ":::",
 ].join("\n");
 
-const structured = <T = Record<string, unknown>>(result: unknown): T => {
-  const value = (result as { structuredContent?: unknown }).structuredContent;
-  if (!value) {
+const structured = (result: unknown) => {
+  const value = z
+    .looseObject({ structuredContent: z.unknown().optional() })
+    .parse(result).structuredContent;
+  if (!hasValue(value)) {
     throw new Error(`no structuredContent: ${JSON.stringify(result)}`);
   }
-  return value as T;
+  return z.looseObject({}).parse(value);
 };
 
 const answerFor = (
-  q: InboxQuestion,
+  q: Pick<InboxQuestion, "kind" | "key" | "prompt">,
   selected: string[],
   extra: Partial<QuestionAnswer> = {}
 ): QuestionAnswer => ({
@@ -204,8 +220,8 @@ describe("startup, registry and health", () => {
     expect(server.port).not.toBe(INBOX_FORBIDDEN_PORT);
 
     const registryPath = join(dataDir, "inbox", "inbox.json");
-    expect(statSync(registryPath).mode & 0o777).toBe(0o600);
-    const entry = readInboxRegistry(dataDir)!;
+    expect(statSync(registryPath).mode % 512).toBe(0o600);
+    const entry = defined(readInboxRegistry(dataDir));
     expect(entry).toMatchObject({
       v: 1,
       pid: process.pid,
@@ -215,9 +231,10 @@ describe("startup, registry and health", () => {
       token: server.token,
     });
 
-    const health = await (
-      await fetch(`http://127.0.0.1:${server.port}/api/inbox/health`)
-    ).json();
+    const response2 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/health`
+    );
+    const health = fields(await response2.json());
     expect(health).toMatchObject({
       ok: true,
       app: "plannotator-inbox",
@@ -225,14 +242,15 @@ describe("startup, registry and health", () => {
       pid: process.pid,
       update: null,
     });
-    expect((await inboxStatus(dataDir)).state).toBe("running");
+    const result2 = await inboxStatus(dataDir);
+    expect(result2.state).toBe("running");
 
     // Remote mode would have bound 0.0.0.0: no non-loopback address reaches it.
     const external = Object.values(networkInterfaces())
       .flat()
-      .find((i) => i && i.family === "IPv4" && !i.internal);
+      .find((i) => i?.family === "IPv4" && !i.internal);
     if (external) {
-      const reached = await new Promise<boolean>((resolve) => {
+      const reached = await fromCallback<boolean>((resolve) => {
         const socket = connect(server.port, external.address);
         socket.on("connect", () => {
           socket.destroy();
@@ -252,38 +270,42 @@ describe("startup, registry and health", () => {
     const project = gitProject(root);
     const first = await start(dataDir);
     const client = await mcpClient(first);
-    const sent = structured<{ message_id: string }>(
-      await client.callTool({
-        name: "send_message",
-        arguments: { body: QUESTION_MESSAGE, project_path: project },
-      })
-    );
-    const { thread } = await (
-      await fetch(
-        `http://127.0.0.1:${first.port}/api/inbox/threads/${sent.message_id}`
+    const sent = z.looseObject({ message_id: z.string() }).parse(
+      structured(
+        await client.callTool({
+          name: "send_message",
+          arguments: { body: QUESTION_MESSAGE, project_path: project },
+        })
       )
-    ).json();
-    const question = thread.messages[0].questions[0] as InboxQuestion;
+    );
+    const response3 = await fetch(
+      `http://127.0.0.1:${first.port}/api/inbox/threads/${sent.message_id}`
+    );
+    const { thread } = fields(await response3.json());
+    const question = defined(
+      questionSchema
+        .array()
+        .nonempty()
+        .parse(defined(rows(fields(thread).messages)[0]).questions)[0]
+    );
     const firstSession = first.serverSession;
     first.stop();
     servers.splice(servers.indexOf(first), 1);
-    expect((await inboxStatus(dataDir)).state).toBe("stopped");
+    const result3 = await inboxStatus(dataDir);
+    expect(result3.state).toBe("stopped");
 
     const second = await start(dataDir);
     expect(second.port).toBe(first.port);
     expect(second.portChanged).toBe(false);
     expect(second.token).not.toBe(first.token);
     expect(second.serverSession).not.toBe(firstSession);
-    expect(readInboxRegistry(dataDir)!.token).toBe(second.token);
+    expect(defined(readInboxRegistry(dataDir)).token).toBe(second.token);
 
     // The store came back: the thread is there under the new process.
-    expect(
-      (
-        await fetch(
-          `http://127.0.0.1:${second.port}/api/inbox/threads/${sent.message_id}`
-        )
-      ).status
-    ).toBe(200);
+    const response4 = await fetch(
+      `http://127.0.0.1:${second.port}/api/inbox/threads/${sent.message_id}`
+    );
+    expect(response4.status).toBe(200);
 
     // A tab still holding the first nonce cannot pick on the new Inbox.
     const stale = await post(
@@ -301,33 +323,37 @@ describe("startup, registry and health", () => {
       }
     );
     expect(stale.status).toBe(409);
-    expect((await stale.json()).code).toBe("session_mismatch");
-    const unchanged = await (
-      await fetch(
-        `http://127.0.0.1:${second.port}/api/inbox/threads/${sent.message_id}`
-      )
-    ).json();
-    expect(unchanged.thread.messages[0].questions[0].revision).toBe(0);
+    const payload = fields(await stale.json());
+    expect(payload.code).toBe("session_mismatch");
+    const response5 = await fetch(
+      `http://127.0.0.1:${second.port}/api/inbox/threads/${sent.message_id}`
+    );
+    const unchanged = fields(await response5.json());
+    expect(
+      defined(
+        rows(defined(rows(fields(unchanged.thread).messages)[0]).questions)[0]
+      ).revision
+    ).toBe(0);
 
     // The window shows the refusal's `error` as it is: every route family says
     // Inbox, never the review wording plan, annotate and code review keep.
     const routes = [
       // inbox.ts
-      `/api/inbox/threads/${sent.thread_id}/seen`,
+      `/api/inbox/threads/${String(sent.thread_id)}/seen`,
       // inbox-guides.ts
       `/api/inbox/messages/${sent.message_id}/guide/reviewed`,
       // inbox-sessions.ts
-      `/api/inbox/threads/${sent.thread_id}/message`,
+      `/api/inbox/threads/${String(sent.thread_id)}/message`,
       // inbox-attachments.ts
       "/api/inbox/annotations",
       "/api/inbox/settings",
     ];
-    for (const route of routes) {
+    for await (const route of inOrder(routes)) {
       const refused = await post(second, route, {
         serverSession: firstSession,
       });
       expect(refused.status).toBe(409);
-      const body = await refused.json();
+      const body = fields(await refused.json());
       expect(body.code).toBe("session_mismatch");
       expect(body.error).toBe(INBOX_SERVER_SESSION_MISMATCH_ERROR);
       expect(body.error).not.toContain("review");
@@ -349,12 +375,13 @@ describe("startup, registry and health", () => {
       const second = await start(dataDir);
       expect(second.port).not.toBe(port);
       expect(second.portChanged).toBe(true);
-      const list = await (
-        await fetch(`http://127.0.0.1:${second.port}/api/inbox/threads`)
-      ).json();
+      const response6 = await fetch(
+        `http://127.0.0.1:${second.port}/api/inbox/threads`
+      );
+      const list = fields(await response6.json());
       expect(typeof list.notice).toBe("string");
     } finally {
-      squatter.stop(true);
+      await squatter.stop(true);
     }
   });
 
@@ -372,19 +399,22 @@ describe("startup, registry and health", () => {
       binaryPath: binary,
       healthTickMs: 50,
     });
-    const health = () =>
-      fetch(`http://127.0.0.1:${server.port}/api/inbox/health`).then((r) =>
-        r.json()
+    const health = async () =>
+      await fetch(`http://127.0.0.1:${server.port}/api/inbox/health`).then(
+        async (r) => fields(await r.json())
       );
     // Wait for the first probe itself, not a fixed window: macOS assesses a
     // freshly written executable on its first exec (about 90 ms here, far
     // more when the machine is busy), so the probe can start after 300 ms.
     const started = Date.now() + 5000;
-    while (Date.now() < started && !existsSync(runs)) {
+    for await (const _ of attempts(
+      () => Date.now() < started && !existsSync(runs)
+    )) {
       await Bun.sleep(10);
     }
     await Bun.sleep(300);
-    expect((await health()).update).toBeNull();
+    const result4 = await health();
+    expect(result4.update).toBeNull();
     // Several ticks went by: an unchanged binary was run once, not every tick.
     expect(readFileSync(runs, "utf-8").trim().split("\n")).toHaveLength(1);
 
@@ -394,9 +424,12 @@ describe("startup, registry and health", () => {
     chmodSync(next, 0o755);
     renameSync(next, binary);
     const deadline = Date.now() + 5000;
-    let update = null;
-    while (Date.now() < deadline && !update) {
-      update = (await health()).update;
+    let update: unknown = null;
+    for await (const _ of attempts(
+      () => Date.now() < deadline && !hasValue(update)
+    )) {
+      const result5 = await health();
+      ({ update } = result5);
       await Bun.sleep(50);
     }
     expect(update).toMatchObject({
@@ -410,13 +443,13 @@ describe("startup, registry and health", () => {
 describe("security refusals, by real requests", () => {
   test("a foreign Host is refused on every route; loopback names pass", async () => {
     const server = await start(join(tempRoot(), "data"));
-    for (const path of [
+    for await (const path of inOrder([
       "/",
       "/api/inbox/health",
       "/api/inbox/projects",
       "/api/inbox/events",
       "/mcp",
-    ]) {
+    ])) {
       const refused = await raw(server.port, [
         `GET ${path} HTTP/1.1`,
         "Host: evil.example",
@@ -435,29 +468,26 @@ describe("security refusals, by real requests", () => {
       JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })
     );
     expect(mcpRefused.status).toBe(403);
-    for (const host of [
+    for await (const host of inOrder([
       `localhost:${server.port}`,
       `127.0.0.1:${server.port}`,
       `[::1]:${server.port}`,
-    ]) {
-      expect(
-        (
-          await raw(server.port, [
-            "GET /api/inbox/health HTTP/1.1",
-            `Host: ${host}`,
-          ])
-        ).status
-      ).toBe(200);
+    ])) {
+      const response7 = await raw(server.port, [
+        "GET /api/inbox/health HTTP/1.1",
+        `Host: ${host}`,
+      ]);
+      expect(response7.status).toBe(200);
     }
   });
 
   test("/mcp refuses any request that carries an Origin, its own included", async () => {
     const server = await start(join(tempRoot(), "data"));
-    for (const origin of [
+    for await (const origin of inOrder([
       "https://evil.example",
       `http://localhost:${server.port}`,
       "null",
-    ]) {
+    ])) {
       const response = await fetch(`http://127.0.0.1:${server.port}/mcp`, {
         method: "POST",
         headers: {
@@ -468,7 +498,8 @@ describe("security refusals, by real requests", () => {
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
       });
       expect(response.status).toBe(403);
-      expect((await response.json()).code).toBe("origin_not_allowed");
+      const payload2 = fields(await response.json());
+      expect(payload2.code).toBe("origin_not_allowed");
     }
   });
 
@@ -476,87 +507,86 @@ describe("security refusals, by real requests", () => {
     const root = tempRoot();
     const server = await start(join(root, "data"));
     const client = await mcpClient(server);
-    const sent = structured<{ message_id: string }>(
-      await client.callTool({
-        name: "send_message",
-        arguments: { body: "Plain note", project_path: gitProject(root) },
-      })
+    const sent = z.looseObject({ message_id: z.string() }).parse(
+      structured(
+        await client.callTool({
+          name: "send_message",
+          arguments: { body: "Plain note", project_path: gitProject(root) },
+        })
+      )
     );
     const path = `/api/inbox/messages/${sent.message_id}/resolve`;
-    for (const [headers, status] of [
+    for await (const [headers, status] of inOrder([
       [{ Origin: "https://evil.example" }, 403],
       [{ Origin: "null" }, 403],
       [{ Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" }, 403],
-    ] as const) {
+    ] as const)) {
       const response = await post(server, path, { resolved: true }, headers);
       expect(response.status).toBe(status);
-      expect((await response.json()).code).toBe("cross_origin");
+      const payload3 = fields(await response.json());
+      expect(payload3.code).toBe("cross_origin");
     }
-    const thread = await (
-      await fetch(
-        `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.message_id}`
-      )
-    ).json();
-    expect(thread.thread.resolved_at).toBeNull();
-    expect(
-      (
-        await post(
-          server,
-          path,
-          { resolved: true },
-          { Origin: `http://127.0.0.1:${server.port}` }
-        )
-      ).status
-    ).toBe(200);
-    expect((await post(server, path, { resolved: false })).status).toBe(200);
+    const response8 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.message_id}`
+    );
+    const thread = fields(await response8.json());
+    expect(fields(thread.thread).resolved_at).toBeNull();
+    const response9 = await post(
+      server,
+      path,
+      { resolved: true },
+      { Origin: `http://127.0.0.1:${server.port}` }
+    );
+    expect(response9.status).toBe(200);
+    const response10 = await post(server, path, { resolved: false });
+    expect(response10.status).toBe(200);
   });
 
   test("the connection route takes the registry token, a loopback Host naming this port, and no Origin", async () => {
     const dataDir = join(tempRoot(), "data");
     let stopped = false;
     const server = await start(dataDir, {
-      onStopRequested: () => (stopped = true),
+      onStopRequested: () => {
+        stopped = true;
+      },
     });
-    const stop = (headers: string[]) =>
-      raw(server.port, ["POST /api/inbox/control/stop HTTP/1.1", ...headers]);
-    expect((await stop([`Host: 127.0.0.1:${server.port}`])).status).toBe(401);
-    expect(
-      (
-        await stop([
-          `Host: 127.0.0.1:${server.port}`,
-          "Authorization: Bearer wrong",
-        ])
-      ).status
-    ).toBe(401);
-    expect(
-      (
-        await stop([
-          `Host: 127.0.0.1:${server.port + 1}`,
-          `Authorization: Bearer ${server.token}`,
-        ])
-      ).status
-    ).toBe(403);
-    expect(
-      (
-        await stop([
-          `Host: 127.0.0.1:${server.port}`,
-          `Authorization: Bearer ${server.token}`,
-          `Origin: http://127.0.0.1:${server.port}`,
-        ])
-      ).status
-    ).toBe(403);
-    expect(
-      (await fetch(`http://127.0.0.1:${server.port}/api/inbox/health`)).status
-    ).toBe(200);
+    const stop = async (headers: string[]) =>
+      await raw(server.port, [
+        "POST /api/inbox/control/stop HTTP/1.1",
+        ...headers,
+      ]);
+    const response11 = await stop([`Host: 127.0.0.1:${server.port}`]);
+    expect(response11.status).toBe(401);
+    const response12 = await stop([
+      `Host: 127.0.0.1:${server.port}`,
+      "Authorization: Bearer wrong",
+    ]);
+    expect(response12.status).toBe(401);
+    const response13 = await stop([
+      `Host: 127.0.0.1:${server.port + 1}`,
+      `Authorization: Bearer ${server.token}`,
+    ]);
+    expect(response13.status).toBe(403);
+    const response14 = await stop([
+      `Host: 127.0.0.1:${server.port}`,
+      `Authorization: Bearer ${server.token}`,
+      `Origin: http://127.0.0.1:${server.port}`,
+    ]);
+    expect(response14.status).toBe(403);
+    const response15 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/health`
+    );
+    expect(response15.status).toBe(200);
 
     const ok = await stop([
       `Host: 127.0.0.1:${server.port}`,
-      `Authorization: Bearer ${readInboxRegistry(dataDir)!.token}`,
+      `Authorization: Bearer ${defined(readInboxRegistry(dataDir)).token}`,
     ]);
     expect(ok.status).toBe(200);
     await Bun.sleep(300);
     expect(stopped).toBe(true);
-    expect((await inboxStatus(dataDir)).state).toBe("stopped");
+    const result6 = await inboxStatus(dataDir);
+    expect(result6.state).toBe("stopped");
   });
 
   test("the window ships its CSP (no framing, no other origin) and no CORS anywhere", async () => {
@@ -588,9 +618,8 @@ describe("security refusals, by real requests", () => {
     const health = await raw(server.port, ["GET /api/inbox/health HTTP/1.0"]);
     expect(health.status).toBe(200);
     expect(health.text).toContain("plannotator-inbox");
-    expect((await raw(server.port, ["GET /nowhere HTTP/1.0"])).status).toBe(
-      404
-    );
+    const response16 = await raw(server.port, ["GET /nowhere HTTP/1.0"]);
+    expect(response16.status).toBe(404);
   });
 });
 
@@ -604,8 +633,8 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
     expect(client.getInstructions()).toBe(INBOX_MCP_INSTRUCTIONS);
     expect(INBOX_MCP_INSTRUCTIONS.length).toBeLessThan(2048);
     const tools = await client.listTools();
-    expect(tools.tools.map((t) => t.name).sort()).toEqual(
-      [...INBOX_MCP_TOOLS].sort()
+    expect(tools.tools.map((t) => t.name).toSorted()).toEqual(
+      [...INBOX_MCP_TOOLS].toSorted()
     );
     // Claude Code hands a model an MCP description up to its first 2,048
     // characters ("… [truncated]" after). The question guide is longer than
@@ -613,9 +642,9 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
     // context rules (what to give a reader who switches in cold, images and
     // linked files), the rules on what to ask, and the `- [x]` settled rule
     // whole.
-    const sendDescription = tools.tools.find(
-      (t) => t.name === "send_message"
-    )!.description!;
+    const sendDescription = defined(
+      defined(tools.tools.find((t) => t.name === "send_message")).description
+    );
     const reachesModel = sendDescription.slice(
       0,
       2048 - "… [truncated]".length
@@ -635,7 +664,8 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
     // The guided-review tools reach the model whole, their worked example pointer included.
     for (const name of ["get_guide_brief", "submit_guide"]) {
       expect(
-        tools.tools.find((t) => t.name === name)!.description!.length
+        defined(defined(tools.tools.find((t) => t.name === name)).description)
+          .length
       ).toBeLessThan(2048);
     }
 
@@ -649,12 +679,14 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
         agent_name: "Claude Code",
       },
     });
-    const sent = structured<{
-      message_id: string;
-      thread_id: string;
-      project: { root: string; name: string };
-      questions: { key: string }[];
-    }>(sendResult);
+    const sent = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        project: z.looseObject({ root: z.string(), name: z.string() }),
+        questions: z.looseObject({ key: z.string() }).array(),
+      })
+      .parse(structured(sendResult));
     // The project is the repository, not the subfolder the agent stood in.
     expect(sent.project.root).toBe(project);
     expect(sent.project.name).toBe("api");
@@ -664,37 +696,42 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
     ]);
 
     // Idempotent on the key: the same send answers the same message.
-    const again = structured<{ message_id: string; replayed: boolean }>(
-      await client.callTool({
-        name: "send_message",
-        arguments: {
-          body: QUESTION_MESSAGE,
-          project_path: project,
-          idempotency_key: "k-1",
-        },
-      })
-    );
+    const again = z
+      .looseObject({ message_id: z.string(), replayed: z.boolean() })
+      .parse(
+        structured(
+          await client.callTool({
+            name: "send_message",
+            arguments: {
+              body: QUESTION_MESSAGE,
+              project_path: project,
+              idempotency_key: "k-1",
+            },
+          })
+        )
+      );
     expect(again).toMatchObject({
       message_id: sent.message_id,
       replayed: true,
     });
 
     // The window's list model shows one row, a thread, stopped on the person.
-    const list = await (
-      await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads`)
-    ).json();
+    const response17 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads`
+    );
+    const list = fields(await response17.json());
     expect(list.projects).toHaveLength(1);
-    expect(list.projects[0]).toMatchObject({
+    expect(rows(list.projects)[0]).toMatchObject({
       name: "api",
       threads: 1,
       unread: 1,
     });
-    const rows = list.sections.flatMap(
-      (s: { threads: unknown[] }) => s.threads
-    );
-    expect(rows).toHaveLength(1);
+    const threadRows = rows(list.sections).flatMap((s) => rows(s.threads));
+    expect(threadRows).toHaveLength(1);
     expect(
-      list.sections.find((s: { id: string }) => s.id === "stopped").threads[0]
+      rows(
+        defined(rows(list.sections).find((s) => s.id === "stopped")).threads
+      )[0]
     ).toMatchObject({
       section: "stopped",
       project: { name: "api" },
@@ -708,13 +745,13 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       },
     });
 
-    const threadBody = await (
-      await fetch(
-        `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.thread_id}`
-      )
-    ).json();
-    const [single, text] = threadBody.thread.messages[0]
-      .questions as InboxQuestion[];
+    const response18 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.thread_id}`
+    );
+    const threadBody = fields(await response18.json());
+    const [single, text] = questionSchema
+      .array()
+      .parse(defined(rows(fields(threadBody.thread).messages)[0]).questions);
     expect(single).toMatchObject({
       state: "open",
       revision: 0,
@@ -731,15 +768,18 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
         serverSession: list.serverSession,
         questions: [
           {
-            key: single.key,
+            key: defined(single).key,
             revision: 0,
-            answer: answerFor(single, ["Retry with the same idempotency key"]),
+            answer: answerFor(defined(single), [
+              "Retry with the same idempotency key",
+            ]),
           },
         ],
       }
     );
     expect(pick.status).toBe(200);
-    const picked = (await pick.json()).questions as InboxQuestion[];
+    const payload4 = fields(await pick.json());
+    const picked = questionSchema.array().parse(payload4.questions);
     expect(picked[0]).toMatchObject({
       state: "picked",
       revision: 1,
@@ -753,22 +793,27 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       {
         questions: [
           {
-            key: single.key,
+            key: defined(single).key,
             revision: 0,
-            answer: answerFor(single, ["Fail the job and alert"]),
+            answer: answerFor(defined(single), ["Fail the job and alert"]),
           },
         ],
       }
     );
     expect(conflict.status).toBe(409);
-    expect((await conflict.json()).code).toBe("question_revision_conflict");
+    const payload5 = fields(await conflict.json());
+    expect(payload5.code).toBe("question_revision_conflict");
     // A label that is not a choice is refused.
     const badLabel = await post(
       server,
       `/api/inbox/messages/${sent.message_id}/picks`,
       {
         questions: [
-          { key: single.key, revision: 1, answer: answerFor(single, ["Nope"]) },
+          {
+            key: defined(single).key,
+            revision: 1,
+            answer: answerFor(defined(single), ["Nope"]),
+          },
         ],
       }
     );
@@ -784,11 +829,13 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       idempotency_key: "send-1",
       words: "Go ahead.",
       questions: [
-        { key: single.key, revision: 1 },
+        { key: defined(single).key, revision: 1 },
         {
-          key: text.key,
+          key: defined(text).key,
           revision: 0,
-          answer: answerFor(text, [], { text: "Log the Stripe request id." }),
+          answer: answerFor(defined(text), [], {
+            text: "Log the Stripe request id.",
+          }),
         },
       ],
     };
@@ -798,93 +845,121 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       sendBody
     );
     expect(send.status).toBe(200);
-    const sendJson = await send.json();
+    const sendJson = fields(await send.json());
     expect(sendJson.replayed).toBe(false);
-    expect(sendJson.questions.map((q: InboxQuestion) => q.state)).toEqual([
+    expect(rows(sendJson.questions).map((q) => q.state)).toEqual([
       "sent",
       "sent",
     ]);
-    expect(sendJson.reply.body).toContain("## Answers to your questions");
-    expect(sendJson.reply.body).toContain(
+    expect(fields(sendJson.reply).body).toContain(
+      "## Answers to your questions"
+    );
+    expect(fields(sendJson.reply).body).toContain(
       "Answer: Retry with the same idempotency key (your recommendation)"
     );
 
-    const reply = structured<{
-      status: string;
-      reply: { body: string; message_id: string };
-      questions: InboxQuestion[];
-    }>(await waiting);
+    const reply = z
+      .looseObject({
+        status: z.string(),
+        reply: z.looseObject({ body: z.string(), message_id: z.string() }),
+        questions: questionSchema.array(),
+      })
+      .parse(structured(await waiting));
     expect(reply.status).toBe("replied");
-    expect(reply.reply.message_id).toBe(sendJson.reply.id);
+    expect(reply.reply.message_id).toBe(textValue(fields(sendJson.reply).id));
     expect(reply.reply.body).toContain("Go ahead.");
     expect(reply.reply.body).toContain("> Log the Stripe request id.");
     expect(
       reply.questions.every(
-        (q) => q.state === "sent" && q.sent_reply_id === sendJson.reply.id
+        (q) =>
+          q.state === "sent" && q.sent_reply_id === fields(sendJson.reply).id
       )
     ).toBe(true);
 
     // Send is idempotent on its key: a retry writes nothing new.
-    const retry = await (
-      await post(
-        server,
-        `/api/inbox/messages/${sent.message_id}/reply`,
-        sendBody
-      )
-    ).json();
+    const response19 = await post(
+      server,
+      `/api/inbox/messages/${sent.message_id}/reply`,
+      sendBody
+    );
+    const retry = fields(await response19.json());
     expect(retry).toMatchObject({
       replayed: true,
-      reply: { id: sendJson.reply.id },
+      reply: { id: fields(sendJson.reply).id },
     });
-    const after = await (
-      await fetch(
-        `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.thread_id}`
-      )
-    ).json();
-    expect(after.thread.messages).toHaveLength(2);
+    const response20 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.thread_id}`
+    );
+    const after = fields(await response20.json());
+    expect(fields(after.thread).messages).toHaveLength(2);
 
     // read_thread, from the agent's side; then the agent resolves the thread.
-    const read = structured<{
-      thread: { messages: { author: { kind: string } }[] };
-    }>(
-      await client.callTool({
-        name: "read_thread",
-        arguments: { thread_id: sent.thread_id },
+    const read = z
+      .looseObject({
+        thread: z.looseObject({
+          messages: z
+            .looseObject({ author: z.looseObject({ kind: z.string() }) })
+            .array(),
+        }),
       })
-    );
+      .parse(
+        structured(
+          await client.callTool({
+            name: "read_thread",
+            arguments: { thread_id: sent.thread_id },
+          })
+        )
+      );
     expect(read.thread.messages.map((m) => m.author.kind)).toEqual([
       "agent",
       "person",
     ]);
-    const mine = structured<{ threads: { thread_id: string }[] }>(
-      await client.callTool({
-        name: "read_thread",
-        arguments: { project_path: project, agent_session: "ses_test" },
+    const mine = z
+      .looseObject({
+        threads: z.looseObject({ thread_id: z.string() }).array(),
       })
-    );
+      .parse(
+        structured(
+          await client.callTool({
+            name: "read_thread",
+            arguments: { project_path: project, agent_session: "ses_test" },
+          })
+        )
+      );
     expect(mine.threads.map((t) => t.thread_id)).toEqual([sent.thread_id]);
-    const others = structured<{ threads: unknown[] }>(
-      await client.callTool({
-        name: "read_thread",
-        arguments: { project_path: project, agent_session: "ses_other" },
-      })
+    const others = z.looseObject({ threads: z.unknown().array() }).parse(
+      structured(
+        await client.callTool({
+          name: "read_thread",
+          arguments: { project_path: project, agent_session: "ses_other" },
+        })
+      )
     );
     expect(others.threads).toHaveLength(0);
 
-    const resolved = structured<{ thread: { resolved_at: string | null } }>(
-      await client.callTool({
-        name: "resolve_message",
-        arguments: { message_id: sendJson.reply.id },
+    const resolved = z
+      .looseObject({
+        thread: z.looseObject({
+          resolved_at: z.union([z.string(), z.literal(null)]),
+        }),
       })
-    );
+      .parse(
+        structured(
+          await client.callTool({
+            name: "resolve_message",
+            arguments: { message_id: fields(sendJson.reply).id },
+          })
+        )
+      );
     expect(resolved.thread.resolved_at).not.toBeNull();
-    const closed = await (
-      await fetch(
-        `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.thread_id}`
-      )
-    ).json();
+    const response21 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.thread_id}`
+    );
+    const closed = fields(await response21.json());
     expect(
-      closed.thread.messages[0].questions.map((q: InboxQuestion) => q.state)
+      rows(defined(rows(fields(closed.thread).messages)[0]).questions).map(
+        (q) => q.state
+      )
     ).toEqual(["closed", "closed"]);
     const late = await post(
       server,
@@ -892,29 +967,34 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       { idempotency_key: "late", words: "one more" }
     );
     expect(late.status).toBe(409);
-    expect((await late.json()).code).toBe("thread_resolved");
+    const payload6 = fields(await late.json());
+    expect(payload6.code).toBe("thread_resolved");
   });
 
   test("wait_for_reply on a thread already resolved answers at once instead of holding the call", async () => {
     const root = tempRoot();
     const server = await start(join(root, "data"));
     const client = await mcpClient(server);
-    const sent = structured<{ thread_id: string }>(
-      await client.callTool({
-        name: "send_message",
-        arguments: { body: "Never mind", project_path: gitProject(root) },
-      })
+    const sent = z.looseObject({ thread_id: z.string() }).parse(
+      structured(
+        await client.callTool({
+          name: "send_message",
+          arguments: { body: "Never mind", project_path: gitProject(root) },
+        })
+      )
     );
     await client.callTool({
       name: "resolve_message",
       arguments: { message_id: sent.thread_id },
     });
     const started = Date.now();
-    const result = structured<{ status: string }>(
-      await client.callTool({
-        name: "wait_for_reply",
-        arguments: { thread_id: sent.thread_id },
-      })
+    const result = z.looseObject({ status: z.string() }).parse(
+      structured(
+        await client.callTool({
+          name: "wait_for_reply",
+          arguments: { thread_id: sent.thread_id },
+        })
+      )
     );
     expect(result.status).toBe("resolved");
     expect(Date.now() - started).toBeLessThan(5000);
@@ -928,16 +1008,20 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       arguments: { body: "hi", project_path: "relative/path" },
     });
     expect(result.isError).toBe(true);
-    expect((result.content as { text: string }[])[0].text).toMatch(
-      /^validation_error: project_path/u
-    );
+    expect(
+      defined(
+        z.looseObject({ text: z.string() }).array().parse(result.content)[0]
+      ).text
+    ).toMatch(/^validation_error: project_path/u);
     const missing = await client.callTool({
       name: "read_thread",
       arguments: { thread_id: "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV" },
     });
-    expect((missing.content as { text: string }[])[0].text).toMatch(
-      /^thread_not_found: /u
-    );
+    expect(
+      defined(
+        z.looseObject({ text: z.string() }).array().parse(missing.content)[0]
+      ).text
+    ).toMatch(/^thread_not_found: /u);
   });
 
   test("the event stream replays from a cursor, then streams live", async () => {
@@ -949,11 +1033,11 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       name: "send_message",
       arguments: { body: "first", project_path: project },
     });
-    const cursor = (
-      await (
-        await fetch(`http://127.0.0.1:${server.port}/api/inbox/projects`)
-      ).json()
-    ).cursor as number;
+    const response22 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/projects`
+    );
+    const payload7 = fields(await response22.json());
+    const cursor = z.number().parse(payload7.cursor);
     await client.callTool({
       name: "send_message",
       arguments: { body: "second", project_path: project },
@@ -965,14 +1049,14 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       { signal: controller.signal }
     );
     expect(response.headers.get("content-type")).toContain("text/event-stream");
-    const reader = response.body!.getReader();
+    const reader = defined(response.body).getReader();
     const decoder = new TextDecoder();
     let text = "";
     const seen: { seq: number; kind: string; message?: { body: string } }[] =
       [];
     const collect = async (until: () => boolean) => {
       const deadline = Date.now() + 5000;
-      while (!until() && Date.now() < deadline) {
+      for await (const _ of attempts(() => !until() && Date.now() < deadline)) {
         const { value, done } = await reader.read();
         if (done) {
           break;
@@ -986,12 +1070,24 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
             continue;
           }
           seen.push(
-            JSON.parse(
-              block
-                .split("\n")
-                .find((l) => l.startsWith("data: "))!
-                .slice(6)
-            )
+            z
+              .looseObject({
+                seq: z.number(),
+                kind: z.string(),
+                message: z.looseObject({ body: z.string() }).optional(),
+              })
+              .transform(({ seq, kind, message }) => ({
+                seq,
+                kind,
+                ...(message ? { message } : {}),
+              }))
+              .parse(
+                JSON.parse(
+                  defined(
+                    block.split("\n").find((l) => l.startsWith("data: "))
+                  ).slice(6)
+                )
+              )
           );
         }
       }
@@ -1010,7 +1106,7 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       "third",
     ]);
     const seqs = seen.map((e) => e.seq);
-    expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
+    expect([...seqs].toSorted((a, b) => a - b)).toEqual(seqs);
     controller.abort();
   });
 
@@ -1018,19 +1114,28 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
     const root = tempRoot();
     const server = await start(join(root, "data"));
     const client = await mcpClient(server);
-    const sent = structured<{ thread_id: string }>(
-      await client.callTool({
-        name: "send_message",
-        arguments: { body: "Anyone there?", project_path: gitProject(root) },
-      })
-    );
-    const started = Date.now();
-    const result = structured<{ status: string; cursor: number }>(
-      await client.callTool(
-        { name: "wait_for_reply", arguments: { thread_id: sent.thread_id } },
-        { timeout: 70_000 }
+    const sent = z.looseObject({ thread_id: z.string() }).parse(
+      structured(
+        await client.callTool({
+          name: "send_message",
+          arguments: { body: "Anyone there?", project_path: gitProject(root) },
+        })
       )
     );
+    const started = Date.now();
+    const result = z
+      .looseObject({ status: z.string(), cursor: z.number() })
+      .parse(
+        structured(
+          await client.callTool(
+            {
+              name: "wait_for_reply",
+              arguments: { thread_id: sent.thread_id },
+            },
+            { timeout: 70_000 }
+          )
+        )
+      );
     const elapsed = Date.now() - started;
     expect(result.status).toBe("waiting");
     expect(typeof result.cursor).toBe("number");
@@ -1052,15 +1157,21 @@ describe("the window's routes: settings, restart, favicon", () => {
         selfCommand: ["/opt/tools dir/plannotator"],
       });
       const client = await mcpClient(server);
-      const sent = structured<{ thread_id: string }>(
-        await client.callTool({
-          name: "send_message",
-          arguments: { body: QUESTION_MESSAGE, project_path: gitProject(root) },
-        })
+      const sent = z.looseObject({ thread_id: z.string() }).parse(
+        structured(
+          await client.callTool({
+            name: "send_message",
+            arguments: {
+              body: QUESTION_MESSAGE,
+              project_path: gitProject(root),
+            },
+          })
+        )
       );
-      const settings = await (
-        await fetch(`http://127.0.0.1:${server.port}/api/inbox/settings`)
-      ).json();
+      const response23 = await fetch(
+        `http://127.0.0.1:${server.port}/api/inbox/settings`
+      );
+      const settings = fields(await response23.json());
       expect(settings.mcp_command).toEqual([
         "/opt/tools dir/plannotator",
         "inbox",
@@ -1073,26 +1184,26 @@ describe("the window's routes: settings, restart, favicon", () => {
         hosts: { "claude-code": true, pi: false, opencode: false },
         env: null,
       });
-      const project = settings.store.projects[0];
-      expect(project.name).toBe("api");
-      expect(
-        project.threads.map((t: { thread_id: string }) => t.thread_id)
-      ).toEqual([sent.thread_id]);
+      const [project] = rows(fields(settings.store).projects);
+      expect(defined(project).name).toBe("api");
+      expect(rows(defined(project).threads).map((t) => t.thread_id)).toEqual([
+        sent.thread_id,
+      ]);
       // Sizes are read from the files themselves.
       const folder = join(
         dataDir,
         "inbox",
         "projects",
-        readdirSync(join(dataDir, "inbox", "projects"))[0]
+        defined(readdirSync(join(dataDir, "inbox", "projects"))[0])
       );
       const onDisk = [
         "project.json",
         "messages.jsonl",
         "questions.jsonl",
       ].reduce((n, f) => n + statSync(join(folder, f)).size, 0);
-      expect(project.bytes).toBe(onDisk);
-      expect(settings.store.bytes).toBe(onDisk);
-      expect(project.threads[0].bytes).toBe(
+      expect(defined(project).bytes).toBe(onDisk);
+      expect(fields(settings.store).bytes).toBe(onDisk);
+      expect(defined(rows(defined(project).threads)[0]).bytes).toBe(
         onDisk - statSync(join(folder, "project.json")).size
       );
     } finally {
@@ -1121,7 +1232,8 @@ describe("the window's routes: settings, restart, favicon", () => {
         { Origin: "https://evil.example" }
       );
       expect(cross.status).toBe(403);
-      expect((await cross.json()).code).toBe("cross_origin");
+      const payload8 = fields(await cross.json());
+      expect(payload8.code).toBe("cross_origin");
       const stale = await post(server, "/api/inbox/settings", {
         serverSession: "not-this-one",
         inbox_tool: { pi: true },
@@ -1139,7 +1251,8 @@ describe("the window's routes: settings, restart, favicon", () => {
         inbox_tool: { pi: true },
       });
       expect(saved.status).toBe(200);
-      expect((await saved.json()).inbox_tool.hosts).toEqual({
+      const payload9 = fields(await saved.json());
+      expect(fields(payload9.inbox_tool).hosts).toEqual({
         "claude-code": true,
         pi: true,
         opencode: false,
@@ -1150,7 +1263,7 @@ describe("the window's routes: settings, restart, favicon", () => {
       });
       // Each host keeps its own choice; an unset host keeps its default.
       expect(
-        JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8"))
+        fields(JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8")))
           .inboxTool
       ).toEqual({ pi: true, "claude-code": false });
     } finally {
@@ -1169,24 +1282,24 @@ describe("the window's routes: settings, restart, favicon", () => {
     process.env.PLANNOTATOR_DATA_DIR = dataDir;
     try {
       const server = await start(dataDir);
-      const read = async () =>
-        (
-          await (
-            await fetch(`http://127.0.0.1:${server.port}/api/inbox/settings`)
-          ).json()
-        ).notifications;
+      const read = async () => {
+        const response = await fetch(
+          `http://127.0.0.1:${server.port}/api/inbox/settings`
+        );
+        return fields(await response.json()).notifications;
+      };
       // Nothing set: on, never asked.
       expect(await read()).toEqual({
         enabled: true,
         dismissed: false,
         allowed_origin: null,
       });
-      for (const bad of [
+      for await (const bad of inOrder([
         { sections: ["stopped"] },
         { enabled: "yes" },
         { allowed_origin: "http://localhost:1/path" },
         { volume: 3 },
-      ]) {
+      ])) {
         const refused = await post(server, "/api/inbox/settings", {
           serverSession: server.serverSession,
           notifications: bad,
@@ -1199,7 +1312,8 @@ describe("the window's routes: settings, restart, favicon", () => {
         serverSession: server.serverSession,
         notifications: { dismissed: true },
       });
-      expect((await saved.json()).notifications.dismissed).toBe(true);
+      const payload10 = fields(await saved.json());
+      expect(fields(payload10.notifications).dismissed).toBe(true);
       await post(server, "/api/inbox/settings", {
         serverSession: server.serverSession,
         notifications: { enabled: false, allowed_origin: origin },
@@ -1210,7 +1324,7 @@ describe("the window's routes: settings, restart, favicon", () => {
         allowed_origin: origin,
       });
       expect(
-        JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8"))
+        fields(JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8")))
           .inboxNotifications
       ).toEqual({
         dismissed: true,
@@ -1241,24 +1355,24 @@ describe("the window's routes: settings, restart, favicon", () => {
         })
       );
       const server = await start(dataDir);
-      const read = async () =>
-        (
-          await (
-            await fetch(`http://127.0.0.1:${server.port}/api/inbox/settings`)
-          ).json()
-        ).theme;
+      const read = async () => {
+        const response = await fetch(
+          `http://127.0.0.1:${server.port}/api/inbox/settings`
+        );
+        return fields(await response.json()).theme;
+      };
       expect(await read()).toEqual({
         mode: "dark",
         light: "adwaita",
         dark: "tokyo-night",
       });
-      for (const bad of [
+      for await (const bad of inOrder([
         { mode: "sepia" },
         { light: "../x" },
         { accent: "red" },
         {},
         "light",
-      ]) {
+      ])) {
         const refused = await post(server, "/api/inbox/settings", {
           serverSession: server.serverSession,
           theme: bad,
@@ -1283,13 +1397,15 @@ describe("the window's routes: settings, restart, favicon", () => {
         theme: { mode: "light" },
       });
       expect(saved.status).toBe(200);
-      expect((await saved.json()).theme).toEqual({
+      const payload11 = fields(await saved.json());
+      expect(payload11.theme).toEqual({
         mode: "light",
         light: "adwaita",
         dark: "tokyo-night",
       });
       expect(
-        JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8")).theme
+        fields(JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8")))
+          .theme
       ).toEqual({ mode: "light", light: "adwaita", dark: "tokyo-night" });
     } finally {
       if (previous === undefined) {
@@ -1308,15 +1424,17 @@ describe("the window's routes: settings, restart, favicon", () => {
     try {
       let handedOver = false;
       const server = await start(dataDir, {
-        onRestartRequested: () => (handedOver = true),
+        onRestartRequested: () => {
+          handedOver = true;
+        },
       });
-      for (const [path, body] of [
+      for await (const [path, body] of inOrder([
         [
           "/api/inbox/settings",
           { serverSession: server.serverSession, inbox_tool: { pi: true } },
         ],
         ["/api/inbox/restart", { serverSession: server.serverSession }],
-      ] as const) {
+      ] as const)) {
         // A DNS-rebinding page: its own name for this port, a matching Origin, the right serverSession.
         const refused = await raw(
           server.port,
@@ -1334,9 +1452,10 @@ describe("the window's routes: settings, restart, favicon", () => {
       await Bun.sleep(200);
       expect(existsSync(join(dataDir, "config.json"))).toBe(false);
       expect(handedOver).toBe(false);
-      expect(
-        (await fetch(`http://127.0.0.1:${server.port}/api/inbox/health`)).status
-      ).toBe(200);
+      const response24 = await fetch(
+        `http://127.0.0.1:${server.port}/api/inbox/health`
+      );
+      expect(response24.status).toBe(200);
     } finally {
       if (previous === undefined) {
         delete process.env.PLANNOTATOR_DATA_DIR;
@@ -1353,26 +1472,26 @@ describe("the window's routes: settings, restart, favicon", () => {
       serverSession: plain.serverSession,
     });
     expect(unavailable.status).toBe(409);
-    expect((await unavailable.json()).code).toBe("restart_unavailable");
+    const payload12 = fields(await unavailable.json());
+    expect(payload12.code).toBe("restart_unavailable");
 
     let handedOver = false;
     const server = await start(join(root, "data"), {
-      onRestartRequested: () => (handedOver = true),
+      onRestartRequested: () => {
+        handedOver = true;
+      },
     });
-    expect(
-      (
-        await post(
-          server,
-          "/api/inbox/restart",
-          { serverSession: server.serverSession },
-          { Origin: "https://evil.example" }
-        )
-      ).status
-    ).toBe(403);
-    expect(
-      (await post(server, "/api/inbox/restart", { serverSession: "stale" }))
-        .status
-    ).toBe(409);
+    const response25 = await post(
+      server,
+      "/api/inbox/restart",
+      { serverSession: server.serverSession },
+      { Origin: "https://evil.example" }
+    );
+    expect(response25.status).toBe(403);
+    const response26 = await post(server, "/api/inbox/restart", {
+      serverSession: "stale",
+    });
+    expect(response26.status).toBe(409);
     expect(handedOver).toBe(false);
     const ok = await post(server, "/api/inbox/restart", {
       serverSession: server.serverSession,
@@ -1381,7 +1500,7 @@ describe("the window's routes: settings, restart, favicon", () => {
     await Bun.sleep(300);
     expect(handedOver).toBe(true);
     // This server no longer listens, so the registry reads stopped and the caller can start the new binary.
-    await expect(
+    expect(
       fetch(`http://127.0.0.1:${server.port}/api/inbox/health`)
     ).rejects.toThrow();
   });

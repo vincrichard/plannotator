@@ -10,12 +10,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { attempts } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startAnnotateServer } from "./annotate";
 import { resolveHostControlToken } from "./host-control";
 import { startPlannotatorServer } from "./index";
 import { startReviewServer } from "./review";
+import { fields, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const TOKEN = "t".repeat(40);
@@ -47,9 +53,9 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = saved[key]!;
+      process.env[key] = defined(saved[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -58,17 +64,17 @@ afterEach(() => {
 });
 
 const auth = { Authorization: `Bearer ${TOKEN}` };
-const status = (url: string, headers: Record<string, string> = auth) =>
-  fetch(`${url}/api/host/status`, { headers });
-const close = (url: string, headers: Record<string, string> = auth) =>
-  fetch(`${url}/api/host/close`, { method: "POST", headers });
-const saveDraft = (url: string, draft: Record<string, unknown>) =>
-  fetch(`${url}/api/draft`, {
+const status = async (url: string, headers: Record<string, string> = auth) =>
+  await fetch(`${url}/api/host/status`, { headers });
+const close = async (url: string, headers: Record<string, string> = auth) =>
+  await fetch(`${url}/api/host/close`, { method: "POST", headers });
+const saveDraft = async (url: string, draft: Record<string, unknown>) =>
+  await fetch(`${url}/api/draft`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(draft),
   });
-const loadDraft = (url: string) => fetch(`${url}/api/draft`);
+const loadDraft = async (url: string) => await fetch(`${url}/api/draft`);
 
 /** Read SSE `data:` events from the external-annotation stream until `want` matches one. */
 const waitForEvent = async (
@@ -77,14 +83,14 @@ const waitForEvent = async (
   act: () => Promise<void>
 ) => {
   const response = await fetch(`${url}/api/external-annotations/stream`);
-  const reader = response.body!.getReader();
+  const reader = defined(response.body).getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   // The first event (snapshot) proves the stream is subscribed before we act.
   let acted = false;
   const deadline = Date.now() + 3000;
   try {
-    while (Date.now() < deadline) {
+    for await (const _ of attempts(() => Date.now() < deadline)) {
       const { value, done } = await reader.read();
       if (done) {
         break;
@@ -97,7 +103,9 @@ const waitForEvent = async (
         if (!chunk.startsWith("data: ")) {
           continue;
         }
-        const event = JSON.parse(chunk.slice(6)) as Record<string, unknown>;
+        const event = z
+          .record(z.string(), z.unknown())
+          .parse(JSON.parse(chunk.slice(6)));
         if (want(event)) {
           return event;
         }
@@ -113,41 +121,49 @@ const waitForEvent = async (
   }
 };
 
-describe("host control: annotate", () => {
-  const start = (
-    options: Partial<Parameters<typeof startAnnotateServer>[0]> = {}
-  ) =>
-    startAnnotateServer({
-      markdown: `# Host control ${Math.random()}`,
-      filePath: join(tmpdir(), "notes.md"),
-      htmlContent: MINIMAL_HTML,
-      hostControlToken: TOKEN,
-      ...options,
-    });
+const start = async (
+  options: Partial<Parameters<typeof startAnnotateServer>[0]> = {},
+  withToken = true
+) =>
+  await startAnnotateServer({
+    markdown: `# Host control ${Math.random()}`,
+    filePath: join(tmpdir(), "notes.md"),
+    htmlContent: MINIMAL_HTML,
+    ...(withToken ? { hostControlToken: TOKEN } : {}),
+    ...options,
+  });
 
+describe("host control: annotate", () => {
   test("guards: off without a token, refused from a browser page or with the wrong token", async () => {
-    const off = await start({ hostControlToken: undefined });
+    const off = await start({}, false);
     try {
       const answer = await close(off.url);
       expect(answer.status).toBe(404);
       // Coded, so the mod does not mistake it for an older CLI and TERM it.
-      expect((await answer.json()).code).toBe("host_control_disabled");
+      const payload = fields(await answer.json());
+      expect(payload.code).toBe("host_control_disabled");
     } finally {
       off.stop();
     }
     const server = await start();
     try {
-      expect(
-        (await status(server.url, { ...auth, Origin: server.url })).status
-      ).toBe(403);
-      expect(
-        (await status(server.url, { Authorization: "Bearer wrong" })).status
-      ).toBe(401);
-      expect((await status(server.url, {})).status).toBe(401);
-      expect((await close(server.url, {})).status).toBe(401);
-      expect(
-        (await fetch(`${server.url}/api/host/close`, { headers: auth })).status
-      ).toBe(405);
+      const response2 = await status(server.url, {
+        ...auth,
+        Origin: server.url,
+      });
+      expect(response2.status).toBe(403);
+      const response3 = await status(server.url, {
+        Authorization: "Bearer wrong",
+      });
+      expect(response3.status).toBe(401);
+      const response4 = await status(server.url, {});
+      expect(response4.status).toBe(401);
+      const response5 = await close(server.url, {});
+      expect(response5.status).toBe(401);
+      const response6 = await fetch(`${server.url}/api/host/close`, {
+        headers: auth,
+      });
+      expect(response6.status).toBe(405);
     } finally {
       server.stop();
     }
@@ -161,7 +177,8 @@ describe("host control: annotate", () => {
         codeAnnotations: [],
         globalAttachments: [],
       });
-      const before = await (await status(server.url)).json();
+      const response7 = await status(server.url);
+      const before = fields(await response7.json());
       expect(before).toMatchObject({
         kind: "annotate",
         unsentAnnotations: 2,
@@ -193,24 +210,28 @@ describe("host control: annotate", () => {
         unsentAnnotations: 2,
       });
       // The reviewer's comments survive the close.
-      const draft = await (await loadDraft(server.url)).json();
+      const response8 = await loadDraft(server.url);
+      const draft = fields(await response8.json());
       expect(draft.annotations).toHaveLength(2);
 
       // A second close (or a late reviewer decision) loses.
-      expect((await close(server.url)).status).toBe(409);
-      expect((await status(server.url).then((r) => r.json())).decided).toBe(
-        true
+      const response9 = await close(server.url);
+      expect(response9.status).toBe(409);
+      const payload2 = await status(server.url).then(async (r) =>
+        fields(await r.json())
       );
-      expect(
-        (await fetch(`${server.url}/api/exit`, { method: "POST" })).status
-      ).toBe(409);
+      expect(payload2.decided).toBe(true);
+      const response10 = await fetch(`${server.url}/api/exit`, {
+        method: "POST",
+      });
+      expect(response10.status).toBe(409);
     } finally {
       server.stop();
     }
   });
 
   test("in-process control matches the endpoints", async () => {
-    const server = await start({ hostControlToken: undefined });
+    const server = await start({}, false);
     try {
       expect(server.hostControl.close?.()).toEqual({
         closed: true,
@@ -252,7 +273,8 @@ describe("host control: review", () => {
         codeAnnotations: [{ id: "c1" }],
         globalAttachments: [],
       });
-      expect(await (await status(server.url)).json()).toMatchObject({
+      const response11 = await status(server.url);
+      expect(await response11.json()).toMatchObject({
         kind: "review",
         unsentAnnotations: 1,
         decided: false,
@@ -264,9 +286,11 @@ describe("host control: review", () => {
         exit: true,
         closedBy: "agent",
       });
-      const draft = await (await loadDraft(server.url)).json();
+      const response12 = await loadDraft(server.url);
+      const draft = fields(await response12.json());
       expect(draft.codeAnnotations).toHaveLength(1);
-      expect((await close(server.url)).status).toBe(409);
+      const response13 = await close(server.url);
+      expect(response13.status).toBe(409);
 
       // The tab still open after the close: its late decision is refused
       // rather than answered ok, and must not delete the kept draft.
@@ -280,12 +304,13 @@ describe("host control: review", () => {
         }),
       });
       expect(feedback.status).toBe(409);
-      expect(
-        (await fetch(`${server.url}/api/exit`, { method: "POST" })).status
-      ).toBe(409);
-      expect(
-        (await (await loadDraft(server.url)).json()).codeAnnotations
-      ).toHaveLength(1);
+      const response14 = await fetch(`${server.url}/api/exit`, {
+        method: "POST",
+      });
+      expect(response14.status).toBe(409);
+      const response15 = await loadDraft(server.url);
+      const payload3 = fields(await response15.json());
+      expect(payload3.codeAnnotations).toHaveLength(1);
     } finally {
       server.stop();
     }
@@ -301,13 +326,15 @@ describe("host control: plan", () => {
       hostControlToken: TOKEN,
     });
     try {
-      expect(await (await status(server.url)).json()).toMatchObject({
+      const response16 = await status(server.url);
+      expect(await response16.json()).toMatchObject({
         kind: "plan",
         decided: false,
       });
       const response = await close(server.url);
       expect(response.status).toBe(409);
-      expect((await response.json()).code).toBe("not_closable");
+      const payload4 = fields(await response.json());
+      expect(payload4.code).toBe("not_closable");
     } finally {
       await server.stop();
     }

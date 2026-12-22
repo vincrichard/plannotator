@@ -25,17 +25,22 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { inOrder } from "@plannotator/ai/types";
 import { INBOX_VIEW_MAX_BYTES } from "@plannotator/core/inbox-types";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
 import { contentDisposition } from "./inbox-attachments";
+import { defined, rows, textValue, fields } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
@@ -49,7 +54,7 @@ afterEach(async () => {
   } else {
     process.env.PLANNOTATOR_RELAY_URL = savedRelay;
   }
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -124,25 +129,29 @@ const agent = async (server: InboxServer): Promise<Client> => {
   return client;
 };
 
-type Json = Record<string, any>;
+type Json = Record<string, unknown>;
 
-async function send(
+const send = async (
   client: Client,
   args: Record<string, unknown>
-): Promise<Json> {
-  const result = (await client.callTool({
-    name: "send_message",
-    arguments: args,
-  })) as {
-    isError?: boolean;
-    content: { text: string }[];
-    structuredContent: Json;
-  };
-  if (result.isError) {
-    throw new TypeError(result.content[0].text);
+): Promise<Json> => {
+  const result = z
+    .looseObject({
+      isError: z.boolean().optional(),
+      content: z.looseObject({ text: z.string() }).array(),
+      structuredContent: z.record(z.string(), z.unknown()),
+    })
+    .parse(
+      await client.callTool({
+        name: "send_message",
+        arguments: args,
+      })
+    );
+  if (result.isError === true) {
+    throw new TypeError(defined(result.content[0]).text);
   }
   return result.structuredContent;
-}
+};
 
 const ALL = [
   "shots/checkout.png",
@@ -162,7 +171,7 @@ test("each kind is read from the bytes, and a file outside the project is attach
     body: "Everything.",
     attachments: [...ALL, outside],
   });
-  expect(sent.attachments.map((a: Json) => [a.name, a.kind])).toEqual([
+  expect(rows(sent.attachments).map((a: Json) => [a.name, a.kind])).toEqual([
     ["checkout.png", "image"],
     ["states.svg", "image"],
     ["payments-api.pdf", "pdf"],
@@ -170,13 +179,14 @@ test("each kind is read from the bytes, and a file outside the project is attach
     ["retry.mjs", "code"],
     ["Screen Shot 2026-10-10 at 4.12.png", "image"],
   ]);
-  expect(sent.attachments[5].path).toBe(outside);
-  const listed = (await (
-    await fetch(
-      `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.thread_id}/attachments`
-    )
-  ).json()) as Json;
-  const png = listed.attachments.find((a: Json) => a.name === "checkout.png");
+  expect(defined(rows(sent.attachments)[5]).path).toBe(outside);
+  const response = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/threads/${String(sent.thread_id)}/attachments`
+  );
+  const listed = z.record(z.string(), z.unknown()).parse(await response.json());
+  const png = rows(listed.attachments).find(
+    (a: Json) => a.name === "checkout.png"
+  );
   expect(png).toMatchObject({
     media_type: "image/png",
     width: 1,
@@ -195,10 +205,13 @@ test("served headers per kind: an image as its sniffed type for <img>, a PDF and
     body: "Kinds.",
     attachments: ALL,
   });
-  const [png, svg, pdf, zip, code] = sent.attachments as Json[];
+  const [png, svg, pdf, zip, code] = z
+    .record(z.string(), z.unknown())
+    .array()
+    .parse(sent.attachments);
   const base = `http://127.0.0.1:${server.port}/api/inbox/attachments`;
 
-  const image = await fetch(`${base}/${png.id}/image`);
+  const image = await fetch(`${base}/${String(defined(png).id)}/image`);
   expect(image.status).toBe(200);
   expect(image.headers.get("content-type")).toBe("image/png");
   expect(image.headers.get("x-content-type-options")).toBe("nosniff");
@@ -210,21 +223,20 @@ test("served headers per kind: an image as its sniffed type for <img>, a PDF and
   expect(image.headers.get("x-image-width")).toBe("1");
   expect(Buffer.from(await image.arrayBuffer()).equals(PNG)).toBe(true);
   // Revalidation by the sent hash.
-  const etag = image.headers.get("etag")!;
-  expect(
-    (
-      await fetch(`${base}/${png.id}/image`, {
-        headers: { "If-None-Match": etag },
-      })
-    ).status
-  ).toBe(304);
+  const etag = defined(image.headers.get("etag"));
+  const response2 = await fetch(`${base}/${String(defined(png).id)}/image`, {
+    headers: { "If-None-Match": etag },
+  });
+  expect(response2.status).toBe(304);
 
   // An SVG goes out as an image (for <img>, where its script never runs), still sandboxed when opened directly.
-  const vector = await fetch(`${base}/${svg.id}/image?version=sent`);
+  const vector = await fetch(
+    `${base}/${String(defined(svg).id)}/image?version=sent`
+  );
   expect(vector.headers.get("content-type")).toBe("image/svg+xml");
   expect(vector.headers.get("content-security-policy")).toStartWith("sandbox");
 
-  const download = await fetch(`${base}/${pdf.id}/download`);
+  const download = await fetch(`${base}/${String(defined(pdf).id)}/download`);
   expect(download.status).toBe(200);
   expect(download.headers.get("content-type")).toBe("application/pdf");
   expect(download.headers.get("content-disposition")).toBe(
@@ -237,38 +249,38 @@ test("served headers per kind: an image as its sniffed type for <img>, a PDF and
   );
   expect(await download.text()).toBe(PDF);
 
-  const file = await fetch(`${base}/${zip.id}/download`);
+  const file = await fetch(`${base}/${String(defined(zip).id)}/download`);
   expect(file.headers.get("content-type")).toBe("application/octet-stream");
   expect(file.headers.get("content-disposition")).toStartWith("attachment;");
   expect(new Uint8Array(await file.arrayBuffer())).toEqual(ZIP);
   // Every kind downloads, code included.
-  expect(
-    (await fetch(`${base}/${code.id}/download`)).headers.get(
-      "content-disposition"
-    )
-  ).toStartWith("attachment;");
+  const response3 = await fetch(`${base}/${String(defined(code).id)}/download`);
+  expect(response3.headers.get("content-disposition")).toStartWith(
+    "attachment;"
+  );
 
   // The text routes never stream a binary kind as text; the image route takes images only.
-  for (const id of [png.id, pdf.id, zip.id]) {
-    expect((await fetch(`${base}/${id}`)).status).toBe(415);
-    expect((await fetch(`${base}/${id}/view`)).status).toBe(415);
+  for await (const id of inOrder([
+    defined(png).id,
+    defined(pdf).id,
+    defined(zip).id,
+  ])) {
+    const response4 = await fetch(`${base}/${String(id)}`);
+    expect(response4.status).toBe(415);
+    const response5 = await fetch(`${base}/${String(id)}/view`);
+    expect(response5.status).toBe(415);
   }
-  expect((await fetch(`${base}/${pdf.id}/image`)).status).toBe(415);
+  const response6 = await fetch(`${base}/${String(defined(pdf).id)}/image`);
+  expect(response6.status).toBe(415);
   // Another site's request is refused before anything is read.
-  expect(
-    (
-      await fetch(`${base}/${png.id}/image`, {
-        headers: { "Sec-Fetch-Site": "cross-site" },
-      })
-    ).status
-  ).toBe(403);
-  expect(
-    (
-      await fetch(`${base}/${zip.id}/download`, {
-        headers: { "Sec-Fetch-Site": "same-site" },
-      })
-    ).status
-  ).toBe(403);
+  const response7 = await fetch(`${base}/${String(defined(png).id)}/image`, {
+    headers: { "Sec-Fetch-Site": "cross-site" },
+  });
+  expect(response7.status).toBe(403);
+  const response8 = await fetch(`${base}/${String(defined(zip).id)}/download`, {
+    headers: { "Sec-Fetch-Site": "same-site" },
+  });
+  expect(response8.status).toBe(403);
 });
 
 test("a download's file name survives any characters: an ASCII fallback and the UTF-8 name", () => {
@@ -286,13 +298,14 @@ test("an image that stops being one: the current version answers 409 and the sen
     body: "Shot.",
     attachments: ["shots/checkout.png"],
   });
-  const { id } = sent.attachments[0];
+  const { id } = defined(rows(sent.attachments)[0]);
   writeFileSync(
     join(project, "shots", "checkout.png"),
     "<html>not an image</html>"
   );
-  const base = `http://127.0.0.1:${server.port}/api/inbox/attachments/${id}`;
-  expect((await fetch(`${base}/image`)).status).toBe(409);
+  const base = `http://127.0.0.1:${server.port}/api/inbox/attachments/${String(id)}`;
+  const response9 = await fetch(`${base}/image`);
+  expect(response9.status).toBe(409);
   const sentVersion = await fetch(`${base}/image?version=sent`);
   expect(sentVersion.headers.get("content-type")).toBe("image/png");
 });
@@ -306,10 +319,13 @@ test("comments on an image (with a marked-up copy) and on code lines are kept; a
     body: "Look.",
     attachments: ["shots/checkout.png", "retry.mjs", "payments-api.pdf"],
   });
-  const [png, code, pdf] = sent.attachments as Json[];
+  const [png, code, pdf] = z
+    .record(z.string(), z.unknown())
+    .array()
+    .parse(sent.attachments);
   const origin = `http://127.0.0.1:${server.port}`;
-  const post = (path: string, body: unknown) =>
-    fetch(`${origin}${path}`, {
+  const post = async (path: string, body: unknown) =>
+    await fetch(`${origin}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: origin },
       body: JSON.stringify(body),
@@ -325,33 +341,27 @@ test("comments on an image (with a marked-up copy) and on code lines are kept; a
     }
   );
   expect(markup.status).toBe(200);
-  const kept = (await markup.json()) as Json;
+  const kept = z.record(z.string(), z.unknown()).parse(await markup.json());
   expect(kept.path).toStartWith(join(dataDir, "inbox", "markups"));
-  const shown = await fetch(`${origin}${kept.url}`);
+  const shown = await fetch(`${origin}${String(kept.url)}`);
   expect(shown.headers.get("content-type")).toBe("image/png");
   expect(shown.headers.get("x-content-type-options")).toBe("nosniff");
   // A page on another site cannot post one; a body that is not an image is refused.
-  expect(
-    (
-      await fetch(`${origin}/api/inbox/markups`, {
-        method: "POST",
-        headers: { Origin: "https://evil.example" },
-        body: PNG,
-      })
-    ).status
-  ).toBe(403);
-  expect(
-    (
-      await fetch(`${origin}/api/inbox/markups`, {
-        method: "POST",
-        headers: { Origin: origin },
-        body: "<svg/>",
-      })
-    ).status
-  ).toBe(422);
+  const response10 = await fetch(`${origin}/api/inbox/markups`, {
+    method: "POST",
+    headers: { Origin: "https://evil.example" },
+    body: PNG,
+  });
+  expect(response10.status).toBe(403);
+  const response11 = await fetch(`${origin}/api/inbox/markups`, {
+    method: "POST",
+    headers: { Origin: origin },
+    body: "<svg/>",
+  });
+  expect(response11.status).toBe(422);
 
   const onImage = await post("/api/inbox/annotations", {
-    attachment_id: png.id,
+    attachment_id: defined(png).id,
     version: "current",
     annotation: {
       id: "ann-img",
@@ -367,7 +377,7 @@ test("comments on an image (with a marked-up copy) and on code lines are kept; a
   });
   expect(onImage.status).toBe(200);
   const onCode = await post("/api/inbox/annotations", {
-    attachment_id: code.id,
+    attachment_id: defined(code).id,
     version: "current",
     annotation: {
       id: "ann-code",
@@ -383,19 +393,23 @@ test("comments on an image (with a marked-up copy) and on code lines are kept; a
   });
   expect(onCode.status).toBe(200);
   const onPdf = await post("/api/inbox/annotations", {
-    attachment_id: pdf.id,
+    attachment_id: defined(pdf).id,
     version: "current",
     annotation: { id: "ann-pdf", type: "COMMENT", text: "x" },
   });
   expect(onPdf.status).toBe(422);
-  expect(((await onPdf.json()) as Json).code).toBe("annotation_not_allowed");
+  expect(z.record(z.string(), z.unknown()).parse(await onPdf.json()).code).toBe(
+    "annotation_not_allowed"
+  );
 
   const markups = join(dataDir, "inbox", "markups");
-  expect(readdirSync(markups)).toEqual([kept.name]);
-  expect(
-    (await post(`/api/inbox/threads/${sent.thread_id}/delete`, {})).status
-  ).toBe(200);
-  expect(existsSync(join(markups, kept.name))).toBe(false);
+  expect(readdirSync(markups)).toEqual([textValue(kept.name)]);
+  const response12 = await post(
+    `/api/inbox/threads/${String(sent.thread_id)}/delete`,
+    {}
+  );
+  expect(response12.status).toBe(200);
+  expect(existsSync(join(markups, textValue(kept.name)))).toBe(false);
 });
 
 test("the phone's door: an image, a PDF and a file with the window's own headers; the dotenv refusal is the same check", async () => {
@@ -404,23 +418,26 @@ test("the phone's door: an image, a PDF and a file with the window's own headers
   process.env.PLANNOTATOR_RELAY_URL = "http://127.0.0.1:9";
   const server = await start(dataDir, true);
   const origin = `http://127.0.0.1:${server.port}`;
-  const made = (await (
-    await fetch(`${origin}/api/inbox/pairing`, { method: "POST", body: "{}" })
-  ).json()) as Json;
-  const paired = (await (
-    await fetch(`${origin}/api/inbox/device/pair`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: made.offer.code,
-        name: "iPhone",
-        platform: "ios",
-      }),
-    })
-  ).json()) as Json;
-  const door = (path: string) =>
-    fetch(`${origin}/api/inbox/device/${path}`, {
-      headers: { Authorization: `Bearer ${paired.token}` },
+  const response13 = await fetch(`${origin}/api/inbox/pairing`, {
+    method: "POST",
+    body: "{}",
+  });
+  const made = z.record(z.string(), z.unknown()).parse(await response13.json());
+  const response14 = await fetch(`${origin}/api/inbox/device/pair`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      code: fields(made.offer).code,
+      name: "iPhone",
+      platform: "ios",
+    }),
+  });
+  const paired = z
+    .record(z.string(), z.unknown())
+    .parse(await response14.json());
+  const door = async (path: string) =>
+    await fetch(`${origin}/api/inbox/device/${path}`, {
+      headers: { Authorization: `Bearer ${String(paired.token)}` },
     });
 
   const client = await agent(server);
@@ -429,7 +446,10 @@ test("the phone's door: an image, a PDF and a file with the window's own headers
     body: "For the phone.",
     attachments: ["shots/checkout.png", "payments-api.pdf", "fixtures.zip"],
   });
-  const [png, pdf, zip] = sent.attachments as Json[];
+  const [png, pdf, zip] = z
+    .record(z.string(), z.unknown())
+    .array()
+    .parse(sent.attachments);
   const HEADERS = [
     "content-type",
     "content-security-policy",
@@ -439,16 +459,16 @@ test("the phone's door: an image, a PDF and a file with the window's own headers
     "cache-control",
     "content-length",
   ];
-  for (const [id, route] of [
-    [png.id, "image"],
-    [png.id, "download"],
-    [pdf.id, "download"],
-    [zip.id, "download"],
-  ] as const) {
+  for await (const [id, route] of inOrder([
+    [defined(png).id, "image"],
+    [defined(png).id, "download"],
+    [defined(pdf).id, "download"],
+    [defined(zip).id, "download"],
+  ] as const)) {
     const fromWindow = await fetch(
-      `${origin}/api/inbox/attachments/${id}/${route}`
+      `${origin}/api/inbox/attachments/${String(id)}/${route}`
     );
-    const fromPhone = await door(`attachments/${id}/${route}`);
+    const fromPhone = await door(`attachments/${String(id)}/${route}`);
     expect([route, fromPhone.status]).toEqual([route, 200]);
     for (const name of HEADERS) {
       expect([route, name, fromPhone.headers.get(name)]).toEqual([
@@ -463,14 +483,15 @@ test("the phone's door: an image, a PDF and a file with the window's own headers
       )
     ).toBe(true);
   }
-  expect((await door(`attachments/${pdf.id}/image`)).status).toBe(415);
+  const response15 = await door(`attachments/${String(defined(pdf).id)}/image`);
+  expect(response15.status).toBe(415);
 
   // A record naming a dotenv file (one an older Inbox, or a hand-edited store,
   // could hold) is refused at serve time by the same check on both doors.
   writeFileSync(join(project, ".env"), "STRIPE_KEY=sk_live_secret\n");
-  const projectRecord = server.store
-    .listProjects()
-    .find((p) => p.root === project)!;
+  const projectRecord = defined(
+    server.store.listProjects().find((p) => p.root === project)
+  );
   const forged = server.store.sendMessage({
     project_id: projectRecord.id,
     author: {
@@ -478,7 +499,7 @@ test("the phone's door: an image, a PDF and a file with the window's own headers
       host: null,
       session: null,
       name: "Forger",
-    } as never,
+    },
     body: "A forged record.",
     attachments: [
       {
@@ -494,16 +515,16 @@ test("the phone's door: an image, a PDF and a file with the window's own headers
       },
     ],
   });
-  const envId = forged.message.attachments![0].id;
+  const envId = defined(defined(forged.message.attachments)[0]).id;
   const windowAnswer = await fetch(
     `${origin}/api/inbox/attachments/${envId}/download`
   );
   const phoneAnswer = await door(`attachments/${envId}/download`);
   expect(windowAnswer.status).toBe(409);
   expect(phoneAnswer.status).toBe(409);
-  expect(((await phoneAnswer.json()) as Json).code).toBe(
-    "attachment_changed_type"
-  );
+  expect(
+    z.record(z.string(), z.unknown()).parse(await phoneAnswer.json()).code
+  ).toBe("attachment_changed_type");
   expect(await windowAnswer.text()).not.toContain("sk_live_secret");
 });
 
@@ -512,20 +533,23 @@ test("a text file that grew past the view limit answers 413 attachment_too_large
   process.env.PLANNOTATOR_RELAY_URL = "http://127.0.0.1:9";
   const server = await start(dataDir, true);
   const origin = `http://127.0.0.1:${server.port}`;
-  const made = (await (
-    await fetch(`${origin}/api/inbox/pairing`, { method: "POST", body: "{}" })
-  ).json()) as Json;
-  const paired = (await (
-    await fetch(`${origin}/api/inbox/device/pair`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: made.offer.code,
-        name: "iPhone",
-        platform: "ios",
-      }),
-    })
-  ).json()) as Json;
+  const response16 = await fetch(`${origin}/api/inbox/pairing`, {
+    method: "POST",
+    body: "{}",
+  });
+  const made = z.record(z.string(), z.unknown()).parse(await response16.json());
+  const response17 = await fetch(`${origin}/api/inbox/device/pair`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      code: fields(made.offer).code,
+      name: "iPhone",
+      platform: "ios",
+    }),
+  });
+  const paired = z
+    .record(z.string(), z.unknown())
+    .parse(await response17.json());
   writeFileSync(join(project, "worker.log"), "started\n");
   const client = await agent(server);
   const sent = await send(client, {
@@ -533,57 +557,56 @@ test("a text file that grew past the view limit answers 413 attachment_too_large
     body: "The log.",
     attachments: ["worker.log"],
   });
-  const id = sent.attachments[0].id as string;
-  expect(sent.attachments[0].kind).toBe("text");
+  const id = z.string().parse(defined(rows(sent.attachments)[0]).id);
+  expect(defined(rows(sent.attachments)[0]).kind).toBe("text");
   appendFileSync(
     join(project, "worker.log"),
     Buffer.alloc(INBOX_VIEW_MAX_BYTES, 0x61)
   );
-  for (const path of [
+  for await (const path of inOrder([
     `/api/inbox/attachments/${id}/view`,
     `/api/inbox/attachments/${id}`,
-  ]) {
+  ])) {
     const answer = await fetch(`${origin}${path}`);
-    expect([path, answer.status, ((await answer.json()) as Json).code]).toEqual(
-      [path, 413, "attachment_too_large"]
-    );
+    expect([
+      path,
+      answer.status,
+      z.record(z.string(), z.unknown()).parse(await answer.json()).code,
+    ]).toEqual([path, 413, "attachment_too_large"]);
   }
   const door = await fetch(
     `${origin}/api/inbox/device/attachments/${id}/view`,
-    { headers: { Authorization: `Bearer ${paired.token}` } }
+    { headers: { Authorization: `Bearer ${String(paired.token)}` } }
   );
   expect(door.status).toBe(413);
-  expect(((await door.json()) as Json).code).toBe("attachment_too_large");
+  expect(z.record(z.string(), z.unknown()).parse(await door.json()).code).toBe(
+    "attachment_too_large"
+  );
   // The sent version still reads, and the grown file still downloads.
+  const response18 = await fetch(
+    `${origin}/api/inbox/attachments/${id}/view?version=sent`
+  );
   expect(
-    (
-      (await (
-        await fetch(`${origin}/api/inbox/attachments/${id}/view?version=sent`)
-      ).json()) as Json
-    ).text
+    z.record(z.string(), z.unknown()).parse(await response18.json()).text
   ).toBe("started\n");
   const download = await fetch(
     `${origin}/api/inbox/attachments/${id}/download`
   );
   expect(download.status).toBe(200);
-  expect((await download.arrayBuffer()).byteLength).toBe(
-    INBOX_VIEW_MAX_BYTES + 8
-  );
+  const payload = await download.arrayBuffer();
+  expect(payload.byteLength).toBe(INBOX_VIEW_MAX_BYTES + 8);
   // The cross-site check guards the view and the listing too.
-  expect(
-    (
-      await fetch(`${origin}/api/inbox/attachments/${id}/view`, {
-        headers: { "Sec-Fetch-Site": "cross-site" },
-      })
-    ).status
-  ).toBe(403);
-  expect(
-    (
-      await fetch(`${origin}/api/inbox/threads/${sent.thread_id}/attachments`, {
-        headers: { "Sec-Fetch-Site": "cross-site" },
-      })
-    ).status
-  ).toBe(403);
+  const response19 = await fetch(`${origin}/api/inbox/attachments/${id}/view`, {
+    headers: { "Sec-Fetch-Site": "cross-site" },
+  });
+  expect(response19.status).toBe(403);
+  const response20 = await fetch(
+    `${origin}/api/inbox/threads/${String(sent.thread_id)}/attachments`,
+    {
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    }
+  );
+  expect(response20.status).toBe(403);
 });
 
 test("an HTML page attached from a home folder exposes no hidden file and no .env through its asset route; nested documents get no network", async () => {
@@ -620,25 +643,25 @@ test("an HTML page attached from a home folder exposes no hidden file and no .en
     body: "The report.",
     attachments: [join(home, "report.html")],
   });
-  const view = (await (
-    await fetch(
-      `http://127.0.0.1:${server.port}/api/inbox/attachments/${sent.attachments[0].id}/view`
-    )
-  ).json()) as Json;
-  const base = /<base href="(\/api\/html-assets\/[^"]+\/)">/u.exec(
-    view.html
+  const response21 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/attachments/${String(defined(rows(sent.attachments)[0]).id)}/view`
+  );
+  const view = z.record(z.string(), z.unknown()).parse(await response21.json());
+  const base = /<base href="(?<capture1>\/api\/html-assets\/[^"]+\/)">/u.exec(
+    textValue(view.html)
   )?.[1];
   expect(base).toBeTruthy();
-  const asset = (path: string) =>
-    fetch(`http://127.0.0.1:${server.port}${base}${path}`);
-  expect((await asset("img/logo.png")).status).toBe(200);
-  for (const path of [
+  const asset = async (path: string) =>
+    await fetch(`http://127.0.0.1:${server.port}${base}${path}`);
+  const response22 = await asset("img/logo.png");
+  expect(response22.status).toBe(200);
+  for await (const path of inOrder([
     ".docker/config.json",
     ".plannotator/config.json",
     "%2Edocker/config.json",
     "prod.env",
     "settings.json",
-  ]) {
+  ])) {
     const answer = await asset(path);
     // Hidden paths are 404 by the Inbox's rule; a dotenv name is never a served asset type at all.
     expect([path, answer.status]).toEqual([
@@ -664,14 +687,14 @@ test("deleting a thread removes the markups its annotations named and leaves a m
     body: "Shot.",
     attachments: ["shots/checkout.png"],
   });
-  const upload = async (bytes: Uint8Array) =>
-    (await (
-      await fetch(`${origin}/api/inbox/markups`, {
-        method: "POST",
-        headers: { Origin: origin, "Content-Type": "image/png" },
-        body: bytes,
-      })
-    ).json()) as Json;
+  const upload = async (bytes: Uint8Array) => {
+    const response23 = await fetch(`${origin}/api/inbox/markups`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "image/png" },
+      body: new Uint8Array(bytes),
+    });
+    return z.record(z.string(), z.unknown()).parse(await response23.json());
+  };
   const named = await upload(PNG);
   // A second, different PNG: uploaded, its comment not saved yet.
   const pending = await upload(Buffer.concat([PNG, Buffer.from([0])]));
@@ -680,7 +703,7 @@ test("deleting a thread removes the markups its annotations named and leaves a m
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: origin },
     body: JSON.stringify({
-      attachment_id: sent.attachments[0].id,
+      attachment_id: defined(rows(sent.attachments)[0]).id,
       version: "current",
       annotation: {
         id: "ann-m",
@@ -696,11 +719,11 @@ test("deleting a thread removes the markups its annotations named and leaves a m
     }),
   });
   expect(saved.status).toBe(200);
-  await fetch(`${origin}/api/inbox/threads/${sent.thread_id}/delete`, {
+  await fetch(`${origin}/api/inbox/threads/${String(sent.thread_id)}/delete`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: origin },
     body: "{}",
   });
-  expect(existsSync(named.path)).toBe(false);
-  expect(existsSync(pending.path)).toBe(true);
+  expect(existsSync(textValue(named.path))).toBe(false);
+  expect(existsSync(textValue(pending.path))).toBe(true);
 });

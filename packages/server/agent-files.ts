@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 /**
  * Careful reads and writes of files that belong to the person's agents
  * (`~/.cursor/mcp.json`, `~/.codex/AGENTS.md`, …), for the Inbox's agent
@@ -16,8 +17,6 @@
  *
  * Bun-only callers, node:fs only.
  */
-
-import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   lstatSync,
@@ -30,7 +29,11 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import nodePath from "node:path";
+
+import { hasValue } from "@plannotator/core/project";
+
+const { dirname, isAbsolute, join, resolve } = nodePath;
 
 /** Files larger than this are never edited. */
 export const AGENT_FILE_MAX_BYTES = 1024 * 1024;
@@ -85,7 +88,10 @@ export const readAgentFile = (path: string): AgentFileRead => {
   try {
     stat = statSync(target);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (
+      (error instanceof Error && "code" in error ? error : undefined)?.code ===
+      "ENOENT"
+    ) {
       return { kind: "missing", path, target };
     }
     return { kind: "refused", path, target, reason: describeFsError(error) };
@@ -119,7 +125,7 @@ export const readAgentFile = (path: string): AgentFileRead => {
     bytes[0] === 0xef &&
     bytes[1] === 0xbb &&
     bytes[2] === 0xbf;
-  if (text.charCodeAt(0) === 0xfe_ff) {
+  if ((text.codePointAt(0) ?? Number.NaN) === 0xfe_ff) {
     text = text.slice(1);
   }
   return {
@@ -127,7 +133,7 @@ export const readAgentFile = (path: string): AgentFileRead => {
     path,
     target,
     text,
-    mode: stat.mode & 0o777,
+    mode: stat.mode % 512,
     crlf: dominantCrlf(text),
     bom,
     linked,
@@ -135,11 +141,11 @@ export const readAgentFile = (path: string): AgentFileRead => {
 };
 
 /** More CRLF than lone LF line endings. */
-export function dominantCrlf(text: string): boolean {
+export const dominantCrlf = (text: string): boolean => {
   const crlf = (text.match(/\r\n/gu) ?? []).length;
   const lf = (text.match(/\n/gu) ?? []).length - crlf;
   return crlf > lf;
-}
+};
 
 /** `text` in a file that read as `read`: its BOM back. */
 export const withBom = (text: string, bom: boolean): string =>
@@ -177,8 +183,9 @@ export const writeAgentFileAtomic = (
 };
 
 /** A short, plain reason for a file-system error. */
-export function describeFsError(error: unknown): string {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+export const describeFsError = (error: unknown): string => {
+  const code = (error instanceof Error && "code" in error ? error : undefined)
+    ?.code;
   if (code === "EACCES" || code === "EPERM") {
     return "permission denied";
   }
@@ -195,12 +202,14 @@ export function describeFsError(error: unknown): string {
     return "a folder on its path is a file";
   }
   return error instanceof Error ? error.message : String(error);
-}
+};
 
 /** The indentation a JSON file uses (its first indented line), two spaces by default. */
 export const jsonIndentOf = (text: string): string | number => {
-  const match = /\n([ \t]+)["}\]]/u.exec(text.replaceAll("\r\n", "\n"));
-  if (!match?.[1]) {
+  const match = /\n(?<capture1>[ \t]+)["}\]]/u.exec(
+    text.replaceAll("\r\n", "\n")
+  );
+  if (!hasValue(match?.[1])) {
     return 2;
   }
   return match[1].includes("\t") ? "\t" : match[1].length;
@@ -240,5 +249,5 @@ export const stripJsonComments = (text: string): string => {
     out += ch;
     i += 1;
   }
-  return out.replaceAll(/,(\s*[}\]])/gu, "$1");
+  return out.replaceAll(/,(?<capture1>\s*[}\]])/gu, "$1");
 };

@@ -1,13 +1,3 @@
-/**
- * Several files reviewed as one (`annotate-bundle`), driven over HTTP against
- * a real annotate server. Shared by the Bun suite (annotate-bundle.test.ts)
- * and the Pi mirror (apps/pi-extension/server/server-annotate-bundle.test.ts),
- * so both runtimes answer the same scenarios.
- *
- * Every test runs under a temp PLANNOTATOR_DATA_DIR; nothing touches the
- * real ~/.plannotator.
- */
-
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   mkdirSync,
@@ -18,10 +8,26 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+/**
+ * Several files reviewed as one (`annotate-bundle`), driven over HTTP against
+ * a real annotate server. Shared by the Bun suite (annotate-bundle.test.ts)
+ * and the Pi mirror (apps/pi-extension/server/server-annotate-bundle.test.ts),
+ * so both runtimes answer the same scenarios.
+ *
+ * Every test runs under a temp PLANNOTATOR_DATA_DIR; nothing touches the
+ * real ~/.plannotator.
+ */
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
+import { z } from "zod";
 
 import type { AnnotateBundleFile } from "../shared/annotate-bundle.ts";
+import { registerCases, textValue, fields, defined } from "./test-values";
+
+const { join } = nodePath;
 
 export interface BundleScenarioServer {
   url: string;
@@ -57,7 +63,7 @@ const comment = (id: string, documentPath?: string) => ({
   text: id,
   originalText: "Body",
   createdA: 1,
-  ...(documentPath ? { documentPath } : {}),
+  ...(hasValue(documentPath) ? { documentPath } : {}),
 });
 
 const idsOf = (body: { annotations?: { id: string }[] }) =>
@@ -109,9 +115,9 @@ export const defineAnnotateBundleScenarios = (
       }
       for (const key of ENV_KEYS) {
         if (saved[key] === undefined) {
-          delete process.env[key];
+          Reflect.deleteProperty(process.env, key);
         } else {
-          process.env[key] = saved[key]!;
+          process.env[key] = defined(saved[key]);
         }
       }
       rmSync(root, { recursive: true, force: true });
@@ -132,25 +138,32 @@ export const defineAnnotateBundleScenarios = (
         mode: "annotate-bundle",
         bundleFiles: files(),
         project: "bundle-scenarios",
-        ...(hostControlToken ? { hostControlToken } : {}),
+        ...(hasValue(hostControlToken) ? { hostControlToken } : {}),
       });
       servers.push(server);
       return server;
     };
 
-    const post = (server: BundleScenarioServer, path: string, body: unknown) =>
-      fetch(`${server.url}${path}`, {
+    const post = async (
+      server: BundleScenarioServer,
+      path: string,
+      body: unknown
+    ) =>
+      await fetch(`${server.url}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
 
-    const doc = (server: BundleScenarioServer, path: string) =>
-      fetch(`${server.url}/api/doc?path=${encodeURIComponent(path)}&doc=1`);
+    const doc = async (server: BundleScenarioServer, path: string) =>
+      await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(path)}&doc=1`
+      );
 
     test("/api/plan names the files in the given order, with their render modes", async () => {
       const server = await openBundle();
-      const plan = await (await fetch(`${server.url}/api/plan`)).json();
+      const response2 = await fetch(`${server.url}/api/plan`);
+      const plan = fields(await response2.json());
       expect(plan.mode).toBe("annotate-bundle");
       expect(plan.bundle).toEqual(files());
       // Labels are relative to the deepest directory holding every file.
@@ -161,13 +174,16 @@ export const defineAnnotateBundleScenarios = (
 
     test("each listed file is served the way it renders alone", async () => {
       const server = await openBundle();
-      const html = await (await doc(server, mock)).json();
+      const response3 = await doc(server, mock);
+      const html = fields(await response3.json());
       expect(html.renderAs).toBe("html");
       expect(html.rawHtml).toContain("<h1>Mock</h1>");
-      const markdown = await (await doc(server, spec)).json();
+      const response4 = await doc(server, spec);
+      const markdown = fields(await response4.json());
       expect(markdown.renderAs).toBe("markdown");
       expect(markdown.markdown).toContain("Body of the spec.");
-      const diagram = await (await doc(server, flow)).json();
+      const response5 = await doc(server, flow);
+      const diagram = fields(await response5.json());
       expect(diagram.renderAs).toBe("mermaid");
     });
 
@@ -181,8 +197,10 @@ export const defineAnnotateBundleScenarios = (
         `${server.url}/api/doc?path=unlisted.md&base=${encodeURIComponent(join(root, "work/docs"))}`
       );
       expect(linked.status).toBe(200);
-      expect((await linked.json()).filepath).toBe(sibling);
-      expect((await doc(server, outside)).status).toBe(403);
+      const payload = fields(await linked.json());
+      expect(payload.filepath).toBe(sibling);
+      const response6 = await doc(server, outside);
+      expect(response6.status).toBe(403);
     });
 
     test("the host's status lists the bundle's files in order", async () => {
@@ -191,7 +209,8 @@ export const defineAnnotateBundleScenarios = (
         headers: { Authorization: `Bearer ${HOST_TOKEN}` },
       });
       expect(status.status).toBe(200);
-      expect((await status.json()).documents).toEqual([mock, spec, flow]);
+      const payload2 = fields(await status.json());
+      expect(payload2.documents).toEqual([mock, spec, flow]);
     });
 
     // The failure: the CLI accepts a symlinked file, then /api/doc refuses
@@ -213,18 +232,19 @@ export const defineAnnotateBundleScenarios = (
       servers.push(server);
       const served = await doc(server, link);
       expect(served.status).toBe(200);
-      expect((await served.json()).markdown).toContain("Linked body.");
+      const payload3 = fields(await served.json());
+      expect(payload3.markdown).toContain("Linked body.");
     });
 
     // Edit Mode: a bundle is several single-file sessions in one review, so
     // each listed file saves back to disk the way it would opened alone.
-    const save = (
+    const save = async (
       server: BundleScenarioServer,
       path: string,
       text: string,
       baseHash: string
     ) =>
-      post(server, "/api/source/save", {
+      await post(server, "/api/source/save", {
         path,
         text,
         baseHash,
@@ -233,7 +253,8 @@ export const defineAnnotateBundleScenarios = (
 
     test("a bundle file saves", async () => {
       const server = await openBundle();
-      const served = await (await doc(server, spec)).json();
+      const response7 = await doc(server, spec);
+      const served = fields(await response7.json());
       expect(served.sourceSave).toMatchObject({
         enabled: true,
         scope: "folder-file",
@@ -243,19 +264,25 @@ export const defineAnnotateBundleScenarios = (
         server,
         spec,
         "# Spec\n\nEdited body.\n",
-        served.sourceSave.hash
+        textValue(fields(served.sourceSave).hash)
       );
       expect(response.status).toBe(200);
-      expect((await response.json()).ok).toBe(true);
+      const payload4 = fields(await response.json());
+      expect(payload4.ok).toBe(true);
       expect(readFileSync(spec, "utf-8")).toBe("# Spec\n\nEdited body.\n");
       // A stale base is a conflict, never an overwrite.
-      const stale = await save(server, spec, "lost", served.sourceSave.hash);
+      const stale = await save(
+        server,
+        spec,
+        "lost",
+        textValue(fields(served.sourceSave).hash)
+      );
       expect(stale.status).toBe(409);
       expect(readFileSync(spec, "utf-8")).toBe("# Spec\n\nEdited body.\n");
       // Raw HTML stays read-only, as it is for a single file.
-      expect((await (await doc(server, mock)).json()).sourceSave).toMatchObject(
-        { enabled: false }
-      );
+      const response8 = await doc(server, mock);
+      const payload5 = fields(await response8.json());
+      expect(payload5.sourceSave).toMatchObject({ enabled: false });
     });
 
     test("a path outside the bundle is refused (403)", async () => {
@@ -264,15 +291,22 @@ export const defineAnnotateBundleScenarios = (
       const server = await openBundle();
       // A document linked from a bundle file is served, but read-only, exactly
       // as a document linked from a single file is.
-      const linked = await (await doc(server, sibling)).json();
-      expect(linked.sourceSave?.enabled ?? false).toBe(false);
-      const { hash } = (await (await doc(server, spec)).json()).sourceSave;
-      for (const target of [
+      const response9 = await doc(server, sibling);
+      const linked = fields(await response9.json());
+      expect(
+        (linked.sourceSave === undefined
+          ? false
+          : fields(linked.sourceSave).enabled) ?? false
+      ).toBe(false);
+      const response10 = await doc(server, spec);
+      const payload6 = fields(await response10.json());
+      const hash = textValue(fields(payload6.sourceSave).hash);
+      for await (const target of inOrder([
         sibling,
         outside,
         join(root, "work/docs/new.md"),
         "../elsewhere.md",
-      ]) {
+      ])) {
         const response = await save(server, target, "# Overwritten\n", hash);
         expect(response.status).toBe(403);
       }
@@ -305,17 +339,18 @@ export const defineAnnotateBundleScenarios = (
         ],
       });
       servers.push(server);
-      const served = await (await doc(server, link)).json();
+      const response11 = await doc(server, link);
+      const served = fields(await response11.json());
       // The capability names the file the link points to.
       expect(served.sourceSave).toMatchObject({ enabled: true, path: real });
       const viaLink = await save(
         server,
         link,
         "# Real\n\nEdited through the link.\n",
-        served.sourceSave.hash
+        textValue(fields(served.sourceSave).hash)
       );
       expect(viaLink.status).toBe(200);
-      const after = await viaLink.json();
+      const after = fields(await viaLink.json());
       expect(readFileSync(real, "utf-8")).toBe(
         "# Real\n\nEdited through the link.\n"
       );
@@ -324,41 +359,49 @@ export const defineAnnotateBundleScenarios = (
         server,
         real,
         "# Real\n\nAgain.\n",
-        after.hash
+        textValue(after.hash)
       );
       expect(viaReal.status).toBe(200);
       expect(readFileSync(real, "utf-8")).toBe("# Real\n\nAgain.\n");
       // The link's directory on the far side is not the bundle: its other files stay read-only.
-      expect(
-        (await save(server, other, "# Overwritten\n", after.hash)).status
-      ).toBe(403);
+      const response12 = await save(
+        server,
+        other,
+        "# Overwritten\n",
+        textValue(after.hash)
+      );
+      expect(response12.status).toBe(403);
       expect(readFileSync(other, "utf-8")).toBe("# Other\n");
     });
 
     // The guards every state-changing endpoint carries, on source save too.
-    const saveWith = (
+    const saveWith = async (
       server: BundleScenarioServer,
       body: Record<string, unknown>,
       headers: Record<string, string> = {}
     ) =>
-      fetch(`${server.url}/api/source/save`, {
+      await fetch(`${server.url}/api/source/save`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify(body),
       });
-    const specHash = async (server: BundleScenarioServer) =>
-      (await (await doc(server, spec)).json()).sourceSave.hash as string;
+    const specHash = async (server: BundleScenarioServer) => {
+      const response17 = await doc(server, spec);
+      return z
+        .string()
+        .parse(fields(fields(await response17.json()).sourceSave).hash);
+    };
     const original = "# Spec\n\nBody of the spec.\n";
 
     test("a cross-origin save is refused (403) and writes nothing", async () => {
       const server = await openBundle();
       const hash = await specHash(server);
-      for (const headers of [
+      for await (const headers of inOrder<Record<string, string>>([
         { Origin: "https://evil.example" },
         { Origin: "null" },
         { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
         { "Sec-Fetch-Site": "same-site", Origin: "http://localhost:1" },
-      ] as Record<string, string>[]) {
+      ])) {
         const response = await saveWith(
           server,
           { path: spec, text: "# Pwned\n", baseHash: hash },
@@ -383,7 +426,8 @@ export const defineAnnotateBundleScenarios = (
 
     test("a save from a tab of another session (serverSession mismatch) is refused (409)", async () => {
       const server = await openBundle();
-      const plan = await (await fetch(`${server.url}/api/plan`)).json();
+      const response13 = await fetch(`${server.url}/api/plan`);
+      const plan = fields(await response13.json());
       expect(typeof plan.serverSession).toBe("string");
       const hash = await specHash(server);
       const stale = await saveWith(server, {
@@ -393,7 +437,8 @@ export const defineAnnotateBundleScenarios = (
         serverSession: "0".repeat(32),
       });
       expect(stale.status).toBe(409);
-      expect((await stale.json()).code).toBe("session_mismatch");
+      const payload7 = fields(await stale.json());
+      expect(payload7.code).toBe("session_mismatch");
       expect(readFileSync(spec, "utf-8")).toBe(original);
       // This session's own nonce saves.
       const own = await saveWith(server, {
@@ -406,32 +451,39 @@ export const defineAnnotateBundleScenarios = (
       expect(readFileSync(spec, "utf-8")).toBe("# Spec\n\nOwn.\n");
     });
 
-    for (const [label, decide] of [
+    registerCases(
       [
-        "feedback",
-        (server: BundleScenarioServer) =>
-          post(server, "/api/feedback", { feedback: "Done", annotations: [] }),
-      ],
-      [
-        "Close",
-        (server: BundleScenarioServer) =>
-          fetch(`${server.url}/api/exit`, { method: "POST" }),
-      ],
-    ] as const) {
-      test(`a save after the review is decided (${label}) is refused (409)`, async () => {
-        const server = await openBundle();
-        const hash = await specHash(server);
-        expect((await decide(server)).ok).toBe(true);
-        const late = await saveWith(server, {
-          path: spec,
-          text: "# Late\n",
-          baseHash: hash,
+        [
+          "feedback",
+          async (server: BundleScenarioServer) =>
+            await post(server, "/api/feedback", {
+              feedback: "Done",
+              annotations: [],
+            }),
+        ],
+        [
+          "Close",
+          async (server: BundleScenarioServer) =>
+            await fetch(`${server.url}/api/exit`, { method: "POST" }),
+        ],
+      ] as const,
+      ([label, decide]) => {
+        test(`a save after the review is decided (${label}) is refused (409)`, async () => {
+          const server = await openBundle();
+          const hash = await specHash(server);
+          const response14 = await decide(server);
+          expect(response14.ok).toBe(true);
+          const late = await saveWith(server, {
+            path: spec,
+            text: "# Late\n",
+            baseHash: hash,
+          });
+          expect(late.status).toBe(409);
+          expect(await late.json()).toMatchObject({ ok: false, decided: true });
+          expect(readFileSync(spec, "utf-8")).toBe(original);
         });
-        expect(late.status).toBe(409);
-        expect(await late.json()).toMatchObject({ ok: false, decided: true });
-        expect(readFileSync(spec, "utf-8")).toBe(original);
-      });
-    }
+      }
+    );
 
     test("a bundle file swapped for a symlink after the review opened is refused (403)", async () => {
       mkdirSync(join(root, "outside"), { recursive: true });
@@ -473,28 +525,26 @@ export const defineAnnotateBundleScenarios = (
       expect(readFileSync(spec, "utf-8")).toBe("# Back\n");
       // A file that never belonged to the bundle is not created beside it.
       const stranger = join(root, "work/docs/new.md");
-      expect(
-        (
-          await saveWith(server, {
-            path: stranger,
-            text: "# New\n",
-            baseHash: hash,
-            allowMissingBase: true,
-          })
-        ).status
-      ).toBe(403);
+      const response15 = await saveWith(server, {
+        path: stranger,
+        text: "# New\n",
+        baseHash: hash,
+        allowMissingBase: true,
+      });
+      expect(response15.status).toBe(403);
     });
 
     test("each text file's version history is saved when the review opens", async () => {
       const server = await openBundle();
-      const versions = async (path: string) =>
-        (
-          await (
-            await fetch(
-              `${server.url}/api/plan/versions?path=${encodeURIComponent(path)}`
-            )
-          ).json()
-        ).versions as unknown[];
+      const versions = async (path: string) => {
+        const response18 = await fetch(
+          `${server.url}/api/plan/versions?path=${encodeURIComponent(path)}`
+        );
+        return z
+          .unknown()
+          .array()
+          .parse(fields(await response18.json()).versions);
+      };
       // Never opened through /api/doc, yet saved.
       expect(await versions(spec)).toHaveLength(1);
       expect(await versions(flow)).toHaveLength(1);
@@ -521,7 +571,7 @@ export const defineAnnotateBundleScenarios = (
         .trim()
         .split("\n");
       expect(index).toHaveLength(1);
-      const record = JSON.parse(index[0] ?? "");
+      const record = fields(JSON.parse(index[0] ?? ""));
       expect(record.surface).toBe("annotate-bundle");
       expect(record.target).toEqual({
         documents: [
@@ -534,10 +584,10 @@ export const defineAnnotateBundleScenarios = (
 
     test("a file's comments follow it from the bundle into a session on the file alone", async () => {
       const bundle = await openBundle();
-      const saved = await post(bundle, "/api/draft/document", {
+      const savedDraft = await post(bundle, "/api/draft/document", {
         documents: [{ path: spec, annotations: [comment("from-bundle")] }],
       });
-      expect(saved.ok).toBe(true);
+      expect(savedDraft.ok).toBe(true);
       bundle.stop();
       servers.splice(servers.indexOf(bundle), 1);
 
@@ -546,13 +596,23 @@ export const defineAnnotateBundleScenarios = (
         filePath: spec,
       });
       servers.push(alone);
+      const response16 = await fetch(`${alone.url}/api/draft`);
       expect(
-        idsOf(await (await fetch(`${alone.url}/api/draft`)).json())
+        idsOf(
+          z
+            .looseObject({
+              annotations: z
+                .array(z.object({ id: z.string() }))
+                .optional()
+                .default([]),
+            })
+            .parse(await response16.json())
+        )
       ).toEqual(["from-bundle"]);
     });
 
-    test("a bundle of fewer than two files is refused at startup", async () => {
-      await expect(
+    test("a bundle of fewer than two files is refused at startup", () => {
+      expect(
         start({
           markdown: "",
           filePath: root,

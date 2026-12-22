@@ -44,7 +44,8 @@ const makeRunner = (responses: {
     if (args.includes("off")) {
       const { off } = responses;
       if (typeof off === "function") {
-        return off(offCalls++);
+        offCalls += 1;
+        return off(offCalls - 1);
       }
       return off ?? { status: 0, stdout: "", stderr: "" };
     }
@@ -262,16 +263,17 @@ describe("disableTailscaleServe", () => {
   });
 });
 
+const mapped = (proxy: string) =>
+  JSON.stringify({
+    TCP: { "8443": { HTTPS: true } },
+    Web: {
+      "vps-1.tail1234.ts.net:8443": { Handlers: { "/": { Proxy: proxy } } },
+    },
+  });
+
 describe("enableTailscaleServe for the Inbox (8443, persisted, re-pointed)", () => {
   const INBOX_OUTPUT =
     "Available within your tailnet:\n\nhttps://vps-1.tail1234.ts.net:8443/\n|-- proxy http://127.0.0.1:52900\n";
-  const mapped = (proxy: string) =>
-    JSON.stringify({
-      TCP: { "8443": { HTTPS: true } },
-      Web: {
-        "vps-1.tail1234.ts.net:8443": { Handlers: { "/": { Proxy: proxy } } },
-      },
-    });
 
   test("re-points its own mapping from the last run's port and keeps it past exit", () => {
     const { runner, calls } = makeRunner({

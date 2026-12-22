@@ -1,25 +1,62 @@
 // Runs under Node.js, not Bun: it hosts node-pty, a native addon Bun can't
 // load. The parent Bun server spawns this sidecar (see agent-terminal-runtime.ts).
 import { createServer } from "node:http";
+/** @param {string|undefined} value Environment setting */
+const nonEmpty = (value) => (value === "" ? undefined : value);
 
 const webtuiCoreUrl =
-  process.env.PLANNOTATOR_AGENT_WEBTUI_CORE_URL || "@plannotator/webtui/core";
+  nonEmpty(process.env.PLANNOTATOR_AGENT_WEBTUI_CORE_URL) ??
+  "@plannotator/webtui/core";
 const webtuiServerUrl =
-  process.env.PLANNOTATOR_AGENT_WEBTUI_SERVER_URL ||
+  nonEmpty(process.env.PLANNOTATOR_AGENT_WEBTUI_SERVER_URL) ??
   "@plannotator/webtui/server";
-const { buildAgentLaunchPlan, listBuiltInAgents } = await import(webtuiCoreUrl);
-const { createNodePtyWebSocketServer, NodePtyBackend } = await import(
-  webtuiServerUrl
-);
+/** @typedef {typeof import("@plannotator/webtui/core")} WebCore */
+/** @typedef {typeof import("@plannotator/webtui/server")} WebServer */
+/** @typedef {InstanceType<WebServer["NodePtyBackend"]>} Backend */
+/** @typedef {Parameters<Backend["spawn"]>[0]} Options */
+/** @typedef {Awaited<ReturnType<Backend["spawn"]>>} Session */
+/** @typedef {Parameters<Session["onExit"]>[0]} ExitHandler */
+/** @param {unknown} mod Imported WebTUI core module
+ * @returns {mod is WebCore} Whether the launch API is present
+ */
+const isCore = (mod) =>
+  typeof mod === "object" &&
+  mod !== null &&
+  "buildAgentLaunchPlan" in mod &&
+  typeof mod.buildAgentLaunchPlan === "function" &&
+  "listBuiltInAgents" in mod &&
+  typeof mod.listBuiltInAgents === "function";
+/** @param {unknown} mod Imported WebTUI server module
+ * @returns {mod is WebServer} Whether the backend API is present
+ */
+const isServer = (mod) =>
+  typeof mod === "object" &&
+  mod !== null &&
+  "NodePtyBackend" in mod &&
+  typeof mod.NodePtyBackend === "function" &&
+  "createNodePtyWebSocketServer" in mod &&
+  typeof mod.createNodePtyWebSocketServer === "function";
+/** @type {unknown} */
+const coreModule = await import(webtuiCoreUrl);
+/** @type {unknown} */
+const serverModule = await import(webtuiServerUrl);
+if (!isCore(coreModule) || !isServer(serverModule)) {
+  throw new Error("Invalid terminal runtime");
+}
+const { buildAgentLaunchPlan, listBuiltInAgents } = coreModule;
+const { createNodePtyWebSocketServer, NodePtyBackend } = serverModule;
 
-const cwd = process.env.PLANNOTATOR_AGENT_CWD || process.cwd();
+const cwd = nonEmpty(process.env.PLANNOTATOR_AGENT_CWD) ?? process.cwd();
 const wsPath =
-  process.env.PLANNOTATOR_AGENT_WS_PATH || "/api/agent-terminal/pty";
+  nonEmpty(process.env.PLANNOTATOR_AGENT_WS_PATH) ?? "/api/agent-terminal/pty";
+/** @type {Set<string>} */
 const allowedAgents = new Set(listBuiltInAgents());
+/** @type {Set<Session>} */
 const sessions = new Set();
 let spawnInFlight = false;
 
 const baseBackend = new NodePtyBackend();
+/** @type {Pick<Backend, "spawn">} */
 const backend = {
   async spawn(options) {
     if (spawnInFlight || sessions.size > 0) {
@@ -30,7 +67,9 @@ const backend = {
     try {
       const session = wrapPtySession(await baseBackend.spawn(normalized));
       sessions.add(session);
-      session.onExit(() => sessions.delete(session));
+      session.onExit(() => {
+        sessions.delete(session);
+      });
       return session;
     } finally {
       spawnInFlight = false;
@@ -50,7 +89,7 @@ const ptyServer = createNodePtyWebSocketServer({
 
 server.listen(0, "127.0.0.1", () => {
   const address = server.address();
-  if (!address || typeof address === "string") {
+  if (address === null || typeof address === "string") {
     writeReady({
       ok: false,
       error: "Agent terminal sidecar did not bind a TCP port.",
@@ -67,14 +106,9 @@ server.on("error", (err) => {
   });
 });
 
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
-process.stdin.resume();
-process.stdin.on("end", shutdown);
-process.stdin.on("close", shutdown);
-
-function normalizeSpawnOptions(options) {
-  if (!options.agent) {
+/** @param {Options} options Requested launch options */
+const normalizeSpawnOptions = (options) => {
+  if (options.agent === undefined || options.agent === "") {
     throw new Error("Agent terminal requires a built-in WebTUI agent.");
   }
   if (!allowedAgents.has(options.agent)) {
@@ -84,6 +118,7 @@ function normalizeSpawnOptions(options) {
     agent: options.agent,
     allowEmptyPromptLaunch: true,
   });
+  /** @type {Options} */
   const normalized = {
     agent: launch.agent,
     command: launch.command,
@@ -105,20 +140,24 @@ function normalizeSpawnOptions(options) {
     normalized.preflightTrust = launch.preflightTrust;
   }
   return normalized;
-}
+};
 
-function normalizeTerminalDimension(value) {
-  if (!Number.isInteger(value) || value <= 0) {
-    return;
-  }
-  return Math.min(value, 1000);
-}
+/** @param {unknown} value Requested terminal size */
+const normalizeTerminalDimension = (value) =>
+  typeof value === "number" && Number.isInteger(value) && value > 0
+    ? Math.min(value, 1000)
+    : undefined;
 
-function wrapPtySession(session) {
+/** @param {Session} session Native session
+ * @returns {Session} Session with managed cleanup */
+const wrapPtySession = (session) => {
   let exited = false;
+  /** @type {Set<ExitHandler>} */
   const exitListeners = new Set();
+  /** @type {null | (()=>void)} */
   let underlyingExitUnsubscribe = null;
 
+  /** @type {ExitHandler} */
   const markExited = (exit) => {
     if (exited) {
       return;
@@ -168,48 +207,53 @@ function wrapPtySession(session) {
         markClosed();
       }
     },
-    onData(callback) {
-      return session.onData(callback);
+    onData(listener) {
+      return session.onData(listener);
     },
-    onExit(callback) {
-      exitListeners.add(callback);
-      if (!underlyingExitUnsubscribe) {
-        underlyingExitUnsubscribe = session.onExit(markExited);
-      }
-      return () => exitListeners.delete(callback);
+    onExit(listener) {
+      exitListeners.add(listener);
+      underlyingExitUnsubscribe ??= session.onExit(markExited);
+      return () => {
+        exitListeners.delete(listener);
+      };
     },
-    getForegroundProcess: session.getForegroundProcess
-      ? async () => {
-          if (exited || !session.getForegroundProcess) {
-            return null;
-          }
-          try {
-            return await session.getForegroundProcess();
-          } catch {
-            return null;
-          }
+    ...(session.getForegroundProcess
+      ? {
+          getForegroundProcess: async () => {
+            if (exited || !session.getForegroundProcess) {
+              return null;
+            }
+            try {
+              return await session.getForegroundProcess();
+            } catch {
+              return null;
+            }
+          },
         }
-      : undefined,
-    hasChildProcesses: session.hasChildProcesses
-      ? async () => {
-          if (exited || !session.hasChildProcesses) {
-            return false;
-          }
-          try {
-            return await session.hasChildProcesses();
-          } catch {
-            return false;
-          }
+      : {}),
+    ...(session.hasChildProcesses
+      ? {
+          hasChildProcesses: async () => {
+            if (exited || !session.hasChildProcesses) {
+              return false;
+            }
+            try {
+              return await session.hasChildProcesses();
+            } catch {
+              return false;
+            }
+          },
         }
-      : undefined,
+      : {}),
   };
-}
+};
 
-function writeReady(payload) {
+/** @param {unknown} payload Startup result */
+const writeReady = (payload) => {
   process.stdout.write(`${JSON.stringify(payload)}\n`);
-}
+};
 
-function shutdown() {
+const shutdown = () => {
   for (const session of sessions) {
     try {
       session.kill();
@@ -218,7 +262,15 @@ function shutdown() {
     }
   }
   sessions.clear();
-  void ptyServer.close().catch(() => {});
+  void ptyServer.close().catch(() => {
+    /* Nothing to do. */
+  });
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 250).unref();
-}
+};
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
+process.stdin.resume();
+process.stdin.on("end", shutdown);
+process.stdin.on("close", shutdown);
+export default server;

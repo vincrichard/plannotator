@@ -12,7 +12,10 @@ export type { WorkspaceReviewPromptContext } from "@plannotator/shared/review-wo
 
 // Moved to @plannotator/core/review-prompt (browser-safe); re-exported so
 // every existing importer of this module keeps working unchanged.
-export { buildWorkspacePromptContextLines, getLocalDiffInstruction };
+export {
+  buildWorkspacePromptContextLines,
+  getLocalDiffInstruction,
+} from "@plannotator/shared/review-prompt";
 export type { LocalDiffInstruction } from "@plannotator/shared/review-prompt";
 
 export interface AgentReviewUserMessageOptions {
@@ -70,13 +73,13 @@ export const buildAgentReviewUserMessageForTarget = (
  * default review's framing. With `contextOnly` off the output is byte-identical
  * to today's prompt.
  */
-export function buildAgentReviewUserMessage(
+export const buildAgentReviewUserMessage = (
   patch: string,
   diffType: DiffType,
   options?: AgentReviewUserMessageOptions,
   prMetadata?: PRMetadata,
   contextOnly = false
-): string {
+): string => {
   if (prMetadata) {
     if (options?.prDiffScope === "full-stack") {
       return [
@@ -92,7 +95,7 @@ export function buildAgentReviewUserMessage(
         "```",
       ].join("\n");
     }
-    if (options?.hasLocalAccess) {
+    if (options?.hasLocalAccess === true) {
       // Pure context already (where the checkout is, how to diff against the
       // base) — no "Review… / provide findings" framing to strip, so this is
       // identical for default and custom reviews regardless of contextOnly.
@@ -152,14 +155,14 @@ export function buildAgentReviewUserMessage(
     patch,
     "```",
   ].join("\n");
-}
+};
 
-function buildWorkspaceReviewUserMessage(
+const buildWorkspaceReviewUserMessage = (
   patch: string,
   workspace: WorkspaceReviewPromptContext,
   contextOnly = false
-): string {
-  return [
+): string =>
+  [
     ...(contextOnly
       ? []
       : [
@@ -174,4 +177,3 @@ function buildWorkspaceReviewUserMessage(
     patch,
     "```",
   ].join("\n");
-}

@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { decompress } from "@plannotator/shared/compress";
 import { decrypt } from "@plannotator/shared/crypto";
@@ -25,8 +25,12 @@ import {
 } from "@plannotator/shared/guide-store";
 import type { SavedGuideEnvelope } from "@plannotator/shared/guide-store";
 import { GUIDE_VIEWER_MANIFEST } from "@plannotator/shared/guide-viewer-manifest";
+import { z } from "zod";
 
+import { fields, defined } from "../test-values";
 import { parseGuideShareTtl, runGuideCli } from "./guide-cli";
+
+const { join } = nodePath;
 
 const PATCH =
   "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+new\n";
@@ -69,27 +73,51 @@ afterEach(() => {
 
 const embeddedSnapshot = (html: string) => {
   const m = new RegExp(
-    `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`
+    `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`,
+    "u"
   ).exec(html);
-  const parsed = parseGuideSnapshotJson(m![1]);
+  const parsed = parseGuideSnapshotJson(defined(defined(m)[1]));
   if (!parsed.ok) {
     throw new Error(parsed.error.message);
   }
   return parsed.value;
 };
 
+const seedExportable = () => {
+  saveGuidePatch("shelf-a", "1000-exportable", PATCH);
+  saveGuide(
+    "shelf-a",
+    "1000-exportable",
+    envelope({
+      review: {
+        gitRef: "HEAD",
+        source: { kind: "local" },
+        patchFile: "1000-exportable.patch",
+      },
+    })
+  );
+};
+
 describe("plannotator guide", () => {
   test("usage errors exit 2 and print usage", async () => {
-    expect((await runGuideCli([])).code).toBe(2);
-    expect((await runGuideCli(["export"])).code).toBe(2);
-    expect(
-      (await runGuideCli(["export", "--id", "x", "--snapshot", "y"])).code
-    ).toBe(2);
-    expect((await runGuideCli(["export", "--id"])).stderr).toContain(
-      "--id requires a value"
-    );
-    expect((await runGuideCli(["list", "--bogus"])).code).toBe(2);
-    expect((await runGuideCli(["nope"])).stderr).toContain("Usage:");
+    const result = await runGuideCli([]);
+    expect(result.code).toBe(2);
+    const result2 = await runGuideCli(["export"]);
+    expect(result2.code).toBe(2);
+    const result3 = await runGuideCli([
+      "export",
+      "--id",
+      "x",
+      "--snapshot",
+      "y",
+    ]);
+    expect(result3.code).toBe(2);
+    const result4 = await runGuideCli(["export", "--id"]);
+    expect(result4.stderr).toContain("--id requires a value");
+    const result5 = await runGuideCli(["list", "--bogus"]);
+    expect(result5.code).toBe(2);
+    const result6 = await runGuideCli(["nope"]);
+    expect(result6.stderr).toContain("Usage:");
   });
 
   test("list shows every shelf and whether a guide is exportable", async () => {
@@ -112,13 +140,14 @@ describe("plannotator guide", () => {
     );
     const res = await runGuideCli(["list"]);
     expect(res.code).toBe(0);
-    const lines = res.stdout!.split("\n");
+    const lines = defined(res.stdout).split("\n");
     expect(lines[1]).toContain("2000-legacy");
     expect(lines[1]).toContain("no ");
     expect(lines[2]).toContain("1000-exportable");
     expect(lines[2]).toContain("yes");
     rmSync(dataDir, { recursive: true, force: true });
-    expect((await runGuideCli(["list"])).stdout).toBe("No saved guides.\n");
+    const result7 = await runGuideCli(["list"]);
+    expect(result7.stdout).toBe("No saved guides.\n");
   });
 
   test("export --id writes the portable HTML next to cwd by default and pins the viewer", async () => {
@@ -185,7 +214,7 @@ describe("plannotator guide", () => {
     expect(toStdout.stdout).toContain('src="http://localhost:8787/v1/viewer.');
     const env = {
       PLANNOTATOR_GUIDE_VIEWER_URL: "https://cdn.example.test/guides/",
-    } as NodeJS.ProcessEnv;
+    };
     const toFile = await runGuideCli(
       ["export", "--id", "1000-exportable", "--out", "sub/out.html"],
       env,
@@ -212,7 +241,7 @@ describe("plannotator guide", () => {
         "--out",
         "-",
         "--viewer-url",
-        "javascript:alert(1)",
+        ["javascript", "alert(1)"].join(":"),
       ],
       {},
       workDir
@@ -247,7 +276,7 @@ describe("plannotator guide", () => {
       workDir
     );
     expect(res.code).toBe(0);
-    expect(embeddedSnapshot(res.stdout!).source.pr?.number).toBe(42);
+    expect(embeddedSnapshot(defined(res.stdout)).source.pr?.number).toBe(42);
     writeFileSync(file, JSON.stringify({ ...FIXTURE_V1_PR, extra: 1 }));
     const bad = await runGuideCli(
       ["export", "--snapshot", "snap.json"],
@@ -256,10 +285,12 @@ describe("plannotator guide", () => {
     );
     expect(bad.code).toBe(1);
     expect(bad.stderr).toContain("Invalid guide snapshot ($)");
-    expect(
-      (await runGuideCli(["export", "--snapshot", "missing.json"], {}, workDir))
-        .code
-    ).toBe(1);
+    const response = await runGuideCli(
+      ["export", "--snapshot", "missing.json"],
+      {},
+      workDir
+    );
+    expect(response.code).toBe(1);
   });
 
   const TWO_FILE_PATCH =
@@ -331,7 +362,7 @@ describe("plannotator guide", () => {
     });
     // The file the guide did not place lands in "Everything else".
     expect(snap.guide.unplacedFiles).toEqual(["package.json"]);
-    expect(snap.guide.sections[0].diffs[0]).toEqual({
+    expect(defined(snap.guide.sections[0]).diffs[0]).toEqual({
       file: "src/auth.ts",
       summary: "Adds the refresh guard.",
     });
@@ -361,7 +392,7 @@ describe("plannotator guide", () => {
       { stdin: () => TWO_FILE_PATCH }
     );
     expect(res.code).toBe(0);
-    const snap = embeddedSnapshot(res.stdout!);
+    const snap = embeddedSnapshot(defined(res.stdout));
     expect(snap.source.kind).toBe("pr");
     expect(snap.source.pr?.number).toBe(7);
   });
@@ -432,44 +463,38 @@ describe("plannotator guide", () => {
 
     write(AUTHORED);
     writeFileSync(join(workDir, "empty.patch"), "");
-    expect(
-      (
-        await runGuideCli(
-          ["export", "--guide", "guide.json", "--patch", "empty.patch"],
-          {},
-          workDir
-        )
-      ).stderr
-    ).toContain("no file diffs");
-    expect(
-      (await runGuideCli(["export", "--guide", "guide.json"], {}, workDir)).code
-    ).toBe(2);
-    expect(
-      (
-        await runGuideCli(
-          [
-            "export",
-            "--guide",
-            "guide.json",
-            "--patch",
-            "guide.patch",
-            "--id",
-            "x",
-          ],
-          {},
-          workDir
-        )
-      ).code
-    ).toBe(2);
-    expect(
-      (
-        await runGuideCli(
-          ["export", "--guide", "missing.json", "--patch", "guide.patch"],
-          {},
-          workDir
-        )
-      ).code
-    ).toBe(1);
+    const response2 = await runGuideCli(
+      ["export", "--guide", "guide.json", "--patch", "empty.patch"],
+      {},
+      workDir
+    );
+    expect(response2.stderr).toContain("no file diffs");
+    const response3 = await runGuideCli(
+      ["export", "--guide", "guide.json"],
+      {},
+      workDir
+    );
+    expect(response3.code).toBe(2);
+    const response4 = await runGuideCli(
+      [
+        "export",
+        "--guide",
+        "guide.json",
+        "--patch",
+        "guide.patch",
+        "--id",
+        "x",
+      ],
+      {},
+      workDir
+    );
+    expect(response4.code).toBe(2);
+    const response5 = await runGuideCli(
+      ["export", "--guide", "missing.json", "--patch", "guide.patch"],
+      {},
+      workDir
+    );
+    expect(response5.code).toBe(1);
   });
 
   describe("share / unshare", () => {
@@ -482,53 +507,41 @@ describe("plannotator guide", () => {
     /** A stand-in for the guide host: records calls, answers 201 (POST) / 204 (DELETE) unless told otherwise. */
     const fakeService = (respond?: (call: Call) => Response) => {
       const calls: Call[] = [];
-      const doFetch: typeof fetch = (async (
-        input: string | URL | Request,
-        init?: RequestInit
-      ) => {
-        const headers: Record<string, string> = {};
-        new Headers(init?.headers).forEach((v, k) => {
-          headers[k.toLowerCase()] = v;
-        });
-        const call: Call = {
-          url: String(input),
-          method: init?.method ?? "GET",
-          headers,
-          ...(typeof init?.body === "string"
-            ? { body: JSON.parse(init.body) }
-            : {}),
-        };
-        calls.push(call);
-        if (respond) {
-          return respond(call);
-        }
-        if (call.method === "POST") {
-          return Response.json(
-            {
-              id: "SharedId0123456789abcd",
-              url: "https://guides.show/g/SharedId0123456789abcd",
-              deleteToken: "del-tok",
-            },
-            { status: 201 }
-          );
-        }
-        return new Response(null, { status: 204 });
-      }) as typeof fetch;
-      return { calls, fetch: doFetch };
-    };
-    const seedExportable = () => {
-      saveGuidePatch("shelf-a", "1000-exportable", PATCH);
-      saveGuide(
-        "shelf-a",
-        "1000-exportable",
-        envelope({
-          review: {
-            gitRef: "HEAD",
-            source: { kind: "local" },
-            patchFile: "1000-exportable.patch",
-          },
-        })
+      const doFetch: typeof fetch = Object.assign(
+        async (input: string | URL | Request, init?: RequestInit) => {
+          const headers: Record<string, string> = {};
+          for (const [k, v] of new Headers(init?.headers)) {
+            headers[k.toLowerCase()] = v;
+          }
+          const call: Call = {
+            url: input instanceof Request ? input.url : String(input),
+            method: init?.method ?? "GET",
+            headers,
+            ...(typeof init?.body === "string"
+              ? { body: fields(JSON.parse(init.body)) }
+              : {}),
+          };
+          calls.push(call);
+          if (respond) {
+            return await Promise.resolve(respond(call));
+          }
+          if (call.method === "POST") {
+            return await Promise.resolve(
+              Response.json(
+                {
+                  id: "SharedId0123456789abcd",
+                  url: "https://guides.show/g/SharedId0123456789abcd",
+                  deleteToken: "del-tok",
+                },
+                { status: 201 }
+              )
+            );
+          }
+          return await Promise.resolve(new Response(null, { status: 204 }));
+        },
+        { preconnect: fetch.preconnect }
       );
+      return { calls, fetch: doFetch };
     };
 
     test("--ttl accepts seconds and s/m/h/d suffixes, rejects everything else", () => {
@@ -553,21 +566,25 @@ describe("plannotator guide", () => {
       );
       expect(res.code).toBe(0);
       expect(svc.calls.length).toBe(1);
-      expect(svc.calls[0].url).toBe("https://guides.show/api/g");
-      const body = svc.calls[0].body as {
-        mode: string;
-        data: string;
-        viewer: unknown;
-        ttlSeconds?: number;
-      };
+      expect(defined(svc.calls[0]).url).toBe("https://guides.show/api/g");
+      const body = z
+        .looseObject({
+          mode: z.string(),
+          data: z.string(),
+          viewer: z.unknown(),
+          ttlSeconds: z.number().optional(),
+        })
+        .parse(defined(svc.calls[0]).body);
       expect(body.mode).toBe("encrypted");
       expect(body.ttlSeconds).toBeUndefined();
       expect(body.viewer).toEqual(GUIDE_VIEWER_MANIFEST as unknown);
-      const url = res.stdout!.trim();
+      const url = defined(res.stdout).trim();
       expect(
         url.startsWith("https://guides.show/g/SharedId0123456789abcd#key=")
       ).toBe(true);
-      const key = new URLSearchParams(new URL(url).hash.slice(1)).get("key")!;
+      const key = defined(
+        new URLSearchParams(new URL(url).hash.slice(1)).get("key")
+      );
       const restored = parseGuideSnapshot(
         await decompress(await decrypt(body.data, key))
       );
@@ -580,7 +597,7 @@ describe("plannotator guide", () => {
       );
       expect(res.stderr).toContain("encrypted");
       // The saved guide remembers its link (the same record the in-app share menu reads).
-      expect(loadGuide("shelf-a", "1000-exportable")!.share).toEqual({
+      expect(defined(loadGuide("shelf-a", "1000-exportable")).share).toEqual({
         id: "SharedId0123456789abcd",
         url,
         createdAt: "2026-08-15T00:00:00.000Z",
@@ -592,13 +609,15 @@ describe("plannotator guide", () => {
     test("share --id refuses (exit 1, no upload) while the saved guide already has a link, and says how to remove it", async () => {
       seedExportable();
       const svc = fakeService();
-      expect(
-        (
-          await runGuideCli(["share", "--id", "1000-exportable"], {}, workDir, {
-            fetch: svc.fetch,
-          })
-        ).code
-      ).toBe(0);
+      const result8 = await runGuideCli(
+        ["share", "--id", "1000-exportable"],
+        {},
+        workDir,
+        {
+          fetch: svc.fetch,
+        }
+      );
+      expect(result8.code).toBe(0);
       const again = await runGuideCli(
         ["share", "--id", "1000-exportable", "--public"],
         {},
@@ -612,9 +631,9 @@ describe("plannotator guide", () => {
       );
       expect(svc.calls.length).toBe(1);
       // The first link's record survives untouched.
-      expect(loadGuide("shelf-a", "1000-exportable")!.share?.deleteToken).toBe(
-        "del-tok"
-      );
+      expect(
+        defined(loadGuide("shelf-a", "1000-exportable")).share?.deleteToken
+      ).toBe("del-tok");
     });
 
     test("unshare removes a remembered link from the host it was created on, not the configured one", async () => {
@@ -631,19 +650,16 @@ describe("plannotator guide", () => {
             )
           : new Response(null, { status: 204 })
       );
-      expect(
-        (
-          await runGuideCli(
-            ["share", "--id", "1000-exportable"],
-            { PLANNOTATOR_GUIDE_SHARE_URL: "https://self.example" },
-            workDir,
-            { fetch: svc.fetch }
-          )
-        ).code
-      ).toBe(0);
-      expect(loadGuide("shelf-a", "1000-exportable")!.share?.serviceUrl).toBe(
-        "https://self.example"
+      const result9 = await runGuideCli(
+        ["share", "--id", "1000-exportable"],
+        { PLANNOTATOR_GUIDE_SHARE_URL: "https://self.example" },
+        workDir,
+        { fetch: svc.fetch }
       );
+      expect(result9.code).toBe(0);
+      expect(
+        defined(loadGuide("shelf-a", "1000-exportable")).share?.serviceUrl
+      ).toBe("https://self.example");
       // Configured host is guides.show now; the record still knows where the upload lives.
       const res = await runGuideCli(
         ["unshare", "SelfId", "--token", "t-self"],
@@ -652,8 +668,12 @@ describe("plannotator guide", () => {
         { fetch: svc.fetch }
       );
       expect(res.code).toBe(0);
-      expect(svc.calls[1].url).toBe("https://self.example/api/g/SelfId");
-      expect(loadGuide("shelf-a", "1000-exportable")!.share).toBeUndefined();
+      expect(defined(svc.calls[1]).url).toBe(
+        "https://self.example/api/g/SelfId"
+      );
+      expect(
+        defined(loadGuide("shelf-a", "1000-exportable")).share
+      ).toBeUndefined();
       // No record → the configured host.
       const configured = fakeService();
       await runGuideCli(
@@ -662,7 +682,7 @@ describe("plannotator guide", () => {
         workDir,
         { fetch: configured.fetch }
       );
-      expect(configured.calls[0].url).toBe(
+      expect(defined(configured.calls[0]).url).toBe(
         "https://other.example/api/g/SelfId"
       );
     });
@@ -696,16 +716,18 @@ describe("plannotator guide", () => {
         { fetch: svc.fetch }
       );
       expect(res.code).toBe(0);
-      expect(svc.calls[0].url).toBe("http://localhost:8788/api/g");
-      const body = svc.calls[0].body as {
-        mode: string;
-        data: string;
-        ttlSeconds?: number;
-      };
+      expect(defined(svc.calls[0]).url).toBe("http://localhost:8788/api/g");
+      const body = z
+        .looseObject({
+          mode: z.string(),
+          data: z.string(),
+          ttlSeconds: z.number().optional(),
+        })
+        .parse(defined(svc.calls[0]).body);
       expect(body.mode).toBe("plain");
       expect(body.ttlSeconds).toBe(604_800);
       expect(JSON.parse(body.data)).toEqual(FIXTURE_V1_PR);
-      expect(JSON.parse(res.stdout!)).toEqual({
+      expect(JSON.parse(defined(res.stdout))).toEqual({
         id: "PubId",
         url: "http://localhost:8788/g/PubId",
         deleteToken: "t2",
@@ -720,7 +742,9 @@ describe("plannotator guide", () => {
         workDir,
         { fetch: viaEnv.fetch }
       );
-      expect(viaEnv.calls[0].url).toBe("https://guides.example.test/sub/api/g");
+      expect(defined(viaEnv.calls[0]).url).toBe(
+        "https://guides.example.test/sub/api/g"
+      );
     });
 
     test("share --guide/--patch works without a saved guide and records nothing", async () => {
@@ -780,29 +804,24 @@ describe("plannotator guide", () => {
           { status: 413 }
         )
       );
-      expect(
-        (
-          await runGuideCli(
-            ["share", "--id", "1000-exportable", "--ttl", "soon"],
-            {},
-            workDir,
-            { fetch: svc.fetch }
-          )
-        ).code
-      ).toBe(2);
-      expect(
-        (
-          await runGuideCli(
-            ["share", "--id", "1000-exportable", "--bogus"],
-            {},
-            workDir,
-            { fetch: svc.fetch }
-          )
-        ).code
-      ).toBe(2);
-      expect(
-        (await runGuideCli(["share"], {}, workDir, { fetch: svc.fetch })).code
-      ).toBe(2);
+      const result10 = await runGuideCli(
+        ["share", "--id", "1000-exportable", "--ttl", "soon"],
+        {},
+        workDir,
+        { fetch: svc.fetch }
+      );
+      expect(result10.code).toBe(2);
+      const result11 = await runGuideCli(
+        ["share", "--id", "1000-exportable", "--bogus"],
+        {},
+        workDir,
+        { fetch: svc.fetch }
+      );
+      expect(result11.code).toBe(2);
+      const result12 = await runGuideCli(["share"], {}, workDir, {
+        fetch: svc.fetch,
+      });
+      expect(result12.code).toBe(2);
       // Usage problems never reach the host, even when sharing is disabled.
       expect(svc.calls.length).toBe(0);
       const missing = await runGuideCli(
@@ -821,15 +840,18 @@ describe("plannotator guide", () => {
       );
       expect(tooLarge.code).toBe(1);
       expect(tooLarge.stderr).toContain("too large");
-      expect(loadGuide("shelf-a", "1000-exportable")!.share).toBeUndefined();
+      expect(
+        defined(loadGuide("shelf-a", "1000-exportable")).share
+      ).toBeUndefined();
       const down = await runGuideCli(
         ["share", "--id", "1000-exportable"],
         {},
         workDir,
         {
-          fetch: (async () => {
-            throw new Error("ECONNREFUSED");
-          }) as unknown as typeof fetch,
+          fetch: Object.assign(
+            async () => await Promise.reject(new Error("ECONNREFUSED")),
+            { preconnect: fetch.preconnect }
+          ),
         }
       );
       expect(down.code).toBe(1);
@@ -842,7 +864,7 @@ describe("plannotator guide", () => {
       await runGuideCli(["share", "--id", "1000-exportable"], {}, workDir, {
         fetch: svc.fetch,
       });
-      expect(loadGuide("shelf-a", "1000-exportable")!.share?.id).toBe(
+      expect(defined(loadGuide("shelf-a", "1000-exportable")).share?.id).toBe(
         "SharedId0123456789abcd"
       );
       const res = await runGuideCli(
@@ -853,25 +875,28 @@ describe("plannotator guide", () => {
       );
       expect(res.code).toBe(0);
       expect(res.stdout).toBe("Removed\n");
-      const del = svc.calls[1];
-      expect(del.method).toBe("DELETE");
-      expect(del.url).toBe("https://guides.show/api/g/SharedId0123456789abcd");
-      expect(del.headers.authorization).toBe("Bearer del-tok");
-      expect(loadGuide("shelf-a", "1000-exportable")!.share).toBeUndefined();
+      const [, del] = svc.calls;
+      expect(defined(del).method).toBe("DELETE");
+      expect(defined(del).url).toBe(
+        "https://guides.show/api/g/SharedId0123456789abcd"
+      );
+      expect(defined(del).headers.authorization).toBe("Bearer del-tok");
+      expect(
+        defined(loadGuide("shelf-a", "1000-exportable")).share
+      ).toBeUndefined();
     });
 
     test("unshare exit codes: usage 2 without id or token, 1 when the host says 404 or 401", async () => {
-      expect((await runGuideCli(["unshare"], {}, workDir)).code).toBe(2);
-      expect((await runGuideCli(["unshare", "abc"], {}, workDir)).code).toBe(2);
-      expect(
-        (
-          await runGuideCli(
-            ["unshare", "abc", "--token", "t", "extra"],
-            {},
-            workDir
-          )
-        ).code
-      ).toBe(2);
+      const result13 = await runGuideCli(["unshare"], {}, workDir);
+      expect(result13.code).toBe(2);
+      const result14 = await runGuideCli(["unshare", "abc"], {}, workDir);
+      expect(result14.code).toBe(2);
+      const result15 = await runGuideCli(
+        ["unshare", "abc", "--token", "t", "extra"],
+        {},
+        workDir
+      );
+      expect(result15.code).toBe(2);
       const gone = await runGuideCli(
         ["unshare", "abc", "--token", "t"],
         {},

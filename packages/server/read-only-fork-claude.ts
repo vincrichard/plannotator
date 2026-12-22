@@ -1,3 +1,6 @@
+import { hasValue } from "@plannotator/core/project";
+
+import { nonEmpty } from "./path-utils";
 import type { ForkAnswer } from "./read-only-fork";
 import { runJsonLines } from "./read-only-fork-process";
 
@@ -8,12 +11,13 @@ export const claudeAnswer: ForkAnswer = async (
   prompt,
   signal,
   remember,
-  executable = "claude",
+  configuredExecutable,
   onActivity
 ) => {
+  const executable = configuredExecutable ?? "claude";
   const env = { ...process.env };
   delete env.CLAUDECODE;
-  return (await runJsonLines({
+  return await runJsonLines({
     executable,
     cwd: parent.cwd,
     env,
@@ -29,7 +33,7 @@ export const claudeAnswer: ForkAnswer = async (
       "--include-partial-messages",
       "--resume",
       sessionId ?? parent.sessionId,
-      ...(sessionId ? [] : ["--fork-session"]),
+      ...(hasValue(sessionId) ? [] : ["--fork-session"]),
       "--tools",
       "Read,Glob,Grep",
       "--allowedTools",
@@ -50,6 +54,7 @@ export const claudeAnswer: ForkAnswer = async (
         remember(event.session_id);
       }
       if (
+        typeof event.type === "string" &&
         ["system", "assistant", "user", "stream_event", "result"].includes(
           event.type
         )
@@ -57,12 +62,14 @@ export const claudeAnswer: ForkAnswer = async (
         onActivity?.();
       }
       if (event.type !== "result") {
-        return;
+        return null;
       }
       remember(event.session_id);
-      if (event.is_error || event.subtype !== "success") {
+      if (hasValue(event.is_error) || event.subtype !== "success") {
         throw new Error(
-          event.errors?.join("\n") || "Claude did not complete its answer"
+          nonEmpty(
+            Array.isArray(event.errors) ? event.errors.join("\n") : undefined
+          ) ?? "Claude did not complete its answer"
         );
       }
       if (typeof event.result !== "string") {
@@ -70,5 +77,5 @@ export const claudeAnswer: ForkAnswer = async (
       }
       return event.result;
     },
-  })) as string;
+  });
 };

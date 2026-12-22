@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+const { join } = nodePath;
 
 const tempDirs: string[] = [];
 
@@ -33,7 +35,7 @@ describe("P4 provider non-regression", () => {
         p4Path,
         [
           "#!/bin/sh",
-          'case "${1:-}" in',
+          `case "\${1:-}" in`,
           "  info)",
           '    echo "User name: test-user"',
           '    echo "Client name: test-client"',

@@ -23,28 +23,37 @@ import {
 } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type {
-  InboxListRow,
-  InboxListSection,
-  InboxQuestion,
-} from "@plannotator/core/inbox-types";
+import { inOrder, fromCallback } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import { parseInboxLine } from "@plannotator/shared/inbox/schema";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import {
+  textValue,
+  rowSchema,
+  sectionSchema,
+  questionSchema,
+  rows as recordRows,
+  fields,
+  defined,
+} from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -113,23 +122,31 @@ interface Sent {
   replayed: boolean;
 }
 
-const structured = <T>(result: unknown): T => {
-  const value = (result as { structuredContent?: unknown }).structuredContent;
-  if (!value) {
+const structured = (result: unknown) => {
+  const value = z
+    .looseObject({ structuredContent: z.unknown().optional() })
+    .parse(result).structuredContent;
+  if (!hasValue(value)) {
     throw new Error(`no structuredContent: ${JSON.stringify(result)}`);
   }
-  return value as T;
+  return z.looseObject({}).parse(value);
 };
 
 const errorText = (result: unknown): string => {
-  expect((result as { isError?: boolean }).isError).toBe(true);
-  return (result as { content: { text: string }[] }).content[0].text;
+  expect(
+    z.looseObject({ isError: z.boolean().optional() }).parse(result).isError
+  ).toBe(true);
+  return defined(
+    z
+      .looseObject({ content: z.looseObject({ text: z.string() }).array() })
+      .parse(result).content[0]
+  ).text;
 };
 
 interface ListModel {
   projects: { id: string; name: string; threads: number; unread: number }[];
   project: string | null;
-  sections: InboxListSection[];
+  sections: z.infer<typeof sectionSchema>[];
 }
 
 const list = async (
@@ -137,10 +154,23 @@ const list = async (
   project?: string
 ): Promise<ListModel> => {
   const res = await fetch(
-    `http://127.0.0.1:${server.port}/api/inbox/threads${project ? `?project=${project}` : ""}`
+    `http://127.0.0.1:${server.port}/api/inbox/threads${hasValue(project) ? `?project=${project}` : ""}`
   );
   expect(res.status).toBe(200);
-  return await res.json();
+  return z
+    .looseObject({
+      sections: sectionSchema.array(),
+      project: z.string().nullable(),
+      projects: z.array(
+        z.looseObject({
+          id: z.string(),
+          name: z.string(),
+          threads: z.number(),
+          unread: z.number(),
+        })
+      ),
+    })
+    .parse(await res.json());
 };
 
 /** Section id → the subjects in it, in order: what the person sees. */
@@ -152,8 +182,7 @@ const placed = (model: ListModel): Record<string, string[]> =>
     ])
   );
 
-const rowsOf = (model: ListModel): InboxListRow[] =>
-  model.sections.flatMap((s) => s.threads);
+const rowsOf = (model: ListModel) => model.sections.flatMap((s) => s.threads);
 
 describe("send_message routing: a row is a thread", () => {
   test("a session's sends share a thread; `thread` splits and joins by name; resolved starts anew; reply_to wins", async () => {
@@ -162,12 +191,22 @@ describe("send_message routing: a row is a thread", () => {
     const server = await start(join(root, "data"));
     const client = await mcpClient(server);
     const send = async (args: Record<string, unknown>) =>
-      structured<Sent>(
-        await client.callTool({
-          name: "send_message",
-          arguments: { project_path: repo, ...args },
+      z
+        .looseObject({
+          message_id: z.string(),
+          thread_id: z.string(),
+          new_thread: z.boolean(),
+          thread_name: z.union([z.string(), z.literal(null)]),
+          replayed: z.boolean(),
         })
-      );
+        .parse(
+          structured(
+            await client.callTool({
+              name: "send_message",
+              arguments: { project_path: repo, ...args },
+            })
+          )
+        );
 
     // Two sends from one session: one thread, which keeps its first subject.
     const a1 = await send({
@@ -217,38 +256,50 @@ describe("send_message routing: a row is a thread", () => {
     expect(b2.new_thread).toBe(true);
     expect([a1.thread_id, a3.thread_id]).not.toContain(b2.thread_id);
     // And ses_A's next unnamed message is back in its default thread.
-    expect(
-      (await send({ body: "Done with the worker.", agent_session: "ses_A" }))
-        .thread_id
-    ).toBe(a1.thread_id);
+    const result2 = await send({
+      body: "Done with the worker.",
+      agent_session: "ses_A",
+    });
+    expect(result2.thread_id).toBe(a1.thread_id);
 
     // The thread holds every message, with its first subject.
-    const { thread } = structured<{
-      thread: {
-        subject: string;
-        thread_name: string | null;
-        messages: { body: string }[];
-      };
-    }>(
-      await client.callTool({
-        name: "read_thread",
-        arguments: { thread_id: a1.thread_id },
+    const { thread } = z
+      .looseObject({
+        thread: z.looseObject({
+          subject: z.string(),
+          thread_name: z.union([z.string(), z.literal(null)]),
+          messages: z.looseObject({ body: z.string() }).array(),
+        }),
       })
-    );
+      .parse(
+        structured(
+          await client.callTool({
+            name: "read_thread",
+            arguments: { thread_id: a1.thread_id },
+          })
+        )
+      );
     expect(thread.subject).toBe("Retry worker");
     expect(thread.messages.map((m) => m.body)).toEqual([
       "Starting the retry worker.",
       "Half way there.",
       "Done with the worker.",
     ]);
-    const named = structured<{
-      thread: { thread_name: string; messages: unknown[] };
-    }>(
-      await client.callTool({
-        name: "read_thread",
-        arguments: { thread_id: a3.thread_id },
+    const named = z
+      .looseObject({
+        thread: z.looseObject({
+          thread_name: z.string(),
+          messages: z.unknown().array(),
+        }),
       })
-    ).thread;
+      .parse(
+        structured(
+          await client.callTool({
+            name: "read_thread",
+            arguments: { thread_id: a3.thread_id },
+          })
+        )
+      ).thread;
     expect(named).toMatchObject({ thread_name: "b" });
     expect(named.messages).toHaveLength(2);
 
@@ -264,9 +315,8 @@ describe("send_message routing: a row is a thread", () => {
     });
     expect(a5.new_thread).toBe(true);
     expect(a5.thread_id).not.toBe(a1.thread_id);
-    expect(
-      (await send({ body: "More on it.", agent_session: "ses_A" })).thread_id
-    ).toBe(a5.thread_id);
+    const result3 = await send({ body: "More on it.", agent_session: "ses_A" });
+    expect(result3.thread_id).toBe(a5.thread_id);
     // Same for a named thread: resolved, the name starts a new thread under it.
     await client.callTool({
       name: "resolve_message",
@@ -279,10 +329,12 @@ describe("send_message routing: a row is a thread", () => {
     });
     expect(b3).toMatchObject({ new_thread: true, thread_name: "b" });
     expect(b3.thread_id).not.toBe(a3.thread_id);
-    expect(
-      (await send({ body: "Docs, more.", thread: "B", agent_session: "ses_A" }))
-        .thread_id
-    ).toBe(b3.thread_id);
+    const result4 = await send({
+      body: "Docs, more.",
+      thread: "B",
+      agent_session: "ses_A",
+    });
+    expect(result4.thread_id).toBe(b3.thread_id);
 
     // reply_to wins over the session and the name: the reply lands in the
     // replied-to thread (resolved or not), never in ses_B's or in "b".
@@ -293,32 +345,66 @@ describe("send_message routing: a row is a thread", () => {
       agent_session: "ses_B",
     });
     expect(reply).toMatchObject({ thread_id: a1.thread_id, new_thread: false });
-    const replied = structured<{
-      thread: { messages: { id: string; reply_to: string | null }[] };
-    }>(
-      await client.callTool({
-        name: "read_thread",
-        arguments: { thread_id: a1.thread_id },
-      })
-    ).thread.messages.at(-1)!;
+    const replied = defined(
+      z
+        .looseObject({
+          thread: z.looseObject({
+            messages: z
+              .looseObject({
+                id: z.string(),
+                reply_to: z.union([z.string(), z.literal(null)]),
+              })
+              .array(),
+          }),
+        })
+        .parse(
+          structured(
+            await client.callTool({
+              name: "read_thread",
+              arguments: { thread_id: a1.thread_id },
+            })
+          )
+        )
+        .thread.messages.at(-1)
+    );
     expect(replied).toMatchObject({
       id: reply.message_id,
       reply_to: a2.message_id,
     });
 
     // No session: nothing to join, each message is its own thread (step 1's behaviour).
-    const anon1 = structured<Sent>(
-      await client.callTool({
-        name: "send_message",
-        arguments: { body: "anon one", project_path: repo },
+    const anon1 = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        new_thread: z.boolean(),
+        thread_name: z.union([z.string(), z.literal(null)]),
+        replayed: z.boolean(),
       })
-    );
-    const anon2 = structured<Sent>(
-      await client.callTool({
-        name: "send_message",
-        arguments: { body: "anon two", project_path: repo },
+      .parse(
+        structured(
+          await client.callTool({
+            name: "send_message",
+            arguments: { body: "anon one", project_path: repo },
+          })
+        )
+      );
+    const anon2 = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        new_thread: z.boolean(),
+        thread_name: z.union([z.string(), z.literal(null)]),
+        replayed: z.boolean(),
       })
-    );
+      .parse(
+        structured(
+          await client.callTool({
+            name: "send_message",
+            arguments: { body: "anon two", project_path: repo },
+          })
+        )
+      );
     expect(anon1.thread_id).not.toBe(anon2.thread_id);
 
     // An idempotent retry answers the first message, even after its thread was resolved.
@@ -344,7 +430,12 @@ describe("send_message routing: a row is a thread", () => {
     });
 
     // Thread names are validated.
-    for (const bad of ["   ", "x".repeat(121), "two\nlines", "tab\there"]) {
+    for await (const bad of inOrder([
+      "   ",
+      "x".repeat(121),
+      "two\nlines",
+      "tab\there",
+    ])) {
       const result = await client.callTool({
         name: "send_message",
         arguments: {
@@ -356,26 +447,25 @@ describe("send_message routing: a row is a thread", () => {
       });
       expect(errorText(result)).toMatch(/^validation_error: thread: /u);
     }
-    expect(
-      (
-        await send({
-          body: "ok",
-          thread: "x".repeat(120),
-          agent_session: "ses_A",
-        })
-      ).new_thread
-    ).toBe(true);
+    const result5 = await send({
+      body: "ok",
+      thread: "x".repeat(120),
+      agent_session: "ses_A",
+    });
+    expect(result5.new_thread).toBe(true);
 
     // read_thread lists the threads a session sent in: started, joined or replied in.
-    const mine = structured<{ threads: InboxListRow[] }>(
-      await client.callTool({
-        name: "read_thread",
-        arguments: {
-          project_path: repo,
-          agent_session: "ses_B",
-          include_resolved: true,
-        },
-      })
+    const mine = z.looseObject({ threads: rowSchema.array() }).parse(
+      structured(
+        await client.callTool({
+          name: "read_thread",
+          arguments: {
+            project_path: repo,
+            agent_session: "ses_B",
+            include_resolved: true,
+          },
+        })
+      )
     ).threads;
     expect(new Set(mine.map((t) => t.thread_id))).toEqual(
       new Set([a3.thread_id, b2.thread_id, b3.thread_id, a1.thread_id])
@@ -426,29 +516,39 @@ describe("the list: per-thread sections across projects", () => {
       subject: string
     ) => {
       await Bun.sleep(3);
-      return structured<Sent>(
-        await client.callTool({
-          name: "send_message",
-          arguments: {
-            project_path: repo,
-            agent_session: session,
-            body,
-            subject,
-          },
+      return z
+        .looseObject({
+          message_id: z.string(),
+          thread_id: z.string(),
+          new_thread: z.boolean(),
+          thread_name: z.union([z.string(), z.literal(null)]),
+          replayed: z.boolean(),
         })
-      );
+        .parse(
+          structured(
+            await client.callTool({
+              name: "send_message",
+              arguments: {
+                project_path: repo,
+                agent_session: session,
+                body,
+                subject,
+              },
+            })
+          )
+        );
     };
-    const questionsOf = async (
-      messageId: string,
-      threadId: string
-    ): Promise<InboxQuestion[]> => {
-      const { thread } = await (
-        await fetch(
-          `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
-        )
-      ).json();
-      return thread.messages.find((m: { id: string }) => m.id === messageId)
-        .questions;
+    const questionsOf = async (messageId: string, threadId: string) => {
+      const response = await fetch(
+        `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
+      );
+      const { thread } = fields(await response.json());
+      return questionSchema
+        .array()
+        .parse(
+          recordRows(fields(thread).messages).find((m) => m.id === messageId)
+            ?.questions
+        );
     };
     const pick = async (sent: Sent) => {
       const [q] = await questionsOf(sent.message_id, sent.thread_id);
@@ -458,13 +558,13 @@ describe("the list: per-thread sections across projects", () => {
         {
           questions: [
             {
-              key: q.key,
-              revision: q.revision,
+              key: defined(q).key,
+              revision: defined(q).revision,
               answer: {
                 v: 1,
-                key: q.key,
-                kind: q.kind,
-                prompt: q.prompt,
+                key: defined(q).key,
+                kind: defined(q).kind,
+                prompt: defined(q).prompt,
                 selected: ["Yes"],
               },
             },
@@ -517,7 +617,7 @@ describe("the list: per-thread sections across projects", () => {
       {
         idempotency_key: "r1",
         words: "Yes, merge.",
-        questions: [{ key: q.key, revision: q.revision + 1 }],
+        questions: [{ key: defined(q).key, revision: defined(q).revision + 1 }],
       }
     );
     expect(reply.status).toBe(200);
@@ -582,8 +682,8 @@ describe("the list: per-thread sections across projects", () => {
     ]);
 
     // The filter keeps every section and drops the other project's rows.
-    const apiId = all.projects.find((p) => p.name === "api")!.id;
-    const webId = all.projects.find((p) => p.name === "web")!.id;
+    const apiId = defined(all.projects.find((p) => p.name === "api")).id;
+    const webId = defined(all.projects.find((p) => p.name === "web")).id;
     const apiOnly = await list(server, apiId);
     expect(apiOnly.project).toBe(apiId);
     expect(placed(apiOnly)).toEqual({
@@ -602,27 +702,23 @@ describe("the list: per-thread sections across projects", () => {
       new: ["SDK bump"],
       quiet: ["Finished"],
     });
-    expect(
-      (
-        await fetch(
-          `http://127.0.0.1:${server.port}/api/inbox/threads?project=nope`
-        )
-      ).status
-    ).toBe(422);
-    expect(
-      (
-        await fetch(
-          `http://127.0.0.1:${server.port}/api/inbox/threads?project=prj_01ARZ3NDEKTSV4RRFFQ69G5FAV`
-        )
-      ).status
-    ).toBe(404);
+    const response2 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads?project=nope`
+    );
+    expect(response2.status).toBe(422);
+    const response3 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads?project=prj_01ARZ3NDEKTSV4RRFFQ69G5FAV`
+    );
+    expect(response3.status).toBe(404);
 
     // The agent reads the reply: Sent moves to Quiet.
-    const got = structured<{ status: string }>(
-      await client.callTool({
-        name: "wait_for_reply",
-        arguments: { thread_id: sentRow.thread_id, timeout_seconds: 5 },
-      })
+    const got = z.looseObject({ status: z.string() }).parse(
+      structured(
+        await client.callTool({
+          name: "wait_for_reply",
+          arguments: { thread_id: sentRow.thread_id, timeout_seconds: 5 },
+        })
+      )
     );
     expect(got.status).toBe("replied");
     // The person opens the news: it leaves "New since you looked"...
@@ -632,16 +728,16 @@ describe("the list: per-thread sections across projects", () => {
       {}
     );
     expect(seen.status).toBe(200);
-    expect((await seen.json()).thread.section).toBe("quiet");
+    const payload = fields(await seen.json());
+    expect(fields(payload.thread).section).toBe("quiet");
     expect(placed(await list(server))).toMatchObject({
       sent: [],
       new: ["SDK bump"],
       quiet: ["Web PR", "Finished", "Nightly build"],
     });
     // ...until the same agent session writes again into that thread.
-    expect(
-      (await send(api, "s6", "And the deploy is out.", "ignored")).thread_id
-    ).toBe(news.thread_id);
+    const result6 = await send(api, "s6", "And the deploy is out.", "ignored");
+    expect(result6.thread_id).toBe(news.thread_id);
     expect(placed(await list(server, apiId)).new).toEqual(["Nightly build"]);
 
     // A stale tab's seen is refused like any other window write.
@@ -660,26 +756,56 @@ describe("routing edges, through the real doors", () => {
     const repo = gitProject(root, "api");
     const server = await start(join(root, "data"));
     const client = await mcpClient(server);
-    const call = (args: Record<string, unknown>) =>
-      client.callTool({
+    const call = async (args: Record<string, unknown>) =>
+      await client.callTool({
         name: "send_message",
         arguments: { project_path: repo, ...args },
       });
-    const first = structured<Sent>(
-      await call({ body: "Auth work.", thread: "auth", agent_session: "ses_A" })
-    );
+    const first = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        new_thread: z.boolean(),
+        thread_name: z.union([z.string(), z.literal(null)]),
+        replayed: z.boolean(),
+      })
+      .parse(
+        structured(
+          await call({
+            body: "Auth work.",
+            thread: "auth",
+            agent_session: "ses_A",
+          })
+        )
+      );
     expect(first.new_thread).toBe(true);
     // A zero-width space or joiner, a BOM, full-width letters, other case:
     // they draw (or read) as "auth", so they are "auth".
-    for (const spelling of ["auth​", "​au‍th", "﻿auth", "ａｕｔｈ", "AUTH"]) {
+    for await (const spelling of inOrder([
+      "auth​",
+      "​au‍th",
+      "﻿auth",
+      "ａｕｔｈ",
+      "AUTH",
+    ])) {
       expect(
-        structured<Sent>(
-          await call({
-            body: `as ${JSON.stringify(spelling)}`,
-            thread: spelling,
-            agent_session: "ses_B",
+        z
+          .looseObject({
+            message_id: z.string(),
+            thread_id: z.string(),
+            new_thread: z.boolean(),
+            thread_name: z.union([z.string(), z.literal(null)]),
+            replayed: z.boolean(),
           })
-        )
+          .parse(
+            structured(
+              await call({
+                body: `as ${JSON.stringify(spelling)}`,
+                thread: spelling,
+                agent_session: "ses_B",
+              })
+            )
+          )
       ).toMatchObject({
         thread_id: first.thread_id,
         new_thread: false,
@@ -687,7 +813,7 @@ describe("routing edges, through the real doors", () => {
       });
     }
     // Nothing visible, or text that reorders itself on screen: refused.
-    for (const bad of ["​", "​‌⁠", "‮htua", "auth⁦x⁩", "a‏b"]) {
+    for await (const bad of inOrder(["​", "​‌⁠", "‮htua", "auth⁦x⁩", "a‏b"])) {
       expect(
         errorText(
           await call({ body: "x", thread: bad, agent_session: "ses_A" })
@@ -695,14 +821,24 @@ describe("routing edges, through the real doors", () => {
       ).toMatch(/^validation_error: thread: /u);
     }
     // An idempotent retry is the same call: another thread name with the key is a different message.
-    const keyed = structured<Sent>(
-      await call({
-        body: "Keyed.",
-        thread: "auth",
-        idempotency_key: "k-auth",
-        agent_session: "ses_A",
+    const keyed = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        new_thread: z.boolean(),
+        thread_name: z.union([z.string(), z.literal(null)]),
+        replayed: z.boolean(),
       })
-    );
+      .parse(
+        structured(
+          await call({
+            body: "Keyed.",
+            thread: "auth",
+            idempotency_key: "k-auth",
+            agent_session: "ses_A",
+          })
+        )
+      );
     expect(
       errorText(
         await call({
@@ -723,14 +859,24 @@ describe("routing edges, through the real doors", () => {
       )
     ).toMatch(/^idempotency_key_reused: /u);
     expect(
-      structured<Sent>(
-        await call({
-          body: "Keyed.",
-          thread: " AUTH ",
-          idempotency_key: "k-auth",
-          agent_session: "ses_A",
+      z
+        .looseObject({
+          message_id: z.string(),
+          thread_id: z.string(),
+          new_thread: z.boolean(),
+          thread_name: z.union([z.string(), z.literal(null)]),
+          replayed: z.boolean(),
         })
-      )
+        .parse(
+          structured(
+            await call({
+              body: "Keyed.",
+              thread: " AUTH ",
+              idempotency_key: "k-auth",
+              agent_session: "ses_A",
+            })
+          )
+        )
     ).toMatchObject({
       message_id: keyed.message_id,
       replayed: true,
@@ -743,41 +889,54 @@ describe("routing edges, through the real doors", () => {
     const server = await start(join(root, "data"));
     const client = await mcpClient(server);
     const send = async (body: string) =>
-      structured<Sent>(
-        await client.callTool({
-          name: "send_message",
-          arguments: {
-            project_path: repo,
-            body,
-            thread: "x",
-            agent_session: "ses_A",
-          },
+      z
+        .looseObject({
+          message_id: z.string(),
+          thread_id: z.string(),
+          new_thread: z.boolean(),
+          thread_name: z.union([z.string(), z.literal(null)]),
+          replayed: z.boolean(),
         })
-      );
+        .parse(
+          structured(
+            await client.callTool({
+              name: "send_message",
+              arguments: {
+                project_path: repo,
+                body,
+                thread: "x",
+                agent_session: "ses_A",
+              },
+            })
+          )
+        );
     const t1 = await send("one");
-    expect(
-      (
-        await post(server, `/api/inbox/messages/${t1.message_id}/resolve`, {
-          resolved: true,
-        })
-      ).status
-    ).toBe(200);
+    const response4 = await post(
+      server,
+      `/api/inbox/messages/${t1.message_id}/resolve`,
+      {
+        resolved: true,
+      }
+    );
+    expect(response4.status).toBe(200);
     const t2 = await send("two");
     expect(t2.new_thread).toBe(true);
-    expect(
-      (
-        await post(server, `/api/inbox/messages/${t2.message_id}/resolve`, {
-          resolved: true,
-        })
-      ).status
-    ).toBe(200);
-    expect(
-      (
-        await post(server, `/api/inbox/messages/${t1.message_id}/resolve`, {
-          resolved: false,
-        })
-      ).status
-    ).toBe(200);
+    const response5 = await post(
+      server,
+      `/api/inbox/messages/${t2.message_id}/resolve`,
+      {
+        resolved: true,
+      }
+    );
+    expect(response5.status).toBe(200);
+    const response6 = await post(
+      server,
+      `/api/inbox/messages/${t1.message_id}/resolve`,
+      {
+        resolved: false,
+      }
+    );
+    expect(response6.status).toBe(200);
     expect(await send("three")).toMatchObject({
       thread_id: t1.thread_id,
       new_thread: false,
@@ -791,27 +950,44 @@ describe("routing edges, through the real doors", () => {
     let server = await start(dataDir);
     // Two separate MCP connections, like two agents.
     const [c1, c2] = [await mcpClient(server), await mcpClient(server)];
-    const sendVia = (client: Client, args: Record<string, unknown>) =>
-      client
+    const sendVia = async (client: Client, args: Record<string, unknown>) =>
+      await client
         .callTool({
           name: "send_message",
           arguments: { project_path: repo, ...args },
         })
-        .then((r) => structured<Sent>(r));
+        .then((r) =>
+          z
+            .looseObject({
+              message_id: z.string(),
+              thread_id: z.string(),
+              new_thread: z.boolean(),
+              thread_name: z.union([z.string(), z.literal(null)]),
+              replayed: z.boolean(),
+            })
+            .parse(structured(r))
+        );
     const raced = await Promise.all(
-      Array.from({ length: 12 }, (_, i) =>
-        sendVia(i % 2 ? c1 : c2, {
-          body: `race ${i}`,
-          thread: i % 3 ? "Race" : "race ",
-          agent_session: `ses_${i % 4}`,
-        })
+      Array.from(
+        { length: 12 },
+        async (_, i) =>
+          await sendVia(i % 2 ? c1 : c2, {
+            body: `race ${i}`,
+            thread: i % 3 ? "Race" : "race ",
+            agent_session: `ses_${i % 4}`,
+          })
       )
     );
     expect(new Set(raced.map((r) => r.thread_id)).size).toBe(1);
     expect(raced.filter((r) => r.new_thread)).toHaveLength(1);
     const burst = await Promise.all(
-      Array.from({ length: 10 }, (_, i) =>
-        sendVia(i % 2 ? c1 : c2, { body: `burst ${i}`, agent_session: "ses_P" })
+      Array.from(
+        { length: 10 },
+        async (_, i) =>
+          await sendVia(i % 2 ? c1 : c2, {
+            body: `burst ${i}`,
+            agent_session: "ses_P",
+          })
       )
     );
     expect(new Set(burst.map((r) => r.thread_id)).size).toBe(1);
@@ -822,7 +998,8 @@ describe("routing edges, through the real doors", () => {
     server.stop();
     servers.splice(servers.indexOf(server), 1);
     server = await start(dataDir);
-    expect((await list(server)).sections).toEqual(before.sections);
+    const result7 = await list(server);
+    expect(result7.sections).toEqual(before.sections);
   });
 
   test("wait_for_reply in a shared thread: another session writing after the reply does not hide it; a returned reply checks only itself", async () => {
@@ -831,19 +1008,37 @@ describe("routing edges, through the real doors", () => {
     const server = await start(join(root, "data"));
     const client = await mcpClient(server);
     const send = async (args: Record<string, unknown>) =>
-      structured<Sent>(
-        await client.callTool({
-          name: "send_message",
-          arguments: { project_path: repo, ...args },
+      z
+        .looseObject({
+          message_id: z.string(),
+          thread_id: z.string(),
+          new_thread: z.boolean(),
+          thread_name: z.union([z.string(), z.literal(null)]),
+          replayed: z.boolean(),
         })
-      );
+        .parse(
+          structured(
+            await client.callTool({
+              name: "send_message",
+              arguments: { project_path: repo, ...args },
+            })
+          )
+        );
     const wait = async (args: Record<string, unknown>) =>
-      structured<{ status: string; cursor: number; reply?: { body: string } }>(
-        await client.callTool({
-          name: "wait_for_reply",
-          arguments: { timeout_seconds: 1, ...args },
+      z
+        .looseObject({
+          status: z.string(),
+          cursor: z.number(),
+          reply: z.looseObject({ body: z.string() }).optional(),
         })
-      );
+        .parse(
+          structured(
+            await client.callTool({
+              name: "wait_for_reply",
+              arguments: { timeout_seconds: 1, ...args },
+            })
+          )
+        );
 
     // ses_A asks in "shared"; the person answers; ses_B then writes in the same thread.
     const asked = await send({
@@ -851,14 +1046,15 @@ describe("routing edges, through the real doors", () => {
       thread: "shared",
       agent_session: "ses_A",
     });
-    expect(
-      (
-        await post(server, `/api/inbox/messages/${asked.message_id}/reply`, {
-          idempotency_key: "r-shared",
-          words: "Yes, the new one.",
-        })
-      ).status
-    ).toBe(200);
+    const response7 = await post(
+      server,
+      `/api/inbox/messages/${asked.message_id}/reply`,
+      {
+        idempotency_key: "r-shared",
+        words: "Yes, the new one.",
+      }
+    );
+    expect(response7.status).toBe(200);
     await send({
       body: "I am on the migration.",
       thread: "shared",
@@ -869,26 +1065,29 @@ describe("routing edges, through the real doors", () => {
       await wait({ thread_id: asked.thread_id, agent_session: "ses_A" })
     ).toMatchObject({
       status: "replied",
-      reply: { body: expect.stringContaining("Yes, the new one.") },
+      reply: { body: expect.stringContaining("Yes, the new one.") as unknown },
     });
 
     // Two replies before the agent looks: the first one returned leaves the row in Sent.
     const q = await send({ body: "Ready to merge?", agent_session: "ses_C" });
-    for (const [key, words] of [
+    for await (const [key, words] of inOrder([
       ["r1", "First thought."],
       ["r2", "Second thought."],
-    ]) {
-      expect(
-        (
-          await post(server, `/api/inbox/messages/${q.message_id}/reply`, {
-            idempotency_key: key,
-            words,
-          })
-        ).status
-      ).toBe(200);
+    ])) {
+      const response8 = await post(
+        server,
+        `/api/inbox/messages/${q.message_id}/reply`,
+        {
+          idempotency_key: key,
+          words,
+        }
+      );
+      expect(response8.status).toBe(200);
     }
     const rowOf = async () =>
-      rowsOf(await list(server)).find((r) => r.thread_id === q.thread_id)!;
+      defined(
+        rowsOf(await list(server)).find((r) => r.thread_id === q.thread_id)
+      );
     expect(await rowOf()).toMatchObject({
       section: "sent",
       sent: { checked_at: null },
@@ -905,7 +1104,8 @@ describe("routing edges, through the real doors", () => {
       cursor: got1.cursor,
     });
     expect(got2.reply?.body).toContain("Second thought.");
-    expect((await rowOf()).section).toBe("quiet");
+    const result8 = await rowOf();
+    expect(result8.section).toBe("quiet");
   });
 
   test("/seen: a look with nothing new writes nothing; the window guards refuse before anything is written", async () => {
@@ -914,16 +1114,26 @@ describe("routing edges, through the real doors", () => {
     const dataDir = join(root, "data");
     const server = await start(dataDir);
     const client = await mcpClient(server);
-    const sent = structured<Sent>(
-      await client.callTool({
-        name: "send_message",
-        arguments: {
-          project_path: repo,
-          body: "Build is green.",
-          agent_session: "ses_A",
-        },
+    const sent = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        new_thread: z.boolean(),
+        thread_name: z.union([z.string(), z.literal(null)]),
+        replayed: z.boolean(),
       })
-    );
+      .parse(
+        structured(
+          await client.callTool({
+            name: "send_message",
+            arguments: {
+              project_path: repo,
+              body: "Build is green.",
+              agent_session: "ses_A",
+            },
+          })
+        )
+      );
     const lineCount = () =>
       readdirSync(join(dataDir, "inbox", "projects"))
         .map(
@@ -940,7 +1150,8 @@ describe("routing edges, through the real doors", () => {
 
     // The first look writes once.
     const start0 = lineCount();
-    expect((await post(server, seenPath, {})).status).toBe(200);
+    const response9 = await post(server, seenPath, {});
+    expect(response9.status).toBe(200);
     expect(lineCount()).toBe(start0 + 1);
     await send(client, repo, "More news.");
     const afterNews = lineCount();
@@ -957,7 +1168,8 @@ describe("routing edges, through the real doors", () => {
       }
     );
     expect(crossSite.status).toBe(403);
-    expect((await crossSite.json()).code).toBe("cross_origin");
+    const payload2 = fields(await crossSite.json());
+    expect(payload2.code).toBe("cross_origin");
     const rebound = await rawPost(
       server.port,
       seenPath,
@@ -966,60 +1178,63 @@ describe("routing edges, through the real doors", () => {
     );
     expect(rebound.status).toBe(403);
     expect(rebound.text).toContain("host_not_allowed");
-    expect(
-      (await post(server, seenPath, { serverSession: "stale" })).status
-    ).toBe(409);
+    const response10 = await post(server, seenPath, { serverSession: "stale" });
+    expect(response10.status).toBe(409);
     expect(lineCount()).toBe(afterNews);
     expect(placed(await list(server)).new).toEqual(["Build is green."]);
 
     // A second look writes once; a third, with nothing new, writes nothing.
-    expect((await post(server, seenPath, {})).status).toBe(200);
+    const response11 = await post(server, seenPath, {});
+    expect(response11.status).toBe(200);
     expect(lineCount()).toBe(afterNews + 1);
-    expect((await post(server, seenPath, {})).status).toBe(200);
+    const response12 = await post(server, seenPath, {});
+    expect(response12.status).toBe(200);
     expect(lineCount()).toBe(afterNews + 1);
     // The person's own reply is a look: opening the thread after it writes nothing.
-    expect(
-      (
-        await post(server, `/api/inbox/messages/${sent.message_id}/reply`, {
-          idempotency_key: "p1",
-          words: "Thanks.",
-        })
-      ).status
-    ).toBe(200);
+    const response13 = await post(
+      server,
+      `/api/inbox/messages/${sent.message_id}/reply`,
+      {
+        idempotency_key: "p1",
+        words: "Thanks.",
+      }
+    );
+    expect(response13.status).toBe(200);
     const afterReply = lineCount();
-    expect((await post(server, seenPath, {})).status).toBe(200);
+    const response14 = await post(server, seenPath, {});
+    expect(response14.status).toBe(200);
     expect(lineCount()).toBe(afterReply);
 
-    expect(
-      (
-        await post(
-          server,
-          "/api/inbox/threads/msg_01ARZ3NDEKTSV4RRFFQ69G5FAV/seen",
-          {}
-        )
-      ).status
-    ).toBe(404);
-    expect(
-      (await fetch(`http://127.0.0.1:${server.port}${seenPath}`)).status
-    ).toBe(405);
+    const response15 = await post(
+      server,
+      "/api/inbox/threads/msg_01ARZ3NDEKTSV4RRFFQ69G5FAV/seen",
+      {}
+    );
+    expect(response15.status).toBe(404);
+    const response16 = await fetch(
+      `http://127.0.0.1:${server.port}${seenPath}`
+    );
+    expect(response16.status).toBe(405);
   });
 });
 
 /** A raw HTTP/1.1 POST, so the Host header is exactly what the test sends. */
-function rawPost(
+const rawPost = async (
   port: number,
   path: string,
   headers: string[],
   body: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((resolve, reject) => {
+): Promise<{ status: number; text: string }> =>
+  await fromCallback((resolve, reject) => {
     const socket = connect(port, "127.0.0.1");
     let data = "";
-    socket.on("data", (chunk) => (data += chunk.toString("utf-8")));
+    socket.on("data", (chunk) => {
+      data += chunk.toString("utf-8");
+    });
     socket.on("error", reject);
     socket.on("end", () => {
       resolve({
-        status: Number(/^HTTP\/1\.1 (\d{3})/u.exec(data)?.[1] ?? 0),
+        status: Number(/^HTTP\/1\.1 (?<capture1>\d{3})/u.exec(data)?.[1] ?? 0),
         text: data,
       });
     });
@@ -1034,21 +1249,29 @@ function rawPost(
     ];
     socket.write(head.join("\r\n") + body);
   });
-}
 
-async function send(
+const send = async (
   client: Client,
   repo: string,
   body: string,
   session = "ses_A"
-): Promise<Sent> {
-  return structured<Sent>(
-    await client.callTool({
-      name: "send_message",
-      arguments: { project_path: repo, body, agent_session: session },
+): Promise<Sent> =>
+  z
+    .looseObject({
+      message_id: z.string(),
+      thread_id: z.string(),
+      new_thread: z.boolean(),
+      thread_name: z.union([z.string(), z.literal(null)]),
+      replayed: z.boolean(),
     })
-  );
-}
+    .parse(
+      structured(
+        await client.callTool({
+          name: "send_message",
+          arguments: { project_path: repo, body, agent_session: session },
+        })
+      )
+    );
 
 describe("a store written by step 1", () => {
   const FIXTURE = join(
@@ -1085,7 +1308,7 @@ describe("a store written by step 1", () => {
     );
     // Step 1 put every root-less send in its own thread: two roots from ses_old1 in api.
     const roots1 = records.filter(
-      (l) => l.record.id === (l.record as { thread_id: string }).thread_id
+      (l) => l.record.id === textValue(fields(l.record).thread_id)
     );
     expect(new Set(roots1.map((l) => l.id)).size).toBe(3);
 
@@ -1105,20 +1328,20 @@ describe("a store written by step 1", () => {
       quiet: ["Web build is green."],
     });
     // Every stored message reads back as it was written.
-    for (const line of records) {
-      const { thread } = await (
-        await fetch(
-          `http://127.0.0.1:${server.port}/api/inbox/threads/${(line.record as { thread_id: string }).thread_id}`
-        )
-      ).json();
-      const read = thread.messages.find(
-        (m: { id: string }) => m.id === line.id
+    for await (const line of inOrder(records)) {
+      const response17 = await fetch(
+        `http://127.0.0.1:${server.port}/api/inbox/threads/${textValue(fields(line.record).thread_id)}`
       );
-      const { resolved_at: _r, ...unchanged } =
-        line.record as unknown as Record<string, unknown>;
+      const { thread } = fields(await response17.json());
+      const read = recordRows(fields(thread).messages).find(
+        (m) => m.id === line.id
+      );
+      const { resolved_at: _r, ...unchanged } = z
+        .record(z.string(), z.unknown())
+        .parse(line.record);
       expect(read).toMatchObject(unchanged);
     }
-    const webId = model.projects.find((p) => p.name === "web")!.id;
+    const webId = defined(model.projects.find((p) => p.name === "web")).id;
     expect(placed(await list(server, webId))).toMatchObject({
       quiet: ["Web build is green."],
       new: [],
@@ -1126,9 +1349,9 @@ describe("a store written by step 1", () => {
     });
 
     // ses_old1's next unnamed message joins its newest open thread (step 1's m2).
-    const second = rows.find(
-      (r) => r.subject === "Second thought, separate in step 1."
-    )!;
+    const second = defined(
+      rows.find((r) => r.subject === "Second thought, separate in step 1.")
+    );
     const joined = server.store.sendMessage({
       project_id: second.project_id,
       author: {

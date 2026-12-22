@@ -9,22 +9,27 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { inOrder } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import { defined, rows, fields } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -35,7 +40,7 @@ afterEach(async () => {
   }
 });
 
-type Json = Record<string, any>;
+type Json = Record<string, unknown>;
 
 const LONG =
   "Spike first. Find out what the sign-in grants (a Claude subscription paying for turns the platform runs?) and whether Anthropic allows it for a third-party product; the placeholder stays off the product until both answers are in";
@@ -48,7 +53,7 @@ const ASK = [
   ":::",
 ].join("\n");
 
-async function setup() {
+const setup = async () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-long-choice-"))
   );
@@ -79,25 +84,32 @@ async function setup() {
     )
   );
   clients.push(client);
-  const result = (await client.callTool({
-    name: "send_message",
-    arguments: { project_path: project, body: ASK },
-  })) as {
-    isError?: boolean;
-    content: { text: string }[];
-    structuredContent: Json;
-  };
-  if (result.isError) {
-    throw new TypeError(result.content[0].text);
+  const result = z
+    .looseObject({
+      isError: z.boolean().optional(),
+      content: z.looseObject({ text: z.string() }).array(),
+      structuredContent: z.record(z.string(), z.unknown()),
+    })
+    .parse(
+      await client.callTool({
+        name: "send_message",
+        arguments: { project_path: project, body: ASK },
+      })
+    );
+  if (result.isError === true) {
+    throw new TypeError(defined(result.content[0]).text);
   }
   const sent = result.structuredContent;
   const origin = `http://127.0.0.1:${server.port}`;
-  const thread = (await (
-    await fetch(`${origin}/api/inbox/threads/${sent.thread_id}`)
-  ).json()) as Json;
-  const q = thread.thread.messages[0].questions[0] as Json;
+  const response = await fetch(
+    `${origin}/api/inbox/threads/${String(sent.thread_id)}`
+  );
+  const thread = z.record(z.string(), z.unknown()).parse(await response.json());
+  const q = z
+    .record(z.string(), z.unknown())
+    .parse(rows(defined(rows(fields(thread.thread).messages)[0]).questions)[0]);
   return { server, origin, sent, q };
-}
+};
 
 const pickOf = (q: Json, label: string) => ({
   key: q.key,
@@ -113,51 +125,67 @@ const pickOf = (q: Json, label: string) => ({
 
 test("the window picks a long choice by its whole label, and the Send carries it", async () => {
   const { server, origin, sent, q } = await setup();
-  expect(q.choices[0].label).toBe(LONG);
-  const post = (path: string, body: Json) =>
-    fetch(`${origin}${path}`, {
+  expect(defined(rows(q.choices)[0]).label).toBe(LONG);
+  const post = async (path: string, body: Json) =>
+    await fetch(`${origin}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, serverSession: server.serverSession }),
     });
-  const picked = await post(`/api/inbox/messages/${sent.message_id}/picks`, {
-    questions: [pickOf(q, LONG)],
-  });
+  const picked = await post(
+    `/api/inbox/messages/${String(sent.message_id)}/picks`,
+    {
+      questions: [pickOf(q, LONG)],
+    }
+  );
   expect(picked.status).toBe(200);
-  expect(((await picked.json()) as Json).questions[0]).toMatchObject({
+  expect(
+    rows(
+      z.record(z.string(), z.unknown()).parse(await picked.json()).questions
+    )[0]
+  ).toMatchObject({
     state: "picked",
     answer: { selected: [LONG] },
   });
-  const reply = await post(`/api/inbox/messages/${sent.message_id}/reply`, {
-    idempotency_key: "send-1",
-    questions: [{ key: q.key, revision: 1 }],
-  });
+  const reply = await post(
+    `/api/inbox/messages/${String(sent.message_id)}/reply`,
+    {
+      idempotency_key: "send-1",
+      questions: [{ key: q.key, revision: 1 }],
+    }
+  );
   expect(reply.status).toBe(200);
-  expect(((await reply.json()) as Json).reply.body).toContain(LONG);
+  expect(
+    fields(z.record(z.string(), z.unknown()).parse(await reply.json()).reply)
+      .body
+  ).toContain(LONG);
 });
 
 test("a paired phone picks the same long choice through its door", async () => {
   const { origin, sent, q } = await setup();
-  const made = (await (
-    await fetch(`${origin}/api/inbox/pairing`, { method: "POST", body: "{}" })
-  ).json()) as Json;
-  const paired = (await (
-    await fetch(`${origin}/api/inbox/device/pair`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: made.offer.code,
-        name: "iPhone",
-        platform: "ios",
-      }),
-    })
-  ).json()) as Json;
+  const response2 = await fetch(`${origin}/api/inbox/pairing`, {
+    method: "POST",
+    body: "{}",
+  });
+  const made = z.record(z.string(), z.unknown()).parse(await response2.json());
+  const response3 = await fetch(`${origin}/api/inbox/device/pair`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      code: fields(made.offer).code,
+      name: "iPhone",
+      platform: "ios",
+    }),
+  });
+  const paired = z
+    .record(z.string(), z.unknown())
+    .parse(await response3.json());
   const picked = await fetch(
-    `${origin}/api/inbox/device/messages/${sent.message_id}/picks`,
+    `${origin}/api/inbox/device/messages/${String(sent.message_id)}/picks`,
     {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${paired.token}`,
+        Authorization: `Bearer ${String(paired.token)}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -167,7 +195,11 @@ test("a paired phone picks the same long choice through its door", async () => {
     }
   );
   expect(picked.status).toBe(200);
-  expect(((await picked.json()) as Json).questions[0]).toMatchObject({
+  expect(
+    rows(
+      z.record(z.string(), z.unknown()).parse(await picked.json()).questions
+    )[0]
+  ).toMatchObject({
     state: "picked",
     answer: { selected: [LONG] },
   });

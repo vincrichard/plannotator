@@ -1,3 +1,4 @@
+import { hasValue, requireRecord, isRecord } from "@plannotator/core/project";
 import { profileHasCustomSection } from "@plannotator/shared/review-profiles";
 import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles";
 
@@ -62,7 +63,7 @@ export const makeMarkerNonce = (): string =>
  * trusted without the expected delimiter.
  */
 export const extractMarkerNonce = (prompt: string): string | null => {
-  const m = new RegExp(`<${MARKER_TAG}:(pn[0-9a-f]{12})>`).exec(prompt);
+  const m = new RegExp(`<${MARKER_TAG}:(pn[0-9a-f]{12})>`, "u").exec(prompt);
   return m?.[1] ?? null;
 };
 
@@ -89,11 +90,8 @@ export interface MarkerReviewOutput {
   summary: MarkerReviewSummary;
 }
 
-const VALID_SEVERITIES: ReadonlySet<string> = new Set([
-  "important",
-  "nit",
-  "pre_existing",
-]);
+const isSeverity = (value: unknown): value is MarkerSeverity =>
+  value === "important" || value === "nit" || value === "pre_existing";
 
 // ---------------------------------------------------------------------------
 // Schema validator — hand-rolled (no Ajv): marker output is prompt-enforced, so
@@ -141,20 +139,20 @@ const optionalNullableString = (
 export const validateMarkerReviewOutput = (
   parsed: unknown
 ): MarkerReviewOutput | null => {
-  if (!parsed || typeof parsed !== "object") {
+  if (!hasValue(parsed) || typeof parsed !== "object") {
     return null;
   }
-  const obj = parsed as Record<string, unknown>;
+  const obj = requireRecord(parsed);
 
   if (!Array.isArray(obj.findings)) {
     return null;
   }
 
   const { summary } = obj;
-  if (!summary || typeof summary !== "object") {
+  if (!hasValue(summary) || typeof summary !== "object") {
     return null;
   }
-  const s = summary as Record<string, unknown>;
+  const s = requireRecord(summary);
   if (typeof s.correctness !== "string") {
     return null;
   }
@@ -167,12 +165,12 @@ export const validateMarkerReviewOutput = (
 
   const findings: MarkerFinding[] = [];
   for (const raw of obj.findings) {
-    if (!raw || typeof raw !== "object") {
+    if (!hasValue(raw) || typeof raw !== "object") {
       return null;
     }
-    const f = raw as Record<string, unknown>;
+    const f = requireRecord(raw);
 
-    if (typeof f.severity !== "string" || !VALID_SEVERITIES.has(f.severity)) {
+    if (!isSeverity(f.severity)) {
       return null;
     }
     if (typeof f.description !== "string") {
@@ -193,7 +191,7 @@ export const validateMarkerReviewOutput = (
     }
 
     findings.push({
-      severity: f.severity as MarkerSeverity,
+      severity: f.severity,
       file: file.value,
       line: line.value,
       end_line: endLine.value,
@@ -291,7 +289,7 @@ const cursorAssistantText = (event: MarkerStreamEvent): string => {
   if (typeof event.text === "string") {
     return event.text;
   }
-  const message = event.message as { content?: unknown } | undefined;
+  const message = isRecord(event.message) ? event.message : undefined;
   const content = message?.content;
   if (typeof content === "string") {
     return content;
@@ -300,10 +298,10 @@ const cursorAssistantText = (event: MarkerStreamEvent): string => {
     return content
       .filter(
         (p): p is { type?: string; text?: string } =>
-          !!p && typeof p === "object"
+          hasValue(p) && typeof p === "object"
       )
       .filter((p) => p.type === "text" && typeof p.text === "string")
-      .map((p) => p.text as string)
+      .map((p) => p.text)
       .join("");
   }
   return "";
@@ -361,11 +359,11 @@ const cursorParseModels = (stdout: string): MarkerModel[] => {
     const line = rawLine.trim();
     // `id - Label` — id is a single whitespace-free token; the separator is
     // " - " with surrounding spaces (model ids contain hyphens but never " - ").
-    const match = /^(\S+)\s+-\s+(.+)$/u.exec(line);
-    if (!match?.[1] || match[2] === undefined) {
+    const match = /^(?<capture1>\S+)\s+-\s+(?<capture2>.+)$/u.exec(line);
+    if (!hasValue(match?.[1]) || match[2] === undefined) {
       continue;
     }
-    const id = match[1];
+    const [, id] = match;
     const label = match[2].trim();
     if (!id || seen.has(id)) {
       continue;
@@ -389,10 +387,10 @@ const cursorFormatLogEvent = (event: MarkerStreamEvent): string | null => {
         const sessionId =
           typeof event.session_id === "string" ? event.session_id : undefined;
         const bits = ["[init]"];
-        if (model) {
+        if (hasValue(model)) {
           bits.push(`model=${model}`);
         }
-        if (sessionId) {
+        if (hasValue(sessionId)) {
           bits.push(`session=${sessionId}`);
         }
         return bits.join(" ");
@@ -404,19 +402,22 @@ const cursorFormatLogEvent = (event: MarkerStreamEvent): string | null => {
         return null;
       }
       const text = cursorAssistantText(event);
-      return text ? text : null;
+      return text || null;
     }
     case "tool_call": {
       const name = typeof event.name === "string" ? event.name : "tool";
       if (event.subtype === "completed") {
         return `[${name}] completed`;
       }
-      const args =
-        typeof event.args === "string"
-          ? event.args.slice(0, 100)
-          : event.args === undefined
-            ? ""
-            : JSON.stringify(event.args).slice(0, 100);
+      const args = (() => {
+        if (typeof event.args === "string") {
+          return event.args.slice(0, 100);
+        }
+        if (event.args === undefined) {
+          return "";
+        }
+        return JSON.stringify(event.args).slice(0, 100);
+      })();
       return `[${name}] ${args}`.trimEnd();
     }
     case "result": {
@@ -427,10 +428,10 @@ const cursorFormatLogEvent = (event: MarkerStreamEvent): string | null => {
       const requestId =
         typeof event.request_id === "string" ? event.request_id : undefined;
       const bits = ["[result]"];
-      if (duration) {
+      if (hasValue(duration)) {
         bits.push(duration);
       }
-      if (requestId) {
+      if (hasValue(requestId)) {
         bits.push(`request=${requestId}`);
       }
       return bits.length > 1 ? bits.join(" ") : null;
@@ -469,7 +470,7 @@ const cursorBuildArgv = (
   opts?: MarkerBuildOptions
 ): string[] => {
   // `auto` is Cursor's default model id — omit --model so the CLI chooses.
-  const useModel = !!model && model.toLowerCase() !== "auto";
+  const useModel = hasValue(model) && model.toLowerCase() !== "auto";
   return [
     "agent",
     "-p",
@@ -479,7 +480,7 @@ const cursorBuildArgv = (
     "stream-json",
     "--stream-partial-output",
     "--trust",
-    ...(cwd ? ["--workspace", cwd] : []),
+    ...(hasValue(cwd) ? ["--workspace", cwd] : []),
     ...(opts?.cursorSandbox === false ? [] : ["--sandbox", "enabled"]),
     ...(useModel ? ["--model", model] : []),
     // Prompt is the trailing positional arg — agent reads it from argv, not stdin.
@@ -499,7 +500,7 @@ const cursorBuildArgv = (
  */
 const opencodeExtractText = (event: MarkerStreamEvent): string | null => {
   if (event.type === "text") {
-    const part = event.part as { text?: unknown } | undefined;
+    const part = isRecord(event.part) ? event.part : undefined;
     if (typeof part?.text === "string") {
       return part.text;
     }
@@ -540,18 +541,16 @@ const opencodeParseModels = (stdout: string): MarkerModel[] => {
  * human-readable string, or null if the event should be skipped.
  */
 const opencodeFormatLogEvent = (event: MarkerStreamEvent): string | null => {
-  const part = event.part as
-    | { text?: unknown; tool?: unknown; state?: { status?: unknown } }
-    | undefined;
+  const part = isRecord(event.part) ? event.part : undefined;
+  const state = isRecord(part?.state) ? part.state : undefined;
   switch (event.type) {
     case "text": {
       const text = typeof part?.text === "string" ? part.text.trim() : "";
-      return text ? text : null;
+      return text || null;
     }
     case "tool_use": {
       const tool = typeof part?.tool === "string" ? part.tool : "tool";
-      const status =
-        typeof part?.state?.status === "string" ? part.state.status : "";
+      const status = typeof state?.status === "string" ? state.status : "";
       return `[${tool}] ${status}`.trimEnd();
     }
     case "error": {
@@ -585,7 +584,7 @@ const opencodeBuildArgv = (
   model?: string,
   _cwd?: string
 ): string[] => {
-  const useModel = !!model && model.trim().length > 0;
+  const useModel = hasValue(model) && model.trim().length > 0;
   return [
     "opencode",
     "run",
@@ -616,9 +615,7 @@ const piExtractText = (event: MarkerStreamEvent): string | null => {
   if (event.type !== "message_end") {
     return null;
   }
-  const message = event.message as
-    | { role?: unknown; content?: unknown }
-    | undefined;
+  const message = isRecord(event.message) ? event.message : undefined;
   if (message?.role !== "assistant") {
     return null;
   }
@@ -628,12 +625,13 @@ const piExtractText = (event: MarkerStreamEvent): string | null => {
   }
   const text = content
     .filter(
-      (b): b is { type?: string; text?: string } => !!b && typeof b === "object"
+      (b): b is { type?: string; text?: string } =>
+        hasValue(b) && typeof b === "object"
     )
     .filter((b) => b.type === "text" && typeof b.text === "string")
-    .map((b) => b.text as string)
+    .map((b) => b.text)
     .join("");
-  return text ? text : null;
+  return text || null;
 };
 
 /** Strip ANSI SGR escape sequences (color/style codes) from CLI table output. */
@@ -641,10 +639,13 @@ const stripAnsi = (text: string): string => {
   let result = "";
   let i = 0;
   while (i < text.length) {
-    if (text.charCodeAt(i) === 0x1b && text.charCodeAt(i + 1) === 0x5b) {
+    if (
+      (text.codePointAt(i) ?? Number.NaN) === 0x1b &&
+      (text.codePointAt(i + 1) ?? Number.NaN) === 0x5b
+    ) {
       let j = i + 2;
       while (j < text.length) {
-        const code = text.charCodeAt(j);
+        const code = text.codePointAt(j) ?? Number.NaN;
         const isDigitOrSemicolon =
           (code >= 0x30 && code <= 0x39) || code === 0x3b;
         if (!isDigitOrSemicolon) {
@@ -652,7 +653,7 @@ const stripAnsi = (text: string): string => {
         }
         j += 1;
       }
-      if (j < text.length && text.charCodeAt(j) === 0x6d) {
+      if (j < text.length && (text.codePointAt(j) ?? Number.NaN) === 0x6d) {
         i = j + 1;
         continue;
       }
@@ -677,7 +678,7 @@ const sanitizeProviderError = (message: unknown, fallback: string): string => {
 
   let withoutControls = "";
   for (const char of stripAnsi(message)) {
-    const code = char.charCodeAt(0);
+    const code = char.codePointAt(0) ?? Number.NaN;
     withoutControls += code < 32 || code === 127 ? " " : char;
   }
 
@@ -688,7 +689,7 @@ const sanitizeProviderError = (message: unknown, fallback: string): string => {
 
   const redacted = collapsed
     .replaceAll(
-      /\b((?:api[-_ ]?key|access[-_ ]?token|authorization|client[-_ ]?secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;]+)/giu,
+      /\b(?<capture1>(?:api[-_ ]?key|access[-_ ]?token|authorization|client[-_ ]?secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;]+)/giu,
       "$1[REDACTED]"
     )
     .replaceAll(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/giu, "Bearer [REDACTED]")
@@ -702,14 +703,14 @@ const sanitizeProviderError = (message: unknown, fallback: string): string => {
 
 /** Read Pi's final assistant-message outcome contract without trusting it. */
 const piAssistantError = (message: unknown): string | null | undefined => {
-  if (!message || typeof message !== "object") {
+  if (!hasValue(message) || typeof message !== "object") {
     return undefined;
   }
   if (Reflect.get(message, "role") !== "assistant") {
     return undefined;
   }
 
-  const stopReason = Reflect.get(message, "stopReason");
+  const stopReason: unknown = Reflect.get(message, "stopReason");
   if (stopReason !== "error" && stopReason !== "aborted") {
     return stopReason === "stop" ||
       stopReason === "length" ||
@@ -735,7 +736,7 @@ const piExtractError = (
   switch (event.type) {
     case "message_update": {
       const assistantEvent = event.assistantMessageEvent;
-      if (!assistantEvent || typeof assistantEvent !== "object") {
+      if (!hasValue(assistantEvent) || typeof assistantEvent !== "object") {
         return undefined;
       }
       if (Reflect.get(assistantEvent, "type") !== "error") {
@@ -745,7 +746,7 @@ const piExtractError = (
       if (typeof nested === "string") {
         return nested;
       }
-      const reason = Reflect.get(assistantEvent, "reason");
+      const reason: unknown = Reflect.get(assistantEvent, "reason");
       return reason === "aborted" ? "Pi request aborted" : "Pi request failed";
     }
     case "message_end":
@@ -817,7 +818,7 @@ const piParseModels = (stdout: string): MarkerModel[] => {
         // not a row of this table
       }
       const [provider, model] = cols;
-      if (!provider || !model) {
+      if (!hasValue(provider) || !hasValue(model)) {
         continue;
       }
       const id = `${provider}/${model}`;
@@ -857,7 +858,7 @@ const piFormatLogEvent = (event: MarkerStreamEvent): string | null => {
     }
     case "message_end": {
       const text = piExtractText(event);
-      return text ? text : null;
+      return hasValue(text) ? text : null;
     }
     default: {
       return null;
@@ -895,12 +896,11 @@ const piFormatLogEvent = (event: MarkerStreamEvent): string | null => {
 const piBuildArgv = (
   prompt: string,
   model?: string,
-  cwd?: string,
+  _cwd?: string,
   opts?: MarkerBuildOptions
 ): string[] => {
   // no cwd flag exists — spawn cwd is authoritative (see comment above)
-  cwd;
-  const useModel = !!model && model.trim().length > 0;
+  const useModel = hasValue(model) && model.trim().length > 0;
   return [
     "pi",
     "--mode",
@@ -922,7 +922,7 @@ const piBuildArgv = (
     ...(useModel ? ["--model", model] : []),
     // Pi's unified reasoning knob (thinking level) applies to whatever model
     // is selected; omitted ⇒ Pi's own default (medium).
-    ...(opts?.thinking ? ["--thinking", opts.thinking] : []),
+    ...(hasValue(opts?.thinking) ? ["--thinking", opts.thinking] : []),
     // Prompt is the trailing positional arg after -p.
     "-p",
     prompt,
@@ -945,7 +945,7 @@ const copilotExtractText = (event: MarkerStreamEvent): string | null => {
   if (event.type !== "assistant.message") {
     return null;
   }
-  const data = event.data as { content?: unknown } | undefined;
+  const data = isRecord(event.data) ? event.data : undefined;
   return typeof data?.content === "string" && data.content
     ? data.content
     : null;
@@ -979,13 +979,13 @@ const copilotParseModels = (stdout: string): MarkerModel[] => {
     const models: MarkerModel[] = [];
     const seen = new Set<string>();
     for (const line of lines.slice(headerIndex + 1)) {
-      const match = /^\s*-\s*"([^"]+)"\s*$/u.exec(line);
+      const match = /^\s*-\s*"(?<capture1>[^"]+)"\s*$/u.exec(line);
       if (!match) {
         break;
         // end of the model value block
       }
-      const id = match[1];
-      if (!id || seen.has(id)) {
+      const [, id] = match;
+      if (!hasValue(id) || seen.has(id)) {
         continue;
       }
       seen.add(id);
@@ -1006,12 +1006,12 @@ const copilotParseModels = (stdout: string): MarkerModel[] => {
  * skills_loaded), the echoed user turn, turn lifecycle, and per-character
  * `assistant.message_delta` events are noise and are skipped.
  */
-function copilotFormatLogEvent(event: MarkerStreamEvent): string | null {
-  const data = event.data as Record<string, unknown> | undefined;
+const copilotFormatLogEvent = (event: MarkerStreamEvent): string | null => {
+  const data = isRecord(event.data) ? event.data : undefined;
   switch (event.type) {
     case "session.tools_updated": {
       const model = typeof data?.model === "string" ? data.model : undefined;
-      return model ? `[init] model=${model}` : null;
+      return hasValue(model) ? `[init] model=${model}` : null;
     }
     case "tool.execution_start": {
       const name = typeof data?.toolName === "string" ? data.toolName : "tool";
@@ -1022,7 +1022,7 @@ function copilotFormatLogEvent(event: MarkerStreamEvent): string | null {
       return `[${name}] ${args}`.trimEnd();
     }
     case "tool.execution_complete": {
-      const error = data?.error as { message?: unknown } | undefined;
+      const error = isRecord(data?.error) ? data.error : undefined;
       if (error && typeof error.message === "string") {
         return `[tool] ${error.message}`;
       }
@@ -1031,13 +1031,13 @@ function copilotFormatLogEvent(event: MarkerStreamEvent): string | null {
     }
     case "assistant.message": {
       const text = copilotExtractText(event);
-      return text ? text : null;
+      return hasValue(text) ? text : null;
     }
     default: {
       return null;
     }
   }
-}
+};
 
 /**
  * Build the `copilot -p` command.
@@ -1068,10 +1068,12 @@ const copilotBuildArgv = (
   cwd?: string
 ): string[] => {
   const useModel =
-    !!model && model.trim().length > 0 && model.toLowerCase() !== "auto";
+    hasValue(model) &&
+    model.trim().length > 0 &&
+    model.toLowerCase() !== "auto";
   return [
     "copilot",
-    ...(cwd ? ["-C", cwd] : []),
+    ...(hasValue(cwd) ? ["-C", cwd] : []),
     "--output-format",
     "json",
     "--no-ask-user",
@@ -1221,7 +1223,7 @@ export const reduceMarkerStream = (
 
     let event: MarkerStreamEvent;
     try {
-      event = JSON.parse(line) as MarkerStreamEvent;
+      event = requireRecord(JSON.parse(line));
     } catch {
       // not a complete/valid NDJSON record — skip
       continue;
@@ -1229,7 +1231,7 @@ export const reduceMarkerStream = (
     recordCount += 1;
 
     const text = engine.extractText(event);
-    if (text) {
+    if (hasValue(text)) {
       canonicalText += text;
     }
 
@@ -1342,7 +1344,7 @@ export const formatMarkerLogEvent = (
 ): string | null => {
   let event: MarkerStreamEvent;
   try {
-    event = JSON.parse(line) as MarkerStreamEvent;
+    event = requireRecord(JSON.parse(line));
   } catch {
     return null;
   }
@@ -1498,9 +1500,10 @@ export const composeMarkerReviewPrompt = (
   userMessage: string,
   nonce: string
 ): string => {
-  const head = profileHasCustomSection(profile)
-    ? (profile as ResolvedReviewProfile).instructions.trim()
-    : MARKER_REVIEW_METHODOLOGY;
+  const head =
+    profile && profileHasCustomSection(profile)
+      ? profile.instructions.trim()
+      : MARKER_REVIEW_METHODOLOGY;
   return `${head}\n\n${buildMarkerOutputContract(nonce)}\n\n---\n\n${
     userMessage
   }`;
@@ -1544,3 +1547,6 @@ export const transformMarkerFindings = (
   // Routing (line / whole-file / general) is shared with Claude in
   // review-findings.ts — nothing is dropped; only the author differs per engine.
   transformSeverityFindings(findings, source, author, cwd, pathTransform);
+
+export const findMarkerEngine = (id: string | undefined) =>
+  Object.values(MARKER_ENGINES).find((engine) => engine.id === id);

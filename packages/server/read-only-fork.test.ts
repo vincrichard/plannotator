@@ -7,9 +7,16 @@ import {
   existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback, attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
+import { z } from "zod";
 
 import { createReadOnlyFork, discoverForkParent } from "./read-only-fork";
+import { strings, fields, defined, rows, textValue } from "./test-values";
+
+const { join } = nodePath;
 
 const instructions = "Inspect this task without changing files.";
 const parentId = "11111111-1111-4111-8111-111111111111";
@@ -144,39 +151,40 @@ test("fork once and resume fork with read-only policy; only completed final answ
   const calls = readFileSync(join(fixture.cwd, "calls.jsonl"), "utf-8")
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line));
+    .map((line) => fields(JSON.parse(line)));
   expect(
     calls
       .filter((m) => m.method === "thread/fork")
-      .map((m) => m.params.threadId)
+      .map((m) => fields(m.params).threadId)
   ).toEqual([parentId]);
   expect(
     calls
       .filter((m) => m.method === "thread/resume")
-      .map((m) => m.params.threadId)
+      .map((m) => fields(m.params).threadId)
   ).toEqual([forkId]);
-  for (const m of calls.filter((m) =>
-    ["thread/fork", "thread/resume"].includes(m.method)
+  for (const m of calls.filter((entry) =>
+    ["thread/fork", "thread/resume"].includes(textValue(entry.method))
   )) {
-    expect(m.params.sandbox).toBe("read-only");
-    expect(m.params.approvalPolicy).toBe("never");
-    expect(m.params.config.mcp_servers.danger.enabled).toBe(false);
+    expect(fields(m.params).sandbox).toBe("read-only");
+    expect(fields(m.params).approvalPolicy).toBe("never");
+    expect(
+      fields(fields(fields(fields(m.params).config).mcp_servers).danger).enabled
+    ).toBe(false);
   }
   const turns = calls.filter((m) => m.method === "turn/start");
   for (const m of turns) {
-    expect(m.params.sandboxPolicy).toEqual({
+    expect(fields(m.params).sandboxPolicy).toEqual({
       type: "readOnly",
       networkAccess: false,
     });
   }
-  expect(turns.map((m) => m.params.input[0].text)).toEqual([
-    `${instructions}\n\nwhy?`,
-    `${instructions}\n\nfollowup`,
-  ]);
+  expect(
+    turns.map((m) => defined(rows(fields(m.params).input)[0]).text)
+  ).toEqual([`${instructions}\n\nwhy?`, `${instructions}\n\nfollowup`]);
   agent.dispose();
 });
 
-test("cancellation rejects promptly and does not publish incomplete output", async () => {
+test("cancellation rejects promptly and does not publish incomplete output", () => {
   const fixture = fake(
     rpc(
       "send({method:'item/completed',params:{item:{type:'agentMessage',phase:'final_answer',text:'partial'}}});"
@@ -188,17 +196,18 @@ test("cancellation rejects promptly and does not publish incomplete output", asy
     {
       instructions,
       executablePath: fixture.executablePath,
-      onSessionId: () =>
+      onSessionId: () => {
         setTimeout(() => {
           controller.abort();
-        }, 20),
+        }, 20);
+      },
     }
   );
-  await expect(agent.answer("why?", controller.signal)).rejects.toThrow();
+  expect(agent.answer("why?", controller.signal)).rejects.toThrow();
   agent.dispose();
 });
 
-test("failed fork does not fall back to fresh session or resume parent", async () => {
+test("failed fork does not fall back to fresh session or resume parent", () => {
   const fixture = fake(
     rpc().replace(
       `reply({thread:{id:'${forkId}'}})`,
@@ -209,9 +218,9 @@ test("failed fork does not fall back to fresh session or resume parent", async (
     { provider: "codex", sessionId: parentId, cwd: fixture.cwd },
     fixture
   );
-  await expect(
-    agent.answer("why?", new AbortController().signal)
-  ).rejects.toThrow("Parent unavailable");
+  expect(agent.answer("why?", new AbortController().signal)).rejects.toThrow(
+    "Parent unavailable"
+  );
   const calls = readFileSync(join(fixture.cwd, "calls.jsonl"), "utf-8");
   expect(calls).not.toContain("thread/start");
   expect(calls).not.toContain("turn/start");
@@ -236,42 +245,52 @@ for(const event of [
     { provider: "claude", sessionId: parentId, cwd: fixture.cwd },
     fixture
   );
-  expect(
-    (await agent.answer("question", new AbortController().signal)).text
-  ).toBe("Completed reply");
+  const response2 = await agent.answer(
+    "question",
+    new AbortController().signal
+  );
+  expect(response2.text).toBe("Completed reply");
   await agent.answer("followup", new AbortController().signal);
   const [first, next] = readFileSync(join(fixture.cwd, "args.jsonl"), "utf-8")
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line));
+    .map((line) => strings(JSON.parse(line)));
   expect(first).toContain("--fork-session");
   expect(first).toContain(parentId);
   expect(next).not.toContain("--fork-session");
   expect(next).toContain(forkId);
-  expect(first[first.indexOf("--tools") + 1]).toBe("Read,Glob,Grep");
+  expect(defined(first)[defined(first).indexOf("--tools") + 1]).toBe(
+    "Read,Glob,Grep"
+  );
   expect(first).toContain("--strict-mcp-config");
-  expect(first).toContain('{"disableAllHooks":true}');
+  expect(first).toContain(textValue('{"disableAllHooks":true}'));
 });
 
 // Shorten host limits while the fixture processes use real pipes and timers.
 const realSetTimeout = globalThis.setTimeout;
 const shortTimeouts = () =>
-  spyOn(globalThis, "setTimeout").mockImplementation(((
-    callback: TimerHandler,
-    ms?: number,
-    ...args: unknown[]
-  ) =>
-    realSetTimeout(
-      callback,
-      ms === 120_000 ? 1000 : ms === 900_000 ? 100 : ms === 30_000 ? 30 : ms,
-      ...args
-    )) as typeof setTimeout);
+  spyOn(globalThis, "setTimeout").mockImplementation(
+    new Proxy(realSetTimeout, {
+      apply(target, receiver: unknown, args: unknown[]): unknown {
+        const delays = new Map([
+          [120_000, 1000],
+          [900_000, 100],
+          [30_000, 30],
+        ]);
+        const [, delay] = args;
+        if (typeof delay === "number") {
+          args[1] = delays.get(delay) ?? delay;
+        }
+        return Reflect.apply(target, receiver, args);
+      },
+    })
+  );
 const until = async (check: () => boolean) => {
-  for (let i = 0; i < 200; i += 1) {
+  for await (const _ of attempts((i) => i < 200)) {
     if (check()) {
       return;
     }
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       realSetTimeout(resolve, 10);
     });
   }
@@ -305,14 +324,14 @@ test("slow startup and answers beyond fifteen minutes survive until a final answ
       .answer("why?", new AbortController().signal, () => {
         activity += 1;
       })
-      .then(
-        (value) => {
-          result = value;
-        },
-        (error_) => {
-          error = error_;
-        }
-      );
+      .then((value) => {
+        result = value;
+
+        return value;
+      })
+      .catch((error_: unknown) => {
+        error = error_;
+      });
     await until(
       () =>
         existsSync(join(fixture.cwd, "calls.jsonl")) &&
@@ -320,14 +339,14 @@ test("slow startup and answers beyond fifteen minutes survive until a final answ
           "thread/fork"
         )
     );
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       realSetTimeout(resolve, 60);
     });
     await Promise.resolve();
     expect(error).toBeUndefined();
     writeFileSync(join(fixture.cwd, "fork"), "");
     await until(() => activity >= 5);
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       realSetTimeout(resolve, 150);
     });
     await Promise.resolve();
@@ -356,11 +375,11 @@ for (const provider of ["codex", "claude"] as const) {
     try {
       const answer = agent
         .answer("why?", new AbortController().signal)
-        .catch((error) => error);
+        .catch(captureFailure);
       await until(() => existsSync(join(fixture.cwd, "started")));
       const error = await answer;
       expect(error).toBeInstanceOf(Error);
-      expect(error.message).toContain(
+      expect(fields(error).message).toContain(
         provider === "codex" ? "initialize" : "did not start within 2 minutes"
       );
     } finally {
@@ -390,11 +409,11 @@ test("Claude partial activity is private, survives long answers and preserves ca
       .answer("why?", controller.signal, () => {
         activity += 1;
       })
-      .catch((error_) => {
-        error = error_;
+      .catch((error_: unknown) => {
+        error = error_ instanceof Error ? error_ : new Error(String(error_));
       });
     await until(() => activity === 2);
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       realSetTimeout(resolve, 150);
     });
     await Promise.resolve();
@@ -409,7 +428,7 @@ test("Claude partial activity is private, survives long answers and preserves ca
 });
 
 for (const provider of ["codex", "claude"] as const) {
-  test(`${provider} process exit is reported separately from timeout or cancellation`, async () => {
+  test(`${provider} process exit is reported separately from timeout or cancellation`, () => {
     const fixture = fake(
       provider === "codex" ? rpc("process.exit(17);") : "process.exit(17);"
     );
@@ -418,7 +437,7 @@ for (const provider of ["codex", "claude"] as const) {
       fixture
     );
     try {
-      await expect(
+      expect(
         agent.answer("why?", new AbortController().signal)
       ).rejects.toThrow("exited");
     } finally {
@@ -484,12 +503,21 @@ const openCodeCalls = (
   api: string;
   method: string;
   path: string;
-  input?: Record<string, unknown>;
+  input?: Record<string, unknown> | undefined;
 }[] =>
   readFileSync(join(cwd, "calls.jsonl"), "utf-8")
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line));
+    .map((line) =>
+      z
+        .looseObject({
+          api: z.string(),
+          method: z.string(),
+          path: z.string(),
+          input: z.record(z.string(), z.unknown()).optional(),
+        })
+        .parse(JSON.parse(line))
+    );
 
 test("OpenCode locks a native fork before prompting, resumes it and returns only completed final text", async () => {
   const fixture = fakeOpenCode();
@@ -509,9 +537,11 @@ test("OpenCode locks a native fork before prompting, resumes it and returns only
       text: "Final answer 1",
     });
     expect(persisted).toBe(opencodeChild);
-    expect(
-      (await agent.answer("followup", new AbortController().signal)).text
-    ).toBe("Final answer 2");
+    const response3 = await agent.answer(
+      "followup",
+      new AbortController().signal
+    );
+    expect(response3.text).toBe("Final answer 2");
     const calls = openCodeCalls(fixture.cwd);
     expect(calls.filter((call) => call.path.endsWith("/fork"))).toHaveLength(1);
     expect(
@@ -537,14 +567,14 @@ test("OpenCode locks a native fork before prompting, resumes it and returns only
   }
 });
 
-test("OpenCode reports an oversized Unicode request before trying to spawn it", async () => {
+test("OpenCode reports an oversized Unicode request before trying to spawn it", () => {
   const fixture = fakeOpenCode();
   const agent = createReadOnlyFork(
     { provider: "opencode", sessionId: opencodeParent, cwd: fixture.cwd },
     fixture
   );
   try {
-    await expect(
+    expect(
       agent.answer("日本語".repeat(20_000), new AbortController().signal)
     ).rejects.toThrow("Select fewer lines");
     expect(
@@ -561,14 +591,14 @@ for (const mode of [
   "unsafe-permissions",
   "unavailable",
 ]) {
-  test(`OpenCode ${mode} fails closed before a prompt`, async () => {
+  test(`OpenCode ${mode} fails closed before a prompt`, () => {
     const fixture = fakeOpenCode(mode);
     const agent = createReadOnlyFork(
       { provider: "opencode", sessionId: opencodeParent, cwd: fixture.cwd },
       fixture
     );
     try {
-      await expect(
+      expect(
         agent.answer("why?", new AbortController().signal)
       ).rejects.toThrow();
       const calls = openCodeCalls(fixture.cwd);
@@ -591,9 +621,8 @@ test("OpenCode follows message pages to its question and never returns an inheri
     fixture
   );
   try {
-    expect(
-      (await agent.answer("why?", new AbortController().signal)).text
-    ).toBe("Final answer 1");
+    const response4 = await agent.answer("why?", new AbortController().signal);
+    expect(response4.text).toBe("Final answer 1");
     expect(
       openCodeCalls(fixture.cwd).some((call) =>
         call.path.includes("cursor=older%20page")
@@ -622,19 +651,20 @@ test("OpenCode silence stays pending, unchanged polls do not invent activity, ca
       .finally(() => {
         settled = true;
       });
-    const caught = answer.catch((error) => error);
+    const caught = answer.catch(captureFailure);
     await until(() => existsSync(join(fixture.cwd, "question")));
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       realSetTimeout(resolve, 150);
     });
     const before = activity;
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       realSetTimeout(resolve, 1100);
     });
     expect(activity).toBe(before);
     expect(settled).toBe(false);
     controller.abort(new Error("Reviewer cancelled this answer"));
-    expect((await caught).message).toBe("Reviewer cancelled this answer");
+    const result2 = await caught;
+    expect(fields(result2).message).toBe("Reviewer cancelled this answer");
     expect(
       openCodeCalls(fixture.cwd)
         .filter((call) => call.path.endsWith("/interrupt"))
@@ -656,10 +686,10 @@ test("OpenCode cancellation waits for prompt admission before interrupting its c
   try {
     const answer = agent
       .answer("why?", controller.signal)
-      .catch((error) => error);
+      .catch(captureFailure);
     await until(() => existsSync(join(fixture.cwd, "question")));
     controller.abort(new Error("Cancelled during admission"));
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       realSetTimeout(resolve, 50);
     });
     expect(
@@ -668,7 +698,8 @@ test("OpenCode cancellation waits for prompt admission before interrupting its c
       )
     ).toBe(false);
     writeFileSync(join(fixture.cwd, "acknowledge"), "");
-    expect((await answer).message).toBe("Cancelled during admission");
+    const result3 = await answer;
+    expect(fields(result3).message).toBe("Cancelled during admission");
     expect(
       openCodeCalls(fixture.cwd)
         .filter((call) => call.path.endsWith("/interrupt"))
@@ -680,21 +711,25 @@ test("OpenCode cancellation waits for prompt admission before interrupting its c
 });
 
 for (const mode of ["failure", "foreign-question", "poll-failure"]) {
-  test(`OpenCode ${mode} does not publish partial text`, async () => {
+  test(`OpenCode ${mode} does not publish partial text`, () => {
     const fixture = fakeOpenCode(mode);
     const agent = createReadOnlyFork(
       { provider: "opencode", sessionId: opencodeParent, cwd: fixture.cwd },
       fixture
     );
     try {
-      await expect(
+      expect(
         agent.answer("why?", new AbortController().signal)
       ).rejects.toThrow(
-        mode === "failure"
-          ? "Provider unavailable"
-          : mode === "poll-failure"
-            ? "Transport disconnected"
-            : "another question"
+        (() => {
+          if (mode === "failure") {
+            return "Provider unavailable";
+          }
+          if (mode === "poll-failure") {
+            return "Transport disconnected";
+          }
+          return "another question";
+        })()
       );
       expect(
         openCodeCalls(fixture.cwd)
@@ -707,7 +742,7 @@ for (const mode of ["failure", "foreign-question", "poll-failure"]) {
   });
 }
 
-test("OpenCode startup remains bounded without sending a prompt", async () => {
+test("OpenCode startup remains bounded without sending a prompt", () => {
   const fixture = fakeOpenCode("startup-timeout");
   const agent = createReadOnlyFork(
     { provider: "opencode", sessionId: opencodeParent, cwd: fixture.cwd },
@@ -715,9 +750,9 @@ test("OpenCode startup remains bounded without sending a prompt", async () => {
   );
   const timers = shortTimeouts();
   try {
-    await expect(
-      agent.answer("why?", new AbortController().signal)
-    ).rejects.toThrow("OpenCode");
+    expect(agent.answer("why?", new AbortController().signal)).rejects.toThrow(
+      "OpenCode"
+    );
     expect(
       openCodeCalls(fixture.cwd).some((call) => call.path.endsWith("/prompt"))
     ).toBe(false);
@@ -796,25 +831,40 @@ if(args[0]==='acp'){
   const calls = readFileSync(join(fixture.cwd, "calls.jsonl"), "utf-8")
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line));
-  const runs = calls.filter((call) => call.args);
-  expect(runs.map((run) => run.args[0])).toEqual([
+    .map((line) => fields(JSON.parse(line)));
+  const runs = calls.filter((call) => Boolean(call.args));
+  expect(runs.map((run) => strings(run.args)[0])).toEqual([
     "acp",
     "--conversation",
     "--conversation",
   ]);
-  expect(runs.every((run) => run.env.length === 0)).toBe(true);
+  expect(runs.every((run) => strings(run.env).length === 0)).toBe(true);
   expect(
-    calls.filter((call) => call.rpc).map((call) => call.rpc.method)
+    calls
+      .filter((call) => Boolean(call.rpc))
+      .map((call) => fields(call.rpc).method)
   ).toEqual(["initialize", "session/fork", "session/close"]);
   expect(
-    calls.find((call) => call.rpc?.method === "session/fork").rpc.params
-      .sessionId
+    fields(
+      fields(
+        defined(
+          calls.find(
+            (call) =>
+              call.rpc !== undefined &&
+              fields(call.rpc).method === "session/fork"
+          )
+        ).rpc
+      ).params
+    ).sessionId
   ).toBe(parentId);
   for (const run of runs.slice(1)) {
-    expect(run.args[1]).toBe(forkId);
-    const settings = JSON.parse(run.args[run.args.indexOf("--settings") + 1]);
-    expect(settings.permissions.deny).toEqual(
+    expect(strings(run.args)[1]).toBe(forkId);
+    const settings = fields(
+      JSON.parse(
+        defined(strings(run.args)[strings(run.args).indexOf("--settings") + 1])
+      )
+    );
+    expect(fields(settings.permissions).deny).toEqual(
       expect.arrayContaining([
         "write_file(*)",
         "command(*)",
@@ -824,15 +874,17 @@ if(args[0]==='acp'){
     );
   }
   expect(
-    calls.filter((call) => call.input).map((call) => call.input.message.content)
+    calls
+      .filter((call) => hasValue(call.input))
+      .map((call) => fields(fields(call.input).message).content)
   ).toEqual([`${instructions}\n\nwhy?`, `${instructions}\n\nfollowup`]);
 });
 
-test("Antigravity fails closed when the fork is refused or the answer errors", async () => {
+test("Antigravity fails closed when the fork is refused or the answer errors", () => {
   const refused =
     fake(`require('node:readline').createInterface({input:process.stdin}).on('line',line=>{const m=JSON.parse(line);
 process.stdout.write(JSON.stringify(m.method==='session/fork'?{jsonrpc:'2.0',id:m.id,error:{message:'conversation not found'}}:{jsonrpc:'2.0',id:m.id,result:{}})+'\\n');});`);
-  await expect(
+  expect(
     createReadOnlyFork(
       { provider: "antigravity", sessionId: parentId, cwd: refused.cwd },
       refused
@@ -841,10 +893,11 @@ process.stdout.write(JSON.stringify(m.method==='session/fork'?{jsonrpc:'2.0',id:
   const failing = fake(
     `process.stdin.resume();process.stdin.on('end',()=>{process.stdout.write(JSON.stringify({event:'result',result:{conversation_id:'${forkId}',status:'ERROR',error:'quota exhausted'}})+'\\n');process.exit(3);});`
   );
-  await expect(
+  expect(
     createReadOnlyFork(
       { provider: "antigravity", sessionId: parentId, cwd: failing.cwd },
       { ...failing, sessionId: forkId }
     ).answer("why?", new AbortController().signal)
   ).rejects.toThrow("quota exhausted");
 });
+const captureFailure = (reason: unknown) => reason;

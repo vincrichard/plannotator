@@ -1,11 +1,10 @@
+import { existsSync } from "node:fs";
 /**
  * Codex Review Agent — prompt, command builder, output parser, and finding transformer.
  *
  * Encapsulates all Codex-specific logic for the AI review agent integration.
  * The review server (review.ts) calls into this module via the agent-jobs callbacks.
  */
-
-import { existsSync } from "node:fs";
 import {
   appendFile,
   mkdir,
@@ -14,8 +13,9 @@ import {
   readFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue, isRecord } from "@plannotator/core/project";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { classifyFindingPlacement } from "@plannotator/shared/external-annotation";
 import { composeReviewPrompt } from "@plannotator/shared/review-profiles";
@@ -23,11 +23,13 @@ import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles"
 
 import { toRelativePath } from "./path-utils";
 
+const { dirname, join } = nodePath;
+
 // ---------------------------------------------------------------------------
 // Debug log — only active when PLANNOTATOR_DEBUG is set
 // ---------------------------------------------------------------------------
 
-const DEBUG_ENABLED = !!process.env.PLANNOTATOR_DEBUG;
+const DEBUG_ENABLED = hasValue(process.env.PLANNOTATOR_DEBUG);
 
 const debugLog = async (label: string, data?: unknown): Promise<void> => {
   if (!DEBUG_ENABLED) {
@@ -235,11 +237,11 @@ export const buildCodexCommand = async (
 
   const command = [
     "codex",
-    ...(model ? ["-m", model] : []),
-    ...(reasoningEffort
+    ...(hasValue(model) ? ["-m", model] : []),
+    ...(hasValue(reasoningEffort)
       ? ["-c", `model_reasoning_effort=${reasoningEffort}`]
       : []),
-    ...(fastMode ? ["-c", "service_tier=fast"] : []),
+    ...(fastMode === true ? ["-c", "service_tier=fast"] : []),
     "exec",
     "--output-schema",
     schemaPath,
@@ -252,7 +254,7 @@ export const buildCodexCommand = async (
     prompt,
   ];
 
-  debugLog("BUILD_COMMAND", {
+  void debugLog("BUILD_COMMAND", {
     cwd,
     outputPath,
     schemaPath,
@@ -321,10 +323,10 @@ export const parseCodexOutput = async (
       return null;
     }
 
-    const parsed = JSON.parse(text);
-    if (!parsed || !Array.isArray(parsed.findings)) {
+    const parsed: unknown = JSON.parse(text);
+    if (!isCodexOutput(parsed)) {
       await debugLog("PARSE_OUTPUT_INVALID_SHAPE", {
-        hasFindings: !!parsed?.findings,
+        hasFindings: isRecord(parsed) && hasValue(parsed.findings),
       });
       return null;
     }
@@ -335,7 +337,7 @@ export const parseCodexOutput = async (
       overall_confidence_score: parsed.overall_confidence_score,
     });
 
-    return parsed as CodexReviewOutput;
+    return parsed;
   } catch (error) {
     await debugLog(
       "PARSE_OUTPUT_ERROR",
@@ -383,11 +385,15 @@ export const transformReviewFindings = (
       loc && typeof loc.absolute_file_path === "string"
         ? loc.absolute_file_path
         : "";
-    const filePath = rawFile
-      ? pathTransform
-        ? pathTransform(toRelativePath(rawFile, cwd))
-        : toRelativePath(rawFile, cwd)
-      : "";
+    const filePath = (() => {
+      if (rawFile) {
+        if (pathTransform) {
+          return pathTransform(toRelativePath(rawFile, cwd));
+        }
+        return toRelativePath(rawFile, cwd);
+      }
+      return "";
+    })();
     const placement = classifyFindingPlacement(
       filePath,
       loc?.line_range?.start,
@@ -406,7 +412,7 @@ export const transformReviewFindings = (
     };
   });
 
-  debugLog("TRANSFORM_FINDINGS", {
+  void debugLog("TRANSFORM_FINDINGS", {
     inputCount: findings.length,
     outputCount: annotations.length,
     annotations: annotations.map((a) => ({
@@ -419,3 +425,34 @@ export const transformReviewFindings = (
 
   return annotations;
 };
+
+const validLocation = (value: unknown): value is CodexCodeLocation => {
+  if (!isRecord(value) || typeof value.absolute_file_path !== "string") {
+    return false;
+  }
+  const range = value.line_range;
+  return (
+    range === undefined ||
+    range === null ||
+    (isRecord(range) &&
+      typeof range.start === "number" &&
+      typeof range.end === "number")
+  );
+};
+const isCodexOutput = (value: unknown): value is CodexReviewOutput =>
+  isRecord(value) &&
+  Array.isArray(value.findings) &&
+  value.findings.every(
+    (finding: unknown) =>
+      isRecord(finding) &&
+      typeof finding.title === "string" &&
+      typeof finding.body === "string" &&
+      typeof finding.confidence_score === "number" &&
+      (finding.priority === null || typeof finding.priority === "number") &&
+      (finding.code_location === undefined ||
+        finding.code_location === null ||
+        validLocation(finding.code_location))
+  ) &&
+  typeof value.overall_correctness === "string" &&
+  typeof value.overall_explanation === "string" &&
+  typeof value.overall_confidence_score === "number";

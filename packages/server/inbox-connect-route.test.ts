@@ -6,13 +6,19 @@
  * a scratch home (tests/helpers/fake-agents.ts).
  */
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
+import { z } from "zod";
 
 import { createFakeAgents } from "../../tests/helpers/fake-agents";
 import type { FakeAgents } from "../../tests/helpers/fake-agents";
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
 import { createAgentEnvironmentFor } from "./inbox-agents";
+
+const { join } = nodePath;
 
 let fake: FakeAgents;
 let server: InboxServer | null = null;
@@ -39,35 +45,46 @@ const start = async (): Promise<InboxServer> => {
   return server;
 };
 
-const control = (s: InboxServer, token: string | null, method = "POST") =>
-  fetch(`http://127.0.0.1:${s.port}/api/inbox/control/connect`, {
+const control = async (s: InboxServer, token: string | null, method = "POST") =>
+  await fetch(`http://127.0.0.1:${s.port}/api/inbox/control/connect`, {
     method,
     headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(hasValue(token) ? { Authorization: `Bearer ${token}` } : {}),
       "Content-Type": "application/json",
     },
-    body: method === "POST" ? "{}" : undefined,
+    ...(method === "POST" ? { body: "{}" } : {}),
   });
 
 test("the connect route needs the registry's token and connects the agents found", async () => {
   fake.install("codex");
   const s = await start();
-  expect((await control(s, null)).status).toBe(401);
-  expect((await control(s, "wrong")).status).toBe(401);
+  const response = await control(s, null);
+  expect(response.status).toBe(401);
+  const response2 = await control(s, "wrong");
+  expect(response2.status).toBe(401);
   expect(fake.calls()).toEqual([]);
 
   const answer = await control(s, s.token);
   expect(answer.status).toBe(200);
-  const body = (await answer.json()) as { connect: { added: string[] } };
+  const body = z
+    .looseObject({ connect: z.looseObject({ added: z.string().array() }) })
+    .parse(await answer.json());
   expect(body.connect.added).toEqual(["codex"]);
 
-  const agents = (await (
-    await fetch(`http://127.0.0.1:${s.port}/api/inbox/agents`)
-  ).json()) as {
-    records: Record<string, { state: string; path: string }>;
-    last_report: { added: string[]; seen: boolean };
-    connecting: boolean;
-  };
+  const response3 = await fetch(`http://127.0.0.1:${s.port}/api/inbox/agents`);
+  const agents = z
+    .looseObject({
+      records: z.record(
+        z.string(),
+        z.looseObject({ state: z.string(), path: z.string() })
+      ),
+      last_report: z.looseObject({
+        added: z.string().array(),
+        seen: z.boolean(),
+      }),
+      connecting: z.boolean(),
+    })
+    .parse(await response3.json());
   expect(agents.records.codex).toMatchObject({
     state: "added",
     path: "~/.codex/config.toml",
@@ -97,14 +114,17 @@ test("the Inbox stopping mid-run kills the agent CLIs still running", async () =
   });
   const running = server.connectAgents();
   const started = Date.now();
-  while (fake.calls().length === 0 && Date.now() - started < 5000) {
+  for await (const _ of attempts(
+    () => fake.calls().length === 0 && Date.now() - started < 5000
+  )) {
     await Bun.sleep(25);
   }
   expect(fake.live().map((p) => p.name)).toEqual(["amp"]);
   server.stop();
   server = null;
-  expect((await running).unfinished).toEqual(["amp"]);
-  for (let waited = 0; waited < 1000 && fake.live().length > 0; waited += 25) {
+  const result = await running;
+  expect(result.unfinished).toEqual(["amp"]);
+  for await (const _ of attempts((i) => i < 40 && fake.live().length > 0)) {
     await Bun.sleep(25);
   }
   expect(fake.live()).toEqual([]);

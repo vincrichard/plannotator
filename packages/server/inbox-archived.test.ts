@@ -18,26 +18,33 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type {
-  InboxListRow,
-  InboxListSection,
-} from "@plannotator/core/inbox-types";
+import { inOrder, attempts } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import {
+  threadSchema,
+  sectionSchema,
+  rowSchema,
+  fields,
+  defined,
+} from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -48,20 +55,25 @@ afterEach(async () => {
   }
 });
 
-interface ListModel {
-  sections: InboxListSection[];
-  projects: { id: string; threads: number; unread: number }[];
-}
-interface ArchivedModel {
-  project: string | null;
-  projects: { id: string; name: string; archived: number }[];
-  total: number;
-  offset: number;
-  limit: number;
-  threads: InboxListRow[];
-}
+const ListModelSchema = z.looseObject({
+  sections: sectionSchema.array(),
+  projects: z
+    .looseObject({ id: z.string(), threads: z.number(), unread: z.number() })
+    .array(),
+});
 
-async function setup() {
+const ArchivedModelSchema = z.looseObject({
+  project: z.union([z.string(), z.literal(null)]),
+  projects: z
+    .looseObject({ id: z.string(), name: z.string(), archived: z.number() })
+    .array(),
+  total: z.number(),
+  offset: z.number(),
+  limit: z.number(),
+  threads: rowSchema.array(),
+});
+
+const setup = async () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-archived-"))
   );
@@ -87,21 +99,27 @@ async function setup() {
     body = "A note."
   ) => {
     n += 1;
-    const sent = (await client.callTool({
-      name: "send_message",
-      arguments: {
-        project_path: projectPath,
-        agent_session: "ses_arch",
-        agent_name: "Claude Code",
-        thread: `t${n}`,
-        subject,
-        body,
-      },
-    })) as { structuredContent: { thread_id: string } };
+    const sent = z
+      .looseObject({
+        structuredContent: z.looseObject({ thread_id: z.string() }),
+      })
+      .parse(
+        await client.callTool({
+          name: "send_message",
+          arguments: {
+            project_path: projectPath,
+            agent_session: "ses_arch",
+            agent_name: "Claude Code",
+            thread: `t${n}`,
+            subject,
+            body,
+          },
+        })
+      );
     const threadId = sent.structuredContent.thread_id;
     return {
       thread_id: threadId,
-      project_id: server.store.thread(threadId)!.project.id,
+      project_id: defined(server.store.thread(threadId)).project.id,
     };
   };
   /** An agent's reply_to reply into a thread (archived or not). */
@@ -110,26 +128,35 @@ async function setup() {
     messageId: string,
     body: string
   ) => {
-    const sent = (await client.callTool({
-      name: "send_message",
-      arguments: {
-        project_path: projectPath,
-        agent_session: "ses_arch",
-        agent_name: "Claude Code",
-        reply_to: messageId,
-        body,
-      },
-    })) as { structuredContent: { thread_id: string }; isError?: boolean };
+    const sent = z
+      .looseObject({
+        structuredContent: z.looseObject({ thread_id: z.string() }),
+        isError: z.boolean().optional(),
+      })
+      .parse(
+        await client.callTool({
+          name: "send_message",
+          arguments: {
+            project_path: projectPath,
+            agent_session: "ses_arch",
+            agent_name: "Claude Code",
+            reply_to: messageId,
+            body,
+          },
+        })
+      );
     expect(sent.isError ?? false).toBe(false);
     return sent.structuredContent;
   };
   return { server, client, billing, docs, send, reply };
-}
+};
 
 const url = (server: InboxServer, path: string) =>
   `http://127.0.0.1:${server.port}${path}`;
-const getJson = async <T>(server: InboxServer, path: string): Promise<T> =>
-  (await (await fetch(url(server, path))).json()) as T;
+const getJson = async (server: InboxServer, path: string): Promise<unknown> => {
+  const response2 = await fetch(url(server, path));
+  return await response2.json();
+};
 const resolve = async (
   server: InboxServer,
   threadId: string,
@@ -147,8 +174,10 @@ const resolve = async (
   // resolved_at has millisecond resolution: keep archive times apart so the order is the order archived.
   await Bun.sleep(5);
 };
-const ids = (rows: readonly InboxListRow[]) => rows.map((r) => r.thread_id);
-const allRows = (model: ListModel) => model.sections.flatMap((s) => s.threads);
+const ids = (rows: readonly { thread_id: string }[]) =>
+  rows.map((r) => r.thread_id);
+const allRows = (model: z.infer<typeof ListModelSchema>) =>
+  model.sections.flatMap((s) => s.threads);
 
 describe("archived threads", () => {
   test("the default list keeps them in Quiet; ?archived=exclude leaves them out of every section", async () => {
@@ -157,16 +186,17 @@ describe("archived threads", () => {
     const gone = await send(billing, "Archived one");
     await resolve(server, gone.thread_id, true);
 
-    const before = await getJson<ListModel>(server, "/api/inbox/threads");
+    const before = ListModelSchema.parse(
+      await getJson(server, "/api/inbox/threads")
+    );
     expect(
-      before.sections
-        .find((s) => s.id === "quiet")!
-        .threads.map((r) => r.thread_id)
+      defined(before.sections.find((s) => s.id === "quiet")).threads.map(
+        (r) => r.thread_id
+      )
     ).toContain(gone.thread_id);
 
-    const model = await getJson<ListModel>(
-      server,
-      "/api/inbox/threads?archived=exclude"
+    const model = ListModelSchema.parse(
+      await getJson(server, "/api/inbox/threads?archived=exclude")
     );
     expect(model.sections.map((s) => s.id)).toEqual(
       before.sections.map((s) => s.id)
@@ -189,9 +219,8 @@ describe("archived threads", () => {
     await resolve(server, b.thread_id, true);
     await resolve(server, c.thread_id, true);
 
-    const all = await getJson<ArchivedModel>(
-      server,
-      "/api/inbox/threads/archived"
+    const all = ArchivedModelSchema.parse(
+      await getJson(server, "/api/inbox/threads/archived")
     );
     expect(ids(all.threads)).toEqual([c.thread_id, b.thread_id, a.thread_id]);
     expect(all.total).toBe(3);
@@ -201,9 +230,11 @@ describe("archived threads", () => {
       { id: b.project_id, name: "docs", archived: 1 },
     ]);
 
-    const onlyBilling = await getJson<ArchivedModel>(
-      server,
-      `/api/inbox/threads/archived?project=${a.project_id}`
+    const onlyBilling = ArchivedModelSchema.parse(
+      await getJson(
+        server,
+        `/api/inbox/threads/archived?project=${a.project_id}`
+      )
     );
     expect(onlyBilling.project).toBe(a.project_id);
     expect(ids(onlyBilling.threads)).toEqual([c.thread_id, a.thread_id]);
@@ -215,36 +246,35 @@ describe("archived threads", () => {
   test("a page at a time: offset and limit, with the total beyond the page", async () => {
     const { server, billing, send } = await setup();
     const sent = [];
-    for (let i = 0; i < 5; i += 1) {
+    for await (const i of attempts((indexLimit) => indexLimit < 5)) {
       sent.push(await send(billing, `Archived ${i}`));
     }
-    for (const s of sent) {
+    for await (const s of inOrder(sent)) {
       await resolve(server, s.thread_id, true);
     }
-    const newestFirst = [...sent].reverse().map((s) => s.thread_id);
+    const newestFirst = [...sent].toReversed().map((s) => s.thread_id);
 
-    const first = await getJson<ArchivedModel>(
-      server,
-      "/api/inbox/threads/archived?limit=2"
+    const first = ArchivedModelSchema.parse(
+      await getJson(server, "/api/inbox/threads/archived?limit=2")
     );
     expect(first).toMatchObject({ total: 5, offset: 0, limit: 2 });
     expect(ids(first.threads)).toEqual(newestFirst.slice(0, 2));
-    const last = await getJson<ArchivedModel>(
-      server,
-      "/api/inbox/threads/archived?offset=4&limit=2"
+    const last = ArchivedModelSchema.parse(
+      await getJson(server, "/api/inbox/threads/archived?offset=4&limit=2")
     );
     expect(ids(last.threads)).toEqual(newestFirst.slice(4));
 
-    for (const bad of [
+    for await (const bad of inOrder([
       "limit=0",
       "limit=201",
       "limit=two",
       "offset=-1",
       "project=nope",
-    ]) {
-      expect(
-        (await fetch(url(server, `/api/inbox/threads/archived?${bad}`))).status
-      ).toBe(422);
+    ])) {
+      const response = await fetch(
+        url(server, `/api/inbox/threads/archived?${bad}`)
+      );
+      expect(response.status).toBe(422);
     }
   });
 
@@ -252,22 +282,22 @@ describe("archived threads", () => {
     const { server, billing, send } = await setup();
     const t = await send(billing, "Comes back");
     await resolve(server, t.thread_id, true);
-    expect(
-      (await getJson<ArchivedModel>(server, "/api/inbox/threads/archived"))
-        .total
-    ).toBe(1);
+    const result = ArchivedModelSchema.parse(
+      await getJson(server, "/api/inbox/threads/archived")
+    );
+    expect(result.total).toBe(1);
 
     await resolve(server, t.thread_id, false);
-    const archived = await getJson<ArchivedModel>(
-      server,
-      "/api/inbox/threads/archived"
+    const archived = ArchivedModelSchema.parse(
+      await getJson(server, "/api/inbox/threads/archived")
     );
     expect(archived).toMatchObject({ total: 0, threads: [], projects: [] });
-    const model = await getJson<ListModel>(
-      server,
-      "/api/inbox/threads?archived=exclude"
+    const model = ListModelSchema.parse(
+      await getJson(server, "/api/inbox/threads?archived=exclude")
     );
-    const row = allRows(model).find((r) => r.thread_id === t.thread_id)!;
+    const row = defined(
+      allRows(model).find((r) => r.thread_id === t.thread_id)
+    );
     expect(row.resolved_at).toBeNull();
     expect(row.section).not.toBe("quiet");
   });
@@ -279,9 +309,8 @@ describe("archived threads", () => {
     expect(
       ids(
         allRows(
-          await getJson<ListModel>(
-            server,
-            "/api/inbox/threads?archived=exclude"
+          ListModelSchema.parse(
+            await getJson(server, "/api/inbox/threads?archived=exclude")
           )
         )
       )
@@ -293,11 +322,12 @@ describe("archived threads", () => {
       "One more call.\n\n:::question\nShip it today?\n\n- [ ] Yes\n- [ ] No\n:::"
     );
     expect(back.thread_id).toBe(t.thread_id);
-    const model = await getJson<ListModel>(
-      server,
-      "/api/inbox/threads?archived=exclude"
+    const model = ListModelSchema.parse(
+      await getJson(server, "/api/inbox/threads?archived=exclude")
     );
-    const row = allRows(model).find((r) => r.thread_id === t.thread_id)!;
+    const row = defined(
+      allRows(model).find((r) => r.thread_id === t.thread_id)
+    );
     // News again, placed by its question; still resolved until the person acts.
     expect(row).toMatchObject({
       section: "waiting",
@@ -306,22 +336,27 @@ describe("archived threads", () => {
       back_from_archive: true,
     });
     expect(row.resolved_at).not.toBeNull();
-    expect(
-      (await getJson<ArchivedModel>(server, "/api/inbox/threads/archived"))
-        .total
-    ).toBe(0);
+    const result2 = ArchivedModelSchema.parse(
+      await getJson(server, "/api/inbox/threads/archived")
+    );
+    expect(result2.total).toBe(0);
     // The default list (the phone) places it the same way.
-    const phone = await getJson<ListModel>(server, "/api/inbox/threads");
+    const phone = ListModelSchema.parse(
+      await getJson(server, "/api/inbox/threads")
+    );
     expect(
-      phone.sections
-        .find((s) => s.id === "waiting")!
-        .threads.map((r) => r.thread_id)
+      defined(phone.sections.find((s) => s.id === "waiting")).threads.map(
+        (r) => r.thread_id
+      )
     ).toContain(t.thread_id);
     // Its read still says archived.
-    const read = await getJson<{ thread: { resolved_at: string | null } }>(
-      server,
-      `/api/inbox/threads/${t.thread_id}`
-    );
+    const read = z
+      .looseObject({
+        thread: z.looseObject({
+          resolved_at: z.union([z.string(), z.literal(null)]),
+        }),
+      })
+      .parse(await getJson(server, `/api/inbox/threads/${t.thread_id}`));
     expect(read.thread.resolved_at).not.toBeNull();
   });
 
@@ -329,31 +364,36 @@ describe("archived threads", () => {
     const { server, billing, send } = await setup();
     const t = await send(billing, "Read me");
     await resolve(server, t.thread_id, true);
-    const read = await getJson<{ row: InboxListRow | null }>(
-      server,
-      `/api/inbox/threads/${t.thread_id}`
-    );
+    const read = z
+      .looseObject({ row: z.union([rowSchema, z.literal(null)]) })
+      .parse(await getJson(server, `/api/inbox/threads/${t.thread_id}`));
     expect(read.row).toMatchObject({
       thread_id: t.thread_id,
       section: "quiet",
     });
-    expect(read.row!.resolved_at).not.toBeNull();
+    expect(defined(read.row).resolved_at).not.toBeNull();
   });
 
   test("a came-back thread is answerable without unarchiving; the answer reaches wait_for_reply; events and Decisions see the question open; handled, it is archived again", async () => {
     const { server, client, billing, send } = await setup();
     const t = await send(billing, "Release notes");
     await resolve(server, t.thread_id, true);
-    const asked = (await client.callTool({
-      name: "send_message",
-      arguments: {
-        project_path: billing,
-        agent_session: "ses_arch",
-        agent_name: "Claude Code",
-        reply_to: t.thread_id,
-        body: ":::question\nShip it today?\n\nDecision: when answered\n\n- [ ] Yes\n- [ ] No\n:::",
-      },
-    })) as { structuredContent: { message_id: string } };
+    const asked = z
+      .looseObject({
+        structuredContent: z.looseObject({ message_id: z.string() }),
+      })
+      .parse(
+        await client.callTool({
+          name: "send_message",
+          arguments: {
+            project_path: billing,
+            agent_session: "ses_arch",
+            agent_name: "Claude Code",
+            reply_to: t.thread_id,
+            body: ":::question\nShip it today?\n\nDecision: when answered\n\n- [ ] Yes\n- [ ] No\n:::",
+          },
+        })
+      );
     const messageId = asked.structuredContent.message_id;
 
     // The event stream's question line, replayed from the start: open, so notifications and the sound fire.
@@ -361,27 +401,43 @@ describe("archived threads", () => {
     const events = await fetch(url(server, "/api/inbox/events?cursor=0"), {
       signal: controller.signal,
     });
-    const reader = events.body!.getReader();
+    const reader = defined(events.body).getReader();
     let text = "";
-    while (!text.includes(messageId) || !text.includes('"kind":"question"')) {
-      text += new TextDecoder().decode((await reader.read()).value);
+    for await (const _ of attempts(
+      () => !text.includes(messageId) || !text.includes('"kind":"question"')
+    )) {
+      const result3 = await reader.read();
+      text += new TextDecoder().decode(result3.value);
     }
     controller.abort();
-    const questionEvent = text
-      .split("\n")
-      .find(
-        (line) =>
-          line.startsWith("data:") &&
-          line.includes('"kind":"question"') &&
-          line.includes(messageId)
-      )!;
-    expect(JSON.parse(questionEvent.slice(5)).question.state).toBe("open");
+    const questionEvent = defined(
+      text
+        .split("\n")
+        .find(
+          (line) =>
+            line.startsWith("data:") &&
+            line.includes('"kind":"question"') &&
+            line.includes(messageId)
+        )
+    );
+    expect(
+      fields(fields(JSON.parse(questionEvent.slice(5))).question).state
+    ).toBe("open");
 
     // The Decisions count includes the came-back question.
-    const list = await getJson<ListModel & { decisions_waiting: number }>(
-      server,
-      "/api/inbox/threads?archived=exclude"
-    );
+    const list = z
+      .looseObject({
+        sections: sectionSchema.array(),
+        projects: z
+          .looseObject({
+            id: z.string(),
+            threads: z.number(),
+            unread: z.number(),
+          })
+          .array(),
+      })
+      .and(z.looseObject({ decisions_waiting: z.number() }))
+      .parse(await getJson(server, "/api/inbox/threads?archived=exclude"));
     expect(list.decisions_waiting).toBe(1);
 
     // The agent waits; the person answers without unarchiving.
@@ -393,16 +449,12 @@ describe("archived threads", () => {
         timeout_seconds: 20,
       },
     });
-    const thread = await getJson<{
-      thread: {
-        messages: {
-          id: string;
-          questions?: { key: string; revision: number }[];
-        }[];
-      };
-    }>(server, `/api/inbox/threads/${t.thread_id}`);
-    const q = thread.thread.messages.find((m) => m.id === messageId)!
-      .questions![0];
+    const thread = z
+      .object({ thread: threadSchema })
+      .parse(await getJson(server, `/api/inbox/threads/${t.thread_id}`));
+    const [q] = defined(
+      defined(thread.thread.messages.find((m) => m.id === messageId)).questions
+    );
     const picked = await fetch(
       url(server, `/api/inbox/messages/${messageId}/picks`),
       {
@@ -412,11 +464,11 @@ describe("archived threads", () => {
           serverSession: server.serverSession,
           questions: [
             {
-              key: q.key,
-              revision: q.revision,
+              key: defined(q).key,
+              revision: defined(q).revision,
               answer: {
                 v: 1,
-                key: q.key,
+                key: defined(q).key,
                 kind: "single",
                 prompt: "Ship it today?",
                 selected: ["Yes"],
@@ -436,27 +488,32 @@ describe("archived threads", () => {
           serverSession: server.serverSession,
           idempotency_key: "k-came-back",
           words: "Ship it.",
-          questions: [{ key: q.key, revision: q.revision + 1 }],
+          questions: [
+            { key: defined(q).key, revision: defined(q).revision + 1 },
+          ],
         }),
       }
     );
     expect(sent.status).toBe(200);
-    const got = (await waiting) as {
-      structuredContent: { status?: string; reply?: { body: string } };
-    };
+    const got = z
+      .looseObject({
+        structuredContent: z.looseObject({
+          status: z.string().optional(),
+          reply: z.looseObject({ body: z.string() }).optional(),
+        }),
+      })
+      .parse(await waiting);
     expect(got.structuredContent.reply?.body).toContain("Ship it.");
     // The agent has the reply, nothing waits: the thread is archived again, by itself, still resolved.
-    const archived = await getJson<ArchivedModel>(
-      server,
-      "/api/inbox/threads/archived"
+    const archived = ArchivedModelSchema.parse(
+      await getJson(server, "/api/inbox/threads/archived")
     );
     expect(ids(archived.threads)).toContain(t.thread_id);
     expect(
       ids(
         allRows(
-          await getJson<ListModel>(
-            server,
-            "/api/inbox/threads?archived=exclude"
+          ListModelSchema.parse(
+            await getJson(server, "/api/inbox/threads?archived=exclude")
           )
         )
       )

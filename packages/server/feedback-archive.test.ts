@@ -1,3 +1,20 @@
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 /**
  * Durable feedback archive — server wiring (Bun runtime).
  *
@@ -21,27 +38,10 @@
  * captures its data dir at import time, so the one plan test uses a unique
  * heading (unique slug) and removes only that slug directory afterwards.
  */
-
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  test,
-} from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue } from "@plannotator/core/project";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { parseFeedbackIndex } from "@plannotator/shared/feedback-archive";
 import type { FeedbackRecord } from "@plannotator/shared/feedback-archive";
@@ -51,6 +51,9 @@ import { startPlannotatorServer } from "./index";
 import { detectProjectName } from "./project";
 import { startReviewServer } from "./review";
 import { getPlanVersionPath } from "./storage";
+import { defined } from "./test-values";
+
+const { join, resolve } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 
@@ -93,7 +96,11 @@ const feedbackDir = (dataDir: string): string => join(dataDir, "feedback");
 const readOnlyIndex = (dataDir: string): FeedbackRecord[] => {
   const projects = readdirSync(feedbackDir(dataDir));
   expect(projects.length).toBe(1);
-  const indexPath = join(feedbackDir(dataDir), projects[0], "index.jsonl");
+  const indexPath = join(
+    feedbackDir(dataDir),
+    defined(projects[0]),
+    "index.jsonl"
+  );
   return parseFeedbackIndex(readFileSync(indexPath, "utf-8"));
 };
 
@@ -101,13 +108,17 @@ const readOnlyIndex = (dataDir: string): FeedbackRecord[] => {
 const archivedProject = (dataDir: string): string => {
   const projects = readdirSync(feedbackDir(dataDir));
   expect(projects.length).toBe(1);
-  return projects[0];
+  return defined(projects[0]);
 };
 
 const sidecarBody = (dataDir: string, record: FeedbackRecord): string => {
   const projects = readdirSync(feedbackDir(dataDir));
   return readFileSync(
-    join(feedbackDir(dataDir), projects[0], record.recordFile!),
+    join(
+      feedbackDir(dataDir),
+      defined(projects[0]),
+      defined(record.recordFile)
+    ),
     "utf-8"
   );
 };
@@ -127,9 +138,9 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = saved[key]!;
+      process.env[key] = defined(saved[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -151,21 +162,20 @@ afterAll(() => {
   }
 });
 
-describe("code review submissions are archived", () => {
-  const startReview = async (
-    options: Parameters<typeof startReviewServer>[0] extends infer T
-      ? Partial<T>
-      : never = {}
-  ) =>
-    await startReviewServer({
-      rawPatch:
-        "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n",
-      gitRef: "HEAD",
-      htmlContent: MINIMAL_HTML,
-      origin: "claude-code",
-      ...options,
-    });
+const startReview = async (
+  options: Parameters<typeof startReviewServer>[0] extends infer T
+    ? Partial<T>
+    : never = {}
+) =>
+  await startReviewServer({
+    rawPatch: "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n",
+    gitRef: "HEAD",
+    htmlContent: MINIMAL_HTML,
+    origin: "claude-code",
+    ...options,
+  });
 
+describe("code review submissions are archived", () => {
   test("feedback submit appends one parseable record with a sidecar, then deletes the draft", async () => {
     const dataDir = useTempDataDir();
     const server = await startReview();
@@ -200,22 +210,25 @@ describe("code review submissions are archived", () => {
 
       const records = readOnlyIndex(dataDir);
       expect(records.length).toBe(1);
-      expect(records[0].surface).toBe("review");
-      expect(records[0].decision).toBe("feedback");
-      expect(records[0].origin).toBe("claude-code");
-      expect(records[0].feedback).toContain(
+      expect(defined(records[0]).surface).toBe("review");
+      expect(defined(records[0]).decision).toBe("feedback");
+      expect(defined(records[0]).origin).toBe("claude-code");
+      expect(defined(records[0]).feedback).toContain(
         "parse() still drops the null case."
       );
-      expect(records[0].annotations?.[0].file).toBe("src/parse.ts");
+      expect(defined(defined(records[0]).annotations?.[0]).file).toBe(
+        "src/parse.ts"
+      );
       // Diff identity travels with the record; the patch bytes do not.
-      expect(records[0].target?.review?.gitRef).toBe("HEAD");
-      expect(records[0].target?.review?.changedFiles).toBe(1);
-      expect(sidecarBody(dataDir, records[0])).toContain(
+      expect(defined(records[0]).target?.review?.gitRef).toBe("HEAD");
+      expect(defined(records[0]).target?.review?.changedFiles).toBe(1);
+      expect(sidecarBody(dataDir, defined(records[0]))).toContain(
         "parse() still drops the null case."
       );
 
       // The record exists, so the draft may go.
-      expect((await fetch(`${server.url}/api/draft`)).status).toBe(404);
+      const response2 = await fetch(`${server.url}/api/draft`);
+      expect(response2.status).toBe(404);
     } finally {
       server.stop();
     }
@@ -233,8 +246,8 @@ describe("code review submissions are archived", () => {
       expect(response.status).toBe(200);
       const records = readOnlyIndex(dataDir);
       expect(records.length).toBe(1);
-      expect(records[0].decision).toBe("lgtm");
-      expect(records[0].recordFile).toBeUndefined();
+      expect(defined(records[0]).decision).toBe("lgtm");
+      expect(defined(records[0]).recordFile).toBeUndefined();
     } finally {
       server.stop();
     }
@@ -244,13 +257,14 @@ describe("code review submissions are archived", () => {
     const dataDir = useTempDataDir();
     const server = await startReview();
     try {
-      expect(
-        (await fetch(`${server.url}/api/exit`, { method: "POST" })).status
-      ).toBe(200);
+      const response3 = await fetch(`${server.url}/api/exit`, {
+        method: "POST",
+      });
+      expect(response3.status).toBe(200);
       const records = readOnlyIndex(dataDir);
       expect(records.length).toBe(1);
-      expect(records[0].decision).toBe("dismissed");
-      expect(records[0].recordFile).toBeUndefined();
+      expect(defined(records[0]).decision).toBe("dismissed");
+      expect(defined(records[0]).recordFile).toBeUndefined();
     } finally {
       server.stop();
     }
@@ -283,7 +297,9 @@ describe("code review submissions are archived", () => {
       expect(response.status).toBe(200);
       expect(archivedProject(dataDir)).toBe("plannotator");
       // The pool path is still recorded as provenance on the record itself.
-      expect(readOnlyIndex(dataDir)[0].target?.review?.cwd).toBe(poolCwd);
+      expect(defined(readOnlyIndex(dataDir)[0]).target?.review?.cwd).toBe(
+        poolCwd
+      );
     } finally {
       server.stop();
     }
@@ -308,7 +324,9 @@ describe("code review submissions are archived", () => {
         }),
       });
       expect(response.status).toBe(200);
-      expect(readOnlyIndex(dataDir)[0].target?.review?.changedFiles).toBe(1);
+      expect(
+        defined(readOnlyIndex(dataDir)[0]).target?.review?.changedFiles
+      ).toBe(1);
     } finally {
       server.stop();
     }
@@ -328,8 +346,8 @@ describe("code review submissions are archived", () => {
       expect(response.status).toBe(200);
       const records = readOnlyIndex(dataDir);
       expect(records.length).toBe(1);
-      expect(records[0].feedback).toBeUndefined();
-      expect(records[0].counts.annotations).toBe(0);
+      expect(defined(records[0]).feedback).toBeUndefined();
+      expect(defined(records[0]).counts.annotations).toBe(0);
     } finally {
       server.stop();
     }
@@ -391,7 +409,8 @@ describe("code review submissions are archived", () => {
       });
       expect(response.status).toBe(200);
       expect(existsSync(feedbackDir(dataDir))).toBe(false);
-      expect((await fetch(`${server.url}/api/draft`)).status).toBe(404);
+      const response4 = await fetch(`${server.url}/api/draft`);
+      expect(response4.status).toBe(404);
     } finally {
       server.stop();
     }
@@ -443,8 +462,10 @@ describe("annotate submissions are archived", () => {
       });
       expect(response.status).toBe(200);
       const records = readOnlyIndex(dataDir);
-      expect(records[0].surface).toBe("annotate-url");
-      expect(records[0].target?.url).toBe("https://example.com/some/page");
+      expect(defined(records[0]).surface).toBe("annotate-url");
+      expect(defined(records[0]).target?.url).toBe(
+        "https://example.com/some/page"
+      );
       // The archive stores the submission, never a copy of the fetched page.
       expect(existsSync(join(dataDir, "history"))).toBe(false);
     } finally {
@@ -506,10 +527,12 @@ describe("annotate submissions are archived", () => {
       });
       expect(response.status).toBe(200);
       const records = readOnlyIndex(dataDir);
-      expect(records[0].surface).toBe("annotate");
-      expect(records[0].decision).toBe("approved-with-notes");
-      expect(records[0].target?.filePath).toBe(resolve(docPath));
-      expect(sidecarBody(dataDir, records[0])).toContain("rename the helper");
+      expect(defined(records[0]).surface).toBe("annotate");
+      expect(defined(records[0]).decision).toBe("approved-with-notes");
+      expect(defined(records[0]).target?.filePath).toBe(resolve(docPath));
+      expect(sidecarBody(dataDir, defined(records[0]))).toContain(
+        "rename the helper"
+      );
     } finally {
       server.stop();
     }
@@ -524,7 +547,7 @@ describe("plan decisions are archived", () => {
     // at import time — remove only the unique slug dirs these tests created.
     for (const { project, slug } of createdSlugs) {
       const versionPath = getPlanVersionPath(project, slug, 1);
-      if (versionPath) {
+      if (hasValue(versionPath)) {
         rmSync(join(versionPath, ".."), { recursive: true, force: true });
       }
     }
@@ -553,17 +576,19 @@ describe("plan decisions are archived", () => {
 
       const records = readOnlyIndex(dataDir);
       expect(records.length).toBe(1);
-      expect(records[0].surface).toBe("plan");
-      expect(records[0].decision).toBe("denied");
-      expect(records[0].feedback).toContain("Split step one in two.");
+      expect(defined(records[0]).surface).toBe("plan");
+      expect(defined(records[0]).decision).toBe("denied");
+      expect(defined(records[0]).feedback).toContain("Split step one in two.");
 
-      const slug = records[0].target!.slug!;
+      const slug = defined(defined(defined(records[0]).target).slug);
       const project = (await detectProjectName()) ?? "_unknown";
       createdSlugs.push({ project, slug });
 
-      expect(records[0].target?.planVersion).toBe(1);
-      const versionFile = records[0].target!.planVersionFile!;
-      expect(versionFile).toBe(getPlanVersionPath(project, slug, 1));
+      expect(defined(records[0]).target?.planVersion).toBe(1);
+      const versionFile = defined(
+        defined(defined(records[0]).target).planVersionFile
+      );
+      expect(versionFile).toBe(defined(getPlanVersionPath(project, slug, 1)));
       // The record is joinable to the plan text that was reviewed.
       expect(readFileSync(versionFile, "utf-8")).toContain(heading);
     } finally {
@@ -578,6 +603,7 @@ describe("plan decisions are archived", () => {
     const heading = `Feedback archive repeat ${Math.random().toString(36).slice(2, 10)}`;
     const plan = `# ${heading}\n\nStep one.\n`;
     const first = await startPlannotatorServer({
+      origin: "claude-code",
       plan,
       htmlContent: MINIMAL_HTML,
     });
@@ -591,6 +617,7 @@ describe("plan decisions are archived", () => {
       await first.stop();
     }
     const second = await startPlannotatorServer({
+      origin: "claude-code",
       plan,
       htmlContent: MINIMAL_HTML,
     });
@@ -606,7 +633,7 @@ describe("plan decisions are archived", () => {
 
     const records = readOnlyIndex(dataDir);
     expect(records.map((r) => r.decision)).toEqual(["denied", "approved"]);
-    const slug = records[0].target!.slug!;
+    const slug = defined(defined(defined(records[0]).target).slug);
     createdSlugs.push({
       project: (await detectProjectName()) ?? "_unknown",
       slug,

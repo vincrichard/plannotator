@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 
+import { requireRecord } from "@plannotator/core/project";
+
 import { guardChildStreams, writeChildLine } from "../ai/providers/child-io";
 import { killWindowsProcessTree } from "../ai/providers/command-path";
 
 export const STARTUP_TIMEOUT_MS = 2 * 60_000;
-export type JsonMessage = Record<string, any>;
+export type JsonMessage = Record<string, unknown>;
 
 export interface JsonLinesRun {
   executable: string;
@@ -24,19 +26,19 @@ export interface JsonLinesRun {
   onLine: (
     message: JsonMessage,
     write: (message: JsonMessage) => void
-  ) => unknown;
+  ) => string | null;
 }
 
 /** Runs a CLI that prints one JSON object per line, with the startup, size and cancellation limits every discussion fork shares. */
-export const runJsonLines = (run: JsonLinesRun): Promise<unknown> => {
+export const runJsonLines = async (run: JsonLinesRun): Promise<string> => {
   const child = spawn(run.executable, run.args, {
     cwd: run.cwd,
     env: run.env,
     stdio: ["pipe", "pipe", "ignore"],
   });
-  return new Promise((resolve, reject) => {
+  return await runWithResult<string>((resolve, reject) => {
     let buffer = "";
-    let result: unknown;
+    let result: string | null = null;
     let stopped = false;
     let failure: Error | undefined;
     const kill = () => {
@@ -79,15 +81,15 @@ export const runJsonLines = (run: JsonLinesRun): Promise<unknown> => {
       while ((boundary = buffer.indexOf("\n")) >= 0) {
         const line = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 1);
-        if (!line.trim() || result !== undefined) {
+        if (!line.trim() || result !== null) {
           continue;
         }
         try {
           clearTimeout(startupTimer);
-          result = run.onLine(JSON.parse(line), (message) => {
+          result = run.onLine(requireRecord(JSON.parse(line)), (message) => {
             send(`${JSON.stringify(message)}\n`);
           });
-          if (result !== undefined && run.conversation) {
+          if (result !== null && run.conversation === true) {
             stopped = true;
             kill();
           }
@@ -101,7 +103,7 @@ export const runJsonLines = (run: JsonLinesRun): Promise<unknown> => {
       run.signal.removeEventListener("abort", abort);
       if (failure) {
         reject(failure);
-      } else if (result !== undefined && (code === 0 || stopped)) {
+      } else if (result !== null && (code === 0 || stopped)) {
         resolve(result);
       } else {
         reject(
@@ -110,11 +112,25 @@ export const runJsonLines = (run: JsonLinesRun): Promise<unknown> => {
       }
     });
     send(run.input);
-    if (!run.conversation) {
+    if (!(run.conversation === true)) {
       child.stdin.end();
     }
     if (run.signal.aborted) {
       abort();
     }
   });
+};
+export const runWithResult = async <T = void>(
+  register: (
+    resolve: (value: T) => void,
+    reject: (error: unknown) => void
+  ) => void
+): Promise<T> => {
+  const { promise, resolve, reject } = Promise.withResolvers<T>();
+  try {
+    register(resolve, reject);
+  } catch (error) {
+    reject(error);
+  }
+  return await promise;
 };

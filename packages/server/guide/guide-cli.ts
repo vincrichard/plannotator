@@ -17,10 +17,11 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { parseDiffToFiles } from "@plannotator/core/diff-files";
 import { analyzeGuideCoverage } from "@plannotator/core/guide-blocks";
+import { hasValue, requireRecord, required } from "@plannotator/core/project";
 import {
   loadConfig,
   resolveGuideShareUrl,
@@ -50,12 +51,15 @@ import type { SavedGuideShare } from "@plannotator/shared/guide-store";
 import { GUIDE_VIEWER_MANIFEST } from "@plannotator/shared/guide-viewer-manifest";
 import { parseRemoteUrl } from "@plannotator/shared/repo";
 
+import { nonEmpty } from "../path-utils";
 import {
   captureGuideContext,
   hydrateGuideContext,
 } from "./guide-block-authoring";
 import { validateGuideOutput } from "./guide-review";
 import { GuideShareError, shareGuide, unshareGuide } from "./guide-share";
+
+const { basename, resolve } = nodePath;
 
 export interface GuideCliResult {
   code: 0 | 1 | 2;
@@ -135,7 +139,7 @@ const takeFlag = (
  * (`30m`, `24h`, `7d`). Null when the text is not a positive duration.
  */
 export const parseGuideShareTtl = (text: string): number | null => {
-  const m = /^\s*(\d+)\s*([smhd]?)\s*$/iu.exec(text);
+  const m = /^\s*(?<capture1>\d+)\s*(?<capture2>[smhd]?)\s*$/iu.exec(text);
   if (!m) {
     return null;
   }
@@ -144,8 +148,18 @@ export const parseGuideShareTtl = (text: string): number | null => {
     return null;
   }
   const unit = (m[2] ?? "").toLowerCase();
-  const factor =
-    unit === "d" ? 86_400 : unit === "h" ? 3600 : unit === "m" ? 60 : 1;
+  const factor = (() => {
+    if (unit === "d") {
+      return 86_400;
+    }
+    if (unit === "h") {
+      return 3600;
+    }
+    if (unit === "m") {
+      return 60;
+    }
+    return 1;
+  })();
   const seconds = n * factor;
   return Number.isSafeInteger(seconds) ? seconds : null;
 };
@@ -204,14 +218,16 @@ const git = (args: string[], cwd: string): string | undefined => {
 /** Best-effort provenance for an authored guide: repo from origin (or the directory name), branch, head. */
 export const inferGuideSource = (cwd: string): GuideSnapshotSource => {
   const remote = git(["remote", "get-url", "origin"], cwd);
-  const repo = (remote && parseRemoteUrl(remote)) || basename(cwd);
+  const repo =
+    nonEmpty(hasValue(remote) ? parseRemoteUrl(remote) : undefined) ??
+    basename(cwd);
   const branch = git(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
   const headSha = git(["rev-parse", "HEAD"], cwd);
   return {
     kind: "local",
     repo,
-    ...(branch && branch !== "HEAD" && { branch }),
-    ...(headSha && { headSha }),
+    ...(hasValue(branch) && branch !== "HEAD" && { branch }),
+    ...(hasValue(headSha) && { headSha }),
   };
 };
 
@@ -244,10 +260,12 @@ export const buildAuthoredGuideSnapshot = (
       error: `Guide file is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+  const invalidGuide = () =>
+    !hasValue(raw) || typeof raw !== "object" || Array.isArray(raw);
+  if (invalidGuide()) {
     return { ok: false, error: "Guide file must be a JSON object." };
   }
-  const g = raw as Record<string, unknown>;
+  const g = requireRecord(raw);
 
   const patchFiles = listGuidePatchFiles(rawPatch).map((f) => f.path);
   if (patchFiles.length === 0) {
@@ -259,89 +277,101 @@ export const buildAuthoredGuideSnapshot = (
   }
 
   const problems: string[] = [];
-  if (typeof g.title !== "string" || g.title.trim() === "") {
-    problems.push("`title` must be a non-empty string.");
-  }
-  if (typeof g.intent !== "string" || g.intent.trim() === "") {
-    problems.push("`intent` must be a non-empty string.");
-  }
-  if (!Array.isArray(g.sections) || g.sections.length === 0) {
-    problems.push("`sections` must be a non-empty array.");
-  } else {
-    const patchSet = new Set(patchFiles);
-    const seen = new Map<string, number>();
-    const unknown = new Set<string>();
-    g.sections.forEach((section, i) => {
-      if (!section || typeof section !== "object") {
-        problems.push(`sections[${i}] must be an object.`);
-        return;
-      }
-      const sec = section as Record<string, unknown>;
-      if (typeof sec.title !== "string" || sec.title.trim() === "") {
-        problems.push(`sections[${i}].title must be a non-empty string.`);
-      }
-      if (typeof sec.overview !== "string" || sec.overview.trim() === "") {
-        problems.push(`sections[${i}].overview must be a non-empty string.`);
-      }
-      if (sec.diffs !== undefined && !Array.isArray(sec.diffs)) {
-        problems.push(
-          `sections[${i}].diffs must be an array of { file, summary }.`
-        );
-        return;
-      }
-      for (const [j, ref] of (
-        (sec.diffs as unknown[] | undefined) ?? []
-      ).entries()) {
-        const r = (ref && typeof ref === "object" ? ref : {}) as Record<
-          string,
-          unknown
-        >;
-        if (typeof r.file !== "string" || r.file === "") {
+  const validateSections = () => {
+    if (typeof g.title !== "string" || g.title.trim() === "") {
+      problems.push("`title` must be a non-empty string.");
+    }
+    if (typeof g.intent !== "string" || g.intent.trim() === "") {
+      problems.push("`intent` must be a non-empty string.");
+    }
+    if (!Array.isArray(g.sections) || g.sections.length === 0) {
+      problems.push("`sections` must be a non-empty array.");
+    } else {
+      const patchSet = new Set(patchFiles);
+      const seen = new Map<string, number>();
+      const unknown = new Set<string>();
+      for (const [i, section] of g.sections.entries()) {
+        if (!hasValue(section) || typeof section !== "object") {
+          problems.push(`sections[${i}] must be an object.`);
+          continue;
+        }
+        const sec = requireRecord(section);
+        if (typeof sec.title !== "string" || sec.title.trim() === "") {
+          problems.push(`sections[${i}].title must be a non-empty string.`);
+        }
+        if (typeof sec.overview !== "string" || sec.overview.trim() === "") {
+          problems.push(`sections[${i}].overview must be a non-empty string.`);
+        }
+        if (sec.diffs !== undefined && !Array.isArray(sec.diffs)) {
           problems.push(
-            `sections[${i}].diffs[${j}].file must be a path from the patch.`
+            `sections[${i}].diffs must be an array of { file, summary }.`
           );
           continue;
         }
-        if (typeof r.summary !== "string") {
-          problems.push(`sections[${i}].diffs[${j}].summary must be a string.`);
-        }
-        if (
-          !patchSet.has(r.file) &&
-          !(g.focused === true && r.kind === "context")
-        ) {
-          unknown.add(r.file);
-        }
-        const first = seen.get(r.file);
-        if (first !== undefined && g.focused !== true) {
-          problems.push(
-            `${r.file} is placed twice (sections[${first}] and sections[${i}]); a file belongs to one section.`
-          );
-        } else {
-          seen.set(r.file, i);
-        }
+
+        const checkReferences = () => {
+          for (const [j, ref] of (Array.isArray(sec.diffs)
+            ? sec.diffs
+            : []
+          ).entries()) {
+            const r = requireRecord(
+              hasValue(ref) && typeof ref === "object" ? ref : {}
+            );
+            if (typeof r.file !== "string" || r.file === "") {
+              problems.push(
+                `sections[${i}].diffs[${j}].file must be a path from the patch.`
+              );
+              continue;
+            }
+            if (typeof r.summary !== "string") {
+              problems.push(
+                `sections[${i}].diffs[${j}].summary must be a string.`
+              );
+            }
+            if (
+              !patchSet.has(r.file) &&
+              !(g.focused === true && r.kind === "context")
+            ) {
+              unknown.add(r.file);
+            }
+            const first = seen.get(r.file);
+            if (first !== undefined && g.focused !== true) {
+              problems.push(
+                `${r.file} is placed twice (sections[${first}] and sections[${i}]); a file belongs to one section.`
+              );
+            } else {
+              seen.set(r.file, i);
+            }
+          }
+        };
+        checkReferences();
       }
-    });
-    if (unknown.size > 0) {
-      problems.push(
-        `These files are not in the patch: ${[...unknown].join(", ")}.\nFiles in the patch:\n  ${patchFiles.join("\n  ")}`
-      );
-    }
-    if (g.unplacedFiles !== undefined) {
-      if (
-        !Array.isArray(g.unplacedFiles) ||
-        g.unplacedFiles.some((f) => typeof f !== "string")
-      ) {
-        problems.push("`unplacedFiles` must be an array of paths.");
-      } else {
-        const bad = (g.unplacedFiles as string[]).filter(
-          (f) => !patchSet.has(f)
+      if (unknown.size > 0) {
+        problems.push(
+          `These files are not in the patch: ${[...unknown].join(", ")}.\nFiles in the patch:\n  ${patchFiles.join("\n  ")}`
         );
-        if (bad.length > 0) {
-          problems.push(`unplacedFiles not in the patch: ${bad.join(", ")}.`);
-        }
+      }
+      if (g.unplacedFiles !== undefined) {
+        const checkUnplacedFiles = () => {
+          if (
+            !Array.isArray(g.unplacedFiles) ||
+            !g.unplacedFiles.every((f) => typeof f === "string")
+          ) {
+            problems.push("`unplacedFiles` must be an array of paths.");
+          } else {
+            const bad = g.unplacedFiles.filter((f) => !patchSet.has(f));
+            if (bad.length > 0) {
+              problems.push(
+                `unplacedFiles not in the patch: ${bad.join(", ")}.`
+              );
+            }
+          }
+        };
+        checkUnplacedFiles();
       }
     }
-  }
+  };
+  validateSections();
   if (problems.length > 0) {
     return {
       ok: false,
@@ -379,37 +409,41 @@ export const buildAuthoredGuideSnapshot = (
       };
     }
   }
-  const review = (
-    g.review && typeof g.review === "object" ? g.review : {}
-  ) as Record<string, unknown>;
-  const gitRef =
-    typeof review.gitRef === "string" && review.gitRef.trim()
-      ? review.gitRef.trim()
-      : "HEAD";
-  const base =
-    typeof review.base === "string" && review.base.trim()
-      ? review.base.trim()
-      : undefined;
-  const source = {
-    ...(opts.source ?? inferGuideSource(opts.cwd)),
-    ...((g.source as Partial<GuideSnapshotSource> | undefined) ?? {}),
-  } as GuideSnapshotSource;
-  const generator: GuideSnapshotGenerator = {
-    generatedAt: opts.now ?? new Date().toISOString(),
-    ...((g.generator as GuideSnapshotGenerator | undefined) ?? {}),
-  };
+  const createSnapshot = () => {
+    const review = requireRecord(
+      hasValue(g.review) && typeof g.review === "object" ? g.review : {}
+    );
+    const gitRef =
+      typeof review.gitRef === "string" && review.gitRef.trim()
+        ? review.gitRef.trim()
+        : "HEAD";
+    const base =
+      typeof review.base === "string" && review.base.trim()
+        ? review.base.trim()
+        : undefined;
+    const source = {
+      ...(opts.source ?? inferGuideSource(opts.cwd)),
+      ...(typeof g.source === "object" ? g.source : {}),
+    };
+    const generator: GuideSnapshotGenerator = {
+      generatedAt: opts.now ?? new Date().toISOString(),
+      ...(typeof g.generator === "object" ? g.generator : {}),
+    };
 
-  const snapshot = buildGuideSnapshot({
-    guide: validated.guide,
-    reviewed: [],
-    review: { rawPatch, gitRef, ...(base && { base }), source },
-    generator,
-    ...(opts.now === undefined ? {} : { exportedAt: opts.now }),
-  });
+    const snapshot = buildGuideSnapshot({
+      guide: validated.guide,
+      reviewed: [],
+      review: { rawPatch, gitRef, ...(hasValue(base) && { base }), source },
+      generator,
+      ...(opts.now === undefined ? {} : { exportedAt: opts.now }),
+    });
+    return { snapshot };
+  };
+  const { snapshot } = createSnapshot();
   // The strict format parser is the authority on user-supplied `source` /
   // `generator` / `review` shapes — round-trip so a bad field fails here, not
   // in someone's browser.
-  const parsed = parseGuideSnapshot(JSON.parse(JSON.stringify(snapshot)));
+  const parsed = parseGuideSnapshot(structuredClone(snapshot));
   if (!parsed.ok) {
     return {
       ok: false,
@@ -436,6 +470,11 @@ type SnapshotSource =
     }
   | { ok: false; result: GuideCliResult };
 
+const usage = (msg: string) => ({
+  ok: false as const,
+  result: { code: 2 as const, stderr: `${msg}\n\n${GUIDE_CLI_USAGE}\n` },
+});
+
 /**
  * The `--id | --guide/--patch | --snapshot` source selection shared by
  * `export` and `share`. Consumes those options from `argv`; usage mistakes
@@ -445,10 +484,6 @@ type SnapshotSource =
 const parseSourceArgs = (
   argv: string[]
 ): { ok: true; args: SourceArgs } | { ok: false; result: GuideCliResult } => {
-  const usage = (msg: string) => ({
-    ok: false as const,
-    result: { code: 2 as const, stderr: `${msg}\n\n${GUIDE_CLI_USAGE}\n` },
-  });
   const idOpt = takeOption(argv, "--id");
   if ("error" in idOpt) {
     return usage(idOpt.error);
@@ -466,9 +501,9 @@ const parseSourceArgs = (
     return usage(patchOpt.error);
   }
   if (
-    (idOpt.value ? 1 : 0) +
-      (snapOpt.value ? 1 : 0) +
-      (guideOpt.value ? 1 : 0) !==
+    (hasValue(idOpt.value) ? 1 : 0) +
+      (hasValue(snapOpt.value) ? 1 : 0) +
+      (hasValue(guideOpt.value) ? 1 : 0) !==
     1
   ) {
     return usage(
@@ -496,7 +531,7 @@ const loadSnapshotSource = (
   cwd: string,
   io: GuideCliIo
 ): SnapshotSource => {
-  if (args.id) {
+  if (hasValue(args.id)) {
     const found = findSavedGuideById(args.id);
     if (!found) {
       return {
@@ -527,7 +562,7 @@ const loadSnapshotSource = (
       },
     };
   }
-  if (args.guide) {
+  if (hasValue(args.guide)) {
     const guideFile = resolve(cwd, args.guide);
     if (!existsSync(guideFile)) {
       return {
@@ -539,7 +574,7 @@ const loadSnapshotSource = (
     if (args.patch === "-") {
       rawPatch = io.stdin ? io.stdin() : readFileSync(0, "utf-8");
     } else {
-      const patchFile = resolve(cwd, args.patch!);
+      const patchFile = resolve(cwd, required(args.patch));
       if (!existsSync(patchFile)) {
         return {
           ok: false,
@@ -558,7 +593,7 @@ const loadSnapshotSource = (
     }
     return { ok: true, snapshot: built.snapshot };
   }
-  const file = resolve(cwd, args.snapshot!);
+  const file = resolve(cwd, required(args.snapshot));
   if (!existsSync(file)) {
     return {
       ok: false,
@@ -697,7 +732,7 @@ export const runGuideShare = async (
     return {
       code: 1,
       stderr: [
-        `Guide ${source.saved!.id} already has a share link: ${existing.url}`,
+        `Guide ${required(source.saved).id} already has a share link: ${existing.url}`,
         `Remove it first: plannotator guide unshare ${existing.id} --token ${existing.deleteToken}`,
         "",
       ].join("\n"),
@@ -721,35 +756,45 @@ export const runGuideShare = async (
     }
     throw error;
   }
-  if (source.saved) {
-    updateGuideShare(source.saved.repoKey, source.saved.id, {
-      id: shared.id,
-      url: shared.url,
-      createdAt: io.now ?? new Date().toISOString(),
-      deleteToken: shared.deleteToken,
-      serviceUrl,
-    });
-  }
+  const recordShare = () => {
+    if (source.saved) {
+      updateGuideShare(source.saved.repoKey, source.saved.id, {
+        id: shared.id,
+        url: shared.url,
+        createdAt: io.now ?? new Date().toISOString(),
+        deleteToken: shared.deleteToken,
+        serviceUrl,
+      });
+    }
+  };
+  recordShare();
 
-  const kb = (shared.bytes / 1024).toFixed(0);
-  const how =
-    mode === "encrypted" ? "encrypted, key in the link" : "public, unencrypted";
-  const expiry = shared.expiresAt ? `, expires ${shared.expiresAt}` : "";
-  const stderr = [
-    `Shared ${source.snapshot.guide.title} (${kb} KB, ${how}${expiry})`,
-    `Delete with: plannotator guide unshare ${shared.id} --token ${shared.deleteToken}`,
-    "",
-  ].join("\n");
-  if (jsonFlag.present) {
-    const record = {
-      id: shared.id,
-      url: shared.url,
-      deleteToken: shared.deleteToken,
-      ...(shared.expiresAt ? { expiresAt: shared.expiresAt } : {}),
-    };
-    return { code: 0, stdout: `${JSON.stringify(record)}\n`, stderr };
-  }
-  return { code: 0, stdout: `${shared.url}\n`, stderr };
+  const formatShare = (): GuideCliResult => {
+    const kb = (shared.bytes / 1024).toFixed(0);
+    const how =
+      mode === "encrypted"
+        ? "encrypted, key in the link"
+        : "public, unencrypted";
+    const expiry = hasValue(shared.expiresAt)
+      ? `, expires ${shared.expiresAt}`
+      : "";
+    const stderr = [
+      `Shared ${source.snapshot.guide.title} (${kb} KB, ${how}${expiry})`,
+      `Delete with: plannotator guide unshare ${shared.id} --token ${shared.deleteToken}`,
+      "",
+    ].join("\n");
+    if (jsonFlag.present) {
+      const record = {
+        id: shared.id,
+        url: shared.url,
+        deleteToken: shared.deleteToken,
+        ...(hasValue(shared.expiresAt) ? { expiresAt: shared.expiresAt } : {}),
+      };
+      return { code: 0, stdout: `${JSON.stringify(record)}\n`, stderr };
+    }
+    return { code: 0, stdout: `${shared.url}\n`, stderr };
+  };
+  return formatShare();
 };
 
 /**
@@ -768,7 +813,7 @@ export const runGuideUnshare = async (
     return { code: 2, stderr: `${tokenOpt.error}\n\n${GUIDE_CLI_USAGE}\n` };
   }
   const [id, ...extra] = tokenOpt.rest;
-  if (!id || id.startsWith("--")) {
+  if (!hasValue(id) || id.startsWith("--")) {
     return {
       code: 2,
       stderr: `unshare needs the shared guide id.\n\n${GUIDE_CLI_USAGE}\n`,
@@ -780,7 +825,7 @@ export const runGuideUnshare = async (
       stderr: `Unknown argument: ${extra[0]}\n\n${GUIDE_CLI_USAGE}\n`,
     };
   }
-  if (!tokenOpt.value) {
+  if (!hasValue(tokenOpt.value)) {
     return {
       code: 2,
       stderr: `unshare needs --token <deleteToken>.\n\n${GUIDE_CLI_USAGE}\n`,

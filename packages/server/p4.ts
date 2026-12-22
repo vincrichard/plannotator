@@ -1,14 +1,15 @@
+import { inOrder } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
+import {
+  parseP4DiffType,
+  validateFilePath,
+} from "@plannotator/shared/review-core";
 /**
  * Perforce (P4) utilities for code review
  *
  * Provides pending changelist diff support for Perforce workspaces.
  * Mirrors the structure of git.ts for consistent VCS abstraction.
  */
-
-import {
-  parseP4DiffType,
-  validateFilePath,
-} from "@plannotator/shared/review-core";
 import type {
   DiffResult,
   DiffType,
@@ -102,7 +103,7 @@ export const detectP4Workspace = async (
   const userName = info["User name"] ?? "";
   const serverAddress = info["Server address"] ?? "";
 
-  if (!clientName || !clientRoot) {
+  if (!hasValue(clientName) || !hasValue(clientRoot)) {
     workspaceCache.set(key, { info: null, ts: Date.now() });
     return null;
   }
@@ -164,7 +165,10 @@ export const getP4Context = async (cwd?: string): Promise<GitContext> => {
       if (!line) {
         continue;
       }
-      const match = /^Change (\d+) on .+? by .+? \*?'(.*)'\s*$/u.exec(line);
+      const match =
+        /^Change (?<capture1>\d+) on .+? by .+? \*?'(?<capture2>.*)'\s*$/u.exec(
+          line
+        );
       if (match?.[1] !== undefined && match[2] !== undefined) {
         const desc =
           match[2].length > 40 ? `${match[2].slice(0, 40)}...` : match[2];
@@ -174,8 +178,8 @@ export const getP4Context = async (cwd?: string): Promise<GitContext> => {
 
     // Check all changelists for opened files in parallel
     const checks = await Promise.all(
-      candidates.map(({ clNumber }) =>
-        runP4(["opened", "-c", clNumber], { cwd })
+      candidates.map(
+        async ({ clNumber }) => await runP4(["opened", "-c", clNumber], { cwd })
       )
     );
 
@@ -209,13 +213,13 @@ export const getP4Context = async (cwd?: string): Promise<GitContext> => {
  * P4 `diff -du` outputs:
  *   --- //depot/path/file.cpp\tdate
  *   +++ C:\Workspace\client\path\file.cpp\tdate
- *   @@ hunks @@
+ *   `@@ hunks @@`
  *
  * Converted to:
  *   diff --git a/relative/file.cpp b/relative/file.cpp
  *   --- a/relative/file.cpp
  *   +++ b/relative/file.cpp
- *   @@ hunks @@
+ *   `@@ hunks @@`
  */
 const convertP4DiffToGitFormat = (
   rawOutput: string,
@@ -231,7 +235,7 @@ const convertP4DiffToGitFormat = (
     }
 
     // Match ==== separator (some P4 versions use this)
-    const separatorMatch = /^==== .+#\d+ - (.+?) ====/u.exec(line);
+    const separatorMatch = /^==== .+#\d+ - (?<capture1>.+?) ====/u.exec(line);
     if (separatorMatch?.[1] !== undefined) {
       const relativePath = toRelativePath(separatorMatch[1], normalizedRoot);
       result.push(`diff --git a/${relativePath} b/${relativePath}`);
@@ -243,7 +247,7 @@ const convertP4DiffToGitFormat = (
       // Determine relative path from +++ line (local path, more reliable)
       const nextLine = lines[i + 1];
       let relativePath: string;
-      if (nextLine && nextLine.startsWith("+++ ")) {
+      if (hasValue(nextLine) && nextLine.startsWith("+++ ")) {
         const localPath = nextLine.slice(4).split("\t")[0] ?? "";
         relativePath = toRelativePath(localPath, normalizedRoot);
       } else {
@@ -251,8 +255,10 @@ const convertP4DiffToGitFormat = (
         relativePath = toRelativePath(rawPath, normalizedRoot);
       }
 
-      result.push(`diff --git a/${relativePath} b/${relativePath}`);
-      result.push(`--- a/${relativePath}`);
+      result.push(
+        `diff --git a/${relativePath} b/${relativePath}`,
+        `--- a/${relativePath}`
+      );
       continue;
     }
 
@@ -317,7 +323,7 @@ const batchResolveDepotPaths = async (
   let currentPath = "";
 
   for (const line of whereResult.stdout.split("\n")) {
-    const tagMatch = /^\.\.\. (\w+) (.+)/u.exec(line);
+    const tagMatch = /^\.\.\. (?<capture1>\w+) (?<capture2>.+)/u.exec(line);
     if (!tagMatch) {
       if (currentDepot && currentPath) {
         const localPath = normalizePath(currentPath);
@@ -389,25 +395,30 @@ export const runP4Diff = async (
     const diffDepotPaths: string[] = [];
     const addedDepotPaths: string[] = [];
 
-    for (const line of openedResult.stdout.trim().split("\n")) {
-      if (!line) {
-        continue;
+    const collectFiles = () => {
+      for (const line of openedResult.stdout.trim().split("\n")) {
+        if (!line) {
+          continue;
+        }
+        // Skip binary files — type in parentheses, e.g. "(binary)", "(binary+l)"
+        const typeMatch = /\((?<capture1>\S+)\)\s*(?<capture2>by\s|$)/u.exec(
+          line
+        );
+        if (typeMatch?.[1]?.startsWith("binary") === true) {
+          continue;
+        }
+        const [depotPath] = line.split("#");
+        if (!hasValue(depotPath)) {
+          continue;
+        }
+        if (line.includes(" - add ")) {
+          addedDepotPaths.push(depotPath);
+        } else {
+          diffDepotPaths.push(depotPath);
+        }
       }
-      // Skip binary files — type in parentheses, e.g. "(binary)", "(binary+l)"
-      const typeMatch = /\((\S+)\)\s*(by\s|$)/u.exec(line);
-      if (typeMatch?.[1]?.startsWith("binary")) {
-        continue;
-      }
-      const depotPath = line.split("#")[0];
-      if (!depotPath) {
-        continue;
-      }
-      if (line.includes(" - add ")) {
-        addedDepotPaths.push(depotPath);
-      } else {
-        diffDepotPaths.push(depotPath);
-      }
-    }
+    };
+    collectFiles();
 
     let patch = "";
 
@@ -430,7 +441,7 @@ export const runP4Diff = async (
         workspace.normalizedRoot,
         cwd
       );
-      for (const depotPath of addedDepotPaths) {
+      for await (const depotPath of inOrder(addedDepotPaths)) {
         const mapping = resolved.get(depotPath);
         if (!mapping) {
           continue;

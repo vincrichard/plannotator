@@ -1,32 +1,38 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { fromCallback } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import { warmFileListCache } from "@plannotator/shared/resolve-file";
 
 import { startAnnotateServer } from "./annotate";
 import { startPlannotatorServer } from "./index";
 
+const { join } = nodePath;
+
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 
 interface StartedServer {
   readonly url: string;
-  stop(): void;
+  stop: () => void;
 }
 
 type ReadyCallback = (url: string, isRemote: boolean, port: number) => void;
 
-const observeWarmState = (projectRoot: string): Promise<"ready" | "warm"> => {
+const observeWarmState = async (
+  projectRoot: string
+): Promise<"ready" | "warm"> => {
   const warm = warmFileListCache(projectRoot, "code").then(
     () => "warm" as const
   );
-  const ready = new Promise<"ready">((resolve) => {
+  const ready = fromCallback<"ready">((resolve) => {
     queueMicrotask(() => {
       resolve("ready");
     });
   });
-  return Promise.race([warm, ready]);
+  return await Promise.race([warm, ready]);
 };
 
 const expectReadyBeforeWarm = async (
@@ -40,7 +46,7 @@ const expectReadyBeforeWarm = async (
   const previousDataDir = process.env.PLANNOTATOR_DATA_DIR;
   const previousLimit = process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
   let server: StartedServer | null = null;
-  let ordering: Promise<"ready" | "warm"> | null = null;
+  const observed: { ordering?: Promise<"ready" | "warm"> } = {};
 
   try {
     writeFileSync(join(projectRoot, "document.md"), "# Test\n");
@@ -56,11 +62,11 @@ const expectReadyBeforeWarm = async (
       // is the realpath (on macOS mkdtemp returns /var/... but cwd resolves to
       // /private/var/...), and a key mismatch would race a FRESH warm instead
       // of the server's, making the test pass on any code.
-      ordering = observeWarmState(process.cwd());
+      observed.ordering = observeWarmState(process.cwd());
     });
 
-    const observedOrdering = ordering;
-    if (!observedOrdering) {
+    const observedOrdering = observed.ordering;
+    if (!hasValue(observedOrdering)) {
       throw new Error("Server did not invoke its ready callback");
     }
     expect(await observedOrdering).toBe("ready");
@@ -97,24 +103,26 @@ const expectReadyBeforeWarm = async (
 
 describe("startup file-cache warm", () => {
   test("Bun plan server binds before its cache warm can settle", async () => {
-    await expectReadyBeforeWarm((onReady) =>
-      startPlannotatorServer({
-        plan: "# Test plan",
-        origin: "codex",
-        htmlContent: MINIMAL_HTML,
-        onReady,
-      })
+    await expectReadyBeforeWarm(
+      async (onReady) =>
+        await startPlannotatorServer({
+          plan: "# Test plan",
+          origin: "codex",
+          htmlContent: MINIMAL_HTML,
+          onReady,
+        })
     );
   });
 
   test("Bun annotate server binds before its cache warm can settle", async () => {
-    await expectReadyBeforeWarm((onReady) =>
-      startAnnotateServer({
-        markdown: "# Test document",
-        filePath: join(process.cwd(), "document.md"),
-        htmlContent: MINIMAL_HTML,
-        onReady,
-      })
+    await expectReadyBeforeWarm(
+      async (onReady) =>
+        await startAnnotateServer({
+          markdown: "# Test document",
+          filePath: join(process.cwd(), "document.md"),
+          htmlContent: MINIMAL_HTML,
+          onReady,
+        })
     );
   });
 });

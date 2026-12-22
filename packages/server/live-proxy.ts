@@ -1,3 +1,20 @@
+import { attempts } from "@plannotator/ai/types";
+import { hasValue, required } from "@plannotator/core/project";
+import {
+  HOP_BY_HOP_HEADERS,
+  LIVE_PROXY_BRIDGE_PATH,
+  LIVE_PROXY_MAX_PENDING_WS_MESSAGES,
+  LIVE_PROXY_RESERVED_PREFIX,
+  applyHtmlFramingHeaders,
+  buildFrameAncestorsPolicy,
+  createHtmlInjector,
+  isAllowedBridgeFetchSite,
+  isAllowedProxyHost,
+  isAllowedWsUpgradeOrigin,
+  isDocumentIntentRequest,
+  isHtmlContentType,
+  rewriteLoopbackLocation,
+} from "@plannotator/shared/live-proxy-core";
 /**
  * Loopback reverse proxy for live local app annotation — Bun transport.
  *
@@ -24,22 +41,6 @@
  * - PLANNOTATOR_URL_HOST / buildAdvertisedUrl are never applied to the proxy
  *   origin.
  */
-
-import {
-  HOP_BY_HOP_HEADERS,
-  LIVE_PROXY_BRIDGE_PATH,
-  LIVE_PROXY_MAX_PENDING_WS_MESSAGES,
-  LIVE_PROXY_RESERVED_PREFIX,
-  applyHtmlFramingHeaders,
-  buildFrameAncestorsPolicy,
-  createHtmlInjector,
-  isAllowedBridgeFetchSite,
-  isAllowedProxyHost,
-  isAllowedWsUpgradeOrigin,
-  isDocumentIntentRequest,
-  isHtmlContentType,
-  rewriteLoopbackLocation,
-} from "@plannotator/shared/live-proxy-core";
 import type {
   LiveAppProxy,
   LiveAppProxyOptions,
@@ -125,7 +126,7 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
       // it refuses anything not naming this loopback proxy. The invariant is
       // "Host validation runs before any upstream contact" for ALL inputs,
       // well-formed or not.
-      if (!isAllowedProxyHost(req.headers.get("host"), srv.port!)) {
+      if (!isAllowedProxyHost(req.headers.get("host"), required(srv.port))) {
         return new Response("Forbidden", {
           status: 403,
           headers: { "Content-Type": "text/plain" },
@@ -147,27 +148,30 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
 
       // Reserved namespace: never forwarded upstream.
       if (url.pathname.startsWith(LIVE_PROXY_RESERVED_PREFIX)) {
-        if (
-          url.pathname === LIVE_PROXY_BRIDGE_PATH &&
-          (req.method === "GET" || req.method === "HEAD")
-        ) {
-          // The bridge body embeds the per-session token; only same-origin
-          // includes and direct navigation may fetch it (see
-          // isAllowedBridgeFetchSite in live-proxy-core).
-          if (!isAllowedBridgeFetchSite(req.headers.get("sec-fetch-site"))) {
-            return new Response("Forbidden", {
-              status: 403,
-              headers: { "Content-Type": "text/plain" },
+        const serveInjectedAsset = () => {
+          if (
+            url.pathname === LIVE_PROXY_BRIDGE_PATH &&
+            (req.method === "GET" || req.method === "HEAD")
+          ) {
+            // The bridge body embeds the per-session token; only same-origin
+            // includes and direct navigation may fetch it (see
+            // isAllowedBridgeFetchSite in live-proxy-core).
+            if (!isAllowedBridgeFetchSite(req.headers.get("sec-fetch-site"))) {
+              return new Response("Forbidden", {
+                status: 403,
+                headers: { "Content-Type": "text/plain" },
+              });
+            }
+            return new Response(req.method === "HEAD" ? null : opts.bridgeJs, {
+              headers: {
+                "Content-Type": "text/javascript; charset=utf-8",
+                "Cache-Control": "no-store",
+              },
             });
           }
-          return new Response(req.method === "HEAD" ? null : opts.bridgeJs, {
-            headers: {
-              "Content-Type": "text/javascript; charset=utf-8",
-              "Cache-Control": "no-store",
-            },
-          });
-        }
-        return new Response("Not found", { status: 404 });
+          return new Response("Not found", { status: 404 });
+        };
+        return serveInjectedAsset();
       }
 
       // WebSocket passthrough (HMR): upgrade after Host validation. The
@@ -175,7 +179,12 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
       // laundered into the origin-less shape dev servers trust (see
       // isAllowedWsUpgradeOrigin in live-proxy-core).
       if ((req.headers.get("upgrade") ?? "").toLowerCase() === "websocket") {
-        if (!isAllowedWsUpgradeOrigin(req.headers.get("origin"), srv.port!)) {
+        if (
+          !isAllowedWsUpgradeOrigin(
+            req.headers.get("origin"),
+            required(srv.port)
+          )
+        ) {
           return new Response("Forbidden", {
             status: 403,
             headers: { "Content-Type": "text/plain" },
@@ -189,10 +198,9 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
             protocols: req.headers.get("sec-websocket-protocol"),
           },
         });
-        if (upgraded) {
-          return;
-        }
-        return new Response("WebSocket upgrade failed", { status: 400 });
+        return upgraded
+          ? undefined
+          : new Response("WebSocket upgrade failed", { status: 400 });
       }
 
       // Whole-origin forward.
@@ -214,10 +222,9 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
         upstreamResponse = await fetch(upstreamUrl, {
           method: req.method,
           headers: upstreamHeaders,
-          body:
-            req.method === "GET" || req.method === "HEAD"
-              ? undefined
-              : req.body,
+          ...(req.method === "GET" || req.method === "HEAD"
+            ? {}
+            : { body: req.body }),
           // The app's redirects reach the browser; loopback-absolute
           // Locations on the target origin are rewritten to the proxy below.
           redirect: "manual",
@@ -225,7 +232,7 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
           // corrupt encoded passthrough (decoded bytes under an encoding
           // header).
           decompress: false,
-        } as RequestInit & { decompress: boolean });
+        });
       } catch (error) {
         return new Response(
           `Live app upstream unreachable: ${error instanceof Error ? error.message : String(error)}`,
@@ -237,7 +244,7 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
       stripHopByHop(responseHeaders);
 
       const location = responseHeaders.get("location");
-      if (location) {
+      if (hasValue(location)) {
         const rewritten = rewriteLoopbackLocation(
           location,
           target,
@@ -257,20 +264,23 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
         applyHtmlFramingHeaders(responseHeaders, frameAncestors);
       }
 
-      const hasEncoding = !!responseHeaders.get("content-encoding");
+      const hasEncoding = hasValue(responseHeaders.get("content-encoding"));
       if (!isHtml || hasEncoding || !upstreamResponse.body) {
-        if (isHtml && hasEncoding && !warnedEncodedHtml) {
-          // Fail open on rendering, closed on injection: the page renders,
-          // annotation does not attach on it.
-          warnedEncodedHtml = true;
-          console.error(
-            "[plannotator] Live app proxy: upstream returned content-encoded HTML despite the Accept-Encoding strip; the annotation bridge was not injected."
-          );
-        }
-        return new Response(upstreamResponse.body, {
-          status: upstreamResponse.status,
-          headers: responseHeaders,
-        });
+        const forwardResponse = () => {
+          if (isHtml && hasEncoding && !warnedEncodedHtml) {
+            // Fail open on rendering, closed on injection: the page renders,
+            // annotation does not attach on it.
+            warnedEncodedHtml = true;
+            console.error(
+              "[plannotator] Live app proxy: upstream returned content-encoded HTML despite the Accept-Encoding strip; the annotation bridge was not injected."
+            );
+          }
+          return new Response(upstreamResponse.body, {
+            status: upstreamResponse.status,
+            headers: responseHeaders,
+          });
+        };
+        return forwardResponse();
       }
 
       // Streaming injection of the bridge script tag.
@@ -283,7 +293,7 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
         async start(controller) {
           const reader = upstreamBody.getReader();
           try {
-            for (;;) {
+            for await (const _ of attempts(() => true)) {
               const { done, value } = await reader.read();
               if (done) {
                 break;
@@ -305,7 +315,9 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
           }
         },
         cancel(reason) {
-          void upstreamBody.cancel(reason).catch(() => {});
+          void upstreamBody.cancel(reason).catch(() => {
+            /* Nothing to do. */
+          });
         },
       });
 
@@ -318,7 +330,7 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
     websocket: {
       open(ws) {
         const wsUrl = `ws://${targetHost}${ws.data.pathAndQuery}`;
-        const protocols = ws.data.protocols
+        const protocols = hasValue(ws.data.protocols)
           ? ws.data.protocols
               .split(",")
               .map((p) => p.trim())
@@ -394,7 +406,7 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
     },
   });
 
-  const port = server.port!;
+  const port = required(server.port);
   return {
     port,
     // Always the literal loopback origin: PLANNOTATOR_URL_HOST and
@@ -405,7 +417,7 @@ export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
         upstream.close();
       }
       wsUpstreams.clear();
-      server.stop(true);
+      void server.stop(true);
     },
   };
 };

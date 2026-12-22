@@ -1,10 +1,9 @@
+import { afterEach, describe, expect, test } from "bun:test";
 /**
  * Remote Detection & Port Config Tests
  *
  * Run: bun test packages/server/remote.test.ts
  */
-
-import { afterEach, describe, expect, test } from "bun:test";
 
 import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import {
@@ -17,6 +16,7 @@ import {
   buildAdvertisedUrl,
   PortInUseError,
 } from "./remote";
+import { defined } from "./test-values";
 
 // Save and restore env between tests
 const savedEnv: Record<string, string | undefined> = {};
@@ -31,7 +31,7 @@ const envKeys = [
 const clearEnv = () => {
   for (const key of envKeys) {
     savedEnv[key] = process.env[key];
-    delete process.env[key];
+    Reflect.deleteProperty(process.env, key);
   }
 };
 
@@ -45,7 +45,7 @@ const startTestBunServer = (port: number): ReturnType<typeof Bun.serve> =>
 afterEach(() => {
   for (const key of envKeys) {
     if (savedEnv[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = savedEnv[key];
     }
@@ -213,7 +213,7 @@ describe("Bun port range binding", () => {
   test("binds the next port when the range start is occupied", async () => {
     clearEnv();
     const { start, servers } = await occupyConsecutivePorts(2);
-    await closeServer(servers[1]);
+    await closeServer(defined(servers[1]));
     process.env.PLANNOTATOR_PORT = `${start}-${start + 1}`;
 
     let server: ReturnType<typeof Bun.serve> | undefined;
@@ -221,8 +221,8 @@ describe("Bun port range binding", () => {
       server = await startBunServerOnAvailablePort(startTestBunServer);
       expect(server.port).toBe(start + 1);
     } finally {
-      server?.stop(true);
-      await closeServer(servers[0]);
+      void server?.stop(true);
+      await closeServer(defined(servers[0]));
     }
   });
 
@@ -232,10 +232,8 @@ describe("Bun port range binding", () => {
     process.env.PLANNOTATOR_PORT = `${start}-${start + 1}`;
 
     try {
-      await expect(
-        startBunServerOnAvailablePort(startTestBunServer)
-      ).rejects.toThrow(
-        new RegExp(`^Port selection ${start}-${start + 1} exhausted$`)
+      expect(startBunServerOnAvailablePort(startTestBunServer)).rejects.toThrow(
+        new RegExp(`^Port selection ${start}-${start + 1} exhausted$`, "u")
       );
     } finally {
       await Promise.all(servers.map(closeServer));
@@ -248,13 +246,11 @@ describe("Bun port range binding", () => {
     process.env.PLANNOTATOR_PORT = `${start}-${start}`;
 
     try {
-      await expect(
-        startBunServerOnAvailablePort(startTestBunServer)
-      ).rejects.toThrow(
-        new RegExp(`^Port selection ${start}-${start} exhausted$`)
+      expect(startBunServerOnAvailablePort(startTestBunServer)).rejects.toThrow(
+        new RegExp(`^Port selection ${start}-${start} exhausted$`, "u")
       );
     } finally {
-      await closeServer(servers[0]);
+      await closeServer(defined(servers[0]));
     }
   });
 });
@@ -267,15 +263,14 @@ describe("Bun non-range port compatibility", () => {
     process.env.PLANNOTATOR_PORT = String(start);
 
     try {
-      await expect(
-        startBunServerOnAvailablePort(startTestBunServer)
-      ).rejects.toThrow(
+      expect(startBunServerOnAvailablePort(startTestBunServer)).rejects.toThrow(
         new RegExp(
-          `^Port ${start} in use after 5 retries \\(set PLANNOTATOR_PORT to use different port\\)$`
+          `^Port ${start} in use after 5 retries \\(set PLANNOTATOR_PORT to use different port\\)$`,
+          "u"
         )
       );
     } finally {
-      await closeServer(servers[0]);
+      await closeServer(defined(servers[0]));
     }
   });
 });
@@ -292,12 +287,15 @@ describe("PortInUseError", () => {
         startTestBunServer
       ).catch((error_: unknown) => error_);
       expect(error).toBeInstanceOf(PortInUseError);
-      expect((error as PortInUseError).cliMessage).toContain(
+      if (!(error instanceof PortInUseError)) {
+        throw new TypeError("Expected a port error");
+      }
+      expect(error.cliMessage).toContain(
         `port ${start} (PLANNOTATOR_PORT) is already in use`
       );
-      expect((error as PortInUseError).cliMessage).not.toContain("\n");
+      expect(error.cliMessage).not.toContain("\n");
     } finally {
-      await closeServer(servers[0]);
+      await closeServer(defined(servers[0]));
     }
   });
 

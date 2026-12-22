@@ -9,28 +9,32 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type { InboxThread } from "@plannotator/core/inbox-types";
+import { inOrder, fromCallback } from "@plannotator/ai/types";
 import {
   INBOX_BRIDGE_EVENT_PATH,
   INBOX_BRIDGE_POLL_PATH,
   parseInboxBridgeCommands,
 } from "@plannotator/shared/inbox/connection";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import { sectionSchema, threadSchema, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -66,12 +70,12 @@ const setup = async (): Promise<{
   return { server, client, project, dataDir };
 };
 
-async function agentSends(
+const agentSends = async (
   client: Client,
   project: string,
   session: string,
   body: string
-): Promise<{ message_id: string; thread_id: string }> {
+): Promise<{ message_id: string; thread_id: string }> => {
   const result = await client.callTool({
     name: "send_message",
     arguments: {
@@ -82,8 +86,10 @@ async function agentSends(
       agent_name: "Claude Code",
     },
   });
-  return result.structuredContent as { message_id: string; thread_id: string };
-}
+  return z
+    .looseObject({ message_id: z.string(), thread_id: z.string() })
+    .parse(result.structuredContent);
+};
 
 const personReplies = async (
   server: InboxServer,
@@ -103,15 +109,17 @@ const personReplies = async (
     }
   );
   expect(response.status).toBe(200);
-  return ((await response.json()) as { reply: { id: string } }).reply.id;
+  return z
+    .looseObject({ reply: z.looseObject({ id: z.string() }) })
+    .parse(await response.json()).reply.id;
 };
 
-const bridge = (
+const bridge = async (
   server: InboxServer,
   path: string,
   body: unknown
 ): Promise<Response> =>
-  fetch(`http://127.0.0.1:${server.port}${path}`, {
+  await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -129,27 +137,29 @@ const poll = async (server: InboxServer, session: string, waitMs = 0) => {
   return parseInboxBridgeCommands(await response.text());
 };
 
-const thread = async (
-  server: InboxServer,
-  threadId: string
-): Promise<InboxThread> =>
-  (
-    (await (
-      await fetch(
-        `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
-      )
-    ).json()) as { thread: InboxThread }
-  ).thread;
+const thread = async (server: InboxServer, threadId: string) => {
+  const response10 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
+  );
+  return z.looseObject({ thread: threadSchema }).parse(await response10.json())
+    .thread;
+};
 
 /** A raw HTTP/1.1 request, so Host and Origin are exactly what the test sends. */
-const raw = (port: number, lines: string[], body: string): Promise<number> =>
-  new Promise((resolve, reject) => {
+const raw = async (
+  port: number,
+  lines: string[],
+  body: string
+): Promise<number> =>
+  await fromCallback((resolve, reject) => {
     const socket = connect(port, "127.0.0.1");
     let data = "";
-    socket.on("data", (chunk) => (data += chunk.toString("utf-8")));
+    socket.on("data", (chunk) => {
+      data += chunk.toString("utf-8");
+    });
     socket.on("error", reject);
     socket.on("end", () => {
-      resolve(Number(/^HTTP\/1\.1 (\d{3})/u.exec(data)?.[1] ?? 0));
+      resolve(Number(/^HTTP\/1\.1 (?<capture1>\d{3})/u.exec(data)?.[1] ?? 0));
     });
     socket.write(
       [
@@ -199,10 +209,12 @@ describe("Inbox connection bridge", () => {
       reply_to: asked.message_id,
       subject: "Ship the retry worker today?",
     });
-    expect(commands[0].body).toContain(
+    expect(defined(commands[0]).body).toContain(
       "Yes, ship it.\n\nBut keep the flag off."
     );
-    expect(commands[0].url).toBe(`${server.url}#thread=${asked.thread_id}`);
+    expect(defined(commands[0]).url).toBe(
+      `${server.url}#thread=${asked.thread_id}`
+    );
     // Another session's poll is not woken by it, and waits out its own hold.
     expect(await other).toEqual([]);
   });
@@ -224,12 +236,10 @@ describe("Inbox connection bridge", () => {
     );
     const replyId = await personReplies(server, asked.message_id, "us-east-1");
 
-    expect((await poll(server, "session-a")).map((c) => c.id)).toEqual([
-      replyId,
-    ]);
-    expect((await poll(server, "session-a")).map((c) => c.id)).toEqual([
-      replyId,
-    ]);
+    const result2 = await poll(server, "session-a");
+    expect(result2.map((c) => c.id)).toEqual([replyId]);
+    const result3 = await poll(server, "session-a");
+    expect(result3.map((c) => c.id)).toEqual([replyId]);
 
     const delivered = await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
       session: "session-a",
@@ -240,41 +250,35 @@ describe("Inbox connection bridge", () => {
     expect(delivered.status).toBe(200);
     expect(await poll(server, "session-a")).toEqual([]);
     // Idempotent: a second acknowledgement (a lost answer, another process) changes nothing.
-    expect(
-      (
-        await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
-          session: "session-a",
-          host: "claude-code",
-          type: "delivered",
-          id: replyId,
-        })
-      ).status
-    ).toBe(200);
+    const response2 = await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
+      session: "session-a",
+      host: "claude-code",
+      type: "delivered",
+      id: replyId,
+    });
+    expect(response2.status).toBe(200);
 
     const after = await thread(server, asked.thread_id);
-    const reply = after.messages.find((m) => m.id === replyId)!;
+    const reply = defined(after.messages.find((m) => m.id === replyId));
     expect(reply.delivery).toMatchObject({
       state: "delivered",
       host: "claude-code",
       session: "session-a",
     });
-    const rows = (await (
-      await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads`)
-    ).json()) as {
-      sections: {
-        id: string;
-        threads: {
-          thread_id: string;
-          sent: { checked_at: string | null } | null;
-        }[];
-      }[];
-    };
-    const row = rows.sections
-      .flatMap((s) => s.threads.map((t) => ({ ...t, section: s.id })))
-      .find((t) => t.thread_id === asked.thread_id)!;
+    const response3 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads`
+    );
+    const rows = z
+      .looseObject({ sections: sectionSchema.array() })
+      .parse(await response3.json());
+    const row = defined(
+      rows.sections
+        .flatMap((s) => s.threads.map((t) => ({ ...t, section: s.id })))
+        .find((t) => t.thread_id === asked.thread_id)
+    );
     // "Delivered to Claude Code, <time>": the agent has the reply, so the row leaves Sent.
     expect(row.section).toBe("quiet");
-    expect(row.sent?.checked_at).toBe(reply.delivery!.at);
+    expect(row.sent?.checked_at).toBe(defined(reply.delivery).at);
 
     // "Replied": the asking session's next message lands after the delivered reply.
     await agentSends(
@@ -298,9 +302,10 @@ describe("Inbox connection bridge", () => {
       name: "wait_for_reply",
       arguments: { thread_id: asked.thread_id, agent_session: "session-a" },
     });
-    expect((waited.structuredContent as { status: string }).status).toBe(
-      "replied"
-    );
+    expect(
+      z.looseObject({ status: z.string() }).parse(waited.structuredContent)
+        .status
+    ).toBe("replied");
     expect(await poll(server, "session-a")).toEqual([]);
   });
 
@@ -320,28 +325,25 @@ describe("Inbox connection bridge", () => {
       id: replyId,
     });
     expect(wrong.status).toBe(422);
-    expect((await poll(server, "session-a")).map((c) => c.id)).toEqual([
-      replyId,
-    ]);
-    expect(
-      (
-        await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
-          session: "session-a",
-          type: "seen",
-          id: replyId,
-        })
-      ).status
-    ).toBe(422);
-    expect(
-      (await bridge(server, INBOX_BRIDGE_POLL_PATH, { waitMs: 0 })).status
-    ).toBe(422);
+    const result4 = await poll(server, "session-a");
+    expect(result4.map((c) => c.id)).toEqual([replyId]);
+    const response4 = await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
+      session: "session-a",
+      type: "seen",
+      id: replyId,
+    });
+    expect(response4.status).toBe(422);
+    const response5 = await bridge(server, INBOX_BRIDGE_POLL_PATH, {
+      waitMs: 0,
+    });
+    expect(response5.status).toBe(422);
   });
 
   test("the doors: the registry token, a loopback Host naming this port, and no Origin", async () => {
     const { server } = await setup();
     const body = JSON.stringify({ session: "s", waitMs: 0 });
-    const at = (headers: string[]) =>
-      raw(
+    const at = async (headers: string[]) =>
+      await raw(
         server.port,
         [`POST ${INBOX_BRIDGE_POLL_PATH} HTTP/1.1`, ...headers],
         body
@@ -410,9 +412,8 @@ describe("Inbox connection bridge", () => {
     servers.length = 0;
     const again = await startInboxServer({ dataDir });
     servers.push(again);
-    expect((await poll(again, "session-a")).map((c) => c.id)).toEqual([
-      replyId,
-    ]);
+    const result5 = await poll(again, "session-a");
+    expect(result5.map((c) => c.id)).toEqual([replyId]);
   });
   // Step 8, New message. The failure this guards: the window lists a session
   // of another project, or hands the person's message to a session they did
@@ -427,20 +428,22 @@ describe("Inbox connection bridge", () => {
       "session-a",
       "Run finished."
     );
-    const live = async () =>
-      (
-        (await (
-          await fetch(
-            `http://127.0.0.1:${server.port}/api/inbox/threads/${asked.thread_id}/sessions`
-          )
-        ).json()) as {
-          sessions: {
-            session: string;
-            busy: boolean | null;
-            wrote_thread: boolean;
-          }[];
-        }
-      ).sessions;
+    const live = async () => {
+      const response11 = await fetch(
+        `http://127.0.0.1:${server.port}/api/inbox/threads/${asked.thread_id}/sessions`
+      );
+      return z
+        .looseObject({
+          sessions: z
+            .looseObject({
+              session: z.string(),
+              busy: z.union([z.boolean(), z.literal(null)]),
+              wrote_thread: z.boolean(),
+            })
+            .array(),
+        })
+        .parse(await response11.json()).sessions;
+    };
     expect(await live()).toEqual([]);
 
     // session-a sends no project_path: live here because it wrote here. session-b says where it works; session-c works elsewhere.
@@ -469,22 +472,18 @@ describe("Inbox connection bridge", () => {
       { session: "session-b", busy: false, wrote_thread: false },
     ]);
     // A turn starts in session-b.
-    expect(
-      (
-        await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
-          session: "session-b",
-          host: "claude-code",
-          type: "state",
-          busy: true,
-        })
-      ).status
-    ).toBe(200);
-    expect((await live()).find((s) => s.session === "session-b")?.busy).toBe(
-      true
-    );
+    const response6 = await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
+      session: "session-b",
+      host: "claude-code",
+      type: "state",
+      busy: true,
+    });
+    expect(response6.status).toBe(200);
+    const result6 = await live();
+    expect(result6.find((s) => s.session === "session-b")?.busy).toBe(true);
 
-    const send = (session: string) =>
-      fetch(
+    const send = async (session: string) =>
+      await fetch(
         `http://127.0.0.1:${server.port}/api/inbox/threads/${asked.thread_id}/message`,
         {
           method: "POST",
@@ -497,10 +496,13 @@ describe("Inbox connection bridge", () => {
           }),
         }
       );
-    expect((await send("session-c")).status).toBe(409);
+    const response7 = await send("session-c");
+    expect(response7.status).toBe(409);
     const sent = await send("session-b");
     expect(sent.status).toBe(200);
-    const { message } = (await sent.json()) as { message: { id: string } };
+    const { message } = z
+      .looseObject({ message: z.looseObject({ id: z.string() }) })
+      .parse(await sent.json());
     expect(await poll(server, "session-a")).toEqual([]);
     expect(await poll(server, "session-c")).toEqual([]);
     expect(await poll(server, "session-b")).toMatchObject([
@@ -512,29 +514,22 @@ describe("Inbox connection bridge", () => {
         body: "Add a header row.",
       },
     ]);
-    expect(
-      (
-        await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
-          session: "session-a",
-          host: "pi",
-          type: "delivered",
-          id: message.id,
-        })
-      ).status
-    ).toBe(422);
-    expect(
-      (
-        await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
-          session: "session-b",
-          host: "claude-code",
-          type: "delivered",
-          id: message.id,
-        })
-      ).status
-    ).toBe(200);
-    expect(
-      (await thread(server, asked.thread_id)).messages.at(-1)
-    ).toMatchObject({
+    const response8 = await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
+      session: "session-a",
+      host: "pi",
+      type: "delivered",
+      id: message.id,
+    });
+    expect(response8.status).toBe(422);
+    const response9 = await bridge(server, INBOX_BRIDGE_EVENT_PATH, {
+      session: "session-b",
+      host: "claude-code",
+      type: "delivered",
+      id: message.id,
+    });
+    expect(response9.status).toBe(200);
+    const result7 = await thread(server, asked.thread_id);
+    expect(result7.messages.at(-1)).toMatchObject({
       id: message.id,
       to: { host: "claude-code", session: "session-b" },
       delivery: {
@@ -585,19 +580,22 @@ describe("Inbox connection bridge", () => {
         }),
       }
     );
-    const { message } = (await sent.json()) as { message: { id: string } };
+    const { message } = z
+      .looseObject({ message: z.looseObject({ id: z.string() }) })
+      .parse(await sent.json());
     // session-two's wait keeps waiting and times out; a read of the thread by it settles nothing.
+    const result8 = await waiting;
     expect(
-      ((await waiting).structuredContent as { status: string }).status
+      z.looseObject({ status: z.string() }).parse(result8.structuredContent)
+        .status
     ).toBe("waiting");
     await client.callTool({
       name: "read_thread",
       arguments: { thread_id: asked.thread_id, agent_session: "session-two" },
     });
     expect(await poll(server, "session-two")).toEqual([]);
-    expect((await poll(server, "session-one")).map((c) => c.id)).toEqual([
-      message.id,
-    ]);
+    const result9 = await poll(server, "session-one");
+    expect(result9.map((c) => c.id)).toEqual([message.id]);
     // The addressee's own wait returns it, and that is its delivery: no turn after it.
     const own = await client.callTool({
       name: "wait_for_reply",
@@ -609,11 +607,18 @@ describe("Inbox connection bridge", () => {
       },
     });
     expect(
-      own.structuredContent as { status: string; reply: { message_id: string } }
+      z
+        .looseObject({
+          status: z.string(),
+          reply: z.looseObject({ message_id: z.string() }),
+        })
+        .parse(own.structuredContent)
     ).toMatchObject({ status: "replied", reply: { message_id: message.id } });
     expect(await poll(server, "session-one")).toEqual([]);
-    expect(
-      (await thread(server, asked.thread_id)).messages.at(-1)?.delivery
-    ).toMatchObject({ host: "claude-code", session: "session-one" });
+    const result10 = await thread(server, asked.thread_id);
+    expect(result10.messages.at(-1)?.delivery).toMatchObject({
+      host: "claude-code",
+      session: "session-one",
+    });
   });
 });

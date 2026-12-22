@@ -15,7 +15,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { INBOX_AGENT_LABELS } from "@plannotator/core/inbox-types";
 import type { InboxNoteAgentId } from "@plannotator/core/inbox-types";
@@ -36,6 +36,9 @@ import {
 } from "./inbox-agent-notes";
 import { createAgentEnvironmentFor } from "./inbox-agents";
 import type { AgentEnvironment } from "./inbox-agents";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 let fake: FakeAgents;
 let dataDir: string;
@@ -366,7 +369,7 @@ describe("the marked section", () => {
       "<!-- plannotator-inbox:start v0 -->\nold note\n<!-- plannotator-inbox:end -->";
     writeFileSync(path, `Mine.\n\n${old}\nAfter.\n`);
     const notes = readInboxAgentNotes(dataDir);
-    notes.notes.codex!.block_sha256 = new Bun.CryptoHasher("sha256")
+    defined(notes.notes.codex).block_sha256 = new Bun.CryptoHasher("sha256")
       .update(old)
       .digest("hex");
     writeFileSync(
@@ -543,7 +546,7 @@ describe("review follow-ups", () => {
     expect(plan.items.map((item) => item.describe)).toEqual([
       "Note for Claude Code (~/.claude/rules/plannotator-inbox.md, created by Plannotator: file removed if empty)",
     ]);
-    plan.items[0].apply();
+    defined(plan.items[0]).apply();
     expect(existsSync(file(".claude", "rules", "plannotator-inbox.md"))).toBe(
       false
     );

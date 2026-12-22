@@ -1,10 +1,9 @@
+import { describe, expect, test } from "bun:test";
 /**
  * Bear Integration Tests
  *
  * Run: bun test packages/server/integrations.test.ts
  */
-
-import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 
 import {
@@ -15,6 +14,7 @@ import {
   buildBearContent,
   saveToObsidian,
 } from "./integrations";
+import { defined } from "./test-values";
 
 describe("extractTitle", () => {
   test("extracts plain H1", () => {
@@ -212,10 +212,10 @@ describe("saveToObsidian", () => {
       expect(result.path).toContain(tmpDir);
       expect(result.path).toContain("plannotator");
 
-      const exists = Bun.file(result.path!).size > 0;
+      const exists = Bun.file(defined(result.path)).size > 0;
       expect(exists).toBe(true);
 
-      const content = await Bun.file(result.path!).text();
+      const content = await Bun.file(defined(result.path)).text();
       expect(content).toContain("# Test Plan");
       expect(content).toContain("[[Plannotator Plans]]");
     } finally {

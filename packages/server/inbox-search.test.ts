@@ -25,25 +25,31 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { inOrder, fromCallback, attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
 import { INBOX_RECENT_SEARCHES_FILE } from "./inbox-search";
+import { defined, rows, fields } from "./test-values";
 
-type Json = Record<string, any>;
+const { join } = nodePath;
+
+type Json = Record<string, unknown>;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -54,7 +60,7 @@ afterEach(async () => {
   }
 });
 
-async function setup(extra: Parameters<typeof startInboxServer>[0] = {}) {
+const setup = async (extra: Parameters<typeof startInboxServer>[0] = {}) => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-search-route-"))
   );
@@ -78,39 +84,48 @@ async function setup(extra: Parameters<typeof startInboxServer>[0] = {}) {
   let n = 0;
   const send = async (subject: string, body: string) => {
     n += 1;
-    const sent = (await client.callTool({
-      name: "send_message",
-      arguments: {
-        project_path: api,
-        agent_session: "ses_search",
-        agent_name: "Claude Code",
-        thread: `t${n}`,
-        subject,
-        body,
-      },
-    })) as { structuredContent: { thread_id: string } };
+    const sent = z
+      .looseObject({
+        structuredContent: z.looseObject({ thread_id: z.string() }),
+      })
+      .parse(
+        await client.callTool({
+          name: "send_message",
+          arguments: {
+            project_path: api,
+            agent_session: "ses_search",
+            agent_name: "Claude Code",
+            thread: `t${n}`,
+            subject,
+            body,
+          },
+        })
+      );
     return sent.structuredContent.thread_id;
   };
   const base = `http://127.0.0.1:${server.port}`;
   const get = async (query: string) => {
     const response = await fetch(`${base}/api/inbox/search?${query}`);
-    return { status: response.status, body: (await response.json()) as Json };
+    return {
+      status: response.status,
+      body: z.record(z.string(), z.unknown()).parse(await response.json()),
+    };
   };
   /** A search, asked again while the index reports it is still building. */
   const searchSettled = async (query: string) => {
-    for (let i = 0; i < 200; i += 1) {
+    for await (const _ of attempts((i) => i < 200)) {
       const answer = await get(query);
-      if (answer.status !== 200 || !answer.body.indexing) {
+      if (answer.status !== 200 || !hasValue(answer.body.indexing)) {
         return answer;
       }
-      await new Promise((r) => {
+      await fromCallback((r) => {
         setTimeout(r, 25);
       });
     }
     throw new Error("the index never finished");
   };
-  const post = (body: unknown, headers: Record<string, string> = {}) =>
-    fetch(`${base}/api/inbox/search/recent`, {
+  const post = async (body: unknown, headers: Record<string, string> = {}) =>
+    await fetch(`${base}/api/inbox/search/recent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
@@ -123,9 +138,9 @@ async function setup(extra: Parameters<typeof startInboxServer>[0] = {}) {
     get,
     searchSettled,
     post,
-    project: () => server.store.listProjects()[0].id,
+    project: () => defined(server.store.listProjects()[0]).id,
   };
-}
+};
 
 describe("GET /api/inbox/search", () => {
   test("answers groups, totals, terms and marks; validates its parameters", async () => {
@@ -154,33 +169,43 @@ describe("GET /api/inbox/search", () => {
       decisions: 0,
       projects: 0,
     });
-    expect(body.groups.threads[0]).toMatchObject({
+    expect(rows(fields(body.groups).threads)[0]).toMatchObject({
       type: "thread",
       id: relay,
       thread_id: relay,
       section: "new",
       archived: false,
     });
-    const thread = body.groups.threads[0];
+    const [thread] = rows(fields(body.groups).threads);
     expect(
-      thread.title_marks.map(([a, l]: [number, number]) =>
-        thread.title.slice(a, a + l)
-      )
+      z
+        .array(z.tuple([z.number(), z.number()]))
+        .parse(defined(thread).title_marks)
+        .map(([a, l]: [number, number]) =>
+          z
+            .string()
+            .parse(defined(thread).title)
+            .slice(a, a + l)
+        )
     ).toEqual(["rate", "lim"]);
     expect(typeof body.took_ms).toBe("number");
-    expect((await w.get("q=x&status=soon")).status).toBe(422);
-    expect((await w.get("q=x&from=them")).status).toBe(422);
-    expect((await w.get("q=x&limit=500")).status).toBe(422);
-    expect((await w.get("q=x&project=bogus")).status).toBe(422);
-    expect(
-      (await w.get("q=x&project=prj_01M4V7JERHR0Y3XQERK1MR604E")).status
-    ).toBe(404);
-    expect(
-      (await fetch(`${w.base}/api/inbox/search`, { method: "POST" })).status
-    ).toBe(405);
+    const response2 = await w.get("q=x&status=soon");
+    expect(response2.status).toBe(422);
+    const response3 = await w.get("q=x&from=them");
+    expect(response3.status).toBe(422);
+    const response4 = await w.get("q=x&limit=500");
+    expect(response4.status).toBe(422);
+    const response5 = await w.get("q=x&project=bogus");
+    expect(response5.status).toBe(422);
+    const response6 = await w.get("q=x&project=prj_01M4V7JERHR0Y3XQERK1MR604E");
+    expect(response6.status).toBe(404);
+    const response7 = await fetch(`${w.base}/api/inbox/search`, {
+      method: "POST",
+    });
+    expect(response7.status).toBe(405);
     // Filters: the project, and Status.
     const scoped = await w.get(`q=rate&project=${w.project()}&status=new`);
-    expect(scoped.body.totals.threads).toBe(1);
+    expect(fields(scoped.body.totals).threads).toBe(1);
   });
 
   test("the first search builds in slices: indexing answers carry the thread count, other routes keep answering, and a later search finds a message sent after the build", async () => {
@@ -190,13 +215,14 @@ describe("GET /api/inbox/search", () => {
       searchIndex: {
         sliceMs: 1,
         now: () => (clock += 1),
-        yieldNow: () =>
-          new Promise((r) => {
+        yieldNow: async () => {
+          await fromCallback((r) => {
             setTimeout(r, 30);
-          }),
+          });
+        },
       },
     });
-    for (let i = 0; i < 60; i += 1) {
+    for await (const i of attempts((indexLimit) => indexLimit < 60)) {
       await w.send(`Thread ${i}`, `Notes number ${i} about the relay.`);
     }
     const first = await w.get("q=relay");
@@ -209,20 +235,24 @@ describe("GET /api/inbox/search", () => {
     });
     // Health, the list and a thread answer while the index builds.
     const started = performance.now();
-    expect((await fetch(`${w.base}/api/inbox/health`)).status).toBe(200);
-    expect((await fetch(`${w.base}/api/inbox/threads`)).status).toBe(200);
+    const response8 = await fetch(`${w.base}/api/inbox/health`);
+    expect(response8.status).toBe(200);
+    const response9 = await fetch(`${w.base}/api/inbox/threads`);
+    expect(response9.status).toBe(200);
     expect(performance.now() - started).toBeLessThan(1000);
     expect(w.server.search.ready()).toBe(false);
     const settled = await w.searchSettled("q=relay");
-    expect(settled.body.totals.messages).toBe(60);
-    const stats = w.server.search.lastBuildStats()!;
+    expect(fields(settled.body.totals).messages).toBe(60);
+    const stats = defined(w.server.search.lastBuildStats());
     expect(stats.slices).toBeGreaterThan(5);
     const late = await w.send(
       "Late arrival",
       "Sent after the index was built."
     );
     const found = await w.get("q=late%20arrival");
-    expect(found.body.groups.threads.map((t: Json) => t.id)).toEqual([late]);
+    expect(
+      rows(fields(found.body.groups).threads).map((t: Json) => t.id)
+    ).toEqual([late]);
   }, 30_000);
 
   test("another site or another localhost port is refused before anything is searched; the window's own page is answered", async () => {
@@ -234,7 +264,7 @@ describe("GET /api/inbox/search", () => {
     await w.searchSettled("q=relay");
     const path = `${w.base}/api/inbox/search?q=relay`;
     const searchedBefore = w.server.search.lastBuildStats();
-    for (const headers of [
+    for await (const headers of inOrder<Record<string, string>>([
       { "Sec-Fetch-Site": "cross-site", Origin: "https://evil.example" },
       { "Sec-Fetch-Site": "cross-site" },
       // Another localhost port is the same site: a page there must not time our searches either.
@@ -242,61 +272,68 @@ describe("GET /api/inbox/search", () => {
       // A browser without Fetch Metadata: the Origin alone decides.
       { Origin: "https://evil.example" },
       { Origin: "null" },
-    ] as Record<string, string>[]) {
+    ])) {
       const response = await fetch(path, { headers });
       expect([
         JSON.stringify(headers),
         response.status,
-        ((await response.json()) as Json).code,
+        z.record(z.string(), z.unknown()).parse(await response.json()).code,
       ]).toEqual([JSON.stringify(headers), 403, "cross_origin"]);
     }
     // Recent searches are refused the same way.
-    expect(
-      (
-        await fetch(`${w.base}/api/inbox/search/recent`, {
-          method: "POST",
-          headers: {
-            "Sec-Fetch-Site": "same-site",
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ q: "x" }),
-        })
-      ).status
-    ).toBe(403);
+    const response10 = await fetch(`${w.base}/api/inbox/search/recent`, {
+      method: "POST",
+      headers: {
+        "Sec-Fetch-Site": "same-site",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ q: "x" }),
+    });
+    expect(response10.status).toBe(403);
     // The window's own page (same origin) and a client without browser headers are answered.
     const own = await fetch(path, {
       headers: { "Sec-Fetch-Site": "same-origin", Origin: w.base },
     });
     expect(own.status).toBe(200);
-    expect(((await own.json()) as Json).totals.threads).toBe(1);
     expect(
-      (await fetch(path, { headers: { "Sec-Fetch-Site": "same-origin" } }))
-        .status
-    ).toBe(200);
-    expect(
-      (await fetch(path, { headers: { "Sec-Fetch-Site": "none" } })).status
-    ).toBe(200);
-    expect((await fetch(path)).status).toBe(200);
+      fields(z.record(z.string(), z.unknown()).parse(await own.json()).totals)
+        .threads
+    ).toBe(1);
+    const response11 = await fetch(path, {
+      headers: { "Sec-Fetch-Site": "same-origin" },
+    });
+    expect(response11.status).toBe(200);
+    const response12 = await fetch(path, {
+      headers: { "Sec-Fetch-Site": "none" },
+    });
+    expect(response12.status).toBe(200);
+    const response13 = await fetch(path);
+    expect(response13.status).toBe(200);
     expect(w.server.search.lastBuildStats()).toBe(searchedBefore);
   });
 
   test("many searches at once agree", async () => {
     const w = await setup();
-    for (let i = 0; i < 30; i += 1) {
+    for await (const i of attempts((indexLimit) => indexLimit < 30)) {
       await w.send(`Deploy ${i}`, `The deploy number ${i} went out.`);
     }
     await w.searchSettled("q=deploy");
     const answers = await Promise.all(
-      Array.from({ length: 20 }, () =>
-        w.get("q=deploy&group=messages&limit=50")
+      Array.from(
+        { length: 20 },
+        async () => await w.get("q=deploy&group=messages&limit=50")
       )
     );
     for (const answer of answers) {
-      expect(answer.body.groups.messages.map((m: Json) => m.id)).toEqual(
-        answers[0].body.groups.messages.map((m: Json) => m.id)
+      expect(
+        rows(fields(answer.body.groups).messages).map((m: Json) => m.id)
+      ).toEqual(
+        rows(fields(defined(answers[0]).body.groups).messages).map(
+          (m: Json) => m.id
+        )
       );
     }
-    expect(answers[0].body.groups.messages).toHaveLength(30);
+    expect(fields(defined(answers[0]).body.groups).messages).toHaveLength(30);
   });
 });
 
@@ -307,7 +344,7 @@ describe("recent searches", () => {
     const file = join(w.server.store.dir, INBOX_RECENT_SEARCHES_FILE);
     await w.searchSettled("q=relay");
     expect(existsSync(file)).toBe(false);
-    for (const q of [
+    for await (const q of inOrder([
       "one",
       "two",
       "three",
@@ -316,7 +353,7 @@ describe("recent searches", () => {
       "six",
       "seven",
       "TWO",
-    ]) {
+    ])) {
       const response = await w.post({
         q,
         serverSession: w.server.serverSession,
@@ -334,32 +371,35 @@ describe("recent searches", () => {
     ]);
     expect(empty.body.groups).toBeNull();
     expect(Array.isArray(empty.body.recent)).toBe(true);
-    expect(JSON.parse(readFileSync(file, "utf-8")).searches).toHaveLength(6);
+    expect(
+      fields(JSON.parse(readFileSync(file, "utf-8"))).searches
+    ).toHaveLength(6);
     const cleared = await w.post({
       clear: true,
       serverSession: w.server.serverSession,
     });
-    expect(((await cleared.json()) as Json).recent_searches).toEqual([]);
-    expect((await w.get("q=")).body.recent_searches).toEqual([]);
+    expect(
+      z.record(z.string(), z.unknown()).parse(await cleared.json())
+        .recent_searches
+    ).toEqual([]);
+    const response14 = await w.get("q=");
+    expect(response14.body.recent_searches).toEqual([]);
   });
 
   test("the same-origin and serverSession guards; a body with nothing to save is refused", async () => {
     const w = await setup();
-    expect(
-      (
-        await w.post(
-          { q: "x" },
-          { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" }
-        )
-      ).status
-    ).toBe(403);
-    expect((await w.post({ q: "x", serverSession: "another" })).status).toBe(
-      409
+    const response15 = await w.post(
+      { q: "x" },
+      { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" }
     );
-    expect(
-      (await w.post({ serverSession: w.server.serverSession })).status
-    ).toBe(422);
-    expect((await fetch(`${w.base}/api/inbox/search/recent`)).status).toBe(405);
-    expect((await w.get("q=")).body.recent_searches).toEqual([]);
+    expect(response15.status).toBe(403);
+    const response16 = await w.post({ q: "x", serverSession: "another" });
+    expect(response16.status).toBe(409);
+    const response17 = await w.post({ serverSession: w.server.serverSession });
+    expect(response17.status).toBe(422);
+    const response18 = await fetch(`${w.base}/api/inbox/search/recent`);
+    expect(response18.status).toBe(405);
+    const response19 = await w.get("q=");
+    expect(response19.body.recent_searches).toEqual([]);
   });
 });

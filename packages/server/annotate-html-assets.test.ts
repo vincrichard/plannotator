@@ -8,7 +8,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startAnnotateServer as startPiAnnotateServer } from "../../apps/pi-extension/server/server-annotate";
 import { startAnnotateServer } from "./annotate";
@@ -17,6 +20,9 @@ import {
   framedDocumentNotFound,
   inlineHtmlLocalAssets,
 } from "./html-assets";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 describe("annotate raw HTML assets", () => {
   test("rewrites raw HTML support assets and serves them from the source directory", async () => {
@@ -35,12 +41,12 @@ describe("annotate raw HTML assets", () => {
 
     expect(rawHtml).toContain("/api/html-assets/");
 
-    const cssUrl = /href="([^"]+style\.css)"/u.exec(rawHtml)?.[1];
-    const imageUrl = /src="([^"]+logo\.png)"/u.exec(rawHtml)?.[1];
+    const cssUrl = /href="(?<capture1>[^"]+style\.css)"/u.exec(rawHtml)?.[1];
+    const imageUrl = /src="(?<capture1>[^"]+logo\.png)"/u.exec(rawHtml)?.[1];
     expect(cssUrl).toBeTruthy();
     expect(imageUrl).toBeTruthy();
 
-    const cssRequestUrl = new URL(cssUrl!, "http://localhost");
+    const cssRequestUrl = new URL(defined(cssUrl), "http://localhost");
     const cssResponse = await assets.handle(
       new Request(String(cssRequestUrl)),
       cssRequestUrl
@@ -50,7 +56,7 @@ describe("annotate raw HTML assets", () => {
     expect(cssResponse?.headers.get("access-control-allow-origin")).toBe("*");
     expect(await cssResponse?.text()).toBe("body { color: red; }");
 
-    const imageRequestUrl = new URL(imageUrl!, "http://localhost");
+    const imageRequestUrl = new URL(defined(imageUrl), "http://localhost");
     const imageResponse = await assets.handle(
       new Request(String(imageRequestUrl)),
       imageRequestUrl
@@ -72,15 +78,16 @@ describe("annotate raw HTML assets", () => {
     writeFileSync(join(dir, "assets", "quiz.js"), "window.quiz = true;");
     const assets = createHtmlAssetRegistry({ folderPath: dir });
     const rewritten = assets.rewriteHtml(html, htmlPath);
-    for (const [name, expected] of [
+    for await (const [name, expected] of inOrder([
       ["lesson.css", "body { color: red; }"],
       ["quiz.js", "window.quiz = true;"],
-    ]) {
+    ])) {
       const urlPath = new RegExp(
-        `(?:href|src)="([^" ]+${name.replace(".", "\\.")})"`
+        `(?:href|src)="([^" ]+${defined(name).replace(".", "\\.")})"`,
+        "u"
       ).exec(rewritten)?.[1];
       expect(urlPath).toStartWith("/api/html-assets/");
-      const url = new URL(urlPath!, "http://localhost");
+      const url = new URL(defined(urlPath), "http://localhost");
       const response = await assets.handle(new Request(url), url);
       expect(response?.status).toBe(200);
       expect(await response?.text()).toBe(expected);
@@ -98,7 +105,7 @@ describe("annotate raw HTML assets", () => {
   test("folder assets preserve literal percent characters in document directories", async () => {
     const root = mkdtempSync(join(tmpdir(), "plannotator-percent-assets-"));
     try {
-      for (const name of ["100%", "a%20b"]) {
+      for await (const name of inOrder(["100%", "a%20b"])) {
         const directory = join(root, name);
         mkdirSync(directory);
         const path = join(directory, "lesson.html");
@@ -107,8 +114,10 @@ describe("annotate raw HTML assets", () => {
         writeFileSync(join(directory, "lesson.css"), "body { color: red; }");
         const assets = createHtmlAssetRegistry({ folderPath: root });
         const rewritten = assets.rewriteHtml(html, path);
-        const cssPath = /href="([^"]+lesson.css)"/u.exec(rewritten)?.[1];
-        const url = new URL(cssPath!, "http://localhost");
+        const cssPath = /href="(?<capture1>[^"]+lesson.css)"/u.exec(
+          rewritten
+        )?.[1];
+        const url = new URL(defined(cssPath), "http://localhost");
         const response = await assets.handle(new Request(url), url);
         expect(response?.status).toBe(200);
         expect(await response?.text()).toBe("body { color: red; }");
@@ -188,11 +197,11 @@ describe("annotate raw HTML assets", () => {
     expect(shareHtml).not.toContain("base64,AQID?cache=1");
 
     const cssBase64 =
-      /href="data:text\/css;charset=utf-8;base64,([^"]+)"/u.exec(
+      /href="data:text\/css;charset=utf-8;base64,(?<capture1>[^"]+)"/u.exec(
         shareHtml
       )?.[1];
     expect(cssBase64).toBeTruthy();
-    const css = Buffer.from(cssBase64!, "base64").toString("utf-8");
+    const css = Buffer.from(defined(cssBase64), "base64").toString("utf-8");
     expect(css).toContain('url("data:image/png;base64,AQID")');
   });
 
@@ -211,10 +220,10 @@ describe("annotate raw HTML assets", () => {
 
     const assets = createHtmlAssetRegistry();
     const rawHtml = assets.rewriteHtml(html, htmlPath);
-    const cssUrl = /href="([^"]+evil\.css)"/u.exec(rawHtml)?.[1];
+    const cssUrl = /href="(?<capture1>[^"]+evil\.css)"/u.exec(rawHtml)?.[1];
     expect(cssUrl).toBeTruthy();
 
-    const requestUrl = new URL(cssUrl!, "http://localhost");
+    const requestUrl = new URL(defined(cssUrl), "http://localhost");
     const response = await assets.handle(
       new Request(String(requestUrl)),
       requestUrl
@@ -249,33 +258,34 @@ describe("annotate raw HTML assets", () => {
   });
 });
 
+const get = async (
+  assets: ReturnType<typeof createHtmlAssetRegistry>,
+  path: string,
+  headers?: HeadersInit
+) => {
+  const url = new URL(path, "http://localhost");
+  return await assets.handle(
+    new Request(String(url), headers === undefined ? {} : { headers }),
+    url
+  );
+};
+
+const registerPage = (dir: string, html: string) => {
+  const htmlPath = join(dir, "page.html");
+  writeFileSync(htmlPath, html, "utf-8");
+  const assets = createHtmlAssetRegistry();
+  const rewritten = assets.rewriteHtml(html, htmlPath);
+  const base = /<base href="(?<capture1>[^"]+)"/u.exec(rewritten)?.[1];
+  return { assets, rewritten, base: defined(base) };
+};
+
+// realpath: containment realpaths the root but keeps a MISSING target's
+// lexical path, which on macOS's symlinked tmpdir would never match — the
+// "file is absent" cases would read as "escapes the root".
+const site = (label: string): string =>
+  realpathSync(mkdtempSync(join(tmpdir(), `plannotator-html-embed-${label}-`)));
+
 describe("annotate embedded local documents", () => {
-  // realpath: containment realpaths the root but keeps a MISSING target's
-  // lexical path, which on macOS's symlinked tmpdir would never match — the
-  // "file is absent" cases would read as "escapes the root".
-  const site = (label: string): string =>
-    realpathSync(
-      mkdtempSync(join(tmpdir(), `plannotator-html-embed-${label}-`))
-    );
-
-  const registerPage = (dir: string, html: string) => {
-    const htmlPath = join(dir, "page.html");
-    writeFileSync(htmlPath, html, "utf-8");
-    const assets = createHtmlAssetRegistry();
-    const rewritten = assets.rewriteHtml(html, htmlPath);
-    const base = /<base href="([^"]+)"/u.exec(rewritten)?.[1];
-    return { assets, rewritten, base: base! };
-  };
-
-  const get = (
-    assets: ReturnType<typeof createHtmlAssetRegistry>,
-    path: string,
-    headers?: HeadersInit
-  ) => {
-    const url = new URL(path, "http://localhost");
-    return assets.handle(new Request(String(url), { headers }), url);
-  };
-
   // The document is a srcdoc with no URL of its own, so relative resolution —
   // including a src a script assigns from data-src at runtime — only reaches
   // the right directory because of the <base href> the rewrite installs.
@@ -323,10 +333,12 @@ describe("annotate embedded local documents", () => {
       '<html><head></head><body><iframe src="sub/deep.html"></iframe></body></html>'
     );
 
-    expect((await get(assets, `${base}sub/deep.html`))?.status).toBe(200);
+    const response2 = await get(assets, `${base}sub/deep.html`);
+    expect(response2?.status).toBe(200);
     // sub/deep.html loads at <base>/sub/deep.html, so its own ../shared.css
     // resolves back inside the same token root.
-    expect((await get(assets, `${base}shared.css`))?.status).toBe(200);
+    const response3 = await get(assets, `${base}shared.css`);
+    expect(response3?.status).toBe(200);
   });
 
   test("refuses a document that climbs out of the annotated file's directory", async () => {
@@ -348,7 +360,10 @@ describe("annotate embedded local documents", () => {
     // Both spellings: URL parsing collapses the dot segments out of the path
     // before the route sees them (which is itself a guard), and the route's own
     // normalizer refuses whatever survives. Neither may reach the file.
-    for (const spelling of ["../secret.html", "%2e%2e/secret.html"]) {
+    for await (const spelling of inOrder([
+      "../secret.html",
+      "%2e%2e/secret.html",
+    ])) {
       const response = await get(assets, `${base}${spelling}`, {
         "sec-fetch-dest": "iframe",
       });
@@ -396,10 +411,10 @@ describe("annotate embedded local documents", () => {
       dir,
       "<html><head></head><body></body></html>"
     );
-    expect(
-      (await get(assets, `${base}huge.html`, { "sec-fetch-dest": "iframe" }))
-        ?.status
-    ).toBe(413);
+    const response4 = await get(assets, `${base}huge.html`, {
+      "sec-fetch-dest": "iframe",
+    });
+    expect(response4?.status).toBe(413);
   });
 
   // The bug this whole change is about: the catch-all rendering the editor app
@@ -449,6 +464,9 @@ describe("annotate embedded local documents", () => {
     expect(shared).not.toContain("EMBEDDED_SIBLING");
   });
 });
+
+const framed = async (url: string, path: string) =>
+  await fetch(`${url}${path}`, { headers: { "sec-fetch-dest": "iframe" } });
 
 /**
  * The catch-all's framed guard, over a real server.
@@ -504,12 +522,9 @@ describe("annotate catch-all: framed requests", () => {
     }
   };
 
-  const framed = (url: string, path: string) =>
-    fetch(`${url}${path}`, { headers: { "sec-fetch-dest": "iframe" } });
-
   test("serves the app to a framed request for the app document", async () => {
     await withServer(async (url) => {
-      for (const path of ["/", "/?x=1"]) {
+      for await (const path of inOrder(["/", "/?x=1"])) {
         const response = await framed(url, path);
         expect(response.status).toBe(200);
         expect(response.headers.get("content-type")).toContain("text/html");
@@ -532,7 +547,8 @@ describe("annotate catch-all: framed requests", () => {
     await withServer(async (url) => {
       // Only a root-relative embed is spelled with a directory segment; the app
       // has no nested routes, so this is a miss worth naming.
-      expect((await framed(url, "/assets/frame")).status).toBe(404);
+      const response5 = await framed(url, "/assets/frame");
+      expect(response5.status).toBe(404);
       // One bare segment stays with the app, so a future SPA route cannot 404
       // inside a frame.
       const bare = await framed(url, "/settings");
@@ -543,7 +559,11 @@ describe("annotate catch-all: framed requests", () => {
 
   test("a plain request for a missing path still gets the app, as before #1561", async () => {
     await withServer(async (url) => {
-      for (const path of ["/prototype-slash.html", "/assets/frame", "/"]) {
+      for await (const path of inOrder([
+        "/prototype-slash.html",
+        "/assets/frame",
+        "/",
+      ])) {
         const response = await fetch(`${url}${path}`);
         expect(response.status).toBe(200);
         expect(await response.text()).toContain("PLANNOTATOR_APP_SHELL");
@@ -551,6 +571,8 @@ describe("annotate catch-all: framed requests", () => {
     });
   });
 });
+
+const b64 = (text: string) => Buffer.from(text).toString("base64");
 
 for (const [runtime, startServer] of [
   ["Bun", startAnnotateServer],
@@ -589,25 +611,33 @@ for (const [runtime, startServer] of [
         `${server.url}/api/doc?path=${encodeURIComponent(filePath)}`
       );
       expect(response.status).toBe(200);
-      const doc = (await response.json()) as { rawHtml: string };
-      const cssPath = /href="([^"]+lesson.css)"/u.exec(doc.rawHtml)?.[1];
+      const doc = z
+        .looseObject({ rawHtml: z.string() })
+        .parse(await response.json());
+      const cssPath = /href="(?<capture1>[^"]+lesson.css)"/u.exec(
+        doc.rawHtml
+      )?.[1];
       expect(cssPath).toStartWith("/api/html-assets/");
-      const cssResponse = await fetch(new URL(cssPath!, server.url));
+      const cssResponse = await fetch(new URL(defined(cssPath), server.url));
       expect(cssResponse.status).toBe(200);
       expect(await cssResponse.text()).toBe("body { color: red; }");
-      const jsPath = /src="([^"]+quiz.js)"/u.exec(doc.rawHtml)?.[1];
-      expect(await (await fetch(new URL(jsPath!, server.url))).text()).toBe(
-        "window.quiz = true;"
-      );
+      const jsPath = /src="(?<capture1>[^"]+quiz.js)"/u.exec(doc.rawHtml)?.[1];
+      const response6 = await fetch(new URL(defined(jsPath), server.url));
+      expect(await response6.text()).toBe("window.quiz = true;");
       const escape = await fetch(
-        new URL(cssPath!.replace("lesson.css", "escape.css"), server.url)
+        new URL(
+          defined(cssPath).replace("lesson.css", "escape.css"),
+          server.url
+        )
       );
       expect(escape.status).toBe(403);
       const share = await fetch(
         `${server.url}/api/share-html?path=${encodeURIComponent(filePath)}`
       );
       expect(share.status).toBe(200);
-      const shared = (await share.json()) as { shareHtml: string };
+      const shared = z
+        .looseObject({ shareHtml: z.string() })
+        .parse(await share.json());
       expect(shared.shareHtml).toContain(
         Buffer.from("body { color: red; }").toString("base64")
       );
@@ -650,34 +680,37 @@ for (const [runtime, startServer] of [
       htmlContent: "<html></html>",
     });
     try {
-      const doc = (await (
-        await fetch(
-          `${server.url}/api/doc?path=${encodeURIComponent(filePath)}`
-        )
-      ).json()) as { rawHtml: string };
-      const cssPath = /href="([^"]+assets\/lesson\.css)"/u.exec(
+      const response7 = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(filePath)}`
+      );
+      const doc = z
+        .looseObject({ rawHtml: z.string() })
+        .parse(await response7.json());
+      const cssPath = /href="(?<capture1>[^"]+assets\/lesson\.css)"/u.exec(
         doc.rawHtml
       )?.[1];
       expect(cssPath).toStartWith("/api/html-assets/");
-      const tokenRoot = cssPath!.slice(0, -"assets/lesson.css".length);
-      expect((await fetch(new URL(cssPath!, server.url))).status).toBe(200);
-      for (const hidden of [
+      const tokenRoot = defined(cssPath).slice(0, -"assets/lesson.css".length);
+      const response8 = await fetch(new URL(defined(cssPath), server.url));
+      expect(response8.status).toBe(200);
+      for await (const hidden of inOrder([
         ".hidden.css",
         ".secrets/creds.json",
         ".secrets/creds.js",
         "assets/innocent.css",
-      ]) {
+      ])) {
         const response = await fetch(
           new URL(`${tokenRoot}${hidden}`, server.url)
         );
         expect(response.status, hidden).toBe(404);
         expect(await response.text()).not.toContain("SECRET");
       }
-      const shared = (await (
-        await fetch(
-          `${server.url}/api/share-html?path=${encodeURIComponent(filePath)}`
-        )
-      ).json()) as { shareHtml: string };
+      const response9 = await fetch(
+        `${server.url}/api/share-html?path=${encodeURIComponent(filePath)}`
+      );
+      const shared = z
+        .looseObject({ shareHtml: z.string() })
+        .parse(await response9.json());
       expect(shared.shareHtml).toContain(
         Buffer.from("body { color: red; }").toString("base64")
       );
@@ -724,44 +757,50 @@ for (const [runtime, startServer] of [
       htmlContent: "<html></html>",
     });
     try {
-      const draft = (await (
-        await fetch(
-          `${server.url}/api/doc?path=${encodeURIComponent(draftPath)}`
-        )
-      ).json()) as { rawHtml: string };
-      const cssPath = /href="([^"]+style\.css)"/u.exec(draft.rawHtml)?.[1];
+      const response10 = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(draftPath)}`
+      );
+      const draft = z
+        .looseObject({ rawHtml: z.string() })
+        .parse(await response10.json());
+      const cssPath = /href="(?<capture1>[^"]+style\.css)"/u.exec(
+        draft.rawHtml
+      )?.[1];
       expect(cssPath).toMatch(
         /^\/api\/html-assets\/[0-9a-f]{16}\/style\.css$/u
       );
-      const css = await fetch(new URL(cssPath!, server.url));
+      const css = await fetch(new URL(defined(cssPath), server.url));
       expect(css.status).toBe(200);
       expect(await css.text()).toBe("DRAFT_STYLE");
-      const sharedDraft = (await (
-        await fetch(
-          `${server.url}/api/share-html?path=${encodeURIComponent(draftPath)}`
-        )
-      ).json()) as { shareHtml: string };
+      const response11 = await fetch(
+        `${server.url}/api/share-html?path=${encodeURIComponent(draftPath)}`
+      );
+      const sharedDraft = z
+        .looseObject({ shareHtml: z.string() })
+        .parse(await response11.json());
       expect(sharedDraft.shareHtml).toContain(
         Buffer.from("DRAFT_STYLE").toString("base64")
       );
 
-      const lesson = (await (
-        await fetch(
-          `${server.url}/api/doc?path=${encodeURIComponent(lessonPath)}`
-        )
-      ).json()) as { rawHtml: string };
-      const hiddenPath = /href="([^"]+\.drafts\/style\.css)"/u.exec(
+      const response12 = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(lessonPath)}`
+      );
+      const lesson = z
+        .looseObject({ rawHtml: z.string() })
+        .parse(await response12.json());
+      const hiddenPath = /href="(?<capture1>[^"]+\.drafts\/style\.css)"/u.exec(
         lesson.rawHtml
       )?.[1];
       expect(hiddenPath).toStartWith("/api/html-assets/");
-      const hidden = await fetch(new URL(hiddenPath!, server.url));
+      const hidden = await fetch(new URL(defined(hiddenPath), server.url));
       expect(hidden.status).toBe(404);
       expect(await hidden.text()).not.toContain("DRAFT_STYLE");
-      const sharedLesson = (await (
-        await fetch(
-          `${server.url}/api/share-html?path=${encodeURIComponent(lessonPath)}`
-        )
-      ).json()) as { shareHtml: string };
+      const response13 = await fetch(
+        `${server.url}/api/share-html?path=${encodeURIComponent(lessonPath)}`
+      );
+      const sharedLesson = z
+        .looseObject({ shareHtml: z.string() })
+        .parse(await response13.json());
       expect(sharedLesson.shareHtml).not.toContain(
         Buffer.from("DRAFT_STYLE").toString("base64")
       );
@@ -808,28 +847,30 @@ for (const [runtime, startServer] of [
       mode: "annotate-folder",
       htmlContent: "<html></html>",
     });
-    const docOf = async (path: string) =>
-      (
-        (await (
-          await fetch(`${server.url}/api/doc?path=${encodeURIComponent(path)}`)
-        ).json()) as { rawHtml: string }
-      ).rawHtml;
-    const sharedOf = async (path: string) =>
-      (
-        (await (
-          await fetch(
-            `${server.url}/api/share-html?path=${encodeURIComponent(path)}`
-          )
-        ).json()) as { shareHtml: string }
-      ).shareHtml;
+    const docOf = async (path: string) => {
+      const response16 = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(path)}`
+      );
+      return z
+        .looseObject({ rawHtml: z.string() })
+        .parse(await response16.json()).rawHtml;
+    };
+    const sharedOf = async (path: string) => {
+      const response17 = await fetch(
+        `${server.url}/api/share-html?path=${encodeURIComponent(path)}`
+      );
+      return z
+        .looseObject({ shareHtml: z.string() })
+        .parse(await response17.json()).shareHtml;
+    };
     const assetUrl = (html: string, name: string) => {
       const path = new RegExp(
-        `(?:href|src)="([^"]+${name.replaceAll(".", "\\.")})"`
+        `(?:href|src)="([^"]+${name.replaceAll(".", "\\.")})"`,
+        "u"
       ).exec(html)?.[1];
       expect(path, name).toStartWith("/api/html-assets/");
-      return new URL(path!, server.url);
+      return new URL(defined(path), server.url);
     };
-    const b64 = (text: string) => Buffer.from(text).toString("base64");
     try {
       const page = await docOf(pagePath);
       const vendor = await fetch(assetUrl(page, ".vendor/x.css"));
@@ -877,25 +918,27 @@ for (const [runtime, startServer] of [
       renderHtml: true,
     });
     try {
-      const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as {
-        rawHtml: string;
-      };
-      const base = /<base href="([^"]+)"/u.exec(plan.rawHtml)?.[1];
+      const response14 = await fetch(`${server.url}/api/plan`);
+      const plan = z
+        .looseObject({ rawHtml: z.string() })
+        .parse(await response14.json());
+      const base = /<base href="(?<capture1>[^"]+)"/u.exec(plan.rawHtml)?.[1];
       expect(base).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/$/u);
       expect(plan.rawHtml).not.toMatch(
         /\/api\/html-assets\/[^"]*assets\/lesson\.css/u
       );
-      for (const spelling of [
+      for await (const spelling of inOrder([
         "../assets/lesson.css",
         "%2e%2e/assets/lesson.css",
-      ]) {
+      ])) {
         const response = await fetch(new URL(`${base}${spelling}`, server.url));
         expect(response.status).toBeGreaterThanOrEqual(400);
         expect(await response.text()).not.toContain("PARENT_CSS");
       }
-      const shared = (await (
-        await fetch(`${server.url}/api/share-html`)
-      ).json()) as { shareHtml: string };
+      const response15 = await fetch(`${server.url}/api/share-html`);
+      const shared = z
+        .looseObject({ shareHtml: z.string() })
+        .parse(await response15.json());
       expect(shared.shareHtml).not.toContain(
         Buffer.from("PARENT_CSS").toString("base64")
       );

@@ -15,22 +15,27 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { inOrder } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import { defined, fields, rows } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -83,31 +88,35 @@ const agent = async (server: InboxServer): Promise<Client> => {
   return client;
 };
 
-async function send(
+const send = async (
   client: Client,
   args: Record<string, unknown>
-): Promise<Record<string, any>> {
-  const result = (await client.callTool({
-    name: "send_message",
-    arguments: args,
-  })) as {
-    isError?: boolean;
-    content: { text: string }[];
-    structuredContent: Record<string, any>;
-  };
-  if (result.isError) {
-    throw new TypeError(result.content[0].text);
+): Promise<Record<string, unknown>> => {
+  const result = z
+    .looseObject({
+      isError: z.boolean().optional(),
+      content: z.looseObject({ text: z.string() }).array(),
+      structuredContent: z.record(z.string(), z.unknown()),
+    })
+    .parse(
+      await client.callTool({
+        name: "send_message",
+        arguments: args,
+      })
+    );
+  if (result.isError === true) {
+    throw new TypeError(defined(result.content[0]).text);
   }
   return result.structuredContent;
-}
+};
 
-const post = (
+const post = async (
   server: InboxServer,
   path: string,
   body: unknown,
   headers: Record<string, string> = {}
 ): Promise<Response> =>
-  fetch(`http://127.0.0.1:${server.port}${path}`, {
+  await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
@@ -123,7 +132,7 @@ test("annotations ride a Send without picks; a sent annotation is closed; the re
     attachments: ["docs/plan.md"],
     agent_session: "ses_A",
   });
-  const attachmentId = sent.attachments[0].id as string;
+  const attachmentId = z.string().parse(defined(rows(sent.attachments)[0]).id);
   const saved = await post(server, "/api/inbox/annotations", {
     attachment_id: attachmentId,
     version: "current",
@@ -141,7 +150,7 @@ test("annotations ride a Send without picks; a sent annotation is closed; the re
   expect(saved.status).toBe(200);
   const reply = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/reply`,
+    `/api/inbox/messages/${String(sent.message_id)}/reply`,
     {
       idempotency_key: "k1",
       words: "One note.",
@@ -151,16 +160,19 @@ test("annotations ride a Send without picks; a sent annotation is closed; the re
     }
   );
   expect(reply.status).toBe(200);
-  const { body } = ((await reply.json()) as { reply: { body: string } }).reply;
+  const { body } = z
+    .looseObject({ reply: z.looseObject({ body: z.string() }) })
+    .parse(await reply.json()).reply;
   expect(body.indexOf("One note.")).toBeLessThan(
     body.indexOf("Feedback on the attached files")
   );
   // Sent: no longer pending, and closed to edits.
-  const model = (await (
-    await fetch(
-      `http://127.0.0.1:${server.port}/api/inbox/threads/${sent.thread_id}/attachments`
-    )
-  ).json()) as { annotations: unknown[] };
+  const response = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/threads/${String(sent.thread_id)}/attachments`
+  );
+  const model = z
+    .looseObject({ annotations: z.unknown().array() })
+    .parse(await response.json());
   expect(model.annotations).toHaveLength(0);
   const again = await post(server, "/api/inbox/annotations", {
     attachment_id: attachmentId,
@@ -171,7 +183,7 @@ test("annotations ride a Send without picks; a sent annotation is closed; the re
   // An annotation the thread does not hold cannot ride a Send.
   const stray = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/reply`,
+    `/api/inbox/messages/${String(sent.message_id)}/reply`,
     { idempotency_key: "k2", feedback: "x", annotation_ids: ["nope"] }
   );
   expect(stray.status).toBe(404);
@@ -190,50 +202,42 @@ test("the annotation and delete routes refuse another site and a stale tab", asy
     Origin: "https://evil.example",
     "Sec-Fetch-Site": "cross-site",
   };
-  expect(
-    (
-      await post(
-        server,
-        `/api/inbox/threads/${sent.thread_id}/delete`,
-        {},
-        crossSite
-      )
-    ).status
-  ).toBe(403);
-  expect(
-    (
-      await post(
-        server,
-        `/api/inbox/projects/${sent.project.id}/delete`,
-        {},
-        crossSite
-      )
-    ).status
-  ).toBe(403);
-  expect(
-    (
-      await post(
-        server,
-        "/api/inbox/annotations",
-        {
-          attachment_id: sent.attachments[0].id,
-          version: "current",
-          annotation: { id: "a" },
-        },
-        crossSite
-      )
-    ).status
-  ).toBe(403);
-  expect(
-    (
-      await post(server, `/api/inbox/threads/${sent.thread_id}/delete`, {
-        serverSession: "an-older-inbox",
-      })
-    ).status
-  ).toBe(409);
+  const response2 = await post(
+    server,
+    `/api/inbox/threads/${String(sent.thread_id)}/delete`,
+    {},
+    crossSite
+  );
+  expect(response2.status).toBe(403);
+  const response3 = await post(
+    server,
+    `/api/inbox/projects/${String(fields(sent.project).id)}/delete`,
+    {},
+    crossSite
+  );
+  expect(response3.status).toBe(403);
+  const response4 = await post(
+    server,
+    "/api/inbox/annotations",
+    {
+      attachment_id: defined(rows(sent.attachments)[0]).id,
+      version: "current",
+      annotation: { id: "a" },
+    },
+    crossSite
+  );
+  expect(response4.status).toBe(403);
+  const response5 = await post(
+    server,
+    `/api/inbox/threads/${String(sent.thread_id)}/delete`,
+    {
+      serverSession: "an-older-inbox",
+    }
+  );
+  expect(response5.status).toBe(409);
   // A version that is not this attachment's is refused.
   const wrong = await post(server, "/api/inbox/annotations", {
-    attachment_id: sent.attachments[0].id,
+    attachment_id: defined(rows(sent.attachments)[0]).id,
     version: "0".repeat(64),
     annotation: { id: "a" },
   });
@@ -256,11 +260,13 @@ test("a deleted thread's seq is never handed out again, even after a restart", a
     attachments: ["docs/plan.md"],
     agent_session: "ses_B",
   });
-  const highest = last.cursor as number;
-  expect(
-    (await post(server, `/api/inbox/threads/${last.thread_id}/delete`, {}))
-      .status
-  ).toBe(200);
+  const highest = z.number().parse(last.cursor);
+  const response6 = await post(
+    server,
+    `/api/inbox/threads/${String(last.thread_id)}/delete`,
+    {}
+  );
+  expect(response6.status).toBe(200);
   expect(readdirSync(join(dataDir, "inbox", "blobs"))).toHaveLength(0);
   await client.close();
   server.stop();
@@ -292,13 +298,15 @@ test("a script attaches as kind code: served as text/plain under the sandbox CSP
     body: "Binary.",
     attachments: ["tool.ts"],
   });
-  expect(binary.attachments[0].kind).toBe("file");
+  expect(defined(rows(binary.attachments)[0]).kind).toBe("file");
   const sent = await send(client, {
     project_path: project,
     body: "The script I ran.",
     attachments: ["replay.sh"],
   });
-  const attachment = sent.attachments[0] as { id: string; kind: string };
+  const attachment = z
+    .looseObject({ id: z.string(), kind: z.string() })
+    .parse(rows(sent.attachments)[0]);
   expect(attachment.kind).toBe("code");
   const raw = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/attachments/${attachment.id}`
@@ -307,11 +315,15 @@ test("a script attaches as kind code: served as text/plain under the sandbox CSP
   expect(raw.headers.get("content-security-policy")).toBe("sandbox");
   expect(raw.headers.get("x-content-type-options")).toBe("nosniff");
   expect(await raw.text()).toBe(script);
-  const view = (await (
-    await fetch(
-      `http://127.0.0.1:${server.port}/api/inbox/attachments/${attachment.id}/view`
-    )
-  ).json()) as { text: string; html: string | null };
+  const response7 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/attachments/${attachment.id}/view`
+  );
+  const view = z
+    .looseObject({
+      text: z.string(),
+      html: z.union([z.string(), z.literal(null)]),
+    })
+    .parse(await response7.json());
   expect(view.text).toBe(script);
   expect(view.html).toBeNull();
   const annotated = await post(server, "/api/inbox/annotations", {

@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 /**
  * Annotate server — diagram sources (.mmd/.mermaid/.dot/.gv).
  *
@@ -8,16 +9,17 @@
  * that must NOT change: an unsupported extension is still refused, and the 2MB
  * annotatable cap still applies to a diagram source.
  */
-
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { MAX_ANNOTATABLE_FILE_BYTES } from "@plannotator/shared/resolve-file";
+import { z } from "zod";
 
 import { resolveAnnotateTarget } from "../../apps/hook/server/annotate-resolution";
 import { startAnnotateServer } from "./annotate";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const MERMAID = "flowchart TD\n  A[Start] --> B{Choice}\n  B --> C[Done]\n";
@@ -57,11 +59,13 @@ const planPayload = async (filePath: string, markdown: string) => {
   });
   try {
     const res = await fetch(`${server.url}/api/plan`);
-    return (await res.json()) as {
-      plan: string;
-      renderAs?: string;
-      rawHtml?: string;
-    };
+    return z
+      .looseObject({
+        plan: z.string(),
+        renderAs: z.string().optional(),
+        rawHtml: z.string().optional(),
+      })
+      .parse(await res.json());
   } finally {
     server.stop();
   }
@@ -117,10 +121,12 @@ describe("/api/doc", () => {
       const res = await fetch(
         `${server.url}/api/doc?path=${encodeURIComponent(file)}`
       );
-      const json = (await res.json()) as {
-        renderAs?: string;
-        markdown?: string;
-      };
+      const json = z
+        .looseObject({
+          renderAs: z.string().optional(),
+          markdown: z.string().optional(),
+        })
+        .parse(await res.json());
       expect(res.status).toBe(200);
       expect(json.renderAs).toBe("mermaid");
       expect(json.markdown).toBe(MERMAID);

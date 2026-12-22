@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 /**
  * Plannotator Inbox: what this computer can tell about the two ways a phone
  * reaches it, for step 1 of "Pair a phone" (design of record
@@ -21,13 +22,13 @@
  * never run the real `tailscale`, `openssl` or system tools against real
  * state.
  */
-
-import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { fromCallback } from "@plannotator/ai/types";
+import { requireRecord, hasValue } from "@plannotator/core/project";
 import {
   parseTailscaleSelfIdentity,
   serveStatusProxy,
@@ -37,6 +38,9 @@ import {
 import type { TailscaleRunResult } from "@plannotator/shared/tailscale";
 
 import { inboxTlsDir, lanAddress } from "./inbox-lan";
+import { nonEmpty } from "./path-utils";
+
+const { join } = nodePath;
 
 /** The macOS application firewall: off, on (macOS asks per app), or blocking every incoming connection. Unknown elsewhere. */
 export type FirewallState = "off" | "on" | "block_all" | "unknown";
@@ -115,18 +119,22 @@ const SOCKETFILTERFW = "/usr/libexec/ApplicationFirewall/socketfilterfw";
  * close. Settling on exit alone would not hold either, for the same reason:
  * `close` waits for the pipes, so only the timer ends a lingering read.
  */
-export const runQuietly = (
+export const runQuietly = async (
   command: string,
   args: string[],
   timeoutMs: number
 ): Promise<TailscaleRunResult> => {
-  const path = command.includes("/")
-    ? existsSync(command)
-      ? command
-      : null
-    : Bun.which(command);
-  if (!path) {
-    return Promise.resolve({
+  const path = (() => {
+    if (command.includes("/")) {
+      if (existsSync(command)) {
+        return command;
+      }
+      return null;
+    }
+    return Bun.which(command);
+  })();
+  if (!hasValue(path)) {
+    return await Promise.resolve({
       error: Object.assign(new Error(`${command}: not found on PATH`), {
         code: "ENOENT",
       }),
@@ -136,12 +144,12 @@ export const runQuietly = (
     });
   }
   const group = process.platform !== "win32";
-  return new Promise((resolve) => {
+  return await fromCallback((resolve) => {
     let stdout = "";
     let stderr = "";
     let settled = false;
     let child: ChildProcess;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+
     const finish = (result: TailscaleRunResult) => {
       if (settled) {
         return;
@@ -167,17 +175,21 @@ export const runQuietly = (
     }
     child.stdout?.setEncoding("utf-8");
     child.stderr?.setEncoding("utf-8");
-    child.stdout?.on("data", (chunk: string) => (stdout += chunk));
-    child.stderr?.on("data", (chunk: string) => (stderr += chunk));
+    child.stdout?.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr?.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
     child.on("error", (error) => {
       finish({ error, status: null, stdout, stderr });
     });
     child.on("close", (status) => {
       finish({ status, stdout, stderr });
     });
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       try {
-        if (group && child.pid) {
+        if (group && hasValue(child.pid)) {
           process.kill(-child.pid, "SIGKILL");
         } else {
           child.kill("SIGKILL");
@@ -203,33 +215,35 @@ export const runQuietly = (
  * `value`, or `fallback` once `ms` have passed: no probe (a seam that never
  * answers included) can hold a read of the checks past its deadline.
  */
-const withDeadline = <T>(
+const withDeadline = async <T>(
   value: T | Promise<T>,
   ms: number,
   fallback: T
 ): Promise<T> =>
-  new Promise((resolve) => {
+  await fromCallback((resolve) => {
     const timer = setTimeout(() => {
       resolve(fallback);
     }, ms);
-    Promise.resolve(value).then(
-      (answer) => {
+    Promise.resolve(value)
+      .then((answer) => {
         clearTimeout(timer);
         resolve(answer);
-      },
-      () => {
+        return answer;
+      })
+      .catch(() => {
         clearTimeout(timer);
         resolve(fallback);
-      }
-    );
+      });
   });
 
 /** The most one read of the checks takes: past it, a probe that has not answered reads as not answering. */
 export const PAIRING_CHECKS_DEADLINE_MS = 15_000;
 
 /** The default Tailscale runner for the checks: the CLI on PATH, asynchronously. */
-export const runTailscaleQuietly: PairingTailscaleRunner = (args, timeoutMs) =>
-  runQuietly("tailscale", args, timeoutMs);
+export const runTailscaleQuietly: PairingTailscaleRunner = async (
+  args,
+  timeoutMs
+) => await runQuietly("tailscale", args, timeoutMs);
 
 /**
  * `socketfilterfw --getglobalstate` and `--getblockall`, as macOS prints them
@@ -259,7 +273,7 @@ export const parseFirewallState = (
 
 /** The `SSID : <name>` line of `ipconfig getsummary <iface>`; null when absent or redacted. */
 export const parseIpconfigSsid = (summary: string): string | null => {
-  const match = /^\s*SSID\s*:\s*(.+?)\s*$/mu.exec(summary);
+  const match = /^\s*SSID\s*:\s*(?<capture1>.+?)\s*$/mu.exec(summary);
   const name = match?.[1] ?? "";
   if (!name || /^<redacted>$/iu.test(name)) {
     return null;
@@ -285,23 +299,33 @@ export const parseTailscaleBackend = (
   } catch {
     return { state: "unknown", login: null, https_certs: null };
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (
+    !hasValue(parsed) ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed)
+  ) {
     return { state: "unknown", login: null, https_certs: null };
   }
-  const backend = (parsed as { BackendState?: unknown }).BackendState;
-  const state: TailscaleBackend =
-    backend === "Running"
-      ? "running"
-      : backend === "Stopped"
-        ? "stopped"
-        : backend === "NeedsLogin" || backend === "NoState"
-          ? "signed_out"
-          : backend === "NeedsMachineAuth"
-            ? "needs_approval"
-            : backend === "Starting"
-              ? "starting"
-              : "unknown";
-  const certs = (parsed as { CertDomains?: unknown }).CertDomains;
+  const backend = requireRecord(parsed).BackendState;
+  const state: TailscaleBackend = (() => {
+    if (backend === "Running") {
+      return "running";
+    }
+    if (backend === "Stopped") {
+      return "stopped";
+    }
+    if (backend === "NeedsLogin" || backend === "NoState") {
+      return "signed_out";
+    }
+    if (backend === "NeedsMachineAuth") {
+      return "needs_approval";
+    }
+    if (backend === "Starting") {
+      return "starting";
+    }
+    return "unknown";
+  })();
+  const certs = requireRecord(parsed).CertDomains;
   const login =
     state === "running"
       ? (parseTailscaleSelfIdentity(stdout)?.login ?? null)
@@ -335,23 +359,24 @@ const stdoutOf = async (
 export const defaultPairingProbes: PairingProbes = {
   lanAddress,
   network: async (address) => {
-    if (!address) {
+    if (!hasValue(address)) {
       return null;
     }
     if (process.platform === "darwin") {
       const iface = interfaceOf(address);
-      if (!iface) {
+      if (!hasValue(iface)) {
         return null;
       }
       const summary = await stdoutOf("/usr/sbin/ipconfig", [
         "getsummary",
         iface,
       ]);
-      return summary ? parseIpconfigSsid(summary) : null;
+      return hasValue(summary) ? parseIpconfigSsid(summary) : null;
     }
     if (process.platform === "linux") {
-      const name = (await stdoutOf("iwgetid", ["-r"]))?.trim();
-      return name || null;
+      const result2 = await stdoutOf("iwgetid", ["-r"]);
+      const name = result2?.trim();
+      return nonEmpty(name) ?? null;
     }
     return null;
   },
@@ -399,7 +424,7 @@ const tailscaleChecks = async (
     TAILSCALE_CLI_TIMEOUT_MS
   );
   if (status.error) {
-    const { code } = status.error as NodeJS.ErrnoException;
+    const { code } = requireRecord(status.error);
     if (code === "ENOENT") {
       tailscale.state = "cli_missing";
     } else if (code === "ETIMEDOUT") {
@@ -415,13 +440,13 @@ const tailscaleChecks = async (
     const said = `${status.stderr}\n${status.stdout}`.trim();
     // The daemon is not running: the CLI cannot reach it and says so.
     if (
-      /failed to connect|is tailscale(d)? running|not running|connection refused/iu.test(
+      /failed to connect|is tailscale(?<capture1>d)? running|not running|connection refused/iu.test(
         said
       )
     ) {
       tailscale.state = "stopped";
     } else {
-      tailscale.error = said.split("\n")[0] || null;
+      tailscale.error = nonEmpty(said.split("\n")[0]) ?? null;
     }
   }
   if (tailscale.state === "running") {
@@ -459,7 +484,9 @@ export const readPairingChecks = async (
     error: null,
   };
   const [network, firewall, tailscale] = await Promise.all([
-    address ? withDeadline(probes.network(address), deadline, null) : null,
+    hasValue(address)
+      ? withDeadline(probes.network(address), deadline, null)
+      : null,
     withDeadline<FirewallState>(probes.firewall(), deadline, "unknown"),
     withDeadline(tailscaleChecks(context), deadline, silent),
   ]);

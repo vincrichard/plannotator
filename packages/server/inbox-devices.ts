@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 /**
  * Plannotator Inbox: phones (adr/implementation/inbox-mobile.md, sections 1,
  * 2 and 6). Mounted by packages/server/inbox.ts: the door at the top of its
@@ -31,13 +32,13 @@
  * that serves the same door-only handler, with a pinned self-signed
  * certificate and a Bonjour record (inbox-lan.ts, contract section 3).
  */
-
-import { spawnSync } from "node:child_process";
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { hostname } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder } from "@plannotator/ai/types";
 import { checkInboxThreadName, inboxId } from "@plannotator/core/inbox-types";
+import { hasValue, requireRecord, required } from "@plannotator/core/project";
 import {
   checkServerSession,
   INBOX_SERVER_SESSION_MISMATCH_ERROR,
@@ -75,11 +76,14 @@ import type {
   PairingProbes,
   PairingTailscaleRunner,
 } from "./inbox-pairing-checks";
+import { nonEmpty } from "./path-utils";
 import {
   enableTailscaleServe,
   removeTailscaleServe,
   TailscaleServeError,
 } from "./tailscale-serve";
+
+const { join } = nodePath;
 
 /** The pairing offer's lifetime (limit, contract section 1): long enough to fetch a phone. */
 export const PAIRING_OFFER_MS = 10 * 60_000;
@@ -101,7 +105,7 @@ const json = (
   status = 200,
   extra: Record<string, string> = {}
 ): Response =>
-  new Response(JSON.stringify(body), {
+  Response.json(body, {
     status,
     headers: { ...JSON_HEADERS, ...extra },
   });
@@ -139,56 +143,56 @@ const ALLOWLIST: readonly {
   },
   {
     method: "GET",
-    route: /^threads\/([^/]+)$/u,
+    route: /^threads\/(?<capture1>[^/]+)$/u,
     window: (m) => `/api/inbox/threads/${m[1]}`,
   },
   {
     method: "POST",
-    route: /^threads\/([^/]+)\/seen$/u,
+    route: /^threads\/(?<capture1>[^/]+)\/seen$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/seen`,
   },
   // Mark read and its Undo.
   {
     method: "POST",
-    route: /^threads\/([^/]+)\/(read|unread)$/u,
+    route: /^threads\/(?<capture1>[^/]+)\/(?<capture2>read|unread)$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/${m[2]}`,
   },
   { method: "GET", route: /^events$/u, window: () => "/api/inbox/events" },
   {
     method: "POST",
-    route: /^messages\/([^/]+)\/(picks|reply|resolve)$/u,
+    route: /^messages\/(?<capture1>[^/]+)\/(?<capture2>picks|reply|resolve)$/u,
     window: (m) => `/api/inbox/messages/${m[1]}/${m[2]}`,
   },
   {
     method: "POST",
-    route: /^threads\/([^/]+)\/delete$/u,
+    route: /^threads\/(?<capture1>[^/]+)\/delete$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/delete`,
   },
   {
     method: "GET",
-    route: /^threads\/([^/]+)\/attachments$/u,
+    route: /^threads\/(?<capture1>[^/]+)\/attachments$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/attachments`,
   },
   {
     method: "GET",
-    route: /^attachments\/([^/]+)\/view$/u,
+    route: /^attachments\/(?<capture1>[^/]+)\/view$/u,
     window: (m) => `/api/inbox/attachments/${m[1]}/view`,
   },
   // An image's bytes and any kind's download: the window's own routes, so the
   // phone gets the same dotenv refusal, sniffed type and headers.
   {
     method: "GET",
-    route: /^attachments\/([^/]+)\/(image|download)$/u,
+    route: /^attachments\/(?<capture1>[^/]+)\/(?<capture2>image|download)$/u,
     window: (m) => `/api/inbox/attachments/${m[1]}/${m[2]}`,
   },
   {
     method: "GET",
-    route: /^markups\/([^/]+)$/u,
+    route: /^markups\/(?<capture1>[^/]+)$/u,
     window: (m) => `/api/inbox/markups/${m[1]}`,
   },
   {
     method: "GET",
-    route: /^html-assets\/([^/]+)\/(.+)$/u,
+    route: /^html-assets\/(?<capture1>[^/]+)\/(?<capture2>.+)$/u,
     window: (m) => `/api/html-assets/${m[1]}/${m[2]}`,
   },
   {
@@ -198,22 +202,22 @@ const ALLOWLIST: readonly {
   },
   {
     method: "POST",
-    route: /^annotations\/([^/]+)\/remove$/u,
+    route: /^annotations\/(?<capture1>[^/]+)\/remove$/u,
     window: (m) => `/api/inbox/annotations/${m[1]}/remove`,
   },
   {
     method: "GET",
-    route: /^messages\/([^/]+)\/guide$/u,
+    route: /^messages\/(?<capture1>[^/]+)\/guide$/u,
     window: (m) => `/api/inbox/messages/${m[1]}/guide`,
   },
   {
     method: "POST",
-    route: /^messages\/([^/]+)\/guide\/reviewed$/u,
+    route: /^messages\/(?<capture1>[^/]+)\/guide\/reviewed$/u,
     window: (m) => `/api/inbox/messages/${m[1]}/guide/reviewed`,
   },
   {
     method: "POST",
-    route: /^messages\/([^/]+)\/decision$/u,
+    route: /^messages\/(?<capture1>[^/]+)\/decision$/u,
     window: (m) => `/api/inbox/messages/${m[1]}/decision`,
   },
   {
@@ -223,12 +227,12 @@ const ALLOWLIST: readonly {
   },
   {
     method: "GET",
-    route: /^threads\/([^/]+)\/sessions$/u,
+    route: /^threads\/(?<capture1>[^/]+)\/sessions$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/sessions`,
   },
   {
     method: "POST",
-    route: /^threads\/([^/]+)\/message$/u,
+    route: /^threads\/(?<capture1>[^/]+)\/message$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/message`,
   },
 ];
@@ -335,7 +339,7 @@ const computerName = (): string => {
       // Fall through.
     }
   }
-  return hostname().split(".")[0] || "Computer";
+  return nonEmpty(hostname().split(".")[0]) ?? "Computer";
 };
 
 const sameSecret = (a: string, b: string): boolean => {
@@ -345,7 +349,7 @@ const sameSecret = (a: string, b: string): boolean => {
 };
 
 const bearer = (req: Request): string | null => {
-  const match = /^Bearer\s+(\S+)$/iu.exec(
+  const match = /^Bearer\s+(?<capture1>\S+)$/iu.exec(
     (req.headers.get("authorization") ?? "").trim()
   );
   return match?.[1] ?? null;
@@ -386,133 +390,66 @@ export const takeDownInboxTailnet = (
   run: TailscaleRunner = runTailscale
 ): "removed" | "none" | "failed" => {
   const door = readInboxRegistry(dataDir)?.tailnet?.door_port;
-  return door ? takeDownOwnMapping(run, [`http://127.0.0.1:${door}`]) : "none";
+  return (door ?? 0)
+    ? takeDownOwnMapping(run, [`http://127.0.0.1:${door}`])
+    : "none";
 };
 
-export const createInboxDevices = (context: InboxDevicesContext) => {
-  const now = () => (context.now ? context.now() : new Date());
-  const tailscale = context.tailscale ?? runTailscale;
-  const devices = InboxDevices.open(context.dataDir);
-  const commandLog = new JsonLines<CommandLine>(
-    join(inboxDir(context.dataDir), INBOX_DEVICE_COMMANDS_FILE)
-  );
-  const commands = new Map<string, CommandLine>();
-  for (const line of commandLog.read()) {
-    if (
-      line.v === 1 &&
-      typeof line.device_id === "string" &&
-      typeof line.key === "string"
-    ) {
-      commands.set(`${line.device_id}\n${line.key}`, line);
-    }
+const crossOrigin = () =>
+  refuse(403, "cross_origin", "Cross-origin requests are not accepted.");
+
+/**
+ * A read another site started (a page elsewhere loading this URL): the
+ * pairing reads say what reached this computer and run its tools, so only
+ * the window's own page asks for them.
+ */
+const crossSiteRead = (req: Request): boolean => {
+  const site = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (site === "cross-site" || site === "same-site") {
+    return true;
   }
-  const inFlight = new Map<string, Promise<unknown>>();
-  /** Each device's open event streams, closed when it is removed. */
-  const streams = new Map<string, Set<AbortController>>();
-  let offer: Offer | null = null;
-  /** The last offer made, kept after it closes so the window can say what reached the door while it showed. */
-  let lastOffer: Offer | null = null;
-  let name: string | null = null;
-  const tailnet: TailnetState = { on: false, address: null, error: null };
+  return !isSameOriginOrNoOrigin(
+    req.headers.get("origin"),
+    req.headers.get("host") ?? "",
+    site
+  );
+};
 
-  const computer = () => ({ name: (name ??= computerName()) });
-  const addresses = () => {
-    const wifi = lan.state();
+const tailnetWords = (error: unknown): { code: string; message: string } => {
+  if (error instanceof TailscaleServeError && error.code === "conflict") {
     return {
-      tailnet: tailnet.address,
-      lan: wifi.address,
-      fingerprint: wifi.address ? wifi.fingerprint : null,
+      code: "tailnet_port_taken",
+      message: `Another tailscale serve mapping already uses port ${INBOX_TAILNET_HTTPS_PORT}. The Inbox never replaces it: remove it with "tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT} off" if nothing needs it.`,
     };
+  }
+  const detail =
+    error instanceof Error
+      ? error.message.replace(/^--tailscale:\s*/u, "")
+      : String(error);
+  return {
+    code: "tailnet_unavailable",
+    message: `Tailscale could not publish the Inbox. ${detail}`,
   };
+};
 
-  const openOffer = (): Offer | null => {
-    if (offer && offer.expiresAt <= now().getTime()) {
-      offer = null;
-    }
-    return offer;
-  };
+const caught = (error: unknown): Response => {
+  if (error instanceof InboxError) {
+    return json(
+      { error: error.message, code: error.code, ...error.details },
+      error.code === "validation_error" ? 422 : 400
+    );
+  }
+  return refuse(500, "internal_error", "Internal error.");
+};
 
-  const revoke = (device: InboxDevice): InboxDevice => {
-    const revoked = devices.revoke(device.id, now().toISOString()) ?? device;
-    for (const stream of streams.get(device.id) ?? []) {
-      stream.abort();
-    }
-    streams.delete(device.id);
-    context.relay?.revoked(revoked);
-    return revoked;
-  };
+const expired = () =>
+  refuse(
+    410,
+    "offer_expired",
+    "This pairing code is no longer open. Make a new one on your computer."
+  );
 
-  // ── Pairing (contract section 1) ──
-
-  const makeOffer = () => {
-    const secret = randomBytes(32).toString("base64url");
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-    const expiresAt = now().getTime() + PAIRING_OFFER_MS;
-    offer = {
-      secret,
-      code,
-      expiresAt,
-      wrong: 0,
-      redeemed: false,
-      attempts: [],
-    };
-    lastOffer = offer;
-    const reach = addresses();
-    const params = [`v=1`, `name=${encodeURIComponent(computer().name)}`];
-    if (reach.tailnet) {
-      params.push(`tailnet=${encodeURIComponent(reach.tailnet)}`);
-    }
-    if (reach.lan && reach.fingerprint) {
-      params.push(
-        `lan=${encodeURIComponent(reach.lan)}`,
-        `fp=${reach.fingerprint}`
-      );
-    }
-    params.push(`secret=${secret}`, `code=${code}`);
-    return {
-      offer: { code, expires_at: new Date(expiresAt).toISOString() },
-      link: `plannotator://pair?${params.join("&")}`,
-      computer: computer(),
-      addresses: reach,
-      // A phone can use the code only through an address it carries; the window never shows a code without one.
-      reachable:
-        reach.tailnet !== null ||
-        (reach.lan !== null && reach.fingerprint !== null),
-    };
-  };
-
-  const attempt = (target: Offer | null, entry: Omit<PairingAttempt, "at">) => {
-    if (!target) {
-      return;
-    }
-    target.attempts.push({ ...entry, at: now().toISOString() });
-    if (target.attempts.length > PAIRING_ATTEMPTS_KEPT) {
-      target.attempts.splice(0, target.attempts.length - PAIRING_ATTEMPTS_KEPT);
-    }
-  };
-
-  /** The last offer as the window reads it: never its secret or its code. */
-  const offerView = () => {
-    if (!lastOffer) {
-      return null;
-    }
-    const state = lastOffer.redeemed
-      ? "redeemed"
-      : lastOffer.wrong >= PAIRING_CODE_TRIES
-        ? "closed"
-        : lastOffer.expiresAt <= now().getTime()
-          ? "expired"
-          : offer === lastOffer
-            ? "open"
-            : "closed";
-    return {
-      expires_at: new Date(lastOffer.expiresAt).toISOString(),
-      state,
-      tries_left: Math.max(PAIRING_CODE_TRIES - lastOffer.wrong, 0),
-      attempts: lastOffer.attempts,
-    };
-  };
-
+export const createInboxDevices = (context: InboxDevicesContext) => {
   /**
    * `secretOnly`: the LAN listener. Over the Wi-Fi the phone pins the
    * certificate whose fingerprint the QR carried from this computer's screen;
@@ -534,13 +471,15 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
       throw new InboxError(
         "validation_error",
         `platform: ${platform.message}`,
-        { field: "platform" }
+        {
+          field: "platform",
+        }
       );
     }
     const secret =
       typeof body.secret === "string" && body.secret ? body.secret : null;
     const code = typeof body.code === "string" && body.code ? body.code : null;
-    if (secretOnly && !secret && code) {
+    if (secretOnly && !hasValue(secret) && hasValue(code)) {
       attempt(openOffer() ?? lastOffer, { via, result: "code_over_wifi" });
       return refuse(
         400,
@@ -548,7 +487,7 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
         "Over the Wi-Fi, pair by scanning the QR code on your computer's screen."
       );
     }
-    if (!secret && !code) {
+    if (!hasValue(secret) && !hasValue(code)) {
       throw new InboxError(
         "validation_error",
         "secret or code: one is required.",
@@ -556,18 +495,14 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
       );
     }
     const open = openOffer();
-    const expired = () =>
-      refuse(
-        410,
-        "offer_expired",
-        "This pairing code is no longer open. Make a new one on your computer."
-      );
     if (!open) {
       attempt(lastOffer, { via, result: "expired" });
       return expired();
     }
-    if (secret ? !sameSecret(secret, open.secret) : code !== open.code) {
-      if (secret) {
+    if (
+      hasValue(secret) ? !sameSecret(secret, open.secret) : code !== open.code
+    ) {
+      if (hasValue(secret)) {
         attempt(open, { via, result: "old_code" });
         return expired();
       }
@@ -611,10 +546,160 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
     );
   };
 
+  /** The door listener, on the port it had last time when it is free. */
+  const serveDoor = (port: number) =>
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port,
+      idleTimeout: 0,
+      fetch: doorOnly("tailnet"),
+    });
+  const openDoorListener = (): number => {
+    if (doorServer) {
+      return required(doorServer.port);
+    }
+    const last = context.registry().tailnet?.door_port;
+    try {
+      doorServer = hasValue(last) ? serveDoor(last) : serveDoor(0);
+    } catch {
+      doorServer = serveDoor(0);
+    }
+    return required(doorServer.port);
+  };
+
+  const now = () => (context.now ? context.now() : new Date());
+  const tailscale = context.tailscale ?? runTailscale;
+  const devices = InboxDevices.open(context.dataDir);
+  const commandLog = new JsonLines<CommandLine>(
+    join(inboxDir(context.dataDir), INBOX_DEVICE_COMMANDS_FILE)
+  );
+  const commands = new Map<string, CommandLine>();
+  for (const line of commandLog.read()) {
+    if (
+      line.v === 1 &&
+      typeof line.device_id === "string" &&
+      typeof line.key === "string"
+    ) {
+      commands.set(`${line.device_id}\n${line.key}`, line);
+    }
+  }
+  const inFlight = new Map<string, Promise<unknown>>();
+  /** Each device's open event streams, closed when it is removed. */
+  const streams = new Map<string, Set<AbortController>>();
+  let offer: Offer | null = null;
+  /** The last offer made, kept after it closes so the window can say what reached the door while it showed. */
+  let lastOffer: Offer | null = null;
+  let name: string | null = null;
+  const tailnet: TailnetState = { on: false, address: null, error: null };
+
+  const computer = () => ({ name: (name ??= computerName()) });
+  const addresses = () => {
+    const wifi = lan.state();
+    return {
+      tailnet: tailnet.address,
+      lan: wifi.address,
+      fingerprint: hasValue(wifi.address) ? wifi.fingerprint : null,
+    };
+  };
+
+  const openOffer = (): Offer | null => {
+    if (offer && offer.expiresAt <= now().getTime()) {
+      offer = null;
+    }
+    return offer;
+  };
+
+  const revoke = (device: InboxDevice): InboxDevice => {
+    const revoked = devices.revoke(device.id, now().toISOString()) ?? device;
+    for (const stream of streams.get(device.id) ?? []) {
+      stream.abort();
+    }
+    streams.delete(device.id);
+    context.relay?.revoked(revoked);
+    return revoked;
+  };
+
+  // ── Pairing (contract section 1) ──
+
+  const makeOffer = () => {
+    const secret = randomBytes(32).toString("base64url");
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const expiresAt = now().getTime() + PAIRING_OFFER_MS;
+    offer = {
+      secret,
+      code,
+      expiresAt,
+      wrong: 0,
+      redeemed: false,
+      attempts: [],
+    };
+    lastOffer = offer;
+    const reach = addresses();
+    const params = [`v=1`, `name=${encodeURIComponent(computer().name)}`];
+    if (hasValue(reach.tailnet)) {
+      params.push(`tailnet=${encodeURIComponent(reach.tailnet)}`);
+    }
+    if (hasValue(reach.lan) && hasValue(reach.fingerprint)) {
+      params.push(
+        `lan=${encodeURIComponent(reach.lan)}`,
+        `fp=${reach.fingerprint}`
+      );
+    }
+    params.push(`secret=${secret}`, `code=${code}`);
+    return {
+      offer: { code, expires_at: new Date(expiresAt).toISOString() },
+      link: `plannotator://pair?${params.join("&")}`,
+      computer: computer(),
+      addresses: reach,
+      // A phone can use the code only through an address it carries; the window never shows a code without one.
+      reachable:
+        reach.tailnet !== null ||
+        (reach.lan !== null && reach.fingerprint !== null),
+    };
+  };
+
+  const attempt = (target: Offer | null, entry: Omit<PairingAttempt, "at">) => {
+    if (!target) {
+      return;
+    }
+    target.attempts.push({ ...entry, at: now().toISOString() });
+    if (target.attempts.length > PAIRING_ATTEMPTS_KEPT) {
+      target.attempts.splice(0, target.attempts.length - PAIRING_ATTEMPTS_KEPT);
+    }
+  };
+
+  /** The last offer as the window reads it: never its secret or its code. */
+  const offerView = () => {
+    if (!lastOffer) {
+      return null;
+    }
+    const state = (() => {
+      if (lastOffer.redeemed) {
+        return "redeemed";
+      }
+      if (lastOffer.wrong >= PAIRING_CODE_TRIES) {
+        return "closed";
+      }
+      if (lastOffer.expiresAt <= now().getTime()) {
+        return "expired";
+      }
+      if (offer === lastOffer) {
+        return "open";
+      }
+      return "closed";
+    })();
+    return {
+      expires_at: new Date(lastOffer.expiresAt).toISOString(),
+      state,
+      tries_left: Math.max(PAIRING_CODE_TRIES - lastOffer.wrong, 0),
+      attempts: lastOffer.attempts,
+    };
+  };
+
   // ── The door (contract section 2) ──
 
   /** Hand one allowed request to the window's handler, on loopback, as the window would send it. */
-  const toWindow = (
+  const toWindow = async (
     req: Request,
     windowPath: string,
     search: string,
@@ -626,10 +711,10 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
       headers.set("Content-Type", "application/json");
     }
     const lastEventId = req.headers.get("last-event-id");
-    if (lastEventId) {
+    if (hasValue(lastEventId)) {
       headers.set("Last-Event-ID", lastEventId);
     }
-    return context.dispatch(
+    return await context.dispatch(
       new Request(`http://127.0.0.1:${context.port()}${windowPath}${search}`, {
         method: req.method,
         headers,
@@ -654,10 +739,10 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
     } catch {
       throw new InboxError("validation_error", "body: expected a JSON object.");
     }
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
+    if (!hasValue(body) || typeof body !== "object" || Array.isArray(body)) {
       throw new InboxError("validation_error", "body: expected a JSON object.");
     }
-    const key = (body as Record<string, unknown>).idempotency_key;
+    const key = requireRecord(body).idempotency_key;
     if (typeof key !== "string" || !key.trim()) {
       throw new InboxError(
         "validation_error",
@@ -667,68 +752,65 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
     }
     const slot = `${device.id}\n${key}`;
     // Wait while the same command runs; no await when none does, so the check and the claim below happen in one turn.
-    while (inFlight.has(slot)) {
-      await inFlight.get(slot);
-    }
-    const seen = commands.get(slot);
-    if (seen) {
-      if (seen.method !== req.method || seen.path !== doorPath) {
-        return refuse(
-          409,
-          "idempotency_key_reused",
-          "This idempotency_key was already used on another route.",
-          { field: "idempotency_key" }
-        );
+    const claim = async (): Promise<Response> => {
+      const pending = inFlight.get(slot);
+      if (pending) {
+        await pending;
+        return await claim();
       }
-      return json(seen.body, seen.status, { "Idempotent-Replayed": "true" });
-    }
-    const run = (async () => {
-      const response = await toWindow(req, windowPath, "", text, req.signal);
-      const answer = await response.text();
-      if (response.status < 500) {
-        let parsed: unknown = null;
-        try {
-          parsed = JSON.parse(answer);
-        } catch {
-          parsed = answer;
+      const seen = commands.get(slot);
+      if (seen) {
+        if (seen.method !== req.method || seen.path !== doorPath) {
+          return refuse(
+            409,
+            "idempotency_key_reused",
+            "This idempotency_key was already used on another route.",
+            { field: "idempotency_key" }
+          );
         }
-        const line: CommandLine = {
-          v: 1,
-          at: now().toISOString(),
-          device_id: device.id,
-          key,
-          method: req.method,
-          path: doorPath,
-          status: response.status,
-          body: parsed,
-        };
-        commandLog.append(line);
-        commands.set(slot, line);
+        return json(seen.body, seen.status, { "Idempotent-Replayed": "true" });
       }
-      return new Response(answer, {
-        status: response.status,
-        headers: response.headers,
-      });
-    })();
-    inFlight.set(
-      slot,
-      run.catch(() => {})
-    );
-    try {
-      return await run;
-    } finally {
-      inFlight.delete(slot);
-    }
-  };
-
-  const caught = (error: unknown): Response => {
-    if (error instanceof InboxError) {
-      return json(
-        { error: error.message, code: error.code, ...error.details },
-        error.code === "validation_error" ? 422 : 400
+      const run = (async () => {
+        const response = await toWindow(req, windowPath, "", text, req.signal);
+        const answer = await response.text();
+        if (response.status < 500) {
+          let parsed: unknown = null;
+          try {
+            parsed = JSON.parse(answer);
+          } catch {
+            parsed = answer;
+          }
+          const line: CommandLine = {
+            v: 1,
+            at: now().toISOString(),
+            device_id: device.id,
+            key,
+            method: req.method,
+            path: doorPath,
+            status: response.status,
+            body: parsed,
+          };
+          commandLog.append(line);
+          commands.set(slot, line);
+        }
+        return new Response(answer, {
+          status: response.status,
+          headers: response.headers,
+        });
+      })();
+      inFlight.set(
+        slot,
+        run.catch(() => {
+          /* Nothing to do. */
+        })
       );
-    }
-    return refuse(500, "internal_error", "Internal error.");
+      try {
+        return await run;
+      } finally {
+        inFlight.delete(slot);
+      }
+    };
+    return await claim();
   };
 
   /** One request from a known, live device: its own revoke, or an allowlisted route handed to the window. */
@@ -742,7 +824,7 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
     if (route === "revoke" && req.method === "POST") {
       return json({ device: publicDevice(revoke(device)) });
     }
-    for (const entry of ALLOWLIST) {
+    for await (const entry of inOrder(ALLOWLIST)) {
       if (entry.method !== req.method) {
         continue;
       }
@@ -765,7 +847,9 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
       const open = streams.get(device.id) ?? new Set();
       open.add(stream);
       streams.set(device.id, open);
-      stream.signal.addEventListener("abort", () => open.delete(stream));
+      stream.signal.addEventListener("abort", () => {
+        open.delete(stream);
+      });
       return await toWindow(req, windowPath, url.search, null, stream.signal);
     }
     return refuse(404, "device_route_not_found", "Not a phone route.");
@@ -792,7 +876,7 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
         return await redeem(req, via);
       }
       const token = bearer(req);
-      if (!token) {
+      if (!hasValue(token)) {
         return refuse(
           401,
           "device_token_missing",
@@ -937,36 +1021,15 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
     fetch: doorOnly("wifi"),
   });
 
-  /** The door listener, on the port it had last time when it is free. */
-  const openDoorListener = (): number => {
-    if (doorServer) {
-      return doorServer.port as number;
-    }
-    const serve = (port: number) =>
-      Bun.serve({
-        hostname: "127.0.0.1",
-        port,
-        idleTimeout: 0,
-        fetch: doorOnly("tailnet"),
-      });
-    const last = context.registry().tailnet?.door_port;
-    try {
-      doorServer = last ? serve(last) : serve(0);
-    } catch {
-      doorServer = serve(0);
-    }
-    return doorServer.port as number;
-  };
-
   const closeDoorListener = () => {
-    doorServer?.stop(true);
+    void doorServer?.stop(true);
     doorServer = null;
   };
 
   /** Targets a mapping of this Inbox's own points at: this run's door listener, or the last run's. */
   const ownTargets = () =>
     [doorServer?.port, context.registry().tailnet?.door_port]
-      .filter((p): p is number => !!p)
+      .filter((p): p is number => !!(p ?? 0))
       .map((p) => `http://127.0.0.1:${p}`);
 
   const saveSwitch = (on: boolean) => {
@@ -974,7 +1037,7 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
       on && doorServer
         ? {
             https_port: INBOX_TAILNET_HTTPS_PORT,
-            door_port: doorServer.port as number,
+            door_port: required(doorServer.port),
           }
         : undefined;
     const apply = (target: InboxRegistryEntry) => {
@@ -991,23 +1054,6 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
       apply
     );
     apply(context.registry());
-  };
-
-  const tailnetWords = (error: unknown): { code: string; message: string } => {
-    if (error instanceof TailscaleServeError && error.code === "conflict") {
-      return {
-        code: "tailnet_port_taken",
-        message: `Another tailscale serve mapping already uses port ${INBOX_TAILNET_HTTPS_PORT}. The Inbox never replaces it: remove it with "tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT} off" if nothing needs it.`,
-      };
-    }
-    const detail =
-      error instanceof Error
-        ? error.message.replace(/^--tailscale:\s*/u, "")
-        : String(error);
-    return {
-      code: "tailnet_unavailable",
-      message: `Tailscale could not publish the Inbox. ${detail}`,
-    };
   };
 
   /** Open the door listener and point the tailnet mapping at it; on failure both are closed and the error kept for the window. */
@@ -1135,25 +1181,6 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
       : null;
 
   /**
-   * A read another site started (a page elsewhere loading this URL): the
-   * pairing reads say what reached this computer and run its tools, so only
-   * the window's own page asks for them.
-   */
-  const crossSiteRead = (req: Request): boolean => {
-    const site = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
-    if (site === "cross-site" || site === "same-site") {
-      return true;
-    }
-    return !isSameOriginOrNoOrigin(
-      req.headers.get("origin"),
-      req.headers.get("host") ?? "",
-      site
-    );
-  };
-  const crossOrigin = () =>
-    refuse(403, "cross_origin", "Cross-origin requests are not accepted.");
-
-  /**
    * Step 1's checks: one read in flight at a time, shared by every caller,
    * and kept `PAIRING_CHECKS_FRESH_MS` after it lands. `fresh` (Check again,
    * after a switch) skips a kept answer but still joins a read in flight.
@@ -1164,19 +1191,19 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
     value: Promise<PairingChecks>;
   } | null = null;
   const deadline = context.checksDeadlineMs ?? PAIRING_CHECKS_DEADLINE_MS;
-  const pairingChecks = (fresh: boolean): Promise<PairingChecks> => {
+  const pairingChecks = async (fresh: boolean): Promise<PairingChecks> => {
     // A read in flight is joined only while it is within its deadline (readPairingChecks settles by then; this
     // is the backstop), so a read that never settled can never stay the shared one.
-    const inFlight =
+    const pendingCommand =
       checks && !checks.done && Date.now() - checks.at < deadline + 1000;
     if (
       checks &&
-      (inFlight ||
+      (hasValue(pendingCommand) ||
         (checks.done &&
           !fresh &&
           Date.now() - checks.at < PAIRING_CHECKS_FRESH_MS))
     ) {
-      return checks.value;
+      return await checks.value;
     }
     const value = readPairingChecks({
       dataDir: context.dataDir,
@@ -1190,18 +1217,17 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
     });
     const entry = { at: Date.now(), done: false, value };
     checks = entry;
-    value.then(
-      () => {
-        entry.done = true;
-        entry.at = Date.now();
-      },
-      () => {
-        if (checks === entry) {
-          checks = null;
-        }
+    try {
+      const result = await value;
+      entry.done = true;
+      entry.at = Date.now();
+      return result;
+    } catch (error) {
+      if (checks === entry) {
+        checks = null;
       }
-    );
-    return value;
+      throw error;
+    }
   };
 
   const windowRoute = async (
@@ -1210,17 +1236,20 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
   ): Promise<Response | null> => {
     const path = url.pathname;
     if (path === "/api/inbox/pairing") {
-      // The last offer's state and what reached the door while it showed; never its secret or code.
-      if (req.method === "GET") {
-        return crossSiteRead(req)
-          ? crossOrigin()
-          : json({ offer: offerView() });
-      }
-      if (req.method !== "POST") {
-        return json({ error: "Use GET or POST." }, 405);
-      }
-      const stale = staleTab(await context.readBody(req));
-      return stale ?? json(makeOffer(), 201);
+      const beginPairing = async () => {
+        // The last offer's state and what reached the door while it showed; never its secret or code.
+        if (req.method === "GET") {
+          return crossSiteRead(req)
+            ? crossOrigin()
+            : json({ offer: offerView() });
+        }
+        if (req.method !== "POST") {
+          return json({ error: "Use GET or POST." }, 405);
+        }
+        const stale = staleTab(await context.readBody(req));
+        return stale ?? json(makeOffer(), 201);
+      };
+      return await beginPairing();
     }
     if (path === "/api/inbox/pairing/checks") {
       if (req.method !== "GET") {
@@ -1240,8 +1269,8 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
       return json({ devices: devices.list().map(publicDevice) });
     }
     const revokeMatch =
-      /^\/api\/inbox\/devices\/([A-Za-z0-9_]+)\/revoke$/u.exec(path);
-    if (revokeMatch?.[1]) {
+      /^\/api\/inbox\/devices\/(?<capture1>[A-Za-z0-9_]+)\/revoke$/u.exec(path);
+    if (hasValue(revokeMatch?.[1])) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
       }
@@ -1276,31 +1305,34 @@ export const createInboxDevices = (context: InboxDevicesContext) => {
       return setTailnet(body.on);
     }
     if (path === "/api/inbox/lan") {
-      if (req.method === "GET") {
-        return json({ lan: lan.state() });
-      }
-      if (req.method !== "POST") {
-        return json({ error: "Use GET or POST." }, 405);
-      }
-      const body = await context.readBody(req);
-      const stale = staleTab(body);
-      if (stale) {
-        return stale;
-      }
-      if (typeof body.on !== "boolean") {
-        throw new InboxError("validation_error", "on: must be a boolean.", {
-          field: "on",
-        });
-      }
-      checks = null;
-      try {
-        return json({ lan: lan.set(body.on) });
-      } catch (error) {
-        if (error instanceof LanUnavailableError) {
-          return refuse(409, "lan_unavailable", error.message);
+      const changeReach = async () => {
+        if (req.method === "GET") {
+          return json({ lan: lan.state() });
         }
-        throw error;
-      }
+        if (req.method !== "POST") {
+          return json({ error: "Use GET or POST." }, 405);
+        }
+        const body = await context.readBody(req);
+        const stale = staleTab(body);
+        if (stale) {
+          return stale;
+        }
+        if (typeof body.on !== "boolean") {
+          throw new InboxError("validation_error", "on: must be a boolean.", {
+            field: "on",
+          });
+        }
+        checks = null;
+        try {
+          return json({ lan: lan.set(body.on) });
+        } catch (error) {
+          if (error instanceof LanUnavailableError) {
+            return refuse(409, "lan_unavailable", error.message);
+          }
+          throw error;
+        }
+      };
+      return await changeReach();
     }
     return null;
   };

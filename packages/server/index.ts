@@ -1,3 +1,8 @@
+import { isAIEndpointPath, isLongLivedAIEndpointPath } from "@plannotator/ai";
+import type { SessionBridge } from "@plannotator/ai";
+import { fromCallback } from "@plannotator/ai/types";
+import { requireRecord, hasValue, required } from "@plannotator/core/project";
+import type { Origin } from "@plannotator/shared/agents";
 /**
  * Plannotator Shared Server
  *
@@ -11,12 +16,6 @@
  *                        "claude-code", "amp", "droid", "kiro-cli", "mistral-vibe",
  *                        "opencode", "codex", "copilot-cli", "gemini-cli", "pi", "oh-my-pi".
  */
-
-import { resolve } from "node:path";
-
-import { isAIEndpointPath, isLongLivedAIEndpointPath } from "@plannotator/ai";
-import type { AIEndpoints, SessionBridge } from "@plannotator/ai";
-import type { Origin } from "@plannotator/shared/agents";
 import {
   appHtmlResponse,
   likelyAppHtmlEncoding,
@@ -25,7 +24,6 @@ import {
 import { isArchiveDocumentMutation } from "@plannotator/shared/archive-mode";
 import { readPlanFile } from "@plannotator/shared/doc-resolve";
 import { isFaviconStyle } from "@plannotator/shared/favicon";
-import type { FaviconStyle } from "@plannotator/shared/favicon";
 import { appendFeedbackRecord } from "@plannotator/shared/feedback-archive";
 import type { FeedbackDecision } from "@plannotator/shared/feedback-archive";
 import { countUnsentDraftComments } from "@plannotator/shared/host-control";
@@ -41,6 +39,7 @@ import {
   createServerSessionNonce,
   serverSessionMismatchBody,
 } from "@plannotator/shared/server-session";
+import { z } from "zod";
 
 import { agentToolHostForServer, createAIRuntime } from "./ai-runtime";
 import {
@@ -64,13 +63,7 @@ import { createExternalAnnotationHandler } from "./external-annotations";
 import { handleHostControl, resolveHostControlToken } from "./host-control";
 import type { HostControl } from "./host-control";
 import { openEditorDiff } from "./ide";
-import { saveToObsidian, saveToBear, saveToOctarine } from "./integrations";
-import type {
-  ObsidianConfig,
-  BearConfig,
-  OctarineConfig,
-  IntegrationResult,
-} from "./integrations";
+import { nonEmpty } from "./path-utils";
 import { detectProjectName } from "./project";
 import {
   handleDoc,
@@ -92,11 +85,11 @@ import {
 } from "./remote";
 import { getRepoInfo } from "./repo";
 import { createRequestHostGuard } from "./request-host-guard";
+import { decimalPrefix, firstResponse } from "./routes";
 import {
   handleImage,
   handleUpload,
   handleAgents,
-  handleServerReady,
   handleDraftSave,
   handleDraftLoad,
   handleDraftDelete,
@@ -104,13 +97,13 @@ import {
   handleFavicon,
   handleReferenceSkills,
   handleReferenceSkillContent,
+  saveNotes,
   handleSaveNotes,
   readDraftGenerationFromBody,
 } from "./shared-handlers";
 import type { OpencodeClient } from "./shared-handlers";
 import {
   generateSlug,
-  savePlan,
   saveAnnotations,
   saveFinalSnapshot,
   saveToHistory,
@@ -304,17 +297,20 @@ export const startPlannotatorServer = async (
   let donePromise: Promise<void> | undefined;
 
   if (mode === "archive") {
-    archivePlans = listArchivedPlans(customPlanPath ?? undefined);
-    const firstArchivePlan = archivePlans[0];
-    initialArchivePlan = firstArchivePlan
-      ? (readArchivedPlan(
-          firstArchivePlan.filename,
-          customPlanPath ?? undefined
-        ) ?? "")
-      : "";
-    donePromise = new Promise<void>((resolve) => {
-      resolveDone = resolve;
-    });
+    const initializeArchive = () => {
+      archivePlans = listArchivedPlans(customPlanPath ?? undefined);
+      const [firstArchivePlan] = archivePlans;
+      initialArchivePlan = firstArchivePlan
+        ? (readArchivedPlan(
+            firstArchivePlan.filename,
+            customPlanPath ?? undefined
+          ) ?? "")
+        : "";
+      donePromise = fromCallback((complete) => {
+        resolveDone = complete;
+      });
+    };
+    initializeArchive();
   }
 
   // --- Plan review mode setup (skip in archive mode) ---
@@ -324,14 +320,14 @@ export const startPlannotatorServer = async (
   const externalAnnotations =
     mode === "archive" ? null : createExternalAnnotationHandler("plan");
   // Set once bound: "Ask this session" answers only a loopback Host with this port.
-  let boundPort: number | undefined;
+  const binding: { port?: number } = {};
   const aiRuntime =
     mode !== "archive" && resolveAIEnabled()
       ? await createAIRuntime({
           ...(options.sessionBridge === undefined
             ? {}
             : { sessionBridge: options.sessionBridge }),
-          getServerPort: () => boundPort,
+          getServerPort: () => binding.port,
         })
       : null;
   let slug = mode === "archive" ? "" : generateSlug(plan);
@@ -365,7 +361,9 @@ export const startPlannotatorServer = async (
 
   if (mode === "archive") {
     // Never-resolving promise — archive mode uses waitForDone instead
-    decisionPromise = new Promise(() => {});
+    decisionPromise = fromCallback(() => {
+      /* Nothing to do. */
+    });
   } else {
     repoInfo = await getRepoInfo();
     project = (await detectProjectName()) ?? "_unknown";
@@ -381,8 +379,8 @@ export const startPlannotatorServer = async (
       project,
     };
 
-    decisionPromise = new Promise((resolve) => {
-      resolveDecision = resolve;
+    decisionPromise = fromCallback((complete) => {
+      resolveDecision = complete;
     });
   }
 
@@ -434,7 +432,7 @@ export const startPlannotatorServer = async (
         ...(versionInfo.version > 0
           ? {
               planVersion: versionInfo.version,
-              ...(planVersionFile ? { planVersionFile } : {}),
+              ...(hasValue(planVersionFile) ? { planVersionFile } : {}),
             }
           : {}),
       },
@@ -448,10 +446,11 @@ export const startPlannotatorServer = async (
    * it. A body without the field (an older client) passes.
    */
   const isStaleRevision = (body: unknown): boolean =>
-    !!body &&
+    hasValue(body) &&
     typeof body === "object" &&
-    typeof (body as { planRevision?: unknown }).planRevision === "number" &&
-    (body as { planRevision: number }).planRevision !== planRevision;
+    "planRevision" in body &&
+    typeof body.planRevision === "number" &&
+    body.planRevision !== planRevision;
   const staleRevisionResponse = () =>
     Response.json(
       {
@@ -472,7 +471,7 @@ export const startPlannotatorServer = async (
       // between bytes (e.g. while a permission prompt waits on the user).
       idleTimeout: 0,
 
-      async fetch(req, server) {
+      async fetch(req, listener) {
         // Host allowlist first, before any route (request-host-guard.ts).
         const hostRefusal = requestHostGuard.check(req);
         if (hostRefusal) {
@@ -483,95 +482,130 @@ export const startPlannotatorServer = async (
 
         const hostControlResponse = handleHostControl(req, url, {
           token: hostControlToken,
-          getServerPort: () => boundPort,
+          getServerPort: () => binding.port,
           control: hostControl,
         });
         if (hostControlResponse) {
           return hostControlResponse;
         }
-
-        // API: Get a specific plan version from history
-        if (url.pathname === "/api/plan/version") {
-          const vParam = url.searchParams.get("v");
-          if (!vParam) {
-            return new Response("Missing v parameter", { status: 400 });
+        const handleVersions = (): Response | null => {
+          // API: Get a specific plan version from history
+          if (url.pathname === "/api/plan/version") {
+            const servePlanVersion = () => {
+              const vParam = url.searchParams.get("v");
+              if (!hasValue(vParam)) {
+                return new Response("Missing v parameter", { status: 400 });
+              }
+              const v = decimalPrefix(vParam);
+              if (Number.isNaN(v) || v < 1) {
+                return new Response("Invalid version number", { status: 400 });
+              }
+              const content = getPlanVersion(project, slug, v);
+              if (content === null) {
+                return Response.json(
+                  { error: "Version not found" },
+                  { status: 404 }
+                );
+              }
+              return Response.json({ plan: content, version: v });
+            };
+            return servePlanVersion();
           }
-          const v = Number.parseInt(vParam, 10);
-          if (isNaN(v) || v < 1) {
-            return new Response("Invalid version number", { status: 400 });
-          }
-          const content = getPlanVersion(project, slug, v);
-          if (content === null) {
-            return Response.json(
-              { error: "Version not found" },
-              { status: 404 }
-            );
-          }
-          return Response.json({ plan: content, version: v });
-        }
 
-        // API: List all versions for the current plan
-        if (url.pathname === "/api/plan/versions") {
-          return Response.json({
-            project,
-            slug,
-            versions: listVersions(project, slug),
-          });
-        }
-
-        // API: List archived plans (from ~/.plannotator/plans/)
-        // Cached for session lifetime — new plans won't appear during a single review
-        if (url.pathname === "/api/archive/plans" && req.method === "GET") {
-          const customPath = url.searchParams.get("customPath") || undefined;
-          if (!cachedArchivePlans) {
-            cachedArchivePlans = listArchivedPlans(customPath);
-          }
-          return Response.json({ plans: cachedArchivePlans });
-        }
-
-        // API: Get a specific archived plan
-        if (url.pathname === "/api/archive/plan" && req.method === "GET") {
-          const filename = url.searchParams.get("filename");
-          if (!filename) {
-            return Response.json(
-              { error: "Missing filename parameter" },
-              { status: 400 }
-            );
-          }
-          const customPath = url.searchParams.get("customPath") || undefined;
-          const content = readArchivedPlan(filename, customPath);
-          if (content === null) {
-            return Response.json({ error: "Plan not found" }, { status: 404 });
-          }
-          return Response.json({ markdown: content, filepath: filename });
-        }
-
-        // API: Close archive browser (archive mode only)
-        if (url.pathname === "/api/done" && req.method === "POST") {
-          resolveDone?.();
-          return Response.json({ ok: true });
-        }
-
-        if (
-          mode === "archive" &&
-          isArchiveDocumentMutation(req.method, url.pathname)
-        ) {
-          return Response.json(
-            { error: "Archive is read-only" },
-            { status: 403 }
-          );
-        }
-
-        // API: Get plan content
-        if (url.pathname === "/api/plan") {
-          if (mode === "archive") {
+          // API: List all versions for the current plan
+          if (url.pathname === "/api/plan/versions") {
             return Response.json({
-              plan: initialArchivePlan,
+              project,
+              slug,
+              versions: listVersions(project, slug),
+            });
+          }
+
+          // API: List archived plans (from ~/.plannotator/plans/)
+          // Cached for session lifetime — new plans won't appear during a single review
+          if (url.pathname === "/api/archive/plans" && req.method === "GET") {
+            const customPath =
+              nonEmpty(url.searchParams.get("customPath")) ?? undefined;
+            cachedArchivePlans ??= listArchivedPlans(customPath);
+            return Response.json({ plans: cachedArchivePlans });
+          }
+
+          // API: Get a specific archived plan
+          if (url.pathname === "/api/archive/plan" && req.method === "GET") {
+            const filename = url.searchParams.get("filename");
+            if (!hasValue(filename)) {
+              return Response.json(
+                { error: "Missing filename parameter" },
+                { status: 400 }
+              );
+            }
+            const customPath =
+              nonEmpty(url.searchParams.get("customPath")) ?? undefined;
+            const content = readArchivedPlan(filename, customPath);
+            if (content === null) {
+              return Response.json(
+                { error: "Plan not found" },
+                { status: 404 }
+              );
+            }
+            return Response.json({ markdown: content, filepath: filename });
+          }
+
+          // API: Close archive browser (archive mode only)
+          if (url.pathname === "/api/done" && req.method === "POST") {
+            resolveDone?.();
+            return Response.json({ ok: true });
+          }
+
+          if (
+            mode === "archive" &&
+            isArchiveDocumentMutation(req.method, url.pathname)
+          ) {
+            return Response.json(
+              { error: "Archive is read-only" },
+              { status: 403 }
+            );
+          }
+          return null;
+        };
+
+        const handlePlan = (): Response | null => {
+          // API: Get plan content
+          if (url.pathname === "/api/plan") {
+            if (mode === "archive") {
+              return Response.json({
+                plan: initialArchivePlan,
+                origin,
+                mode: "archive",
+                archivePlans,
+                sharingEnabled,
+                shareBaseUrl,
+                isWSL: wslFlag,
+                serverConfig: getServerConfig(
+                  gitUser,
+                  agentToolHostForServer(
+                    options.sessionBridge,
+                    options.opencodeToolCapable
+                  )
+                ),
+                ...getAutoUpdateAdvert(),
+                ...getUpdateAdvert(origin, { exposed: isRemote }),
+              });
+            }
+            return Response.json({
+              plan,
               origin,
-              mode: "archive",
-              archivePlans,
+              permissionMode,
               sharingEnabled,
               shareBaseUrl,
+              pasteApiUrl,
+              repoInfo,
+              previousPlan,
+              versionInfo,
+              serverSession,
+              ...(options.planRevisions === true ? { planRevision } : {}),
+              projectRoot: process.cwd(),
+              planDir: planFile?.dir,
               isWSL: wslFlag,
               serverConfig: getServerConfig(
                 gitUser,
@@ -584,527 +618,500 @@ export const startPlannotatorServer = async (
               ...getUpdateAdvert(origin, { exposed: isRemote }),
             });
           }
-          return Response.json({
-            plan,
-            origin,
-            permissionMode,
-            sharingEnabled,
-            shareBaseUrl,
-            pasteApiUrl,
-            repoInfo,
-            previousPlan,
-            versionInfo,
-            serverSession,
-            ...(options.planRevisions ? { planRevision } : {}),
-            projectRoot: process.cwd(),
-            planDir: planFile?.dir,
-            isWSL: wslFlag,
-            serverConfig: getServerConfig(
-              gitUser,
-              agentToolHostForServer(
-                options.sessionBridge,
-                options.opencodeToolCapable
-              )
-            ),
-            ...getAutoUpdateAdvert(),
-            ...getUpdateAdvert(origin, { exposed: isRemote }),
-          });
-        }
 
-        // API: The live plan revision (open reviews that receive revised plans)
-        if (
-          url.pathname === "/api/plan/revision" &&
-          req.method === "GET" &&
-          mode !== "archive"
-        ) {
-          return Response.json({
-            revision: planRevision,
-            decided: decisionSettled,
-          });
-        }
-
-        // API: Serve a linked markdown document
-        if (url.pathname === "/api/doc" && req.method === "GET") {
-          return await handleDoc(req, { planFile });
-        }
-
-        // API: Batch existence check for code-file paths the renderer detected
-        if (url.pathname === "/api/doc/exists" && req.method === "POST") {
-          return await handleDocExists(req);
-        }
-
-        // API: Hook status for the Settings Hooks tab
-        if (url.pathname === "/api/hooks/status" && req.method === "GET") {
-          const config = loadConfig();
-          const hook = readImprovementHook("enterplanmode-improve");
-          const pfmEnabled = config.pfmReminder === true;
-          const composed = composeImproveContext({
-            pfmEnabled,
-            improvementHookContent: hook?.content ?? null,
-          });
-          return Response.json({
-            pfmReminder: { enabled: pfmEnabled },
-            improvementHook: {
-              present: !!hook,
-              filePath:
-                hook?.filePath ??
-                getImprovementHookExpectedPath("enterplanmode-improve"),
-              fileSize: hook?.content?.length ?? null,
-              content: hook?.content ?? null,
-            },
-            composedLength: composed?.length ?? null,
-          });
-        }
-
-        // API: Update now (the update toast and the Options menu): the install script, once.
-
-        const updateRoute = handleUpdateRoute(req, url, {
-          port: boundPort,
-          exposed: isRemote,
-          serverSession,
-        });
-
-        if (updateRoute) {
-          return await updateRoute;
-        }
-
-        // API: Update user config (write-back to ~/.plannotator/config.json)
-        if (url.pathname === "/api/config" && req.method === "POST") {
+          // API: The live plan revision (open reviews that receive revised plans)
           if (
-            !isSameOriginOrNoOrigin(
-              req.headers.get("origin"),
-              url.host,
-              req.headers.get("sec-fetch-site")
-            )
+            url.pathname === "/api/plan/revision" &&
+            req.method === "GET" &&
+            mode !== "archive"
           ) {
-            return Response.json(
-              { error: "Cross-origin config writes are not allowed" },
-              { status: 403 }
-            );
+            return Response.json({
+              revision: planRevision,
+              decided: decisionSettled,
+            });
           }
-          try {
-            const body = (await req.json()) as {
-              displayName?: string;
-              diffOptions?: Record<string, unknown>;
-              theme?: Record<string, unknown>;
-              favicon?: FaviconStyle;
-              autoUpdate?: unknown;
-              updateCheck?: unknown;
-              agentTool?: unknown;
-              conventionalComments?: boolean;
-              conventionalLabels?: unknown[] | null;
-              pfmReminder?: boolean;
-            };
-            const toSave: Record<string, unknown> = {};
-            if (body.displayName !== undefined) {
-              toSave.displayName = body.displayName;
-            }
-            if (body.diffOptions !== undefined) {
-              toSave.diffOptions = body.diffOptions;
-            }
-            if (body.theme !== undefined) {
-              toSave.theme = body.theme;
-            }
-            if (isFaviconStyle(body.favicon)) {
-              toSave.favicon = body.favicon;
-            }
-            if (typeof body.autoUpdate === "boolean") {
-              toSave.autoUpdate = body.autoUpdate;
-            }
-            if (typeof body.updateCheck === "boolean") {
-              toSave.updateCheck = body.updateCheck;
-            }
-            // The agent tool switch: boolean only; it applies to the next session.
-            if (typeof body.agentTool === "boolean") {
-              toSave.agentTool = body.agentTool;
-            }
-            if (body.conventionalComments !== undefined) {
-              toSave.conventionalComments = body.conventionalComments;
-            }
-            if (body.conventionalLabels !== undefined) {
-              toSave.conventionalLabels = body.conventionalLabels;
-            }
-            if (body.pfmReminder !== undefined) {
-              toSave.pfmReminder = body.pfmReminder;
-            }
-            if (Object.keys(toSave).length > 0) {
-              saveConfig(toSave as Parameters<typeof saveConfig>[0]);
-            }
-            if (agentToolSaveFailed(toSave)) {
+          return null;
+        };
+
+        const handleDocuments = async (): Promise<Response | null> => {
+          // API: Serve a linked markdown document
+          if (url.pathname === "/api/doc" && req.method === "GET") {
+            return await handleDoc(req, { planFile });
+          }
+
+          // API: Batch existence check for code-file paths the renderer detected
+          if (url.pathname === "/api/doc/exists" && req.method === "POST") {
+            return await handleDocExists(req);
+          }
+
+          // API: Hook status for the Settings Hooks tab
+          if (url.pathname === "/api/hooks/status" && req.method === "GET") {
+            const config = loadConfig();
+            const hook = readImprovementHook("enterplanmode-improve");
+            const pfmEnabled = config.pfmReminder === true;
+            const composed = composeImproveContext({
+              pfmEnabled,
+              improvementHookContent: hook?.content ?? null,
+            });
+            return Response.json({
+              pfmReminder: { enabled: pfmEnabled },
+              improvementHook: {
+                present: !!hook,
+                filePath:
+                  hook?.filePath ??
+                  getImprovementHookExpectedPath("enterplanmode-improve"),
+                fileSize: hook?.content?.length ?? null,
+                content: hook?.content ?? null,
+              },
+              composedLength: composed?.length ?? null,
+            });
+          }
+          return null;
+        };
+
+        const handleConfiguration = async (): Promise<Response | null> => {
+          // API: Update now (the update toast and the Options menu): the install script, once.
+
+          const updateRoute = handleUpdateRoute(req, url, {
+            port: binding.port,
+            exposed: isRemote,
+            serverSession,
+          });
+
+          if (updateRoute) {
+            return await updateRoute;
+          }
+
+          // API: Update user config (write-back to ~/.plannotator/config.json)
+          if (url.pathname === "/api/config" && req.method === "POST") {
+            if (
+              !isSameOriginOrNoOrigin(
+                req.headers.get("origin"),
+                url.host,
+                req.headers.get("sec-fetch-site")
+              )
+            ) {
               return Response.json(
-                { error: "Could not save the setting to config.json." },
-                { status: 500 }
+                { error: "Cross-origin config writes are not allowed" },
+                { status: 403 }
               );
             }
-            return Response.json({ ok: true });
-          } catch {
-            return Response.json({ error: "Invalid request" }, { status: 400 });
-          }
-        }
-
-        // API: Serve images (local paths or temp uploads)
-        if (url.pathname === "/api/image") {
-          return await handleImage(req);
-        }
-
-        // API: Upload image -> save to temp -> return path
-        if (url.pathname === "/api/upload" && req.method === "POST") {
-          return await handleUpload(req);
-        }
-
-        // API: Open plan diff in VS Code
-        if (url.pathname === "/api/plan/vscode-diff" && req.method === "POST") {
-          try {
-            const body = (await req.json()) as { baseVersion: number };
-
-            if (!body.baseVersion) {
+            try {
+              const body = requireRecord(await req.json());
+              const toSave: Record<string, unknown> = {};
+              if (body.displayName !== undefined) {
+                toSave.displayName = body.displayName;
+              }
+              if (body.diffOptions !== undefined) {
+                toSave.diffOptions = body.diffOptions;
+              }
+              if (body.theme !== undefined) {
+                toSave.theme = body.theme;
+              }
+              if (isFaviconStyle(body.favicon)) {
+                toSave.favicon = body.favicon;
+              }
+              if (typeof body.autoUpdate === "boolean") {
+                toSave.autoUpdate = body.autoUpdate;
+              }
+              if (typeof body.updateCheck === "boolean") {
+                toSave.updateCheck = body.updateCheck;
+              }
+              // The agent tool switch: boolean only; it applies to the next session.
+              if (typeof body.agentTool === "boolean") {
+                toSave.agentTool = body.agentTool;
+              }
+              if (body.conventionalComments !== undefined) {
+                toSave.conventionalComments = body.conventionalComments;
+              }
+              if (body.conventionalLabels !== undefined) {
+                toSave.conventionalLabels = body.conventionalLabels;
+              }
+              if (body.pfmReminder !== undefined) {
+                toSave.pfmReminder = body.pfmReminder;
+              }
+              if (Object.keys(toSave).length > 0) {
+                saveConfig(toSave);
+              }
+              if (agentToolSaveFailed(toSave)) {
+                return Response.json(
+                  { error: "Could not save the setting to config.json." },
+                  { status: 500 }
+                );
+              }
+              return Response.json({ ok: true });
+            } catch {
               return Response.json(
-                { error: "Missing baseVersion" },
+                { error: "Invalid request" },
                 { status: 400 }
               );
             }
-
-            const basePath = getPlanVersionPath(
-              project,
-              slug,
-              body.baseVersion
-            );
-            if (!basePath) {
-              return Response.json(
-                { error: `Version ${body.baseVersion} not found` },
-                { status: 404 }
-              );
-            }
-
-            const result = await openEditorDiff(basePath, currentPlanPath);
-            if ("error" in result) {
-              return Response.json({ error: result.error }, { status: 500 });
-            }
-            return Response.json({ ok: true });
-          } catch (error) {
-            const message =
-              error instanceof Error
-                ? error.message
-                : "Failed to open VS Code diff";
-            return Response.json({ error: message }, { status: 500 });
           }
-        }
+          return null;
+        };
 
-        // API: Detect Obsidian vaults
-        if (url.pathname === "/api/obsidian/vaults") {
-          return handleObsidianVaults();
-        }
+        const handleAssets = async (): Promise<Response | null> => {
+          // API: Serve images (local paths or temp uploads)
+          if (url.pathname === "/api/image") {
+            return await handleImage(req);
+          }
 
-        // API: Global skill catalog for comment skill references
-        if (url.pathname === "/api/skills" && req.method === "GET") {
-          return handleReferenceSkills();
-        }
+          // API: Upload image -> save to temp -> return path
+          if (url.pathname === "/api/upload" && req.method === "POST") {
+            return await handleUpload(req);
+          }
 
-        // API: SKILL.md contents for a referenced human-only skill
-        if (url.pathname === "/api/skills/content" && req.method === "GET") {
-          return handleReferenceSkillContent(req);
-        }
+          // API: Open plan diff in VS Code
+          if (
+            url.pathname === "/api/plan/vscode-diff" &&
+            req.method === "POST"
+          ) {
+            try {
+              const body = requireRecord(await req.json());
 
-        // API: List Obsidian vault files as a tree
-        if (
-          url.pathname === "/api/reference/obsidian/files" &&
-          req.method === "GET"
-        ) {
-          return await handleObsidianFiles(req);
-        }
+              if (typeof body.baseVersion !== "number" || !body.baseVersion) {
+                return Response.json(
+                  { error: "Missing baseVersion" },
+                  { status: 400 }
+                );
+              }
 
-        // API: Read an Obsidian vault document
-        if (
-          url.pathname === "/api/reference/obsidian/doc" &&
-          req.method === "GET"
-        ) {
-          return await handleObsidianDoc(req);
-        }
+              const basePath = getPlanVersionPath(
+                project,
+                slug,
+                body.baseVersion
+              );
+              if (!hasValue(basePath)) {
+                return Response.json(
+                  { error: `Version ${body.baseVersion} not found` },
+                  { status: 404 }
+                );
+              }
 
-        // API: List markdown files in a directory as a tree
-        if (url.pathname === "/api/reference/files" && req.method === "GET") {
-          return await handleFileBrowserFiles(req);
-        }
+              const result = await openEditorDiff(basePath, currentPlanPath);
+              if ("error" in result) {
+                return Response.json({ error: result.error }, { status: 500 });
+              }
+              return Response.json({ ok: true });
+            } catch (error) {
+              const message =
+                error instanceof Error
+                  ? error.message
+                  : "Failed to open VS Code diff";
+              return Response.json({ error: message }, { status: 500 });
+            }
+          }
+          return null;
+        };
 
-        // API: Watch file browser roots and refresh the tree/status snapshot on changes
-        if (
-          url.pathname === "/api/reference/files/stream" &&
-          req.method === "GET"
-        ) {
-          return handleFileBrowserFilesStream(req, {
+        const handleReferences = async (): Promise<Response | null> => {
+          // API: Detect Obsidian vaults
+          if (url.pathname === "/api/obsidian/vaults") {
+            return handleObsidianVaults();
+          }
+
+          // API: Global skill catalog for comment skill references
+          if (url.pathname === "/api/skills" && req.method === "GET") {
+            return handleReferenceSkills();
+          }
+
+          // API: SKILL.md contents for a referenced human-only skill
+          if (url.pathname === "/api/skills/content" && req.method === "GET") {
+            return handleReferenceSkillContent(req);
+          }
+
+          // API: List Obsidian vault files as a tree
+          if (
+            url.pathname === "/api/reference/obsidian/files" &&
+            req.method === "GET"
+          ) {
+            return await handleObsidianFiles(req);
+          }
+
+          // API: Read an Obsidian vault document
+          if (
+            url.pathname === "/api/reference/obsidian/doc" &&
+            req.method === "GET"
+          ) {
+            return await handleObsidianDoc(req);
+          }
+
+          // API: List markdown files in a directory as a tree
+          if (url.pathname === "/api/reference/files" && req.method === "GET") {
+            return await handleFileBrowserFiles(req);
+          }
+
+          // API: Watch file browser roots and refresh the tree/status snapshot on changes
+          if (
+            url.pathname === "/api/reference/files/stream" &&
+            req.method === "GET"
+          ) {
+            return handleFileBrowserFilesStream(req, {
+              disableIdleTimeout: () => {
+                listener.timeout(req, 0);
+              },
+            });
+          }
+          return null;
+        };
+
+        const handleDrafts = async (): Promise<Response | null> => {
+          // API: Get available agents (OpenCode only)
+          if (url.pathname === "/api/agents") {
+            return await handleAgents(options.opencodeClient);
+          }
+
+          // API: Annotation draft persistence
+          if (url.pathname === "/api/draft") {
+            if (req.method === "POST") {
+              return await handleDraftSave(req, draftKey);
+            }
+            if (req.method === "DELETE") {
+              return handleDraftDelete(draftKey, req);
+            }
+            return handleDraftLoad(draftKey);
+          }
+          return null;
+        };
+
+        const handleAnnotations = async (): Promise<Response | null> => {
+          // API: Editor annotations (VS Code extension)
+          const editorResponse = await editorAnnotations?.handle(req, url);
+          if (editorResponse) {
+            return editorResponse;
+          }
+
+          // API: External annotations (SSE-based, for any external tool)
+          const externalResponse = await externalAnnotations?.handle(req, url, {
             disableIdleTimeout: () => {
-              server.timeout(req, 0);
+              listener.timeout(req, 0);
             },
           });
-        }
-
-        // API: Get available agents (OpenCode only)
-        if (url.pathname === "/api/agents") {
-          return await handleAgents(options.opencodeClient);
-        }
-
-        // API: Annotation draft persistence
-        if (url.pathname === "/api/draft") {
-          if (req.method === "POST") {
-            return await handleDraftSave(req, draftKey);
+          if (externalResponse) {
+            return externalResponse;
           }
-          if (req.method === "DELETE") {
-            return handleDraftDelete(draftKey, req);
-          }
-          return handleDraftLoad(draftKey);
-        }
+          return null;
+        };
 
-        // API: Editor annotations (VS Code extension)
-        const editorResponse = await editorAnnotations?.handle(req, url);
-        if (editorResponse) {
-          return editorResponse;
-        }
-
-        // API: External annotations (SSE-based, for any external tool)
-        const externalResponse = await externalAnnotations?.handle(req, url, {
-          disableIdleTimeout: () => {
-            server.timeout(req, 0);
-          },
-        });
-        if (externalResponse) {
-          return externalResponse;
-        }
-
-        if (url.pathname.startsWith("/api/ai/")) {
-          if (!aiRuntime) {
-            if (!isAIEndpointPath(url.pathname)) {
-              return handleApiNotFound(url.pathname);
-            }
-            if (
-              url.pathname.slice("/api/ai/".length) === "capabilities" &&
-              req.method === "GET"
-            ) {
-              return Response.json({ available: false, providers: [] });
-            }
-            return Response.json(
-              { error: "AI backend not available" },
-              { status: 503 }
-            );
-          }
-          const handler =
-            aiRuntime.endpoints[url.pathname as keyof AIEndpoints];
-          if (handler) {
-            if (isLongLivedAIEndpointPath(url.pathname)) {
-              server.timeout(req, 0);
-            }
-            return await handler(req);
-          }
-          return handleApiNotFound(url.pathname);
-        }
-
-        // API: Save to notes (decoupled from approve/deny)
-        if (url.pathname === "/api/save-notes" && req.method === "POST") {
-          return await handleSaveNotes(req);
-        }
-
-        // API: Approve plan
-        if (url.pathname === "/api/approve" && req.method === "POST") {
-          // Check for note integrations and optional feedback
-          let feedback: string | undefined;
-          let agentSwitch: string | undefined;
-          let requestedPermissionMode: string | undefined;
-          // default to enabled for backwards compat
-          let planSaveEnabled = true;
-          let planSaveCustomPath: string | undefined;
-          let draftGeneration: number | undefined;
-          const rawApproveBody = (await req.json().catch(() => ({}))) as Record<
-            string,
-            unknown
-          > | null;
-          if (
-            checkServerSession(rawApproveBody, serverSession) === "mismatch"
-          ) {
-            return Response.json(serverSessionMismatchBody(), { status: 409 });
-          }
-          if (isStaleRevision(rawApproveBody)) {
-            return staleRevisionResponse();
-          }
-          decisionClaimed = true;
-          try {
-            const body = (rawApproveBody ?? {}) as {
-              obsidian?: ObsidianConfig;
-              bear?: BearConfig;
-              octarine?: OctarineConfig;
-              feedback?: string;
-              agentSwitch?: string;
-              planSave?: { enabled: boolean; customPath?: string };
-              permissionMode?: string;
-              draftGeneration?: number;
-            };
-            draftGeneration = readDraftGenerationFromBody(body);
-
-            // Capture feedback if provided (for "approve with notes")
-            if (body.feedback) {
-              feedback = body.feedback;
-            }
-
-            // Capture agent switch setting for OpenCode
-            if (body.agentSwitch) {
-              agentSwitch = body.agentSwitch;
-            }
-
-            // Capture permission mode from client request (Claude Code)
-            if (body.permissionMode) {
-              requestedPermissionMode = body.permissionMode;
-            }
-
-            // Capture plan save settings
-            if (body.planSave !== undefined) {
-              planSaveEnabled = body.planSave.enabled;
-              planSaveCustomPath = body.planSave.customPath;
-            }
-
-            // Run integrations in parallel — they're independent
-            const integrationResults: Record<string, IntegrationResult> = {};
-            const integrationPromises: Promise<void>[] = [];
-            if (body.obsidian?.vaultPath && body.obsidian?.plan) {
-              integrationPromises.push(
-                saveToObsidian(body.obsidian).then((r) => {
-                  integrationResults.obsidian = r;
-                })
-              );
-            }
-            if (body.bear?.plan) {
-              integrationPromises.push(
-                saveToBear(body.bear).then((r) => {
-                  integrationResults.bear = r;
-                })
-              );
-            }
-            if (body.octarine?.plan && body.octarine?.workspace) {
-              integrationPromises.push(
-                saveToOctarine(body.octarine).then((r) => {
-                  integrationResults.octarine = r;
-                })
-              );
-            }
-            await Promise.allSettled(integrationPromises);
-
-            for (const [name, result] of Object.entries(integrationResults)) {
-              if (!result?.success && result) {
-                console.error(`[${name}] Save failed: ${result.error}`);
+        const handleAssistant = async (): Promise<Response | null> => {
+          if (url.pathname.startsWith("/api/ai/")) {
+            if (!aiRuntime) {
+              if (!isAIEndpointPath(url.pathname)) {
+                return handleApiNotFound(url.pathname);
               }
+              if (
+                url.pathname.slice("/api/ai/".length) === "capabilities" &&
+                req.method === "GET"
+              ) {
+                return Response.json({ available: false, providers: [] });
+              }
+              return Response.json(
+                { error: "AI backend not available" },
+                { status: 503 }
+              );
             }
-          } catch (error) {
-            // Don't block approval on integration errors
-            console.error(`[Integration] Error:`, error);
+            const handler = Object.entries(aiRuntime.endpoints).find(
+              ([key]) => key === url.pathname
+            )?.[1];
+            if (handler) {
+              if (isLongLivedAIEndpointPath(url.pathname)) {
+                listener.timeout(req, 0);
+              }
+              return await handler(req);
+            }
+            return handleApiNotFound(url.pathname);
           }
 
-          // Save annotations and final snapshot (if enabled)
-          let savedPath: string | undefined;
-          if (planSaveEnabled) {
-            const annotations = feedback || "";
-            if (annotations) {
-              saveAnnotations(slug, annotations, planSaveCustomPath);
+          // API: Save to notes (decoupled from approve/deny)
+          if (url.pathname === "/api/save-notes" && req.method === "POST") {
+            return await handleSaveNotes(req);
+          }
+          return null;
+        };
+
+        const handleApproval = async (): Promise<Response | null> => {
+          // API: Approve plan
+          if (url.pathname === "/api/approve" && req.method === "POST") {
+            // Check for note integrations and optional feedback
+            let feedback: string | undefined;
+            let agentSwitch: string | undefined;
+            let requestedPermissionMode: string | undefined;
+            // default to enabled for backwards compat
+            let planSaveEnabled = true;
+            let planSaveCustomPath: string | undefined;
+            let draftGeneration: number | undefined;
+            const rawApproveBody: unknown = await req.json().catch(() => ({}));
+            if (
+              checkServerSession(rawApproveBody, serverSession) === "mismatch"
+            ) {
+              return Response.json(serverSessionMismatchBody(), {
+                status: 409,
+              });
             }
-            savedPath = saveFinalSnapshot(
-              slug,
-              "approved",
-              plan,
-              annotations,
-              planSaveCustomPath
+            if (isStaleRevision(rawApproveBody)) {
+              return staleRevisionResponse();
+            }
+            decisionClaimed = true;
+            try {
+              const body = decisionBody.parse(rawApproveBody ?? {});
+              draftGeneration = readDraftGenerationFromBody(body);
+
+              // Capture feedback if provided (for "approve with notes")
+              if (hasValue(body.feedback)) {
+                ({ feedback } = body);
+              }
+
+              // Capture agent switch setting for OpenCode
+              if (hasValue(body.agentSwitch)) {
+                ({ agentSwitch } = body);
+              }
+
+              // Capture permission mode from client request (Claude Code)
+              if (hasValue(body.permissionMode)) {
+                requestedPermissionMode = body.permissionMode;
+              }
+
+              // Capture plan save settings
+              if (body.planSave !== undefined) {
+                planSaveEnabled = body.planSave.enabled;
+                planSaveCustomPath = body.planSave.customPath;
+              }
+
+              // Run integrations in parallel — they're independent
+              await saveNotes(rawApproveBody ?? {});
+            } catch (error) {
+              // Don't block approval on integration errors
+              console.error(`[Integration] Error:`, error);
+            }
+
+            // Save annotations and final snapshot (if enabled)
+            let savedPath: string | undefined;
+            if (planSaveEnabled) {
+              const annotations = feedback ?? "";
+              if (annotations) {
+                saveAnnotations(slug, annotations, planSaveCustomPath);
+              }
+              savedPath = saveFinalSnapshot(
+                slug,
+                "approved",
+                plan,
+                annotations,
+                planSaveCustomPath
+              );
+            }
+
+            // Archive the submission BEFORE the draft (the reviewer's other
+            // copy) is deleted — the #678 ordering, generalized.
+            archivePlanDecision(
+              typeof feedback === "string" && feedback.trim()
+                ? "approved-with-notes"
+                : "approved",
+              feedback
             );
-          }
 
-          // Archive the submission BEFORE the draft (the reviewer's other
-          // copy) is deleted — the #678 ordering, generalized.
-          archivePlanDecision(
-            typeof feedback === "string" && feedback.trim()
-              ? "approved-with-notes"
-              : "approved",
-            feedback
-          );
+            // Clean up draft on successful submit
+            deleteDraft(draftKey, draftGeneration);
 
-          // Clean up draft on successful submit
-          deleteDraft(draftKey, draftGeneration);
-
-          // Use permission mode from client request if provided, otherwise fall back to hook input
-          const effectivePermissionMode =
-            requestedPermissionMode || permissionMode;
-          decisionSettled = true;
-          resolveDecision({
-            approved: true,
-            ...(feedback === undefined ? {} : { feedback }),
-            ...(savedPath === undefined ? {} : { savedPath }),
-            ...(agentSwitch === undefined ? {} : { agentSwitch }),
-            ...(effectivePermissionMode === undefined
-              ? {}
-              : { permissionMode: effectivePermissionMode }),
-          });
-          return Response.json({ ok: true, savedPath });
-        }
-
-        // API: Deny with feedback
-        if (url.pathname === "/api/deny" && req.method === "POST") {
-          let feedback = "Plan rejected by user";
-          // default to enabled for backwards compat
-          let planSaveEnabled = true;
-          let planSaveCustomPath: string | undefined;
-          let draftGeneration: number | undefined;
-          let answersOnly = false;
-          const rawDenyBody = (await req.json().catch(() => null)) as Record<
-            string,
-            unknown
-          > | null;
-          if (checkServerSession(rawDenyBody, serverSession) === "mismatch") {
-            return Response.json(serverSessionMismatchBody(), { status: 409 });
-          }
-          if (isStaleRevision(rawDenyBody)) {
-            return staleRevisionResponse();
-          }
-          decisionClaimed = true;
-          try {
-            if (!rawDenyBody || typeof rawDenyBody !== "object") {
-              throw new Error("no body");
-            }
-            const body = rawDenyBody as {
-              feedback?: string;
-              planSave?: { enabled: boolean; customPath?: string };
-              draftGeneration?: number;
-              answersOnly?: unknown;
+            // Use permission mode from client request if provided, otherwise fall back to hook input
+            const submitApproval = () => {
+              const effectivePermissionMode =
+                nonEmpty(requestedPermissionMode) ?? permissionMode;
+              decisionSettled = true;
+              resolveDecision({
+                approved: true,
+                ...(feedback === undefined ? {} : { feedback }),
+                ...(savedPath === undefined ? {} : { savedPath }),
+                ...(agentSwitch === undefined ? {} : { agentSwitch }),
+                ...(effectivePermissionMode === undefined
+                  ? {}
+                  : { permissionMode: effectivePermissionMode }),
+              });
             };
-            draftGeneration = readDraftGenerationFromBody(body);
-            feedback = body.feedback || feedback;
-            answersOnly = body.answersOnly === true;
+            submitApproval();
+            return Response.json({ ok: true, savedPath });
+          }
+          return null;
+        };
 
-            // Capture plan save settings
-            if (body.planSave !== undefined) {
-              planSaveEnabled = body.planSave.enabled;
-              planSaveCustomPath = body.planSave.customPath;
+        const handleDenial = async (): Promise<Response | null> => {
+          // API: Deny with feedback
+          if (url.pathname === "/api/deny" && req.method === "POST") {
+            let feedback = "Plan rejected by user";
+            // default to enabled for backwards compat
+            let planSaveEnabled = true;
+            let planSaveCustomPath: string | undefined;
+            let draftGeneration: number | undefined;
+            let answersOnly = false;
+            const rawDenyBody: unknown = await req.json().catch(() => null);
+            if (checkServerSession(rawDenyBody, serverSession) === "mismatch") {
+              return Response.json(serverSessionMismatchBody(), {
+                status: 409,
+              });
             }
-          } catch {
-            // Use default feedback
-          }
+            if (isStaleRevision(rawDenyBody)) {
+              return staleRevisionResponse();
+            }
+            decisionClaimed = true;
+            try {
+              if (!hasValue(rawDenyBody) || typeof rawDenyBody !== "object") {
+                throw new Error("no body");
+              }
+              const body = decisionBody.parse(rawDenyBody);
+              draftGeneration = readDraftGenerationFromBody(body);
+              feedback = nonEmpty(body.feedback) ?? feedback;
+              answersOnly = body.answersOnly === true;
 
-          // Save annotations and final snapshot (if enabled)
-          let savedPath: string | undefined;
-          if (planSaveEnabled) {
-            saveAnnotations(slug, feedback, planSaveCustomPath);
-            savedPath = saveFinalSnapshot(
-              slug,
-              "denied",
-              plan,
+              // Capture plan save settings
+              if (body.planSave !== undefined) {
+                planSaveEnabled = body.planSave.enabled;
+                planSaveCustomPath = body.planSave.customPath;
+              }
+            } catch {
+              // Use default feedback
+            }
+
+            // Save annotations and final snapshot (if enabled)
+            let savedPath: string | undefined;
+            if (planSaveEnabled) {
+              saveAnnotations(slug, feedback, planSaveCustomPath);
+              savedPath = saveFinalSnapshot(
+                slug,
+                "denied",
+                plan,
+                feedback,
+                planSaveCustomPath
+              );
+            }
+
+            archivePlanDecision("denied", feedback);
+
+            deleteDraft(draftKey, draftGeneration);
+            decisionSettled = true;
+            resolveDecision({
+              approved: false,
               feedback,
-              planSaveCustomPath
-            );
+              ...(savedPath === undefined ? {} : { savedPath }),
+              ...(answersOnly ? { answersOnly: true } : {}),
+            });
+            return Response.json({ ok: true, savedPath });
           }
-
-          archivePlanDecision("denied", feedback);
-
-          deleteDraft(draftKey, draftGeneration);
-          decisionSettled = true;
-          resolveDecision({
-            approved: false,
-            feedback,
-            ...(savedPath === undefined ? {} : { savedPath }),
-            ...(answersOnly ? { answersOnly: true } : {}),
-          });
-          return Response.json({ ok: true, savedPath });
+          return null;
+        };
+        const routed = await firstResponse([
+          handleVersions,
+          handlePlan,
+          handleDocuments,
+          handleConfiguration,
+          handleAssets,
+          handleReferences,
+          handleDrafts,
+          handleAnnotations,
+          handleAssistant,
+          handleApproval,
+          handleDenial,
+        ]);
+        if (routed) {
+          return routed;
         }
 
         // Favicon
@@ -1131,11 +1138,11 @@ export const startPlannotatorServer = async (
     })
   );
 
-  const port = server.port!;
-  boundPort = port;
+  const port = required(server.port);
+  binding.port = port;
   const serverUrl = buildAdvertisedUrl(port);
   let stopPromise: Promise<void> | undefined;
-  const stop = () => {
+  const stop = async () => {
     stopPromise ??= (async () => {
       try {
         closeAllFileBrowserWatchers();
@@ -1144,7 +1151,7 @@ export const startPlannotatorServer = async (
         await server.stop(true);
       }
     })();
-    return stopPromise;
+    await stopPromise;
   };
 
   // Remote sessions serve the app page compressed (#1617); start the likely
@@ -1171,8 +1178,12 @@ export const startPlannotatorServer = async (
     port,
     url: serverUrl,
     isRemote,
-    waitForDecision: () => decisionPromise,
-    ...(donePromise && { waitForDone: () => donePromise }),
+    waitForDecision: async () => await decisionPromise,
+    ...(donePromise && {
+      waitForDone: async () => {
+        await donePromise;
+      },
+    }),
     updatePlan: (next) => {
       if (mode === "archive" || decisionSettled || decisionClaimed) {
         return null;
@@ -1210,3 +1221,13 @@ export const startPlannotatorServer = async (
     hostControl,
   };
 };
+const decisionBody = z.object({
+  feedback: z.string().optional(),
+  agentSwitch: z.string().optional(),
+  permissionMode: z.string().optional(),
+  planSave: z
+    .object({ enabled: z.boolean(), customPath: z.string().optional() })
+    .optional(),
+  draftGeneration: z.unknown().optional(),
+  answersOnly: z.unknown().optional(),
+});

@@ -7,9 +7,10 @@
  */
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { loadConfig } from "@plannotator/shared/config";
+import { z } from "zod";
 
 import { createFakeAgents } from "../../tests/helpers/fake-agents";
 import type { FakeAgents } from "../../tests/helpers/fake-agents";
@@ -17,6 +18,9 @@ import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
 import { INBOX_NOTE_START } from "./inbox-agent-notes";
 import { createAgentEnvironmentFor } from "./inbox-agents";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 let fake: FakeAgents;
 let server: InboxServer | null = null;
@@ -37,30 +41,51 @@ afterEach(() => {
   fake.remove();
 });
 
-interface AgentRow {
-  id: string;
-  detected: boolean;
-  reach: {
-    kind: string;
-    on: boolean;
-    state: string;
-    path: string | null;
-    locked: boolean;
-  };
-  reminder: { on: boolean; locked: boolean; needs_tool: boolean } | null;
-  note: {
-    state: string;
-    path: string | null;
-    create: boolean;
-    reason: string | null;
-  } | null;
-}
-interface Model {
-  agents: AgentRow[];
-  notes_offered: boolean;
-  error?: string | null;
-  last_report: { seen: boolean } | null;
-}
+const agentRow = z.looseObject({
+  id: z.string(),
+  detected: z.boolean(),
+  reach: z.looseObject({
+    kind: z.string(),
+    on: z.boolean(),
+    state: z.string(),
+    path: z.string().nullable(),
+    locked: z.boolean(),
+  }),
+  reminder: z
+    .looseObject({
+      on: z.boolean(),
+      locked: z.boolean(),
+      needs_tool: z.boolean(),
+    })
+    .nullable(),
+  tool: z.looseObject({ on: z.boolean() }).nullish(),
+  note: z
+    .looseObject({
+      state: z.string(),
+      path: z.string().nullable(),
+      create: z.boolean(),
+      reason: z.string().nullable(),
+    })
+    .nullable(),
+});
+const agentModel = z.looseObject({
+  agents: agentRow.array(),
+  notes_offered: z.boolean(),
+  notes_asked: z.string().array(),
+  error: z.string().nullish(),
+  last_report: z.looseObject({ seen: z.boolean() }).nullable(),
+  results: z
+    .looseObject({
+      ok: z.boolean(),
+      agent: z.string(),
+      reason: z.string().nullish(),
+      action: z.string().optional(),
+    })
+    .array()
+    .optional(),
+});
+
+type Model = z.infer<typeof agentModel>;
 
 const start = async (
   extraEnv: Record<string, string> = {}
@@ -79,8 +104,10 @@ const start = async (
 
 const url = (s: InboxServer, path: string) =>
   `http://127.0.0.1:${s.port}${path}`;
-const get = async (s: InboxServer): Promise<Model> =>
-  await ((await fetch(url(s, "/api/inbox/agents"))).json() as Promise<Model>);
+const get = async (s: InboxServer): Promise<Model> => {
+  const response25 = await fetch(url(s, "/api/inbox/agents"));
+  return agentModel.parse(await response25.json());
+};
 const post = async (
   s: InboxServer,
   path: string,
@@ -92,7 +119,7 @@ const post = async (
     body: JSON.stringify({ serverSession: s.serverSession, ...body }),
   });
 const row = (model: Model, id: string) =>
-  model.agents.find((agent) => agent.id === id)!;
+  defined(model.agents.find((agent) => agent.id === id));
 
 test("each agent's reach, reminder and note, read without writing anything", async () => {
   fake.install("codex");
@@ -132,9 +159,11 @@ test("reach off removes Plannotator's entry and stays off at the next run; on ad
   await s.connectAgents();
   expect(row(await get(s), "codex").reach.state).toBe("connected");
 
-  const off = (await (
-    await post(s, "/api/inbox/agents", { agent: "codex", reach: false })
-  ).json()) as Model;
+  const response = await post(s, "/api/inbox/agents", {
+    agent: "codex",
+    reach: false,
+  });
+  const off = agentModel.parse(await response.json());
   expect(off.error).toBeNull();
   expect(row(off, "codex").reach).toMatchObject({ on: false, state: "off" });
   expect(fake.calls().at(-1)?.args).toEqual([
@@ -146,9 +175,11 @@ test("reach off removes Plannotator's entry and stays off at the next run; on ad
   await s.connectAgents();
   expect(fake.calls().filter((c) => c.args[1] === "add")).toHaveLength(1);
 
-  const on = (await (
-    await post(s, "/api/inbox/agents", { agent: "codex", reach: true })
-  ).json()) as Model;
+  const response2 = await post(s, "/api/inbox/agents", {
+    agent: "codex",
+    reach: true,
+  });
+  const on = agentModel.parse(await response2.json());
   expect(row(on, "codex").reach.state).toBe("connected");
 });
 
@@ -168,9 +199,11 @@ test("the reminder switch per host, and the tool switch for Pi's extension", asy
     on: true,
     needs_tool: false,
   });
-  const model = (await (
-    await post(s, "/api/inbox/agents", { agent: "pi", reminder: false })
-  ).json()) as Model;
+  const response3 = await post(s, "/api/inbox/agents", {
+    agent: "pi",
+    reminder: false,
+  });
+  const model = agentModel.parse(await response3.json());
   expect(row(model, "pi").reminder?.on).toBe(false);
   expect(loadConfig()).toMatchObject({
     inboxTool: { pi: true },
@@ -180,9 +213,11 @@ test("the reminder switch per host, and the tool switch for Pi's extension", asy
 
 test("PLANNOTATOR_INBOX_TOOL locks the tool and reminder switches", async () => {
   const s = await start({ PLANNOTATOR_INBOX_TOOL: "0" });
-  const model = (await (
-    await post(s, "/api/inbox/agents", { agent: "claude-code", reminder: true })
-  ).json()) as Model;
+  const response4 = await post(s, "/api/inbox/agents", {
+    agent: "claude-code",
+    reminder: true,
+  });
+  const model = agentModel.parse(await response4.json());
   expect(model.error).toBe("PLANNOTATOR_INBOX_TOOL decides this");
   expect(row(model, "claude-code").reach.locked).toBe(true);
   expect(loadConfig().inboxReminder).toBeUndefined();
@@ -193,33 +228,40 @@ test("the card's question: the ticked notes are added, Not now adds none, and it
   writeFileSync(join(fake.home, ".codex", "AGENTS.md"), "Mine.\n");
   mkdirSync(join(fake.home, ".gemini"), { recursive: true });
   const s = await start();
-  const answer = (await (
-    await post(s, "/api/inbox/agents/notes", { add: ["codex", "gemini"] })
-  ).json()) as Model & { results: { ok: boolean; action: string }[] };
-  expect(answer.results.map((r) => r.action)).toEqual(["added", "created"]);
+  const response5 = await post(s, "/api/inbox/agents/notes", {
+    add: ["codex", "gemini"],
+  });
+  const answer = agentModel.parse(await response5.json());
+  expect(defined(answer.results).map((r) => r.action)).toEqual([
+    "added",
+    "created",
+  ]);
   expect(answer.notes_offered).toBe(true);
   expect(
     readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf-8")
   ).toContain(INBOX_NOTE_START);
   expect(existsSync(join(fake.home, ".gemini", "GEMINI.md"))).toBe(true);
-  const off = (await (
-    await post(s, "/api/inbox/agents", { agent: "gemini", note: false })
-  ).json()) as Model;
+  const response6 = await post(s, "/api/inbox/agents", {
+    agent: "gemini",
+    note: false,
+  });
+  const off = agentModel.parse(await response6.json());
   expect(row(off, "gemini").note?.state).toBe("absent");
   expect(existsSync(join(fake.home, ".gemini", "GEMINI.md"))).toBe(false);
-  expect(
-    (await post(s, "/api/inbox/agents/notes", { add: ["vscode"] })).status
-  ).toBe(422);
+  const response7 = await post(s, "/api/inbox/agents/notes", {
+    add: ["vscode"],
+  });
+  expect(response7.status).toBe(422);
 });
 
 test("the card's head is closed once (seen)", async () => {
   fake.install("codex");
   const s = await start();
   await s.connectAgents();
-  expect((await get(s)).last_report?.seen).toBe(false);
-  const model = (await (
-    await post(s, "/api/inbox/agents/seen", {})
-  ).json()) as Model;
+  const result = await get(s);
+  expect(result.last_report?.seen).toBe(false);
+  const response8 = await post(s, "/api/inbox/agents/seen", {});
+  const model = agentModel.parse(await response8.json());
   expect(model.last_report?.seen).toBe(true);
 });
 
@@ -252,21 +294,27 @@ test("Try again: a failure the person fixed leaves the last report, so the card'
   await s.connectAgents();
   const failed = await get(s);
   expect(
-    (
-      failed.last_report as unknown as { failed: { agent: string }[] }
-    ).failed.map((f) => f.agent)
+    z
+      .looseObject({ failed: z.looseObject({ agent: z.string() }).array() })
+      .parse(failed.last_report)
+      .failed.map((f) => f.agent)
   ).toEqual(["codex"]);
-  const still = (await (
-    await post(s, "/api/inbox/agents", { agent: "codex", reach: true })
-  ).json()) as Model;
+  const response9 = await post(s, "/api/inbox/agents", {
+    agent: "codex",
+    reach: true,
+  });
+  const still = agentModel.parse(await response9.json());
   expect(still.error).toContain("codex mcp add exited with code 3");
   writeFileSync(failFile, "");
-  const fixed = (await (
-    await post(s, "/api/inbox/agents", { agent: "codex", reach: true })
-  ).json()) as Model;
+  const response10 = await post(s, "/api/inbox/agents", {
+    agent: "codex",
+    reach: true,
+  });
+  const fixed = agentModel.parse(await response10.json());
   expect(fixed.error).toBeNull();
   expect(
-    (fixed.last_report as unknown as { failed: unknown[] }).failed
+    z.looseObject({ failed: z.unknown().array() }).parse(fixed.last_report)
+      .failed
   ).toEqual([]);
   expect(row(fixed, "codex").reach.state).toBe("connected");
 });
@@ -276,22 +324,25 @@ test("the Inbox tool switch of Claude Code, Pi and OpenCode stays in reach when 
   const model = await get(s);
   for (const id of ["claude-code", "pi", "opencode"]) {
     expect(row(model, id).detected).toBe(false);
-    expect(
-      (row(model, id) as AgentRow & { tool: { on: boolean } }).tool
-    ).toBeDefined();
+    expect(agentRow.parse(row(model, id)).tool).toBeDefined();
   }
-  const on = (await (
-    await post(s, "/api/inbox/agents", { agent: "pi", tool: true })
-  ).json()) as Model & { agents: (AgentRow & { tool: { on: boolean } })[] };
-  expect(on.agents.find((a) => a.id === "pi")!.tool.on).toBe(true);
+  const response11 = await post(s, "/api/inbox/agents", {
+    agent: "pi",
+    tool: true,
+  });
+  const on = agentModel.parse(await response11.json());
+  expect(defined(defined(on.agents.find((a) => a.id === "pi")).tool).on).toBe(
+    true
+  );
   expect(loadConfig().inboxTool).toEqual({ pi: true });
 });
 
 test("the card never writes a note for an agent not found here, and a question whose every add failed stays open", async () => {
   const s = await start();
-  const answer = (await (
-    await post(s, "/api/inbox/agents/notes", { add: ["gemini"] })
-  ).json()) as Model & { results: { ok: boolean; reason?: string }[] };
+  const response12 = await post(s, "/api/inbox/agents/notes", {
+    add: ["gemini"],
+  });
+  const answer = agentModel.parse(await response12.json());
   expect(answer.results).toEqual([
     {
       ok: false,
@@ -299,16 +350,18 @@ test("the card never writes a note for an agent not found here, and a question w
       reason: "Gemini CLI was not found on this computer",
       path: null,
     },
-  ] as never);
+  ]);
   expect(answer.notes_offered).toBe(false);
   expect(existsSync(join(fake.home, ".gemini"))).toBe(false);
 });
 
 test("Settings' note switch refuses an agent not found here too, and writes nothing", async () => {
   const s = await start();
-  const refused = (await (
-    await post(s, "/api/inbox/agents", { agent: "gemini", note: true })
-  ).json()) as Model & { error: string | null };
+  const response13 = await post(s, "/api/inbox/agents", {
+    agent: "gemini",
+    note: true,
+  });
+  const refused = agentModel.parse(await response13.json());
   expect(refused.error).toBe("Gemini CLI was not found on this computer");
   expect(existsSync(join(fake.home, ".gemini"))).toBe(false);
   expect(existsSync(join(dataDir, "inbox", "agent-notes.json"))).toBe(false);
@@ -321,53 +374,50 @@ test("PLANNOTATOR_INBOX_NOTES=0: no offer, no row for an agent without a note, a
   // A note written before the variable was set.
   const before = await start();
   await post(before, "/api/inbox/agents", { agent: "gemini", note: true });
-  await before.stop();
+  before.stop();
   const s = await start({ PLANNOTATOR_INBOX_NOTES: "0" });
   const model = await get(s);
   expect(row(model, "codex").note).toBeNull();
   expect(row(model, "gemini").note?.state).toBe("added");
-  expect((model as unknown as { notes_env_off: boolean }).notes_env_off).toBe(
-    true
-  );
+  expect(
+    z.looseObject({ notes_env_off: z.boolean() }).parse(model).notes_env_off
+  ).toBe(true);
   const refused = await post(s, "/api/inbox/agents", {
     agent: "codex",
     note: true,
   });
   expect([
     refused.status,
-    ((await refused.json()) as { code: string }).code,
+    z.looseObject({ code: z.string() }).parse(await refused.json()).code,
   ]).toEqual([400, "notes_disabled"]);
   expect(readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf-8")).toBe(
     "Mine.\n"
   );
-  const off = (await (
-    await post(s, "/api/inbox/agents", { agent: "gemini", note: false })
-  ).json()) as Model;
+  const response14 = await post(s, "/api/inbox/agents", {
+    agent: "gemini",
+    note: false,
+  });
+  const off = agentModel.parse(await response14.json());
   expect(row(off, "gemini").note).toBeNull();
   // Plannotator created GEMINI.md for the note, so turning it off removes the file.
   expect(existsSync(join(fake.home, ".gemini", "GEMINI.md"))).toBe(false);
 });
 
 // The approved "inbox-agent-note-dialog" design: the question is asked once PER AGENT.
-type Asked = Model & {
-  notes_asked: string[];
-  results?: { ok: boolean; agent: string }[];
-};
 
 test("asked once per agent: Not now answers only for the agents the dialog showed; an agent that connects later is asked alone", async () => {
   fake.install("codex");
   const s = await start();
   await s.connectAgents();
-  const first = (await get(s)) as Asked;
+  const first = agentModel.parse(await get(s));
   expect(first.notes_asked).toEqual([]);
   expect(row(first, "codex").note?.state).toBe("absent");
-  const notNow = (await (
-    await post(s, "/api/inbox/agents/notes", {
-      add: [],
-      asked: ["codex"],
-      seen: true,
-    })
-  ).json()) as Asked;
+  const response15 = await post(s, "/api/inbox/agents/notes", {
+    add: [],
+    asked: ["codex"],
+    seen: true,
+  });
+  const notNow = agentModel.parse(await response15.json());
   expect(notNow.notes_asked).toEqual(["codex"]);
   expect(notNow.notes_offered).toBe(true);
   expect(notNow.last_report?.seen).toBe(true);
@@ -376,20 +426,19 @@ test("asked once per agent: Not now answers only for the agents the dialog showe
 
   fake.install("codex", "gemini");
   await s.connectAgents();
-  const later = (await get(s)) as Asked;
+  const later = agentModel.parse(await get(s));
   expect(later.notes_asked).toEqual(["codex"]);
   expect(row(later, "gemini")).toMatchObject({
     detected: true,
     reach: { on: true },
     note: { state: "absent" },
   });
-  const add = (await (
-    await post(s, "/api/inbox/agents/notes", {
-      add: ["gemini"],
-      asked: ["gemini"],
-      seen: true,
-    })
-  ).json()) as Asked;
+  const response16 = await post(s, "/api/inbox/agents/notes", {
+    add: ["gemini"],
+    asked: ["gemini"],
+    seen: true,
+  });
+  const add = agentModel.parse(await response16.json());
   expect(add.results?.map((r) => [r.agent, r.ok])).toEqual([["gemini", true]]);
   expect(add.notes_asked).toEqual(["codex", "gemini"]);
   expect(loadConfig().inboxAgentNotes).toEqual({
@@ -403,12 +452,11 @@ test("an add that failed leaves that agent unasked (it is asked again); the othe
   writeFileSync(join(fake.home, ".codex", "AGENTS.md"), "Mine.\n");
   const s = await start();
   // Gemini is not on this computer: its add fails.
-  const answer = (await (
-    await post(s, "/api/inbox/agents/notes", {
-      add: ["codex", "gemini"],
-      asked: ["codex", "gemini", "claude-code"],
-    })
-  ).json()) as Asked;
+  const response17 = await post(s, "/api/inbox/agents/notes", {
+    add: ["codex", "gemini"],
+    asked: ["codex", "gemini", "claude-code"],
+  });
+  const answer = agentModel.parse(await response17.json());
   expect(answer.results?.map((r) => [r.agent, r.ok])).toEqual([
     ["codex", true],
     ["gemini", false],
@@ -429,7 +477,7 @@ test("a config from 0.28.18 (offered, no list): the agents that could take a not
     join(dataDir, "config.json"),
     JSON.stringify({ inboxAgentNotes: { offered: true } })
   );
-  const migrated = (await get(s)) as Asked;
+  const migrated = agentModel.parse(await get(s));
   expect(migrated.notes_asked).toEqual(["claude-code", "codex"]);
   expect(loadConfig().inboxAgentNotes).toEqual({
     offered: true,
@@ -438,7 +486,7 @@ test("a config from 0.28.18 (offered, no list): the agents that could take a not
 
   fake.install("codex", "gemini");
   await s.connectAgents();
-  const later = (await get(s)) as Asked;
+  const later = agentModel.parse(await get(s));
   expect(later.notes_asked).toEqual(["claude-code", "codex"]);
   expect(row(later, "gemini").note?.state).toBe("absent");
 });
@@ -458,11 +506,13 @@ test("a config from 0.28.18 whose person said yes: an agent with the note counts
     join(dataDir, "config.json"),
     JSON.stringify({ inboxAgentNotes: { offered: true } })
   );
-  const migrated = (await get(s)) as Asked;
+  const migrated = agentModel.parse(await get(s));
   expect(migrated.notes_asked).toEqual(["codex", "gemini"]);
-  const removed = (await (
-    await post(s, "/api/inbox/agents", { agent: "codex", note: false })
-  ).json()) as Asked;
+  const response18 = await post(s, "/api/inbox/agents", {
+    agent: "codex",
+    note: false,
+  });
+  const removed = agentModel.parse(await response18.json());
   expect(row(removed, "codex").note?.state).toBe("absent");
   expect(removed.notes_asked).toEqual(["codex", "gemini"]);
   expect(loadConfig().inboxAgentNotes?.asked).toEqual(["codex", "gemini"]);
@@ -472,15 +522,19 @@ test("a yes in Settings → Agents answers the dialog for that agent: removing t
   fake.install("codex");
   const s = await start();
   await s.connectAgents();
-  expect(((await get(s)) as Asked).notes_asked).toEqual([]);
-  const on = (await (
-    await post(s, "/api/inbox/agents", { agent: "codex", note: true })
-  ).json()) as Asked;
+  expect(agentModel.parse(await get(s)).notes_asked).toEqual([]);
+  const response19 = await post(s, "/api/inbox/agents", {
+    agent: "codex",
+    note: true,
+  });
+  const on = agentModel.parse(await response19.json());
   expect(on.error).toBeNull();
   expect(on.notes_asked).toEqual(["codex"]);
-  const off = (await (
-    await post(s, "/api/inbox/agents", { agent: "codex", note: false })
-  ).json()) as Asked;
+  const response20 = await post(s, "/api/inbox/agents", {
+    agent: "codex",
+    note: false,
+  });
+  const off = agentModel.parse(await response20.json());
   expect(row(off, "codex").note?.state).toBe("absent");
   expect(off.notes_asked).toEqual(["codex"]);
 });
@@ -492,9 +546,9 @@ test("a note already in an agent's file (written by hand or an older Inbox, no r
   await s.connectAgents();
   writeFileSync(
     join(fake.home, ".codex", "AGENTS.md"),
-    `Mine.\n\n${((await get(s)) as unknown as { note_text: string }).note_text}\n`
+    `Mine.\n\n${z.looseObject({ note_text: z.string() }).parse(await get(s)).note_text}\n`
   );
-  const model = (await get(s)) as Asked;
+  const model = agentModel.parse(await get(s));
   expect(row(model, "codex").note?.state).toBe("added");
   expect(model.notes_asked).toEqual(["codex"]);
   expect(loadConfig().inboxAgentNotes?.asked).toEqual(["codex"]);
@@ -504,24 +558,27 @@ test("a window older than the dialog (no asked list): the agents that can take a
   fake.install("codex");
   const s = await start();
   await s.connectAgents();
-  const answer = (await (
-    await post(s, "/api/inbox/agents/notes", { add: [] })
-  ).json()) as Asked;
+  const response21 = await post(s, "/api/inbox/agents/notes", { add: [] });
+  const answer = agentModel.parse(await response21.json());
   expect(answer.notes_asked).toEqual(["codex"]);
 });
 
 test("the answer's fields are checked", async () => {
   const s = await start();
-  expect(
-    (await post(s, "/api/inbox/agents/notes", { add: [], asked: ["vscode"] }))
-      .status
-  ).toBe(422);
-  expect(
-    (await post(s, "/api/inbox/agents/notes", { add: [], asked: "codex" }))
-      .status
-  ).toBe(422);
-  expect(
-    (await post(s, "/api/inbox/agents/notes", { add: [], seen: "yes" })).status
-  ).toBe(422);
+  const response22 = await post(s, "/api/inbox/agents/notes", {
+    add: [],
+    asked: ["vscode"],
+  });
+  expect(response22.status).toBe(422);
+  const response23 = await post(s, "/api/inbox/agents/notes", {
+    add: [],
+    asked: "codex",
+  });
+  expect(response23.status).toBe(422);
+  const response24 = await post(s, "/api/inbox/agents/notes", {
+    add: [],
+    seen: "yes",
+  });
+  expect(response24.status).toBe(422);
   expect(loadConfig().inboxAgentNotes).toBeUndefined();
 });

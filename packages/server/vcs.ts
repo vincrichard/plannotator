@@ -3,8 +3,6 @@ import {
   createGitProvider,
   createJjProvider,
   createVcsApi,
-  resolveAvailableDiffType,
-  resolveInitialDiffType,
 } from "@plannotator/shared/vcs-core";
 import type {
   DiffType,
@@ -35,17 +33,17 @@ const p4Provider: VcsProvider = {
 
   getContext: getP4Context,
 
-  runDiff(
+  async runDiff(
     diffType: DiffType,
     _defaultBranch: string,
     cwd?: string,
     _options?: GitDiffOptions
   ) {
-    return runP4Diff(diffType, cwd);
+    return await runP4Diff(diffType, cwd);
   },
 
-  getFileContents(diffType, _defaultBranch, filePath, _oldPath?, cwd?) {
-    return getP4FileContentsForDiff(diffType, filePath, cwd);
+  async getFileContents(diffType, _defaultBranch, filePath, _oldPath?, cwd?) {
+    return await getP4FileContentsForDiff(diffType, filePath, cwd);
   },
 };
 
@@ -56,26 +54,30 @@ const api = createVcsApi([
   p4Provider,
 ]);
 
-export const {
-  detectVcs,
-  detectManagedVcs,
-  vcsOwnsDiffType,
-  getVcsContext,
-  detectRemoteDefaultCompareTarget,
-  prepareLocalReviewDiff,
-  runVcsDiff,
-  getVcsFileContentsForDiff,
-  getVcsFileBytesForDiff,
-  getVcsDiffFingerprint,
-  canStageFiles,
-  stageFile,
-  unstageFile,
-  resolveVcsCwd,
-  vcsSupportsSnapshot,
-  materializeVcsSnapshot,
-} = api;
+export const detectVcs = api.detectVcs.bind(api);
+export const detectManagedVcs = api.detectManagedVcs.bind(api);
+export const vcsOwnsDiffType = api.vcsOwnsDiffType.bind(api);
+export const getVcsContext = api.getVcsContext.bind(api);
+export const detectRemoteDefaultCompareTarget =
+  api.detectRemoteDefaultCompareTarget.bind(api);
+export const prepareLocalReviewDiff = api.prepareLocalReviewDiff.bind(api);
+export const runVcsDiff = api.runVcsDiff.bind(api);
+export const getVcsFileContentsForDiff =
+  api.getVcsFileContentsForDiff.bind(api);
+export const getVcsFileBytesForDiff = api.getVcsFileBytesForDiff.bind(api);
+export const getVcsDiffFingerprint = api.getVcsDiffFingerprint.bind(api);
+export const canStageFiles = api.canStageFiles.bind(api);
+export const stageFile = api.stageFile.bind(api);
+export const unstageFile = api.unstageFile.bind(api);
+export const resolveVcsCwd = api.resolveVcsCwd.bind(api);
+export const vcsSupportsSnapshot = api.vcsSupportsSnapshot.bind(api);
+export const materializeVcsSnapshot = api.materializeVcsSnapshot.bind(api);
 
-export { resolveAvailableDiffType, resolveInitialDiffType, gitRuntime };
+export {
+  resolveAvailableDiffType,
+  resolveInitialDiffType,
+} from "@plannotator/shared/vcs-core";
+export { runtime as gitRuntime } from "./git";
 
 export type {
   DiffOption,

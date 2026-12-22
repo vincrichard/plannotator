@@ -15,11 +15,17 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields, defined } from "./test-values";
 import { getVcsContext, runVcsDiff } from "./vcs";
+
+const { join } = nodePath;
 
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
 const originalPort = process.env.PLANNOTATOR_PORT;
@@ -77,7 +83,7 @@ const initJjRepo = (): { repoDir: string; one: string; two: string } => {
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -85,7 +91,7 @@ const reservePort = async (): Promise<number> => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -133,7 +139,7 @@ describe("Commits panel in a jj review session", () => {
         const server = await startServer({
           rawPatch: diff.patch,
           gitRef: diff.label,
-          error: diff.error,
+          ...(diff.error === undefined ? {} : { error: diff.error }),
           diffType: "jj-current",
           gitContext,
           initialBase: gitContext.defaultBranch,
@@ -143,26 +149,40 @@ describe("Commits panel in a jj review session", () => {
         try {
           const rail = await fetch(`${server.url}/api/commits?limit=50`);
           expect(rail.status).toBe(200);
-          const page = (await rail.json()) as {
-            commits: { sha: string; subject: string }[];
-            hasMore: boolean;
-          };
+          const page = z
+            .looseObject({
+              commits: z
+                .looseObject({ sha: z.string(), subject: z.string() })
+                .array(),
+              hasMore: z.boolean(),
+            })
+            .parse(await rail.json());
           expect(page.commits.map((c) => c.subject)).toEqual([
             "feature two",
             "feature one",
             "base",
           ]);
-          expect(page.commits[0].sha).toBe(two);
+          expect(defined(page.commits[0]).sha).toBe(two);
 
-          const switched = (await fetch(`${server.url}/api/diff/switch`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ diffType: `jj-commit:${one}` }),
-          }).then((r) => r.json())) as {
-            diffType: string;
-            rawPatch: string;
-            commitInfo?: { sha: string; subject: string; body: string };
-          };
+          const switched = z
+            .looseObject({
+              diffType: z.string(),
+              rawPatch: z.string(),
+              commitInfo: z
+                .looseObject({
+                  sha: z.string(),
+                  subject: z.string(),
+                  body: z.string(),
+                })
+                .optional(),
+            })
+            .parse(
+              await fetch(`${server.url}/api/diff/switch`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ diffType: `jj-commit:${one}` }),
+              }).then(async (r) => fields(await r.json()))
+            );
           expect(switched.diffType).toBe(`jj-commit:${one}`);
           expect(switched.rawPatch).toContain("+one");
           expect(switched.rawPatch).not.toContain("base.txt");
@@ -175,12 +195,16 @@ describe("Commits panel in a jj review session", () => {
           // gitContext rides the response (the client keeps its own).
           expect("gitContext" in switched).toBe(false);
 
-          const expanded = (await fetch(
-            `${server.url}/api/file-content?path=one.txt`
-          ).then((r) => r.json())) as {
-            oldContent: string | null;
-            newContent: string | null;
-          };
+          const expanded = z
+            .looseObject({
+              oldContent: z.union([z.string(), z.literal(null)]),
+              newContent: z.union([z.string(), z.literal(null)]),
+            })
+            .parse(
+              await fetch(`${server.url}/api/file-content?path=one.txt`).then(
+                async (r) => fields(await r.json())
+              )
+            );
           expect(expanded).toEqual({ oldContent: null, newContent: "one\n" });
 
           // The auto-opened working copy must not freeze: open `@` (it has
@@ -195,31 +219,47 @@ describe("Commits panel in a jj review session", () => {
             "-T",
             "commit_id",
           ]);
-          const openedAt = (await fetch(`${server.url}/api/diff/switch`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ diffType: `jj-commit:${atBefore}` }),
-          }).then((r) => r.json())) as { diffType: string; snapshotId: string };
+          const openedAt = z
+            .looseObject({ diffType: z.string(), snapshotId: z.string() })
+            .parse(
+              await fetch(`${server.url}/api/diff/switch`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ diffType: `jj-commit:${atBefore}` }),
+              }).then(async (r) => fields(await r.json()))
+            );
           expect(openedAt.diffType).toBe(`jj-commit:${atBefore}`);
-          const freshBefore = (await fetch(
-            `${server.url}/api/diff/fresh?snapshot=${openedAt.snapshotId}`
-          ).then((r) => r.json())) as { fresh: boolean };
+          const freshBefore = z
+            .looseObject({ fresh: z.boolean() })
+            .parse(
+              await fetch(
+                `${server.url}/api/diff/fresh?snapshot=${openedAt.snapshotId}`
+              ).then(async (r) => fields(await r.json()))
+            );
           expect(freshBefore.fresh).toBe(true);
           // The baseline is captured fire-and-forget after the switch; let it land
           // before editing, or it would record the already-rewritten state.
           await Bun.sleep(750);
 
           writeFileSync(join(repoDir, "wip.txt"), "second\n");
-          const freshAfter = (await fetch(
-            `${server.url}/api/diff/fresh?snapshot=${openedAt.snapshotId}`
-          ).then((r) => r.json())) as { fresh: boolean };
+          const freshAfter = z
+            .looseObject({ fresh: z.boolean() })
+            .parse(
+              await fetch(
+                `${server.url}/api/diff/fresh?snapshot=${openedAt.snapshotId}`
+              ).then(async (r) => fields(await r.json()))
+            );
           expect(freshAfter.fresh).toBe(false);
 
-          const refreshed = (await fetch(`${server.url}/api/diff/switch`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ diffType: `jj-commit:${atBefore}` }),
-          }).then((r) => r.json())) as { diffType: string; rawPatch: string };
+          const refreshed = z
+            .looseObject({ diffType: z.string(), rawPatch: z.string() })
+            .parse(
+              await fetch(`${server.url}/api/diff/switch`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ diffType: `jj-commit:${atBefore}` }),
+              }).then(async (r) => fields(await r.json()))
+            );
           const atAfter = jj(repoDir, [
             "log",
             "--no-graph",
@@ -233,14 +273,18 @@ describe("Commits panel in a jj review session", () => {
           expect(refreshed.rawPatch).toContain("+second");
 
           // Leaving the detour: a normal jj diff type still switches.
-          const back = (await fetch(`${server.url}/api/diff/switch`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ diffType: "jj-current" }),
-          }).then((r) => r.json())) as {
-            diffType: string;
-            commitInfo?: unknown;
-          };
+          const back = z
+            .looseObject({
+              diffType: z.string(),
+              commitInfo: z.unknown().optional(),
+            })
+            .parse(
+              await fetch(`${server.url}/api/diff/switch`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ diffType: "jj-current" }),
+              }).then(async (r) => fields(await r.json()))
+            );
           expect(back.diffType).toBe("jj-current");
           expect(back.commitInfo).toBeUndefined();
         } finally {

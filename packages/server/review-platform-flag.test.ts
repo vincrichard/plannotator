@@ -18,10 +18,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH = "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n";
@@ -30,7 +32,7 @@ const tempDirs: string[] = [];
 let savedDataDir: string | undefined;
 let dataDirSaved = false;
 
-const useTempDataDir = (): void => {
+const setTempDataDir = (): void => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-review-platform-"));
   tempDirs.push(dir);
   if (!dataDirSaved) {
@@ -56,15 +58,15 @@ afterEach(() => {
 
 interface RunningReview {
   url: string;
-  stop(): void;
-  waitForDecision(): Promise<Record<string, unknown>>;
+  stop: () => void;
+  waitForDecision: () => Promise<Record<string, unknown>>;
 }
 
 const runtimes: { name: string; start: () => Promise<RunningReview> }[] = [
   {
     name: "Bun review",
-    start: () =>
-      startBunReviewServer({
+    start: async () =>
+      await startBunReviewServer({
         rawPatch: PATCH,
         gitRef: "HEAD",
         origin: "claude-code",
@@ -73,8 +75,8 @@ const runtimes: { name: string; start: () => Promise<RunningReview> }[] = [
   },
   {
     name: "Pi review",
-    start: () =>
-      startPiReviewServer({
+    start: async () =>
+      await startPiReviewServer({
         rawPatch: PATCH,
         gitRef: "HEAD",
         origin: "pi",
@@ -87,7 +89,7 @@ const decide = async (
   runtime: (typeof runtimes)[number],
   body: Record<string, unknown>
 ) => {
-  useTempDataDir();
+  setTempDataDir();
   const server = await runtime.start();
   try {
     const decision = server.waitForDecision();

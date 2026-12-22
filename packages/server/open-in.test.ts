@@ -9,11 +9,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import nodePath from "node:path";
 
+import { attempts } from "@plannotator/ai/types";
 import { resolveOpenInTarget } from "@plannotator/shared/html-assets-node";
 
 import { openFileInApp } from "./open-in";
+import { decimalPrefix } from "./routes";
+import { defined } from "./test-values";
+
+const { delimiter, join } = nodePath;
 
 // resolveOpenInTarget is the security boundary for POST /api/open-in: it decides
 // which absolute file a launch is allowed to touch. Real temp dirs/files are
@@ -129,7 +134,7 @@ const pgidOf = (pid: number): number => {
   const out = spawnSync("ps", ["-o", "pgid=", "-p", String(pid)], {
     encoding: "utf-8",
   });
-  return Number.parseInt(out.stdout.trim(), 10);
+  return decimalPrefix(out.stdout.trim());
 };
 
 const waitForPidFile = async (
@@ -137,11 +142,11 @@ const waitForPidFile = async (
   timeoutMs = 5000
 ): Promise<number> => {
   const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
+  for await (const _ of attempts(() => Date.now() - start < timeoutMs)) {
     try {
       const text = readFileSync(path, "utf-8").trim();
       if (text) {
-        return Number.parseInt(text, 10);
+        return decimalPrefix(text);
       }
     } catch {
       /* not written yet */
@@ -176,14 +181,14 @@ describe("openFileInApp launch semantics", () => {
 
         childPid = await waitForPidFile(pidFile);
         // The launcher is still running after we answered ok...
-        expect(() => process.kill(childPid!, 0)).not.toThrow();
+        expect(() => process.kill(defined(childPid), 0)).not.toThrow();
         // ...and in its OWN process group, so a signal aimed at this
         // process's group (agent cancelling the session, terminal close)
         // cannot take a cold-started editor down with it.
         expect(pgidOf(childPid)).not.toBe(pgidOf(process.pid));
       } finally {
         process.env.PATH = oldPath;
-        if (childPid != null) {
+        if (childPid !== undefined && childPid !== null) {
           try {
             process.kill(childPid, "SIGKILL");
           } catch {
@@ -211,7 +216,7 @@ describe("openFileInApp launch semantics", () => {
       try {
         const result = await openFileInApp(target, "vscode");
         expect(result.ok).toBe(false);
-        if (result.ok === false) {
+        if (!result.ok) {
           // Same failure shape as before the detach: exit code + stderr.
           expect(result.error).toContain("Failed to open");
           expect(result.error).toContain("exit 1");
@@ -253,7 +258,7 @@ describe("openFileInApp launch semantics", () => {
         childPid = await waitForPidFile(pidFile);
       } finally {
         process.env.PATH = oldPath;
-        if (childPid != null) {
+        if (childPid !== undefined && childPid !== null) {
           try {
             process.kill(childPid, "SIGKILL");
           } catch {

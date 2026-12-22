@@ -1,5 +1,7 @@
 import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
+import nodePath from "node:path";
+
+const { resolve, join } = nodePath;
 
 const ALLOWED_IMAGE_EXTENSIONS = new Set([
   "png",

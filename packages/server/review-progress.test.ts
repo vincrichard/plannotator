@@ -9,8 +9,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder } from "@plannotator/ai/types";
 import { contentHash } from "@plannotator/shared/draft";
 import {
   getGitContext,
@@ -23,10 +24,20 @@ import {
   reviewFileFingerprints,
   saveReviewProgress,
 } from "@plannotator/shared/review-progress";
+import { z } from "zod";
 
 import { startReviewServer as startPi } from "../../apps/pi-extension/server/server-review";
 import { startReviewServer as startBun } from "./review";
+import {
+  registerCases,
+  textValue,
+  strings,
+  defined,
+  fields,
+} from "./test-values";
 import { gitRuntime } from "./vcs";
+
+const { join } = nodePath;
 
 let root: string;
 let cwd: string;
@@ -52,7 +63,7 @@ beforeEach(() => {
       "PLANNOTATOR_REVIEW_PROGRESS",
     ]) {
       if (env[key] === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
         process.env[key] = env[key];
       }
@@ -94,7 +105,9 @@ const snapshot = async () => {
   const value = await captureReviewProgress(
     {
       patch: result.patch,
-      fileIdentities: result.fileIdentities,
+      ...(result.fileIdentities === undefined
+        ? {}
+        : { fileIdentities: result.fileIdentities }),
       diffType: "since-base",
       base: "main",
       cwd,
@@ -107,11 +120,39 @@ const snapshot = async () => {
   return value;
 };
 
-for (const [name, start] of [
-  ["Bun", startBun],
-  ["Pi", startPi],
-] as const) {
-  describe(`${name} durable review progress`, () => {
+const progress = async (url: string) => {
+  const response2 = await fetch(`${url}/api/diff`);
+  const diff = fields(await response2.json());
+  const endpoint = `${url}/api/review-progress?snapshot=${encodeURIComponent(textValue(diff.snapshotId))}`;
+  const response = await fetch(endpoint);
+  expect(response.status).toBe(200);
+  return { endpoint, data: fields(await response.json()) };
+};
+
+const mark = async (
+  p: Awaited<ReturnType<typeof progress>>,
+  paths: string[],
+  viewed = true
+) =>
+  await fetch(p.endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      key: p.data.key,
+      changes: paths.map((path) => ({
+        path,
+        viewed,
+        fingerprint: fields(p.data.fingerprints)[path],
+      })),
+    }),
+  });
+
+registerCases(
+  [
+    ["Bun", startBun],
+    ["Pi", startPi],
+  ] as const,
+  ([name, start]) => {
     const open = async () => {
       const gitContext = await getGitContext(gitRuntime, cwd);
       const diff = await runGitDiff(gitRuntime, "since-base", "main", cwd, {
@@ -122,154 +163,147 @@ for (const [name, start] of [
         gitRef: diff.label,
         diffType: "since-base",
         initialBase: "main",
-        initialFileIdentities: diff.fileIdentities,
+        ...(diff.fileIdentities === undefined
+          ? {}
+          : { initialFileIdentities: diff.fileIdentities }),
         gitContext,
         htmlContent: "<!doctype html><title>Review</title>",
       });
       servers.push(server);
       return server;
     };
-    const progress = async (url: string) => {
-      const diff = await (await fetch(`${url}/api/diff`)).json();
-      const endpoint = `${url}/api/review-progress?snapshot=${encodeURIComponent(diff.snapshotId)}`;
-      const response = await fetch(endpoint);
-      expect(response.status).toBe(200);
-      return { endpoint, data: await response.json() };
-    };
-    const mark = async (
-      p: Awaited<ReturnType<typeof progress>>,
-      paths: string[],
-      viewed = true
-    ) =>
-      await fetch(p.endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          key: p.data.key,
-          changes: paths.map((path) => ({
-            path,
-            viewed,
-            fingerprint: p.data.fingerprints[path],
-          })),
-        }),
-      });
 
-    test("PLANNOTATOR_REVIEW_PROGRESS=0 neither reads nor writes progress", async () => {
-      // A record from an earlier session must not be served while the opt-out is on.
-      const earlier = await snapshot();
-      saveReviewProgress(earlier, [
-        {
-          path: "a.txt",
-          viewed: true,
-          fingerprint: earlier.fingerprints["a.txt"],
-        },
-      ]);
-      const store = join(root, "data", "review-progress");
-      process.env.PLANNOTATOR_REVIEW_PROGRESS = "0";
-      const server = await open();
-      const diff = await (await fetch(`${server.url}/api/diff`)).json();
-      const endpoint = `${server.url}/api/review-progress?snapshot=${encodeURIComponent(diff.snapshotId)}`;
-      expect(await (await fetch(endpoint)).json()).toEqual({
-        available: false,
-      });
-      const post = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          key: "x",
-          changes: [{ path: "a.txt", viewed: true, fingerprint: "x" }],
-        }),
-      });
-      expect(await post.json()).toEqual({ available: false });
-      expect(
-        readdirSync(store, { recursive: true }).filter((name) =>
-          String(name).endsWith(".json")
-        )
-      ).toHaveLength(1);
-    });
-
-    test("submit, stop, edit one file and reopen: only the changed file is unviewed", async () => {
-      const first = await open();
-      const p = await progress(first.url);
-      expect(p.data.available).toBe(true);
-      expect((await mark(p, ["a.txt", "b.txt"])).status).toBe(200);
-      // Annotation drafts retain their existing decision-time deletion.
-      await fetch(`${first.url}/api/draft`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          codeAnnotations: [{ id: "note" }],
-          ts: Date.now(),
-        }),
-      });
-      expect(
-        (
-          await fetch(`${first.url}/api/feedback`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              feedback: "Please adjust B",
-              annotations: [],
-            }),
-          })
-        ).status
-      ).toBe(200);
-      await first.waitForDecision();
-      first.stop();
-      servers.splice(servers.indexOf(first), 1);
-      writeFileSync(join(cwd, "b.txt"), "adjusted\n");
-      const second = await open();
-      const restored = await progress(second.url);
-      expect(restored.data.viewedFiles).toEqual(["a.txt"]);
-      expect((await mark(restored, ["a.txt"], false)).status).toBe(200);
-      expect((await progress(second.url)).data).toMatchObject({
-        viewedFiles: [],
-        suppressedFiles: ["a.txt"],
-      });
-      const third = await open();
-      expect((await progress(third.url)).data.viewedFiles).toEqual([]);
-    });
-
-    test("view switches preserve their own progress and reject stale writes", async () => {
-      git("add", "a.txt");
-      const server = await open();
-      const initial = await progress(server.url);
-      await mark(initial, ["a.txt", "b.txt"]);
-      const switchTo = (diffType: string, hideWhitespace = false) =>
-        fetch(`${server.url}/api/diff/switch`, {
+    describe(`${name} durable review progress`, () => {
+      test("PLANNOTATOR_REVIEW_PROGRESS=0 neither reads nor writes progress", async () => {
+        // A record from an earlier session must not be served while the opt-out is on.
+        const earlier = await snapshot();
+        saveReviewProgress(earlier, [
+          {
+            path: "a.txt",
+            viewed: true,
+            fingerprint: defined(earlier.fingerprints["a.txt"]),
+          },
+        ]);
+        const store = join(root, "data", "review-progress");
+        process.env.PLANNOTATOR_REVIEW_PROGRESS = "0";
+        const server = await open();
+        const response3 = await fetch(`${server.url}/api/diff`);
+        const diff = fields(await response3.json());
+        const endpoint = `${server.url}/api/review-progress?snapshot=${encodeURIComponent(textValue(diff.snapshotId))}`;
+        const response4 = await fetch(endpoint);
+        expect(await response4.json()).toEqual({
+          available: false,
+        });
+        const post = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ diffType, base: "main", hideWhitespace }),
+          body: JSON.stringify({
+            key: "x",
+            changes: [{ path: "a.txt", viewed: true, fingerprint: "x" }],
+          }),
         });
-      expect((await switchTo("staged")).status).toBe(200);
-      expect((await progress(server.url)).data.viewedFiles).toEqual([]);
-      expect((await mark(initial, ["a.txt"])).status).toBe(409);
-      expect((await switchTo("since-base", true)).status).toBe(200);
-      expect((await progress(server.url)).data.viewedFiles.sort()).toEqual([
-        "a.txt",
-        "b.txt",
-      ]);
-      writeFileSync(join(cwd, "a.txt"), "new content\n");
-      await switchTo("since-base");
-      expect((await progress(server.url)).data.viewedFiles).toEqual(["b.txt"]);
-      const p = await progress(server.url);
-      const invalid = await fetch(p.endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          key: p.data.key,
-          changes: [{ path: "../escape", fingerprint: "x", viewed: true }],
-        }),
+        expect(await post.json()).toEqual({ available: false });
+        expect(
+          readdirSync(store, { recursive: true }).filter((entryName) =>
+            String(entryName).endsWith(".json")
+          )
+        ).toHaveLength(1);
       });
-      expect(invalid.status).toBe(400);
+
+      test("submit, stop, edit one file and reopen: only the changed file is unviewed", async () => {
+        const first = await open();
+        const p = await progress(first.url);
+        expect(p.data.available).toBe(true);
+        const response5 = await mark(p, ["a.txt", "b.txt"]);
+        expect(response5.status).toBe(200);
+        // Annotation drafts retain their existing decision-time deletion.
+        await fetch(`${first.url}/api/draft`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            codeAnnotations: [{ id: "note" }],
+            ts: Date.now(),
+          }),
+        });
+        const response6 = await fetch(`${first.url}/api/feedback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            feedback: "Please adjust B",
+            annotations: [],
+          }),
+        });
+        expect(response6.status).toBe(200);
+        await first.waitForDecision();
+        first.stop();
+        servers.splice(servers.indexOf(first), 1);
+        writeFileSync(join(cwd, "b.txt"), "adjusted\n");
+        const second = await open();
+        const restored = await progress(second.url);
+        expect(restored.data.viewedFiles).toEqual(["a.txt"]);
+        const response7 = await mark(restored, ["a.txt"], false);
+        expect(response7.status).toBe(200);
+        const result2 = await progress(second.url);
+        expect(result2.data).toMatchObject({
+          viewedFiles: [],
+          suppressedFiles: ["a.txt"],
+        });
+        const third = await open();
+        const result3 = await progress(third.url);
+        expect(result3.data.viewedFiles).toEqual([]);
+      });
+
+      test("view switches preserve their own progress and reject stale writes", async () => {
+        git("add", "a.txt");
+        const server = await open();
+        const initial = await progress(server.url);
+        await mark(initial, ["a.txt", "b.txt"]);
+        const switchTo = async (diffType: string, hideWhitespace = false) =>
+          await fetch(`${server.url}/api/diff/switch`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ diffType, base: "main", hideWhitespace }),
+          });
+        const response8 = await switchTo("staged");
+        expect(response8.status).toBe(200);
+        const result4 = await progress(server.url);
+        expect(result4.data.viewedFiles).toEqual([]);
+        const response9 = await mark(initial, ["a.txt"]);
+        expect(response9.status).toBe(409);
+        const response10 = await switchTo("since-base", true);
+        expect(response10.status).toBe(200);
+        const result5 = await progress(server.url);
+        expect(strings(result5.data.viewedFiles).toSorted()).toEqual([
+          "a.txt",
+          "b.txt",
+        ]);
+        writeFileSync(join(cwd, "a.txt"), "new content\n");
+        await switchTo("since-base");
+        const result6 = await progress(server.url);
+        expect(result6.data.viewedFiles).toEqual(["b.txt"]);
+        const p = await progress(server.url);
+        const invalid = await fetch(p.endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            key: p.data.key,
+            changes: [{ path: "../escape", fingerprint: "x", viewed: true }],
+          }),
+        });
+        expect(invalid.status).toBe(400);
+      });
     });
-  });
-}
+  }
+);
 
 test("committing preserves identities; another branch/worktree does not inherit marks", async () => {
   const before = await snapshot();
   saveReviewProgress(before, [
-    { path: "a.txt", fingerprint: before.fingerprints["a.txt"], viewed: true },
+    {
+      path: "a.txt",
+      fingerprint: defined(before.fingerprints["a.txt"]),
+      viewed: true,
+    },
   ]);
   git("add", ".");
   git("commit", "-m", "changes");
@@ -340,10 +374,18 @@ test("untracked, binary, mode and rename changes have content-sensitive identiti
 test("local unchecked/stale records override platform seeds; different file writes merge", async () => {
   const s = await snapshot();
   saveReviewProgress(s, [
-    { path: "a.txt", fingerprint: s.fingerprints["a.txt"], viewed: false },
+    {
+      path: "a.txt",
+      fingerprint: defined(s.fingerprints["a.txt"]),
+      viewed: false,
+    },
   ]);
   saveReviewProgress(s, [
-    { path: "b.txt", fingerprint: s.fingerprints["b.txt"], viewed: true },
+    {
+      path: "b.txt",
+      fingerprint: defined(s.fingerprints["b.txt"]),
+      viewed: true,
+    },
   ]);
   expect(loadReviewProgress(s, ["a.txt", "b.txt"])).toEqual({
     viewedFiles: ["b.txt"],
@@ -357,9 +399,9 @@ test("local unchecked/stale records override platform seeds; different file writ
 
 test("identity capture preserves rendered bytes and existing annotation draft keys", async () => {
   writeFileSync(join(cwd, "untracked.txt"), "new\n");
-  for (const abbreviation of ["7", "12"]) {
+  for await (const abbreviation of inOrder(["7", "12"])) {
     git("config", "core.abbrev", abbreviation);
-    for (const hideWhitespace of [false, true]) {
+    for await (const hideWhitespace of inOrder([false, true])) {
       const legacy = await runGitDiff(gitRuntime, "since-base", "main", cwd, {
         hideWhitespace,
       });
@@ -369,7 +411,7 @@ test("identity capture preserves rendered bytes and existing annotation draft ke
       });
       expect(captured.patch).toBe(legacy.patch);
       expect(contentHash(captured.patch)).toBe(contentHash(legacy.patch));
-      expect(Object.keys(captured.fileIdentities!)).toEqual([
+      expect(Object.keys(defined(captured.fileIdentities))).toEqual([
         "a.txt",
         "b.txt",
         "untracked.txt",
@@ -395,8 +437,8 @@ test("rebasing unchanged mode/rename patches over new base content invalidates m
   git("add", ".");
   git("commit", "-m", "metadata only");
   const before = await snapshot();
-  const beforePatch = (await runGitDiff(gitRuntime, "since-base", "main", cwd))
-    .patch;
+  const result7 = await runGitDiff(gitRuntime, "since-base", "main", cwd);
+  const beforePatch = result7.patch;
   expect(before.fingerprints["a.txt"]).toBeDefined();
   expect(before.fingerprints["renamed.txt"]).toBeDefined();
   saveReviewProgress(
@@ -416,9 +458,8 @@ test("rebasing unchanged mode/rename patches over new base content invalidates m
   git("switch", "feature");
   git("rebase", "main");
   const after = await snapshot();
-  expect((await runGitDiff(gitRuntime, "since-base", "main", cwd)).patch).toBe(
-    beforePatch
-  );
+  const result8 = await runGitDiff(gitRuntime, "since-base", "main", cwd);
+  expect(result8.patch).toBe(beforePatch);
   expect(after.fingerprints["a.txt"]).not.toBe(before.fingerprints["a.txt"]);
   expect(after.fingerprints["renamed.txt"]).not.toBe(
     before.fingerprints["renamed.txt"]
@@ -445,7 +486,7 @@ test("oversized untracked files stay bounded and cannot restore viewed marks", a
     captureFileIdentities: true,
   });
   expect(result.patch).toContain("large.bin");
-  expect(result.fileIdentities!["large.bin"]).toBeUndefined();
+  expect(defined(result.fileIdentities)["large.bin"]).toBeUndefined();
   expect(
     hashCalls.some((args) => args.some((arg) => arg.includes("large.bin")))
   ).toBe(false);
@@ -465,8 +506,8 @@ test("an edit between diff rendering and worktree identity capture cannot restor
     captureFileIdentities: true,
   });
   expect(result.patch).toContain("+after");
-  expect(result.fileIdentities!["a.txt"]).toBeUndefined();
-  expect(result.fileIdentities!["b.txt"]).toBeDefined();
+  expect(defined(result.fileIdentities)["a.txt"]).toBeUndefined();
+  expect(defined(result.fileIdentities)["b.txt"]).toBeDefined();
 });
 
 // Guards the batched identity capture (one `hash-object --stdin-paths` per
@@ -497,7 +538,7 @@ test("worktree identities are hashed in one batch and match the displayed index 
   const result = await runGitDiff(runtime, "uncommitted", "main", cwd, {
     captureFileIdentities: true,
   });
-  const ids = result.fileIdentities!;
+  const ids = defined(result.fileIdentities);
   for (const path of [
     "a.txt",
     "b.txt",
@@ -512,7 +553,9 @@ test("worktree identities are hashed in one batch and match the displayed index 
   }
   // Same identity a plain `git hash-object` (filters applied) gives the file.
   const crlfId = git("hash-object", "line.crlf");
-  expect(JSON.parse(ids["line.crlf"])[5]).toBe(crlfId);
+  expect(
+    z.array(z.unknown()).parse(JSON.parse(defined(ids["line.crlf"])))[5]
+  ).toBe(crlfId);
   expect(ids["new\nline.txt"]).toBeUndefined();
   expect(result.patch).toContain("new\\nline.txt");
   expect(calls.filter((args) => args.includes("--stdin-paths"))).toHaveLength(
@@ -536,7 +579,7 @@ test("workspace and non-Git reviews retain legacy draft persistence", async () =
     base: "main",
     cwd,
   };
-  for (const vcsType of ["jj", "p4", "gitbutler"]) {
+  for await (const vcsType of inOrder(["jj", "p4", "gitbutler"])) {
     expect(
       await captureReviewProgress({ ...input, vcsType }, gitRuntime.runGit)
     ).toBeNull();

@@ -30,18 +30,6 @@ import type {
   PRStackTree,
   PRListItem,
 } from "@plannotator/shared/pr-types";
-import {
-  parsePRUrl as parsePRUrlCore,
-  parseFileLevelComments as parseFileLevelCommentsCore,
-  parsePRReviewAction as parsePRReviewActionCore,
-  prRefFromMetadata,
-  getPlatformLabel,
-  getMRLabel,
-  getMRNumberLabel,
-  getDisplayRepo,
-  getCliName,
-  getCliInstallUrl,
-} from "@plannotator/shared/pr-types";
 
 export type {
   PRRef,
@@ -92,8 +80,8 @@ const runtime: PRRuntime = {
       stdin: "pipe",
     });
 
-    proc.stdin.write(input);
-    proc.stdin.end();
+    void proc.stdin.write(input);
+    void proc.stdin.end();
 
     const [stdout, stderr, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
@@ -108,55 +96,54 @@ const runtime: PRRuntime = {
 /** The Bun command runner, exported for non-PR CLI consumers (commit avatars). */
 export const prCommandRuntime: PRRuntime = runtime;
 
-export const parsePRUrl = parsePRUrlCore;
-export const parseFileLevelComments = parseFileLevelCommentsCore;
-export const parsePRReviewAction = parsePRReviewActionCore;
+export {
+  parsePRUrl,
+  parseFileLevelComments,
+  parsePRReviewAction,
+} from "@plannotator/shared/pr-types";
 
-export const checkPRAuth = (ref: PRRef): Promise<void> =>
-  checkAuthCore(runtime, ref);
+export const checkPRAuth = async (ref: PRRef): Promise<void> => {
+  await checkAuthCore(runtime, ref);
+};
 
-export const getPRUser = (ref: PRRef): Promise<string | null> =>
-  getUserCore(runtime, ref);
+export const getPRUser = async (ref: PRRef): Promise<string | null> =>
+  await getUserCore(runtime, ref);
 
-export function fetchPR(ref: PRRef): Promise<{
+export const fetchPR = async (
+  ref: PRRef
+): Promise<{
   metadata: PRMetadata;
   rawPatch: string;
   patchIncomplete?: boolean;
-}> {
-  return fetchPRCore(runtime, ref);
-}
+}> => await fetchPRCore(runtime, ref);
 
-export function fetchPRContext(ref: PRRef): Promise<PRContext> {
-  return fetchPRContextCore(runtime, ref);
-}
+export const fetchPRContext = async (ref: PRRef): Promise<PRContext> =>
+  await fetchPRContextCore(runtime, ref);
 
-export function fetchPRFileContent(
+export const fetchPRFileContent = async (
   ref: PRRef,
   sha: string,
   filePath: string
-): Promise<string | null> {
-  return fetchPRFileContentCore(runtime, ref, sha, filePath);
-}
+): Promise<string | null> =>
+  await fetchPRFileContentCore(runtime, ref, sha, filePath);
 
-export function fetchPRFileBytes(
+export const fetchPRFileBytes = async (
   ref: PRRef,
   sha: string,
   filePath: string,
   maxBytes: number
-) {
-  return fetchPRFileBytesCore(runtime, ref, sha, filePath, maxBytes);
-}
+) => await fetchPRFileBytesCore(runtime, ref, sha, filePath, maxBytes);
 
 /** Submit a review through the Bun command runtime. */
-export function submitPRReview(
+export const submitPRReview = async (
   ref: PRRef,
   headSha: string,
   action: PRReviewAction,
   body: string,
   fileComments: PRReviewFileComment[],
   fileLevelComments: PRReviewFileLevelComment[] = []
-): Promise<PRReviewSubmissionResult> {
-  return submitPRReviewCore(
+): Promise<PRReviewSubmissionResult> =>
+  await submitPRReviewCore(
     runtime,
     ref,
     headSha,
@@ -165,30 +152,26 @@ export function submitPRReview(
     fileComments,
     fileLevelComments
   );
-}
 
-export function fetchPRViewedFiles(
+export const fetchPRViewedFiles = async (
   ref: PRRef
-): Promise<Record<string, boolean>> {
-  return fetchPRViewedFilesCore(runtime, ref);
-}
+): Promise<Record<string, boolean>> =>
+  await fetchPRViewedFilesCore(runtime, ref);
 
-export function markPRFilesViewed(
+export const markPRFilesViewed = async (
   ref: PRRef,
   prNodeId: string,
   filePaths: string[],
   viewed: boolean
-): Promise<void> {
-  return markPRFilesViewedCore(runtime, ref, prNodeId, filePaths, viewed);
-}
+): Promise<void> => {
+  await markPRFilesViewedCore(runtime, ref, prNodeId, filePaths, viewed);
+};
 
-export function fetchPRStack(
+export const fetchPRStack = async (
   ref: PRRef,
   metadata: PRMetadata
-): Promise<PRStackTree | null> {
-  return fetchPRStackCore(runtime, ref, metadata);
-}
+): Promise<PRStackTree | null> =>
+  await fetchPRStackCore(runtime, ref, metadata);
 
-export function fetchPRList(ref: PRRef): Promise<PRListItem[]> {
-  return fetchPRListCore(runtime, ref);
-}
+export const fetchPRList = async (ref: PRRef): Promise<PRListItem[]> =>
+  await fetchPRListCore(runtime, ref);

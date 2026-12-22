@@ -15,17 +15,22 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { inOrder, attempts } from "@plannotator/ai/types";
 import type { InboxProjectRepo } from "@plannotator/core/inbox-types";
+import { hasValue } from "@plannotator/core/project";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
 import { createInboxRepoCache, readInboxProjectRepo } from "./inbox-repos";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
@@ -53,7 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -64,7 +69,7 @@ afterEach(async () => {
   }
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
@@ -87,17 +92,17 @@ const gitProject = (
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
   Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
-  if (origin) {
+  if (hasValue(origin)) {
     Bun.spawnSync(["git", "remote", "add", "origin", origin], { cwd: dir });
   }
   return dir;
 };
 
-async function send(
+const send = async (
   server: InboxServer,
   projectPath: string,
   body: string
-): Promise<string> {
+): Promise<string> => {
   const client = new Client({ name: "inbox-repos-test", version: "1.0.0" });
   await client.connect(
     new StreamableHTTPClientTransport(
@@ -105,14 +110,18 @@ async function send(
     )
   );
   clients.push(client);
-  const result = (await client.callTool({
-    name: "send_message",
-    arguments: { project_path: projectPath, body },
-  })) as {
-    structuredContent: { thread_id: string };
-  };
+  const result = z
+    .looseObject({
+      structuredContent: z.looseObject({ thread_id: z.string() }),
+    })
+    .parse(
+      await client.callTool({
+        name: "send_message",
+        arguments: { project_path: projectPath, body },
+      })
+    );
   return result.structuredContent.thread_id;
-}
+};
 
 const threadRepo = async (
   server: InboxServer,
@@ -121,11 +130,20 @@ const threadRepo = async (
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
-  return (
-    (await response.json()) as {
-      thread: { project: { repo?: InboxProjectRepo | null } };
-    }
-  ).thread.project.repo;
+  return z
+    .looseObject({
+      thread: z.looseObject({
+        project: z.looseObject({
+          repo: z
+            .union([
+              z.object({ display: z.string(), host: z.string().nullable() }),
+              z.literal(null),
+            ])
+            .optional(),
+        }),
+      }),
+    })
+    .parse(await response.json()).thread.project.repo;
 };
 
 /** The thread's repo once the background resolve has landed (a read never waits for git). */
@@ -133,7 +151,7 @@ const settledRepo = async (
   server: InboxServer,
   threadId: string
 ): Promise<InboxProjectRepo | null | undefined> => {
-  for (let i = 0; i < 100; i += 1) {
+  for await (const _ of attempts((i) => i < 100)) {
     const repo = await threadRepo(server, threadId);
     if (repo) {
       return repo;
@@ -192,14 +210,14 @@ test("an Inbox that starts on an existing store resolves its projects' remotes; 
   let returned = false;
   const second = await startInboxServer({
     dataDir,
-    readProjectRepo: (root) => {
-      reads.push({ root, afterStart: returned });
-      return readInboxProjectRepo(root);
+    readProjectRepo: async (currentRoot) => {
+      reads.push({ root: currentRoot, afterStart: returned });
+      return await readInboxProjectRepo(currentRoot);
     },
   });
   returned = true;
   servers.push(second);
-  for (let i = 0; i < 100 && reads.length === 0; i += 1) {
+  for await (const _ of attempts((i) => i < 100 && reads.length === 0)) {
     await Bun.sleep(10);
   }
   expect(reads).toEqual([{ root: platform, afterStart: true }]);
@@ -221,11 +239,13 @@ test("the cache runs at most four reads at once and queues the rest", async () =
       return { display: `acme/${root.slice(1)}`, host: "github.com" };
     },
   });
-  const roots = Array.from({ length: 12 }, (_, i) => `/p${i}`);
-  const answers = await Promise.all(roots.map((root) => cache.refresh(root)));
+  const projectRoots = Array.from({ length: 12 }, (_, i) => `/p${i}`);
+  const answers = await Promise.all(
+    projectRoots.map(async (root) => await cache.refresh(root))
+  );
   expect(peak).toBe(4);
   expect(answers.map((a) => a?.display)).toEqual(
-    roots.map((root) => `acme/${root.slice(1)}`)
+    projectRoots.map((root) => `acme/${root.slice(1)}`)
   );
 });
 
@@ -241,7 +261,7 @@ test("the cache answers without waiting, dedupes a running resolve, and refreshe
     now: () => clock,
     read: async (root) => {
       calls.push(root);
-      return answer;
+      return await Promise.resolve(answer);
     },
   });
   // Unknown: null now, one resolve started (a second read joins it).

@@ -15,11 +15,16 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
 import { getVcsContext } from "./vcs";
+
+const { join } = nodePath;
 
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
 const originalPort = process.env.PLANNOTATOR_PORT;
@@ -73,7 +78,7 @@ const initRepo = (): string => {
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -81,7 +86,7 @@ const reservePort = async (): Promise<number> => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -152,10 +157,10 @@ describe("POST /api/code-nav/hover", () => {
           body: JSON.stringify(HOVER_REQUEST),
         });
         expect(res.status).toBe(200);
-        const data = (await res.json()) as Record<string, unknown>;
+        const data = z.record(z.string(), z.unknown()).parse(await res.json());
 
         // The shape both runtimes owe the client, tier-independent.
-        expect(Object.keys(data).sort()).toEqual([
+        expect(Object.keys(data).toSorted()).toEqual([
           "alternateDefinition",
           "backend",
           "capped",
@@ -168,9 +173,10 @@ describe("POST /api/code-nav/hover", () => {
         ]);
         expect(data.source).toBe("search");
         expect(data.symbol).toBe("charge");
-        expect(typeof (data.stats as { elapsedMs: number }).elapsedMs).toBe(
-          "number"
-        );
+        expect(
+          typeof z.looseObject({ elapsedMs: z.number() }).parse(data.stats)
+            .elapsedMs
+        ).toBe("number");
 
         if (!hasRipgrep) {
           expect(data.backend).toBe("unavailable");
@@ -178,16 +184,24 @@ describe("POST /api/code-nav/hover", () => {
         }
 
         expect(data.backend).toBe("search");
-        const definition = data.definition as {
-          filePath: string;
-          line: number;
-          symbolKind: string | null;
-          signature: string | null;
-          signatureApproximate: boolean;
-          doc: string | null;
-          preview: { startLine: number; lines: string[] } | null;
-          otherCandidateCount: number;
-        };
+        const definition = z
+          .looseObject({
+            filePath: z.string(),
+            line: z.number(),
+            symbolKind: z.union([z.string(), z.literal(null)]),
+            signature: z.union([z.string(), z.literal(null)]),
+            signatureApproximate: z.boolean(),
+            doc: z.union([z.string(), z.literal(null)]),
+            preview: z.union([
+              z.looseObject({
+                startLine: z.number(),
+                lines: z.string().array(),
+              }),
+              z.literal(null),
+            ]),
+            otherCandidateCount: z.number(),
+          })
+          .parse(data.definition);
         expect(definition.filePath).toBe("pay.js");
         expect(definition.line).toBe(2);
         expect(definition.symbolKind).toBe("function");

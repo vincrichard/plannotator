@@ -24,11 +24,17 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields } from "./test-values";
 import { getVcsContext } from "./vcs";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH = "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n";
@@ -55,7 +61,7 @@ const useTempDataDir = (): void => {
 
 const reservePiPort = async () => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -63,7 +69,7 @@ const reservePiPort = async () => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -94,11 +100,11 @@ const initRepo = (): string => {
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
-    delete savedEnv[key];
+    Reflect.deleteProperty(savedEnv, key);
   }
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
@@ -123,15 +129,19 @@ for (const [runtime, startServer] of [
         htmlContent: MINIMAL_HTML,
       });
       try {
-        const diff = (await fetch(`${server.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          sourceKind?: string;
-          diffType?: string;
-          gitContext?: unknown;
-          repoInfo?: unknown;
-          rawPatch?: string;
-        };
+        const diff = z
+          .looseObject({
+            sourceKind: z.string().optional(),
+            diffType: z.string().optional(),
+            gitContext: z.unknown().optional(),
+            repoInfo: z.unknown().optional(),
+            rawPatch: z.string().optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(diff.sourceKind).toBe("patch");
         expect(diff.diffType).toBe("static-patch");
         expect(diff.gitContext).toBeUndefined();
@@ -165,9 +175,16 @@ for (const [runtime, startServer] of [
         });
         expect(openIn.status).toBe(400);
 
-        const apps = (await fetch(`${server.url}/api/open-in/apps`).then((r) =>
-          r.json()
-        )) as { available?: boolean; apps?: unknown[] };
+        const apps = z
+          .looseObject({
+            available: z.boolean().optional(),
+            apps: z.unknown().array().optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/open-in/apps`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(apps.available).toBe(false);
         expect(apps.apps).toEqual([]);
       } finally {
@@ -191,11 +208,13 @@ for (const [runtime, startServer] of [
         htmlContent: MINIMAL_HTML,
       });
       try {
-        const diff = (await fetch(`${server.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          sourceKind?: string;
-        };
+        const diff = z
+          .looseObject({ sourceKind: z.string().optional() })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         // Absent, not "vcs": the advert is add-only, so an old client that
         // never reads the field sees a byte-identical payload.
         expect(diff.sourceKind).toBeUndefined();

@@ -1,3 +1,5 @@
+import { hasValue, requireRecord, required } from "@plannotator/core/project";
+
 /**
  * Lossless edits of a plain-JSON file: add or remove ONE member, touching no
  * other byte of the file (inbox-agents.ts, for `~/.cursor/mcp.json` and
@@ -33,9 +35,12 @@ interface ObjectSpan {
   members: Member[];
 }
 
-class ScanError extends Error {}
+class ScanError extends Error {
+  override name = "ScanError";
+}
 
-const skipWs = (t: string, i: number): number => {
+const skipWs = (t: string, offset: number): number => {
+  let i = offset;
   while (
     i < t.length &&
     (t[i] === " " || t[i] === "\t" || t[i] === "\n" || t[i] === "\r")
@@ -45,7 +50,8 @@ const skipWs = (t: string, i: number): number => {
   return i;
 };
 
-const scanString = (t: string, i: number): number => {
+const scanString = (t: string, offset: number): number => {
+  let i = offset;
   if (t[i] !== '"') {
     throw new ScanError("expected a string");
   }
@@ -62,7 +68,8 @@ const scanString = (t: string, i: number): number => {
   throw new ScanError("unterminated string");
 };
 
-const scanObject = (t: string, i: number): ObjectSpan => {
+const scanObject = (t: string, offset: number): ObjectSpan => {
+  let i = offset;
   const open = i;
   i = skipWs(t, i + 1);
   const members: Member[] = [];
@@ -72,7 +79,10 @@ const scanObject = (t: string, i: number): ObjectSpan => {
   for (;;) {
     const start = i;
     const keyEnd = scanString(t, i);
-    const key = JSON.parse(t.slice(start, keyEnd)) as string;
+    const key: unknown = JSON.parse(t.slice(start, keyEnd));
+    if (typeof key !== "string") {
+      throw new ScanError("expected a string");
+    }
     i = skipWs(t, keyEnd);
     if (t[i] !== ":") {
       throw new ScanError("expected a colon");
@@ -92,7 +102,8 @@ const scanObject = (t: string, i: number): ObjectSpan => {
   }
 };
 
-function scanValue(t: string, i: number): number {
+const scanValue = (t: string, offset: number): number => {
+  let i = offset;
   const c = t[i];
   if (c === "{") {
     return scanObject(t, i).close + 1;
@@ -125,7 +136,7 @@ function scanValue(t: string, i: number): number {
     throw new ScanError("unexpected character");
   }
   return i + literal[0].length;
-}
+};
 
 /** The objects on `path` from the root: [root, root[path[0]], …]; the last may be missing. */
 const walk = (
@@ -147,7 +158,7 @@ const walk = (
     if (named.length > 1) {
       return { error: `it has "${segment}" twice` };
     }
-    const member = named[0];
+    const [member] = named;
     if (!member) {
       return { chain, missingAt: depth };
     }
@@ -162,14 +173,20 @@ const walk = (
 /** The whitespace at the start of the line holding `index`. */
 const lineIndent = (t: string, index: number): string => {
   const lineStart = t.lastIndexOf("\n", index - 1) + 1;
-  return /^[ \t]*/u.exec(t.slice(lineStart))![0];
+  return required(/^[ \t]*/u.exec(t.slice(lineStart)))[0];
 };
 
 /** The file's indent unit: its first indented line, else two spaces. */
 const indentUnit = (t: string): string => {
-  const match = /\n([ \t]+)\S/u.exec(t);
+  const match = /\n(?<capture1>[ \t]+)\S/u.exec(t);
   const indent = match?.[1];
-  return indent === undefined ? "  " : indent.includes("\t") ? "\t" : indent;
+  if (indent === undefined) {
+    return "  ";
+  }
+  if (indent.includes("\t")) {
+    return "\t";
+  }
+  return indent;
 };
 
 /** `value` as JSON whose lines after the first are indented by `indent` (pretty) or on one line (compact), with `nl` line endings. */
@@ -202,8 +219,8 @@ const insertMember = (
 ): string => {
   const nl = newlineOf(t);
   const keyText = JSON.stringify(key);
-  const first = span.members[0];
-  const last = span.members[span.members.length - 1];
+  const [first] = span.members;
+  const last = span.members.at(-1);
   if (first && last) {
     const sep = t.slice(span.open + 1, first.start);
     const colon = t.slice(scanString(t, first.start), first.valueStart);
@@ -225,24 +242,24 @@ const insertMember = (
 const sameJson = (a: unknown, b: unknown): boolean =>
   JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
 
-function sortKeys(value: unknown): unknown {
+const sortKeys = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(sortKeys);
   }
-  if (value && typeof value === "object") {
+  if (hasValue(value) && typeof value === "object") {
     return Object.fromEntries(
       Object.keys(value)
-        .sort()
-        .map((k) => [k, sortKeys((value as Record<string, unknown>)[k])])
+        .toSorted()
+        .map((k) => [k, sortKeys(requireRecord(value)[k])])
     );
   }
   return value;
-}
+};
 
 const prepare = (
   text: string
 ): { bom: string; body: string; start: number } | { error: string } => {
-  const bom = text.charCodeAt(0) === 0xfe_ff ? "﻿" : "";
+  const bom = (text.codePointAt(0) ?? Number.NaN) === 0xfe_ff ? "﻿" : "";
   const body = bom ? text.slice(1) : text;
   try {
     JSON.parse(body);
@@ -261,7 +278,7 @@ export const addJsonMember = (
 ): JsonEdit => {
   if (!text.trim()) {
     let next: unknown = { [key]: value };
-    for (const name of [...path].reverse()) {
+    for (const name of [...path].toReversed()) {
       next = { [name]: next };
     }
     return {
@@ -285,7 +302,7 @@ export const addJsonMember = (
     const lf = prep.body;
     const scanned = found;
     if (scanned.missingAt === null) {
-      const target = scanned.chain[scanned.chain.length - 1];
+      const target = scanned.chain.at(-1);
       if (!target) {
         return { ok: false, reason: "it is not plain JSON" };
       }
@@ -304,7 +321,7 @@ export const addJsonMember = (
         return { ok: false, reason: "it is not plain JSON" };
       }
       let nested: unknown = { [key]: value };
-      for (const name of path.slice(scanned.missingAt + 1).reverse()) {
+      for (const name of path.slice(scanned.missingAt + 1).toReversed()) {
         nested = { [name]: nested };
       }
       out = insertMember(lf, missingTarget, missingKey, nested, unit);
@@ -317,11 +334,11 @@ export const addJsonMember = (
     };
   }
   // The edit must be exactly the one member: anything else is refused.
-  const before = JSON.parse(prep.body) as Record<string, unknown>;
+  const before = requireRecord(JSON.parse(prep.body));
   let parent: Record<string, unknown> = before;
   for (const name of path) {
     parent[name] ??= {};
-    parent = parent[name] as Record<string, unknown>;
+    parent = requireRecord(parent[name]);
   }
   parent[key] = value;
   let after: unknown;
@@ -358,7 +375,7 @@ export const removeJsonMember = (
     if (found.missingAt !== null) {
       return { ok: true, text, changed: false };
     }
-    const target = found.chain[found.chain.length - 1];
+    const target = found.chain.at(-1);
     if (!target) {
       return { ok: false, reason: "it is not plain JSON" };
     }
@@ -375,7 +392,7 @@ export const removeJsonMember = (
     }
     const t = prep.body;
     const prevMember = index > 0 ? target.members[index - 1] : undefined;
-    const secondMember = target.members[1];
+    const [, secondMember] = target.members;
     if (target.members.length === 1) {
       out = `${t.slice(0, target.open + 1)}${t.slice(target.close)}`;
     } else if (prevMember) {
@@ -392,12 +409,12 @@ export const removeJsonMember = (
         error instanceof ScanError ? "it is not plain JSON" : String(error),
     };
   }
-  const before = JSON.parse(prep.body) as Record<string, unknown>;
+  const before = requireRecord(JSON.parse(prep.body));
   let parent: Record<string, unknown> = before;
   for (const name of path) {
-    parent = parent[name] as Record<string, unknown>;
+    parent = requireRecord(parent[name]);
   }
-  delete parent[key];
+  Reflect.deleteProperty(parent, key);
   let after: unknown;
   try {
     after = JSON.parse(out);

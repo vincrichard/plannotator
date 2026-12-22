@@ -14,9 +14,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
-import type { InboxUpdate } from "@plannotator/core/inbox-types";
+import { inOrder, attempts, fromCallback } from "@plannotator/ai/types";
 import { loadConfig, saveConfig } from "@plannotator/shared/config";
 import { InboxStore } from "@plannotator/shared/inbox/store";
 import {
@@ -25,11 +25,15 @@ import {
   writeUpdateState,
 } from "@plannotator/shared/update-check";
 import type { FetchReleaseResult } from "@plannotator/shared/update-check";
+import { z } from "zod";
 
 import type { InstallerLaunch } from "./auto-update";
 import { inboxUsedBefore, startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
 import { deriveInboxUpdate } from "./inbox-updates";
+import { fields, rows, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const NOW = Date.now();
 const BODY = [
@@ -92,22 +96,22 @@ const latest =
   (tag = "v0.28.12"): (() => Promise<FetchReleaseResult>) =>
   async () => {
     fetches += 1;
-    return {
+    return await Promise.resolve({
       ok: true,
       release: { tag, publishedAt: "2026-10-11T00:00:00Z", body: BODY },
-    };
+    });
   };
 
 /** A release by its tag, with notes (the What's new link's fetch). */
 const tagged =
-  (): ((version: string) => Promise<FetchReleaseResult>) =>
-  async (version) => ({
-    ok: true,
-    release: {
-      tag: `v${version}`,
-      body: `## What's New in v${version}\n\nNotes for ${version}.\n\n## Install / Update\n`,
-    },
-  });
+  (): ((version: string) => Promise<FetchReleaseResult>) => async (version) =>
+    await Promise.resolve({
+      ok: true,
+      release: {
+        tag: `v${version}`,
+        body: `## What's New in v${version}\n\nNotes for ${version}.\n\n## Install / Update\n`,
+      },
+    });
 
 const start = async (
   overrides: Parameters<typeof startInboxServer>[0] = {}
@@ -132,12 +136,16 @@ const start = async (
   return server;
 };
 
-const health = async (server: InboxServer) =>
-  (
-    (await (
-      await fetch(`http://127.0.0.1:${server.port}/api/inbox/health`)
-    ).json()) as { update: InboxUpdate | null }
-  ).update;
+const health = async (server: InboxServer) => {
+  const response19 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/health`
+  );
+  return z
+    .looseObject({
+      update: z.union([z.looseObject({ state: z.string() }), z.literal(null)]),
+    })
+    .parse(await response19.json()).update;
+};
 
 const waitFor = async <T>(
   read: () => Promise<T>,
@@ -146,20 +154,20 @@ const waitFor = async <T>(
 ): Promise<T> => {
   const deadline = Date.now() + ms;
   let value = await read();
-  while (!ok(value) && Date.now() < deadline) {
+  for await (const _ of attempts(() => !ok(value) && Date.now() < deadline)) {
     await Bun.sleep(25);
     value = await read();
   }
   return value;
 };
 
-const post = (
+const post = async (
   server: InboxServer,
   path: string,
   body: unknown = {},
   headers: Record<string, string> = {}
 ) =>
-  fetch(`http://127.0.0.1:${server.port}${path}`, {
+  await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
@@ -169,7 +177,7 @@ describe("the sidebar button", () => {
   test("appears as soon as an update is AVAILABLE (a newer release, nothing installed), from one check", async () => {
     const server = await start();
     const update = await waitFor(
-      () => health(server),
+      async () => await health(server),
       (u) => u !== null
     );
     expect(update).toMatchObject({
@@ -183,9 +191,10 @@ describe("the sidebar button", () => {
     await Bun.sleep(200);
     expect(fetches).toBe(1);
     // The list model carries the same, for the page's first paint.
-    const list = await (
-      await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads`)
-    ).json();
+    const response = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads`
+    );
+    const list = fields(await response.json());
     expect(list.update).toMatchObject({
       state: "available",
       version: "0.28.12",
@@ -222,18 +231,21 @@ describe("the sidebar button", () => {
         fetchRelease: latest(),
         isManaged: () => false,
         listSessions: () => [],
-        launchInstaller: (l) => void launches.push(l),
+        launchInstaller: (l) => {
+          launches.push(l);
+        },
       },
     });
     expect(
       await waitFor(
-        () => health(server),
+        async () => await health(server),
         (u) => u !== null
       )
     ).toMatchObject({ state: "available", action: "copy" });
     const refused = await post(server, "/api/inbox/update");
     expect(refused.status).toBe(409);
-    expect((await refused.json()).code).toBe("update_unmanaged");
+    const payload = fields(await refused.json());
+    expect(payload.code).toBe("update_unmanaged");
     expect(launches).toHaveLength(0);
   });
 });
@@ -242,18 +254,20 @@ describe("Update now", () => {
   test("runs the install script once; a second press while it runs is refused", async () => {
     const server = await start();
     await waitFor(
-      () => health(server),
+      async () => await health(server),
       (u) => u !== null
     );
     const first = await post(server, "/api/inbox/update");
     expect(first.status).toBe(200);
-    expect((await first.json()).update).toMatchObject({
+    const payload2 = fields(await first.json());
+    expect(payload2.update).toMatchObject({
       state: "updating",
       version: "0.28.12",
     });
     const second = await post(server, "/api/inbox/update");
     expect(second.status).toBe(409);
-    expect((await second.json()).code).toBe("update_locked");
+    const payload3 = fields(await second.json());
+    expect(payload3.code).toBe("update_locked");
     expect(launches.map((l) => l.version)).toEqual(["v0.28.12"]);
     expect(readUpdateState(dataDir).pending).toMatchObject({
       version: "0.28.12",
@@ -264,16 +278,17 @@ describe("Update now", () => {
   test("a tab left open on an older Inbox (another serverSession) gets 409 and starts nothing", async () => {
     const server = await start();
     await waitFor(
-      () => health(server),
+      async () => await health(server),
       (u) => u !== null
     );
-    for (const path of [
+    for await (const path of inOrder([
       "/api/inbox/update",
       "/api/inbox/update/snooze",
       "/api/inbox/update/check",
-    ]) {
+    ])) {
       const res = await post(server, path, { serverSession: "0".repeat(32) });
-      expect([path, res.status, (await res.json()).code]).toEqual([
+      const payload4 = fields(await res.json());
+      expect([path, res.status, payload4.code]).toEqual([
         path,
         409,
         "session_mismatch",
@@ -286,19 +301,16 @@ describe("Update now", () => {
   test("a cross-site page cannot start it", async () => {
     const server = await start();
     await waitFor(
-      () => health(server),
+      async () => await health(server),
       (u) => u !== null
     );
-    expect(
-      (
-        await post(
-          server,
-          "/api/inbox/update",
-          {},
-          { Origin: "https://evil.example" }
-        )
-      ).status
-    ).toBe(403);
+    const response2 = await post(
+      server,
+      "/api/inbox/update",
+      {},
+      { Origin: "https://evil.example" }
+    );
+    expect(response2.status).toBe(403);
     expect(launches).toHaveLength(0);
   });
 
@@ -317,7 +329,7 @@ describe("Update now", () => {
     const background = await start();
     expect(
       await waitFor(
-        () => health(background),
+        async () => await health(background),
         (u) => u !== null
       )
     ).toMatchObject({ state: "available" });
@@ -337,13 +349,14 @@ describe("Update now", () => {
     const person = await start();
     expect(
       await waitFor(
-        () => health(person),
+        async () => await health(person),
         (u) => u !== null
       )
     ).toMatchObject({ state: "failed", version: "0.28.12" });
-    const details = await (
-      await fetch(`http://127.0.0.1:${person.port}/api/inbox/update`)
-    ).json();
+    const response3 = await fetch(
+      `http://127.0.0.1:${person.port}/api/inbox/update`
+    );
+    const details = fields(await response3.json());
     expect(details.failure).toMatchObject({ exit_code: 1 });
   });
 });
@@ -352,10 +365,11 @@ describe("Remind me tomorrow, Settings, What's new", () => {
   test("Remind me tomorrow hides the button for this version, server-side", async () => {
     const server = await start();
     await waitFor(
-      () => health(server),
+      async () => await health(server),
       (u) => u !== null
     );
-    expect((await post(server, "/api/inbox/update/snooze")).status).toBe(200);
+    const response4 = await post(server, "/api/inbox/update/snooze");
+    expect(response4.status).toBe(200);
     expect(await health(server)).toBeNull();
     expect(readUpdateState(dataDir).snooze?.version).toBe("0.28.12");
   });
@@ -363,25 +377,27 @@ describe("Remind me tomorrow, Settings, What's new", () => {
   test("the dialog's checkbox writes autoUpdate to config.json; the notices switch writes updateCheck", async () => {
     const server = await start();
     await waitFor(
-      () => health(server),
+      async () => await health(server),
       (u) => u !== null
     );
     const saved = await post(server, "/api/inbox/settings", {
       auto_update: true,
     });
     expect(saved.status).toBe(200);
-    expect((await saved.json()).updates.auto_update).toEqual({
+    const payload5 = fields(await saved.json());
+    expect(fields(payload5.updates).auto_update).toEqual({
       on: true,
       env: null,
     });
     expect(loadConfig().autoUpdate).toBe(true);
-    expect(
-      (await post(server, "/api/inbox/settings", { auto_update: "yes" })).status
-    ).toBe(422);
-    expect(
-      (await post(server, "/api/inbox/settings", { update_check: false }))
-        .status
-    ).toBe(200);
+    const response5 = await post(server, "/api/inbox/settings", {
+      auto_update: "yes",
+    });
+    expect(response5.status).toBe(422);
+    const response6 = await post(server, "/api/inbox/settings", {
+      update_check: false,
+    });
+    expect(response6.status).toBe(200);
     expect(loadConfig().updateCheck).toBe(false);
     expect(await health(server)).toBeNull();
   });
@@ -389,49 +405,68 @@ describe("Remind me tomorrow, Settings, What's new", () => {
   test("What's new: the notes, and the releases skipped in between", async () => {
     const server = await start();
     await waitFor(
-      () => health(server),
+      async () => await health(server),
       (u) => u !== null
     );
-    const notes = await (
-      await fetch(
-        `http://127.0.0.1:${server.port}/api/inbox/whats-new?version=0.28.12`
-      )
-    ).json();
+    const response7 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/whats-new?version=0.28.12`
+    );
+    const notes = fields(await response7.json());
     expect(notes).toMatchObject({
       version: "0.28.12",
       current: "0.28.10",
       notes: "A patch release for the Inbox.",
     });
-    expect(notes.skipped.map((h: { version: string }) => h.version)).toEqual([
-      "0.28.11",
-    ]);
-    expect(
-      (
-        await fetch(
-          `http://127.0.0.1:${server.port}/api/inbox/whats-new?version=../x`
-        )
-      ).status
-    ).toBe(404);
+    expect(rows(notes.skipped).map((h) => h.version)).toEqual(["0.28.11"]);
+    const response8 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/whats-new?version=../x`
+    );
+    expect(response8.status).toBe(404);
   });
 
   test("the first start on a newer version than the last one offers What's new for that run", async () => {
     writeUpdateState({ inboxVersion: "0.28.9" }, dataDir);
     const server = await start();
-    const list = await (
-      await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads`)
-    ).json();
+    const response9 = await fetch(
+      `http://127.0.0.1:${server.port}/api/inbox/threads`
+    );
+    const list = fields(await response9.json());
     expect(list.updated).toBe("0.28.10");
     server.stop();
     const again = await start();
-    expect(
-      (
-        await (
-          await fetch(`http://127.0.0.1:${again.port}/api/inbox/threads`)
-        ).json()
-      ).updated
-    ).toBeNull();
+    const response10 = await fetch(
+      `http://127.0.0.1:${again.port}/api/inbox/threads`
+    );
+    const payload6 = fields(await response10.json());
+    expect(payload6.updated).toBeNull();
   });
 });
+
+const whatsNew = async (server: InboxServer, version: string) =>
+  await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/whats-new?version=${version}`
+  );
+
+const listUpdated = async (server: InboxServer) => {
+  const response20 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/threads`
+  );
+  return z
+    .looseObject({ updated: z.union([z.string(), z.literal(null)]) })
+    .parse(await response20.json()).updated;
+};
+
+/** The real tag fetch (no fetchReleaseTag stub). */
+const startReal = async (extra: { whatsNewWaitMs?: number } = {}) =>
+  await start({
+    updates: {
+      fetchRelease: latest(),
+      isManaged: () => true,
+      listSessions: () => [],
+      launchInstaller: () => {},
+      ...extra,
+    },
+  });
 
 describe("What's new for a version installed outside the Inbox (no notes saved)", () => {
   // A fake release API on loopback, reached the way the Inbox reaches GitHub
@@ -451,14 +486,14 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
     api = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      fetch(req) {
+      async fetch(req) {
         const path = new URL(req.url).pathname;
-        const m = /\/releases\/tags\/v(\d+\.\d+\.\d+)$/u.exec(path);
+        const m = /\/releases\/tags\/v(?<capture1>\d+\.\d+\.\d+)$/u.exec(path);
         if (!m) {
           return new Response("not found", { status: 404 });
         }
-        tagRequests.push(m[1]);
-        return answer(m[1]);
+        tagRequests.push(defined(m[1]));
+        return await answer(defined(m[1]));
       },
     });
     savedUrl = process.env.PLANNOTATOR_UPDATE_API_URL;
@@ -468,35 +503,13 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
   });
 
   afterEach(() => {
-    api.stop(true);
+    void api.stop(true);
     if (savedUrl === undefined) {
       delete process.env.PLANNOTATOR_UPDATE_API_URL;
     } else {
       process.env.PLANNOTATOR_UPDATE_API_URL = savedUrl;
     }
   });
-
-  /** The real tag fetch (no fetchReleaseTag stub). */
-  const startReal = (extra: { whatsNewWaitMs?: number } = {}) =>
-    start({
-      updates: {
-        fetchRelease: latest(),
-        isManaged: () => true,
-        listSessions: () => [],
-        launchInstaller: () => {},
-        ...extra,
-      },
-    });
-  const listUpdated = async (server: InboxServer) =>
-    (
-      (await (
-        await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads`)
-      ).json()) as { updated: string | null }
-    ).updated;
-  const whatsNew = (server: InboxServer, version: string) =>
-    fetch(
-      `http://127.0.0.1:${server.port}/api/inbox/whats-new?version=${version}`
-    );
 
   test("the link shows, and the page gets the notes fetched by the release's tag, asked once", async () => {
     const server = await startReal();
@@ -508,7 +521,8 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
       current: "0.28.10",
       notes: "What 0.28.10 brings.",
     });
-    expect((await whatsNew(server, "0.28.10")).status).toBe(200);
+    const response11 = await whatsNew(server, "0.28.10");
+    expect(response11.status).toBe(200);
     expect(tagRequests).toEqual(["0.28.10"]);
     expect(await listUpdated(server)).toBe("0.28.10");
   });
@@ -519,7 +533,8 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
     expect(await listUpdated(server)).toBeNull();
     const res = await whatsNew(server, "0.28.10");
     expect(res.status).toBe(404);
-    expect((await res.json()).code).toBe("notes_not_found");
+    const payload7 = fields(await res.json());
+    expect(payload7.code).toBe("notes_not_found");
     // a few health ticks
     await Bun.sleep(150);
     expect(tagRequests).toEqual([]);
@@ -533,9 +548,9 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
     );
     const server = await startReal();
     expect(await listUpdated(server)).toBe("0.28.10");
-    expect((await (await whatsNew(server, "0.28.10")).json()).notes).toBe(
-      "Saved before."
-    );
+    const response12 = await whatsNew(server, "0.28.10");
+    const payload8 = fields(await response12.json());
+    expect(payload8.notes).toBe("Saved before.");
     expect(tagRequests).toEqual([]);
   });
 
@@ -544,11 +559,12 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
     const server = await startReal();
     expect(
       await waitFor(
-        () => listUpdated(server),
+        async () => await listUpdated(server),
         (v) => v === null
       )
     ).toBeNull();
-    expect((await whatsNew(server, "0.28.10")).status).toBe(404);
+    const response13 = await whatsNew(server, "0.28.10");
+    expect(response13.status).toBe(404);
     // One attempt, then the 6 h back-off: the tick and the route ask no more.
     await Bun.sleep(150);
     expect(tagRequests).toEqual(["0.28.10"]);
@@ -556,7 +572,9 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
 
   test("a slow answer: the route says notes_loading, and the next ask gets the notes", async () => {
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
+    const gate = fromCallback((resolve) => {
+      release = resolve;
+    });
     answer = async (version) => {
       await gate;
       return Response.json({
@@ -568,10 +586,14 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
     const first = await whatsNew(server, "0.28.10");
     expect(first.status).toBe(503);
     expect(first.headers.get("retry-after")).toBe("1");
-    expect((await first.json()).code).toBe("notes_loading");
+    const payload9 = fields(await first.json());
+    expect(payload9.code).toBe("notes_loading");
     release();
     const later = await waitFor(
-      async () => (await whatsNew(server, "0.28.10")).status,
+      async () => {
+        const response21 = await whatsNew(server, "0.28.10");
+        return response21.status;
+      },
       (status) => status === 200
     );
     expect(later).toBe(200);
@@ -585,42 +607,43 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
     );
     const server = await startReal();
     expect(await listUpdated(server)).toBe("0.28.10");
-    expect((await (await whatsNew(server, "0.28.10")).json()).notes).toBe(
-      "What 0.28.10 brings."
-    );
+    const response14 = await whatsNew(server, "0.28.10");
+    const payload10 = fields(await response14.json());
+    expect(payload10.notes).toBe("What 0.28.10 brings.");
     expect(tagRequests).toEqual(["0.28.10"]);
   });
 
   test("a version this Inbox has no reason to show is never fetched", async () => {
     const server = await startReal();
-    expect((await whatsNew(server, "0.27.1")).status).toBe(404);
+    const response15 = await whatsNew(server, "0.27.1");
+    expect(response15.status).toBe(404);
     await whatsNew(server, "0.28.10");
     expect(tagRequests).toEqual(["0.28.10"]);
   });
 });
 
-describe("the question sound (config.json inboxSound)", () => {
-  const settingsOf = async (server: InboxServer) =>
-    (
-      await (
-        await fetch(`http://127.0.0.1:${server.port}/api/inbox/settings`)
-      ).json()
-    ).sound;
-  const postJson = (server: InboxServer, path: string, body: unknown) =>
-    fetch(`http://127.0.0.1:${server.port}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  const claim = async (server: InboxServer) =>
-    (
-      await (
-        await postJson(server, "/api/inbox/sound/dialog", {
-          serverSession: server.serverSession,
-        })
-      ).json()
-    ).show;
+const postJson = async (server: InboxServer, path: string, body: unknown) =>
+  await fetch(`http://127.0.0.1:${server.port}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 
+const settingsOf = async (server: InboxServer) => {
+  const response22 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/settings`
+  );
+  return fields(await response22.json()).sound;
+};
+
+const claim = async (server: InboxServer) => {
+  const response23 = await postJson(server, "/api/inbox/sound/dialog", {
+    serverSession: server.serverSession,
+  });
+  return fields(await response23.json()).show;
+};
+
+describe("the question sound (config.json inboxSound)", () => {
   test("on at 60 unless set; saved field by field; anything else refused with nothing written", async () => {
     writeUpdateState({ inboxVersion: "0.28.9" }, dataDir);
     const server = await start();
@@ -630,7 +653,7 @@ describe("the question sound (config.json inboxSound)", () => {
       dialog_shown_for: null,
       dialog_due: true,
     });
-    for (const bad of [
+    for await (const bad of inOrder([
       { enabled: "yes" },
       { volume: 0 },
       { volume: 5 },
@@ -641,7 +664,7 @@ describe("the question sound (config.json inboxSound)", () => {
       { dialog_due: false },
       { ring: true },
       [true],
-    ]) {
+    ])) {
       const refused = await postJson(server, "/api/inbox/settings", {
         serverSession: server.serverSession,
         sound: bad,
@@ -656,7 +679,8 @@ describe("the question sound (config.json inboxSound)", () => {
       serverSession: server.serverSession,
       sound: { volume: 30 },
     });
-    expect((await saved.json()).sound).toEqual({
+    const payload11 = fields(await saved.json());
+    expect(payload11.sound).toEqual({
       enabled: true,
       volume: 30,
       dialog_shown_for: null,
@@ -683,9 +707,13 @@ describe("the question sound (config.json inboxSound)", () => {
     writeUpdateState({ inboxVersion: "0.28.9" }, dataDir);
     const server = await start();
     const answers = await Promise.all([claim(server), claim(server)]);
-    expect(answers.sort()).toEqual([false, true]);
+    expect(answers.toSorted((a, b) => Number(a) - Number(b))).toEqual([
+      false,
+      true,
+    ]);
     expect(loadConfig().inboxSound).toEqual({ dialogShownFor: "0.28.10" });
-    expect((await settingsOf(server)).dialog_due).toBe(false);
+    const result2 = await settingsOf(server);
+    expect(fields(result2).dialog_due).toBe(false);
     expect(await claim(server)).toBe(false);
     // The choice the page makes later keeps the mark.
     await postJson(server, "/api/inbox/settings", {
@@ -697,34 +725,32 @@ describe("the question sound (config.json inboxSound)", () => {
       enabled: false,
     });
     // A stale tab (another server's session) is refused before anything is claimed.
-    expect(
-      (
-        await postJson(server, "/api/inbox/sound/dialog", {
-          serverSession: "stale",
-        })
-      ).status
-    ).toBe(409);
+    const response16 = await postJson(server, "/api/inbox/sound/dialog", {
+      serverSession: "stale",
+    });
+    expect(response16.status).toBe(409);
   });
 
   test("due survives a start that ended before any window opened; once claimed it never comes back", async () => {
     writeUpdateState({ inboxVersion: "0.28.9" }, dataDir);
     const first = await start();
-    expect((await settingsOf(first)).dialog_due).toBe(true);
+    const result3 = await settingsOf(first);
+    expect(fields(result3).dialog_due).toBe(true);
     first.stop();
     // The same version starts again: no update this run, but the dialog still waits for a page.
     const second = await start();
-    expect(
-      (
-        await (
-          await fetch(`http://127.0.0.1:${second.port}/api/inbox/threads`)
-        ).json()
-      ).updated
-    ).toBeNull();
-    expect((await settingsOf(second)).dialog_due).toBe(true);
+    const response17 = await fetch(
+      `http://127.0.0.1:${second.port}/api/inbox/threads`
+    );
+    const payload12 = fields(await response17.json());
+    expect(payload12.updated).toBeNull();
+    const result4 = await settingsOf(second);
+    expect(fields(result4).dialog_due).toBe(true);
     expect(await claim(second)).toBe(true);
     second.stop();
     const third = await start();
-    expect((await settingsOf(third)).dialog_due).toBe(false);
+    const result5 = await settingsOf(third);
+    expect(fields(result5).dialog_due).toBe(false);
     expect(await claim(third)).toBe(false);
     third.stop();
     const later = await start({ version: "0.28.12" });
@@ -742,23 +768,23 @@ describe("the question sound (config.json inboxSound)", () => {
     });
     expect(readUpdateState(dataDir).inboxVersion).toBeUndefined();
     const server = await start();
-    expect((await settingsOf(server)).dialog_due).toBe(true);
+    const result6 = await settingsOf(server);
+    expect(fields(result6).dialog_due).toBe(true);
     expect(await claim(server)).toBe(true);
   });
 
   test("a fresh install marks it shown at start: no dialog now, and none after a later update", async () => {
     const first = await start();
-    expect((await settingsOf(first)).dialog_shown_for).toBe("0.28.10");
+    const result7 = await settingsOf(first);
+    expect(fields(result7).dialog_shown_for).toBe("0.28.10");
     expect(await claim(first)).toBe(false);
     first.stop();
     const updated = await start({ version: "0.28.12" });
-    expect(
-      (
-        await (
-          await fetch(`http://127.0.0.1:${updated.port}/api/inbox/threads`)
-        ).json()
-      ).updated
-    ).toBe("0.28.12");
+    const response18 = await fetch(
+      `http://127.0.0.1:${updated.port}/api/inbox/threads`
+    );
+    const payload13 = fields(await response18.json());
+    expect(payload13.updated).toBe("0.28.12");
     expect(await claim(updated)).toBe(false);
     expect(loadConfig().inboxSound).toEqual({ dialogShownFor: "0.28.10" });
   });
@@ -790,10 +816,11 @@ describe("inboxUsedBefore", () => {
       ],
       [
         "a project",
-        () =>
+        () => {
           mkdirSync(join(dataDir, "inbox", "projects", "billing-svc-abc123"), {
             recursive: true,
-          }),
+          });
+        },
       ],
       [
         "the notification settings",

@@ -8,12 +8,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { z } from "zod";
 
 import { startAnnotateServer } from "./annotate";
 import { loadConfig } from "./config";
 import { startPlannotatorServer } from "./index";
 import { startReviewServer } from "./review";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH =
@@ -43,7 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
@@ -51,12 +55,12 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-const post = (
+const post = async (
   url: string,
   body: unknown,
   headers: Record<string, string> = {}
 ) =>
-  fetch(`${url}/api/config`, {
+  await fetch(`${url}/api/config`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
@@ -64,20 +68,20 @@ const post = (
 
 describe("updateCheck through POST /api/config", () => {
   const servers = {
-    plan: () =>
-      startPlannotatorServer({
+    plan: async () =>
+      await startPlannotatorServer({
         plan: "# Plan",
         origin: "claude-code",
         htmlContent: MINIMAL_HTML,
       }),
-    review: () =>
-      startReviewServer({
+    review: async () =>
+      await startReviewServer({
         rawPatch: PATCH,
         gitRef: "HEAD",
         htmlContent: MINIMAL_HTML,
       }),
-    annotate: () =>
-      startAnnotateServer({
+    annotate: async () =>
+      await startAnnotateServer({
         markdown: "# Test",
         filePath: join(dataDir, "t.md"),
         htmlContent: MINIMAL_HTML,
@@ -94,16 +98,14 @@ describe("updateCheck through POST /api/config", () => {
         );
         expect(forged.status).toBe(403);
         expect(loadConfig().updateCheck).toBeUndefined();
-        expect((await post(server.url, { updateCheck: "no" })).status).toBe(
-          200
-        );
+        const response = await post(server.url, { updateCheck: "no" });
+        expect(response.status).toBe(200);
         expect(loadConfig().updateCheck).toBeUndefined();
-        expect((await post(server.url, { updateCheck: false })).status).toBe(
-          200
-        );
+        const response2 = await post(server.url, { updateCheck: false });
+        expect(response2.status).toBe(200);
         expect(loadConfig().updateCheck).toBe(false);
       } finally {
-        server.stop();
+        await server.stop();
       }
     });
   }
@@ -114,15 +116,16 @@ describe("updateCheck through POST /api/config", () => {
       origin: "claude-code",
       htmlContent: MINIMAL_HTML,
     });
-    const config = async () =>
-      (
-        (await (await fetch(`${server.url}/api/plan`)).json()) as {
-          serverConfig: Record<string, unknown>;
-        }
-      ).serverConfig;
+    const config = async () => {
+      const response3 = await fetch(`${server.url}/api/plan`);
+      return z
+        .looseObject({ serverConfig: z.record(z.string(), z.unknown()) })
+        .parse(await response3.json()).serverConfig;
+    };
     try {
       expect(await config()).toMatchObject({ updateCheck: true });
-      expect((await config()).updateCheckEnv).toBeUndefined();
+      const result = await config();
+      expect(result.updateCheckEnv).toBeUndefined();
       await post(server.url, { updateCheck: false });
       expect(await config()).toMatchObject({ updateCheck: false });
       process.env.PLANNOTATOR_UPDATE_CHECK = "1";
@@ -131,7 +134,7 @@ describe("updateCheck through POST /api/config", () => {
         updateCheckEnv: true,
       });
     } finally {
-      server.stop();
+      await server.stop();
     }
   });
 });

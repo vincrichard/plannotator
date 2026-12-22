@@ -1,8 +1,11 @@
 {
+  "files": ["agent-terminal-node-sidecar.mjs"],
+  "include": ["**/*"],
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "types": ["bun-types"]
-  },
-  "exclude": ["**/*.test.ts"]
+    "allowJs": true,
+    "checkJs": true,
+    "types": ["bun-types", "node"]
+  }
 }

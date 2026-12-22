@@ -36,7 +36,8 @@ export type LocalWorkspaceReview = WorkspaceReviewSession;
 
 const workspaceRuntime = {
   async detectVcsType(cwd?: string) {
-    return (await detectManagedVcs(cwd))?.id;
+    const result = await detectManagedVcs(cwd);
+    return result?.id;
   },
   getVcsContext,
   runVcsDiff,

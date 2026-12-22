@@ -1,3 +1,7 @@
+import {
+  inboxDecisionRecording,
+  inboxDecisionWords,
+} from "@plannotator/core/inbox-questions";
 /**
  * Plannotator Inbox, step 3: decisions. The rules over the store's decision
  * lines (packages/shared/inbox/store.ts keeps the records; the shapes are
@@ -14,11 +18,6 @@
  * agent's `record_decision`. The person retires or replaces one on the
  * Decisions page; nothing is ever deleted, so history stays.
  */
-
-import {
-  inboxDecisionRecording,
-  inboxDecisionWords,
-} from "@plannotator/core/inbox-questions";
 import {
   inboxAgentName,
   inboxId,
@@ -31,8 +30,11 @@ import type {
   InboxQuestion,
   InboxQuestionRecord,
 } from "@plannotator/core/inbox-types";
+import { requireRecord, hasValue, required } from "@plannotator/core/project";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
+
+import { nonEmpty as nonEmptyKey } from "./path-utils";
 
 /** The decision rules' refusals and their HTTP status (merged into the server's table). */
 export const INBOX_DECISION_ERROR_STATUS: Record<string, number> = {
@@ -106,7 +108,7 @@ const parseDraft = (value: unknown): InboxDecisionDraft | null => {
       { field: "draft" }
     );
   }
-  const draft = value as Record<string, unknown>;
+  const draft = requireRecord(value);
   for (const field of ["text", "reason"] as const) {
     if (
       draft[field] !== null &&
@@ -225,12 +227,16 @@ export const recordDecisionsForReply = (
   const recorded: InboxDecision[] = [];
   const refused: { key: string; code: string; message: string }[] = [];
   const reply = store.message(replyId);
-  const asked = reply?.reply_to ? store.message(reply.reply_to) : null;
+  const asked = hasValue(reply?.reply_to)
+    ? store.message(reply.reply_to)
+    : null;
   if (!reply || !asked) {
     return { recorded, refused };
   }
   for (const question of store.questionsOf(asked.id)) {
-    const record = store.questionRecord(`${asked.id}/${question.key}`)!;
+    const record = required(
+      store.questionRecord(`${asked.id}/${question.key}`)
+    );
     if (
       record.sent_reply_id !== replyId ||
       record.decision_id !== null ||
@@ -402,8 +408,8 @@ export const recordAgentDecision = (
 ): { decision: InboxDecision; replayed: boolean } => {
   const text = nonEmpty(input.text, "text");
   const reason = optionalReason(input.reason);
-  const key = input.idempotency_key?.trim() || null;
-  if (key) {
+  const key = nonEmptyKey(input.idempotency_key?.trim()) ?? null;
+  if (hasValue(key)) {
     const first = store
       .decisionsOf(input.project_id)
       .find((d) => d.idempotency_key === key && d.source.kind === "agent");
@@ -461,7 +467,7 @@ export const waitingDecisions = (
   store: InboxStore,
   projectId?: string | null
 ): InboxWaitingDecision[] => {
-  const projects = projectId
+  const projects = hasValue(projectId)
     ? [projectId]
     : store.listProjects().map((p) => p.id);
   const out: InboxWaitingDecision[] = [];
@@ -470,7 +476,7 @@ export const waitingDecisions = (
       if (!waitsOnDecision(store, record)) {
         continue;
       }
-      const message = store.message(record.message_id)!;
+      const message = required(store.message(record.message_id));
       out.push({
         question_id: record.id,
         message_id: record.message_id,
@@ -557,7 +563,7 @@ export const threadDecisions = (
 ): InboxDecision[] => {
   const out: InboxDecision[] = [];
   for (const id of questionDecisionIds) {
-    const decision = id ? store.decision(id) : null;
+    const decision = hasValue(id) ? store.decision(id) : null;
     if (decision) {
       out.push(decision);
     }
@@ -609,9 +615,13 @@ export const handleInboxDecisionRoute = async (
     });
   }
   const switchMatch =
-    /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/decision$/u.exec(path);
+    /^\/api\/inbox\/messages\/(?<capture1>[A-Za-z0-9_]+)\/decision$/u.exec(
+      path
+    );
   const lifeMatch =
-    /^\/api\/inbox\/decisions\/([A-Za-z0-9_]+)\/(retire|replace)$/u.exec(path);
+    /^\/api\/inbox\/decisions\/(?<capture1>[A-Za-z0-9_]+)\/(?<capture2>retire|replace)$/u.exec(
+      path
+    );
   if (!switchMatch && !lifeMatch) {
     return null;
   }
@@ -623,7 +633,7 @@ export const handleInboxDecisionRoute = async (
   if (stale) {
     return stale;
   }
-  if (switchMatch?.[1]) {
+  if (hasValue(switchMatch?.[1])) {
     return json({
       question: setQuestionDecision(store, switchMatch[1], body),
     });

@@ -1,12 +1,14 @@
+import { requireRecord, hasValue } from "@plannotator/core/project";
+import { compress } from "@plannotator/shared/compress";
 /**
  * Server-side share URL generation for remote sessions
  *
  * Generates a share.plannotator.ai URL from plan content so remote users
  * can open the review in their local browser without port forwarding.
  */
-
-import { compress } from "@plannotator/shared/compress";
 import { encrypt } from "@plannotator/shared/crypto";
+
+import { nonEmpty } from "./path-utils";
 
 const DEFAULT_SHARE_BASE = "https://share.plannotator.ai";
 const DEFAULT_PASTE_API = "https://plannotator-paste.plannotator.workers.dev";
@@ -28,8 +30,8 @@ export const generateRemoteShareUrl = async (
   shareBaseUrl?: string,
   options: RemoteShareOptions = {}
 ): Promise<string> => {
-  const base = shareBaseUrl || DEFAULT_SHARE_BASE;
-  if (options.rawHtml) {
+  const base = nonEmpty(shareBaseUrl) ?? DEFAULT_SHARE_BASE;
+  if (hasValue(options.rawHtml)) {
     // Callers that start from a local file should pass self-contained HTML
     // so sibling assets keep working after the payload leaves the machine.
     return await generateRemotePasteShareUrl(
@@ -43,12 +45,12 @@ export const generateRemoteShareUrl = async (
   return `${base}/#${hash}`;
 };
 
-async function generateRemotePasteShareUrl(
+const generateRemotePasteShareUrl = async (
   payload: unknown,
   shareBaseUrl: string,
   pasteApiUrl = DEFAULT_PASTE_API,
   fetchImpl: typeof fetch = fetch
-): Promise<string> {
+): Promise<string> => {
   const compressed = await compress(payload);
   const { ciphertext, key } = await encrypt(compressed);
 
@@ -68,7 +70,7 @@ async function generateRemotePasteShareUrl(
     );
   }
 
-  const result = (await response.json()) as { id?: unknown };
+  const result = requireRecord(await response.json());
   if (typeof result.id !== "string" || !result.id) {
     throw new Error("Paste service response missing id");
   }
@@ -78,28 +80,24 @@ async function generateRemotePasteShareUrl(
       ? ""
       : `&paste=${base64UrlEncode(pasteApiUrl)}`;
   return `${shareBaseUrl}/p/${result.id}#key=${key}${pasteParam}`;
-}
+};
 
-function base64UrlEncode(value: string): string {
-  return btoa(value)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
+const base64UrlEncode = (value: string): string =>
+  btoa(value).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
-async function readPasteError(
+const readPasteError = async (
   response: Response,
   fallback: string
-): Promise<string> {
+): Promise<string> => {
   try {
-    const body = (await response.json()) as { error?: unknown };
+    const body = requireRecord(await response.json());
     return typeof body.error === "string" && body.error.trim()
       ? body.error
       : fallback;
   } catch {
     return fallback;
   }
-}
+};
 
 /**
  * Format byte size as human-readable string
@@ -138,7 +136,7 @@ export const writeRemoteShareLink = async (
     );
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    const pasteHint = options.rawHtml
+    const pasteHint = hasValue(options.rawHtml)
       ? " HTML sharing uses the paste service; check PLANNOTATOR_PASTE_URL or try a smaller/self-contained HTML file."
       : "";
     process.stderr.write(

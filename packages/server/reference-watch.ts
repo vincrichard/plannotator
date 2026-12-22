@@ -1,10 +1,7 @@
 import { existsSync, statSync } from "node:fs";
-import { dirname, isAbsolute, relative } from "node:path";
+import nodePath from "node:path";
 
-import {
-  createExactFileWatchListener,
-  createFileBrowserWatchRegistry,
-} from "@plannotator/shared/file-browser-watch-core";
+import { createFileBrowserWatchRegistry } from "@plannotator/shared/file-browser-watch-core";
 import type {
   FileBrowserChangeEvent,
   FileBrowserWatchRegistry,
@@ -14,6 +11,8 @@ import type {
 import { isFileBrowserExcludedPath } from "@plannotator/shared/reference-common";
 import { resolveUserPath } from "@plannotator/shared/resolve-file";
 import { getGitMetadataWatchPaths } from "@plannotator/shared/workspace-status";
+
+const { dirname, isAbsolute, relative } = nodePath;
 
 // The watcher engine (deferred warmup, reconnect grace, native recursive
 // backend) lives in @plannotator/shared/file-browser-watch-core (#1313).
@@ -39,7 +38,7 @@ const registry: FileBrowserWatchRegistry<ReadableStreamDefaultController> =
     getGitMetadataWatchPaths,
   });
 
-export { createExactFileWatchListener };
+export { createExactFileWatchListener } from "@plannotator/shared/file-browser-watch-core";
 
 /** Immediate teardown of every live watcher. Server stop and tests. */
 export const closeAllFileBrowserWatchers = (): void => {

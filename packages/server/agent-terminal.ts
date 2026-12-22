@@ -1,10 +1,13 @@
 import { randomBytes } from "node:crypto";
 
+import { attempts, fromCallback } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import { buildAgentTerminalWsPath } from "@plannotator/shared/agent-terminal";
 import type {
   AgentTerminalAgent,
   AgentTerminalCapability,
 } from "@plannotator/shared/agent-terminal";
+import { z } from "zod";
 
 import {
   isAgentTerminalRemoteEnabled,
@@ -25,15 +28,18 @@ type WebTuiCore = typeof import("@plannotator/webtui/core");
 interface NodeAgentTerminalSidecar {
   wsUrl: string;
   exited: Promise<void>;
-  dispose(): void;
+  dispose: () => void;
 }
 
 export interface BunAgentTerminalBridge {
   capability: AgentTerminalCapability;
-  matches(pathname: string): boolean;
-  upgrade(req: Request, server: Bun.Server<AgentTerminalSocketData>): boolean;
+  matches: (pathname: string) => boolean;
+  upgrade: (
+    req: Request,
+    server: Bun.Server<AgentTerminalSocketData>
+  ) => boolean;
   websocket: Bun.WebSocketHandler<AgentTerminalSocketData>;
-  dispose(): void;
+  dispose: () => void;
 }
 
 export const createBunAgentTerminalBridge = async (args: {
@@ -61,7 +67,7 @@ export const createBunAgentTerminalBridge = async (args: {
         "Agent terminal is disabled in remote mode. Set PLANNOTATOR_AGENT_TERMINAL_REMOTE=1 to enable it.",
     });
   }
-  if (args.tailnetPublished && !isAgentTerminalRemoteEnabled()) {
+  if (args.tailnetPublished === true && !isAgentTerminalRemoteEnabled()) {
     return createDisabledBridge({
       enabled: false,
       reason: "remote-disabled",
@@ -104,6 +110,66 @@ export const createBunAgentTerminalBridge = async (args: {
     agents: listAgents(core),
   };
 
+  const getSidecar = async (): Promise<NodeAgentTerminalSidecar> => {
+    if (sidecar) {
+      return await Promise.resolve(sidecar);
+    }
+    if (!sidecarPromise) {
+      const handleFailure = (reason: unknown) => {
+        if (sidecarPromise === promise) {
+          sidecarPromise = null;
+        }
+        throw reason;
+      };
+      const promise = startNodeAgentTerminalSidecar(
+        args.cwd,
+        resolvedRuntime,
+        wsPath
+      )
+        .then((activeSidecar) => {
+          if (disposed) {
+            activeSidecar.dispose();
+            throw new Error("Agent terminal bridge was disposed.");
+          }
+          sidecar = activeSidecar;
+          void activeSidecar.exited.finally(() => {
+            const wasCurrent =
+              sidecar === activeSidecar || sidecarPromise === promise;
+            if (sidecar === activeSidecar) {
+              sidecar = null;
+            }
+            if (sidecarPromise === promise) {
+              sidecarPromise = null;
+            }
+            if (wasCurrent) {
+              for (const upstream of upstreams) {
+                upstream.close();
+              }
+              upstreams.clear();
+            }
+          });
+          return activeSidecar;
+        })
+        .catch(handleFailure);
+      sidecarPromise = promise;
+    }
+    return await sidecarPromise;
+  };
+  const releaseSidecarIfIdle = (
+    activeSidecar: NodeAgentTerminalSidecar | null = sidecar
+  ): void => {
+    if (!activeSidecar || disposed) {
+      return;
+    }
+    if (connectingClients > 0 || upstreams.size > 0) {
+      return;
+    }
+    if (sidecar === activeSidecar) {
+      sidecar = null;
+    }
+    sidecarPromise = null;
+    activeSidecar.dispose();
+  };
   return {
     capability,
     matches(pathname) {
@@ -120,12 +186,25 @@ export const createBunAgentTerminalBridge = async (args: {
     websocket: {
       open(ws) {
         connectingClients += 1;
+        const reportConnectionFailure = (reason: unknown) => {
+          connectingClients = Math.max(0, connectingClients - 1);
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(
+              JSON.stringify({
+                type: "error",
+                message:
+                  reason instanceof Error ? reason.message : String(reason),
+              })
+            );
+            ws.close();
+          }
+        };
         void getSidecar()
           .then((activeSidecar) => {
             connectingClients = Math.max(0, connectingClients - 1);
             if (disposed || ws.readyState !== WebSocket.OPEN) {
               releaseSidecarIfIdle(activeSidecar);
-              return;
+              return activeSidecar;
             }
             const upstream = new WebSocket(activeSidecar.wsUrl);
             ws.data.upstream = upstream;
@@ -166,20 +245,10 @@ export const createBunAgentTerminalBridge = async (args: {
               }
               releaseSidecarIfIdle(activeSidecar);
             });
+
+            return activeSidecar;
           })
-          .catch((error) => {
-            connectingClients = Math.max(0, connectingClients - 1);
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(
-                JSON.stringify({
-                  type: "error",
-                  message:
-                    error instanceof Error ? error.message : String(error),
-                })
-              );
-              ws.close();
-            }
-          });
+          .catch(reportConnectionFailure);
       },
       message(ws, raw) {
         const payload = typeof raw === "string" ? raw : raw.toString("utf-8");
@@ -221,93 +290,40 @@ export const createBunAgentTerminalBridge = async (args: {
       void sidecarPromise
         ?.then((activeSidecar) => {
           activeSidecar.dispose();
-        })
-        .catch(() => {});
-    },
-  };
-
-  function getSidecar(): Promise<NodeAgentTerminalSidecar> {
-    if (sidecar) {
-      return Promise.resolve(sidecar);
-    }
-    if (!sidecarPromise) {
-      let promise: Promise<NodeAgentTerminalSidecar>;
-      promise = startNodeAgentTerminalSidecar(args.cwd, resolvedRuntime, wsPath)
-        .then((activeSidecar) => {
-          if (disposed) {
-            activeSidecar.dispose();
-            throw new Error("Agent terminal bridge was disposed.");
-          }
-          sidecar = activeSidecar;
-          void activeSidecar.exited.finally(() => {
-            const wasCurrent =
-              sidecar === activeSidecar || sidecarPromise === promise;
-            if (sidecar === activeSidecar) {
-              sidecar = null;
-            }
-            if (sidecarPromise === promise) {
-              sidecarPromise = null;
-            }
-            if (wasCurrent) {
-              for (const upstream of upstreams) {
-                upstream.close();
-              }
-              upstreams.clear();
-            }
-          });
           return activeSidecar;
         })
-        .catch((error) => {
-          if (sidecarPromise === promise) {
-            sidecarPromise = null;
-          }
-          throw error;
+        .catch(() => {
+          /* Nothing to do. */
         });
-      sidecarPromise = promise;
-    }
-    return sidecarPromise;
-  }
-
-  function releaseSidecarIfIdle(
-    activeSidecar: NodeAgentTerminalSidecar | null = sidecar
-  ): void {
-    if (!activeSidecar || disposed) {
-      return;
-    }
-    if (connectingClients > 0 || upstreams.size > 0) {
-      return;
-    }
-    if (sidecar === activeSidecar) {
-      sidecar = null;
-    }
-    sidecarPromise = null;
-    activeSidecar.dispose();
-  }
+    },
+  };
 };
 
-function createDisabledBridge(
+const createDisabledBridge = (
   capability: AgentTerminalCapability
-): BunAgentTerminalBridge {
-  return {
-    capability,
-    matches() {
-      return false;
+): BunAgentTerminalBridge => ({
+  capability,
+  matches() {
+    return false;
+  },
+  upgrade() {
+    return false;
+  },
+  websocket: {
+    message() {
+      /* Nothing to do. */
     },
-    upgrade() {
-      return false;
-    },
-    websocket: {
-      message() {},
-    },
-    dispose() {},
-  };
-}
+  },
+  dispose() {
+    /* Nothing to do. */
+  },
+});
 
-async function startNodeAgentTerminalSidecar(
+const startNodeAgentTerminalSidecar = async (
   cwd: string,
   runtime: ResolvedAgentTerminalRuntime,
   wsPath: string
-): Promise<NodeAgentTerminalSidecar> {
+): Promise<NodeAgentTerminalSidecar> => {
   const proc = Bun.spawn([runtime.nodePath, runtime.sidecarPath], {
     cwd: runtime.sidecarCwd,
     env: {
@@ -324,12 +340,14 @@ async function startNodeAgentTerminalSidecar(
 
   try {
     const line = await withTimeout(readFirstLine(proc.stdout), 5000);
-    const ready = JSON.parse(line) as {
-      ok?: boolean;
-      wsUrl?: string;
-      error?: string;
-    };
-    if (!ready.ok || !ready.wsUrl) {
+    const ready = z
+      .looseObject({
+        ok: z.boolean().optional(),
+        wsUrl: z.string().optional(),
+        error: z.string().optional(),
+      })
+      .parse(JSON.parse(line));
+    if (!(ready.ok === true) || !hasValue(ready.wsUrl)) {
       throw new Error(
         ready.error ?? "Agent terminal sidecar did not report a WebSocket URL."
       );
@@ -337,10 +355,9 @@ async function startNodeAgentTerminalSidecar(
     let didDispose = false;
     return {
       wsUrl: ready.wsUrl,
-      exited: proc.exited.then(
-        () => {},
-        () => {}
-      ),
+      exited: proc.exited.then(ignoreExitCode).catch(() => {
+        /* Nothing to do. */
+      }),
       dispose() {
         if (didDispose) {
           return;
@@ -353,11 +370,11 @@ async function startNodeAgentTerminalSidecar(
     proc.kill();
     throw error;
   }
-}
+};
 
-async function readFirstLine(
+const readFirstLine = async (
   stream: ReadableStream<Uint8Array> | null
-): Promise<string> {
+): Promise<string> => {
   if (!stream) {
     throw new Error("Agent terminal sidecar stdout was unavailable.");
   }
@@ -365,7 +382,7 @@ async function readFirstLine(
   const decoder = new TextDecoder();
   let text = "";
   try {
-    while (true) {
+    for await (const _ of attempts(() => true)) {
       const { done, value } = await reader.read();
       if (done) {
         break;
@@ -380,23 +397,26 @@ async function readFirstLine(
     reader.releaseLock();
   }
   throw new Error("Agent terminal sidecar exited before reporting ready.");
-}
+};
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+const withTimeout = async <T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<T>((_, reject) => {
+  const timeout = fromCallback<T>((_, reject) => {
     timer = setTimeout(() => {
       reject(new Error("Agent terminal sidecar timed out."));
     }, timeoutMs);
   });
-  return Promise.race([promise, timeout]).finally(() => {
+  return await Promise.race([promise, timeout]).finally(() => {
     if (timer) {
       clearTimeout(timer);
     }
   });
-}
+};
 
-function toWebSocketPayload(data: unknown): string | ArrayBuffer {
+const toWebSocketPayload = (data: unknown): string | ArrayBuffer => {
   if (typeof data === "string") {
     return data;
   }
@@ -412,11 +432,11 @@ function toWebSocketPayload(data: unknown): string | ArrayBuffer {
       : Uint8Array.from(data).buffer;
   }
   return String(data);
-}
+};
 
-function isAllowedOrigin(req: Request): boolean {
+const isAllowedOrigin = (req: Request): boolean => {
   const origin = req.headers.get("origin");
-  if (!origin) {
+  if (!hasValue(origin)) {
     return true;
   }
   try {
@@ -424,20 +444,19 @@ function isAllowedOrigin(req: Request): boolean {
   } catch {
     return false;
   }
-}
+};
 
-function listAgents(core: WebTuiCore): AgentTerminalAgent[] {
-  return core.listBuiltInAgents().map((id) => {
+const listAgents = (core: WebTuiCore): AgentTerminalAgent[] =>
+  core.listBuiltInAgents().map((id) => {
     const config = core.BUILT_IN_AGENTS[id];
     return {
       id,
       name: formatAgentName(id),
-      available: !!Bun.which(config.detectCommand),
+      available: hasValue(Bun.which(config.detectCommand)),
     };
   });
-}
 
-function formatAgentName(id: string): string {
+const formatAgentName = (id: string): string => {
   const overrides: Record<string, string> = {
     amp: "Amp",
     claude: "Claude",
@@ -447,11 +466,14 @@ function formatAgentName(id: string): string {
     opencode: "OpenCode",
     pi: "Pi",
   };
-  if (overrides[id]) {
+  if (hasValue(overrides[id])) {
     return overrides[id];
   }
   return id
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
-}
+};
+const ignoreExitCode = (): void => {
+  /* Process has exited. */
+};

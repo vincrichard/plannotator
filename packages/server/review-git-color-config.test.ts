@@ -16,10 +16,12 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { fromCallback } from "@plannotator/ai/types";
 import { gitColorFreeEnvironment } from "@plannotator/shared/review-core";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import {
@@ -28,10 +30,13 @@ import {
 } from "../../apps/pi-extension/server/vcs";
 import { parseDiffToFiles } from "../core/diff-files";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields } from "./test-values";
 import {
   getVcsContext as getBunVcsContext,
   runVcsDiff as runBunVcsDiff,
 } from "./vcs";
+
+const { join, resolve } = nodePath;
 
 const HOSTILE_GIT_CONFIG = `[user]
   name = Color Test
@@ -112,7 +117,7 @@ const sandboxConfig = (): void => {
 afterEach(() => {
   for (const [key, value] of savedEnv) {
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
@@ -159,17 +164,17 @@ const initGitRepo = (): string => {
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((complete, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
-      resolve();
+      complete();
     });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((complete) => {
     server.close(() => {
-      resolve();
+      complete();
     });
   });
   return port;
@@ -231,7 +236,7 @@ describe("code review with color forced on in the user's git config (#1661)", ()
         "c.txt +1/-0",
         "d.txt +1/-0",
       ]);
-      expect(Object.keys(diff.fileIdentities ?? {}).sort()).toEqual([
+      expect(Object.keys(diff.fileIdentities ?? {}).toSorted()).toEqual([
         "a.txt",
         "b.txt",
         "c.txt",
@@ -241,26 +246,39 @@ describe("code review with color forced on in the user's git config (#1661)", ()
       const server = await runtime.start({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "since-base",
         gitContext,
         initialBase: "main",
-        initialFileIdentities: diff.fileIdentities,
+        ...(diff.fileIdentities === undefined
+          ? {}
+          : { initialFileIdentities: diff.fileIdentities }),
         origin: runtime.name === "Pi" ? "pi" : "claude-code",
         htmlContent: "<!doctype html><html><body>review</body></html>",
       });
       try {
         // A switch recomputes the patch, the sections and the identities
         // server-side, through the same runtime the session uses.
-        const switched = (await fetch(`${server.url}/api/diff/switch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ diffType: "since-base", base: "main" }),
-        }).then((r) => r.json())) as {
-          rawPatch: string;
-          snapshotId: string;
-          sections?: { files: Record<string, { group: string }> };
-        };
+        const switched = z
+          .looseObject({
+            rawPatch: z.string(),
+            snapshotId: z.string(),
+            sections: z
+              .looseObject({
+                files: z.record(
+                  z.string(),
+                  z.looseObject({ group: z.string() })
+                ),
+              })
+              .optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/diff/switch`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ diffType: "since-base", base: "main" }),
+            }).then(async (r) => fields(await r.json()))
+          );
         expect(switched.rawPatch).not.toContain("\u001B");
         expect(fileSummary(switched.rawPatch)).toEqual([
           "a.txt +1/-1",
@@ -275,23 +293,35 @@ describe("code review with color forced on in the user's git config (#1661)", ()
           "d.txt": { group: "untracked" },
         });
 
-        const progress = (await fetch(
-          `${server.url}/api/review-progress?snapshot=${switched.snapshotId}`
-        ).then((r) => r.json())) as {
-          available: boolean;
-          fingerprints?: Record<string, string>;
-        };
+        const progress = z
+          .looseObject({
+            available: z.boolean(),
+            fingerprints: z.record(z.string(), z.string()).optional(),
+          })
+          .parse(
+            await fetch(
+              `${server.url}/api/review-progress?snapshot=${switched.snapshotId}`
+            ).then(async (r) => fields(await r.json()))
+          );
         expect(progress.available).toBe(true);
-        expect(Object.keys(progress.fingerprints ?? {}).sort()).toEqual([
+        expect(Object.keys(progress.fingerprints ?? {}).toSorted()).toEqual([
           "a.txt",
           "b.txt",
           "c.txt",
           "d.txt",
         ]);
 
-        const commits = (await fetch(`${server.url}/api/commits?limit=10`).then(
-          (r) => r.json()
-        )) as { commits: { subject: string; shortSha: string }[] };
+        const commits = z
+          .looseObject({
+            commits: z
+              .looseObject({ subject: z.string(), shortSha: z.string() })
+              .array(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/commits?limit=10`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(commits.commits.map((c) => c.subject)).toEqual([
           "feat: add c",
           "feat: change a",
@@ -301,12 +331,16 @@ describe("code review with color forced on in the user's git config (#1661)", ()
           commits.commits.every((c) => /^[0-9a-f]+$/u.test(c.shortSha))
         ).toBe(true);
 
-        const expanded = (await fetch(
-          `${server.url}/api/file-content?path=a.txt`
-        ).then((r) => r.json())) as {
-          oldContent: string | null;
-          newContent: string | null;
-        };
+        const expanded = z
+          .looseObject({
+            oldContent: z.union([z.string(), z.literal(null)]),
+            newContent: z.union([z.string(), z.literal(null)]),
+          })
+          .parse(
+            await fetch(`${server.url}/api/file-content?path=a.txt`).then(
+              async (r) => fields(await r.json())
+            )
+          );
         expect(expanded).toEqual({
           oldContent: "line1\nline2\nline3\n",
           newContent: "line1\nline2 changed\nline3\n",
@@ -357,7 +391,7 @@ process.stdout.write(JSON.stringify(d.patch));`;
           env: process.env,
         });
         expect(child.stderr).toBe("");
-        const patch = JSON.parse(child.stdout) as string;
+        const patch = z.string().parse(JSON.parse(child.stdout));
         expect(patch).not.toContain("\u001B");
         expect(fileSummary(patch)).toEqual(["base.txt +1/-0"]);
       },

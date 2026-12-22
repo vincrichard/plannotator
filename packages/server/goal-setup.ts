@@ -1,3 +1,5 @@
+import { fromCallback } from "@plannotator/ai/types";
+import { isRecord, requireRecord, required } from "@plannotator/core/project";
 /**
  * Goal Setup Server
  *
@@ -5,7 +7,6 @@
  * The interview and facts phases use the same endpoint surface so agents can
  * launch a browser session, wait, and receive a structured JSON result.
  */
-
 import type { Origin } from "@plannotator/shared/agents";
 import {
   appHtmlResponse,
@@ -13,7 +14,6 @@ import {
   prewarmAppHtml,
 } from "@plannotator/shared/app-html";
 import { isFaviconStyle } from "@plannotator/shared/favicon";
-import type { FaviconStyle } from "@plannotator/shared/favicon";
 import {
   createFactsResult,
   createInterviewResult,
@@ -36,12 +36,7 @@ import {
 } from "./remote";
 import { getRepoInfo } from "./repo";
 import { createRequestHostGuard } from "./request-host-guard";
-import {
-  handleFavicon,
-  handleImage,
-  handleServerReady,
-  handleUpload,
-} from "./shared-handlers";
+import { handleFavicon, handleImage, handleUpload } from "./shared-handlers";
 
 export { handleServerReady as handleGoalSetupServerReady } from "./shared-handlers";
 
@@ -63,36 +58,6 @@ export interface GoalSetupServerResult {
   stop: () => void;
 }
 
-const coerceAnswers = (body: unknown): GoalSetupQuestionAnswer[] => {
-  if (!body || typeof body !== "object") {
-    return [];
-  }
-  const record = body as Record<string, unknown>;
-  const answers = Array.isArray(record.answers)
-    ? record.answers
-    : record.result &&
-        typeof record.result === "object" &&
-        Array.isArray((record.result as Record<string, unknown>).answers)
-      ? ((record.result as Record<string, unknown>).answers as unknown[])
-      : [];
-  return answers as GoalSetupQuestionAnswer[];
-};
-
-const coerceFacts = (body: unknown): GoalSetupFactResult[] => {
-  if (!body || typeof body !== "object") {
-    return [];
-  }
-  const record = body as Record<string, unknown>;
-  const facts = Array.isArray(record.facts)
-    ? record.facts
-    : record.result &&
-        typeof record.result === "object" &&
-        Array.isArray((record.result as Record<string, unknown>).facts)
-      ? ((record.result as Record<string, unknown>).facts as unknown[])
-      : [];
-  return facts as GoalSetupFactResult[];
-};
-
 export const startGoalSetupServer = async (
   options: GoalSetupServerOptions
 ): Promise<GoalSetupServerResult> => {
@@ -107,7 +72,7 @@ export const startGoalSetupServer = async (
     result?: GoalSetupResult;
     exit?: boolean;
   }) => void;
-  const decisionPromise = new Promise<{
+  const decisionPromise = fromCallback<{
     result?: GoalSetupResult;
     exit?: boolean;
   }>((resolve) => {
@@ -161,41 +126,40 @@ export const startGoalSetupServer = async (
         }
 
         if (url.pathname === "/api/config" && req.method === "POST") {
-          try {
-            const body = (await req.json()) as {
-              displayName?: string;
-              diffOptions?: Record<string, unknown>;
-              theme?: Record<string, unknown>;
-              favicon?: FaviconStyle;
-              conventionalComments?: boolean;
-              conventionalLabels?: unknown[] | null;
-            };
-            const toSave: Record<string, unknown> = {};
-            if (body.displayName !== undefined) {
-              toSave.displayName = body.displayName;
+          const saveSettings = async () => {
+            try {
+              const body = requireRecord(await req.json());
+              const toSave: Record<string, unknown> = {};
+              if (body.displayName !== undefined) {
+                toSave.displayName = body.displayName;
+              }
+              if (body.diffOptions !== undefined) {
+                toSave.diffOptions = body.diffOptions;
+              }
+              if (body.theme !== undefined) {
+                toSave.theme = body.theme;
+              }
+              if (isFaviconStyle(body.favicon)) {
+                toSave.favicon = body.favicon;
+              }
+              if (body.conventionalComments !== undefined) {
+                toSave.conventionalComments = body.conventionalComments;
+              }
+              if (body.conventionalLabels !== undefined) {
+                toSave.conventionalLabels = body.conventionalLabels;
+              }
+              if (Object.keys(toSave).length > 0) {
+                saveConfig(toSave);
+              }
+              return Response.json({ ok: true });
+            } catch {
+              return Response.json(
+                { error: "Invalid request" },
+                { status: 400 }
+              );
             }
-            if (body.diffOptions !== undefined) {
-              toSave.diffOptions = body.diffOptions;
-            }
-            if (body.theme !== undefined) {
-              toSave.theme = body.theme;
-            }
-            if (isFaviconStyle(body.favicon)) {
-              toSave.favicon = body.favicon;
-            }
-            if (body.conventionalComments !== undefined) {
-              toSave.conventionalComments = body.conventionalComments;
-            }
-            if (body.conventionalLabels !== undefined) {
-              toSave.conventionalLabels = body.conventionalLabels;
-            }
-            if (Object.keys(toSave).length > 0) {
-              saveConfig(toSave as Parameters<typeof saveConfig>[0]);
-            }
-            return Response.json({ ok: true });
-          } catch {
-            return Response.json({ error: "Invalid request" }, { status: 400 });
-          }
+          };
+          return await saveSettings();
         }
 
         if (url.pathname === "/api/image") {
@@ -210,7 +174,7 @@ export const startGoalSetupServer = async (
           req.method === "POST"
         ) {
           try {
-            const body = await req.json();
+            const body: unknown = await req.json();
             const result =
               bundle.stage === "interview"
                 ? createInterviewResult(bundle, coerceAnswers(body))
@@ -248,7 +212,7 @@ export const startGoalSetupServer = async (
     })
   );
 
-  const port = server.port!;
+  const port = required(server.port);
   const serverUrl = buildAdvertisedUrl(port);
   // Remote sessions serve the app page compressed (#1617); start the likely
   // encoding (gzip over plain http) now so the first load does not wait.
@@ -261,7 +225,46 @@ export const startGoalSetupServer = async (
     port,
     url: serverUrl,
     isRemote,
-    waitForDecision: () => decisionPromise,
-    stop: () => server.stop(),
+    waitForDecision: async () => await decisionPromise,
+    stop: () => {
+      void server.stop();
+    },
   };
 };
+
+const resultRows = (body: unknown, field: "answers" | "facts"): unknown[] => {
+  if (!isRecord(body)) {
+    return [];
+  }
+  if (Array.isArray(body[field])) {
+    return body[field];
+  }
+  const nested = isRecord(body.result) ? body.result[field] : undefined;
+  return Array.isArray(nested) ? nested : [];
+};
+const coerceAnswers = (body: unknown) =>
+  resultRows(body, "answers").filter(
+    (row): row is GoalSetupQuestionAnswer =>
+      isRecord(row) &&
+      typeof row.questionId === "string" &&
+      typeof row.answer === "string" &&
+      typeof row.customAnswer === "string" &&
+      typeof row.completed === "boolean" &&
+      Array.isArray(row.selectedOptionIds) &&
+      row.selectedOptionIds.every((id) => typeof id === "string") &&
+      (row.note === undefined || typeof row.note === "string") &&
+      (row.skipped === undefined || typeof row.skipped === "boolean")
+  );
+const coerceFacts = (body: unknown) =>
+  resultRows(body, "facts").filter(
+    (row): row is GoalSetupFactResult =>
+      isRecord(row) &&
+      typeof row.id === "string" &&
+      typeof row.text === "string" &&
+      typeof row.accepted === "boolean" &&
+      typeof row.removed === "boolean" &&
+      typeof row.automatedVerification === "boolean" &&
+      (row.comment === undefined || typeof row.comment === "string") &&
+      (row.recommendedAutomatedVerification === undefined ||
+        typeof row.recommendedAutomatedVerification === "boolean")
+  );

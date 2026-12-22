@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import nodePath from "node:path";
 
 import { createTestEnvironment } from "../../tests/helpers/environment";
 import {
@@ -18,6 +18,9 @@ import {
   shouldTryRemoteBrowserFallback,
   tryVscodeIpc,
 } from "./browser";
+import { defined } from "./test-values";
+
+const { delimiter, join } = nodePath;
 
 const savedEnv: Record<string, string | undefined> = {};
 const envKeys = ["PLANNOTATOR_BROWSER", "BROWSER"];
@@ -25,14 +28,14 @@ const envKeys = ["PLANNOTATOR_BROWSER", "BROWSER"];
 const clearEnv = () => {
   for (const key of envKeys) {
     savedEnv[key] = process.env[key];
-    delete process.env[key];
+    Reflect.deleteProperty(process.env, key);
   }
 };
 
 afterEach(() => {
   for (const key of envKeys) {
     if (savedEnv[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = savedEnv[key];
     }
@@ -226,12 +229,15 @@ describe("WSL configured browser launch", () => {
   test("a failing configured browser warns on stderr and still falls back", async () => {
     const dir = makeTempDir();
     const script = writeExecutable(dir, "broken-browser", "exit 3");
-    const originalWrite = process.stderr.write;
+    const originalWrite = Object.getOwnPropertyDescriptor(
+      process.stderr,
+      "write"
+    );
     const chunks: string[] = [];
-    (process.stderr as { write: unknown }).write = (chunk: string) => {
-      chunks.push(String(chunk));
+    Reflect.set(process.stderr, "write", (chunk: string) => {
+      chunks.push(chunk);
       return true;
-    };
+    });
     try {
       clearEnv();
       mockWsl();
@@ -242,7 +248,11 @@ describe("WSL configured browser launch", () => {
       expect(warning).toContain(script);
       expect(warning).toContain("PLANNOTATOR_BROWSER");
     } finally {
-      (process.stderr as { write: unknown }).write = originalWrite;
+      if (originalWrite) {
+        Object.defineProperty(process.stderr, "write", originalWrite);
+      } else {
+        Reflect.deleteProperty(process.stderr, "write");
+      }
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -277,7 +287,7 @@ describe("tryVscodeIpc, module imported before PLANNOTATOR_DATA_DIR is set (#150
       },
     });
     try {
-      return await run({ port: server.port, openedUrls });
+      return await run({ port: defined(server.port), openedUrls });
     } finally {
       await server.stop(true);
     }

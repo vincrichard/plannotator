@@ -1,3 +1,9 @@
+import { hasValue } from "@plannotator/core/project";
+import {
+  sanitizeTag as sanitizeProjectTag,
+  extractRepoName,
+  extractDirName,
+} from "@plannotator/shared/project";
 /**
  * Project Detection Utility
  *
@@ -7,15 +13,9 @@
  * Pure string functions re-exported from @plannotator/shared/project.
  * detectProjectName() is Bun-specific (uses Bun.$).
  */
-
-import { extractRepoName, extractDirName } from "@plannotator/shared/project";
 import { $ } from "bun";
 
-export {
-  sanitizeTag,
-  extractRepoName,
-  extractDirName,
-} from "@plannotator/shared/project";
+export { extractRepoName, extractDirName } from "@plannotator/shared/project";
 
 /**
  * Detect project name from current context
@@ -36,7 +36,7 @@ export const detectProjectName = async (
       .nothrow();
     if (result.exitCode === 0) {
       const repoName = extractRepoName(result.stdout.toString());
-      if (repoName) {
+      if (hasValue(repoName)) {
         return repoName;
       }
     }
@@ -47,7 +47,7 @@ export const detectProjectName = async (
   // Fallback to current directory name
   try {
     const dirName = extractDirName(cwd);
-    if (dirName) {
+    if (hasValue(dirName)) {
       return dirName;
     }
   } catch {
@@ -56,3 +56,5 @@ export const detectProjectName = async (
 
   return null;
 };
+export const sanitizeTag = (name: string | null | undefined) =>
+  name === null || name === undefined ? null : sanitizeProjectTag(name);

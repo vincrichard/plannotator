@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, test } from "bun:test";
 /**
  * Host-header allowlist (packages/shared/request-host.ts), driven over HTTP
  * against real plan, review and annotate servers. Shared by the Bun suite
@@ -9,16 +10,20 @@
  * test (fetch sets its own). Every test runs under a temp
  * PLANNOTATOR_DATA_DIR; nothing touches the real ~/.plannotator.
  */
-
-import { afterEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { hostname } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder, fromCallback } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 
 import { createTestEnvironment } from "../../tests/helpers/environment";
 import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import { machineHostnames } from "../shared/request-host";
+import { registerCases } from "./test-values";
+
+const { join } = nodePath;
 
 export interface HostScenarioServer {
   url: string;
@@ -48,6 +53,11 @@ const DECISION: Record<HostScenarioKind, string> = {
   annotate: "/api/feedback",
   review: "/api/feedback",
 };
+
+const get = async (server: HostScenarioServer, path: string, host: string) =>
+  await rawRequest(`${loopbackBase(server)}${path}`, { headers: { host } });
+
+const portOf = (server: HostScenarioServer) => new URL(server.url).port;
 
 export const defineRequestHostScenarios = (
   runtime: string,
@@ -79,11 +89,11 @@ export const defineRequestHostScenarios = (
     process.env.PLANNOTATOR_DATA_DIR = join(dir, "data");
     process.env.PLANNOTATOR_BROWSER = "/usr/bin/true";
     process.env.PLANNOTATOR_AI = "disabled";
-    process.env.PLANNOTATOR_REMOTE = options.remote ? "1" : "0";
+    process.env.PLANNOTATOR_REMOTE = options.remote === true ? "1" : "0";
     if (options.allowedHosts !== undefined) {
       process.env.PLANNOTATOR_ALLOWED_HOSTS = options.allowedHosts;
     }
-    if (options.remote) {
+    if (options.remote === true) {
       // Remote mode would otherwise bind the fixed 19432.
       const { start: port, servers } = await occupyConsecutivePorts(1);
       if (servers[0]) {
@@ -99,22 +109,18 @@ export const defineRequestHostScenarios = (
     environment.restore();
   });
 
-  const portOf = (server: HostScenarioServer) => new URL(server.url).port;
-  const get = (server: HostScenarioServer, path: string, host: string) =>
-    rawRequest(`${loopbackBase(server)}${path}`, { headers: { host } });
-
-  for (const kind of ["plan", "review", "annotate"] as const) {
+  registerCases(["plan", "review", "annotate"] as const, (kind) => {
     describe(`${runtime} ${kind} server: Host allowlist`, () => {
       test("loopback Hosts are answered, a foreign name is refused on every route", async () => {
         await isolate();
         const server = await start(kind, { docPath, htmlContent: HTML });
         try {
           const port = portOf(server);
-          for (const host of [
+          for await (const host of inOrder([
             `localhost:${port}`,
             `127.0.0.1:${port}`,
             `[::1]:${port}`,
-          ]) {
+          ])) {
             const page = await get(server, "/", host);
             expect([host, page.status]).toEqual([host, 200]);
             expect(page.body.toString("utf-8")).toContain("host-scenario-app");
@@ -138,7 +144,7 @@ export const defineRequestHostScenarios = (
           if (kind !== "review") {
             refusedReads.push(`/api/doc?path=${encodeURIComponent(docPath)}`);
           }
-          for (const path of refusedReads) {
+          for await (const path of inOrder(refusedReads)) {
             const res = await get(server, path, evil);
             expect([path, res.status]).toEqual([path, 403]);
             const body = res.body.toString("utf-8");
@@ -174,10 +180,9 @@ export const defineRequestHostScenarios = (
                 "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
               },
             }
-          ).then(
-            (res) => res.status,
-            () => "closed"
-          );
+          )
+            .then((res) => res.status)
+            .catch(() => "closed");
           expect([403, "closed"]).toContain(upgrade);
 
           // The session is still undecided and answers its own page.
@@ -198,33 +203,34 @@ export const defineRequestHostScenarios = (
         const server = await start(kind, { docPath, htmlContent: HTML });
         try {
           const port = portOf(server);
-          expect(
-            (await get(server, "/", `review-box.example:${port}`)).status
-          ).toBe(200);
+          const response = await get(server, "/", `review-box.example:${port}`);
+          expect(response.status).toBe(200);
           const [machine] = machineHostnames(hostname());
-          if (machine) {
-            expect((await get(server, "/", `${machine}:${port}`)).status).toBe(
-              200
-            );
+          if (hasValue(machine)) {
+            const response2 = await get(server, "/", `${machine}:${port}`);
+            expect(response2.status).toBe(200);
           }
-          expect(
-            (await get(server, FIRST_READ[kind], `192.168.1.20:${port}`)).status
-          ).toBe(200);
-          expect((await get(server, "/", `[fd00::5]:${port}`)).status).toBe(
-            200
+          const response3 = await get(
+            server,
+            FIRST_READ[kind],
+            `192.168.1.20:${port}`
           );
-          expect((await get(server, "/", `localhost:${port}`)).status).toBe(
-            200
-          );
-          if (machine) {
-            const short = machine.split(".")[0];
-            expect(
-              (await get(server, "/", `${short}.local:${port}`)).status
-            ).toBe(200);
+          expect(response3.status).toBe(200);
+          const response4 = await get(server, "/", `[fd00::5]:${port}`);
+          expect(response4.status).toBe(200);
+          const response5 = await get(server, "/", `localhost:${port}`);
+          expect(response5.status).toBe(200);
+          if (hasValue(machine)) {
+            const [short] = machine.split(".");
+            const response6 = await get(server, "/", `${short}.local:${port}`);
+            expect(response6.status).toBe(200);
           }
-          expect(
-            (await get(server, FIRST_READ[kind], `${EVIL}:${port}`)).status
-          ).toBe(403);
+          const response7 = await get(
+            server,
+            FIRST_READ[kind],
+            `${EVIL}:${port}`
+          );
+          expect(response7.status).toBe(403);
         } finally {
           server.stop();
         }
@@ -237,27 +243,24 @@ export const defineRequestHostScenarios = (
         const server = await start(kind, { docPath, htmlContent: HTML });
         try {
           const port = portOf(server);
-          expect(
-            (
-              await get(
-                server,
-                FIRST_READ[kind],
-                `${port}--dev--ws--me.coder.example.com`
-              )
-            ).status
-          ).toBe(200);
-          expect(
-            (
-              await get(
-                server,
-                FIRST_READ[kind],
-                `x--dev--ws--me.coder.example.com`
-              )
-            ).status
-          ).toBe(403);
-          expect(
-            (await get(server, FIRST_READ[kind], `${EVIL}:${port}`)).status
-          ).toBe(403);
+          const response8 = await get(
+            server,
+            FIRST_READ[kind],
+            `${port}--dev--ws--me.coder.example.com`
+          );
+          expect(response8.status).toBe(200);
+          const response9 = await get(
+            server,
+            FIRST_READ[kind],
+            `x--dev--ws--me.coder.example.com`
+          );
+          expect(response9.status).toBe(403);
+          const response10 = await get(
+            server,
+            FIRST_READ[kind],
+            `${EVIL}:${port}`
+          );
+          expect(response10.status).toBe(403);
         } finally {
           server.stop();
         }
@@ -268,10 +271,14 @@ export const defineRequestHostScenarios = (
         const server = await start(kind, { docPath, htmlContent: HTML });
         try {
           const port = portOf(server);
-          expect(
-            (await get(server, "/", `preview.example.com:${port}`)).status
-          ).toBe(200);
-          expect((await get(server, "/", `${EVIL}:${port}`)).status).toBe(403);
+          const response11 = await get(
+            server,
+            "/",
+            `preview.example.com:${port}`
+          );
+          expect(response11.status).toBe(200);
+          const response12 = await get(server, "/", `${EVIL}:${port}`);
+          expect(response12.status).toBe(403);
         } finally {
           server.stop();
           environment.restore();
@@ -279,25 +286,24 @@ export const defineRequestHostScenarios = (
         await isolate({ allowedHosts: "*" });
         const open = await start(kind, { docPath, htmlContent: HTML });
         try {
-          expect((await get(open, "/", `${EVIL}:${portOf(open)}`)).status).toBe(
-            200
-          );
+          const response13 = await get(open, "/", `${EVIL}:${portOf(open)}`);
+          expect(response13.status).toBe(200);
         } finally {
           open.stop();
         }
       });
     });
-  }
+  });
 };
 
-function rawRequestWithBody(
+const rawRequestWithBody = async (
   server: HostScenarioServer,
   path: string,
   host: string,
   body: unknown
-) {
+) => {
   const text = JSON.stringify(body);
-  return new Promise<{ status: number }>((resolve, reject) => {
+  return await fromCallback<{ status: number }>((resolve, reject) => {
     // node:http directly: rawRequest sends no body.
     const req = request(
       `${loopbackBase(server)}${path}`,
@@ -319,25 +325,26 @@ function rawRequestWithBody(
     req.on("error", reject);
     req.end(text);
   });
-}
+};
 
 /** Connect over loopback whatever URL the session advertises (urlHost). */
-function loopbackBase(server: HostScenarioServer): string {
-  return `http://127.0.0.1:${new URL(server.url).port}`;
-}
+const loopbackBase = (server: HostScenarioServer): string =>
+  `http://127.0.0.1:${new URL(server.url).port}`;
 
 /** A GET (or bodiless request) with exactly these headers; fetch would set its own Host. */
-function rawRequest(
+const rawRequest = async (
   url: string,
   options: { headers: Record<string, string> }
-): Promise<{ status: number; body: Buffer }> {
-  return new Promise((resolve, reject) => {
+): Promise<{ status: number; body: Buffer }> =>
+  await fromCallback((resolve, reject) => {
     const req = request(
       url,
       { method: "GET", headers: options.headers },
       (res) => {
         const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("data", (chunk: Buffer) => {
+          chunks.push(chunk);
+        });
         res.on("end", () => {
           resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) });
         });
@@ -347,4 +354,3 @@ function rawRequest(
     req.on("error", reject);
     req.end();
   });
-}

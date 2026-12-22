@@ -1,3 +1,7 @@
+import { hasValue } from "@plannotator/core/project";
+import type { EditorAnnotation } from "@plannotator/shared/types";
+import { z } from "zod";
+
 /**
  * Editor Annotations — ephemeral in-memory store for VS Code editor selections.
  *
@@ -6,9 +10,7 @@
  * server stops. No disk persistence.
  */
 
-import type { EditorAnnotation } from "@plannotator/shared/types";
-
-export type { EditorAnnotation };
+export type { EditorAnnotation } from "@plannotator/shared/types";
 
 export interface EditorAnnotationHandler {
   handle: (req: Request, url: URL) => Promise<Response | null>;
@@ -27,19 +29,21 @@ export const createEditorAnnotationHandler = (): EditorAnnotationHandler => {
       // POST /api/editor-annotation — add one
       if (url.pathname === "/api/editor-annotation" && req.method === "POST") {
         try {
-          const body = (await req.json()) as {
-            filePath?: string;
-            selectedText?: string;
-            lineStart?: number;
-            lineEnd?: number;
-            comment?: string;
-          };
+          const body = z
+            .looseObject({
+              filePath: z.string().optional(),
+              selectedText: z.string().optional(),
+              lineStart: z.number().optional(),
+              lineEnd: z.number().optional(),
+              comment: z.string().optional(),
+            })
+            .parse(await req.json());
 
           if (
-            !body.filePath ||
-            !body.selectedText ||
-            !body.lineStart ||
-            !body.lineEnd
+            !hasValue(body.filePath) ||
+            !hasValue(body.selectedText) ||
+            !hasValue(body.lineStart) ||
+            !hasValue(body.lineEnd)
           ) {
             return Response.json(
               { error: "Missing required fields" },
@@ -70,7 +74,7 @@ export const createEditorAnnotationHandler = (): EditorAnnotationHandler => {
         req.method === "DELETE"
       ) {
         const id = url.searchParams.get("id");
-        if (!id) {
+        if (!hasValue(id)) {
           return Response.json(
             { error: "Missing id parameter" },
             { status: 400 }

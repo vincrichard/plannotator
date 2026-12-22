@@ -6,10 +6,14 @@
  * Uses path.relative for cross-platform support (Windows backslashes)
  * and normalizes to forward slashes for git diff path matching.
  */
-import { relative } from "node:path";
+import nodePath from "node:path";
+
+import { hasValue } from "@plannotator/core/project";
+
+const { relative } = nodePath;
 
 export const toRelativePath = (absolutePath: string, cwd?: string): string => {
-  if (!cwd) {
+  if (!hasValue(cwd)) {
     return absolutePath;
   }
   const rel = relative(cwd, absolutePath);
@@ -20,3 +24,7 @@ export const toRelativePath = (absolutePath: string, cwd?: string): string => {
   // Normalize to forward slashes for diff path matching
   return rel.replaceAll("\\", "/");
 };
+
+/** Retain truthy fallback semantics for optional paths and other settings. */
+export const nonEmpty = <T>(value: T): T | undefined =>
+  hasValue(value) ? value : undefined;

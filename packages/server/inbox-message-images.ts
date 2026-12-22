@@ -22,7 +22,7 @@ import {
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 
 export const INBOX_MESSAGE_IMAGE_ROUTE =
-  /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/image$/u;
+  /^\/api\/inbox\/messages\/(?<capture1>[A-Za-z0-9_]+)\/image$/u;
 
 const GUARD_HEADERS = {
   "X-Content-Type-Options": "nosniff",
@@ -31,14 +31,17 @@ const GUARD_HEADERS = {
 };
 
 const refuse = (status: number, code: string, error: string): Response =>
-  new Response(JSON.stringify({ error, code }), {
-    status,
-    headers: {
-      ...GUARD_HEADERS,
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
-  });
+  Response.json(
+    { error, code },
+    {
+      status,
+      headers: {
+        ...GUARD_HEADERS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    }
+  );
 
 /** Answers the image route, or null when the path is not it. */
 export const inboxMessageImageRoute = (
@@ -63,7 +66,7 @@ export const inboxMessageImageRoute = (
       "Cross-origin requests are not accepted."
     );
   }
-  const id = match[1];
+  const [, id] = match;
   const message = isInboxId("msg", id) ? store.message(id) : null;
   if (!message) {
     return refuse(404, "message_not_found", `No message ${id}.`);

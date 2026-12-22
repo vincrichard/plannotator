@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { isRecord, requireRecord, hasValue } from "@plannotator/core/project";
 import {
   getAgentJobAnnotationContext,
   markJobReviewFailed,
@@ -20,6 +21,7 @@ import {
 import type { ClaudeFinding } from "./claude-review";
 import { transformReviewFindings, CODEX_REVIEW_SCHEMA } from "./codex-review";
 import type { CodexFinding } from "./codex-review";
+import { defined } from "./test-values";
 
 describe("launch-time diff attribution", () => {
   test("stamps GitButler findings with the selector and exact launch snapshot", () => {
@@ -74,7 +76,7 @@ describe("completion semantics — empty/unparseable output fails the job", () =
         file: "a.ts",
         line: 1,
         end_line: 1,
-        severity: "nit",
+        severity: "nit" as const,
         description: "d",
         reasoning: "r",
       },
@@ -164,7 +166,15 @@ describe("completion semantics — empty/unparseable output fails the job", () =
   });
 
   test("markJobReviewFailed flips the job to failed with a calm, leak-free reason", () => {
-    const job = { status: "running" } as unknown as AgentJobInfo;
+    const job: AgentJobInfo = {
+      id: "test",
+      source: "agent-test",
+      provider: "claude",
+      label: "test",
+      startedAt: 0,
+      command: [],
+      status: "running",
+    };
     markJobReviewFailed(job, REVIEW_OUTPUT_FAILED);
     expect(job.status).toBe("failed");
     expect(job.error).toBe(REVIEW_OUTPUT_FAILED);
@@ -218,31 +228,35 @@ describe("Codex schema is OpenAI strict-mode compliant", () => {
   // must be nullable-and-required, not omitted from `required`. Dropping a key
   // (e.g. line_range) from `required` makes codex exec fail with a 400 before
   // the review runs.
-  const assertStrict = (node: any, path: string): void => {
-    if (!node || typeof node !== "object") {
+  const assertStrict = (node: unknown, path: string): void => {
+    if (!isRecord(node)) {
       return;
     }
-    const types = Array.isArray(node.type)
-      ? node.type
-      : node.type
-        ? [node.type]
-        : [];
-    if (types.includes("object") && node.properties) {
+    const types = (() => {
+      if (Array.isArray(node.type)) {
+        return node.type.filter((t): t is string => typeof t === "string");
+      }
+      if (hasValue(node.type)) {
+        return [node.type];
+      }
+      return [];
+    })();
+    if (types.includes("object") && hasValue(node.properties)) {
       expect(
         node.additionalProperties,
         `${path}: additionalProperties must be false`
       ).toBe(false);
       const props = Object.keys(node.properties);
-      const required: string[] = node.required ?? [];
+      const required = node.required ?? [];
       for (const p of props) {
         expect(
           required,
           `${path}: property "${p}" must be in required`
         ).toContain(p);
-        assertStrict(node.properties[p], `${path}.${p}`);
+        assertStrict(requireRecord(node.properties)[p], `${path}.${p}`);
       }
     }
-    if (types.includes("array") && node.items) {
+    if (types.includes("array") && hasValue(node.items)) {
       assertStrict(node.items, `${path}[]`);
     }
   };
@@ -282,7 +296,7 @@ describe("transforms route every finding — nothing is dropped", () => {
     const out = transformClaudeFindings(findings, "claude");
     expect(out).toHaveLength(3);
     expect(out.map((a) => a.scope)).toEqual(["line", "file", "general"]);
-    expect(out[2].filePath).toBe("");
+    expect(defined(out[2]).filePath).toBe("");
   });
 
   test("Codex: missing code_location becomes general, missing line_range becomes file", () => {

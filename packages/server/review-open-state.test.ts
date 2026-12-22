@@ -27,11 +27,17 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback, attempts } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields } from "./test-values";
 import { getVcsContext, runVcsDiff } from "./vcs";
+
+const { join } = nodePath;
 
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
 const originalPort = process.env.PLANNOTATOR_PORT;
@@ -87,7 +93,7 @@ const initRepoWithOrigin = (): string => {
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -95,7 +101,7 @@ const reservePort = async (): Promise<number> => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -125,18 +131,16 @@ const finishSession = async (server: {
   await server.waitForDecision();
 };
 
-const fetchDiff = async (
-  url: string
-): Promise<{
-  base?: string;
-  openStatePinned?: boolean;
-  gitContext?: { defaultBranch: string };
-}> =>
-  (await fetch(`${url}/api/diff`).then((r) => r.json())) as {
-    base?: string;
-    openStatePinned?: boolean;
-    gitContext?: { defaultBranch: string };
-  };
+const fetchDiff = async (url: string) =>
+  z
+    .looseObject({
+      base: z.string().optional(),
+      openStatePinned: z.boolean().optional(),
+      gitContext: z.looseObject({ defaultBranch: z.string() }).optional(),
+    })
+    .parse(
+      await fetch(`${url}/api/diff`).then(async (r) => fields(await r.json()))
+    );
 
 const waitForBase = async (
   url: string,
@@ -145,8 +149,9 @@ const waitForBase = async (
 ): Promise<string | undefined> => {
   const deadline = Date.now() + timeoutMs;
   let base: string | undefined;
-  while (Date.now() < deadline) {
-    base = (await fetchDiff(url)).base;
+  for await (const _ of attempts(() => Date.now() < deadline)) {
+    const result2 = await fetchDiff(url);
+    ({ base } = result2);
     if (predicate(base)) {
       return base;
     }
@@ -194,7 +199,7 @@ describe("caller-pinned review open state", () => {
       const server = await startServer({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "branch",
         gitContext,
         initialBase: "develop",
@@ -230,7 +235,7 @@ describe("caller-pinned review open state", () => {
       const server = await startServer({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "branch",
         gitContext,
         initialBase: "main",
@@ -243,16 +248,19 @@ describe("caller-pinned review open state", () => {
         // Give the startup probe ample time to have fired (the unpinned
         // control test below proves it fires well inside this window).
         await Bun.sleep(1500);
-        expect((await fetchDiff(server.url)).base).toBe("main");
+        const result3 = await fetchDiff(server.url);
+        expect(result3.base).toBe("main");
 
         // A non-explicit switch echoing the pinned bare name (a diff-type or
         // whitespace toggle re-sends the current base without explicitBase)
         // must not be canonicalized back to origin/main.
-        const switched = (await fetch(`${server.url}/api/diff/switch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ diffType: "branch", base: "main" }),
-        }).then((r) => r.json())) as { base?: string };
+        const switched = z.looseObject({ base: z.string().optional() }).parse(
+          await fetch(`${server.url}/api/diff/switch`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ diffType: "branch", base: "main" }),
+          }).then(async (r) => fields(await r.json()))
+        );
         expect(switched.base).toBe("main");
         await finishSession(server);
       } finally {
@@ -275,7 +283,7 @@ describe("caller-pinned review open state", () => {
       const server = await startServer({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "branch",
         gitContext,
         initialBase: "main",
@@ -309,7 +317,7 @@ describe("caller-pinned review open state", () => {
       const server = await startServer({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "uncommitted",
         gitContext,
         origin: runtime === "Pi" ? "pi" : "claude-code",
@@ -342,7 +350,7 @@ describe("caller-pinned review open state", () => {
       const server = await startServer({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "merge-base",
         gitContext,
         initialBase: "main",

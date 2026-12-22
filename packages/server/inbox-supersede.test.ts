@@ -15,20 +15,25 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type { InboxQuestion, InboxThread } from "@plannotator/core/inbox-types";
+import { inOrder } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import {
   inboxAgentTool,
   parseInboxToolList,
 } from "@plannotator/shared/inbox/connection";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import { threadSchema, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
@@ -51,7 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -63,7 +68,7 @@ afterEach(async () => {
   process.env.PATH = savedPath;
 });
 
-async function world() {
+const world = async () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-supersede-"))
   );
@@ -88,8 +93,8 @@ async function world() {
   );
   clients.push(client);
   const base = `http://127.0.0.1:${server.port}`;
-  const call = (name: string, args: Record<string, unknown>) =>
-    client.callTool({
+  const call = async (name: string, args: Record<string, unknown>) =>
+    await client.callTool({
       name,
       arguments: {
         project_path: repo,
@@ -98,32 +103,39 @@ async function world() {
         ...args,
       },
     });
-  const post = (path: string, body: unknown) =>
-    fetch(`${base}${path}`, {
+  const post = async (path: string, body: unknown) =>
+    await fetch(`${base}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-  const thread = async (id: string) =>
-    (
-      (await (await fetch(`${base}/api/inbox/threads/${id}`)).json()) as {
-        thread: InboxThread;
-      }
-    ).thread;
+  const thread = async (id: string) => {
+    const response = await fetch(`${base}/api/inbox/threads/${id}`);
+    return z.looseObject({ thread: threadSchema }).parse(await response.json())
+      .thread;
+  };
   return { server, client, repo, call, post, thread, base };
-}
+};
 
-const structured = <T>(result: unknown): T => {
-  const value = (result as { structuredContent?: unknown }).structuredContent;
-  if (!value) {
+const structured = (result: unknown) => {
+  const value = z
+    .looseObject({ structuredContent: z.unknown().optional() })
+    .parse(result).structuredContent;
+  if (!hasValue(value)) {
     throw new Error(`no structuredContent: ${JSON.stringify(result)}`);
   }
-  return value as T;
+  return z.looseObject({}).parse(value);
 };
 
 const errorText = (result: unknown): string => {
-  expect((result as { isError?: boolean }).isError).toBe(true);
-  return (result as { content: { text: string }[] }).content[0].text;
+  expect(
+    z.looseObject({ isError: z.boolean().optional() }).parse(result).isError
+  ).toBe(true);
+  return defined(
+    z
+      .looseObject({ content: z.looseObject({ text: z.string() }).array() })
+      .parse(result).content[0]
+  ).text;
 };
 
 const WORKER = [
@@ -153,38 +165,53 @@ const QUEUE = [
   ":::",
 ].join("\n");
 
-interface Sent {
-  message_id: string;
-  thread_id: string;
-  questions: { key: string; prompt: string }[];
-  superseded: string[];
-}
-
 describe("send_message supersedes earlier questions", () => {
   test("the supersedes argument: the old card reads superseded by the new question, and the result names it", async () => {
     const w = await world();
-    const first = structured<Sent>(
-      await w.call("send_message", { body: WORKER })
-    );
+    const first = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        questions: z
+          .looseObject({ key: z.string(), prompt: z.string() })
+          .array(),
+        superseded: z.string().array(),
+      })
+      .parse(structured(await w.call("send_message", { body: WORKER })));
     const [q1] = first.questions;
     const result = await w.call("send_message", {
       body: QUEUE,
       reply_to: first.message_id,
-      supersedes: [`${first.message_id}/${q1.key}`],
+      supersedes: [`${first.message_id}/${defined(q1).key}`],
     });
-    const sent = structured<Sent>(result);
-    expect(sent.superseded).toEqual([`${first.message_id}/${q1.key}`]);
+    const sent = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        questions: z
+          .looseObject({ key: z.string(), prompt: z.string() })
+          .array(),
+        superseded: z.string().array(),
+      })
+      .parse(structured(result));
+    expect(sent.superseded).toEqual([`${first.message_id}/${defined(q1).key}`]);
     expect(
-      (result as { content: { text: string }[] }).content[0].text
+      defined(
+        z
+          .looseObject({ content: z.looseObject({ text: z.string() }).array() })
+          .parse(result).content[0]
+      ).text
     ).toContain("superseding 1 earlier question");
     const thread = await w.thread(first.thread_id);
-    const old = thread.messages[0].questions![0];
-    expect(old.state).toBe("superseded");
-    expect(old.superseded_by).toEqual({
+    const [old] = defined(defined(thread.messages[0]).questions);
+    expect(defined(old).state).toBe("superseded");
+    expect(defined(old).superseded_by).toEqual({
       message_id: sent.message_id,
-      key: sent.questions[0].key,
+      key: defined(sent.questions[0]).key,
     });
-    expect(thread.messages[0].questions![1].state).toBe("open");
+    expect(
+      defined(defined(defined(thread.messages[0]).questions)[1]).state
+    ).toBe("open");
     // The subject was the first question's prompt: it follows the replacement.
     expect(thread.subject).toBe(
       "How many times should the jobs queue retry a Stripe 409?"
@@ -193,38 +220,65 @@ describe("send_message supersedes earlier questions", () => {
 
   test("a Replaces: line in the new block does the same, and read_thread serves the state", async () => {
     const w = await world();
-    const first = structured<Sent>(
-      await w.call("send_message", { body: WORKER })
-    );
-    const { key } = first.questions[1];
+    const first = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        questions: z
+          .looseObject({ key: z.string(), prompt: z.string() })
+          .array(),
+        superseded: z.string().array(),
+      })
+      .parse(structured(await w.call("send_message", { body: WORKER })));
+    const { key } = defined(first.questions[1]);
     const body = QUEUE.replace(
       ":::question\n",
       `:::question\nReplaces: ${first.message_id}/${key}\n`
     );
-    const sent = structured<Sent>(
-      await w.call("send_message", { body, reply_to: first.message_id })
-    );
-    expect(sent.questions[0].prompt).toBe(
+    const sent = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        questions: z
+          .looseObject({ key: z.string(), prompt: z.string() })
+          .array(),
+        superseded: z.string().array(),
+      })
+      .parse(
+        structured(
+          await w.call("send_message", { body, reply_to: first.message_id })
+        )
+      );
+    expect(defined(sent.questions[0]).prompt).toBe(
       "How many times should the jobs queue retry a Stripe 409?"
     );
     expect(sent.superseded).toEqual([`${first.message_id}/${key}`]);
-    const read = structured<{ thread: InboxThread }>(
-      await w.client.callTool({
-        name: "read_thread",
-        arguments: { thread_id: first.thread_id },
-      })
+    const read = z.looseObject({ thread: threadSchema }).parse(
+      structured(
+        await w.client.callTool({
+          name: "read_thread",
+          arguments: { thread_id: first.thread_id },
+        })
+      )
     );
-    const states = read.thread.messages[0].questions!.map(
-      (q: InboxQuestion) => q.state
+    const states = defined(defined(read.thread.messages[0]).questions).map(
+      (q) => q.state
     );
     expect(states).toEqual(["open", "superseded"]);
   });
 
   test("an id that names no open question of the thread refuses the whole send with invalid_supersedes, listing the open keys", async () => {
     const w = await world();
-    const first = structured<Sent>(
-      await w.call("send_message", { body: WORKER })
-    );
+    const first = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        questions: z
+          .looseObject({ key: z.string(), prompt: z.string() })
+          .array(),
+        superseded: z.string().array(),
+      })
+      .parse(structured(await w.call("send_message", { body: WORKER })));
     const [q1, q2] = first.questions;
     const text = errorText(
       await w.call("send_message", {
@@ -234,8 +288,8 @@ describe("send_message supersedes earlier questions", () => {
       })
     );
     expect(text.startsWith("invalid_supersedes:")).toBe(true);
-    expect(text).toContain(`${first.message_id}/${q1.key}`);
-    expect(text).toContain(`${first.message_id}/${q2.key}`);
+    expect(text).toContain(`${first.message_id}/${defined(q1).key}`);
+    expect(text).toContain(`${first.message_id}/${defined(q2).key}`);
     const lines = errorText(
       await w.call("send_message", {
         body: QUEUE.replace(
@@ -247,23 +301,25 @@ describe("send_message supersedes earlier questions", () => {
     );
     expect(lines.startsWith("invalid_supersedes:")).toBe(true);
     // Nothing landed.
-    expect((await w.thread(first.thread_id)).messages.length).toBe(1);
+    const result2 = await w.thread(first.thread_id);
+    expect(result2.messages.length).toBe(1);
   });
 
   test("submit_guide and the agent tool built from tools/list take supersedes", async () => {
     const w = await world();
     const tools = await w.client.listTools();
     for (const name of ["send_message", "submit_guide"]) {
-      const schema = tools.tools.find((t) => t.name === name)!.inputSchema as {
-        properties: Record<string, unknown>;
-      };
+      const schema = z
+        .looseObject({ properties: z.record(z.string(), z.unknown()) })
+        .parse(defined(tools.tools.find((t) => t.name === name)).inputSchema);
       expect(Object.keys(schema.properties)).toContain("supersedes");
     }
     const agentTool = inboxAgentTool(parseInboxToolList(tools));
     expect(
       Object.keys(
-        (agentTool!.inputSchema as { properties: Record<string, unknown> })
-          .properties
+        z
+          .looseObject({ properties: z.record(z.string(), z.unknown()) })
+          .parse(defined(agentTool).inputSchema).properties
       )
     ).toContain("supersedes");
   });
@@ -272,15 +328,23 @@ describe("send_message supersedes earlier questions", () => {
 describe("the window's routes refuse to answer a superseded question (422 question_superseded)", () => {
   test("picks, Send and the decision switch", async () => {
     const w = await world();
-    const first = structured<Sent>(
-      await w.call("send_message", { body: WORKER })
-    );
-    const q1 = (await w.thread(first.thread_id)).messages[0].questions![0];
+    const first = z
+      .looseObject({
+        message_id: z.string(),
+        thread_id: z.string(),
+        questions: z
+          .looseObject({ key: z.string(), prompt: z.string() })
+          .array(),
+        superseded: z.string().array(),
+      })
+      .parse(structured(await w.call("send_message", { body: WORKER })));
+    const result3 = await w.thread(first.thread_id);
+    const [q1] = defined(defined(result3.messages[0]).questions);
     const answer = (label: string) => ({
       v: 1,
-      key: q1.key,
-      kind: q1.kind,
-      prompt: q1.prompt,
+      key: defined(q1).key,
+      kind: defined(q1).kind,
+      prompt: defined(q1).prompt,
       selected: [label],
     });
     const picked = await w.post(
@@ -288,7 +352,7 @@ describe("the window's routes refuse to answer a superseded question (422 questi
       {
         questions: [
           {
-            key: q1.key,
+            key: defined(q1).key,
             revision: 0,
             answer: answer("Fail the job and send it to the dead-letter queue"),
           },
@@ -299,7 +363,7 @@ describe("the window's routes refuse to answer a superseded question (422 questi
     await w.call("send_message", {
       body: QUEUE,
       reply_to: first.message_id,
-      supersedes: [`${first.message_id}/${q1.key}`],
+      supersedes: [`${first.message_id}/${defined(q1).key}`],
     });
 
     const repick = await w.post(
@@ -307,7 +371,7 @@ describe("the window's routes refuse to answer a superseded question (422 questi
       {
         questions: [
           {
-            key: q1.key,
+            key: defined(q1).key,
             revision: 1,
             answer: answer("Retry with the same idempotency key"),
           },
@@ -315,35 +379,43 @@ describe("the window's routes refuse to answer a superseded question (422 questi
       }
     );
     expect(repick.status).toBe(422);
-    expect(((await repick.json()) as { code: string }).code).toBe(
-      "question_superseded"
-    );
+    expect(
+      z.looseObject({ code: z.string() }).parse(await repick.json()).code
+    ).toBe("question_superseded");
 
     const send = await w.post(`/api/inbox/messages/${first.message_id}/reply`, {
       idempotency_key: "s1",
       words: "Dead-letter it.",
-      questions: [{ key: q1.key, revision: 1 }],
+      questions: [{ key: defined(q1).key, revision: 1 }],
     });
     expect(send.status).toBe(422);
-    const body = (await send.json()) as {
-      code: string;
-      superseded_by: { message_id: string; key: string | null };
-    };
+    const body = z
+      .looseObject({
+        code: z.string(),
+        superseded_by: z.looseObject({
+          message_id: z.string(),
+          key: z.union([z.string(), z.literal(null)]),
+        }),
+      })
+      .parse(await send.json());
     expect(body.code).toBe("question_superseded");
     expect(body.superseded_by.key).not.toBeNull();
 
     const decision = await w.post(
       `/api/inbox/messages/${first.message_id}/decision`,
-      { key: q1.key, recording: true }
+      { key: defined(q1).key, recording: true }
     );
     expect(decision.status).toBe(422);
 
     // The pick stays visible on the card, never sent; nothing was written.
-    const after = (await w.thread(first.thread_id)).messages;
+    const result4 = await w.thread(first.thread_id);
+    const after = result4.messages;
     expect(after.length).toBe(2);
-    expect(after[0].questions![0].answer?.selected).toEqual([
-      "Fail the job and send it to the dead-letter queue",
-    ]);
-    expect(after[0].questions![0].state).toBe("superseded");
+    expect(
+      defined(defined(defined(after[0]).questions)[0]).answer?.selected
+    ).toEqual(["Fail the job and send it to the dead-letter queue"]);
+    expect(defined(defined(defined(after[0]).questions)[0]).state).toBe(
+      "superseded"
+    );
   });
 });

@@ -29,13 +29,18 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { fromCallback } from "@plannotator/ai/types";
 import { parseFeedbackIndex } from "@plannotator/shared/feedback-archive";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields, defined } from "./test-values";
 import { getVcsContext } from "./vcs";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH = "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n";
@@ -84,7 +89,7 @@ const enableArchive = () => {
 
 const reservePiPort = async () => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -92,7 +97,7 @@ const reservePiPort = async () => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -123,11 +128,11 @@ const initRepo = (): string => {
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
-    delete savedEnv[key];
+    Reflect.deleteProperty(savedEnv, key);
   }
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
@@ -171,12 +176,13 @@ for (const [runtime, startServer] of [
         gitRemoteCheck: false,
       });
       try {
-        const diff = await (await fetch(`${server.url}/api/diff`)).json();
+        const response2 = await fetch(`${server.url}/api/diff`);
+        const diff = fields(await response2.json());
         expect(diff.repoInfo).toMatchObject({
           display: "example/selected",
           branch: "main",
         });
-        expect(diff.serverConfig.gitUser).toBe("Selected author");
+        expect(fields(diff.serverConfig).gitUser).toBe("Selected author");
         const switched = await fetch(`${server.url}/api/diff/switch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -185,7 +191,8 @@ for (const [runtime, startServer] of [
           }),
         });
         expect(switched.status).toBe(200);
-        expect((await switched.json()).rawPatch).toContain("+# switched");
+        const payload2 = fields(await switched.json());
+        expect(payload2.rawPatch).toContain("+# switched");
         await fetch(`${server.url}/api/feedback`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -220,11 +227,13 @@ for (const [runtime, startServer] of [
         htmlContent: MINIMAL_HTML,
       });
       try {
-        const data = (await fetch(`${legacy.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          approvalNotesSupported?: boolean;
-        };
+        const data = z
+          .looseObject({ approvalNotesSupported: z.boolean().optional() })
+          .parse(
+            await fetch(`${legacy.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(data.approvalNotesSupported).toBe(false);
       } finally {
         legacy.stop();
@@ -247,21 +256,27 @@ for (const [runtime, startServer] of [
         htmlContent: MINIMAL_HTML,
       });
       try {
-        const initial = (await fetch(`${capable.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          approvalNotesSupported?: boolean;
-        };
+        const initial = z
+          .looseObject({ approvalNotesSupported: z.boolean().optional() })
+          .parse(
+            await fetch(`${capable.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(initial.approvalNotesSupported).toBe(true);
 
-        const switched = (await fetch(`${capable.url}/api/diff/switch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ diffType: "uncommitted" }),
-        }).then((r) => r.json())) as {
-          approvalNotesSupported?: boolean;
-          error?: string;
-        };
+        const switched = z
+          .looseObject({
+            approvalNotesSupported: z.boolean().optional(),
+            error: z.string().optional(),
+          })
+          .parse(
+            await fetch(`${capable.url}/api/diff/switch`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ diffType: "uncommitted" }),
+            }).then(async (r) => fields(await r.json()))
+          );
         expect(switched.error).toBeUndefined();
         expect(switched.approvalNotesSupported).toBe(true);
       } finally {
@@ -308,13 +323,13 @@ for (const [runtime, startServer] of [
         expect(projects.length).toBe(1);
         const records = parseFeedbackIndex(
           readFileSync(
-            join(dataDir, "feedback", projects[0], "index.jsonl"),
+            join(dataDir, "feedback", defined(projects[0]), "index.jsonl"),
             "utf-8"
           )
         );
         expect(records.length).toBe(1);
-        expect(records[0].decision).toBe("approved-with-notes");
-        expect(records[0].counts.annotations).toBe(1);
+        expect(defined(records[0]).decision).toBe("approved-with-notes");
+        expect(defined(records[0]).counts.annotations).toBe(1);
       } finally {
         server.stop();
       }
@@ -353,7 +368,7 @@ for (const [runtime, startServer] of [
         expect(projects.length).toBe(1);
         const records = parseFeedbackIndex(
           readFileSync(
-            join(dataDir, "feedback", projects[0], "index.jsonl"),
+            join(dataDir, "feedback", defined(projects[0]), "index.jsonl"),
             "utf-8"
           )
         );
@@ -361,8 +376,8 @@ for (const [runtime, startServer] of [
         // Reachable at last: the pre-PR5 client's LGTM placeholder made
         // hasContent always true, so every bare approval archived as
         // approved-with-notes plus a sidecar file.
-        expect(records[0].decision).toBe("lgtm");
-        expect(records[0].recordFile).toBeUndefined();
+        expect(defined(records[0]).decision).toBe("lgtm");
+        expect(defined(records[0]).recordFile).toBeUndefined();
       } finally {
         server.stop();
       }

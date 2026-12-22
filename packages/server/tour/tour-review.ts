@@ -1,15 +1,9 @@
 import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
-import type {
-  CodeTourOutput,
-  TourDiffAnchor,
-  TourKeyTakeaway,
-  TourStop,
-  TourQAItem,
-} from "@plannotator/shared/tour";
+import type { CodeTourOutput } from "@plannotator/shared/tour";
 
 import {
   buildWorkspacePromptContextLines,
@@ -27,13 +21,18 @@ import { getPRPlatformCapabilities } from "../pr";
 import type { PRMetadata } from "../pr";
 import type { DiffType } from "../vcs";
 
+const hasValue = (value: string | null | undefined): value is string =>
+  Boolean(value);
+
+const { dirname, join } = nodePath;
+
 export type {
   CodeTourOutput,
   TourDiffAnchor,
   TourKeyTakeaway,
   TourStop,
   TourQAItem,
-};
+} from "@plannotator/shared/tour";
 
 export const TOUR_EMPTY_OUTPUT_ERROR =
   "Tour generation returned empty or malformed output";
@@ -354,7 +353,7 @@ export const buildTourUserMessage = (
         "```",
       ].join("\n");
     }
-    if (options?.hasLocalAccess) {
+    if (options?.hasLocalAccess === true) {
       return [
         prMetadata.url,
         "",
@@ -399,11 +398,11 @@ export const buildTourUserMessage = (
   ].join("\n");
 };
 
-function buildWorkspaceTourUserMessage(
+const buildWorkspaceTourUserMessage = (
   patch: string,
   workspace: WorkspaceReviewPromptContext
-): string {
-  return [
+): string =>
+  [
     "Walk the reviewer through the local workspace changes across multiple nested VCS repositories.",
     "",
     ...buildWorkspacePromptContextLines(workspace),
@@ -412,7 +411,6 @@ function buildWorkspaceTourUserMessage(
     patch,
     "```",
   ].join("\n");
-}
 
 export interface TourClaudeCommandResult {
   command: string[];
@@ -421,7 +419,7 @@ export interface TourClaudeCommandResult {
 
 export const buildTourClaudeCommand = (
   prompt: string,
-  model: string = "sonnet",
+  model = "sonnet",
   effort?: string,
   opts?: ClaudeJobCommandOptions
 ): TourClaudeCommandResult => ({
@@ -438,7 +436,7 @@ export const buildTourClaudeCommand = (
     "--no-session-persistence",
     "--model",
     model,
-    ...(effort ? ["--effort", effort] : []),
+    ...(hasValue(effort) ? ["--effort", effort] : []),
     ...claudeJobToolArgs(),
     ...claudeJobIsolationArgs(opts),
   ],
@@ -483,11 +481,11 @@ export const buildTourCodexCommand = async (options: {
   const command = [
     "codex",
     // Global flags must precede the "exec" subcommand for the Codex CLI.
-    ...(model ? ["-m", model] : []),
-    ...(reasoningEffort
+    ...(hasValue(model) ? ["-m", model] : []),
+    ...(hasValue(reasoningEffort)
       ? ["-c", `model_reasoning_effort=${reasoningEffort}`]
       : []),
-    ...(fastMode ? ["-c", "service_tier=fast"] : []),
+    ...(fastMode === true ? ["-c", "service_tier=fast"] : []),
     "exec",
     "--output-schema",
     schemaPath,
@@ -506,15 +504,9 @@ export const buildTourCodexCommand = async (options: {
 export const parseTourStreamOutput = (stdout: string): CodeTourOutput | null =>
   // A tour with no stops isn't a tour — treat as invalid so the UI error state
   // fires instead of rendering an empty walkthrough.
-  findClaudeStructuredOutput(stdout, (output) => {
-    const stops =
-      output && typeof output === "object"
-        ? (output as { stops?: unknown }).stops
-        : undefined;
-    return Array.isArray(stops) && stops.length > 0
-      ? (output as CodeTourOutput)
-      : null;
-  });
+  findClaudeStructuredOutput(stdout, (output) =>
+    isTour(output) ? output : null
+  );
 
 export const parseTourFileOutput = async (
   outputPath: string
@@ -529,13 +521,10 @@ export const parseTourFileOutput = async (
     if (!text.trim()) {
       return null;
     }
-    const parsed = JSON.parse(text);
+    const parsed: unknown = JSON.parse(text);
     // A tour with no stops isn't a tour — treat as invalid so the UI
     // error state fires instead of rendering an empty walkthrough.
-    if (!parsed || !Array.isArray(parsed.stops) || parsed.stops.length === 0) {
-      return null;
-    }
-    return parsed as CodeTourOutput;
+    return isTour(parsed) ? parsed : null;
   } catch {
     try {
       await unlink(outputPath);
@@ -594,14 +583,16 @@ export interface TourSessionOnJobCompleteOptions {
 export interface TourSession {
   tourResults: Map<string, CodeTourOutput>;
   tourChecklists: Map<string, boolean[]>;
-  buildCommand(
+  buildCommand: (
     opts: TourSessionBuildCommandOptions
-  ): Promise<TourSessionBuildCommandResult>;
-  onJobComplete(
+  ) => Promise<TourSessionBuildCommandResult>;
+  onJobComplete: (
     opts: TourSessionOnJobCompleteOptions
-  ): Promise<{ summary: TourSessionJobSummary | null }>;
-  getTour(jobId: string): (CodeTourOutput & { checklist: boolean[] }) | null;
-  saveChecklist(jobId: string, checked: boolean[]): void;
+  ) => Promise<{ summary: TourSessionJobSummary | null }>;
+  getTour: (
+    jobId: string
+  ) => (CodeTourOutput & { checklist: boolean[] }) | null;
+  saveChecklist: (jobId: string, checked: boolean[]) => void;
 }
 
 export const createTourSession = (): TourSession => {
@@ -613,9 +604,8 @@ export const createTourSession = (): TourSession => {
     tourChecklists,
 
     async buildCommand({ cwd, patch, diffType, options, prMetadata, config }) {
-      const engine = (
-        typeof config?.engine === "string" ? config.engine : "claude"
-      ) as "claude" | "codex";
+      const engine =
+        typeof config?.engine === "string" ? config.engine : "claude";
       const explicitModel =
         typeof config?.model === "string" && config.model ? config.model : null;
       // "sonnet" is a Claude model, so we must NOT pass it to Codex when no model
@@ -639,25 +629,28 @@ export const createTourSession = (): TourSession => {
       const prompt = `${TOUR_REVIEW_PROMPT}\n\n---\n\n${userMessage}`;
 
       if (engine === "codex") {
-        const outputPath = generateTourOutputPath();
-        const command = await buildTourCodexCommand({
-          cwd,
-          outputPath,
-          prompt,
-          ...(model ? { model } : {}),
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-          fastMode,
-        });
-        return {
-          command,
-          outputPath,
-          prompt,
-          label: "Code Tour",
-          engine: "codex",
-          model,
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-          ...(fastMode ? { fastMode } : {}),
+        const buildCodex = async (): Promise<TourSessionBuildCommandResult> => {
+          const outputPath = generateTourOutputPath();
+          const command = await buildTourCodexCommand({
+            cwd,
+            outputPath,
+            prompt,
+            ...(model ? { model } : {}),
+            ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+            fastMode,
+          });
+          return {
+            command,
+            outputPath,
+            prompt,
+            label: "Code Tour",
+            engine: "codex",
+            model,
+            ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+            ...(fastMode ? { fastMode } : {}),
+          };
         };
+        return await buildCodex();
       }
 
       const { command, stdinPrompt } = buildTourClaudeCommand(
@@ -681,9 +674,9 @@ export const createTourSession = (): TourSession => {
 
     async onJobComplete({ job, meta }) {
       let output: CodeTourOutput | null = null;
-      if (job.engine === "codex" && meta.outputPath) {
+      if (job.engine === "codex" && hasValue(meta.outputPath)) {
         output = await parseTourFileOutput(meta.outputPath);
-      } else if (meta.stdout) {
+      } else if (hasValue(meta.stdout)) {
         output = parseTourStreamOutput(meta.stdout);
       }
 
@@ -714,3 +707,41 @@ export const createTourSession = (): TourSession => {
     },
   };
 };
+
+const record = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+const hasStrings = (value: Record<string, unknown>, keys: string[]) =>
+  keys.every((key) => typeof value[key] === "string");
+const isTour = (value: unknown): value is CodeTourOutput =>
+  record(value) &&
+  hasStrings(value, ["title", "greeting", "intent", "before", "after"]) &&
+  Array.isArray(value.stops) &&
+  value.stops.length > 0 &&
+  value.stops.every(
+    (stop: unknown) =>
+      record(stop) &&
+      hasStrings(stop, ["title", "gist", "detail", "transition"]) &&
+      Array.isArray(stop.anchors) &&
+      stop.anchors.every(
+        (anchor: unknown) =>
+          record(anchor) &&
+          hasStrings(anchor, ["file", "hunk", "label"]) &&
+          typeof anchor.line === "number" &&
+          typeof anchor.end_line === "number"
+      )
+  ) &&
+  Array.isArray(value.qa_checklist) &&
+  value.qa_checklist.every(
+    (item: unknown) =>
+      record(item) &&
+      typeof item.question === "string" &&
+      Array.isArray(item.stop_indices) &&
+      item.stop_indices.every(Number.isInteger)
+  ) &&
+  Array.isArray(value.key_takeaways) &&
+  value.key_takeaways.every(
+    (item: unknown) =>
+      record(item) &&
+      typeof item.text === "string" &&
+      ["info", "important", "warning"].some((s) => s === item.severity)
+  );

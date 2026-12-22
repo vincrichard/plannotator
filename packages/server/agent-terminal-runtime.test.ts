@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { pathToFileURL } from "node:url";
+
+import { z } from "zod";
 
 import {
   AGENT_TERMINAL_WEBTUI_VERSION,
@@ -12,6 +14,8 @@ import {
   resolveBundledAgentTerminalSidecarPath,
   verifyAgentTerminalNativeBinary,
 } from "./agent-terminal-runtime";
+
+const { join } = nodePath;
 
 let tmp = "";
 
@@ -81,16 +85,14 @@ describe("agent terminal runtime", () => {
   });
 
   test("runtime manifest approves node-pty install scripts by name", () => {
-    const manifest = buildAgentTerminalRuntimePackageJson() as {
-      allowScripts?: Record<string, unknown>;
-    };
+    const manifest = buildAgentTerminalRuntimePackageJson();
 
     // npm 12 blocks dependency install scripts unless the installing project
     // names the package (#1409). Name-only is load-bearing: npm matches these
     // keys as exact strings, so `node-pty@1.1.0` would stop matching as soon
     // as webtui's `^1.1.0` range resolved to a newer patch.
-    expect(manifest.allowScripts?.["node-pty"]).toBe(true);
-    expect(Object.keys(manifest.allowScripts ?? {})).toEqual(["node-pty"]);
+    expect(manifest.allowScripts["node-pty"]).toBe(true);
+    expect(Object.keys(manifest.allowScripts)).toEqual(["node-pty"]);
   });
 
   test("native binary check accepts either a compiled build or a platform prebuild", () => {
@@ -138,11 +140,11 @@ describe("agent terminal runtime", () => {
     ];
 
     for (const manifest of manifests) {
-      const parsed = JSON.parse(
-        readFileSync(join(repoRoot, manifest), "utf-8")
-      ) as {
-        dependencies?: Record<string, string>;
-      };
+      const parsed = z
+        .looseObject({
+          dependencies: z.record(z.string(), z.string()).optional(),
+        })
+        .parse(JSON.parse(readFileSync(join(repoRoot, manifest), "utf-8")));
       expect(parsed.dependencies?.["@plannotator/webtui"]).toBe(
         AGENT_TERMINAL_WEBTUI_VERSION
       );
@@ -153,7 +155,7 @@ describe("agent terminal runtime", () => {
       "utf-8"
     );
     const workflowVersions = [
-      ...releaseWorkflow.matchAll(/webtui-(\d+\.\d+\.\d+)/gu),
+      ...releaseWorkflow.matchAll(/webtui-(?<capture1>\d+\.\d+\.\d+)/gu),
     ].map((match) => match[1]);
     expect(workflowVersions.length).toBeGreaterThanOrEqual(2);
     expect(new Set(workflowVersions)).toEqual(

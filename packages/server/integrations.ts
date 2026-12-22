@@ -1,10 +1,10 @@
+import { mkdirSync, existsSync, statSync } from "node:fs";
 /**
  * Note-taking app integrations (Obsidian, Bear)
  */
+import nodePath from "node:path";
 
-import { mkdirSync, existsSync, statSync } from "node:fs";
-import { join } from "node:path";
-
+import { hasValue } from "@plannotator/core/project";
 import {
   extractTitle,
   generateFrontmatter,
@@ -13,7 +13,6 @@ import {
   stripH1,
   buildHashtags,
   buildBearContent,
-  detectObsidianVaults,
 } from "@plannotator/shared/integrations-common";
 import type {
   ObsidianConfig,
@@ -26,7 +25,14 @@ import { $ } from "bun";
 
 import { detectProjectName } from "./project";
 
-export type { ObsidianConfig, BearConfig, OctarineConfig, IntegrationResult };
+const { join } = nodePath;
+
+export type {
+  ObsidianConfig,
+  BearConfig,
+  OctarineConfig,
+  IntegrationResult,
+} from "@plannotator/shared/integrations-common";
 export {
   detectObsidianVaults,
   extractTitle,
@@ -36,7 +42,7 @@ export {
   stripH1,
   buildHashtags,
   buildBearContent,
-};
+} from "@plannotator/shared/integrations-common";
 
 /**
  * Extract tags from markdown content using simple heuristics
@@ -47,7 +53,7 @@ export const extractTags = async (markdown: string): Promise<string[]> => {
 
   // Add project name tag (git repo name or directory fallback)
   const projectName = await detectProjectName();
-  if (projectName) {
+  if (hasValue(projectName)) {
     tags.add(projectName);
   }
 
@@ -69,23 +75,26 @@ export const extractTags = async (markdown: string): Promise<string[]> => {
   ]);
 
   // Extract from first H1 title
-  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/imu.exec(
-    markdown
-  );
-  if (h1Match?.[1]) {
+  const h1Match =
+    /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(?<capture1>.+)$/imu.exec(
+      markdown
+    );
+  if (hasValue(h1Match?.[1])) {
     const titleWords = h1Match[1]
       .toLowerCase()
       .replaceAll(/[^\w\s-]/gu, " ")
       .split(/\s+/u)
       .filter((word) => word.length > 2 && !stopWords.has(word));
-    titleWords.slice(0, 3).forEach((word) => tags.add(word));
+    for (const word of titleWords.slice(0, 3)) {
+      tags.add(word);
+    }
   }
 
   // Extract code fence languages
-  const langMatches = markdown.matchAll(/```(\w+)/gu);
+  const langMatches = markdown.matchAll(/```(?<capture1>\w+)/gu);
   const seenLangs = new Set<string>();
   for (const [, lang] of langMatches) {
-    if (!lang) {
+    if (!hasValue(lang)) {
       continue;
     }
     const normalizedLang = lang.toLowerCase();
@@ -180,7 +189,9 @@ export const saveToBear = async (
     const title = extractTitle(plan);
     const body = stripH1(plan);
 
-    const tags = customTags?.trim() ? undefined : await extractTags(plan);
+    const tags = hasValue(customTags?.trim())
+      ? undefined
+      : await extractTags(plan);
     const hashtags = buildHashtags(customTags, tags ?? []);
 
     const content = buildBearContent(body, hashtags, tagPosition);

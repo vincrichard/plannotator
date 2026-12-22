@@ -18,11 +18,17 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields } from "./test-values";
 import { getVcsContext } from "./vcs";
+
+const { join } = nodePath;
 
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
 const originalPort = process.env.PLANNOTATOR_PORT;
@@ -55,7 +61,7 @@ const initRepo = (): string => {
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -63,7 +69,7 @@ const reservePort = async (): Promise<number> => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -139,12 +145,16 @@ describe("generatedFiles sidecar (#1317)", () => {
         htmlContent: "<!doctype html><html><body>review</body></html>",
       });
       try {
-        const data = (await fetch(`${server.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          rawPatch: string;
-          generatedFiles?: string[];
-        };
+        const data = z
+          .looseObject({
+            rawPatch: z.string(),
+            generatedFiles: z.string().array().optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(data.generatedFiles).toEqual(["gen/schema.sql", "docs/api.md"]);
         // Presentation-layer contract: the diff itself is never filtered —
         // every generated file's content still ships in full.
@@ -169,11 +179,13 @@ describe("generatedFiles sidecar (#1317)", () => {
         htmlContent: "<!doctype html><html><body>review</body></html>",
       });
       try {
-        const data = (await fetch(`${server.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          generatedFiles?: string[];
-        };
+        const data = z
+          .looseObject({ generatedFiles: z.string().array().optional() })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(data.generatedFiles).toEqual(["bun.lock"]);
       } finally {
         server.stop();
@@ -195,11 +207,13 @@ describe("generatedFiles sidecar (#1317)", () => {
         htmlContent: "<!doctype html><html><body>review</body></html>",
       });
       try {
-        const data = (await fetch(`${server.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          generatedFiles?: string[];
-        };
+        const data = z
+          .looseObject({ generatedFiles: z.string().array().optional() })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(data.generatedFiles).toBeUndefined();
       } finally {
         server.stop();
@@ -232,11 +246,13 @@ describe("generatedFiles sidecar (#1317)", () => {
         htmlContent: "<!doctype html><html><body>review</body></html>",
       });
       try {
-        const data = (await fetch(`${bare.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          generatedFiles?: string[];
-        };
+        const data = z
+          .looseObject({ generatedFiles: z.string().array().optional() })
+          .parse(
+            await fetch(`${bare.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(data.generatedFiles).toEqual(["bun.lock", "yarn.lock"]);
       } finally {
         bare.stop();
@@ -258,11 +274,13 @@ describe("generatedFiles sidecar (#1317)", () => {
         htmlContent: "<!doctype html><html><body>review</body></html>",
       });
       try {
-        const data = (await fetch(`${unmarked.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          generatedFiles?: string[];
-        };
+        const data = z
+          .looseObject({ generatedFiles: z.string().array().optional() })
+          .parse(
+            await fetch(`${unmarked.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(data.generatedFiles).toEqual(["bun.lock"]);
       } finally {
         unmarked.stop();
@@ -287,11 +305,13 @@ describe("generatedFiles sidecar (#1317)", () => {
         htmlContent: "<!doctype html><html><body>review</body></html>",
       });
       try {
-        const data = (await fetch(`${server.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          generatedFiles?: string[];
-        };
+        const data = z
+          .looseObject({ generatedFiles: z.string().array().optional() })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(data.generatedFiles).toBeUndefined();
       } finally {
         server.stop();

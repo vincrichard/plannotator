@@ -1,3 +1,12 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 /**
  * /api/skills — end-to-end route wiring, both runtimes.
  *
@@ -8,19 +17,12 @@
  * that serve the comment composer — against isolated skill roots and asserts
  * the route answers with the real discovered catalog as JSON.
  */
-
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  test,
-} from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import {
   startAnnotateServer as startPiAnnotateServer,
@@ -30,13 +32,11 @@ import {
 // real server (same pattern as api-404-guard.test.ts).
 import { startAnnotateServer as startBunAnnotateServer } from "./annotate.ts?skills-endpoint";
 import { startPlannotatorServer as startBunPlanServer } from "./index";
+import { registerCases } from "./test-values";
+
+const { join } = nodePath;
 
 const SPA_HTML = "<!doctype html><html><body>SPA fallback</body></html>";
-
-interface RunningServer {
-  readonly url: string;
-  stop(): void;
-}
 
 let base = "";
 let home = "";
@@ -98,7 +98,7 @@ afterEach(() => {
   for (const key of ENV_KEYS) {
     const value = savedEnv[key];
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
@@ -108,50 +108,50 @@ afterEach(() => {
 const serverCases = [
   {
     name: "Bun plan",
-    start: () =>
-      startBunPlanServer({
+    start: async () =>
+      await startBunPlanServer({
         plan: "# Test Plan",
         origin: "claude-code",
         htmlContent: SPA_HTML,
         mode: "archive",
         customPlanPath: archivePath,
-      }) as Promise<RunningServer>,
+      }),
   },
   {
     name: "Bun annotate",
-    start: () =>
-      startBunAnnotateServer({
+    start: async () =>
+      await startBunAnnotateServer({
         markdown: "# Test Document",
         filePath: join(tmpdir(), "test.md"),
         origin: "claude-code",
         htmlContent: SPA_HTML,
-      }) as Promise<RunningServer>,
+      }),
   },
   {
     name: "Pi plan",
-    start: () =>
-      startPiPlanServer({
+    start: async () =>
+      await startPiPlanServer({
         plan: "# Test Plan",
         origin: "pi",
         htmlContent: SPA_HTML,
         mode: "archive",
         customPlanPath: archivePath,
-      }) as unknown as Promise<RunningServer>,
+      }),
   },
   {
     name: "Pi annotate",
-    start: () =>
-      startPiAnnotateServer({
+    start: async () =>
+      await startPiAnnotateServer({
         markdown: "# Test Document",
         filePath: join(tmpdir(), "test.md"),
         origin: "pi",
         htmlContent: SPA_HTML,
-      }) as unknown as Promise<RunningServer>,
+      }),
   },
 ] as const;
 
 describe("GET /api/skills route wiring", () => {
-  for (const serverCase of serverCases) {
+  registerCases(serverCases, (serverCase) => {
     test(`${serverCase.name}: served as JSON with the discovered catalog, not the SPA catch-all`, async () => {
       const server = await serverCase.start();
       try {
@@ -161,9 +161,17 @@ describe("GET /api/skills route wiring", () => {
           "application/json"
         );
 
-        const body = (await response.json()) as {
-          skills: { name: string; root: string; humanOnly: boolean }[];
-        };
+        const body = z
+          .looseObject({
+            skills: z
+              .looseObject({
+                name: z.string(),
+                root: z.string(),
+                humanOnly: z.boolean(),
+              })
+              .array(),
+          })
+          .parse(await response.json());
         expect(Array.isArray(body.skills)).toBe(true);
         const byName = new Map(body.skills.map((s) => [s.name, s]));
         expect(byName.get("endpoint-skill")).toMatchObject({
@@ -178,14 +186,14 @@ describe("GET /api/skills route wiring", () => {
           dir: join(home, ".claude", "skills", "endpoint-human-only"),
         });
       } finally {
-        server.stop();
+        await server.stop();
       }
     });
-  }
+  });
 });
 
 describe("GET /api/skills/content route wiring", () => {
-  for (const serverCase of serverCases) {
+  registerCases(serverCases, (serverCase) => {
     test(`${serverCase.name}: serves the frontmatter-stripped body, 404s the unknown, rejects traversal`, async () => {
       const server = await serverCase.start();
       try {
@@ -195,7 +203,9 @@ describe("GET /api/skills/content route wiring", () => {
         );
         expect(ok.status).toBe(200);
         expect(ok.headers.get("content-type")).toContain("application/json");
-        const body = (await ok.json()) as { skill: Record<string, unknown> };
+        const body = z
+          .looseObject({ skill: z.record(z.string(), z.unknown()) })
+          .parse(await ok.json());
         expect(body.skill).toMatchObject({
           name: "endpoint-human-only",
           dir,
@@ -212,11 +222,11 @@ describe("GET /api/skills/content route wiring", () => {
 
         // Traversal: a name is only ever MATCHED against discovered skills,
         // never used as a path — outside.md must be unreachable.
-        for (const name of [
+        for await (const name of inOrder([
           "../../outside.md",
           "..%2F..%2Foutside.md",
           "/etc/hosts",
-        ]) {
+        ])) {
           const res = await fetch(
             `${server.url}/api/skills/content?name=${encodeURIComponent(name)}`
           );
@@ -224,8 +234,8 @@ describe("GET /api/skills/content route wiring", () => {
           expect(await res.text()).not.toContain("must never be served");
         }
       } finally {
-        server.stop();
+        await server.stop();
       }
     });
-  }
+  });
 });

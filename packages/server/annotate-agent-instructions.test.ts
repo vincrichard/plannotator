@@ -1,3 +1,5 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 /**
  * The annotate "Agent Instructions" payload is a contract an external agent
  * executes literally: it copies the read command, the POST bodies and the
@@ -7,15 +9,18 @@
  * field, a body the validator refuses, a field POST silently drops) fails
  * here instead of in an agent's hands.
  */
-
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 
 import { buildAnnotateAgentInstructions } from "../ui/utils/annotate-agent-instructions";
 import type { AnnotateInstructionsSurface } from "../ui/utils/annotate-agent-instructions";
 import { startAnnotateServer } from "./annotate";
+import { defined, fields, rows } from "./test-values";
+
+const { join } = nodePath;
 
 const SHELL = "<html><body>Plannotator</body></html>";
 
@@ -40,7 +45,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   for (const [key, value] of Object.entries(saved)) {
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
@@ -50,18 +55,25 @@ afterEach(() => {
 interface CurlCall {
   method: string;
   url: string;
-  body?: string;
+  body?: string | undefined;
   /** Fields of a `jq -r .a` or `jq -r '.a // .b'` filter, in fallback order. */
-  jqFields?: string[];
+  jqFields?: string[] | undefined;
 }
 
 /** What the agent's `jq -r` filter prints for a response: the first
  *  non-null field of the `//` chain, or "null" like jq itself. */
-const jqOutput = (call: CurlCall, json: any): string => {
+const jqOutput = (call: CurlCall, json: Record<string, unknown>): string => {
   for (const field of call.jqFields ?? []) {
     const value = json?.[field];
     if (value !== null && value !== undefined) {
-      return String(value);
+      if (
+        typeof value === "string" ||
+        typeof value === "number" ||
+        typeof value === "boolean"
+      ) {
+        return String(value);
+      }
+      return JSON.stringify(value);
     }
   }
   return "null";
@@ -75,23 +87,38 @@ const curlCalls = (text: string): CurlCall[] => {
     .split(/(?=\bcurl -s )/u)
     .filter((chunk) => chunk.startsWith("curl -s "));
   return chunks.map((chunk) => {
-    const method = /-X (\w+)/u.exec(chunk)?.[1];
+    const method = /-X (?<capture1>\w+)/u.exec(chunk)?.[1];
     const url =
-      /(?:^curl -s (?:-X \w+ )?)"?(http[^\s"']+)"?/u.exec(chunk)?.[1] ?? "";
-    const body = /-d '([\s\S]*?)'/u.exec(chunk)?.[1];
-    const filter = /\| jq -r (?:'([^']+)'|(\.\w+))/u.exec(chunk.split("\n")[0]);
+      /(?:^curl -s (?:-X \w+ )?)"?(?<capture1>http[^\s"']+)"?/u.exec(
+        chunk
+      )?.[1] ?? "";
+    const body = /-d '(?<capture1>[\s\S]*?)'/u.exec(chunk)?.[1];
+    const filter = /\| jq -r (?:'(?<capture1>[^']+)'|(?<capture2>\.\w+))/u.exec(
+      defined(chunk.split("\n")[0])
+    );
     const jqFields = filter
-      ? (filter[1] ?? filter[2])
-          .split("//")
-          .map((part) => part.trim().replace(/^\./u, ""))
+      ? defined(
+          defined(filter[1] ?? filter[2])
+            .split("//")
+            .map((part) => part.trim().replace(/^\./u, ""))
+        )
       : undefined;
-    return { method: method ?? (body ? "POST" : "GET"), url, body, jqFields };
+    return {
+      method: method ?? (hasValue(body) ? "POST" : "GET"),
+      url,
+      body,
+      jqFields,
+    };
   });
 };
 
 /** ```json blocks are complete POST bodies. */
 const jsonBlocks = (text: string): string[] =>
-  [...text.matchAll(/```json\n([\s\S]*?)```/gu)].map((m) => m[1]);
+  defined(
+    [...text.matchAll(/```json\n(?<capture1>[\s\S]*?)```/gu)].map((m) =>
+      defined(m[1])
+    )
+  );
 
 const runInstructions = async (
   url: string,
@@ -101,7 +128,11 @@ const runInstructions = async (
   const text = buildAnnotateAgentInstructions(url, surface);
   const calls = curlCalls(text);
   let lastId = "";
-  const results: { call: CurlCall; status: number; json: any }[] = [];
+  const results: {
+    call: CurlCall;
+    status: number;
+    json: Record<string, unknown>;
+  }[] = [];
   const posts = [
     ...calls.filter((c) => c.method === "POST"),
     ...jsonBlocks(text).map((body) => ({
@@ -111,7 +142,7 @@ const runInstructions = async (
     })),
   ];
   const rest = calls.filter((c) => c.method !== "POST");
-  for (const call of [...posts, ...rest]) {
+  for await (const call of inOrder([...posts, ...rest])) {
     let target = call.url.replace("<uuid>", lastId);
     for (const [from, to] of Object.entries(substitutions)) {
       target = target.replace(from, encodeURIComponent(to));
@@ -122,12 +153,21 @@ const runInstructions = async (
     }
     const res = await fetch(target, {
       method: call.method,
-      headers: call.body ? { "Content-Type": "application/json" } : undefined,
-      body: call.body,
+      ...(hasValue(call.body)
+        ? { headers: { "Content-Type": "application/json" } }
+        : {}),
+      ...(call.body === undefined ? {} : { body: call.body }),
     });
-    const json = await res.json().catch(() => null);
-    if (call.method === "POST" && json?.ids?.[0]) {
-      lastId = json.ids[0];
+    const json = fields(await res.json().catch(() => ({})));
+    if (
+      call.method === "POST" &&
+      Array.isArray(json.ids) &&
+      typeof json.ids[0] === "string"
+    ) {
+      const id: unknown = json.ids.at(0);
+      if (typeof id === "string") {
+        lastId = id;
+      }
     }
     results.push({ call, status: res.status, json });
   }
@@ -146,19 +186,19 @@ describe("annotate agent instructions, executed against a live annotate server",
     try {
       const { results } = await runInstructions(server.url, "markdown");
       const read = results.find((r) => r.call.jqFields);
-      expect(jqOutput(read!.call, read!.json)).toContain(
+      expect(jqOutput(defined(read).call, defined(read).json)).toContain(
         "adoption doubled last year"
       );
       for (const r of results) {
         expect(r.status).toBeLessThan(300);
       }
-      const list = await (
-        await fetch(`${server.url}/api/external-annotations`)
-      ).json();
-      expect(list.annotations.map((a: any) => a.type).sort()).toEqual([
-        "COMMENT",
-        "GLOBAL_COMMENT",
-      ]);
+      const response2 = await fetch(`${server.url}/api/external-annotations`);
+      const list = fields(await response2.json());
+      expect(
+        rows(list.annotations)
+          .map((a: Record<string, unknown>) => a.type)
+          .toSorted((a, b) => String(a).localeCompare(String(b)))
+      ).toEqual(["COMMENT", "GLOBAL_COMMENT"]);
     } finally {
       server.stop();
     }
@@ -179,14 +219,18 @@ describe("annotate agent instructions, executed against a live annotate server",
     try {
       const { results } = await runInstructions(server.url, "html");
       const read = results.find((r) => r.call.jqFields);
-      expect(jqOutput(read!.call, read!.json)).toContain('id="pricing"');
+      expect(jqOutput(defined(read).call, defined(read).json)).toContain(
+        'id="pricing"'
+      );
       for (const r of results) {
         expect(r.status).toBeLessThan(300);
       }
       const patch = results.find(
-        (r) => r.call.method === "PATCH" && r.call.body?.includes("htmlAnchor")
+        (r) =>
+          r.call.method === "PATCH" &&
+          r.call.body?.includes("htmlAnchor") === true
       );
-      expect(patch?.json.annotation.htmlAnchor).toMatchObject({
+      expect(fields(patch?.json.annotation).htmlAnchor).toMatchObject({
         selector: "#pricing > h2",
         tagName: "h2",
       });
@@ -215,12 +259,16 @@ describe("annotate agent instructions, executed against a live annotate server",
           htmlAnchor: { selector: "p", tagName: "p" },
         }),
       });
-      const { ids } = await res.json();
-      const list = await (
-        await fetch(`${server.url}/api/external-annotations`)
-      ).json();
+      const { ids } = fields(await res.json());
+      const response3 = await fetch(`${server.url}/api/external-annotations`);
+      const list = fields(await response3.json());
       expect(
-        list.annotations.find((a: any) => a.id === ids[0]).htmlAnchor
+        defined(
+          rows(list.annotations).find(
+            (a: Record<string, unknown>) =>
+              Array.isArray(ids) && a.id === ids[0]
+          )
+        ).htmlAnchor
       ).toBeUndefined();
     } finally {
       server.stop();
@@ -241,11 +289,13 @@ describe("annotate agent instructions, executed against a live annotate server",
       for (const r of results) {
         expect(r.status).toBeLessThan(300);
       }
-      const list = await (
-        await fetch(`${server.url}/api/external-annotations`)
-      ).json();
+      const response4 = await fetch(`${server.url}/api/external-annotations`);
+      const list = fields(await response4.json());
       expect(
-        list.annotations.some((a: any) => a.diagramAnchor?.id === "A")
+        rows(list.annotations).some(
+          (a: Record<string, unknown>) =>
+            a.diagramAnchor !== undefined && fields(a.diagramAnchor).id === "A"
+        )
       ).toBe(true);
     } finally {
       server.stop();
@@ -274,13 +324,15 @@ describe("annotate agent instructions, executed against a live annotate server",
         ["page.html", "Embedded pricing page"],
         ["config.yaml", "retries: 3"],
       ];
-      for (const [file, expected] of cases) {
+      for await (const [file, expected] of inOrder(cases)) {
         const { results } = await runInstructions(server.url, "folder", {
           "<path-relative-to-folder>": file,
         });
         const read = results.find((r) => r.call.url.includes("/api/doc"));
         expect(read?.status).toBe(200);
-        expect(jqOutput(read!.call, read!.json)).toContain(expected);
+        expect(jqOutput(defined(read).call, defined(read).json)).toContain(
+          expected
+        );
         for (const r of results) {
           expect(r.status).toBeLessThan(300);
         }

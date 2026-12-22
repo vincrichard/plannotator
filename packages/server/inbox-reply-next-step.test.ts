@@ -14,27 +14,32 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { inOrder } from "@plannotator/ai/types";
 import {
   discoverInboxTools,
   InboxAgentConnection,
 } from "@plannotator/shared/inbox/agent-link";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
 import { GUIDE_BRIEF_EXAMPLE } from "./inbox-guides";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -74,7 +79,7 @@ const setup = async (): Promise<{
     dataDir,
     host: "pi",
     agentName: "Pi",
-    tools: tools!,
+    tools: defined(tools),
     command: "/nonexistent/plannotator",
   });
   return { server, connection, project };
@@ -97,10 +102,10 @@ describe("the send tools' next step follows the caller's wake", () => {
 
   test("send_message through a connection without a wake (OpenCode 1, an older connection): wait_for_reply", async () => {
     const { connection, project } = await setup();
-    for (const at of [
+    for await (const at of inOrder([
       { sessionId: "ses_a", cwd: project },
       { sessionId: "ses_b", cwd: project, wakes: false },
-    ]) {
+    ])) {
       const result = await connection.callTool(
         { action: "send_message", body: "Which retry policy?" },
         at
@@ -131,7 +136,9 @@ describe("the send tools' next step follows the caller's wake", () => {
         agent_session: "ses_shim",
       },
     });
-    const { text } = (result.content as { text: string }[])[0];
+    const { text } = defined(
+      z.looseObject({ text: z.string() }).array().parse(result.content)[0]
+    );
     expect(text).toMatch(WAITS);
     expect(text).not.toMatch(ARRIVES);
   });

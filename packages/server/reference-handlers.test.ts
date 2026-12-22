@@ -10,17 +10,20 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue } from "@plannotator/core/project";
 import { readPlanFile } from "@plannotator/shared/doc-resolve";
-import type { VaultNode } from "@plannotator/shared/reference-common";
-import type { WorkspaceStatusPayload } from "@plannotator/shared/workspace-status";
+import { z } from "zod";
 
 import {
   handleDoc,
   handleDocExists,
   handleFileBrowserFiles,
 } from "./reference-handlers";
+import { defined } from "./test-values";
+
+const { join, resolve } = nodePath;
 
 const tempDirs: string[] = [];
 
@@ -48,11 +51,18 @@ const git = (cwd: string, ...args: string[]): void => {
   }
 };
 
-const flattenTree = (nodes: VaultNode[]): string[] => {
+const flattenTree = (nodes: unknown[]): string[] => {
   const paths: string[] = [];
-  for (const node of nodes) {
+  for (const raw of nodes) {
+    const node = z
+      .looseObject({
+        type: z.string(),
+        path: z.string().optional(),
+        children: z.unknown().array().optional(),
+      })
+      .parse(raw);
     if (node.type === "file") {
-      paths.push(node.path);
+      paths.push(defined(node.path));
     } else {
       paths.push(...flattenTree(node.children ?? []));
     }
@@ -71,12 +81,17 @@ const postDocExists = async (
     }),
     options
   );
-  return await (res.json() as Promise<{
-    results: Record<
-      string,
-      { status: "found"; resolved: string } | { status: "missing" }
-    >;
-  }>);
+  return z
+    .object({
+      results: z.record(
+        z.string(),
+        z.union([
+          z.object({ status: z.literal("found"), resolved: z.string() }),
+          z.object({ status: z.literal("missing") }),
+        ])
+      ),
+    })
+    .parse(await res.json());
 };
 
 const getDoc = async (
@@ -90,15 +105,19 @@ const getDoc = async (
 ) => {
   const url = new URL("http://localhost/api/doc");
   url.searchParams.set("path", path);
-  if (options.base) {
+  if (hasValue(options.base)) {
     url.searchParams.set("base", options.base);
   }
-  if (options.doc) {
+  if (options.doc === true) {
     url.searchParams.set("doc", "1");
   }
   return await handleDoc(new Request(url.toString()), {
-    rootPaths: options.rootPaths,
-    sourceSaveFilePath: options.sourceSaveFilePath,
+    ...(options.rootPaths === undefined
+      ? {}
+      : { rootPaths: options.rootPaths }),
+    ...(options.sourceSaveFilePath === undefined
+      ? {}
+      : { sourceSaveFilePath: options.sourceSaveFilePath }),
   });
 };
 
@@ -193,15 +212,19 @@ describe("handleDocExists", () => {
       rootPaths: [root],
       sourceSaveFilePath: source,
     });
-    const data = (await res.json()) as {
-      markdown?: string;
-      sourceSave?: {
-        enabled: boolean;
-        scope?: string;
-        path?: string;
-        hash?: string;
-      };
-    };
+    const data = z
+      .looseObject({
+        markdown: z.string().optional(),
+        sourceSave: z
+          .looseObject({
+            enabled: z.boolean(),
+            scope: z.string().optional(),
+            path: z.string().optional(),
+            hash: z.string().optional(),
+          })
+          .optional(),
+      })
+      .parse(await res.json());
 
     expect(res.status).toBe(200);
     expect(data.markdown).toBe("source\n");
@@ -220,10 +243,12 @@ describe("handleDocExists", () => {
       rootPaths: [root],
       sourceSaveFilePath: source,
     });
-    const data = (await res.json()) as {
-      markdown?: string;
-      sourceSave?: unknown;
-    };
+    const data = z
+      .looseObject({
+        markdown: z.string().optional(),
+        sourceSave: z.unknown().optional(),
+      })
+      .parse(await res.json());
 
     expect(res.status).toBe(200);
     expect(data.markdown).toBe("linked\n");
@@ -249,14 +274,11 @@ describe("handleFileBrowserFiles", () => {
     const url = new URL("http://localhost/api/reference/files");
     url.searchParams.set("dirPath", join(root, "docs"));
     const res = await handleFileBrowserFiles(new Request(url.toString()));
-    const data = (await res.json()) as {
-      tree: VaultNode[];
-      workspaceStatus: WorkspaceStatusPayload;
-    };
+    const data = treePayload.parse(await res.json());
     const realDocs = realpathSync(join(root, "docs"));
 
     expect(res.status).toBe(200);
-    expect(flattenTree(data.tree).sort()).toEqual([
+    expect(flattenTree(data.tree).toSorted()).toEqual([
       "gone.md",
       "new.md",
       "plan.md",
@@ -289,13 +311,10 @@ describe("handleFileBrowserFiles", () => {
     const url = new URL("http://localhost/api/reference/files");
     url.searchParams.set("dirPath", root);
     const res = await handleFileBrowserFiles(new Request(url.toString()));
-    const data = (await res.json()) as {
-      tree: VaultNode[];
-      workspaceStatus: WorkspaceStatusPayload;
-    };
+    const data = treePayload.parse(await res.json());
 
     expect(res.status).toBe(200);
-    expect(flattenTree(data.tree).sort()).toEqual(["docs/visible.md"]);
+    expect(flattenTree(data.tree).toSorted()).toEqual(["docs/visible.md"]);
     expect(data.workspaceStatus.totals.files).toBe(0);
     expect(data.workspaceStatus.files).toEqual({});
   });
@@ -312,11 +331,13 @@ describe("handleFileBrowserFiles", () => {
       const url = new URL("http://localhost/api/reference/files");
       url.searchParams.set("dirPath", root);
       const res = await handleFileBrowserFiles(new Request(url.toString()));
-      const data = (await res.json()) as {
-        tree: VaultNode[];
-        truncated: boolean;
-        fileLimit: number;
-      };
+      const data = z
+        .looseObject({
+          tree: z.unknown().array(),
+          truncated: z.boolean(),
+          fileLimit: z.number(),
+        })
+        .parse(await res.json());
 
       expect(res.status).toBe(200);
       expect(flattenTree(data.tree)).toHaveLength(2);
@@ -346,10 +367,12 @@ describe("annotatable plain-text files (#1029)", () => {
     const url = new URL("http://localhost/api/reference/files");
     url.searchParams.set("dirPath", root);
     const res = await handleFileBrowserFiles(new Request(url.toString()));
-    const data = (await res.json()) as { tree: VaultNode[] };
+    const data = z
+      .looseObject({ tree: z.unknown().array() })
+      .parse(await res.json());
 
     expect(res.status).toBe(200);
-    expect(flattenTree(data.tree).sort()).toEqual([
+    expect(flattenTree(data.tree).toSorted()).toEqual([
       ".env.example",
       "config.yaml",
       "data.csv",
@@ -363,11 +386,13 @@ describe("annotatable plain-text files (#1029)", () => {
     const file = writeTempFile(root, "config.yaml", "key: value\n");
 
     const res = await getDoc(file, { rootPaths: [root], doc: true });
-    const data = (await res.json()) as {
-      markdown?: string;
-      codeFile?: boolean;
-      renderAs?: string;
-    };
+    const data = z
+      .looseObject({
+        markdown: z.string().optional(),
+        codeFile: z.boolean().optional(),
+        renderAs: z.string().optional(),
+      })
+      .parse(await res.json());
 
     expect(res.status).toBe(200);
     expect(data.codeFile).toBeUndefined();
@@ -380,10 +405,12 @@ describe("annotatable plain-text files (#1029)", () => {
     writeTempFile(root, "config.yaml", "key: value\n");
 
     const res = await getDoc("config.yaml", { rootPaths: [root] });
-    const data = (await res.json()) as {
-      codeFile?: boolean;
-      contents?: string;
-    };
+    const data = z
+      .looseObject({
+        codeFile: z.boolean().optional(),
+        contents: z.string().optional(),
+      })
+      .parse(await res.json());
 
     expect(res.status).toBe(200);
     expect(data.codeFile).toBe(true);
@@ -395,10 +422,12 @@ describe("annotatable plain-text files (#1029)", () => {
     writeTempFile(root, "data.csv", "a,b\n1,2\n");
 
     const res = await getDoc("data.csv", { rootPaths: [root] });
-    const data = (await res.json()) as {
-      markdown?: string;
-      codeFile?: boolean;
-    };
+    const data = z
+      .looseObject({
+        markdown: z.string().optional(),
+        codeFile: z.boolean().optional(),
+      })
+      .parse(await res.json());
 
     expect(res.status).toBe(200);
     expect(data.codeFile).toBeUndefined();
@@ -413,7 +442,9 @@ describe("annotatable document size cap", () => {
     writeFileSync(big, `key: ${"x".repeat(2 * 1024 * 1024 + 1)}\n`);
 
     const res = await getDoc(big, { rootPaths: [root], doc: true });
-    const data = (await res.json()) as { error?: string };
+    const data = z
+      .looseObject({ error: z.string().optional() })
+      .parse(await res.json());
 
     expect(res.status).toBe(413);
     expect(data.error).toBe("File too large (max 2MB)");
@@ -427,7 +458,9 @@ describe("annotatable document size cap", () => {
     );
 
     const res = await getDoc("huge.md", { rootPaths: [root] });
-    const data = (await res.json()) as { error?: string };
+    const data = z
+      .looseObject({ error: z.string().optional() })
+      .parse(await res.json());
 
     expect(res.status).toBe(413);
     expect(data.error).toBe("File too large (max 2MB)");
@@ -438,31 +471,33 @@ describe("annotatable document size cap", () => {
     writeFileSync(join(root, "big.txt"), "x".repeat(2 * 1024 * 1024 + 1));
 
     const res = await getDoc("big.txt", { rootPaths: [root], base: root });
-    const data = (await res.json()) as { error?: string };
+    const data = z
+      .looseObject({ error: z.string().optional() })
+      .parse(await res.json());
 
     expect(res.status).toBe(413);
     expect(data.error).toBe("File too large (max 2MB)");
   });
 });
 
+const makeEscapeFixture = (): { root: string; outside: string } => {
+  const root = makeTempDir("plannotator-symlink-root-");
+  const outside = makeTempDir("plannotator-symlink-outside-");
+  writeTempFile(outside, "secret.md", "SECRET-MD\n");
+  writeTempFile(outside, "secret.html", "<p>SECRET-HTML</p>");
+  writeTempFile(outside, "secret.ts", "// SECRET-TS\n");
+  writeTempFile(outside, "deep.md", "SECRET-DEEP\n");
+  writeTempFile(root, "sibling.md", "sibling\n");
+  symlinkSync(join(outside, "secret.md"), join(root, "link.md"));
+  symlinkSync(join(outside, "secret.html"), join(root, "link.html"));
+  symlinkSync(join(outside, "secret.ts"), join(root, "link.ts"));
+  symlinkSync(outside, join(root, "linkdir"));
+  return { root, outside };
+};
+
 // Each branch resolves its own path, so a symlink escaping the root has to be
 // denied on all six. A single-vector test passes against a fix that missed one.
 describe("symlink containment", () => {
-  const makeEscapeFixture = (): { root: string; outside: string } => {
-    const root = makeTempDir("plannotator-symlink-root-");
-    const outside = makeTempDir("plannotator-symlink-outside-");
-    writeTempFile(outside, "secret.md", "SECRET-MD\n");
-    writeTempFile(outside, "secret.html", "<p>SECRET-HTML</p>");
-    writeTempFile(outside, "secret.ts", "// SECRET-TS\n");
-    writeTempFile(outside, "deep.md", "SECRET-DEEP\n");
-    writeTempFile(root, "sibling.md", "sibling\n");
-    symlinkSync(join(outside, "secret.md"), join(root, "link.md"));
-    symlinkSync(join(outside, "secret.html"), join(root, "link.html"));
-    symlinkSync(join(outside, "secret.ts"), join(root, "link.ts"));
-    symlinkSync(outside, join(root, "linkdir"));
-    return { root, outside };
-  };
-
   const escapeVectors: {
     branch: string;
     path: (root: string) => string;
@@ -485,7 +520,7 @@ describe("symlink containment", () => {
 
       const res = await getDoc(vector.path(root), {
         rootPaths: [root],
-        base: vector.withBase ? root : undefined,
+        ...(vector.withBase === true ? { base: root } : {}),
       });
 
       expect(res.status).toBe(403);
@@ -497,7 +532,9 @@ describe("symlink containment", () => {
     const { root } = makeEscapeFixture();
 
     const res = await getDoc("sibling.md", { rootPaths: [root] });
-    const data = (await res.json()) as { markdown?: string };
+    const data = z
+      .looseObject({ markdown: z.string().optional() })
+      .parse(await res.json());
 
     expect(res.status).toBe(200);
     expect(data.markdown).toBe("sibling\n");
@@ -552,7 +589,9 @@ describe("symlinked root", () => {
     symlinkSync(real, link);
 
     const res = await getDoc("note.md", { rootPaths: [link] });
-    const data = (await res.json()) as { markdown?: string };
+    const data = z
+      .looseObject({ markdown: z.string().optional() })
+      .parse(await res.json());
 
     expect(res.status).toBe(200);
     expect(data.markdown).toBe("note\n");
@@ -579,11 +618,16 @@ describe("ambiguous resolution", () => {
     writeTempFile(root, join("b", file), "b");
 
     const res = await getDoc(request, { rootPaths: [root] });
-    const data = (await res.json()) as { error?: string; matches?: string[] };
+    const data = z
+      .looseObject({
+        error: z.string().optional(),
+        matches: z.string().array().optional(),
+      })
+      .parse(await res.json());
 
     expect(res.status).toBe(400);
     expect(data.error).toBe(error);
-    expect([...data.matches].sort()).toEqual([
+    expect([...defined(data.matches)].toSorted()).toEqual([
       join("a", file),
       join("b", file),
     ]);
@@ -606,49 +650,52 @@ describe("raw HTML size cap", () => {
 
     expect(withoutBase.status).toBe(413);
     expect(withBase.status).toBe(413);
-    expect(((await withBase.json()) as { error?: string }).error).toBe(
-      "File too large (max 2MB)"
-    );
+    expect(
+      z
+        .looseObject({ error: z.string().optional() })
+        .parse(await withBase.json()).error
+    ).toBe("File too large (max 2MB)");
   });
 });
 
+const getPlanDoc = async (
+  path: string,
+  base: string,
+  rootPaths: string[],
+  planFile: ReturnType<typeof readPlanFile>
+) => {
+  const url = new URL("http://localhost/api/doc");
+  url.searchParams.set("path", path);
+  url.searchParams.set("base", base);
+  return await handleDoc(new Request(url.toString()), {
+    rootPaths,
+    planFile,
+  });
+};
+
+const setup = () => {
+  const root = makeTempDir("plannotator-plan-doc-root-");
+  const planDir = realpathSync(makeTempDir("plannotator-plan-doc-plans-"));
+  const plan =
+    "# Plan\n\n[evidence](evidence.md) and [design](docs/design.md)\n";
+  writeTempFile(planDir, "plan.md", plan);
+  writeTempFile(planDir, "evidence.md", "# Evidence\n");
+  writeTempFile(planDir, "other-plan.md", "# Other\n");
+  writeTempFile(root, "docs/design.md", "# Design\n");
+  const planFile = readPlanFile(join(planDir, "plan.md"), plan);
+  return { root, planDir, planFile };
+};
+
 describe("handleDoc with a plan file", () => {
-  const setup = () => {
-    const root = makeTempDir("plannotator-plan-doc-root-");
-    const planDir = realpathSync(makeTempDir("plannotator-plan-doc-plans-"));
-    const plan =
-      "# Plan\n\n[evidence](evidence.md) and [design](docs/design.md)\n";
-    writeTempFile(planDir, "plan.md", plan);
-    writeTempFile(planDir, "evidence.md", "# Evidence\n");
-    writeTempFile(planDir, "other-plan.md", "# Other\n");
-    writeTempFile(root, "docs/design.md", "# Design\n");
-    const planFile = readPlanFile(join(planDir, "plan.md"), plan);
-    return { root, planDir, planFile };
-  };
-
-  const getPlanDoc = async (
-    path: string,
-    base: string,
-    rootPaths: string[],
-    planFile: ReturnType<typeof readPlanFile>
-  ) => {
-    const url = new URL("http://localhost/api/doc");
-    url.searchParams.set("path", path);
-    url.searchParams.set("base", base);
-    return await handleDoc(new Request(url.toString()), {
-      rootPaths,
-      planFile,
-    });
-  };
-
   test("serves a document the plan links beside it", async () => {
     const { root, planDir, planFile } = setup();
     const res = await getPlanDoc("evidence.md", planDir, [root], planFile);
 
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { markdown?: string }).markdown).toContain(
-      "# Evidence"
-    );
+    expect(
+      z.looseObject({ markdown: z.string().optional() }).parse(await res.json())
+        .markdown
+    ).toContain("# Evidence");
   });
 
   test("does not serve a plan-directory file the plan does not link", async () => {
@@ -663,9 +710,10 @@ describe("handleDoc with a plan file", () => {
     const res = await getPlanDoc("docs/design.md", planDir, [root], planFile);
 
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { markdown?: string }).markdown).toContain(
-      "# Design"
-    );
+    expect(
+      z.looseObject({ markdown: z.string().optional() }).parse(await res.json())
+        .markdown
+    ).toContain("# Design");
   });
 
   test("a plan directory inside the project keeps the project-root fallback for HTML", async () => {
@@ -678,9 +726,10 @@ describe("handleDoc with a plan file", () => {
     const res = await getPlanDoc("report.html", planDir, [root], planFile);
 
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { filepath?: string }).filepath).toBe(
-      join(root, "report.html")
-    );
+    expect(
+      z.looseObject({ filepath: z.string().optional() }).parse(await res.json())
+        .filepath
+    ).toBe(join(root, "report.html"));
   });
 
   test("a query suffix on a linked name cannot reach an unlinked sibling", async () => {
@@ -692,7 +741,20 @@ describe("handleDoc with a plan file", () => {
       planFile
     );
 
-    const body = (await res.json()) as { markdown?: string };
+    const body = z
+      .looseObject({ markdown: z.string().optional() })
+      .parse(await res.json());
     expect(body.markdown ?? "").not.toContain("# Other");
   });
+});
+
+const treePayload = z.looseObject({
+  tree: z.unknown().array(),
+  workspaceStatus: z.looseObject({
+    totals: z.looseObject({ files: z.number() }),
+    files: z.record(
+      z.string(),
+      z.looseObject({ status: z.string(), additions: z.number().optional() })
+    ),
+  }),
 });

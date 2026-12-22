@@ -1,3 +1,7 @@
+import { homedir } from "node:os";
+
+import type { InboxProject } from "@plannotator/core/inbox-types";
+import { hasValue, requireRecord } from "@plannotator/core/project";
 /**
  * Plannotator Inbox: New message (PLAN step 8; owner Q4, "just another button
  * next to reply", built as a try).
@@ -32,10 +36,6 @@
  * (packages/server/inbox.ts) takes `to: { host, session }` and checks it with
  * `replyTarget`, as New message does.
  */
-
-import { homedir } from "node:os";
-
-import type { InboxProject } from "@plannotator/core/inbox-types";
 import {
   checkServerSession,
   INBOX_SERVER_SESSION_MISMATCH_ERROR,
@@ -83,6 +83,16 @@ const finiteMs = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) && value > 0
     ? value
     : null;
+
+const answer = (body: unknown, status = 200) =>
+  Response.json(body, {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 
 export const createInboxLiveSessions = (options: {
   store: InboxStore;
@@ -133,16 +143,16 @@ export const createInboxLiveSessions = (options: {
   /** project_path to its root, resolved once per path (it spawns git). */
   const roots = new Map<string, Promise<string | null>>();
 
-  const rootOf = (path: unknown): Promise<string | null> => {
+  const rootOf = async (path: unknown): Promise<string | null> => {
     if (typeof path !== "string" || !path) {
-      return Promise.resolve(null);
+      return await Promise.resolve(null);
     }
     let pending = roots.get(path);
     if (!pending) {
       pending = options.resolveRoot(path).catch(() => null);
       roots.set(path, pending);
     }
-    return pending;
+    return await pending;
   };
 
   const applyState = (
@@ -242,14 +252,14 @@ export const createInboxLiveSessions = (options: {
     threadId: string,
     to: unknown
   ): { host: string; session: string } | null => {
-    if (!to || typeof to !== "object" || Array.isArray(to)) {
+    if (!hasValue(to) || typeof to !== "object" || Array.isArray(to)) {
       throw new InboxError(
         "validation_error",
         "to: { host, session } of a live session.",
         { field: "to" }
       );
     }
-    const { host, session } = to as Record<string, unknown>;
+    const { host, session } = requireRecord(to);
     if (typeof session !== "string" || !session) {
       throw new InboxError(
         "validation_error",
@@ -282,11 +292,11 @@ export const createInboxLiveSessions = (options: {
     }
     const { project } = thread;
     const lastWrote = new Map<string, number>();
-    thread.messages.forEach((message, index) => {
-      if (message.author.kind === "agent" && message.author.session) {
+    for (const [index, message] of thread.messages.entries()) {
+      if (message.author.kind === "agent" && hasValue(message.author.session)) {
         lastWrote.set(message.author.session, index);
       }
-    });
+    }
     let wroteInProject: Set<string> | null = null;
     const out: (InboxLiveSession & { order: number; started: number })[] = [];
     for (const [session, entry] of sessions) {
@@ -301,7 +311,8 @@ export const createInboxLiveSessions = (options: {
               (summary) => store.thread(summary.thread_id)?.messages ?? []
             )
             .flatMap((message) =>
-              message.author.kind === "agent" && message.author.session
+              message.author.kind === "agent" &&
+              hasValue(message.author.session)
                 ? [message.author.session]
                 : []
             )
@@ -309,10 +320,8 @@ export const createInboxLiveSessions = (options: {
         if (!wroteInProject.has(session)) {
           continue;
         }
-      } else {
-        if (entry.root !== project.root) {
-          continue;
-        }
+      } else if (entry.root !== project.root) {
+        continue;
       }
       out.push({
         session,
@@ -338,24 +347,16 @@ export const createInboxLiveSessions = (options: {
     };
   };
 
-  const answer = (body: unknown, status = 200) =>
-    new Response(JSON.stringify(body), {
-      status,
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-
   /** The window's routes; null when the path is not one of them. */
   const route = async (
     req: Request,
     path: string
   ): Promise<Response | null> => {
     const sessionsMatch =
-      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/sessions$/u.exec(path);
-    if (sessionsMatch?.[1]) {
+      /^\/api\/inbox\/threads\/(?<capture1>[A-Za-z0-9_]+)\/sessions$/u.exec(
+        path
+      );
+    if (hasValue(sessionsMatch?.[1])) {
       if (req.method !== "GET") {
         return answer({ error: "Use GET." }, 405);
       }
@@ -366,12 +367,16 @@ export const createInboxLiveSessions = (options: {
         home: homedir(),
         project: live.project,
         sessions: live.sessions,
-        ...(asker ? { asker: { session: asker, live: askerLive(asker) } } : {}),
+        ...(hasValue(asker)
+          ? { asker: { session: asker, live: askerLive(asker) } }
+          : {}),
       });
     }
     const messageMatch =
-      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/message$/u.exec(path);
-    if (!messageMatch?.[1]) {
+      /^\/api\/inbox\/threads\/(?<capture1>[A-Za-z0-9_]+)\/message$/u.exec(
+        path
+      );
+    if (!hasValue(messageMatch?.[1])) {
       return null;
     }
     if (req.method !== "POST") {
@@ -379,10 +384,10 @@ export const createInboxLiveSessions = (options: {
     }
     let body: Record<string, unknown>;
     try {
-      const value = await req.json();
+      const value: unknown = await req.json();
       body =
-        value && typeof value === "object" && !Array.isArray(value)
-          ? (value as Record<string, unknown>)
+        hasValue(value) && typeof value === "object" && !Array.isArray(value)
+          ? requireRecord(value)
           : {};
     } catch {
       throw new InboxError("validation_error", "body: expected a JSON object.");
@@ -400,7 +405,7 @@ export const createInboxLiveSessions = (options: {
         { field: "session" }
       );
     }
-    const threadId = messageMatch[1];
+    const [, threadId] = messageMatch;
     const target =
       liveFor(threadId).sessions.find(
         (candidate) => candidate.session === body.session

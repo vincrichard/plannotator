@@ -1,3 +1,5 @@
+import { attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import {
   JJ_COLOR_FREE_ARGS,
   detectJjWorkspace as detectJjWorkspaceCore,
@@ -47,7 +49,7 @@ const readCappedStdout = async (
   let truncated = false;
 
   try {
-    while (true) {
+    for await (const _ of attempts(() => true)) {
       const { done, value } = await reader.read();
       if (done) {
         break;
@@ -61,7 +63,9 @@ const readCappedStdout = async (
     }
   } finally {
     if (truncated) {
-      reader.cancel().catch(() => {});
+      reader.cancel().catch(() => {
+        /* Nothing to do. */
+      });
       kill();
     }
     stdout += decoder.decode();
@@ -86,7 +90,7 @@ const runJj = async (
     });
 
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (options?.timeoutMs) {
+    if (hasValue(options?.timeoutMs)) {
       timer = setTimeout(() => {
         proc.kill();
       }, options.timeoutMs);
@@ -94,7 +98,7 @@ const runJj = async (
 
     const [captured, stderr, exitCode] = await Promise.all([
       readCappedStdout(
-        proc.stdout as ReadableStream<Uint8Array>,
+        proc.stdout,
         () => {
           proc.kill();
         },
@@ -131,14 +135,14 @@ const runJjBytes = async (
       stderr: "pipe",
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (options?.timeoutMs) {
+    if (hasValue(options?.timeoutMs)) {
       timer = setTimeout(() => {
         proc.kill();
       }, options.timeoutMs);
     }
     const [captured, stderr, exitCode] = await Promise.all([
       readCappedBytes(
-        proc.stdout as ReadableStream<Uint8Array>,
+        proc.stdout,
         () => {
           proc.kill();
         },
@@ -163,31 +167,28 @@ export const runtime: ReviewJjRuntime = {
   runJjBytes,
 };
 
-export function detectJjWorkspace(cwd?: string): Promise<string | null> {
-  return detectJjWorkspaceCore(runtime, cwd);
-}
+export const detectJjWorkspace = async (cwd?: string): Promise<string | null> =>
+  await detectJjWorkspaceCore(runtime, cwd);
 
-export function getJjContext(cwd?: string): Promise<GitContext> {
-  return getJjContextCore(runtime, cwd);
-}
+export const getJjContext = async (cwd?: string): Promise<GitContext> =>
+  await getJjContextCore(runtime, cwd);
 
-export function runJjDiff(
+export const runJjDiff = async (
   diffType: DiffType,
   defaultBranch: string,
   cwd?: string,
   options?: GitDiffOptions
-): Promise<DiffResult> {
-  return runJjDiffCore(runtime, diffType, defaultBranch, cwd, options);
-}
+): Promise<DiffResult> =>
+  await runJjDiffCore(runtime, diffType, defaultBranch, cwd, options);
 
-export function getJjFileContentsForDiff(
+export const getJjFileContentsForDiff = async (
   diffType: DiffType,
   defaultBranch: string,
   filePath: string,
   oldPath?: string,
   cwd?: string
-): Promise<{ oldContent: string | null; newContent: string | null }> {
-  return getJjFileContentsForDiffCore(
+): Promise<{ oldContent: string | null; newContent: string | null }> =>
+  await getJjFileContentsForDiffCore(
     runtime,
     diffType,
     defaultBranch,
@@ -195,4 +196,3 @@ export function getJjFileContentsForDiff(
     oldPath,
     cwd
   );
-}

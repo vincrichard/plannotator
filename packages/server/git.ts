@@ -1,13 +1,14 @@
+import { lstat, open, readlink, realpath } from "node:fs/promises";
 /**
  * Git utilities for code review
  *
  * Centralized git operations for diff collection and branch detection.
  * Used by both Claude Code hook and OpenCode plugin.
  */
+import nodePath from "node:path";
 
-import { lstat, open, readlink, realpath } from "node:fs/promises";
-import { resolve as resolvePath } from "node:path";
-
+import { attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import {
   getCurrentBranch as getCurrentBranchCore,
   getDefaultBranch as getDefaultBranchCore,
@@ -16,14 +17,11 @@ import {
   getFileContentsForDiff as getFileContentsForDiffCore,
   gitAddFile as gitAddFileCore,
   gitResetFile as gitResetFileCore,
-  parseWorktreeDiffType,
   prepareGitCommand,
   runGitDiff as runGitDiffCore,
   runGitDiffWithContext as runGitDiffWithContextCore,
-  validateFilePath,
 } from "@plannotator/shared/review-core";
 import type {
-  DiffOption,
   DiffResult,
   DiffType,
   GitBytesCommandResult,
@@ -34,6 +32,8 @@ import type {
   ReviewGitRuntime,
   WorktreeInfo,
 } from "@plannotator/shared/review-core";
+
+const { resolve: resolvePath } = nodePath;
 
 export type {
   DiffOption,
@@ -72,7 +72,9 @@ const reapIsolatedGitGroups = (): void => {
 
 const trackIsolatedGitGroup = (pid: number): (() => void) => {
   if (process.platform === "win32") {
-    return () => {};
+    return () => {
+      /* Nothing to do. */
+    };
   }
   if (!isolatedGitExitHookInstalled) {
     isolatedGitExitHookInstalled = true;
@@ -82,7 +84,9 @@ const trackIsolatedGitGroup = (pid: number): (() => void) => {
     process.on("exit", reapIsolatedGitGroups);
   }
   isolatedGitGroups.add(pid);
-  return () => isolatedGitGroups.delete(pid);
+  return () => {
+    isolatedGitGroups.delete(pid);
+  };
 };
 
 const runGit = async (
@@ -108,7 +112,7 @@ const runGit = async (
     : undefined;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  if (options?.timeoutMs) {
+  if (hasValue(options?.timeoutMs)) {
     timer = setTimeout(() => {
       if (command.isolateProcessGroup && process.platform !== "win32") {
         try {
@@ -169,7 +173,7 @@ export const readCappedBytes = async (
   let total = 0;
   let truncated = false;
   try {
-    while (true) {
+    for await (const _ of attempts(() => true)) {
       const { done, value } = await reader.read();
       if (done) {
         break;
@@ -183,7 +187,9 @@ export const readCappedBytes = async (
     }
   } finally {
     if (truncated) {
-      reader.cancel().catch(() => {});
+      reader.cancel().catch(() => {
+        /* Nothing to do. */
+      });
       kill();
     }
   }
@@ -217,7 +223,7 @@ const runGitBytes = async (
     windowsHide: true,
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  if (options?.timeoutMs) {
+  if (hasValue(options?.timeoutMs)) {
     timer = setTimeout(() => {
       proc.kill("SIGKILL");
     }, options.timeoutMs);
@@ -255,7 +261,7 @@ export const readFileBytesCapped = async (
     const { size } = await handle.stat();
     const buffer = new Uint8Array(Math.min(size, maxBytes) + 1);
     let offset = 0;
-    while (offset < buffer.byteLength) {
+    for await (const _ of attempts(() => offset < buffer.byteLength)) {
       const { bytesRead } = await handle.read(
         buffer,
         offset,
@@ -271,7 +277,9 @@ export const readFileBytesCapped = async (
   } catch {
     return null;
   } finally {
-    await handle?.close().catch(() => {});
+    await handle?.close().catch(() => {
+      /* Nothing to do. */
+    });
   }
 };
 
@@ -304,7 +312,13 @@ export const runtime: ReviewGitRuntime = {
         mtimeMs: fileStat.mtimeMs,
         isFile: fileStat.isFile(),
         isSymbolicLink: fileStat.isSymbolicLink(),
-        isExecutable: (fileStat.mode & 0o111) !== 0,
+        isExecutable:
+          (fileStat.mode
+            .toString(8)
+            .slice(-3)
+            .search(/[1357]/u) >= 0
+            ? 1
+            : 0) !== 0,
       };
     } catch {
       return null;
@@ -319,47 +333,41 @@ export const runtime: ReviewGitRuntime = {
   },
 };
 
-export function getCurrentBranch(): Promise<string> {
-  return getCurrentBranchCore(runtime);
-}
+export const getCurrentBranch = async (): Promise<string> =>
+  await getCurrentBranchCore(runtime);
 
-export function getDefaultBranch(): Promise<string> {
-  return getDefaultBranchCore(runtime);
-}
+export const getDefaultBranch = async (): Promise<string> =>
+  await getDefaultBranchCore(runtime);
 
-export function getWorktrees(): Promise<WorktreeInfo[]> {
-  return getWorktreesCore(runtime);
-}
+export const getWorktrees = async (): Promise<WorktreeInfo[]> =>
+  await getWorktreesCore(runtime);
 
-export function getGitContext(cwd?: string): Promise<GitContext> {
-  return getGitContextCore(runtime, cwd);
-}
+export const getGitContext = async (cwd?: string): Promise<GitContext> =>
+  await getGitContextCore(runtime, cwd);
 
-export function runGitDiff(
+export const runGitDiff = async (
   diffType: DiffType,
-  defaultBranch: string = "main",
+  defaultBranch = "main",
   cwd?: string,
   options?: GitDiffOptions
-): Promise<DiffResult> {
-  return runGitDiffCore(runtime, diffType, defaultBranch, cwd, options);
-}
+): Promise<DiffResult> =>
+  await runGitDiffCore(runtime, diffType, defaultBranch, cwd, options);
 
-export function runGitDiffWithContext(
+export const runGitDiffWithContext = async (
   diffType: DiffType,
   gitContext: GitContext,
   options?: GitDiffOptions
-): Promise<DiffResult> {
-  return runGitDiffWithContextCore(runtime, diffType, gitContext, options);
-}
+): Promise<DiffResult> =>
+  await runGitDiffWithContextCore(runtime, diffType, gitContext, options);
 
-export function getFileContentsForDiff(
+export const getFileContentsForDiff = async (
   diffType: DiffType,
   defaultBranch: string,
   filePath: string,
   oldPath?: string,
   cwd?: string
-): Promise<{ oldContent: string | null; newContent: string | null }> {
-  return getFileContentsForDiffCore(
+): Promise<{ oldContent: string | null; newContent: string | null }> =>
+  await getFileContentsForDiffCore(
     runtime,
     diffType,
     defaultBranch,
@@ -367,14 +375,22 @@ export function getFileContentsForDiff(
     oldPath,
     cwd
   );
-}
 
-export function gitAddFile(filePath: string, cwd?: string): Promise<void> {
-  return gitAddFileCore(runtime, filePath, cwd);
-}
+export const gitAddFile = async (
+  filePath: string,
+  cwd?: string
+): Promise<void> => {
+  await gitAddFileCore(runtime, filePath, cwd);
+};
 
-export function gitResetFile(filePath: string, cwd?: string): Promise<void> {
-  return gitResetFileCore(runtime, filePath, cwd);
-}
+export const gitResetFile = async (
+  filePath: string,
+  cwd?: string
+): Promise<void> => {
+  await gitResetFileCore(runtime, filePath, cwd);
+};
 
-export { parseWorktreeDiffType, validateFilePath };
+export {
+  parseWorktreeDiffType,
+  validateFilePath,
+} from "@plannotator/shared/review-core";

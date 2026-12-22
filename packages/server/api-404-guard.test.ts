@@ -9,7 +9,11 @@ import {
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder, fromCallback } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
+import { z } from "zod";
 
 import {
   startAnnotateServer as startPiAnnotateServer,
@@ -26,6 +30,8 @@ import { saveConfig } from "./config";
 import { startPlannotatorServer as startBunPlanServer } from "./index";
 import { startReviewServer as startBunReviewServer } from "./review";
 
+const { join } = nodePath;
+
 const SPA_HTML = "<!doctype html><html><body>SPA fallback</body></html>";
 const AI_ENDPOINTS_REQUIRING_BACKEND = [
   "/api/ai/session",
@@ -40,7 +46,7 @@ let savedDataDir: string | undefined;
 
 interface RunningServer {
   readonly url: string;
-  stop(): void;
+  stop: () => void;
 }
 
 interface ServerCase {
@@ -55,8 +61,8 @@ const serverCases = [
     name: "Bun plan",
     knownApiPath: "/api/plan",
     knownAIBackendUnavailable: true,
-    start: () =>
-      startBunPlanServer({
+    start: async () =>
+      await startBunPlanServer({
         plan: "# Test Plan",
         origin: "claude-code",
         htmlContent: SPA_HTML,
@@ -67,8 +73,8 @@ const serverCases = [
   {
     name: "Bun review",
     knownApiPath: "/api/diff",
-    start: () =>
-      startBunReviewServer({
+    start: async () =>
+      await startBunReviewServer({
         rawPatch: "",
         gitRef: "HEAD",
         origin: "claude-code",
@@ -78,8 +84,8 @@ const serverCases = [
   {
     name: "Bun annotate",
     knownApiPath: "/api/plan",
-    start: () =>
-      startBunAnnotateServer({
+    start: async () =>
+      await startBunAnnotateServer({
         markdown: "# Test Document",
         filePath: "test.md",
         origin: "claude-code",
@@ -90,8 +96,8 @@ const serverCases = [
     name: "Pi plan",
     knownApiPath: "/api/plan",
     knownAIBackendUnavailable: true,
-    start: () =>
-      startPiPlanServer({
+    start: async () =>
+      await startPiPlanServer({
         plan: "# Test Plan",
         origin: "pi",
         htmlContent: SPA_HTML,
@@ -102,8 +108,8 @@ const serverCases = [
   {
     name: "Pi review",
     knownApiPath: "/api/diff",
-    start: () =>
-      startPiReviewServer({
+    start: async () =>
+      await startPiReviewServer({
         rawPatch: "",
         gitRef: "HEAD",
         origin: "pi",
@@ -113,8 +119,8 @@ const serverCases = [
   {
     name: "Pi annotate",
     knownApiPath: "/api/plan",
-    start: () =>
-      startPiAnnotateServer({
+    start: async () =>
+      await startPiAnnotateServer({
         markdown: "# Test Document",
         filePath: "test.md",
         origin: "pi",
@@ -126,8 +132,8 @@ const serverCases = [
 const archiveServerCases = [
   {
     name: "Bun plan",
-    start: () =>
-      startBunPlanServer({
+    start: async () =>
+      await startBunPlanServer({
         plan: "# Test Plan",
         origin: "claude-code",
         htmlContent: SPA_HTML,
@@ -137,8 +143,8 @@ const archiveServerCases = [
   },
   {
     name: "Pi plan",
-    start: () =>
-      startPiPlanServer({
+    start: async () =>
+      await startPiPlanServer({
         plan: "# Test Plan",
         origin: "pi",
         htmlContent: SPA_HTML,
@@ -177,10 +183,12 @@ const expectKnownAICapabilities = async (
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toContain("application/json");
 
-  const body = (await response.json()) as {
-    available?: unknown;
-    providers?: unknown;
-  };
+  const body = z
+    .looseObject({
+      available: z.unknown().optional(),
+      providers: z.unknown().optional(),
+    })
+    .parse(await response.json());
   expect(typeof body.available).toBe("boolean");
   expect(Array.isArray(body.providers)).toBe(true);
 };
@@ -188,7 +196,7 @@ const expectKnownAICapabilities = async (
 const expectKnownAIBackendUnavailable = async (
   server: RunningServer
 ): Promise<void> => {
-  for (const endpoint of AI_ENDPOINTS_REQUIRING_BACKEND) {
+  for await (const endpoint of inOrder(AI_ENDPOINTS_REQUIRING_BACKEND)) {
     const response = await fetch(`${server.url}${endpoint}`);
     expect(response.status).toBe(503);
     expect(response.headers.get("content-type")).toContain("application/json");
@@ -309,7 +317,7 @@ describe("API route 404 guards", () => {
       const server = await startOnRandomLocalPort(serverCase.start);
 
       try {
-        for (const request of archiveMutationRequests) {
+        for await (const request of inOrder(archiveMutationRequests)) {
           const response = await fetch(`${server.url}${request.path}`, {
             method: request.method,
           });
@@ -328,7 +336,8 @@ describe("API route 404 guards", () => {
     const futurePath = "/api/ai/future-route";
     const runtime: PiAIRuntime = {
       endpoints: {
-        [futurePath]: async () => Response.json({ served: futurePath }),
+        [futurePath]: async () =>
+          await Promise.resolve(Response.json({ served: futurePath })),
       },
       dispose: () => {},
     };
@@ -337,14 +346,14 @@ describe("API route 404 guards", () => {
       void handlePiAIRequest(req, res, url, runtime);
     });
 
-    await new Promise<void>((resolve, reject) => {
+    await fromCallback((resolve, reject) => {
       nodeServer.once("error", reject);
       nodeServer.listen(0, "127.0.0.1", resolve);
     });
 
     try {
       const address = nodeServer.address();
-      if (!address || typeof address === "string") {
+      if (!hasValue(address) || typeof address === "string") {
         throw new Error("Expected an ephemeral TCP address");
       }
       const response = await fetch(
@@ -353,9 +362,13 @@ describe("API route 404 guards", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ served: futurePath });
     } finally {
-      await new Promise<void>((resolve, reject) => {
+      await fromCallback((resolve, reject) => {
         nodeServer.close((error) => {
-          error ? reject(error) : resolve();
+          if (error) {
+            reject(error);
+          } else {
+            resolve();
+          }
         });
       });
     }

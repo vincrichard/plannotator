@@ -26,9 +26,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder, fromCallback, attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import type { TailscaleRunner } from "@plannotator/shared/tailscale";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
@@ -41,8 +44,11 @@ import {
 } from "./inbox-pairing-checks";
 import type { PairingProbes } from "./inbox-pairing-checks";
 import { resetServedHostnamesForTests } from "./request-host-guard";
+import { fields, rows, textValue, defined } from "./test-values";
 
-type Json = Record<string, any>;
+const { join } = nodePath;
+
+type Json = Record<string, unknown>;
 
 const MAGIC = "macbook-pro.tail0000.ts.net";
 const OWNER = "ramos@example.com";
@@ -67,13 +73,13 @@ afterEach(() => {
 const setEnv = (name: string, value: string | undefined): void => {
   const previous = process.env[name];
   if (value === undefined) {
-    delete process.env[name];
+    Reflect.deleteProperty(process.env, name);
   } else {
     process.env[name] = value;
   }
   restoreEnv.push(() => {
     if (previous === undefined) {
-      delete process.env[name];
+      Reflect.deleteProperty(process.env, name);
     } else {
       process.env[name] = previous;
     }
@@ -99,13 +105,27 @@ const probes = (
   const calls: string[] = [];
   return {
     calls,
-    lanAddress: () => (calls.push("lanAddress"), "192.168.1.42"),
-    network: (address) => (calls.push(`network:${address}`), "Ramos Home"),
-    which: (command) => (calls.push(`which:${command}`), `/usr/bin/${command}`),
-    firewall: () => (calls.push("firewall"), "off"),
+    lanAddress: () => {
+      calls.push("lanAddress");
+      return "192.168.1.42";
+    },
+    network: (address) => {
+      calls.push(`network:${address}`);
+      return "Ramos Home";
+    },
+    which: (command) => {
+      calls.push(`which:${command}`);
+      return `/usr/bin/${command}`;
+    },
+    firewall: () => {
+      calls.push("firewall");
+      return "off";
+    },
     ...overrides,
   };
 };
+
+const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 
 /** Tailscale as a scripted CLI: its backend state, who owns this machine, HTTPS certificates, and serve's mappings. */
 const fakeTailscale = (
@@ -119,10 +139,10 @@ const fakeTailscale = (
 ) => {
   const serve = new Map<number, string>();
   const calls: string[][] = [];
+
   const run: TailscaleRunner = (args) => {
     calls.push(args);
-    const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
-    if (state.missing) {
+    if (state.missing === true) {
       return {
         error: Object.assign(new Error("spawn tailscale ENOENT"), {
           code: "ENOENT",
@@ -132,7 +152,7 @@ const fakeTailscale = (
         stderr: "",
       };
     }
-    if (state.timeout) {
+    if (state.timeout === true) {
       return {
         error: Object.assign(new Error("tailscale did not answer in time"), {
           code: "ETIMEDOUT",
@@ -143,7 +163,7 @@ const fakeTailscale = (
       };
     }
     if (args[0] === "status") {
-      if (state.stderr) {
+      if (hasValue(state.stderr)) {
         return { status: 1, stdout: "", stderr: state.stderr };
       }
       return ok(
@@ -170,16 +190,19 @@ const fakeTailscale = (
       );
       return ok(JSON.stringify({ TCP, Web }));
     }
-    const httpsPort = Number(/--https=(\d+)/u.exec(args.join(" "))![1]);
+    const httpsPort = Number(
+      defined(/--https=(?<capture1>\d+)/u.exec(args.join(" ")))[1]
+    );
     if (args.includes("off")) {
       serve.delete(httpsPort);
       return ok();
     }
-    serve.set(httpsPort, args.at(-1)!);
+    serve.set(httpsPort, defined(args.at(-1)));
     return ok(
       `Available within your tailnet:\n\nhttps://${MAGIC}:${httpsPort}/\n|-- proxy ${args.at(-1)}\n`
     );
   };
+
   return { run, serve, calls, state };
 };
 
@@ -207,7 +230,10 @@ const get = async (
   const response = await fetch(`http://127.0.0.1:${inbox.port}${path}`, {
     headers,
   });
-  return { status: response.status, body: (await response.json()) as Json };
+  return {
+    status: response.status,
+    body: z.record(z.string(), z.unknown()).parse(await response.json()),
+  };
 };
 const post = async (inbox: InboxServer, path: string, body: unknown = {}) => {
   const response = await fetch(`http://127.0.0.1:${inbox.port}${path}`, {
@@ -215,10 +241,13 @@ const post = async (inbox: InboxServer, path: string, body: unknown = {}) => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return { status: response.status, body: (await response.json()) as Json };
+  return {
+    status: response.status,
+    body: z.record(z.string(), z.unknown()).parse(await response.json()),
+  };
 };
-const redeem = (inbox: InboxServer, body: Json) =>
-  fetch(`http://127.0.0.1:${inbox.port}/api/inbox/device/pair`, {
+const redeem = async (inbox: InboxServer, body: Json) =>
+  await fetch(`http://127.0.0.1:${inbox.port}/api/inbox/device/pair`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -305,6 +334,8 @@ describe("the checks' parsers", () => {
   });
 });
 
+let release = () => {};
+
 describe("GET /api/inbox/pairing/checks", () => {
   test("a computer where both ways can work: the Wi-Fi address and name, openssl, Bonjour, the firewall, Tailscale running with HTTPS and 8443 free; nothing is turned on or made", async () => {
     const dataDir = world();
@@ -334,7 +365,7 @@ describe("GET /api/inbox/pairing/checks", () => {
     expect(body.tailnet).toEqual({ on: false, address: null, error: null });
     // Read only: no serve on or off ran, no certificate was made, no listener opened.
     // `--peers=false`: the tailnet's other devices are never read.
-    expect(ts.calls.map((args) => args.join(" ")).sort()).toEqual([
+    expect(ts.calls.map((args) => args.join(" ")).toSorted()).toEqual([
       "serve status --json",
       "status --json --peers=false",
     ]);
@@ -352,10 +383,12 @@ describe("GET /api/inbox/pairing/checks", () => {
         firewall: () => "block_all",
       }),
     });
-    const read = async () =>
-      (await get(inbox, "/api/inbox/pairing/checks?fresh=1")).body.checks;
+    const read = async () => {
+      const response24 = await get(inbox, "/api/inbox/pairing/checks?fresh=1");
+      return response24.body.checks;
+    };
     const missing = await read();
-    expect(missing.wifi).toEqual({
+    expect(fields(missing).wifi).toEqual({
       address: null,
       network: null,
       openssl: false,
@@ -364,7 +397,7 @@ describe("GET /api/inbox/pairing/checks", () => {
       firewall: "block_all",
     });
     // No `tailscale` command on PATH (the Mac App Store app has none until its CLI is turned on): not "not installed".
-    expect(missing.tailscale).toEqual({
+    expect(fields(missing).tailscale).toEqual({
       state: "cli_missing",
       login: null,
       https_certs: null,
@@ -374,37 +407,43 @@ describe("GET /api/inbox/pairing/checks", () => {
 
     ts.state.missing = false;
     ts.state.timeout = true;
-    expect((await read()).tailscale).toMatchObject({
+    const result2 = await read();
+    expect(fields(result2).tailscale).toMatchObject({
       state: "no_answer",
       error: null,
     });
     ts.state.timeout = false;
     ts.state.stderr =
       "failed to connect to local tailscaled; it doesn't appear to be running";
-    expect((await read()).tailscale.state).toBe("stopped");
-    ts.state.stderr = undefined;
+    const result3 = await read();
+    expect(fields(fields(result3).tailscale).state).toBe("stopped");
+    delete ts.state.stderr;
     ts.state.backend = "NeedsLogin";
-    expect((await read()).tailscale).toMatchObject({
+    const result4 = await read();
+    expect(fields(result4).tailscale).toMatchObject({
       state: "signed_out",
       port_free: null,
     });
     ts.state.backend = "Running";
     ts.state.certs = false;
-    expect((await read()).tailscale).toMatchObject({
+    const result5 = await read();
+    expect(fields(result5).tailscale).toMatchObject({
       state: "running",
       https_certs: false,
       port_free: true,
     });
     ts.state.certs = true;
     ts.serve.set(8443, "http://127.0.0.1:9999");
-    expect((await read()).tailscale.port_free).toBe(false);
+    const result6 = await read();
+    expect(fields(fields(result6).tailscale).port_free).toBe(false);
   });
 
   test("one read in flight is shared and kept a few seconds; fresh skips a kept answer; a slow tailscale never holds the Inbox", async () => {
     const dataDir = world();
     const ts = fakeTailscale();
-    let release = () => {};
-    const gate = new Promise<void>((done) => (release = done));
+    const gate = fromCallback((done) => {
+      release = done;
+    });
     let statusRuns = 0;
     // An asynchronous runner that answers only when released: what a slow `tailscale` looks like to the Inbox.
     const slow = async (args: string[], timeout: number) => {
@@ -430,14 +469,15 @@ describe("GET /api/inbox/pairing/checks", () => {
         serverSession: "ses_test",
         startedAt: new Date().toISOString(),
       }),
-      readBody: async (req) => (await req.json()) as Record<string, unknown>,
-      dispatch: async () => new Response("{}"),
+      readBody: async (req) =>
+        z.record(z.string(), z.unknown()).parse(await req.json()),
+      dispatch: async () => await Promise.resolve(new Response("{}")),
       tailscale: ts.run,
       checksTailscale: slow,
       probes: probes(),
     });
-    const route = (path: string) =>
-      devices.windowRoute(
+    const route = async (path: string) =>
+      await devices.windowRoute(
         new Request(`http://127.0.0.1:1${path}`),
         new URL(`http://127.0.0.1:1${path}`)
       );
@@ -445,14 +485,17 @@ describe("GET /api/inbox/pairing/checks", () => {
     const second = route("/api/inbox/pairing/checks?fresh=1");
     // While both wait on tailscale, the Inbox still answers.
     const started = performance.now();
-    expect(
-      (await fetch(`http://127.0.0.1:${inbox.port}/api/inbox/health`)).status
-    ).toBe(200);
+    const response2 = await fetch(
+      `http://127.0.0.1:${inbox.port}/api/inbox/health`
+    );
+    expect(response2.status).toBe(200);
     expect(performance.now() - started).toBeLessThan(1000);
     release();
     const [a, b] = await Promise.all([first, second]);
-    expect((await a!.json()).checks.tailscale.state).toBe("running");
-    expect((await b!.json()).checks.tailscale.state).toBe("running");
+    const payload = fields(await defined(a).json());
+    expect(fields(fields(payload.checks).tailscale).state).toBe("running");
+    const payload2 = fields(await defined(b).json());
+    expect(fields(fields(payload2.checks).tailscale).state).toBe("running");
     expect(statusRuns).toBe(1);
     // Kept: a plain read inside the window runs nothing; fresh reads again.
     await route("/api/inbox/pairing/checks");
@@ -469,10 +512,10 @@ describe("GET /api/inbox/pairing/checks", () => {
       [],
       1000
     );
-    expect(missing.error?.code).toBe("ENOENT");
+    expect(fields(missing.error).code).toBe("ENOENT");
     const started = performance.now();
     const slow = await runQuietly("sleep", ["5"], 200);
-    expect(slow.error?.code).toBe("ETIMEDOUT");
+    expect(fields(slow.error).code).toBe("ETIMEDOUT");
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
@@ -492,13 +535,13 @@ describe("GET /api/inbox/pairing/checks", () => {
     const started = performance.now();
     const result = await runQuietly(wrapper, ["status"], 500);
     const took = performance.now() - started;
-    expect(result.error?.code).toBe("ETIMEDOUT");
+    expect(fields(result.error).code).toBe("ETIMEDOUT");
     expect(took).toBeLessThan(2000);
     const child = Number(readFileSync(pidFile, "utf-8").trim());
     expect(child).toBeGreaterThan(0);
     // The whole process group was killed: the grandchild is gone too.
     let alive = true;
-    for (let i = 0; i < 20 && alive; i += 1) {
+    for await (const _ of attempts((i) => i < 20 && alive)) {
       try {
         process.kill(child, 0);
         await Bun.sleep(50);
@@ -513,11 +556,11 @@ describe("GET /api/inbox/pairing/checks", () => {
     const dataDir = world();
     const ts = fakeTailscale();
     let statusRuns = 0;
-    const hung = (args: string[]) => {
+    const hung = async (args: string[]) => {
       if (args[0] === "status") {
         statusRuns += 1;
       }
-      return new Promise<never>(() => {});
+      return await fromCallback<never>(() => {});
     };
     const devices = createInboxDevices({
       dataDir,
@@ -533,29 +576,35 @@ describe("GET /api/inbox/pairing/checks", () => {
         serverSession: "ses_test",
         startedAt: new Date().toISOString(),
       }),
-      readBody: async (req) => (await req.json()) as Record<string, unknown>,
-      dispatch: async () => new Response("{}"),
+      readBody: async (req) =>
+        z.record(z.string(), z.unknown()).parse(await req.json()),
+      dispatch: async () => await Promise.resolve(new Response("{}")),
       tailscale: ts.run,
       checksTailscale: hung,
       checksDeadlineMs: 300,
-      probes: probes({ network: () => new Promise<never>(() => {}) }),
+      probes: probes({
+        network: async () => await fromCallback<never>(() => {}),
+      }),
     });
-    const route = (path: string) =>
-      devices.windowRoute(
+    const route = async (path: string) =>
+      await devices.windowRoute(
         new Request(`http://127.0.0.1:1${path}`),
         new URL(`http://127.0.0.1:1${path}`)
       );
     const started = performance.now();
-    const answer = (await (await route("/api/inbox/pairing/checks"))!.json())
-      .checks;
+    const payload3 = fields(
+      await defined(await route("/api/inbox/pairing/checks")).json()
+    );
+    const answer = payload3.checks;
     expect(performance.now() - started).toBeLessThan(2000);
-    expect(answer.tailscale.state).toBe("no_answer");
-    expect(answer.wifi.network).toBeNull();
+    expect(fields(fields(answer).tailscale).state).toBe("no_answer");
+    expect(fields(fields(answer).wifi).network).toBeNull();
     // Check again starts a new read: the one that never answered is not joined.
-    const again = (
-      await (await route("/api/inbox/pairing/checks?fresh=1"))!.json()
-    ).checks;
-    expect(again.tailscale.state).toBe("no_answer");
+    const payload4 = fields(
+      await defined(await route("/api/inbox/pairing/checks?fresh=1")).json()
+    );
+    const again = payload4.checks;
+    expect(fields(fields(again).tailscale).state).toBe("no_answer");
     expect(statusRuns).toBe(2);
     devices.stopTailnet();
     devices.stopLan();
@@ -565,11 +614,10 @@ describe("GET /api/inbox/pairing/checks", () => {
     const dataDir = world();
     const ts = fakeTailscale();
     const inbox = await start(dataDir, ts.run, { pairingProbes: probes() });
-    expect((await post(inbox, "/api/inbox/tailnet", { on: true })).status).toBe(
-      200
-    );
+    const response3 = await post(inbox, "/api/inbox/tailnet", { on: true });
+    expect(response3.status).toBe(200);
     const { body } = await get(inbox, "/api/inbox/pairing/checks");
-    expect(body.checks.tailscale.port_free).toBe(true);
+    expect(fields(fields(body.checks).tailscale).port_free).toBe(true);
     expect(body.tailnet).toEqual({
       on: true,
       address: `${MAGIC}:8443`,
@@ -583,27 +631,28 @@ describe("GET /api/inbox/pairing: what reached the door while the code showed", 
     const dataDir = world();
     const ts = fakeTailscale();
     const inbox = await start(dataDir, ts.run, { pairingProbes: probes() });
-    expect((await get(inbox, "/api/inbox/pairing")).body).toEqual({
+    const response4 = await get(inbox, "/api/inbox/pairing");
+    expect(response4.body).toEqual({
       offer: null,
     });
     const bare = await post(inbox, "/api/inbox/pairing");
     expect(bare.status).toBe(201);
     expect(bare.body.reachable).toBe(false);
-    expect((await post(inbox, "/api/inbox/tailnet", { on: true })).status).toBe(
-      200
-    );
+    const response5 = await post(inbox, "/api/inbox/tailnet", { on: true });
+    expect(response5.status).toBe(200);
     const made = await post(inbox, "/api/inbox/pairing");
     expect(made.body.reachable).toBe(true);
-    expect(made.body.addresses.tailnet).toBe(`${MAGIC}:8443`);
-    const view = (await get(inbox, "/api/inbox/pairing")).body.offer;
+    expect(fields(made.body.addresses).tailnet).toBe(`${MAGIC}:8443`);
+    const response6 = await get(inbox, "/api/inbox/pairing");
+    const view = response6.body.offer;
     expect(view).toEqual({
-      expires_at: made.body.offer.expires_at,
+      expires_at: fields(made.body.offer).expires_at,
       state: "open",
       tries_left: 5,
       attempts: [],
     });
     // Never the secret or the code.
-    expect(JSON.stringify(view)).not.toContain(made.body.offer.code);
+    expect(JSON.stringify(view)).not.toContain(fields(made.body.offer).code);
   });
 
   test("wrong digits, an older code, then the pairing, each with where it came from; a later phone after it closed", async () => {
@@ -611,55 +660,58 @@ describe("GET /api/inbox/pairing: what reached the door while the code showed", 
     const inbox = await start(dataDir, fakeTailscale().run, {
       pairingProbes: probes(),
     });
-    const old = (await post(inbox, "/api/inbox/pairing")).body;
-    const current = (await post(inbox, "/api/inbox/pairing")).body;
-    const wrong = current.offer.code === "000000" ? "000001" : "000000";
-    expect(
-      (await redeem(inbox, { code: wrong, name: "iPhone", platform: "ios" }))
-        .status
-    ).toBe(401);
+    const response7 = await post(inbox, "/api/inbox/pairing");
+    const old = response7.body;
+    const response8 = await post(inbox, "/api/inbox/pairing");
+    const current = response8.body;
+    const wrong = fields(current.offer).code === "000000" ? "000001" : "000000";
+    const response9 = await redeem(inbox, {
+      code: wrong,
+      name: "iPhone",
+      platform: "ios",
+    });
+    expect(response9.status).toBe(401);
     const oldSecret = new URL(
-      old.link.replace("plannotator://", "https://x/")
+      textValue(old.link).replace("plannotator://", "https://x/")
     ).searchParams.get("secret");
+    const response10 = await redeem(inbox, {
+      secret: oldSecret,
+      name: "iPhone",
+      platform: "ios",
+    });
+    expect(response10.status).toBe(410);
+    const response11 = await get(inbox, "/api/inbox/pairing");
+    let view = response11.body.offer;
+    expect(fields(view).state).toBe("open");
+    expect(fields(view).tries_left).toBe(4);
     expect(
-      (
-        await redeem(inbox, {
-          secret: oldSecret,
-          name: "iPhone",
-          platform: "ios",
-        })
-      ).status
-    ).toBe(410);
-    let view = (await get(inbox, "/api/inbox/pairing")).body.offer;
-    expect(view.state).toBe("open");
-    expect(view.tries_left).toBe(4);
-    expect(
-      view.attempts.map((a: Json) => [a.via, a.result, a.tries_left])
+      rows(fields(view).attempts).map((a: Json) => [
+        a.via,
+        a.result,
+        a.tries_left,
+      ])
     ).toEqual([
       ["local", "wrong_code", 4],
       ["local", "old_code", undefined],
     ]);
+    const response12 = await redeem(inbox, {
+      code: fields(current.offer).code,
+      name: "Michael's iPhone",
+      platform: "ios",
+    });
+    expect(response12.status).toBe(201);
+    const response13 = await redeem(inbox, {
+      code: fields(current.offer).code,
+      name: "iPhone",
+      platform: "ios",
+    });
+    expect(response13.status).toBe(410);
+    const response14 = await get(inbox, "/api/inbox/pairing");
+    view = response14.body.offer;
+    expect(fields(view).state).toBe("redeemed");
     expect(
-      (
-        await redeem(inbox, {
-          code: current.offer.code,
-          name: "Michael's iPhone",
-          platform: "ios",
-        })
-      ).status
-    ).toBe(201);
-    expect(
-      (
-        await redeem(inbox, {
-          code: current.offer.code,
-          name: "iPhone",
-          platform: "ios",
-        })
-      ).status
-    ).toBe(410);
-    view = (await get(inbox, "/api/inbox/pairing")).body.offer;
-    expect(view.state).toBe("redeemed");
-    expect(view.attempts.map((a: Json) => [a.result, a.device])).toEqual([
+      rows(fields(view).attempts).map((a: Json) => [a.result, a.device])
+    ).toEqual([
       ["wrong_code", undefined],
       ["old_code", undefined],
       ["redeemed", "Michael's iPhone"],
@@ -676,7 +728,8 @@ describe("GET /api/inbox/pairing: what reached the door while the code showed", 
     });
     await post(inbox, "/api/inbox/pairing");
     clock += 10 * 60_000;
-    expect((await get(inbox, "/api/inbox/pairing")).body.offer).toMatchObject({
+    const response15 = await get(inbox, "/api/inbox/pairing");
+    expect(response15.body.offer).toMatchObject({
       state: "expired",
       attempts: [],
     });
@@ -687,12 +740,14 @@ describe("GET /api/inbox/pairing: what reached the door while the code showed", 
     const inbox = await start(dataDir, fakeTailscale().run, {
       pairingProbes: probes(),
     });
-    const made = (await post(inbox, "/api/inbox/pairing")).body;
-    const wrong = made.offer.code === "000000" ? "000001" : "000000";
-    for (let i = 0; i < 5; i += 1) {
+    const response16 = await post(inbox, "/api/inbox/pairing");
+    const made = response16.body;
+    const wrong = fields(made.offer).code === "000000" ? "000001" : "000000";
+    for await (const _ of attempts((i) => i < 5)) {
       await redeem(inbox, { code: wrong, name: "iPhone", platform: "ios" });
     }
-    expect((await get(inbox, "/api/inbox/pairing")).body.offer).toMatchObject({
+    const response17 = await get(inbox, "/api/inbox/pairing");
+    expect(response17.body.offer).toMatchObject({
       state: "closed",
       tries_left: 0,
     });
@@ -714,20 +769,25 @@ describe("GET /api/inbox/pairing: what reached the door while the code showed", 
         serverSession: "ses_test",
         startedAt: new Date().toISOString(),
       }),
-      readBody: async (req) => (await req.json()) as Record<string, unknown>,
-      dispatch: async () => new Response("{}"),
+      readBody: async (req) =>
+        z.record(z.string(), z.unknown()).parse(await req.json()),
+      dispatch: async () => await Promise.resolve(new Response("{}")),
       tailscale: fakeTailscale().run,
     });
-    const made = (await (await devices.windowRoute(
-      new Request("http://127.0.0.1:1/api/inbox/pairing", {
-        method: "POST",
-        body: "{}",
-      }),
-      new URL("http://127.0.0.1:1/api/inbox/pairing")
-    ))!.json()) as Json;
-    const pair = (via: "wifi" | "tailnet", code: string) => {
+    const made = z.record(z.string(), z.unknown()).parse(
+      await defined(
+        await devices.windowRoute(
+          new Request("http://127.0.0.1:1/api/inbox/pairing", {
+            method: "POST",
+            body: "{}",
+          }),
+          new URL("http://127.0.0.1:1/api/inbox/pairing")
+        )
+      ).json()
+    );
+    const pair = async (via: "wifi" | "tailnet", code: string) => {
       const url = new URL("http://127.0.0.1:1/api/inbox/device/pair");
-      return devices.door(
+      return await devices.door(
         new Request(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -737,20 +797,26 @@ describe("GET /api/inbox/pairing: what reached the door while the code showed", 
         via
       );
     };
-    expect((await pair("wifi", made.offer.code)).status).toBe(400);
+    const response18 = await pair("wifi", textValue(fields(made.offer).code));
+    expect(response18.status).toBe(400);
+    const response19 = await pair(
+      "tailnet",
+      fields(made.offer).code === "000000" ? "000001" : "000000"
+    );
+    expect(response19.status).toBe(401);
+    const view = z
+      .record(z.string(), z.unknown())
+      .parse(
+        await defined(
+          await devices.windowRoute(
+            new Request("http://127.0.0.1:1/api/inbox/pairing"),
+            new URL("http://127.0.0.1:1/api/inbox/pairing")
+          )
+        ).json()
+      );
     expect(
-      (
-        await pair(
-          "tailnet",
-          made.offer.code === "000000" ? "000001" : "000000"
-        )
-      ).status
-    ).toBe(401);
-    const view = (await (await devices.windowRoute(
-      new Request("http://127.0.0.1:1/api/inbox/pairing"),
-      new URL("http://127.0.0.1:1/api/inbox/pairing")
-    ))!.json()) as Json;
-    expect(view.offer.attempts.map((a: Json) => [a.via, a.result])).toEqual([
+      rows(fields(view.offer).attempts).map((a: Json) => [a.via, a.result])
+    ).toEqual([
       ["wifi", "code_over_wifi"],
       ["tailnet", "wrong_code"],
     ]);
@@ -765,22 +831,25 @@ describe("only this computer's own page reads them", () => {
     const inbox = await start(dataDir, fakeTailscale().run, {
       pairingProbes: probes(),
     });
-    for (const path of ["/api/inbox/pairing", "/api/inbox/pairing/checks"]) {
-      expect(
-        (await get(inbox, path, { "Sec-Fetch-Site": "cross-site" })).body.code
-      ).toBe("cross_origin");
-      expect(
-        (await get(inbox, path, { Origin: "https://evil.example" })).status
-      ).toBe(403);
-      expect(
-        (
-          await get(inbox, path, {
-            Origin: `http://127.0.0.1:${inbox.port}`,
-            "Sec-Fetch-Site": "same-origin",
-          })
-        ).status
-      ).toBe(200);
-      expect((await get(inbox, path)).status).toBe(200);
+    for await (const path of inOrder([
+      "/api/inbox/pairing",
+      "/api/inbox/pairing/checks",
+    ])) {
+      const response20 = await get(inbox, path, {
+        "Sec-Fetch-Site": "cross-site",
+      });
+      expect(response20.body.code).toBe("cross_origin");
+      const response21 = await get(inbox, path, {
+        Origin: "https://evil.example",
+      });
+      expect(response21.status).toBe(403);
+      const response22 = await get(inbox, path, {
+        Origin: `http://127.0.0.1:${inbox.port}`,
+        "Sec-Fetch-Site": "same-origin",
+      });
+      expect(response22.status).toBe(200);
+      const response23 = await get(inbox, path);
+      expect(response23.status).toBe(200);
     }
   });
 
@@ -793,7 +862,10 @@ describe("only this computer's own page reads them", () => {
     });
     const listener = inbox.tailscale.listenerPort();
     expect(listener).not.toBeNull();
-    for (const path of ["/api/inbox/pairing", "/api/inbox/pairing/checks"]) {
+    for await (const path of inOrder([
+      "/api/inbox/pairing",
+      "/api/inbox/pairing/checks",
+    ])) {
       const response = await fetch(`http://127.0.0.1:${listener}${path}`, {
         headers: {
           Host: `${MAGIC}:${inbox.port}`,
@@ -803,7 +875,7 @@ describe("only this computer's own page reads them", () => {
       expect([
         path,
         response.status,
-        ((await response.json()) as Json).code,
+        z.record(z.string(), z.unknown()).parse(await response.json()).code,
       ]).toEqual([path, 403, "local_only"]);
     }
   });

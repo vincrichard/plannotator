@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { writeFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   CLASSIC_FAVICON_SVG,
@@ -16,6 +16,9 @@ import {
   isCodexDesktopHost,
   writeServerReadyMetadata,
 } from "./shared-handlers";
+import { fields, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const saveNotesRequest = (body: unknown): Request =>
   new Request("http://localhost/api/save-notes", {
@@ -42,10 +45,10 @@ describe("handleSaveNotes", () => {
       expect(response.headers.get("content-type")).toContain(
         "application/json"
       );
-      const json = await response.json();
+      const json = fields(await response.json());
       expect(json).toHaveProperty("ok", true);
-      expect(json.results.obsidian).toHaveProperty("success", true);
-      expect(json.results.obsidian).toHaveProperty("path");
+      expect(fields(json.results).obsidian).toHaveProperty("success", true);
+      expect(fields(json.results).obsidian).toHaveProperty("path");
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -55,7 +58,7 @@ describe("handleSaveNotes", () => {
     const response = await handleSaveNotes(saveNotesRequest({}));
 
     expect(response.status).toBe(200);
-    const json = await response.json();
+    const json = fields(await response.json());
     expect(json).toHaveProperty("ok", true);
     expect(json.results).toEqual({});
   });
@@ -72,10 +75,10 @@ describe("handleSaveNotes", () => {
     );
 
     expect(response.status).toBe(200);
-    const json = await response.json();
+    const json = fields(await response.json());
     expect(json).toHaveProperty("ok", true);
-    expect(json.results.obsidian).toHaveProperty("success", false);
-    expect(json.results.obsidian).toHaveProperty("error");
+    expect(fields(json.results).obsidian).toHaveProperty("success", false);
+    expect(fields(json.results).obsidian).toHaveProperty("error");
   });
 
   test("an unparseable body returns a 500 JSON error (not SPA HTML)", async () => {
@@ -89,7 +92,7 @@ describe("handleSaveNotes", () => {
 
     expect(response.status).toBe(500);
     expect(response.headers.get("content-type")).toContain("application/json");
-    const json = await response.json();
+    const json = fields(await response.json());
     expect(json).toHaveProperty("error");
   });
 });
@@ -106,7 +109,7 @@ describe("writeServerReadyMetadata", () => {
         port: 12_345,
       });
       const [line] = readFileSync(readyFile, "utf-8").trim().split(/\r?\n/u);
-      expect(JSON.parse(line)).toEqual({
+      expect(JSON.parse(defined(line))).toEqual({
         url: "http://localhost:12345",
         isRemote: false,
         port: 12_345,
@@ -137,6 +140,7 @@ describe("handleServerReady", () => {
         skipBrowserOpen: true,
         openBrowser: async () => {
           opened = true;
+          return await Promise.resolve(true);
         },
       });
     } finally {
@@ -156,16 +160,16 @@ describe("handleServerReady", () => {
   test("prints the reachable URL to stderr for a remote session", async () => {
     const writes: string[] = [];
     const original = process.stderr.write.bind(process.stderr);
-    (process.stderr as { write: unknown }).write = (chunk: unknown) => {
+    Reflect.set(process.stderr, "write", (chunk: unknown) => {
       writes.push(String(chunk));
       return true;
-    };
+    });
     try {
       await handleServerReady("http://localhost:19432", true, 19_432, {
         skipBrowserOpen: true,
       });
     } finally {
-      (process.stderr as { write: unknown }).write = original;
+      Reflect.set(process.stderr, "write", original);
     }
     expect(writes.join("")).toContain("http://localhost:19432");
   });
@@ -175,20 +179,20 @@ describe("handleServerReady", () => {
     let opened = "";
     const original = process.stderr.write.bind(process.stderr);
     const originalBundleIdentifier = process.env.__CFBundleIdentifier;
-    (process.stderr as { write: unknown }).write = (chunk: unknown) => {
+    Reflect.set(process.stderr, "write", (chunk: unknown) => {
       writes.push(String(chunk));
       return true;
-    };
+    });
     process.env.__CFBundleIdentifier = "com.apple.Terminal";
     try {
       await handleServerReady("http://localhost:3000", false, 3000, {
         openBrowser: async (u: string) => {
           opened = u;
-          return true;
+          return await Promise.resolve(true);
         },
       });
     } finally {
-      (process.stderr as { write: unknown }).write = original;
+      Reflect.set(process.stderr, "write", original);
       if (originalBundleIdentifier === undefined) {
         delete process.env.__CFBundleIdentifier;
       } else {
@@ -203,17 +207,17 @@ describe("handleServerReady", () => {
     const writes: string[] = [];
     const originalWrite = process.stderr.write.bind(process.stderr);
     const originalBundleIdentifier = process.env.__CFBundleIdentifier;
-    (process.stderr as { write: unknown }).write = (chunk: unknown) => {
+    Reflect.set(process.stderr, "write", (chunk: unknown) => {
       writes.push(String(chunk));
       return true;
-    };
+    });
     process.env.__CFBundleIdentifier = "com.openai.codex";
     try {
       await handleServerReady("http://localhost:3000", false, 3000, {
-        openBrowser: async () => true,
+        openBrowser: async () => await Promise.resolve(true),
       });
     } finally {
-      (process.stderr as { write: unknown }).write = originalWrite;
+      Reflect.set(process.stderr, "write", originalWrite);
       if (originalBundleIdentifier === undefined) {
         delete process.env.__CFBundleIdentifier;
       } else {
@@ -229,16 +233,16 @@ describe("handleServerReady", () => {
   test("prints the URL for a local session when the browser fails to open", async () => {
     const writes: string[] = [];
     const original = process.stderr.write.bind(process.stderr);
-    (process.stderr as { write: unknown }).write = (chunk: unknown) => {
+    Reflect.set(process.stderr, "write", (chunk: unknown) => {
       writes.push(String(chunk));
       return true;
-    };
+    });
     try {
       await handleServerReady("http://localhost:4000", false, 4000, {
-        openBrowser: async () => false,
+        openBrowser: async () => await Promise.resolve(false),
       });
     } finally {
-      (process.stderr as { write: unknown }).write = original;
+      Reflect.set(process.stderr, "write", original);
     }
     expect(writes.join("")).toContain("http://localhost:4000");
   });
@@ -286,8 +290,11 @@ describe("handleFavicon", () => {
     expect(await response.text()).toBe(CLASSIC_FAVICON_SVG);
   });
 
-  test("ignores an unknown persisted style and falls back to the PNG", async () => {
-    saveConfig({ favicon: "totmn" as never });
+  test("ignores an unknown persisted style and falls back to the PNG", () => {
+    writeFileSync(
+      join(tempDir, "config.json"),
+      JSON.stringify({ favicon: "totmn" })
+    );
     const response = handleFavicon();
     expect(response.headers.get("content-type")).toBe("image/png");
   });

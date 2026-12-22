@@ -17,23 +17,34 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type { InboxThread } from "@plannotator/core/inbox-types";
+import { inOrder } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import {
+  threadSchema,
+  defined,
+  rows,
+  textValue,
+  numericValue,
+  fields,
+} from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -67,42 +78,42 @@ const world = async () => {
   return { project, server, client };
 };
 
-async function call(
+const call = async (
   client: Client,
   name: string,
   args: Record<string, unknown>
-): Promise<Record<string, any>> {
-  const result = (await client.callTool({ name, arguments: args })) as {
-    isError?: boolean;
-    content: { text: string }[];
-    structuredContent: Record<string, any>;
-  };
-  if (result.isError) {
-    throw new TypeError(result.content[0].text);
+): Promise<Record<string, unknown>> => {
+  const result = z
+    .looseObject({
+      isError: z.boolean().optional(),
+      content: z.looseObject({ text: z.string() }).array(),
+      structuredContent: z.record(z.string(), z.unknown()),
+    })
+    .parse(await client.callTool({ name, arguments: args }));
+  if (result.isError === true) {
+    throw new TypeError(defined(result.content[0]).text);
   }
   return result.structuredContent;
-}
+};
 
-const post = (
+const post = async (
   server: InboxServer,
   path: string,
   body: unknown
 ): Promise<Response> =>
-  fetch(`http://127.0.0.1:${server.port}${path}`, {
+  await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
-const windowThread = async (
-  server: InboxServer,
-  threadId: string
-): Promise<InboxThread> => {
+const windowThread = async (server: InboxServer, threadId: string) => {
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
   expect(response.status).toBe(200);
-  return ((await response.json()) as { thread: InboxThread }).thread;
+  return z.looseObject({ thread: threadSchema }).parse(await response.json())
+    .thread;
 };
 
 test("the window's thread carries each message's seq: the event-log seq it was sent at, in thread order", async () => {
@@ -117,20 +128,23 @@ test("the window's thread carries each message's seq: the event-log seq it was s
     body: "Pushed the fix.",
     agent_session: "ses_A",
   });
-  const thread = await windowThread(server, first.thread_id);
+  const thread = await windowThread(server, textValue(first.thread_id));
   expect(thread.messages.map((m) => m.seq)).toEqual([
-    first.cursor,
-    second.cursor,
+    numericValue(first.cursor),
+    numericValue(second.cursor),
   ]);
-  expect(thread.messages[1].seq!).toBeGreaterThan(thread.messages[0].seq!);
-  // A later write to the root (a look) does not change the root's seq: it is the first line's.
-  expect(
-    (await post(server, `/api/inbox/threads/${first.thread_id}/seen`, {}))
-      .status
-  ).toBe(200);
-  expect((await windowThread(server, first.thread_id)).messages[0].seq).toBe(
-    first.cursor
+  expect(defined(defined(thread.messages[1]).seq)).toBeGreaterThan(
+    defined(defined(thread.messages[0]).seq)
   );
+  // A later write to the root (a look) does not change the root's seq: it is the first line's.
+  const response2 = await post(
+    server,
+    `/api/inbox/threads/${String(first.thread_id)}/seen`,
+    {}
+  );
+  expect(response2.status).toBe(200);
+  const result2 = await windowThread(server, textValue(first.thread_id));
+  expect(defined(result2.messages[0]).seq).toBe(numericValue(first.cursor));
 });
 
 test("read before the look, the payload tells which agent messages are new; after /seen, none are", async () => {
@@ -141,13 +155,15 @@ test("read before the look, the payload tells which agent messages are new; afte
     agent_session: "ses_A",
   });
   // The person looks, then replies: everything before the reply is read.
-  expect(
-    (await post(server, `/api/inbox/threads/${first.thread_id}/seen`, {}))
-      .status
-  ).toBe(200);
+  const response3 = await post(
+    server,
+    `/api/inbox/threads/${String(first.thread_id)}/seen`,
+    {}
+  );
+  expect(response3.status).toBe(200);
   const reply = await post(
     server,
-    `/api/inbox/messages/${first.message_id}/reply`,
+    `/api/inbox/messages/${String(first.message_id)}/reply`,
     { idempotency_key: "k1", words: "Pagefind is fine." }
   );
   expect(reply.status).toBe(200);
@@ -157,27 +173,35 @@ test("read before the look, the payload tells which agent messages are new; afte
     agent_session: "ses_A",
   });
 
-  const before = await windowThread(server, first.thread_id);
-  const root = before.messages[0];
-  const lastPerson = before.messages
-    .filter((m) => m.author.kind === "person")
-    .at(-1)!;
-  const boundary = Math.max(root.person_seen_seq ?? 0, lastPerson.seq!);
+  const before = await windowThread(server, textValue(first.thread_id));
+  const [root] = before.messages;
+  const lastPerson = defined(
+    before.messages.findLast((m) => m.author.kind === "person")
+  );
+  const boundary = Math.max(
+    defined(root).person_seen_seq ?? 0,
+    defined(lastPerson.seq)
+  );
   const fresh = before.messages
-    .filter((m) => m.author.kind === "agent" && m.seq! > boundary)
+    .filter((m) => m.author.kind === "agent" && defined(m.seq) > boundary)
     .map((m) => m.id);
-  expect(fresh).toEqual([later.message_id]);
+  expect(fresh).toEqual([textValue(later.message_id)]);
 
-  expect(
-    (await post(server, `/api/inbox/threads/${first.thread_id}/seen`, {}))
-      .status
-  ).toBe(200);
-  const after = await windowThread(server, first.thread_id);
-  expect(after.messages[0].person_seen_seq).toBe(later.cursor);
+  const response4 = await post(
+    server,
+    `/api/inbox/threads/${String(first.thread_id)}/seen`,
+    {}
+  );
+  expect(response4.status).toBe(200);
+  const after = await windowThread(server, textValue(first.thread_id));
+  expect(defined(after.messages[0]).person_seen_seq).toBe(
+    numericValue(later.cursor)
+  );
   expect(
     after.messages.filter(
       (m) =>
-        m.author.kind === "agent" && m.seq! > after.messages[0].person_seen_seq!
+        m.author.kind === "agent" &&
+        defined(m.seq) > defined(defined(after.messages[0]).person_seen_seq)
     )
   ).toEqual([]);
 });
@@ -190,8 +214,8 @@ test("a person's reply says how many annotations it carried; an agent message ca
     attachments: ["plan.md"],
     agent_session: "ses_A",
   });
-  const attachmentId = sent.attachments[0].id as string;
-  for (const id of ["ann-1", "ann-2"]) {
+  const attachmentId = z.string().parse(defined(rows(sent.attachments)[0]).id);
+  for await (const id of inOrder(["ann-1", "ann-2"])) {
     const saved = await post(server, "/api/inbox/annotations", {
       attachment_id: attachmentId,
       version: "current",
@@ -210,7 +234,7 @@ test("a person's reply says how many annotations it carried; an agent message ca
   }
   const withNotes = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/reply`,
+    `/api/inbox/messages/${String(sent.message_id)}/reply`,
     {
       idempotency_key: "k1",
       words: "Two notes.",
@@ -221,15 +245,15 @@ test("a person's reply says how many annotations it carried; an agent message ca
   expect(withNotes.status).toBe(200);
   const plain = await post(
     server,
-    `/api/inbox/messages/${sent.message_id}/reply`,
+    `/api/inbox/messages/${String(sent.message_id)}/reply`,
     { idempotency_key: "k2", words: "And one more thing." }
   );
   expect(plain.status).toBe(200);
-  const thread = await windowThread(server, sent.thread_id);
+  const thread = await windowThread(server, textValue(sent.thread_id));
   const [agentMessage, notes, words] = thread.messages;
-  expect("sent_annotations" in agentMessage).toBe(false);
-  expect(notes.sent_annotations).toBe(2);
-  expect(words.sent_annotations).toBe(0);
+  expect("sent_annotations" in defined(agentMessage)).toBe(false);
+  expect(defined(notes).sent_annotations).toBe(2);
+  expect(defined(words).sent_annotations).toBe(0);
 });
 
 test("the MCP tools return the thread unchanged: no seq, no sent_annotations", async () => {
@@ -243,7 +267,9 @@ test("the MCP tools return the thread unchanged: no seq, no sent_annotations", a
     thread_id: sent.thread_id,
     agent_session: "ses_A",
   });
-  const message = read.thread.messages[0] as Record<string, unknown>;
+  const message = z
+    .record(z.string(), z.unknown())
+    .parse(rows(fields(read.thread).messages)[0]);
   expect("seq" in message).toBe(false);
   expect("sent_annotations" in message).toBe(false);
 });

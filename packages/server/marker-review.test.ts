@@ -18,11 +18,8 @@ import {
   validateMarkerReviewOutput,
   composeMarkerReviewPrompt,
 } from "./marker-review";
-import type {
-  MarkerEngine,
-  MarkerFinding,
-  MarkerReviewOutput,
-} from "./marker-review";
+import type { MarkerFinding, MarkerReviewOutput } from "./marker-review";
+import { defined } from "./test-values";
 
 const { cursor } = MARKER_ENGINES;
 const { opencode } = MARKER_ENGINES;
@@ -120,7 +117,7 @@ describe("buildMarkerCommand: cursor", () => {
     expect(command).toContain("--stream-partial-output");
     expect(command[command.indexOf("--workspace") + 1]).toBe("/repo");
     expect(command[command.indexOf("--model") + 1]).toBe("gpt-5");
-    expect(command[command.length - 1]).toBe("review this");
+    expect(command.at(-1)).toBe("review this");
   });
 
   test("omits --model for Auto/empty/undefined; --workspace when no cwd", () => {
@@ -154,7 +151,7 @@ describe("buildMarkerCommand: cursor", () => {
     expect(command[command.indexOf("--mode") + 1]).toBe("ask");
     expect(command).not.toContain("--force");
     expect(command).not.toContain("--yolo");
-    expect(command[command.length - 1]).toBe("review this");
+    expect(command.at(-1)).toBe("review this");
   });
 
   test("cursorSandbox: true and undefined keep --sandbox enabled (default)", () => {
@@ -187,7 +184,7 @@ describe("buildMarkerCommand: opencode", () => {
     expect(command[command.indexOf("--agent") + 1]).toBe("plan");
     expect(command[command.indexOf("--model") + 1]).toBe("opencode/glm-5.1");
     expect(command).not.toContain("--dangerously-skip-permissions");
-    expect(command[command.length - 1]).toBe("review this");
+    expect(command.at(-1)).toBe("review this");
   });
 
   test("omits --model when empty", () => {
@@ -243,8 +240,8 @@ describe("buildMarkerCommand: copilot", () => {
     expect(command).not.toContain("--yolo");
     expect(command[command.indexOf("--model") + 1]).toBe("claude-sonnet-5");
     // Prompt is the VALUE of -p, last in argv.
-    expect(command[command.length - 2]).toBe("-p");
-    expect(command[command.length - 1]).toBe("review this");
+    expect(command.at(-2)).toBe("-p");
+    expect(command.at(-1)).toBe("review this");
   });
 
   test("omits --model for auto/empty/undefined; -C when no cwd", () => {
@@ -360,7 +357,7 @@ describe("reduceMarkerStream: copilot", () => {
     });
     const out = parseMarkerStreamOutput(stdout, MARKER_ENGINES.copilot, NONCE);
     expect(out?.findings).toHaveLength(1);
-    expect(out?.findings[0].file).toBe("packages/server/review.ts");
+    expect(defined(out?.findings[0]).file).toBe("packages/server/review.ts");
   });
 });
 
@@ -494,8 +491,8 @@ describe("parseMarkerStreamOutput: last block wins, chunk-safe", () => {
       cursorDelta(`Draft:\n${markerBlock(stale)}\n`) +
       cursorDelta(`Final:\n${markerBlock(validReview)}`);
     const out = parseMarkerStreamOutput(stdout, cursor, NONCE);
-    expect(out!.summary.correctness).toBe("Issues Found");
-    expect(out!.findings).toHaveLength(1);
+    expect(defined(out).summary.correctness).toBe("Issues Found");
+    expect(defined(out).findings).toHaveLength(1);
   });
 
   test("opencode: a single block split across text parts + raw chunks parses", () => {
@@ -508,7 +505,7 @@ describe("parseMarkerStreamOutput: last block wins, chunk-safe", () => {
       opencode,
       NONCE
     );
-    expect(out!.findings).toHaveLength(1);
+    expect(defined(out).findings).toHaveLength(1);
   });
 });
 
@@ -576,8 +573,8 @@ describe("parseMarkerStreamOutput: failure modes → null", () => {
         )}\nTo run the full panel, switch to Agent mode.`
     );
     const out = parseMarkerStreamOutput(stdout, cursor, NONCE);
-    expect(out!.summary.correctness).toBe("Issues Found");
-    expect(out!.findings).toHaveLength(1);
+    expect(defined(out).summary.correctness).toBe("Issues Found");
+    expect(defined(out).findings).toHaveLength(1);
   });
 
   test("nonce: makeMarkerNonce round-trips through a composed prompt; wrong/absent nonce fails closed", () => {
@@ -595,7 +592,7 @@ describe("parseMarkerStreamOutput: failure modes → null", () => {
       `${markerOpen(nonce)}\n${JSON.stringify(validReview)}\n${markerClose(nonce)}`
     );
     expect(
-      parseMarkerStreamOutput(stdout, cursor, nonce)!.findings
+      defined(parseMarkerStreamOutput(stdout, cursor, nonce)).findings
     ).toHaveLength(1);
     expect(
       parseMarkerStreamOutput(stdout, cursor, "pnffffffffffff")
@@ -624,7 +621,7 @@ describe("parseMarkerStreamOutput: failure modes → null", () => {
       opencode,
       NONCE
     );
-    expect(out!.findings).toEqual([]);
+    expect(defined(out).findings).toEqual([]);
   });
 });
 
@@ -674,11 +671,11 @@ describe("validateMarkerReviewOutput: nullable file/line/end_line", () => {
       },
     });
     expect(out).not.toBeNull();
-    expect(out!.findings).toHaveLength(4);
-    expect(out!.findings[1].line).toBeNull();
-    expect(out!.findings[2].file).toBeNull();
-    expect(out!.findings[3].file).toBeNull();
-    expect(out!.findings[3].line).toBeNull();
+    expect(defined(out).findings).toHaveLength(4);
+    expect(defined(defined(out).findings[1]).line).toBeNull();
+    expect(defined(defined(out).findings[2]).file).toBeNull();
+    expect(defined(defined(out).findings[3]).file).toBeNull();
+    expect(defined(defined(out).findings[3]).line).toBeNull();
   });
 
   test("rejects non-object, missing findings array, bad severity, wrong placement type", () => {
@@ -714,7 +711,7 @@ describe("validateMarkerReviewOutput: nullable file/line/end_line", () => {
         confidence: 0.5,
       },
     });
-    expect(out!.findings[0].reasoning).toBe("");
+    expect(defined(defined(out).findings[0]).reasoning).toBe("");
   });
 });
 
@@ -841,19 +838,19 @@ describe("transformMarkerFindings: line/file/general, nothing dropped", () => {
     expect(out).toHaveLength(3);
 
     const [line, file, general] = out;
-    expect(line.scope).toBe("line");
-    expect(line.filePath).toBe("packages/server/review.ts");
-    expect(line.lineStart).toBe(10);
-    expect(line.lineEnd).toBe(12);
-    expect(line.author).toBe("Cursor");
-    expect(line.text).toBe("[important] line bug");
+    expect(defined(line).scope).toBe("line");
+    expect(defined(line).filePath).toBe("packages/server/review.ts");
+    expect(defined(line).lineStart).toBe(10);
+    expect(defined(line).lineEnd).toBe(12);
+    expect(defined(line).author).toBe("Cursor");
+    expect(defined(line).text).toBe("[important] line bug");
 
-    expect(file.scope).toBe("file");
-    expect(file.filePath).toBe("packages/server/review.ts");
-    expect(file.lineStart).toBe(0);
+    expect(defined(file).scope).toBe("file");
+    expect(defined(file).filePath).toBe("packages/server/review.ts");
+    expect(defined(file).lineStart).toBe(0);
 
-    expect(general.scope).toBe("general");
-    expect(general.filePath).toBe("");
+    expect(defined(general).scope).toBe("general");
+    expect(defined(general).filePath).toBe("");
   });
 
   test("opencode: same placements with author OpenCode; path transform applied", () => {
@@ -864,10 +861,10 @@ describe("transformMarkerFindings: line/file/general, nothing dropped", () => {
       "/repo",
       (p) => (p ? `child/${p}` : p)
     );
-    expect(out[0].author).toBe("OpenCode");
-    expect(out[0].filePath).toBe("child/packages/server/review.ts");
+    expect(defined(out[0]).author).toBe("OpenCode");
+    expect(defined(out[0]).filePath).toBe("child/packages/server/review.ts");
     // general note has no file → transform receives "" and placement stays general
-    expect(out[2].scope).toBe("general");
+    expect(defined(out[2]).scope).toBe("general");
   });
 
   test("defaults lineEnd to lineStart when end_line absent on a line finding", () => {
@@ -881,7 +878,8 @@ describe("transformMarkerFindings: line/file/general, nothing dropped", () => {
       },
     ];
     expect(
-      transformMarkerFindings(f, "src", cursor.author, "/repo")[0].lineEnd
+      defined(transformMarkerFindings(f, "src", cursor.author, "/repo")[0])
+        .lineEnd
     ).toBe(7);
   });
 });

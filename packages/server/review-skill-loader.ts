@@ -1,3 +1,16 @@
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 /**
  * Review Skill Loader
  *
@@ -18,26 +31,17 @@
  * Skip-and-log discipline: an unreadable dir / file is skipped with one log
  * line and never throws. Read on each request — no file watching, no cache.
  */
-
-import {
-  closeSync,
-  existsSync,
-  fstatSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  readSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { requireRecord, hasValue } from "@plannotator/core/project";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { BUILTIN_DEFAULT_PROFILE } from "@plannotator/shared/review-profiles";
 import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles";
+
+import { nonEmpty } from "./path-utils";
+
+const { join } = nodePath;
 
 /**
  * Oversized-body bound. A giant SKILL.md would blow up the review prompt; over
@@ -87,16 +91,17 @@ export const resolveGlobalSkillRoots = (): {
   // Prefer $HOME (where the user's dotfiles live, and what every other skill
   // tool keys off), falling back to the OS home. homedir() caches at process
   // start and ignores a later HOME, so $HOME is also what makes this testable.
-  const home = process.env.HOME?.trim() || homedir();
+  const home = nonEmpty(process.env.HOME?.trim()) ?? homedir();
   const claudeHome =
-    process.env.CLAUDE_CONFIG_DIR?.trim() || join(home, ".claude");
-  const codexHome = process.env.CODEX_HOME?.trim() || join(home, ".codex");
+    nonEmpty(process.env.CLAUDE_CONFIG_DIR?.trim()) ?? join(home, ".claude");
+  const codexHome =
+    nonEmpty(process.env.CODEX_HOME?.trim()) ?? join(home, ".codex");
   // Universal root. Two locations are in the wild: the documented/de-facto
   // ~/.agents/skills (where the installer puts skills and Claude symlinks them)
   // and the XDG path ${XDG_CONFIG_HOME:-~/.config}/agents/skills. Scan both; the
   // realpath dedup below collapses them when they point at the same dir.
   const configHome =
-    process.env.XDG_CONFIG_HOME?.trim() || join(home, ".config");
+    nonEmpty(process.env.XDG_CONFIG_HOME?.trim()) ?? join(home, ".config");
 
   const candidates: { dir: string; root: SkillRoot }[] = [
     { dir: join(claudeHome, "skills"), root: "claude" },
@@ -362,7 +367,7 @@ const readFileHead = (
  * their content verbatim; a comment after the closing quote is dropped.
  */
 const stripYamlScalarComment = (value: string): string => {
-  const quote = value[0];
+  const [quote] = value;
   if (quote === '"' || quote === "'") {
     const close = value.indexOf(quote, 1);
     if (close > 0) {
@@ -370,7 +375,7 @@ const stripYamlScalarComment = (value: string): string => {
     }
     return value;
   }
-  return value.replace(/(^|[ \t])#.*$/u, "").trim();
+  return value.replace(/(?<capture1>^|[ \t])#.*$/u, "").trim();
 };
 
 /** The truthy spellings accepted for `disable-model-invocation` (YAML 1.1 bools + `1`). */
@@ -408,11 +413,13 @@ export const parseSkillFrontmatterMeta = (
   humanOnly: boolean;
 } => {
   const text = raw.replace(/^﻿/u, "");
-  const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u.exec(text);
+  const match = /^---\r?\n(?<capture1>[\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u.exec(
+    text
+  );
   let block: string;
   let failClosed = false;
   if (match?.[1] !== undefined) {
-    block = match[1];
+    [, block] = match;
   } else if (/^---\r?\n/u.test(text)) {
     // Frontmatter opened but never closed (truncated head read OR a complete
     // file with an unterminated block): scan what we have, and fail closed on
@@ -428,55 +435,60 @@ export const parseSkillFrontmatterMeta = (
   let humanOnly = false;
   let sawFlag = false;
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (line === undefined) {
-      continue;
-    }
-    const kv = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/u.exec(line);
-    if (!kv?.[1] || kv[2] === undefined) {
-      continue;
-    }
-    const key = kv[1].toLowerCase();
-    const value = kv[2].trim();
+  const readMetadata = () => {
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line === undefined) {
+        continue;
+      }
+      const kv = /^(?<capture1>[A-Za-z0-9_-]+):[ \t]*(?<capture2>.*)$/u.exec(
+        line
+      );
+      if (!hasValue(kv?.[1]) || kv[2] === undefined) {
+        continue;
+      }
+      const key = kv[1].toLowerCase();
+      const value = kv[2].trim();
 
-    if (key === "disable-model-invocation") {
-      sawFlag = true;
-      humanOnly = isYamlTruthy(value);
-    } else if (key === "description") {
-      if (value === "" || /^[>|][+-]?$/u.test(value)) {
-        // Block scalar: gather the following indented lines into one line.
-        const parts: string[] = [];
-        for (let j = i + 1; j < lines.length; j += 1) {
-          const nextLine = lines[j];
-          if (nextLine === undefined) {
-            break;
+      if (key === "disable-model-invocation") {
+        sawFlag = true;
+        humanOnly = isYamlTruthy(value);
+      } else if (key === "description") {
+        if (value === "" || /^[>|][+-]?$/u.test(value)) {
+          // Block scalar: gather the following indented lines into one line.
+          const parts: string[] = [];
+          for (let j = i + 1; j < lines.length; j += 1) {
+            const nextLine = lines[j];
+            if (nextLine === undefined) {
+              break;
+            }
+            if (nextLine.trim() === "") {
+              continue;
+            }
+            if (!/^[ \t]/u.test(nextLine)) {
+              break;
+            }
+            parts.push(nextLine.trim());
           }
-          if (nextLine.trim() === "") {
-            continue;
-          }
-          if (!/^[ \t]/u.test(nextLine)) {
-            break;
-          }
-          parts.push(nextLine.trim());
+          description = parts.join(" ");
+        } else {
+          description = stripYamlScalarComment(value).replaceAll(
+            /^["']|["']$/gu,
+            ""
+          );
         }
-        description = parts.join(" ");
-      } else {
-        description = stripYamlScalarComment(value).replaceAll(
-          /^["']|["']$/gu,
-          ""
-        );
       }
     }
-  }
+  };
+  readMetadata();
 
   if (failClosed && !sawFlag) {
     humanOnly = true;
   }
-  if (description) {
+  if (hasValue(description)) {
     description = description.slice(0, MAX_SKILL_DESCRIPTION_LEN);
   }
-  return { ...(description ? { description } : {}), humanOnly };
+  return { ...(hasValue(description) ? { description } : {}), humanOnly };
 };
 
 /**
@@ -491,7 +503,7 @@ export const listReferenceSkills = (): ReferenceSkill[] => {
   // Sort BEFORE capping: readdir order is filesystem-dependent, so slicing
   // first would make which 500 survive nondeterministic across machines.
   const discovered = discoverSkills()
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .toSorted((a, b) => a.name.localeCompare(b.name))
     .slice(0, MAX_REFERENCE_SKILLS);
   for (const skill of discovered) {
     const head = readFileHead(skill.skillMdPath, SKILL_META_HEAD_BYTES);
@@ -669,7 +681,7 @@ export const readCuratedSkillNames = (): Set<string> | null => {
     console.error("[plannotator] Ignoring review-skills.json: not an object.");
     return null;
   }
-  const { version, enabled } = parsed as Record<string, unknown>;
+  const { version, enabled } = requireRecord(parsed);
   if (version !== 1) {
     console.error(
       "[plannotator] Ignoring review-skills.json: version must be 1."
@@ -836,7 +848,7 @@ export const resolveRequestedReviewProfile = (
   requestedProfileId: string | undefined
 ): ResolvedReviewProfile => {
   if (
-    !requestedProfileId ||
+    !hasValue(requestedProfileId) ||
     requestedProfileId === BUILTIN_DEFAULT_PROFILE.id
   ) {
     return BUILTIN_DEFAULT_PROFILE;

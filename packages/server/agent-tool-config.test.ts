@@ -12,15 +12,19 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { SessionBridge } from "@plannotator/ai";
+import { z } from "zod";
 
 import { startAnnotateServer } from "./annotate";
 import { loadConfig } from "./config";
 import { startPlannotatorServer } from "./index";
 import { startReviewServer } from "./review";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH =
@@ -50,7 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
@@ -58,47 +62,47 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-const post = (
+const post = async (
   url: string,
   body: unknown,
   headers: Record<string, string> = {}
 ) =>
-  fetch(`${url}/api/config`, {
+  await fetch(`${url}/api/config`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
-const serverConfig = async (url: string) =>
-  (
-    (await (await fetch(`${url}/api/plan`)).json()) as {
-      serverConfig: Record<string, unknown>;
-    }
-  ).serverConfig;
+const serverConfig = async (url: string) => {
+  const response4 = await fetch(`${url}/api/plan`);
+  return z
+    .looseObject({ serverConfig: z.record(z.string(), z.unknown()) })
+    .parse(await response4.json()).serverConfig;
+};
 
 /** A bridge as OpenCode 2's embedded plan review passes it in-process; only `host` is read here. */
 const opencodeBridge = {
   host: "opencode",
   status: () => "ready",
   modes: { turn: true, transient: false },
-  ask: async () => {},
-} as unknown as SessionBridge;
+  ask: () => {},
+} satisfies SessionBridge;
 
 describe("POST /api/config on the Bun servers", () => {
   const servers = {
-    plan: () =>
-      startPlannotatorServer({
+    plan: async () =>
+      await startPlannotatorServer({
         plan: "# Plan",
         origin: "claude-code",
         htmlContent: MINIMAL_HTML,
       }),
-    review: () =>
-      startReviewServer({
+    review: async () =>
+      await startReviewServer({
         rawPatch: PATCH,
         gitRef: "HEAD",
         htmlContent: MINIMAL_HTML,
       }),
-    annotate: () =>
-      startAnnotateServer({
+    annotate: async () =>
+      await startAnnotateServer({
         markdown: "# Test",
         filePath: join(dataDir, "t.md"),
         htmlContent: MINIMAL_HTML,
@@ -120,29 +124,77 @@ describe("POST /api/config on the Bun servers", () => {
         expect(forged.status).toBe(403);
         expect(loadConfig()).toEqual({});
 
-        expect(
-          (
-            await post(
-              server.url,
-              { agentTool: true },
-              { Origin: new URL(server.url).origin }
-            )
-          ).status
-        ).toBe(200);
+        const response = await post(
+          server.url,
+          { agentTool: true },
+          { Origin: new URL(server.url).origin }
+        );
+        expect(response.status).toBe(200);
         expect(loadConfig().agentTool).toBe(true);
-        expect((await post(server.url, { agentTool: false })).status).toBe(200);
+        const response2 = await post(server.url, { agentTool: false });
+        expect(response2.status).toBe(200);
         expect(loadConfig().agentTool).toBe(false);
         // Boolean only.
-        expect((await post(server.url, { agentTool: "true" })).status).toBe(
-          200
-        );
+        const response3 = await post(server.url, { agentTool: "true" });
+        expect(response3.status).toBe(200);
         expect(loadConfig().agentTool).toBe(false);
       } finally {
-        server.stop();
+        await server.stop();
       }
     });
   }
 });
+
+// The CLI reads the launching host once per process from the pull-bridge
+// env the mod / OpenCode 2 plugin set, so each case runs in its own process.
+const launchingHost = async (
+  env: Record<string, string>,
+  discard = false,
+  advert = false
+): Promise<string | null> => {
+  const dir = mkdtempSync(join(tmpdir(), "plannotator-launching-host-"));
+  try {
+    const runner = join(dir, "runner.ts");
+    const runtimeUrl = pathToFileURL(
+      join(import.meta.dir, "ai-runtime.ts")
+    ).href;
+    writeFileSync(
+      runner,
+      `
+        import { agentToolHostForServer, discardEnvPullSessionBridgeConfig, launchingSessionHost } from ${JSON.stringify(runtimeUrl)};
+        ${discard ? "discardEnvPullSessionBridgeConfig();" : ""}
+        console.log(JSON.stringify((${advert ? "agentToolHostForServer()" : "launchingSessionHost()"}) ?? null));
+      `
+    );
+    const base = { ...process.env };
+    for (const key of [
+      "PLANNOTATOR_SESSION_BRIDGE_TOKEN",
+      "PLANNOTATOR_SESSION_BRIDGE_HOST",
+      "PLANNOTATOR_SESSION_BRIDGE_MODES",
+      "PLANNOTATOR_OPENCODE_TOOL_CAPABLE",
+    ]) {
+      Reflect.deleteProperty(base, key);
+    }
+    const proc = Bun.spawn([process.execPath, runner], {
+      cwd: import.meta.dir,
+      env: { ...base, ...env },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    expect(code, stderr).toBe(0);
+    return z
+      .string()
+      .nullable()
+      .parse(JSON.parse(defined(stdout.trim().split("\n").at(-1))));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
 
 describe("the agent tool advert on the Bun servers", () => {
   test("no tool integration started the server (classic hook): no agentTool fields, even with origin claude-code", async () => {
@@ -190,7 +242,7 @@ describe("the agent tool advert on the Bun servers", () => {
         agentToolEnabled: false,
       });
     } finally {
-      server.stop();
+      await server.stop();
     }
   });
 
@@ -211,57 +263,9 @@ describe("the agent tool advert on the Bun servers", () => {
         undefined,
       ]);
     } finally {
-      server.stop();
+      await server.stop();
     }
   });
-
-  // The CLI reads the launching host once per process from the pull-bridge
-  // env the mod / OpenCode 2 plugin set, so each case runs in its own process.
-  const launchingHost = async (
-    env: Record<string, string>,
-    discard = false,
-    advert = false
-  ): Promise<string | null> => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-launching-host-"));
-    try {
-      const runner = join(dir, "runner.ts");
-      const runtimeUrl = pathToFileURL(
-        join(import.meta.dir, "ai-runtime.ts")
-      ).href;
-      writeFileSync(
-        runner,
-        `
-        import { agentToolHostForServer, discardEnvPullSessionBridgeConfig, launchingSessionHost } from ${JSON.stringify(runtimeUrl)};
-        ${discard ? "discardEnvPullSessionBridgeConfig();" : ""}
-        console.log(JSON.stringify((${advert ? "agentToolHostForServer()" : "launchingSessionHost()"}) ?? null));
-      `
-      );
-      const base = { ...process.env };
-      for (const key of [
-        "PLANNOTATOR_SESSION_BRIDGE_TOKEN",
-        "PLANNOTATOR_SESSION_BRIDGE_HOST",
-        "PLANNOTATOR_SESSION_BRIDGE_MODES",
-        "PLANNOTATOR_OPENCODE_TOOL_CAPABLE",
-      ]) {
-        delete base[key];
-      }
-      const proc = Bun.spawn([process.execPath, runner], {
-        cwd: import.meta.dir,
-        env: { ...base, ...env },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stdout, stderr, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ]);
-      expect(code, stderr).toBe(0);
-      return JSON.parse(stdout.trim().split("\n").at(-1)!);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  };
 
   test("the launching host comes from the pull-bridge env; kept in remote mode and after a --tailscale discard", async () => {
     const mod = {

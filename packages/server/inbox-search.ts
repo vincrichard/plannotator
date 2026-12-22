@@ -1,3 +1,4 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 /**
  * Inbox search's routes (the approved "inbox-search" brief, section 11):
  *
@@ -19,12 +20,12 @@
  * like every read route and the window's own writes. The phone's device door
  * does not carry them (its allowlist is explicit).
  */
+import nodePath from "node:path";
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
+import { fromCallback } from "@plannotator/ai/types";
 import { INBOX_SEARCH_QUERY_MAX } from "@plannotator/core/inbox-search";
 import { isInboxId } from "@plannotator/core/inbox-types";
+import { requireRecord, hasValue } from "@plannotator/core/project";
 import {
   checkServerSession,
   INBOX_SERVER_SESSION_MISMATCH_ERROR,
@@ -47,6 +48,8 @@ import type {
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 import { isSameOriginOrNoOrigin } from "@plannotator/shared/request-origin";
 
+const { join } = nodePath;
+
 export const INBOX_SEARCH_PATH = "/api/inbox/search";
 export const INBOX_SEARCH_RECENT_PATH = "/api/inbox/search/recent";
 /** Recent searches kept. */
@@ -58,8 +61,8 @@ export const INBOX_SEARCH_BUILD_WAIT_MS = 250;
 export interface InboxSearchRoutes {
   index: InboxSearchIndex;
   /** The route's answer, or null for a path that is not search's. */
-  handle(req: Request, url: URL): Promise<Response | null>;
-  dispose(): void;
+  handle: (req: Request, url: URL) => Promise<Response | null>;
+  dispose: () => void;
 }
 
 const JSON_HEADERS = {
@@ -69,7 +72,7 @@ const JSON_HEADERS = {
 };
 
 const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+  Response.json(body, { status, headers: JSON_HEADERS });
 
 const CROSS_SITE_BODY = {
   error: "Cross-origin requests are not accepted.",
@@ -97,9 +100,11 @@ const crossSite = (req: Request): boolean => {
 /** The recent searches on disk, newest first; anything unreadable reads as none. */
 export const readRecentSearches = (storeDir: string): string[] => {
   try {
-    const value = JSON.parse(
-      readFileSync(join(storeDir, INBOX_RECENT_SEARCHES_FILE), "utf-8")
-    ) as { searches?: unknown };
+    const value = requireRecord(
+      JSON.parse(
+        readFileSync(join(storeDir, INBOX_RECENT_SEARCHES_FILE), "utf-8")
+      )
+    );
     if (!Array.isArray(value.searches)) {
       return [];
     }
@@ -130,14 +135,15 @@ const oneOf = <T extends string>(
   if (value === null || value === "") {
     return null;
   }
-  if (!(values as readonly string[]).includes(value)) {
+  const match = values.find((entry) => entry === value);
+  if (match === undefined) {
     throw new InboxError(
       "validation_error",
       `${name}: one of ${values.join(", ")}.`,
       { field: name }
     );
   }
-  return value as T;
+  return match;
 };
 
 const count = (
@@ -166,8 +172,8 @@ export const createInboxSearchRoutes = (input: {
   serverSession: string;
   index?: InboxSearchIndexOptions;
 }): InboxSearchRoutes => {
-  const { store, serverSession } = input;
-  const index = new InboxSearchIndex(store, input.index);
+  const recentSearches = (answer: InboxSearchAnswer) =>
+    answer.recent ? { recent_searches: readRecentSearches(store.dir) } : {};
 
   const search = async (url: URL): Promise<Response> => {
     const q = (url.searchParams.get("q") ?? "")
@@ -175,7 +181,7 @@ export const createInboxSearchRoutes = (input: {
       .slice(0, INBOX_SEARCH_QUERY_MAX);
     const projectParam = url.searchParams.get("project");
     let project: string | null = null;
-    if (projectParam) {
+    if (hasValue(projectParam)) {
       if (!isInboxId("prj", projectParam)) {
         throw new InboxError("validation_error", "project: a prj_ id.", {
           field: "project",
@@ -191,7 +197,9 @@ export const createInboxSearchRoutes = (input: {
     }
     const currentParam = url.searchParams.get("current");
     const current =
-      currentParam && isInboxId("prj", currentParam) ? currentParam : null;
+      hasValue(currentParam) && isInboxId("prj", currentParam)
+        ? currentParam
+        : null;
     const status = oneOf<InboxSearchStatus>(
       url,
       "status",
@@ -201,14 +209,12 @@ export const createInboxSearchRoutes = (input: {
     const group = oneOf<InboxSearchGroupId>(url, "group", INBOX_SEARCH_GROUPS);
     const offset = count(url, "offset", 0, 1_000_000) ?? 0;
     const limit = count(url, "limit", 1, INBOX_SEARCH_LIMIT_MAX);
-    const recentSearches = (answer: InboxSearchAnswer) =>
-      answer.recent ? { recent_searches: readRecentSearches(store.dir) } : {};
     if (!index.ready()) {
       // The build runs in slices; give a short query a chance to land on a finished index.
       const building = index.ensureBuilt();
       await Promise.race([
         building,
-        new Promise((resolve) => {
+        fromCallback((resolve) => {
           setTimeout(resolve, INBOX_SEARCH_BUILD_WAIT_MS);
         }),
       ]);
@@ -239,13 +245,16 @@ export const createInboxSearchRoutes = (input: {
     return json({ serverSession, ...answer, ...recentSearches(answer) });
   };
 
+  const { store, serverSession } = input;
+  const index = new InboxSearchIndex(store, input.index);
+
   const saveRecent = async (req: Request): Promise<Response> => {
     let body: Record<string, unknown>;
     try {
-      const value = await req.json();
+      const value: unknown = await req.json();
       body =
-        value && typeof value === "object" && !Array.isArray(value)
-          ? (value as Record<string, unknown>)
+        hasValue(value) && typeof value === "object" && !Array.isArray(value)
+          ? requireRecord(value)
           : {};
     } catch {
       throw new InboxError("validation_error", "body: expected a JSON object.");

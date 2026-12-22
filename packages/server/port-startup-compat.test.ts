@@ -4,6 +4,7 @@ import { createTestEnvironment } from "../../tests/helpers/environment";
 import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import { startPlannotatorServer } from "./index";
 import { handleServerReady } from "./shared-handlers";
+import { defined } from "./test-values";
 
 const envKeys = [
   "PLANNOTATOR_PORT",
@@ -48,7 +49,7 @@ describe("Bun startup port compatibility", () => {
       await handleServerReady(server.url, server.isRemote, server.port, {
         openBrowser: async (url) => {
           openedUrl = url;
-          return true;
+          return await Promise.resolve(true);
         },
       });
       expect(openedUrl).toBe(server.url);
@@ -60,7 +61,7 @@ describe("Bun startup port compatibility", () => {
   test("a fixed numeric port keeps the same ready URL", async () => {
     environment.reset();
     const { start, servers } = await occupyConsecutivePorts(1);
-    await closeServer(servers[0]);
+    await closeServer(defined(servers[0]));
     process.env.PLANNOTATOR_REMOTE = "0";
     process.env.PLANNOTATOR_PORT = String(start);
     process.env.PLANNOTATOR_DATA_DIR = environment.makeTempDir();
@@ -87,13 +88,13 @@ describe("Bun startup port compatibility", () => {
   test("an async ready failure releases the fixed port before startup rejects", async () => {
     environment.reset();
     const { start, servers } = await occupyConsecutivePorts(1);
-    await closeServer(servers[0]);
+    await closeServer(defined(servers[0]));
     process.env.PLANNOTATOR_REMOTE = "0";
     process.env.PLANNOTATOR_PORT = String(start);
     process.env.PLANNOTATOR_DATA_DIR = environment.makeTempDir();
     const readyError = new Error("ready handoff failed");
 
-    await expect(
+    expect(
       startPlannotatorServer({
         plan: "# Ready failure cleanup",
         origin: "codex",

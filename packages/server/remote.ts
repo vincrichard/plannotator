@@ -1,3 +1,6 @@
+import { inOrder } from "@plannotator/ai/types";
+import { requireRecord, hasValue } from "@plannotator/core/project";
+import { loadConfig, resolveUrlHost } from "@plannotator/shared/config";
 /**
  * Remote session detection and port configuration
  *
@@ -7,8 +10,6 @@
  *
  * Legacy (still supported): SSH_TTY, SSH_CONNECTION
  */
-
-import { loadConfig, resolveUrlHost } from "@plannotator/shared/config";
 import { parsePortSelection } from "@plannotator/shared/port-range";
 import {
   isAutoUrlHost,
@@ -23,7 +24,7 @@ const PORT_RETRY_DELAY_MS = 500;
 /** Return whether a runtime listen failure represents an occupied address. */
 export const isAddressInUseError = (err: unknown): boolean =>
   err instanceof Error &&
-  ((err as NodeJS.ErrnoException).code === "EADDRINUSE" ||
+  (requireRecord(err).code === "EADDRINUSE" ||
     err.message.includes("EADDRINUSE"));
 
 /**
@@ -32,15 +33,21 @@ export const isAddressInUseError = (err: unknown): boolean =>
  * prints instead of a stack trace.
  */
 export class PortInUseError extends Error {
+  readonly fromEnv: boolean;
+  readonly range: readonly [number, number] | null;
+  readonly port: number;
   constructor(
     message: string,
-    readonly port: number,
+    port: number,
     /** The configured range, when PLANNOTATOR_PORT names one. */
-    readonly range: readonly [number, number] | null,
+    range: readonly [number, number] | null,
     /** True when the port came from PLANNOTATOR_PORT, false for the remote-mode default. */
-    readonly fromEnv: boolean
+    fromEnv: boolean
   ) {
     super(message);
+    this.fromEnv = fromEnv;
+    this.range = range;
+    this.port = port;
     this.name = "PortInUseError";
   }
 
@@ -85,7 +92,7 @@ export const isRemoteSession = (): boolean => {
   }
 
   // Legacy: SSH_TTY/SSH_CONNECTION (deprecated, silent)
-  if (process.env.SSH_TTY || process.env.SSH_CONNECTION) {
+  if (hasValue(process.env.SSH_TTY) || hasValue(process.env.SSH_CONNECTION)) {
     return true;
   }
 
@@ -98,12 +105,12 @@ export const isRemoteSession = (): boolean => {
 export const getServerPorts = (): number[] =>
   getServerPortConfiguration().ports;
 
-function getServerPortConfiguration(): {
+const getServerPortConfiguration = (): {
   ports: number[];
   isRange: boolean;
-} {
+} => {
   const envPort = process.env.PLANNOTATOR_PORT;
-  if (envPort) {
+  if (hasValue(envPort)) {
     const parsed = parsePortSelection(envPort);
     if (parsed) {
       return { ports: parsed.ports, isRange: parsed.kind === "range" };
@@ -118,7 +125,7 @@ function getServerPortConfiguration(): {
     ports: [isRemoteSession() ? DEFAULT_REMOTE_PORT : 0],
     isRange: false,
   };
-}
+};
 
 /**
  * Get the first configured server port.
@@ -136,14 +143,17 @@ export const startBunServerOnAvailablePort = async <TServer>(
 ): Promise<TServer> => {
   const { ports: configuredPorts, isRange } = getServerPortConfiguration();
   const fromEnv = Boolean(
-    process.env.PLANNOTATOR_PORT &&
+    hasValue(process.env.PLANNOTATOR_PORT) &&
     parsePortSelection(process.env.PLANNOTATOR_PORT)
   );
   const portsToTry = isRange
     ? configuredPorts
-    : Array(MAX_FIXED_PORT_RETRIES).fill(configuredPorts[0]);
+    : Array.from(
+        { length: MAX_FIXED_PORT_RETRIES },
+        () => configuredPorts[0] ?? 0
+      );
 
-  for (const [index, port] of portsToTry.entries()) {
+  for await (const [index, port] of inOrder(portsToTry.entries())) {
     try {
       return startServer(port);
     } catch (error: unknown) {

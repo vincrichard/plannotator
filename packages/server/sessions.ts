@@ -1,10 +1,3 @@
-/**
- * Session Registry
- *
- * Tracks active Plannotator server sessions in ~/.plannotator/sessions/
- * so users can discover and reopen closed browser tabs.
- */
-
 import {
   mkdirSync,
   writeFileSync,
@@ -13,9 +6,18 @@ import {
   unlinkSync,
   existsSync,
 } from "node:fs";
-import { join } from "node:path";
+/**
+ * Session Registry
+ *
+ * Tracks active Plannotator server sessions in ~/.plannotator/sessions/
+ * so users can discover and reopen closed browser tabs.
+ */
+import nodePath from "node:path";
 
+import { isRecord } from "@plannotator/core/project";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
+
+const { join } = nodePath;
 
 export interface SessionInfo {
   pid: number;
@@ -107,7 +109,10 @@ export const listSessions = (): SessionInfo[] => {
 
     const filePath = join(dir, entry);
     try {
-      const data: SessionInfo = JSON.parse(readFileSync(filePath, "utf-8"));
+      const data: unknown = JSON.parse(readFileSync(filePath, "utf-8"));
+      if (!isSession(data)) {
+        continue;
+      }
 
       if (isAlive(data.pid)) {
         active.push(data);
@@ -115,18 +120,35 @@ export const listSessions = (): SessionInfo[] => {
         // Stale session — clean up
         try {
           unlinkSync(filePath);
-        } catch {}
+        } catch {
+          /* Nothing to do. */
+        }
       }
     } catch {
       // Corrupt file — remove it
       try {
         unlinkSync(filePath);
-      } catch {}
+      } catch {
+        /* Nothing to do. */
+      }
     }
   }
 
   // Sort by most recent first
-  return active.sort(
+  return active.toSorted(
     (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
   );
 };
+const isSession = (value: unknown): value is SessionInfo =>
+  isRecord(value) &&
+  typeof value.pid === "number" &&
+  typeof value.port === "number" &&
+  ["plan", "review", "archive", "annotate", "goal-setup"].some(
+    (mode) => mode === value.mode
+  ) &&
+  [value.project, value.url, value.startedAt, value.label].every(
+    (field) => typeof field === "string"
+  ) &&
+  [value.target, value.hostSession, value.reviewId].every(
+    (field) => field === undefined || typeof field === "string"
+  );

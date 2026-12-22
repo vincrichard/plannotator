@@ -1,5 +1,6 @@
-import { resolve as resolvePath } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue } from "@plannotator/core/project";
 import {
   HTML_ASSET_ERROR_CSP,
   HTML_ASSET_DOCUMENT_CSP,
@@ -21,7 +22,9 @@ import {
   MAX_HTML_ASSET_BYTES,
 } from "@plannotator/shared/html-assets-node";
 
-export { inlineHtmlLocalAssets };
+const { resolve: resolvePath } = nodePath;
+
+export { inlineHtmlLocalAssets } from "@plannotator/shared/html-assets-node";
 
 /**
  * A failure inside the asset route. Framed and `.html` requests get a tiny
@@ -65,7 +68,7 @@ export const framedDocumentNotFound = (
   ) {
     return null;
   }
-  const name = url.pathname.split("/").filter(Boolean).pop();
+  const name = url.pathname.split("/").findLast(Boolean);
   return new Response(buildHtmlAssetErrorDocument(404, "Not found", name), {
     status: 404,
     headers: htmlAssetDocumentHeaders(HTML_ASSET_ERROR_CSP),
@@ -110,15 +113,15 @@ export const createHtmlAssetRegistry = (
 
   const register = (baseDir: string, docDir: string | null = null): string => {
     const root = resolvePath(baseDir);
-    const scope = docDir ? `${root}\0${docDir}` : root;
+    const scope = hasValue(docDir) ? `${root}\0${docDir}` : root;
     const existing = tokensByScope.get(scope);
-    if (existing) {
+    if (hasValue(existing)) {
       return existing;
     }
     const token = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
     tokensByScope.set(scope, token);
     rootsByToken.set(token, root);
-    if (docDir) {
+    if (hasValue(docDir)) {
       docDirByToken.set(token, docDir);
     }
     return token;
@@ -198,7 +201,7 @@ export const createHtmlAssetRegistry = (
     if (
       (options.refuseAssetPath &&
         htmlAssetPathRefused(root, assetPath, options.refuseAssetPath)) ||
-      (docDir && !folderSessionAssetAllowed(root, docDir, assetPath))
+      (hasValue(docDir) && !folderSessionAssetAllowed(root, docDir, assetPath))
     ) {
       return assetError(404, "Not found", asDocument, assetPath);
     }

@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { normalizeGoalSetupBundle } from "@plannotator/shared/goal-setup";
 
@@ -24,6 +24,9 @@ import { startAnnotateServer } from "./annotate";
 import { startGoalSetupServer } from "./goal-setup";
 import { startPlannotatorServer } from "./index";
 import { startReviewServer } from "./review";
+import { fields, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const environment = createTestEnvironment(
   [
@@ -43,7 +46,7 @@ const isolate = async (remote: boolean): Promise<void> => {
   if (remote) {
     // Remote mode would otherwise bind the fixed 19432.
     const { start, servers } = await occupyConsecutivePorts(1);
-    await closeServer(servers[0]);
+    await closeServer(defined(servers[0]));
     process.env.PLANNOTATOR_PORT = String(start);
   }
 };
@@ -77,7 +80,9 @@ describe("Bun app HTML: remote sessions negotiate compression", () => {
         headers: { "accept-encoding": "br, gzip" },
       });
       expect(api.headers["content-encoding"]).toBeUndefined();
-      expect(JSON.parse(api.body.toString("utf-8")).plan).toBe("# Plan");
+      expect(fields(JSON.parse(api.body.toString("utf-8"))).plan).toBe(
+        "# Plan"
+      );
     } finally {
       await server.stop();
     }

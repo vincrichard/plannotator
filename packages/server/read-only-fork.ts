@@ -3,6 +3,7 @@ import {
   discoverAgentSession,
 } from "@plannotator/core/agent-session";
 import type { AgentProvider } from "@plannotator/core/agent-session";
+import { hasValue } from "@plannotator/core/project";
 import type { ReadOnlyFork } from "@plannotator/shared/read-only-fork";
 
 import { antigravityAnswer } from "./read-only-fork-antigravity";
@@ -59,7 +60,7 @@ export const createReadOnlyFork = (
   const pattern = agentSessionPattern(parent.provider);
   if (
     !pattern.test(parent.sessionId) ||
-    (options.sessionId &&
+    (hasValue(options.sessionId) &&
       (!pattern.test(options.sessionId) ||
         options.sessionId === parent.sessionId))
   ) {
@@ -73,13 +74,13 @@ export const createReadOnlyFork = (
       typeof id !== "string" ||
       !pattern.test(id) ||
       id === parent.sessionId ||
-      (sessionId && sessionId !== id)
+      (hasValue(sessionId) && sessionId !== id)
     ) {
       throw new Error(
         "Agent did not return the expected separate discussion fork"
       );
     }
-    if (!sessionId) {
+    if (!hasValue(sessionId)) {
       sessionId = id;
       options.onSessionId?.(id);
     }
@@ -111,7 +112,7 @@ export const createReadOnlyFork = (
           onActivity
         );
         controller.signal.throwIfAborted();
-        if (!sessionId || !text.trim()) {
+        if (!hasValue(sessionId) || !text.trim()) {
           throw new Error("Agent completed without a final answer");
         }
         return { sessionId, text };

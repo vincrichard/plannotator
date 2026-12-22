@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
   FAKE_CODEX_MODEL,
   fakeAgentClis,
 } from "../../tests/test-fixtures/fake-agent-clis.ts";
+import { fields, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const tempDirs: string[] = [];
 
@@ -17,12 +20,75 @@ afterEach(() => {
   }
 });
 
-describe("createAIRuntime (Bun) with a session bridge", () => {
-  // Runs in a child whose PATH holds fake `codex` and `claude` CLIs (see
-  // fakeAgentClis), so without a bridge Claude and Codex would both be offered
-  // for Ask AI.
-  const fakeCodex = (dir: string): string => fakeAgentClis(dir).codexMarker;
+// A host that launched this server as a separate process (OpenCode plugin,
+// Claude Code mod) hands it a bridge token through the environment.
+const runPullRunner = async (
+  extraEnv: Record<string, string>,
+  options: { discardFirst?: boolean } = {}
+) => {
+  const dir = mkdtempSync(join(tmpdir(), "plannotator-pull-runtime-"));
+  tempDirs.push(dir);
+  const runner = join(dir, "runner.ts");
+  const runtimeUrl = pathToFileURL(join(import.meta.dir, "ai-runtime.ts")).href;
+  writeFileSync(
+    runner,
+    `
+      import { createAIRuntime, discardEnvPullSessionBridgeConfig } from ${JSON.stringify(runtimeUrl)};
+      ${options.discardFirst === true ? "discardEnvPullSessionBridgeConfig();" : ""}
+      const runtime = await createAIRuntime({ cwd: ${JSON.stringify(dir)}, getServerPort: () => 4321 });
+      const caps = await (await runtime.endpoints["/api/ai/capabilities"](new Request("http://localhost/api/ai/capabilities"))).json();
+      const poll = (headers) => runtime.endpoints["/api/ai/bridge/poll"](new Request("http://localhost/api/ai/bridge/poll", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ status: "busy", waitMs: 0 }),
+      }));
+      const token = ${JSON.stringify("k".repeat(43))};
+      const statuses = {
+        ok: (await poll({ host: "127.0.0.1:4321", authorization: "Bearer " + token })).status,
+        rebinding: (await poll({ host: "evil.example:4321", authorization: "Bearer " + token })).status,
+        badToken: (await poll({ host: "127.0.0.1:4321", authorization: "Bearer " + "x".repeat(43) })).status,
+      };
+      const after = await (await runtime.endpoints["/api/ai/capabilities"](new Request("http://localhost/api/ai/capabilities"))).json();
+      runtime.dispose();
+      const bridge = caps.providers.find((p) => p.id === "session-bridge");
+      console.log(JSON.stringify({
+        providerIds: caps.providers.map((p) => p.id),
+        bridge: bridge ? { label: bridge.label, status: bridge.sessionBridge.status } : null,
+        statusAfterPoll: after.providers.find((p) => p.id === "session-bridge")?.sessionBridge.status ?? null,
+        statuses,
+        tokenLeftInEnv: process.env.PLANNOTATOR_SESSION_BRIDGE_TOKEN ?? null,
+      }));
+    `
+  );
+  const proc = Bun.spawn([process.execPath, runner], {
+    cwd: import.meta.dir,
+    env: {
+      ...process.env,
+      PATH: `${dir}:/usr/bin:/bin`,
+      PLANNOTATOR_REMOTE: "0",
+      PLANNOTATOR_SESSION_BRIDGE_TOKEN: "k".repeat(43),
+      PLANNOTATOR_SESSION_BRIDGE_HOST: "opencode",
+      PLANNOTATOR_SESSION_BRIDGE_MODES: "turn,transient",
+      ...extraEnv,
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  expect(exitCode, stderr).toBe(0);
+  return fields(JSON.parse(defined(stdout.trim().split("\n").at(-1))));
+};
 
+// Runs in a child whose PATH holds fake `codex` and `claude` CLIs (see
+// fakeAgentClis), so without a bridge Claude and Codex would both be offered
+// for Ask AI.
+const fakeCodex = (dir: string): string => fakeAgentClis(dir).codexMarker;
+
+describe("createAIRuntime (Bun) with a session bridge", () => {
   test("registers ONLY the bridge, refuses other providers, and detaches it before teardown", async () => {
     if (process.platform === "win32") {
       return;
@@ -117,7 +183,7 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
       proc.exited,
     ]);
     expect(exitCode, stderr).toBe(0);
-    expect(JSON.parse(stdout.trim().split("\n").at(-1)!)).toEqual({
+    expect(JSON.parse(defined(stdout.trim().split("\n").at(-1)))).toEqual({
       // With a host session attached, Ask AI talks to it and nothing else:
       // no SDK provider is listed or reachable by id, and a plain probe
       // activates nothing.
@@ -206,7 +272,7 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
       proc.exited,
     ]);
     expect(exitCode, stderr).toBe(0);
-    expect(JSON.parse(stdout.trim().split("\n").at(-1)!)).toEqual({
+    expect(JSON.parse(defined(stdout.trim().split("\n").at(-1)))).toEqual({
       // Codex: the list the installed CLI reported (model/list), not the
       // static fallback, with the version the "From your installed" hint shows.
       codex: {
@@ -263,76 +329,11 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
       proc.exited,
     ]);
     expect(exitCode, stderr).toBe(0);
-    expect(JSON.parse(stdout.trim().split("\n").at(-1)!)).toEqual({
+    expect(JSON.parse(defined(stdout.trim().split("\n").at(-1)))).toEqual({
       providerIds: ["claude-agent-sdk", "codex-sdk"],
       defaultProvider: "claude-agent-sdk",
     });
   }, 15_000);
-
-  // A host that launched this server as a separate process (OpenCode plugin,
-  // Claude Code mod) hands it a bridge token through the environment.
-  const runPullRunner = async (
-    extraEnv: Record<string, string>,
-    options: { discardFirst?: boolean } = {}
-  ) => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pull-runtime-"));
-    tempDirs.push(dir);
-    const runner = join(dir, "runner.ts");
-    const runtimeUrl = pathToFileURL(
-      join(import.meta.dir, "ai-runtime.ts")
-    ).href;
-    writeFileSync(
-      runner,
-      `
-      import { createAIRuntime, discardEnvPullSessionBridgeConfig } from ${JSON.stringify(runtimeUrl)};
-      ${options.discardFirst ? "discardEnvPullSessionBridgeConfig();" : ""}
-      const runtime = await createAIRuntime({ cwd: ${JSON.stringify(dir)}, getServerPort: () => 4321 });
-      const caps = await (await runtime.endpoints["/api/ai/capabilities"](new Request("http://localhost/api/ai/capabilities"))).json();
-      const poll = (headers) => runtime.endpoints["/api/ai/bridge/poll"](new Request("http://localhost/api/ai/bridge/poll", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ status: "busy", waitMs: 0 }),
-      }));
-      const token = ${JSON.stringify("k".repeat(43))};
-      const statuses = {
-        ok: (await poll({ host: "127.0.0.1:4321", authorization: "Bearer " + token })).status,
-        rebinding: (await poll({ host: "evil.example:4321", authorization: "Bearer " + token })).status,
-        badToken: (await poll({ host: "127.0.0.1:4321", authorization: "Bearer " + "x".repeat(43) })).status,
-      };
-      const after = await (await runtime.endpoints["/api/ai/capabilities"](new Request("http://localhost/api/ai/capabilities"))).json();
-      runtime.dispose();
-      const bridge = caps.providers.find((p) => p.id === "session-bridge");
-      console.log(JSON.stringify({
-        providerIds: caps.providers.map((p) => p.id),
-        bridge: bridge ? { label: bridge.label, status: bridge.sessionBridge.status } : null,
-        statusAfterPoll: after.providers.find((p) => p.id === "session-bridge")?.sessionBridge.status ?? null,
-        statuses,
-        tokenLeftInEnv: process.env.PLANNOTATOR_SESSION_BRIDGE_TOKEN ?? null,
-      }));
-    `
-    );
-    const proc = Bun.spawn([process.execPath, runner], {
-      cwd: import.meta.dir,
-      env: {
-        ...process.env,
-        PATH: `${dir}:/usr/bin:/bin`,
-        PLANNOTATOR_REMOTE: "0",
-        PLANNOTATOR_SESSION_BRIDGE_TOKEN: "k".repeat(43),
-        PLANNOTATOR_SESSION_BRIDGE_HOST: "opencode",
-        PLANNOTATOR_SESSION_BRIDGE_MODES: "turn,transient",
-        ...extraEnv,
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    expect(exitCode, stderr).toBe(0);
-    return JSON.parse(stdout.trim().split("\n").at(-1)!);
-  };
 
   test("takes a pull bridge from the host's environment, scrubs the token, and guards the endpoints", async () => {
     if (process.platform === "win32") {
@@ -355,7 +356,7 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
     expect(result.bridge).toBeNull();
     // No bridge, so Ask AI keeps its usual providers.
     expect(result.providerIds).toContain("claude-agent-sdk");
-    expect(result.statuses.ok).toBe(404);
+    expect(fields(result.statuses).ok).toBe(404);
     expect(result.tokenLeftInEnv).toBeNull();
   }, 15_000);
 
@@ -367,7 +368,7 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
     }
     const result = await runPullRunner({}, { discardFirst: true });
     expect(result.bridge).toBeNull();
-    expect(result.statuses.ok).toBe(404);
+    expect(fields(result.statuses).ok).toBe(404);
     expect(result.tokenLeftInEnv).toBeNull();
   }, 15_000);
 });

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 /**
  * Open-in-App launcher (Bun runtime).
  *
@@ -16,12 +17,12 @@
  *   - editor                 -> open the file itself
  *   - terminal               -> open the file's parent directory
  */
-
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { fromCallback } from "@plannotator/ai/types";
+import { requireRecord, hasValue } from "@plannotator/core/project";
 import { resolveOpenInTarget } from "@plannotator/shared/html-assets-node";
 import {
   OPEN_IN_APPS,
@@ -40,17 +41,13 @@ import { isRemoteSession } from "./remote";
 export type OpenInLaunchResult = { ok: true } | { ok: false; error: string };
 
 const currentPlatform = (): OpenInPlatform => {
-  switch (process.platform) {
-    case "darwin": {
-      return "mac";
-    }
-    case "win32": {
-      return "win";
-    }
-    default: {
-      return "linux";
-    }
+  if (process.platform === "darwin") {
+    return "mac";
   }
+  if (process.platform === "win32") {
+    return "win";
+  }
+  return "linux";
 };
 
 /**
@@ -64,6 +61,11 @@ const LAUNCH_GRACE_MS = 2000;
 /** Cap on captured stderr; the stream keeps draining beyond it. */
 const LAUNCH_STDERR_CAP_BYTES = 8192;
 
+const failure = (friendlyName: string, msg: string): OpenInLaunchResult =>
+  /ENOENT|not found/iu.test(msg)
+    ? { ok: false, error: `${friendlyName} not found` }
+    : { ok: false, error: msg };
+
 /**
  * Run an argv command without a shell. Resolves to a launch result, surfacing
  * ENOENT (app/binary not found) as a friendly error.
@@ -76,27 +78,27 @@ const LAUNCH_STDERR_CAP_BYTES = 8192;
  * the app quits. stderr is drained from spawn time so a chatty child can
  * never fill the pipe and deadlock inside the grace window.
  */
-const runArgv = (
+const runArgv = async (
   cmd: string,
   args: string[],
   friendlyName: string,
   opts?: { cwd?: string }
 ): Promise<OpenInLaunchResult> =>
-  new Promise((resolve) => {
-    const failure = (msg: string): OpenInLaunchResult =>
-      /ENOENT|not found/iu.test(msg)
-        ? { ok: false, error: `${friendlyName} not found` }
-        : { ok: false, error: msg };
-
+  await fromCallback((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
       child = spawn(cmd, args, {
         detached: true,
         stdio: ["ignore", "ignore", "pipe"],
-        ...(opts?.cwd && { cwd: opts.cwd }),
+        ...(hasValue(opts?.cwd) && { cwd: opts.cwd }),
       });
     } catch (error) {
-      resolve(failure(error instanceof Error ? error.message : String(error)));
+      resolve(
+        failure(
+          friendlyName,
+          error instanceof Error ? error.message : String(error)
+        )
+      );
       return;
     }
 
@@ -148,7 +150,9 @@ const runArgv = (
     }, LAUNCH_GRACE_MS);
 
     child.once("error", (err) => {
-      finish(failure(err instanceof Error ? err.message : String(err)));
+      finish(
+        failure(friendlyName, err instanceof Error ? err.message : String(err))
+      );
     });
 
     child.once("exit", (code, signal) => {
@@ -180,35 +184,40 @@ const runArgv = (
  * Spawn a launcher we can't meaningfully await — e.g. Windows `explorer`, which
  * exits non-zero even on success. Returns ok unless the spawn itself throws.
  */
-const spawnDetached = (
+const spawnDetached = async (
   cmd: string,
   args: string[],
   friendlyName: string
 ): Promise<OpenInLaunchResult> => {
   try {
     Bun.spawn([cmd, ...args], { stdout: "ignore", stderr: "ignore" });
-    return Promise.resolve({ ok: true });
+    return await Promise.resolve({ ok: true });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     if (/ENOENT|not found/iu.test(msg)) {
-      return Promise.resolve({ ok: false, error: `${friendlyName} not found` });
+      return await Promise.resolve({
+        ok: false,
+        error: `${friendlyName} not found`,
+      });
     }
-    return Promise.resolve({ ok: false, error: msg });
+    return await Promise.resolve({ ok: false, error: msg });
   }
 };
 
 /**
  * Launch the system-default handler for a path.
  */
-const openSystemDefault = (target: string): Promise<OpenInLaunchResult> => {
+const openSystemDefault = async (
+  target: string
+): Promise<OpenInLaunchResult> => {
   const platform = currentPlatform();
   if (platform === "mac") {
-    return runArgv("open", [target], "default app");
+    return await runArgv("open", [target], "default app");
   }
   if (platform === "win") {
     // `start` is a cmd builtin; the empty-string title arg avoids the quoted
     // target being treated as a window title.
-    return runArgv(
+    return await runArgv(
       "cmd",
       ["/c", "start", "", path.basename(target)],
       "default app",
@@ -217,22 +226,22 @@ const openSystemDefault = (target: string): Promise<OpenInLaunchResult> => {
       }
     );
   }
-  return runArgv("xdg-open", [target], "default app");
+  return await runArgv("xdg-open", [target], "default app");
 };
 
 /**
  * Reveal a file in the OS file manager.
  */
-const revealFile = (absPath: string): Promise<OpenInLaunchResult> => {
+const revealFile = async (absPath: string): Promise<OpenInLaunchResult> => {
   const platform = currentPlatform();
   if (platform === "mac") {
-    return runArgv("open", ["-R", absPath], "Finder");
+    return await runArgv("open", ["-R", absPath], "Finder");
   }
   if (platform === "win") {
     // explorer.exe exits non-zero even on success; launch fire-and-forget.
-    return spawnDetached("explorer", [`/select,${absPath}`], "Explorer");
+    return await spawnDetached("explorer", [`/select,${absPath}`], "Explorer");
   }
-  return runArgv("xdg-open", [path.dirname(absPath)], "file manager");
+  return await runArgv("xdg-open", [path.dirname(absPath)], "file manager");
 };
 
 /**
@@ -240,7 +249,7 @@ const revealFile = (absPath: string): Promise<OpenInLaunchResult> => {
  *   - editor   -> open the file itself
  *   - terminal -> open the file's parent directory
  */
-const openWithApp = (
+const openWithApp = async (
   app: OpenInApp,
   absPath: string
 ): Promise<OpenInLaunchResult> => {
@@ -249,19 +258,19 @@ const openWithApp = (
 
   if (platform === "mac") {
     const appName = app.mac?.appName;
-    if (!appName) {
-      return Promise.resolve({
+    if (!hasValue(appName)) {
+      return await Promise.resolve({
         ok: false,
         error: `${app.label} is not available on macOS`,
       });
     }
-    return runArgv("open", ["-a", appName, target], app.label);
+    return await runArgv("open", ["-a", appName, target], app.label);
   }
 
   if (platform === "win") {
     const bin = app.win?.bin;
-    if (!bin) {
-      return Promise.resolve({
+    if (!hasValue(bin)) {
+      return await Promise.resolve({
         ok: false,
         error: `${app.label} is not available on Windows`,
       });
@@ -270,21 +279,21 @@ const openWithApp = (
       // Open a new console window for the terminal. The directory is passed via
       // cwd (NOT a cmd argument) so a repo-controlled path never reaches cmd's
       // parser; `start` inherits that cwd. bin is a trusted catalog value.
-      return runArgv("cmd", ["/c", "start", "", bin], app.label, {
+      return await runArgv("cmd", ["/c", "start", "", bin], app.label, {
         cwd: target,
       });
     }
-    return runArgv(bin, [target], app.label);
+    return await runArgv(bin, [target], app.label);
   }
 
   const bin = app.linux?.bin;
-  if (!bin) {
-    return Promise.resolve({
+  if (!hasValue(bin)) {
+    return await Promise.resolve({
       ok: false,
       error: `${app.label} is not available on Linux`,
     });
   }
-  return runArgv(bin, [target], app.label);
+  return await runArgv(bin, [target], app.label);
 };
 
 /**
@@ -295,7 +304,7 @@ export const openFileInApp = async (
   absPath: string,
   appId?: string
 ): Promise<OpenInLaunchResult> => {
-  if (!appId) {
+  if (!hasValue(appId)) {
     return await openSystemDefault(absPath);
   }
 
@@ -350,17 +359,17 @@ const isAppAvailable = (app: OpenInApp, platform: OpenInPlatform): boolean => {
     // bundle is present — a CLI shim on PATH without the bundle would show the
     // app in the menu and then fail to launch.
     const appName = app.mac?.appName;
-    return !!appName && macAppBundleExists(appName);
+    return hasValue(appName) && macAppBundleExists(appName);
   }
 
   if (platform === "win") {
     const bin = app.win?.bin;
-    return !!bin && !!Bun.which(bin);
+    return hasValue(bin) && hasValue(Bun.which(bin));
   }
 
   // linux
   const bin = app.linux?.bin;
-  return !!bin && !!Bun.which(bin);
+  return hasValue(bin) && hasValue(Bun.which(bin));
 };
 
 export interface AvailableOpenInApp {
@@ -440,7 +449,7 @@ export const handleOpenIn = async (
 
   let body: { filePath?: unknown; base?: unknown; appId?: unknown };
   try {
-    body = (await req.json()) as typeof body;
+    body = requireRecord(await req.json());
   } catch {
     return Response.json(
       { ok: false, error: "Invalid request" },
@@ -459,7 +468,7 @@ export const handleOpenIn = async (
   const appId = typeof body.appId === "string" ? body.appId : undefined;
 
   const abs = resolveOpenInTarget(filePath, base, options.resolveRoot);
-  if (abs == null) {
+  if (abs === undefined || abs === null) {
     return Response.json(
       { ok: false, error: "Access denied" },
       { status: 403 }

@@ -16,17 +16,22 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder, fromCallback } from "@plannotator/ai/types";
 import {
   parseDiffToFiles,
   patchFileOwners,
 } from "@plannotator/core/diff-files";
 import { resolvePatchBacking } from "@plannotator/shared/patch-backing";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { runtime as gitRuntime } from "./git";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { defined, rows, textValue, fields } from "./test-values";
+
+const { join } = nodePath;
 
 const PATCH = [
   "diff --git a/src/pay.ts b/src/pay.ts",
@@ -72,7 +77,7 @@ const savedEnv = Object.fromEntries(
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
@@ -186,11 +191,11 @@ const repoAndDiff = (
 
 const freePort = async (): Promise<string> => {
   const probe = createServer();
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     probe.listen(0, "127.0.0.1", resolve);
   });
   const address = probe.address();
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     probe.close(() => {
       resolve();
     });
@@ -198,12 +203,81 @@ const freePort = async (): Promise<string> => {
   return String(typeof address === "object" && address ? address.port : 0);
 };
 
+const lines = (first: string, last: string) =>
+  `${first}();\n${"step();\n".repeat(20)}${last}();\n`;
+
+const expected = (scope: string) => ({
+  ghostOriginal: [[], null, true, 0, scope],
+  ghostRenamed: [[], null, true, 0, scope],
+  ghostMoved: [[], null, true, 0, scope],
+  brandNewA: [["a.ts:1"], "function brandNewA() {}", true, 0, scope],
+  brandNewB: [["b.ts:1"], "function brandNewB() {}", true, 0, scope],
+});
+
+// Each commit as [author, its changes]; the series holds only the ones `me` wrote.
+const seriesWithoutColleague = (
+  base: Record<string, string>,
+  series: string[],
+  commits: [
+    string,
+    (
+      git: (...args: string[]) => string,
+      write: (path: string, text: string) => void
+    ) => void,
+  ][]
+) => {
+  const made = repoAndDiff(base, (git, write) => {
+    for (const [author, change] of commits) {
+      change(git, write);
+      git("add", "-A");
+      git(
+        "commit",
+        "-qm",
+        "change",
+        `--author=${author} <${author}@example.invalid>`
+      );
+    }
+    git("tag", "tip");
+    return git(...series, "-M", "--author=me@", "-2");
+  });
+  // The versions of the commits left out are only in the history of these.
+  made.git("reset", "-q", "--hard", "tip");
+  return made;
+};
+
+const move = (
+  git: (...args: string[]) => string,
+  write: (path: string, text: string) => void
+) => {
+  write("a.ts", "after();\n");
+  git("mv", "old.ts", "moved.ts");
+  git("mv", "notes.md", "moved.md");
+  git("update-index", "--chmod=+x", "tool.ts");
+};
+
+const uses = (symbol: string, count: number) => `${symbol}();\n`.repeat(count);
+
+const places = (hits: { filePath: string; line: number }[]) =>
+  hits.map((hit) => `${hit.filePath}:${hit.line}`).toSorted();
+
+const post = async (url: string, body: unknown) =>
+  await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
 for (const [runtime, startServer] of [
   ["Bun", startBunReviewServer],
   ["Pi", startPiReviewServer],
 ] as const) {
   const start = async (
-    extra: Partial<Parameters<typeof startBunReviewServer>[0]> = {}
+    extra: Partial<
+      Pick<
+        Parameters<typeof startBunReviewServer>[0],
+        "rawPatch" | "patchBacking"
+      >
+    > = {}
   ) => {
     process.env.PLANNOTATOR_DATA_DIR = tempDir();
     process.env.PLANNOTATOR_REMOTE = "0";
@@ -219,12 +293,82 @@ for (const [runtime, startServer] of [
       ...extra,
     });
   };
-  const post = (url: string, body: unknown) =>
-    fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+  const askReferences = async (root: string, patch: string, from = root) => {
+    const server = await start({
+      rawPatch: patch,
+      patchBacking: await resolvePatchBacking(gitRuntime, patch, from),
     });
+    try {
+      const response20 = await post(`${server.url}/api/code-nav/resolve`, {
+        symbol: "marker",
+        filePath: "a.ts",
+        line: 1,
+        charStart: 0,
+        side: "new",
+        language: "typescript",
+      });
+      const {
+        definitions,
+        references,
+        complete,
+        unsearchedFiles,
+        searchScope,
+      } = fields(await response20.json());
+      const hits = [...rows(definitions), ...rows(references)].map(
+        (hit) => `${String(hit.filePath)}:${String(hit.line)}`
+      );
+      return { hits, complete, unsearchedFiles, searchScope };
+    } finally {
+      server.stop();
+    }
+  };
+
+  /** Every hit for `symbol` as "path:line kind text", from a review of `patch` in the repository at `root`. */
+  const review = async (
+    root: string,
+    patch: string,
+    check: (
+      find: (symbol: string) => Promise<string[]>,
+      read: (path: string) => Promise<Record<string, unknown>>,
+      hover: (symbol: string) => Promise<Record<string, unknown>>
+    ) => Promise<void>
+  ) => {
+    const patchBacking = await resolvePatchBacking(gitRuntime, patch, root);
+    expect(patchBacking.kind).toBe("checkout");
+    const server = await start({ rawPatch: patch, patchBacking });
+    const ask = async (route: string, symbol: string) => {
+      const response = await post(`${server.url}/api/code-nav/${route}`, {
+        symbol,
+        filePath: "a.ts",
+        line: 1,
+        charStart: 0,
+        side: "new",
+        language: "typescript",
+      });
+      expect(response.status).toBe(200);
+      return fields(await response.json());
+    };
+    try {
+      await check(
+        async (symbol) => {
+          const { definitions, references } = await ask("resolve", symbol);
+          return [...rows(definitions), ...rows(references)].map(
+            (hit) =>
+              `${String(hit.filePath)}:${String(hit.line)} ${String(hit.kind)} ${String(hit.snippet)}`
+          );
+        },
+        async (path) => {
+          const response26 = await fetch(
+            `${server.url}/api/file-content?path=${path}`
+          );
+          return fields(await response26.json());
+        },
+        async (symbol) => await ask("hover", symbol)
+      );
+    } finally {
+      server.stop();
+    }
+  };
 
   describe(`static patch references (${runtime})`, () => {
     test("resolve finds the definition and uses the patch shows", async () => {
@@ -235,20 +379,14 @@ for (const [runtime, startServer] of [
           REQUEST
         );
         expect(response.status).toBe(200);
-        const result = await response.json();
+        const result = fields(await response.json());
         expect(result.backend).toBe("search");
         expect(result.searchScope).toBe("patch");
         expect(
-          result.definitions.map((hit: { filePath: string; line: number }) => [
-            hit.filePath,
-            hit.line,
-          ])
+          rows(result.definitions).map((hit) => [hit.filePath, hit.line])
         ).toEqual([["src/pay.ts", 12]]);
         expect(
-          result.references.map((hit: { filePath: string; line: number }) => [
-            hit.filePath,
-            hit.line,
-          ])
+          rows(result.references).map((hit) => [hit.filePath, hit.line])
         ).toEqual([
           ["src/checkout.ts", 1],
           ["src/checkout.ts", 2],
@@ -266,7 +404,7 @@ for (const [runtime, startServer] of [
           REQUEST
         );
         expect(response.status).toBe(200);
-        const result = await response.json();
+        const result = fields(await response.json());
         expect(result.definition).toMatchObject({
           filePath: "src/pay.ts",
           line: 12,
@@ -298,15 +436,27 @@ for (const [runtime, startServer] of [
             language: "typescript",
           };
           try {
-            const result = await (
-              await post(`${server.url}/api/code-nav/resolve`, request)
-            ).json();
-            const places = (hits: { filePath: string; line: number }[]) =>
-              hits.map((hit) => `${hit.filePath}:${hit.line}`).sort();
+            const response2 = await post(
+              `${server.url}/api/code-nav/resolve`,
+              request
+            );
+            const result = fields(await response2.json());
             expect(result.searchScope).toBe("head");
             // One definition: the one under review, never the one it replaces.
-            expect(places(result.definitions)).toEqual(["src/pay.ts:3"]);
-            expect(places(result.references)).toEqual([
+            expect(
+              places(
+                z
+                  .array(z.object({ filePath: z.string(), line: z.number() }))
+                  .parse(result.definitions)
+              )
+            ).toEqual(["src/pay.ts:3"]);
+            expect(
+              places(
+                z
+                  .array(z.object({ filePath: z.string(), line: z.number() }))
+                  .parse(result.references)
+              )
+            ).toEqual([
               // only in the patch
               "src/added.ts:1",
               // outside the hunks, moved by the patch
@@ -315,9 +465,11 @@ for (const [runtime, startServer] of [
               "src/unchanged.ts:1",
               "src/unchanged.ts:2",
             ]);
-            const hover = await (
-              await post(`${server.url}/api/code-nav/hover`, request)
-            ).json();
+            const response3 = await post(
+              `${server.url}/api/code-nav/hover`,
+              request
+            );
+            const hover = fields(await response3.json());
             expect(hover.alternateDefinition).toBeNull();
             expect(hover.definition).toMatchObject({
               line: 3,
@@ -340,122 +492,71 @@ for (const [runtime, startServer] of [
         rawPatch: patch,
         patchBacking: { kind: "checkout", root },
       });
-      const get = (path: string) => fetch(`${server.url}${path}`);
+      const get = async (path: string) => await fetch(`${server.url}${path}`);
       try {
-        const { snapshotId, agentCwd, gitContext, sourceKind } = await (
-          await get("/api/diff")
-        ).json();
+        const response4 = await get("/api/diff");
+        const { snapshotId, agentCwd, gitContext, sourceKind } = fields(
+          await response4.json()
+        );
         expect({ agentCwd, gitContext, sourceKind }).toEqual({
           agentCwd: undefined,
           gitContext: undefined,
           sourceKind: "patch",
         });
 
-        const pay = await (
-          await get(
-            `/api/file-content?path=src/pay.ts&snapshot=${encodeURIComponent(snapshotId)}`
-          )
-        ).json();
+        const response5 = await get(
+          `/api/file-content?path=src/pay.ts&snapshot=${encodeURIComponent(textValue(snapshotId))}`
+        );
+        const pay = fields(await response5.json());
         expect(pay.newContent).toBe(reviewedPay);
         expect(pay.oldContent).toStartWith(
           "export function charge(old: string)"
         );
-        const unchanged = await (
-          await get("/api/file-content?path=src/unchanged.ts")
-        ).json();
+        const response6 = await get("/api/file-content?path=src/unchanged.ts");
+        const unchanged = fields(await response6.json());
         expect(unchanged.newContent).toContain("charge(2)");
         expect(unchanged.oldContent).toBe(unchanged.newContent);
-        expect(
-          (await (await get("/api/code-nav/file?path=src/pay.ts")).json())
-            .content
-        ).toBe(reviewedPay);
+        const response7 = await get("/api/code-nav/file?path=src/pay.ts");
+        const payload = fields(await response7.json());
+        expect(payload.content).toBe(reviewedPay);
 
-        expect(
-          await (await get("/api/file-content?path=linked/secret.ts")).json()
-        ).toEqual({ oldContent: null, newContent: null });
-        expect(
-          (await get("/api/code-nav/file?path=linked/secret.ts")).status
-        ).toBe(404);
-        expect(
-          (await get("/api/code-nav/file?path=src/removed.ts")).status
-        ).toBe(404);
-        expect((await get("/api/file-content?path=../secret.ts")).status).toBe(
-          400
+        const response8 = await get("/api/file-content?path=linked/secret.ts");
+        expect(await response8.json()).toEqual({
+          oldContent: null,
+          newContent: null,
+        });
+        const response9 = await get("/api/code-nav/file?path=linked/secret.ts");
+        expect(response9.status).toBe(404);
+        const response10 = await get("/api/code-nav/file?path=src/removed.ts");
+        expect(response10.status).toBe(404);
+        const response11 = await get("/api/file-content?path=../secret.ts");
+        expect(response11.status).toBe(400);
+        const response12 = await get("/api/code-nav/file?path=../secret.ts");
+        expect(response12.status).toBe(400);
+        const response13 = await get(
+          "/api/file-content?path=src/pay.ts&snapshot=another"
         );
-        expect((await get("/api/code-nav/file?path=../secret.ts")).status).toBe(
-          400
-        );
-        expect(
-          (await get("/api/file-content?path=src/pay.ts&snapshot=another"))
-            .status
-        ).toBe(409);
+        expect(response13.status).toBe(409);
 
-        expect(
-          (await post(`${server.url}/api/git-add`, { filePath: "src/pay.ts" }))
-            .status
-        ).toBe(400);
-        expect(
-          (
-            await post(`${server.url}/api/open-in`, {
-              filePath: "src/pay.ts",
-              base: null,
-              appId: "reveal",
-            })
-          ).status
-        ).toBe(400);
+        const response14 = await post(`${server.url}/api/git-add`, {
+          filePath: "src/pay.ts",
+        });
+        expect(response14.status).toBe(400);
+        const response15 = await post(`${server.url}/api/open-in`, {
+          filePath: "src/pay.ts",
+          base: null,
+          appId: "reveal",
+        });
+        expect(response15.status).toBe(400);
       } finally {
         server.stop();
       }
     });
 
-    /** Every hit for `symbol` as "path:line kind text", from a review of `patch` in the repository at `root`. */
-    const review = async (
-      root: string,
-      patch: string,
-      use: (
-        find: (symbol: string) => Promise<string[]>,
-        read: (path: string) => Promise<any>,
-        hover: (symbol: string) => Promise<any>
-      ) => Promise<void>
-    ) => {
-      const patchBacking = await resolvePatchBacking(gitRuntime, patch, root);
-      expect(patchBacking.kind).toBe("checkout");
-      const server = await start({ rawPatch: patch, patchBacking });
-      const ask = async (route: string, symbol: string) => {
-        const response = await post(`${server.url}/api/code-nav/${route}`, {
-          symbol,
-          filePath: "a.ts",
-          line: 1,
-          charStart: 0,
-          side: "new",
-          language: "typescript",
-        });
-        expect(response.status).toBe(200);
-        return await response.json();
-      };
-      try {
-        await use(
-          async (symbol) => {
-            const { definitions, references } = await ask("resolve", symbol);
-            return [...definitions, ...references].map(
-              (hit) => `${hit.filePath}:${hit.line} ${hit.kind} ${hit.snippet}`
-            );
-          },
-          async (path) =>
-            await (
-              await fetch(`${server.url}/api/file-content?path=${path}`)
-            ).json(),
-          (symbol) => ask("hover", symbol)
-        );
-      } finally {
-        server.stop();
-      }
-    };
-
     test.if(hasRipgrep)(
       "code an unapplied patch deletes is not offered, and what follows has its reviewed line",
       async () => {
-        for (const context of ["-U0", "-U3"]) {
+        for await (const context of inOrder(["-U0", "-U3"])) {
           const { root, patch } = repoAndDiff(
             { "a.ts": "function gone() {}\nkeep();\nfunction last() {}\n" },
             (git, write) => {
@@ -467,7 +568,8 @@ for (const [runtime, startServer] of [
             expect(await find("gone")).toEqual([]);
             expect(await find("last")).toEqual([]);
             expect(await find("keep")).toEqual(["a.ts:1 reference keep();"]);
-            expect((await hover("gone")).definition).toBeNull();
+            const result2 = await hover("gone");
+            expect(result2.definition).toBeNull();
           });
         }
       }
@@ -476,16 +578,16 @@ for (const [runtime, startServer] of [
     test.if(hasRipgrep)(
       "a checkout that moved on, and a byte order mark, never bring back the replaced definition",
       async () => {
-        for (const mark of ["", "\uFEFF"]) {
+        for await (const mark of inOrder(["", "\uFEFF"])) {
           const filler = "// filler\n".repeat(20);
           const { root, patch, git, write } = repoAndDiff(
             { "a.ts": `${mark}function marker(old) {}\n${filler}marker(1);\n` },
-            (git, write) => {
-              write(
+            (runGit, writeFixture) => {
+              writeFixture(
                 "a.ts",
                 `${mark}function marker(fresh) {}\n${filler}marker(1);\n`
               );
-              return git("diff");
+              return runGit("diff");
             }
           );
           write(
@@ -498,7 +600,8 @@ for (const [runtime, startServer] of [
               "a.ts:1 definition function marker(fresh) {}",
               "a.ts:22 reference marker(1);",
             ]);
-            expect((await hover("marker")).definition.signature).toBe(
+            const result3 = await hover("marker");
+            expect(fields(result3.definition).signature).toBe(
               "function marker(fresh) {}"
             );
           });
@@ -528,8 +631,10 @@ for (const [runtime, startServer] of [
             "a.ts:1 definition const marker = 1;",
           ]);
           expect(await find("OUTSIDE")).toEqual([]);
-          expect((await hover("OUTSIDE")).definition).toBeNull();
-          expect((await read("a.ts")).newContent).toBe("const marker = 1;\n");
+          const result4 = await hover("OUTSIDE");
+          expect(result4.definition).toBeNull();
+          const result5 = await read("a.ts");
+          expect(result5.newContent).toBe("const marker = 1;\n");
         });
       }
     );
@@ -562,24 +667,31 @@ for (const [runtime, startServer] of [
         );
         expect(patch).toContain("copy from original.ts");
         await review(root, patch, async (find, read, hover) => {
-          expect((await find("marker")).sort()).toEqual([
+          const result6 = await find("marker");
+          expect(result6.toSorted()).toEqual([
             "a.ts:2 definition function marker(c) {}",
             "original.ts:1 reference marker(7);",
           ]);
-          expect((await hover("marker")).definition.signature).toBe(
+          const result7 = await hover("marker");
+          expect(fields(result7.definition).signature).toBe(
             "function marker(c) {}"
           );
           expect(await read("a.ts")).toEqual({
             oldContent: "function marker(b) {}\n",
             newContent: "\nfunction marker(c) {}\n",
           });
-          for (const path of ["next.ts", "prev.ts", "copied.ts"]) {
+          for await (const path of inOrder([
+            "next.ts",
+            "prev.ts",
+            "copied.ts",
+          ])) {
             expect(await read(path)).toEqual({
               oldContent: null,
               newContent: null,
             });
           }
-          expect((await read("original.ts")).newContent).toBe("marker(7);\n");
+          const result8 = await read("original.ts");
+          expect(result8.newContent).toBe("marker(7);\n");
         });
       }
     );
@@ -587,8 +699,6 @@ for (const [runtime, startServer] of [
     test.if(hasRipgrep)(
       "a definition after more uses than ripgrep lists is still found in a file the patch leaves alone",
       async () => {
-        const uses = (symbol: string, count: number) =>
-          `${symbol}();\n`.repeat(count);
         const { root, patch } = repoAndDiff(
           {
             "a.ts": "const before = 1;\n",
@@ -608,22 +718,27 @@ for (const [runtime, startServer] of [
         try {
           const answers = await Promise.all(
             ["fits", "late", "deep"].map(async (symbol) => {
-              const { definitions, references, stats } = await (
-                await post(`${server.url}/api/code-nav/resolve`, {
+              const response16 = await post(
+                `${server.url}/api/code-nav/resolve`,
+                {
                   symbol,
                   filePath: "a.ts",
                   line: 1,
                   charStart: 0,
                   side: "new",
                   language: "typescript",
-                })
-              ).json();
+                }
+              );
+              const { definitions, references, stats } = fields(
+                await response16.json()
+              );
               return [
-                definitions.map(
-                  (hit: any) => `${hit.filePath}:${hit.line}:${hit.column}`
+                rows(definitions).map(
+                  (hit: Record<string, unknown>) =>
+                    `${String(hit.filePath)}:${String(hit.line)}:${String(hit.column)}`
                 ),
-                references.length,
-                stats.capped,
+                rows(references).length,
+                fields(stats).capped,
               ];
             })
           );
@@ -678,18 +793,20 @@ for (const [runtime, startServer] of [
           patchBacking: await resolvePatchBacking(gitRuntime, patch, root),
         });
         try {
-          const { definitions } = await (
-            await post(`${server.url}/api/code-nav/resolve`, {
-              symbol: "marker",
-              filePath: "a.ts",
-              line: 1,
-              charStart: 0,
-              side: "new",
-              language: "typescript",
-            })
-          ).json();
+          const response17 = await post(`${server.url}/api/code-nav/resolve`, {
+            symbol: "marker",
+            filePath: "a.ts",
+            line: 1,
+            charStart: 0,
+            side: "new",
+            language: "typescript",
+          });
+          const { definitions } = fields(await response17.json());
           expect(
-            definitions.map((hit: any) => [hit.filePath, hit.column])
+            rows(definitions).map((hit: Record<string, unknown>) => [
+              hit.filePath,
+              hit.column,
+            ])
           ).toEqual([
             ["a.ts", line.indexOf("marker")],
             ["b.ts", line.indexOf("marker")],
@@ -732,20 +849,29 @@ for (const [runtime, startServer] of [
             ask
           );
           expect(resolved.status).toBe(200);
-          const { definitions, references, searchScope } =
-            await resolved.json();
+          const { definitions, references, searchScope } = fields(
+            await resolved.json()
+          );
           expect(searchScope).toBe("head");
           expect(
-            definitions.map((hit: any) => `${hit.filePath}:${hit.line}`)
+            rows(definitions).map(
+              (hit: Record<string, unknown>) =>
+                `${String(hit.filePath)}:${String(hit.line)}`
+            )
           ).toEqual(["a.py:1"]);
           expect(
-            references.map((hit: any) => [hit.filePath, hit.line, hit.snippet])
+            rows(references).map((hit: Record<string, unknown>) => [
+              hit.filePath,
+              hit.line,
+              hit.snippet,
+            ])
           ).toEqual([["b.py", 2, "marker() # caf\uFFFD"]]);
           const hover = await post(`${server.url}/api/code-nav/hover`, ask);
-          expect([
-            hover.status,
-            (await hover.json()).definition.filePath,
-          ]).toEqual([200, "a.py"]);
+          const payload2 = fields(await hover.json());
+          expect([hover.status, fields(payload2.definition).filePath]).toEqual([
+            200,
+            "a.py",
+          ]);
         } finally {
           server.stop();
         }
@@ -773,14 +899,17 @@ for (const [runtime, startServer] of [
       });
       try {
         const reviewed = "function reviewed() {}\n";
-        expect(
-          await (await fetch(`${server.url}/api/file-content?path=b.ts`)).json()
-        ).toEqual({ oldContent: "function old() {}\n", newContent: reviewed });
-        expect(
-          await (
-            await fetch(`${server.url}/api/code-nav/file?path=b.ts`)
-          ).json()
-        ).toEqual({ content: reviewed });
+        const response18 = await fetch(
+          `${server.url}/api/file-content?path=b.ts`
+        );
+        expect(await response18.json()).toEqual({
+          oldContent: "function old() {}\n",
+          newContent: reviewed,
+        });
+        const response19 = await fetch(
+          `${server.url}/api/code-nav/file?path=b.ts`
+        );
+        expect(await response19.json()).toEqual({ content: reviewed });
       } finally {
         server.stop();
       }
@@ -806,7 +935,8 @@ for (const [runtime, startServer] of [
           expect(await find("widget")).toEqual([
             "b.ts:17 definition function widget() {}",
           ]);
-          expect((await read("b.ts")).newContent).toBe(`// second\n${tail}`);
+          const result9 = await read("b.ts");
+          expect(result9.newContent).toBe(`// second\n${tail}`);
         });
       }
     );
@@ -816,12 +946,12 @@ for (const [runtime, startServer] of [
       async () => {
         const { root, git, write } = repoAndDiff(
           { "a.ts": "before();\n", "old.ts": "function reviewed() {}\n" },
-          (git, write) => {
-            git("checkout", "-qb", "reviewed");
-            git("mv", "old.ts", "new.ts");
-            write("a.ts", "after();\n");
-            git("commit", "-qam", "reviewed");
-            git("checkout", "-qb", "parallel", "HEAD~1");
+          (runGit, writeFixture) => {
+            runGit("checkout", "-qb", "reviewed");
+            runGit("mv", "old.ts", "new.ts");
+            writeFixture("a.ts", "after();\n");
+            runGit("commit", "-qam", "reviewed");
+            runGit("checkout", "-qb", "parallel", "HEAD~1");
             return "";
           }
         );
@@ -890,9 +1020,11 @@ for (const [runtime, startServer] of [
             new Response(child.stdout).text(),
             new Response(child.stderr).text(),
           ]);
-          const answer = JSON.parse(
-            /^ANSWER (.*)$/mu.exec(stdout)?.[1] ??
-              JSON.stringify({ stdout, stderr })
+          const answer = fields(
+            JSON.parse(
+              /^ANSWER (?<capture1>.*)$/mu.exec(stdout)?.[1] ??
+                JSON.stringify({ stdout, stderr })
+            )
           );
           expect(answer).toMatchObject({
             backend: "search",
@@ -902,7 +1034,10 @@ for (const [runtime, startServer] of [
             stats: { capped: false },
           });
           expect(
-            answer.definitions.map((hit: any) => `${hit.filePath}:${hit.line}`)
+            rows(answer.definitions).map(
+              (hit: Record<string, unknown>) =>
+                `${String(hit.filePath)}:${String(hit.line)}`
+            )
           ).toEqual(["a.ts:1"]);
         },
         30_000
@@ -947,46 +1082,6 @@ for (const [runtime, startServer] of [
           "notes.md": "marker\n",
           "used.ts": "marker(2);\n",
         };
-        const move = (
-          git: (...args: string[]) => string,
-          write: (path: string, text: string) => void
-        ) => {
-          write("a.ts", "after();\n");
-          git("mv", "old.ts", "moved.ts");
-          git("mv", "notes.md", "moved.md");
-          git("update-index", "--chmod=+x", "tool.ts");
-        };
-        const ask = async (root: string, patch: string, from = root) => {
-          const server = await start({
-            rawPatch: patch,
-            patchBacking: await resolvePatchBacking(gitRuntime, patch, from),
-          });
-          try {
-            const {
-              definitions,
-              references,
-              complete,
-              unsearchedFiles,
-              searchScope,
-            } = await (
-              await post(`${server.url}/api/code-nav/resolve`, {
-                symbol: "marker",
-                filePath: "a.ts",
-                line: 1,
-                charStart: 0,
-                side: "new",
-                language: "typescript",
-              })
-            ).json();
-            const hits = [...definitions, ...references].map(
-              (hit: { filePath: string; line: number }) =>
-                `${hit.filePath}:${hit.line}`
-            );
-            return { hits, complete, unsearchedFiles, searchScope };
-          } finally {
-            server.stop();
-          }
-        };
 
         const only = repoAndDiff(files, (git, write) => {
           move(git, write);
@@ -994,14 +1089,14 @@ for (const [runtime, startServer] of [
           return git("diff", "--cached", "-M");
         });
         // Nothing is guessed from disk; the Markdown file is of another language than the one searched.
-        expect(await ask(only.root, only.patch)).toEqual({
+        expect(await askReferences(only.root, only.patch)).toEqual({
           hits: ["used.ts:1"],
           complete: false,
           unsearchedFiles: 2,
           searchScope: "head",
         });
         // A search of the patch alone already says that is all it covers.
-        expect(await ask(only.root, only.patch, tempDir())).toEqual({
+        expect(await askReferences(only.root, only.patch, tempDir())).toEqual({
           hits: [],
           complete: true,
           unsearchedFiles: undefined,
@@ -1017,7 +1112,7 @@ for (const [runtime, startServer] of [
           git("commit", "-qm", "move");
           return git("format-patch", "--stdout", "-M", "-2");
         });
-        expect(await ask(edited.root, edited.patch)).toEqual({
+        expect(await askReferences(edited.root, edited.patch)).toEqual({
           hits: ["moved.ts:2", "tool.ts:1", "tool.ts:2", "used.ts:1"],
           complete: true,
           unsearchedFiles: undefined,
@@ -1037,11 +1132,11 @@ for (const [runtime, startServer] of [
           "--abbrev-commit",
           "-2",
         ];
-        for (const log of [
+        for await (const log of inOrder([
           ["log", "-p", "--oneline", "-2"],
           ["log", "-p", "--oneline", "--decorate=short", "-2"],
           short,
-        ]) {
+        ])) {
           const { root, patch } = repoAndDiff(
             { "a.ts": "before();\n", "other.ts": "unrelated();\n" },
             (git, write) => {
@@ -1057,20 +1152,25 @@ for (const [runtime, startServer] of [
             patchBacking: await resolvePatchBacking(gitRuntime, patch, root),
           });
           try {
-            const { definitions, unsearchedFiles = 0 } = await (
-              await post(`${server.url}/api/code-nav/resolve`, {
+            const response21 = await post(
+              `${server.url}/api/code-nav/resolve`,
+              {
                 symbol: "marker",
                 filePath: "moved.ts",
                 line: 1,
                 charStart: 9,
                 side: "new",
                 language: "typescript",
-              })
-            ).json();
+              }
+            );
+            const { definitions, unsearchedFiles = 0 } = fields(
+              await response21.json()
+            );
             expect({
               log,
-              found: definitions.map(
-                (hit: any) => `${hit.filePath}:${hit.line}`
+              found: rows(definitions).map(
+                (hit: Record<string, unknown>) =>
+                  `${String(hit.filePath)}:${String(hit.line)}`
               ),
               unsearchedFiles,
             }).toEqual({ log, found: ["moved.ts:1"], unsearchedFiles: 0 });
@@ -1112,10 +1212,10 @@ for (const [runtime, startServer] of [
                 },
               ];
               for (const [i, day] of days.entries()) {
-                changes[i]();
+                defined(defined(changes)[i])();
                 // Only content that was there before ties a patch to its repository.
                 if (i === days.length - 1) {
-                  changes[2]();
+                  defined(defined(changes)[2])();
                 }
                 git("add", "-A");
                 git(
@@ -1143,10 +1243,10 @@ for (const [runtime, startServer] of [
         const padding = "step();\n".repeat(20);
         const { root, patch, git } = repoAndDiff(
           { "shared.ts": "v0();\n" },
-          (git, write) => {
+          (runGit, write) => {
             const commit = (author: string) => {
-              git("add", "-A");
-              git(
+              runGit("add", "-A");
+              runGit(
                 "commit",
                 "-qm",
                 "change",
@@ -1159,12 +1259,12 @@ for (const [runtime, startServer] of [
             write("a.ts", `function reviewed() {}\n${padding}`);
             write("shared.ts", "v2();\n");
             commit("colleague");
-            git("mv", "a.ts", "impl.ts");
+            runGit("mv", "a.ts", "impl.ts");
             write("impl.ts", `function reviewed() {}\n${padding}extra();\n`);
             write("shared.ts", "v3();\n");
             commit("me");
-            git("tag", "tip");
-            return git("log", "-p", "-M", "--author=me@", "-2");
+            runGit("tag", "tip");
+            return runGit("log", "-p", "-M", "--author=me@", "-2");
           }
         );
         expect(patch.match(/^commit /gmu)).toHaveLength(2);
@@ -1175,41 +1275,11 @@ for (const [runtime, startServer] of [
           expect(await find("reviewed")).toEqual([
             "impl.ts:1 definition function reviewed() {}",
           ]);
-          expect((await read("shared.ts")).newContent).toBe("v3();\n");
+          const result10 = await read("shared.ts");
+          expect(result10.newContent).toBe("v3();\n");
         });
       }
     );
-
-    // Each commit as [author, its changes]; the series holds only the ones `me` wrote.
-    const seriesWithoutColleague = (
-      base: Record<string, string>,
-      series: string[],
-      commits: [
-        string,
-        (
-          git: (...args: string[]) => string,
-          write: (path: string, text: string) => void
-        ) => void,
-      ][]
-    ) => {
-      const made = repoAndDiff(base, (git, write) => {
-        for (const [author, change] of commits) {
-          change(git, write);
-          git("add", "-A");
-          git(
-            "commit",
-            "-qm",
-            "change",
-            `--author=${author} <${author}@example.invalid>`
-          );
-        }
-        git("tag", "tip");
-        return git(...series, "-M", "--author=me@", "-2");
-      });
-      // The versions of the commits left out are only in the history of these.
-      made.git("reset", "-q", "--hard", "tip");
-      return made;
-    };
 
     for (const series of [
       ["log", "-p"],
@@ -1245,18 +1315,16 @@ for (const [runtime, startServer] of [
               ],
             ]
           );
-          expect(patch.match(/^(?:new|deleted) file mode/gmu)?.sort()).toEqual([
-            "deleted file mode",
-            "new file mode",
-          ]);
+          expect(
+            patch.match(/^(?:new|deleted) file mode/gmu)?.toSorted()
+          ).toEqual(["deleted file mode", "new file mode"]);
           expect(
             patchFileOwners(parseDiffToFiles(patch)).get("temp.ts")?.status
           ).toBe("deleted");
           await review(root, patch, async (find, read) => {
             expect(await find("deadDraft")).toEqual([]);
-            expect((await read("shared.ts")).newContent).toBe(
-              "const version = 3;\n"
-            );
+            const result11 = await read("shared.ts");
+            expect(result11.newContent).toBe("const version = 3;\n");
           });
         }
       );
@@ -1299,13 +1367,14 @@ for (const [runtime, startServer] of [
             ]
           );
           expect(
-            patch.match(/^(?:deleted file mode|new mode) .*$/gmu)?.sort()
+            patch.match(/^(?:deleted file mode|new mode) .*$/gmu)?.toSorted()
           ).toEqual(["deleted file mode 100644", "new mode 100755"]);
           expect(
             patchFileOwners(parseDiffToFiles(patch)).get("script.sh")?.status
           ).toBe("modified");
           await review(root, patch, async (_find, read) => {
-            expect((await read("shared.ts")).newContent).toBe("const v = 3;\n");
+            const result12 = await read("shared.ts");
+            expect(result12.newContent).toBe("const v = 3;\n");
           });
         }
       );
@@ -1323,13 +1392,18 @@ for (const [runtime, startServer] of [
             [
               [
                 "me",
-                (git, write) => {
-                  git("mv", "old.ts", "a.ts");
+                (runGit, write) => {
+                  runGit("mv", "old.ts", "a.ts");
                   write("a.ts", `function ghostRenamed() {}\n${padding}`);
-                  git("mv", "pure.ts", "b.ts");
+                  runGit("mv", "pure.ts", "b.ts");
                 },
               ],
-              ["colleague", (git) => git("rm", "-q", "a.ts", "b.ts")],
+              [
+                "colleague",
+                (runGit) => {
+                  runGit("rm", "-q", "a.ts", "b.ts");
+                },
+              ],
               [
                 "me",
                 (_, write) => {
@@ -1340,7 +1414,7 @@ for (const [runtime, startServer] of [
             ]
           );
           expect(
-            patch.match(/^(?:rename to|new file mode) .*$/gmu)?.sort()
+            patch.match(/^(?:rename to|new file mode) .*$/gmu)?.toSorted()
           ).toEqual([
             "new file mode 100644",
             "new file mode 100644",
@@ -1354,14 +1428,14 @@ for (const [runtime, startServer] of [
             });
             try {
               const found: Record<string, unknown> = {};
-              for (const symbol of [
+              for await (const symbol of inOrder([
                 "ghostOriginal",
                 "ghostRenamed",
                 "ghostMoved",
                 "brandNewA",
                 "brandNewB",
-              ]) {
-                const ask = {
+              ])) {
+                const localASK = {
                   symbol,
                   filePath: "a.ts",
                   line: 1,
@@ -1369,23 +1443,30 @@ for (const [runtime, startServer] of [
                   side: "new",
                   language: "typescript",
                 };
+                const response22 = await post(
+                  `${server.url}/api/code-nav/resolve`,
+                  localASK
+                );
                 const {
                   definitions,
                   references,
                   complete,
                   unsearchedFiles = 0,
                   searchScope,
-                } = await (
-                  await post(`${server.url}/api/code-nav/resolve`, ask)
-                ).json();
-                const { definition } = await (
-                  await post(`${server.url}/api/code-nav/hover`, ask)
-                ).json();
+                } = fields(await response22.json());
+                const response23 = await post(
+                  `${server.url}/api/code-nav/hover`,
+                  localASK
+                );
+                const { definition } = fields(await response23.json());
                 found[symbol] = [
-                  [...definitions, ...references].map(
-                    (hit: any) => `${hit.filePath}:${hit.line}`
+                  [...rows(definitions), ...rows(references)].map(
+                    (hit: Record<string, unknown>) =>
+                      `${String(hit.filePath)}:${String(hit.line)}`
                   ),
-                  definition?.signature ?? null,
+                  definition === null
+                    ? null
+                    : (fields(definition).signature ?? null),
                   complete,
                   unsearchedFiles,
                   searchScope,
@@ -1396,13 +1477,6 @@ for (const [runtime, startServer] of [
               server.stop();
             }
           };
-          const expected = (scope: string) => ({
-            ghostOriginal: [[], null, true, 0, scope],
-            ghostRenamed: [[], null, true, 0, scope],
-            ghostMoved: [[], null, true, 0, scope],
-            brandNewA: [["a.ts:1"], "function brandNewA() {}", true, 0, scope],
-            brandNewB: [["b.ts:1"], "function brandNewB() {}", true, 0, scope],
-          });
           expect(await answers(tempDir())).toEqual(expected("patch"));
           expect(await answers(root)).toEqual(expected("head"));
           // Not applied: the files are on disk under the names they gave up.
@@ -1435,7 +1509,12 @@ for (const [runtime, startServer] of [
                   write("a.ts", `function oldEdited() {}\n${padding}`);
                 },
               ],
-              ["colleague", (git) => git(...takeAway)],
+              [
+                "colleague",
+                (git) => {
+                  git(...takeAway);
+                },
+              ],
               [
                 "me",
                 (_, write) => {
@@ -1453,9 +1532,8 @@ for (const [runtime, startServer] of [
               "a.ts:1 definition function brandNew() {}",
             ]);
             expect(await find("oldEdited")).toEqual([...edited]);
-            expect((await read("a.ts")).newContent).toBe(
-              "function brandNew() {}\n"
-            );
+            const result13 = await read("a.ts");
+            expect(result13.newContent).toBe("function brandNew() {}\n");
           });
         }
       );
@@ -1464,8 +1542,6 @@ for (const [runtime, startServer] of [
     test.if(hasRipgrep)(
       "a `git log` of two merged branches shows the version of the newer commit",
       async () => {
-        const lines = (first: string, last: string) =>
-          `${first}();\n${"step();\n".repeat(20)}${last}();\n`;
         const { root, patch } = repoAndDiff(
           { "a.ts": lines("a", "a"), "z.ts": lines("z", "z") },
           (git, write) => {
@@ -1490,7 +1566,8 @@ for (const [runtime, startServer] of [
           "    mainline",
         ]);
         await review(root, patch, async (find, read) => {
-          expect((await read("z.ts")).newContent).toBe(lines("z", "feature"));
+          const result14 = await read("z.ts");
+          expect(result14.newContent).toBe(lines("z", "feature"));
           expect(await find("feature")).toEqual([
             "z.ts:22 reference feature();",
           ]);
@@ -1504,13 +1581,14 @@ for (const [runtime, startServer] of [
     test("without a checkout there is no file to read", async () => {
       const server = await start();
       try {
-        expect(
-          (await fetch(`${server.url}/api/code-nav/file?path=src/pay.ts`))
-            .status
-        ).toBe(400);
-        expect(
-          (await fetch(`${server.url}/api/file-content?path=src/pay.ts`)).status
-        ).toBe(400);
+        const response24 = await fetch(
+          `${server.url}/api/code-nav/file?path=src/pay.ts`
+        );
+        expect(response24.status).toBe(400);
+        const response25 = await fetch(
+          `${server.url}/api/file-content?path=src/pay.ts`
+        );
+        expect(response25.status).toBe(400);
       } finally {
         server.stop();
       }

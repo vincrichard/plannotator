@@ -1,3 +1,11 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 /**
  * Endpoint wiring for durable guide persistence (#1112), against BOTH server
  * runtimes (Bun packages/server/review.ts and the Pi mirror
@@ -18,18 +26,9 @@
  * Requires `bash apps/pi-extension/vendor.sh` to have been run (same as the
  * other cross-runtime tests).
  */
-
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  test,
-} from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { decompress } from "@plannotator/shared/compress";
 import { decrypt } from "@plannotator/shared/crypto";
@@ -48,9 +47,13 @@ import {
   updateGuideShare,
 } from "@plannotator/shared/guide-store";
 import type { SavedGuideEnvelope } from "@plannotator/shared/guide-store";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const SPA_HTML = "<!doctype html><html><body>SPA fallback</body></html>";
 
@@ -75,16 +78,11 @@ const envelope = (
   ...overrides,
 });
 
-interface RunningServer {
-  readonly url: string;
-  stop(): void;
-}
-
 const serverCases = [
   {
     name: "Bun review",
-    start: () =>
-      startBunReviewServer({
+    start: async () =>
+      await startBunReviewServer({
         rawPatch: "",
         gitRef: "HEAD",
         origin: "claude-code",
@@ -93,8 +91,8 @@ const serverCases = [
   },
   {
     name: "Pi review",
-    start: () =>
-      startPiReviewServer({
+    start: async () =>
+      await startPiReviewServer({
         rawPatch: "",
         gitRef: "HEAD",
         origin: "pi",
@@ -161,23 +159,28 @@ for (const serverCase of serverCases) {
         // GET /api/guides — the seeded guide is listed with progress + moved.
         const listRes = await fetch(`${server.url}/api/guides`);
         expect(listRes.status).toBe(200);
-        const list = (await listRes.json()) as Record<string, unknown>[];
+        const list = z
+          .record(z.string(), z.unknown())
+          .array()
+          .parse(await listRes.json());
         expect(list.length).toBe(1);
-        expect(list[0].id).toBe("1000-persisted-guide");
-        expect(list[0].label).toBe("feature/x");
-        expect(list[0].title).toBe(GUIDE.title);
-        expect(list[0].progress).toEqual({ reviewed: 0, total: 2 });
+        expect(defined(list[0]).id).toBe("1000-persisted-guide");
+        expect(defined(list[0]).label).toBe("feature/x");
+        expect(defined(list[0]).title).toBe(GUIDE.title);
+        expect(defined(list[0]).progress).toEqual({ reviewed: 0, total: 2 });
         // no headSha stored → never flagged
-        expect(list[0].moved).toBe(false);
+        expect(defined(list[0]).moved).toBe(false);
 
         // GET /api/guide/saved:{id} — full guide + reviewed + saved/moved.
         const getRes = await fetch(
           `${server.url}/api/guide/saved:1000-persisted-guide`
         );
         expect(getRes.status).toBe(200);
-        const data = (await getRes.json()) as Record<string, unknown>;
+        const data = z
+          .record(z.string(), z.unknown())
+          .parse(await getRes.json());
         expect(data.title).toBe(GUIDE.title);
-        expect((data.sections as unknown[]).length).toBe(2);
+        expect(z.unknown().array().parse(data.sections).length).toBe(2);
         expect(data.reviewed).toEqual([false, false]);
         expect(data.saved).toBe(true);
         expect(data.moved).toBe(false);
@@ -198,10 +201,9 @@ for (const serverCase of serverCases) {
           }
         );
         expect(putRes.status).toBe(200);
-        expect(loadGuide(repoKey, "1000-persisted-guide")!.reviewed).toEqual([
-          true,
-          false,
-        ]);
+        expect(
+          defined(loadGuide(repoKey, "1000-persisted-guide")).reviewed
+        ).toEqual([true, false]);
       } finally {
         server.stop();
       }
@@ -209,9 +211,12 @@ for (const serverCase of serverCases) {
       // Server restart — the reviewed state survives on the new session.
       server = await serverCase.start();
       try {
-        const data = (await (
-          await fetch(`${server.url}/api/guide/saved:1000-persisted-guide`)
-        ).json()) as Record<string, unknown>;
+        const response = await fetch(
+          `${server.url}/api/guide/saved:1000-persisted-guide`
+        );
+        const data = z
+          .record(z.string(), z.unknown())
+          .parse(await response.json());
         expect(data.reviewed).toEqual([true, false]);
 
         // DELETE /api/guides/:id removes it; a repeat delete 404s.
@@ -226,9 +231,11 @@ for (const serverCase of serverCases) {
           { method: "DELETE" }
         );
         expect(delAgain.status).toBe(404);
-        const listAfter = (await (
-          await fetch(`${server.url}/api/guides`)
-        ).json()) as unknown[];
+        const response2 = await fetch(`${server.url}/api/guides`);
+        const listAfter = z
+          .unknown()
+          .array()
+          .parse(await response2.json());
         expect(listAfter).toEqual([]);
       } finally {
         server.stop();
@@ -267,11 +274,13 @@ for (const serverCase of serverCases) {
           `${server.url}/api/guide/saved:1000-exportable/export-info`
         );
         expect(info.status).toBe(200);
-        const infoBody = (await info.json()) as {
-          bytes: number;
-          filename: string;
-          languages: string[];
-        };
+        const infoBody = z
+          .looseObject({
+            bytes: z.number(),
+            filename: z.string(),
+            languages: z.string().array(),
+          })
+          .parse(await info.json());
         expect(infoBody.filename).toBe("guided-review-persisted-guide.html");
         expect(infoBody.languages).toEqual(["typescript"]);
         expect(infoBody.bytes).toBeGreaterThan(1000);
@@ -291,10 +300,13 @@ for (const serverCase of serverCases) {
         );
         expect(html.length).toBeLessThan(20_000);
         // The embedded snapshot is exactly the saved guide + the retained diff + provenance.
-        const embedded = new RegExp(
-          `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`
-        ).exec(html)![1];
-        const parsed = parseGuideSnapshotJson(embedded);
+        const [, embedded] = defined(
+          new RegExp(
+            `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`,
+            "u"
+          ).exec(html)
+        );
+        const parsed = parseGuideSnapshotJson(defined(embedded));
         expect(parsed.ok).toBe(true);
         if (parsed.ok) {
           expect(parsed.value.review.rawPatch).toBe(patch);
@@ -318,16 +330,17 @@ for (const serverCase of serverCases) {
           `${server.url}/api/guide/saved:1000-legacy/export`
         );
         expect(legacy.status).toBe(404);
-        expect(((await legacy.json()) as { error: string }).error).toContain(
-          "not retained"
+        expect(
+          z.looseObject({ error: z.string() }).parse(await legacy.json()).error
+        ).toContain("not retained");
+        const response3 = await fetch(
+          `${server.url}/api/guide/saved:2000-nope/export-info`
         );
-        expect(
-          (await fetch(`${server.url}/api/guide/saved:2000-nope/export-info`))
-            .status
-        ).toBe(404);
-        expect(
-          (await fetch(`${server.url}/api/guide/live-unknown/export`)).status
-        ).toBe(404);
+        expect(response3.status).toBe(404);
+        const response4 = await fetch(
+          `${server.url}/api/guide/live-unknown/export`
+        );
+        expect(response4.status).toBe(404);
       } finally {
         server.stop();
       }
@@ -385,7 +398,7 @@ for (const serverCase of serverCases) {
           const u = new URL(req.url);
           if (u.pathname === "/api/g" && req.method === "POST") {
             uploads.push({
-              body: (await req.json()) as Record<string, unknown>,
+              body: z.record(z.string(), z.unknown()).parse(await req.json()),
             });
             return Response.json(
               {
@@ -396,9 +409,12 @@ for (const serverCase of serverCases) {
               { status: 201 }
             );
           }
-          const m = /^\/api\/g\/([^/]+)$/u.exec(u.pathname);
+          const m = /^\/api\/g\/(?<capture1>[^/]+)$/u.exec(u.pathname);
           if (m && req.method === "DELETE") {
-            deletes.push({ id: m[1], auth: req.headers.get("authorization") });
+            deletes.push({
+              id: defined(m[1]),
+              auth: req.headers.get("authorization"),
+            });
             return new Response(null, { status: deleteStatus });
           }
           return new Response("nope", { status: 404 });
@@ -416,11 +432,12 @@ for (const serverCase of serverCases) {
       };
       try {
         // Nothing shared yet.
-        const infoBefore = (await (
-          await fetch(
-            `${server.url}/api/guide/saved:1000-exportable/share-info`
-          )
-        ).json()) as Record<string, unknown>;
+        const response5 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share-info`
+        );
+        const infoBefore = z
+          .record(z.string(), z.unknown())
+          .parse(await response5.json());
         expect(infoBefore).toEqual({
           enabled: true,
           serviceUrl: `http://127.0.0.1:${host.port}`,
@@ -442,53 +459,53 @@ for (const serverCase of serverCases) {
         expect(uploads.length).toBe(0);
 
         // Bad bodies are 400s.
-        expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:1000-exportable/share`, {
-              method: "POST",
-              headers: jsonHeaders,
-              body: "not json",
-            })
-          ).status
-        ).toBe(400);
-        expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:1000-exportable/share`, {
-              method: "POST",
-              headers: jsonHeaders,
-              body: JSON.stringify({ ttlSeconds: -1 }),
-            })
-          ).status
-        ).toBe(400);
-        expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:1000-exportable/share`, {
-              method: "POST",
-              headers: jsonHeaders,
-              body: JSON.stringify({ public: "yes" }),
-            })
-          ).status
-        ).toBe(400);
+        const response6 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share`,
+          {
+            method: "POST",
+            headers: jsonHeaders,
+            body: "not json",
+          }
+        );
+        expect(response6.status).toBe(400);
+        const response7 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share`,
+          {
+            method: "POST",
+            headers: jsonHeaders,
+            body: JSON.stringify({ ttlSeconds: -1 }),
+          }
+        );
+        expect(response7.status).toBe(400);
+        const response8 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share`,
+          {
+            method: "POST",
+            headers: jsonHeaders,
+            body: JSON.stringify({ public: "yes" }),
+          }
+        );
+        expect(response8.status).toBe(400);
 
         // Not exportable → 404, no upload.
-        expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:1000-legacy/share`, {
-              method: "POST",
-              headers: jsonHeaders,
-              body: "{}",
-            })
-          ).status
-        ).toBe(404);
-        expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:2000-nope/share`, {
-              method: "POST",
-              headers: jsonHeaders,
-              body: "{}",
-            })
-          ).status
-        ).toBe(404);
+        const response9 = await fetch(
+          `${server.url}/api/guide/saved:1000-legacy/share`,
+          {
+            method: "POST",
+            headers: jsonHeaders,
+            body: "{}",
+          }
+        );
+        expect(response9.status).toBe(404);
+        const response10 = await fetch(
+          `${server.url}/api/guide/saved:2000-nope/share`,
+          {
+            method: "POST",
+            headers: jsonHeaders,
+            body: "{}",
+          }
+        );
+        expect(response10.status).toBe(404);
         expect(uploads.length).toBe(0);
 
         // Encrypted by default: the host stores ciphertext; the URL carries the key; the envelope remembers the link.
@@ -497,14 +514,16 @@ for (const serverCase of serverCases) {
           { method: "POST", headers: jsonHeaders, body: JSON.stringify({}) }
         );
         expect(shareRes.status).toBe(200);
-        const shared = (await shareRes.json()) as {
-          id: string;
-          url: string;
-          deleteToken: string;
-          expiresAt?: string;
-          bytes: number;
-          recorded: boolean;
-        };
+        const shared = z
+          .looseObject({
+            id: z.string(),
+            url: z.string(),
+            deleteToken: z.string(),
+            expiresAt: z.string().optional(),
+            bytes: z.number(),
+            recorded: z.boolean(),
+          })
+          .parse(await shareRes.json());
         expect(shared.id).toBe("HostId0123456789abcdef");
         expect(shared.deleteToken).toBe("host-del-tok");
         // The saved envelope took the record, so this Plannotator can remove the link later.
@@ -515,20 +534,22 @@ for (const serverCase of serverCases) {
           )
         ).toBe(true);
         expect(uploads.length).toBe(1);
-        const upload = uploads[0].body as {
-          mode: string;
-          data: string;
-          viewer: Record<string, unknown>;
-          ttlSeconds?: number;
-        };
+        const upload = z
+          .looseObject({
+            mode: z.string(),
+            data: z.string(),
+            viewer: z.record(z.string(), z.unknown()),
+            ttlSeconds: z.number().optional(),
+          })
+          .parse(defined(uploads[0]).body);
         expect(upload.mode).toBe("encrypted");
         expect(upload.ttlSeconds).toBeUndefined();
         expect(typeof upload.viewer.js).toBe("string");
         expect("baseUrl" in upload.viewer).toBe(false);
         expect(shared.bytes).toBe(upload.data.length);
-        const key = new URLSearchParams(new URL(shared.url).hash.slice(1)).get(
-          "key"
-        )!;
+        const key = defined(
+          new URLSearchParams(new URL(shared.url).hash.slice(1)).get("key")
+        );
         const restored = parseGuideSnapshot(
           await decompress(await decrypt(upload.data, key))
         );
@@ -536,7 +557,9 @@ for (const serverCase of serverCases) {
         if (restored.ok) {
           expect(restored.value.review.rawPatch).toBe(patch);
         }
-        const record = loadGuide(repoKey, "1000-exportable")!.share!;
+        const record = defined(
+          defined(loadGuide(repoKey, "1000-exportable")).share
+        );
         expect(record).toMatchObject({
           id: "HostId0123456789abcdef",
           url: shared.url,
@@ -545,11 +568,16 @@ for (const serverCase of serverCases) {
         });
         expect(Number.isNaN(Date.parse(record.createdAt))).toBe(false);
 
-        const infoAfter = (await (
-          await fetch(
-            `${server.url}/api/guide/saved:1000-exportable/share-info`
-          )
-        ).json()) as { existing?: { url: string; createdAt: string } };
+        const response11 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share-info`
+        );
+        const infoAfter = z
+          .looseObject({
+            existing: z
+              .looseObject({ url: z.string(), createdAt: z.string() })
+              .optional(),
+          })
+          .parse(await response11.json());
         expect(infoAfter.existing).toEqual({
           url: shared.url,
           createdAt: record.createdAt,
@@ -566,21 +594,24 @@ for (const serverCase of serverCases) {
           }
         );
         expect(again.status).toBe(409);
-        expect(((await again.json()) as { url: string }).url).toBe(shared.url);
+        expect(
+          z.looseObject({ url: z.string() }).parse(await again.json()).url
+        ).toBe(shared.url);
         expect(uploads.length).toBe(1);
-        expect(loadGuide(repoKey, "1000-exportable")!.share!.deleteToken).toBe(
-          "host-del-tok"
-        );
+        expect(
+          defined(defined(loadGuide(repoKey, "1000-exportable")).share)
+            .deleteToken
+        ).toBe("host-del-tok");
 
         // Cross-origin DELETE is refused; a same-origin DELETE removes on the host and forgets the link.
-        expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:1000-exportable/share`, {
-              method: "DELETE",
-              headers: { Origin: "http://evil.example" },
-            })
-          ).status
-        ).toBe(403);
+        const response12 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share`,
+          {
+            method: "DELETE",
+            headers: { Origin: "http://evil.example" },
+          }
+        );
+        expect(response12.status).toBe(403);
         const del = await fetch(
           `${server.url}/api/guide/saved:1000-exportable/share`,
           { method: "DELETE", headers: { Origin: sameOrigin } }
@@ -589,22 +620,24 @@ for (const serverCase of serverCases) {
         expect(deletes).toEqual([
           { id: "HostId0123456789abcdef", auth: "Bearer host-del-tok" },
         ]);
-        expect(loadGuide(repoKey, "1000-exportable")!.share).toBeUndefined();
         expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:1000-exportable/share`, {
-              method: "DELETE",
-              headers: { Origin: sameOrigin },
-            })
-          ).status
-        ).toBe(404);
-        expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:2000-nope/share`, {
-              method: "DELETE",
-            })
-          ).status
-        ).toBe(404);
+          defined(loadGuide(repoKey, "1000-exportable")).share
+        ).toBeUndefined();
+        const response13 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share`,
+          {
+            method: "DELETE",
+            headers: { Origin: sameOrigin },
+          }
+        );
+        expect(response13.status).toBe(404);
+        const response14 = await fetch(
+          `${server.url}/api/guide/saved:2000-nope/share`,
+          {
+            method: "DELETE",
+          }
+        );
+        expect(response14.status).toBe(404);
 
         // public + ttl → plain upload with ttlSeconds.
         const publicRes = await fetch(
@@ -616,18 +649,20 @@ for (const serverCase of serverCases) {
           }
         );
         expect(publicRes.status).toBe(200);
-        const publicUpload = uploads[1].body as {
-          mode: string;
-          data: string;
-          ttlSeconds?: number;
-        };
+        const publicUpload = z
+          .looseObject({
+            mode: z.string(),
+            data: z.string(),
+            ttlSeconds: z.number().optional(),
+          })
+          .parse(defined(uploads[1]).body);
         expect(publicUpload.mode).toBe("plain");
         expect(publicUpload.ttlSeconds).toBe(3600);
         const plainParsed = parseGuideSnapshotJson(publicUpload.data);
         expect(plainParsed.ok).toBe(true);
-        expect(((await publicRes.json()) as { url: string }).url).not.toContain(
-          "#key="
-        );
+        expect(
+          z.looseObject({ url: z.string() }).parse(await publicRes.json()).url
+        ).not.toContain("#key=");
 
         // Removal goes to the host the link was created on, not the configured
         // one: a record from another shell (a different PLANNOTATOR_GUIDE_SHARE_URL)
@@ -638,33 +673,36 @@ for (const serverCase of serverCases) {
           port: 0,
           hostname: "127.0.0.1",
           fetch(req) {
-            const m = /^\/api\/g\/([^/]+)$/u.exec(new URL(req.url).pathname);
+            const m = /^\/api\/g\/(?<capture1>[^/]+)$/u.exec(
+              new URL(req.url).pathname
+            );
             if (m && req.method === "DELETE") {
-              otherDeletes.push(m[1]);
+              otherDeletes.push(defined(m[1]));
               return new Response(null, { status: 204 });
             }
             return new Response("nope", { status: 404 });
           },
         });
         try {
-          const current = loadGuide(repoKey, "1000-exportable")!.share!;
+          const current = defined(
+            defined(loadGuide(repoKey, "1000-exportable")).share
+          );
           updateGuideShare(repoKey, "1000-exportable", {
             ...current,
             serviceUrl: `http://127.0.0.1:${otherHost.port}`,
           });
-          expect(
-            (
-              await fetch(
-                `${server.url}/api/guide/saved:1000-exportable/share`,
-                { method: "DELETE", headers: { Origin: sameOrigin } }
-              )
-            ).status
-          ).toBe(204);
+          const response15 = await fetch(
+            `${server.url}/api/guide/saved:1000-exportable/share`,
+            { method: "DELETE", headers: { Origin: sameOrigin } }
+          );
+          expect(response15.status).toBe(204);
           expect(otherDeletes).toEqual(["HostId0123456789abcdef"]);
           expect(deletes.length).toBe(1);
-          expect(loadGuide(repoKey, "1000-exportable")!.share).toBeUndefined();
+          expect(
+            defined(loadGuide(repoKey, "1000-exportable")).share
+          ).toBeUndefined();
         } finally {
-          otherHost.stop(true);
+          await otherHost.stop(true);
         }
 
         // Every body field is optional, so no body at all shares with the defaults.
@@ -673,40 +711,47 @@ for (const serverCase of serverCases) {
           { method: "POST", headers: { Origin: sameOrigin } }
         );
         expect(bare.status).toBe(200);
-        expect((uploads[2].body as { mode: string }).mode).toBe("encrypted");
+        expect(
+          z.looseObject({ mode: z.string() }).parse(defined(uploads[2]).body)
+            .mode
+        ).toBe("encrypted");
 
         // A link the host already forgot (expired) is still cleared locally.
-        expect(loadGuide(repoKey, "1000-exportable")!.share).toBeDefined();
-        deleteStatus = 404;
         expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:1000-exportable/share`, {
-              method: "DELETE",
-            })
-          ).status
-        ).toBe(204);
-        expect(loadGuide(repoKey, "1000-exportable")!.share).toBeUndefined();
+          defined(loadGuide(repoKey, "1000-exportable")).share
+        ).toBeDefined();
+        deleteStatus = 404;
+        const response16 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share`,
+          {
+            method: "DELETE",
+          }
+        );
+        expect(response16.status).toBe(204);
+        expect(
+          defined(loadGuide(repoKey, "1000-exportable")).share
+        ).toBeUndefined();
         deleteStatus = 204;
 
         // Deleting a saved guide takes its link down with it (the envelope
         // held the only copy of the delete token).
-        expect(
-          (
-            await fetch(`${server.url}/api/guide/saved:1000-exportable/share`, {
-              method: "POST",
-              headers: jsonHeaders,
-              body: "{}",
-            })
-          ).status
-        ).toBe(200);
+        const response17 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share`,
+          {
+            method: "POST",
+            headers: jsonHeaders,
+            body: "{}",
+          }
+        );
+        expect(response17.status).toBe(200);
         const deletesBefore = deletes.length;
-        expect(
-          (
-            await fetch(`${server.url}/api/guides/1000-exportable`, {
-              method: "DELETE",
-            })
-          ).status
-        ).toBe(200);
+        const response18 = await fetch(
+          `${server.url}/api/guides/1000-exportable`,
+          {
+            method: "DELETE",
+          }
+        );
+        expect(response18.status).toBe(200);
         expect(deletes.slice(deletesBefore)).toEqual([
           { id: "HostId0123456789abcdef", auth: "Bearer host-del-tok" },
         ]);
@@ -727,11 +772,12 @@ for (const serverCase of serverCases) {
         // Sharing disabled: share-info says so, POST is 403 and nothing is uploaded.
         const uploadsBefore = uploads.length;
         process.env.PLANNOTATOR_SHARE = "disabled";
-        const infoDisabled = (await (
-          await fetch(
-            `${server.url}/api/guide/saved:1000-exportable/share-info`
-          )
-        ).json()) as { enabled: boolean };
+        const response19 = await fetch(
+          `${server.url}/api/guide/saved:1000-exportable/share-info`
+        );
+        const infoDisabled = z
+          .looseObject({ enabled: z.boolean() })
+          .parse(await response19.json());
         expect(infoDisabled.enabled).toBe(false);
         const disabled = await fetch(
           `${server.url}/api/guide/saved:1000-exportable/share`,
@@ -743,19 +789,21 @@ for (const serverCase of serverCases) {
         delete process.env.PLANNOTATOR_SHARE;
 
         // Host down → 502 with a reason, and no record is written.
-        host.stop(true);
+        await host.stop(true);
         const down = await fetch(
           `${server.url}/api/guide/saved:1000-exportable/share`,
           { method: "POST", headers: jsonHeaders, body: "{}" }
         );
         expect(down.status).toBe(502);
-        expect(((await down.json()) as { error: string }).error).toContain(
-          "unreachable"
-        );
-        expect(loadGuide(repoKey, "1000-exportable")!.share).toBeUndefined();
+        expect(
+          z.looseObject({ error: z.string() }).parse(await down.json()).error
+        ).toContain("unreachable");
+        expect(
+          defined(loadGuide(repoKey, "1000-exportable")).share
+        ).toBeUndefined();
       } finally {
         server.stop();
-        host.stop(true);
+        await host.stop(true);
         if (previousShareUrl === undefined) {
           delete process.env.PLANNOTATOR_GUIDE_SHARE_URL;
         } else {

@@ -16,10 +16,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, parse } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder, fromCallback, attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import { t3HookCommand } from "@plannotator/shared/t3-hook-command";
+import { z } from "zod";
 
+import { nonEmpty } from "./path-utils";
+import { defined } from "./test-values";
 import {
   formatPurgeWarning,
   runPlannotatorUninstall,
@@ -28,6 +33,8 @@ import {
   WINDOWS_SELF_DELETE_SCRIPT,
 } from "./uninstall";
 import type { UninstallEnvironment } from "./uninstall";
+
+const { dirname, join, parse } = nodePath;
 
 interface CommandCall {
   command: string;
@@ -116,10 +123,8 @@ describe("Windows PATH scripts", () => {
       remove: "Write-Output (ConvertTo-Json",
       restore: "Write-Output 'PLANNOTATOR_PATH_RESTORED'",
     } as const;
-    for (const [name, script] of Object.entries(scripts) as [
-      keyof typeof scripts,
-      string,
-    ][]) {
+    for (const name of ["remove", "restore"] as const) {
+      const script = scripts[name];
       const writeIndex = script.indexOf("$k.SetValue(");
       const echoIndex = script.indexOf(echoes[name]);
       const broadcastIndex = script.indexOf("SendMessageTimeout(");
@@ -138,22 +143,22 @@ describe("Windows PATH scripts", () => {
   });
 
   const powershell =
-    Bun.which("pwsh") ||
-    Bun.which("pwsh.exe") ||
-    Bun.which("powershell.exe") ||
-    process.env.PLANNOTATOR_TEST_POWERSHELL ||
+    nonEmpty(Bun.which("pwsh")) ??
+    Bun.which("pwsh.exe") ??
+    Bun.which("powershell.exe") ??
+    process.env.PLANNOTATOR_TEST_POWERSHELL ??
     null;
 
-  test.skipIf(!powershell)(
+  test.skipIf(!hasValue(powershell))(
     "parse cleanly in a real PowerShell (no registry access)",
     async () => {
       // Parser.ParseInput only parses; nothing is executed, so this touches
       // neither the registry nor the environment. Runs on Windows CI and on
       // any dev box with pwsh.
-      for (const [name, script] of Object.entries(scripts)) {
+      for await (const [name, script] of inOrder(Object.entries(scripts))) {
         const proc = Bun.spawn(
           [
-            powershell!,
+            defined(powershell),
             "-NoProfile",
             "-NonInteractive",
             "-Command",
@@ -197,18 +202,22 @@ const createFixture = (
     env: {},
     which: () => null,
     runCommand: async (command, args, env) => {
-      commandCalls.push({ command, args, env });
-      return {
+      commandCalls.push({
+        command,
+        args,
+        ...(env === undefined ? {} : { env }),
+      });
+      return await Promise.resolve({
         exitCode: 0,
         timedOut: false,
         stdout: JSON.stringify(
           "C:\\Tools;C:\\Users\\fixture\\AppData\\Local\\plannotator;C:\\Windows;;"
         ),
-      };
+      });
     },
     scheduleWindowsSelfDelete: async (target, parent) => {
       scheduledDeletes.push({ target, parent });
-      return true;
+      return await Promise.resolve(true);
     },
     ...overrides,
   };
@@ -233,7 +242,9 @@ const writeJson = (filePath: string, value: unknown): void => {
 };
 
 const readJson = (filePath: string): Record<string, unknown> =>
-  JSON.parse(readFileSync(filePath, "utf-8")) as Record<string, unknown>;
+  z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(readFileSync(filePath, "utf-8")));
 
 const snapshotTree = (root: string): string[] => {
   const snapshot: string[] = [];
@@ -245,7 +256,7 @@ const snapshotTree = (root: string): string[] => {
     }
     if (stat.isDirectory()) {
       snapshot.push(`dir:${relativePath}`);
-      for (const entry of readdirSync(path).sort()) {
+      for (const entry of readdirSync(path).toSorted()) {
         visit(join(path, entry), join(relativePath, entry));
       }
       return;
@@ -288,8 +299,10 @@ const startFakeT3Worker = async (dataDir: string) => {
     stderr: "ignore",
   });
   const deadline = Date.now() + 10_000;
-  while (!existsSync(join(directory, "daemon.json")) && Date.now() < deadline) {
-    await new Promise((resolve) => {
+  for await (const _ of attempts(
+    () => !existsSync(join(directory, "daemon.json")) && Date.now() < deadline
+  )) {
+    await fromCallback((resolve) => {
       setTimeout(resolve, 20);
     });
   }
@@ -1406,7 +1419,7 @@ describe("purge uninstall", () => {
         runCommand: async () => {
           renameSync(fixture.dataDir, validatedDirectory);
           symlinkSync(replacementTarget, fixture.dataDir, "dir");
-          return { exitCode: 0, timedOut: false };
+          return await Promise.resolve({ exitCode: 0, timedOut: false });
         },
       }
     );
@@ -1474,7 +1487,7 @@ describe("purge uninstall", () => {
       },
     ] as const;
 
-    for (const safetyCase of cases) {
+    for await (const safetyCase of inOrder(cases)) {
       const fixture = createFixture();
       const binary = join(fixture.homeDir, ".local", "bin", "plannotator");
       writeText(binary);
@@ -1612,8 +1625,12 @@ describe("host and platform integrations", () => {
         ...fixture.environment,
         which: (command) => (command === "pi" ? "/fake/pi" : null),
         runCommand: async (command, args, env) => {
-          fixture.commandCalls.push({ command, args, env });
-          return { exitCode: 23, timedOut: false };
+          fixture.commandCalls.push({
+            command,
+            args,
+            ...(env === undefined ? {} : { env }),
+          });
+          return await Promise.resolve({ exitCode: 23, timedOut: false });
         },
       }
     );
@@ -1820,7 +1837,8 @@ describe("host and platform integrations", () => {
         execPath: currentExe,
         env: { LOCALAPPDATA: localAppData },
         which: () => "C:\\Windows\\powershell.exe",
-        runCommand: async () => ({ exitCode: 1, timedOut: false }),
+        runCommand: async () =>
+          await Promise.resolve({ exitCode: 1, timedOut: false }),
       }
     );
 
@@ -1846,7 +1864,8 @@ describe("host and platform integrations", () => {
         execPath: currentExe,
         env: { LOCALAPPDATA: localAppData },
         which: () => "C:\\Windows\\powershell.exe",
-        runCommand: async () => ({ exitCode: 3, timedOut: false }),
+        runCommand: async () =>
+          await Promise.resolve({ exitCode: 3, timedOut: false }),
       }
     );
 
@@ -1875,7 +1894,8 @@ describe("host and platform integrations", () => {
         env: { LOCALAPPDATA: localAppData },
         which: () => "C:\\Windows\\powershell.exe",
         // Killed before the script echoed anything: the edit is unproven.
-        runCommand: async () => ({ exitCode: 124, timedOut: true, stdout: "" }),
+        runCommand: async () =>
+          await Promise.resolve({ exitCode: 124, timedOut: true, stdout: "" }),
       }
     );
 
@@ -1904,11 +1924,12 @@ describe("host and platform integrations", () => {
         which: () => "C:\\Windows\\powershell.exe",
         // The script echoes the original PATH only after the registry write,
         // so an echo followed by a kill means only the broadcast stalled.
-        runCommand: async () => ({
-          exitCode: 124,
-          timedOut: true,
-          stdout: `${JSON.stringify(originalPath)}\n`,
-        }),
+        runCommand: async () =>
+          await Promise.resolve({
+            exitCode: 124,
+            timedOut: true,
+            stdout: `${JSON.stringify(originalPath)}\n`,
+          }),
       }
     );
 
@@ -1939,11 +1960,12 @@ describe("host and platform integrations", () => {
         // A native fault inside Add-Type / SendMessageTimeout is not
         // catchable and ends the process with an NTSTATUS code; the echo
         // already on stdout still proves the write completed.
-        runCommand: async () => ({
-          exitCode: -1_073_741_819,
-          timedOut: false,
-          stdout: `${JSON.stringify(originalPath)}\n`,
-        }),
+        runCommand: async () =>
+          await Promise.resolve({
+            exitCode: -1_073_741_819,
+            timedOut: false,
+            stdout: `${JSON.stringify(originalPath)}\n`,
+          }),
       }
     );
 
@@ -1960,10 +1982,10 @@ describe("host and platform integrations", () => {
   });
 
   test("treats a restore that printed its sentinel as completed however the process ended", async () => {
-    for (const ending of [
+    for await (const ending of inOrder([
       { exitCode: 124, timedOut: true, needle: "timed out" },
       { exitCode: -1_073_741_819, timedOut: false, needle: "exit -1073741819" },
-    ]) {
+    ])) {
       const fixture = createFixture();
       const localAppData = join(fixture.homeDir, "AppData", "Local");
       const currentExe = join(localAppData, "plannotator", "plannotator.exe");
@@ -1981,21 +2003,21 @@ describe("host and platform integrations", () => {
           runCommand: async () => {
             commandCount += 1;
             if (commandCount === 1) {
-              return {
+              return await Promise.resolve({
                 exitCode: 0,
                 timedOut: false,
                 stdout: JSON.stringify(
                   `C:\\Before;${dirname(currentExe)};C:\\After;;`
                 ),
-              };
+              });
             }
-            return {
+            return await Promise.resolve({
               exitCode: ending.exitCode,
               timedOut: ending.timedOut,
               stdout: "PLANNOTATOR_PATH_RESTORED\r\n",
-            };
+            });
           },
-          scheduleWindowsSelfDelete: async () => false,
+          scheduleWindowsSelfDelete: async () => await Promise.resolve(false),
         }
       );
 
@@ -2033,17 +2055,21 @@ describe("host and platform integrations", () => {
         runCommand: async () => {
           commandCount += 1;
           if (commandCount === 1) {
-            return {
+            return await Promise.resolve({
               exitCode: 0,
               timedOut: false,
               stdout: JSON.stringify(
                 `C:\\Before;${dirname(currentExe)};C:\\After;;`
               ),
-            };
+            });
           }
-          return { exitCode: 124, timedOut: true, stdout: "" };
+          return await Promise.resolve({
+            exitCode: 124,
+            timedOut: true,
+            stdout: "",
+          });
         },
-        scheduleWindowsSelfDelete: async () => false,
+        scheduleWindowsSelfDelete: async () => await Promise.resolve(false),
       }
     );
 
@@ -2069,7 +2095,7 @@ describe("host and platform integrations", () => {
         execPath: currentExe,
         env: { LOCALAPPDATA: localAppData },
         which: () => "C:\\Windows\\powershell.exe",
-        scheduleWindowsSelfDelete: async () => false,
+        scheduleWindowsSelfDelete: async () => await Promise.resolve(false),
       }
     );
 
@@ -2101,9 +2127,13 @@ describe("host and platform integrations", () => {
         env: { LOCALAPPDATA: localAppData },
         which: () => "C:\\Windows\\powershell.exe",
         runCommand: async (command, args, env) => {
-          fixture.commandCalls.push({ command, args, env });
+          fixture.commandCalls.push({
+            command,
+            args,
+            ...(env === undefined ? {} : { env }),
+          });
           commandCount += 1;
-          return {
+          return await Promise.resolve({
             exitCode: commandCount === 1 ? 0 : 1,
             timedOut: false,
             stdout:
@@ -2111,10 +2141,10 @@ describe("host and platform integrations", () => {
                 ? JSON.stringify(
                     `C:\\Before;${dirname(currentExe)};C:\\After;;`
                   )
-                : undefined,
-          };
+                : "",
+          });
         },
-        scheduleWindowsSelfDelete: async () => false,
+        scheduleWindowsSelfDelete: async () => await Promise.resolve(false),
       }
     );
 
@@ -2137,9 +2167,10 @@ describe("host and platform integrations", () => {
   });
 });
 
+const cursorFile = (fixture: Fixture) =>
+  join(fixture.homeDir, ".cursor", "mcp.json");
+
 describe("the Inbox's agent connections (inbox-agents.ts)", () => {
-  const cursorFile = (fixture: Fixture) =>
-    join(fixture.homeDir, ".cursor", "mcp.json");
   const ours = { command: "/old/bin/plannotator", args: ["inbox", "mcp"] };
 
   const seed = (fixture: Fixture): void => {
@@ -2171,9 +2202,9 @@ describe("the Inbox's agent connections (inbox-agents.ts)", () => {
       `MCP server plannotator-inbox from Cursor (${join("~", ".cursor", "mcp.json")}, that entry only)`
     );
     expect(
-      (readJson(cursorFile(fixture)).mcpServers as Record<string, unknown>)[
-        "plannotator-inbox"
-      ]
+      z
+        .record(z.string(), z.unknown())
+        .parse(readJson(cursorFile(fixture)).mcpServers)["plannotator-inbox"]
     ).toEqual(ours);
   });
 
@@ -2191,10 +2222,10 @@ describe("the Inbox's agent connections (inbox-agents.ts)", () => {
       mine: { command: "x" },
     });
     expect(
-      (
-        readJson(join(fixture.dataDir, "inbox", "agents.json"))
-          .agents as Record<string, unknown>
-      ).cursor
+      z
+        .record(z.string(), z.unknown())
+        .parse(readJson(join(fixture.dataDir, "inbox", "agents.json")).agents)
+        .cursor
     ).toBeUndefined();
   });
 

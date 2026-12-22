@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * The Inbox note in each agent's own instructions file (the approved
  * "inbox-agent-awareness" design, decision 5; HOOKS.md section 6.2).
@@ -26,11 +27,10 @@
  * line endings and mode, follow symlinks, are atomic, and are skipped when
  * nothing changes (agent-files.ts).
  */
-
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder } from "@plannotator/ai/types";
 import {
   INBOX_AGENT_LABELS,
   INBOX_NOTE_AGENT_IDS,
@@ -39,6 +39,7 @@ import type {
   InboxAgentNoteStatus,
   InboxNoteAgentId,
 } from "@plannotator/core/inbox-types";
+import { isRecord, hasValue, required } from "@plannotator/core/project";
 import { loadConfig, saveConfig } from "@plannotator/shared/config";
 import { inboxDir } from "@plannotator/shared/inbox/schema";
 
@@ -62,6 +63,8 @@ import {
   readInboxAgents,
 } from "./inbox-agents";
 import type { AgentEnvironment, ConnectOptions } from "./inbox-agents";
+
+const { basename, dirname, join } = nodePath;
 
 export const INBOX_NOTE_VERSION = 1;
 export const INBOX_NOTE_START = `<!-- plannotator-inbox:start v${INBOX_NOTE_VERSION} · added by Plannotator. Remove it in the Inbox's Settings or with \`plannotator uninstall\` -->`;
@@ -119,26 +122,28 @@ export const inboxAgentNotesPath = (dataDir: string): string =>
 
 export const readInboxAgentNotes = (dataDir: string): InboxAgentNotesFile => {
   try {
-    const parsed = JSON.parse(
+    const parsed: unknown = JSON.parse(
       readFileSync(inboxAgentNotesPath(dataDir), "utf-8")
-    ) as Partial<InboxAgentNotesFile>;
-    if (
-      parsed &&
-      parsed.v === 1 &&
-      parsed.notes &&
-      typeof parsed.notes === "object"
-    ) {
+    );
+    if (isRecord(parsed) && parsed.v === 1 && isRecord(parsed.notes)) {
       const notes: InboxAgentNotesFile["notes"] = {};
       for (const id of INBOX_NOTE_AGENT_IDS) {
-        const record = (parsed.notes as Record<string, unknown>)[id] as
-          | InboxAgentNoteRecord
-          | undefined;
+        const record = parsed.notes[id];
         if (
-          record &&
+          isRecord(record) &&
+          typeof record.created === "boolean" &&
+          typeof record.version === "number" &&
+          typeof record.at === "string" &&
           typeof record.path === "string" &&
           typeof record.block_sha256 === "string"
         ) {
-          notes[id] = record;
+          notes[id] = {
+            path: record.path,
+            created: record.created,
+            version: record.version,
+            block_sha256: record.block_sha256,
+            at: record.at,
+          };
         }
       }
       return { v: 1, notes };
@@ -193,12 +198,12 @@ const geminiContextFile = (e: AgentEnvironment): string => {
   const read = readAgentFile(join(geminiDir(e), "settings.json"));
   if (read.kind === "file") {
     try {
-      const { context } = JSON.parse(stripJsonComments(read.text)) as {
-        context?: { fileName?: unknown };
-      };
-      const name = Array.isArray(context?.fileName)
-        ? context?.fileName[0]
-        : context?.fileName;
+      const parsed: unknown = JSON.parse(stripJsonComments(read.text));
+      const fileName =
+        isRecord(parsed) && isRecord(parsed.context)
+          ? parsed.context.fileName
+          : undefined;
+      const name: unknown = Array.isArray(fileName) ? fileName[0] : fileName;
       if (typeof name === "string" && /^[^/\\]+$/u.test(name.trim())) {
         return name.trim();
       }
@@ -213,11 +218,12 @@ const geminiContextFile = (e: AgentEnvironment): string => {
 const claudeRulesFile = (e: AgentEnvironment): string =>
   join(claudeConfigDir(e), "rules", "plannotator-inbox.md");
 
+const exists = (path: string) => existsSync(path);
+
 export const noteTarget = (
   agent: InboxNoteAgentId,
   e: AgentEnvironment
 ): NoteTarget => {
-  const exists = (path: string) => existsSync(path);
   switch (agent) {
     case "claude-code": {
       return {
@@ -265,6 +271,9 @@ export const noteTarget = (
       const file = join(geminiDir(e), geminiContextFile(e));
       return { path: file, create: !exists(file), reason: null };
     }
+    default: {
+      throw new Error("Unexpected Inbox record");
+    }
   }
 };
 
@@ -286,8 +295,8 @@ const findBlock = (text: string): BlockFind => {
   if (starts.length === 0 && ends.length === 0) {
     return { kind: "none" };
   }
-  const start = starts[0];
-  const firstEnd = ends[0];
+  const [start] = starts;
+  const [firstEnd] = ends;
   if (
     starts.length !== 1 ||
     ends.length !== 1 ||
@@ -402,10 +411,12 @@ export const noteStatus = (
 ): InboxAgentNoteStatus => {
   const target = noteTarget(agent, e);
   const record = readInboxAgentNotes(dataDir).notes[agent];
-  const real = target.path ? resolved(target.path) : null;
+  const real = hasValue(target.path) ? resolved(target.path) : null;
   const linked =
-    target.path && real && real !== target.path ? displayPath(real, e) : null;
-  const shared = real ? sharers(agent, real, dataDir) : [];
+    hasValue(target.path) && hasValue(real) && real !== target.path
+      ? displayPath(real, e)
+      : null;
+  const shared = hasValue(real) ? sharers(agent, real, dataDir) : [];
   const base = {
     agent,
     path: displayPath(target.path, e),
@@ -415,7 +426,7 @@ export const noteStatus = (
     reason: null,
     shared_with: shared,
   };
-  if (!target.path) {
+  if (!hasValue(target.path)) {
     return { ...base, state: "unavailable", reason: target.reason };
   }
   const read = readAgentFile(target.path);
@@ -443,7 +454,7 @@ export const noteStatus = (
   if (read.kind === "missing") {
     return (
       elsewhere() ??
-      (target.reason
+      (hasValue(target.reason)
         ? { ...base, state: "unavailable", reason: target.reason }
         : { ...base, state: "absent" })
     );
@@ -504,7 +515,7 @@ const recordNote = (
   if (record) {
     file.notes[agent] = record;
   } else {
-    delete file.notes[agent];
+    Reflect.deleteProperty(file.notes, agent);
   }
   writeInboxAgentNotes(dataDir, file);
 };
@@ -526,7 +537,7 @@ export const addInboxNote = (
       path: shown,
     };
   }
-  if (!target.path) {
+  if (!hasValue(target.path)) {
     return {
       ok: false,
       agent,
@@ -543,7 +554,9 @@ export const addInboxNote = (
       path: shown,
     };
   }
-  if (read.kind === "missing" && (!target.create || target.reason)) {
+  const cannotCreate = () =>
+    read.kind === "missing" && (!target.create || hasValue(target.reason));
+  if (cannotCreate()) {
     return {
       ok: false,
       agent,
@@ -582,40 +595,43 @@ export const addInboxNote = (
       action = "updated";
     } else {
       // The person's edit: theirs to keep.
-      return { ok: true, agent, action: "kept-edited", path: shown! };
+      return { ok: true, agent, action: "kept-edited", path: required(shown) };
     }
   } else {
     next = appendBlock(original, nl);
     action = read.kind === "missing" ? "created" : "added";
   }
-  if (read.kind !== "file" || next !== original) {
-    try {
-      writeAgentFileAtomic(
-        read.target,
-        withBom(next, read.kind === "file" && read.bom),
-        read.kind === "file" ? read.mode : 0o644
-      );
-    } catch (error) {
-      return {
-        ok: false,
-        agent,
-        reason: `${shown} can't be written (${describeFsError(error)})`,
-        path: shown,
-      };
+  const persistNote = (): NoteChange => {
+    if (read.kind !== "file" || next !== original) {
+      try {
+        writeAgentFileAtomic(
+          read.target,
+          withBom(next, read.kind === "file" && read.bom),
+          read.kind === "file" ? read.mode : 0o644
+        );
+      } catch (error) {
+        return {
+          ok: false,
+          agent,
+          reason: `${shown} can't be written (${describeFsError(error)})`,
+          path: shown,
+        };
+      }
     }
-  }
-  recordNote(dataDir, agent, {
-    // The resolved path, so switching off and uninstall find the very file this wrote (a linked folder on the way).
-    path: resolved(read.target),
-    created:
-      action === "created" ||
-      notes[agent]?.created === true ||
-      (action === "shared" && owner?.created === true),
-    version: INBOX_NOTE_VERSION,
-    block_sha256: sha256(INBOX_NOTE_BLOCK),
-    at: now.toISOString(),
-  });
-  return { ok: true, agent, action, path: shown! };
+    recordNote(dataDir, agent, {
+      // The resolved path, so switching off and uninstall find the very file this wrote (a linked folder on the way).
+      path: resolved(read.target),
+      created:
+        action === "created" ||
+        notes[agent]?.created === true ||
+        (action === "shared" && owner?.created === true),
+      version: INBOX_NOTE_VERSION,
+      block_sha256: sha256(INBOX_NOTE_BLOCK),
+      at: now.toISOString(),
+    });
+    return { ok: true, agent, action, path: required(shown) };
+  };
+  return persistNote();
 };
 
 /**
@@ -630,7 +646,7 @@ export const removeInboxNote = (
   e: AgentEnvironment,
   path?: string
 ): NoteChange => {
-  if (path) {
+  if (hasValue(path)) {
     return removeNoteFrom(agent, dataDir, e, path);
   }
   // Switching off removes the note from the file the record names AND from the file the agent reads
@@ -642,7 +658,10 @@ export const removeInboxNote = (
     noteTarget(agent, e).path,
     ...candidatePaths(agent, e),
   ]) {
-    if (file && !files.some((known) => resolved(known) === resolved(file))) {
+    if (
+      hasValue(file) &&
+      !files.some((known) => resolved(known) === resolved(file))
+    ) {
       files.push(file);
     }
   }
@@ -675,12 +694,12 @@ export const removeInboxNote = (
   );
 };
 
-function removeNoteFrom(
+const removeNoteFrom = (
   agent: InboxNoteAgentId,
   dataDir: string,
   e: AgentEnvironment,
   path: string | undefined
-): NoteChange {
+): NoteChange => {
   const { notes } = readInboxAgentNotes(dataDir);
   const record = notes[agent];
   const file = path ?? record?.path ?? noteTarget(agent, e).path;
@@ -693,18 +712,18 @@ function removeNoteFrom(
       path: shown,
     };
   }
-  if (!file) {
+  if (!hasValue(file)) {
     return { ok: true, agent, action: "unchanged", path: "" };
   }
   const real = resolved(file);
   if (sharers(agent, real, dataDir).length > 0) {
     recordNote(dataDir, agent, null);
-    return { ok: true, agent, action: "kept-shared", path: shown! };
+    return { ok: true, agent, action: "kept-shared", path: required(shown) };
   }
   const read = readAgentFile(file);
   if (read.kind === "missing") {
     recordNote(dataDir, agent, null);
-    return { ok: true, agent, action: "unchanged", path: shown! };
+    return { ok: true, agent, action: "unchanged", path: required(shown) };
   }
   if (read.kind === "refused") {
     return {
@@ -725,17 +744,17 @@ function removeNoteFrom(
   }
   if (found.kind === "none") {
     recordNote(dataDir, agent, null);
-    return { ok: true, agent, action: "unchanged", path: shown! };
+    return { ok: true, agent, action: "unchanged", path: required(shown) };
   }
   const rest = stripBlock(read.text, found.start, found.end);
   const created =
-    (record?.created && record.path === resolved(read.target)) ||
+    (record?.created === true && record.path === resolved(read.target)) ||
     resolved(read.target) === resolved(claudeRulesFile(e));
   try {
     if (created && !rest.trim()) {
       rmSync(read.target, { force: true });
       recordNote(dataDir, agent, null);
-      return { ok: true, agent, action: "deleted", path: shown! };
+      return { ok: true, agent, action: "deleted", path: required(shown) };
     }
     writeAgentFileAtomic(read.target, withBom(rest, read.bom), read.mode);
   } catch (error) {
@@ -747,14 +766,14 @@ function removeNoteFrom(
     };
   }
   recordNote(dataDir, agent, null);
-  return { ok: true, agent, action: "removed", path: shown! };
-}
+  return { ok: true, agent, action: "removed", path: required(shown) };
+};
 
 /** Every file a note could be in for `agent` (for the uninstall scan when the record is gone). */
-function candidatePaths(
+const candidatePaths = (
   agent: InboxNoteAgentId,
   e: AgentEnvironment
-): string[] {
+): string[] => {
   switch (agent) {
     case "codex": {
       return [
@@ -774,12 +793,16 @@ function candidatePaths(
     case "opencode": {
       return [join(openCodeConfigDir(e), "AGENTS.md")];
     }
-    default: {
+    case "claude-code":
+    case "gemini": {
       const target = noteTarget(agent, e);
-      return target.path ? [target.path] : [];
+      return hasValue(target.path) ? [target.path] : [];
+    }
+    default: {
+      throw new Error("Unknown note agent");
     }
   }
-}
+};
 
 export interface NoteRemovalItem {
   agent: InboxNoteAgentId;
@@ -809,7 +832,7 @@ export const planInboxNoteRemoval = (
   const seen = new Set<string>();
   for (const agent of INBOX_NOTE_AGENT_IDS) {
     const paths = [records[agent]?.path, ...candidatePaths(agent, e)].filter(
-      (p): p is string => !!p
+      (p): p is string => hasValue(p)
     );
     for (const path of paths) {
       const read = readAgentFile(path);
@@ -822,7 +845,7 @@ export const planInboxNoteRemoval = (
         continue;
       }
       seen.add(real);
-      const shown = displayPath(path, e)!;
+      const shown = required(displayPath(path, e));
       if (found.kind === "damaged") {
         skipped.push(
           `the Plannotator section in ${shown} is damaged, so uninstall left it; fix or delete it by hand`
@@ -882,18 +905,18 @@ export const noteCandidateIds = async (
 ): Promise<InboxNoteAgentId[]> => {
   const e = options.environment;
   const failed = new Set(
-    readInboxAgents(options.dataDir).last_report?.failed.map((f) => f.agent) ??
-      []
+    readInboxAgents(options.dataDir).last_report?.failed.map((f) => f.agent)
   );
   const out: InboxNoteAgentId[] = [];
-  for (const id of INBOX_NOTE_AGENT_IDS) {
+  for await (const id of inOrder(INBOX_NOTE_AGENT_IDS)) {
     if (failed.has(id) || !agentSpec(id).detect(e)) {
       continue;
     }
     if (noteStatus(id, options.dataDir, e).state !== "absent") {
       continue;
     }
-    if ((await inboxAgentReach(id, options)).on) {
+    const result2 = await inboxAgentReach(id, options);
+    if (result2.on) {
       out.push(id);
     }
   }
@@ -946,12 +969,10 @@ export const notesAsked = async (
     (id) => base.includes(id) || holders.includes(id)
   );
   // Saved when it differs from the file: the 0.28.18 read, or a note that came another way (Settings, an older Inbox, by hand).
-  if (!recorded || asked.length !== recorded.length) {
-    if (recorded || asked.length > 0) {
-      saveConfig({
-        inboxAgentNotes: { ...loadConfig().inboxAgentNotes, asked },
-      });
-    }
+  if (asked.length !== (recorded?.length ?? 0)) {
+    saveConfig({
+      inboxAgentNotes: { ...loadConfig().inboxAgentNotes, asked },
+    });
   }
   return asked;
 };

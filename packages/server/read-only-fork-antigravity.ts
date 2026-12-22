@@ -1,3 +1,6 @@
+import { hasValue, isRecord } from "@plannotator/core/project";
+
+import { nonEmpty } from "./path-utils";
 import type { ForkAnswer } from "./read-only-fork";
 import { runJsonLines } from "./read-only-fork-process";
 
@@ -31,6 +34,13 @@ const childEnv = () =>
     )
   );
 
+const rpc = (rpcId: number, method: string, params: object) => ({
+  jsonrpc: "2.0",
+  id: rpcId,
+  method,
+  params,
+});
+
 /** Native ACP fork, then a print-mode turn on the fork under deny rules (ACP takes no settings). */
 export const antigravityAnswer: ForkAnswer = async (
   parent,
@@ -38,19 +48,14 @@ export const antigravityAnswer: ForkAnswer = async (
   prompt,
   signal,
   remember,
-  executable = "agy",
+  configuredExecutable,
   onActivity
 ) => {
+  const executable = configuredExecutable ?? "agy";
   signal.throwIfAborted();
   let id = sessionId;
-  if (!id) {
-    let forked: unknown;
-    const rpc = (rpcId: number, method: string, params: object) => ({
-      jsonrpc: "2.0",
-      id: rpcId,
-      method,
-      params,
-    });
+  if (!hasValue(id)) {
+    let forked: string | undefined;
     id = remember(
       await runJsonLines({
         executable,
@@ -73,16 +78,20 @@ export const antigravityAnswer: ForkAnswer = async (
                 error: { code: -32_601, message: "Not supported" },
               });
             }
-            return;
+            return null;
           }
           if (message.id === 3) {
-            return forked;
+            return forked ?? null;
             // Closing saves the fork; a refused close does not undo it.
           }
-          if (message.error) {
+          if (hasValue(message.error)) {
             throw new Error(
-              message.error.message ||
-                "Antigravity refused to fork the conversation"
+              nonEmpty(
+                isRecord(message.error) &&
+                  typeof message.error.message === "string"
+                  ? message.error.message
+                  : undefined
+              ) ?? "Antigravity refused to fork the conversation"
             );
           }
           if (message.id === 1) {
@@ -94,15 +103,21 @@ export const antigravityAnswer: ForkAnswer = async (
               })
             );
           } else if (message.id === 2) {
-            forked = message.result?.sessionId;
+            if (
+              isRecord(message.result) &&
+              typeof message.result.sessionId === "string"
+            ) {
+              forked = message.result.sessionId;
+            }
             write(rpc(3, "session/close", { sessionId: forked }));
           }
+          return null;
         },
       })
     );
     onActivity?.();
   }
-  return (await runJsonLines({
+  return await runJsonLines({
     executable,
     cwd: parent.cwd,
     env: childEnv(),
@@ -130,17 +145,21 @@ export const antigravityAnswer: ForkAnswer = async (
       } else if (message.event === "step_update") {
         onActivity?.();
       } else if (message.event === "result") {
-        remember(message.result?.conversation_id);
+        const result = isRecord(message.result) ? message.result : {};
+        remember(result.conversation_id);
         if (
-          message.result?.status !== "SUCCESS" ||
-          typeof message.result.response !== "string"
+          result.status !== "SUCCESS" ||
+          typeof result.response !== "string"
         ) {
           throw new Error(
-            message.result?.error || "Antigravity did not complete its answer"
+            nonEmpty(
+              typeof result.error === "string" ? result.error : undefined
+            ) ?? "Antigravity did not complete its answer"
           );
         }
-        return message.result.response;
+        return result.response;
       }
+      return null;
     },
-  })) as string;
+  });
 };

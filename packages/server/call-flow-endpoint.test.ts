@@ -9,10 +9,16 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback, attempts } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields } from "./test-values";
+
+const { join } = nodePath;
 
 // Config reads resolve the data dir lazily, so per-test PLANNOTATOR_DATA_DIR
 // sandboxes genuinely isolate settings POSTs. Snapshot the real config anyway
@@ -43,7 +49,7 @@ const makeDataDir = (): string => {
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -51,7 +57,7 @@ const reservePort = async (): Promise<number> => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -60,7 +66,7 @@ const reservePort = async (): Promise<number> => {
 };
 
 const waitForFile = async (path: string): Promise<void> => {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+  for await (const _ of attempts((attempt) => attempt < 200)) {
     if (existsSync(path)) {
       return;
     }
@@ -141,14 +147,23 @@ describe("Call flow endpoint capability guards", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ semanticDiff: false, callFlow: false }),
         });
-        const settings = (await response.json()) as {
-          callFlow?: {
-            enabled: boolean;
-            state: string;
-            installable?: boolean;
-            consentPlan?: { languageIds: string[]; installSizeBytes: number };
-          };
-        };
+        const settings = z
+          .looseObject({
+            callFlow: z
+              .looseObject({
+                enabled: z.boolean(),
+                state: z.string(),
+                installable: z.boolean().optional(),
+                consentPlan: z
+                  .looseObject({
+                    languageIds: z.string().array(),
+                    installSizeBytes: z.number(),
+                  })
+                  .optional(),
+              })
+              .optional(),
+          })
+          .parse(await response.json());
         expect(settings.callFlow).toMatchObject({
           enabled: false,
           state: "disabled",
@@ -177,39 +192,56 @@ describe("Call flow endpoint capability guards", () => {
       });
 
       try {
-        const initial = (await fetch(`${server.url}/api/diff`).then(
-          (response) => response.json()
-        )) as {
-          snapshotId: string;
-        };
-        const disabled = (await fetch(`${server.url}/api/review-analysis`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ semanticDiff: false, callFlow: false }),
-        }).then((response) => response.json())) as {
-          callFlow?: { state: string; reason?: string; consentPlan?: unknown };
-        };
+        const initial = z
+          .looseObject({ snapshotId: z.string() })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (response) =>
+              fields(await response.json())
+            )
+          );
+        const disabled = z
+          .looseObject({
+            callFlow: z
+              .looseObject({
+                state: z.string(),
+                reason: z.string().optional(),
+                consentPlan: z.unknown().optional(),
+              })
+              .optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/review-analysis`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ semanticDiff: false, callFlow: false }),
+            }).then(async (response) => fields(await response.json()))
+          );
         expect(disabled.callFlow).toMatchObject({
           state: "disabled",
           reason: "view-unsupported",
         });
         expect(disabled.callFlow?.consentPlan).toBeUndefined();
 
-        const settings = (await fetch(`${server.url}/api/review-analysis`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ semanticDiff: false, callFlow: true }),
-        }).then((response) => response.json())) as {
-          callFlow?: { state: string };
-        };
+        const settings = z
+          .looseObject({
+            callFlow: z.looseObject({ state: z.string() }).optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/review-analysis`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ semanticDiff: false, callFlow: true }),
+            }).then(async (response) => fields(await response.json()))
+          );
         expect(settings.callFlow?.state).toBe("unsupported");
 
-        const direct = (await fetch(
-          `${server.url}/api/call-flow?snapshot=${encodeURIComponent(initial.snapshotId)}`
-        ).then((response) => response.json())) as {
-          status: string;
-          reason: string;
-        };
+        const direct = z
+          .looseObject({ status: z.string(), reason: z.string() })
+          .parse(
+            await fetch(
+              `${server.url}/api/call-flow?snapshot=${encodeURIComponent(initial.snapshotId)}`
+            ).then(async (response) => fields(await response.json()))
+          );
         expect(direct).toMatchObject({
           status: "unsupported",
           reason: "view-unsupported",
@@ -229,9 +261,9 @@ describe("Call flow endpoint capability guards", () => {
         tempDirs.push(binDir);
         const startedPath = join(binDir, "started");
         const releasePath = join(binDir, "release");
-        const nodePath = join(binDir, "node");
+        const nodeExecutable = join(binDir, "node");
         writeFileSync(
-          nodePath,
+          nodeExecutable,
           [
             "#!/usr/bin/env bash",
             "set -euo pipefail",
@@ -242,7 +274,7 @@ describe("Call flow endpoint capability guards", () => {
           ].join("\n"),
           "utf-8"
         );
-        chmodSync(nodePath, 0o755);
+        chmodSync(nodeExecutable, 0o755);
         process.env.PLANNOTATOR_DATA_DIR = dataDir;
         process.env.PATH = `${binDir}:${originalPath ?? ""}`;
         if (runtime === "Pi") {
@@ -263,18 +295,22 @@ describe("Call flow endpoint capability guards", () => {
             body: JSON.stringify({ semanticDiff: false, callFlow: true }),
           });
           await waitForFile(startedPath);
-          const current = (await fetch(`${server.url}/api/review-analysis`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ semanticDiff: false, callFlow: false }),
-          }).then((response) => response.json())) as {
-            callFlow?: { state: string };
-          };
+          const current = z
+            .looseObject({
+              callFlow: z.looseObject({ state: z.string() }).optional(),
+            })
+            .parse(
+              await fetch(`${server.url}/api/review-analysis`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ semanticDiff: false, callFlow: false }),
+              }).then(async (response) => fields(await response.json()))
+            );
           expect(current.callFlow?.state).toBe("disabled");
 
           writeFileSync(releasePath, "release\n", "utf-8");
-          await expect(
-            older.then((response) => response.json())
+          expect(
+            older.then(async (response) => fields(await response.json()))
           ).resolves.toEqual({ superseded: true });
         } finally {
           if (!existsSync(releasePath)) {
@@ -296,9 +332,9 @@ describe("Call flow endpoint capability guards", () => {
         tempDirs.push(binDir);
         const startedPath = join(binDir, "started");
         const releasePath = join(binDir, "release");
-        const nodePath = join(binDir, "node");
+        const nodeExecutable = join(binDir, "node");
         writeFileSync(
-          nodePath,
+          nodeExecutable,
           [
             "#!/usr/bin/env bash",
             "set -euo pipefail",
@@ -309,7 +345,7 @@ describe("Call flow endpoint capability guards", () => {
           ].join("\n"),
           "utf-8"
         );
-        chmodSync(nodePath, 0o755);
+        chmodSync(nodeExecutable, 0o755);
         process.env.PLANNOTATOR_DATA_DIR = dataDir;
         process.env.PATH = `${binDir}:${originalPath ?? ""}`;
         if (runtime === "Pi") {
@@ -333,14 +369,12 @@ describe("Call flow endpoint capability guards", () => {
           const refresh = fetch(`${server.url}/api/review-analysis`);
           writeFileSync(releasePath, "release\n", "utf-8");
           const [mutationBody, refreshBody] = await Promise.all([
-            mutation.then((response) => response.json()) as Promise<{
-              superseded?: boolean;
-              callFlow?: { enabled: boolean };
-            }>,
-            refresh.then((response) => response.json()) as Promise<{
-              superseded?: boolean;
-              callFlow?: { enabled: boolean };
-            }>,
+            mutation.then(async (response) =>
+              analysisResponse.parse(await response.json())
+            ),
+            refresh.then(async (response) =>
+              analysisResponse.parse(await response.json())
+            ),
           ]);
           expect(mutationBody.superseded).toBeUndefined();
           expect(mutationBody.callFlow?.enabled).toBe(true);
@@ -374,9 +408,9 @@ describe("Call flow endpoint capability guards", () => {
         tempDirs.push(binDir);
         const startedPath = join(binDir, "started");
         const releasePath = join(binDir, "release");
-        const nodePath = join(binDir, "node");
+        const nodeExecutable = join(binDir, "node");
         writeFileSync(
-          nodePath,
+          nodeExecutable,
           [
             "#!/usr/bin/env bash",
             "set -euo pipefail",
@@ -387,7 +421,7 @@ describe("Call flow endpoint capability guards", () => {
           ].join("\n"),
           "utf-8"
         );
-        chmodSync(nodePath, 0o755);
+        chmodSync(nodeExecutable, 0o755);
         process.env.PLANNOTATOR_DATA_DIR = dataDir;
         process.env.PATH = `${binDir}:${originalPath ?? ""}`;
         if (runtime === "Pi") {
@@ -414,13 +448,12 @@ describe("Call flow endpoint capability guards", () => {
           await Bun.sleep(50);
           writeFileSync(releasePath, "release\n", "utf-8");
           const [refreshBody, mutationBody] = await Promise.all([
-            refresh.then((response) => response.json()) as Promise<{
-              superseded?: boolean;
-            }>,
-            mutation.then((response) => response.json()) as Promise<{
-              superseded?: boolean;
-              callFlow?: { enabled: boolean };
-            }>,
+            refresh.then(async (response) =>
+              analysisResponse.parse(await response.json())
+            ),
+            mutation.then(async (response) =>
+              analysisResponse.parse(await response.json())
+            ),
           ]);
           expect(refreshBody).toEqual({ superseded: true });
           expect(mutationBody.superseded).toBeUndefined();
@@ -435,4 +468,8 @@ describe("Call flow endpoint capability guards", () => {
       10_000
     );
   }
+});
+const analysisResponse = z.looseObject({
+  superseded: z.boolean().optional(),
+  callFlow: z.looseObject({ enabled: z.boolean() }).optional(),
 });

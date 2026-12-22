@@ -2,10 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { CodeGuideOutput } from "@plannotator/shared/guide";
 
+import { defined } from "../test-values";
 import {
   applyGuideBlockUpdates,
   captureGuideContext,
@@ -13,6 +14,8 @@ import {
 } from "./guide-block-authoring";
 import { buildAuthoredGuideSnapshot } from "./guide-cli";
 import { createGuideSession } from "./guide-review";
+
+const { join } = nodePath;
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -55,7 +58,7 @@ const repository = () => {
 test("context uses repository bytes, rejects traversal and symlinks, and retains captured versions", () => {
   const cwd = repository();
   const output = guide();
-  output.sections[0].diffs = [
+  defined(output.sections[0]).diffs = [
     {
       id: "ctx",
       kind: "context",
@@ -64,21 +67,25 @@ test("context uses repository bytes, rejects traversal and symlinks, and retains
       source: "invented",
     },
   ];
-  const snapshot = captureGuideContext(cwd)!;
+  const snapshot = defined(captureGuideContext(cwd));
   expect(
-    hydrateGuideContext(output, snapshot).sections[0].diffs[0].source
+    defined(defined(hydrateGuideContext(output, snapshot).sections[0]).diffs[0])
+      .source
   ).toBe("second\nthird");
   writeFileSync(join(cwd, "context.ts"), "different\nsecond\nthird\n");
   expect(
-    hydrateGuideContext(output, snapshot).sections[0].diffs[0].source
+    defined(defined(hydrateGuideContext(output, snapshot).sections[0]).diffs[0])
+      .source
   ).toBe("second\nthird");
-  output.sections[0].diffs[0].newRange = { start: 1, end: 1 };
+  defined(defined(output.sections[0]).diffs[0]).newRange = { start: 1, end: 1 };
   expect(
-    hydrateGuideContext(output, snapshot).sections[0].diffs[0].source
+    defined(defined(hydrateGuideContext(output, snapshot).sections[0]).diffs[0])
+      .source
   ).toBeUndefined();
-  output.sections[0].diffs[0].file = "../secret";
+  defined(defined(output.sections[0]).diffs[0]).file = "../secret";
   expect(
-    hydrateGuideContext(output, snapshot).sections[0].diffs[0].source
+    defined(defined(hydrateGuideContext(output, snapshot).sections[0]).diffs[0])
+      .source
   ).toBeUndefined();
   symlinkSync("/etc/passwd", join(cwd, "link"));
   execFileSync("git", ["add", "link"], { cwd });
@@ -93,8 +100,8 @@ test("partial updates replace one stable block and reject cross-section moves at
       block: { id: "start", file: "main.ts", newRange: { start: 1, end: 3 } },
     },
   ]);
-  expect(updated.sections[0].diffs).toHaveLength(1);
-  expect(original.sections[0].diffs[0].newRange?.end).toBe(1);
+  expect(defined(updated.sections[0]).diffs).toHaveLength(1);
+  expect(defined(defined(original.sections[0]).diffs[0]).newRange?.end).toBe(1);
   original.sections.push({
     title: "Unchanged section",
     overview: "Keep this",
@@ -122,7 +129,7 @@ test("incomplete guides expose actionable coverage and can be completed by a CAS
   expect(initial.summary).toBeNull();
   expect(initial.error).toContain("main.ts");
   expect(session.getGuide("g")).toBeNull();
-  const draft = session.getDraft("g")!;
+  const draft = defined(session.getDraft("g"));
   expect(draft.coverage.complete).toBe(false);
   expect(session.updateBlocks("g", draft.revision - 1, [])).toMatchObject({
     status: 409,
@@ -143,9 +150,9 @@ test("incomplete guides expose actionable coverage and can be completed by a CAS
     ok: true,
     draft: { coverage: { complete: true } },
   });
-  expect(session.getGuide("g")?.sections[0].diffs).toHaveLength(2);
+  expect(defined(session.getGuide("g")?.sections[0]).diffs).toHaveLength(2);
   expect(session.getGuide("g")?.reviewed).toEqual([false]);
-  const complete = session.getDraft("g")!;
+  const complete = defined(session.getDraft("g"));
   expect(
     session.updateBlocks("g", complete.revision, [
       {
@@ -164,7 +171,7 @@ test("authored guides enforce line coverage and allow repeated focused file exce
   expect(
     buildAuthoredGuideSnapshot(JSON.stringify(output), patch, { cwd })
   ).toMatchObject({ ok: false });
-  output.sections[0].diffs.push({
+  defined(output.sections[0]).diffs.push({
     id: "rest",
     file: "main.ts",
     summary: "Run and end.",
@@ -196,7 +203,7 @@ test("staged and commit context capture immutable blob versions instead of a lat
   const staged = captureGuideContext(cwd, "staged");
   writeFileSync(join(cwd, "context.ts"), "worktree\n");
   const output = guide();
-  output.sections[0].diffs = [
+  defined(output.sections[0]).diffs = [
     {
       id: "ctx",
       file: "context.ts",
@@ -205,11 +212,14 @@ test("staged and commit context capture immutable blob versions instead of a lat
     },
   ];
   expect(
-    hydrateGuideContext(output, committed).sections[0].diffs[0].source
+    defined(
+      defined(hydrateGuideContext(output, committed).sections[0]).diffs[0]
+    ).source
   ).toBe("first");
-  expect(hydrateGuideContext(output, staged).sections[0].diffs[0].source).toBe(
-    "staged"
-  );
+  expect(
+    defined(defined(hydrateGuideContext(output, staged).sections[0]).diffs[0])
+      .source
+  ).toBe("staged");
   expect(captureGuideContext(cwd, "static-patch")).toBeUndefined();
 });
 
@@ -222,7 +232,10 @@ test("manual repair cannot downgrade a newly generated guide to unbounded legacy
     config: { engine: "claude" },
   });
   await session.onJobComplete({
-    job: { id: "new", prompt: built.prompt },
+    job: {
+      id: "new",
+      ...(built.prompt === undefined ? {} : { prompt: built.prompt }),
+    },
     meta: { finalOutput: "broken JSON" },
     changedFiles: ["main.ts"],
     launchReview: {
@@ -240,6 +253,8 @@ test("manual repair cannot downgrade a newly generated guide to unbounded legacy
   };
   expect(
     session.submitManualOutput("new", JSON.stringify(legacy), ["main.ts"])
-  ).toMatchObject({ error: expect.stringContaining("focused blocks") });
+  ).toMatchObject({
+    error: expect.stringContaining("focused blocks") as unknown,
+  });
   expect(session.getGuide("new")).toBeNull();
 });

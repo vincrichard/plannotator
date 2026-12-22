@@ -15,8 +15,9 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder } from "@plannotator/ai/types";
 import {
   getJjFileBytesForDiff,
   getJjFileContentsForDiff,
@@ -25,6 +26,9 @@ import {
 
 import { jjRuntime as piJjRuntime } from "../../apps/pi-extension/server/vcs.ts";
 import { runtime as bunJjRuntime } from "./jj";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const hasJj = (() => {
   try {
@@ -91,12 +95,12 @@ describe.each([
     async () => {
       const repo = initRepo();
       const decoder = new TextDecoder();
-      for (const name of [
+      for await (const name of inOrder([
         "a|b.png",
         "x~y.png",
         'q"uote\\back&amp.png',
         "sp ace.png",
-      ]) {
+      ])) {
         const read = await getJjFileBytesForDiff(
           runtime,
           "jj-current",
@@ -110,7 +114,7 @@ describe.each([
         expect([
           name,
           read.kind === "ok" ? decoder.decode(read.bytes) : read.kind,
-        ]).toEqual([name, FILES[name]]);
+        ]).toEqual([name, defined(FILES[name])]);
         const contents = await getJjFileContentsForDiff(
           runtime,
           "jj-current",
@@ -119,7 +123,10 @@ describe.each([
           undefined,
           repo
         );
-        expect([name, contents.newContent]).toEqual([name, FILES[name]]);
+        expect([name, contents.newContent]).toEqual([
+          name,
+          defined(FILES[name]),
+        ]);
       }
       // A name the working copy does not hold reads as missing, not as anything else.
       const missing = await getJjFileBytesForDiff(

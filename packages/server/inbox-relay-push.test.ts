@@ -10,18 +10,24 @@ import { afterEach, expect, test } from "bun:test";
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder, attempts } from "@plannotator/ai/types";
 import { decryptWithKey, deriveRelayKeys } from "@plannotator/core/crypto";
+import { hasValue } from "@plannotator/core/project";
 import { InboxDevices } from "@plannotator/shared/inbox/devices";
 import { InboxStore } from "@plannotator/shared/inbox/store";
+import { z } from "zod";
 
 import { createInboxRelay } from "./inbox-relay";
+import { fields, defined } from "./test-values";
 
-const cleanup: (() => void)[] = [];
-afterEach(() => {
-  for (const run of cleanup.splice(0).reverse()) {
-    run();
+const { join } = nodePath;
+
+const cleanup: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  for await (const run of inOrder(cleanup.splice(0).toReversed())) {
+    await run();
   }
 });
 
@@ -34,7 +40,7 @@ const AGENT = {
 const QUESTION = (prompt: string, replaces?: string) =>
   [
     ":::question",
-    ...(replaces ? [`Replaces: ${replaces}`] : []),
+    ...(hasValue(replaces) ? [`Replaces: ${replaces}`] : []),
     prompt,
     "",
     "- [ ] Yes",
@@ -58,7 +64,9 @@ const world = async () => {
       }
       if (req.method === "POST" && path.endsWith("/push")) {
         pushes.push(
-          (await req.json()) as { collapse_id: string; ciphertext: string }
+          z
+            .looseObject({ collapse_id: z.string(), ciphertext: z.string() })
+            .parse(await req.json())
         );
         return Response.json({});
       }
@@ -68,7 +76,9 @@ const world = async () => {
       return new Response("not here", { status: 404 });
     },
   });
-  cleanup.push(() => relay.stop(true));
+  cleanup.push(async () => {
+    await relay.stop(true);
+  });
   const store = InboxStore.open(dataDir);
   const devices = InboxDevices.open(dataDir);
   const secret = randomBytes(32).toString("base64url");
@@ -85,7 +95,8 @@ const world = async () => {
     store,
     devices,
     payload: () => ({}),
-    apply: async () => new Response(null, { status: 404 }),
+    apply: async () =>
+      await Promise.resolve(new Response(null, { status: 404 })),
     url: `http://127.0.0.1:${relay.port}`,
     log: () => {},
   });
@@ -101,7 +112,7 @@ const world = async () => {
   });
   /** The next push, opened with the phone's key. */
   const nextPush = async (after: number) => {
-    for (let i = 0; i < 200 && pushes.length <= after; i += 1) {
+    for await (const _ of attempts((i) => i < 200 && pushes.length <= after)) {
       await Bun.sleep(10);
     }
     const push = pushes[after];
@@ -110,9 +121,9 @@ const world = async () => {
     }
     return {
       collapse_id: push.collapse_id,
-      summary: JSON.parse(
-        await decryptWithKey(push.ciphertext, keys.key)
-      ) as Record<string, any>,
+      summary: z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(await decryptWithKey(push.ciphertext, keys.key))),
     };
   };
   const collapseOf = (threadId: string) =>
@@ -130,7 +141,7 @@ test("a withdrawal that asks nothing pushes on the thread's collapse id with no 
     body: QUESTION("Retry a 409?"),
   }).message;
   const asked = await w.nextPush(0);
-  expect(asked.summary.question?.prompt).toBe("Retry a 409?");
+  expect(fields(asked.summary.question)?.prompt).toBe("Retry a 409?");
   w.store.sendMessage({
     project_id: w.project.id,
     author: AGENT,
@@ -162,7 +173,7 @@ test("a replacement pushes the new open question on the same collapse id", async
     body: QUESTION("Retry a 409?"),
   }).message;
   const asked = await w.nextPush(0);
-  const { key } = first.questions![0];
+  const { key } = defined(defined(first.questions)[0]);
   const second = w.store.sendMessage({
     project_id: w.project.id,
     author: AGENT,
@@ -176,7 +187,7 @@ test("a replacement pushes the new open question on the same collapse id", async
   expect(replaced.collapse_id).toBe(asked.collapse_id);
   expect(replaced.summary.message_id).toBe(second.id);
   expect(replaced.summary.question).toMatchObject({
-    key: second.questions![0].key,
+    key: defined(defined(second.questions)[0]).key,
     prompt: "How many retries before dead-letter?",
   });
   expect(replaced.summary.subject).toBe("How many retries before dead-letter?");
@@ -204,24 +215,24 @@ test("a question asked after the archive line is pushed answerable; the archive-
   expect(pushed.summary.message_id).toBe(later.id);
   expect(pushed.summary.question).toMatchObject({
     prompt: "Ship it today?",
-    key: later.questions![0].key,
+    key: defined(defined(later.questions)[0]).key,
   });
   // The lock-screen answer goes through: the message is answerable while the thread stays resolved.
-  const q = w.store.questionsOf(later.id)[0];
+  const [q] = w.store.questionsOf(later.id);
   w.store.savePicks(later.id, [
     {
-      key: q.key,
+      key: defined(q).key,
       revision: 0,
       answer: {
         v: 1,
-        key: q.key,
-        kind: q.kind,
-        prompt: q.prompt,
+        key: defined(q).key,
+        kind: defined(q).kind,
+        prompt: defined(q).prompt,
         selected: ["Yes"],
       },
     },
   ]);
-  expect(w.store.questionsOf(later.id)[0].state).toBe("picked");
-  expect(w.store.questionsOf(first.id)[0].state).toBe("closed");
-  expect(w.store.message(first.id)!.resolved_at).not.toBeNull();
+  expect(defined(w.store.questionsOf(later.id)[0]).state).toBe("picked");
+  expect(defined(w.store.questionsOf(first.id)[0]).state).toBe("closed");
+  expect(defined(w.store.message(first.id)).resolved_at).not.toBeNull();
 });

@@ -6,11 +6,14 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue, isRecord, requireRecord } from "@plannotator/core/project";
 import type { ReviewProgressSnapshot } from "@plannotator/shared/review-progress";
 
 import type { DiffType, GitContext } from "./vcs";
+
+const { dirname, isAbsolute, join } = nodePath;
 
 export interface ReviewCheckpoint {
   v: 1;
@@ -33,75 +36,73 @@ export interface ReviewCheckpoint {
   >;
 }
 
+const write = (file: string, value: unknown) => {
+  const temporary = `${file}.${crypto.randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify(value), {
+      mode: 0o600,
+      flag: "wx",
+    });
+    renameSync(temporary, file);
+  } finally {
+    try {
+      unlinkSync(temporary);
+    } catch {
+      /* Nothing to do. */
+    }
+  }
+};
+
+const read = (file: string): unknown => {
+  try {
+    const stat = lstatSync(file);
+    if (
+      !stat.isFile() ||
+      stat.mode % 64 !== 0 ||
+      (process.getuid && stat.uid !== process.getuid()) ||
+      stat.size > 64 * 1024 * 1024
+    ) {
+      throw new Error("Unsafe review checkpoint file");
+    }
+    return JSON.parse(readFileSync(file, "utf-8"));
+  } catch (error) {
+    if (
+      (error instanceof Error && "code" in error ? error : undefined)?.code ===
+      "ENOENT"
+    ) {
+      return null;
+    }
+    throw error;
+  }
+};
+
 export const reviewCheckpointStore = () => {
   const path = process.env.PLANNOTATOR_REVIEW_CHECKPOINT;
   const id = process.env.PLANNOTATOR_REVIEW_ID;
-  if (!path && !id) {
+  if (!hasValue(path) && !hasValue(id)) {
     return null;
   }
-  if (!path || !isAbsolute(path) || !id || !/^[a-f0-9]{32}$/u.test(id)) {
+  if (
+    !hasValue(path) ||
+    !isAbsolute(path) ||
+    !hasValue(id) ||
+    !/^[a-f0-9]{32}$/u.test(id)
+  ) {
     throw new Error("Invalid durable review identity");
   }
   const directory = dirname(path);
   const stat = lstatSync(directory);
   if (
     !stat.isDirectory() ||
-    (stat.mode & 0o077) !== 0 ||
+    stat.mode % 64 !== 0 ||
     (process.getuid && stat.uid !== process.getuid())
   ) {
     throw new Error(
       "Review checkpoint directory must be private and owned by this user"
     );
   }
-  const read = (file: string): any => {
-    try {
-      const stat = lstatSync(file);
-      if (
-        !stat.isFile() ||
-        (stat.mode & 0o077) !== 0 ||
-        (process.getuid && stat.uid !== process.getuid()) ||
-        stat.size > 64 * 1024 * 1024
-      ) {
-        throw new Error("Unsafe review checkpoint file");
-      }
-      return JSON.parse(readFileSync(file, "utf-8"));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return null;
-      }
-      throw error;
-    }
-  };
-  const write = (file: string, value: unknown) => {
-    const temporary = `${file}.${crypto.randomUUID()}.tmp`;
-    try {
-      writeFileSync(temporary, JSON.stringify(value), {
-        mode: 0o600,
-        flag: "wx",
-      });
-      renameSync(temporary, file);
-    } finally {
-      try {
-        unlinkSync(temporary);
-      } catch {}
-    }
-  };
-  const saved = read(path) as ReviewCheckpoint | null;
-  if (
-    saved &&
-    (saved.v !== 1 ||
-      saved.id !== id ||
-      typeof saved.payload?.rawPatch !== "string" ||
-      typeof saved.payload?.snapshotId !== "string" ||
-      typeof saved.payload?.gitRef !== "string" ||
-      typeof saved.payload?.base !== "string" ||
-      typeof saved.payload?.diffType !== "string" ||
-      !saved.payload?.gitContext ||
-      !saved.files ||
-      typeof saved.files !== "object" ||
-      !Array.isArray(saved.viewedState?.viewedFiles) ||
-      !Array.isArray(saved.viewedState?.suppressedFiles))
-  ) {
+  const saved = read(path);
+  if (saved !== null && (!isCheckpoint(saved) || saved.id !== id)) {
     throw new Error("Invalid review checkpoint");
   }
   return {
@@ -120,26 +121,31 @@ export const reviewCheckpointStore = () => {
       try {
         unlinkSync(path);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        if (
+          (error instanceof Error && "code" in error ? error : undefined)
+            ?.code !== "ENOENT"
+        ) {
           throw error;
         }
       }
     },
     drafts() {
-      return (
-        read(join(directory, "composer-drafts.json")) ?? {
-          drafts: {},
-          revision: 0,
-        }
-      );
+      const data = read(join(directory, "composer-drafts.json"));
+      if (data === null) {
+        return { drafts: {}, revision: 0 };
+      }
+      const { drafts, revision } = requireRecord(data);
+      if (typeof revision !== "number") {
+        throw new TypeError("Invalid draft revision");
+      }
+      return { drafts, revision };
     },
     saveDrafts(drafts: unknown, revision: number) {
       write(join(directory, "composer-drafts.json"), { drafts, revision });
     },
     lastActivity() {
-      return (
-        Number(read(join(directory, "activity.json"))?.last_activity_at) || 0
-      );
+      const activity = read(join(directory, "activity.json"));
+      return isRecord(activity) ? Number(activity.last_activity_at) || 0 : 0;
     },
     activity() {
       write(join(directory, "activity.json"), {
@@ -148,3 +154,78 @@ export const reviewCheckpointStore = () => {
     },
   };
 };
+
+const namedModes: ReadonlySet<string> = new Set<DiffType>([
+  "since-base",
+  "local-vs-remote",
+  "uncommitted",
+  "staged",
+  "unstaged",
+  "last-commit",
+  "jj-current",
+  "jj-last",
+  "jj-line",
+  "jj-all",
+  "jj-evolog",
+  "branch",
+  "merge-base",
+  "all",
+  "static-patch",
+  "p4-default",
+]);
+export const isRepoMode = (value: unknown): value is DiffType =>
+  typeof value === "string" &&
+  (namedModes.has(value) ||
+    /^(?:commit|jj-commit|worktree|gitbutler|p4-changelist):/u.test(value));
+const stringMap = (value: unknown) =>
+  isRecord(value) &&
+  Object.values(value).every((entry) => typeof entry === "string");
+const strings = (value: unknown) =>
+  Array.isArray(value) && value.every((entry) => typeof entry === "string");
+const gitContextShape = (value: unknown) =>
+  isRecord(value) &&
+  typeof value.defaultBranch === "string" &&
+  typeof value.currentBranch === "string" &&
+  Array.isArray(value.diffOptions) &&
+  Array.isArray(value.worktrees) &&
+  isRecord(value.availableBranches) &&
+  strings(value.availableBranches.local) &&
+  strings(value.availableBranches.remote);
+const isPayload = (value: unknown): value is ReviewCheckpoint["payload"] =>
+  isRecord(value) &&
+  typeof value.rawPatch === "string" &&
+  typeof value.snapshotId === "string" &&
+  typeof value.gitRef === "string" &&
+  typeof value.base === "string" &&
+  isRepoMode(value.diffType) &&
+  typeof value.hideWhitespace === "boolean" &&
+  gitContextShape(value.gitContext);
+export const checkpointPayload = (value: unknown) => {
+  if (!isPayload(value)) {
+    throw new TypeError("Invalid checkpoint payload");
+  }
+  return value;
+};
+const textOrNull = (value: unknown) =>
+  typeof value === "string" || value === null;
+export const isCheckpointFile = (
+  value: unknown
+): value is ReviewCheckpoint["files"][string] =>
+  isRecord(value) &&
+  textOrNull(value.oldContent) &&
+  textOrNull(value.newContent);
+const isCheckpoint = (value: unknown): value is ReviewCheckpoint =>
+  isRecord(value) &&
+  value.v === 1 &&
+  typeof value.id === "string" &&
+  isPayload(value.payload) &&
+  isRecord(value.files) &&
+  Object.values(value.files).every(isCheckpointFile) &&
+  isRecord(value.viewedState) &&
+  strings(value.viewedState.viewedFiles) &&
+  strings(value.viewedState.suppressedFiles) &&
+  (value.fileIdentities === undefined || stringMap(value.fileIdentities)) &&
+  (value.progress === null ||
+    (isRecord(value.progress) &&
+      typeof value.progress.key === "string" &&
+      stringMap(value.progress.fingerprints)));

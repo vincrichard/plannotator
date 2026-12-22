@@ -9,13 +9,20 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { fromCallback, attempts } from "@plannotator/ai/types";
 import type {
   CallFlowInstallStage,
   CallFlowNodePreflight,
   CallFlowRuntimeInstallResult,
 } from "@plannotator/shared/call-flow";
+import type { CallFlowLanguageId } from "@plannotator/shared/call-flow-languages";
+import { z } from "zod";
+
+import { registerCases, fields } from "./test-values";
+
+const { join } = nodePath;
 
 // PLANNOTATOR_DATA_DIR is only ever changed INSIDE tests (boot() below) and
 // restored after each one. Module-eval overrides would leak into other test
@@ -42,49 +49,52 @@ const tempDirs: string[] = [];
 let installCalls = 0;
 let installedTargets: string[] = [];
 let installImpl: (
-  onStage: (stage: CallFlowInstallStage) => void
-) => Promise<CallFlowRuntimeInstallResult> = async () => {
-  throw new Error("installImpl not configured for this test");
-};
-let preflightImpl: () => Promise<CallFlowNodePreflight> = async () => ({
-  ok: true,
-});
+  onStage: (stage: CallFlowInstallStage) => void,
+  target: CallFlowLanguageId
+) => Promise<CallFlowRuntimeInstallResult> = async () =>
+  await Promise.reject(new Error("installImpl not configured for this test"));
+let preflightImpl: () => Promise<CallFlowNodePreflight> = async () =>
+  await Promise.resolve({
+    ok: true,
+  });
 
-const recordedInstall = (
-  target: string,
+const recordedInstall = async (
+  target: CallFlowLanguageId,
   onStage: (stage: CallFlowInstallStage) => void = () => {}
 ) => {
   installCalls += 1;
   installedTargets.push(target);
-  return installImpl(onStage);
+  return await installImpl(onStage, target);
 };
 
 const actualShared = { ...(await import("@plannotator/shared/call-flow")) };
 const sharedMock = () => ({
   ...actualShared,
-  installCallFlowRuntime: (onStage: (stage: CallFlowInstallStage) => void) =>
-    recordedInstall("javascript-typescript", onStage),
-  installCallFlowLanguagePack: (
-    id: string,
+  installCallFlowRuntime: async (
     onStage: (stage: CallFlowInstallStage) => void
-  ) => recordedInstall(id, onStage),
-  preflightCallFlowNode: () => preflightImpl(),
+  ) => await recordedInstall("javascript-typescript", onStage),
+  installCallFlowLanguagePack: async (
+    id: CallFlowLanguageId,
+    onStage: (stage: CallFlowInstallStage) => void
+  ) => await recordedInstall(id, onStage),
+  preflightCallFlowNode: async () => await preflightImpl(),
 });
-mock.module("@plannotator/shared/call-flow", sharedMock);
-mock.module("../shared/call-flow.ts", sharedMock);
+void mock.module("@plannotator/shared/call-flow", sharedMock);
+void mock.module("../shared/call-flow.ts", sharedMock);
 
 const actualPi = {
   ...(await import("../../apps/pi-extension/generated/call-flow.ts")),
 };
-mock.module("../../apps/pi-extension/generated/call-flow.ts", () => ({
+void mock.module("../../apps/pi-extension/generated/call-flow.ts", () => ({
   ...actualPi,
-  installCallFlowRuntime: (onStage: (stage: CallFlowInstallStage) => void) =>
-    recordedInstall("javascript-typescript", onStage),
-  installCallFlowLanguagePack: (
-    id: string,
+  installCallFlowRuntime: async (
     onStage: (stage: CallFlowInstallStage) => void
-  ) => recordedInstall(id, onStage),
-  preflightCallFlowNode: () => preflightImpl(),
+  ) => await recordedInstall("javascript-typescript", onStage),
+  installCallFlowLanguagePack: async (
+    id: CallFlowLanguageId,
+    onStage: (stage: CallFlowInstallStage) => void
+  ) => await recordedInstall(id, onStage),
+  preflightCallFlowNode: async () => await preflightImpl(),
 }));
 
 const { startReviewServer: startBunReviewServer } = await import("./review");
@@ -116,7 +126,7 @@ const makeTempDir = (prefix: string): string => {
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -124,7 +134,7 @@ const reservePort = async (): Promise<number> => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -137,33 +147,34 @@ const deferred = <T>(): {
   resolve: (value: T) => void;
 } => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => {
+  const promise = fromCallback<T>((resolvePromise) => {
     resolve = resolvePromise;
   });
   return { promise, resolve };
 };
 
-interface InstallStatusBody {
-  state: string;
-  stage?: string;
-  languageIds?: string[];
-  currentLanguageId?: string;
-  error?: string;
-  reason?: string;
-}
+const installStatus = z.looseObject({
+  state: z.string(),
+  stage: z.string().optional(),
+  languageIds: z.string().array().optional(),
+  currentLanguageId: z.string().optional(),
+  error: z.string().optional(),
+  reason: z.string().optional(),
+});
+type InstallStatusBody = z.infer<typeof installStatus>;
 
 const getInstallStatus = async (
   serverUrl: string
 ): Promise<InstallStatusBody> =>
   await fetch(`${serverUrl}/api/call-flow/install-status`).then(
-    (response) => response.json() as Promise<InstallStatusBody>
+    async (response) => installStatus.parse(await response.json())
   );
 
 const waitForInstallState = async (
   serverUrl: string,
   state: string
 ): Promise<InstallStatusBody> => {
-  for (let attempt = 0; attempt < 300; attempt += 1) {
+  for await (const _ of attempts((attempt) => attempt < 300)) {
     const status = await getInstallStatus(serverUrl);
     if (status.state === state) {
       return status;
@@ -215,9 +226,9 @@ const materializeFakeRuntime = (): void => {
 /** Put a fake `node` that reports v24.0.0 first on PATH (POSIX only). */
 const installFakeNode = (): void => {
   const binDir = makeTempDir("plannotator-call-flow-fake-node-");
-  const nodePath = join(binDir, "node");
-  writeFileSync(nodePath, "#!/usr/bin/env bash\necho v24.0.0\n", "utf-8");
-  chmodSync(nodePath, 0o755);
+  const nodeExecutable = join(binDir, "node");
+  writeFileSync(nodeExecutable, "#!/usr/bin/env bash\necho v24.0.0\n", "utf-8");
+  chmodSync(nodeExecutable, 0o755);
   process.env.PATH = `${binDir}:${originalPath ?? ""}`;
 };
 
@@ -242,10 +253,9 @@ afterEach(() => {
   }
   installCalls = 0;
   installedTargets = [];
-  installImpl = async () => {
-    throw new Error("installImpl not configured for this test");
-  };
-  preflightImpl = async () => ({ ok: true });
+  installImpl = async () =>
+    await Promise.reject(new Error("installImpl not configured for this test"));
+  preflightImpl = async () => await Promise.resolve({ ok: true });
 });
 
 afterAll(() => {
@@ -270,359 +280,423 @@ process.on("exit", () => {
 });
 
 describe("Call flow install endpoints", () => {
-  for (const [runtime, startServer] of [
-    ["Bun", startBunReviewServer],
-    ["Pi", startPiReviewServer],
-  ] as const) {
-    const boot = async (
-      options: { rawPatch?: string; coreInstalled?: boolean } = {}
-    ) => {
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
-        "plannotator-call-flow-rt-"
-      );
-      if (options.coreInstalled) {
-        materializeFakeRuntime();
-      }
-      if (runtime === "Pi") {
-        process.env.PLANNOTATOR_PORT = String(await reservePort());
-      }
-      return await startServer({
-        rawPatch: options.rawPatch ?? "",
-        gitRef: "Working tree",
-        diffType: "uncommitted",
-        origin: runtime === "Pi" ? "pi" : "claude-code",
-        htmlContent: "<!doctype html><html><body>review</body></html>",
-      });
-    };
-
-    test(`${runtime} starts idle and rejects a cross-origin install POST before any work`, async () => {
-      const server = await boot();
-      try {
-        expect(await getInstallStatus(server.url)).toEqual({ state: "idle" });
-
-        const crossOrigin = await fetch(`${server.url}/api/call-flow/install`, {
-          method: "POST",
-          headers: { Origin: "https://evil.example" },
-        });
-        expect(crossOrigin.status).toBe(403);
-        expect(installCalls).toBe(0);
-        // A rejected cross-origin POST leaves the machine idle.
-        expect(await getInstallStatus(server.url)).toEqual({ state: "idle" });
-      } finally {
-        server.stop();
-      }
-    });
-
-    test(`${runtime} rejects malformed install JSON without starting work`, async () => {
-      const server = await boot();
-      try {
-        const response = await fetch(`${server.url}/api/call-flow/install`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{not-json",
-        });
-
-        expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({
-          error: "Invalid call-flow install request",
-        });
-        expect(installCalls).toBe(0);
-        expect(await getInstallStatus(server.url)).toEqual({ state: "idle" });
-      } finally {
-        server.stop();
-      }
-    });
-
-    test(`${runtime} single-flights concurrent POSTs and reports staged progress through done`, async () => {
-      const server = await boot();
-      const gate = deferred<CallFlowRuntimeInstallResult>();
-      let emitStage: ((stage: CallFlowInstallStage) => void) | undefined;
-      installImpl = (onStage) => {
-        emitStage = onStage;
-        return gate.promise;
-      };
-      try {
-        const sameOrigin = new URL(server.url).origin;
-        const [first, second] = await Promise.all([
-          fetch(`${server.url}/api/call-flow/install`, {
-            method: "POST",
-            headers: { Origin: sameOrigin, "Content-Type": "application/json" },
-            body: "{}",
-          }).then((response) => response.json() as Promise<InstallStatusBody>),
-          fetch(`${server.url}/api/call-flow/install`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: "{}",
-          }).then((response) => response.json() as Promise<InstallStatusBody>),
-        ]);
-        expect(first).toEqual({
-          state: "running",
-          stage: "downloading",
-          languageIds: ["javascript-typescript"],
-        });
-        expect(second).toEqual({
-          state: "running",
-          stage: "downloading",
-          languageIds: ["javascript-typescript"],
-        });
-        expect(installCalls).toBe(1);
-
-        emitStage?.("installing-deps");
-        expect(await getInstallStatus(server.url)).toEqual({
-          state: "running",
-          stage: "installing-deps",
-          languageIds: ["javascript-typescript"],
-          currentLanguageId: "javascript-typescript",
-        });
-        emitStage?.("building");
-        expect(await getInstallStatus(server.url)).toEqual({
-          state: "running",
-          stage: "building",
-          languageIds: ["javascript-typescript"],
-          currentLanguageId: "javascript-typescript",
-        });
-
-        // A third POST while running still joins instead of restarting.
-        const third = await fetch(`${server.url}/api/call-flow/install`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        }).then((response) => response.json() as Promise<InstallStatusBody>);
-        expect(third.state).toBe("running");
-        expect(installCalls).toBe(1);
-
-        gate.resolve({
-          ok: true,
-          status: "installed",
-          runtimeDir: "/tmp/rt",
-          languageId: "javascript-typescript",
-          message: "installed",
-        });
-        expect(await waitForInstallState(server.url, "done")).toEqual({
-          state: "done",
-          languageIds: ["javascript-typescript"],
-        });
-      } finally {
-        gate.resolve({
-          ok: true,
-          status: "installed",
-          runtimeDir: "/tmp/rt",
-          languageId: "javascript-typescript",
-          message: "installed",
-        });
-        server.stop();
-      }
-    });
-
-    test(`${runtime} reports a missing Node as a distinct immediate error and never installs`, async () => {
-      const server = await boot();
-      preflightImpl = async () => ({
-        ok: false,
-        reason: "node-unavailable",
-        message:
-          "Call flow requires Node.js 22 or newer, which was not found on PATH.",
-      });
-      try {
-        const status = await fetch(`${server.url}/api/call-flow/install`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        }).then((response) => response.json() as Promise<InstallStatusBody>);
-        expect(status).toEqual({
-          state: "error",
-          reason: "node-unavailable",
-          error:
-            "Call flow requires Node.js 22 or newer, which was not found on PATH.",
-          languageIds: ["javascript-typescript"],
-        });
-        expect(installCalls).toBe(0);
-        // The error persists on the status endpoint until the next POST.
-        expect(await getInstallStatus(server.url)).toMatchObject({
-          state: "error",
-          reason: "node-unavailable",
-        });
-      } finally {
-        server.stop();
-      }
-    });
-
-    test(`${runtime} persists an install failure as error and retries on the next POST`, async () => {
-      const server = await boot();
-      installImpl = async () => ({
-        ok: false,
-        status: "failed",
-        runtimeDir: "/tmp/rt",
-        message: "npm ci failed",
-      });
-      try {
-        await fetch(`${server.url}/api/call-flow/install`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        });
-        expect(await waitForInstallState(server.url, "error")).toEqual({
-          state: "error",
-          error: "npm ci failed",
-          languageIds: ["javascript-typescript"],
-          currentLanguageId: "javascript-typescript",
-        });
-
-        installImpl = async () => ({
-          ok: true,
-          status: "installed",
-          runtimeDir: "/tmp/rt",
-          languageId: "javascript-typescript",
-          message: "installed",
-        });
-        const retried = await fetch(`${server.url}/api/call-flow/install`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        }).then((response) => response.json() as Promise<InstallStatusBody>);
-        expect(retried).toEqual({
-          state: "running",
-          stage: "downloading",
-          languageIds: ["javascript-typescript"],
-        });
-        expect(await waitForInstallState(server.url, "done")).toEqual({
-          state: "done",
-          languageIds: ["javascript-typescript"],
-        });
-        expect(installCalls).toBe(2);
-      } finally {
-        server.stop();
-      }
-    });
-
-    test.skipIf(process.platform === "win32")(
-      `${runtime} derives the default pack target from changed files`,
-      async () => {
-        installFakeNode();
-        const rawPatch = [
-          "diff --git a/tool.py b/tool.py",
-          "--- a/tool.py",
-          "+++ b/tool.py",
-          "@@ -1 +1 @@",
-          "-pass",
-          '+print("changed")',
-        ].join("\n");
-        const server = await boot({ rawPatch, coreInstalled: true });
-        installImpl = async () => ({
-          ok: true,
-          status: "installed",
-          runtimeDir: "/tmp/rt",
-          languageId: "python",
-          message: "installed",
-        });
-        try {
-          const started = (await fetch(`${server.url}/api/call-flow/install`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: "{}",
-          }).then((response) => response.json())) as InstallStatusBody;
-          expect(started).toMatchObject({
-            state: "running",
-            languageIds: ["python"],
-          });
-          expect(await waitForInstallState(server.url, "done")).toMatchObject({
-            state: "done",
-            languageIds: ["python"],
-          });
-          expect(installedTargets).toEqual(["python"]);
-        } finally {
-          server.stop();
-        }
-      }
-    );
-
-    test.skipIf(process.platform === "win32")(
-      `${runtime} prepends only core to an explicit manual language request`,
-      async () => {
-        installFakeNode();
-        const rawPatch = [
-          "diff --git a/tool.py b/tool.py",
-          "--- a/tool.py",
-          "+++ b/tool.py",
-          "@@ -1 +1 @@",
-          "-pass",
-          '+print("changed")',
-        ].join("\n");
-        const server = await boot({ rawPatch });
-        installImpl = async (id) => ({
-          ok: true,
-          status: "installed",
-          runtimeDir: "/tmp/rt",
-          languageId: id,
-          message: "installed",
-        });
-        try {
-          const started = (await fetch(`${server.url}/api/call-flow/install`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ languageIds: ["ruby"] }),
-          }).then((response) => response.json())) as InstallStatusBody;
-          expect(started).toMatchObject({
-            state: "running",
-            languageIds: ["javascript-typescript", "ruby"],
-          });
-          expect(await waitForInstallState(server.url, "done")).toMatchObject({
-            state: "done",
-            languageIds: ["javascript-typescript", "ruby"],
-          });
-          expect(installedTargets).toEqual(["javascript-typescript", "ruby"]);
-        } finally {
-          server.stop();
-        }
-      }
-    );
-
-    test.skipIf(process.platform === "win32")(
-      `${runtime} flips the capability advert to available on done without a server restart`,
-      async () => {
-        installFakeNode();
-        const server = await boot();
-        installImpl = async () => {
+  registerCases(
+    [
+      ["Bun", startBunReviewServer],
+      ["Pi", startPiReviewServer],
+    ] as const,
+    ([runtime, startServer]) => {
+      const boot = async (
+        options: { rawPatch?: string; coreInstalled?: boolean } = {}
+      ) => {
+        process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+          "plannotator-call-flow-rt-"
+        );
+        if (options.coreInstalled === true) {
           materializeFakeRuntime();
-          return {
-            ok: true,
-            status: "installed",
-            runtimeDir: getCallFlowManagedRuntimeDir(),
-            languageId: "javascript-typescript",
-            message: "installed",
-          };
+        }
+        if (runtime === "Pi") {
+          process.env.PLANNOTATOR_PORT = String(await reservePort());
+        }
+        return await startServer({
+          rawPatch: options.rawPatch ?? "",
+          gitRef: "Working tree",
+          diffType: "uncommitted",
+          origin: runtime === "Pi" ? "pi" : "claude-code",
+          htmlContent: "<!doctype html><html><body>review</body></html>",
+        });
+      };
+
+      test(`${runtime} starts idle and rejects a cross-origin install POST before any work`, async () => {
+        const server = await boot();
+        try {
+          expect(await getInstallStatus(server.url)).toEqual({ state: "idle" });
+
+          const crossOrigin = await fetch(
+            `${server.url}/api/call-flow/install`,
+            {
+              method: "POST",
+              headers: { Origin: "https://evil.example" },
+            }
+          );
+          expect(crossOrigin.status).toBe(403);
+          expect(installCalls).toBe(0);
+          // A rejected cross-origin POST leaves the machine idle.
+          expect(await getInstallStatus(server.url)).toEqual({ state: "idle" });
+        } finally {
+          server.stop();
+        }
+      });
+
+      test(`${runtime} rejects malformed install JSON without starting work`, async () => {
+        const server = await boot();
+        try {
+          const response = await fetch(`${server.url}/api/call-flow/install`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{not-json",
+          });
+
+          expect(response.status).toBe(400);
+          expect(await response.json()).toEqual({
+            error: "Invalid call-flow install request",
+          });
+          expect(installCalls).toBe(0);
+          expect(await getInstallStatus(server.url)).toEqual({ state: "idle" });
+        } finally {
+          server.stop();
+        }
+      });
+
+      test(`${runtime} single-flights concurrent POSTs and reports staged progress through done`, async () => {
+        const server = await boot();
+        const gate = deferred<CallFlowRuntimeInstallResult>();
+        let emitStage: ((stage: CallFlowInstallStage) => void) | undefined;
+        installImpl = async (onStage) => {
+          emitStage = onStage;
+          return await gate.promise;
         };
         try {
-          // Enable Call flow; the runtime is not installed yet, so the advert
-          // is the runtime-missing flavor of unavailable, and this response
-          // also primes the service's 30s runtime probe cache.
-          const before = (await fetch(`${server.url}/api/review-analysis`, {
+          const sameOrigin = new URL(server.url).origin;
+          const [first, second] = await Promise.all([
+            fetch(`${server.url}/api/call-flow/install`, {
+              method: "POST",
+              headers: {
+                Origin: sameOrigin,
+                "Content-Type": "application/json",
+              },
+              body: "{}",
+            }).then(async (response) =>
+              installStatus.parse(await response.json())
+            ),
+            fetch(`${server.url}/api/call-flow/install`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: "{}",
+            }).then(async (response) =>
+              installStatus.parse(await response.json())
+            ),
+          ]);
+          expect(first).toEqual({
+            state: "running",
+            stage: "downloading",
+            languageIds: ["javascript-typescript"],
+          });
+          expect(second).toEqual({
+            state: "running",
+            stage: "downloading",
+            languageIds: ["javascript-typescript"],
+          });
+          expect(installCalls).toBe(1);
+
+          emitStage?.("installing-deps");
+          expect(await getInstallStatus(server.url)).toEqual({
+            state: "running",
+            stage: "installing-deps",
+            languageIds: ["javascript-typescript"],
+            currentLanguageId: "javascript-typescript",
+          });
+          emitStage?.("building");
+          expect(await getInstallStatus(server.url)).toEqual({
+            state: "running",
+            stage: "building",
+            languageIds: ["javascript-typescript"],
+            currentLanguageId: "javascript-typescript",
+          });
+
+          // A third POST while running still joins instead of restarting.
+          const third = await fetch(`${server.url}/api/call-flow/install`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ callFlow: true }),
-          }).then((response) => response.json())) as {
-            callFlow?: { state: string; available: boolean };
-          };
-          expect(before.callFlow?.state).toBe("unavailable");
+            body: "{}",
+          }).then(async (response) =>
+            installStatus.parse(await response.json())
+          );
+          expect(third.state).toBe("running");
+          expect(installCalls).toBe(1);
 
+          gate.resolve({
+            ok: true,
+            status: "installed",
+            runtimeDir: "/tmp/rt",
+            languageId: "javascript-typescript",
+            message: "installed",
+          });
+          expect(await waitForInstallState(server.url, "done")).toEqual({
+            state: "done",
+            languageIds: ["javascript-typescript"],
+          });
+        } finally {
+          gate.resolve({
+            ok: true,
+            status: "installed",
+            runtimeDir: "/tmp/rt",
+            languageId: "javascript-typescript",
+            message: "installed",
+          });
+          server.stop();
+        }
+      });
+
+      test(`${runtime} reports a missing Node as a distinct immediate error and never installs`, async () => {
+        const server = await boot();
+        preflightImpl = async () =>
+          await Promise.resolve({
+            ok: false,
+            reason: "node-unavailable",
+            message:
+              "Call flow requires Node.js 22 or newer, which was not found on PATH.",
+          });
+        try {
+          const status = await fetch(`${server.url}/api/call-flow/install`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          }).then(async (response) =>
+            installStatus.parse(await response.json())
+          );
+          expect(status).toEqual({
+            state: "error",
+            reason: "node-unavailable",
+            error:
+              "Call flow requires Node.js 22 or newer, which was not found on PATH.",
+            languageIds: ["javascript-typescript"],
+          });
+          expect(installCalls).toBe(0);
+          // The error persists on the status endpoint until the next POST.
+          expect(await getInstallStatus(server.url)).toMatchObject({
+            state: "error",
+            reason: "node-unavailable",
+          });
+        } finally {
+          server.stop();
+        }
+      });
+
+      test(`${runtime} persists an install failure as error and retries on the next POST`, async () => {
+        const server = await boot();
+        installImpl = async () =>
+          await Promise.resolve({
+            ok: false,
+            status: "failed",
+            runtimeDir: "/tmp/rt",
+            message: "npm ci failed",
+          });
+        try {
           await fetch(`${server.url}/api/call-flow/install`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: "{}",
           });
-          await waitForInstallState(server.url, "done");
+          expect(await waitForInstallState(server.url, "error")).toEqual({
+            state: "error",
+            error: "npm ci failed",
+            languageIds: ["javascript-typescript"],
+            currentLanguageId: "javascript-typescript",
+          });
 
-          // Without probe-cache invalidation this re-advertisement would
-          // still read the cached unavailable resolution for up to 30s.
-          const after = (await fetch(`${server.url}/api/review-analysis`).then(
-            (response) => response.json()
-          )) as { callFlow?: { state: string; available: boolean } };
-          expect(after.callFlow?.state).toBe("available");
-          expect(after.callFlow?.available).toBe(true);
+          installImpl = async () =>
+            await Promise.resolve({
+              ok: true,
+              status: "installed",
+              runtimeDir: "/tmp/rt",
+              languageId: "javascript-typescript",
+              message: "installed",
+            });
+          const retried = await fetch(`${server.url}/api/call-flow/install`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          }).then(async (response) =>
+            installStatus.parse(await response.json())
+          );
+          expect(retried).toEqual({
+            state: "running",
+            stage: "downloading",
+            languageIds: ["javascript-typescript"],
+          });
+          expect(await waitForInstallState(server.url, "done")).toEqual({
+            state: "done",
+            languageIds: ["javascript-typescript"],
+          });
+          expect(installCalls).toBe(2);
         } finally {
           server.stop();
         }
-      },
-      15_000
-    );
-  }
+      });
+
+      test.skipIf(process.platform === "win32")(
+        `${runtime} derives the default pack target from changed files`,
+        async () => {
+          installFakeNode();
+          const rawPatch = [
+            "diff --git a/tool.py b/tool.py",
+            "--- a/tool.py",
+            "+++ b/tool.py",
+            "@@ -1 +1 @@",
+            "-pass",
+            '+print("changed")',
+          ].join("\n");
+          const server = await boot({ rawPatch, coreInstalled: true });
+          installImpl = async () =>
+            await Promise.resolve({
+              ok: true,
+              status: "installed",
+              runtimeDir: "/tmp/rt",
+              languageId: "python",
+              message: "installed",
+            });
+          try {
+            const started = z
+              .looseObject({
+                state: z.string(),
+                stage: z.string().optional(),
+                languageIds: z.string().array().optional(),
+                currentLanguageId: z.string().optional(),
+                error: z.string().optional(),
+                reason: z.string().optional(),
+              })
+              .parse(
+                await fetch(`${server.url}/api/call-flow/install`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: "{}",
+                }).then(async (response) => fields(await response.json()))
+              );
+            expect(started).toMatchObject({
+              state: "running",
+              languageIds: ["python"],
+            });
+            expect(await waitForInstallState(server.url, "done")).toMatchObject(
+              {
+                state: "done",
+                languageIds: ["python"],
+              }
+            );
+            expect(installedTargets).toEqual(["python"]);
+          } finally {
+            server.stop();
+          }
+        }
+      );
+
+      test.skipIf(process.platform === "win32")(
+        `${runtime} prepends only core to an explicit manual language request`,
+        async () => {
+          installFakeNode();
+          const rawPatch = [
+            "diff --git a/tool.py b/tool.py",
+            "--- a/tool.py",
+            "+++ b/tool.py",
+            "@@ -1 +1 @@",
+            "-pass",
+            '+print("changed")',
+          ].join("\n");
+          const server = await boot({ rawPatch });
+          installImpl = async (_stage, id) =>
+            await Promise.resolve({
+              ok: true,
+              status: "installed",
+              runtimeDir: "/tmp/rt",
+              languageId: id,
+              message: "installed",
+            });
+          try {
+            const started = z
+              .looseObject({
+                state: z.string(),
+                stage: z.string().optional(),
+                languageIds: z.string().array().optional(),
+                currentLanguageId: z.string().optional(),
+                error: z.string().optional(),
+                reason: z.string().optional(),
+              })
+              .parse(
+                await fetch(`${server.url}/api/call-flow/install`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ languageIds: ["ruby"] }),
+                }).then(async (response) => fields(await response.json()))
+              );
+            expect(started).toMatchObject({
+              state: "running",
+              languageIds: ["javascript-typescript", "ruby"],
+            });
+            expect(await waitForInstallState(server.url, "done")).toMatchObject(
+              {
+                state: "done",
+                languageIds: ["javascript-typescript", "ruby"],
+              }
+            );
+            expect(installedTargets).toEqual(["javascript-typescript", "ruby"]);
+          } finally {
+            server.stop();
+          }
+        }
+      );
+
+      test.skipIf(process.platform === "win32")(
+        `${runtime} flips the capability advert to available on done without a server restart`,
+        async () => {
+          installFakeNode();
+          const server = await boot();
+          installImpl = async () => {
+            materializeFakeRuntime();
+            return await Promise.resolve({
+              ok: true,
+              status: "installed",
+              runtimeDir: getCallFlowManagedRuntimeDir(),
+              languageId: "javascript-typescript",
+              message: "installed",
+            });
+          };
+          try {
+            // Enable Call flow; the runtime is not installed yet, so the advert
+            // is the runtime-missing flavor of unavailable, and this response
+            // also primes the service's 30s runtime probe cache.
+            const before = z
+              .looseObject({
+                callFlow: z
+                  .looseObject({ state: z.string(), available: z.boolean() })
+                  .optional(),
+              })
+              .parse(
+                await fetch(`${server.url}/api/review-analysis`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ callFlow: true }),
+                }).then(async (response) => fields(await response.json()))
+              );
+            expect(before.callFlow?.state).toBe("unavailable");
+
+            await fetch(`${server.url}/api/call-flow/install`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: "{}",
+            });
+            await waitForInstallState(server.url, "done");
+
+            // Without probe-cache invalidation this re-advertisement would
+            // still read the cached unavailable resolution for up to 30s.
+            const after = z
+              .looseObject({
+                callFlow: z
+                  .looseObject({ state: z.string(), available: z.boolean() })
+                  .optional(),
+              })
+              .parse(
+                await fetch(`${server.url}/api/review-analysis`).then(
+                  async (response) => fields(await response.json())
+                )
+              );
+            expect(after.callFlow?.state).toBe("available");
+            expect(after.callFlow?.available).toBe(true);
+          } finally {
+            server.stop();
+          }
+        },
+        15_000
+      );
+    }
+  );
 });

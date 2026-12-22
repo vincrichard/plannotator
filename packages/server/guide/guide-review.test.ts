@@ -1,11 +1,13 @@
 import { describe, it, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import { attempts } from "@plannotator/ai/types";
 import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "@plannotator/shared/guide";
 import * as coreGuidePrompt from "@plannotator/shared/guide-prompt";
+import { z } from "zod";
 
 import { extractMarkerNonce, markerClose, markerOpen } from "../marker-review";
-import type { DiffType } from "../vcs";
+import { fields, defined } from "../test-values";
 import * as guideReview from "./guide-review";
 import {
   GUIDE_REVIEW_PROMPT,
@@ -58,7 +60,7 @@ describe("guide prompt re-exports", () => {
       "buildGuideUserMessage",
       "validateGuideOutput",
     ] as const) {
-      expect(guideReview[name]).toBe(coreGuidePrompt[name]);
+      expect({ ...guideReview }[name]).toBe({ ...coreGuidePrompt }[name]);
     }
   });
 });
@@ -75,7 +77,9 @@ describe("repairGuideJsonText", () => {
     const text = `{"title":"a, b,","intent":"","sections":[{"title":"S","overview":"o","diffs":[{"file":"f"},]},],"unplacedFiles":[]}`;
     const out = repairGuideJsonText(text);
     expect(out?.sections?.length).toBe(1);
-    expect((out as { title?: string })?.title).toBe("a, b,");
+    expect(
+      z.looseObject({ title: z.string().optional() }).parse(out)?.title
+    ).toBe("a, b,");
   });
 
   it("closes unbalanced brackets from truncated output, including a dangling string", () => {
@@ -93,8 +97,10 @@ describe("repairGuideJsonText", () => {
 
 describe("parseGuideStreamOutput", () => {
   it("extracts structured_output from the last claude stream-json result event", () => {
-    const guide = JSON.parse(
-      guideJson([{ title: "S", overview: "o", diffs: [{ file: "f" }] }])
+    const guide = fields(
+      JSON.parse(
+        guideJson([{ title: "S", overview: "o", diffs: [{ file: "f" }] }])
+      )
     );
     const stream = [
       JSON.stringify({ type: "system", subtype: "init" }),
@@ -122,8 +128,10 @@ describe("parseGuideStreamOutput", () => {
 
   // Multiple result events: see findClaudeStructuredOutput in claude-review.ts.
   it("reads an earlier result's guide when trailing results are empty or errors", () => {
-    const guide = JSON.parse(
-      guideJson([{ title: "Early", overview: "o", diffs: [{ file: "f" }] }])
+    const guide = fields(
+      JSON.parse(
+        guideJson([{ title: "Early", overview: "o", diffs: [{ file: "f" }] }])
+      )
     );
     const stream = [
       JSON.stringify({
@@ -145,7 +153,9 @@ describe("parseGuideStreamOutput", () => {
         result_index: 2,
       }),
     ].join("\n");
-    expect(parseGuideStreamOutput(stream)?.sections?.[0]?.title).toBe("Early");
+    expect(fields(parseGuideStreamOutput(stream)?.sections?.[0]).title).toBe(
+      "Early"
+    );
   });
 
   it("still repairs a truncated result line followed by an empty trailing result", () => {
@@ -202,10 +212,9 @@ describe("guide extra instructions (#1265)", () => {
 
   it("marker prompt without instructions keeps the exact pre-feature byte layout", () => {
     const nonce = PI_FIXTURE_NONCE;
-    const expected =
-      `${GUIDE_REVIEW_PROMPT}\n\n${buildGuideMarkerOutputContract(
-        nonce
-      )}\n\n---\n\n` + `msg`;
+    const expected = `${GUIDE_REVIEW_PROMPT}\n\n${buildGuideMarkerOutputContract(
+      nonce
+    )}\n\n---\n\nmsg`;
     expect(composeGuideMarkerPrompt("msg", nonce)).toBe(expected);
     expect(composeGuideMarkerPrompt("msg", nonce, "  ")).toBe(expected);
   });
@@ -268,7 +277,7 @@ describe("guide extra instructions (#1265)", () => {
     });
     expect(built.prompt).toContain("## Additional reviewer instructions");
     expect(built.prompt).toContain("Use product names.");
-    expect(built.prompt!.startsWith(GUIDE_REVIEW_PROMPT)).toBe(true);
+    expect(defined(built.prompt).startsWith(GUIDE_REVIEW_PROMPT)).toBe(true);
   });
 
   it("repair launches ignore instructions (mechanical fix, not a content rewrite)", async () => {
@@ -320,14 +329,16 @@ describe("createGuideSession Claude completion with several result events", () =
 
   it("completes a guide delivered by an earlier result event", async () => {
     const jobId = "claude-valid-then-empty";
-    const guide = JSON.parse(
-      guideJson([
-        {
-          title: "Early",
-          overview: "o",
-          diffs: [{ file: "src/a.ts", summary: "A." }],
-        },
-      ])
+    const guide = fields(
+      JSON.parse(
+        guideJson([
+          {
+            title: "Early",
+            overview: "o",
+            diffs: [{ file: "src/a.ts", summary: "A." }],
+          },
+        ])
+      )
     );
     const stdout = [
       JSON.stringify({
@@ -350,7 +361,7 @@ describe("createGuideSession Claude completion with several result events", () =
       changedFiles: FILES,
     });
     expect(result.summary?.correctness).toBe("Guide Generated");
-    expect(session.getGuide(jobId)?.sections[0].title).toBe("Early");
+    expect(defined(session.getGuide(jobId)?.sections[0]).title).toBe("Early");
   });
 });
 
@@ -451,17 +462,19 @@ describe("createGuideSession marker completion", () => {
 
     expect(result.error).toBeUndefined();
     expect(result.summary?.correctness).toBe("Guide Generated");
-    expect(session.getGuide(jobId)?.sections[0].title).toBe("Recovered");
+    expect(defined(session.getGuide(jobId)?.sections[0]).title).toBe(
+      "Recovered"
+    );
   });
 });
 
-describe("createGuideSession launch review memo (portable export)", () => {
-  const review = (n: number) => ({
-    rawPatch: `diff --git a/f${n}.ts b/f${n}.ts\n`,
-    gitRef: "HEAD",
-    source: { kind: "local" as const },
-  });
+const review = (n: number) => ({
+  rawPatch: `diff --git a/f${n}.ts b/f${n}.ts\n`,
+  gitRef: "HEAD",
+  source: { kind: "local" as const },
+});
 
+describe("createGuideSession launch review memo (portable export)", () => {
   it("records the launch review on the failure path too, so a repair or export sees the same diff", async () => {
     const session = createGuideSession();
     await session.onJobComplete({
@@ -481,7 +494,7 @@ describe("createGuideSession launch review memo (portable export)", () => {
 
   it("keeps only the most recent launch reviews (each carries a full patch)", async () => {
     const session = createGuideSession();
-    for (let i = 0; i < 25; i += 1) {
+    for await (const i of attempts((indexLimit) => indexLimit < 25)) {
       await session.onJobComplete({
         job: {
           id: `job-${i}`,

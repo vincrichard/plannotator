@@ -1,11 +1,11 @@
+import { hasValue } from "@plannotator/core/project";
+import type { RepoInfo } from "@plannotator/shared/repo";
 /**
  * Repository Info Detection
  *
  * Detects org/repo from git remote with fallback chain.
  * Priority: org/repo from remote → repo name → directory name
  */
-
-import type { RepoInfo } from "@plannotator/shared/repo";
 import {
   parseRemoteUrl,
   parseRemoteHost,
@@ -53,7 +53,7 @@ export const getRepoInfo = async (
     if (result.exitCode === 0) {
       const remoteUrl = result.stdout.toString().trim();
       const orgRepo = parseRemoteUrl(remoteUrl);
-      if (orgRepo) {
+      if (hasValue(orgRepo)) {
         branch = await getCurrentBranch(cwd);
         const host = parseRemoteHost(remoteUrl) ?? undefined;
         return {
@@ -75,7 +75,7 @@ export const getRepoInfo = async (
       .nothrow();
     if (result.exitCode === 0) {
       const repoName = getDirName(result.stdout.toString());
-      if (repoName) {
+      if (hasValue(repoName)) {
         branch = await getCurrentBranch(cwd);
         return {
           display: repoName,
@@ -90,7 +90,7 @@ export const getRepoInfo = async (
   // Final fallback: current directory (no branch - not a git repo)
   try {
     const dirName = getDirName(cwd);
-    if (dirName) {
+    if (hasValue(dirName)) {
       return { display: dirName };
     }
   } catch {

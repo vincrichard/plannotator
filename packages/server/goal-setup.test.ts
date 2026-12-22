@@ -5,6 +5,7 @@ import { normalizeGoalSetupBundle } from "@plannotator/shared/goal-setup";
 import { FAVICON_PNG_BYTES } from "../core/favicon";
 import { startGoalSetupServer } from "./goal-setup";
 import type { GoalSetupServerResult } from "./goal-setup";
+import { defined, rows, fields } from "./test-values";
 
 let server: GoalSetupServerResult | null = null;
 
@@ -27,11 +28,11 @@ describe("goal setup server", () => {
       origin: "claude-code",
     });
 
-    const plan = await fetch(`${server.url}/api/goal-setup`).then((res) =>
-      res.json()
+    const plan = await fetch(`${server.url}/api/goal-setup`).then(async (res) =>
+      fields(await res.json())
     );
     expect(plan.mode).toBe("goal-setup");
-    expect(plan.goalSetup.questions[0].id).toBe("scope");
+    expect(defined(rows(fields(plan.goalSetup).questions)[0]).id).toBe("scope");
 
     const faviconResponse = await fetch(`${server.url}/favicon.png`);
     expect(faviconResponse.headers.get("content-type")).toBe("image/png");
@@ -54,7 +55,7 @@ describe("goal setup server", () => {
           },
         ],
       }),
-    }).then((res) => res.json());
+    }).then(async (res) => fields(await res.json()));
 
     expect(submitted.ok).toBe(true);
     const result = await decision;
@@ -62,6 +63,8 @@ describe("goal setup server", () => {
     if (result.result?.stage !== "interview") {
       throw new Error("expected interview");
     }
-    expect(result.result.answers[0].answer).toBe("UI, server, and skill text.");
+    expect(defined(result.result.answers[0]).answer).toBe(
+      "UI, server, and skill text."
+    );
   });
 });

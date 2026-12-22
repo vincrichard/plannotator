@@ -27,9 +27,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder, attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import type { TailscaleRunner } from "@plannotator/shared/tailscale";
+import { z } from "zod";
 
 import { SimAgent } from "../../scripts/inbox-sim";
 import {
@@ -48,6 +51,9 @@ import { startInboxServer } from "./inbox";
 import { createInboxDevices, takeDownInboxTailnet } from "./inbox-devices";
 import { GUIDE_BRIEF_EXAMPLE } from "./inbox-guides";
 import { resetServedHostnamesForTests } from "./request-host-guard";
+import { fields, defined, rows, textValue, numericValue } from "./test-values";
+
+const { join } = nodePath;
 
 const DEVICE_KEYS = [
   "carriage",
@@ -81,7 +87,7 @@ const QUESTIONS = [
   ":::",
 ].join("\n");
 
-type Json = Record<string, any>;
+type Json = Record<string, unknown>;
 
 describe("the device door, on the binary", () => {
   let w: InboxWorld;
@@ -95,22 +101,23 @@ describe("the device door, on the binary", () => {
   let guideMessage = "";
   const keys = (() => {
     let n = 0;
-    return () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+    return () =>
+      `00000000-0000-4000-8000-${String((n += 1)).padStart(12, "0")}`;
   })();
 
   /** The window, as the page calls it (same origin). */
-  const win = (path: string, body?: unknown, origin = true) =>
-    fetch(`${base}${path}`, {
+  const win = async (path: string, body?: unknown, origin = true) =>
+    await fetch(`${base}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: {
         "Content-Type": "application/json",
         ...(origin ? { Origin: base } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
   /** The phone: `/api/inbox/device/<path>` with its bearer token and no Origin. */
-  const door = (
+  const door = async (
     path: string,
     init: {
       token?: string | null;
@@ -119,7 +126,7 @@ describe("the device door, on the binary", () => {
       method?: string;
     } = {}
   ) =>
-    fetch(`${base}/api/inbox/device/${path}`, {
+    await fetch(`${base}/api/inbox/device/${path}`, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       headers: {
         ...(init.token === null
@@ -130,13 +137,13 @@ describe("the device door, on the binary", () => {
           : { "Content-Type": "application/json" }),
         ...init.headers,
       },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     });
 
   const offer = async (): Promise<Json> => {
     const response = await win("/api/inbox/pairing", { serverSession });
     expect(response.status).toBe(201);
-    return await response.json();
+    return fields(await response.json());
   };
 
   beforeAll(async () => {
@@ -149,9 +156,11 @@ describe("the device door, on the binary", () => {
     );
     const entry = startInbox(w);
     base = `http://127.0.0.1:${entry.port}`;
-    serverSession = (
-      (await (await fetch(`${base}/api/inbox/health`)).json()) as Json
-    ).serverSession;
+    const response2 = await fetch(`${base}/api/inbox/health`);
+    serverSession = textValue(
+      z.record(z.string(), z.unknown()).parse(await response2.json())
+        .serverSession
+    );
     agent = await SimAgent.connect({
       binary: join(w.bin, "plannotator"),
       env: worldEnv(w),
@@ -185,7 +194,7 @@ describe("the device door, on the binary", () => {
 
   afterAll(async () => {
     await agent?.close().catch(() => {});
-    if (w) {
+    if (hasValue(w)) {
       await destroyInboxWorld(w);
     }
     removeStubbedHtml(stubs);
@@ -194,7 +203,7 @@ describe("the device door, on the binary", () => {
   test("7.1: the window makes an offer, with the QR link, the six digits, the computer and its addresses", async () => {
     const before = Date.now();
     const made = await offer();
-    expect(Object.keys(made).sort()).toEqual([
+    expect(Object.keys(made).toSorted()).toEqual([
       "addresses",
       "computer",
       "link",
@@ -203,30 +212,36 @@ describe("the device door, on the binary", () => {
     ]);
     // No way switched on: the window shows no code for it (Pair a phone's step 1 is the gate).
     expect(made.reachable).toBe(false);
-    expect(made.offer.code).toMatch(/^\d{6}$/u);
-    const ttl = Date.parse(made.offer.expires_at) - before;
+    expect(fields(made.offer).code).toMatch(/^\d{6}$/u);
+    const ttl = Date.parse(textValue(fields(made.offer).expires_at)) - before;
     expect(ttl).toBeGreaterThan(9.9 * 60_000);
     expect(ttl).toBeLessThanOrEqual(10 * 60_000 + 2000);
-    expect(typeof made.computer.name).toBe("string");
-    expect(made.computer.name.length).toBeGreaterThan(0);
+    expect(typeof fields(made.computer).name).toBe("string");
+    expect(textValue(fields(made.computer).name).length).toBeGreaterThan(0);
     expect(made.addresses).toEqual({
       tailnet: null,
       lan: null,
       fingerprint: null,
     });
     const link = new URL(
-      made.link.replace("plannotator://", "https://pair.invalid/")
+      textValue(made.link).replace("plannotator://", "https://pair.invalid/")
     );
-    expect(made.link.startsWith("plannotator://pair?v=1&name=")).toBe(true);
+    expect(
+      textValue(made.link).startsWith("plannotator://pair?v=1&name=")
+    ).toBe(true);
     expect([...link.searchParams.keys()]).toEqual([
       "v",
       "name",
       "secret",
       "code",
     ]);
-    expect(link.searchParams.get("name")).toBe(made.computer.name);
+    expect(link.searchParams.get("name")).toBe(
+      textValue(fields(made.computer).name)
+    );
     expect(link.searchParams.get("secret")).toMatch(/^[A-Za-z0-9_-]{43}$/u);
-    expect(link.searchParams.get("code")).toBe(made.offer.code);
+    expect(link.searchParams.get("code")).toBe(
+      textValue(fields(made.offer).code)
+    );
   });
 
   test("7.1: the offer route keeps the window's guards: a foreign page and a stale tab are refused", async () => {
@@ -239,18 +254,21 @@ describe("the device door, on the binary", () => {
       body: "{}",
     });
     expect(foreign.status).toBe(403);
-    expect((await foreign.json()).code).toBe("cross_origin");
+    const payload = fields(await foreign.json());
+    expect(payload.code).toBe("cross_origin");
     const stale = await win("/api/inbox/pairing", {
       serverSession: "0".repeat(32),
     });
     expect(stale.status).toBe(409);
     // Never on the door, whatever the token.
-    expect((await door("pairing", { token: null, body: {} })).status).toBe(401);
+    const response3 = await door("pairing", { token: null, body: {} });
+    expect(response3.status).toBe(401);
   });
 
   test("7.3 then 7.2: a wrong code says how many tries are left; the right one pairs once and returns the token; the same redemption again is 410", async () => {
     const made = await offer();
-    const wrongCode = made.offer.code === "000000" ? "000001" : "000000";
+    const wrongCode =
+      fields(made.offer).code === "000000" ? "000001" : "000000";
     const wrong = await door("pair", {
       token: null,
       body: { code: wrongCode, name: "iPhone", platform: "ios" },
@@ -264,11 +282,11 @@ describe("the device door, on the binary", () => {
 
     const paired = await door("pair", {
       token: null,
-      body: { code: made.offer.code, name: "iPhone", platform: "ios" },
+      body: { code: fields(made.offer).code, name: "iPhone", platform: "ios" },
     });
     expect(paired.status).toBe(201);
-    const body = (await paired.json()) as Json;
-    expect(Object.keys(body).sort()).toEqual([
+    const body = z.record(z.string(), z.unknown()).parse(await paired.json());
+    expect(Object.keys(body).toSorted()).toEqual([
       "addresses",
       "computer",
       "device",
@@ -276,18 +294,18 @@ describe("the device door, on the binary", () => {
       "secret",
       "token",
     ]);
-    expect(Object.keys(body.device).sort()).toEqual(DEVICE_KEYS);
+    expect(Object.keys(fields(body.device)).toSorted()).toEqual(DEVICE_KEYS);
     expect(body.device).toMatchObject({
       name: "iPhone",
       platform: "ios",
       revoked_at: null,
       carriage: true,
     });
-    expect(body.device.id).toMatch(/^dev_[0-9A-HJKMNP-TV-Z]{26}$/u);
+    expect(fields(body.device).id).toMatch(/^dev_[0-9A-HJKMNP-TV-Z]{26}$/u);
     expect(body.token).toMatch(/^tok_[A-Za-z0-9_-]{43}$/u);
     expect(body.secret).toBe(
       new URL(
-        made.link.replace("plannotator://", "https://pair.invalid/")
+        textValue(made.link).replace("plannotator://", "https://pair.invalid/")
       ).searchParams.get("secret")
     );
     expect(body.computer).toEqual(made.computer);
@@ -297,12 +315,12 @@ describe("the device door, on the binary", () => {
       fingerprint: null,
     });
     expect(body.relay).toBeNull();
-    token = body.token;
-    deviceId = body.device.id;
+    token = textValue(body.token);
+    deviceId = textValue(fields(body.device).id);
 
     const again = await door("pair", {
       token: null,
-      body: { code: made.offer.code, name: "iPhone", platform: "ios" },
+      body: { code: fields(made.offer).code, name: "iPhone", platform: "ios" },
     });
     expect(again.status).toBe(410);
     expect(await again.json()).toEqual({
@@ -317,11 +335,16 @@ describe("the device door, on the binary", () => {
     const lines = readFileSync(join(dir, "devices.jsonl"), "utf-8")
       .trim()
       .split("\n")
-      .map((l) => JSON.parse(l));
-    const last = lines.filter((l) => l.id === deviceId).at(-1);
-    expect(Object.keys(last).sort()).toEqual(["at", "id", "record", "v"]);
-    expect(last.v).toBe(1);
-    expect(last.record.token_sha256).toBe(
+      .map((l) => fields(JSON.parse(l)));
+    const last = lines.findLast((l) => l.id === deviceId);
+    expect(Object.keys(fields(last)).toSorted()).toEqual([
+      "at",
+      "id",
+      "record",
+      "v",
+    ]);
+    expect(defined(last).v).toBe(1);
+    expect(fields(defined(last).record).token_sha256).toBe(
       createHash("sha256").update(token).digest("hex")
     );
     expect(readFileSync(join(dir, "devices.jsonl"), "utf-8")).not.toContain(
@@ -330,93 +353,94 @@ describe("the device door, on the binary", () => {
     const secretFile = join(dir, "device-secrets", deviceId);
     expect(readFileSync(secretFile, "utf-8")).toMatch(/^[A-Za-z0-9_-]{43}$/u);
     if (process.platform !== "win32") {
-      expect(statSync(secretFile).mode & 0o777).toBe(0o600);
-      expect(statSync(join(dir, "device-secrets")).mode & 0o777).toBe(0o700);
+      expect(statSync(secretFile).mode % 512).toBe(0o600);
+      expect(statSync(join(dir, "device-secrets")).mode % 512).toBe(0o700);
     }
   });
 
   test("7.2: the QR secret redeems once; a new offer closes the old one; the sixth wrong code finds the offer closed", async () => {
     const first = await offer();
     const secret = new URL(
-      first.link.replace("plannotator://", "https://pair.invalid/")
+      textValue(first.link).replace("plannotator://", "https://pair.invalid/")
     ).searchParams.get("secret");
     const replaced = await offer();
     // The first offer was replaced: its secret no longer opens anything.
-    expect(
-      (
-        await door("pair", {
-          token: null,
-          body: { secret, name: "Old", platform: "ios" },
-        })
-      ).status
-    ).toBe(410);
+    const response4 = await door("pair", {
+      token: null,
+      body: { secret, name: "Old", platform: "ios" },
+    });
+    expect(response4.status).toBe(410);
 
     const bySecret = new URL(
-      replaced.link.replace("plannotator://", "https://pair.invalid/")
+      textValue(replaced.link).replace(
+        "plannotator://",
+        "https://pair.invalid/"
+      )
     ).searchParams.get("secret");
     const qr = await door("pair", {
       token: null,
       body: { secret: bySecret, name: "iPad", platform: "ios" },
     });
     expect(qr.status).toBe(201);
-    const qrDevice = ((await qr.json()) as Json).device.id;
-    expect(
-      (
-        await door("pair", {
-          token: null,
-          body: { secret: bySecret, name: "iPad", platform: "ios" },
-        })
-      ).status
-    ).toBe(410);
+    const qrDevice = fields(fields(await qr.json()).device).id;
+    const response5 = await door("pair", {
+      token: null,
+      body: { secret: bySecret, name: "iPad", platform: "ios" },
+    });
+    expect(response5.status).toBe(410);
 
     const tries = await offer();
-    const wrongCode = tries.offer.code === "000000" ? "000001" : "000000";
+    const wrongCode =
+      fields(tries.offer).code === "000000" ? "000001" : "000000";
     const left: number[] = [];
-    for (let i = 0; i < 5; i += 1) {
+    for await (const _ of attempts((i) => i < 5)) {
       const response = await door("pair", {
         token: null,
         body: { code: wrongCode, name: "x", platform: "ios" },
       });
       expect(response.status).toBe(401);
-      left.push(((await response.json()) as Json).tries_left);
+      left.push(
+        numericValue(
+          z.record(z.string(), z.unknown()).parse(await response.json())
+            .tries_left
+        )
+      );
     }
     expect(left).toEqual([4, 3, 2, 1, 0]);
     const sixth = await door("pair", {
       token: null,
-      body: { code: tries.offer.code, name: "x", platform: "ios" },
+      body: { code: fields(tries.offer).code, name: "x", platform: "ios" },
     });
     expect(sixth.status).toBe(410);
 
     // Validation: one of secret or code, a name, a platform.
     const open = await offer();
-    expect(
-      (
-        await door("pair", {
-          token: null,
-          body: { name: "x", platform: "ios" },
-        })
-      ).status
-    ).toBe(422);
-    expect(
-      (
-        await door("pair", {
-          token: null,
-          body: { code: open.offer.code, name: "", platform: "ios" },
-        })
-      ).status
-    ).toBe(422);
-    expect(
-      (
-        await door("pair", {
-          token: null,
-          body: { code: open.offer.code, name: "line\nbreak", platform: "ios" },
-        })
-      ).status
-    ).toBe(422);
-    expect(
-      (await win(`/api/inbox/devices/${qrDevice}/revoke`, { serverSession }))
-        .status
-    ).toBe(200);
+    const response6 = await door("pair", {
+      token: null,
+      body: { name: "x", platform: "ios" },
+    });
+    expect(response6.status).toBe(422);
+    const response7 = await door("pair", {
+      token: null,
+      body: { code: fields(open.offer).code, name: "", platform: "ios" },
+    });
+    expect(response7.status).toBe(422);
+    const response8 = await door("pair", {
+      token: null,
+      body: {
+        code: fields(open.offer).code,
+        name: "line\nbreak",
+        platform: "ios",
+      },
+    });
+    expect(response8.status).toBe(422);
+    const response9 = await win(
+      `/api/inbox/devices/${String(qrDevice)}/revoke`,
+      {
+        serverSession,
+      }
+    );
+    expect(response9.status).toBe(200);
   });
 
   test("7.4 and every door route: no token, a wrong token, an Origin are refused before anything runs", async () => {
@@ -446,22 +470,24 @@ describe("the device door, on the binary", () => {
       ["POST", `threads/${threadId}/message`],
       ["POST", "revoke"],
     ];
-    for (const [method, path] of routes) {
+    for await (const [method, path] of inOrder(routes)) {
       const body = method === "POST" ? { idempotency_key: keys() } : undefined;
       const none = await door(path, { method, token: null, body });
-      expect([path, none.status, ((await none.json()) as Json).code]).toEqual([
+      expect([
         path,
-        401,
-        "device_token_missing",
-      ]);
+        none.status,
+        z.record(z.string(), z.unknown()).parse(await none.json()).code,
+      ]).toEqual([path, 401, "device_token_missing"]);
       const wrong = await door(path, {
         method,
         token: "tok_exampleaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         body,
       });
-      expect([path, wrong.status, ((await wrong.json()) as Json).code]).toEqual(
-        [path, 401, "device_token_invalid"]
-      );
+      expect([
+        path,
+        wrong.status,
+        z.record(z.string(), z.unknown()).parse(await wrong.json()).code,
+      ]).toEqual([path, 401, "device_token_invalid"]);
       const browser = await door(path, {
         method,
         body,
@@ -470,7 +496,7 @@ describe("the device door, on the binary", () => {
       expect([
         path,
         browser.status,
-        ((await browser.json()) as Json).code,
+        z.record(z.string(), z.unknown()).parse(await browser.json()).code,
       ]).toEqual([path, 403, "origin_not_allowed"]);
     }
     const pairFromPage = await door("pair", {
@@ -482,8 +508,8 @@ describe("the device door, on the binary", () => {
 
     const health = await door("health");
     expect(health.status).toBe(200);
-    const h = (await health.json()) as Json;
-    expect(Object.keys(h).sort()).toEqual([
+    const h = z.record(z.string(), z.unknown()).parse(await health.json());
+    expect(Object.keys(h).toSorted()).toEqual([
       "app",
       "ok",
       "pid",
@@ -496,14 +522,15 @@ describe("the device door, on the binary", () => {
       app: "plannotator-inbox",
       serverSession,
     });
-    expect(await (await door("health", { token: null })).json()).toEqual({
+    const response10 = await door("health", { token: null });
+    expect(await response10.json()).toEqual({
       error: "This request needs the phone's token.",
       code: "device_token_missing",
     });
   });
 
   test("what the door never answers: settings, restart, /mcp, the bridge, control, raw bytes, project delete, decision retire, pairing, the device list, search", async () => {
-    for (const [method, path] of [
+    for await (const [method, path] of inOrder([
       ["GET", "settings"],
       // Search is the window's only (the approved brief's D6): the iPhone app needs its own search design first.
       ["GET", "search"],
@@ -520,7 +547,7 @@ describe("the device door, on the binary", () => {
       ["GET", "devices"],
       ["GET", "messages/x/picks"],
       ["GET", ""],
-    ] as const) {
+    ] as const)) {
       const response = await door(path, {
         method,
         body: method === "POST" ? { idempotency_key: keys() } : undefined,
@@ -532,11 +559,11 @@ describe("the device door, on the binary", () => {
       });
     }
     // The bridge and control keep their own guard: a device token is just a wrong token there.
-    for (const path of [
+    for await (const path of inOrder([
       "/api/inbox/bridge/poll",
       "/api/inbox/bridge/event",
       "/api/inbox/control/stop",
-    ]) {
+    ])) {
       const response = await fetch(`${base}${path}`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
@@ -545,14 +572,17 @@ describe("the device door, on the binary", () => {
       expect([
         path,
         response.status,
-        ((await response.json()) as Json).code,
+        z.record(z.string(), z.unknown()).parse(await response.json()).code,
       ]).toEqual([path, 401, "unauthorized"]);
     }
   });
 
   test("7.5 to 7.9: the list, projects, a thread, seen (key required), the event stream", async () => {
-    const list = (await (await door("threads")).json()) as Json;
-    expect(Object.keys(list).sort()).toEqual([
+    const response11 = await door("threads");
+    const list = z
+      .record(z.string(), z.unknown())
+      .parse(await response11.json());
+    expect(Object.keys(list).toSorted()).toEqual([
       "cursor",
       "decisions_waiting",
       "notice",
@@ -564,7 +594,7 @@ describe("the device door, on the binary", () => {
       "updated",
       "version",
     ]);
-    expect(list.sections.map((s: Json) => s.id)).toEqual([
+    expect(rows(list.sections).map((s: Json) => s.id)).toEqual([
       "stopped",
       "holding",
       "waiting",
@@ -572,45 +602,52 @@ describe("the device door, on the binary", () => {
       "sent",
       "quiet",
     ]);
-    const row = list.sections
-      .flatMap((s: Json) => s.threads)
+    const row = rows(list.sections)
+      .flatMap((s: Json) => rows(s.threads))
       .find((t: Json) => t.thread_id === threadId);
     expect(row).toMatchObject({
       section: "waiting",
       unread: true,
       questions: { open: 2 },
     });
-    const filtered = (await (
-      await door(`threads?project=${row.project_id}`)
-    ).json()) as Json;
-    expect(filtered.project).toBe(row.project_id);
+    const response12 = await door(
+      `threads?project=${String(fields(row).project_id)}`
+    );
+    const filtered = z
+      .record(z.string(), z.unknown())
+      .parse(await response12.json());
+    expect(filtered.project).toBe(fields(row).project_id);
 
-    const projects = (await (await door("projects")).json()) as Json;
-    expect(Object.keys(projects).sort()).toEqual([
+    const response13 = await door("projects");
+    const projects = z
+      .record(z.string(), z.unknown())
+      .parse(await response13.json());
+    expect(Object.keys(projects).toSorted()).toEqual([
       "cursor",
       "projects",
       "serverSession",
     ]);
-    expect(Object.keys(projects.projects[0]).sort()).toEqual([
-      "created_at",
-      "id",
-      "key",
-      "name",
-      "root",
-      "threads",
-      "unread",
-    ]);
+    expect(Object.keys(defined(rows(projects.projects)[0])).toSorted()).toEqual(
+      ["created_at", "id", "key", "name", "root", "threads", "unread"]
+    );
 
-    const thread = (await (await door(`threads/${threadId}`)).json()) as Json;
-    expect(Object.keys(thread).sort()).toEqual([
+    const response14 = await door(`threads/${threadId}`);
+    const thread = z
+      .record(z.string(), z.unknown())
+      .parse(await response14.json());
+    expect(Object.keys(thread).toSorted()).toEqual([
       "cursor",
       "decisions",
       "row",
       "serverSession",
       "thread",
     ]);
-    expect(thread.thread.messages[0].questions).toHaveLength(2);
-    expect(thread.thread.messages[0].questions[0]).toMatchObject({
+    expect(
+      defined(rows(fields(thread.thread).messages)[0]).questions
+    ).toHaveLength(2);
+    expect(
+      rows(defined(rows(fields(thread.thread).messages)[0]).questions)[0]
+    ).toMatchObject({
       kind: "single",
       state: "open",
       revision: 0,
@@ -625,20 +662,24 @@ describe("the device door, on the binary", () => {
       field: "idempotency_key",
     });
     // through_seq (seen on sight) passes the door unchanged: a cap below every message covers nothing; a bad one is refused.
-    expect(row.unseen).toBeGreaterThan(0);
+    expect(fields(row).unseen).toBeGreaterThan(0);
     const capped = await door(`threads/${threadId}/seen`, {
       body: { idempotency_key: keys(), through_seq: 0 },
     });
     expect(capped.status).toBe(200);
-    expect(((await capped.json()) as Json).thread).toMatchObject({
+    expect(
+      z.record(z.string(), z.unknown()).parse(await capped.json()).thread
+    ).toMatchObject({
       thread_id: threadId,
-      unseen: row.unseen,
+      unseen: fields(row).unseen,
     });
     const badCap = await door(`threads/${threadId}/seen`, {
       body: { idempotency_key: keys(), through_seq: "all" },
     });
     expect(badCap.status).toBe(422);
-    expect((await badCap.json()) as Json).toMatchObject({
+    expect(
+      z.record(z.string(), z.unknown()).parse(await badCap.json())
+    ).toMatchObject({
       code: "validation_error",
       field: "through_seq",
     });
@@ -646,21 +687,28 @@ describe("the device door, on the binary", () => {
       body: { idempotency_key: keys() },
     });
     expect(seen.status).toBe(200);
-    expect(((await seen.json()) as Json).thread).toMatchObject({
+    expect(
+      z.record(z.string(), z.unknown()).parse(await seen.json()).thread
+    ).toMatchObject({
       thread_id: threadId,
       unseen: 0,
     });
 
     // The stream from a cursor: hello, then the store lines after it.
     const abort = new AbortController();
-    const stream = await door(`events?cursor=${thread.cursor - 1}`, {
-      headers: {},
-    });
+    const stream = await door(
+      `events?cursor=${numericValue(thread.cursor) - 1}`,
+      {
+        headers: {},
+      }
+    );
     expect(stream.headers.get("content-type")).toContain("text/event-stream");
-    const reader = stream.body!.getReader();
+    const reader = defined(stream.body).getReader();
     let text = "";
     const deadline = Date.now() + 10_000;
-    while (!text.includes("event: record") && Date.now() < deadline) {
+    for await (const _ of attempts(
+      () => !text.includes("event: record") && Date.now() < deadline
+    )) {
       const { value, done } = await reader.read();
       if (done) {
         break;
@@ -672,14 +720,20 @@ describe("the device door, on the binary", () => {
     expect(text).toContain("retry: 2000\nevent: hello\n");
     expect(text).toMatch(
       new RegExp(
-        `id: ${thread.cursor}\\nevent: record\\ndata: \\{"seq":${thread.cursor},`
+        `id: ${String(thread.cursor)}\\nevent: record\\ndata: \\{"seq":${String(thread.cursor)},`,
+        "u"
       )
     );
   });
 
   test("7.10 and 7.11: a pick (replayed by its key, a stale revision refused), then Send, and the agent's wait_for_reply gets the answer", async () => {
-    const thread = (await (await door(`threads/${threadId}`)).json()) as Json;
-    const q = thread.thread.messages[0].questions[0];
+    const response15 = await door(`threads/${threadId}`);
+    const thread = z
+      .record(z.string(), z.unknown())
+      .parse(await response15.json());
+    const q = defined(
+      rows(defined(rows(fields(thread.thread).messages)[0]).questions)[0]
+    );
     const pickKey = keys();
     const pickBody = {
       idempotency_key: pickKey,
@@ -700,13 +754,13 @@ describe("the device door, on the binary", () => {
     const pick = await door(`messages/${threadId}/picks`, { body: pickBody });
     expect(pick.status).toBe(200);
     expect(pick.headers.get("idempotent-replayed")).toBeNull();
-    const picked = (await pick.json()) as Json;
-    expect(Object.keys(picked).sort()).toEqual([
+    const picked = z.record(z.string(), z.unknown()).parse(await pick.json());
+    expect(Object.keys(picked).toSorted()).toEqual([
       "message_id",
       "questions",
       "reply",
     ]);
-    expect(picked.questions[0]).toMatchObject({
+    expect(rows(picked.questions)[0]).toMatchObject({
       key: q.key,
       state: "picked",
       revision: 1,
@@ -720,14 +774,16 @@ describe("the device door, on the binary", () => {
       body: { ...pickBody, idempotency_key: keys() },
     });
     expect(stale.status).toBe(409);
-    expect(((await stale.json()) as Json).code).toBe(
-      "question_revision_conflict"
-    );
+    expect(
+      z.record(z.string(), z.unknown()).parse(await stale.json()).code
+    ).toBe("question_revision_conflict");
     const reused = await door(`threads/${threadId}/seen`, {
       body: { idempotency_key: pickKey },
     });
     expect(reused.status).toBe(409);
-    expect(((await reused.json()) as Json).code).toBe("idempotency_key_reused");
+    expect(
+      z.record(z.string(), z.unknown()).parse(await reused.json()).code
+    ).toBe("idempotency_key_reused");
 
     const waiting = agent.waitForReply(threadId, 50);
     const sendKey = keys();
@@ -739,8 +795,8 @@ describe("the device door, on the binary", () => {
       },
     });
     expect(send.status).toBe(200);
-    const sent = (await send.json()) as Json;
-    expect(Object.keys(sent).sort()).toEqual([
+    const sent = z.record(z.string(), z.unknown()).parse(await send.json());
+    expect(Object.keys(sent).toSorted()).toEqual([
       "decisions",
       "decisions_refused",
       "message_id",
@@ -753,7 +809,7 @@ describe("the device door, on the binary", () => {
       replayed: false,
       reply: { author: { kind: "person" }, idempotency_key: sendKey },
     });
-    expect(sent.questions[0]).toMatchObject({
+    expect(rows(sent.questions)[0]).toMatchObject({
       key: q.key,
       state: "sent",
       sent_revision: 1,
@@ -770,25 +826,34 @@ describe("the device door, on the binary", () => {
       },
     });
     expect(again.headers.get("idempotent-replayed")).toBe("true");
-    expect(((await again.json()) as Json).reply.id).toBe(sent.reply.id);
+    expect(
+      fields(z.record(z.string(), z.unknown()).parse(await again.json()).reply)
+        .id
+    ).toBe(fields(sent.reply).id);
   }, 60_000);
 
   test("7.14 to 7.18: attachments, a view, an HTML asset, an annotation saved and removed", async () => {
-    const listed = (await (
-      await door(`threads/${threadId}/attachments`)
-    ).json()) as Json;
-    expect(Object.keys(listed).sort()).toEqual([
+    const response16 = await door(`threads/${threadId}/attachments`);
+    const listed = z
+      .record(z.string(), z.unknown())
+      .parse(await response16.json());
+    expect(Object.keys(listed).toSorted()).toEqual([
       "annotations",
       "attachments",
       "serverSession",
     ]);
-    expect(listed.attachments.map((a: Json) => a.name).sort()).toEqual([
-      "retry-plan.md",
-      "ticket.html",
-    ]);
-    const md = listed.attachments.find((a: Json) => a.name === "retry-plan.md");
-    const html = listed.attachments.find((a: Json) => a.name === "ticket.html");
-    expect(Object.keys(md).sort()).toEqual(
+    expect(
+      rows(listed.attachments)
+        .map((a: Json) => a.name)
+        .toSorted((a, b) => String(a).localeCompare(String(b)))
+    ).toEqual(["retry-plan.md", "ticket.html"]);
+    const md = rows(listed.attachments).find(
+      (a: Json) => a.name === "retry-plan.md"
+    );
+    const html = rows(listed.attachments).find(
+      (a: Json) => a.name === "ticket.html"
+    );
+    expect(Object.keys(defined(md)).toSorted()).toEqual(
       [
         "changed_since_sent",
         "current",
@@ -803,25 +868,29 @@ describe("the device door, on the binary", () => {
         "sent_sha256",
         "size",
         "unavailable",
-      ].sort()
+      ].toSorted()
     );
 
-    const view = (await (
-      await door(`attachments/${html.id}/view`)
-    ).json()) as Json;
-    expect(Object.keys(view).sort()).toEqual([
+    const response17 = await door(
+      `attachments/${String(defined(html).id)}/view`
+    );
+    const view = z
+      .record(z.string(), z.unknown())
+      .parse(await response17.json());
+    expect(Object.keys(view).toSorted()).toEqual([
       "attachment",
       "html",
       "serverSession",
       "text",
       "version",
     ]);
-    const assetBase = /<base href="(\/api\/html-assets\/[^"]+\/)">/u.exec(
-      view.html
-    )?.[1];
+    const assetBase =
+      /<base href="(?<capture1>\/api\/html-assets\/[^"]+\/)">/u.exec(
+        textValue(view.html)
+      )?.[1];
     expect(assetBase).toBeTruthy();
     const asset = await door(
-      `html-assets/${assetBase!.slice("/api/html-assets/".length)}sun.png`
+      `html-assets/${defined(assetBase).slice("/api/html-assets/".length)}sun.png`
     );
     expect(asset.status).toBe(200);
     expect(Buffer.from(await asset.arrayBuffer()).equals(ONE_PIXEL_PNG)).toBe(
@@ -841,16 +910,18 @@ describe("the device door, on the binary", () => {
     const saved = await door("annotations", {
       body: {
         idempotency_key: keys(),
-        attachment_id: md.id,
+        attachment_id: defined(md).id,
         version: "current",
         annotation,
       },
     });
     expect(saved.status).toBe(200);
-    const record = ((await saved.json()) as Json).annotation;
+    const record = z
+      .record(z.string(), z.unknown())
+      .parse(await saved.json()).annotation;
     expect(record).toMatchObject({
       id: "ann-1",
-      attachment_id: md.id,
+      attachment_id: defined(md).id,
       version: "current",
       removed_at: null,
       sent_reply_id: null,
@@ -859,15 +930,23 @@ describe("the device door, on the binary", () => {
     const removed = await door("annotations/ann-1/remove", {
       body: { idempotency_key: keys() },
     });
-    expect(((await removed.json()) as Json).annotation.removed_at).toBeTruthy();
+    expect(
+      fields(
+        z.record(z.string(), z.unknown()).parse(await removed.json()).annotation
+      ).removed_at
+    ).toBeTruthy();
   });
 
   test("7.19 to 7.24: the guide and a tick, the decision switch, decisions, live sessions, New message", async () => {
     const guide = await door(`messages/${guideMessage}/guide`);
     expect(guide.status).toBe(200);
-    const g = (await guide.json()) as Json;
-    expect(Object.keys(g).sort()).toEqual(["guide", "message_id", "snapshot"]);
-    expect(g.guide.title).toBe("Token refresh");
+    const g = z.record(z.string(), z.unknown()).parse(await guide.json());
+    expect(Object.keys(g).toSorted()).toEqual([
+      "guide",
+      "message_id",
+      "snapshot",
+    ]);
+    expect(fields(g.guide).title).toBe("Token refresh");
     const tick = await door(`messages/${guideMessage}/guide/reviewed`, {
       body: { idempotency_key: keys(), reviewed: [true] },
     });
@@ -875,10 +954,16 @@ describe("the device door, on the binary", () => {
       message_id: guideMessage,
       reviewed: [true],
     });
-    expect((await door(`messages/${threadId}/guide`)).status).toBe(404);
+    const response18 = await door(`messages/${threadId}/guide`);
+    expect(response18.status).toBe(404);
 
-    const thread = (await (await door(`threads/${threadId}`)).json()) as Json;
-    const open = thread.thread.messages[0].questions[1];
+    const response19 = await door(`threads/${threadId}`);
+    const thread = z
+      .record(z.string(), z.unknown())
+      .parse(await response19.json());
+    const open = defined(
+      rows(defined(rows(fields(thread.thread).messages)[0]).questions)[1]
+    );
     const decision = await door(`messages/${threadId}/decision`, {
       body: {
         idempotency_key: keys(),
@@ -888,15 +973,20 @@ describe("the device door, on the binary", () => {
       },
     });
     expect(decision.status).toBe(200);
-    expect(((await decision.json()) as Json).question).toMatchObject({
+    expect(
+      z.record(z.string(), z.unknown()).parse(await decision.json()).question
+    ).toMatchObject({
       key: open.key,
       decision_recording: true,
       decision_draft: { text: "Ship behind a flag.", reason: null },
     });
-    const decisions = (await (
-      await door(`decisions?project=${thread.thread.project.id}`)
-    ).json()) as Json;
-    expect(Object.keys(decisions).sort()).toEqual([
+    const response20 = await door(
+      `decisions?project=${String(fields(fields(thread.thread).project).id)}`
+    );
+    const decisions = z
+      .record(z.string(), z.unknown())
+      .parse(await response20.json());
+    expect(Object.keys(decisions).toSorted()).toEqual([
       "cursor",
       "decisions",
       "project_counts",
@@ -904,12 +994,16 @@ describe("the device door, on the binary", () => {
       "serverSession",
       "waiting",
     ]);
-    expect(decisions.waiting.map((d: Json) => d.prompt)).toContain(
+    expect(rows(decisions.waiting).map((d: Json) => d.prompt)).toContain(
       "Ship it behind a flag?"
     );
 
     // No live session yet: New message writes nothing.
-    const writer = thread.thread.messages[0].author.session as string;
+    const writer = z
+      .string()
+      .parse(
+        fields(defined(rows(fields(thread.thread).messages)[0]).author).session
+      );
     const none = await door(`threads/${threadId}/message`, {
       body: {
         idempotency_key: keys(),
@@ -918,7 +1012,9 @@ describe("the device door, on the binary", () => {
       },
     });
     expect(none.status).toBe(409);
-    expect(((await none.json()) as Json).code).toBe("session_not_live");
+    expect(
+      z.record(z.string(), z.unknown()).parse(await none.json()).code
+    ).toBe("session_not_live");
     // The agent's connection polls once, saying where it works: now it is live.
     const poll = await fetch(`${base}/api/inbox/bridge/poll`, {
       method: "POST",
@@ -934,16 +1030,19 @@ describe("the device door, on the binary", () => {
       }),
     });
     expect(poll.status).toBe(200);
-    const sessions = (await (
-      await door(`threads/${threadId}/sessions`)
-    ).json()) as Json;
-    expect(Object.keys(sessions).sort()).toEqual([
+    const response21 = await door(`threads/${threadId}/sessions`);
+    const sessions = z
+      .record(z.string(), z.unknown())
+      .parse(await response21.json());
+    expect(Object.keys(sessions).toSorted()).toEqual([
       "home",
       "project",
       "serverSession",
       "sessions",
     ]);
-    expect(sessions.sessions.map((s: Json) => s.session)).toContain(writer);
+    expect(rows(sessions.sessions).map((s: Json) => s.session)).toContain(
+      writer
+    );
     const key = keys();
     const message = await door(`threads/${threadId}/message`, {
       body: {
@@ -953,7 +1052,9 @@ describe("the device door, on the binary", () => {
       },
     });
     expect(message.status).toBe(200);
-    expect((await message.json()) as Json).toMatchObject({
+    expect(
+      z.record(z.string(), z.unknown()).parse(await message.json())
+    ).toMatchObject({
       replayed: false,
       message: {
         author: { kind: "person" },
@@ -967,36 +1068,50 @@ describe("the device door, on the binary", () => {
     const resolved = await door(`messages/${threadId}/resolve`, {
       body: { idempotency_key: keys(), resolved: true },
     });
-    expect(((await resolved.json()) as Json).thread.resolved_at).toBeTruthy();
+    expect(
+      fields(
+        z.record(z.string(), z.unknown()).parse(await resolved.json()).thread
+      ).resolved_at
+    ).toBeTruthy();
     // The window moved archived threads out of its list (Settings lists them);
     // the phone's list is unchanged unless it asks: the thread stays in Quiet.
-    const list = (await (await door("threads")).json()) as Json;
-    const quiet = list.sections
-      .find((s: Json) => s.id === "quiet")
-      .threads.map((t: Json) => t.thread_id);
+    const response22 = await door("threads");
+    const list = z
+      .record(z.string(), z.unknown())
+      .parse(await response22.json());
+    const quiet = rows(
+      defined(rows(list.sections).find((s) => s.id === "quiet")).threads
+    ).map((t) => t.thread_id);
     expect(quiet).toContain(threadId);
-    const apart = (await (
-      await door("threads?archived=exclude")
-    ).json()) as Json;
+    const response23 = await door("threads?archived=exclude");
+    const apart = z
+      .record(z.string(), z.unknown())
+      .parse(await response23.json());
     expect(
-      apart.sections
-        .flatMap((s: Json) => s.threads)
+      rows(apart.sections)
+        .flatMap((s: Json) => rows(s.threads))
         .map((t: Json) => t.thread_id)
     ).not.toContain(threadId);
-    const archived = (await (await door("threads/archived")).json()) as Json;
-    expect(archived.threads.map((t: Json) => t.thread_id)).toContain(threadId);
+    const response24 = await door("threads/archived");
+    const archived = z
+      .record(z.string(), z.unknown())
+      .parse(await response24.json());
+    expect(rows(archived.threads).map((t: Json) => t.thread_id)).toContain(
+      threadId
+    );
     const deleted = await door(`threads/${threadId}/delete`, {
       body: { idempotency_key: keys() },
     });
     expect(deleted.status).toBe(200);
-    const body = (await deleted.json()) as Json;
+    const body = z.record(z.string(), z.unknown()).parse(await deleted.json());
     expect(body.ok).toBe(true);
-    expect(Object.keys(body.store).sort()).toEqual([
+    expect(Object.keys(fields(body.store)).toSorted()).toEqual([
       "bytes",
       "dir",
       "projects",
     ]);
-    expect((await door(`threads/${threadId}`)).status).toBe(404);
+    const response25 = await door(`threads/${threadId}`);
+    expect(response25.status).toBe(404);
   });
 
   test("the answers survive a restart: a key sent before it replays after it", async () => {
@@ -1008,9 +1123,11 @@ describe("the device door, on the binary", () => {
     await stopInbox(w);
     const entry = startInbox(w);
     base = `http://127.0.0.1:${entry.port}`;
-    serverSession = (
-      (await (await fetch(`${base}/api/inbox/health`)).json()) as Json
-    ).serverSession;
+    const response26 = await fetch(`${base}/api/inbox/health`);
+    serverSession = textValue(
+      z.record(z.string(), z.unknown()).parse(await response26.json())
+        .serverSession
+    );
     const again = await door(`messages/${guideMessage}/guide/reviewed`, {
       body: { idempotency_key: key, reviewed: [false] },
     });
@@ -1023,70 +1140,92 @@ describe("the device door, on the binary", () => {
 
   test("7.36 and 7.37: the window lists phones newest first with last seen; Remove revokes, closes the phone's stream, and its next call is 401", async () => {
     const made = await offer();
-    const second = (await (
-      await door("pair", {
-        token: null,
-        body: { code: made.offer.code, name: "Work iPhone", platform: "ios" },
-      })
-    ).json()) as Json;
-    const listed = (await (await win("/api/inbox/devices")).json()) as Json;
+    const response27 = await door("pair", {
+      token: null,
+      body: {
+        code: fields(made.offer).code,
+        name: "Work iPhone",
+        platform: "ios",
+      },
+    });
+    const second = z
+      .record(z.string(), z.unknown())
+      .parse(await response27.json());
+    const response28 = await win("/api/inbox/devices");
+    const listed = z
+      .record(z.string(), z.unknown())
+      .parse(await response28.json());
     expect(Object.keys(listed)).toEqual(["devices"]);
-    expect(listed.devices.map((d: Json) => d.name)).toEqual([
+    expect(rows(listed.devices).map((d: Json) => d.name)).toEqual([
       "Work iPhone",
       "iPhone",
     ]);
-    for (const device of listed.devices) {
-      expect(Object.keys(device).sort()).toEqual(DEVICE_KEYS);
+    for (const device of rows(listed.devices)) {
+      expect(Object.keys(device).toSorted()).toEqual(DEVICE_KEYS);
     }
-    const mine = listed.devices.find((d: Json) => d.id === deviceId);
-    expect(Date.parse(mine.last_seen_at)).toBeGreaterThan(
-      Date.parse(mine.created_at)
+    const mine = rows(listed.devices).find((d: Json) => d.id === deviceId);
+    expect(Date.parse(textValue(defined(mine).last_seen_at))).toBeGreaterThan(
+      Date.parse(textValue(defined(mine).created_at))
     );
 
-    const stream = await door("events", { token: second.token });
-    const reader = stream.body!.getReader();
+    const stream = await door("events", { token: textValue(second.token) });
+    const reader = defined(stream.body).getReader();
     await reader.read();
-    const removed = await win(`/api/inbox/devices/${second.device.id}/revoke`, {
-      serverSession,
-    });
+    const removed = await win(
+      `/api/inbox/devices/${String(fields(second.device).id)}/revoke`,
+      {
+        serverSession,
+      }
+    );
     expect(removed.status).toBe(200);
-    const r = ((await removed.json()) as Json).device;
-    expect(Object.keys(r).sort()).toEqual(DEVICE_KEYS);
-    expect(r.revoked_at).toBeTruthy();
+    const r = z
+      .record(z.string(), z.unknown())
+      .parse(await removed.json()).device;
+    expect(Object.keys(fields(r)).toSorted()).toEqual(DEVICE_KEYS);
+    expect(fields(r).revoked_at).toBeTruthy();
     // The open stream ends.
     let ended = false;
     const deadline = Date.now() + 5000;
-    while (!ended && Date.now() < deadline) {
-      ended = (await reader.read()).done;
+    for await (const _ of attempts(() => !ended && Date.now() < deadline)) {
+      const result = await reader.read();
+      ended = result.done;
     }
     expect(ended).toBe(true);
     expect(
-      existsSync(join(w.dataDir, "inbox", "device-secrets", second.device.id))
+      existsSync(
+        join(
+          w.dataDir,
+          "inbox",
+          "device-secrets",
+          textValue(fields(second.device).id)
+        )
+      )
     ).toBe(false);
-    const after = await door("threads", { token: second.token });
+    const after = await door("threads", { token: textValue(second.token) });
     expect(after.status).toBe(401);
     expect(await after.json()).toEqual({
       error: "This phone was removed from the Inbox. Pair it again.",
       code: "device_revoked",
     });
+    const response29 = await win("/api/inbox/devices");
     expect(
-      ((await (await win("/api/inbox/devices")).json()) as Json).devices.map(
-        (d: Json) => d.id
-      )
+      rows(fields(await response29.json()).devices).map((d) => d.id)
     ).toEqual([deviceId]);
-    expect(
-      (await win("/api/inbox/devices/dev_nope/revoke", { serverSession }))
-        .status
-    ).toBe(404);
+    const response30 = await win("/api/inbox/devices/dev_nope/revoke", {
+      serverSession,
+    });
+    expect(response30.status).toBe(404);
   });
 
   test("7.25: the phone removes itself; twice changes nothing; every later request is device_revoked", async () => {
     const first = await door("revoke", { body: {} });
     expect(first.status).toBe(200);
-    const { device } = (await first.json()) as Json;
+    const { device } = z
+      .record(z.string(), z.unknown())
+      .parse(await first.json());
     expect(device).toMatchObject({ id: deviceId, name: "iPhone" });
-    expect(device.revoked_at).toBeTruthy();
-    for (const path of ["health", "threads", "revoke"]) {
+    expect(fields(device).revoked_at).toBeTruthy();
+    for await (const path of inOrder(["health", "threads", "revoke"])) {
       const response = await door(path, {
         method: path === "revoke" ? "POST" : "GET",
         body: path === "revoke" ? {} : undefined,
@@ -1094,17 +1233,25 @@ describe("the device door, on the binary", () => {
       expect([
         path,
         response.status,
-        ((await response.json()) as Json).code,
+        z.record(z.string(), z.unknown()).parse(await response.json()).code,
       ]).toEqual([path, 401, "device_revoked"]);
     }
+    const response31 = await win("/api/inbox/devices");
     expect(
-      ((await (await win("/api/inbox/devices")).json()) as Json).devices
+      z.record(z.string(), z.unknown()).parse(await response31.json()).devices
     ).toEqual([]);
-    if (inboxBinary()) {
+    if (hasValue(inboxBinary())) {
       w.proof("door proof ran against the compiled binary");
     }
   });
 });
+
+const refused = async (response: Response) => [
+  response.status,
+  z.record(z.string(), z.unknown()).parse(await response.json()).code,
+];
+
+const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 
 describe("the device door, in process", () => {
   const roots: string[] = [];
@@ -1129,22 +1276,28 @@ describe("the device door, in process", () => {
     });
     try {
       const base = `http://127.0.0.1:${inbox.port}`;
-      const made = (await (
-        await fetch(`${base}/api/inbox/pairing`, { method: "POST", body: "{}" })
-      ).json()) as Json;
-      expect(made.offer.expires_at).toBe("2026-10-08T10:10:00.000Z");
+      const response32 = await fetch(`${base}/api/inbox/pairing`, {
+        method: "POST",
+        body: "{}",
+      });
+      const made = z
+        .record(z.string(), z.unknown())
+        .parse(await response32.json());
+      expect(fields(made.offer).expires_at).toBe("2026-10-08T10:10:00.000Z");
       clock += 10 * 60_000;
       const late = await fetch(`${base}/api/inbox/device/pair`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          code: made.offer.code,
+          code: fields(made.offer).code,
           name: "iPhone",
           platform: "ios",
         }),
       });
       expect(late.status).toBe(410);
-      expect(((await late.json()) as Json).code).toBe("offer_expired");
+      expect(
+        z.record(z.string(), z.unknown()).parse(await late.json()).code
+      ).toBe("offer_expired");
     } finally {
       inbox.stop();
     }
@@ -1160,9 +1313,9 @@ describe("the device door, in process", () => {
     // Tailscale failing to answer status, or to publish (stopped, signed out).
     const down = { status: false, serve: false };
     const calls: string[][] = [];
+
     const tailscale: TailscaleRunner = (args) => {
       calls.push(args);
-      const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
       const fail = { status: 1, stdout: "", stderr: "Tailscale is stopped." };
       if (args[1] === "status" && down.status) {
         return fail;
@@ -1185,20 +1338,19 @@ describe("the device door, in process", () => {
         );
         return ok(JSON.stringify({ TCP, Web }));
       }
-      const httpsPort = Number(/--https=(\d+)/u.exec(args.join(" "))![1]);
+      const httpsPort = Number(
+        defined(/--https=(?<capture1>\d+)/u.exec(args.join(" ")))[1]
+      );
       if (args.includes("off")) {
         serve.delete(httpsPort);
         return ok();
       }
-      serve.set(httpsPort, args.at(-1)!);
+      serve.set(httpsPort, defined(args.at(-1)));
       return ok(
         `Available within your tailnet:\n\nhttps://macbook-pro.tail0000.ts.net:${httpsPort}/\n|-- proxy ${args.at(-1)}\n`
       );
     };
-    const refused = async (response: Response) => [
-      response.status,
-      ((await response.json()) as Json).code,
-    ];
+
     try {
       const inbox = await startInboxServer({
         dataDir,
@@ -1211,25 +1363,34 @@ describe("the device door, in process", () => {
         method: "POST",
         body: JSON.stringify({ on: true }),
       });
-      expect(((await on.json()) as Json).tailnet).toMatchObject({
+      expect(
+        z.record(z.string(), z.unknown()).parse(await on.json()).tailnet
+      ).toMatchObject({
         on: true,
         address: "macbook-pro.tail0000.ts.net:8443",
       });
       // What tailscale serve forwards to: the door listener, never the window's port.
-      const target = serve.get(8443)!;
+      const target = defined(serve.get(8443));
       const doorPort = Number(new URL(target).port);
       expect(target).toBe(`http://127.0.0.1:${doorPort}`);
       expect(doorPort).not.toBe(inbox.port);
       expect(
-        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))
-          .tailnet
+        fields(
+          JSON.parse(
+            readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8")
+          )
+        ).tailnet
       ).toEqual({ https_port: 8443, door_port: doorPort });
       const tailnetDoor = `http://127.0.0.1:${doorPort}`;
 
       // A tailnet peer through serve: the door works there.
-      const made = (await (
-        await fetch(`${main}/api/inbox/pairing`, { method: "POST", body: "{}" })
-      ).json()) as Json;
+      const response33 = await fetch(`${main}/api/inbox/pairing`, {
+        method: "POST",
+        body: "{}",
+      });
+      const made = z
+        .record(z.string(), z.unknown())
+        .parse(await response33.json());
       const paired = await fetch(`${tailnetDoor}/api/inbox/device/pair`, {
         method: "POST",
         headers: {
@@ -1237,29 +1398,31 @@ describe("the device door, in process", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          code: made.offer.code,
+          code: fields(made.offer).code,
           name: "iPhone",
           platform: "ios",
         }),
       });
       expect(paired.status).toBe(201);
-      const { token } = (await paired.json()) as Json;
-      expect(
-        (
-          await fetch(`${tailnetDoor}/api/inbox/device/threads`, {
-            headers: { Authorization: `Bearer ${token}` },
-          })
-        ).status
-      ).toBe(200);
+      const { token } = z
+        .record(z.string(), z.unknown())
+        .parse(await paired.json());
+      const response34 = await fetch(
+        `${tailnetDoor}/api/inbox/device/threads`,
+        {
+          headers: { Authorization: `Bearer ${String(token)}` },
+        }
+      );
+      expect(response34.status).toBe(200);
 
       // The same peer spoofing a loopback Host (serve passes it through) reaches no window route there.
-      for (const host of [
+      for await (const host of inOrder([
         "localhost",
         "127.0.0.1",
         `127.0.0.1:${inbox.port}`,
         "macbook-pro.tail0000.ts.net:8443",
-      ]) {
-        for (const [method, path] of [
+      ])) {
+        for await (const [method, path] of inOrder([
           ["GET", "/"],
           ["GET", "/api/inbox/threads"],
           ["POST", "/api/inbox/pairing"],
@@ -1272,11 +1435,11 @@ describe("the device door, in process", () => {
           ["POST", "/api/inbox/control/stop"],
           ["GET", "/api/inbox/devices"],
           ["POST", "/api/inbox/tailnet"],
-        ] as const) {
+        ] as const)) {
           const response = await fetch(`${tailnetDoor}${path}`, {
             method,
             headers: { Host: host },
-            body: method === "POST" ? "{}" : undefined,
+            ...(method === "POST" ? { body: "{}" } : {}),
           });
           expect([host, path, ...(await refused(response))]).toEqual([
             host,
@@ -1287,30 +1450,21 @@ describe("the device door, in process", () => {
         }
       }
       // The window's port never learns the tailnet name (phones use their own listener).
-      expect(
-        (
-          await fetch(`${main}/api/inbox/threads`, {
-            headers: { Host: "macbook-pro.tail0000.ts.net:8443" },
-          })
-        ).status
-      ).toBe(403);
+      const response35 = await fetch(`${main}/api/inbox/threads`, {
+        headers: { Host: "macbook-pro.tail0000.ts.net:8443" },
+      });
+      expect(response35.status).toBe(403);
       // The window's own port is unchanged: a loopback client with no Origin is served as before.
-      expect(
-        (
-          await fetch(`${main}/api/inbox/threads`, {
-            headers: { Host: "localhost" },
-          })
-        ).status
-      ).toBe(200);
-      expect(
-        (
-          await fetch(`${main}/api/inbox/pairing`, {
-            method: "POST",
-            headers: { Host: "localhost" },
-            body: "{}",
-          })
-        ).status
-      ).toBe(201);
+      const response36 = await fetch(`${main}/api/inbox/threads`, {
+        headers: { Host: "localhost" },
+      });
+      expect(response36.status).toBe(200);
+      const response37 = await fetch(`${main}/api/inbox/pairing`, {
+        method: "POST",
+        headers: { Host: "localhost" },
+        body: "{}",
+      });
+      expect(response37.status).toBe(201);
 
       // Off while Tailscale cannot answer: nothing changes and the window is told, so door_port still names the mapping to take down.
       down.status = true;
@@ -1321,16 +1475,16 @@ describe("the device door, in process", () => {
       expect(await refused(stuck)).toEqual([409, "tailnet_unavailable"]);
       expect(serve.get(8443)).toBe(target);
       expect(
-        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))
-          .tailnet
+        fields(
+          JSON.parse(
+            readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8")
+          )
+        ).tailnet
       ).toEqual({ https_port: 8443, door_port: doorPort });
-      expect(
-        (
-          await fetch(`${tailnetDoor}/api/inbox/device/health`, {
-            headers: { Authorization: `Bearer ${token}` },
-          })
-        ).status
-      ).toBe(200);
+      const response38 = await fetch(`${tailnetDoor}/api/inbox/device/health`, {
+        headers: { Authorization: `Bearer ${String(token)}` },
+      });
+      expect(response38.status).toBe(200);
       down.status = false;
 
       // Off: the mapping and the listener are gone; the switch is cleared.
@@ -1340,14 +1494,16 @@ describe("the device door, in process", () => {
       });
       expect(serve.has(8443)).toBe(false);
       expect(
-        await fetch(`${tailnetDoor}/api/inbox/device/health`).then(
-          () => "answered",
-          () => "closed"
-        )
+        await fetch(`${tailnetDoor}/api/inbox/device/health`)
+          .then(() => "answered")
+          .catch(() => "closed")
       ).toBe("closed");
       expect(
-        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))
-          .tailnet
+        fields(
+          JSON.parse(
+            readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8")
+          )
+        ).tailnet
       ).toBeUndefined();
 
       // On again, then a clean stop: both go, the switch stays on for the next start, which publishes again.
@@ -1359,8 +1515,13 @@ describe("the device door, in process", () => {
       inbox.stop();
       expect(serve.has(8443)).toBe(false);
       expect(
-        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))
-          .tailnet.https_port
+        fields(
+          fields(
+            JSON.parse(
+              readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8")
+            )
+          ).tailnet
+        ).https_port
       ).toBe(8443);
       let atRestart: string | undefined = "not called";
       const next = await startInboxServer({
@@ -1368,19 +1529,21 @@ describe("the device door, in process", () => {
         binaryPath: null,
         phones: true,
         tailscale,
-        onRestartRequested: () => (atRestart = serve.get(8443)),
+        onRestartRequested: () => {
+          atRestart = serve.get(8443);
+        },
       });
       expect(serve.get(8443)).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
       expect(serve.get(8443)).not.toBe(`http://127.0.0.1:${next.port}`);
       // Restart to update takes the mapping down before the new run starts (no race with its publish).
-      expect(
-        (
-          await fetch(`http://127.0.0.1:${next.port}/api/inbox/restart`, {
-            method: "POST",
-            body: "{}",
-          })
-        ).status
-      ).toBe(200);
+      const response39 = await fetch(
+        `http://127.0.0.1:${next.port}/api/inbox/restart`,
+        {
+          method: "POST",
+          body: "{}",
+        }
+      );
+      expect(response39.status).toBe(200);
       await Bun.sleep(150);
       expect(atRestart).toBeUndefined();
 
@@ -1391,7 +1554,7 @@ describe("the device door, in process", () => {
         phones: true,
         tailscale,
       });
-      const deadDoor = serve.get(8443)!;
+      const deadDoor = defined(serve.get(8443));
       crashed.stop();
       serve.set(8443, deadDoor);
       // The next start that cannot publish takes that leftover down rather than leave it.
@@ -1406,7 +1569,7 @@ describe("the device door, in process", () => {
       unpublished.stop();
       down.serve = false;
       // With the Inbox stopped, uninstall --purge's take-down finds it by door_port.
-      const leftover = `http://127.0.0.1:${JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8")).tailnet.door_port}`;
+      const leftover = `http://127.0.0.1:${String(fields(fields(JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))).tailnet).door_port)}`;
       serve.set(8443, leftover);
       expect(takeDownInboxTailnet(dataDir, tailscale)).toBe("removed");
       expect(serve.has(8443)).toBe(false);
@@ -1457,40 +1620,46 @@ describe("the device door, in process", () => {
         serverSession: "0".repeat(32),
         startedAt: "",
       }),
-      readBody: async (req) => (await req.json()) as Record<string, unknown>,
+      readBody: async (req) =>
+        z.record(z.string(), z.unknown()).parse(await req.json()),
       dispatch: async () => {
         applied += 1;
         await Bun.sleep(20);
         return Response.json({ thread: { thread_id: "msg_x" } });
       },
     });
-    const made = (await (await phones.windowRoute(
-      new Request("http://127.0.0.1/api/inbox/pairing", {
-        method: "POST",
-        body: "{}",
-      }),
-      new URL("http://127.0.0.1/api/inbox/pairing")
-    ))!.json()) as Json;
-    const pairUrl = new URL("http://127.0.0.1/api/inbox/device/pair");
-    const paired = (await (
-      await phones.door(
-        new Request(pairUrl, {
-          method: "POST",
-          body: JSON.stringify({
-            code: made.offer.code,
-            name: "iPhone",
-            platform: "ios",
+    const made = z.record(z.string(), z.unknown()).parse(
+      await defined(
+        await phones.windowRoute(
+          new Request("http://127.0.0.1/api/inbox/pairing", {
+            method: "POST",
+            body: "{}",
           }),
+          new URL("http://127.0.0.1/api/inbox/pairing")
+        )
+      ).json()
+    );
+    const pairUrl = new URL("http://127.0.0.1/api/inbox/device/pair");
+    const response40 = await phones.door(
+      new Request(pairUrl, {
+        method: "POST",
+        body: JSON.stringify({
+          code: fields(made.offer).code,
+          name: "iPhone",
+          platform: "ios",
         }),
-        pairUrl
-      )
-    ).json()) as Json;
+      }),
+      pairUrl
+    );
+    const paired = z
+      .record(z.string(), z.unknown())
+      .parse(await response40.json());
     const url = new URL("http://127.0.0.1/api/inbox/device/threads/msg_x/seen");
-    const send = () =>
-      phones.door(
+    const send = async () =>
+      await phones.door(
         new Request(url, {
           method: "POST",
-          headers: { Authorization: `Bearer ${paired.token}` },
+          headers: { Authorization: `Bearer ${String(paired.token)}` },
           body: JSON.stringify({ idempotency_key: "same-tap" }),
         }),
         url

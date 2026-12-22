@@ -1,3 +1,4 @@
+import { spawn, spawnSync } from "node:child_process";
 /**
  * Plannotator Inbox: "Reach from this Wi-Fi" (adr/implementation/inbox-mobile.md,
  * section 3). Mounted by packages/server/inbox-devices.ts.
@@ -15,8 +16,6 @@
  * computer's screen, never from the network. Off, and at every clean stop, the listener and the
  * record go.
  */
-
-import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import {
@@ -27,9 +26,12 @@ import {
   rmSync,
 } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { required, hasValue } from "@plannotator/core/project";
 import { inboxDir } from "@plannotator/shared/inbox/schema";
+
+const { join } = nodePath;
 
 export const INBOX_BONJOUR_TYPE = "_plannotator-inbox._tcp";
 
@@ -46,7 +48,9 @@ export interface LanState {
   error: string | null;
 }
 
-export class LanUnavailableError extends Error {}
+export class LanUnavailableError extends Error {
+  override name = "LanUnavailableError";
+}
 
 /** `inbox/tls/`: the certificate the phone pins and its key. */
 export const inboxTlsDir = (dataDir: string): string =>
@@ -55,6 +59,13 @@ export const inboxTlsDir = (dataDir: string): string =>
 /** SHA-256 of the certificate's DER bytes, 64 lowercase hex (contract section 3). */
 export const certificateFingerprint = (pem: string): string =>
   createHash("sha256").update(new X509Certificate(pem).raw).digest("hex");
+
+const run = (args: string[]) =>
+  spawnSync("openssl", args, {
+    encoding: "utf-8",
+    timeout: 15_000,
+    env: process.env,
+  });
 
 /**
  * The certificate and key, made with `openssl` the first time: ECDSA P-256,
@@ -75,12 +86,6 @@ export const ensureInboxCertificate = (
   if (!existsSync(certPath) || !existsSync(keyPath)) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700);
-    const run = (args: string[]) =>
-      spawnSync("openssl", args, {
-        encoding: "utf-8",
-        timeout: 15_000,
-        env: process.env,
-      });
     const made =
       [
         [
@@ -124,6 +129,11 @@ export const ensureInboxCertificate = (
   };
 };
 
+const isPrivate = (ip: string) =>
+  /^(?<capture1>10\.|192\.168\.|172\.(?<capture2>1[6-9]|2\d|3[01])\.)/u.test(
+    ip
+  );
+
 /**
  * The address a phone on this network uses: the first IPv4 address of an
  * interface that is up, not loopback, not link-local (169.254/16) and not
@@ -136,7 +146,7 @@ export const lanAddress = (): string | null => {
       if (entry.family !== "IPv4" || entry.internal) {
         continue;
       }
-      const [a, b] = entry.address.split(".").map(Number) as [number, number];
+      const [a, b = Number.NaN] = entry.address.split(".").map(Number);
       if (a === 169 && b === 254) {
         continue;
       }
@@ -146,8 +156,6 @@ export const lanAddress = (): string | null => {
       found.push(entry.address);
     }
   }
-  const isPrivate = (ip: string) =>
-    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/u.test(ip);
   return found.find(isPrivate) ?? found[0] ?? null;
 };
 
@@ -164,12 +172,24 @@ const publishBonjour = (
 ): ChildProcess | null => {
   const txt = ["v=1", `fp=${fingerprint}`];
   const dnsSd = process.platform === "darwin" ? Bun.which("dns-sd") : null;
-  const avahi = dnsSd ? null : Bun.which("avahi-publish");
-  const command = dnsSd
-    ? [dnsSd, "-R", name, INBOX_BONJOUR_TYPE, "local", String(port), ...txt]
-    : avahi
-      ? [avahi, "-s", name, INBOX_BONJOUR_TYPE, String(port), ...txt]
-      : null;
+  const avahi = hasValue(dnsSd) ? null : Bun.which("avahi-publish");
+  const command = (() => {
+    if (hasValue(dnsSd)) {
+      return [
+        dnsSd,
+        "-R",
+        name,
+        INBOX_BONJOUR_TYPE,
+        "local",
+        String(port),
+        ...txt,
+      ];
+    }
+    if (hasValue(avahi)) {
+      return [avahi, "-s", name, INBOX_BONJOUR_TYPE, String(port), ...txt];
+    }
+    return null;
+  })();
   if (!command) {
     return null;
   }
@@ -185,8 +205,12 @@ const publishBonjour = (
       stdio: ["pipe", "ignore", "ignore"],
     }
   );
-  child.on("error", () => {});
-  child.stdin?.on("error", () => {});
+  child.on("error", () => {
+    /* Nothing to do. */
+  });
+  child.stdin?.on("error", () => {
+    /* Nothing to do. */
+  });
   child.unref();
   return child;
 };
@@ -212,10 +236,10 @@ export const createInboxLan = (context: InboxLanContext) => {
 
   const state = (): LanState => {
     const ip = server ? lanAddress() : null;
-    const address = ip && server ? `${ip}:${server.port}` : null;
+    const address = hasValue(ip) && server ? `${ip}:${server.port}` : null;
     const why =
       error ??
-      (server && !ip
+      (server && !hasValue(ip)
         ? "This computer is not on a network right now. Phones reach it once it joins one."
         : null);
     return {
@@ -230,7 +254,7 @@ export const createInboxLan = (context: InboxLanContext) => {
   const close = () => {
     bonjour?.stdin?.end();
     bonjour = null;
-    server?.stop(true);
+    void server?.stop(true);
     server = null;
   };
 
@@ -250,14 +274,14 @@ export const createInboxLan = (context: InboxLanContext) => {
       });
     const last = context.saved()?.port;
     try {
-      server = last ? serve(last) : serve(0);
+      server = hasValue(last) ? serve(last) : serve(0);
     } catch {
       server = serve(0);
     }
-    fingerprint = tls.fingerprint;
+    ({ fingerprint } = tls);
     bonjour = publishBonjour(
       context.name(),
-      server.port as number,
+      required(server.port),
       tls.fingerprint
     );
   };
@@ -267,14 +291,14 @@ export const createInboxLan = (context: InboxLanContext) => {
    * (the window shows it on with the reason, and turning it off works).
    */
   const start = () => {
-    if (!context.saved()?.on) {
+    if (!(context.saved()?.on === true)) {
       return;
     }
     on = true;
     try {
       open();
       error = null;
-      context.save({ port: server!.port as number, on: true });
+      context.save({ port: required(required(server).port), on: true });
     } catch (error_) {
       close();
       error = error_ instanceof Error ? error_.message : String(error_);
@@ -297,13 +321,13 @@ export const createInboxLan = (context: InboxLanContext) => {
       }
       on = true;
       error = null;
-      context.save({ port: server!.port as number, on: true });
+      context.save({ port: required(required(server).port), on: true });
     } else {
       const port = server?.port ?? context.saved()?.port;
       close();
       on = false;
       error = null;
-      if (port) {
+      if (hasValue(port)) {
         context.save({ port, on: false });
       }
     }

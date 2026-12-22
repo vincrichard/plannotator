@@ -1,15 +1,19 @@
+import { spawn } from "node:child_process";
 /**
  * Cross-platform browser opening utility
  */
-
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { fromCallback } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import { loadConfig, resolveUseGlimpse } from "@plannotator/shared/config";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { $ } from "bun";
+import { z } from "zod";
+
+import { nonEmpty } from "./path-utils";
 
 const ipcRegistryPath = (): string =>
   path.join(getPlannotatorDataDir(), "vscode-ipc.json");
@@ -24,7 +28,7 @@ const ipcRegistryPath = (): string =>
 const NOOP_BROWSER_VALUES = new Set(["true", "false", "none", ":", "0", "1"]);
 
 export const isNoOpBrowserSentinel = (value: string | undefined): boolean => {
-  if (!value) {
+  if (!hasValue(value)) {
     return false;
   }
   return NOOP_BROWSER_VALUES.has(value.trim().toLowerCase());
@@ -36,9 +40,9 @@ export const isNoOpBrowserSentinel = (value: string | undefined): boolean => {
  */
 export const tryVscodeIpc = async (url: string): Promise<boolean> => {
   try {
-    const registry: Record<string, number> = JSON.parse(
-      fs.readFileSync(ipcRegistryPath(), "utf-8")
-    );
+    const registry: Record<string, number> = z
+      .record(z.string(), z.number())
+      .parse(JSON.parse(fs.readFileSync(ipcRegistryPath(), "utf-8")));
     const cwd = process.cwd();
     // Find the best matching workspace (longest prefix match)
     let bestMatch = "";
@@ -122,7 +126,15 @@ export const resolvePosixBrowserTarget = (value: string): string | null => {
     try {
       const candidate = path.join(entry, value);
       const stat = fs.statSync(candidate);
-      if (stat.isFile() && (stat.mode & 0o111) !== 0) {
+      if (
+        stat.isFile() &&
+        (stat.mode
+          .toString(8)
+          .slice(-3)
+          .search(/[1357]/u) >= 0
+          ? 1
+          : 0) !== 0
+      ) {
         return candidate;
       }
     } catch {
@@ -158,8 +170,9 @@ export const shouldTryRemoteBrowserFallback = (isRemote: boolean): boolean => {
   // Treat headless sentinels (e.g. BROWSER=true from Claude Code's agent view)
   // as if no real browser handler were configured, so the IPC fallback still runs.
   const hasRealHandler =
-    (plannotatorBrowser && !isNoOpBrowserSentinel(plannotatorBrowser)) ||
-    (browser && !isNoOpBrowserSentinel(browser));
+    (hasValue(plannotatorBrowser) &&
+      !isNoOpBrowserSentinel(plannotatorBrowser)) ||
+    (hasValue(browser) && !isNoOpBrowserSentinel(browser));
   return !hasRealHandler;
 };
 
@@ -185,15 +198,15 @@ const buildGlimpseHtml = (url: string): string => {
 
 const openGlimpse = async (url: string): Promise<boolean> => {
   const glimpseCli = Bun.which("glimpseui");
-  if (!glimpseCli) {
+  if (!hasValue(glimpseCli)) {
     return false;
   }
 
   const args = [
     "--width",
-    String(Number(process.env.PLANNOTATOR_GLIMPSE_WIDTH || 1280)),
+    String(Number(nonEmpty(process.env.PLANNOTATOR_GLIMPSE_WIDTH) ?? 1280)),
     "--height",
-    String(Number(process.env.PLANNOTATOR_GLIMPSE_HEIGHT || 900)),
+    String(Number(nonEmpty(process.env.PLANNOTATOR_GLIMPSE_HEIGHT) ?? 900)),
     "--title",
     "Plannotator",
     "--open-links",
@@ -214,23 +227,21 @@ const openGlimpse = async (url: string): Promise<boolean> => {
       "bin",
       "glimpse.mjs"
     );
-    if (node && fs.existsSync(entry)) {
+    if (hasValue(node) && fs.existsSync(entry)) {
       command = node;
       spawnArgs = [entry, ...args];
     }
   }
 
-  return await new Promise<boolean>((resolve) => {
+  return await fromCallback<boolean>((resolve) => {
     let settled = false;
-    let successTimer: ReturnType<typeof setTimeout> | undefined;
+
     const finish = (opened: boolean) => {
       if (settled) {
         return;
       }
       settled = true;
-      if (successTimer) {
-        clearTimeout(successTimer);
-      }
+      clearTimeout(successTimer);
       resolve(opened);
     };
 
@@ -238,7 +249,7 @@ const openGlimpse = async (url: string): Promise<boolean> => {
       detached: true,
       stdio: ["pipe", "ignore", "ignore"],
     });
-    successTimer = setTimeout(() => {
+    const successTimer = setTimeout(() => {
       child.unref();
       finish(true);
     }, 750);
@@ -269,7 +280,7 @@ export const openBrowser = async (
     const envBrowser = isNoOpBrowserSentinel(rawBrowser)
       ? undefined
       : rawBrowser;
-    const browser = plannotatorBrowser || envBrowser;
+    const browser = nonEmpty(plannotatorBrowser) ?? envBrowser;
     const isRemote = options?.isRemote ?? false;
     if (shouldTryRemoteBrowserFallback(isRemote)) {
       const openedViaIpc = await tryVscodeIpc(url);
@@ -278,12 +289,12 @@ export const openBrowser = async (
       }
     }
 
-    if (
-      options?.useGlimpse &&
-      !browser &&
+    const canUseGlimpse = () =>
+      options?.useGlimpse === true &&
+      !hasValue(browser) &&
       !isRemote &&
-      resolveUseGlimpse(loadConfig())
-    ) {
+      resolveUseGlimpse(loadConfig());
+    if (canUseGlimpse()) {
       const openedViaGlimpse = await openGlimpse(url);
       if (openedViaGlimpse) {
         return true;
@@ -297,44 +308,44 @@ export const openBrowser = async (
     // RESOLVED absolute path also sidesteps Bun 1.3's shell, which resolves
     // bare command names against the PATH captured at startup (#1472).
     const posixTarget =
-      wsl && plannotatorBrowser
+      wsl && hasValue(plannotatorBrowser)
         ? resolvePosixBrowserTarget(plannotatorBrowser)
         : null;
-    const viaCmdExe =
+    const needsCmd = () =>
       (platform === "win32" || wsl) &&
-      !!plannotatorBrowser &&
+      hasValue(plannotatorBrowser) &&
       posixTarget === null;
+    const viaCmdExe = needsCmd();
 
-    if (browser) {
-      if (plannotatorBrowser && platform === "darwin") {
-        if (
-          plannotatorBrowser.includes("/") &&
-          !plannotatorBrowser.endsWith(".app")
-        ) {
-          await $`${plannotatorBrowser} ${url}`.quiet();
+    if (hasValue(browser)) {
+      const launchConfiguredBrowser = async () => {
+        if (hasValue(plannotatorBrowser) && platform === "darwin") {
+          const direct =
+            plannotatorBrowser.includes("/") &&
+            !plannotatorBrowser.endsWith(".app");
+          const launch = direct
+            ? $`${plannotatorBrowser} ${url}`
+            : $`open -a ${plannotatorBrowser} ${url}`;
+          await launch.quiet();
+        } else if (viaCmdExe) {
+          await $`cmd.exe /c start "" ${plannotatorBrowser} ${url}`.quiet();
         } else {
-          await $`open -a ${plannotatorBrowser} ${url}`.quiet();
+          await $`${posixTarget ?? browser} ${url}`.quiet();
         }
-      } else if (viaCmdExe) {
-        await $`cmd.exe /c start "" ${plannotatorBrowser} ${url}`.quiet();
-      } else {
-        await $`${posixTarget ?? browser} ${url}`.quiet();
-      }
+      };
+      await launchConfiguredBrowser();
+    } else if (platform === "win32" || wsl) {
+      await $`cmd.exe /c start ${url}`.quiet();
+    } else if (platform === "darwin") {
+      await $`open ${url}`.quiet();
     } else {
-      // Default system browser
-      if (platform === "win32" || wsl) {
-        await $`cmd.exe /c start ${url}`.quiet();
-      } else if (platform === "darwin") {
-        await $`open ${url}`.quiet();
-      } else {
-        await $`xdg-open ${url}`.quiet();
-      }
+      await $`xdg-open ${url}`.quiet();
     }
     return true;
   } catch (error) {
     // An explicitly configured browser that fails is otherwise invisible:
     // warn before falling back to the VS Code IPC registry (#1472).
-    if (plannotatorBrowser) {
+    if (hasValue(plannotatorBrowser)) {
       const message = error instanceof Error ? error.message : String(error);
       process.stderr.write(
         `Plannotator: could not launch PLANNOTATOR_BROWSER="${plannotatorBrowser}": ${message}\n`

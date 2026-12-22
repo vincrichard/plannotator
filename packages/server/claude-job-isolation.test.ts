@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { hasValue } from "@plannotator/core/project";
+
 import {
   buildAgentReviewUserMessage,
   getLocalDiffInstruction,
@@ -13,7 +15,7 @@ import {
 } from "./claude-review";
 import type { ClaudeJobCommandOptions } from "./claude-review";
 import { buildGuideClaudeCommand } from "./guide/guide-review";
-import type { PRMetadata } from "./pr";
+import { defined } from "./test-values";
 import { buildTourClaudeCommand } from "./tour/tour-review";
 import type { DiffType } from "./vcs";
 
@@ -63,7 +65,7 @@ describe.each(builders)("%s job isolation (#1627)", (_name, build) => {
   test("passes shell guidance as a non-empty value to --append-system-prompt", () => {
     const value = valueOf(build(), "--append-system-prompt");
     expect(
-      value && !value.startsWith("--") ? value.trim().length : 0
+      hasValue(value) && !value.startsWith("--") ? value.trim().length : 0
     ).toBeGreaterThan(0);
   });
 
@@ -75,7 +77,9 @@ describe.each(builders)("%s job isolation (#1627)", (_name, build) => {
   test("sandbox: false turns Claude Code's sandbox off via --settings JSON", () => {
     const settings = valueOf(build({ sandbox: false }), "--settings");
     expect(settings).toBeDefined();
-    expect(JSON.parse(settings!)).toEqual({ sandbox: { enabled: false } });
+    expect(JSON.parse(defined(settings))).toEqual({
+      sandbox: { enabled: false },
+    });
   });
 
   test("sandbox: false leaves permission mode and tool lists untouched", () => {
@@ -218,6 +222,15 @@ describe("detectClaudeShellBlocked (#1627)", () => {
   });
 });
 
+// Backticked git/jj commands in a prompt, with the prompt's placeholders
+// filled by literal values the model would substitute.
+const promptCommands = (text: string): string[] =>
+  [...text.matchAll(/`(?<capture1>(?:git|jj) [^`]+)`/gu)].map((m) =>
+    defined(m[1])
+      .replace("<merge-base>", "8ce0d729")
+      .replace("<upstream>", "origin/main")
+  );
+
 // The job allowlist must admit every command the job prompts tell the model to
 // run, or the job fails under dontAsk (the since-base prompt once asked for
 // `git ls-files`, which no allowlist carried). Commands are read out of the
@@ -227,15 +240,6 @@ describe("Claude job allowlist vs the commands the prompts instruct", () => {
   const ALLOWED = allowedToolsOf(command);
   const DISALLOWED = disallowedToolsOf(command);
   const admitted = (cmd: string) => claudeRulesAdmit(cmd, ALLOWED, DISALLOWED);
-
-  // Backticked git/jj commands in a prompt, with the prompt's placeholders
-  // filled by literal values the model would substitute.
-  const promptCommands = (text: string): string[] =>
-    [...text.matchAll(/`((?:git|jj) [^`]+)`/gu)].map((m) =>
-      m[1]
-        .replace("<merge-base>", "8ce0d729")
-        .replace("<upstream>", "origin/main")
-    );
 
   const diffTypes: DiffType[] = [
     "uncommitted",
@@ -267,9 +271,19 @@ describe("Claude job allowlist vs the commands the prompts instruct", () => {
 
   test("PR-mode instructions and PR/issue context commands are admitted", () => {
     const pr = {
+      platform: "github" as const,
+      host: "github.com",
+      owner: "o",
+      repo: "r",
+      number: 7,
+      title: "Test",
+      author: "dev",
+      headBranch: "feature",
+      baseSha: "base",
+      headSha: "head",
       url: "https://github.com/o/r/pull/7",
       baseBranch: "main",
-    } as PRMetadata;
+    };
     const text = buildAgentReviewUserMessage(
       "",
       "branch",
@@ -279,7 +293,7 @@ describe("Claude job allowlist vs the commands the prompts instruct", () => {
     const diffCmd = /git diff origin\/\S+/u.exec(text)?.[0];
     expect(diffCmd).toBeDefined();
     for (const cmd of [
-      diffCmd!,
+      defined(diffCmd),
       "gh pr view https://github.com/o/r/pull/7",
       "gh pr diff 7",
       "gh issue view 123",

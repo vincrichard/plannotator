@@ -1,3 +1,4 @@
+import { appendFileSync, mkdirSync } from "node:fs";
 /**
  * Shared route handlers used by plan, review, and annotate servers.
  *
@@ -5,14 +6,14 @@
  * responses, and the server-ready handler across all three server files. Also
  * shares /api/agents for plan + review.
  */
+import nodePath from "node:path";
 
-import { appendFileSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-
+import { requireRecord, hasValue } from "@plannotator/core/project";
 import {
   CLASSIC_FAVICON_SVG,
   FAVICON_PNG_BYTES,
 } from "@plannotator/shared/favicon";
+import { z } from "zod";
 
 import { openBrowser as openBrowserImpl } from "./browser";
 import { getServerConfig } from "./config";
@@ -23,18 +24,15 @@ import {
   UPLOAD_DIR,
 } from "./image";
 import { saveToObsidian, saveToBear, saveToOctarine } from "./integrations";
-import type {
-  ObsidianConfig,
-  BearConfig,
-  OctarineConfig,
-  IntegrationResult,
-} from "./integrations";
+import type { IntegrationResult } from "./integrations";
 import { writeUrlQr } from "./qr";
 import { isUrlHostOverridden } from "./remote";
 import {
   listReferenceSkills,
   readReferenceSkillContent,
 } from "./review-skill-loader";
+
+const { dirname } = nodePath;
 
 const normalizeDraftGeneration = (value: unknown): number | undefined => {
   if (typeof value !== "number") {
@@ -60,19 +58,17 @@ export const readDraftGenerationFromUrl = (
 export const readDraftGenerationFromBody = (
   body: unknown
 ): number | undefined => {
-  if (!body || typeof body !== "object") {
+  if (!hasValue(body) || typeof body !== "object") {
     return undefined;
   }
-  return normalizeDraftGeneration(
-    (body as { draftGeneration?: unknown }).draftGeneration
-  );
+  return normalizeDraftGeneration(requireRecord(body).draftGeneration);
 };
 
 /** Serve images from local paths or temp uploads. Used by all 3 servers. */
 export const handleImage = async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
   const imagePath = url.searchParams.get("path");
-  if (!imagePath) {
+  if (!hasValue(imagePath)) {
     return new Response("Missing path parameter", { status: 400 });
   }
   const validation = validateImagePath(imagePath);
@@ -86,9 +82,8 @@ export const handleImage = async (req: Request): Promise<Response> => {
     }
     // If not found and a base directory is provided, try resolving relative to it
     const base = url.searchParams.get("base");
-    if (base && !imagePath.startsWith("/")) {
-      const { resolve: resolvePath } = await import("node:path");
-      const fromBase = resolvePath(base, imagePath);
+    if (hasValue(base) && !imagePath.startsWith("/")) {
+      const fromBase = nodePath.resolve(base, imagePath);
       const baseValidation = validateImagePath(fromBase);
       if (baseValidation.valid) {
         const baseFile = Bun.file(baseValidation.resolved);
@@ -107,8 +102,8 @@ export const handleImage = async (req: Request): Promise<Response> => {
 export const handleUpload = async (req: Request): Promise<Response> => {
   try {
     const formData = await req.formData();
-    const file = formData.get("file") as File;
-    if (!file) {
+    const file = formData.get("file");
+    if (!(file instanceof File)) {
       return new Response("No file provided", { status: 400 });
     }
 
@@ -152,7 +147,7 @@ export const handleAgents = async (
   try {
     const result = await opencodeClient.app.agents({});
     const agents = (result.data ?? [])
-      .filter((a) => a.mode === "primary" && !a.hidden)
+      .filter((a) => a.mode === "primary" && !(a.hidden === true))
       .map((a) => ({ id: a.name, name: a.name, description: a.description }));
 
     return Response.json({ agents });
@@ -167,8 +162,8 @@ export const handleDraftSave = async (
   contentKey: string
 ): Promise<Response> => {
   try {
-    const body = await req.json();
-    saveDraft(contentKey, body);
+    const body: unknown = await req.json();
+    saveDraft(contentKey, requireRecord(body));
     return Response.json({ ok: true });
   } catch (error) {
     const message =
@@ -327,7 +322,7 @@ export const handleServerReady = async (
   options: ServerReadyOptions = {}
 ): Promise<void> => {
   const readyFile = options.readyFile ?? process.env.PLANNOTATOR_READY_FILE;
-  if (readyFile) {
+  if (hasValue(readyFile)) {
     try {
       writeServerReadyMetadata(readyFile, {
         url,
@@ -336,7 +331,7 @@ export const handleServerReady = async (
         ...(serverReadyTarget !== undefined && { target: serverReadyTarget }),
       });
     } catch (error) {
-      if (options.readyFile) {
+      if (hasValue(options.readyFile)) {
         throw error;
       }
       // Best effort: host plugins use this side channel to open the browser.
@@ -391,53 +386,102 @@ export const handleServerReady = async (
 };
 
 /** Save to external note apps (Obsidian, Bear, Octarine). Used by plan + annotate servers. */
-export const handleSaveNotes = async (req: Request): Promise<Response> => {
+export const saveNotes = async (input: unknown) => {
   const results: {
     obsidian?: IntegrationResult;
     bear?: IntegrationResult;
     octarine?: IntegrationResult;
   } = {};
 
+  const body = notesRequest.parse(input);
+
+  const promises: Promise<unknown>[] = [];
+  if (hasValue(body.obsidian?.vaultPath) && body.obsidian?.plan) {
+    promises.push(
+      saveToObsidian({
+        vaultPath: body.obsidian.vaultPath,
+        plan: body.obsidian.plan,
+        folder: body.obsidian.folder,
+        ...(body.obsidian.filenameFormat === undefined
+          ? {}
+          : { filenameFormat: body.obsidian.filenameFormat }),
+        ...(body.obsidian.filenameSeparator === undefined
+          ? {}
+          : { filenameSeparator: body.obsidian.filenameSeparator }),
+      }).then((r) => {
+        results.obsidian = r;
+
+        return r;
+      })
+    );
+  }
+  if (hasValue(body.bear?.plan)) {
+    promises.push(
+      saveToBear({
+        plan: body.bear.plan,
+        ...(body.bear.customTags === undefined
+          ? {}
+          : { customTags: body.bear.customTags }),
+        ...(body.bear.tagPosition === undefined
+          ? {}
+          : { tagPosition: body.bear.tagPosition }),
+      }).then((r) => {
+        results.bear = r;
+
+        return r;
+      })
+    );
+  }
+  if (hasValue(body.octarine?.plan) && body.octarine?.workspace) {
+    promises.push(
+      saveToOctarine(body.octarine).then((r) => {
+        results.octarine = r;
+
+        return r;
+      })
+    );
+  }
+  await Promise.allSettled(promises);
+
+  for (const [name, result] of Object.entries(results)) {
+    if (!result?.success && hasValue(result)) {
+      console.error(`[${name}] Save failed: ${result.error}`);
+    }
+  }
+  return results;
+};
+export const handleSaveNotes = async (req: Request): Promise<Response> => {
   try {
-    const body = (await req.json()) as {
-      obsidian?: ObsidianConfig;
-      bear?: BearConfig;
-      octarine?: OctarineConfig;
-    };
-
-    const promises: Promise<void>[] = [];
-    if (body.obsidian?.vaultPath && body.obsidian?.plan) {
-      promises.push(
-        saveToObsidian(body.obsidian).then((r) => {
-          results.obsidian = r;
-        })
-      );
-    }
-    if (body.bear?.plan) {
-      promises.push(
-        saveToBear(body.bear).then((r) => {
-          results.bear = r;
-        })
-      );
-    }
-    if (body.octarine?.plan && body.octarine?.workspace) {
-      promises.push(
-        saveToOctarine(body.octarine).then((r) => {
-          results.octarine = r;
-        })
-      );
-    }
-    await Promise.allSettled(promises);
-
-    for (const [name, result] of Object.entries(results)) {
-      if (!result?.success && result) {
-        console.error(`[${name}] Save failed: ${result.error}`);
-      }
-    }
+    const results = await saveNotes(await req.json());
+    return Response.json({ ok: true, results });
   } catch (error) {
     console.error(`[Save Notes] Error:`, error);
     return Response.json({ error: "Save failed" }, { status: 500 });
   }
-
-  return Response.json({ ok: true, results });
 };
+
+const notesRequest = z.object({
+  obsidian: z
+    .object({
+      vaultPath: z.string().default(""),
+      plan: z.string().default(""),
+      folder: z.string().default(""),
+      filenameFormat: z.string().optional(),
+      filenameSeparator: z.enum(["space", "dash", "underscore"]).optional(),
+    })
+    .nullish(),
+  bear: z
+    .object({
+      plan: z.string().default(""),
+      customTags: z.string().optional(),
+      tagPosition: z.enum(["prepend", "append"]).optional(),
+    })
+    .nullish(),
+  octarine: z
+    .object({
+      plan: z.string().default(""),
+      workspace: z.string().default(""),
+      folder: z.string().default(""),
+    })
+    .nullish(),
+});

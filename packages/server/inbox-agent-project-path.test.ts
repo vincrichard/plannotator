@@ -16,15 +16,20 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder } from "@plannotator/ai/types";
 import {
   discoverInboxTools,
   InboxAgentConnection,
 } from "@plannotator/shared/inbox/agent-link";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import { fields, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
@@ -71,15 +76,18 @@ const threadRoot = async (
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
-  return ((await response.json()) as { thread: { project: { root: string } } })
-    .thread.project.root;
+  return z
+    .looseObject({
+      thread: z.looseObject({ project: z.looseObject({ root: z.string() }) }),
+    })
+    .parse(await response.json()).thread.project.root;
 };
 
 test("project_path names the project: the thread lands there and relative attachments resolve against it; without it, the working folder", async () => {
   const w = world();
   const server = await startInboxServer({ dataDir: w.dataDir });
   servers.push(server);
-  const tools = (await discoverInboxTools(w.dataDir))!;
+  const tools = defined(await discoverInboxTools(w.dataDir));
   const connection = new InboxAgentConnection({
     dataDir: w.dataDir,
     host: "pi",
@@ -100,10 +108,14 @@ test("project_path names the project: the thread lands there and relative attach
     at
   );
   expect(named.isError).toBe(false);
-  const sent = JSON.parse(named.text.slice(named.text.indexOf("{"))) as {
-    thread_id: string;
-    attachments: { path: string; kind: string }[];
-  };
+  const sent = z
+    .looseObject({
+      thread_id: z.string(),
+      attachments: z
+        .looseObject({ path: z.string(), kind: z.string() })
+        .array(),
+    })
+    .parse(JSON.parse(named.text.slice(named.text.indexOf("{"))));
   expect(await threadRoot(server, sent.thread_id)).toBe(w.repo);
   expect(sent.attachments[0]).toMatchObject({
     path: join(w.repo, "scripts", "replay.sh"),
@@ -120,16 +132,17 @@ test("project_path names the project: the thread lands there and relative attach
     at
   );
   expect(
-    JSON.parse(absolute.text.slice(absolute.text.indexOf("{"))).thread_id
+    fields(JSON.parse(absolute.text.slice(absolute.text.indexOf("{"))))
+      .thread_id
   ).toBe(sent.thread_id);
 
   const plain = await connection.callTool(
     { action: "send_message", body: "From my notes." },
     at
   );
-  const plainThread = JSON.parse(plain.text.slice(plain.text.indexOf("{"))) as {
-    thread_id: string;
-  };
+  const plainThread = z
+    .looseObject({ thread_id: z.string() })
+    .parse(JSON.parse(plain.text.slice(plain.text.indexOf("{"))));
   expect(await threadRoot(server, plainThread.thread_id)).toBe(w.notes);
   expect(existsSync(w.marker)).toBe(false);
 });
@@ -137,7 +150,7 @@ test("project_path names the project: the thread lands there and relative attach
 test("a project_path that is not an existing folder is refused before the Inbox is reached", async () => {
   const w = world();
   const server = await startInboxServer({ dataDir: w.dataDir });
-  const tools = (await discoverInboxTools(w.dataDir))!;
+  const tools = defined(await discoverInboxTools(w.dataDir));
   server.stop();
   const connection = new InboxAgentConnection({
     dataDir: w.dataDir,
@@ -147,11 +160,11 @@ test("a project_path that is not an existing folder is refused before the Inbox 
     command: w.command,
   });
   const at = { sessionId: "ses_x", cwd: w.notes };
-  for (const bad of [
+  for await (const bad of inOrder([
     "../missing",
     join(w.repo, "scripts", "replay.sh"),
     "bad\npath",
-  ]) {
+  ])) {
     const result = await connection.callTool(
       { action: "send_message", body: "x", project_path: bad },
       at

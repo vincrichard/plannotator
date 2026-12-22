@@ -3,8 +3,10 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { attempts, fromCallback } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import {
   GUIDE_SNAPSHOT_SCRIPT_ID,
   parseGuideSnapshotJson,
@@ -14,6 +16,9 @@ import * as bunGuideStore from "@plannotator/shared/guide-store";
 import * as piGuideStore from "../../apps/pi-extension/generated/guide-store";
 import { startReviewServer as startPi } from "../../apps/pi-extension/server/server-review";
 import { startReviewServer as startBun } from "./review";
+import { defined, textValue, fields, rows, numericValue } from "./test-values";
+
+const { join } = nodePath;
 
 const patch =
   `diff --git a/long.ts b/long.ts\nnew file mode 100644\n--- /dev/null\n+++ b/long.ts\n@@ -0,0 +1,900 @@\n${Array.from({ length: 900 }, (_, i) => `+step(${i + 1});`).join("\n")}\n` +
@@ -61,10 +66,11 @@ const envKeys = [
 ] as const;
 
 const finished = async (url: string, id: string) => {
-  for (let i = 0; i < 300; i += 1) {
-    const body = await (await fetch(`${url}/api/agents/jobs`)).json();
-    const job = body.jobs.find((job: { id: string }) => job.id === id);
-    if (job && !["starting", "running"].includes(job.status)) {
+  for await (const _ of attempts((i) => i < 300)) {
+    const response2 = await fetch(`${url}/api/agents/jobs`);
+    const body = fields(await response2.json());
+    const job = rows(body.jobs).find((candidate) => candidate.id === id);
+    if (job && !["starting", "running"].includes(textValue(job.status))) {
       return job;
     }
     await Bun.sleep(20);
@@ -74,10 +80,11 @@ const finished = async (url: string, id: string) => {
 
 const snapshot = (html: string) => {
   const match = new RegExp(
-    `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`
+    `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`,
+    "u"
   ).exec(html);
   expect(match).not.toBeNull();
-  const parsed = parseGuideSnapshotJson(match![1]);
+  const parsed = parseGuideSnapshotJson(defined(defined(match)[1]));
   if (!parsed.ok) {
     throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
   }
@@ -99,10 +106,10 @@ for (const [host, start] of [
     let releaseSave: (() => void) | undefined;
     let markSaving: (() => void) | undefined;
     let holdSave = false;
-    const saveStarted = new Promise<void>((resolve) => {
+    const saveStarted = fromCallback((resolve) => {
       markSaving = resolve;
     });
-    const saveGate = new Promise<void>((resolve) => {
+    const saveGate = fromCallback((resolve) => {
       releaseSave = resolve;
     });
     const storeSpy = spyOn(
@@ -110,10 +117,10 @@ for (const [host, start] of [
       "createGuideStoreSession"
     ).mockImplementation((options) => {
       const store = createStore(options);
-      const save = store.saveForJob;
+      const save = store.saveForJob.bind(store);
       store.saveForJob = async (...args) => {
         if (holdSave) {
-          markSaving!();
+          defined(markSaving)();
           await saveGate;
         }
         await save(...args);
@@ -161,21 +168,22 @@ for (const [host, start] of [
         hostControlToken: "c".repeat(40),
       };
       server = await start(options);
-      const request = (
+      const request = async (
         path: string,
         method = "GET",
         body?: unknown,
         origin?: string
       ) =>
-        fetch(`${server!.url}${path}`, {
+        await fetch(`${defined(server).url}${path}`, {
           method,
           headers: {
             "content-type": "application/json",
-            ...(origin ? { Origin: origin } : {}),
+            ...(hasValue(origin) ? { Origin: origin } : {}),
           },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });
-      const { serverSession } = await (await request("/api/diff")).json();
+      const response3 = await request("/api/diff");
+      const { serverSession } = fields(await response3.json());
       expect(typeof serverSession).toBe("string");
       const comment = {
         id: "keep-comment",
@@ -186,27 +194,27 @@ for (const [host, start] of [
         lineEnd: 10,
         text: "Keep this review comment.",
       };
-      expect(
-        (
-          await request("/api/draft", "POST", {
-            annotations: [],
-            codeAnnotations: [comment],
-            globalAttachments: [],
-          })
-        ).status
-      ).toBe(200);
+      const response4 = await request("/api/draft", "POST", {
+        annotations: [],
+        codeAnnotations: [comment],
+        globalAttachments: [],
+      });
+      expect(response4.status).toBe(200);
       const launch = await request("/api/agents/jobs", "POST", {
         provider: "guide",
         engine: "claude",
       });
       expect(launch.status).toBe(201);
-      const { job } = await launch.json();
-      expect((await finished(server.url, job.id)).status).toBe("failed");
-      expect((await request(`/api/guide/${job.id}`)).status).toBe(404);
-      const path = `/api/guide/${job.id}`;
-      const draft = await (await request(`${path}/coverage`)).json();
-      expect(draft.coverage.complete).toBe(false);
-      expect(draft.coverage.issues).toEqual(
+      const { job } = fields(await launch.json());
+      const response5 = await finished(server.url, textValue(fields(job).id));
+      expect(response5.status).toBe("failed");
+      const response6 = await request(`/api/guide/${String(fields(job).id)}`);
+      expect(response6.status).toBe(404);
+      const path = `/api/guide/${String(fields(job).id)}`;
+      const response7 = await request(`${path}/coverage`);
+      const draft = fields(await response7.json());
+      expect(fields(draft.coverage).complete).toBe(false);
+      expect(fields(draft.coverage).issues).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             code: "oversized",
@@ -215,11 +223,11 @@ for (const [host, start] of [
           }),
         ])
       );
-      expect(draft.coverage.totalLines).toBe(901);
-      expect(
-        (await request(`${path}/reviewed`, "PUT", { reviewed: [true, true] }))
-          .status
-      ).toBe(200);
+      expect(fields(draft.coverage).totalLines).toBe(901);
+      const response8 = await request(`${path}/reviewed`, "PUT", {
+        reviewed: [true, true],
+      });
+      expect(response8.status).toBe(200);
       const updates = Array.from({ length: 4 }, (_, i) => ({
         sectionIndex: 0,
         block: {
@@ -230,102 +238,95 @@ for (const [host, start] of [
         },
       }));
       const body = { serverSession, revision: draft.revision, updates };
-      expect(
-        (
-          await request(`${path}/blocks`, "PATCH", {
-            ...body,
-            serverSession: "stale",
-          })
-        ).status
-      ).toBe(409);
-      expect(
-        (
-          await request(
-            `${path}/blocks`,
-            "PATCH",
-            body,
-            "https://unrelated.invalid"
-          )
-        ).status
-      ).toBe(403);
-      expect(
-        (
-          await request(`${path}/blocks`, "PATCH", {
-            ...body,
-            revision: draft.revision - 1,
-          })
-        ).status
-      ).toBe(409);
+      const response9 = await request(`${path}/blocks`, "PATCH", {
+        ...body,
+        serverSession: "stale",
+      });
+      expect(response9.status).toBe(409);
+      const response10 = await request(
+        `${path}/blocks`,
+        "PATCH",
+        body,
+        "https://unrelated.invalid"
+      );
+      expect(response10.status).toBe(403);
+      const response11 = await request(`${path}/blocks`, "PATCH", {
+        ...body,
+        revision: numericValue(draft.revision) - 1,
+      });
+      expect(response11.status).toBe(409);
       holdSave = true;
       const pendingRepair = request(`${path}/blocks`, "PATCH", body);
       await saveStarted;
-      const inFlight = await (await request(`${path}/coverage`)).json();
+      const response12 = await request(`${path}/coverage`);
+      const inFlight = fields(await response12.json());
       const competing = await request(`${path}/blocks`, "PATCH", {
         ...body,
         revision: inFlight.revision,
       });
       expect(competing.status).toBe(409);
-      expect((await competing.json()).error).toContain("being saved");
-      expect(
-        (
-          await request(`${path}/submit`, "POST", {
-            payload: JSON.stringify(inFlight.guide),
-          })
-        ).status
-      ).toBe(409);
-      expect(
-        (await request(`${path}/reviewed`, "PUT", { reviewed: [true, true] }))
-          .status
-      ).toBe(409);
-      expect(
-        (
-          await request(`${path}/blocks`, "PATCH", {
-            ...body,
-            revision: inFlight.revision,
-          })
-        ).status
-      ).toBe(409);
+      const payload2 = fields(await competing.json());
+      expect(payload2.error).toContain("being saved");
+      const response13 = await request(`${path}/submit`, "POST", {
+        payload: JSON.stringify(inFlight.guide),
+      });
+      expect(response13.status).toBe(409);
+      const response14 = await request(`${path}/reviewed`, "PUT", {
+        reviewed: [true, true],
+      });
+      expect(response14.status).toBe(409);
+      const response15 = await request(`${path}/blocks`, "PATCH", {
+        ...body,
+        revision: inFlight.revision,
+      });
+      expect(response15.status).toBe(409);
       holdSave = false;
-      releaseSave!();
+      defined(releaseSave)();
       const repairedResponse = await pendingRepair;
       expect(repairedResponse.status).toBe(200);
-      const repaired = await repairedResponse.json();
+      const repaired = fields(await repairedResponse.json());
       expect(repaired.coverage).toMatchObject({
         complete: true,
         coveredLines: 901,
         totalLines: 901,
       });
-      expect(repaired.guide.sections[0].diffs).toHaveLength(4);
-      expect((await finished(server.url, job.id)).status).toBe("done");
-      expect((await request(`${path}/blocks`, "PATCH", body)).status).toBe(409);
-      const live = await (await request(path)).json();
-      expect(live.reviewed).toEqual([false, true]);
       expect(
-        (await (await request("/api/draft")).json()).codeAnnotations
-      ).toEqual([comment]);
+        defined(rows(fields(repaired.guide).sections)[0]).diffs
+      ).toHaveLength(4);
+      const response16 = await finished(server.url, textValue(fields(job).id));
+      expect(response16.status).toBe("done");
+      const response17 = await request(`${path}/blocks`, "PATCH", body);
+      expect(response17.status).toBe(409);
+      const response18 = await request(path);
+      const live = fields(await response18.json());
+      expect(live.reviewed).toEqual([false, true]);
+      const response19 = await request("/api/draft");
+      const payload3 = fields(await response19.json());
+      expect(payload3.codeAnnotations).toEqual([comment]);
       const exported = await request(`${path}/export`);
       expect(exported.status).toBe(200);
       const portable = snapshot(await exported.text());
       expect(portable.review.rawPatch).toBe(patch);
-      expect(portable.guide.sections[0].diffs).toHaveLength(4);
+      expect(defined(portable.guide.sections[0]).diffs).toHaveLength(4);
       expect(portable.guide.reviewed).toEqual([false, true]);
-      const saved = await (await request("/api/guides")).json();
+      const response20 = await request("/api/guides");
+      const saved = rows(await response20.json());
       expect(saved).toHaveLength(1);
-      const savedId = saved[0].id;
+      const savedId = fields(saved[0]).id;
       // A request begun before close must not mutate the guide when its body arrives afterward.
       const delayedBody = JSON.stringify({
         ...body,
         revision: repaired.revision,
       });
-      let delayed: ReturnType<typeof httpRequest>;
-      const lateResponse = new Promise<number>((resolve, reject) => {
+      let delayed: ReturnType<typeof httpRequest> | undefined;
+      const lateResponse = fromCallback<number>((resolve, reject) => {
         delayed = httpRequest(
-          `${server!.url}${path}/blocks`,
+          `${defined(server).url}${path}/blocks`,
           { method: "PATCH", headers: { "content-type": "application/json" } },
           (response) => {
             response.resume();
             response.on("end", () => {
-              resolve(response.statusCode!);
+              resolve(defined(response.statusCode));
             });
           }
         );
@@ -338,18 +339,20 @@ for (const [host, start] of [
         headers: { Authorization: `Bearer ${"c".repeat(40)}` },
       });
       expect(closed.status).toBe(200);
-      delayed!.end(delayedBody.slice(1));
+      defined(delayed).end(delayedBody.slice(1));
       expect(await lateResponse).toBe(409);
-      expect((await (await request(`${path}/coverage`)).json()).revision).toBe(
-        repaired.revision
-      );
+      const response21 = await request(`${path}/coverage`);
+      const payload4 = fields(await response21.json());
+      expect(payload4.revision).toBe(repaired.revision);
       server.stop();
       server = await start({ ...options, rawPatch: "" });
-      const restored = await request(`/api/guide/saved:${savedId}/export`);
+      const restored = await request(
+        `/api/guide/saved:${String(savedId)}/export`
+      );
       expect(restored.status).toBe(200);
       const restoredGuide = snapshot(await restored.text());
       expect(restoredGuide.review.rawPatch).toBe(patch);
-      expect(restoredGuide.guide.sections[0].diffs).toHaveLength(4);
+      expect(defined(restoredGuide.guide.sections[0]).diffs).toHaveLength(4);
       expect(restoredGuide.guide.reviewed).toEqual([false, true]);
     } finally {
       releaseSave?.();
@@ -358,7 +361,7 @@ for (const [host, start] of [
       process.chdir(previousCwd);
       for (const key of envKeys) {
         if (previous[key] === undefined) {
-          delete process.env[key];
+          Reflect.deleteProperty(process.env, key);
         } else {
           process.env[key] = previous[key];
         }

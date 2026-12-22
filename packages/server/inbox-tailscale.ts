@@ -1,3 +1,11 @@
+import { required, hasValue } from "@plannotator/core/project";
+import {
+  loadConfig,
+  parseInboxTailscaleEnv,
+  resolveInboxTailscale,
+  resolveInboxTailscaleAllow,
+  saveConfig,
+} from "@plannotator/shared/config";
 /**
  * Plannotator Inbox over the tailnet ("Over your tailnet"): `plannotator
  * inbox --tailscale`, PLANNOTATOR_INBOX_TAILSCALE, config.json
@@ -35,14 +43,6 @@
  * Tailscale missing, stopped or signed out never stops the Inbox: the reason
  * is kept for Settings, inbox.json and stderr.
  */
-
-import {
-  loadConfig,
-  parseInboxTailscaleEnv,
-  resolveInboxTailscale,
-  resolveInboxTailscaleAllow,
-  saveConfig,
-} from "@plannotator/shared/config";
 import type { InboxTailscaleSource } from "@plannotator/shared/config";
 import {
   readInboxRegistry,
@@ -149,10 +149,13 @@ const refusal = (
   message: string
 ): Response => {
   if (path.startsWith("/api/") || path === "/mcp") {
-    return new Response(JSON.stringify({ error: message, code }), {
-      status,
-      headers: JSON_HEADERS,
-    });
+    return Response.json(
+      { error: message, code },
+      {
+        status,
+        headers: JSON_HEADERS,
+      }
+    );
   }
   return new Response(`${message}\n`, {
     status,
@@ -164,6 +167,17 @@ const refusal = (
   });
 };
 
+const failureWords = (error: unknown, port: number): string => {
+  if (error instanceof TailscaleServeError && error.code === "conflict") {
+    return `Another tailscale serve mapping already uses port ${port}, the Inbox's port. The Inbox never replaces it: remove it with "tailscale serve --https=${port} off" if nothing needs it.`;
+  }
+  const detail =
+    error instanceof Error
+      ? error.message.replace(/^--tailscale:\s*/u, "")
+      : String(error);
+  return `Tailscale could not publish the Inbox. ${detail}`;
+};
+
 export const createInboxTailscale = (context: InboxTailscaleContext) => {
   const run = context.tailscale ?? runTailscale;
   let runFlag = context.flag === true;
@@ -171,12 +185,15 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
   let servedHostname: string | null = null;
   let httpsPort: number | null = null;
   let warnedExposure = false;
-  const state = {
-    url: null as string | null,
-    error: null as string | null,
-    owner: null as string | null,
-    allowed: [] as string[],
-    exposed: [] as InboxTailnetExposure[],
+  const state: Pick<
+    InboxTailscaleState,
+    "url" | "owner" | "error" | "allowed" | "exposed"
+  > = {
+    url: null,
+    error: null,
+    owner: null,
+    allowed: [],
+    exposed: [],
   };
 
   const resolve = () =>
@@ -226,7 +243,7 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
     save({
       url: null,
       error,
-      ...(kept?.https_port
+      ...(hasValue(kept?.https_port)
         ? { https_port: kept.https_port, proxy_port: kept.proxy_port }
         : {}),
     });
@@ -248,7 +265,7 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
       return refusal("/api/", 400, "bad_request", "Bad request.");
     }
     if (
-      !servedHostname ||
+      !hasValue(servedHostname) ||
       httpsPort === null ||
       !isServedTailnetHost(req.headers.get("host"), servedHostname, httpsPort)
     ) {
@@ -276,7 +293,7 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
 
   const openListener = (): number => {
     if (listener) {
-      return listener.port as number;
+      return required(listener.port);
     }
     listener = Bun.serve({
       hostname: "127.0.0.1",
@@ -287,7 +304,7 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
         : { maxRequestBodySize: context.maxRequestBodySize }),
       fetch: listenerFetch,
     });
-    return listener.port as number;
+    return required(listener.port);
   };
 
   /**
@@ -303,9 +320,11 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
       return;
     }
     if (later) {
-      setTimeout(() => closing.stop(true), 250);
+      setTimeout(() => {
+        void closing.stop(true);
+      }, 250);
     } else {
-      closing.stop(true);
+      void closing.stop(true);
     }
   };
 
@@ -392,17 +411,6 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
     warnExposure();
   };
 
-  const failureWords = (error: unknown, port: number): string => {
-    if (error instanceof TailscaleServeError && error.code === "conflict") {
-      return `Another tailscale serve mapping already uses port ${port}, the Inbox's port. The Inbox never replaces it: remove it with "tailscale serve --https=${port} off" if nothing needs it.`;
-    }
-    const detail =
-      error instanceof Error
-        ? error.message.replace(/^--tailscale:\s*/u, "")
-        : String(error);
-    return `Tailscale could not publish the Inbox. ${detail}`;
-  };
-
   /** Who may use the published Inbox: the owner of this machine plus the allowlist. Throws the reason when nobody may. */
   const readAllowed = (): { owner: string | null; allowed: string[] } => {
     const status = run(["status", "--json"], TAILSCALE_CLI_TIMEOUT_MS);
@@ -413,9 +421,11 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
     if (!identity) {
       throw new Error("Could not read `tailscale status --json`.");
     }
-    const owner = identity.login ? normalizeTailnetLogin(identity.login) : null;
+    const owner = hasValue(identity.login)
+      ? normalizeTailnetLogin(identity.login)
+      : null;
     const extra = resolveInboxTailscaleAllow(loadConfig());
-    const allowed = owner
+    const allowed = hasValue(owner)
       ? [owner, ...extra.filter((login) => login !== owner)]
       : extra;
     if (allowed.length === 0) {
@@ -436,8 +446,8 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
   const reconcile = (): boolean => {
     const kept = record();
     if (
-      !kept?.https_port ||
-      !kept.proxy_port ||
+      !hasValue(kept?.https_port) ||
+      !hasValue(kept.proxy_port) ||
       kept.proxy_port === listener?.port
     ) {
       return true;
@@ -500,9 +510,10 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
       httpsPort = null;
       guardProcess(false);
       // The mapping may have been made before the failure (no URL in serve's answer): take it down, or keep the record.
-      const taken = record()?.https_port
-        ? takeDownOwnServeMapping(run, port, targets)
-        : "none";
+      const taken =
+        (record()?.https_port ?? 0)
+          ? takeDownOwnServeMapping(run, port, targets)
+          : "none";
       if (taken === "failed") {
         keepRecord(state.error);
       } else {
@@ -592,7 +603,7 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
       }
       state.error = null;
     }
-    if (on && options.replaceExposed) {
+    if (on && options.replaceExposed === true) {
       // Only routes that still point at the window's own port, and only because the person asked.
       const exposed = scanExposure();
       if (!exposed) {
@@ -635,7 +646,7 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
   /** `plannotator inbox --tailscale` against a running Inbox: on for this run, unless the env var keeps it off. */
   const enableForRun = (): InboxTailscaleState => {
     runFlag = true;
-    if (resolve().on && !state.url) {
+    if (resolve().on && !hasValue(state.url)) {
       publish();
     }
     return snapshot();
@@ -651,7 +662,7 @@ export const createInboxTailscale = (context: InboxTailscaleContext) => {
     /** Published only because this run was started (or asked) with `--tailscale`: a restart must pass it on. */
     runOnly: () => runFlag && resolve().source === "flag",
     /** The tailnet-only listener's port while published (tests). */
-    listenerPort: () => (listener ? (listener.port as number) : null),
+    listenerPort: () => (listener ? required(listener.port) : null),
   };
 };
 
@@ -667,7 +678,7 @@ export const takeDownInboxTailscale = (
   run: TailscaleRunner = runTailscale
 ): "removed" | "none" | "failed" => {
   const kept = readInboxRegistry(dataDir)?.tailscale;
-  if (!kept?.https_port || !kept.proxy_port) {
+  if (!hasValue(kept?.https_port) || !hasValue(kept.proxy_port)) {
     return "none";
   }
   return takeDownOwnServeMapping(run, kept.https_port, [

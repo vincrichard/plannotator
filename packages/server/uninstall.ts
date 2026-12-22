@@ -17,19 +17,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  normalize,
-  parse,
-  relative,
-  resolve,
-} from "node:path";
+import nodePath from "node:path";
 
+import { inOrder, fromCallback } from "@plannotator/ai/types";
 import { INBOX_AGENT_LABELS } from "@plannotator/core/inbox-types";
 import type { InboxAgentId } from "@plannotator/core/inbox-types";
+import { requireRecord, hasValue } from "@plannotator/core/project";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import {
   inboxStatus,
@@ -61,6 +54,18 @@ import {
   takeDownInboxTailnet,
 } from "./inbox-devices";
 import { takeDownInboxTailscale } from "./inbox-tailscale";
+import { nonEmpty } from "./path-utils";
+
+const {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  normalize,
+  parse,
+  relative,
+  resolve,
+} = nodePath;
 
 const CORE_SKILLS = [
   "plannotator-review",
@@ -179,7 +184,7 @@ const WINDOWS_PATH_BROADCAST_STATEMENTS = [
  * caller can roll back. The echo is written before the broadcast, so stdout
  * carrying that JSON proves the registry write completed.
  *
- * @internal Exported only so the PowerShell syntax can be regression-tested.
+ * Exported only so the PowerShell syntax can be regression-tested.
  */
 export const WINDOWS_PATH_SCRIPT = [
   "$ErrorActionPreference='Stop'",
@@ -211,7 +216,7 @@ const WINDOWS_PATH_RESTORED_SENTINEL = "PLANNOTATOR_PATH_RESTORED";
  * (the kind the removal preserved), falling back to REG_EXPAND_SZ when the
  * value is gone entirely. Same decoupled broadcast as the removal.
  *
- * @internal Exported only so the PowerShell syntax can be regression-tested.
+ * Exported only so the PowerShell syntax can be regression-tested.
  */
 export const WINDOWS_PATH_RESTORE_SCRIPT = [
   "$ErrorActionPreference='Stop'",
@@ -226,7 +231,7 @@ export const WINDOWS_PATH_RESTORE_SCRIPT = [
   ...WINDOWS_PATH_BROADCAST_STATEMENTS,
 ].join("; ");
 
-/** @internal Exported only so the Windows worker syntax can be regression-tested. */
+/** Exported only so the Windows worker syntax can be regression-tested. */
 export const WINDOWS_SELF_DELETE_SCRIPT = [
   "$target=$env:PLANNOTATOR_UNINSTALL_TARGET",
   "for($i=0;$i -lt 40;$i++){",
@@ -389,7 +394,7 @@ export const runPlannotatorUninstall = async (
       environment.platform
     ) ?? inspectDataDir(state.dataDir);
 
-  if (request.purge && dataDirSafetyIssue) {
+  if (request.purge && hasValue(dataDirSafetyIssue)) {
     return {
       ...state,
       ok: false,
@@ -400,70 +405,73 @@ export const runPlannotatorUninstall = async (
   // A running Inbox writes into inbox/ until it exits: purge stops it first,
   // over its own token-guarded stop route (registry pid as the fallback).
   let inboxBlocksPurge = false;
-  if (request.purge && !dataDirSafetyIssue) {
-    if (request.dryRun) {
-      const status = await inboxStatus(state.dataDir);
-      if (status.state === "running") {
-        state.planned.push(
-          `Stop the running Plannotator Inbox (pid ${status.entry.pid})`
-        );
-      }
-    } else {
-      const stopped = await stopInbox(state.dataDir);
-      if (stopped.state === "stopped") {
-        state.removed.push(
-          `Stopped the running Plannotator Inbox (pid ${stopped.pid})`
-        );
-      } else if (stopped.state === "still_running") {
-        inboxBlocksPurge = true;
-        state.errors.push(
-          `The Plannotator Inbox (pid ${stopped.pid}) is still running; quit it and run uninstall --purge again.`
-        );
-      }
-    }
-    // "Reach from my tailnet": a mapping a crashed Inbox left behind (a clean stop already took its own down).
-    if (!inboxBlocksPurge && readInboxRegistry(state.dataDir)?.tailnet) {
+  if (request.purge && !hasValue(dataDirSafetyIssue)) {
+    const purgeData = async () => {
       if (request.dryRun) {
-        state.planned.push(
-          `Take down the Plannotator Inbox's tailnet address (tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT})`
-        );
-      } else {
-        const tailnet = takeDownInboxTailnet(state.dataDir);
-        if (tailnet === "removed") {
-          state.removed.push(
-            `Took down the Plannotator Inbox's tailnet address (tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT})`
+        const status = await inboxStatus(state.dataDir);
+        if (status.state === "running") {
+          state.planned.push(
+            `Stop the running Plannotator Inbox (pid ${status.entry.pid})`
           );
         }
-        if (tailnet === "failed") {
-          state.warnings.push(
-            `Could not check or remove the Inbox's tailnet address; run: tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT} off`
+      } else {
+        const stopped = await stopInbox(state.dataDir);
+        if (stopped.state === "stopped") {
+          state.removed.push(
+            `Stopped the running Plannotator Inbox (pid ${stopped.pid})`
+          );
+        } else if (stopped.state === "still_running") {
+          inboxBlocksPurge = true;
+          state.errors.push(
+            `The Plannotator Inbox (pid ${stopped.pid}) is still running; quit it and run uninstall --purge again.`
           );
         }
       }
-    }
-    // "Over your tailnet": the window's mapping a crashed Inbox left behind (a clean stop, including the stop above, takes its own down).
-    const kept = inboxBlocksPurge
-      ? undefined
-      : readInboxRegistry(state.dataDir)?.tailscale;
-    if (kept?.https_port && kept.proxy_port) {
-      if (request.dryRun) {
-        state.planned.push(
-          `Take down the Plannotator Inbox's tailnet address (tailscale serve --https=${kept.https_port})`
-        );
-      } else {
-        const result = takeDownInboxTailscale(state.dataDir);
-        if (result === "removed") {
-          state.removed.push(
-            `Took down the Plannotator Inbox's tailnet address (tailscale serve --https=${kept.https_port})`
+      // "Reach from my tailnet": a mapping a crashed Inbox left behind (a clean stop already took its own down).
+      if (!inboxBlocksPurge && readInboxRegistry(state.dataDir)?.tailnet) {
+        if (request.dryRun) {
+          state.planned.push(
+            `Take down the Plannotator Inbox's tailnet address (tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT})`
           );
-        }
-        if (result === "failed") {
-          state.warnings.push(
-            `Could not check or remove the Inbox's tailnet address; run: tailscale serve --https=${kept.https_port} off`
-          );
+        } else {
+          const tailnet = takeDownInboxTailnet(state.dataDir);
+          if (tailnet === "removed") {
+            state.removed.push(
+              `Took down the Plannotator Inbox's tailnet address (tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT})`
+            );
+          }
+          if (tailnet === "failed") {
+            state.warnings.push(
+              `Could not check or remove the Inbox's tailnet address; run: tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT} off`
+            );
+          }
         }
       }
-    }
+      // "Over your tailnet": the window's mapping a crashed Inbox left behind (a clean stop, including the stop above, takes its own down).
+      const kept = inboxBlocksPurge
+        ? undefined
+        : readInboxRegistry(state.dataDir)?.tailscale;
+      if (hasValue(kept?.https_port) && hasValue(kept.proxy_port)) {
+        if (request.dryRun) {
+          state.planned.push(
+            `Take down the Plannotator Inbox's tailnet address (tailscale serve --https=${kept.https_port})`
+          );
+        } else {
+          const result = takeDownInboxTailscale(state.dataDir);
+          if (result === "removed") {
+            state.removed.push(
+              `Took down the Plannotator Inbox's tailnet address (tailscale serve --https=${kept.https_port})`
+            );
+          }
+          if (result === "failed") {
+            state.warnings.push(
+              `Could not check or remove the Inbox's tailnet address; run: tailscale serve --https=${kept.https_port} off`
+            );
+          }
+        }
+      }
+    };
+    await purgeData();
   }
 
   // The opt-in T3 Code connection's workers run from the binary being removed
@@ -498,7 +506,7 @@ export const runPlannotatorUninstall = async (
   // entry would fail to start at every launch.
   await removeInboxAgentConnections(request, environment, state);
   removeInstalledFiles(request, environment, paths, state);
-  if (dataDirSafetyIssue) {
+  if (hasValue(dataDirSafetyIssue)) {
     state.warnings.push(
       `Preserved managed runtime paths under ${state.dataDir}: ${dataDirSafetyIssue}.`
     );
@@ -510,7 +518,7 @@ export const runPlannotatorUninstall = async (
       environment.platform,
       initialDataDirIdentity
     );
-    if (destructiveBoundaryIssue) {
+    if (hasValue(destructiveBoundaryIssue)) {
       state.errors.push(
         `Refusing to remove managed paths under ${state.dataDir}: ${destructiveBoundaryIssue}.`
       );
@@ -616,11 +624,11 @@ const agentEnvironmentOf = (
  * lost), which the person may have added by hand. A failure is a warning,
  * never a reason to keep the CLI.
  */
-async function removeInboxAgentConnections(
+const removeInboxAgentConnections = async (
   request: UninstallRequest,
   environment: UninstallEnvironment,
   state: MutableUninstallResult
-): Promise<void> {
+): Promise<void> => {
   const agents = agentEnvironmentOf(environment);
   // With no record (agents.json lost), an entry that runs exactly this binary is named, never removed.
   const plan = planInboxAgentRemoval(state.dataDir, agents, [
@@ -653,9 +661,9 @@ async function removeInboxAgentConnections(
     }
   }
   const removed: InboxAgentId[] = [];
-  for (const item of plan.items) {
+  for await (const item of inOrder(plan.items)) {
     const problem = await item.apply();
-    if (problem) {
+    if (hasValue(problem)) {
       state.warnings.push(`Could not remove ${item.describe}: ${problem}.`);
       continue;
     }
@@ -666,7 +674,7 @@ async function removeInboxAgentConnections(
   if (!request.purge) {
     forgetInboxAgents(state.dataDir, removed);
   }
-}
+};
 
 const formatUninstallRetryCommand = (request: UninstallRequest): string =>
   request.purge ? "plannotator uninstall --purge" : "plannotator uninstall";
@@ -683,17 +691,20 @@ const reportHostCleanupFailure = (
   );
 };
 
-function resolveOwnedPaths(environment: UninstallEnvironment) {
+const resolveOwnedPaths = (environment: UninstallEnvironment) => {
   const { homeDir, env } = environment;
-  const claudeDir = env.CLAUDE_CONFIG_DIR || join(homeDir, ".claude");
-  const codexDir = env.CODEX_HOME || join(homeDir, ".codex");
-  const factoryDir = env.FACTORY_CONFIG_DIR || join(homeDir, ".factory");
-  const copilotDir = env.COPILOT_HOME || join(homeDir, ".copilot");
-  const vibeDir = env.VIBE_HOME || join(homeDir, ".vibe");
-  const xdgConfigDir = env.XDG_CONFIG_HOME || join(homeDir, ".config");
-  const xdgCacheDir = env.XDG_CACHE_HOME || join(homeDir, ".cache");
+  const claudeDir = nonEmpty(env.CLAUDE_CONFIG_DIR) ?? join(homeDir, ".claude");
+  const codexDir = nonEmpty(env.CODEX_HOME) ?? join(homeDir, ".codex");
+  const factoryDir =
+    nonEmpty(env.FACTORY_CONFIG_DIR) ?? join(homeDir, ".factory");
+  const copilotDir = nonEmpty(env.COPILOT_HOME) ?? join(homeDir, ".copilot");
+  const vibeDir = nonEmpty(env.VIBE_HOME) ?? join(homeDir, ".vibe");
+  const xdgConfigDir =
+    nonEmpty(env.XDG_CONFIG_HOME) ?? join(homeDir, ".config");
+  const xdgCacheDir = nonEmpty(env.XDG_CACHE_HOME) ?? join(homeDir, ".cache");
   const configDirs = uniquePaths([xdgConfigDir, join(homeDir, ".config")]);
-  const localAppData = env.LOCALAPPDATA || join(homeDir, "AppData", "Local");
+  const localAppData =
+    nonEmpty(env.LOCALAPPDATA) ?? join(homeDir, "AppData", "Local");
   const unixInstallDir = join(homeDir, ".local", "bin");
   const windowsInstallDir = join(localAppData, "plannotator");
 
@@ -715,14 +726,14 @@ function resolveOwnedPaths(environment: UninstallEnvironment) {
     windowsInstallDir,
     binaryPaths,
   };
-}
+};
 
-async function removeHostPlugins(
+const removeHostPlugins = async (
   request: UninstallRequest,
   environment: UninstallEnvironment,
   paths: ReturnType<typeof resolveOwnedPaths>,
   state: MutableUninstallResult
-): Promise<void> {
+): Promise<void> => {
   const actions = [
     {
       label: "Claude Code plugin plannotator@plannotator",
@@ -791,7 +802,7 @@ async function removeHostPlugins(
       args: ["remove", "npm:@plannotator/pi-extension"],
       installed: hasPiPackage(
         join(
-          environment.env.PI_CODING_AGENT_DIR ||
+          nonEmpty(environment.env.PI_CODING_AGENT_DIR) ??
             join(environment.homeDir, ".pi", "agent"),
           "settings.json"
         )
@@ -808,7 +819,7 @@ async function removeHostPlugins(
     },
   ] as const;
 
-  for (const action of actions) {
+  for await (const action of inOrder(actions)) {
     if (!action.installed) {
       continue;
     }
@@ -819,7 +830,7 @@ async function removeHostPlugins(
 
     const executable = environment.which(action.command);
     const manualCommand = [action.command, ...action.args].join(" ");
-    if (!executable) {
+    if (!hasValue(executable)) {
       state.errors.push(
         `${action.label} was detected but ${action.command} is unavailable; it was not removed. Manual cleanup: restore ${action.command} on PATH and run \`${manualCommand}\`. After it succeeds, rerun \`${formatUninstallRetryCommand(request)}\`.`
       );
@@ -835,14 +846,14 @@ async function removeHostPlugins(
       );
     }
   }
-}
+};
 
-function removeHostConfigEntries(
+const removeHostConfigEntries = (
   request: UninstallRequest,
   environment: UninstallEnvironment,
   paths: ReturnType<typeof resolveOwnedPaths>,
   state: MutableUninstallResult
-): void {
+): void => {
   cleanupHooksJson(
     join(paths.claudeDir, "settings.json"),
     [
@@ -904,14 +915,14 @@ function removeHostConfigEntries(
       cleanupOpenCodeConfig(join(configDir, "opencode", name), request, state);
     }
   }
-}
+};
 
-function removeInstalledFiles(
+const removeInstalledFiles = (
   request: UninstallRequest,
   environment: UninstallEnvironment,
   paths: ReturnType<typeof resolveOwnedPaths>,
   state: MutableUninstallResult
-): void {
+): void => {
   for (const skill of [...CORE_SKILLS, ...KNOWLEDGE_SKILLS]) {
     removePath(join(paths.claudeDir, "skills", skill), request, state);
     removePath(
@@ -1065,12 +1076,12 @@ function removeInstalledFiles(
     request,
     state
   );
-}
+};
 
-function removeInstallerData(
+const removeInstallerData = (
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   // The sidecars are installed components. install-prefs and migrations are
   // retained as local state in the default mode: the migration ledger is what
   // prevents a later reinstall from mistaking separately installed extras for
@@ -1092,12 +1103,12 @@ function removeInstallerData(
       state
     );
   }
-}
+};
 
-function purgeLocalData(
+const purgeLocalData = (
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   if (!pathExists(state.dataDir)) {
     return;
   }
@@ -1160,7 +1171,7 @@ function purgeLocalData(
       state.preserved.push(`${remainingPath} (unrecognized custom entry)`);
     }
   }
-}
+};
 
 const removeWindowsPathEntry = async (
   request: UninstallRequest,
@@ -1179,8 +1190,9 @@ const removeWindowsPathEntry = async (
   }
 
   const powershell =
-    environment.which("powershell.exe") || environment.which("pwsh.exe");
-  if (!powershell) {
+    nonEmpty(environment.which("powershell.exe")) ??
+    environment.which("pwsh.exe");
+  if (!hasValue(powershell)) {
     state.errors.push(
       `Could not inspect the Windows user PATH; remove ${paths.windowsInstallDir} from PATH manually if present.`
     );
@@ -1222,21 +1234,21 @@ const removeWindowsPathEntry = async (
   return null;
 };
 
-function parseEchoedWindowsPath(stdout: string | undefined): string | null {
+const parseEchoedWindowsPath = (stdout: string | undefined): string | null => {
   try {
     const originalPath: unknown = JSON.parse(stdout?.trim() ?? "");
     return typeof originalPath === "string" ? originalPath : null;
   } catch {
     return null;
   }
-}
+};
 
-async function removeBinaries(
+const removeBinaries = async (
   request: UninstallRequest,
   environment: UninstallEnvironment,
   paths: ReturnType<typeof resolveOwnedPaths>,
   state: MutableUninstallResult
-): Promise<void> {
+): Promise<void> => {
   const existingBinaryPaths = paths.binaryPaths.filter(pathExists);
   const currentBinary = existingBinaryPaths.find((binaryPath) =>
     pathsReferToSameEntry(
@@ -1266,7 +1278,7 @@ async function removeBinaries(
     paths,
     state
   );
-  if (state.errors.length > 0 || !currentBinary) {
+  if (state.errors.length > 0 || !hasValue(currentBinary)) {
     return;
   }
 
@@ -1305,17 +1317,18 @@ async function removeBinaries(
   }
 
   removePath(currentBinary, request, state);
-}
+};
 
-async function restoreWindowsPathEntry(
+const restoreWindowsPathEntry = async (
   environment: UninstallEnvironment,
   paths: ReturnType<typeof resolveOwnedPaths>,
   originalPath: string,
   state: MutableUninstallResult
-): Promise<void> {
+): Promise<void> => {
   const powershell =
-    environment.which("powershell.exe") || environment.which("pwsh.exe");
-  if (!powershell) {
+    nonEmpty(environment.which("powershell.exe")) ??
+    environment.which("pwsh.exe");
+  if (!hasValue(powershell)) {
     return;
   }
 
@@ -1351,9 +1364,9 @@ async function restoreWindowsPathEntry(
     state.removed.splice(removedIndex, 1);
   }
   state.preserved.push(`${label} (restored for retry)`);
-}
+};
 
-function cleanupHooksJson(
+const cleanupHooksJson = (
   filePath: string,
   specs: readonly HookCleanupSpec[],
   binaryPaths: readonly string[],
@@ -1363,7 +1376,7 @@ function cleanupHooksJson(
   manualCleanup: string,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   const recovery = { manualCleanup };
   const parsed = readJsonRecord(filePath, label, recovery, request, state);
   if (!parsed) {
@@ -1427,7 +1440,7 @@ function cleanupHooksJson(
       continue;
     }
     if (nextEntries.length === 0) {
-      delete hooks[spec.event];
+      Reflect.deleteProperty(hooks, spec.event);
     } else {
       hooks[spec.event] = nextEntries;
     }
@@ -1453,13 +1466,13 @@ function cleanupHooksJson(
   }
 
   writeJson(filePath, parsed, label, recovery, request, state);
-}
+};
 
-function cleanupCodexConfig(
+const cleanupCodexConfig = (
   filePath: string,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   if (!existsSync(filePath)) {
     return;
   }
@@ -1494,7 +1507,7 @@ function cleanupCodexConfig(
     return;
   }
   removePath(filePath, request, state, recovery);
-}
+};
 
 const VIBE_MANAGED_START = "# >>> plannotator-managed-vibe-hooks";
 const VIBE_MANAGED_END = "# <<< plannotator-managed-vibe-hooks";
@@ -1509,11 +1522,11 @@ const VIBE_MANAGED_END = "# <<< plannotator-managed-vibe-hooks";
  * treated as ours (the installer always writes both markers, so this is
  * corrupt-input handling) and the file is kept only if content survives.
  */
-function cleanupVibeHooks(
+const cleanupVibeHooks = (
   filePath: string,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   if (!existsSync(filePath)) {
     return;
   }
@@ -1587,15 +1600,15 @@ function cleanupVibeHooks(
       state
     );
   }
-}
+};
 
-function cleanupGeminiSettings(
+const cleanupGeminiSettings = (
   filePath: string,
   binaryPaths: readonly string[],
   platform: NodeJS.Platform,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   const recovery = {
     manualCleanup: `Make ${filePath} a readable, writable strict JSON object. Remove only Plannotator command hooks from hooks.BeforeTool entries whose matcher is "exit_plan_mode", then save the file.`,
   };
@@ -1673,13 +1686,13 @@ function cleanupGeminiSettings(
     parsed.hooks = hooks;
   }
   writeJson(filePath, parsed, "managed Gemini hook", recovery, request, state);
-}
+};
 
-function cleanupOpenCodeConfig(
+const cleanupOpenCodeConfig = (
   filePath: string,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   if (!existsSync(filePath)) {
     return;
   }
@@ -1725,7 +1738,7 @@ function cleanupOpenCodeConfig(
   const matchingIndexes = parsed.plugin
     .map((entry, index) => (isPlannotatorOpenCodePlugin(entry) ? index : -1))
     .filter((index) => index >= 0)
-    .reverse();
+    .toReversed();
   if (matchingIndexes.length === 0) {
     return;
   }
@@ -1747,13 +1760,13 @@ function cleanupOpenCodeConfig(
     request,
     state
   );
-}
+};
 
-function removeJsoncArrayEntry(
+const removeJsoncArrayEntry = (
   content: string,
   path: (string | number)[],
   index: number
-): string {
+): string => {
   const tree = parseTree(content, [], {
     allowTrailingComma: true,
     disallowComments: false,
@@ -1788,13 +1801,13 @@ function removeJsoncArrayEntry(
     edits.push({ offset: commaOffset, length: 1, content: "" });
   }
   return applyEdits(content, edits);
-}
+};
 
-function findJsoncCommaOffset(
+const findJsoncCommaOffset = (
   content: string,
   start: number,
   end: number
-): number | null {
+): number | null => {
   const segment = content.slice(start, end);
   const scanner = createScanner(segment, false);
   while (scanner.getPosition() < segment.length) {
@@ -1807,13 +1820,13 @@ function findJsoncCommaOffset(
     }
   }
   return null;
-}
+};
 
-function cleanupRecognizableKiroAgent(
+const cleanupRecognizableKiroAgent = (
   filePath: string,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   const recovery = {
     manualCleanup: `Make ${filePath} a readable, writable strict JSON object without changing its intent. If it is the installer-provided Plannotator Kiro agent, delete it; otherwise keep the repaired custom agent at that path.`,
   };
@@ -1841,13 +1854,13 @@ function cleanupRecognizableKiroAgent(
   } else {
     state.preserved.push(`${filePath} (custom or unrecognized Kiro agent)`);
   }
-}
+};
 
-function cleanupRecognizableAmpPlugin(
+const cleanupRecognizableAmpPlugin = (
   filePath: string,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   if (!existsSync(filePath)) {
     return;
   }
@@ -1878,15 +1891,15 @@ function cleanupRecognizableAmpPlugin(
   } else {
     state.preserved.push(`${filePath} (custom or unrecognized Amp plugin)`);
   }
-}
+};
 
-function readJsonRecord(
+const readJsonRecord = (
   filePath: string,
   integration: string,
   recovery: HostCleanupRecovery,
   request: UninstallRequest,
   state: MutableUninstallResult
-): JsonRecord | null {
+): JsonRecord | null => {
   if (!existsSync(filePath)) {
     return null;
   }
@@ -1930,16 +1943,16 @@ function readJsonRecord(
     );
     return null;
   }
-}
+};
 
-function reportMalformedSharedConfig(
+const reportMalformedSharedConfig = (
   filePath: string,
   reason: string,
   integration: string,
   recovery: HostCleanupRecovery,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   reportHostCleanupFailure(
     `Preserved ${filePath}`,
     `${reason}, so ${integration} cannot be classified safely`,
@@ -1947,20 +1960,20 @@ function reportMalformedSharedConfig(
     request,
     state
   );
-}
+};
 
-function writeJson(
+const writeJson = (
   filePath: string,
   value: JsonRecord,
   label: string,
   recovery: HostCleanupRecovery,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   try {
     const original = readFileSync(filePath, "utf-8");
     const lineEnding = original.includes("\r\n") ? "\r\n" : "\n";
-    const indentation = /\r?\n([\t ]+)\S/u.exec(original)?.[1];
+    const indentation = /\r?\n(?<capture1>[\t ]+)\S/u.exec(original)?.[1];
     const trailingNewline = /\r?\n$/u.test(original);
     const serialized = JSON.stringify(value, null, indentation).replaceAll(
       "\n",
@@ -1981,16 +1994,16 @@ function writeJson(
       state
     );
   }
-}
+};
 
-function writeTextUpdate(
+const writeTextUpdate = (
   filePath: string,
   content: string,
   label: string,
   recovery: HostCleanupRecovery,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   try {
     writeFileSync(filePath, content, "utf-8");
     state.removed.push(`${label} in ${filePath}`);
@@ -2003,14 +2016,14 @@ function writeTextUpdate(
       state
     );
   }
-}
+};
 
-function cleanupStaleSkillLayout(
+const cleanupStaleSkillLayout = (
   directory: string,
   managedSkills: readonly string[],
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   let entries: string[];
   try {
     const stat = lstatSync(directory);
@@ -2049,14 +2062,14 @@ function cleanupStaleSkillLayout(
   if (customEntries.length === 0) {
     removeEmptyOwnedParent(directory, managedSkills, request, state);
   }
-}
+};
 
-function cleanupDirectoryEntriesWithPrefix(
+const cleanupDirectoryEntriesWithPrefix = (
   directory: string,
   prefix: string,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   let entries: string[];
   try {
     const stat = lstatSync(directory);
@@ -2077,12 +2090,12 @@ function cleanupDirectoryEntriesWithPrefix(
       removePath(join(directory, entry), request, state);
     }
   }
-}
+};
 
-function directoryContainsOnly(
+const directoryContainsOnly = (
   directory: string,
   allowedEntries: readonly string[]
-): boolean {
+): boolean => {
   try {
     const stat = lstatSync(directory);
     if (!stat.isDirectory() || stat.isSymbolicLink()) {
@@ -2094,14 +2107,14 @@ function directoryContainsOnly(
   } catch {
     return false;
   }
-}
+};
 
-function removeEmptyOwnedParent(
+const removeEmptyOwnedParent = (
   directory: string,
   plannedChildren: readonly string[],
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   let entries: string[];
   try {
     const stat = lstatSync(directory);
@@ -2126,14 +2139,14 @@ function removeEmptyOwnedParent(
     return;
   }
   removePath(directory, request, state);
-}
+};
 
-function removePath(
+const removePath = (
   path: string,
   request: UninstallRequest,
   state: MutableUninstallResult,
   recovery?: HostCleanupRecovery
-): void {
+): void => {
   let stat: ReturnType<typeof lstatSync>;
   try {
     stat = lstatSync(path);
@@ -2182,15 +2195,15 @@ function removePath(
       state.errors.push(`Could not remove ${path}: ${formatError(error)}`);
     }
   }
-}
+};
 
-function isManagedHook(
+const isManagedHook = (
   value: unknown,
   binaryPaths: readonly string[],
   suffix: "" | "improve-context" | "t3-hook",
   platform: NodeJS.Platform,
   allowRelocatedBinary = false
-): boolean {
+): boolean => {
   const hook = asRecord(value);
   if (!hook || hook.type !== "command" || typeof hook.command !== "string") {
     return false;
@@ -2223,12 +2236,12 @@ function isManagedHook(
     }
   }
   return allowRelocatedBinary && isRelocatedPlannotatorCommand(command, suffix);
-}
+};
 
-function isRelocatedPlannotatorCommand(
+const isRelocatedPlannotatorCommand = (
   command: string,
   suffix: "" | "improve-context"
-): boolean {
+): boolean => {
   const commandSuffix = suffix ? ` ${suffix}` : "";
   if (commandSuffix && !command.endsWith(commandSuffix)) {
     return false;
@@ -2251,13 +2264,13 @@ function isRelocatedPlannotatorCommand(
   return (
     executableName === "plannotator" || executableName === "plannotator.exe"
   );
-}
+};
 
-function isGeminiInstallerTemplate(
+const isGeminiInstallerTemplate = (
   value: JsonRecord,
   binaryPaths: readonly string[],
   platform: NodeJS.Platform
-): boolean {
+): boolean => {
   const hooks = asRecord(value.hooks);
   const experimental = asRecord(value.experimental);
   if (!hooks || !experimental || experimental.plan !== true) {
@@ -2296,32 +2309,35 @@ function isGeminiInstallerTemplate(
     hasOnlyKeys(hook, ["type", "command", "timeout"]) &&
     isManagedHook(hook, binaryPaths, "", platform)
   );
-}
+};
 
-function isPlannotatorOpenCodePlugin(value: unknown): boolean {
-  const spec =
-    typeof value === "string"
-      ? value
-      : Array.isArray(value) && typeof value[0] === "string"
-        ? value[0]
-        : null;
+const isPlannotatorOpenCodePlugin = (value: unknown): boolean => {
+  const spec = (() => {
+    if (typeof value === "string") {
+      return value;
+    }
+    if (Array.isArray(value) && typeof value[0] === "string") {
+      return value[0];
+    }
+    return null;
+  })();
   return spec !== null && /^@plannotator\/opencode(?:@|$)/u.test(spec);
-}
+};
 
-function hasEnabledPlugin(filePath: string, pluginId: string): boolean {
+const hasEnabledPlugin = (filePath: string, pluginId: string): boolean => {
   const parsed = tryReadJsonRecord(filePath);
   const enabled = parsed ? asRecord(parsed.enabledPlugins) : null;
   return enabled?.[pluginId] === true;
-}
+};
 
-function hasInstalledPlugin(filePath: string, pluginId: string): boolean {
+const hasInstalledPlugin = (filePath: string, pluginId: string): boolean => {
   const parsed = tryReadJsonRecord(filePath);
   const plugins = parsed ? asRecord(parsed.plugins) : null;
   const installs = plugins?.[pluginId];
   return Array.isArray(installs) && installs.length > 0;
-}
+};
 
-function hasPiPackage(filePath: string): boolean {
+const hasPiPackage = (filePath: string): boolean => {
   const parsed = tryReadJsonRecord(filePath);
   const packages = parsed?.packages;
   if (!Array.isArray(packages)) {
@@ -2330,20 +2346,23 @@ function hasPiPackage(filePath: string): boolean {
 
   return packages.some((entry) => {
     const record = asRecord(entry);
-    const source =
-      typeof entry === "string"
-        ? entry
-        : typeof record?.source === "string"
-          ? record.source
-          : null;
+    const source = (() => {
+      if (typeof entry === "string") {
+        return entry;
+      }
+      if (typeof record?.source === "string") {
+        return record.source;
+      }
+      return null;
+    })();
     return (
       typeof source === "string" &&
       /^npm:@plannotator\/pi-extension(?:@|$)/u.test(source)
     );
   });
-}
+};
 
-function tryReadJsonRecord(filePath: string): JsonRecord | null {
+const tryReadJsonRecord = (filePath: string): JsonRecord | null => {
   if (!existsSync(filePath)) {
     return null;
   }
@@ -2353,38 +2372,40 @@ function tryReadJsonRecord(filePath: string): JsonRecord | null {
   } catch {
     return null;
   }
-}
+};
 
-function hasDirectoryWithPrefix(directory: string, prefix: string): boolean {
+const hasDirectoryWithPrefix = (directory: string, prefix: string): boolean => {
   try {
     return readdirSync(directory).some((entry) => entry.startsWith(prefix));
   } catch {
     return false;
   }
-}
+};
 
-function asRecord(value: unknown): JsonRecord | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as JsonRecord)
+const asRecord = (value: unknown): JsonRecord | null =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? requireRecord(value)
     : null;
-}
 
-function hasOnlyKeys(value: JsonRecord, allowed: readonly string[]): boolean {
+const hasOnlyKeys = (
+  value: JsonRecord,
+  allowed: readonly string[]
+): boolean => {
   const allowedSet = new Set(allowed);
   return Object.keys(value).every((key) => allowedSet.has(key));
-}
+};
 
-function sameCommand(
+const sameCommand = (
   left: string,
   right: string,
   platform: NodeJS.Platform
-): boolean {
+): boolean => {
   const normalizedLeft = left.replaceAll("\\", "/");
   const normalizedRight = right.replaceAll("\\", "/");
   return platform === "win32"
     ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
     : normalizedLeft === normalizedRight;
-}
+};
 
 const sameLexicalPath = (
   left: string,
@@ -2398,19 +2419,17 @@ const sameLexicalPath = (
     : normalizedLeft === normalizedRight;
 };
 
-function pathsReferToSameEntry(
+const pathsReferToSameEntry = (
   left: string,
   right: string,
   platform: NodeJS.Platform
-): boolean {
-  return comparePathEntries(left, right, platform) === "same";
-}
+): boolean => comparePathEntries(left, right, platform) === "same";
 
-function comparePathEntries(
+const comparePathEntries = (
   left: string,
   right: string,
   platform: NodeJS.Platform
-): PathRelation {
+): PathRelation => {
   // The lexical check is the conservative fallback for missing paths and also
   // preserves Windows path semantics in cross-platform tests. Existing aliases
   // are compared by filesystem identity so case, links, and mounts cannot hide
@@ -2430,9 +2449,9 @@ function comparePathEntries(
   return sameIdentity(leftIdentity.identity, rightIdentity.identity)
     ? "same"
     : "different";
-}
+};
 
-function readPathIdentity(path: string): PathIdentityResult {
+const readPathIdentity = (path: string): PathIdentityResult => {
   try {
     const stat = statSync(path, { bigint: true });
     return {
@@ -2445,22 +2464,21 @@ function readPathIdentity(path: string): PathIdentityResult {
     }
     return { kind: "error" };
   }
-}
+};
 
-function sameIdentity(left: PathIdentity, right: PathIdentity): boolean {
-  return left.device === right.device && left.inode === right.inode;
-}
+const sameIdentity = (left: PathIdentity, right: PathIdentity): boolean =>
+  left.device === right.device && left.inode === right.inode;
 
-function uniquePaths(paths: readonly string[]): string[] {
-  return [...new Set(paths.map((path) => normalize(resolve(path))))];
-}
+const uniquePaths = (paths: readonly string[]): string[] => [
+  ...new Set(paths.map((path) => normalize(resolve(path)))),
+];
 
-function getDataDirSafetyIssue(
+const getDataDirSafetyIssue = (
   dataDir: string,
   homeDir: string,
   tempDir: string,
   platform: NodeJS.Platform
-): string | null {
+): string | null => {
   if (!isAbsolute(dataDir)) {
     return "the data directory is not absolute";
   }
@@ -2497,19 +2515,19 @@ function getDataDirSafetyIssue(
     return "the data directory identity relative to the shared temporary directory could not be verified";
   }
   return null;
-}
+};
 
-function getDataDirDestructiveBoundaryIssue(
+const getDataDirDestructiveBoundaryIssue = (
   dataDir: string,
   homeDir: string,
   tempDir: string,
   platform: NodeJS.Platform,
   initialIdentity: PathIdentityResult
-): string | null {
+): string | null => {
   const currentSafetyIssue =
     getDataDirSafetyIssue(dataDir, homeDir, tempDir, platform) ??
     inspectDataDir(dataDir);
-  if (currentSafetyIssue) {
+  if (hasValue(currentSafetyIssue)) {
     return `the data directory changed after initial validation (${currentSafetyIssue})`;
   }
 
@@ -2528,9 +2546,9 @@ function getDataDirDestructiveBoundaryIssue(
     return "the data directory changed after initial validation";
   }
   return null;
-}
+};
 
-function inspectDataDir(dataDir: string): string | null {
+const inspectDataDir = (dataDir: string): string | null => {
   try {
     const stat = lstatSync(dataDir);
     if (stat.isSymbolicLink()) {
@@ -2546,13 +2564,13 @@ function inspectDataDir(dataDir: string): string | null {
     return `the data directory could not be inspected (${formatError(error)})`;
   }
   return null;
-}
+};
 
-function compareAncestorRelation(
+const compareAncestorRelation = (
   parent: string,
   child: string,
   platform: NodeJS.Platform
-): PathRelation {
+): PathRelation => {
   const resolvedParent = resolve(parent);
   const resolvedChild = resolve(child);
   const rel =
@@ -2593,13 +2611,13 @@ function compareAncestorRelation(
     }
     current = next;
   }
-}
+};
 
-async function defaultRunCommand(
+const defaultRunCommand = async (
   command: string,
   args: readonly string[],
   env?: Readonly<Record<string, string>>
-): Promise<UninstallCommandResult> {
+): Promise<UninstallCommandResult> => {
   let proc: Bun.Subprocess<"ignore", "pipe", "ignore">;
   try {
     proc = Bun.spawn([command, ...args], {
@@ -2616,7 +2634,7 @@ async function defaultRunCommand(
 
   let timedOut = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<number>((resolveTimeout) => {
+  const timeout = fromCallback<number>((resolveTimeout) => {
     timer = setTimeout(() => {
       timedOut = true;
       proc.kill();
@@ -2628,14 +2646,15 @@ async function defaultRunCommand(
     clearTimeout(timer);
   }
   return { exitCode, timedOut, stdout: await stdoutPromise };
-}
+};
 
-async function defaultScheduleWindowsSelfDelete(
+const defaultScheduleWindowsSelfDelete = async (
   target: string,
   parent: string | null
-): Promise<boolean> {
-  const powershell = Bun.which("powershell.exe") || Bun.which("pwsh.exe");
-  if (!powershell) {
+): Promise<boolean> => {
+  const powershell =
+    nonEmpty(Bun.which("powershell.exe")) ?? Bun.which("pwsh.exe");
+  if (!hasValue(powershell)) {
     return false;
   }
 
@@ -2667,25 +2686,21 @@ async function defaultScheduleWindowsSelfDelete(
   } catch {
     return false;
   }
-}
+};
 
-function formatError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+const formatError = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
-function pathExists(path: string): boolean {
+const pathExists = (path: string): boolean => {
   try {
     lstatSync(path);
     return true;
   } catch (error) {
     return !isMissingPathError(error);
   }
-}
+};
 
-function isMissingPathError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    "code" in error &&
-    (error.code === "ENOENT" || error.code === "ENOTDIR")
-  );
-}
+const isMissingPathError = (error: unknown): boolean =>
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "ENOENT" || error.code === "ENOTDIR");

@@ -7,18 +7,22 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { fromCallback, attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import { AGENT_TERMINAL_WS_BASE_PATH } from "@plannotator/shared/agent-terminal";
 
 import { createBunAgentTerminalBridge } from "./agent-terminal";
 
+const { join } = nodePath;
+
 describe("bun agent terminal bridge", () => {
   test("node sidecar rebuilds spawn options from the server-owned launch plan", async () => {
-    const nodePath = Bun.which("node");
-    expect(nodePath).toBeTruthy();
-    if (!nodePath) {
+    const nodeExecutable = Bun.which("node");
+    expect(nodeExecutable).toBeTruthy();
+    if (!hasValue(nodeExecutable)) {
       return;
     }
 
@@ -83,7 +87,7 @@ export function createNodePtyWebSocketServer(options) {
       import.meta.dir,
       "agent-terminal-node-sidecar.mjs"
     );
-    const proc = Bun.spawn([nodePath, sidecarPath], {
+    const proc = Bun.spawn([nodeExecutable, sidecarPath], {
       cwd: tmp,
       env: {
         ...process.env,
@@ -240,23 +244,23 @@ export function createNodePtyWebSocketServer(options) {
   });
 });
 
-async function waitForFile(path: string): Promise<void> {
+const waitForFile = async (path: string): Promise<void> => {
   const started = Date.now();
-  while (Date.now() - started < 5000) {
+  for await (const _ of attempts(() => Date.now() - started < 5000)) {
     if (existsSync(path)) {
       return;
     }
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       setTimeout(resolve, 25);
     });
   }
   throw new Error(`Timed out waiting for ${path}`);
-}
+};
 
-async function readFirstLine(
+const readFirstLine = async (
   stream: ReadableStream<Uint8Array> | null,
   timeoutMs: number
-): Promise<string> {
+): Promise<string> => {
   if (!stream) {
     throw new Error("Missing stream");
   }
@@ -267,7 +271,7 @@ async function readFirstLine(
   }, timeoutMs);
   let text = "";
   try {
-    while (true) {
+    for await (const _ of attempts(() => true)) {
       const { done, value } = await reader.read();
       if (done) {
         break;
@@ -283,4 +287,4 @@ async function readFirstLine(
     reader.releaseLock();
   }
   throw new Error("Stream ended before first line");
-}
+};

@@ -14,11 +14,15 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import * as http from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder, fromCallback } from "@plannotator/ai/types";
 
 import { createCookieProxy } from "../../apps/vscode-extension/src/cookie-proxy";
 import { loadConfig } from "./config";
 import { startReviewServer } from "./review";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH =
@@ -46,7 +50,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
@@ -54,13 +58,13 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-const send = (
+const send = async (
   url: string,
   path: string,
   headers: Record<string, string>,
   body: string
 ): Promise<number> =>
-  new Promise((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     const req = http.request(
       new URL(path, url),
       { method: "POST", headers: { "content-type": "text/plain", ...headers } },
@@ -92,7 +96,7 @@ describe("write endpoints behind the VS Code cookie proxy (Bun review server)", 
     });
     try {
       const { host } = new URL(server.url);
-      for (const [path, body] of WRITES) {
+      for await (const [path, body] of inOrder(WRITES)) {
         const status = await send(
           server.url,
           path,
@@ -124,8 +128,8 @@ describe("write endpoints behind the VS Code cookie proxy (Bun review server)", 
         { origin: "http://127.0.0.1:9999", "sec-fetch-site": "same-site" },
         { origin: "null", "sec-fetch-site": "same-origin" },
       ];
-      for (const headers of foreign) {
-        for (const [path, body] of WRITES) {
+      for await (const headers of inOrder(foreign)) {
+        for await (const [path, body] of inOrder(WRITES)) {
           expect([
             path,
             headers.origin,

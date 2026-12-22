@@ -22,18 +22,23 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback } from "@plannotator/ai/types";
 
 import { buildMarkerCommand, MARKER_ENGINES } from "./marker-review";
+import { fields, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const realWhich = Bun.which;
 beforeEach(() => {
   // Make every provider "available" so the capability gate doesn't depend on
   // the host having claude/codex installed.
-  (Bun as { which: typeof Bun.which }).which = () => "/fake/bin";
+  Reflect.set(Bun, "which", () => "/fake/bin");
 });
 afterEach(() => {
-  (Bun as { which: typeof Bun.which }).which = realWhich;
+  Reflect.set(Bun, "which", realWhich);
 });
 
 // Imported after the which-mock is in place at module top so the factory's
@@ -61,11 +66,11 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
       async buildCommand(_provider, config) {
         seenConfig = config;
         // Return a no-op command that won't actually spawn anything useful.
-        return {
+        return await Promise.resolve({
           command: ["true"],
           reviewProfileId: "user:security",
           reviewProfileLabel: "Security",
-        };
+        });
       },
     });
 
@@ -85,7 +90,7 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
       getServerUrl: () => "http://localhost:1234",
       getCwd: () => "/tmp",
       async buildCommand() {
-        return { command: ["true"] };
+        return await Promise.resolve({ command: ["true"] });
       },
     });
 
@@ -95,7 +100,7 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
     );
 
     expect(res?.status).toBe(400);
-    const json = await res!.json();
+    const json = fields(await defined(res).json());
     expect(json.error).toContain("reviewPrompt");
     handler.killAll();
   });
@@ -110,7 +115,7 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
       async buildCommand(_provider, config) {
         called = true;
         seenConfig = config;
-        return { command: ["true"] };
+        return await Promise.resolve({ command: ["true"] });
       },
     });
 
@@ -130,11 +135,11 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
       getServerUrl: () => "http://localhost:1234",
       getCwd: () => "/tmp",
       async buildCommand() {
-        return {
+        return await Promise.resolve({
           command: ["true"],
           reviewProfileId: "user:api-contracts",
           reviewProfileLabel: "API Contracts",
-        };
+        });
       },
     });
 
@@ -144,9 +149,9 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
     );
 
     expect(res?.status).toBe(201);
-    const { job } = await res!.json();
-    expect(job.reviewProfileId).toBe("user:api-contracts");
-    expect(job.reviewProfileLabel).toBe("API Contracts");
+    const { job } = fields(await defined(res).json());
+    expect(fields(job).reviewProfileId).toBe("user:api-contracts");
+    expect(fields(job).reviewProfileLabel).toBe("API Contracts");
     handler.killAll();
   });
 
@@ -156,16 +161,16 @@ describe("POST /api/agents/jobs — reviewProfileId launch plumbing", () => {
       getServerUrl: () => "http://localhost:1234",
       getCwd: () => "/tmp",
       async buildCommand() {
-        return { command: ["true"] };
+        return await Promise.resolve({ command: ["true"] });
       },
     });
 
     const res = await handler.handle(post({ provider: "codex" }), JOBS_URL);
 
     expect(res?.status).toBe(201);
-    const { job } = await res!.json();
-    expect("reviewProfileId" in job).toBe(false);
-    expect("reviewProfileLabel" in job).toBe(false);
+    const { job } = fields(await defined(res).json());
+    expect("reviewProfileId" in fields(job)).toBe(false);
+    expect("reviewProfileLabel" in fields(job)).toBe(false);
     handler.killAll();
   });
 });
@@ -179,7 +184,7 @@ describe("POST /api/agents/jobs — guide launch review plumbing (portable expor
     };
     let seenMeta: Record<string, unknown> | undefined;
     let done: (() => void) | undefined;
-    const completed = new Promise<void>((resolve) => {
+    const completed = fromCallback((resolve) => {
       done = resolve;
     });
     const handler = createAgentJobHandler({
@@ -187,19 +192,20 @@ describe("POST /api/agents/jobs — guide launch review plumbing (portable expor
       getServerUrl: () => "http://localhost:1234",
       getCwd: () => "/tmp",
       async buildCommand() {
-        return { command: ["true"], launchReview };
+        return await Promise.resolve({ command: ["true"], launchReview });
       },
       async onJobComplete(_job, meta) {
         seenMeta = meta;
         done?.();
+        await Promise.resolve();
       },
     });
 
     const res = await handler.handle(post({ provider: "guide" }), JOBS_URL);
     expect(res?.status).toBe(201);
-    const { job } = await res!.json();
+    const { job } = fields(await defined(res).json());
     // The patch must not ride the SSE-broadcast job object.
-    expect("launchReview" in job).toBe(false);
+    expect("launchReview" in fields(job)).toBe(false);
     await completed;
     expect(seenMeta?.launchReview).toEqual(launchReview);
     handler.killAll();
@@ -247,7 +253,7 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
     try {
       let stdout: string | undefined;
       let done: (() => void) | undefined;
-      const completed = new Promise<void>((resolve) => {
+      const completed = fromCallback((resolve) => {
         done = resolve;
       });
       const handler = createAgentJobHandler({
@@ -262,16 +268,17 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
             undefined,
             reviewCwd
           );
-          return {
+          return await Promise.resolve({
             command,
             prompt: "review this",
             cwd: reviewCwd,
             captureStdout: true,
-          };
+          });
         },
         async onJobComplete(_job, meta) {
-          stdout = meta.stdout;
+          ({ stdout } = meta);
           done?.();
+          await Promise.resolve();
         },
       });
 
@@ -287,7 +294,7 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
       const args = lines.slice(2).map((line) => line.replace(/^ARG:/u, ""));
       expect(args[0]).toBe("run");
       expect(args).not.toContain("--dir");
-      expect(args[args.length - 1]).toBe("review this");
+      expect(args.at(-1)).toBe("review this");
       handler.killAll();
     } finally {
       process.env.PATH = realPath;
@@ -301,8 +308,45 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
   });
 });
 
+const runClaudeJob = async (stream: string, provider = "claude") => {
+  let seen: { warning?: string | undefined } | undefined;
+  let done: (() => void) | undefined;
+  const completed = fromCallback((resolve) => {
+    done = resolve;
+  });
+  const handler = createAgentJobHandler({
+    mode: "review",
+    getServerUrl: () => "http://localhost:1234",
+    getCwd: () => tmpdir(),
+    async buildCommand() {
+      // Trailing flags are ignored by `bun -e`; the runner reads the allowlist from them.
+      return await Promise.resolve({
+        command: [
+          process.execPath,
+          "-e",
+          `process.stdout.write(${JSON.stringify(stream)})`,
+          "--allowedTools",
+          "Bash(git merge-base:*),Bash(git diff:*)",
+        ],
+        captureStdout: true,
+      });
+    },
+    async onJobComplete(job) {
+      seen = { warning: job.warning };
+      done?.();
+      await Promise.resolve();
+    },
+  });
+  const res = await handler.handle(post({ provider }), JOBS_URL);
+  expect(res?.status).toBe(201);
+  await completed;
+  handler.killAll();
+  return seen;
+};
+
+const line = (o: unknown) => JSON.stringify(o);
+
 describe("Claude blocked-shell warning (#1627)", () => {
-  const line = (o: unknown) => JSON.stringify(o);
   const denied =
     "Permission to use Bash has been denied because Claude Code is running in don't ask mode.";
   const streamFor = (secondOk: boolean) =>
@@ -370,41 +414,6 @@ describe("Claude blocked-shell warning (#1627)", () => {
             ],
       }),
     ].join("\n");
-
-  const runClaudeJob = async (stream: string, provider = "claude") => {
-    let seen: { warning?: string } | undefined;
-    let done: (() => void) | undefined;
-    const completed = new Promise<void>((resolve) => {
-      done = resolve;
-    });
-    const handler = createAgentJobHandler({
-      mode: "review",
-      getServerUrl: () => "http://localhost:1234",
-      getCwd: () => tmpdir(),
-      async buildCommand() {
-        // Trailing flags are ignored by `bun -e`; the runner reads the allowlist from them.
-        return {
-          command: [
-            process.execPath,
-            "-e",
-            `process.stdout.write(${JSON.stringify(stream)})`,
-            "--allowedTools",
-            "Bash(git merge-base:*),Bash(git diff:*)",
-          ],
-          captureStdout: true,
-        };
-      },
-      async onJobComplete(job) {
-        seen = { warning: job.warning };
-        done?.();
-      },
-    });
-    const res = await handler.handle(post({ provider }), JOBS_URL);
-    expect(res?.status).toBe(201);
-    await completed;
-    handler.killAll();
-    return seen;
-  };
 
   test("a Claude job whose every shell command was refused carries the opt-out warning", async () => {
     const seen = await runClaudeJob(streamFor(false));

@@ -1,19 +1,21 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback, attempts } from "@plannotator/ai/types";
 
 // Namespace import on purpose: this file must also run against the pre-#1313
 // module (which lacks the teardown export) to demonstrate the regression, so
 // cleanup is feature-detected instead of imported by name.
 import * as referenceWatch from "./reference-watch";
 
+const { join } = nodePath;
+
 const tempDirs: string[] = [];
 
 afterAll(() => {
-  (
-    referenceWatch as { closeAllFileBrowserWatchers?: () => void }
-  ).closeAllFileBrowserWatchers?.();
+  referenceWatch.closeAllFileBrowserWatchers();
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -43,7 +45,7 @@ const readFirstEvent = async (
   reader: ReadableStreamDefaultReader<Uint8Array>,
   timeoutMs: number
 ): Promise<void> => {
-  const timeout = new Promise<never>((_, reject) => {
+  const timeout = fromCallback<never>((_, reject) => {
     setTimeout(() => {
       reject(new Error("Timed out waiting for SSE ready"));
     }, timeoutMs);
@@ -89,8 +91,8 @@ describe("file browser watcher responsiveness (#1313)", () => {
         // Stand-ins for the /api/doc requests a user's file click issues
         // while the watcher warms: each hop must schedule promptly instead
         // of queueing behind a directory scan.
-        for (let i = 0; i < 10; i += 1) {
-          await new Promise((resolve) => {
+        for await (const _ of attempts((i) => i < 10)) {
+          await fromCallback((resolve) => {
             setTimeout(resolve, 0);
           });
         }
@@ -109,18 +111,9 @@ describe("file browser watcher responsiveness (#1313)", () => {
   // backend is a correctness fallback, not a performance one), so the stream
   // is torn down immediately after the assertion to abort the scan.
   test("SSE ready is served before the watcher scan starts on the fallback backend", async () => {
-    const hooks = (
-      referenceWatch as {
-        __fileBrowserWatchTestHooks?: {
-          diagnostics: () => { entries: number; contentWatcherStarts: number };
-          configure: (overrides: {
-            contentWatchBackend?: "auto" | "chokidar" | "native";
-          }) => void;
-        };
-      }
-    ).__fileBrowserWatchTestHooks;
-    if (!hooks) {
-      throw new Error("test hooks missing");
+    const hooks = referenceWatch.__fileBrowserWatchTestHooks;
+    if (typeof hooks.configure !== "function") {
+      throw new TypeError("test hooks missing");
     }
     const root = mkdtempSync(join(tmpdir(), "plannotator-watch-fallback-"));
     tempDirs.push(root);
@@ -128,9 +121,7 @@ describe("file browser watcher responsiveness (#1313)", () => {
 
     // The previous test's entry is still inside its reconnect grace; clear
     // it so the entry count below is this test's own.
-    (
-      referenceWatch as { closeAllFileBrowserWatchers?: () => void }
-    ).closeAllFileBrowserWatchers?.();
+    referenceWatch.closeAllFileBrowserWatchers();
     hooks.configure({ contentWatchBackend: "chokidar" });
     try {
       const url = new URL("http://localhost/api/reference/files/stream");
@@ -153,10 +144,8 @@ describe("file browser watcher responsiveness (#1313)", () => {
       }
     } finally {
       // Abort the deferred chokidar scan before it can slow later tests.
-      (
-        referenceWatch as { closeAllFileBrowserWatchers?: () => void }
-      ).closeAllFileBrowserWatchers?.();
-      hooks.configure({ contentWatchBackend: undefined });
+      referenceWatch.closeAllFileBrowserWatchers();
+      hooks.configure({ contentWatchBackend: "auto" });
     }
   });
 });

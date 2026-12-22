@@ -29,6 +29,9 @@ import type {
   GuideViewerAssets,
 } from "@plannotator/shared/guide-format";
 
+const hasValue = (value: string | null | undefined): value is string =>
+  Boolean(value);
+
 export type GuideShareMode = "encrypted" | "plain";
 
 /** The viewer pin sent with an upload: the manifest without `baseUrl` (contract §2). */
@@ -81,8 +84,8 @@ const describeHttpError = async (
   let body: Record<string, unknown> = {};
   try {
     const parsed: unknown = await res.json();
-    if (parsed && typeof parsed === "object") {
-      body = parsed as Record<string, unknown>;
+    if (isRecord(parsed)) {
+      body = parsed;
     }
   } catch {
     // Not JSON (a proxy page, an empty body): fall through to the status text.
@@ -98,11 +101,15 @@ const describeHttpError = async (
       413
     );
   }
-  const detail = hostMessage
-    ? typeof body.path === "string" && typeof body.message === "string"
-      ? `${hostMessage} (${body.path}: ${body.message})`
-      : hostMessage
-    : res.statusText || `HTTP ${res.status}`;
+  const detail = (() => {
+    if (hasValue(hostMessage)) {
+      if (typeof body.path === "string" && typeof body.message === "string") {
+        return `${hostMessage} (${body.path}: ${body.message})`;
+      }
+      return hostMessage;
+    }
+    return res.statusText || `HTTP ${res.status}`;
+  })();
   return new GuideShareError(
     `Could not ${verb} the guide: ${detail}`,
     res.status
@@ -122,7 +129,7 @@ const callService = async (
   serviceUrl: string,
   path: string,
   init: RequestInit,
-  verb: string
+  _verb: string
 ): Promise<Response> => {
   const target = `${serviceUrl}${path}`;
   try {
@@ -132,12 +139,15 @@ const callService = async (
         init.signal ?? AbortSignal.timeout(GUIDE_SHARE_REQUEST_TIMEOUT_MS),
     });
   } catch (error) {
-    const reason =
-      error instanceof Error
-        ? error.name === "TimeoutError"
-          ? `no response within ${GUIDE_SHARE_REQUEST_TIMEOUT_MS / 1000}s`
-          : error.message
-        : String(error);
+    const reason = (() => {
+      if (error instanceof Error) {
+        if (error.name === "TimeoutError") {
+          return `no response within ${GUIDE_SHARE_REQUEST_TIMEOUT_MS / 1000}s`;
+        }
+        return error.message;
+      }
+      return String(error);
+    })();
     throw new GuideShareError(
       `Guide share service unreachable at ${serviceUrl}: ${reason}`
     );
@@ -170,7 +180,7 @@ export const shareGuide = async (
     const compressed = await compress(snapshot);
     const encrypted = await encrypt(compressed);
     data = encrypted.ciphertext;
-    key = encrypted.key;
+    ({ key } = encrypted);
   } else {
     data = JSON.stringify(snapshot);
   }
@@ -196,7 +206,11 @@ export const shareGuide = async (
   }
   let created: Record<string, unknown>;
   try {
-    created = (await res.json()) as Record<string, unknown>;
+    const payload: unknown = await res.json();
+    if (!isRecord(payload)) {
+      throw new TypeError("Expected object");
+    }
+    created = payload;
   } catch {
     throw new GuideShareError(
       "Could not share the guide: the share service returned an unreadable response",
@@ -213,7 +227,7 @@ export const shareGuide = async (
       res.status
     );
   }
-  const url = key
+  const url = hasValue(key)
     ? `${created.url}#${GUIDE_SHARE_KEY_PARAM}=${key}`
     : created.url;
   return {
@@ -300,3 +314,5 @@ export const unshareBeforeDelete = async (
     );
   }
 };
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;

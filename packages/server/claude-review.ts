@@ -1,3 +1,4 @@
+import { hasValue, isRecord, requireRecord } from "@plannotator/core/project";
 import { composeReviewPrompt } from "@plannotator/shared/review-profiles";
 import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles";
 
@@ -31,7 +32,7 @@ export type ClaudeFinding = ReviewFinding;
 
 export interface ClaudeReviewOutput {
   findings: ClaudeFinding[];
-  summary: {
+  summary?: {
     important: number;
     nit: number;
     pre_existing: number;
@@ -404,7 +405,7 @@ export interface ClaudeCommandResult {
  */
 export const buildClaudeCommand = (
   prompt: string,
-  model: string = "opus",
+  model = "opus",
   effort?: string,
   opts?: ClaudeJobCommandOptions
 ): ClaudeCommandResult => ({
@@ -421,7 +422,7 @@ export const buildClaudeCommand = (
     "--no-session-persistence",
     "--model",
     model,
-    ...(effort ? ["--effort", effort] : []),
+    ...(hasValue(effort) ? ["--effort", effort] : []),
     ...claudeJobToolArgs(),
     ...claudeJobIsolationArgs(opts),
   ],
@@ -477,14 +478,15 @@ export const findClaudeStructuredOutput = <T>(
       }
       continue;
     }
-    if (!event || typeof event !== "object") {
+    if (!hasValue(event) || typeof event !== "object") {
       continue;
     }
-    const record = event as Record<string, unknown>;
+    const record = requireRecord(event);
     if (
       record.type !== "result" ||
-      record.is_error ||
-      record.structured_output == null
+      hasValue(record.is_error) ||
+      record.structured_output === null ||
+      record.structured_output === undefined
     ) {
       continue;
     }
@@ -506,11 +508,7 @@ export const parseClaudeStreamOutput = (
   stdout: string
 ): ClaudeReviewOutput | null =>
   findClaudeStructuredOutput(stdout, (output) =>
-    output &&
-    typeof output === "object" &&
-    Array.isArray((output as { findings?: unknown }).findings)
-      ? (output as ClaudeReviewOutput)
-      : null
+    isClaudeOutput(output) ? output : null
   );
 
 // ---------------------------------------------------------------------------
@@ -544,7 +542,7 @@ export const transformClaudeFindings = (
  */
 export const formatClaudeLogEvent = (line: string): string | null => {
   try {
-    const event = JSON.parse(line);
+    const event = requireRecord(JSON.parse(line));
 
     // Skip the final result event — handled separately
     if (event.type === "result") {
@@ -552,24 +550,24 @@ export const formatClaudeLogEvent = (line: string): string | null => {
     }
 
     // Assistant messages (the agent's thinking/responses)
-    if (event.type === "assistant" && event.message?.content) {
-      const parts = Array.isArray(event.message.content)
-        ? event.message.content
-        : [event.message.content];
+    const content = isRecord(event.message) ? event.message.content : undefined;
+    if (event.type === "assistant" && hasValue(content)) {
+      const raw: unknown[] = Array.isArray(content) ? content : [content];
+      const parts = raw.filter(isRecord);
       const texts = parts
-        .filter((p: any) => p.type === "text" && p.text)
-        .map((p: any) => p.text);
+        .filter((p) => p.type === "text" && hasValue(p.text))
+        .map((p) => p.text);
       if (texts.length > 0) {
         return texts.join("\n");
       }
 
       // Tool use events (only reached if no text parts found)
-      const tools = parts.filter((p: any) => p.type === "tool_use");
+      const tools = parts.filter((p) => p.type === "tool_use");
       if (tools.length > 0) {
         return tools
           .map(
-            (t: any) =>
-              `[${t.name}] ${typeof t.input === "string" ? t.input.slice(0, 100) : JSON.stringify(t.input).slice(0, 100)}`
+            (t) =>
+              `[${String(t.name)}] ${typeof t.input === "string" ? t.input.slice(0, 100) : JSON.stringify(t.input).slice(0, 100)}`
           )
           .join("\n");
       }
@@ -594,20 +592,17 @@ export const CLAUDE_SHELL_BLOCKED_WARNING =
 
 /** A Bash tool_result that reads as a refusal rather than a command's own failure. */
 const isBashRefusal = (content: unknown): boolean => {
-  const text =
-    typeof content === "string"
-      ? content
-      : Array.isArray(content)
-        ? content
-            .map((c) =>
-              c &&
-              typeof c === "object" &&
-              typeof (c as { text?: unknown }).text === "string"
-                ? (c as { text: string }).text
-                : ""
-            )
-            .join(" ")
-        : "";
+  const text = (() => {
+    if (typeof content === "string") {
+      return content;
+    }
+    if (Array.isArray(content)) {
+      return content
+        .map((c) => (isRecord(c) && typeof c.text === "string" ? c.text : ""))
+        .join(" ");
+    }
+    return "";
+  })();
   return /permission to use bash has been denied|sandbox/iu.test(text);
 };
 
@@ -618,7 +613,7 @@ const isBashRefusal = (content: unknown): boolean => {
  *  `*` elsewhere matches any run of characters; no `*` is an exact command. */
 const ruleMatchers = (tools: string): RegExp[] => {
   const out: RegExp[] = [];
-  for (const m of tools.matchAll(/Bash\(([^)]*)\)/gu)) {
+  for (const m of tools.matchAll(/Bash\((?<capture1>[^)]*)\)/gu)) {
     let pattern = (m[1] ?? "").trim();
     let prefixForm = false;
     if (pattern.endsWith(":*")) {
@@ -638,7 +633,7 @@ const ruleMatchers = (tools: string): RegExp[] => {
       .split("*")
       .map((part) => part.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
       .join(".*");
-    out.push(new RegExp(`^${body}${prefixForm ? "(\\s|$)" : "$"}`));
+    out.push(new RegExp(`^${body}${prefixForm ? "(\\s|$)" : "$"}`, "u"));
   }
   return out;
 };
@@ -717,53 +712,70 @@ export const detectClaudeShellBlocked = (
     if (!line) {
       continue;
     }
-    let event: any;
+    let event: Record<string, unknown>;
     try {
-      event = JSON.parse(line);
+      event = requireRecord(JSON.parse(line));
     } catch {
       continue;
     }
-    if (event?.type === "assistant" && Array.isArray(event.message?.content)) {
-      for (const block of event.message.content) {
-        if (
-          block?.type === "tool_use" &&
-          block.name === "Bash" &&
-          typeof block.id === "string"
-        ) {
-          bashCommands.set(block.id, block.input?.command);
+    const content = isRecord(event.message) ? event.message.content : undefined;
+    if (event.type === "assistant" && Array.isArray(content)) {
+      const collectCommands = () => {
+        for (const block of content.filter(isRecord)) {
+          if (
+            block?.type === "tool_use" &&
+            block.name === "Bash" &&
+            typeof block.id === "string"
+          ) {
+            bashCommands.set(
+              block.id,
+              isRecord(block.input) ? block.input.command : undefined
+            );
+          }
         }
-      }
-    } else if (
-      event?.type === "user" &&
-      Array.isArray(event.message?.content)
-    ) {
-      for (const block of event.message.content) {
-        if (
-          block?.type !== "tool_result" ||
-          !bashCommands.has(block.tool_use_id)
-        ) {
-          continue;
+      };
+      collectCommands();
+    } else if (event?.type === "user" && Array.isArray(content)) {
+      const collectResults = () => {
+        let count = 0;
+        for (const block of content.filter(isRecord)) {
+          if (
+            block?.type !== "tool_result" ||
+            typeof block.tool_use_id !== "string" ||
+            !bashCommands.has(block.tool_use_id)
+          ) {
+            continue;
+          }
+          if (block.is_error !== true) {
+            count += 1;
+          } else if (isBashRefusal(block.content)) {
+            refused.add(block.tool_use_id);
+          }
         }
-        if (block.is_error !== true) {
-          succeeded += 1;
-        } else if (isBashRefusal(block.content)) {
-          refused.add(block.tool_use_id);
-        }
-      }
+        return count;
+      };
+      succeeded += collectResults();
     } else if (
       event?.type === "result" &&
       Array.isArray(event.permission_denials)
     ) {
-      for (const d of event.permission_denials) {
-        if (d?.tool_name !== "Bash" || typeof d.tool_use_id !== "string") {
-          continue;
+      const denials: unknown[] = event.permission_denials;
+      const collectDenials = () => {
+        for (const d of denials.filter(isRecord)) {
+          if (d?.tool_name !== "Bash" || typeof d.tool_use_id !== "string") {
+            continue;
+          }
+          refused.add(d.tool_use_id);
+          // A denial carries its own input; keep it when the tool_use line was missed.
+          if (!bashCommands.has(d.tool_use_id)) {
+            bashCommands.set(
+              d.tool_use_id,
+              isRecord(d.tool_input) ? d.tool_input.command : undefined
+            );
+          }
         }
-        refused.add(d.tool_use_id);
-        // A denial carries its own input; keep it when the tool_use line was missed.
-        if (!bashCommands.has(d.tool_use_id)) {
-          bashCommands.set(d.tool_use_id, d.tool_input?.command);
-        }
-      }
+      };
+      collectDenials();
     }
   }
   if (succeeded > 0) {
@@ -789,4 +801,36 @@ export const allowedToolsOf = (command: readonly string[]): string => {
 export const disallowedToolsOf = (command: readonly string[]): string => {
   const i = command.indexOf("--disallowedTools");
   return i === -1 ? "" : (command[i + 1] ?? "");
+};
+
+const isClaudeFinding = (finding: unknown): finding is ClaudeFinding =>
+  isRecord(finding) &&
+  ["important", "nit", "pre_existing"].some(
+    (severity) => severity === finding.severity
+  ) &&
+  typeof finding.description === "string" &&
+  typeof finding.reasoning === "string" &&
+  (finding.file === undefined ||
+    finding.file === null ||
+    typeof finding.file === "string") &&
+  [finding.line, finding.end_line].every(
+    (value) =>
+      value === undefined || value === null || typeof value === "number"
+  );
+const isClaudeOutput = (output: unknown): output is ClaudeReviewOutput => {
+  if (
+    !isRecord(output) ||
+    !Array.isArray(output.findings) ||
+    !output.findings.every(isClaudeFinding)
+  ) {
+    return false;
+  }
+  const { summary } = output;
+  return (
+    summary === undefined ||
+    (isRecord(summary) &&
+      typeof summary.important === "number" &&
+      typeof summary.nit === "number" &&
+      typeof summary.pre_existing === "number")
+  );
 };

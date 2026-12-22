@@ -1,24 +1,25 @@
 import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 
 import { parseDiffToFiles } from "@plannotator/core/diff-files";
 import { analyzeGuideCoverage } from "@plannotator/core/guide-blocks";
 import type { GuideCoverage } from "@plannotator/core/guide-blocks";
+import {
+  hasValue,
+  requireRecord,
+  required,
+  isRecord,
+} from "@plannotator/core/project";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "@plannotator/shared/guide";
-import type {
-  CodeGuideOutput,
-  GuideDiffRef,
-  GuideSection,
-} from "@plannotator/shared/guide";
+import type { CodeGuideOutput } from "@plannotator/shared/guide";
 import type { GuideLaunchReview } from "@plannotator/shared/guide-format";
 import {
   GUIDE_NO_SECTIONS_ERROR,
   GUIDE_REVIEW_PROMPT,
   GUIDE_SCHEMA_JSON,
   buildGuideUserMessage,
-  sanitizeGuideSections,
   validateGuideOutput,
 } from "@plannotator/shared/guide-prompt";
 import type { GuideChangedFile } from "@plannotator/shared/guide-prompt";
@@ -36,7 +37,7 @@ import {
   resolveCursorSandbox,
 } from "../config";
 import {
-  MARKER_ENGINES,
+  findMarkerEngine,
   makeMarkerNonce,
   extractMarkerNonce,
   markerOpen,
@@ -60,7 +61,13 @@ import {
 import type { GuideContextSnapshot } from "./guide-block-authoring";
 import { loadGuidePrompt } from "./prompt-files";
 
-export type { CodeGuideOutput, GuideDiffRef, GuideSection };
+const { dirname, join } = nodePath;
+
+export type {
+  CodeGuideOutput,
+  GuideDiffRef,
+  GuideSection,
+} from "@plannotator/shared/guide";
 
 // The prompt, schema, user message and validator moved to
 // @plannotator/core/guide-prompt (browser-safe); re-exported so every existing
@@ -71,7 +78,7 @@ export {
   GUIDE_SCHEMA_JSON,
   buildGuideUserMessage,
   validateGuideOutput,
-};
+} from "@plannotator/shared/guide-prompt";
 export type {
   GuideChangedFile,
   GuidePromptPRMetadata,
@@ -91,7 +98,7 @@ export const GUIDE_EMPTY_OUTPUT_ERROR =
 export const composeGuideMethodology = (extraInstructions?: string): string => {
   const methodology = loadGuidePrompt("guided-review", GUIDE_REVIEW_PROMPT);
   const trimmed = extraInstructions?.trim();
-  if (!trimmed) {
+  if (!hasValue(trimmed)) {
     return methodology;
   }
   const bounded =
@@ -127,7 +134,7 @@ export interface GuideClaudeCommandResult {
 
 export const buildGuideClaudeCommand = (
   prompt: string,
-  model: string = "sonnet",
+  model = "sonnet",
   effort?: string,
   opts?: ClaudeJobCommandOptions
 ): GuideClaudeCommandResult => ({
@@ -144,7 +151,7 @@ export const buildGuideClaudeCommand = (
     "--no-session-persistence",
     "--model",
     model,
-    ...(effort ? ["--effort", effort] : []),
+    ...(hasValue(effort) ? ["--effort", effort] : []),
     ...claudeJobToolArgs(),
     ...claudeJobIsolationArgs(opts),
   ],
@@ -189,11 +196,11 @@ export const buildGuideCodexCommand = async (options: {
   const command = [
     "codex",
     // Global flags must precede the "exec" subcommand for the Codex CLI.
-    ...(model ? ["-m", model] : []),
-    ...(reasoningEffort
+    ...(hasValue(model) ? ["-m", model] : []),
+    ...(hasValue(reasoningEffort)
       ? ["-c", `model_reasoning_effort=${reasoningEffort}`]
       : []),
-    ...(fastMode ? ["-c", "service_tier=fast"] : []),
+    ...(fastMode === true ? ["-c", "service_tier=fast"] : []),
     "exec",
     "--output-schema",
     schemaPath,
@@ -318,7 +325,7 @@ const closeUnbalancedGuideBrackets = (text: string): string => {
       stack.push("}");
     } else if (ch === "[") {
       stack.push("]");
-    } else if ((ch === "}" || ch === "]") && stack[stack.length - 1] === ch) {
+    } else if ((ch === "}" || ch === "]") && stack.at(-1) === ch) {
       stack.pop();
     }
   }
@@ -328,7 +335,7 @@ const closeUnbalancedGuideBrackets = (text: string): string => {
   // Output truncated mid-string is the single most common truncation shape —
   // terminate the dangling literal before appending the bracket closers, or
   // everything we append lands inside the string and the parse still fails.
-  return text + (inString ? '"' : "") + stack.reverse().join("");
+  return text + (inString ? '"' : "") + stack.toReversed().join("");
 };
 
 /** Strips trailing commas (`,` immediately before `}`/`]`) WITHOUT touching
@@ -380,7 +387,7 @@ const stripTrailingCommasOutsideStrings = (text: string): string => {
  * trailing commas once more (bracket-closing in (e) can introduce a fresh
  * one right before the closer it just appended).
  */
-export const repairGuideJsonText = (text: string): CodeGuideOutput | null => {
+export const repairGuideJsonText = (text: string): RawGuide | null => {
   if (!text) {
     return null;
   }
@@ -435,12 +442,9 @@ export const repairGuideJsonText = (text: string): CodeGuideOutput | null => {
 
   for (const attempt of attempts) {
     try {
-      const parsed = JSON.parse(attempt);
-      if (parsed && typeof parsed === "object") {
-        const { sections } = parsed as Record<string, unknown>;
-        if (Array.isArray(sections) && sections.length > 0) {
-          return parsed as CodeGuideOutput;
-        }
+      const parsed: unknown = JSON.parse(attempt);
+      if (isRawGuide(parsed)) {
+        return parsed;
       }
     } catch {
       // Try the next, more-aggressively-fixed candidate.
@@ -465,7 +469,7 @@ export const parseGuideMarkerOutput = (
   stdout: string,
   engine: MarkerEngine,
   nonce: string
-): CodeGuideOutput | null => {
+): RawGuide | null => {
   if (!stdout || !stdout.trim()) {
     return null;
   }
@@ -495,14 +499,8 @@ export const parseGuideMarkerOutput = (
     parsed = undefined;
   }
 
-  if (parsed && typeof parsed === "object") {
-    const output = parsed as Record<string, unknown>;
-    // A guide with no sections isn't a guide — treat as invalid so the UI error
-    // state fires instead of rendering an empty screen (same rule as the
-    // claude/codex output paths).
-    if (Array.isArray(output.sections) && output.sections.length > 0) {
-      return output as unknown as CodeGuideOutput;
-    }
+  if (isRawGuide(parsed)) {
+    return parsed;
   }
 
   // Straight parse failed, or produced an invalid shape — try mechanical
@@ -510,22 +508,13 @@ export const parseGuideMarkerOutput = (
   return repairGuideJsonText(block);
 };
 
-export const parseGuideStreamOutput = (
-  stdout: string
-): CodeGuideOutput | null =>
+export const parseGuideStreamOutput = (stdout: string): RawGuide | null =>
   findClaudeStructuredOutput(
     stdout,
-    (output) => {
+    (output) =>
       // A guide with no sections isn't a guide — treat as invalid so the UI
       // error state fires instead of rendering an empty screen.
-      const sections =
-        output && typeof output === "object"
-          ? (output as { sections?: unknown }).sections
-          : undefined;
-      return Array.isArray(sections) && sections.length > 0
-        ? (output as CodeGuideOutput)
-        : null;
-    },
+      isRawGuide(output) ? output : null,
     (line) => {
       // Not valid JSON as a whole line — this can happen when the final
       // NDJSON line (the schema-constrained result event) is truncated
@@ -563,20 +552,16 @@ const readGuideOutputFile = async (
  *  shape before giving up. Shared by parseGuideFileOutput and
  *  onJobComplete's codex branch (which needs the raw text separately, for
  *  failed-payload capture). */
-const parseGuideOutputText = (text: string): CodeGuideOutput | null => {
+const parseGuideOutputText = (text: string): RawGuide | null => {
   if (!text.trim()) {
     return null;
   }
   try {
-    const parsed = JSON.parse(text);
+    const parsed: unknown = JSON.parse(text);
     // A guide with no sections isn't a guide — treat as invalid so the UI
     // error state fires instead of rendering an empty screen.
-    if (
-      parsed &&
-      Array.isArray(parsed.sections) &&
-      parsed.sections.length > 0
-    ) {
-      return parsed as CodeGuideOutput;
+    if (isRawGuide(parsed)) {
+      return parsed;
     }
   } catch {
     // fall through to mechanical repair
@@ -586,7 +571,7 @@ const parseGuideOutputText = (text: string): CodeGuideOutput | null => {
 
 export const parseGuideFileOutput = async (
   outputPath: string
-): Promise<CodeGuideOutput | null> => {
+): Promise<RawGuide | null> => {
   const text = await readGuideOutputFile(outputPath);
   if (text === null) {
     return null;
@@ -675,12 +660,12 @@ export interface GuideDraft {
 }
 
 export interface GuideSession {
-  getDraft(jobId: string): GuideDraft | null;
-  updateBlocks(
+  getDraft: (jobId: string) => GuideDraft | null;
+  updateBlocks: (
     jobId: string,
     revision: number,
     updates: unknown
-  ): { ok: true; draft: GuideDraft } | { error: string; status: number };
+  ) => { ok: true; draft: GuideDraft } | { error: string; status: number };
   guideResults: Map<string, CodeGuideOutput>;
   guideReviewed: Map<string, boolean[]>;
   /** Best-effort raw-payload capture keyed by job id, for any guide job that
@@ -701,28 +686,30 @@ export interface GuideSession {
    *  Bounded to the most recent MAX_LAUNCH_REVIEWS jobs — each entry holds a
    *  full patch. */
   launchReviews: Map<string, GuideLaunchReview>;
-  buildCommand(
+  buildCommand: (
     opts: GuideSessionBuildCommandOptions
-  ): Promise<GuideSessionBuildCommandResult>;
-  onJobComplete(opts: GuideSessionOnJobCompleteOptions): Promise<{
+  ) => Promise<GuideSessionBuildCommandResult>;
+  onJobComplete: (opts: GuideSessionOnJobCompleteOptions) => Promise<{
     summary: GuideSessionJobSummary | null;
     /** Sanitized provider failure when transport succeeded but the Pi run did
      *  not, or an informative validation failure worth showing verbatim on
      *  the job card (refs outside the changeset under review). */
     error?: string;
   }>;
-  getGuide(jobId: string): (CodeGuideOutput & { reviewed: boolean[] }) | null;
-  saveReviewed(jobId: string, reviewed: boolean[]): void;
-  getFailedPayload(jobId: string): string | null;
+  getGuide: (
+    jobId: string
+  ) => (CodeGuideOutput & { reviewed: boolean[] }) | null;
+  saveReviewed: (jobId: string, reviewed: boolean[]) => void;
+  getFailedPayload: (jobId: string) => string | null;
   /** The changed-file set (as of LAUNCH time) recorded for a given job id, or
    *  null if none was ever recorded (job unknown, or predates this session).
    *  Used by review.ts to snapshot a REPAIR job's `changedFilesSnapshot` from
    *  the FAILED job's own recorded set, rather than from whatever diff is on
    *  screen at repair time (see the repairOf branch in buildAgentJob). */
-  getLaunchChangedFiles(jobId: string): string[] | null;
+  getLaunchChangedFiles: (jobId: string) => string[] | null;
   /** Launch-time review recorded for a job id, or null. Repairs reuse the
    *  FAILED job's review the same way they reuse its changed-file set. */
-  getLaunchReview(jobId: string): GuideLaunchReview | null;
+  getLaunchReview: (jobId: string) => GuideLaunchReview | null;
   /** Manually submit corrected guide JSON (mechanical repair -> parse ->
    *  validateGuideOutput) for a job whose automatic output failed. Success
    *  stores under the SAME job id the reviewed state is already keyed to.
@@ -731,11 +718,11 @@ export interface GuideSession {
    *  practice since onJobComplete always records it first). Returns the
    *  placed section/file counts so the caller can flip the job to "done"
    *  with an accurate summary (see review.ts's /submit route). */
-  submitManualOutput(
+  submitManualOutput: (
     jobId: string,
     payloadText: string,
     fallbackChangedFiles: string[]
-  ): { ok: true; sections: number; files: number } | { error: string };
+  ) => { ok: true; sections: number; files: number } | { error: string };
 }
 
 /** Cap on stored failed-payload size — keeps a looping/verbose engine from
@@ -755,7 +742,7 @@ const stashFailedPayload = (
   candidate: string | undefined
 ): void => {
   try {
-    if (!candidate) {
+    if (!hasValue(candidate)) {
       return;
     }
     map.set(
@@ -779,7 +766,7 @@ const extractMarkerFailedPayload = (
   stdout: string,
   nonce: string | null
 ): string => {
-  if (nonce) {
+  if (hasValue(nonce)) {
     const { canonicalText } = reduceMarkerStream(stdout, engine);
     if (canonicalText) {
       const block = extractLastMarkerBlock(
@@ -814,14 +801,14 @@ const findLastClaudeResultWithOutput = (
       continue;
     }
     try {
-      const event = JSON.parse(line);
+      const event: unknown = JSON.parse(line);
       if (
-        event &&
+        hasValue(event) &&
         typeof event === "object" &&
-        (event as Record<string, unknown>).type === "result" &&
-        (event as Record<string, unknown>).structured_output !== undefined
+        requireRecord(event).type === "result" &&
+        requireRecord(event).structured_output !== undefined
       ) {
-        return event as Record<string, unknown>;
+        return requireRecord(event);
       }
     } catch {
       // keep scanning backward past malformed lines
@@ -878,7 +865,7 @@ export const createGuideSession = (): GuideSession => {
   const rememberContext = (prompt: string, snapshot?: GuideContextSnapshot) => {
     contexts.set(prompt, snapshot);
     while (contexts.size > MAX_LAUNCH_REVIEWS) {
-      contexts.delete(contexts.keys().next().value!);
+      contexts.delete(required(contexts.keys().next().value));
     }
   };
 
@@ -929,14 +916,14 @@ export const createGuideSession = (): GuideSession => {
         }
         drafts.set(jobId, draft);
         const reviewed = [...(guideReviewed.get(jobId) ?? [])];
-        current.guide.sections.forEach((section, index) => {
+        for (const [index, section] of current.guide.sections.entries()) {
           if (
             JSON.stringify(section) !==
             JSON.stringify(draft.guide.sections[index])
           ) {
             reviewed[index] = false;
           }
-        });
+        }
         guideReviewed.set(jobId, reviewed);
         if (draft.coverage.complete) {
           guideResults.set(jobId, draft.guide);
@@ -970,112 +957,121 @@ export const createGuideSession = (): GuideSession => {
       config,
       repair,
     }) {
-      const contextSnapshot =
+      const captureContext = () =>
         options?.hasLocalAccess === false || options?.workspace
           ? undefined
           : captureGuideContext(cwd, prMetadata ? "last-commit" : diffType);
+      const contextSnapshot = captureContext();
       const contextTag = contextSnapshot
         ? `\n\nRepository context snapshot: ${crypto.randomUUID()}`
         : "";
       if (parent) {
-        // The launch snapshot remains authoritative even when the inherited conversation is older.
-        const prompt = repair
-          ? buildGuideRepairPrompt(repair.payload)
-          : `${composeGuideMethodology(
-              typeof config?.instructions === "string"
-                ? config.instructions
-                : undefined
-            )}\n\n---\n\n${buildGuideUserMessage(
-              patch,
-              "static-patch",
-              { ...options, hasLocalAccess: false },
-              prMetadata ? { ...prMetadata, inlineDiff: true } : undefined,
-              changedFiles
-            )}${contextTag}`;
-        rememberContext(prompt, contextSnapshot);
-        return {
-          command: [],
-          cwd,
-          prompt,
-          engine: parent.provider,
-          model: "",
-          label: repair
-            ? "Guide Repair · session fork"
-            : "Guided Review · session fork",
-          async run(signal) {
-            const agent = createReadOnlyFork(
-              { ...parent, cwd },
-              {
-                instructions: `Generate a Plannotator guided review in a fork of the original conversation. Use inherited context to explain intent, but describe only the supplied review snapshot. Do not implement changes, modify files, submit feedback, or contact external services. Only your final answer is published. Return only JSON without Markdown fences. Initial guide schema:\n${
-                  GUIDE_SCHEMA_JSON
-                }\nWhen asked to repair specific blocks, return only the requested updates object instead.`,
-              }
-            );
-            try {
-              let { text } = await agent.answer(prompt, signal);
-              let output = parseGuideOutputText(text);
-              for (
-                let attempt = 0;
-                output?.focused && attempt < 2;
-                attempt += 1
-              ) {
-                const result = validateGuideOutput(
-                  output,
-                  changedFiles?.map((file) => file.path) ??
-                    parseDiffToFiles(patch).map((file) => file.path)
-                );
-                if ("error" in result) {
-                  break;
+        const buildFork = (): GuideSessionBuildCommandResult => {
+          // The launch snapshot remains authoritative even when the inherited conversation is older.
+          const prompt = repair
+            ? buildGuideRepairPrompt(repair.payload)
+            : `${composeGuideMethodology(
+                typeof config?.instructions === "string"
+                  ? config.instructions
+                  : undefined
+              )}\n\n---\n\n${buildGuideUserMessage(
+                patch,
+                "static-patch",
+                { ...options, hasLocalAccess: false },
+                prMetadata ? { ...prMetadata, inlineDiff: true } : undefined,
+                changedFiles
+              )}${contextTag}`;
+          rememberContext(prompt, contextSnapshot);
+          return {
+            command: [],
+            cwd,
+            prompt,
+            engine: parent.provider,
+            model: "",
+            label: repair
+              ? "Guide Repair · session fork"
+              : "Guided Review · session fork",
+            async run(signal) {
+              const agent = createReadOnlyFork(
+                { ...parent, cwd },
+                {
+                  instructions: `Generate a Plannotator guided review in a fork of the original conversation. Use inherited context to explain intent, but describe only the supplied review snapshot. Do not implement changes, modify files, submit feedback, or contact external services. Only your final answer is published. Return only JSON without Markdown fences. Initial guide schema:\n${
+                    GUIDE_SCHEMA_JSON
+                  }\nWhen asked to repair specific blocks, return only the requested updates object instead.`,
                 }
-                output = hydrateGuideContext(result.guide, contextSnapshot);
-                const coverage = analyzeGuideCoverage(
-                  output,
-                  parseDiffToFiles(patch)
-                );
-                if (coverage.complete) {
-                  break;
-                }
-                try {
-                  const reply = (
-                    await agent.answer(
-                      guideBlockRepairPrompt(output, coverage.issues),
-                      signal
-                    )
-                  ).text;
-                  const updates = JSON.parse(
-                    reply
-                      .replace(/^```(?:json)?\s*/iu, "")
-                      .replace(/```\s*$/u, "")
-                      .trim()
+              );
+              try {
+                let { text } = await agent.answer(prompt, signal);
+                let output: RawGuide | null = parseGuideOutputText(text);
+                for await (const _attempt of repairAttempts()) {
+                  if (output?.focused !== true) {
+                    break;
+                  }
+                  const result = validateGuideOutput(
+                    output,
+                    changedFiles?.map((file) => file.path) ??
+                      parseDiffToFiles(patch).map((file) => file.path)
                   );
-                  output = applyGuideBlockUpdates(output, updates.updates);
-                  text = JSON.stringify(output);
-                } catch {
-                  signal.throwIfAborted();
-                  break;
+                  if ("error" in result) {
+                    break;
+                  }
+                  const hydrated = hydrateGuideContext(
+                    result.guide,
+                    contextSnapshot
+                  );
+                  const coverage = analyzeGuideCoverage(
+                    hydrated,
+                    parseDiffToFiles(patch)
+                  );
+                  if (coverage.complete) {
+                    break;
+                  }
+                  try {
+                    const response2 = await agent.answer(
+                      guideBlockRepairPrompt(hydrated, coverage.issues),
+                      signal
+                    );
+                    const reply = response2.text;
+                    const updates: unknown = JSON.parse(
+                      reply
+                        .replace(/^```(?:json)?\s*/iu, "")
+                        .replace(/```\s*$/u, "")
+                        .trim()
+                    );
+                    output = applyGuideBlockUpdates(
+                      hydrated,
+                      requireRecord(updates).updates
+                    );
+                    text = JSON.stringify(output);
+                  } catch {
+                    signal.throwIfAborted();
+                    break;
+                  }
                 }
+                return text;
+              } finally {
+                agent.dispose();
               }
-              return text;
-            } finally {
-              agent.dispose();
-            }
-          },
+            },
+          };
         };
+        return buildFork();
       }
 
-      const engine = (
-        typeof config?.engine === "string" ? config.engine : "claude"
-      ) as "claude" | "codex" | MarkerEngineId;
-      const explicitModel =
+      const engine =
+        typeof config?.engine === "string" ? config.engine : "claude";
+      const selectedModel = () =>
         typeof config?.model === "string" && config.model ? config.model : null;
+      const explicitModel = selectedModel();
       // "sonnet" is a Claude model, so we must NOT pass it to Codex or the
       // marker engines (Cursor, OpenCode, Pi) when no model is explicitly
       // selected. Leave their model blank and let each CLI's own default pick.
       const model = explicitModel ?? (engine === "claude" ? "sonnet" : "");
-      const reasoningEffort =
+      const selectedEffort = () =>
         typeof config?.reasoningEffort === "string" && config.reasoningEffort
           ? config.reasoningEffort
           : undefined;
+      const reasoningEffort = selectedEffort();
       const effort =
         typeof config?.effort === "string" && config.effort
           ? config.effort
@@ -1083,79 +1079,83 @@ export const createGuideSession = (): GuideSession => {
       const fastMode = config?.fastMode === true;
 
       if (repair) {
-        // A repair launch replaces the normal guide-organizing prompt
-        // entirely: the payload (a previously-captured malformed guide
-        // output) IS the content to fix, not the diff. Force low-effort
-        // defaults — this is a mechanical JSON-syntax fix, not a
-        // re-analysis, and should be fast and cheap.
-        const markerEngine = MARKER_ENGINES[engine as MarkerEngineId];
-        if (markerEngine) {
-          const thinking = "minimal";
-          const nonce = makeMarkerNonce();
-          const markerPrompt = composeGuideMarkerRepairPrompt(
-            repair.payload,
-            nonce
-          );
-          const { command } = buildMarkerCommand(
-            markerEngine,
-            markerPrompt,
-            model || undefined,
-            cwd,
-            { thinking, cursorSandbox: resolveCursorSandbox(loadConfig()) }
-          );
-          return {
-            command,
-            prompt: markerPrompt,
-            cwd,
-            label: "Guide Repair",
-            captureStdout: true,
-            engine: markerEngine.id,
-            model,
-            thinking,
+        const buildRepair =
+          async (): Promise<GuideSessionBuildCommandResult> => {
+            // A repair launch replaces the normal guide-organizing prompt
+            // entirely: the payload (a previously-captured malformed guide
+            // output) IS the content to fix, not the diff. Force low-effort
+            // defaults — this is a mechanical JSON-syntax fix, not a
+            // re-analysis, and should be fast and cheap.
+            const markerEngine = findMarkerEngine(engine);
+            if (markerEngine) {
+              const thinking = "minimal";
+              const nonce = makeMarkerNonce();
+              const markerPrompt = composeGuideMarkerRepairPrompt(
+                repair.payload,
+                nonce
+              );
+              const { command } = buildMarkerCommand(
+                markerEngine,
+                markerPrompt,
+                model || undefined,
+                cwd,
+                { thinking, cursorSandbox: resolveCursorSandbox(loadConfig()) }
+              );
+              return {
+                command,
+                prompt: markerPrompt,
+                cwd,
+                label: "Guide Repair",
+                captureStdout: true,
+                engine: markerEngine.id,
+                model,
+                thinking,
+              };
+            }
+
+            const repairPrompt = buildGuideRepairPrompt(repair.payload);
+
+            if (engine === "codex") {
+              const outputPath = generateGuideOutputPath();
+              // "low" not "minimal": no current Codex model supports minimal.
+              const command = await buildGuideCodexCommand({
+                cwd,
+                outputPath,
+                prompt: repairPrompt,
+                ...(model ? { model } : {}),
+                reasoningEffort: "low",
+                fastMode: false,
+              });
+              return {
+                command,
+                outputPath,
+                prompt: repairPrompt,
+                label: "Guide Repair",
+                engine: "codex",
+                model,
+                reasoningEffort: "low",
+              };
+            }
+
+            const { command, stdinPrompt } = buildGuideClaudeCommand(
+              repairPrompt,
+              model,
+              "low",
+              { sandbox: resolveClaudeSandbox(loadConfig()) }
+            );
+            return {
+              command,
+              stdinPrompt,
+              prompt: repairPrompt,
+              cwd,
+              label: "Guide Repair",
+              captureStdout: true,
+              engine: "claude",
+              model,
+              effort: "low",
+            };
           };
-        }
-
-        const repairPrompt = buildGuideRepairPrompt(repair.payload);
-
-        if (engine === "codex") {
-          const outputPath = generateGuideOutputPath();
-          // "low" not "minimal": no current Codex model supports minimal.
-          const command = await buildGuideCodexCommand({
-            cwd,
-            outputPath,
-            prompt: repairPrompt,
-            ...(model ? { model } : {}),
-            reasoningEffort: "low",
-            fastMode: false,
-          });
-          return {
-            command,
-            outputPath,
-            prompt: repairPrompt,
-            label: "Guide Repair",
-            engine: "codex",
-            model,
-            reasoningEffort: "low",
-          };
-        }
-
-        const { command, stdinPrompt } = buildGuideClaudeCommand(
-          repairPrompt,
-          model,
-          "low",
-          { sandbox: resolveClaudeSandbox(loadConfig()) }
-        );
-        return {
-          command,
-          stdinPrompt,
-          prompt: repairPrompt,
-          cwd,
-          label: "Guide Repair",
-          captureStdout: true,
-          engine: "claude",
-          model,
-          effort: "low",
-        };
+        return await buildRepair();
       }
 
       // Reviewer-supplied extra instructions (#1265) apply only to the normal
@@ -1186,37 +1186,40 @@ export const createGuideSession = (): GuideSession => {
       // marker branch: per-job nonce embedded in the prompt, recovered from
       // job.prompt at parse time in onJobComplete below. captureStdout is
       // required — the marker block comes back on stdout NDJSON.
-      const markerEngine = MARKER_ENGINES[engine as MarkerEngineId];
+      const markerEngine = findMarkerEngine(engine);
       if (markerEngine) {
-        const thinking =
-          typeof config?.thinking === "string" && config.thinking
-            ? config.thinking
-            : undefined;
-        const nonce = makeMarkerNonce();
-        const markerPrompt =
-          composeGuideMarkerPrompt(userMessage, nonce, extraInstructions) +
-          contextTag;
-        rememberContext(markerPrompt, contextSnapshot);
-        const { command } = buildMarkerCommand(
-          markerEngine,
-          markerPrompt,
-          model || undefined,
-          cwd,
-          {
+        const buildMarker = (): GuideSessionBuildCommandResult => {
+          const thinking =
+            typeof config?.thinking === "string" && config.thinking
+              ? config.thinking
+              : undefined;
+          const nonce = makeMarkerNonce();
+          const markerPrompt =
+            composeGuideMarkerPrompt(userMessage, nonce, extraInstructions) +
+            contextTag;
+          rememberContext(markerPrompt, contextSnapshot);
+          const { command } = buildMarkerCommand(
+            markerEngine,
+            markerPrompt,
+            model || undefined,
+            cwd,
+            {
+              ...(thinking === undefined ? {} : { thinking }),
+              cursorSandbox: resolveCursorSandbox(loadConfig()),
+            }
+          );
+          return {
+            command,
+            prompt: markerPrompt,
+            cwd,
+            label: "Guided Review",
+            captureStdout: true,
+            engine: markerEngine.id,
+            model,
             ...(thinking === undefined ? {} : { thinking }),
-            cursorSandbox: resolveCursorSandbox(loadConfig()),
-          }
-        );
-        return {
-          command,
-          prompt: markerPrompt,
-          cwd,
-          label: "Guided Review",
-          captureStdout: true,
-          engine: markerEngine.id,
-          model,
-          ...(thinking === undefined ? {} : { thinking }),
+          };
         };
+        return buildMarker();
       }
 
       const prompt = `${composeGuideMethodology(extraInstructions)}\n\n---\n\n${
@@ -1225,25 +1228,29 @@ export const createGuideSession = (): GuideSession => {
       rememberContext(prompt, contextSnapshot);
 
       if (engine === "codex") {
-        const outputPath = generateGuideOutputPath();
-        const command = await buildGuideCodexCommand({
-          cwd,
-          outputPath,
-          prompt,
-          ...(model ? { model } : {}),
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-          fastMode,
-        });
-        return {
-          command,
-          outputPath,
-          prompt,
-          label: "Guided Review",
-          engine: "codex",
-          model,
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-          ...(fastMode ? { fastMode } : {}),
-        };
+        const buildCodex =
+          async (): Promise<GuideSessionBuildCommandResult> => {
+            const outputPath = generateGuideOutputPath();
+            const command = await buildGuideCodexCommand({
+              cwd,
+              outputPath,
+              prompt,
+              ...(model ? { model } : {}),
+              ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+              fastMode,
+            });
+            return {
+              command,
+              outputPath,
+              prompt,
+              label: "Guided Review",
+              engine: "codex",
+              model,
+              ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+              ...(fastMode ? { fastMode } : {}),
+            };
+          };
+        return await buildCodex();
       }
 
       const { command, stdinPrompt } = buildGuideClaudeCommand(
@@ -1293,55 +1300,63 @@ export const createGuideSession = (): GuideSession => {
         }
       }
 
-      let output: CodeGuideOutput | null = null;
-      // Best-effort raw candidate for failed-payload capture — populated
-      // alongside `output` regardless of whether parsing ultimately
-      // succeeds, then only stashed below on an actual failure.
-      let rawCandidate: string | undefined;
+      const parseCompletion = async () => {
+        let output: RawGuide | null = null;
+        // Best-effort raw candidate for failed-payload capture — populated
+        // alongside `output` regardless of whether parsing ultimately
+        // succeeds, then only stashed below on an actual failure.
+        let rawCandidate: string | undefined;
 
-      const markerEngine = MARKER_ENGINES[job.engine as MarkerEngineId];
-      if (meta.finalOutput !== undefined) {
-        rawCandidate = meta.finalOutput;
-        output = parseGuideOutputText(meta.finalOutput);
-      } else if (markerEngine) {
-        // Recover the per-job nonce embedded in the prompt; without it no
-        // block can be trusted, so parsing fails closed below (same
-        // discipline as the review path's marker ingestion).
-        const nonce = extractMarkerNonce(job.prompt ?? "");
-        output =
-          nonce && meta.stdout
-            ? parseGuideMarkerOutput(meta.stdout, markerEngine, nonce)
-            : null;
-        if (meta.stdout) {
-          // A valid guide always wins, even if the stream contains an earlier
-          // transient error. Only classify the structured provider failure
-          // after strict marker parsing has failed.
-          if (!output) {
-            const { providerError } = reduceMarkerStream(
-              meta.stdout,
-              markerEngine
-            );
-            if (providerError) {
-              console.error(
-                `[guide] ${markerEngine.author} provider error for job ${job.id}: ${providerError}`
+        const markerEngine = findMarkerEngine(job.engine);
+        if (meta.finalOutput !== undefined) {
+          rawCandidate = meta.finalOutput;
+          output = parseGuideOutputText(meta.finalOutput);
+        } else if (markerEngine) {
+          // Recover the per-job nonce embedded in the prompt; without it no
+          // block can be trusted, so parsing fails closed below (same
+          // discipline as the review path's marker ingestion).
+          const nonce = extractMarkerNonce(job.prompt ?? "");
+          output =
+            hasValue(nonce) && hasValue(meta.stdout)
+              ? parseGuideMarkerOutput(meta.stdout, markerEngine, nonce)
+              : null;
+          if (hasValue(meta.stdout)) {
+            // A valid guide always wins, even if the stream contains an earlier
+            // transient error. Only classify the structured provider failure
+            // after strict marker parsing has failed.
+            if (!output) {
+              const { providerError } = reduceMarkerStream(
+                meta.stdout,
+                markerEngine
               );
-              return { summary: null, error: providerError };
+              if (hasValue(providerError)) {
+                console.error(
+                  `[guide] ${markerEngine.author} provider error for job ${job.id}: ${providerError}`
+                );
+                return { summary: null, error: providerError };
+              }
             }
+            rawCandidate = extractMarkerFailedPayload(
+              markerEngine,
+              meta.stdout,
+              nonce
+            );
           }
-          rawCandidate = extractMarkerFailedPayload(
-            markerEngine,
-            meta.stdout,
-            nonce
-          );
+        } else if (job.engine === "codex" && hasValue(meta.outputPath)) {
+          const rawText = await readGuideOutputFile(meta.outputPath);
+          output = rawText === null ? null : parseGuideOutputText(rawText);
+          rawCandidate = rawText ?? undefined;
+        } else if (hasValue(meta.stdout)) {
+          output = parseGuideStreamOutput(meta.stdout);
+          rawCandidate = extractClaudeFailedPayload(meta.stdout);
         }
-      } else if (job.engine === "codex" && meta.outputPath) {
-        const rawText = await readGuideOutputFile(meta.outputPath);
-        output = rawText === null ? null : parseGuideOutputText(rawText);
-        rawCandidate = rawText ?? undefined;
-      } else if (meta.stdout) {
-        output = parseGuideStreamOutput(meta.stdout);
-        rawCandidate = extractClaudeFailedPayload(meta.stdout);
+        return { output, rawCandidate };
+      };
+      const completion = await parseCompletion();
+      if (completion.error !== undefined) {
+        return completion;
       }
+      const { output, rawCandidate } = completion;
 
       if (!output) {
         console.error(`[guide] Failed to parse output for job ${job.id}`);
@@ -1445,9 +1460,9 @@ export const createGuideSession = (): GuideSession => {
       }
 
       const hasSections =
-        !!parsed &&
+        hasValue(parsed) &&
         typeof parsed === "object" &&
-        Array.isArray((parsed as Record<string, unknown>).sections);
+        Array.isArray(requireRecord(parsed).sections);
       if (!hasSections) {
         // Straight parse failed, or produced something not guide-shaped yet —
         // let mechanical repair take a pass at the raw text either way.
@@ -1499,14 +1514,21 @@ export const createGuideSession = (): GuideSession => {
         }
         drafts.set(jobId, draft);
         const reviewed = [...(guideReviewed.get(jobId) ?? [])];
-        previous?.guide.sections.forEach((section, index) => {
-          if (
-            JSON.stringify(section) !==
-            JSON.stringify(draft.guide.sections[index])
-          ) {
-            reviewed[index] = false;
+
+        const restoreProgress = () => {
+          for (const [index, section] of (
+            previous?.guide.sections ?? []
+          ).entries()) {
+            if (
+              JSON.stringify(section) !==
+              JSON.stringify(draft.guide.sections[index])
+            ) {
+              reviewed[index] = false;
+            }
           }
-        });
+        };
+        restoreProgress();
+
         guideReviewed.set(jobId, reviewed);
         result.guide = draft.guide;
       }
@@ -1519,4 +1541,16 @@ export const createGuideSession = (): GuideSession => {
       return { ok: true, sections: result.guide.sections.length, files };
     },
   };
+};
+
+// Keep the wire shape separate until validateGuideOutput sanitizes each section.
+interface RawGuide {
+  focused?: unknown;
+  sections: unknown[];
+}
+const isRawGuide = (value: unknown): value is RawGuide =>
+  isRecord(value) && Array.isArray(value.sections) && value.sections.length > 0;
+const repairAttempts = async function* repairAttempts() {
+  yield 1;
+  yield 2;
 };

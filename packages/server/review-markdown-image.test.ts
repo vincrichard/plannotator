@@ -16,11 +16,17 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields, defined } from "./test-values";
 import { getVcsContext, runVcsDiff } from "./vcs";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 
@@ -41,7 +47,7 @@ const makeTempDir = (prefix: string): string => {
 
 const reservePiPort = async () => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -49,7 +55,7 @@ const reservePiPort = async () => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -67,7 +73,11 @@ const git = (cwd: string, args: string[]): string => {
 };
 
 /** A PNG header (real IHDR) followed by bytes a UTF-8 decode would mangle. */
-const png = (width: number, height: number, seed: number): Uint8Array => {
+const png = (
+  width: number,
+  height: number,
+  seed: number
+): Uint8Array<ArrayBuffer> => {
   const out = new Uint8Array(33 + 64);
   out.set([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48,
@@ -77,14 +87,14 @@ const png = (width: number, height: number, seed: number): Uint8Array => {
   view.setUint32(16, width);
   view.setUint32(20, height);
   for (let i = 33; i < 33 + 64; i += 1) {
-    out[i] = (i * 37 + seed) & 0xff;
+    out[i] = (i * 37 + seed) % 256;
   }
   return out;
 };
 
 interface Fixture {
   repo: string;
-  files: Record<string, Uint8Array>;
+  files: Record<string, Uint8Array<ArrayBuffer>>;
 }
 
 const GUIDE_OLD = [
@@ -115,7 +125,7 @@ const buildRepo = (): Fixture => {
   git(repo, ["branch", "-M", "main"]);
   git(repo, ["config", "user.email", "test@example.com"]);
   git(repo, ["config", "user.name", "Test"]);
-  const files: Record<string, Uint8Array> = {
+  const files: Record<string, Uint8Array<ArrayBuffer>> = {
     "shot-before": png(4, 3, 1),
     "shot-after": png(8, 6, 2),
     logo: png(5, 5, 3),
@@ -126,17 +136,23 @@ const buildRepo = (): Fixture => {
   mkdirSync(join(repo, "docs", "img"), { recursive: true });
   mkdirSync(join(repo, "assets"));
   writeFileSync(join(repo, "docs", "guide.md"), GUIDE_OLD);
-  writeFileSync(join(repo, "docs", "img", "shot.png"), files["shot-before"]);
-  writeFileSync(join(repo, "docs", "img", "b&w.png"), files.bw);
-  writeFileSync(join(repo, "docs", "img", "secret.png"), files.secret);
-  writeFileSync(join(repo, "assets", "logo.png"), files.logo);
+  writeFileSync(
+    join(repo, "docs", "img", "shot.png"),
+    defined(files["shot-before"])
+  );
+  writeFileSync(join(repo, "docs", "img", "b&w.png"), defined(files.bw));
+  writeFileSync(join(repo, "docs", "img", "secret.png"), defined(files.secret));
+  writeFileSync(join(repo, "assets", "logo.png"), defined(files.logo));
   writeFileSync(join(repo, "old.md"), "# Old\n\n![old](old.png)\n");
-  writeFileSync(join(repo, "old.png"), files.old);
+  writeFileSync(join(repo, "old.png"), defined(files.old));
   git(repo, ["add", "-A"]);
   git(repo, ["commit", "-q", "-m", "initial"]);
 
   writeFileSync(join(repo, "docs", "guide.md"), GUIDE_NEW);
-  writeFileSync(join(repo, "docs", "img", "shot.png"), files["shot-after"]);
+  writeFileSync(
+    join(repo, "docs", "img", "shot.png"),
+    defined(files["shot-after"])
+  );
   rmSync(join(repo, "old.md"));
   rmSync(join(repo, "old.png"));
   return { repo, files };
@@ -145,58 +161,63 @@ const buildRepo = (): Fixture => {
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
-    delete savedEnv[key];
+    Reflect.deleteProperty(savedEnv, key);
   }
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
+const reason = async (response: Response) =>
+  z.looseObject({ reason: z.string() }).parse(await response.json()).reason;
+
+const bodyBytes = async (response: Response) =>
+  new Uint8Array(await response.arrayBuffer());
+
 for (const [runtime, startServer] of [
   ["Bun", startBunReviewServer],
   ["Pi", startPiReviewServer],
 ] as const) {
-  describe(`/api/review-markdown-image (${runtime})`, () => {
-    const start = async (fixture: Fixture) => {
-      saveEnv("PLANNOTATOR_DATA_DIR");
-      process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
-        "plannotator-review-md-image-data-"
+  const start = async (fixture: Fixture) => {
+    saveEnv("PLANNOTATOR_DATA_DIR");
+    process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
+      "plannotator-review-md-image-data-"
+    );
+    if (runtime === "Pi") {
+      await reservePiPort();
+    }
+    const gitContext = await getVcsContext(fixture.repo, "git");
+    const diff = await runVcsDiff("uncommitted", "main", fixture.repo);
+    const server = await startServer({
+      rawPatch: diff.patch,
+      gitRef: diff.label,
+      diffType: "uncommitted",
+      gitContext,
+      origin: runtime === "Pi" ? "pi" : "claude-code",
+      htmlContent: MINIMAL_HTML,
+    });
+    const payload = z
+      .looseObject({
+        snapshotId: z.string(),
+        markdownPreviewSupported: z.boolean().optional(),
+      })
+      .parse(
+        await fetch(`${server.url}/api/diff`).then(async (r) =>
+          fields(await r.json())
+        )
       );
-      if (runtime === "Pi") {
-        await reservePiPort();
-      }
-      const gitContext = await getVcsContext(fixture.repo, "git");
-      const diff = await runVcsDiff("uncommitted", "main", fixture.repo);
-      const server = await startServer({
-        rawPatch: diff.patch,
-        gitRef: diff.label,
-        diffType: "uncommitted",
-        gitContext,
-        origin: runtime === "Pi" ? "pi" : "claude-code",
-        htmlContent: MINIMAL_HTML,
-      });
-      const payload = (await fetch(`${server.url}/api/diff`).then((r) =>
-        r.json()
-      )) as {
-        snapshotId: string;
-        markdownPreviewSupported?: boolean;
-      };
-      const image = (doc: string, side: "old" | "new", src: string) =>
-        fetch(
-          `${server.url}/api/review-markdown-image?doc=${encodeURIComponent(doc)}&side=${side}&src=${encodeURIComponent(src)}&snapshot=${encodeURIComponent(payload.snapshotId)}`
-        );
-      return { server, payload, image };
-    };
+    const image = async (doc: string, side: "old" | "new", src: string) =>
+      await fetch(
+        `${server.url}/api/review-markdown-image?doc=${encodeURIComponent(doc)}&side=${side}&src=${encodeURIComponent(src)}&snapshot=${encodeURIComponent(payload.snapshotId)}`
+      );
+    return { server, payload, image };
+  };
 
-    const bodyBytes = async (response: Response) =>
-      new Uint8Array(await response.arrayBuffer());
-    const reason = async (response: Response) =>
-      ((await response.json()) as { reason: string }).reason;
-
+  describe(`/api/review-markdown-image (${runtime})`, () => {
     test("serves the image each side shows, read at that side, relative to the document's folder", async () => {
       const fixture = buildRepo();
       const { server, payload, image } = await start(fixture);
@@ -205,7 +226,9 @@ for (const [runtime, startServer] of [
 
         const after = await image("docs/guide.md", "new", "img/shot.png");
         expect(after.status).toBe(200);
-        expect(await bodyBytes(after)).toEqual(fixture.files["shot-after"]);
+        expect(await bodyBytes(after)).toEqual(
+          defined(fixture.files["shot-after"])
+        );
         expect(after.headers.get("content-type")).toBe("image/png");
         expect(after.headers.get("x-content-type-options")).toBe("nosniff");
         expect(after.headers.get("content-security-policy")).toContain(
@@ -217,17 +240,19 @@ for (const [runtime, startServer] of [
 
         // The old side reads the committed image, not the working tree's.
         const before = await image("docs/guide.md", "old", "img/shot.png");
-        expect(await bodyBytes(before)).toEqual(fixture.files["shot-before"]);
+        expect(await bodyBytes(before)).toEqual(
+          defined(fixture.files["shot-before"])
+        );
 
         // `/` is the repository root; an <img src> value is decoded.
         expect(
           await bodyBytes(
             await image("docs/guide.md", "new", "/assets/logo.png")
           )
-        ).toEqual(fixture.files.logo);
+        ).toEqual(defined(fixture.files.logo));
         expect(
           await bodyBytes(await image("docs/guide.md", "new", "img/b&w.png"))
-        ).toEqual(fixture.files.bw);
+        ).toEqual(defined(fixture.files.bw));
       } finally {
         server.stop();
       }
@@ -239,7 +264,7 @@ for (const [runtime, startServer] of [
       try {
         const old = await image("old.md", "old", "old.png");
         expect(old.status).toBe(200);
-        expect(await bodyBytes(old)).toEqual(fixture.files.old);
+        expect(await bodyBytes(old)).toEqual(defined(fixture.files.old));
         expect(await reason(await image("old.md", "new", "old.png"))).toBe(
           "absent"
         );
@@ -298,12 +323,16 @@ for (const [runtime, startServer] of [
         htmlContent: MINIMAL_HTML,
       });
       try {
-        const payload = (await fetch(`${server.url}/api/diff`).then((r) =>
-          r.json()
-        )) as {
-          snapshotId: string;
-          markdownPreviewSupported?: boolean;
-        };
+        const payload = z
+          .looseObject({
+            snapshotId: z.string(),
+            markdownPreviewSupported: z.boolean().optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (r) =>
+              fields(await r.json())
+            )
+          );
         expect(payload.markdownPreviewSupported).toBe(false);
         const response = await fetch(
           `${server.url}/api/review-markdown-image?doc=a.md&side=new&src=x.png&snapshot=${encodeURIComponent(payload.snapshotId)}`

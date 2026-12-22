@@ -37,13 +37,19 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { fromCallback, attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import { REMOTE_BASE_CHECK_INTERVAL_MS } from "@plannotator/shared/review-core";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields } from "./test-values";
 import { getVcsContext, runVcsDiff } from "./vcs";
+
+const { join } = nodePath;
 
 const RUNTIMES = [
   ["Bun", startBunReviewServer],
@@ -142,7 +148,7 @@ const lsRemoteCount = (log: string): number => {
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -150,7 +156,7 @@ const reservePort = async (): Promise<number> => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -180,25 +186,23 @@ const finishSession = async (server: {
   await server.waitForDecision();
 };
 
-interface FreshResponse {
-  fresh: boolean;
-  baseBehindRemote?: boolean;
-}
-interface DiffResponse {
-  base?: string;
-  baseBehindRemote?: boolean;
-  snapshotId?: string;
-}
-
-const fetchDiff = async (url: string): Promise<DiffResponse> =>
-  (await fetch(`${url}/api/diff`).then((r) => r.json())) as DiffResponse;
+const fetchDiff = async (url: string) =>
+  z
+    .looseObject({
+      base: z.string().optional(),
+      baseBehindRemote: z.boolean().optional(),
+      snapshotId: z.string().optional(),
+    })
+    .parse(
+      await fetch(`${url}/api/diff`).then(async (r) => fields(await r.json()))
+    );
 
 const waitFor = async (
   predicate: () => boolean | Promise<boolean>,
   timeoutMs: number
 ): Promise<boolean> => {
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+  for await (const _ of attempts(() => Date.now() < deadline)) {
     if (await predicate()) {
       return true;
     }
@@ -213,12 +217,12 @@ const settleStartupProbes = async (
   log: string
 ): Promise<number> => {
   await fetchDiff(url);
-  await waitFor(
-    async () => (await fetchDiff(url)).baseBehindRemote === true,
-    10_000
-  );
+  await waitFor(async () => {
+    const result2 = await fetchDiff(url);
+    return result2.baseBehindRemote === true;
+  }, 10_000);
   let stable = lsRemoteCount(log);
-  for (let i = 0; i < 10; i += 1) {
+  for await (const _ of attempts((i) => i < 10)) {
     await Bun.sleep(100);
     const now = lsRemoteCount(log);
     if (now === stable) {
@@ -269,7 +273,7 @@ describe("review remote-check traffic", () => {
       const server = await startServer({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "since-base",
         gitContext,
         initialBase: "origin/main",
@@ -292,10 +296,17 @@ describe("review remote-check traffic", () => {
         // The client's own cadence, compressed: every one of these is a poll
         // the old code hung a network probe off.
         const behind: (boolean | undefined)[] = [];
-        for (let i = 0; i < 12; i += 1) {
-          const res = (await fetch(
-            `${server.url}/api/diff/fresh${snapshotId ? `?snapshot=${snapshotId}` : ""}`
-          ).then((r) => r.json())) as FreshResponse;
+        for await (const _ of attempts((i) => i < 12)) {
+          const res = z
+            .looseObject({
+              fresh: z.boolean(),
+              baseBehindRemote: z.boolean().optional(),
+            })
+            .parse(
+              await fetch(
+                `${server.url}/api/diff/fresh${hasValue(snapshotId) ? `?snapshot=${snapshotId}` : ""}`
+              ).then(async (r) => fields(await r.json()))
+            );
           behind.push(res.baseBehindRemote);
           await Bun.sleep(20);
         }
@@ -306,7 +317,7 @@ describe("review remote-check traffic", () => {
         expect(lsRemoteCount(log)).toBe(afterStartup);
         // Guard 2: the banner value rides every single response, so it cannot
         // blink off between refreshes.
-        expect(behind).toEqual(new Array(12).fill(true));
+        expect(behind).toEqual(Array.from({ length: 12 }, () => true));
         await finishSession(server);
       } finally {
         Date.now = realNow;
@@ -330,7 +341,7 @@ describe("review remote-check traffic", () => {
       const server = await startServer({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "since-base",
         gitContext,
         initialBase: "origin/main",
@@ -392,7 +403,7 @@ describe("review remote-check traffic", () => {
       const server = await startServer({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "since-base",
         gitContext,
         initialBase: "origin/main",
@@ -408,10 +419,17 @@ describe("review remote-check traffic", () => {
         expect(payload.base).toBe("origin/main");
         expect(payload.baseBehindRemote).toBeUndefined();
 
-        for (let i = 0; i < 6; i += 1) {
-          const res = (await fetch(
-            `${server.url}/api/diff/fresh${payload.snapshotId ? `?snapshot=${payload.snapshotId}` : ""}`
-          ).then((r) => r.json())) as FreshResponse;
+        for await (const _ of attempts((i) => i < 6)) {
+          const res = z
+            .looseObject({
+              fresh: z.boolean(),
+              baseBehindRemote: z.boolean().optional(),
+            })
+            .parse(
+              await fetch(
+                `${server.url}/api/diff/fresh${hasValue(payload.snapshotId) ? `?snapshot=${payload.snapshotId}` : ""}`
+              ).then(async (r) => fields(await r.json()))
+            );
           expect(res.baseBehindRemote).toBeUndefined();
           await Bun.sleep(20);
         }

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 /**
  * The Inbox's update control (design: .product/approved/plannotator-updates/,
  * §4.2-4.4 and the owner's answers): one sidebar button whose state the
@@ -19,11 +20,11 @@
  * PLANNOTATOR_UPDATE_CHECK is off). It re-reads the cache on its health tick,
  * so a check another process made reaches it without a second request.
  */
-
-import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 
+import { fromCallback } from "@plannotator/ai/types";
 import type { InboxUpdate } from "@plannotator/core/inbox-types";
+import { hasValue } from "@plannotator/core/project";
 import {
   loadConfig,
   parseAutoUpdateEnv,
@@ -71,7 +72,7 @@ import type { SessionInfo } from "./sessions";
 /** While an install runs, the binary is probed this often (the design's 2 s). */
 export const INBOX_UPDATING_TICK_MS = 2000;
 
-export type { InboxUpdate };
+export type { InboxUpdate } from "@plannotator/core/inbox-types";
 export type InboxUpdateState = InboxUpdate["state"];
 
 /** What the update dialog, the failure dialog and Settings → About read (GET /api/inbox/update). */
@@ -159,7 +160,7 @@ export type WhatsNewAnswer =
 export const probeBinaryVersion = async (
   binaryPath: string
 ): Promise<string | null> =>
-  await new Promise((resolve) => {
+  await fromCallback((resolve) => {
     let out = "";
     let settled = false;
     const finish = (value: string | null) => {
@@ -183,12 +184,14 @@ export const probeBinaryVersion = async (
       child.kill("SIGKILL");
       finish(null);
     }, 5000);
-    child.stdout?.on("data", (chunk) => (out += chunk));
+    child.stdout?.on("data", (chunk) => {
+      out += chunk;
+    });
     child.on("error", () => {
       finish(null);
     });
     child.on("close", (code) => {
-      const match = /^plannotator\s+(\S+)/u.exec(out.trim());
+      const match = /^plannotator\s+(?<capture1>\S+)/u.exec(out.trim());
       finish(code === 0 ? (match?.[1] ?? null) : null);
     });
   });
@@ -209,7 +212,7 @@ export const deriveInboxUpdate = (input: {
   now: number;
 }): InboxUpdate | null => {
   const current = normalizeStableVersion(input.current);
-  if (!current) {
+  if (!hasValue(current)) {
     return null;
   }
   const latest = knownLatestRelease(input.state);
@@ -220,12 +223,12 @@ export const deriveInboxUpdate = (input: {
     current,
     action: input.managed ? "script" : "copy",
     releaseUrl: releaseUrlFor(version),
-    ...(latest?.version === version && latest.publishedAt
+    ...(latest?.version === version && hasValue(latest.publishedAt)
       ? { publishedAt: latest.publishedAt }
       : {}),
   });
   // Ready: today's signal, a different binary on disk than this process runs.
-  if (input.onDisk && input.onDisk !== input.current) {
+  if (hasValue(input.onDisk) && input.onDisk !== input.current) {
     return base(normalizeStableVersion(input.onDisk) ?? input.onDisk, "ready");
   }
   const { pending } = input.state;
@@ -233,14 +236,14 @@ export const deriveInboxUpdate = (input: {
   if (input.lockHeld) {
     return base(pendingVersion ?? latest?.version ?? current, "updating");
   }
-  if (
+  const updateFailed = () =>
     pending?.by === "person" &&
-    pendingVersion &&
+    hasValue(pendingVersion) &&
     isNewerStableVersion(pendingVersion, current) &&
     input.result &&
     normalizeStableVersion(input.result.version) === pendingVersion &&
-    input.result.exitCode !== 0
-  ) {
+    input.result.exitCode !== 0;
+  if (pendingVersion !== null && updateFailed() === true) {
     return base(pendingVersion, "failed");
   }
   if (
@@ -261,12 +264,23 @@ export const deriveInboxUpdate = (input: {
   return base(latest.version, "available");
 };
 
+const checksOn = () => {
+  try {
+    return resolveUpdateCheck(loadConfig());
+  } catch {
+    return true;
+  }
+};
+
 export const createInboxUpdates = (options: InboxUpdatesOptions) => {
   const now = options.now ?? Date.now;
   const release = normalizeStableVersion(options.version) !== null;
   const isManaged =
     options.isManaged ??
-    (() => (options.binaryPath ? isManagedBinary(options.binaryPath) : false));
+    (() =>
+      hasValue(options.binaryPath)
+        ? isManagedBinary(options.binaryPath)
+        : false);
   const listSessions = options.listSessions ?? defaultListSessions;
   const probe = options.probeVersion ?? probeBinaryVersion;
   let onDisk: string | null = null;
@@ -284,7 +298,10 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
   if (release) {
     try {
       const before = readUpdateState(options.dataDir).inboxVersion;
-      if (before && compareStableVersions(options.version, before) === 1) {
+      if (
+        hasValue(before) &&
+        compareStableVersions(options.version, before) === 1
+      ) {
         updated = normalizeStableVersion(options.version);
       }
       if (before !== options.version) {
@@ -293,21 +310,15 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
           options.dataDir
         );
       }
-    } catch {}
-  }
-
-  const checksOn = () => {
-    try {
-      return resolveUpdateCheck(loadConfig());
     } catch {
-      return true;
+      /* Nothing to do. */
     }
-  };
+  }
 
   // One release's notes fetched by its tag, once per version at a time: a
   // version installed outside the Inbox (the install script run by hand)
   // before the daily check saw it has none saved (fetchReleaseNotesFor).
-  const notesInFlight = new Map<string, Promise<void>>();
+  const notesInFlight = new Map<string, Promise<unknown>>();
 
   /**
    * The versions whose notes this Inbox may fetch: the one it runs, the
@@ -328,13 +339,15 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
     return known.some((v) => normalizeStableVersion(v) === version);
   };
 
-  const ensureNotes = (version: string): Promise<void> => {
+  const ensureNotes = async (version: string): Promise<void> => {
     const running = notesInFlight.get(version);
     if (running) {
-      return running;
+      await running;
+      return;
     }
     if (!fetchableVersion(version)) {
-      return Promise.resolve();
+      await Promise.resolve();
+      return;
     }
     const job = fetchReleaseNotesFor({
       version,
@@ -343,8 +356,9 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
       enabled: checksOn,
       ...(options.fetchReleaseTag && { fetchRelease: options.fetchReleaseTag }),
     })
-      .then(() => {})
-      .catch(() => {})
+      .catch(() => {
+        /* Nothing to do. */
+      })
       .finally(() => {
         notesInFlight.delete(version);
         if (!stopped) {
@@ -352,12 +366,12 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
         }
       });
     notesInFlight.set(version, job);
-    return job;
+    await job;
   };
 
   /** The link shows while the notes are saved, being fetched, or can be fetched now. */
   const computeUpdatedLink = (): string | null => {
-    if (!updated) {
+    if (!hasValue(updated)) {
       return null;
     }
     try {
@@ -382,7 +396,7 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
   const compute = (): InboxUpdate | null => {
     if (!release) {
       // A source run keeps only the old signal: a different binary on disk.
-      return onDisk && onDisk !== options.version
+      return hasValue(onDisk) && onDisk !== options.version
         ? {
             available: true,
             state: "ready",
@@ -422,12 +436,12 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
         fastTimer = null;
         void tick();
       }, INBOX_UPDATING_TICK_MS);
-      (fastTimer as { unref?: () => void }).unref?.();
+      fastTimer.unref();
     }
   };
 
   const probeBinary = async () => {
-    if (!options.binaryPath) {
+    if (!hasValue(options.binaryPath)) {
       return;
     }
     let signature: string;
@@ -469,7 +483,7 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
         // The "What's new" link's notes, when this run started on a newer
         // version and they are still missing (throttled per version).
         if (
-          updated &&
+          hasValue(updated) &&
           !hasReleaseNotesContent(readReleaseNotes(updated, options.dataDir))
         ) {
           await ensureNotes(updated);
@@ -497,9 +511,12 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
     let sessions: SessionInfo[] = [];
     try {
       sessions = listSessions();
-    } catch {}
+    } catch {
+      /* Nothing to do. */
+    }
     const { snooze } = state;
-    return {
+
+    const describeUpdate = () => ({
       update: current,
       current: options.version,
       updated,
@@ -513,10 +530,10 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
       check: {
         on: resolveUpdateCheck(config),
         env: parseUpdateCheckEnv() ?? null,
-        last_attempt_at: state.releaseCheck?.attemptedAt
+        last_attempt_at: hasValue(state.releaseCheck?.attemptedAt)
           ? new Date(state.releaseCheck.attemptedAt).toISOString()
           : null,
-        error: state.releaseCheck?.failedAt
+        error: hasValue(state.releaseCheck?.failedAt)
           ? (state.releaseCheck.error ?? "the check failed")
           : null,
       },
@@ -546,7 +563,8 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
         snooze && snooze.until > now()
           ? new Date(snooze.until).toISOString()
           : null,
-    };
+    });
+    return describeUpdate();
   };
 
   return {
@@ -558,13 +576,15 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
     refresh,
     details,
     start() {
-      if (!release && !options.binaryPath) {
+      if (!release && !hasValue(options.binaryPath)) {
         return;
       }
       model = compute();
       updatedLink = computeUpdatedLink();
       void tick();
-      tickTimer = setInterval(() => void tick(), options.healthTickMs);
+      tickTimer = setInterval(() => {
+        void tick();
+      }, options.healthTickMs);
     },
     stop() {
       stopped = true;
@@ -591,7 +611,7 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
     /** Remind me tomorrow: hide the button for this version for 24 h, for every tab. */
     snooze(): boolean {
       const version = model?.state === "available" ? model.version : null;
-      if (!version) {
+      if (!hasValue(version)) {
         return false;
       }
       patchUpdateState(
@@ -633,7 +653,7 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
       waitMs: number = options.whatsNewWaitMs ?? WHATS_NEW_WAIT_MS
     ): Promise<WhatsNewAnswer> {
       const v = normalizeStableVersion(version);
-      if (!v) {
+      if (!hasValue(v)) {
         return { kind: "missing" };
       }
       if (!hasReleaseNotesContent(readReleaseNotes(v, options.dataDir))) {
@@ -641,7 +661,9 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         await Promise.race([
           job,
-          new Promise<void>((resolve) => (timer = setTimeout(resolve, waitMs))),
+          fromCallback((resolve) => {
+            timer = setTimeout(resolve, waitMs);
+          }),
         ]);
         clearTimeout(timer);
       }
@@ -662,7 +684,7 @@ export const createInboxUpdates = (options: InboxUpdatesOptions) => {
           release_url: releaseUrlFor(v),
           notes: notes.notes,
           // The releases a person skipped: newer than the one they run, older than this one.
-          skipped: from
+          skipped: hasValue(from)
             ? notes.highlights.filter(
                 (h) =>
                   isNewerStableVersion(h.version, from) &&

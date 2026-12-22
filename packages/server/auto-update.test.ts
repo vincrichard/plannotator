@@ -9,7 +9,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder, fromCallback, attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 
 import {
   AUTO_UPDATE_INTERVAL_MS,
@@ -31,6 +34,9 @@ import {
 } from "./auto-update";
 import type { AutoUpdateDeps, InstallerLaunch } from "./auto-update";
 import type { SessionInfo } from "./sessions";
+import { defined, fields } from "./test-values";
+
+const { join } = nodePath;
 
 const NOW = 1_800_000_000_000;
 
@@ -68,7 +74,7 @@ const deps = (overrides: Partial<AutoUpdateDeps> = {}): AutoUpdateDeps => ({
   isManaged: () => true,
   fetchLatestTag: async () => {
     fetches += 1;
-    return "v0.28.0";
+    return await Promise.resolve("v0.28.0");
   },
   listSessions: () => [session(100)],
   launchInstaller: (launch) => {
@@ -118,7 +124,12 @@ describe("24h throttle", () => {
   });
 
   test("an up-to-date check still spends the window", async () => {
-    const d = deps({ fetchLatestTag: async () => (fetches++, "v0.27.22") });
+    const d = deps({
+      fetchLatestTag: async () => {
+        fetches += 1;
+        return await Promise.resolve("v0.27.22");
+      },
+    });
     expect(await runAutoUpdateCheck(d)).toBe("up-to-date");
     expect(readAutoUpdateState(dataDir).lastCheckAt).toBe(NOW);
     expect(await runAutoUpdateCheck(d)).toBe("throttled");
@@ -142,7 +153,9 @@ describe("runAutoUpdateCheck gates", () => {
   });
 
   test("never downgrades", async () => {
-    const d = deps({ fetchLatestTag: async () => "v0.27.0" });
+    const d = deps({
+      fetchLatestTag: async () => await Promise.resolve("v0.27.0"),
+    });
     expect(await runAutoUpdateCheck(d)).toBe("up-to-date");
     expect(launches).toHaveLength(0);
   });
@@ -168,7 +181,7 @@ describe("runAutoUpdateCheck gates", () => {
       "launched"
     );
     expect(fetches).toBe(1);
-    expect(launches[0].version).toBe("v0.28.0");
+    expect(defined(launches[0]).version).toBe("v0.28.0");
     // A day later the cached answer is stale and GitHub is asked again.
     rmSync(autoUpdatePaths(dataDir).lock);
     expect(
@@ -182,24 +195,28 @@ describe("runAutoUpdateCheck gates", () => {
   test("the tag is reduced to a canonical X.Y.Z before it reaches the installer", async () => {
     expect(
       await runAutoUpdateCheck(
-        deps({ fetchLatestTag: async () => " v0.28.0\n" })
+        deps({
+          fetchLatestTag: async () => await Promise.resolve(" v0.28.0\n"),
+        })
       )
     ).toBe("launched");
-    expect(launches[0].version).toBe("v0.28.0");
+    expect(defined(launches[0]).version).toBe("v0.28.0");
     expect(readAutoUpdateState(dataDir).pending?.version).toBe("0.28.0");
   });
 
   test("tags that are not a plain stable version are refused", async () => {
-    for (const tag of [
+    for await (const tag of inOrder([
       "v0.28.0-rc.1",
       "v0.28.0; rm -rf ~",
       "v0.28",
       "$(id)",
       "v1.2.3\nv9.9.9",
-    ]) {
+    ])) {
       rmSync(autoUpdatePaths(dataDir).state, { force: true });
       expect(
-        await runAutoUpdateCheck(deps({ fetchLatestTag: async () => tag }))
+        await runAutoUpdateCheck(
+          deps({ fetchLatestTag: async () => await Promise.resolve(tag) })
+        )
       ).toBe("no-release");
     }
     expect(launches).toHaveLength(0);
@@ -247,7 +264,9 @@ describe("runAutoUpdateCheck gates", () => {
     expect(await runAutoUpdateCheck(d)).toBe("launch-failed");
     const paths = autoUpdatePaths(dataDir);
     expect(existsSync(paths.lock)).toBe(false);
-    expect(JSON.parse(readFileSync(paths.result, "utf-8")).exitCode).toBe(-1);
+    expect(
+      fields(JSON.parse(readFileSync(paths.result, "utf-8"))).exitCode
+    ).toBe(-1);
   });
 });
 
@@ -315,7 +334,7 @@ describe("installer command", () => {
     const { file, args } = installerCommand("win32");
     expect(file).toBe("powershell.exe");
     const encoded = args[args.indexOf("-EncodedCommand") + 1];
-    const script = Buffer.from(encoded, "base64").toString("utf16le");
+    const script = Buffer.from(defined(encoded), "base64").toString("utf16le");
     expect(script).toContain("$env:PLANNOTATOR_UPDATE_VERSION");
     expect(script).toContain('\'{"version":"\'');
   });
@@ -327,11 +346,11 @@ describe("installer command", () => {
   });
 });
 
-describe("remembered install flags", () => {
-  const writeFlags = (body: string) => {
-    writeFileSync(autoUpdatePaths(dataDir).installFlags, body);
-  };
+const writeFlags = (body: string) => {
+  writeFileSync(autoUpdatePaths(dataDir).installFlags, body);
+};
 
+describe("remembered install flags", () => {
   test("a well-formed file yields its flags in a stable order", () => {
     writeFlags('{"v":1,"flags":["skip-skills","minimal","skip-codex"]}\n');
     expect(readInstallFlags(dataDir)).toEqual({
@@ -352,12 +371,12 @@ describe("remembered install flags", () => {
     writeFlags("{not json");
     expect(readInstallFlags(dataDir)).toMatchObject({
       flags: [],
-      problem: expect.stringContaining("malformed"),
+      problem: expect.stringContaining("malformed") as unknown,
     });
     writeFlags('{"flags":"--minimal"}');
     expect(readInstallFlags(dataDir)).toMatchObject({
       flags: [],
-      problem: expect.stringContaining("malformed"),
+      problem: expect.stringContaining("malformed") as unknown,
     });
   });
 
@@ -450,7 +469,7 @@ describe("remembered install flags", () => {
   test("the check passes the remembered flags to the installer and logs them", async () => {
     writeFlags('{"v":1,"flags":["minimal","bogus"]}');
     expect(await runAutoUpdateCheck(deps())).toBe("launched");
-    expect(launches[0].flags).toEqual(["minimal"]);
+    expect(defined(launches[0]).flags).toEqual(["minimal"]);
     const log = readFileSync(autoUpdatePaths(dataDir).log, "utf-8");
     expect(log).toContain("dropped 1");
     expect(log).toContain("with minimal");
@@ -458,7 +477,7 @@ describe("remembered install flags", () => {
 
   test("with no file the check launches with no flags and says so in update.log", async () => {
     expect(await runAutoUpdateCheck(deps())).toBe("launched");
-    expect(launches[0].flags).toEqual([]);
+    expect(defined(launches[0]).flags).toEqual([]);
     expect(readFileSync(autoUpdatePaths(dataDir).log, "utf-8")).toContain(
       "no install-flags.json"
     );
@@ -466,7 +485,7 @@ describe("remembered install flags", () => {
 
   test("POSIX passes flags as argv after the script, never inside it", () => {
     const { args, env } = installerCommand("linux", ["minimal", "skip-skills"]);
-    expect(args.slice(0, 2)).toEqual(["-c", args[1]]);
+    expect(args.slice(0, 2)).toEqual(["-c", defined(args[1])]);
     expect(args[1]).toContain('--non-interactive "$@"');
     expect(args[1]).not.toContain("--minimal");
     expect(args.slice(2)).toEqual([
@@ -481,7 +500,7 @@ describe("remembered install flags", () => {
     const { args, env } = installerCommand("win32", ["minimal", "skip-codex"]);
     expect(env).toEqual({ PLANNOTATOR_UPDATE_FLAGS: "-Minimal -SkipCodex" });
     const script = Buffer.from(
-      args[args.indexOf("-EncodedCommand") + 1],
+      defined(args[args.indexOf("-EncodedCommand") + 1]),
       "base64"
     ).toString("utf16le");
     expect(script).toContain("$env:PLANNOTATOR_UPDATE_FLAGS");
@@ -498,7 +517,7 @@ describe("remembered install flags", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
+describe.skipIf(process.platform === "win32" || !hasValue(Bun.which("curl")))(
   "POSIX wrapper end to end",
   () => {
     test("the downloaded installer receives the version and the remembered flags as argv", () => {
@@ -545,51 +564,50 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
 // powershell.exe launchInstaller spawns), downloading a stand-in installer
 // from a local server. The stand-in declares the real installer's switches, so
 // this proves the flags bind as switches rather than arriving as text.
-describe.skipIf(process.platform !== "win32" || !Bun.which("powershell.exe"))(
-  "Windows wrapper end to end",
-  () => {
-    test("the downloaded installer is bound with the version and the remembered switches", async () => {
-      const fake = [
-        "param([string]$Version, [switch]$NonInteractive, [switch]$Minimal, [switch]$SkipCodex, [switch]$SkipSkills)",
-        'Write-Output ("BOUND:" + $Version + "|" + [bool]$NonInteractive + "|" + [bool]$Minimal + "|" + [bool]$SkipCodex + "|" + [bool]$SkipSkills)',
-        "exit 0",
-      ].join("\r\n");
-      const server = Bun.serve({
-        port: 0,
-        hostname: "127.0.0.1",
-        fetch: () => new Response(fake),
+describe.skipIf(
+  process.platform !== "win32" || !hasValue(Bun.which("powershell.exe"))
+)("Windows wrapper end to end", () => {
+  test("the downloaded installer is bound with the version and the remembered switches", async () => {
+    const fake = [
+      "param([string]$Version, [switch]$NonInteractive, [switch]$Minimal, [switch]$SkipCodex, [switch]$SkipSkills)",
+      'Write-Output ("BOUND:" + $Version + "|" + [bool]$NonInteractive + "|" + [bool]$Minimal + "|" + [bool]$SkipCodex + "|" + [bool]$SkipSkills)',
+      "exit 0",
+    ].join("\r\n");
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => new Response(fake),
+    });
+    try {
+      const { file, args, env } = installerCommand("win32", [
+        "minimal",
+        "skip-codex",
+      ]);
+      const paths = autoUpdatePaths(dataDir);
+      const proc = Bun.spawn([file, ...args], {
+        env: {
+          ...process.env,
+          ...env,
+          PLANNOTATOR_UPDATE_VERSION: "v0.28.0",
+          PLANNOTATOR_UPDATE_RESULT: paths.result,
+          PLANNOTATOR_UPDATE_LOCK: paths.lock,
+          PLANNOTATOR_UPDATE_SCRIPT_URL: `http://127.0.0.1:${server.port}/install.ps1`,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
       });
-      try {
-        const { file, args, env } = installerCommand("win32", [
-          "minimal",
-          "skip-codex",
-        ]);
-        const paths = autoUpdatePaths(dataDir);
-        const proc = Bun.spawn([file, ...args], {
-          env: {
-            ...process.env,
-            ...env,
-            PLANNOTATOR_UPDATE_VERSION: "v0.28.0",
-            PLANNOTATOR_UPDATE_RESULT: paths.result,
-            PLANNOTATOR_UPDATE_LOCK: paths.lock,
-            PLANNOTATOR_UPDATE_SCRIPT_URL: `http://127.0.0.1:${server.port}/install.ps1`,
-          },
-          stdout: "pipe",
-          stderr: "pipe",
-        });
-        const out = await new Response(proc.stdout).text();
-        await proc.exited;
-        expect(out).toContain("BOUND:v0.28.0|True|True|True|False");
-        expect(JSON.parse(readFileSync(paths.result, "utf-8"))).toEqual({
-          version: "v0.28.0",
-          exitCode: 0,
-        });
-      } finally {
-        server.stop(true);
-      }
-    }, 60_000);
-  }
-);
+      const out = await new Response(proc.stdout).text();
+      await proc.exited;
+      expect(out).toContain("BOUND:v0.28.0|True|True|True|False");
+      expect(JSON.parse(readFileSync(paths.result, "utf-8"))).toEqual({
+        version: "v0.28.0",
+        exitCode: 0,
+      });
+    } finally {
+      await server.stop(true);
+    }
+  }, 60_000);
+});
 
 describe("update checks off", () => {
   test("auto-update needs the check: off means no request and no install", async () => {
@@ -612,36 +630,37 @@ describe("update checks off", () => {
   });
 });
 
-describe("Update now (the person asked)", () => {
-  const manual = (
-    overrides: Partial<Parameters<typeof startManualUpdate>[0]> = {}
-  ) =>
-    startManualUpdate({
-      currentVersion: "0.27.22",
-      dataDir,
-      now: () => NOW,
-      platform: "linux",
-      isManaged: () => true,
-      launchInstaller: (launch) => {
-        launches.push(launch);
-      },
-      ...overrides,
-    });
-  const seed = () => {
-    writeFileSync(
-      autoUpdatePaths(dataDir).state,
-      JSON.stringify({
-        latestRelease: { tag: "0.28.0", fetchedAt: NOW - 1000 },
-      })
-    );
-  };
+const seed = () => {
+  writeFileSync(
+    autoUpdatePaths(dataDir).state,
+    JSON.stringify({
+      latestRelease: { tag: "0.28.0", fetchedAt: NOW - 1000 },
+    })
+  );
+};
 
+const manual = (
+  overrides: Partial<Parameters<typeof startManualUpdate>[0]> = {}
+) =>
+  startManualUpdate({
+    currentVersion: "0.27.22",
+    dataDir,
+    now: () => NOW,
+    platform: "linux",
+    isManaged: () => true,
+    launchInstaller: (launch) => {
+      launches.push(launch);
+    },
+    ...overrides,
+  });
+
+describe("Update now (the person asked)", () => {
   test("runs the installer once: a second press while it runs finds the lock", () => {
     seed();
     expect(manual()).toEqual({ outcome: "launched", version: "0.28.0" });
     expect(manual()).toEqual({ outcome: "locked" });
     expect(launches).toHaveLength(1);
-    expect(launches[0].version).toBe("v0.28.0");
+    expect(defined(launches[0]).version).toBe("v0.28.0");
     expect(readAutoUpdateState(dataDir).pending).toEqual({
       version: "0.28.0",
       fromVersion: "0.27.22",
@@ -681,7 +700,7 @@ describe("Update now (the person asked)", () => {
     ).toBe("launch-failed");
     expect(existsSync(autoUpdatePaths(dataDir).lock)).toBe(false);
     expect(
-      JSON.parse(readFileSync(autoUpdatePaths(dataDir).result, "utf-8"))
+      fields(JSON.parse(readFileSync(autoUpdatePaths(dataDir).result, "utf-8")))
         .exitCode
     ).toBe(-1);
     expect(manual().outcome).toBe("launched");
@@ -690,7 +709,12 @@ describe("Update now (the person asked)", () => {
 
 describe("a failed fetch gives the install window back", () => {
   test("no release: lastCheckAt is restored, so the next start retries once the 6h backoff allows", async () => {
-    const d = deps({ fetchLatestTag: async () => (fetches++, null) });
+    const d = deps({
+      fetchLatestTag: async () => {
+        fetches += 1;
+        return await Promise.resolve(null);
+      },
+    });
     expect(await runAutoUpdateCheck(d)).toBe("no-release");
     expect(readAutoUpdateState(dataDir).lastCheckAt).toBeUndefined();
     // Inside the release check's 6h backoff: no second request yet.
@@ -698,7 +722,10 @@ describe("a failed fetch gives the install window back", () => {
       await runAutoUpdateCheck(
         deps({
           now: () => NOW + 60_000,
-          fetchLatestTag: async () => (fetches++, "v0.28.0"),
+          fetchLatestTag: async () => {
+            fetches += 1;
+            return await Promise.resolve("v0.28.0");
+          },
         })
       )
     ).toBe("no-release");
@@ -711,16 +738,16 @@ describe("a failed fetch gives the install window back", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
+const fakeServer = (body: string) =>
+  Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(body),
+  });
+
+describe.skipIf(process.platform === "win32" || !hasValue(Bun.which("curl")))(
   "interrupted installs release the lock",
   () => {
-    const fakeServer = (body: string) =>
-      Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch: () => new Response(body),
-      });
-
     test("a group SIGINT (Ctrl-C) to the wrapper records 130 and removes update.lock", async () => {
       const server = fakeServer('echo "fake installer started"\nsleep 30\n');
       const paths = autoUpdatePaths(dataDir);
@@ -740,20 +767,21 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
           },
         });
         let out = "";
-        child.stdout.on("data", (c) => (out += c));
-        const exited = new Promise<number | null>((r) => {
+        child.stdout.on("data", (c) => {
+          out += c;
+        });
+        const exited = fromCallback<number | null>((r) => {
           child.on("close", (code) => {
             r(code);
           });
         });
         const deadline = Date.now() + 20_000;
-        while (
-          !out.includes("fake installer started") &&
-          Date.now() < deadline
-        ) {
+        for await (const _ of attempts(
+          () => !out.includes("fake installer started") && Date.now() < deadline
+        )) {
           await Bun.sleep(20);
         }
-        process.kill(-child.pid!, "SIGINT");
+        process.kill(-defined(child.pid), "SIGINT");
         expect(await exited).toBe(130);
         expect(existsSync(paths.lock)).toBe(false);
         expect(JSON.parse(readFileSync(paths.result, "utf-8"))).toEqual({
@@ -761,7 +789,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
           exitCode: 130,
         });
       } finally {
-        server.stop(true);
+        await server.stop(true);
       }
     }, 30_000);
 
@@ -782,15 +810,18 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
             platform: "linux",
             flags: [],
           },
-          (chunk) => (out += chunk),
+          (chunk) => {
+            out += chunk;
+          },
           {
             onSpawn: (child) => {
               void (async () => {
                 const deadline = Date.now() + 20_000;
-                while (
-                  !out.includes("fake installer started") &&
-                  Date.now() < deadline
-                ) {
+                for await (const _ of attempts(
+                  () =>
+                    !out.includes("fake installer started") &&
+                    Date.now() < deadline
+                )) {
                   await Bun.sleep(20);
                 }
                 child.kill("SIGKILL");
@@ -800,16 +831,16 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
         );
         expect(code).toBe(-1);
         expect(existsSync(paths.lock)).toBe(false);
-        expect(JSON.parse(readFileSync(paths.result, "utf-8")).exitCode).toBe(
-          -1
-        );
+        expect(
+          fields(JSON.parse(readFileSync(paths.result, "utf-8"))).exitCode
+        ).toBe(-1);
       } finally {
         if (saved === undefined) {
           delete process.env.PLANNOTATOR_INSTALL_SCRIPT_URL;
         } else {
           process.env.PLANNOTATOR_INSTALL_SCRIPT_URL = saved;
         }
-        server.stop(true);
+        await server.stop(true);
       }
     }, 30_000);
   }

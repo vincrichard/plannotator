@@ -1,3 +1,13 @@
+import { hasValue } from "@plannotator/core/project";
+import {
+  buildServeArgs,
+  buildServeOffArgs,
+  describeTailscaleFailure,
+  extractServeHttpsUrl,
+  runTailscale,
+  serveStatusProxy,
+  TAILSCALE_SERVE_TIMEOUT_MS,
+} from "@plannotator/shared/tailscale";
 /**
  * `--tailscale` session publishing (Bun CLI only).
  *
@@ -24,17 +34,6 @@
  *     (SIGKILL) or reboot — that is Tailscale's persistence model, and the
  *     warning names the cleanup command for that case too.
  */
-
-import {
-  buildServeArgs,
-  buildServeOffArgs,
-  checkServeStatusPort,
-  describeTailscaleFailure,
-  extractServeHttpsUrl,
-  runTailscale,
-  serveStatusProxy,
-  TAILSCALE_SERVE_TIMEOUT_MS,
-} from "@plannotator/shared/tailscale";
 import type { TailscaleRunner } from "@plannotator/shared/tailscale";
 
 import {
@@ -69,7 +68,7 @@ const warnLeakedMapping = (port: number): void => {
 };
 
 const cleanupAllServeMappings = (): void => {
-  for (const port of [...activePorts]) {
+  for (const port of activePorts) {
     if (runServeOff(port, cleanupRunner)) {
       activePorts.delete(port);
     } else {
@@ -90,16 +89,18 @@ const onSigHup = (): void => {
 
 /** Why publishing failed, for a caller that words it for its own screen (the Inbox's Settings). */
 export class TailscaleServeError extends Error {
+  readonly code:
+    | "unavailable"
+    | "malformed"
+    | "conflict"
+    | "serve_failed"
+    | "no_url";
   constructor(
-    readonly code:
-      | "unavailable"
-      | "malformed"
-      | "conflict"
-      | "serve_failed"
-      | "no_url",
+    code: "unavailable" | "malformed" | "conflict" | "serve_failed" | "no_url",
     message: string
   ) {
     super(message);
+    this.code = code;
     this.name = "TailscaleServeError";
   }
 }
@@ -175,7 +176,7 @@ export const enableTailscaleServe = (
     `${serve.stdout}\n${serve.stderr}`,
     httpsPort
   );
-  if (!url) {
+  if (!hasValue(url)) {
     // The mapping may exist even though we could not read a URL for our
     // port; take our own port back down rather than leak it.
     if (!runServeOff(httpsPort, run)) {
@@ -190,7 +191,7 @@ export const enableTailscaleServe = (
   // door, the window's owner-only listener), which check the tailnet name
   // themselves, so the window port's Host allowlist never learns it. The
   // Inbox takes its mapping down itself and installs its own exit handling.
-  if (options.persist) {
+  if (options.persist === true) {
     return { url };
   }
   // tailscale serve forwards the browser's Host (the MagicDNS name) to the

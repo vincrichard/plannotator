@@ -1,3 +1,6 @@
+import { fromCallback } from "@plannotator/ai/types";
+import type { InboxProjectRepo } from "@plannotator/core/inbox-types";
+import { hasValue } from "@plannotator/core/project";
 /**
  * Each Inbox project's git remote, so bare `#123` refs in its messages link to
  * the right forge (#1840).
@@ -13,8 +16,6 @@
  * fails or runs past the timeout: all null, cached like any answer until the
  * TTL runs out.
  */
-
-import type { InboxProjectRepo } from "@plannotator/core/inbox-types";
 import { parseRemoteHost, parseRemoteUrl } from "@plannotator/shared/repo";
 
 import { runtime } from "./git";
@@ -44,7 +45,7 @@ export const readInboxProjectRepo = async (
     }
     const url = result.stdout.trim();
     const display = parseRemoteUrl(url);
-    if (!display) {
+    if (!hasValue(display)) {
       return null;
     }
     return { display, host: parseRemoteHost(url) };
@@ -55,9 +56,9 @@ export const readInboxProjectRepo = async (
 
 export interface InboxRepoCache {
   /** The cached repo for a root (null when unknown or none); refreshes it in the background when missing or stale. */
-  get(root: string): InboxProjectRepo | null;
+  get: (root: string) => InboxProjectRepo | null;
   /** Resolve a root now (deduplicated while one is running); resolves once the cache holds the answer. */
-  refresh(root: string): Promise<InboxProjectRepo | null>;
+  refresh: (root: string) => Promise<InboxProjectRepo | null>;
 }
 
 export const createInboxRepoCache = (
@@ -71,7 +72,8 @@ export const createInboxRepoCache = (
 ): InboxRepoCache => {
   const ttlMs = options.ttlMs ?? INBOX_REPO_TTL_MS;
   const now = options.now ?? Date.now;
-  const read = options.read ?? ((root: string) => readInboxProjectRepo(root));
+  const read =
+    options.read ?? (async (root: string) => await readInboxProjectRepo(root));
   const maxConcurrent = Math.max(
     1,
     options.maxConcurrent ?? INBOX_REPO_MAX_CONCURRENT
@@ -88,7 +90,7 @@ export const createInboxRepoCache = (
   const limited = async (root: string): Promise<InboxProjectRepo | null> => {
     // A finished read hands its slot straight to the next waiter, so the count never overshoots.
     if (running >= maxConcurrent) {
-      await new Promise<void>((resolve) => {
+      await fromCallback((resolve) => {
         waiting.push(resolve);
       });
     } else {
@@ -97,19 +99,19 @@ export const createInboxRepoCache = (
     try {
       return await read(root);
     } finally {
-      const next = waiting.shift();
-      if (next) {
-        next();
+      const resume = waiting.shift();
+      if (resume) {
+        resume();
       } else {
         running -= 1;
       }
     }
   };
 
-  const refresh = (root: string): Promise<InboxProjectRepo | null> => {
+  const refresh = async (root: string): Promise<InboxProjectRepo | null> => {
     const inFlight = pending.get(root);
     if (inFlight) {
-      return inFlight;
+      return await inFlight;
     }
     const job = limited(root)
       .catch(() => null)
@@ -117,9 +119,11 @@ export const createInboxRepoCache = (
         entries.set(root, { repo, at: now() });
         return repo;
       })
-      .finally(() => pending.delete(root));
+      .finally(() => {
+        pending.delete(root);
+      });
     pending.set(root, job);
-    return job;
+    return await job;
   };
 
   return {

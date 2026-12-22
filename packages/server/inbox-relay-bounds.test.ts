@@ -54,5 +54,6 @@ test("a body within the bound is returned whole", async () => {
   const { stream } = counted(4, 1000);
   const bytes = await readRelayBody(new Response(stream), 10_000);
   expect(bytes?.length).toBe(4000);
-  expect((await readRelayBody(new Response(null), 10))?.length).toBe(0);
+  const result = await readRelayBody(new Response(null), 10);
+  expect(result?.length).toBe(0);
 });

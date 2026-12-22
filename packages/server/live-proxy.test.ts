@@ -1,3 +1,4 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 /**
  * Live app proxy contract (phase 1).
  *
@@ -8,11 +9,11 @@
  * fidelity (assets, encoded HTML, SSE, WebSocket), and the security posture
  * (loopback bind, Host validation, reserved namespace).
  */
-
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { attempts, inOrder, fromCallback } from "@plannotator/ai/types";
 
 import {
   LIVE_PROXY_BRIDGE_PATH,
@@ -25,6 +26,10 @@ import {
   startLiveAppProxy,
 } from "./live-proxy";
 import type { LiveAppProxy } from "./live-proxy";
+import { defined } from "./test-values";
+import { connectWithHeaders } from "./websocket";
+
+const { join } = nodePath;
 
 const INJECT_TAG = `<script src="${LIVE_PROXY_BRIDGE_PATH}"></script>`;
 const BRIDGE_BODY =
@@ -55,204 +60,246 @@ beforeAll(() => {
       upstreamHits.push(url.pathname);
 
       if (url.pathname === "/ws-echo") {
-        if (srv.upgrade(req, { data: { hits: 0 } })) {
-          return;
-        }
-        return new Response("not ws", { status: 400 });
+        return srv.upgrade(req, { data: { hits: 0 } })
+          ? undefined
+          : new Response("not ws", { status: 400 });
       }
 
-      switch (url.pathname) {
-        case "/": {
-          return new Response(HTML_PAGE, {
-            headers: { "Content-Type": "text/html; charset=utf-8" },
-          });
+      const servePage = async () => {
+        switch (url.pathname) {
+          case "/": {
+            return await Promise.resolve(
+              new Response(HTML_PAGE, {
+                headers: { "Content-Type": "text/html; charset=utf-8" },
+              })
+            );
+          }
+          case "/no-head": {
+            return await Promise.resolve(
+              new Response(NO_HEAD_PAGE, {
+                headers: { "Content-Type": "text/html" },
+              })
+            );
+          }
+          case "/chunked-head-open": {
+            // Splits the stream inside the <head ...> open tag.
+            const parts = [
+              "<html><hea",
+              'd data-x="1"><title>c</title></head><body>ok</body></html>',
+            ];
+            const stream = new ReadableStream<Uint8Array>({
+              async start(controller) {
+                for await (const part of inOrder(parts)) {
+                  controller.enqueue(new TextEncoder().encode(part));
+                  await Bun.sleep(10);
+                }
+                controller.close();
+              },
+            });
+            return await Promise.resolve(
+              new Response(stream, {
+                headers: { "Content-Type": "text/html" },
+              })
+            );
+          }
+          case "/chunked-head-close": {
+            // No head open tag; splits the stream inside the </head> marker.
+            const parts = ["<html>prefix</he", "ad><body>ok</body></html>"];
+            const stream = new ReadableStream<Uint8Array>({
+              async start(controller) {
+                for await (const part of inOrder(parts)) {
+                  controller.enqueue(new TextEncoder().encode(part));
+                  await Bun.sleep(10);
+                }
+                controller.close();
+              },
+            });
+            return await Promise.resolve(
+              new Response(stream, {
+                headers: { "Content-Type": "text/html" },
+              })
+            );
+          }
+          case "/banner-comment": {
+            // Codegen banner naming <head> inside a comment BEFORE the real
+            // head: injecting into the comment ships a bridge the browser
+            // never executes, and annotation breaks with no warning at all.
+            return await Promise.resolve(
+              new Response(BANNER_COMMENT_PAGE, {
+                headers: { "Content-Type": "text/html" },
+              })
+            );
+          }
+          case "/chunked-banner-comment": {
+            // The same banner, with the stream split inside the comment.
+            const parts = [
+              "<!-- do not edit <he",
+              "ad> by hand --><html><head><title>c</title></head><body>ok</body></html>",
+            ];
+            const stream = new ReadableStream<Uint8Array>({
+              async start(controller) {
+                for await (const part of inOrder(parts)) {
+                  controller.enqueue(new TextEncoder().encode(part));
+                  await Bun.sleep(10);
+                }
+                controller.close();
+              },
+            });
+            return await Promise.resolve(
+              new Response(stream, {
+                headers: { "Content-Type": "text/html" },
+              })
+            );
+          }
+          case "/uppercase-content-type": {
+            // Media types are case-insensitive: this is HTML.
+            return await Promise.resolve(
+              new Response(HTML_PAGE, {
+                headers: {
+                  "Content-Type": "TEXT/HTML; charset=UTF-8",
+                  "X-Frame-Options": "DENY",
+                },
+              })
+            );
+          }
+          case "/asset.js": {
+            recordedHeaders["asset-accept-encoding"] =
+              req.headers.get("accept-encoding");
+            return await Promise.resolve(
+              new Response("console.log('asset');", {
+                headers: {
+                  "Content-Type": "text/javascript",
+                  "X-Asset-Header": "kept",
+                },
+              })
+            );
+          }
+          case "/xfo-asset": {
+            // Non-HTML response that relies on X-Frame-Options: the proxy only
+            // strips anti-framing where it replaces it (HTML), so this must
+            // pass through with the app's protection intact.
+            return await Promise.resolve(
+              new Response('{"ok":true}', {
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-Frame-Options": "DENY",
+                },
+              })
+            );
+          }
+          case "/binary": {
+            return await Promise.resolve(
+              new Response(BINARY_BYTES, {
+                headers: { "Content-Type": "application/octet-stream" },
+              })
+            );
+          }
+          case "/csp": {
+            return await Promise.resolve(
+              new Response(HTML_PAGE, {
+                headers: {
+                  "Content-Type": "text/html",
+                  "Content-Security-Policy": "default-src 'self'",
+                  "Content-Security-Policy-Report-Only": "default-src 'none'",
+                  "X-Frame-Options": "DENY",
+                },
+              })
+            );
+          }
+          case "/gzip": {
+            const gzipped = Bun.gzipSync(new TextEncoder().encode(HTML_PAGE));
+            return await Promise.resolve(
+              new Response(gzipped, {
+                headers: {
+                  "Content-Type": "text/html",
+                  "Content-Encoding": "gzip",
+                  "Content-Length": String(gzipped.byteLength),
+                },
+              })
+            );
+          }
+          case "/sse": {
+            const stream = new ReadableStream<Uint8Array>({
+              async start(controller) {
+                controller.enqueue(new TextEncoder().encode("data: first\n\n"));
+                await Bun.sleep(150);
+                controller.enqueue(
+                  new TextEncoder().encode("data: second\n\n")
+                );
+                controller.close();
+              },
+            });
+            return await Promise.resolve(
+              new Response(stream, {
+                headers: {
+                  "Content-Type": "text/event-stream",
+                  "Cache-Control": "no-cache",
+                },
+              })
+            );
+          }
+          case "/headers": {
+            recordedHeaders["doc-host"] = req.headers.get("host");
+            recordedHeaders["doc-accept-encoding"] =
+              req.headers.get("accept-encoding");
+            recordedHeaders["doc-x-forwarded-host"] =
+              req.headers.get("x-forwarded-host");
+            recordedHeaders["doc-x-forwarded-proto"] =
+              req.headers.get("x-forwarded-proto");
+            return await Promise.resolve(
+              new Response("<html><head></head><body>h</body></html>", {
+                headers: { "Content-Type": "text/html" },
+              })
+            );
+          }
+          case "/redirect": {
+            return await Promise.resolve(
+              new Response(null, {
+                status: 302,
+                headers: {
+                  Location: `http://127.0.0.1:${srv.port}/after-redirect`,
+                },
+              })
+            );
+          }
+          case "/relative-redirect": {
+            return await Promise.resolve(
+              new Response(null, {
+                status: 302,
+                headers: { Location: "/after-redirect" },
+              })
+            );
+          }
+          case "/redirect-alt-spelling": {
+            // Upstream names its own origin with the OTHER loopback spelling
+            // (target is 127.0.0.1:<port>, Location says localhost:<port>).
+            return await Promise.resolve(
+              new Response(null, {
+                status: 302,
+                headers: {
+                  Location: `http://localhost:${srv.port}/after-redirect?x=1`,
+                },
+              })
+            );
+          }
+          case "/redirect-lookalike": {
+            // Another local service whose port merely EXTENDS the target port
+            // as a string prefix (5173 vs 51730): must pass through untouched.
+            return await Promise.resolve(
+              new Response(null, {
+                status: 302,
+                headers: { Location: `http://127.0.0.1:${srv.port}0/auth` },
+              })
+            );
+          }
+          default: {
+            return await Promise.resolve(
+              new Response("upstream 404", { status: 404 })
+            );
+          }
         }
-        case "/no-head": {
-          return new Response(NO_HEAD_PAGE, {
-            headers: { "Content-Type": "text/html" },
-          });
-        }
-        case "/chunked-head-open": {
-          // Splits the stream inside the <head ...> open tag.
-          const parts = [
-            "<html><hea",
-            'd data-x="1"><title>c</title></head><body>ok</body></html>',
-          ];
-          const stream = new ReadableStream<Uint8Array>({
-            async start(controller) {
-              for (const part of parts) {
-                controller.enqueue(new TextEncoder().encode(part));
-                await Bun.sleep(10);
-              }
-              controller.close();
-            },
-          });
-          return new Response(stream, {
-            headers: { "Content-Type": "text/html" },
-          });
-        }
-        case "/chunked-head-close": {
-          // No head open tag; splits the stream inside the </head> marker.
-          const parts = ["<html>prefix</he", "ad><body>ok</body></html>"];
-          const stream = new ReadableStream<Uint8Array>({
-            async start(controller) {
-              for (const part of parts) {
-                controller.enqueue(new TextEncoder().encode(part));
-                await Bun.sleep(10);
-              }
-              controller.close();
-            },
-          });
-          return new Response(stream, {
-            headers: { "Content-Type": "text/html" },
-          });
-        }
-        case "/banner-comment": {
-          // Codegen banner naming <head> inside a comment BEFORE the real
-          // head: injecting into the comment ships a bridge the browser
-          // never executes, and annotation breaks with no warning at all.
-          return new Response(BANNER_COMMENT_PAGE, {
-            headers: { "Content-Type": "text/html" },
-          });
-        }
-        case "/chunked-banner-comment": {
-          // The same banner, with the stream split inside the comment.
-          const parts = [
-            "<!-- do not edit <he",
-            "ad> by hand --><html><head><title>c</title></head><body>ok</body></html>",
-          ];
-          const stream = new ReadableStream<Uint8Array>({
-            async start(controller) {
-              for (const part of parts) {
-                controller.enqueue(new TextEncoder().encode(part));
-                await Bun.sleep(10);
-              }
-              controller.close();
-            },
-          });
-          return new Response(stream, {
-            headers: { "Content-Type": "text/html" },
-          });
-        }
-        case "/uppercase-content-type": {
-          // Media types are case-insensitive: this is HTML.
-          return new Response(HTML_PAGE, {
-            headers: {
-              "Content-Type": "TEXT/HTML; charset=UTF-8",
-              "X-Frame-Options": "DENY",
-            },
-          });
-        }
-        case "/asset.js": {
-          recordedHeaders["asset-accept-encoding"] =
-            req.headers.get("accept-encoding");
-          return new Response("console.log('asset');", {
-            headers: {
-              "Content-Type": "text/javascript",
-              "X-Asset-Header": "kept",
-            },
-          });
-        }
-        case "/xfo-asset": {
-          // Non-HTML response that relies on X-Frame-Options: the proxy only
-          // strips anti-framing where it replaces it (HTML), so this must
-          // pass through with the app's protection intact.
-          return new Response('{"ok":true}', {
-            headers: {
-              "Content-Type": "application/json",
-              "X-Frame-Options": "DENY",
-            },
-          });
-        }
-        case "/binary": {
-          return new Response(BINARY_BYTES, {
-            headers: { "Content-Type": "application/octet-stream" },
-          });
-        }
-        case "/csp": {
-          return new Response(HTML_PAGE, {
-            headers: {
-              "Content-Type": "text/html",
-              "Content-Security-Policy": "default-src 'self'",
-              "Content-Security-Policy-Report-Only": "default-src 'none'",
-              "X-Frame-Options": "DENY",
-            },
-          });
-        }
-        case "/gzip": {
-          const gzipped = Bun.gzipSync(new TextEncoder().encode(HTML_PAGE));
-          return new Response(gzipped, {
-            headers: {
-              "Content-Type": "text/html",
-              "Content-Encoding": "gzip",
-              "Content-Length": String(gzipped.byteLength),
-            },
-          });
-        }
-        case "/sse": {
-          const stream = new ReadableStream<Uint8Array>({
-            async start(controller) {
-              controller.enqueue(new TextEncoder().encode("data: first\n\n"));
-              await Bun.sleep(150);
-              controller.enqueue(new TextEncoder().encode("data: second\n\n"));
-              controller.close();
-            },
-          });
-          return new Response(stream, {
-            headers: {
-              "Content-Type": "text/event-stream",
-              "Cache-Control": "no-cache",
-            },
-          });
-        }
-        case "/headers": {
-          recordedHeaders["doc-host"] = req.headers.get("host");
-          recordedHeaders["doc-accept-encoding"] =
-            req.headers.get("accept-encoding");
-          recordedHeaders["doc-x-forwarded-host"] =
-            req.headers.get("x-forwarded-host");
-          recordedHeaders["doc-x-forwarded-proto"] =
-            req.headers.get("x-forwarded-proto");
-          return new Response("<html><head></head><body>h</body></html>", {
-            headers: { "Content-Type": "text/html" },
-          });
-        }
-        case "/redirect": {
-          return new Response(null, {
-            status: 302,
-            headers: {
-              Location: `http://127.0.0.1:${srv.port}/after-redirect`,
-            },
-          });
-        }
-        case "/relative-redirect": {
-          return new Response(null, {
-            status: 302,
-            headers: { Location: "/after-redirect" },
-          });
-        }
-        case "/redirect-alt-spelling": {
-          // Upstream names its own origin with the OTHER loopback spelling
-          // (target is 127.0.0.1:<port>, Location says localhost:<port>).
-          return new Response(null, {
-            status: 302,
-            headers: {
-              Location: `http://localhost:${srv.port}/after-redirect?x=1`,
-            },
-          });
-        }
-        case "/redirect-lookalike": {
-          // Another local service whose port merely EXTENDS the target port
-          // as a string prefix (5173 vs 51730): must pass through untouched.
-          return new Response(null, {
-            status: 302,
-            headers: { Location: `http://127.0.0.1:${srv.port}0/auth` },
-          });
-        }
-        default: {
-          return new Response("upstream 404", { status: 404 });
-        }
-      }
+      };
+      return await servePage();
     },
     websocket: {
       message(ws, raw) {
@@ -271,12 +318,13 @@ beforeAll(() => {
 
 afterAll(() => {
   proxy.stop();
-  upstream.stop(true);
+  void upstream.stop(true);
 });
 
 describe("live proxy: HTML injection", () => {
   test("injects exactly one bridge script tag immediately after the head open tag", async () => {
-    const html = await (await fetch(proxyUrl("/"))).text();
+    const response2 = await fetch(proxyUrl("/"));
+    const html = await response2.text();
     expect(html).toContain(INJECT_TAG);
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     expect(html.indexOf(`<head>${INJECT_TAG}`)).toBeGreaterThanOrEqual(0);
@@ -285,26 +333,30 @@ describe("live proxy: HTML injection", () => {
   });
 
   test("no head open tag: appends the tag at end of stream", async () => {
-    const html = await (await fetch(proxyUrl("/no-head"))).text();
+    const response3 = await fetch(proxyUrl("/no-head"));
+    const html = await response3.text();
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     // No <head> and no </head> in the document: tag lands at the end.
     expect(html).toBe(NO_HEAD_PAGE + INJECT_TAG);
   });
 
   test("head open tag split across chunks still injects once, after the tag", async () => {
-    const html = await (await fetch(proxyUrl("/chunked-head-open"))).text();
+    const response4 = await fetch(proxyUrl("/chunked-head-open"));
+    const html = await response4.text();
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     expect(html).toContain(`<head data-x="1">${INJECT_TAG}`);
   });
 
   test("</head> marker split across chunks injects before it (no head open tag)", async () => {
-    const html = await (await fetch(proxyUrl("/chunked-head-close"))).text();
+    const response5 = await fetch(proxyUrl("/chunked-head-close"));
+    const html = await response5.text();
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     expect(html).toContain(`${INJECT_TAG}</head>`);
   });
 
   test("a comment naming <head> before the real head does not capture the injection", async () => {
-    const html = await (await fetch(proxyUrl("/banner-comment"))).text();
+    const response6 = await fetch(proxyUrl("/banner-comment"));
+    const html = await response6.text();
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     // The tag lands after the REAL head open tag, not inside the banner.
     expect(html).toContain(`<html><head>${INJECT_TAG}`);
@@ -313,9 +365,8 @@ describe("live proxy: HTML injection", () => {
   });
 
   test("a comment split across chunks is still skipped whole", async () => {
-    const html = await (
-      await fetch(proxyUrl("/chunked-banner-comment"))
-    ).text();
+    const response7 = await fetch(proxyUrl("/chunked-banner-comment"));
+    const html = await response7.text();
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     expect(html).toContain(`<head>${INJECT_TAG}`);
     expect(html.indexOf(INJECT_TAG)).toBeGreaterThan(html.indexOf("-->"));
@@ -348,11 +399,10 @@ describe("live proxy: HTML injection", () => {
 describe("live proxy: header hygiene", () => {
   test("upstream sees its own Host, forwarded headers, and no Accept-Encoding on documents", async () => {
     recordedHeaders = {};
-    await (
-      await fetch(proxyUrl("/headers"), {
-        headers: { Accept: "text/html", "Accept-Encoding": "gzip, br" },
-      })
-    ).text();
+    const response8 = await fetch(proxyUrl("/headers"), {
+      headers: { Accept: "text/html", "Accept-Encoding": "gzip, br" },
+    });
+    await response8.text();
     expect(recordedHeaders["doc-host"]).toBe(`127.0.0.1:${upstream.port}`);
     expect(recordedHeaders["doc-accept-encoding"]).toBe("identity");
     expect(recordedHeaders["doc-x-forwarded-host"]).toBe(
@@ -363,11 +413,10 @@ describe("live proxy: header hygiene", () => {
 
   test("asset requests keep their Accept-Encoding", async () => {
     recordedHeaders = {};
-    await (
-      await fetch(proxyUrl("/asset.js"), {
-        headers: { Accept: "*/*", "Accept-Encoding": "gzip" },
-      })
-    ).text();
+    const response9 = await fetch(proxyUrl("/asset.js"), {
+      headers: { Accept: "*/*", "Accept-Encoding": "gzip" },
+    });
+    await response9.text();
     expect(recordedHeaders["asset-accept-encoding"]).toBe("gzip");
   });
 
@@ -413,7 +462,9 @@ describe("live proxy: passthrough fidelity", () => {
     expect(raw.body.byteLength).toBe(expected.byteLength);
     expect(Buffer.from(raw.body).equals(Buffer.from(expected))).toBe(true);
     // Decoded, it is the original page with no injected tag.
-    const decoded = new TextDecoder().decode(Bun.gunzipSync(raw.body));
+    const decoded = new TextDecoder().decode(
+      Bun.gunzipSync(new Uint8Array(raw.body))
+    );
     expect(decoded).toBe(HTML_PAGE);
     expect(decoded).not.toContain(INJECT_TAG);
   });
@@ -426,7 +477,7 @@ describe("live proxy: passthrough fidelity", () => {
 
   test("SSE: the first event is readable before the stream completes", async () => {
     const res = await fetch(proxyUrl("/sse"));
-    const reader = res.body!.getReader();
+    const reader = defined(res.body).getReader();
     const started = Date.now();
     const first = await reader.read();
     const firstLatency = Date.now() - started;
@@ -435,7 +486,7 @@ describe("live proxy: passthrough fidelity", () => {
     // well under that proves streaming (no full-body buffering).
     expect(firstLatency).toBeLessThan(140);
     let rest = "";
-    for (;;) {
+    for await (const _ of attempts(() => true)) {
       const { done, value } = await reader.read();
       if (done) {
         break;
@@ -484,22 +535,32 @@ describe("live proxy: WebSocket passthrough", () => {
   test("text and binary frames echo through; early messages are queued", async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${proxy.port}/ws-echo`);
     const received: (string | Uint8Array)[] = [];
-    const gotBoth = new Promise<void>((resolve, reject) => {
+    const gotBoth = fromCallback((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error("ws echo timed out"));
       }, 5000);
-      ws.addEventListener("message", async (event) => {
+      const receive = async (event: MessageEvent<unknown>) => {
         if (typeof event.data === "string") {
           received.push(event.data);
         } else if (event.data instanceof Blob) {
           received.push(new Uint8Array(await event.data.arrayBuffer()));
         } else {
-          received.push(new Uint8Array(event.data as ArrayBuffer));
+          if (
+            !(event.data instanceof ArrayBuffer) &&
+            !(event.data instanceof Uint8Array)
+          ) {
+            reject(new Error("Expected binary data"));
+            return;
+          }
+          received.push(new Uint8Array(event.data));
         }
         if (received.length === 2) {
           clearTimeout(timer);
           resolve();
         }
+      };
+      ws.addEventListener("message", (event) => {
+        void receive(event).catch(reject);
       });
       ws.addEventListener("error", () => {
         clearTimeout(timer);
@@ -514,10 +575,8 @@ describe("live proxy: WebSocket passthrough", () => {
     });
     await gotBoth;
     expect(received[0]).toBe("hello-through-proxy");
-    expect(
-      Buffer.from(received[1] as Uint8Array).equals(Buffer.from([9, 8, 7]))
-    ).toBe(true);
-    const closed = new Promise<void>((resolve) => {
+    expect(received[1]).toEqual(new Uint8Array([9, 8, 7]));
+    const closed = fromCallback((resolve) => {
       ws.addEventListener("close", () => {
         resolve();
       });
@@ -544,10 +603,10 @@ describe("live proxy: WebSocket passthrough", () => {
   });
 
   test("a WS upgrade with the proxy's own Origin still echoes through", async () => {
-    const ws = new WebSocket(`ws://127.0.0.1:${proxy.port}/ws-echo`, {
-      headers: { origin: `http://127.0.0.1:${proxy.port}` },
-    } as unknown as string[]);
-    const echoed = await new Promise<string>((resolve, reject) => {
+    const ws = connectWithHeaders(`ws://127.0.0.1:${proxy.port}/ws-echo`, {
+      origin: `http://127.0.0.1:${proxy.port}`,
+    });
+    const echoed = await fromCallback<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error("ws echo timed out"));
       }, 5000);
@@ -564,7 +623,7 @@ describe("live proxy: WebSocket passthrough", () => {
       });
     });
     expect(echoed).toBe("origin-ok");
-    const closed = new Promise<void>((resolve) => {
+    const closed = fromCallback((resolve) => {
       ws.addEventListener("close", () => {
         resolve();
       });
@@ -864,7 +923,7 @@ describe("live proxy: unit helpers", () => {
  * offsets, and return the reassembled output. Concatenating before decoding
  * matters: a cut can land inside a multi-byte character.
  */
-function runInjector(html: string, cuts: number[]): string {
+const runInjector = (html: string, cuts: number[]): string => {
   const injector = createHtmlInjector("<INJ>");
   const bytes = new TextEncoder().encode(html);
   const out: Uint8Array[] = [];
@@ -887,21 +946,21 @@ function runInjector(html: string, cuts: number[]): string {
     cursor += part.length;
   }
   return new TextDecoder().decode(merged);
-}
+};
 
 /** Minimal raw HTTP/1.1 client: needed to send a forged Host header and to
  * observe exact relayed bytes without fetch's transparent decompression. */
-function rawHttpRequest(
+const rawHttpRequest = async (
   port: number,
   requestLines: string[]
-): Promise<{ head: string; body: Uint8Array }> {
-  return new Promise((resolve, reject) => {
+): Promise<{ head: string; body: Uint8Array }> =>
+  await fromCallback((resolve, reject) => {
     const socket = connect(port, "127.0.0.1", () => {
       socket.write(`${requestLines.join("\r\n")}\r\n\r\n`);
     });
     const chunks: Buffer[] = [];
     socket.on("data", (chunk) => {
-      chunks.push(chunk);
+      chunks.push(Buffer.from(chunk));
       // Proactively close once a content-length body is complete: Bun keeps
       // the connection alive even when the client sent Connection: close.
       const all = Buffer.concat(chunks);
@@ -910,7 +969,7 @@ function rawHttpRequest(
         return;
       }
       const head = all.subarray(0, split).toString("utf-8").toLowerCase();
-      const match = /content-length: (\d+)/u.exec(head);
+      const match = /content-length: (?<capture1>\d+)/u.exec(head);
       if (match && all.length >= split + 4 + Number(match[1])) {
         socket.destroy();
       }
@@ -934,7 +993,7 @@ function rawHttpRequest(
       // Undo chunked transfer encoding when present so byte assertions see
       // the payload itself.
       if (head.includes("transfer-encoding: chunked")) {
-        body = decodeChunked(body);
+        body = new Uint8Array(decodeChunked(body));
       }
       resolve({ head, body });
     });
@@ -942,9 +1001,8 @@ function rawHttpRequest(
       socket.destroy();
     }, 2000);
   });
-}
 
-function decodeChunked(body: Uint8Array): Uint8Array {
+const decodeChunked = (body: Uint8Array): Uint8Array => {
   const parts: Uint8Array[] = [];
   let offset = 0;
   const buffer = Buffer.from(body);
@@ -972,4 +1030,4 @@ function decodeChunked(body: Uint8Array): Uint8Array {
     cursor += part.length;
   }
   return out;
-}
+};

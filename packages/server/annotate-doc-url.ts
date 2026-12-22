@@ -1,4 +1,6 @@
-import { dirname } from "node:path";
+import nodePath from "node:path";
+
+const { dirname } = nodePath;
 
 export const applyAnnotateDocSessionParams = (
   requestUrl: string,

@@ -14,20 +14,25 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { inOrder } from "@plannotator/ai/types";
 import { MAX_REVIEW_IMAGE_PREVIEW_BYTES } from "@plannotator/shared/diff-paths";
 import {
   inboxMessageImageRefs,
   readInboxMessageImage,
 } from "@plannotator/shared/inbox/message-images";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import { textValue, fields, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
@@ -39,7 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -127,31 +132,35 @@ const agent = async (server: InboxServer): Promise<Client> => {
   return client;
 };
 
-async function send(
+const send = async (
   client: Client,
   args: Record<string, unknown>
-): Promise<Record<string, any>> {
-  const result = (await client.callTool({
-    name: "send_message",
-    arguments: args,
-  })) as {
-    isError?: boolean;
-    content: { text: string }[];
-    structuredContent: Record<string, any>;
-  };
-  if (result.isError) {
-    throw new TypeError(result.content[0].text);
+): Promise<Record<string, unknown>> => {
+  const result = z
+    .looseObject({
+      isError: z.boolean().optional(),
+      content: z.looseObject({ text: z.string() }).array(),
+      structuredContent: z.record(z.string(), z.unknown()),
+    })
+    .parse(
+      await client.callTool({
+        name: "send_message",
+        arguments: args,
+      })
+    );
+  if (result.isError === true) {
+    throw new TypeError(defined(result.content[0]).text);
   }
   return result.structuredContent;
-}
+};
 
-const image = (
+const image = async (
   server: InboxServer,
   messageId: string,
   path: string,
   headers: Record<string, string> = {}
 ): Promise<Response> =>
-  fetch(
+  await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/messages/${messageId}/image?path=${encodeURIComponent(path)}`,
     { headers }
   );
@@ -189,19 +198,19 @@ test("an image the message shows serves from its project, typed by its bytes, wi
 
   const ok = await image(
     server,
-    sent.message_id,
+    textValue(sent.message_id),
     ".walkthrough/shots/after.png",
     { "Sec-Fetch-Site": "same-origin" }
   );
   expect(ok.status).toBe(200);
   expect(ok.headers.get("content-type")).toBe("image/png");
   expectGuardHeaders(ok);
-  expect(new Uint8Array(await ok.arrayBuffer())).toEqual(png());
+  expect(new Uint8Array(await ok.arrayBuffer())).toEqual(new Uint8Array(png()));
 
   // The content type is sniffed, never taken from the name.
   const sniffed = await image(
     server,
-    sent.message_id,
+    textValue(sent.message_id),
     ".walkthrough/shots/really-a-gif.png"
   );
   expect(sniffed.status).toBe(200);
@@ -210,7 +219,7 @@ test("an image the message shows serves from its project, typed by its bytes, wi
   // An <img> in raw HTML, with a query string, as the browser reads its src.
   const html = await image(
     server,
-    sent.message_id,
+    textValue(sent.message_id),
     "./.walkthrough/shots/after.png?v=2"
   );
   expect(html.status).toBe(200);
@@ -224,64 +233,61 @@ test("escapes, non-images, unreferenced paths, unknown messages and other sites 
     project_path: project,
     body: BODY,
   });
-  const id = sent.message_id as string;
+  const id = z.string().parse(sent.message_id);
 
   const up = await image(server, id, "../secret.png");
   expect(up.status).toBe(403);
-  expect(((await up.json()) as { code: string }).code).toBe("outside_project");
+  expect(z.looseObject({ code: z.string() }).parse(await up.json()).code).toBe(
+    "outside_project"
+  );
   expectGuardHeaders(up);
 
   const link = await image(server, id, ".walkthrough/shots/escape.png");
   expect(link.status).toBe(403);
-  expect(((await link.json()) as { code: string }).code).toBe(
-    "outside_project"
-  );
+  expect(
+    z.looseObject({ code: z.string() }).parse(await link.json()).code
+  ).toBe("outside_project");
 
   // A non-image: by its name before anything is read, and by its bytes.
-  expect((await image(server, id, ".walkthrough/notes.txt")).status).toBe(415);
-  expect((await image(server, id, ".walkthrough/shots/fake.png")).status).toBe(
-    415
-  );
+  const response2 = await image(server, id, ".walkthrough/notes.txt");
+  expect(response2.status).toBe(415);
+  const response3 = await image(server, id, ".walkthrough/shots/fake.png");
+  expect(response3.status).toBe(415);
 
   // A file in the project the body does not show cannot be probed.
   const unreferenced = await image(server, id, "packages/web/shots/home.png");
   expect(unreferenced.status).toBe(403);
-  expect(((await unreferenced.json()) as { code: string }).code).toBe(
-    "image_not_referenced"
+  expect(
+    z.looseObject({ code: z.string() }).parse(await unreferenced.json()).code
+  ).toBe("image_not_referenced");
+  const response4 = await image(
+    server,
+    id,
+    join(project, ".walkthrough/shots/after.png")
   );
-  expect(
-    (await image(server, id, join(project, ".walkthrough/shots/after.png")))
-      .status
-  ).toBe(403);
+  expect(response4.status).toBe(403);
 
-  expect(
-    (await image(server, id, ".walkthrough/shots/missing.png")).status
-  ).toBe(404);
+  const response5 = await image(server, id, ".walkthrough/shots/missing.png");
+  expect(response5.status).toBe(404);
   const unknown = await image(
     server,
     "msg_00000000000000000000000000",
     ".walkthrough/shots/after.png"
   );
   expect(unknown.status).toBe(404);
-  expect(((await unknown.json()) as { code: string }).code).toBe(
-    "message_not_found"
-  );
+  expect(
+    z.looseObject({ code: z.string() }).parse(await unknown.json()).code
+  ).toBe("message_not_found");
 
   // Another site, or another port on this machine, gets nothing.
-  expect(
-    (
-      await image(server, id, ".walkthrough/shots/after.png", {
-        "Sec-Fetch-Site": "cross-site",
-      })
-    ).status
-  ).toBe(403);
-  expect(
-    (
-      await image(server, id, ".walkthrough/shots/after.png", {
-        "Sec-Fetch-Site": "same-site",
-      })
-    ).status
-  ).toBe(403);
+  const response6 = await image(server, id, ".walkthrough/shots/after.png", {
+    "Sec-Fetch-Site": "cross-site",
+  });
+  expect(response6.status).toBe(403);
+  const response7 = await image(server, id, ".walkthrough/shots/after.png", {
+    "Sec-Fetch-Site": "same-site",
+  });
+  expect(response7.status).toBe(403);
   // A foreign Host never reaches the route (the Inbox's allowlist).
   const rebound = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/messages/${id}/image?path=${encodeURIComponent(".walkthrough/shots/after.png")}`,
@@ -300,24 +306,37 @@ test("relative paths start at the folder the agent sent from, still bounded by t
     project_path: join(project, "packages", "web"),
     body: "![home](shots/home.png)\n\n![root](../../.walkthrough/shots/after.png)\n\n![out](../../../secret.png)",
   });
-  expect(sent.project.root).toBe(project);
-  expect((await image(server, sent.message_id, "shots/home.png")).status).toBe(
-    200
+  expect(fields(sent.project).root).toBe(project);
+  const response8 = await image(
+    server,
+    textValue(sent.message_id),
+    "shots/home.png"
   );
-  expect(
-    (await image(server, sent.message_id, "../../.walkthrough/shots/after.png"))
-      .status
-  ).toBe(200);
-  expect(
-    (await image(server, sent.message_id, "../../../secret.png")).status
-  ).toBe(403);
+  expect(response8.status).toBe(200);
+  const response9 = await image(
+    server,
+    textValue(sent.message_id),
+    "../../.walkthrough/shots/after.png"
+  );
+  expect(response9.status).toBe(200);
+  const response10 = await image(
+    server,
+    textValue(sent.message_id),
+    "../../../secret.png"
+  );
+  expect(response10.status).toBe(403);
   // An absolute path inside the project works when the body names it.
   const absolute = join(project, ".walkthrough", "shots", "after.png");
   const second = await send(client, {
     project_path: project,
     body: `![abs](${absolute})`,
   });
-  expect((await image(server, second.message_id, absolute)).status).toBe(200);
+  const response11 = await image(
+    server,
+    textValue(second.message_id),
+    absolute
+  );
+  expect(response11.status).toBe(200);
 });
 
 test("the body's image references are read as the window renders them", () => {
@@ -328,7 +347,11 @@ test("the body's image references are read as the window renders them", () => {
       "Not an image: [link](five.png).",
     ].join("\n")
   );
-  expect([...refs].sort()).toEqual(["four.png", "one.png", "two&three.png"]);
+  expect([...refs].toSorted()).toEqual([
+    "four.png",
+    "one.png",
+    "two&three.png",
+  ]);
 });
 
 /** A PNG header claiming `width` x `height` pixels. */
@@ -352,19 +375,20 @@ test("a FIFO in the project is refused at once, never read (the Inbox does not h
   const started = Date.now();
   const answer = await image(
     server,
-    sent.message_id,
+    textValue(sent.message_id),
     ".walkthrough/shots/pipe.png",
     { "Sec-Fetch-Site": "same-origin" }
   );
   expect(answer.status).toBe(404);
-  expect(((await answer.json()) as { code: string }).code).toBe(
-    "image_missing"
-  );
+  expect(
+    z.looseObject({ code: z.string() }).parse(await answer.json()).code
+  ).toBe("image_missing");
   expect(Date.now() - started).toBeLessThan(5000);
   // The server still answers afterwards.
-  expect(
-    (await fetch(`http://127.0.0.1:${server.port}/api/inbox/health`)).status
-  ).toBe(200);
+  const response12 = await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/health`
+  );
+  expect(response12.status).toBe(200);
 });
 
 test("an absolute path through a symlinked prefix is judged by where it leads", async () => {
@@ -380,9 +404,12 @@ test("an absolute path through a symlinked prefix is judged by where it leads", 
     project_path: project,
     body: `![a](${spelled}) ![b](${escape}) ![c](${outside})`,
   });
-  expect((await image(server, sent.message_id, spelled)).status).toBe(200);
-  expect((await image(server, sent.message_id, escape)).status).toBe(403);
-  expect((await image(server, sent.message_id, outside)).status).toBe(403);
+  const response13 = await image(server, textValue(sent.message_id), spelled);
+  expect(response13.status).toBe(200);
+  const response14 = await image(server, textValue(sent.message_id), escape);
+  expect(response14.status).toBe(403);
+  const response15 = await image(server, textValue(sent.message_id), outside);
+  expect(response15.status).toBe(403);
 });
 
 test("the byte cap and the pixel cap are 413", async () => {
@@ -401,14 +428,17 @@ test("the byte cap and the pixel cap are 413", async () => {
   });
   const tooBig = await image(
     server,
-    sent.message_id,
+    textValue(sent.message_id),
     ".walkthrough/shots/big.png"
   );
   expect(tooBig.status).toBe(413);
   expectGuardHeaders(tooBig);
-  expect(
-    (await image(server, sent.message_id, ".walkthrough/shots/wide.png")).status
-  ).toBe(413);
+  const response16 = await image(
+    server,
+    textValue(sent.message_id),
+    ".walkthrough/shots/wide.png"
+  );
+  expect(response16.status).toBe(413);
 });
 
 test("a percent-encoded src falls back to the decoded name; an SVG is image/svg+xml under the sandbox CSP; HEAD and 405", async () => {
@@ -423,7 +453,7 @@ test("a percent-encoded src falls back to the decoded name; an SVG is image/svg+
     project_path: project,
     body: "![s](.walkthrough/shots/my%20shot.png) ![f](.walkthrough/shots/flow.svg) ![a](.walkthrough/shots/after.png)",
   });
-  const id = sent.message_id as string;
+  const id = z.string().parse(sent.message_id);
 
   const decoded = await image(server, id, ".walkthrough/shots/my%20shot.png");
   expect(decoded.status).toBe(200);
@@ -440,7 +470,8 @@ test("a percent-encoded src falls back to the decoded name; an SVG is image/svg+
   const head = await fetch(url, { method: "HEAD" });
   expect(head.status).toBe(200);
   expect(head.headers.get("content-type")).toBe("image/png");
-  expect((await head.arrayBuffer()).byteLength).toBe(0);
+  const payload = await head.arrayBuffer();
+  expect(payload.byteLength).toBe(0);
   const posted = await fetch(url, { method: "POST" });
   expect(posted.status).toBe(405);
   expectGuardHeaders(posted);
@@ -455,12 +486,14 @@ test("a base_path gone by serve time, or outside the project, falls back to the 
     project_path: sub,
     body: "![a](.walkthrough/shots/after.png)",
   });
-  expect(server.store.message(sent.message_id)?.base_path).toBe(sub);
+  expect(server.store.message(textValue(sent.message_id))?.base_path).toBe(sub);
   rmSync(sub, { recursive: true, force: true });
-  expect(
-    (await image(server, sent.message_id, ".walkthrough/shots/after.png"))
-      .status
-  ).toBe(200);
+  const response17 = await image(
+    server,
+    textValue(sent.message_id),
+    ".walkthrough/shots/after.png"
+  );
+  expect(response17.status).toBe(200);
   // A base_path outside the project (a record no send writes) is never used.
   const result = readInboxMessageImage({
     body: "![a](.walkthrough/shots/after.png)",

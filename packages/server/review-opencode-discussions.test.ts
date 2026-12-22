@@ -1,9 +1,14 @@
 import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder } from "@plannotator/ai/types";
 
 import { startReviewServer } from "./review";
+import { fields } from "./test-values";
+
+const { join } = nodePath;
 
 test("embedded OpenCode reviews use their explicit parent and fail closed without one", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "plannotator-opencode-discussion-"));
@@ -14,7 +19,7 @@ test("embedded OpenCode reviews use their explicit parent and fail closed withou
     process.env.PLANNOTATOR_DISCUSSION_PROVIDER = "codex";
     process.env.PLANNOTATOR_DISCUSSION_SESSION_ID =
       "11111111-1111-4111-8111-111111111111";
-    for (const sessionId of ["ses_launchingSession", ""]) {
+    for await (const sessionId of inOrder(["ses_launchingSession", ""])) {
       const server = await startReviewServer({
         rawPatch: "",
         gitRef: "HEAD",
@@ -24,9 +29,8 @@ test("embedded OpenCode reviews use their explicit parent and fail closed withou
         opencodeSessionId: sessionId,
       });
       try {
-        const snapshot = await (
-          await fetch(`${server.url}/api/review-discussions`)
-        ).json();
+        const response = await fetch(`${server.url}/api/review-discussions`);
+        const snapshot = fields(await response.json());
         expect(snapshot.supported).toBe(true);
         expect(snapshot.available).toBe(Boolean(sessionId));
         if (sessionId) {
@@ -48,7 +52,7 @@ test("embedded OpenCode reviews use their explicit parent and fail closed withou
       "PLANNOTATOR_DISCUSSION_SESSION_ID",
     ]) {
       if (before[key] === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
         process.env[key] = before[key];
       }

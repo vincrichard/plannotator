@@ -56,11 +56,15 @@ export const transformSeverityFindings = (
 ): ReviewAnnotationInput[] =>
   findings.map((f) => {
     const rawFile = typeof f.file === "string" ? f.file : "";
-    const filePath = rawFile
-      ? pathTransform
-        ? pathTransform(toRelativePath(rawFile, cwd))
-        : toRelativePath(rawFile, cwd)
-      : "";
+    const filePath = (() => {
+      if (rawFile) {
+        if (pathTransform) {
+          return pathTransform(toRelativePath(rawFile, cwd));
+        }
+        return toRelativePath(rawFile, cwd);
+      }
+      return "";
+    })();
     const placement = classifyFindingPlacement(filePath, f.line, f.end_line);
     return {
       source,

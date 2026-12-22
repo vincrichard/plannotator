@@ -19,10 +19,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import nodePath from "node:path";
+
+import { fromCallback, attempts } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startReviewServer } from "./review";
+import { defined, rows, fields } from "./test-values";
 import { getVcsContext } from "./vcs";
+
+const { delimiter, join } = nodePath;
 
 const PARENT_ID = "11111111-1111-4111-8111-111111111111";
 const FORK_ID = "22222222-2222-4222-8222-222222222222";
@@ -55,7 +61,7 @@ const savedEnv = Object.fromEntries(
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
@@ -73,7 +79,7 @@ const tempDir = (): string => {
 
 /** A launching Claude session whose fork answers once and records its input. */
 const launchFromClaude = (): {
-  asked(): { prompt: string; cwd: string; args: string[] };
+  asked: () => { prompt: string; cwd: string; args: string[] };
 } => {
   const root = tempDir();
   const record = join(root, "asked.json");
@@ -98,16 +104,25 @@ process.stdin.on('data', chunk => { prompt += chunk; }).on('end', () => {
   process.env.PLANNOTATOR_DISCUSSION_SESSION_ID = PARENT_ID;
   process.env.PLANNOTATOR_REMOTE = "0";
   delete process.env.PLANNOTATOR_AI;
-  return { asked: () => JSON.parse(readFileSync(record, "utf-8")) };
+  return {
+    asked: () =>
+      z
+        .object({
+          prompt: z.string(),
+          cwd: z.string(),
+          args: z.array(z.string()),
+        })
+        .parse(JSON.parse(readFileSync(record, "utf-8"))),
+  };
 };
 
 type Server = Awaited<ReturnType<typeof startReviewServer>>;
 type ServerOptions = Parameters<typeof startReviewServer>[0];
 
-const startPatchReview = (
+const startPatchReview = async (
   extra: Partial<ServerOptions> = {}
 ): Promise<Server> =>
-  startReviewServer({
+  await startReviewServer({
     rawPatch: PATCH,
     gitRef: "reading.diff",
     diffType: "static-patch",
@@ -116,13 +131,14 @@ const startPatchReview = (
     ...extra,
   });
 
-const discussionsOf = async (server: Server) =>
-  await (await fetch(`${server.url}/api/review-discussions`)).json();
+const discussionsOf = async (server: Server) => {
+  const response3 = await fetch(`${server.url}/api/review-discussions`);
+  return fields(await response3.json());
+};
 
 const ask = async (server: Server, body: Record<string, unknown> = {}) => {
-  const { serverSession, snapshotId } = await (
-    await fetch(`${server.url}/api/diff`)
-  ).json();
+  const response = await fetch(`${server.url}/api/diff`);
+  const { serverSession, snapshotId } = fields(await response.json());
   const created = await fetch(`${server.url}/api/review-discussions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -135,12 +151,12 @@ const ask = async (server: Server, body: Record<string, unknown> = {}) => {
       ...body,
     }),
   });
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+  for await (const _ of attempts((attempt) => attempt < 200)) {
     const { threads } = await discussionsOf(server);
-    if (threads[0] && threads[0].status !== "answering") {
-      return { status: created.status, thread: threads[0] };
+    if (rows(threads)[0] && defined(rows(threads)[0]).status !== "answering") {
+      return { status: created.status, thread: rows(threads)[0] };
     }
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       setTimeout(resolve, 25);
     });
   }
@@ -149,17 +165,17 @@ const ask = async (server: Server, body: Record<string, unknown> = {}) => {
   );
 };
 
+const availability = async (server: Server) => {
+  const { supported, available, provider, reason } =
+    await discussionsOf(server);
+  return { supported, available, provider, reason };
+};
+
 describe("static patch review discussions", () => {
   test("reports the same availability as a git review launched from the same session", async () => {
     const repo = tempDir();
     expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
     const gitContext = await getVcsContext(repo, "git");
-
-    const availability = async (server: Server) => {
-      const { supported, available, provider, reason } =
-        await discussionsOf(server);
-      return { supported, available, provider, reason };
-    };
     const compare = async () => {
       const gitReview = await startReviewServer({
         rawPatch: PATCH,
@@ -206,9 +222,9 @@ describe("static patch review discussions", () => {
     try {
       const { status, thread } = await ask(server);
       expect(status).toBe(201);
-      expect(thread.status).toBe("answered");
+      expect(defined(thread).status).toBe("answered");
       expect(
-        thread.messages.map((message: { role: string; text: string }) => [
+        rows(defined(thread).messages).map((message) => [
           message.role,
           message.text,
         ])
@@ -239,7 +255,8 @@ describe("static patch review discussions", () => {
       patchBacking: { kind: "checkout", root: checkout },
     });
     try {
-      const diff = await (await fetch(`${server.url}/api/diff`)).json();
+      const response2 = await fetch(`${server.url}/api/diff`);
+      const diff = fields(await response2.json());
       // agentCwd is what turns on open-in-app and the other live-workspace actions.
       expect(diff.agentCwd).toBeUndefined();
       await ask(server);

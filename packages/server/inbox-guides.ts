@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Plannotator Inbox: guided reviews from agents (PLAN step 5; owner Q6: code
  * diffs only, in Plannotator's portable format as it is).
@@ -21,8 +22,6 @@
  * The diff is the one the agent sent, never re-read from a working tree
  * (adr/decisions/007-portable-guided-reviews-20260815.md).
  */
-
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -37,6 +36,7 @@ import {
   GUIDE_SCHEMA_JSON,
 } from "@plannotator/core/guide-prompt";
 import type { InboxGuideRef } from "@plannotator/core/inbox-types";
+import { hasValue, requireRecord, required } from "@plannotator/core/project";
 import {
   checkServerSession,
   INBOX_SERVER_SESSION_MISMATCH_ERROR,
@@ -59,8 +59,8 @@ import {
   ok,
   sendAgentMessage,
   sendProject,
-} from "./inbox-mcp";
-import type { InboxMcpContext } from "./inbox-mcp";
+} from "./inbox-mcp-tools";
+import type { InboxMcpContext } from "./inbox-mcp-tools";
 
 /** How to read the diff to send as `patch` (Workspaces' local-diff steps, for this machine). */
 export const GUIDE_DIFF_STEPS =
@@ -202,6 +202,9 @@ export const checkInboxGuide = (
     : { ok: false, error: built.error };
 };
 
+const text = (value: unknown) =>
+  typeof value === "string" ? value : JSON.stringify(value ?? null);
+
 /**
  * The hash of what the agent sent, as given: the snapshot, or the guide and
  * the patch. A retry is the same input; the built snapshot is not, because
@@ -212,8 +215,6 @@ export const inboxGuideInputHash = (input: {
   guide?: unknown;
   patch?: string | undefined;
 }): string => {
-  const text = (value: unknown) =>
-    typeof value === "string" ? value : JSON.stringify(value ?? null);
   const sent =
     input.snapshot === undefined
       ? ["guide", text(input.guide), input.patch ?? ""]
@@ -226,19 +227,19 @@ export const describeInboxGuide = (
   snapshot: GuideSnapshot,
   inputSha256: string
 ): { text: string; ref: InboxGuideRef } => {
-  const text = JSON.stringify(snapshot);
+  const content = JSON.stringify(snapshot);
   const files = parseDiffToFiles(snapshot.review.rawPatch);
   const ref: InboxGuideRef = {
-    sha256: createHash("sha256").update(text, "utf-8").digest("hex"),
+    sha256: createHash("sha256").update(content, "utf-8").digest("hex"),
     input_sha256: inputSha256,
-    bytes: Buffer.byteLength(text, "utf-8"),
+    bytes: Buffer.byteLength(content, "utf-8"),
     title: snapshot.guide.title,
     sections: snapshot.guide.sections.length,
     files: files.length,
     additions: files.reduce((n, f) => n + f.additions, 0),
     deletions: files.reduce((n, f) => n + f.deletions, 0),
   };
-  return { text, ref };
+  return { text: content, ref };
 };
 
 const JSON_HEADERS = {
@@ -263,19 +264,21 @@ export const inboxGuideRoute = async (
   serverSession: string
 ): Promise<Response | null> => {
   const answer = (body: unknown, status = 200) =>
-    new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+    Response.json(body, { status, headers: JSON_HEADERS });
   const reviewedMatch =
-    /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide\/reviewed$/u.exec(path);
+    /^\/api\/inbox\/messages\/(?<capture1>[A-Za-z0-9_]+)\/guide\/reviewed$/u.exec(
+      path
+    );
   if (reviewedMatch) {
     if (req.method !== "POST") {
       return answer({ error: "Use POST." }, 405);
     }
     let body: Record<string, unknown>;
     try {
-      const value = await req.json();
+      const value: unknown = await req.json();
       body =
-        value && typeof value === "object" && !Array.isArray(value)
-          ? (value as Record<string, unknown>)
+        hasValue(value) && typeof value === "object" && !Array.isArray(value)
+          ? requireRecord(value)
           : {};
     } catch {
       return answer(
@@ -292,7 +295,10 @@ export const inboxGuideRoute = async (
     try {
       return answer({
         message_id: reviewedMatch[1],
-        reviewed: store.saveGuideReviewed(reviewedMatch[1]!, body.reviewed),
+        reviewed: store.saveGuideReviewed(
+          required(reviewedMatch[1]),
+          body.reviewed
+        ),
       });
     } catch (error) {
       if (!(error instanceof InboxError)) {
@@ -305,14 +311,15 @@ export const inboxGuideRoute = async (
       );
     }
   }
-  const match = /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide$/u.exec(path);
+  const match =
+    /^\/api\/inbox\/messages\/(?<capture1>[A-Za-z0-9_]+)\/guide$/u.exec(path);
   if (!match) {
     return null;
   }
   if (req.method !== "GET") {
     return answer({ error: "Use GET." }, 405);
   }
-  const message = store.message(match[1]!);
+  const message = store.message(required(match[1]));
   if (!message) {
     return answer(
       { error: "No such message.", code: "message_not_found" },
@@ -328,16 +335,16 @@ export const inboxGuideRoute = async (
       404
     );
   }
-  let text: string | null = null;
+  let content: string | null = null;
   try {
-    text = readFileSync(
+    content = readFileSync(
       inboxBlobPath(store.dir, message.guide.sha256),
       "utf-8"
     );
   } catch {
     // Gone from the store (or not a blob hash): answered as missing below.
   }
-  if (text === null) {
+  if (content === null) {
     return answer(
       {
         error: "The guided review is missing from the store.",
@@ -347,7 +354,7 @@ export const inboxGuideRoute = async (
     );
   }
   return new Response(
-    `{"message_id":${JSON.stringify(message.id)},"guide":${JSON.stringify(message.guide)},"snapshot":${text}}`,
+    `{"message_id":${JSON.stringify(message.id)},"guide":${JSON.stringify(message.guide)},"snapshot":${content}}`,
     { headers: JSON_HEADERS }
   );
 };
@@ -371,18 +378,17 @@ export const registerInboxGuideTools = (
       },
     },
     async () =>
-      ok(
-        "The guided-review method, the guide's shape, how to read the diff, the rules and a worked submit_guide call.",
-        {
-          methodology: GUIDE_REVIEW_PROMPT,
-          output_schema: JSON.parse(GUIDE_SCHEMA_JSON) as Record<
-            string,
-            unknown
-          >,
-          diff_steps: GUIDE_DIFF_STEPS,
-          rules: GUIDE_RULES,
-          example: GUIDE_BRIEF_EXAMPLE,
-        }
+      await Promise.resolve(
+        ok(
+          "The guided-review method, the guide's shape, how to read the diff, the rules and a worked submit_guide call.",
+          {
+            methodology: GUIDE_REVIEW_PROMPT,
+            output_schema: requireRecord(JSON.parse(GUIDE_SCHEMA_JSON)),
+            diff_steps: GUIDE_DIFF_STEPS,
+            rules: GUIDE_RULES,
+            example: GUIDE_BRIEF_EXAMPLE,
+          }
+        )
       )
   );
 
@@ -438,12 +444,12 @@ export const registerInboxGuideTools = (
           checked.snapshot,
           inboxGuideInputHash(input)
         );
-        const body = input.body?.trim()
+        const body = hasValue(input.body?.trim())
           ? input.body
           : checked.snapshot.guide.intent;
         const subject =
           input.subject ??
-          (input.body?.trim()
+          (hasValue(input.body?.trim())
             ? undefined
             : `Guided review: ${described.ref.title}`);
         const sent = await sendAgentMessage(
@@ -466,7 +472,7 @@ export const registerInboxGuideTools = (
           context.store.message(String(sent.structured.message_id))?.guide ??
           described.ref;
         return ok(
-          `${sent.replayed ? "Already sent" : "Sent"} the guided review "${guide.title}" (${guide.sections} section${guide.sections === 1 ? "" : "s"}, ${guide.files} file${guide.files === 1 ? "" : "s"}) to the Plannotator Inbox (thread ${sent.structured.thread_id}, ${sent.structured.url}). ${callerWakes(ctx) ? INBOX_REPLY_ARRIVES_TEXT : "Call wait_for_reply with this thread_id for the person's answer."}`,
+          `${sent.replayed ? "Already sent" : "Sent"} the guided review "${guide.title}" (${guide.sections} section${guide.sections === 1 ? "" : "s"}, ${guide.files} file${guide.files === 1 ? "" : "s"}) to the Plannotator Inbox (thread ${String(sent.structured.thread_id)}, ${String(sent.structured.url)}). ${callerWakes(ctx) ? INBOX_REPLY_ARRIVES_TEXT : "Call wait_for_reply with this thread_id for the person's answer."}`,
           { ...sent.structured, guide }
         );
       })

@@ -1,8 +1,10 @@
 import { describe, expect, mock, test } from "bun:test";
 
 import { decompress } from "@plannotator/shared/compress";
+import { z } from "zod";
 
 import { generateRemoteShareUrl, writeRemoteShareLink } from "./share-url";
+import { textValue, defined } from "./test-values";
 
 describe("generateRemoteShareUrl", () => {
   test("keeps markdown remote shares hash-based", async () => {
@@ -12,27 +14,28 @@ describe("generateRemoteShareUrl", () => {
     );
     expect(url.startsWith("https://share.example.test/#")).toBe(true);
 
-    const payload = (await decompress(url.split("#")[1])) as {
-      p: string;
-      a: unknown[];
-    };
+    const payload = z
+      .looseObject({ p: z.string(), a: z.unknown().array() })
+      .parse(await decompress(defined(url.split("#")[1])));
     expect(payload).toEqual({ p: "# Plan", a: [] });
   });
 
   test("uses encrypted paste links for raw HTML remote shares", async () => {
-    const fetchImpl = mock(
-      async (url: string | URL | Request, init?: RequestInit) => {
-        expect(String(url)).toBe("https://paste.example.test/api/paste");
+    const fetchImpl = Object.assign(
+      mock(async (url: string | URL | Request, init?: RequestInit) => {
+        expect(url instanceof Request ? url.url : String(url)).toBe(
+          "https://paste.example.test/api/paste"
+        );
         expect(init?.method).toBe("POST");
         expect(init?.headers).toEqual({ "Content-Type": "application/json" });
-        const body = JSON.parse(String(init?.body)) as { data?: unknown };
+        const body = z
+          .looseObject({ data: z.string() })
+          .parse(JSON.parse(textValue(init?.body)));
         expect(typeof body.data).toBe("string");
-        return new Response(JSON.stringify({ id: "abc123" }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-    ) as typeof fetch;
+        return await Promise.resolve(Response.json({ id: "abc123" }));
+      }),
+      { preconnect: fetch.preconnect }
+    );
 
     const url = await generateRemoteShareUrl("", "https://share.example.test", {
       rawHtml: "<!doctype html><h1>Hello</h1>",
@@ -47,17 +50,22 @@ describe("generateRemoteShareUrl", () => {
   });
 
   test("warns instead of silently dropping raw HTML remote share failures", async () => {
-    const fetchImpl = mock(
-      async () =>
-        new Response(
-          JSON.stringify({ error: "Payload too large (max 5 MB encrypted)" }),
-          {
-            status: 413,
-            headers: { "Content-Type": "application/json" },
-          }
-        )
-    ) as typeof fetch;
-    const originalWrite = process.stderr.write;
+    const fetchImpl = Object.assign(
+      mock(
+        async () =>
+          await Promise.resolve(
+            Response.json(
+              { error: "Payload too large (max 5 MB encrypted)" },
+              { status: 413 }
+            )
+          )
+      ),
+      { preconnect: fetch.preconnect }
+    );
+    const originalWrite = Object.getOwnPropertyDescriptor(
+      process.stderr,
+      "write"
+    );
     let stderr = "";
     process.stderr.write = (chunk: string | Uint8Array) => {
       stderr += String(chunk);
@@ -77,7 +85,11 @@ describe("generateRemoteShareUrl", () => {
         }
       );
     } finally {
-      process.stderr.write = originalWrite;
+      if (originalWrite) {
+        Object.defineProperty(process.stderr, "write", originalWrite);
+      } else {
+        Reflect.deleteProperty(process.stderr, "write");
+      }
     }
 
     expect(stderr).toContain(

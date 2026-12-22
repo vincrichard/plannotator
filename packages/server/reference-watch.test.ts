@@ -11,13 +11,19 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder, attempts, fromCallback } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
+import { z } from "zod";
 
 import {
   createExactFileWatchListener,
   handleFileBrowserFilesStream,
   isFileBrowserWatchIgnoredPath,
 } from "./reference-watch";
+
+const { basename, dirname, join } = nodePath;
 
 const tempDirs: string[] = [];
 const WATCH_READY_MS = 250;
@@ -30,14 +36,14 @@ const makeTempDir = (prefix: string): string => {
 };
 
 interface SSEEvent {
-  type?: string;
-  dirPath?: string;
-  reason?: string;
+  type?: string | undefined;
+  dirPath?: string | undefined;
+  reason?: string | undefined;
 }
 
 interface SSECollector {
-  next(timeoutMs?: number): Promise<SSEEvent>;
-  close(): Promise<void>;
+  next: (timeoutMs?: number) => Promise<SSEEvent>;
+  close: () => Promise<void>;
 }
 
 const collectSSE = (response: Response): SSECollector => {
@@ -52,7 +58,7 @@ const collectSSE = (response: Response): SSECollector => {
 
   const pump = async () => {
     try {
-      while (true) {
+      for await (const _ of attempts(() => true)) {
         const result = await reader.read();
         if (result.done) {
           break;
@@ -64,10 +70,16 @@ const collectSSE = (response: Response): SSECollector => {
           const line = block
             .split("\n")
             .find((item) => item.startsWith("data: "));
-          if (!line) {
+          if (!hasValue(line)) {
             continue;
           }
-          const event = JSON.parse(line.slice("data: ".length)) as SSEEvent;
+          const event = z
+            .looseObject({
+              type: z.string().optional(),
+              dirPath: z.string().optional(),
+              reason: z.string().optional(),
+            })
+            .parse(JSON.parse(line.slice("data: ".length)));
           const waiter = waiters.shift();
           if (waiter) {
             waiter(event);
@@ -83,19 +95,18 @@ const collectSSE = (response: Response): SSECollector => {
   void pump();
 
   return {
-    next(timeoutMs = EVENT_TIMEOUT_MS) {
+    async next(timeoutMs = EVENT_TIMEOUT_MS) {
       const event = events.shift();
       if (event) {
-        return Promise.resolve(event);
+        return await Promise.resolve(event);
       }
-      return new Promise<SSEEvent>((resolve, reject) => {
-        let timeout: ReturnType<typeof setTimeout>;
+      return await fromCallback<SSEEvent>((resolve, reject) => {
         const waiter = (nextEvent: SSEEvent) => {
           clearTimeout(timeout);
           resolve(nextEvent);
         };
         waiters.push(waiter);
-        timeout = setTimeout(() => {
+        const timeout = setTimeout(() => {
           const index = waiters.indexOf(waiter);
           if (index !== -1) {
             waiters.splice(index, 1);
@@ -104,8 +115,8 @@ const collectSSE = (response: Response): SSECollector => {
         }, timeoutMs);
       });
     },
-    close() {
-      return reader.cancel();
+    async close() {
+      await reader.cancel();
     },
   };
 };
@@ -117,7 +128,7 @@ const readSSEEvents = async (
   const collector = collectSSE(response);
   const events: SSEEvent[] = [];
   try {
-    while (events.length < count) {
+    for await (const _ of attempts(() => events.length < count)) {
       events.push(await collector.next());
     }
     return events;
@@ -144,7 +155,9 @@ const expectNoEvent = async (
   }
 };
 
-const waitForWatcher = (): Promise<void> => Bun.sleep(WATCH_READY_MS);
+const waitForWatcher = async (): Promise<void> => {
+  await Bun.sleep(WATCH_READY_MS);
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -198,11 +211,15 @@ describe("handleFileBrowserFilesStream", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/event-stream");
-    expect(events.map((event) => [event.type, event.dirPath]).sort()).toEqual(
+    expect(
+      events
+        .map((event) => [event.type, event.dirPath])
+        .toSorted((a, b) => String(a).localeCompare(String(b)))
+    ).toEqual(
       [
         ["ready", first],
         ["ready", second],
-      ].sort()
+      ].toSorted((a, b) => String(a).localeCompare(String(b)))
     );
   });
 
@@ -315,7 +332,7 @@ describe("handleFileBrowserFilesStream", () => {
     try {
       await collector.next();
       await waitForWatcher();
-      for (const content of ["first", "second"]) {
+      for await (const content of inOrder(["first", "second"])) {
         const replacement = join(root, `plan-${content}.tmp`);
         writeFileSync(replacement, content);
         renameSync(replacement, target);
@@ -468,11 +485,11 @@ describe("handleFileBrowserFilesStream", () => {
     const listener = createExactFileWatchListener(root, target, () => {
       changes += 1;
     });
-    const hostileName = {
+    const hostileName = Object.assign(Buffer.alloc(0), {
       toString: () => {
         throw new Error("unreadable filename");
       },
-    } as unknown as string;
+    });
 
     // Bun on Linux reports undefined (not null) for events on the watched directory.
     expect(() => {

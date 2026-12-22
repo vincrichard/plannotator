@@ -7,16 +7,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue } from "@plannotator/core/project";
 import {
   BUILTIN_DEFAULT_ID,
   BUILTIN_DEFAULT_PROFILE,
 } from "@plannotator/shared/review-profiles";
-import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles";
 
 import {
-  discoverCuratedSkills,
   discoverSkills,
   enableReviewSkill,
   listAllSkills,
@@ -31,6 +30,9 @@ import {
   SKILL_CONTENT_HEAD_BYTES,
   stripFrontmatter,
 } from "./review-skill-loader";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 // Launch-time resolution used by review.ts / server-review.ts. Tested directly so
 // both runtimes' resolution stays pinned without standing up a full review server.
@@ -81,7 +83,7 @@ const setEnv = (key: string, value: string | undefined) => {
     savedEnv[key] = process.env[key];
   }
   if (value === undefined) {
-    delete process.env[key];
+    Reflect.deleteProperty(process.env, key);
   } else {
     process.env[key] = value;
   }
@@ -126,13 +128,13 @@ beforeEach(() => {
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
   }
   for (const key of Object.keys(savedEnv)) {
-    delete savedEnv[key];
+    Reflect.deleteProperty(savedEnv, key);
   }
   rmSync(join(home, ".."), { recursive: true, force: true });
 });
@@ -149,7 +151,7 @@ describe("discoverSkills — root resolution", () => {
 
     const names = discoverSkills()
       .map((s) => s.name)
-      .sort();
+      .toSorted();
     expect(names).toEqual(["claude-skill", "codex-skill", "universal-skill"]);
   });
 
@@ -159,7 +161,9 @@ describe("discoverSkills — root resolution", () => {
 
     const found = discoverSkills().find((s) => s.name === "nested-skill");
     expect(found).toBeDefined();
-    expect(found!.sourcePath).toBe(join(claude, "category", "nested-skill"));
+    expect(defined(found).sourcePath).toBe(
+      join(claude, "category", "nested-skill")
+    );
   });
 
   test("cross-root name clash → first-seen wins (Claude before Codex)", () => {
@@ -168,7 +172,7 @@ describe("discoverSkills — root resolution", () => {
 
     const dups = discoverSkills().filter((s) => s.name === "dup");
     expect(dups).toHaveLength(1);
-    expect(dups[0].root).toBe("claude");
+    expect(defined(dups[0]).root).toBe("claude");
   });
 
   test("two roots resolving to the same path dedupe (no double discovery)", () => {
@@ -196,7 +200,7 @@ describe("discoverSkills — symlinked skill directories", () => {
 
     const found = discoverSkills().find((s) => s.name === "linked-skill");
     expect(found).toBeDefined();
-    expect(found!.root).toBe("claude");
+    expect(defined(found).root).toBe("claude");
     // And it flows through to the reference catalog / picker.
     expect(listReferenceSkills().map((s) => s.name)).toContain("linked-skill");
   });
@@ -261,7 +265,7 @@ describe("loadReviewProfiles — curation filter", () => {
     expect(ids).toContain("skill:security-review");
     expect(ids).not.toContain("skill:not-curated");
 
-    const sec = profiles.find((p) => p.id === "skill:security-review")!;
+    const sec = defined(profiles.find((p) => p.id === "skill:security-review"));
     expect(sec.label).toBe("security-review");
     expect(sec.source).toBe("user");
     expect(sec.instructions).toBe("# Security\n\ncheck auth");
@@ -281,7 +285,7 @@ describe("loadReviewProfiles — curation filter", () => {
     writeSkill(join(home, ".claude", "skills"), "available");
     const profiles = loadReviewProfiles();
     expect(profiles).toHaveLength(1);
-    expect(profiles[0].id).toBe(BUILTIN_DEFAULT_ID);
+    expect(defined(profiles[0]).id).toBe(BUILTIN_DEFAULT_ID);
   });
 
   test("malformed curation (bad version) → only builtin:default", () => {
@@ -289,7 +293,7 @@ describe("loadReviewProfiles — curation filter", () => {
     writeCuration(["available"], 2);
     const profiles = loadReviewProfiles();
     expect(profiles).toHaveLength(1);
-    expect(profiles[0].id).toBe(BUILTIN_DEFAULT_ID);
+    expect(defined(profiles[0]).id).toBe(BUILTIN_DEFAULT_ID);
   });
 
   test("empty enabled array → only builtin:default", () => {
@@ -297,7 +301,7 @@ describe("loadReviewProfiles — curation filter", () => {
     writeCuration([]);
     const profiles = loadReviewProfiles();
     expect(profiles).toHaveLength(1);
-    expect(profiles[0].id).toBe(BUILTIN_DEFAULT_ID);
+    expect(defined(profiles[0]).id).toBe(BUILTIN_DEFAULT_ID);
   });
 });
 
@@ -448,7 +452,7 @@ describe("enableReviewSkill — curation write", () => {
     // already enabled → no duplicate
     enableReviewSkill("security-review");
     const { enabled } = enableReviewSkill("perf-review");
-    expect(enabled.sort()).toEqual(["perf-review", "security-review"]);
+    expect(enabled.toSorted()).toEqual(["perf-review", "security-review"]);
   });
 
   test("rejects a name with no matching discovered skill", () => {
@@ -609,23 +613,23 @@ describe("parseSkillFrontmatterMeta", () => {
   });
 });
 
-describe("listReferenceSkills — the comment-reference catalog", () => {
-  /** Write a skill with explicit frontmatter fields. */
-  const writeMetaSkill = (
-    root: string,
-    name: string,
-    opts: { description?: string; humanOnly?: boolean } = {}
-  ) => {
-    const dir = join(root, name);
-    mkdirSync(dir, { recursive: true });
-    const fm = [
-      `name: ${name}`,
-      ...(opts.description ? [`description: ${opts.description}`] : []),
-      ...(opts.humanOnly ? ["disable-model-invocation: true"] : []),
-    ].join("\n");
-    writeFileSync(join(dir, "SKILL.md"), `---\n${fm}\n---\n# ${name}\n`);
-  };
+/** Write a skill with explicit frontmatter fields. */
+const writeMetaSkill = (
+  root: string,
+  name: string,
+  opts: { description?: string; humanOnly?: boolean } = {}
+) => {
+  const dir = join(root, name);
+  mkdirSync(dir, { recursive: true });
+  const fm = [
+    `name: ${name}`,
+    ...(hasValue(opts.description) ? [`description: ${opts.description}`] : []),
+    ...(opts.humanOnly === true ? ["disable-model-invocation: true"] : []),
+  ].join("\n");
+  writeFileSync(join(dir, "SKILL.md"), `---\n${fm}\n---\n# ${name}\n`);
+};
 
+describe("listReferenceSkills — the comment-reference catalog", () => {
   test("lists skills across all roots with metadata, sorted by name", () => {
     writeMetaSkill(join(home, ".claude", "skills"), "zeta", {
       description: "Z skill",
@@ -677,8 +681,8 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
     expect(skills.length).toBe(MAX_REFERENCE_SKILLS);
     // Sort happens BEFORE the cap: which 500 survive must not depend on
     // readdir order.
-    expect(skills[0].name).toBe("skill-0000");
-    expect(skills[skills.length - 1].name).toBe(
+    expect(defined(skills[0]).name).toBe("skill-0000");
+    expect(defined(defined(skills.at(-1)).name)).toBe(
       `skill-${String(MAX_REFERENCE_SKILLS - 1).padStart(4, "0")}`
     );
   });
@@ -694,7 +698,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
     );
     const skills = listReferenceSkills();
     expect(skills.map((s) => s.name)).toEqual(["big-frontmatter"]);
-    expect(skills[0].humanOnly).toBe(true);
+    expect(defined(skills[0]).humanOnly).toBe(true);
   });
 
   test("frontmatter past the head read fails CLOSED, never model-invocable", () => {
@@ -711,7 +715,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
     );
     const skills = listReferenceSkills();
     expect(skills.map((s) => s.name)).toEqual(["giant-frontmatter"]);
-    expect(skills[0].humanOnly).toBe(true);
+    expect(defined(skills[0]).humanOnly).toBe(true);
   });
 
   test("a flag read before the truncation point is honored even in giant frontmatter", () => {
@@ -724,30 +728,30 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
       `---\ndisable-model-invocation: false\npadding: ${padding}\n---\nbody`
     );
     const skills = listReferenceSkills();
-    expect(skills[0].humanOnly).toBe(false);
+    expect(defined(skills[0]).humanOnly).toBe(false);
   });
 
   test("each catalog entry carries its absolute skill directory", () => {
     const root = join(home, ".claude", "skills");
     writeMetaSkill(root, "with-dir");
     const skills = listReferenceSkills();
-    expect(skills[0].dir).toBe(join(root, "with-dir"));
+    expect(defined(skills[0]).dir).toBe(join(root, "with-dir"));
   });
 });
 
-describe("readReferenceSkillContent — human-only skill injection source", () => {
-  const writeContentSkill = (name: string, body: string, humanOnly = true) => {
-    const root = join(home, ".claude", "skills");
-    const dir = join(root, name);
-    mkdirSync(dir, { recursive: true });
-    const fm = [
-      `name: ${name}`,
-      ...(humanOnly ? ["disable-model-invocation: true"] : []),
-    ].join("\n");
-    writeFileSync(join(dir, "SKILL.md"), `---\n${fm}\n---\n${body}`);
-    return dir;
-  };
+const writeContentSkill = (name: string, body: string, humanOnly = true) => {
+  const root = join(home, ".claude", "skills");
+  const dir = join(root, name);
+  mkdirSync(dir, { recursive: true });
+  const fm = [
+    `name: ${name}`,
+    ...(humanOnly ? ["disable-model-invocation: true"] : []),
+  ].join("\n");
+  writeFileSync(join(dir, "SKILL.md"), `---\n${fm}\n---\n${body}`);
+  return dir;
+};
 
+describe("readReferenceSkillContent — human-only skill injection source", () => {
   test("returns the frontmatter-stripped body with dir and path", () => {
     const dir = writeContentSkill("human-skill", "# Steps\n\nDo the thing.");
     const result = readReferenceSkillContent("human-skill");
@@ -772,7 +776,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
   test("truncates an oversized body at the bound and flags it", () => {
     const body = "x".repeat(MAX_INJECTED_SKILL_CONTENT_LEN + 500);
     writeContentSkill("giant", body);
-    const result = readReferenceSkillContent("giant")!;
+    const result = defined(readReferenceSkillContent("giant"));
     expect(result.truncated).toBe(true);
     expect(result.content.length).toBe(MAX_INJECTED_SKILL_CONTENT_LEN);
     expect(result.content).toBe(body.slice(0, MAX_INJECTED_SKILL_CONTENT_LEN));
@@ -849,7 +853,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     // 8MB
     const body = line.repeat(80_000);
     writeContentSkill("mega", body);
-    const result = readReferenceSkillContent("mega")!;
+    const result = defined(readReferenceSkillContent("mega"));
     expect(result.truncated).toBe(true);
     expect(result.content.length).toBe(MAX_INJECTED_SKILL_CONTENT_LEN);
     expect(result.content).toBe(body.slice(0, MAX_INJECTED_SKILL_CONTENT_LEN));
@@ -859,7 +863,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     // 2 bytes/char
     const body = "é".repeat(MAX_INJECTED_SKILL_CONTENT_LEN + 500);
     writeContentSkill("multibyte", body);
-    const result = readReferenceSkillContent("multibyte")!;
+    const result = defined(readReferenceSkillContent("multibyte"));
     expect(result.truncated).toBe(true);
     expect(result.content).toBe(body.slice(0, MAX_INJECTED_SKILL_CONTENT_LEN));
   });
@@ -892,7 +896,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     const padLen = SKILL_CONTENT_HEAD_BYTES - prefix.length - suffix.length;
     writeFileSync(join(dir, "SKILL.md"), prefix + "y".repeat(padLen) + suffix);
 
-    const result = readReferenceSkillContent("exact-boundary")!;
+    const result = defined(readReferenceSkillContent("exact-boundary"));
     expect(result).not.toBeNull();
     expect(result.content).toBe(bodyText);
     expect(result.truncated).toBe(false);
@@ -908,7 +912,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     const padLen = SKILL_CONTENT_HEAD_BYTES - prefix.length - suffix.length + 1;
     writeFileSync(join(dir, "SKILL.md"), prefix + "y".repeat(padLen) + suffix);
 
-    const result = readReferenceSkillContent("boundary-plus-one")!;
+    const result = defined(readReferenceSkillContent("boundary-plus-one"));
     expect(result).not.toBeNull();
     // The head read cut the file's last byte: the file continues past the
     // read, so the truncation notice is honest.
@@ -926,7 +930,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
       join(dir, "SKILL.md"),
       "---\nname: unterminated\n# not closed"
     );
-    const result = readReferenceSkillContent("unterminated")!;
+    const result = defined(readReferenceSkillContent("unterminated"));
     expect(result.content).toBe("---\nname: unterminated\n# not closed");
   });
 });

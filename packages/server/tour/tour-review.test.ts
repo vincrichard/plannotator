@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { writeFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   buildTourClaudeCommand,
@@ -10,6 +10,8 @@ import {
   parseTourStreamOutput,
   parseTourFileOutput,
 } from "./tour-review";
+
+const { join } = nodePath;
 
 const stop = {
   title: "Add retry",

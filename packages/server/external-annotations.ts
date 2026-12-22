@@ -1,14 +1,4 @@
-/**
- * External Annotations — Bun server handler.
- *
- * Thin HTTP adapter over the shared annotation store. Handles routing,
- * request parsing, and SSE broadcasting using Bun's Request/Response +
- * ReadableStream APIs.
- *
- * The Pi extension has a mirror handler using node:http primitives at
- * apps/pi-extension/server/external-annotations.ts.
- */
-
+import { hasValue } from "@plannotator/core/project";
 import {
   createAnnotationStore,
   transformPlanInput,
@@ -19,11 +9,23 @@ import {
   validateReplyTarget,
   validateAnnotationPatch,
 } from "@plannotator/shared/external-annotation";
+/**
+ * External Annotations — Bun server handler.
+ *
+ * Thin HTTP adapter over the shared annotation store. Handles routing,
+ * request parsing, and SSE broadcasting using Bun's Request/Response +
+ * ReadableStream APIs.
+ *
+ * The Pi extension has a mirror handler using node:http primitives at
+ * apps/pi-extension/server/external-annotations.ts.
+ */
 import type {
   AnnotationStore,
   StorableAnnotation,
   ExternalAnnotationEvent,
 } from "@plannotator/shared/external-annotation";
+
+import { decimalPrefix } from "./routes";
 
 export type { ExternalAnnotationEvent } from "@plannotator/shared/external-annotation";
 
@@ -148,8 +150,8 @@ export const createExternalAnnotationHandler = (
       if (url.pathname === BASE && req.method === "GET") {
         const since = url.searchParams.get("since");
         if (since !== null) {
-          const sinceVersion = Number.parseInt(since, 10);
-          if (!isNaN(sinceVersion) && sinceVersion === store.version) {
+          const sinceVersion = decimalPrefix(since);
+          if (!Number.isNaN(sinceVersion) && sinceVersion === store.version) {
             return new Response(null, { status: 304 });
           }
         }
@@ -162,7 +164,7 @@ export const createExternalAnnotationHandler = (
       // --- POST (add single or batch) ---
       if (url.pathname === BASE && req.method === "POST") {
         try {
-          const body = await req.json();
+          const body: unknown = await req.json();
           const parsed = transform(body);
 
           if ("error" in parsed) {
@@ -181,46 +183,49 @@ export const createExternalAnnotationHandler = (
 
       // --- PATCH (update fields on a single annotation) ---
       if (url.pathname === BASE && req.method === "PATCH") {
-        const id = url.searchParams.get("id");
-        if (!id) {
-          return Response.json(
-            { error: "Missing ?id parameter" },
-            { status: 400 }
-          );
-        }
-        let body: unknown;
-        try {
-          body = await req.json();
-        } catch {
-          return Response.json({ error: "Invalid JSON" }, { status: 400 });
-        }
-        // Field-level validation with the same validators POST applies:
-        // unknown keys are dropped and a malformed structured value is a 400,
-        // never a stored one that the renderer then reads a property off
-        // (`{"diagramAnchor": null}` used to blank the page).
-        const patch = validateAnnotationPatch(mode, body);
-        if ("error" in patch) {
-          return Response.json({ error: patch.error }, { status: 400 });
-        }
-        // A reply must point at an existing, different annotation and must
-        // not close a cycle: the export and the panel treat cycle members as
-        // roots, but the invalid state should not be creatable in the first
-        // place. (POST never carries inReplyTo, so PATCH is the only ingest.)
-        if ("inReplyTo" in patch.fields) {
-          const problem = validateReplyTarget(
-            store.getAll(),
-            id,
-            patch.fields.inReplyTo
-          );
-          if (problem) {
-            return Response.json({ error: problem }, { status: 400 });
+        const removeAnnotation = async () => {
+          const id = url.searchParams.get("id");
+          if (!hasValue(id)) {
+            return Response.json(
+              { error: "Missing ?id parameter" },
+              { status: 400 }
+            );
           }
-        }
-        const updated = store.update(id, patch.fields);
-        if (!updated) {
-          return Response.json({ error: "Not found" }, { status: 404 });
-        }
-        return Response.json({ annotation: updated });
+          let body: unknown;
+          try {
+            body = await req.json();
+          } catch {
+            return Response.json({ error: "Invalid JSON" }, { status: 400 });
+          }
+          // Field-level validation with the same validators POST applies:
+          // unknown keys are dropped and a malformed structured value is a 400,
+          // never a stored one that the renderer then reads a property off
+          // (`{"diagramAnchor": null}` used to blank the page).
+          const patch = validateAnnotationPatch(mode, body);
+          if ("error" in patch) {
+            return Response.json({ error: patch.error }, { status: 400 });
+          }
+          // A reply must point at an existing, different annotation and must
+          // not close a cycle: the export and the panel treat cycle members as
+          // roots, but the invalid state should not be creatable in the first
+          // place. (POST never carries inReplyTo, so PATCH is the only ingest.)
+          if ("inReplyTo" in patch.fields) {
+            const problem = validateReplyTarget(
+              store.getAll(),
+              id,
+              patch.fields.inReplyTo
+            );
+            if (hasValue(problem)) {
+              return Response.json({ error: problem }, { status: 400 });
+            }
+          }
+          const updated = store.update(id, patch.fields);
+          if (!updated) {
+            return Response.json({ error: "Not found" }, { status: 404 });
+          }
+          return Response.json({ annotation: updated });
+        };
+        return await removeAnnotation();
       }
 
       // --- DELETE (by id, by source, or clear all) ---
@@ -228,12 +233,12 @@ export const createExternalAnnotationHandler = (
         const id = url.searchParams.get("id");
         const source = url.searchParams.get("source");
 
-        if (id) {
+        if (hasValue(id)) {
           store.remove(id);
           return Response.json({ ok: true });
         }
 
-        if (source) {
+        if (hasValue(source)) {
           const count = store.clearBySource(source);
           return Response.json({ ok: true, removed: count });
         }

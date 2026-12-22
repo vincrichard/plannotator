@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder } from "@plannotator/ai/types";
 import type {
   PRMetadata,
   PRReviewFileComment,
@@ -10,6 +11,8 @@ import type {
 } from "@plannotator/shared/pr-types";
 
 import { startReviewServer } from "./review";
+
+const { join } = nodePath;
 
 const originalAI = process.env.PLANNOTATOR_AI;
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
@@ -99,7 +102,7 @@ afterEach(() => {
 describe("Bun /api/pr-action submission contract", () => {
   test("returns complete success", async () => {
     await withReviewServer(
-      async () => ({ status: "complete" }),
+      async () => await Promise.resolve({ status: "complete" }),
       async (url) => {
         const response = await postReview(url);
         expect(response.status).toBe(200);
@@ -113,9 +116,8 @@ describe("Bun /api/pr-action submission contract", () => {
 
   test("returns an all-failure as an error", async () => {
     await withReviewServer(
-      async () => {
-        throw new Error("Failed to post inline comments");
-      },
+      async () =>
+        await Promise.reject(new Error("Failed to post inline comments")),
       async (url) => {
         const response = await postReview(url);
         expect(response.status).toBe(500);
@@ -145,7 +147,7 @@ describe("Bun /api/pr-action submission contract", () => {
       },
     };
     await withReviewServer(
-      async () => partial,
+      async () => await Promise.resolve(partial),
       async (url) => {
         const response = await postReview(url);
         expect(response.status).toBe(200);
@@ -162,8 +164,8 @@ describe("Bun /api/pr-action submission contract", () => {
     let received: unknown;
     await withReviewServer(
       async (...args) => {
-        received = args[5];
-        return { status: "complete" };
+        ({ 5: received } = args);
+        return await Promise.resolve({ status: "complete" });
       },
       async (url) => {
         const response = await fetch(`${url}/api/pr-action`, {
@@ -195,8 +197,8 @@ describe("Bun /api/pr-action submission contract", () => {
     let received: unknown;
     await withReviewServer(
       async (...args) => {
-        received = args[2];
-        return { status: "complete" };
+        ({ 2: received } = args);
+        return await Promise.resolve({ status: "complete" });
       },
       async (url) => {
         const response = await fetch(`${url}/api/pr-action`, {
@@ -219,10 +221,14 @@ describe("Bun /api/pr-action submission contract", () => {
     await withReviewServer(
       async () => {
         calls += 1;
-        return { status: "complete" };
+        return await Promise.resolve({ status: "complete" });
       },
       async (url) => {
-        for (const action of ["REQUEST_CHANGES", "reject", undefined]) {
+        for await (const action of inOrder([
+          "REQUEST_CHANGES",
+          "reject",
+          undefined,
+        ])) {
           const response = await fetch(`${url}/api/pr-action`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

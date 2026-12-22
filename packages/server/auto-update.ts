@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 /**
  * Opt-in background auto-update (#1634).
  *
@@ -28,8 +29,6 @@
  * Nothing here is ever awaited by a caller: `scheduleAutoUpdateCheck` returns
  * immediately and every failure ends in a log line, never a thrown error.
  */
-
-import { spawn } from "node:child_process";
 import {
   closeSync,
   existsSync,
@@ -42,8 +41,10 @@ import {
   appendFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, posix, win32 } from "node:path";
+import nodePath from "node:path";
 
+import { fromCallback } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import {
   loadConfig,
   resolveAutoUpdate,
@@ -83,8 +84,11 @@ import type {
   UpdateState,
 } from "@plannotator/shared/update-check";
 
+import { nonEmpty } from "./path-utils";
 import { listSessions } from "./sessions";
 import type { SessionInfo } from "./sessions";
+
+const { join, posix, win32 } = nodePath;
 
 // The version helpers and the install-flag allowlist moved to
 // @plannotator/shared/update-check (vendored to Pi); re-exported so existing
@@ -196,15 +200,25 @@ export const managedBinaryPath = (
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
   // HOME as the environment says it now (os.homedir() may be fixed at startup).
-  home: string = (platform !== "win32" && env.HOME) || homedir()
+  home: string = platform !== "win32" && hasValue(env.HOME)
+    ? env.HOME
+    : homedir()
 ): string => {
   // Join with the TARGET platform's separator, not the host's.
   if (platform === "win32") {
     const localAppData =
-      env.LOCALAPPDATA || win32.join(home, "AppData", "Local");
+      nonEmpty(env.LOCALAPPDATA) ?? win32.join(home, "AppData", "Local");
     return win32.join(localAppData, "plannotator", "plannotator.exe");
   }
   return posix.join(home, ".local", "bin", "plannotator");
+};
+
+const canon = (p: string) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
 };
 
 export const isManagedBinary = (
@@ -212,16 +226,11 @@ export const isManagedBinary = (
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
   // HOME as the environment says it now (os.homedir() may be fixed at startup).
-  home: string = (platform !== "win32" && env.HOME) || homedir()
+  home: string = platform !== "win32" && hasValue(env.HOME)
+    ? env.HOME
+    : homedir()
 ): boolean => {
   const target = managedBinaryPath(platform, env, home);
-  const canon = (p: string) => {
-    try {
-      return realpathSync(p);
-    } catch {
-      return p;
-    }
-  };
   const a = canon(execPath);
   const b = canon(target);
   return platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
@@ -231,9 +240,20 @@ export const isManagedBinary = (
 // State files
 // ---------------------------------------------------------------------------
 
-const readJson = <T>(path: string): T | null => {
+const readJson = (path: string): AutoUpdateResult | null => {
   try {
-    return JSON.parse(readFileSync(path, "utf-8")) as T;
+    const data: unknown = JSON.parse(readFileSync(path, "utf-8"));
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "version" in data &&
+      typeof data.version === "string" &&
+      "exitCode" in data &&
+      typeof data.exitCode === "number"
+    ) {
+      return { version: data.version, exitCode: data.exitCode };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -245,7 +265,7 @@ export const readAutoUpdateState = (dataDir?: string): AutoUpdateState =>
 export const readAutoUpdateResult = (
   dataDir?: string
 ): AutoUpdateResult | null => {
-  const raw = readJson<AutoUpdateResult>(autoUpdatePaths(dataDir).result);
+  const raw = readJson(autoUpdatePaths(dataDir).result);
   if (
     !raw ||
     typeof raw.version !== "string" ||
@@ -256,9 +276,9 @@ export const readAutoUpdateResult = (
   return raw;
 };
 
-function log(message: string, dataDir?: string): void {
+const log = (message: string, dataDir?: string): void => {
   updateLog(message, dataDir, "auto-update");
-}
+};
 
 /** Take update.lock, clearing a stale one. False when another run holds it. */
 export const acquireUpdateLock = (lockPath: string): boolean => {
@@ -356,7 +376,7 @@ export const runAutoUpdateCheck = async (
   deps: AutoUpdateDeps
 ): Promise<AutoUpdateOutcome> => {
   const current = deps.currentVersion;
-  if (!current || !parseStableVersion(current)) {
+  if (!hasValue(current) || !parseStableVersion(current)) {
     return "dev-build";
   }
   if (!deps.enabled()) {
@@ -397,7 +417,7 @@ export const runAutoUpdateCheck = async (
   // (it reduces the tag to a canonical X.Y.Z, since the tag ends up as an
   // installer argument).
   let latest = cachedLatestTag(state, now);
-  if (!latest) {
+  if (!hasValue(latest)) {
     const checked = await runReleaseCheck({
       dataDir: deps.dataDir,
       now: () => now,
@@ -405,7 +425,7 @@ export const runAutoUpdateCheck = async (
       fetchRelease: releaseFetcher(deps),
     });
     latest = checked.outcome === "checked" ? checked.version : null;
-    if (!latest) {
+    if (!hasValue(latest)) {
       restoreWindow();
       return "no-release";
     }
@@ -435,7 +455,9 @@ export const runAutoUpdateCheck = async (
   try {
     try {
       unlinkSync(paths.result);
-    } catch {}
+    } catch {
+      /* Nothing to do. */
+    }
     patchUpdateState(
       (s) => ({
         ...s,
@@ -445,7 +467,7 @@ export const runAutoUpdateCheck = async (
       deps.dataDir
     );
     const remembered = readInstallFlags(deps.dataDir);
-    if (remembered.problem) {
+    if (hasValue(remembered.problem)) {
       log(remembered.problem, deps.dataDir);
     }
     const flagNote =
@@ -467,7 +489,7 @@ export const runAutoUpdateCheck = async (
 };
 
 /** A launch that never started: record a failed result and release the lock. */
-function abortLaunch(version: string, err: unknown, dataDir?: string): void {
+const abortLaunch = (version: string, err: unknown, dataDir?: string): void => {
   const paths = autoUpdatePaths(dataDir);
   log(
     `could not start the installer: ${err instanceof Error ? err.message : String(err)}`,
@@ -481,11 +503,15 @@ function abortLaunch(version: string, err: unknown, dataDir?: string): void {
         exitCode: -1,
       })}\n`
     );
-  } catch {}
+  } catch {
+    /* Nothing to do. */
+  }
   try {
     unlinkSync(paths.lock);
-  } catch {}
-}
+  } catch {
+    /* Nothing to do. */
+  }
+};
 
 // ---------------------------------------------------------------------------
 // Update now (the Inbox, a review window's toast, `plannotator update`)
@@ -522,7 +548,7 @@ export const beginManualUpdate = (
   deps: ManualUpdateDeps
 ): ManualUpdateBegin => {
   const current = deps.currentVersion;
-  if (!current || !parseStableVersion(current)) {
+  if (!hasValue(current) || !parseStableVersion(current)) {
     return { outcome: "dev-build" };
   }
   if (!deps.isManaged()) {
@@ -543,7 +569,9 @@ export const beginManualUpdate = (
   const now = deps.now();
   try {
     unlinkSync(paths.result);
-  } catch {}
+  } catch {
+    /* Nothing to do. */
+  }
   patchUpdateState(
     (s) => ({
       ...s,
@@ -557,7 +585,7 @@ export const beginManualUpdate = (
     deps.dataDir
   );
   const remembered = readInstallFlags(deps.dataDir);
-  if (remembered.problem) {
+  if (hasValue(remembered.problem)) {
     log(remembered.problem, deps.dataDir);
   }
   const flagNote =
@@ -739,7 +767,7 @@ export const installScriptUrl = (
   env: NodeJS.ProcessEnv = process.env
 ): string => {
   const raw = env.PLANNOTATOR_INSTALL_SCRIPT_URL?.trim();
-  if (raw && isAllowedOverrideUrl(raw)) {
+  if (hasValue(raw) && isAllowedOverrideUrl(raw)) {
     return raw;
   }
   return platform === "win32" ? INSTALL_PS1_URL : INSTALL_SH_URL;
@@ -771,7 +799,7 @@ const installerEnv = (
   };
 };
 
-export function launchInstaller(launch: InstallerLaunch): void {
+export const launchInstaller = (launch: InstallerLaunch): void => {
   const logFd = openSync(launch.logPath, "a");
   try {
     const { file, args, env } = installerEnv(launch);
@@ -781,31 +809,35 @@ export function launchInstaller(launch: InstallerLaunch): void {
       env,
       windowsHide: true,
     });
-    child.on("error", () => {});
+    child.on("error", () => {
+      /* Nothing to do. */
+    });
     child.unref();
   } finally {
     closeSync(logFd);
   }
-}
+};
 
 /**
  * `plannotator update`: the same wrapper, in the foreground, its output shown
  * as it runs and appended to update.log. Resolves to the install script's exit
  * code (from update-result.json, which the wrapper writes), or -1.
  */
-export const runInstallerForeground = (
+export const runInstallerForeground = async (
   launch: InstallerLaunch,
   write: (chunk: string) => void,
   options: { onSpawn?: (child: ReturnType<typeof spawn>) => void } = {}
 ): Promise<number> =>
-  new Promise((resolve) => {
+  await fromCallback((resolve) => {
     // While the installer runs, an INT or TERM to this process is passed to
     // the wrapper (whose trap records 130 and releases the lock) instead of
     // killing this process first; a Ctrl-C reaches both already.
     const forward = (signal: NodeJS.Signals) => () => {
       try {
         child?.kill(signal);
-      } catch {}
+      } catch {
+        /* Nothing to do. */
+      }
     };
     const onInt = forward("SIGINT");
     const onTerm = forward("SIGTERM");
@@ -819,7 +851,9 @@ export const runInstallerForeground = (
       write(text);
       try {
         appendFileSync(launch.logPath, text);
-      } catch {}
+      } catch {
+        /* Nothing to do. */
+      }
     };
     let child: ReturnType<typeof spawn> | undefined;
     try {
@@ -845,7 +879,7 @@ export const runInstallerForeground = (
       }
       settled = true;
       unhook();
-      const raw = readJson<AutoUpdateResult>(launch.resultPath);
+      const raw = readJson(launch.resultPath);
       if (raw && typeof raw.exitCode === "number") {
         resolve(raw.exitCode);
         return;
@@ -895,11 +929,17 @@ export const scheduleAutoUpdateCheck = (
   }
   scheduled = true;
   // No check at all in dev/source runs.
-  if (!currentVersion || !parseStableVersion(currentVersion)) {
+  if (!hasValue(currentVersion) || !parseStableVersion(currentVersion)) {
     return;
   }
   const timer = setTimeout(() => {
     const dataDir = getPlannotatorDataDir();
+    const handleFailure = (reason: unknown) => {
+      log(
+        `check failed: ${reason instanceof Error ? reason.message : String(reason)}`,
+        dataDir
+      );
+    };
     void (async () => {
       const config = loadConfig();
       const checksOn = resolveUpdateCheck(config);
@@ -917,22 +957,17 @@ export const scheduleAutoUpdateCheck = (
         listSessions,
         launchInstaller,
       });
-    })().catch((error) => {
-      log(
-        `check failed: ${error instanceof Error ? error.message : String(error)}`,
-        dataDir
-      );
-    });
+    })().catch(handleFailure);
   }, 0);
   // Never hold a finished CLI process open for the check.
-  (timer as { unref?: () => void }).unref?.();
+  timer.unref();
 };
 
 /** The compiled CLI turns the post-update notice on for its servers. */
 export const enableAutoUpdateNotice = (
   currentVersion: string | undefined
 ): void => {
-  if (currentVersion && parseStableVersion(currentVersion)) {
+  if (hasValue(currentVersion) && parseStableVersion(currentVersion)) {
     noticeVersion = currentVersion;
   }
 };
@@ -953,7 +988,7 @@ export const cliNoticeVersion = (): string | undefined => noticeVersion;
  * redundant "new version available" toast.
  */
 export const isAutoUpdateActive = (): boolean => {
-  if (!noticeVersion) {
+  if (!hasValue(noticeVersion)) {
     return false;
   }
   try {
@@ -979,13 +1014,15 @@ export const getAutoUpdateAdvert = (): {
   autoUpdateActive?: true;
   autoUpdateNotice?: AutoUpdateNotice;
 } => {
-  if (!noticeVersion) {
+  if (!hasValue(noticeVersion)) {
     return {};
   }
   let managed = false;
   try {
     managed = isManagedBinary(process.execPath);
-  } catch {}
+  } catch {
+    /* Nothing to do. */
+  }
   const notice = getAutoUpdateNotice();
   return {
     ...(managed && { autoUpdateSupported: true as const }),
@@ -995,8 +1032,8 @@ export const getAutoUpdateAdvert = (): {
 };
 
 /** The notice for the UI, or undefined (always undefined outside the compiled CLI). */
-export function getAutoUpdateNotice(): AutoUpdateNotice | undefined {
-  if (!noticeVersion) {
+export const getAutoUpdateNotice = (): AutoUpdateNotice | undefined => {
+  if (!hasValue(noticeVersion)) {
     return undefined;
   }
   try {
@@ -1010,7 +1047,7 @@ export function getAutoUpdateNotice(): AutoUpdateNotice | undefined {
   } catch {
     return undefined;
   }
-}
+};
 
 /** What updating means for a server the compiled CLI started for `origin`. */
 export const updateActionFor = (
@@ -1038,7 +1075,7 @@ export const getUpdateAdvert = (
   origin?: string | null,
   options: { exposed?: boolean } = {}
 ): { updateAvailable?: UpdateAdvert } => {
-  if (!noticeVersion) {
+  if (!hasValue(noticeVersion)) {
     return {};
   }
   try {
@@ -1122,7 +1159,9 @@ export const handleUpdateRoute = (
     let body: unknown = {};
     try {
       body = await req.json();
-    } catch {}
+    } catch {
+      /* Nothing to do. */
+    }
     if (checkServerSession(body, ctx.serverSession) === "mismatch") {
       return Response.json(serverSessionMismatchBody(), { status: 409 });
     }

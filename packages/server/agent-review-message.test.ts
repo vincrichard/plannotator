@@ -247,9 +247,19 @@ describe("buildAgentReviewUserMessage — contextOnly (custom review skill)", ()
 
   test("PR full-stack drops the review line but keeps the URL and stack context", () => {
     const prMetadata = {
+      platform: "github" as const,
+      host: "github.com",
+      owner: "o",
+      repo: "r",
+      number: 7,
+      title: "Test",
+      author: "dev",
+      headBranch: "feature",
+      baseSha: "base",
+      headSha: "head",
       url: "https://github.com/o/r/pull/7",
       baseBranch: "main",
-    } as Parameters<typeof buildAgentReviewUserMessage>[3];
+    };
     const message = buildAgentReviewUserMessage(
       patch,
       "branch",
@@ -267,9 +277,19 @@ describe("buildAgentReviewUserMessage — contextOnly (custom review skill)", ()
 
   test("PR local-access is pure context — identical for default and custom", () => {
     const prMetadata = {
+      platform: "github" as const,
+      host: "github.com",
+      owner: "o",
+      repo: "r",
+      number: 9,
+      title: "Test",
+      author: "dev",
+      headBranch: "feature",
+      baseSha: "base",
+      headSha: "head",
       url: "https://github.com/o/r/pull/9",
       baseBranch: "main",
-    } as Parameters<typeof buildAgentReviewUserMessage>[3];
+    };
     const opts = { hasLocalAccess: true };
 
     const dflt = buildAgentReviewUserMessage(
@@ -332,9 +352,19 @@ describe("buildAgentReviewUserMessage — contextOnly (custom review skill)", ()
 // jj-evolog, and the workspace prompt-context lines in isolation.
 describe("buildAgentReviewUserMessage — Ask AI scenario coverage", () => {
   const prMetadata = {
+    platform: "github" as const,
+    host: "github.com",
+    owner: "o",
+    repo: "r",
+    number: 3,
+    title: "Test",
+    author: "dev",
+    headBranch: "feature",
+    baseSha: "base",
+    headSha: "head",
     url: "https://github.com/o/r/pull/3",
     baseBranch: "main",
-  } as Parameters<typeof buildAgentReviewUserMessage>[3];
+  };
 
   test("PR without confirmed checkout → worktree-aware instruction (verify files), URL + diff command, no paste", () => {
     const message = buildAgentReviewUserMessage(

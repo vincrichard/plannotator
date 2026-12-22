@@ -1,17 +1,19 @@
+import { describe, expect, test } from "bun:test";
+
+import { hasValue } from "@plannotator/core/project";
+
 /**
  * Project Detection Tests
  *
  * Run: bun test apps/hook/server/project.test.ts
  */
-
-import { describe, expect, test } from "bun:test";
-
 import {
   sanitizeTag,
   extractRepoName,
   extractDirName,
   detectProjectName,
 } from "./project";
+import { defined } from "./test-values";
 
 describe("sanitizeTag", () => {
   test("lowercases input", () => {
@@ -48,8 +50,8 @@ describe("sanitizeTag", () => {
   });
 
   test("returns null for null/undefined", () => {
-    expect(sanitizeTag(null as any)).toBeNull();
-    expect(sanitizeTag(undefined as any)).toBeNull();
+    expect(sanitizeTag(null)).toBeNull();
+    expect(sanitizeTag(undefined)).toBeNull();
   });
 });
 
@@ -104,7 +106,7 @@ describe("detectProjectName", () => {
 
   test("result is sanitized if not null", async () => {
     const result = await detectProjectName();
-    if (result) {
+    if (hasValue(result)) {
       expect(result).toMatch(/^[a-z0-9-]+$/u);
       expect(result.length).toBeGreaterThanOrEqual(2);
       expect(result.length).toBeLessThanOrEqual(30);
@@ -116,6 +118,6 @@ describe("detectProjectName", () => {
   test("detects a valid repo name", async () => {
     const result = await detectProjectName();
     expect(result).not.toBeNull();
-    expect(result!.length).toBeGreaterThanOrEqual(2);
+    expect(defined(result).length).toBeGreaterThanOrEqual(2);
   });
 });

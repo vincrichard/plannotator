@@ -83,20 +83,14 @@ describe("bun goal-setup server and tailnet names", () => {
     });
     try {
       const { port } = new URL(server.url);
-      expect(
-        (
-          await rawRequest(`${server.url}/api/plan`, {
-            headers: { host: `localhost:${port}` },
-          })
-        ).status
-      ).toBe(200);
-      expect(
-        (
-          await rawRequest(`${server.url}/api/plan`, {
-            headers: { host: `evil.example:${port}` },
-          })
-        ).status
-      ).toBe(403);
+      const response = await rawRequest(`${server.url}/api/plan`, {
+        headers: { host: `localhost:${port}` },
+      });
+      expect(response.status).toBe(200);
+      const response2 = await rawRequest(`${server.url}/api/plan`, {
+        headers: { host: `evil.example:${port}` },
+      });
+      expect(response2.status).toBe(403);
     } finally {
       server.stop();
     }
@@ -113,22 +107,19 @@ describe("bun goal-setup server and tailnet names", () => {
     try {
       const { port } = new URL(server.url);
       const served = `devbox.tailnet-1234.ts.net:${port}`;
-      expect(
-        (await rawRequest(`${server.url}/`, { headers: { host: served } }))
-          .status
-      ).toBe(403);
+      const response3 = await rawRequest(`${server.url}/`, {
+        headers: { host: served },
+      });
+      expect(response3.status).toBe(403);
       allowServedHostname("devbox.tailnet-1234.ts.net");
-      expect(
-        (await rawRequest(`${server.url}/`, { headers: { host: served } }))
-          .status
-      ).toBe(200);
-      expect(
-        (
-          await rawRequest(`${server.url}/`, {
-            headers: { host: `evil.example:${port}` },
-          })
-        ).status
-      ).toBe(403);
+      const response4 = await rawRequest(`${server.url}/`, {
+        headers: { host: served },
+      });
+      expect(response4.status).toBe(200);
+      const response5 = await rawRequest(`${server.url}/`, {
+        headers: { host: `evil.example:${port}` },
+      });
+      expect(response5.status).toBe(403);
     } finally {
       server.stop();
     }

@@ -17,8 +17,9 @@ import {
 } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue } from "@plannotator/core/project";
 import {
   composePlanDeniedMessage,
   getPlanDeniedPrompt,
@@ -27,8 +28,12 @@ import {
 import { generateSlug } from "@plannotator/shared/storage";
 
 import { startPlannotatorServer } from "./index";
+import { nonEmpty } from "./path-utils";
 import { detectProjectName } from "./project";
 import { getPlanVersionPath } from "./storage";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const ENV_KEYS = [
@@ -58,9 +63,9 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = saved[key]!;
+      process.env[key] = defined(saved[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -74,7 +79,7 @@ afterAll(async () => {
   const project = (await detectProjectName()) ?? "_unknown";
   for (const plan of createdPlans) {
     const versionPath = getPlanVersionPath(project, generateSlug(plan), 1);
-    if (versionPath) {
+    if (hasValue(versionPath)) {
       rmSync(join(versionPath, ".."), { recursive: true, force: true });
     }
   }
@@ -108,9 +113,11 @@ const hookMessage = (decision: { feedback?: string; answersOnly?: boolean }) =>
     {
       toolName: getPlanToolName("claude-code"),
       planFileRule: "",
-      feedback: decision.feedback || "Plan changes requested",
+      feedback: nonEmpty(decision.feedback) ?? "Plan changes requested",
     },
-    { answersOnly: decision.answersOnly }
+    decision.answersOnly === undefined
+      ? {}
+      : { answersOnly: decision.answersOnly }
   );
 
 describe("plan /api/deny answersOnly", () => {

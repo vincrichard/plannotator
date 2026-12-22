@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { guideBlockRepairPrompt } from "./guide-block-authoring";
 import {
@@ -9,6 +9,8 @@ import {
   buildGuideRepairPrompt,
   GUIDE_REVIEW_PROMPT,
 } from "./guide-review";
+
+const { join } = nodePath;
 
 test("guide generation and both repair paths read edited files without caching or dropping their payloads", () => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-prompt-files-"));
@@ -42,7 +44,7 @@ test("guide generation and both repair paths read edited files without caching o
       "Repair uncovered ranges only."
     );
     const guide = {
-      focused: true,
+      focused: true as const,
       title: "Feature",
       intent: "Explain it",
       sections: [],

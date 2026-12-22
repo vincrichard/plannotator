@@ -1,10 +1,10 @@
+import { hasValue } from "@plannotator/core/project";
+import type { ReviewGitButlerRuntime } from "@plannotator/shared/gitbutler-core";
 /**
  * Bun command adapter for the shared GitButler review provider.
  *
  * GitButler support was originally proposed by Dan Susman in PR #566.
  */
-
-import type { ReviewGitButlerRuntime } from "@plannotator/shared/gitbutler-core";
 import type {
   GitCommandOptions,
   GitCommandResult,
@@ -28,7 +28,7 @@ const runBut = async (
     });
 
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (options?.timeoutMs) {
+    if (hasValue(options?.timeoutMs)) {
       timer = setTimeout(() => {
         if (process.platform === "win32") {
           const killed = Bun.spawnSync(

@@ -7,10 +7,16 @@ import {
   existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { attempts } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { createAgentJobHandler } from "../agent-jobs";
+import { defined, rows, fields } from "../test-values";
 import { createGuideSession } from "./guide-review";
+
+const { join } = nodePath;
 
 const parentId = "11111111-1111-4111-8111-111111111111";
 const forkId = "22222222-2222-4222-8222-222222222222";
@@ -52,14 +58,17 @@ const fixture = (
 ) => {
   const cwd = mkdtempSync(join(tmpdir(), "guide-fork-"));
   dirs.push(cwd);
-  const partial = JSON.parse(output);
-  delete partial.sections[0].diffs[0].newRange;
-  const text =
-    mode === "malformed"
-      ? "broken guide JSON"
-      : mode === "partial"
-        ? JSON.stringify(partial)
-        : output;
+  const partial = fields(JSON.parse(output));
+  delete defined(rows(defined(rows(partial.sections)[0]).diffs)[0]).newRange;
+  const text = (() => {
+    if (mode === "malformed") {
+      return "broken guide JSON";
+    }
+    if (mode === "partial") {
+      return JSON.stringify(partial);
+    }
+    return output;
+  })();
   const updates = JSON.stringify({
     updates: [
       {
@@ -80,9 +89,9 @@ const fixture = (
 const fs = require('node:fs');
 const send = value => process.stdout.write(JSON.stringify(value)+'\\n');
 fs.appendFileSync('argv.jsonl', JSON.stringify(process.argv.slice(2))+'\\n');
-${
-  provider === "opencode"
-    ? `
+${(() => {
+  if (provider === "opencode") {
+    return `
 const [, method, route] = process.argv.slice(2);
 const bodyIndex = process.argv.indexOf('--data');
 const body = bodyIndex < 0 ? {} : JSON.parse(process.argv[bodyIndex + 1]);
@@ -101,16 +110,18 @@ if (route.endsWith('/fork')) {
 } else if (route.endsWith('/prompt')) {
  fs.writeFileSync('prompt.txt',body.text); send({data:{id:'msg_question',sessionID:'ses_guideFork'}});
 } else send({data:{id:'ses_guideFork',fork:{sessionID:'${parentSessionId}'},permissions:JSON.parse(fs.readFileSync('permissions.json','utf8'))}});
-`
-    : provider === "claude"
-      ? `
+`;
+  }
+  if (provider === "claude") {
+    return `
 let prompt=''; process.stdin.on('data', chunk=>prompt+=chunk);
 process.stdin.on('end',()=>{
  fs.writeFileSync('prompt.txt',prompt);
  send({type:'system',subtype:'init',session_id:'${forkId}'});
  send({type:'result',subtype:'success',session_id:'${forkId}',result:${JSON.stringify(text)}});
-});`
-      : `
+});`;
+  }
+  return `
 require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
  const m=JSON.parse(line); if(!m.method)return;
  fs.appendFileSync('calls.jsonl',JSON.stringify(m)+'\\n');
@@ -128,8 +139,8 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
    send({method:'turn/completed',params:{turn:{id:'t',status:'completed'}}});`
    }
  }
-});`
-}
+});`;
+})()}
 `,
     { mode: 0o700 }
   );
@@ -153,7 +164,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
         cwd,
         patch,
         diffType: "staged",
-        config,
+        ...(config === undefined ? {} : { config }),
         changedFiles: [{ path: "main.ts", additions: 1, deletions: 1 }],
       })),
       changedFilesSnapshot: ["main.ts"],
@@ -162,7 +173,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
       const result = await guide.onJobComplete({
         job,
         meta,
-        changedFiles: meta.changedFilesSnapshot!,
+        changedFiles: defined(meta.changedFilesSnapshot),
         launchReview: {
           rawPatch: patch,
           gitRef: "HEAD",
@@ -195,16 +206,16 @@ const launch = async (handler: ReturnType<typeof createAgentJobHandler>) => {
     jobsUrl
   );
   expect(response?.status).toBe(201);
-  const { job } = await response!.json();
+  const { job } = fields(await defined(response).json());
   expect(JSON.stringify(job)).not.toContain(parentId);
-  return job.id as string;
+  return z.string().parse(fields(job).id);
 };
 const terminal = async (
   handler: ReturnType<typeof createAgentJobHandler>,
   id: string
 ) => {
-  for (let i = 0; i < 200; i += 1) {
-    const job = handler.getJob(id)!;
+  for await (const _ of attempts((i) => i < 200)) {
+    const job = defined(handler.getJob(id));
     if (["done", "failed", "killed"].includes(job.status)) {
       return job;
     }
@@ -218,8 +229,9 @@ for (const provider of ["codex", "claude", "opencode"] as const) {
     const { cwd, guide, handler } = fixture(provider);
     try {
       const id = await launch(handler);
-      expect((await terminal(handler, id)).status).toBe("done");
-      expect(guide.getGuide(id)?.sections[0].diffs).toEqual([
+      const response2 = await terminal(handler, id);
+      expect(response2.status).toBe("done");
+      expect(defined(guide.getGuide(id)?.sections[0]).diffs).toEqual([
         {
           id: "value",
           file: "main.ts",
@@ -251,9 +263,8 @@ for (const provider of ["codex", "claude", "opencode"] as const) {
         }
       }
       // Regenerating forks the launching session afresh, not the earlier guide's fork.
-      expect((await terminal(handler, await launch(handler))).status).toBe(
-        "done"
-      );
+      const response3 = await terminal(handler, await launch(handler));
+      expect(response3.status).toBe("done");
     } finally {
       handler.killAll();
     }
@@ -265,9 +276,8 @@ for (const provider of ["codex", "opencode"] as const) {
     const { handler, guide } = fixture(provider, "failure");
     try {
       const id = await launch(handler);
-      expect((await terminal(handler, id)).error).toContain(
-        "Parent session unavailable"
-      );
+      const result2 = await terminal(handler, id);
+      expect(result2.error).toContain("Parent session unavailable");
       expect(guide.getGuide(id)).toBeNull();
     } finally {
       handler.killAll();
@@ -278,7 +288,9 @@ for (const provider of ["codex", "opencode"] as const) {
 test("cancelling a fork never publishes its result", async () => {
   const { handler, guide, cwd } = fixture("codex", "pending");
   const id = await launch(handler);
-  for (let i = 0; i < 200 && !existsSync(join(cwd, "prompt.txt")); i += 1) {
+  for await (const _ of attempts(
+    (i) => i < 200 && !existsSync(join(cwd, "prompt.txt"))
+  )) {
     await Bun.sleep(10);
   }
   expect(existsSync(join(cwd, "prompt.txt"))).toBe(true);
@@ -296,7 +308,8 @@ test("malformed fork output stays available for existing manual repair", async (
   const { handler, guide } = fixture("codex", "malformed");
   try {
     const id = await launch(handler);
-    expect((await terminal(handler, id)).status).toBe("failed");
+    const response4 = await terminal(handler, id);
+    expect(response4.status).toBe("failed");
     expect(guide.getFailedPayload(id)).toBe("broken guide JSON");
     expect(guide.submitManualOutput(id, output, ["main.ts"])).toMatchObject({
       ok: true,
@@ -311,14 +324,15 @@ test("incomplete fork guide repairs only missing blocks within the same read-onl
   const { cwd, guide, handler } = fixture("codex", "partial");
   try {
     const id = await launch(handler);
-    expect((await terminal(handler, id)).status).toBe("done");
+    const response5 = await terminal(handler, id);
+    expect(response5.status).toBe("done");
     expect(
-      guide.getGuide(id)?.sections[0].diffs.map((block) => block.id)
+      defined(guide.getGuide(id)?.sections[0]).diffs.map((block) => block.id)
     ).toEqual(["value", "addition"]);
     const calls = readFileSync(join(cwd, "calls.jsonl"), "utf-8")
       .trim()
       .split("\n")
-      .map((line) => JSON.parse(line));
+      .map((line) => fields(JSON.parse(line)));
     expect(calls.filter((call) => call.method === "thread/fork")).toHaveLength(
       1
     );

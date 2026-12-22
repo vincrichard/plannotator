@@ -1,13 +1,12 @@
+import { afterEach, describe, expect, test } from "bun:test";
 /**
  * Plan Storage Tests
  *
  * Run: bun test packages/server/storage.test.ts
  */
-
-import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   generateSlug,
@@ -18,6 +17,9 @@ import {
   getVersionCount,
   listVersions,
 } from "./storage";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const tempDirs: string[] = [];
 
@@ -36,9 +38,9 @@ afterEach(() => {
 describe("generateSlug", () => {
   test("uses first heading and date", () => {
     const slug = generateSlug("# My Plan\n\nSome content");
-    const date = new Date().toISOString().split("T")[0];
+    const [date] = new Date().toISOString().split("T");
     expect(slug).toMatch(/^my-plan-\d{4}-\d{2}-\d{2}$/u);
-    expect(slug).toEndWith(date);
+    expect(slug).toEndWith(defined(date));
   });
 
   test("falls back to 'plan' when no heading", () => {
@@ -134,7 +136,7 @@ describe("saveToHistory", () => {
 
   test("saves when content differs", () => {
     const slug = `diff-test-${Date.now()}`;
-    const v1 = saveToHistory("test-project", slug, "# V1");
+    saveToHistory("test-project", slug, "# V1");
     const v2 = saveToHistory("test-project", slug, "# V2");
     expect(v2.isNew).toBe(true);
     expect(v2.version).toBe(2);
@@ -180,9 +182,9 @@ describe("listVersions", () => {
     saveToHistory("test-project", slug, "# V2");
     const versions = listVersions("test-project", slug);
     expect(versions).toHaveLength(2);
-    expect(versions[0].version).toBe(1);
-    expect(versions[1].version).toBe(2);
-    expect(versions[0].timestamp).toBeTruthy();
+    expect(defined(versions[0]).version).toBe(1);
+    expect(defined(versions[1]).version).toBe(2);
+    expect(defined(versions[0]).timestamp).toBeTruthy();
   });
 });
 

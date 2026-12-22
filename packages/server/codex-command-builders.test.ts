@@ -1,13 +1,14 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 /**
  * Schema materialization for the Codex output-schema flag, across all three
  * review surfaces.
  *
  * Run: bun test packages/server/codex-command-builders.test.ts
  */
-
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder } from "@plannotator/ai/types";
 
 import { createTestEnvironment } from "../../tests/helpers/environment";
 // Imported statically and BEFORE any PLANNOTATOR_DATA_DIR is set: these modules
@@ -18,7 +19,10 @@ import {
   buildGuideCodexCommand,
   GUIDE_SCHEMA_JSON,
 } from "./guide/guide-review";
+import { defined } from "./test-values";
 import { buildTourCodexCommand, TOUR_SCHEMA_JSON } from "./tour/tour-review";
+
+const { join } = nodePath;
 
 const env = createTestEnvironment(
   ["PLANNOTATOR_DATA_DIR"],
@@ -44,7 +48,7 @@ afterEach(() => {
 const schemaPath = (command: string[]): string => {
   const index = command.indexOf("--output-schema");
   expect(index).toBeGreaterThanOrEqual(0);
-  return command[index + 1];
+  return defined(command[index + 1]);
 };
 
 describe("Codex command builders", () => {
@@ -62,7 +66,7 @@ describe("Codex command builders", () => {
   });
 
   test("materialize each schema under PLANNOTATOR_DATA_DIR set after import", async () => {
-    const dataDir = process.env.PLANNOTATOR_DATA_DIR!;
+    const dataDir = defined(process.env.PLANNOTATOR_DATA_DIR);
     const surfaces = [
       [await buildCodexCommand(OPTIONS), "codex-review-schema.json"],
       [await buildGuideCodexCommand(OPTIONS), "guide-schema.json"],
@@ -78,7 +82,7 @@ describe("Codex command builders", () => {
   });
 
   test("re-materialize the schema after PLANNOTATOR_DATA_DIR changes", async () => {
-    const first = process.env.PLANNOTATOR_DATA_DIR!;
+    const first = defined(process.env.PLANNOTATOR_DATA_DIR);
     expect(schemaPath(await buildCodexCommand(OPTIONS))).toBe(
       join(first, "codex-review-schema.json")
     );
@@ -95,7 +99,7 @@ describe("Codex command builders", () => {
     // A schema written by an older version persists in the data dir forever
     // (nothing prunes it). An existence check would keep serving those stale
     // bytes; every process must refresh the file with its own schema once.
-    const dataDir = process.env.PLANNOTATOR_DATA_DIR!;
+    const dataDir = defined(process.env.PLANNOTATOR_DATA_DIR);
     const stale = '{"stale":"written by an older binary"}';
     const surfaces = [
       [buildCodexCommand, "codex-review-schema.json", CODEX_REVIEW_SCHEMA],
@@ -103,7 +107,7 @@ describe("Codex command builders", () => {
       [buildTourCodexCommand, "tour-schema.json", TOUR_SCHEMA_JSON],
     ] as const;
 
-    for (const [build, fileName, currentSchema] of surfaces) {
+    for await (const [build, fileName, currentSchema] of inOrder(surfaces)) {
       const path = join(dataDir, fileName);
       writeFileSync(path, stale);
 

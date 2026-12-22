@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, test } from "bun:test";
 /**
  * Stale-tab guard (packages/core/server-session.ts), both runtimes.
  *
@@ -12,13 +13,13 @@
  *
  * Temp PLANNOTATOR_DATA_DIR per test; nothing touches the real data dir.
  */
-
-import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { fromCallback } from "@plannotator/ai/types";
 import { SERVER_SESSION_MISMATCH_CODE } from "@plannotator/shared/server-session";
+import { z } from "zod";
 
 import {
   startAnnotateServer as startPiAnnotateServer,
@@ -28,6 +29,9 @@ import {
 import { startAnnotateServer as startBunAnnotateServer } from "./annotate";
 import { startPlannotatorServer } from "./index";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH = "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n";
@@ -61,9 +65,9 @@ afterEach(() => {
   if (saved) {
     for (const key of ENV_KEYS) {
       if (saved[key] === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
-        process.env[key] = saved[key]!;
+        process.env[key] = defined(saved[key]);
       }
     }
     saved = null;
@@ -75,8 +79,8 @@ afterEach(() => {
 
 interface Running {
   url: string;
-  stop(): void | Promise<void>;
-  waitForDecision(): Promise<unknown>;
+  stop: () => void | Promise<void>;
+  waitForDecision: () => Promise<unknown>;
 }
 
 type Surface = "plan" | "annotate" | "review";
@@ -202,18 +206,19 @@ const post = async (url: string, body?: Record<string, unknown>) =>
   });
 
 const nonceOf = async (server: Running, path: string): Promise<string> => {
-  const payload = (await (await fetch(`${server.url}${path}`)).json()) as {
-    serverSession?: unknown;
-  };
+  const response2 = await fetch(`${server.url}${path}`);
+  const payload = z
+    .looseObject({ serverSession: z.unknown().optional() })
+    .parse(await response2.json());
   expect(typeof payload.serverSession).toBe("string");
-  return payload.serverSession as string;
+  return z.string().parse(payload.serverSession);
 };
 
 /** Whether the decision promise settled within a short wait. */
 const settled = async (promise: Promise<unknown>): Promise<boolean> =>
   await Promise.race([
     promise.then(() => true),
-    new Promise<boolean>((resolve) => {
+    fromCallback<boolean>((resolve) => {
       setTimeout(() => {
         resolve(false);
       }, 150);
@@ -246,9 +251,11 @@ for (const c of cases) {
             serverSession: "0".repeat(32),
           });
           expect(refused.status).toBe(409);
-          expect(((await refused.json()) as { code?: string }).code).toBe(
-            SERVER_SESSION_MISMATCH_CODE
-          );
+          expect(
+            z
+              .looseObject({ code: z.string().optional() })
+              .parse(await refused.json()).code
+          ).toBe(SERVER_SESSION_MISMATCH_CODE);
           expect(await settled(pending)).toBe(false);
           // The session is still open for its own tab.
           const nonce = await nonceOf(server, c.payloadPath);
@@ -322,15 +329,15 @@ for (const runtime of ["bun", "pi"] as const) {
     test("a foreign nonce is refused before anything is posted; the matching one posts", async () => {
       sandbox();
       const posted: unknown[] = [];
-      const submitter = (async (...args: unknown[]) => {
+      const submitter = async (...args: unknown[]) => {
         posted.push(args);
-        return { ok: true };
-      }) as never;
+        return await Promise.resolve({ status: "complete" as const });
+      };
       const options = {
         rawPatch: PATCH,
         gitRef: "PR #42",
         htmlContent: MINIMAL_HTML,
-        prMetadata: PR_METADATA as never,
+        prMetadata: PR_METADATA,
         prReviewSubmitter: submitter,
       };
       const server =
@@ -349,9 +356,11 @@ for (const runtime of ["bun", "pi"] as const) {
           serverSession: "0".repeat(32),
         });
         expect(refused.status).toBe(409);
-        expect(((await refused.json()) as { code?: string }).code).toBe(
-          SERVER_SESSION_MISMATCH_CODE
-        );
+        expect(
+          z
+            .looseObject({ code: z.string().optional() })
+            .parse(await refused.json()).code
+        ).toBe(SERVER_SESSION_MISMATCH_CODE);
         expect(posted).toHaveLength(0);
         const accepted = await post(`${server.url}/api/pr-action`, {
           ...body,
@@ -360,7 +369,7 @@ for (const runtime of ["bun", "pi"] as const) {
         expect(accepted.status).not.toBe(409);
         expect(posted).toHaveLength(1);
       } finally {
-        await server.stop();
+        server.stop();
       }
     });
   });

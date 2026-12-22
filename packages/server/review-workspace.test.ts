@@ -1,11 +1,10 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 /**
  * Workspace Review Tests
  *
  * Tests for workspace repo discovery, label building, and path resolution.
  * Run: bun test packages/server/review-workspace.test.ts
  */
-
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -19,7 +18,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
+
+import { attempts } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
+import { z } from "zod";
 
 import { startReviewServer } from "./review";
 import {
@@ -32,8 +35,11 @@ import {
   WorkspaceReviewSession,
 } from "./review-workspace";
 import type { WorkspaceRepoRuntimeState } from "./review-workspace";
+import { fields } from "./test-values";
 import { getVcsContext } from "./vcs";
 import type { DiffType, GitContext } from "./vcs";
+
+const { join, resolve } = nodePath;
 
 const tempDirs: string[] = [];
 const originalSemPath = process.env.PLANNOTATOR_SEM_PATH;
@@ -85,17 +91,17 @@ const makeMockSem = (
     [
       "#!/usr/bin/env bash",
       "set -euo pipefail",
-      'if [ "${1:-}" = "--version" ]; then',
-      ...(options.versionCounterPath
+      `if [ "\${1:-}" = "--version" ]; then`,
+      ...(hasValue(options.versionCounterPath)
         ? [`  printf x >> ${JSON.stringify(options.versionCounterPath)}`]
         : []),
       '  echo "sem 0.8.0"',
       "  exit 0",
       "fi",
-      ...(options.runCwdLogPath
+      ...(hasValue(options.runCwdLogPath)
         ? [`pwd >> ${JSON.stringify(options.runCwdLogPath)}`]
         : []),
-      ...(options.inputLogPath
+      ...(hasValue(options.inputLogPath)
         ? [`cat > ${JSON.stringify(options.inputLogPath)}`]
         : ["cat >/dev/null"]),
       "cat <<'JSON'",
@@ -149,7 +155,7 @@ const makeBlockingSem = (
     [
       "#!/usr/bin/env bash",
       "set -euo pipefail",
-      'if [ "${1:-}" = "--version" ]; then',
+      `if [ "\${1:-}" = "--version" ]; then`,
       `  : > ${JSON.stringify(startedPath)}`,
       `  while [ ! -f ${JSON.stringify(releasePath)} ]; do sleep 0.02; done`,
       '  echo "sem 0.8.0"',
@@ -166,7 +172,7 @@ const makeBlockingSem = (
 };
 
 const waitForFile = async (path: string): Promise<void> => {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+  for await (const _ of attempts((attempt) => attempt < 200)) {
     if (existsSync(path)) {
       return;
     }
@@ -233,32 +239,47 @@ describe("review-workspace", () => {
       });
 
       try {
-        const diffPayload = (await fetch(`${server.url}/api/diff`).then(
-          (response) => response.json()
-        )) as {
-          semanticDiff?: {
-            available: boolean;
-            semVersion?: string;
-            semSource?: string;
-          };
-        };
+        const diffPayload = z
+          .looseObject({
+            semanticDiff: z
+              .looseObject({
+                available: z.boolean(),
+                semVersion: z.string().optional(),
+                semSource: z.string().optional(),
+              })
+              .optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (response) =>
+              fields(await response.json())
+            )
+          );
         expect(diffPayload.semanticDiff).toMatchObject({
           available: true,
           semVersion: "0.8.0",
           semSource: "env",
         });
 
-        const semanticPayload = (await fetch(
-          `${server.url}/api/semantic-diff?fileExt=.ts`
-        ).then((response) => response.json())) as {
-          status: string;
-          summary?: { added: number; fileCount: number };
-          changes?: {
-            entityType: string;
-            entityName: string;
-            filePath: string;
-          }[];
-        };
+        const semanticPayload = z
+          .looseObject({
+            status: z.string(),
+            summary: z
+              .looseObject({ added: z.number(), fileCount: z.number() })
+              .optional(),
+            changes: z
+              .looseObject({
+                entityType: z.string(),
+                entityName: z.string(),
+                filePath: z.string(),
+              })
+              .array()
+              .optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/semantic-diff?fileExt=.ts`).then(
+              async (response) => fields(await response.json())
+            )
+          );
         expect(semanticPayload).toMatchObject({
           status: "ok",
           summary: { added: 1, fileCount: 1 },
@@ -312,17 +333,21 @@ describe("review-workspace", () => {
           });
           expect(invalid.status).toBe(400);
           writeFileSync(blocker.releasePath, "release\n", "utf-8");
-          await expect(
-            validSwitch.then((response) => response.json())
+          expect(
+            validSwitch.then(async (response) => fields(await response.json()))
           ).resolves.toEqual({ superseded: true });
 
-          const current = (await fetch(`${server.url}/api/diff`).then(
-            (response) => response.json()
-          )) as {
-            rawPatch: string;
-            diffType: string;
-            gitRef: string;
-          };
+          const current = z
+            .looseObject({
+              rawPatch: z.string(),
+              diffType: z.string(),
+              gitRef: z.string(),
+            })
+            .parse(
+              await fetch(`${server.url}/api/diff`).then(async (response) =>
+                fields(await response.json())
+              )
+            );
           expect(current).toMatchObject({
             rawPatch: initialPatch,
             diffType: "uncommitted",
@@ -355,11 +380,13 @@ describe("review-workspace", () => {
       });
 
       try {
-        const semanticPayload = (await fetch(
-          `${server.url}/api/semantic-diff`
-        ).then((response) => response.json())) as {
-          status: string;
-        };
+        const semanticPayload = z
+          .looseObject({ status: z.string() })
+          .parse(
+            await fetch(`${server.url}/api/semantic-diff`).then(
+              async (response) => fields(await response.json())
+            )
+          );
         expect(semanticPayload.status).toBe("ok");
         expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
           realpathSync(agentCwd)
@@ -389,11 +416,13 @@ describe("review-workspace", () => {
       });
 
       try {
-        const semanticPayload = (await fetch(
-          `${server.url}/api/semantic-diff`
-        ).then((response) => response.json())) as {
-          status: string;
-        };
+        const semanticPayload = z
+          .looseObject({ status: z.string() })
+          .parse(
+            await fetch(`${server.url}/api/semantic-diff`).then(
+              async (response) => fields(await response.json())
+            )
+          );
         expect(semanticPayload.status).toBe("ok");
         expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
           realpathSync(repoDir)
@@ -418,11 +447,11 @@ describe("review-workspace", () => {
       });
 
       try {
-        await fetch(`${server.url}/api/diff`).then((response) =>
-          response.json()
+        await fetch(`${server.url}/api/diff`).then(async (response) =>
+          fields(await response.json())
         );
-        await fetch(`${server.url}/api/diff`).then((response) =>
-          response.json()
+        await fetch(`${server.url}/api/diff`).then(async (response) =>
+          fields(await response.json())
         );
         expect(readFileSync(versionCounterPath, "utf-8")).toBe("x");
       } finally {
@@ -442,19 +471,24 @@ describe("review-workspace", () => {
       });
 
       try {
-        const diffPayload = (await fetch(`${server.url}/api/diff`).then(
-          (response) => response.json()
-        )) as {
-          semanticDiff?: { available: boolean };
-        };
+        const diffPayload = z
+          .looseObject({
+            semanticDiff: z.looseObject({ available: z.boolean() }).optional(),
+          })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (response) =>
+              fields(await response.json())
+            )
+          );
         expect(diffPayload.semanticDiff).toEqual({ available: false });
 
-        const semanticPayload = (await fetch(
-          `${server.url}/api/semantic-diff`
-        ).then((response) => response.json())) as {
-          status: string;
-          reason?: string;
-        };
+        const semanticPayload = z
+          .looseObject({ status: z.string(), reason: z.string().optional() })
+          .parse(
+            await fetch(`${server.url}/api/semantic-diff`).then(
+              async (response) => fields(await response.json())
+            )
+          );
         expect(semanticPayload).toMatchObject({
           status: "unavailable",
           reason: "sem-path-missing",
@@ -721,7 +755,7 @@ describe("review-workspace", () => {
           rawPatch: "",
           gitRef: "",
         },
-      ] as WorkspaceRepoRuntimeState[];
+      ] satisfies WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "apps/api/src/index.ts");
 
@@ -739,7 +773,7 @@ describe("review-workspace", () => {
           rawPatch: "",
           gitRef: "",
         },
-      ] as WorkspaceRepoRuntimeState[];
+      ] satisfies WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "backend/src/index.ts");
 
@@ -756,7 +790,7 @@ describe("review-workspace", () => {
           rawPatch: "",
           gitRef: "",
         },
-      ] as WorkspaceRepoRuntimeState[];
+      ] satisfies WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "repo-a/file.ts");
 
@@ -774,7 +808,7 @@ describe("review-workspace", () => {
           rawPatch: "",
           gitRef: "",
         },
-      ] as WorkspaceRepoRuntimeState[];
+      ] satisfies WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "repo-a");
 
@@ -791,7 +825,7 @@ describe("review-workspace", () => {
           rawPatch: "",
           gitRef: "",
         },
-      ] as WorkspaceRepoRuntimeState[];
+      ] satisfies WorkspaceRepoRuntimeState[];
 
       expect(() =>
         resolveWorkspaceFilePath(repos, "repo/../../../etc/passwd")
@@ -1136,7 +1170,7 @@ describe("review-workspace", () => {
           rawPatch: "",
           gitRef: "",
         },
-      ] as WorkspaceRepoRuntimeState[];
+      ] satisfies WorkspaceRepoRuntimeState[];
 
       const resolved1 = resolveWorkspaceFilePath(
         repos,
@@ -1171,7 +1205,7 @@ describe("review-workspace", () => {
           rawPatch: "",
           gitRef: "",
         },
-      ] as WorkspaceRepoRuntimeState[];
+      ] satisfies WorkspaceRepoRuntimeState[];
 
       const resolved = resolveWorkspaceFilePath(repos, "api-2/src/index.ts");
 
@@ -1188,7 +1222,7 @@ describe("review-workspace", () => {
 
       const runtime = {
         async getVcsContext(cwd?: string): Promise<GitContext> {
-          return {
+          return await Promise.resolve({
             vcsType: "git",
             currentBranch: "main",
             defaultBranch: "main",
@@ -1196,10 +1230,10 @@ describe("review-workspace", () => {
             worktrees: [],
             availableBranches: { local: [], remote: [] },
             diffOptions: [{ id: "uncommitted", label: "Uncommitted changes" }],
-          };
+          });
         },
         async runVcsDiff() {
-          return {
+          return await Promise.resolve({
             patch: [
               "diff --git a/asset.bin b/asset.bin",
               "new file mode 100644",
@@ -1207,17 +1241,20 @@ describe("review-workspace", () => {
               "",
             ].join("\n"),
             label: "Uncommitted changes",
-          };
+          });
         },
         async getVcsFileContentsForDiff() {
           fileContentCalls += 1;
-          return { oldContent: "unexpected", newContent: "unexpected" };
+          return await Promise.resolve({
+            oldContent: "unexpected",
+            newContent: "unexpected",
+          });
         },
         async getVcsDiffFingerprint() {
-          return "stable-binary-workspace";
+          return await Promise.resolve("stable-binary-workspace");
         },
         async canStageFiles() {
-          return false;
+          return await Promise.resolve(false);
         },
         async stageFile() {},
         async unstageFile() {},
@@ -1228,7 +1265,9 @@ describe("review-workspace", () => {
       const server = await startReviewServer({
         rawPatch: aggregate.rawPatch,
         gitRef: aggregate.gitRef,
-        error: aggregate.errors.join("\n") || undefined,
+        ...(aggregate.errors.length
+          ? { error: aggregate.errors.join("\n") }
+          : {}),
         origin: "claude-code",
         workspace,
         agentCwd: workspace.root,
@@ -1236,9 +1275,13 @@ describe("review-workspace", () => {
       });
 
       try {
-        const diffPayload = (await fetch(`${server.url}/api/diff`).then(
-          (response) => response.json()
-        )) as { snapshotId: string };
+        const diffPayload = z
+          .looseObject({ snapshotId: z.string() })
+          .parse(
+            await fetch(`${server.url}/api/diff`).then(async (response) =>
+              fields(await response.json())
+            )
+          );
         const response = await fetch(
           `${server.url}/api/file-content?path=api/asset.bin&snapshot=${encodeURIComponent(diffPayload.snapshotId)}`
         );
@@ -1265,7 +1308,7 @@ describe("review-workspace", () => {
       const runtime = {
         async getVcsContext(cwd?: string): Promise<GitContext> {
           const isJj = cwd === jjRepo;
-          return {
+          return await Promise.resolve({
             vcsType: isJj ? "jj" : "git",
             currentBranch: "main",
             defaultBranch: "main",
@@ -1281,15 +1324,15 @@ describe("review-workspace", () => {
                   { id: "uncommitted", label: "Uncommitted changes" },
                   { id: "last-commit", label: "Last commit" },
                 ],
-          };
+          });
         },
         async runVcsDiff(
           diffType: DiffType,
           _defaultBranch?: string,
           cwd?: string
         ) {
-          calls.push({ cwd, diffType });
-          return {
+          calls.push({ ...(cwd === undefined ? {} : { cwd }), diffType });
+          return await Promise.resolve({
             patch: [
               "diff --git a/file.txt b/file.txt",
               "--- a/file.txt",
@@ -1299,13 +1342,13 @@ describe("review-workspace", () => {
               "+new",
             ].join("\n"),
             label: diffType,
-          };
+          });
         },
         async getVcsFileContentsForDiff() {
-          return { oldContent: null, newContent: null };
+          return await Promise.resolve({ oldContent: null, newContent: null });
         },
         async canStageFiles() {
-          return true;
+          return await Promise.resolve(true);
         },
         async stageFile() {},
         async unstageFile() {},
@@ -1320,12 +1363,8 @@ describe("review-workspace", () => {
         "workspace-current",
         "workspace-last",
       ]);
-      expect(calls).toEqual(
-        expect.arrayContaining([
-          { cwd: gitRepo, diffType: "uncommitted" },
-          { cwd: jjRepo, diffType: "jj-current" },
-        ])
-      );
+      expect(calls).toContainEqual({ cwd: gitRepo, diffType: "uncommitted" });
+      expect(calls).toContainEqual({ cwd: jjRepo, diffType: "jj-current" });
       expect(workspace.rawPatch).toContain(
         "diff --git a/api/file.txt b/api/file.txt"
       );
@@ -1335,13 +1374,9 @@ describe("review-workspace", () => {
 
       calls.length = 0;
       await workspace.rebuild({ diffType: "workspace-last" });
-      expect(calls).toEqual(
-        expect.arrayContaining([
-          { cwd: gitRepo, diffType: "last-commit" },
-          { cwd: jjRepo, diffType: "jj-last" },
-        ])
-      );
-      await expect(
+      expect(calls).toContainEqual({ cwd: gitRepo, diffType: "last-commit" });
+      expect(calls).toContainEqual({ cwd: jjRepo, diffType: "jj-last" });
+      expect(
         workspace.rebuild({ diffType: "workspace-staged" })
       ).rejects.toThrow("Workspace diff mode is not available");
     });
@@ -1357,7 +1392,7 @@ describe("review-workspace", () => {
       const runtime = {
         async getVcsContext(cwd?: string): Promise<GitContext> {
           const isGitButler = cwd === gitButlerRepo;
-          return {
+          return await Promise.resolve({
             vcsType: isGitButler ? "gitbutler" : "git",
             currentBranch: isGitButler ? "GitButler Workspace" : "main",
             defaultBranch: "abc1234",
@@ -1372,25 +1407,25 @@ describe("review-workspace", () => {
                   },
                 ]
               : [{ id: "uncommitted", label: "Uncommitted changes" }],
-          };
+          });
         },
         async runVcsDiff(
           diffType: DiffType,
           _defaultBranch?: string,
           cwd?: string
         ) {
-          calls.push({ cwd, diffType });
-          return {
+          calls.push({ ...(cwd === undefined ? {} : { cwd }), diffType });
+          return await Promise.resolve({
             patch:
               "diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n",
             label: diffType,
-          };
+          });
         },
         async getVcsFileContentsForDiff() {
-          return { oldContent: null, newContent: null };
+          return await Promise.resolve({ oldContent: null, newContent: null });
         },
         async canStageFiles() {
-          return false;
+          return await Promise.resolve(false);
         },
         async stageFile() {},
         async unstageFile() {},
@@ -1404,15 +1439,14 @@ describe("review-workspace", () => {
       expect(workspace.diffOptions.map((option) => option.id)).toEqual([
         "workspace-current",
       ]);
-      expect(calls).toEqual(
-        expect.arrayContaining([
-          { cwd: gitRepo, diffType: "uncommitted" },
-          { cwd: gitButlerRepo, diffType: "gitbutler:workspace" },
-        ])
+      expect(calls).toContainEqual({ cwd: gitRepo, diffType: "uncommitted" });
+      expect(calls).toContainEqual({
+        cwd: gitButlerRepo,
+        diffType: "gitbutler:workspace",
+      });
+      expect(workspace.rebuild({ diffType: "workspace-last" })).rejects.toThrow(
+        "Workspace diff mode is not available"
       );
-      await expect(
-        workspace.rebuild({ diffType: "workspace-last" })
-      ).rejects.toThrow("Workspace diff mode is not available");
     });
 
     it("normalizes agent annotation paths to workspace-prefixed paths", async () => {
@@ -1422,7 +1456,7 @@ describe("review-workspace", () => {
 
       const runtime = {
         async getVcsContext(cwd?: string): Promise<GitContext> {
-          return {
+          return await Promise.resolve({
             vcsType: "git",
             currentBranch: "main",
             defaultBranch: "main",
@@ -1430,10 +1464,10 @@ describe("review-workspace", () => {
             worktrees: [],
             availableBranches: { local: [], remote: [] },
             diffOptions: [{ id: "uncommitted", label: "Uncommitted changes" }],
-          };
+          });
         },
         async runVcsDiff() {
-          return {
+          return await Promise.resolve({
             patch: [
               "diff --git a/src/file.ts b/src/file.ts",
               "--- a/src/file.ts",
@@ -1443,13 +1477,13 @@ describe("review-workspace", () => {
               "+new",
             ].join("\n"),
             label: "Uncommitted changes",
-          };
+          });
         },
         async getVcsFileContentsForDiff() {
-          return { oldContent: null, newContent: null };
+          return await Promise.resolve({ oldContent: null, newContent: null });
         },
         async canStageFiles() {
-          return true;
+          return await Promise.resolve(true);
         },
         async stageFile() {},
         async unstageFile() {},
@@ -1490,7 +1524,7 @@ describe("review-workspace", () => {
           if (cwd === broken) {
             throw new Error("broken repo");
           }
-          return {
+          return await Promise.resolve({
             vcsType: "git",
             currentBranch: "main",
             defaultBranch: "main",
@@ -1498,10 +1532,10 @@ describe("review-workspace", () => {
             worktrees: [],
             availableBranches: { local: [], remote: [] },
             diffOptions: [{ id: "staged", label: "Staged changes" }],
-          };
+          });
         },
         async runVcsDiff() {
-          return {
+          return await Promise.resolve({
             patch: [
               "diff --git a/src/file.ts b/src/file.ts",
               "--- a/src/file.ts",
@@ -1511,13 +1545,13 @@ describe("review-workspace", () => {
               "+new",
             ].join("\n"),
             label: "Staged changes",
-          };
+          });
         },
         async getVcsFileContentsForDiff() {
-          return { oldContent: null, newContent: null };
+          return await Promise.resolve({ oldContent: null, newContent: null });
         },
         async canStageFiles() {
-          return true;
+          return await Promise.resolve(true);
         },
         async stageFile() {},
         async unstageFile() {},
@@ -1535,14 +1569,14 @@ describe("review-workspace", () => {
         "diff --git a/api/src/file.ts b/api/src/file.ts"
       );
       expect(workspace.error).toContain("broken repo");
-      expect(workspace.getPromptContext().repos).toEqual([
-        expect.objectContaining({ label: "api", changed: true }),
-        expect.objectContaining({
-          label: "broken",
-          changed: false,
-          error: "broken repo",
-        }),
-      ]);
+      const promptRepos = workspace.getPromptContext().repos;
+      expect(promptRepos).toHaveLength(2);
+      expect(promptRepos[0]).toMatchObject({ label: "api", changed: true });
+      expect(promptRepos[1]).toMatchObject({
+        label: "broken",
+        changed: false,
+        error: "broken repo",
+      });
     });
 
     it("preserves a failed GitButler child's identity and never falls back to Git operations", async () => {
@@ -1556,13 +1590,13 @@ describe("review-workspace", () => {
 
       const runtime = {
         async detectVcsType(cwd?: string) {
-          return cwd === broken ? "gitbutler" : "git";
+          return await Promise.resolve(cwd === broken ? "gitbutler" : "git");
         },
         async getVcsContext(cwd?: string): Promise<GitContext> {
           if (cwd === broken) {
             throw new Error("GitButler CLI missing");
           }
-          return {
+          return await Promise.resolve({
             vcsType: "git",
             currentBranch: "main",
             defaultBranch: "main",
@@ -1570,18 +1604,18 @@ describe("review-workspace", () => {
             worktrees: [],
             availableBranches: { local: [], remote: [] },
             diffOptions: [{ id: "uncommitted", label: "Uncommitted changes" }],
-          };
+          });
         },
         async runVcsDiff() {
-          return { patch: "", label: "No changes" };
+          return await Promise.resolve({ patch: "", label: "No changes" });
         },
         async getVcsFileContentsForDiff(diffType: DiffType) {
           fileContentDiffTypes.push(diffType);
-          return { oldContent: null, newContent: null };
+          return await Promise.resolve({ oldContent: null, newContent: null });
         },
         async canStageFiles(diffType: string) {
           stagingDiffTypes.push(diffType);
-          return false;
+          return await Promise.resolve(false);
         },
         async stageFile() {},
         async unstageFile() {},
@@ -1597,7 +1631,7 @@ describe("review-workspace", () => {
       ]);
       expect(workspace.error).toContain("GitButler CLI missing");
       await workspace.getFileContents("broken/file.txt");
-      await expect(workspace.stageFile("broken/file.txt")).rejects.toThrow(
+      expect(workspace.stageFile("broken/file.txt")).rejects.toThrow(
         "Staging not available"
       );
       expect(fileContentDiffTypes).toEqual(["gitbutler:workspace"]);
@@ -1662,7 +1696,9 @@ describe("review-workspace", () => {
       const server = await startReviewServer({
         rawPatch: aggregate.rawPatch,
         gitRef: aggregate.gitRef,
-        error: aggregate.errors.join("\n") || undefined,
+        ...(aggregate.errors.length
+          ? { error: aggregate.errors.join("\n") }
+          : {}),
         origin: "claude-code",
         workspace,
         agentCwd: workspace.root,
@@ -1672,14 +1708,16 @@ describe("review-workspace", () => {
       try {
         const diffResponse = await fetch(`${server.url}/api/diff`);
         expect(diffResponse.status).toBe(200);
-        const diffPayload = (await diffResponse.json()) as {
-          mode?: string;
-          rawPatch: string;
-          diffType?: string;
-          diffOptions?: { id: string }[];
-          agentCwd?: string;
-          semanticDiff?: { available: boolean };
-        };
+        const diffPayload = z
+          .looseObject({
+            mode: z.string().optional(),
+            rawPatch: z.string(),
+            diffType: z.string().optional(),
+            diffOptions: z.looseObject({ id: z.string() }).array().optional(),
+            agentCwd: z.string().optional(),
+            semanticDiff: z.looseObject({ available: z.boolean() }).optional(),
+          })
+          .parse(await diffResponse.json());
         expect(diffPayload.mode).toBe("workspace");
         expect(diffPayload.diffType).toBe("workspace-current");
         expect(diffPayload.diffOptions?.map((option) => option.id)).toEqual([
@@ -1689,9 +1727,7 @@ describe("review-workspace", () => {
           "workspace-last",
         ]);
         expect(diffPayload.agentCwd).toBe(root);
-        expect(diffPayload.semanticDiff).toEqual(
-          expect.objectContaining({ available: true })
-        );
+        expect(diffPayload.semanticDiff).toMatchObject({ available: true });
         expect("workspace" in diffPayload).toBe(false);
         expect(diffPayload.rawPatch).toContain(
           "diff --git a/api/tracked.txt b/api/tracked.txt"
@@ -1700,11 +1736,13 @@ describe("review-workspace", () => {
           "diff --git a/web/new.txt b/web/new.txt"
         );
 
-        const semanticPayload = (await fetch(
-          `${server.url}/api/semantic-diff`
-        ).then((response) => response.json())) as {
-          status: string;
-        };
+        const semanticPayload = z
+          .looseObject({ status: z.string() })
+          .parse(
+            await fetch(`${server.url}/api/semantic-diff`).then(
+              async (response) => fields(await response.json())
+            )
+          );
         expect(semanticPayload.status).toBe("ok");
         expect(realpathSync(readFileSync(cwdLogPath, "utf-8").trim())).toBe(
           realpathSync(root)
@@ -1724,19 +1762,19 @@ describe("review-workspace", () => {
           }),
         });
         expect(lastResponse.status).toBe(200);
-        const lastPayload = (await lastResponse.json()) as {
-          diffType?: string;
-          rawPatch: string;
-          diffOptions?: { id: string }[];
-          semanticDiff?: { available: boolean };
-        };
+        const lastPayload = z
+          .looseObject({
+            diffType: z.string().optional(),
+            rawPatch: z.string(),
+            diffOptions: z.looseObject({ id: z.string() }).array().optional(),
+            semanticDiff: z.looseObject({ available: z.boolean() }).optional(),
+          })
+          .parse(await lastResponse.json());
         expect(lastPayload.diffType).toBe("workspace-last");
         expect(lastPayload.diffOptions?.map((option) => option.id)).toContain(
           "workspace-current"
         );
-        expect(lastPayload.semanticDiff).toEqual(
-          expect.objectContaining({ available: true })
-        );
+        expect(lastPayload.semanticDiff).toMatchObject({ available: true });
         expect(lastPayload.rawPatch).toContain(
           "diff --git a/api/tracked.txt b/api/tracked.txt"
         );
@@ -1750,16 +1788,18 @@ describe("review-workspace", () => {
           }),
         });
         expect(currentResponse.status).toBe(200);
-        const currentPayload = (await currentResponse.json()) as {
-          snapshotId: string;
-        };
+        const currentPayload = z
+          .looseObject({ snapshotId: z.string() })
+          .parse(await currentResponse.json());
         fingerprintCalls = 0;
 
         const concurrentExpansions = await Promise.all(
-          Array.from({ length: 6 }, () =>
-            fetch(
-              `${server.url}/api/file-content?path=api/tracked.txt&snapshot=${encodeURIComponent(currentPayload.snapshotId)}`
-            )
+          Array.from(
+            { length: 6 },
+            async () =>
+              await fetch(
+                `${server.url}/api/file-content?path=api/tracked.txt&snapshot=${encodeURIComponent(currentPayload.snapshotId)}`
+              )
           )
         );
         expect(
@@ -1772,10 +1812,12 @@ describe("review-workspace", () => {
           `${server.url}/api/file-content?path=api/tracked.txt&snapshot=${encodeURIComponent(currentPayload.snapshotId)}`
         );
         expect(fileContentResponse.status).toBe(200);
-        const fileContent = (await fileContentResponse.json()) as {
-          oldContent: string | null;
-          newContent: string | null;
-        };
+        const fileContent = z
+          .looseObject({
+            oldContent: z.union([z.string(), z.literal(null)]),
+            newContent: z.union([z.string(), z.literal(null)]),
+          })
+          .parse(await fileContentResponse.json());
         expect(fileContent.oldContent).toBe("before\n");
         expect(fileContent.newContent).toBe("after\n");
         const staleContentResponse = await fetch(

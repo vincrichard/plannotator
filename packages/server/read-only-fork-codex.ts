@@ -1,7 +1,11 @@
+import { hasValue, requireRecord, isRecord } from "@plannotator/core/project";
+
 import { CodexAppServerProcess } from "../ai/providers/codex-app-server";
-import type { RpcMessage } from "../ai/providers/codex-app-server";
 import type { ForkAnswer } from "./read-only-fork";
-import { STARTUP_TIMEOUT_MS } from "./read-only-fork-process";
+import { STARTUP_TIMEOUT_MS, runWithResult } from "./read-only-fork-process";
+
+const messageOf = (value: unknown) =>
+  isRecord(value) && typeof value.message === "string" ? value.message : "";
 
 /** App-server fork in a read-only sandbox with hooks, apps, plugins, subagents and MCP servers off. */
 export const codexAnswer: ForkAnswer = async (
@@ -10,9 +14,10 @@ export const codexAnswer: ForkAnswer = async (
   prompt,
   signal,
   remember,
-  executable = "codex",
+  configuredExecutable,
   onActivity
 ) => {
+  const executable = configuredExecutable ?? "codex";
   const proc = new CodexAppServerProcess();
   const abort = () => {
     proc.kill();
@@ -35,9 +40,10 @@ export const codexAnswer: ForkAnswer = async (
       STARTUP_TIMEOUT_MS
     );
     onActivity?.();
-    const servers = (config as RpcMessage)?.mcp_servers as
-      | RpcMessage
-      | undefined;
+    const servers =
+      isRecord(config) && isRecord(config.mcp_servers)
+        ? config.mcp_servers
+        : {};
     const overrides = {
       mcp_servers: Object.fromEntries(
         Object.entries(servers ?? {}).map(([name]) => [
@@ -48,7 +54,7 @@ export const codexAnswer: ForkAnswer = async (
     };
     const result = await proc.sendAndWait(
       {
-        method: sessionId ? "thread/resume" : "thread/fork",
+        method: hasValue(sessionId) ? "thread/resume" : "thread/fork",
         params: {
           threadId: sessionId ?? parent.sessionId,
           cwd: parent.cwd,
@@ -60,10 +66,10 @@ export const codexAnswer: ForkAnswer = async (
       },
       STARTUP_TIMEOUT_MS
     );
-    const id = remember((result.thread as RpcMessage)?.id);
+    const id = remember(requireRecord(result.thread)?.id);
     onActivity?.();
     signal.throwIfAborted();
-    return await new Promise<string>((resolve, reject) => {
+    return await runWithResult<string>((resolve, reject) => {
       let finalText = "";
       let lastLegacyText = "";
       let turnId: string | undefined;
@@ -86,39 +92,48 @@ export const codexAnswer: ForkAnswer = async (
         finish(new Error("Answer cancelled"));
       };
       const unsubscribe = proc.onEvent(({ method, params }) => {
-        if (params.threadId && params.threadId !== id) {
+        if (hasValue(params.threadId) && params.threadId !== id) {
           return;
         }
-        if (turnId && params.turnId && params.turnId !== turnId) {
+        const otherTurn = () =>
+          hasValue(turnId) &&
+          hasValue(params.turnId) &&
+          params.turnId !== turnId;
+        if (otherTurn()) {
           return;
         }
-        if (
+        const isActivity = () =>
           method.startsWith("item/") ||
           method.startsWith("turn/") ||
-          (method === "error" && params.willRetry === true)
-        ) {
+          (method === "error" && params.willRetry === true);
+        if (isActivity()) {
           onActivity?.();
         }
         if (method === "item/completed") {
-          const item = params.item as RpcMessage;
-          if (item?.type === "agentMessage" && typeof item.text === "string") {
-            if (item.phase === "final_answer") {
-              finalText = item.text;
-            } else if (!item.phase) {
-              lastLegacyText = item.text;
+          const collectAnswer = () => {
+            const item = requireRecord(params.item);
+            if (
+              item?.type === "agentMessage" &&
+              typeof item.text === "string"
+            ) {
+              if (item.phase === "final_answer") {
+                finalText = item.text;
+              } else if (!hasValue(item.phase)) {
+                lastLegacyText = item.text;
+              }
             }
-          }
+          };
+          collectAnswer();
         } else if (method === "turn/completed") {
-          const turn = params.turn as RpcMessage;
-          if (turnId && turn?.id !== turnId) {
+          const turn = requireRecord(params.turn);
+          if (hasValue(turnId) && turn?.id !== turnId) {
             return;
           }
           finish(
             turn?.status === "completed"
               ? undefined
               : new Error(
-                  ((turn?.error as RpcMessage)?.message as string) ||
-                    "Agent turn did not complete"
+                  messageOf(turn.error) || "Agent turn did not complete"
                 )
           );
         } else if (method === "process_exited") {
@@ -130,12 +145,7 @@ export const codexAnswer: ForkAnswer = async (
             )
           );
         } else if (method === "error" && params.willRetry !== true) {
-          finish(
-            new Error(
-              ((params.error as RpcMessage)?.message as string) ||
-                "Codex failed"
-            )
-          );
+          finish(new Error(messageOf(params.error) || "Codex failed"));
         }
       });
       const unrequest = proc.onRequest((method, requestId) => {
@@ -164,17 +174,19 @@ export const codexAnswer: ForkAnswer = async (
           },
           STARTUP_TIMEOUT_MS
         )
-        .then(
-          (result) => {
-            turnId = (result.turn as RpcMessage)?.id as string;
-            if (!finished) {
-              onActivity?.();
-            }
-          },
-          (error) => {
-            finish(error);
+        .then((reply) => {
+          if (isRecord(reply.turn) && typeof reply.turn.id === "string") {
+            turnId = reply.turn.id;
           }
-        );
+          if (!finished) {
+            onActivity?.();
+          }
+
+          return reply;
+        })
+        .catch((error: unknown) => {
+          finish(error instanceof Error ? error : new Error(String(error)));
+        });
     });
   } finally {
     signal.removeEventListener("abort", abort);

@@ -1,3 +1,7 @@
+import nodePath from "node:path";
+
+import { fromCallback } from "@plannotator/ai/types";
+import { hasValue, requireRecord, required } from "@plannotator/core/project";
 /**
  * Agent Jobs — Bun server handler.
  *
@@ -7,9 +11,6 @@
  * Mirrors packages/server/external-annotations.ts in structure.
  * Server-agnostic: takes a mode, server URL getter, and cwd getter.
  */
-
-import { resolve as resolvePath } from "node:path";
-
 import {
   isTerminalStatus,
   jobSource,
@@ -34,12 +35,15 @@ import {
   disallowedToolsOf,
   formatClaudeLogEvent,
 } from "./claude-review";
-import { MARKER_ENGINES, formatMarkerLogEvent } from "./marker-review";
-import type {
-  MarkerEngine,
-  MarkerEngineId,
-  MarkerModel,
+import {
+  findMarkerEngine,
+  MARKER_ENGINES,
+  formatMarkerLogEvent,
 } from "./marker-review";
+import type { MarkerEngine, MarkerModel } from "./marker-review";
+import { decimalPrefix, firstResponse } from "./routes";
+
+const { resolve: resolvePath } = nodePath;
 
 export type {
   AgentJobInfo,
@@ -58,7 +62,7 @@ export interface AgentJobHandler {
     options?: { disableIdleTimeout?: () => void }
   ) => Promise<Response | null>;
   /** Kill all running jobs — call on server shutdown. */
-  killAll: () => void;
+  killAll: () => number;
   /** Look up a job by id, or undefined if unknown. */
   getJob: (id: string) => AgentJobInfo | undefined;
   /**
@@ -216,6 +220,21 @@ const discoverMarkerModels = async (
   }
 };
 
+// --- Capability detection: binaries are probed once at construction; marker
+// model catalogs are discovered LAZILY (see buildCapabilitiesResponse) so a
+// slow/unauthenticated `<binary> models` spawn never blocks review-server
+// startup — it runs at most once, on the first /capabilities request. ---
+// Resolved against the live `process.env.PATH`, which is also what the job
+// spawn inherits, so detection and execution agree. (`Bun.which` without the
+// option consults the PATH captured at process start.)
+const onPath = (binary: string): boolean =>
+  hasValue(
+    Bun.which(
+      binary,
+      process.env.PATH === undefined ? {} : { PATH: process.env.PATH }
+    )
+  );
+
 export const createAgentJobHandler = (
   options: AgentJobHandlerOptions
 ): AgentJobHandler => {
@@ -236,19 +255,6 @@ export const createAgentJobHandler = (
   const subscribers = new Set<ReadableStreamDefaultController>();
   const encoder = new TextEncoder();
   let version = 0;
-
-  // --- Capability detection: binaries are probed once at construction; marker
-  // model catalogs are discovered LAZILY (see buildCapabilitiesResponse) so a
-  // slow/unauthenticated `<binary> models` spawn never blocks review-server
-  // startup — it runs at most once, on the first /capabilities request. ---
-  // Resolved against the live `process.env.PATH`, which is also what the job
-  // spawn inherits, so detection and execution agree. (`Bun.which` without the
-  // option consults the PATH captured at process start.)
-  const onPath = (binary: string): boolean =>
-    !!Bun.which(
-      binary,
-      process.env.PATH === undefined ? {} : { PATH: process.env.PATH }
-    );
   const capabilities: AgentCapability[] = [
     { id: "claude", name: "Claude Code", available: onPath("claude") },
     { id: "codex", name: "Codex CLI", available: onPath("codex") },
@@ -287,7 +293,7 @@ export const createAgentJobHandler = (
   const buildCapabilitiesResponse = async (): Promise<AgentCapabilities> => {
     const providers = await Promise.all(
       capabilities.map(async (c) => {
-        const engine = MARKER_ENGINES[c.id as MarkerEngineId];
+        const engine = findMarkerEngine(c.id);
         if (!engine || !c.available) {
           return c;
         }
@@ -351,110 +357,190 @@ export const createAgentJobHandler = (
       launchReview?: GuideLaunchReview;
     }
   ): AgentJobInfo => {
-    const source = jobSource(id);
-
-    const info: AgentJobInfo = {
-      id,
-      source,
-      provider,
-      label,
-      status: "starting",
-      startedAt: Date.now(),
-      command,
-      cwd: getCwd(),
-      ...(spawnOptions?.engine && { engine: spawnOptions.engine }),
-      ...(spawnOptions?.model && { model: spawnOptions.model }),
-      ...(spawnOptions?.effort && { effort: spawnOptions.effort }),
-      ...(spawnOptions?.reasoningEffort && {
-        reasoningEffort: spawnOptions.reasoningEffort,
-      }),
-      ...(spawnOptions?.fastMode && { fastMode: spawnOptions.fastMode }),
-      ...(spawnOptions?.thinking && { thinking: spawnOptions.thinking }),
-      ...(spawnOptions?.prUrl && { prUrl: spawnOptions.prUrl }),
-      ...(spawnOptions?.diffScope && { diffScope: spawnOptions.diffScope }),
-      ...(spawnOptions?.diffContext && {
-        diffContext: spawnOptions.diffContext,
-      }),
-      ...(spawnOptions?.guideContext && {
-        guideContext: spawnOptions.guideContext,
-      }),
-      ...(spawnOptions?.reviewProfileId && {
-        reviewProfileId: spawnOptions.reviewProfileId,
-      }),
-      ...(spawnOptions?.reviewProfileLabel && {
-        reviewProfileLabel: spawnOptions.reviewProfileLabel,
-      }),
+    // Format one complete JSONL line into a live-log delta (skip result
+    // events — those are handled in onJobComplete).
+    const emitLogLine = (line: string) => {
+      if (!line.trim()) {
+        return;
+      }
+      // Claude: format JSONL into readable text. Tour jobs with the
+      // Claude engine also stream Claude JSONL, so key off engine too.
+      if (provider === "claude" || spawnOptions?.engine === "claude") {
+        const formatted = formatClaudeLogEvent(line);
+        if (formatted !== null) {
+          broadcast({
+            type: "job:log",
+            jobId: id,
+            delta: `${formatted}\n`,
+          });
+        }
+        return;
+      }
+      // Marker engines (Cursor, OpenCode, Pi): map their NDJSON stream events
+      // into readable log deltas via the engine's own formatter (Cursor
+      // applies the partial-output dedup rule; OpenCode reads text parts;
+      // Pi reads message_end/tool_execution_start).
+      // Guide jobs keep provider: "guide" and carry the marker engine on
+      // spawnOptions.engine instead — fall back to that lookup so guide
+      // logs get the same readable formatting as review jobs.
+      const markerEngine =
+        findMarkerEngine(provider) ??
+        (hasValue(spawnOptions?.engine)
+          ? findMarkerEngine(spawnOptions.engine)
+          : undefined);
+      if (markerEngine) {
+        const formatted = formatMarkerLogEvent(line, markerEngine);
+        if (formatted !== null) {
+          broadcast({
+            type: "job:log",
+            jobId: id,
+            delta: `${formatted}\n`,
+          });
+        }
+        return;
+      }
+      try {
+        const event = requireRecord(JSON.parse(line));
+        if (event.type === "result") {
+          return;
+        }
+      } catch {
+        /* not JSON — forward as raw log */
+      }
+      broadcast({ type: "job:log", jobId: id, delta: `${line}\n` });
     };
 
-    let proc: ReturnType<typeof Bun.spawn> | null = null;
+    const source = jobSource(id);
+
+    const buildJobInfo = (): AgentJobInfo => {
+      const details = spawnOptions ?? {};
+      return {
+        id,
+        source,
+        provider,
+        label,
+        status: "starting",
+        startedAt: Date.now(),
+        command,
+        cwd: getCwd(),
+        ...(hasValue(details.engine) && { engine: details.engine }),
+        ...(hasValue(details.model) && { model: details.model }),
+        ...(hasValue(details.effort) && { effort: details.effort }),
+        ...(hasValue(details.reasoningEffort) && {
+          reasoningEffort: details.reasoningEffort,
+        }),
+        ...(details.fastMode === true && {
+          fastMode: details.fastMode,
+        }),
+        ...(hasValue(details.thinking) && {
+          thinking: details.thinking,
+        }),
+        ...(hasValue(details.prUrl) && { prUrl: details.prUrl }),
+        ...(hasValue(details.diffScope) && {
+          diffScope: details.diffScope,
+        }),
+        ...(details.diffContext && {
+          diffContext: details.diffContext,
+        }),
+        ...(details.guideContext && {
+          guideContext: details.guideContext,
+        }),
+        ...(hasValue(details.reviewProfileId) && {
+          reviewProfileId: details.reviewProfileId,
+        }),
+        ...(hasValue(details.reviewProfileLabel) && {
+          reviewProfileLabel: details.reviewProfileLabel,
+        }),
+      };
+    };
+    const info = buildJobInfo();
 
     try {
-      const spawnCwd = spawnOptions?.cwd ?? getCwd();
-      const captureStdout = spawnOptions?.captureStdout ?? false;
+      const launchProcess = () => {
+        const spawnCwd = spawnOptions?.cwd ?? getCwd();
+        const captureStdout = spawnOptions?.captureStdout ?? false;
 
-      const hasStdinPrompt = !!spawnOptions?.stdinPrompt;
+        const hasStdinPrompt = hasValue(spawnOptions?.stdinPrompt);
 
-      const abort = spawnOptions?.run ? new AbortController() : undefined;
-      proc = spawnOptions?.run
-        ? null
-        : Bun.spawn(command, {
-            cwd: spawnCwd,
-            stdin: hasStdinPrompt ? "pipe" : undefined,
-            stdout: captureStdout ? "pipe" : "ignore",
-            stderr: "pipe",
-            env: {
-              ...process.env,
-              // The agent runs `git diff` / `git log` itself through a pipe; keep a
-              // user's `color.diff = always` from filling its context with ANSI
-              // escapes (#1661).
-              ...gitColorFreeEnvironment(process.env),
-              // PWD must name the spawn cwd, not the server's own directory (#1609):
-              // OpenCode 1.x resolves its session directory as `process.env.PWD ??
-              // process.cwd()`, so an inherited PWD would silently run the agent in
-              // the server's directory instead of the review's (PR pool checkouts,
-              // worktrees, workspace roots). A shell sets PWD to its cwd; so do we.
-              PWD: resolvePath(spawnCwd),
-              PLANNOTATOR_AGENT_SOURCE: source,
-              PLANNOTATOR_API_URL: getServerUrl(),
-            },
-          });
+        const abort = spawnOptions?.run ? new AbortController() : undefined;
+        const proc = spawnOptions?.run
+          ? null
+          : Bun.spawn(command, {
+              cwd: spawnCwd,
+              stdin: hasStdinPrompt ? "pipe" : undefined,
+              stdout: captureStdout ? "pipe" : "ignore",
+              stderr: "pipe",
+              env: {
+                ...process.env,
+                // The agent runs `git diff` / `git log` itself through a pipe; keep a
+                // user's `color.diff = always` from filling its context with ANSI
+                // escapes (#1661).
+                ...gitColorFreeEnvironment(process.env),
+                // PWD must name the spawn cwd, not the server's own directory (#1609):
+                // OpenCode 1.x resolves its session directory as `process.env.PWD ??
+                // process.cwd()`, so an inherited PWD would silently run the agent in
+                // the server's directory instead of the review's (PR pool checkouts,
+                // worktrees, workspace roots). A shell sets PWD to its cwd; so do we.
+                PWD: resolvePath(spawnCwd),
+                PLANNOTATOR_AGENT_SOURCE: source,
+                PLANNOTATOR_API_URL: getServerUrl(),
+              },
+            });
 
-      // Write prompt to stdin and close (for providers that read prompt from stdin)
-      if (hasStdinPrompt && proc?.stdin) {
-        const sink = proc.stdin as import("bun").FileSink;
-        sink.write(spawnOptions.stdinPrompt!);
-        sink.end();
-      }
+        // Write prompt to stdin and close (for providers that read prompt from stdin)
+        if (
+          hasStdinPrompt &&
+          hasValue(proc?.stdin) &&
+          typeof proc.stdin !== "number"
+        ) {
+          const sink = proc.stdin;
+          void sink.write(required(spawnOptions.stdinPrompt));
+          void sink.end();
+        }
+        return { spawnCwd, captureStdout, abort, proc };
+      };
+      const { spawnCwd, captureStdout, abort, proc } = launchProcess();
 
-      info.status = "running";
-      info.cwd = spawnCwd;
-      if (spawnOptions?.prompt) {
-        info.prompt = spawnOptions.prompt;
-      }
-      jobs.set(id, { info, proc, ...(abort ? { abort } : {}) });
-      if (outputPath) {
-        jobOutputPaths.set(id, outputPath);
-      }
-      if (spawnOptions?.cwd) {
-        jobOutputPaths.set(`${id}:cwd`, spawnOptions.cwd);
-      }
-      if (spawnOptions?.changedFilesSnapshot) {
-        jobChangedFilesSnapshots.set(id, spawnOptions.changedFilesSnapshot);
-      }
-      if (spawnOptions?.launchReview) {
-        jobLaunchReviews.set(id, spawnOptions.launchReview);
-      }
-      broadcast({ type: "job:started", job: { ...info } });
+      const registerJob = () => {
+        info.status = "running";
+        info.cwd = spawnCwd;
+        if (hasValue(spawnOptions?.prompt)) {
+          info.prompt = spawnOptions.prompt;
+        }
+        jobs.set(id, { info, proc, ...(abort ? { abort } : {}) });
+        if (hasValue(outputPath)) {
+          jobOutputPaths.set(id, outputPath);
+        }
+        if (hasValue(spawnOptions?.cwd)) {
+          jobOutputPaths.set(`${id}:cwd`, spawnOptions.cwd);
+        }
+        if (spawnOptions?.changedFilesSnapshot) {
+          jobChangedFilesSnapshots.set(id, spawnOptions.changedFilesSnapshot);
+        }
+        if (spawnOptions?.launchReview) {
+          jobLaunchReviews.set(id, spawnOptions.launchReview);
+        }
+        broadcast({ type: "job:started", job: { ...info } });
+      };
+      registerJob();
 
       // Drain stderr: capture tail for error reporting + broadcast live log deltas
       let stderrBuf = "";
       let logPending = "";
       let logFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
-      if (proc?.stderr && typeof proc.stderr !== "number") {
-        (async () => {
+      const stderrStream = proc?.stderr;
+      const flushLogs = () => {
+        if (logPending) {
+          broadcast({ type: "job:log", jobId: id, delta: logPending });
+          logPending = "";
+        }
+        logFlushTimer = null;
+      };
+      if (hasValue(stderrStream) && typeof stderrStream !== "number") {
+        void (async () => {
           try {
-            const reader = proc.stderr as unknown as AsyncIterable<Uint8Array>;
+            const reader = stderrStream;
             for await (const chunk of reader) {
               const text =
                 typeof chunk === "string"
@@ -463,19 +549,7 @@ export const createAgentJobHandler = (
               stderrBuf = (stderrBuf + text).slice(-500);
               logPending += text;
 
-              if (!logFlushTimer) {
-                logFlushTimer = setTimeout(() => {
-                  if (logPending) {
-                    broadcast({
-                      type: "job:log",
-                      jobId: id,
-                      delta: logPending,
-                    });
-                    logPending = "";
-                  }
-                  logFlushTimer = null;
-                }, 200);
-              }
+              logFlushTimer ??= setTimeout(flushLogs, 200);
             }
             // Flush remaining on stream close
             if (logFlushTimer) {
@@ -494,67 +568,14 @@ export const createAgentJobHandler = (
 
       // Drain stdout when capturing (for providers that return results on stdout)
       let stdoutBuf = "";
+      const stdoutStream = proc?.stdout;
       const stdoutDone =
-        captureStdout && proc?.stdout && typeof proc.stdout !== "number"
+        captureStdout &&
+        hasValue(stdoutStream) &&
+        typeof stdoutStream !== "number"
           ? (async () => {
-              // Format one complete JSONL line into a live-log delta (skip result
-              // events — those are handled in onJobComplete).
-              const emitLogLine = (line: string) => {
-                if (!line.trim()) {
-                  return;
-                }
-                // Claude: format JSONL into readable text. Tour jobs with the
-                // Claude engine also stream Claude JSONL, so key off engine too.
-                if (
-                  provider === "claude" ||
-                  spawnOptions?.engine === "claude"
-                ) {
-                  const formatted = formatClaudeLogEvent(line);
-                  if (formatted !== null) {
-                    broadcast({
-                      type: "job:log",
-                      jobId: id,
-                      delta: `${formatted}\n`,
-                    });
-                  }
-                  return;
-                }
-                // Marker engines (Cursor, OpenCode, Pi): map their NDJSON stream events
-                // into readable log deltas via the engine's own formatter (Cursor
-                // applies the partial-output dedup rule; OpenCode reads text parts;
-                // Pi reads message_end/tool_execution_start).
-                // Guide jobs keep provider: "guide" and carry the marker engine on
-                // spawnOptions.engine instead — fall back to that lookup so guide
-                // logs get the same readable formatting as review jobs.
-                const markerEngine =
-                  MARKER_ENGINES[provider as MarkerEngineId] ??
-                  (spawnOptions?.engine
-                    ? MARKER_ENGINES[spawnOptions.engine as MarkerEngineId]
-                    : undefined);
-                if (markerEngine) {
-                  const formatted = formatMarkerLogEvent(line, markerEngine);
-                  if (formatted !== null) {
-                    broadcast({
-                      type: "job:log",
-                      jobId: id,
-                      delta: `${formatted}\n`,
-                    });
-                  }
-                  return;
-                }
-                try {
-                  const event = JSON.parse(line);
-                  if (event.type === "result") {
-                    return;
-                  }
-                } catch {
-                  /* not JSON — forward as raw log */
-                }
-                broadcast({ type: "job:log", jobId: id, delta: `${line}\n` });
-              };
               try {
-                const reader =
-                  proc.stdout as unknown as AsyncIterable<Uint8Array>;
+                const reader = stdoutStream;
                 // stream-json output is NDJSON and chunk boundaries are arbitrary —
                 // carry the trailing partial line until a later chunk completes it,
                 // otherwise records split across chunks are dropped from live logs.
@@ -582,34 +603,35 @@ export const createAgentJobHandler = (
 
       // Monitor process exit
       let finalOutput: string | undefined;
+      const handleFailure = (reason: unknown) => {
+        stderrBuf = reason instanceof Error ? reason.message : String(reason);
+        return 1;
+      };
       const completion = spawnOptions?.run
         ? Promise.resolve()
-            .then(() => spawnOptions.run!(abort!.signal))
             .then(
-              (text) => {
-                finalOutput = text;
-                return 0;
-              },
-              (error) => {
-                stderrBuf =
-                  error instanceof Error ? error.message : String(error);
-                return 1;
-              }
+              async () =>
+                await required(spawnOptions.run)(required(abort).signal)
             )
-        : proc!.exited;
+            .then((text) => {
+              finalOutput = text;
+              return 0;
+            })
+            .catch(handleFailure)
+        : required(proc).exited;
       completion
         .then(async (exitCode) => {
           // Wait for stdout to drain — grace period in case the pipe doesn't close cleanly.
           // The process is dead; if the stream hasn't flushed in 2s, the runtime has a bug.
           await Promise.race([
             stdoutDone,
-            new Promise((r) => {
+            fromCallback((r) => {
               setTimeout(r, 2000);
             }),
           ]);
           const entry = jobs.get(id);
           if (!entry || isTerminalStatus(entry.info.status)) {
-            return;
+            return null;
           }
 
           entry.info.endedAt = Date.now();
@@ -635,52 +657,56 @@ export const createAgentJobHandler = (
           }
 
           // Ingest results before broadcasting completion so annotations arrive first
-          const outputPath = jobOutputPaths.get(id);
+          const savedPath = jobOutputPaths.get(id);
           const jobCwd = jobOutputPaths.get(`${id}:cwd`);
           const changedFilesSnapshot = jobChangedFilesSnapshots.get(id);
           const launchReview = jobLaunchReviews.get(id);
           if (exitCode === 0 && options.onJobComplete) {
-            try {
-              await options.onJobComplete(entry.info, {
-                ...(outputPath === undefined ? {} : { outputPath }),
-                ...(finalOutput === undefined ? {} : { finalOutput }),
-                ...(captureStdout ? { stdout: stdoutBuf } : {}),
-                ...(jobCwd === undefined ? {} : { cwd: jobCwd }),
-                ...(changedFilesSnapshot === undefined
-                  ? {}
-                  : { changedFilesSnapshot }),
-                ...(launchReview === undefined ? {} : { launchReview }),
-              });
-            } catch (error) {
-              // Claude/Codex REVIEW jobs stay fail-open by design: annotations
-              // may already be partially ingested by the time something throws,
-              // and flipping the job to "failed" would hide a review the user
-              // can otherwise still see/use. Cursor, OpenCode, and Pi are
-              // fail-closed — their findings are prompt-enforced, so an unexpected
-              // throw here must surface as a failed job rather than a green one.
-              // (Their handlers normally fail by mutation and never throw; this
-              // guards future refactors.) Tour and guide widen that fail-closed
-              // rule too: both are single-shot, all-or-nothing outputs (a tour's
-              // stops/checklist, a guide's sections) with nothing meaningful
-              // partially ingested, so an unexpected throw here means the whole
-              // result is unusable — it must not sit at "done" with no content.
-              if (MARKER_ENGINES[provider as MarkerEngineId]) {
-                entry.info.status = "failed";
-                entry.info.error =
-                  error instanceof Error
-                    ? error.message
-                    : `${provider} result ingestion failed`;
-              } else if (provider === "tour" || provider === "guide") {
-                entry.info.status = "failed";
-                entry.info.error = `Result ingestion failed: ${error instanceof Error ? error.message : String(error)}`;
+            const completeJob = async () => {
+              try {
+                await required(options.onJobComplete)(entry.info, {
+                  ...(savedPath === undefined ? {} : { outputPath: savedPath }),
+                  ...(finalOutput === undefined ? {} : { finalOutput }),
+                  ...(captureStdout ? { stdout: stdoutBuf } : {}),
+                  ...(jobCwd === undefined ? {} : { cwd: jobCwd }),
+                  ...(changedFilesSnapshot === undefined
+                    ? {}
+                    : { changedFilesSnapshot }),
+                  ...(launchReview === undefined ? {} : { launchReview }),
+                });
+              } catch (error) {
+                // Claude/Codex REVIEW jobs stay fail-open by design: annotations
+                // may already be partially ingested by the time something throws,
+                // and flipping the job to "failed" would hide a review the user
+                // can otherwise still see/use. Cursor, OpenCode, and Pi are
+                // fail-closed — their findings are prompt-enforced, so an unexpected
+                // throw here must surface as a failed job rather than a green one.
+                // (Their handlers normally fail by mutation and never throw; this
+                // guards future refactors.) Tour and guide widen that fail-closed
+                // rule too: both are single-shot, all-or-nothing outputs (a tour's
+                // stops/checklist, a guide's sections) with nothing meaningful
+                // partially ingested, so an unexpected throw here means the whole
+                // result is unusable — it must not sit at "done" with no content.
+                if (findMarkerEngine(provider)) {
+                  entry.info.status = "failed";
+                  entry.info.error =
+                    error instanceof Error
+                      ? error.message
+                      : `${provider} result ingestion failed`;
+                } else if (provider === "tour" || provider === "guide") {
+                  entry.info.status = "failed";
+                  entry.info.error = `Result ingestion failed: ${error instanceof Error ? error.message : String(error)}`;
+                }
               }
-            }
+            };
+            await completeJob();
           }
           jobOutputPaths.delete(id);
           jobOutputPaths.delete(`${id}:cwd`);
           jobChangedFilesSnapshots.delete(id);
           jobLaunchReviews.delete(id);
           broadcast({ type: "job:completed", job: { ...entry.info } });
+          return entry.info;
         })
         .catch(() => {
           // Guard against unhandled rejection from unexpected runtime errors
@@ -725,7 +751,7 @@ export const createAgentJobHandler = (
     return true;
   };
 
-  function killAll(): number {
+  const killAll = (): number => {
     let count = 0;
     for (const [id, entry] of jobs) {
       if (!isTerminalStatus(entry.info.status)) {
@@ -734,20 +760,20 @@ export const createAgentJobHandler = (
       }
     }
     return count;
-  }
+  };
 
   const getAllJobs = (): AgentJobInfo[] =>
     [...jobs.values()].map((e) => ({ ...e.info }));
 
-  function getJob(id: string): AgentJobInfo | undefined {
+  const getJob = (id: string): AgentJobInfo | undefined => {
     const entry = jobs.get(id);
     return entry ? { ...entry.info } : undefined;
-  }
+  };
 
-  function completeJobExternally(
+  const completeJobExternally = (
     id: string,
     summary: AgentJobInfo["summary"]
-  ): boolean {
+  ): boolean => {
     const entry = jobs.get(id);
     if (!entry) {
       return false;
@@ -770,7 +796,7 @@ export const createAgentJobHandler = (
     entry.info.exitCode = 0;
     broadcast({ type: "job:completed", job: { ...entry.info } });
     return true;
-  }
+  };
 
   // --- HTTP handler ---
   return {
@@ -783,311 +809,343 @@ export const createAgentJobHandler = (
       url: URL,
       handlerOptions?: { disableIdleTimeout?: () => void }
     ): Promise<Response | null> {
-      // --- GET /api/agents/capabilities ---
-      if (url.pathname === CAPABILITIES && req.method === "GET") {
-        return Response.json(await buildCapabilitiesResponse());
-      }
+      const handleCapabilities = async (): Promise<Response | null> => {
+        // --- GET /api/agents/capabilities ---
+        if (url.pathname === CAPABILITIES && req.method === "GET") {
+          return Response.json(await buildCapabilitiesResponse());
+        }
 
-      // --- SSE stream ---
-      if (url.pathname === JOBS_STREAM && req.method === "GET") {
-        handlerOptions?.disableIdleTimeout?.();
+        // --- SSE stream ---
+        if (url.pathname === JOBS_STREAM && req.method === "GET") {
+          handlerOptions?.disableIdleTimeout?.();
 
-        let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-        let ctrl: ReadableStreamDefaultController;
+          let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+          let ctrl: ReadableStreamDefaultController;
 
-        const stream = new ReadableStream({
-          start(controller) {
-            ctrl = controller;
+          const stream = new ReadableStream({
+            start(controller) {
+              ctrl = controller;
 
-            // Send current state as snapshot
-            const snapshot: AgentJobEvent = {
-              type: "snapshot",
-              jobs: getAllJobs(),
-            };
-            controller.enqueue(
-              encoder.encode(serializeAgentSSEEvent(snapshot))
-            );
+              // Send current state as snapshot
+              const snapshot: AgentJobEvent = {
+                type: "snapshot",
+                jobs: getAllJobs(),
+              };
+              controller.enqueue(
+                encoder.encode(serializeAgentSSEEvent(snapshot))
+              );
 
-            subscribers.add(controller);
+              subscribers.add(controller);
 
-            // Heartbeat to keep connection alive
-            heartbeatTimer = setInterval(() => {
-              try {
-                controller.enqueue(encoder.encode(AGENT_HEARTBEAT_COMMENT));
-              } catch {
-                if (heartbeatTimer) {
-                  clearInterval(heartbeatTimer);
+              // Heartbeat to keep connection alive
+              heartbeatTimer = setInterval(() => {
+                try {
+                  controller.enqueue(encoder.encode(AGENT_HEARTBEAT_COMMENT));
+                } catch {
+                  if (heartbeatTimer) {
+                    clearInterval(heartbeatTimer);
+                  }
+                  subscribers.delete(controller);
                 }
-                subscribers.delete(controller);
+              }, AGENT_HEARTBEAT_INTERVAL_MS);
+            },
+            cancel() {
+              if (heartbeatTimer) {
+                clearInterval(heartbeatTimer);
               }
-            }, AGENT_HEARTBEAT_INTERVAL_MS);
-          },
-          cancel() {
-            if (heartbeatTimer) {
-              clearInterval(heartbeatTimer);
-            }
-            subscribers.delete(ctrl);
-          },
-        });
-
-        return new Response(stream, {
-          headers: {
-            "Content-Type": "text/event-stream",
-            "Cache-Control": "no-cache",
-            Connection: "keep-alive",
-          },
-        });
-      }
-
-      // --- GET /api/agents/jobs (snapshot / polling fallback) ---
-      if (url.pathname === JOBS && req.method === "GET") {
-        const since = url.searchParams.get("since");
-        if (since !== null) {
-          const sinceVersion = Number.parseInt(since, 10);
-          if (!isNaN(sinceVersion) && sinceVersion === version) {
-            return new Response(null, { status: 304 });
-          }
-        }
-        return Response.json({ jobs: getAllJobs(), version });
-      }
-
-      // --- POST /api/agents/jobs (launch) ---
-      if (url.pathname === JOBS && req.method === "POST") {
-        try {
-          const body = await req.json();
-
-          // Reject unknown fields rather than silently ignoring them (per the
-          // custom-reviews spec — a typo'd field should fail loud, not no-op).
-          const KNOWN_JOB_FIELDS = new Set([
-            "provider",
-            "command",
-            "label",
-            "engine",
-            "model",
-            "reasoningEffort",
-            "effort",
-            "thinking",
-            "fastMode",
-            "reviewProfileId",
-            "repairOf",
-            "instructions",
-          ]);
-          if (body && typeof body === "object") {
-            const unknown = Object.keys(body).filter(
-              (k) => !KNOWN_JOB_FIELDS.has(k)
-            );
-            if (unknown.length > 0) {
-              return Response.json(
-                { error: `Unknown field(s): ${unknown.join(", ")}` },
-                { status: 400 }
-              );
-            }
-          }
-
-          const provider =
-            typeof body.provider === "string" ? body.provider : "";
-          const rawCommand = Array.isArray(body.command) ? body.command : [];
-          let command = rawCommand.filter(
-            (c: unknown): c is string => typeof c === "string"
-          );
-          let label =
-            typeof body.label === "string" ? body.label : `${provider} agent`;
-          let outputPath: string | undefined;
-
-          // Validate provider is a known, available capability
-          const cap = capabilities.find((c) => c.id === provider);
-          if (!cap || !cap.available) {
-            return Response.json(
-              { error: `Unknown or unavailable provider: ${provider}` },
-              { status: 400 }
-            );
-          }
-
-          // Fail-closed enforcement for server-owned providers: the command MUST
-          // be built server-side. Client-supplied argv is never spawned for these
-          // providers — a null/throwing builder becomes an error, not a fallback.
-          const isServerBuiltProvider = SERVER_BUILT_PROVIDERS.has(provider);
-          if (isServerBuiltProvider) {
-            if (!options.buildCommand) {
-              return Response.json(
-                { error: `Provider ${provider} requires server-built command` },
-                { status: 400 }
-              );
-            }
-            // Discard any client-supplied argv so a null build cleanly hits the
-            // `command.length === 0` guard below instead of falling through.
-            command = [];
-          }
-
-          // Try server-side command building for known providers
-          let run: ((signal: AbortSignal) => Promise<string>) | undefined;
-          let captureStdout = false;
-          let stdinPrompt: string | undefined;
-          let spawnCwd: string | undefined;
-          let promptText: string | undefined;
-          let jobEngine: string | undefined;
-          let jobModel: string | undefined;
-          let jobEffort: string | undefined;
-          let jobReasoningEffort: string | undefined;
-          let jobFastMode: boolean | undefined;
-          let jobThinking: string | undefined;
-          let jobPrUrl: string | undefined;
-          let jobDiffScope: string | undefined;
-          let jobDiffContext: AgentJobInfo["diffContext"] | undefined;
-          let jobReviewProfileId: string | undefined;
-          let jobReviewProfileLabel: string | undefined;
-          let jobChangedFilesSnapshot: string[] | undefined;
-          let jobGuideContext: AgentJobInfo["guideContext"] | undefined;
-          let jobLaunchReview: GuideLaunchReview | undefined;
-          const jobId = crypto.randomUUID();
-          if (options.buildCommand) {
-            // Thread config from POST body to buildCommand
-            const config: Record<string, unknown> = {};
-            if (typeof body.engine === "string") {
-              config.engine = body.engine;
-            }
-            if (typeof body.model === "string") {
-              config.model = body.model;
-            }
-            if (typeof body.reasoningEffort === "string") {
-              config.reasoningEffort = body.reasoningEffort;
-            }
-            if (typeof body.effort === "string") {
-              config.effort = body.effort;
-            }
-            if (typeof body.thinking === "string") {
-              config.thinking = body.thinking;
-            }
-            if (body.fastMode === true) {
-              config.fastMode = true;
-            }
-            if (typeof body.reviewProfileId === "string") {
-              config.reviewProfileId = body.reviewProfileId;
-            }
-            if (typeof body.repairOf === "string") {
-              config.repairOf = body.repairOf;
-            }
-            // Guide extra instructions (#1265): explicit launch text wins,
-            // else the server-stored standing instructions apply; neither
-            // yields text and launches build the exact same prompts as before.
-            const launchInstructions =
-              provider === "guide"
-                ? resolveGuideLaunchInstructions(body.instructions)
-                : undefined;
-            if (launchInstructions !== undefined) {
-              config.instructions = launchInstructions;
-            }
-            const built = await options.buildCommand(
-              provider,
-              Object.keys(config).length > 0 ? config : undefined
-            );
-            if (built) {
-              command = built.command;
-              run = built.run;
-              outputPath = built.outputPath;
-              captureStdout = built.captureStdout ?? false;
-              stdinPrompt = built.stdinPrompt;
-              spawnCwd = built.cwd;
-              promptText = built.prompt;
-              if (built.label) {
-                label = built.label;
-              }
-              jobEngine = built.engine;
-              jobModel = built.model;
-              jobEffort = built.effort;
-              jobReasoningEffort = built.reasoningEffort;
-              jobFastMode = built.fastMode;
-              jobThinking = built.thinking;
-              jobPrUrl = built.prUrl;
-              jobDiffScope = built.diffScope;
-              jobDiffContext = built.diffContext;
-              jobReviewProfileId = built.reviewProfileId;
-              jobReviewProfileLabel = built.reviewProfileLabel;
-              jobChangedFilesSnapshot = built.changedFilesSnapshot;
-              jobGuideContext = built.guideContext;
-              jobLaunchReview = built.launchReview;
-            }
-          }
-
-          if (command.length === 0 && !run) {
-            return Response.json(
-              { error: 'Missing "command" array' },
-              { status: 400 }
-            );
-          }
-
-          const job = spawnJob(jobId, provider, command, label, outputPath, {
-            ...(run === undefined ? {} : { run }),
-            captureStdout,
-            ...(stdinPrompt === undefined ? {} : { stdinPrompt }),
-            ...(spawnCwd === undefined ? {} : { cwd: spawnCwd }),
-            ...(promptText === undefined ? {} : { prompt: promptText }),
-            ...(jobEngine === undefined ? {} : { engine: jobEngine }),
-            ...(jobModel === undefined ? {} : { model: jobModel }),
-            ...(jobEffort === undefined ? {} : { effort: jobEffort }),
-            ...(jobReasoningEffort === undefined
-              ? {}
-              : { reasoningEffort: jobReasoningEffort }),
-            ...(jobFastMode === undefined ? {} : { fastMode: jobFastMode }),
-            ...(jobThinking === undefined ? {} : { thinking: jobThinking }),
-            ...(jobPrUrl === undefined ? {} : { prUrl: jobPrUrl }),
-            ...(jobDiffScope === undefined ? {} : { diffScope: jobDiffScope }),
-            ...(jobDiffContext === undefined
-              ? {}
-              : { diffContext: jobDiffContext }),
-            ...(jobReviewProfileId === undefined
-              ? {}
-              : { reviewProfileId: jobReviewProfileId }),
-            ...(jobReviewProfileLabel === undefined
-              ? {}
-              : { reviewProfileLabel: jobReviewProfileLabel }),
-            ...(jobChangedFilesSnapshot === undefined
-              ? {}
-              : { changedFilesSnapshot: jobChangedFilesSnapshot }),
-            ...(jobGuideContext === undefined
-              ? {}
-              : { guideContext: jobGuideContext }),
-            ...(jobLaunchReview === undefined
-              ? {}
-              : { launchReview: jobLaunchReview }),
+              subscribers.delete(ctrl);
+            },
           });
-          return Response.json({ job }, { status: 201 });
-        } catch (error) {
-          // buildCommand can refuse a launch (e.g. PR checkout unavailable) —
-          // surface its message instead of mislabeling it a JSON error.
-          if (error instanceof SyntaxError) {
-            return Response.json({ error: "Invalid JSON" }, { status: 400 });
+
+          return new Response(stream, {
+            headers: {
+              "Content-Type": "text/event-stream",
+              "Cache-Control": "no-cache",
+              Connection: "keep-alive",
+            },
+          });
+        }
+        return null;
+      };
+
+      const handleList = (): Response | null => {
+        // --- GET /api/agents/jobs (snapshot / polling fallback) ---
+        if (url.pathname === JOBS && req.method === "GET") {
+          const since = url.searchParams.get("since");
+          if (since !== null) {
+            const sinceVersion = decimalPrefix(since);
+            if (!Number.isNaN(sinceVersion) && sinceVersion === version) {
+              return new Response(null, { status: 304 });
+            }
           }
-          const message =
-            error instanceof Error ? error.message : "Failed to launch agent";
-          return Response.json({ error: message }, { status: 503 });
+          return Response.json({ jobs: getAllJobs(), version });
         }
-      }
+        return null;
+      };
 
-      // --- DELETE /api/agents/jobs/:id (kill one) ---
-      if (
-        url.pathname.startsWith(`${JOBS}/`) &&
-        url.pathname !== JOBS_STREAM &&
-        req.method === "DELETE"
-      ) {
-        const id = url.pathname.slice(JOBS.length + 1);
-        if (!id) {
-          return Response.json({ error: "Missing job ID" }, { status: 400 });
-        }
-        const found = killJob(id);
-        if (!found) {
-          return Response.json(
-            { error: "Job not found or already terminal" },
-            { status: 404 }
-          );
-        }
-        return Response.json({ ok: true });
-      }
+      const handleLaunch = async (): Promise<Response | null> => {
+        // --- POST /api/agents/jobs (launch) ---
+        if (url.pathname === JOBS && req.method === "POST") {
+          try {
+            const body = requireRecord(await req.json());
 
-      // --- DELETE /api/agents/jobs (kill all) ---
-      if (url.pathname === JOBS && req.method === "DELETE") {
-        const count = killAll();
-        return Response.json({ ok: true, killed: count });
+            // Reject unknown fields rather than silently ignoring them (per the
+            // custom-reviews spec — a typo'd field should fail loud, not no-op).
+            const KNOWN_JOB_FIELDS = new Set([
+              "provider",
+              "command",
+              "label",
+              "engine",
+              "model",
+              "reasoningEffort",
+              "effort",
+              "thinking",
+              "fastMode",
+              "reviewProfileId",
+              "repairOf",
+              "instructions",
+            ]);
+            {
+              const unknown = Object.keys(body).filter(
+                (k) => !KNOWN_JOB_FIELDS.has(k)
+              );
+              if (unknown.length > 0) {
+                return Response.json(
+                  { error: `Unknown field(s): ${unknown.join(", ")}` },
+                  { status: 400 }
+                );
+              }
+            }
+
+            const provider =
+              typeof body.provider === "string" ? body.provider : "";
+            const rawCommand: unknown[] = Array.isArray(body.command)
+              ? body.command
+              : [];
+            let command = rawCommand.filter(
+              (c: unknown): c is string => typeof c === "string"
+            );
+            let label =
+              typeof body.label === "string" ? body.label : `${provider} agent`;
+            let outputPath: string | undefined;
+
+            // Validate provider is a known, available capability
+            const cap = capabilities.find((c) => c.id === provider);
+            if (!cap || !cap.available) {
+              return Response.json(
+                { error: `Unknown or unavailable provider: ${provider}` },
+                { status: 400 }
+              );
+            }
+
+            // Fail-closed enforcement for server-owned providers: the command MUST
+            // be built server-side. Client-supplied argv is never spawned for these
+            // providers — a null/throwing builder becomes an error, not a fallback.
+            const isServerBuiltProvider = SERVER_BUILT_PROVIDERS.has(provider);
+            if (isServerBuiltProvider) {
+              if (!options.buildCommand) {
+                return Response.json(
+                  {
+                    error: `Provider ${provider} requires server-built command`,
+                  },
+                  { status: 400 }
+                );
+              }
+              // Discard any client-supplied argv so a null build cleanly hits the
+              // `command.length === 0` guard below instead of falling through.
+              command = [];
+            }
+
+            // Try server-side command building for known providers
+            let run: ((signal: AbortSignal) => Promise<string>) | undefined;
+            let captureStdout = false;
+            let stdinPrompt: string | undefined;
+            let spawnCwd: string | undefined;
+            let promptText: string | undefined;
+            let jobEngine: string | undefined;
+            let jobModel: string | undefined;
+            let jobEffort: string | undefined;
+            let jobReasoningEffort: string | undefined;
+            let jobFastMode: boolean | undefined;
+            let jobThinking: string | undefined;
+            let jobPrUrl: string | undefined;
+            let jobDiffScope: string | undefined;
+            let jobDiffContext: AgentJobInfo["diffContext"] | undefined;
+            let jobReviewProfileId: string | undefined;
+            let jobReviewProfileLabel: string | undefined;
+            let jobChangedFilesSnapshot: string[] | undefined;
+            let jobGuideContext: AgentJobInfo["guideContext"] | undefined;
+            let jobLaunchReview: GuideLaunchReview | undefined;
+            const jobId = crypto.randomUUID();
+            if (options.buildCommand) {
+              const prepareCommand = async () => {
+                // Thread config from POST body to buildCommand
+                const config: Record<string, unknown> = {};
+                if (typeof body.engine === "string") {
+                  config.engine = body.engine;
+                }
+                if (typeof body.model === "string") {
+                  config.model = body.model;
+                }
+                if (typeof body.reasoningEffort === "string") {
+                  config.reasoningEffort = body.reasoningEffort;
+                }
+                if (typeof body.effort === "string") {
+                  config.effort = body.effort;
+                }
+                if (typeof body.thinking === "string") {
+                  config.thinking = body.thinking;
+                }
+                if (body.fastMode === true) {
+                  config.fastMode = true;
+                }
+                if (typeof body.reviewProfileId === "string") {
+                  config.reviewProfileId = body.reviewProfileId;
+                }
+                if (typeof body.repairOf === "string") {
+                  config.repairOf = body.repairOf;
+                }
+                // Guide extra instructions (#1265): explicit launch text wins,
+                // else the server-stored standing instructions apply; neither
+                // yields text and launches build the exact same prompts as before.
+                const launchInstructions =
+                  provider === "guide"
+                    ? resolveGuideLaunchInstructions(body.instructions)
+                    : undefined;
+                if (launchInstructions !== undefined) {
+                  config.instructions = launchInstructions;
+                }
+                const built = await required(options.buildCommand)(
+                  provider,
+                  Object.keys(config).length > 0 ? config : undefined
+                );
+                if (built) {
+                  ({ command } = built);
+                  ({ run } = built);
+                  ({ outputPath } = built);
+                  captureStdout = built.captureStdout ?? false;
+                  ({ stdinPrompt } = built);
+                  spawnCwd = built.cwd;
+                  promptText = built.prompt;
+                  if (hasValue(built.label)) {
+                    ({ label } = built);
+                  }
+                  jobEngine = built.engine;
+                  jobModel = built.model;
+                  jobEffort = built.effort;
+                  jobReasoningEffort = built.reasoningEffort;
+                  jobFastMode = built.fastMode;
+                  jobThinking = built.thinking;
+                  jobPrUrl = built.prUrl;
+                  jobDiffScope = built.diffScope;
+                  jobDiffContext = built.diffContext;
+                  jobReviewProfileId = built.reviewProfileId;
+                  jobReviewProfileLabel = built.reviewProfileLabel;
+                  jobChangedFilesSnapshot = built.changedFilesSnapshot;
+                  jobGuideContext = built.guideContext;
+                  jobLaunchReview = built.launchReview;
+                }
+              };
+              await prepareCommand();
+            }
+
+            if (command.length === 0 && !run) {
+              return Response.json(
+                { error: 'Missing "command" array' },
+                { status: 400 }
+              );
+            }
+
+            const launchJob = () =>
+              spawnJob(jobId, provider, command, label, outputPath, {
+                ...(run === undefined ? {} : { run }),
+                captureStdout,
+                ...(stdinPrompt === undefined ? {} : { stdinPrompt }),
+                ...(spawnCwd === undefined ? {} : { cwd: spawnCwd }),
+                ...(promptText === undefined ? {} : { prompt: promptText }),
+                ...(jobEngine === undefined ? {} : { engine: jobEngine }),
+                ...(jobModel === undefined ? {} : { model: jobModel }),
+                ...(jobEffort === undefined ? {} : { effort: jobEffort }),
+                ...(jobReasoningEffort === undefined
+                  ? {}
+                  : { reasoningEffort: jobReasoningEffort }),
+                ...(jobFastMode === undefined ? {} : { fastMode: jobFastMode }),
+                ...(jobThinking === undefined ? {} : { thinking: jobThinking }),
+                ...(jobPrUrl === undefined ? {} : { prUrl: jobPrUrl }),
+                ...(jobDiffScope === undefined
+                  ? {}
+                  : { diffScope: jobDiffScope }),
+                ...(jobDiffContext === undefined
+                  ? {}
+                  : { diffContext: jobDiffContext }),
+                ...(jobReviewProfileId === undefined
+                  ? {}
+                  : { reviewProfileId: jobReviewProfileId }),
+                ...(jobReviewProfileLabel === undefined
+                  ? {}
+                  : { reviewProfileLabel: jobReviewProfileLabel }),
+                ...(jobChangedFilesSnapshot === undefined
+                  ? {}
+                  : { changedFilesSnapshot: jobChangedFilesSnapshot }),
+                ...(jobGuideContext === undefined
+                  ? {}
+                  : { guideContext: jobGuideContext }),
+                ...(jobLaunchReview === undefined
+                  ? {}
+                  : { launchReview: jobLaunchReview }),
+              });
+            const job = launchJob();
+            return Response.json({ job }, { status: 201 });
+          } catch (error) {
+            // buildCommand can refuse a launch (e.g. PR checkout unavailable) —
+            // surface its message instead of mislabeling it a JSON error.
+            if (error instanceof SyntaxError) {
+              return Response.json({ error: "Invalid JSON" }, { status: 400 });
+            }
+            const message =
+              error instanceof Error ? error.message : "Failed to launch agent";
+            return Response.json({ error: message }, { status: 503 });
+          }
+        }
+        return null;
+      };
+
+      const handleRemoval = (): Response | null => {
+        // --- DELETE /api/agents/jobs/:id (kill one) ---
+        if (
+          url.pathname.startsWith(`${JOBS}/`) &&
+          url.pathname !== JOBS_STREAM &&
+          req.method === "DELETE"
+        ) {
+          const id = url.pathname.slice(JOBS.length + 1);
+          if (!id) {
+            return Response.json({ error: "Missing job ID" }, { status: 400 });
+          }
+          const found = killJob(id);
+          if (!found) {
+            return Response.json(
+              { error: "Job not found or already terminal" },
+              { status: 404 }
+            );
+          }
+          return Response.json({ ok: true });
+        }
+
+        // --- DELETE /api/agents/jobs (kill all) ---
+        if (url.pathname === JOBS && req.method === "DELETE") {
+          const count = killAll();
+          return Response.json({ ok: true, killed: count });
+        }
+        return null;
+      };
+      const routed = await firstResponse([
+        handleCapabilities,
+        handleList,
+        handleLaunch,
+        handleRemoval,
+      ]);
+      if (routed) {
+        return routed;
       }
 
       // Not handled

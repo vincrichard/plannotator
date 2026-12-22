@@ -17,6 +17,7 @@ import type {
   SessionBridgeHost,
 } from "@plannotator/ai";
 import { resolveWindowsCommandShim } from "@plannotator/ai/providers/command-path";
+import { hasValue } from "@plannotator/core/project";
 import { isLoopbackHostHeader } from "@plannotator/shared/loopback-host";
 
 import { isRemoteSession } from "./remote";
@@ -145,10 +146,10 @@ export const createAIRuntime = async (
   // activation (?activate= from a model picker) or the first session — never
   // at startup.
   const discovery = createDeferredModelDiscovery();
-  const deferModelDiscovery = discovery.defer;
+  const deferModelDiscovery = discovery.defer.bind(discovery);
 
   const registerSdkProviders = async (
-    registry: ProviderRegistry
+    providers: ProviderRegistry
   ): Promise<void> => {
     try {
       await import("@plannotator/ai/providers/claude-agent-sdk");
@@ -156,9 +157,9 @@ export const createAIRuntime = async (
       const provider = await createProvider({
         type: "claude-agent-sdk",
         cwd,
-        ...(claudePath && { claudeExecutablePath: claudePath }),
+        ...(hasValue(claudePath) && { claudeExecutablePath: claudePath }),
       });
-      const providerId = registry.register(provider);
+      const providerId = providers.register(provider);
       // A Claude session spawns its own `claude`, so it never waits on discovery
       // (~2s, up to 10s): the first Ask AI answer starts at once.
       deferModelDiscovery(providerId, provider, { blockSession: false });
@@ -169,13 +170,13 @@ export const createAIRuntime = async (
     try {
       await import("@plannotator/ai/providers/codex-app-server");
       const codexPath = Bun.which("codex");
-      if (codexPath) {
+      if (hasValue(codexPath)) {
         const provider = await createProvider({
           type: "codex-sdk",
           cwd,
           ...(codexPath ? { codexExecutablePath: codexPath } : {}),
         });
-        const providerId = registry.register(provider);
+        const providerId = providers.register(provider);
         deferModelDiscovery(providerId, provider);
       }
     } catch {
@@ -185,14 +186,15 @@ export const createAIRuntime = async (
     try {
       await import("@plannotator/ai/providers/pi-sdk");
       const rawPiPath = Bun.which("pi");
-      if (rawPiPath) {
+      if (hasValue(rawPiPath)) {
         const piPath = resolveWindowsCommandShim(rawPiPath);
-        const provider = await createProvider({
+        const piConfig: PiSDKConfig = {
           type: "pi-sdk",
           cwd,
           piExecutablePath: piPath,
-        } as PiSDKConfig);
-        const providerId = registry.register(provider);
+        };
+        const provider = await createProvider(piConfig);
+        const providerId = providers.register(provider);
         // Deferred like Codex: fetchModels spawns `pi` (up to 10s), and done
         // eagerly it held every plain /api/ai/capabilities answer until it
         // finished, even when a session bridge replaced the SDK providers. A
@@ -207,12 +209,12 @@ export const createAIRuntime = async (
     try {
       await import("@plannotator/ai/providers/opencode-sdk");
       const opencodePath = Bun.which("opencode");
-      if (opencodePath) {
+      if (hasValue(opencodePath)) {
         const provider = await createProvider({
           type: "opencode-sdk",
           cwd,
         });
-        const providerId = registry.register(provider);
+        const providerId = providers.register(provider);
         // Deferred like Codex: fetchModels spawns `opencode serve`, so it must
         // NOT run eagerly at startup — that spawned a server on every session
         // for every user with opencode installed, and interrupted sessions
@@ -261,7 +263,7 @@ export const createAIRuntime = async (
     ...(catalogRegistry ? { catalogRegistry } : {}),
     sessionManager,
     ...(options.getCwd === undefined ? {} : { getCwd: options.getCwd }),
-    beforeProviderSession: discovery.beforeProviderSession,
+    beforeProviderSession: discovery.beforeProviderSession.bind(discovery),
     authorizeSessionBridgeRequest: (req) =>
       isLoopbackHostHeader(req.headers.get("host"), options.getServerPort?.()),
     ...(pullBridge ? { pullBridge } : {}),

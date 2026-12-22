@@ -25,8 +25,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { fromCallback } from "@plannotator/ai/types";
 import {
   inboxRegistryPath,
   readInboxRegistry,
@@ -38,6 +39,9 @@ import type { TailscaleRunner } from "@plannotator/shared/tailscale";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
@@ -58,13 +62,13 @@ afterEach(() => {
 const setEnv = (name: string, value: string | undefined): void => {
   const previous = process.env[name];
   if (value === undefined) {
-    delete process.env[name];
+    Reflect.deleteProperty(process.env, name);
   } else {
     process.env[name] = value;
   }
   restoreEnv.push(() => {
     if (previous === undefined) {
-      delete process.env[name];
+      Reflect.deleteProperty(process.env, name);
     } else {
       process.env[name] = previous;
     }
@@ -84,9 +88,10 @@ const world = (): { root: string; dataDir: string } => {
   return { root, dataDir };
 };
 
+const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
+
 /** `tailscale` as a script: the owner, serve status, serve on and off. */
 const fakeTailscale: TailscaleRunner = (args) => {
-  const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
   if (args[0] === "status") {
     return ok(
       JSON.stringify({
@@ -98,7 +103,7 @@ const fakeTailscale: TailscaleRunner = (args) => {
   if (args[1] === "status") {
     return ok("{}");
   }
-  const port = /--https=(\d+)/u.exec(args.join(" "))?.[1];
+  const port = /--https=(?<capture1>\d+)/u.exec(args.join(" "))?.[1];
   return ok(
     args.includes("off") ? "" : `https://box.tail0000.ts.net:${port}/\n`
   );
@@ -109,7 +114,9 @@ const start = async (
   options: Parameters<typeof startInboxServer>[0] = {}
 ): Promise<{ server: InboxServer; gone: Promise<string> }> => {
   let report!: (reason: string) => void;
-  const gone = new Promise<string>((resolve) => (report = resolve));
+  const gone = fromCallback<string>((resolve) => {
+    report = resolve;
+  });
   const server = await startInboxServer({
     dataDir,
     version: "dev",
@@ -122,8 +129,12 @@ const start = async (
   return { server, gone };
 };
 
-const within = <T>(promise: Promise<T>, ms: number, what: string): Promise<T> =>
-  Promise.race([
+const within = async <T>(
+  promise: Promise<T>,
+  ms: number,
+  what: string
+): Promise<T> =>
+  await Promise.race([
     promise,
     Bun.sleep(ms).then(() => {
       throw new Error(`${what} did not happen within ${ms} ms`);
@@ -215,7 +226,7 @@ describe("an Inbox whose data folder is gone", () => {
     // The e2e's shape: the fake `tailscale` lived in the removed folder, so every call fails once it is gone.
     const goneWithRoot: TailscaleRunner = (args) =>
       existsSync(root)
-        ? fakeTailscale(args)
+        ? fakeTailscale(args, 0)
         : { status: 127, stdout: "", stderr: "tailscale: not found" };
     const { server, gone } = await start(dataDir, {
       tailscale: goneWithRoot,
@@ -244,7 +255,7 @@ describe("an Inbox whose data folder is gone", () => {
     const { dataDir } = world();
     const { server, gone } = await start(dataDir);
     writeInboxRegistry(dataDir, {
-      ...readInboxRegistry(dataDir)!,
+      ...defined(readInboxRegistry(dataDir)),
       pid: 999_999,
       serverSession: "another-inbox",
     });
@@ -266,6 +277,10 @@ describe("an Inbox whose data folder is gone", () => {
   });
 });
 
+const movePort = (e: InboxRegistryEntry) => {
+  e.port = 5678;
+};
+
 describe("the Inbox writes only its own registry entry", () => {
   test("a stopping Inbox never rewrites the entry another Inbox wrote since (its tailnet record stays)", async () => {
     const { dataDir } = world();
@@ -278,7 +293,7 @@ describe("the Inbox writes only its own registry entry", () => {
     expect(readInboxRegistry(dataDir)?.tailscale?.https_port).toBe(server.port);
     // The successor published too (its own mapping record), on a port of its own.
     const successor: InboxRegistryEntry = {
-      ...readInboxRegistry(dataDir)!,
+      ...defined(readInboxRegistry(dataDir)),
       pid: 999_998,
       port: server.port + 1,
       serverSession: "the-successor",
@@ -305,9 +320,6 @@ describe("the Inbox writes only its own registry entry", () => {
       token: "t".repeat(43),
       serverSession: "mine",
       startedAt: new Date(0).toISOString(),
-    };
-    const movePort = (e: InboxRegistryEntry) => {
-      e.port = 5678;
     };
     // No file (and no folder): nothing is written, nothing is made.
     expect(updateOwnInboxRegistry(dataDir, "mine", movePort)).toBe(false);

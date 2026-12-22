@@ -1,15 +1,16 @@
 import { expect, test } from "bun:test";
-import { fileURLToPath } from "node:url";
 
+import { inOrder } from "@plannotator/ai/types";
 import type { PRMetadata } from "@plannotator/shared/pr-types";
 import type { WorktreePool } from "@plannotator/shared/worktree-pool";
+import { z } from "zod";
 
 const SPA_HTML = "<!doctype html><html><body>test</body></html>";
 const ISOLATED_CHILD_ENV = "PLANNOTATOR_AI_DISABLED_TEST_CHILD";
 
 interface RunningServer {
   readonly url: string;
-  stop(): void;
+  stop: () => void;
 }
 
 const verifyDisabledAIEndpoints = async (
@@ -38,7 +39,9 @@ const verifyDisabledReviewServer = async (
 ): Promise<void> => {
   const diffResponse = await fetch(`${server.url}/api/diff`);
   expect(diffResponse.status).toBe(200);
-  const diff = (await diffResponse.json()) as Record<string, unknown>;
+  const diff = z
+    .record(z.string(), z.unknown())
+    .parse(await diffResponse.json());
   expect(diff.aiEnabled).toBe(false);
   expect("aiReviewContext" in diff).toBe(false);
 
@@ -93,9 +96,7 @@ const verifyDisabledServers = async (): Promise<void> => {
         gitRef: "HEAD",
         origin: "claude-code",
         htmlContent: SPA_HTML,
-      })
-    );
-    servers.push(
+      }),
       await startPiReviewServer({
         rawPatch: "",
         gitRef: "HEAD",
@@ -104,7 +105,7 @@ const verifyDisabledServers = async (): Promise<void> => {
       })
     );
 
-    for (const server of servers) {
+    for await (const server of inOrder(servers)) {
       await verifyDisabledReviewServer(server);
     }
 
@@ -133,7 +134,7 @@ const verifyDisabledServers = async (): Promise<void> => {
       }),
     ];
     servers.push(...nonReviewServers);
-    for (const server of nonReviewServers) {
+    for await (const server of inOrder(nonReviewServers)) {
       await verifyDisabledAIEndpoints(server);
     }
 
@@ -157,7 +158,9 @@ const verifyDisabledServers = async (): Promise<void> => {
       resolve: () => {},
       ensure: async () => {
         worktreeEnsureCalls += 1;
-        throw new Error("disabled AI must not prepare a worktree");
+        return await Promise.reject(
+          new Error("disabled AI must not prepare a worktree")
+        );
       },
       *entries() {},
       cleanup: async () => {},
@@ -188,7 +191,7 @@ const verifyDisabledServers = async (): Promise<void> => {
 };
 
 const runInIsolatedDataDirectory = async (): Promise<void> => {
-  const childEnv = {
+  const childEnv: NodeJS.ProcessEnv = {
     ...process.env,
     [ISOLATED_CHILD_ENV]: "1",
     PLANNOTATOR_AI: "disabled",
@@ -200,15 +203,12 @@ const runInIsolatedDataDirectory = async (): Promise<void> => {
   // process is required to keep this test isolated regardless of which
   // test files Bun evaluated first in the parent process. The test preload
   // owns the child process's data directory and cleans it up on exit.
-  const child = Bun.spawn(
-    [process.execPath, "test", fileURLToPath(import.meta.url)],
-    {
-      cwd: process.cwd(),
-      env: childEnv,
-      stdout: "pipe",
-      stderr: "pipe",
-    }
-  );
+  const child = Bun.spawn([process.execPath, "test", import.meta.filename], {
+    cwd: process.cwd(),
+    env: childEnv,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   const [exitCode, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),

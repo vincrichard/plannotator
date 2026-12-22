@@ -17,8 +17,9 @@ import {
 } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { attempts } from "@plannotator/ai/types";
 import {
   GUIDE_SNAPSHOT_SCRIPT_ID,
   parseGuideSnapshotJson,
@@ -28,8 +29,12 @@ import {
   deriveGuideRepoKeyFallback,
   listGuides,
 } from "@plannotator/shared/guide-store";
+import { z } from "zod";
 
 import { startReviewServer } from "./review";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const SPA_HTML = "<!doctype html><html><body>SPA fallback</body></html>";
 const GUIDE_OUTPUT = {
@@ -121,9 +126,11 @@ const waitForJob = async (
   url: string,
   id: string
 ): Promise<Record<string, unknown>> => {
-  for (let i = 0; i < 200; i += 1) {
+  for await (const _ of attempts((i) => i < 200)) {
     const res = await fetch(`${url}/api/agents/jobs`);
-    const body = (await res.json()) as { jobs: Record<string, unknown>[] };
+    const body = z
+      .looseObject({ jobs: z.record(z.string(), z.unknown()).array() })
+      .parse(await res.json());
     const job = body.jobs.find((j) => j.id === id);
     if (job && job.status !== "starting" && job.status !== "running") {
       return job;
@@ -135,9 +142,10 @@ const waitForJob = async (
 
 const embeddedSnapshot = (html: string) => {
   const m = new RegExp(
-    `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`
+    `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`,
+    "u"
   ).exec(html);
-  const parsed = parseGuideSnapshotJson(m![1]);
+  const parsed = parseGuideSnapshotJson(defined(defined(m)[1]));
   if (!parsed.ok) {
     throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
   }
@@ -169,8 +177,10 @@ describe("guide export end to end (Bun review server)", () => {
         }),
       });
       expect(launch.status).toBe(201);
-      const { job } = (await launch.json()) as { job: Record<string, unknown> };
-      jobId = job.id as string;
+      const { job } = z
+        .looseObject({ job: z.record(z.string(), z.unknown()) })
+        .parse(await launch.json());
+      jobId = z.string().parse(job.id);
       // The patch never rides the broadcast job object.
       expect("launchReview" in job).toBe(false);
 
@@ -179,10 +189,9 @@ describe("guide export end to end (Bun review server)", () => {
 
       const info = await fetch(`${server.url}/api/guide/${jobId}/export-info`);
       expect(info.status).toBe(200);
-      const infoBody = (await info.json()) as {
-        languages: string[];
-        filename: string;
-      };
+      const infoBody = z
+        .looseObject({ languages: z.string().array(), filename: z.string() })
+        .parse(await info.json());
       expect(infoBody.languages).toEqual(["json", "typescript"]);
       expect(infoBody.filename).toBe("guided-review-e2e-guide.html");
 
@@ -194,7 +203,7 @@ describe("guide export end to end (Bun review server)", () => {
       expect(snapshot.source.kind).toBe("local");
       expect(snapshot.guide.title).toBe("E2E guide");
       expect(
-        snapshot.guide.sections[0].diffs.map((block) => block.file)
+        defined(snapshot.guide.sections[0]).diffs.map((block) => block.file)
       ).toEqual(["src/auth.ts", "package.json"]);
       expect(snapshot.generator?.engine).toBe("claude");
       expect(snapshot.generator?.customInstructions).toBe("Be brief.");
@@ -202,7 +211,9 @@ describe("guide export end to end (Bun review server)", () => {
       // Persisted beside the guide, so it survives the session.
       const saved = listGuides(repoKey);
       expect(saved.length).toBe(1);
-      expect(saved[0].envelope.review?.patchFile).toBe(`${saved[0].id}.patch`);
+      expect(defined(saved[0]).envelope.review?.patchFile).toBe(
+        `${defined(saved[0]).id}.patch`
+      );
     } finally {
       server.stop();
     }
@@ -215,12 +226,11 @@ describe("guide export end to end (Bun review server)", () => {
       htmlContent: SPA_HTML,
     });
     try {
-      expect(
-        (await fetch(`${server.url}/api/guide/${jobId}/export`)).status
-      ).toBe(404);
+      const response = await fetch(`${server.url}/api/guide/${jobId}/export`);
+      expect(response.status).toBe(404);
       const [saved] = listGuides(repoKey);
       const res = await fetch(
-        `${server.url}/api/guide/saved:${saved.id}/export`
+        `${server.url}/api/guide/saved:${defined(saved).id}/export`
       );
       expect(res.status).toBe(200);
       expect(embeddedSnapshot(await res.text()).review.rawPatch).toBe(

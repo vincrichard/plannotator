@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { inOrder } from "@plannotator/ai/types";
+import { hasValue } from "@plannotator/core/project";
 import { decompress } from "@plannotator/shared/compress";
 import { decrypt } from "@plannotator/shared/crypto";
 import { parseGuideSnapshot } from "@plannotator/shared/guide-format";
@@ -8,7 +10,9 @@ import {
   FIXTURE_V1_FOCUSED,
 } from "@plannotator/shared/guide-format-fixtures";
 import { GUIDE_VIEWER_MANIFEST } from "@plannotator/shared/guide-viewer-manifest";
+import { z } from "zod";
 
+import { fields, defined } from "../test-values";
 import { GuideShareError, shareGuide, unshareGuide } from "./guide-share";
 
 const SERVICE = "https://guides.example.test";
@@ -25,24 +29,24 @@ const fakeService = (
   respond: (req: Captured) => Response | Promise<Response>
 ) => {
   const calls: Captured[] = [];
-  const doFetch: typeof fetch = (async (
-    input: string | URL | Request,
-    init?: RequestInit
-  ) => {
-    const headers: Record<string, string> = {};
-    new Headers(init?.headers).forEach((v, k) => {
-      headers[k.toLowerCase()] = v;
-    });
-    const rawBody = typeof init?.body === "string" ? init.body : undefined;
-    const call: Captured = {
-      url: String(input),
-      method: init?.method ?? "GET",
-      headers,
-      body: rawBody ? JSON.parse(rawBody) : undefined,
-    };
-    calls.push(call);
-    return await respond(call);
-  }) as typeof fetch;
+  const doFetch: typeof fetch = Object.assign(
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const headers: Record<string, string> = {};
+      for (const [k, v] of new Headers(init?.headers)) {
+        headers[k.toLowerCase()] = v;
+      }
+      const rawBody = typeof init?.body === "string" ? init.body : undefined;
+      const call: Captured = {
+        url: input instanceof Request ? input.url : String(input),
+        method: init?.method ?? "GET",
+        headers,
+        body: hasValue(rawBody) ? JSON.parse(rawBody) : undefined,
+      };
+      calls.push(call);
+      return await respond(call);
+    },
+    { preconnect: fetch.preconnect }
+  );
   return { calls, fetch: doFetch };
 };
 
@@ -60,8 +64,8 @@ const created = (extra: Record<string, unknown> = {}) =>
 describe("shareGuide", () => {
   test("focused guides fail before any upload until the hosted viewer supports them", async () => {
     const svc = fakeService(() => created());
-    for (const mode of ["encrypted", "plain"] as const) {
-      await expect(
+    for await (const mode of inOrder(["encrypted", "plain"] as const)) {
+      expect(
         shareGuide(FIXTURE_V1_FOCUSED, {
           serviceUrl: SERVICE,
           mode,
@@ -83,20 +87,22 @@ describe("shareGuide", () => {
     });
     expect(svc.calls.length).toBe(1);
     const [call] = svc.calls;
-    expect(call.url).toBe(`${SERVICE}/api/g`);
-    expect(call.method).toBe("POST");
-    expect(call.headers["content-type"]).toBe("application/json");
-    const body = call.body as {
-      mode: string;
-      data: string;
-      viewer: Record<string, unknown>;
-      ttlSeconds?: number;
-    };
+    expect(defined(call).url).toBe(`${SERVICE}/api/g`);
+    expect(defined(call).method).toBe("POST");
+    expect(defined(call).headers["content-type"]).toBe("application/json");
+    const body = z
+      .looseObject({
+        mode: z.string(),
+        data: z.string(),
+        viewer: z.record(z.string(), z.unknown()),
+        ttlSeconds: z.number().optional(),
+      })
+      .parse(defined(call).body);
     expect(body.mode).toBe("encrypted");
     expect(body.ttlSeconds).toBeUndefined();
     // The viewer pin is the manifest exactly, and never a base URL (the host uses its own /v1/).
     expect(body.viewer).toEqual(
-      GUIDE_VIEWER_MANIFEST as unknown as Record<string, unknown>
+      z.record(z.string(), z.unknown()).parse(GUIDE_VIEWER_MANIFEST)
     );
     expect("baseUrl" in body.viewer).toBe(false);
     // The host sees ciphertext only: nothing about the guide is in the clear.
@@ -115,7 +121,7 @@ describe("shareGuide", () => {
     expect(key).toBeTruthy();
     // The viewer's decode path: decrypt → decompress → parse.
     const restored = parseGuideSnapshot(
-      await decompress(await decrypt(body.data, key!))
+      await decompress(await decrypt(body.data, defined(key)))
     );
     expect(restored.ok).toBe(true);
     if (restored.ok) {
@@ -134,11 +140,13 @@ describe("shareGuide", () => {
       viewer: GUIDE_VIEWER_MANIFEST,
       fetch: svc.fetch,
     });
-    const body = svc.calls[0].body as {
-      mode: string;
-      data: string;
-      ttlSeconds?: number;
-    };
+    const body = z
+      .looseObject({
+        mode: z.string(),
+        data: z.string(),
+        ttlSeconds: z.number().optional(),
+      })
+      .parse(defined(svc.calls[0]).body);
     expect(body.mode).toBe("plain");
     expect(body.ttlSeconds).toBe(604_800);
     expect(JSON.parse(body.data)).toEqual(FIXTURE_V1_PR);
@@ -148,8 +156,8 @@ describe("shareGuide", () => {
   });
 
   test("errors are GuideShareError with the host's status and a usable message", async () => {
-    const attempt = (respond: () => Response) =>
-      shareGuide(FIXTURE_V1_PR, {
+    const attempt = async (respond: () => Response) =>
+      await shareGuide(FIXTURE_V1_PR, {
         serviceUrl: SERVICE,
         mode: "plain",
         viewer: GUIDE_VIEWER_MANIFEST,
@@ -161,10 +169,10 @@ describe("shareGuide", () => {
         { error: "too large", maxBytes: 25 * 1024 * 1024 },
         { status: 413 }
       )
-    ).catch((error) => error);
+    ).catch((error: unknown) => error);
     expect(tooLarge).toBeInstanceOf(GuideShareError);
-    expect(tooLarge.status).toBe(413);
-    expect(tooLarge.message).toContain("25 MB");
+    expect(fields(tooLarge).status).toBe(413);
+    expect(fields(tooLarge).message).toContain("25 MB");
 
     const bad = await attempt(() =>
       Response.json(
@@ -175,10 +183,10 @@ describe("shareGuide", () => {
         },
         { status: 400 }
       )
-    ).catch((error) => error);
-    expect(bad.status).toBe(400);
-    expect(bad.message).toContain("invalid guide");
-    expect(bad.message).toContain("$.guide.title");
+    ).catch((error: unknown) => error);
+    expect(fields(bad).status).toBe(400);
+    expect(fields(bad).message).toContain("invalid guide");
+    expect(fields(bad).message).toContain("$.guide.title");
 
     const down = await attempt(
       () =>
@@ -186,28 +194,29 @@ describe("shareGuide", () => {
           status: 502,
           statusText: "Bad Gateway",
         })
-    ).catch((error) => error);
-    expect(down.status).toBe(502);
-    expect(down.message).toContain("Bad Gateway");
+    ).catch((error: unknown) => error);
+    expect(fields(down).status).toBe(502);
+    expect(fields(down).message).toContain("Bad Gateway");
 
     const partial = await attempt(() =>
       Response.json({ id: "x" }, { status: 201 })
-    ).catch((error) => error);
+    ).catch((error: unknown) => error);
     expect(partial).toBeInstanceOf(GuideShareError);
-    expect(partial.message).toContain("incomplete");
+    expect(fields(partial).message).toContain("incomplete");
 
     const unreachable = await shareGuide(FIXTURE_V1_PR, {
       serviceUrl: SERVICE,
       mode: "plain",
       viewer: GUIDE_VIEWER_MANIFEST,
-      fetch: (async () => {
-        throw new TypeError("fetch failed");
-      }) as unknown as typeof fetch,
-    }).catch((error) => error);
+      fetch: Object.assign(
+        async () => await Promise.reject(new TypeError("fetch failed")),
+        { preconnect: fetch.preconnect }
+      ),
+    }).catch((error: unknown) => error);
     expect(unreachable).toBeInstanceOf(GuideShareError);
-    expect(unreachable.status).toBeUndefined();
-    expect(unreachable.message).toContain(SERVICE);
-    expect(unreachable.message).toContain("fetch failed");
+    expect(fields(unreachable).status).toBeUndefined();
+    expect(fields(unreachable).message).toContain(SERVICE);
+    expect(fields(unreachable).message).toContain("fetch failed");
   });
 });
 
@@ -218,8 +227,10 @@ describe("unshareGuide", () => {
       serviceUrl: SERVICE,
       fetch: svc.fetch,
     });
-    expect(svc.calls[0].method).toBe("DELETE");
-    expect(svc.calls[0].url).toBe(`${SERVICE}/api/g/AbCdEfGhIjKlMnOpQrStUv`);
-    expect(svc.calls[0].headers.authorization).toBe("Bearer tok-1");
+    expect(defined(svc.calls[0]).method).toBe("DELETE");
+    expect(defined(svc.calls[0]).url).toBe(
+      `${SERVICE}/api/g/AbCdEfGhIjKlMnOpQrStUv`
+    );
+    expect(defined(svc.calls[0]).headers.authorization).toBe("Bearer tok-1");
   });
 });

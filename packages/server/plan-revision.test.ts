@@ -10,9 +10,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { z } from "zod";
 
 import { startPlannotatorServer } from "./index";
+import { defined } from "./test-values";
+
+const { join } = nodePath;
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const ENV_KEYS = [
@@ -41,9 +46,9 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = saved[key]!;
+      process.env[key] = defined(saved[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -58,8 +63,8 @@ const planPair = () => {
   return { v1, v2 };
 };
 
-const post = (url: string, body: Record<string, unknown>) =>
-  fetch(url, {
+const post = async (url: string, body: Record<string, unknown>) =>
+  await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -74,9 +79,10 @@ describe("plan server revisions (Bun)", () => {
       origin: "claude-code",
     });
     try {
-      const payload = (await (
-        await fetch(`${server.url}/api/plan`)
-      ).json()) as Record<string, unknown>;
+      const response = await fetch(`${server.url}/api/plan`);
+      const payload = z
+        .record(z.string(), z.unknown())
+        .parse(await response.json());
       expect("planRevision" in payload).toBe(false);
     } finally {
       await server.stop();
@@ -97,9 +103,10 @@ describe("plan server revisions (Bun)", () => {
         version: 2,
         unchanged: false,
       });
-      const payload = (await (
-        await fetch(`${server.url}/api/plan`)
-      ).json()) as Record<string, any>;
+      const response2 = await fetch(`${server.url}/api/plan`);
+      const payload = z
+        .record(z.string(), z.unknown())
+        .parse(await response2.json());
       expect(payload).toMatchObject({
         plan: v2,
         planRevision: 1,

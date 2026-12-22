@@ -1,3 +1,6 @@
+import os from "node:os";
+
+import { hasValue } from "@plannotator/core/project";
 /**
  * Bun adapter for the Host-header allowlist (packages/shared/request-host.ts).
  * Every Bun server (plan, review, annotate, goal setup) builds one guard at
@@ -5,9 +8,6 @@
  * API and the WebSocket upgrades are covered alike. The Pi mirror is
  * apps/pi-extension/server/request-host-guard.ts.
  */
-
-import os from "node:os";
-
 import { loadConfig, resolveUrlHost } from "@plannotator/shared/config";
 import {
   ALLOWED_HOSTS_ENV,
@@ -51,8 +51,10 @@ const remoteExtraHosts = (): string[] => {
   try {
     const urlHost = resolveUrlHost(loadConfig());
     const resolved =
-      urlHost && isAutoUrlHost(urlHost) ? resolveAutoHostCached() : urlHost;
-    if (resolved) {
+      hasValue(urlHost) && isAutoUrlHost(urlHost)
+        ? resolveAutoHostCached()
+        : urlHost;
+    if (hasValue(resolved)) {
       hosts.push(resolved);
     }
   } catch {
@@ -63,7 +65,7 @@ const remoteExtraHosts = (): string[] => {
 
 export interface RequestHostGuard {
   /** A 403 response when the request's Host is not allowed, else null. */
-  check(req: Request): Response | null;
+  check: (req: Request) => Response | null;
 }
 
 /**
@@ -74,7 +76,7 @@ export interface RequestHostGuard {
 export const createRequestHostGuard = (
   options: { localOnly?: boolean } = {}
 ): RequestHostGuard => {
-  const remote = options.localOnly ? false : isRemoteSession();
+  const remote = options.localOnly === true ? false : isRemoteSession();
   const allowed = parseAllowedHosts(process.env[ALLOWED_HOSTS_ENV]);
   // A browser IDE's port proxy (code-server, Coder) forwards its own Host.
   const portHostPatterns = forwardedPortHostPatterns(

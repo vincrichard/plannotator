@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   expandHomePath,
@@ -16,6 +16,8 @@ import {
   resolveMarkdownFile,
   resolveUserPath,
 } from "@plannotator/shared/resolve-file";
+
+const { join, resolve } = nodePath;
 
 const tempDirs: string[] = [];
 
@@ -128,14 +130,14 @@ describe("resolveUserPath", () => {
 describe("resolveMarkdownFile", () => {
   // Strategy 1: Absolute paths
 
-  test("resolves absolute path to existing file", async () => {
+  test("resolves absolute path to existing file", () => {
     const root = createTempProject({ "plan.md": "# Plan" });
     const absPath = resolve(root, "plan.md");
     const result = resolveMarkdownFile(absPath, root);
     expect(result).toEqual({ kind: "found", path: absPath });
   });
 
-  test("resolves tilde-prefixed absolute paths", async () => {
+  test("resolves tilde-prefixed absolute paths", () => {
     const homeRoot = createTempProject(
       {},
       join(homedir(), ".plannotator-resolve-file-")
@@ -149,7 +151,7 @@ describe("resolveMarkdownFile", () => {
     expect(result).toEqual({ kind: "found", path: absPath });
   });
 
-  test("returns not_found for absolute path that doesn't exist", async () => {
+  test("returns not_found for absolute path that doesn't exist", () => {
     const root = createTempProject();
     const result = resolveMarkdownFile("/nonexistent/path.md", root);
     expect(result.kind).toBe("not_found");
@@ -157,7 +159,7 @@ describe("resolveMarkdownFile", () => {
 
   // Strategy 2: Exact relative paths
 
-  test("resolves exact relative path", async () => {
+  test("resolves exact relative path", () => {
     const root = createTempProject({ "docs/guide.md": "# Guide" });
     const result = resolveMarkdownFile("docs/guide.md", root);
     expect(result).toEqual({
@@ -166,7 +168,7 @@ describe("resolveMarkdownFile", () => {
     });
   });
 
-  test("resolves bare filename in root", async () => {
+  test("resolves bare filename in root", () => {
     const root = createTempProject({ "README.md": "# Hello" });
     const result = resolveMarkdownFile("README.md", root);
     expect(result).toEqual({
@@ -175,7 +177,7 @@ describe("resolveMarkdownFile", () => {
     });
   });
 
-  test("resolves @ filename via fallback when @ file does not exist", async () => {
+  test("resolves @ filename via fallback when @ file does not exist", () => {
     const root = createTempProject({ "README.md": "# Hello" });
     const result = resolveMarkdownFile("@README.md", root);
     expect(result).toEqual({
@@ -184,7 +186,7 @@ describe("resolveMarkdownFile", () => {
     });
   });
 
-  test("prioritizes real @ filename before fallback", async () => {
+  test("prioritizes real @ filename before fallback", () => {
     const root = createTempProject({ "@README.md": "# At" });
     const result = resolveMarkdownFile("@README.md", root);
     expect(result).toEqual({
@@ -193,7 +195,7 @@ describe("resolveMarkdownFile", () => {
     });
   });
 
-  test("resolves quoted @ filename", async () => {
+  test("resolves quoted @ filename", () => {
     const root = createTempProject({ "README.md": "# Hello" });
     const result = resolveMarkdownFile('"@README.md"', root);
     expect(result).toEqual({
@@ -202,7 +204,7 @@ describe("resolveMarkdownFile", () => {
     });
   });
 
-  test("resolves relative paths with Windows separators", async () => {
+  test("resolves relative paths with Windows separators", () => {
     const root = createTempProject({ "docs/test-plan.md": "# Test plan\n" });
     const result = resolveMarkdownFile("docs\\test-plan.md", root);
     expect(result).toEqual({
@@ -213,7 +215,7 @@ describe("resolveMarkdownFile", () => {
 
   // Strategy 3: Case-insensitive search
 
-  test("finds bare filenames case-insensitively", async () => {
+  test("finds bare filenames case-insensitively", () => {
     const root = createTempProject({
       "notes/Architecture.MD": "# Architecture\n",
     });
@@ -233,7 +235,7 @@ describe("resolveMarkdownFile", () => {
     }
   });
 
-  test("returns ambiguous when bare filename matches multiple files", async () => {
+  test("returns ambiguous when bare filename matches multiple files", () => {
     const root = createTempProject({
       "docs/plan.md": "# Plan 1",
       "api/plan.md": "# Plan 2",
@@ -245,7 +247,7 @@ describe("resolveMarkdownFile", () => {
     }
   });
 
-  test("returns ambiguous in @ fallback when target exists multiple times", async () => {
+  test("returns ambiguous in @ fallback when target exists multiple times", () => {
     const root = createTempProject({
       "docs/plan.md": "# Plan 1",
       "api/plan.md": "# Plan 2",
@@ -260,7 +262,7 @@ describe("resolveMarkdownFile", () => {
 
   // Ignored directories
 
-  test("skips node_modules", async () => {
+  test("skips node_modules", () => {
     const root = createTempProject({
       "node_modules/pkg/README.md": "# Pkg",
     });
@@ -268,7 +270,7 @@ describe("resolveMarkdownFile", () => {
     expect(result.kind).toBe("not_found");
   });
 
-  test("skips .git directory", async () => {
+  test("skips .git directory", () => {
     const root = createTempProject({
       ".git/hooks/pre-commit.md": "# hook",
     });
@@ -278,13 +280,13 @@ describe("resolveMarkdownFile", () => {
 
   // Extension filtering
 
-  test("rejects non-markdown files", async () => {
+  test("rejects non-markdown files", () => {
     const root = createTempProject({ "script.ts": "export {}" });
     const result = resolveMarkdownFile("script.ts", root);
     expect(result.kind).toBe("not_found");
   });
 
-  test("accepts .mdx files", async () => {
+  test("accepts .mdx files", () => {
     const root = createTempProject({ "page.mdx": "# Page" });
     const result = resolveMarkdownFile("page.mdx", root);
     expect(result).toEqual({
@@ -293,7 +295,7 @@ describe("resolveMarkdownFile", () => {
     });
   });
 
-  test("accepts .txt files as plain-text annotate documents", async () => {
+  test("accepts .txt files as plain-text annotate documents", () => {
     const root = createTempProject({ "notes.txt": "plain text\n" });
     const result = resolveMarkdownFile("notes.txt", root);
     expect(result).toEqual({
@@ -304,19 +306,19 @@ describe("resolveMarkdownFile", () => {
 
   // Edge cases
 
-  test("returns not_found for nonexistent file", async () => {
+  test("returns not_found for nonexistent file", () => {
     const root = createTempProject();
     const result = resolveMarkdownFile("nope.md", root);
     expect(result.kind).toBe("not_found");
   });
 
-  test("returns not_found for @ path that cannot be resolved", async () => {
+  test("returns not_found for @ path that cannot be resolved", () => {
     const root = createTempProject();
     const result = resolveMarkdownFile("@nope.md", root);
     expect(result).toEqual({ kind: "not_found", input: "@nope.md" });
   });
 
-  test("handles deeply nested files", async () => {
+  test("handles deeply nested files", () => {
     const root = createTempProject({
       "a/b/c/d/deep.md": "# Deep",
     });

@@ -16,12 +16,18 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { inOrder, fromCallback } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { captureReviewTurn, readReviewTurn } from "../shared/review-turn";
 import { startReviewServer as startBunReviewServer } from "./review";
+import { fields, defined } from "./test-values";
 import { getVcsContext, runVcsDiff } from "./vcs";
+
+const { join } = nodePath;
 
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
 const originalPort = process.env.PLANNOTATOR_PORT;
@@ -64,7 +70,7 @@ const initRepo = (): string => {
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       resolve();
@@ -72,7 +78,7 @@ const reservePort = async (): Promise<number> => {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => {
+  await fromCallback((resolve) => {
     server.close(() => {
       resolve();
     });
@@ -80,28 +86,32 @@ const reservePort = async (): Promise<number> => {
   return port;
 };
 
-interface SwitchResponse {
-  diffType?: string;
-  rawPatch?: string;
-  gitContext?: {
-    recentCommits?: {
-      hash?: string;
-      sha?: string;
-      subject?: string;
-      message?: string;
-    }[];
-  };
-}
-
-const switchDiff = async (
-  url: string,
-  body: Record<string, unknown>
-): Promise<SwitchResponse> =>
-  (await fetch(`${url}/api/diff/switch`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).then((r) => r.json())) as SwitchResponse;
+const switchDiff = async (url: string, body: Record<string, unknown>) =>
+  z
+    .looseObject({
+      diffType: z.string().optional(),
+      rawPatch: z.string().optional(),
+      gitContext: z
+        .looseObject({
+          recentCommits: z
+            .looseObject({
+              hash: z.string().optional(),
+              sha: z.string().optional(),
+              subject: z.string().optional(),
+              message: z.string().optional(),
+            })
+            .array()
+            .optional(),
+        })
+        .optional(),
+    })
+    .parse(
+      await fetch(`${url}/api/diff/switch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }).then(async (r) => fields(await r.json()))
+    );
 
 afterEach(() => {
   if (originalDataDir === undefined) {
@@ -140,7 +150,7 @@ describe("same-cwd commit switch keeps the client's git context", () => {
       const gitContext = await getVcsContext(repoDir, "git");
       const diff = await runVcsDiff("uncommitted", "main", repoDir);
       let url = "";
-      await expect(
+      expect(
         startServer({
           rawPatch: diff.patch,
           gitRef: diff.label,
@@ -156,7 +166,7 @@ describe("same-cwd commit switch keeps the client's git context", () => {
                 "refs/plannotator/reviews",
               ])
             ).not.toBe("");
-            throw new Error("ready failed");
+            await Promise.reject(new Error("ready failed"));
           },
         })
       ).rejects.toThrow("ready failed");
@@ -167,7 +177,7 @@ describe("same-cwd commit switch keeps the client's git context", () => {
           "refs/plannotator/reviews",
         ])
       ).toBe("");
-      await expect(fetch(`${url}/api/diff`)).rejects.toThrow();
+      expect(fetch(`${url}/api/diff`)).rejects.toThrow();
     }, 20_000);
 
     test(`${runtime}: offered last-turn snapshots survive later turns and GC until the review stops`, async () => {
@@ -182,7 +192,7 @@ describe("same-cwd commit switch keeps the client's git context", () => {
         await captureReviewTurn("start", repoDir, session, `turn-${n}`);
         writeFileSync(join(repoDir, "a.txt"), `turn ${n}\n`);
         await captureReviewTurn("stop", repoDir, session, `turn-${n}`);
-        return (await readReviewTurn(repoDir, session))!;
+        return defined(await readReviewTurn(repoDir, session));
       };
       const first = await turn(1);
       const gitContext = await getVcsContext(repoDir, "git");
@@ -197,19 +207,19 @@ describe("same-cwd commit switch keeps the client's git context", () => {
       try {
         const second = await turn(2);
         await switchDiff(server.url, { diffType: "uncommitted" });
-        for (let n = 3; n <= 5; n += 1) {
+        for await (const n of inOrder([3, 4, 5])) {
           await turn(n);
         }
         git(repoDir, ["reflog", "expire", "--expire=now", "--all"]);
         git(repoDir, ["gc", "--prune=now"]);
-        expect(
-          (await switchDiff(server.url, { diffType: `commit:${first}` }))
-            .rawPatch
-        ).toContain("+turn 1");
-        expect(
-          (await switchDiff(server.url, { diffType: `commit:${second}` }))
-            .rawPatch
-        ).toContain("+turn 2");
+        const result2 = await switchDiff(server.url, {
+          diffType: `commit:${first}`,
+        });
+        expect(result2.rawPatch).toContain("+turn 1");
+        const result3 = await switchDiff(server.url, {
+          diffType: `commit:${second}`,
+        });
+        expect(result3.rawPatch).toContain("+turn 2");
         expect(
           git(repoDir, [
             "for-each-ref",
@@ -243,7 +253,7 @@ describe("same-cwd commit switch keeps the client's git context", () => {
       const server = await startServer({
         rawPatch: diff.patch,
         gitRef: diff.label,
-        error: diff.error,
+        ...(diff.error === undefined ? {} : { error: diff.error }),
         diffType: "uncommitted",
         gitContext,
         origin: runtime === "Pi" ? "pi" : "claude-code",

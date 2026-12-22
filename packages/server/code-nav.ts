@@ -1,20 +1,17 @@
-/**
- * Code navigation — Bun runtime adapter and request handler.
- */
-
+import { hasValue } from "@plannotator/core/project";
 import {
   CODE_NAV_MAX_FILE_BYTES,
   resolveCodeNav,
   resolveCodeNavHover,
   validateCodeNavRequest,
-  extractChangedFiles,
 } from "@plannotator/shared/code-nav";
+/**
+ * Code navigation — Bun runtime adapter and request handler.
+ */
 import type {
   CodeNavCorpus,
   CodeNavRequest,
   CodeNavRuntime,
-  CodeNavResponse,
-  CodeNavHoverResponse,
 } from "@plannotator/shared/code-nav";
 import { readContainedText } from "@plannotator/shared/patch-backing";
 
@@ -25,7 +22,7 @@ export type {
   CodeNavRequest,
   CodeNavResponse,
   CodeNavHoverResponse,
-};
+} from "@plannotator/shared/code-nav";
 
 const bunCodeNavRuntime: CodeNavRuntime = {
   async runCommand(command, args, options) {
@@ -42,7 +39,7 @@ const bunCodeNavRuntime: CodeNavRuntime = {
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
-    if (options?.timeoutMs) {
+    if (hasValue(options?.timeoutMs)) {
       timer = setTimeout(() => {
         timedOut = true;
         proc.kill();
@@ -66,8 +63,8 @@ const bunCodeNavRuntime: CodeNavRuntime = {
     };
   },
 
-  readFile: (path, options) =>
-    readContainedText(
+  readFile: async (path, options) =>
+    await readContainedText(
       gitRuntime,
       options?.cwd ?? process.cwd(),
       path,
@@ -82,9 +79,9 @@ export const handleCodeNavResolve = async (
   changedFiles: string[]
 ): Promise<Response> => {
   try {
-    const body = (await req.json()) as CodeNavRequest;
+    const body: unknown = await req.json();
     const error = validateCodeNavRequest(body);
-    if (error) {
+    if (hasValue(error) || !isCodeNav(body)) {
       return Response.json({ error }, { status: 400 });
     }
 
@@ -118,9 +115,9 @@ export const handleCodeNavHover = async (
   changedFiles: string[]
 ): Promise<Response> => {
   try {
-    const body = (await req.json()) as CodeNavRequest;
+    const body: unknown = await req.json();
     const error = validateCodeNavRequest(body);
-    if (error) {
+    if (hasValue(error) || !isCodeNav(body)) {
       return Response.json({ error }, { status: 400 });
     }
 
@@ -143,4 +140,19 @@ export const handleCodeNavHover = async (
   }
 };
 
-export { extractChangedFiles };
+export { extractChangedFiles } from "@plannotator/shared/code-nav";
+
+const isCodeNav = (body: unknown): body is CodeNavRequest =>
+  typeof body === "object" &&
+  body !== null &&
+  "symbol" in body &&
+  typeof body.symbol === "string" &&
+  "filePath" in body &&
+  typeof body.filePath === "string" &&
+  "side" in body &&
+  (body.side === "old" || body.side === "new") &&
+  "line" in body &&
+  typeof body.line === "number" &&
+  "charStart" in body &&
+  typeof body.charStart === "number" &&
+  (!("language" in body) || typeof body.language === "string");

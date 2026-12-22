@@ -11,23 +11,27 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type { InboxListRow, InboxThread } from "@plannotator/core/inbox-types";
+import { inOrder } from "@plannotator/ai/types";
+import { z } from "zod";
 
 import { startInboxServer } from "./inbox";
 import type { InboxServer } from "./inbox";
+import { rowSchema, threadSchema, defined } from "./test-values";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) {
+  for await (const client of inOrder(clients.splice(0))) {
     await client.close().catch(() => {});
   }
   for (const server of servers.splice(0)) {
@@ -38,7 +42,7 @@ afterEach(async () => {
   }
 });
 
-async function world() {
+const world = async () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-seen-through-"))
   );
@@ -58,55 +62,58 @@ async function world() {
   );
   clients.push(client);
   const send = async (body: string) => {
-    const result = (await client.callTool({
-      name: "send_message",
-      arguments: { project_path: project, body, agent_session: "ses_A" },
-    })) as {
-      isError?: boolean;
-      content: { text: string }[];
-      structuredContent: {
-        thread_id: string;
-        message_id: string;
-        cursor: number;
-      };
-    };
-    if (result.isError) {
-      throw new TypeError(result.content[0].text);
+    const result = z
+      .looseObject({
+        isError: z.boolean().optional(),
+        content: z.looseObject({ text: z.string() }).array(),
+        structuredContent: z.looseObject({
+          thread_id: z.string(),
+          message_id: z.string(),
+          cursor: z.number(),
+        }),
+      })
+      .parse(
+        await client.callTool({
+          name: "send_message",
+          arguments: { project_path: project, body, agent_session: "ses_A" },
+        })
+      );
+    if (result.isError === true) {
+      throw new TypeError(defined(result.content[0]).text);
     }
     return result.structuredContent;
   };
   return { server, send };
-}
+};
 
-const seen = (
+const seen = async (
   server: InboxServer,
   threadId: string,
   body: Record<string, unknown>
 ): Promise<Response> =>
-  fetch(`http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}/seen`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  await fetch(
+    `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}/seen`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+  );
 
-const row = async (
-  server: InboxServer,
-  threadId: string
-): Promise<InboxListRow> => {
+const row = async (server: InboxServer, threadId: string) => {
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
-  return ((await response.json()) as { row: InboxListRow }).row;
+  return z.looseObject({ row: rowSchema }).parse(await response.json()).row;
 };
 
-const windowThread = async (
-  server: InboxServer,
-  threadId: string
-): Promise<{ thread: InboxThread; cursor: number }> => {
+const windowThread = async (server: InboxServer, threadId: string) => {
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
-  return (await response.json()) as { thread: InboxThread; cursor: number };
+  return z
+    .looseObject({ thread: threadSchema, cursor: z.number() })
+    .parse(await response.json());
 };
 
 test("through_seq stops the look at that message: a later agent message stays new", async () => {
@@ -118,7 +125,7 @@ test("through_seq stops the look at that message: a later agent message stays ne
   });
   expect(capped.status).toBe(200);
   expect(
-    ((await capped.json()) as { thread: InboxListRow }).thread
+    z.looseObject({ thread: rowSchema }).parse(await capped.json()).thread
   ).toMatchObject({ section: "new", unseen: 1, unread: true });
 });
 
@@ -129,9 +136,8 @@ test("the race: a message that lands after the window read the thread is not mar
   const shown = Math.max(...read.thread.messages.map((m) => m.seq ?? 0));
   // The agent writes between the window's read and its look.
   await send("One more thing: the 409 path retries.");
-  expect(
-    (await seen(server, first.thread_id, { through_seq: shown })).status
-  ).toBe(200);
+  const response2 = await seen(server, first.thread_id, { through_seq: shown });
+  expect(response2.status).toBe(200);
   expect(await row(server, first.thread_id)).toMatchObject({
     section: "new",
     unseen: 1,
@@ -139,9 +145,10 @@ test("the race: a message that lands after the window read the thread is not mar
   // Seen on sight: the window shows it and records the look up to it.
   const after = await windowThread(server, first.thread_id);
   const newest = Math.max(...after.thread.messages.map((m) => m.seq ?? 0));
-  expect(
-    (await seen(server, first.thread_id, { through_seq: newest })).status
-  ).toBe(200);
+  const response3 = await seen(server, first.thread_id, {
+    through_seq: newest,
+  });
+  expect(response3.status).toBe(200);
   expect(await row(server, first.thread_id)).toMatchObject({
     section: "quiet",
     unseen: 0,
@@ -153,16 +160,16 @@ test("without through_seq (an older window, the phone door): every agent message
   const { server, send } = await world();
   const first = await send("The refund webhook is wired.");
   await send("Retries are on.");
-  expect((await seen(server, first.thread_id, {})).status).toBe(200);
+  const response4 = await seen(server, first.thread_id, {});
+  expect(response4.status).toBe(200);
   expect(await row(server, first.thread_id)).toMatchObject({
     section: "quiet",
     unseen: 0,
   });
   // null counts as absent.
   await send("And the dashboard shows them.");
-  expect(
-    (await seen(server, first.thread_id, { through_seq: null })).status
-  ).toBe(200);
+  const response5 = await seen(server, first.thread_id, { through_seq: null });
+  expect(response5.status).toBe(200);
   expect(await row(server, first.thread_id)).toMatchObject({ unseen: 0 });
 });
 
@@ -170,30 +177,31 @@ test("a through_seq behind the recorded look never lowers it and writes nothing"
   const { server, send } = await world();
   const first = await send("The refund webhook is wired.");
   await send("Retries are on.");
-  expect((await seen(server, first.thread_id, {})).status).toBe(200);
+  const response6 = await seen(server, first.thread_id, {});
+  expect(response6.status).toBe(200);
   const before = await windowThread(server, first.thread_id);
-  expect(
-    (await seen(server, first.thread_id, { through_seq: first.cursor })).status
-  ).toBe(200);
+  const response7 = await seen(server, first.thread_id, {
+    through_seq: first.cursor,
+  });
+  expect(response7.status).toBe(200);
   const after = await windowThread(server, first.thread_id);
   expect(after.cursor).toBe(before.cursor);
   expect(await row(server, first.thread_id)).toMatchObject({ unseen: 0 });
   // Zero is a valid seq and covers nothing.
-  expect((await seen(server, first.thread_id, { through_seq: 0 })).status).toBe(
-    200
-  );
-  expect((await windowThread(server, first.thread_id)).cursor).toBe(
-    before.cursor
-  );
+  const response8 = await seen(server, first.thread_id, { through_seq: 0 });
+  expect(response8.status).toBe(200);
+  const result2 = await windowThread(server, first.thread_id);
+  expect(result2.cursor).toBe(before.cursor);
 });
 
 test("a through_seq past the newest message is the newest message", async () => {
   const { server, send } = await world();
   const first = await send("The refund webhook is wired.");
   await send("Retries are on.");
-  expect(
-    (await seen(server, first.thread_id, { through_seq: 9_000_000 })).status
-  ).toBe(200);
+  const response9 = await seen(server, first.thread_id, {
+    through_seq: 9_000_000,
+  });
+  expect(response9.status).toBe(200);
   expect(await row(server, first.thread_id)).toMatchObject({
     section: "quiet",
     unseen: 0,
@@ -203,14 +211,18 @@ test("a through_seq past the newest message is the newest message", async () => 
 test("a through_seq that is not a whole number of 0 or more is refused and writes nothing", async () => {
   const { server, send } = await world();
   const first = await send("The refund webhook is wired.");
-  const before = (await windowThread(server, first.thread_id)).cursor;
-  for (const bad of ["12", -1, 1.5, true, [3]]) {
+  const result3 = await windowThread(server, first.thread_id);
+  const before = result3.cursor;
+  for await (const bad of inOrder(["12", -1, 1.5, true, [3]])) {
     const response = await seen(server, first.thread_id, { through_seq: bad });
     expect(response.status).toBe(422);
     expect(
-      (await response.json()) as { code: string; field: string }
+      z
+        .looseObject({ code: z.string(), field: z.string() })
+        .parse(await response.json())
     ).toMatchObject({ code: "validation_error", field: "through_seq" });
   }
-  expect((await windowThread(server, first.thread_id)).cursor).toBe(before);
+  const result4 = await windowThread(server, first.thread_id);
+  expect(result4.cursor).toBe(before);
   expect(await row(server, first.thread_id)).toMatchObject({ unseen: 1 });
 });
