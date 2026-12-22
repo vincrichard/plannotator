@@ -22,7 +22,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   Client,
@@ -50,6 +50,8 @@ import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
+import { inOrder } from "../hooks/mod/values";
+import { namesIn, required } from "../testing/helpers";
 import { formatTopLevelHelp } from "./cli";
 import {
   formatInboxHelp,
@@ -60,15 +62,15 @@ import {
   TOOL_GUIDE,
 } from "./inbox-help";
 
-const entry = resolve(import.meta.dir, "index.ts");
+const entry = nodePath.resolve(import.meta.dir, "index.ts");
 const COMMAND = ["/opt/example bin/plannotator"];
 const DATA_DIR = "/home/someone/.plannotator";
 /** A scratch home for the note section's paths: the guide reads where each agent's file is, never the real home. */
 const NOTE_HOME = realpathSync(
-  mkdtempSync(join(tmpdir(), "plannotator-help-home-"))
+  mkdtempSync(nodePath.join(tmpdir(), "plannotator-help-home-"))
 );
-mkdirSync(join(NOTE_HOME, ".codex"), { recursive: true });
-writeFileSync(join(NOTE_HOME, ".codex", "AGENTS.md"), "Mine.\n");
+mkdirSync(nodePath.join(NOTE_HOME, ".codex"), { recursive: true });
+writeFileSync(nodePath.join(NOTE_HOME, ".codex", "AGENTS.md"), "Mine.\n");
 const help = formatInboxHelp({
   command: COMMAND,
   dataDir: DATA_DIR,
@@ -85,15 +87,17 @@ let trapBin = "";
 let stubs: string[] = [];
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-inbox-help-")));
+  root = realpathSync(
+    mkdtempSync(nodePath.join(tmpdir(), "plannotator-inbox-help-"))
+  );
   // Nothing here may reach the real tailscale CLI: a trap fails loudly first on PATH.
-  trapBin = join(root, "bin");
+  trapBin = nodePath.join(root, "bin");
   mkdirSync(trapBin);
   writeFileSync(
-    join(trapBin, "tailscale"),
+    nodePath.join(trapBin, "tailscale"),
     "#!/bin/sh\necho 'inbox-help.test: tailscale must not run' >&2\nexit 97\n"
   );
-  chmodSync(join(trapBin, "tailscale"), 0o755);
+  chmodSync(nodePath.join(trapBin, "tailscale"), 0o755);
   // The CLI imports the built HTML; --help never reads it.
   stubs = stubHookDistHtml();
 });
@@ -111,7 +115,7 @@ describe("the guide against what it describes", () => {
     process.env.PATH = `${trapBin}:${savedPath ?? ""}`;
     delete process.env.PLANNOTATOR_INBOX_TAILSCALE;
     const server = await startInboxServer({
-      dataDir: join(root, "served-data"),
+      dataDir: nodePath.join(root, "served-data"),
     });
     const client = new Client({ name: "inbox-help-test", version: "1.0.0" });
     try {
@@ -121,16 +125,15 @@ describe("the guide against what it describes", () => {
         )
       );
       const { tools } = await client.listTools();
-      expect(tools.map((tool) => tool.name).sort()).toEqual(
-        Object.keys(TOOL_GUIDE).sort()
+      expect(tools.map((tool) => tool.name).toSorted()).toEqual(
+        Object.keys(TOOL_GUIDE).toSorted()
       );
       for (const tool of tools) {
         expect(help).toContain(`\n### ${tool.name}\n`);
-        const properties = Object.keys(
-          (tool.inputSchema as { properties?: Record<string, unknown> })
-            .properties ?? {}
+        const properties = Object.keys(tool.inputSchema.properties ?? {});
+        const guide = required(
+          new Map(Object.entries(TOOL_GUIDE)).get(tool.name)
         );
-        const guide = TOOL_GUIDE[tool.name as keyof typeof TOOL_GUIDE];
         for (const arg of guide.args) {
           expect(properties, `${tool.name} has no argument ${arg}`).toContain(
             arg
@@ -215,15 +218,14 @@ describe("the guide against what it describes", () => {
 
   test("names every flag and subcommand the inbox parser accepts", () => {
     const parser = readFileSync(
-      resolve(import.meta.dir, "inbox-command.ts"),
+      nodePath.resolve(import.meta.dir, "inbox-command.ts"),
       "utf-8"
     );
-    const flags = [...parser.matchAll(/arg === "(--[a-z][a-z0-9-]*)"/gu)].map(
-      (m) => m[1]
+    const flags = namesIn(parser, /arg === "(?<name>--[a-z][a-z0-9-]*)"/gu);
+    const subcommands = namesIn(
+      parser,
+      /args\[0\] === "(?<name>[a-z][a-z0-9-]*)"/gu
     );
-    const subcommands = [
-      ...parser.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/gu),
-    ].map((m) => m[1]);
     expect(flags.length).toBeGreaterThan(0);
     for (const flag of flags) {
       expect(help).toContain(`plannotator inbox ${flag}`);
@@ -234,8 +236,8 @@ describe("the guide against what it describes", () => {
   });
 
   test("names the data dir it was given", () => {
-    expect(help).toContain(`\`${join(DATA_DIR, "inbox")}\``);
-    expect(help).toContain(`\`${join(DATA_DIR, "config.json")}\``);
+    expect(help).toContain(`\`${nodePath.join(DATA_DIR, "inbox")}\``);
+    expect(help).toContain(`\`${nodePath.join(DATA_DIR, "config.json")}\``);
   });
 
   test("its Inbox-only question example reads as Stopped, Holds up and a decision to record", () => {
@@ -293,13 +295,14 @@ describe("the guide against what it describes", () => {
 
 describe("plannotator inbox --help as a process", () => {
   test("prints the guide on stdout, exits 0, and starts no Inbox", async () => {
-    const dataDir = join(root, "cli-data");
-    const home = join(root, "home");
+    const dataDir = nodePath.join(root, "cli-data");
+    const home = nodePath.join(root, "home");
     mkdirSync(home, { recursive: true });
-    for (const argv of [
+    const argvs = [
       ["inbox", "--help"],
       ["inbox", "mcp", "--help"],
-    ]) {
+    ];
+    await inOrder(argvs, async (argv) => {
       const proc = Bun.spawn([process.execPath, entry, ...argv], {
         cwd: root,
         env: {
@@ -323,8 +326,8 @@ describe("plannotator inbox --help as a process", () => {
       expect(stdout).toContain("\n### send_message\n");
       // The stdio entry it names is this CLI: bun plus the entry script, from source.
       expect(stdout).toContain(`${shellLine([entry])} inbox mcp`);
-      expect(stdout).toContain(`\`${join(dataDir, "inbox")}\``);
-    }
-    expect(existsSync(join(dataDir, "inbox"))).toBe(false);
+      expect(stdout).toContain(`\`${nodePath.join(dataDir, "inbox")}\``);
+    });
+    expect(existsSync(nodePath.join(dataDir, "inbox"))).toBe(false);
   }, 30_000);
 });

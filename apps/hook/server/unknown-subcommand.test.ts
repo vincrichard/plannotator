@@ -1,17 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import nodePath from "node:path";
 
 import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
+import { namesIn } from "../testing/helpers";
 import {
   findClosestSubcommand,
   findUnknownSubcommand,
@@ -21,11 +16,12 @@ import {
 
 describe("unknown subcommand", () => {
   test("the known command registry matches the dispatcher", () => {
-    const source = readFileSync(resolve(import.meta.dir, "index.ts"), "utf-8");
+    const source = readFileSync(
+      nodePath.resolve(import.meta.dir, "index.ts"),
+      "utf-8"
+    );
     const dispatched: ReadonlySet<string> = new Set(
-      [...source.matchAll(/args\[0\] === "([^"]+)"/gu)]
-        .map((match) => match[1])
-        .filter((cmd): cmd is string => cmd !== undefined)
+      namesIn(source, /args\[0\] === "(?<name>[^"]+)"/gu)
     );
 
     expect(dispatched.size).toBeGreaterThan(10);
@@ -89,7 +85,7 @@ describe("unknown subcommand", () => {
         [
           "bun",
           "run",
-          resolve(import.meta.dir, "index.ts"),
+          nodePath.resolve(import.meta.dir, "index.ts"),
           "annotatte",
           "README.md",
         ],

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { completeAnnotateCommand } from "./annotate-command";
 import type { AnnotateOutcome } from "./strict-annotate-result";
@@ -29,10 +29,11 @@ const runCompletion = async (
   await completeAnnotateCommand({
     waitForDecision: async () => {
       events.push("decision");
-      return outcome;
+      return await Promise.resolve(outcome);
     },
     settleAfterDecision: async () => {
       events.push("settle");
+      await Promise.resolve();
     },
     stopServer: () => {
       events.push("stop");
@@ -46,10 +47,12 @@ const runCompletion = async (
       (async (_path, serialized) => {
         events.push("result");
         resultBytes.push(`${serialized}\n`);
+        await Promise.resolve();
       }),
     writeStdout: async (bytes) => {
       events.push("stdout");
       stdout.push(bytes);
+      await Promise.resolve();
     },
     emitLegacyOutcome: (result) => {
       events.push("legacy");
@@ -146,21 +149,23 @@ describe("completeAnnotateCommand", () => {
     const stdout: string[] = [];
 
     await completeAnnotateCommand({
-      waitForDecision: async () => ({
-        approved: false,
-        feedback: "revise",
-      }),
+      waitForDecision: async () =>
+        await Promise.resolve({
+          approved: false,
+          feedback: "revise",
+        }),
       settleAfterDecision: async () => {},
       stopServer: () => {},
       requireApproval: true,
       resultFile: "/raced.json",
       writeResultFile: async () => {
         events.push("result");
-        throw new Error("destination appeared");
+        await Promise.reject(new Error("destination appeared"));
       },
       writeStdout: async (bytes) => {
         events.push("stdout");
         stdout.push(bytes);
+        await Promise.resolve();
       },
       emitLegacyOutcome: () => {
         events.push("legacy");
@@ -187,17 +192,19 @@ describe("completeAnnotateCommand", () => {
     const errors: string[] = [];
 
     await completeAnnotateCommand({
-      waitForDecision: async () => ({ approved: true, feedback: "" }),
+      waitForDecision: async () =>
+        await Promise.resolve({ approved: true, feedback: "" }),
       settleAfterDecision: async () => {},
       stopServer: () => {},
       requireApproval: true,
       resultFile: "/unreachable.json",
       writeResultFile: async () => {
         events.push("result");
+        await Promise.resolve();
       },
       writeStdout: async () => {
         events.push("stdout");
-        throw new Error("stdout closed");
+        await Promise.reject(new Error("stdout closed"));
       },
       emitLegacyOutcome: () => {
         events.push("legacy");
@@ -220,19 +227,21 @@ describe("completeAnnotateCommand", () => {
     const errors: string[] = [];
 
     await completeAnnotateCommand({
-      waitForDecision: async () => ({
-        approved: true,
-        feedback: "",
-      }),
+      waitForDecision: async () =>
+        await Promise.resolve({
+          approved: true,
+          feedback: "",
+        }),
       settleAfterDecision: async () => {},
       stopServer: () => {},
       requireApproval: true,
       writeResultFile: async () => {
         events.push("result");
+        await Promise.resolve();
       },
       writeStdout: async () => {
         events.push("stdout");
-        throw new Error("stdout closed");
+        await Promise.reject(new Error("stdout closed"));
       },
       emitLegacyOutcome: () => {
         events.push("legacy");
@@ -253,24 +262,28 @@ describe("completeAnnotateCommand", () => {
     // Real publisher, real filesystem: a destination whose parent directory does
     // not exist is the cheap stand-in for the filesystems where publication
     // fails outright (no hard links on exFAT/FAT32/SMB, read-only mounts).
-    const directory = await mkdtemp(join(tmpdir(), "plannotator-publish-"));
+    const directory = await mkdtemp(
+      nodePath.join(tmpdir(), "plannotator-publish-")
+    );
     const stdout: string[] = [];
     const errors: string[] = [];
     const codes: number[] = [];
 
     try {
       await completeAnnotateCommand({
-        waitForDecision: async () => ({
-          approved: false,
-          exit: false,
-          feedback: "needs another pass",
-        }),
+        waitForDecision: async () =>
+          await Promise.resolve({
+            approved: false,
+            exit: false,
+            feedback: "needs another pass",
+          }),
         settleAfterDecision: async () => {},
         stopServer: () => {},
         requireApproval: true,
-        resultFile: join(directory, "missing", "result.json"),
+        resultFile: nodePath.join(directory, "missing", "result.json"),
         writeStdout: async (bytes) => {
           stdout.push(bytes);
+          await Promise.resolve();
         },
         emitLegacyOutcome: () => {
           throw new Error("legacy output must not run in strict mode");

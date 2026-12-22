@@ -17,10 +17,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import type { FetchReleaseResult } from "@plannotator/shared/update-check";
 
+import { hasText } from "../hooks/mod/values";
+import { holdsWithin, required } from "../testing/helpers";
 import { runUpdateCommand } from "./update-command";
 import type { UpdateCommandDeps } from "./update-command";
 
@@ -30,7 +32,7 @@ let err: string;
 let installs: string[];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-update-cmd-"));
+  dataDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-update-cmd-"));
   out = "";
   err = "";
   installs = [];
@@ -41,22 +43,30 @@ afterEach(() => {
 
 const latest =
   (tag: string): (() => Promise<FetchReleaseResult>) =>
-  async () => ({ ok: true, release: { tag } });
+  async () =>
+    await Promise.resolve({ ok: true, release: { tag } });
 
-const run = (args: string[], overrides: Partial<UpdateCommandDeps> = {}) =>
-  runUpdateCommand(args, {
+const run = async (
+  args: string[],
+  overrides: Partial<UpdateCommandDeps> = {}
+) =>
+  await runUpdateCommand(args, {
     currentVersion: "0.28.10",
     dataDir,
     execPath: "/home/u/.local/bin/plannotator",
     platform: "linux",
     env: { HOME: "/home/u" },
-    out: (t) => (out += t),
-    err: (t) => (err += t),
+    out: (t) => {
+      out += t;
+    },
+    err: (t) => {
+      err += t;
+    },
     fetchRelease: latest("v0.28.11"),
     runInstaller: async (launch, write) => {
       installs.push(launch.version);
       write("  installer output\n");
-      return 0;
+      return await Promise.resolve(0);
     },
     ...overrides,
   });
@@ -64,7 +74,7 @@ const run = (args: string[], overrides: Partial<UpdateCommandDeps> = {}) =>
 describe("plannotator update (seams)", () => {
   test("installs the newer release once and says what happened", async () => {
     writeFileSync(
-      join(dataDir, "install-flags.json"),
+      nodePath.join(dataDir, "install-flags.json"),
       '{"v":1,"flags":["skip-gemini","skip-claude-plugin"]}'
     );
     expect(await run([])).toBe(0);
@@ -115,10 +125,10 @@ describe("plannotator update (seams)", () => {
     expect(
       await run([], {
         currentVersion: undefined,
-        fetchRelease: async () => (
-          asked++,
-          { ok: true, release: { tag: "v1.0.0" } }
-        ),
+        fetchRelease: async () => {
+          asked += 1;
+          return await latest("v1.0.0")();
+        },
       })
     ).toBe(1);
     expect(asked).toBe(0);
@@ -126,10 +136,10 @@ describe("plannotator update (seams)", () => {
     expect(
       await run([], {
         currentVersion: "0.0.0-dev",
-        fetchRelease: async () => (
-          asked++,
-          { ok: true, release: { tag: "v1.0.0" } }
-        ),
+        fetchRelease: async () => {
+          asked += 1;
+          return await latest("v1.0.0")();
+        },
       })
     ).toBe(1);
     expect(asked).toBe(0);
@@ -138,20 +148,23 @@ describe("plannotator update (seams)", () => {
   test("an unreachable GitHub is a failure (exit 1)", async () => {
     expect(
       await run([], {
-        fetchRelease: async () => ({ ok: false, error: "HTTP 429" }),
+        fetchRelease: async () =>
+          await Promise.resolve({ ok: false, error: "HTTP 429" }),
       })
     ).toBe(1);
     expect(err).toContain("HTTP 429");
   });
 
   test("a failed install says so, with the log (exit 1)", async () => {
-    expect(await run([], { runInstaller: async () => 3 })).toBe(1);
+    expect(
+      await run([], { runInstaller: async () => await Promise.resolve(3) })
+    ).toBe(1);
     expect(err).toContain("exited with code 3");
     expect(err).toContain("update.log");
   });
 
   test("another update holding the lock: exit 1, no second install", async () => {
-    writeFileSync(join(dataDir, "update.lock"), "1");
+    writeFileSync(nodePath.join(dataDir, "update.lock"), "1");
     expect(await run([])).toBe(1);
     expect(err).toContain("Another update is already running");
     expect(installs).toEqual([]);
@@ -173,10 +186,10 @@ describe("plannotator update (seams)", () => {
 // index.ts dispatches, without the built HTML the full entry imports), made a
 // "release" with --define and made "managed" by a temp HOME whose
 // ~/.local/bin/plannotator links to this bun.
-describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
+describe.skipIf(process.platform === "win32" || !hasText(Bun.which("curl")))(
   "plannotator update (process)",
   () => {
-    const entry = resolve(import.meta.dir, "update-command-entry.ts");
+    const entry = nodePath.resolve(import.meta.dir, "update-command-entry.ts");
     let home: string;
     let server: ReturnType<typeof Bun.serve>;
     let installerExit = 0;
@@ -184,11 +197,11 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
     let apiHits = 0;
 
     beforeEach(() => {
-      home = mkdtempSync(join(tmpdir(), "plannotator-update-home-"));
-      mkdirSync(join(home, ".local", "bin"), { recursive: true });
+      home = mkdtempSync(nodePath.join(tmpdir(), "plannotator-update-home-"));
+      mkdirSync(nodePath.join(home, ".local", "bin"), { recursive: true });
       symlinkSync(
         realpathSync(process.execPath),
-        join(home, ".local", "bin", "plannotator")
+        nodePath.join(home, ".local", "bin", "plannotator")
       );
       apiHits = 0;
       installerExit = 0;
@@ -218,8 +231,8 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
         },
       });
     });
-    afterEach(() => {
-      server.stop(true);
+    afterEach(async () => {
+      await server.stop(true);
       rmSync(home, { recursive: true, force: true });
     });
 
@@ -251,7 +264,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
 
     test("runs the install script for the newest release with the remembered flags, then releases the lock", async () => {
       writeFileSync(
-        join(dataDir, "install-flags.json"),
+        nodePath.join(dataDir, "install-flags.json"),
         '{"v":1,"flags":["skip-codex"]}'
       );
       const r = await cli();
@@ -263,15 +276,19 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
       expect(stdout).toContain("fake installer ran");
       expect(stdout).toContain("Updated to 9.9.9.");
       expect(
-        readFileSync(join(home, "installer-args"), "utf-8").trim().split("\n")
+        readFileSync(nodePath.join(home, "installer-args"), "utf-8")
+          .trim()
+          .split("\n")
       ).toEqual(["--version", "v9.9.9", "--non-interactive", "--skip-codex"]);
-      expect(existsSync(join(dataDir, "update.lock"))).toBe(false);
+      expect(existsSync(nodePath.join(dataDir, "update.lock"))).toBe(false);
       expect(
-        JSON.parse(readFileSync(join(dataDir, "update-result.json"), "utf-8"))
+        JSON.parse(
+          readFileSync(nodePath.join(dataDir, "update-result.json"), "utf-8")
+        )
       ).toEqual({ version: "v9.9.9", exitCode: 0 });
-      expect(readFileSync(join(dataDir, "update.log"), "utf-8")).toContain(
-        "fake installer ran"
-      );
+      expect(
+        readFileSync(nodePath.join(dataDir, "update.log"), "utf-8")
+      ).toContain("fake installer ran");
       expect(apiHits).toBe(1);
     }, 60_000);
 
@@ -280,7 +297,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
       const r = await cli();
       expect(r.exitCode).toBe(1);
       expect(r.stderr).toContain("exited with code 4");
-      expect(existsSync(join(dataDir, "update.lock"))).toBe(false);
+      expect(existsSync(nodePath.join(dataDir, "update.lock"))).toBe(false);
     }, 60_000);
 
     test("Ctrl-C while the installer runs: exit 130, the lock released, the result recorded", async () => {
@@ -302,26 +319,30 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
           stdio: ["ignore", "pipe", "pipe"],
         }
       );
-      let out = "";
-      let err = "";
-      child.stdout.on("data", (c) => (out += c));
-      child.stderr.on("data", (c) => (err += c));
-      const exited = new Promise<number | null>((r) => {
-        child.on("close", (code) => {
-          r(code);
-        });
+      const printed = { out: "", err: "" };
+      child.stdout.on("data", (chunk) => {
+        printed.out += String(chunk);
       });
-      const deadline = Date.now() + 30_000;
-      while (!out.includes("fake installer started") && Date.now() < deadline) {
-        await Bun.sleep(25);
-      }
-      expect(existsSync(join(dataDir, "update.lock"))).toBe(true);
-      process.kill(-child.pid!, "SIGINT");
-      expect(await exited).toBe(130);
-      expect(err).toContain("The update was interrupted");
-      expect(existsSync(join(dataDir, "update.lock"))).toBe(false);
+      child.stderr.on("data", (chunk) => {
+        printed.err += String(chunk);
+      });
+      const exited = Promise.withResolvers<number | null>();
+      child.on("close", (code) => {
+        exited.resolve(code);
+      });
+      await holdsWithin(
+        () => printed.out.includes("fake installer started"),
+        30_000
+      );
+      expect(existsSync(nodePath.join(dataDir, "update.lock"))).toBe(true);
+      process.kill(-required(child.pid), "SIGINT");
+      expect(await exited.promise).toBe(130);
+      expect(printed.err).toContain("The update was interrupted");
+      expect(existsSync(nodePath.join(dataDir, "update.lock"))).toBe(false);
       expect(
-        JSON.parse(readFileSync(join(dataDir, "update-result.json"), "utf-8"))
+        JSON.parse(
+          readFileSync(nodePath.join(dataDir, "update-result.json"), "utf-8")
+        )
       ).toEqual({ version: "v9.9.9", exitCode: 130 });
     }, 60_000);
 
@@ -331,7 +352,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
       expect(r.stdout).toContain(
         "Plannotator 9.9.9 is available (you have 0.1.0)."
       );
-      expect(existsSync(join(home, "installer-args"))).toBe(false);
+      expect(existsSync(nodePath.join(home, "installer-args"))).toBe(false);
     }, 60_000);
   }
 );

@@ -1,39 +1,44 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { resolveAnnotateTarget } from "./annotate-resolution";
 
 let root: string;
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), "plannotator-annotate-resolution-"));
-  mkdirSync(join(root, "docs"), { recursive: true });
-  mkdirSync(join(root, "notes"), { recursive: true });
-  mkdirSync(join(root, "empty"), { recursive: true });
-  writeFileSync(join(root, "plan.md"), "# Plan body");
-  writeFileSync(join(root, "docs/page.html"), "<p>hi</p>");
-  writeFileSync(join(root, "docs/dup.md"), "# A");
-  writeFileSync(join(root, "notes/dup.md"), "# B");
-  writeFileSync(join(root, "script.py"), "print()");
-  writeFileSync(join(root, "big.md"), "x".repeat(2 * 1024 * 1024 + 1));
-  mkdirSync(join(root, "notebooks"), { recursive: true });
-  writeFileSync(join(root, "notebooks/tour.livemd"), "# Livebook tour");
+  root = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-annotate-resolution-")
+  );
+  mkdirSync(nodePath.join(root, "docs"), { recursive: true });
+  mkdirSync(nodePath.join(root, "notes"), { recursive: true });
+  mkdirSync(nodePath.join(root, "empty"), { recursive: true });
+  writeFileSync(nodePath.join(root, "plan.md"), "# Plan body");
+  writeFileSync(nodePath.join(root, "docs/page.html"), "<p>hi</p>");
+  writeFileSync(nodePath.join(root, "docs/dup.md"), "# A");
+  writeFileSync(nodePath.join(root, "notes/dup.md"), "# B");
+  writeFileSync(nodePath.join(root, "script.py"), "print()");
+  writeFileSync(nodePath.join(root, "big.md"), "x".repeat(2 * 1024 * 1024 + 1));
+  mkdirSync(nodePath.join(root, "notebooks"), { recursive: true });
+  writeFileSync(
+    nodePath.join(root, "notebooks/tour.livemd"),
+    "# Livebook tour"
+  );
 });
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const resolve = (
+const resolve = async (
   rawFilePath: string,
   overrides: {
     renderMarkdown?: boolean;
     extraMarkdownExtensions?: readonly string[];
   } = {}
 ) =>
-  resolveAnnotateTarget({
+  await resolveAnnotateTarget({
     rawFilePath,
     projectRoot: root,
     noJina: true,
@@ -47,7 +52,7 @@ describe("resolveAnnotateTarget", () => {
     const result = await resolve("plan.md");
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.absolutePath).toBe(join(root, "plan.md"));
+      expect(result.absolutePath).toBe(nodePath.join(root, "plan.md"));
       expect(result.markdown).toBe("# Plan body");
       expect(result.annotateMode).toBe("annotate");
       expect(result.isUrl).toBe(false);
@@ -59,7 +64,7 @@ describe("resolveAnnotateTarget", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.annotateMode).toBe("annotate-folder");
-      expect(result.folderPath).toBe(join(root, "docs"));
+      expect(result.folderPath).toBe(nodePath.join(root, "docs"));
     }
   });
 
@@ -86,7 +91,9 @@ describe("resolveAnnotateTarget", () => {
     const file = await resolve("notebooks/tour.livemd", configured);
     expect(file.ok).toBe(true);
     if (file.ok) {
-      expect(file.absolutePath).toBe(join(root, "notebooks/tour.livemd"));
+      expect(file.absolutePath).toBe(
+        nodePath.join(root, "notebooks/tour.livemd")
+      );
       expect(file.markdown).toBe("# Livebook tour");
       expect(file.annotateMode).toBe("annotate");
     }

@@ -18,7 +18,6 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { isLoopbackHostname } from "@plannotator/server/live-proxy";
 import {
   buildAnnotatableDocRegex,
   buildAnnotatableExtensionsHint,
@@ -51,6 +50,8 @@ import {
   isConvertedSource,
   urlToMarkdown,
 } from "@plannotator/shared/url-to-markdown";
+
+import { hasText } from "../hooks/mod/values";
 
 export interface AnnotateResolutionSuccess {
   ok: true;
@@ -85,7 +86,108 @@ export type AnnotateResolutionResult =
  * single source of truth (localhost, IPv6 loopback, or a LITERAL IPv4
  * address in 127.0.0.0/8, never a string prefix, which DNS names like
  * 127.0.0.1.evil.example would satisfy). Re-exported for the tests. */
-export { isLoopbackHostname };
+export { isLoopbackHostname } from "@plannotator/server/live-proxy";
+
+/** A URL target: the live app when it can be one, else the converted page. */
+const resolveUrlTarget = async (
+  filePath: string,
+  options: {
+    noJina: boolean;
+    forceApp: boolean;
+    forceStatic: boolean;
+    log: (line: string) => void;
+  }
+): Promise<AnnotateResolutionResult> => {
+  const { noJina, forceApp, forceStatic, log } = options;
+  // --- Live app detection (shared with the Pi extension) ---
+  // Loopback http URLs default to LIVE mode when a quick probe returns an
+  // HTML page; --static forces the classic conversion pipeline; --app
+  // forces live mode and fails loudly when it cannot apply. Non-loopback
+  // URLs keep the conversion pipeline untouched. Probe semantics and
+  // messages live in @plannotator/shared/live-probe so every host judges
+  // the same URL identically.
+  const { parsed: parsedUrl, loopback } = classifyLiveAppCandidate(filePath);
+
+  if (forceApp && !loopback) {
+    return {
+      ok: false,
+      notFound: false,
+      message: LIVE_APP_REQUIRES_LOOPBACK_MESSAGE,
+    };
+  }
+  if (forceApp && parsedUrl?.protocol === "https:") {
+    // The live proxy is http-only.
+    return {
+      ok: false,
+      notFound: false,
+      message: LIVE_APP_REQUIRES_HTTP_MESSAGE,
+    };
+  }
+
+  if (loopback && parsedUrl?.protocol === "http:" && !forceStatic) {
+    const probe = await probeLiveAppTarget(filePath, parsedUrl);
+    if (probe.liveEligible) {
+      log(`Live app: ${filePath}`);
+      return {
+        ok: true,
+        markdown: "",
+        absolutePath: filePath,
+        annotateMode: "annotate",
+        liveApp: true,
+        sourceInfo: filePath,
+        sourceConverted: false,
+        isUrl: true,
+      };
+    }
+    if (forceApp) {
+      return {
+        ok: false,
+        notFound: false,
+        message: buildForceAppFailureMessage(filePath, probe),
+      };
+    }
+    // Probe failure or non-HTML without --app: fall through to the static
+    // pipeline, whose own error surfaces verbatim (preserves the legacy
+    // behavior for dead URLs and JSON endpoints). A failed probe says so
+    // first: a dev server still starting up probes as unreachable, and a
+    // silent downgrade to static conversion reads as a broken live session.
+    if (probe.probeError !== null) {
+      log(buildLiveProbeFallbackNotice(filePath, probe.probeError));
+    }
+  }
+
+  const useJina = resolveUseJina(noJina, loadConfig());
+  log(
+    `Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}`
+  );
+  let markdown: string;
+  let sourceConverted: boolean;
+  try {
+    const result = await urlToMarkdown(filePath, { useJina });
+    ({ markdown } = result);
+    sourceConverted = isConvertedSource(result.source);
+    if (hasText(process.env.PLANNOTATOR_DEBUG)) {
+      log(`[DEBUG] Fetched via ${result.source} (${markdown.length} chars)`);
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      notFound: false,
+      message: `Failed to fetch URL: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+  return {
+    ok: true,
+    markdown,
+    // Use URL as the "path" for display
+    absolutePath: filePath,
+    annotateMode: "annotate",
+    // Full URL for source attribution
+    sourceInfo: filePath,
+    sourceConverted,
+    isUrl: true,
+  };
+};
 
 export const resolveAnnotateTarget = async (options: {
   rawFilePath: string;
@@ -104,14 +206,8 @@ export const resolveAnnotateTarget = async (options: {
   forceStatic?: boolean;
   log?: (line: string) => void;
 }): Promise<AnnotateResolutionResult> => {
-  const {
-    rawFilePath,
-    projectRoot,
-    noJina,
-    renderMarkdown,
-    forceApp = false,
-    forceStatic = false,
-  } = options;
+  const { rawFilePath, projectRoot, noJina, renderMarkdown } = options;
+  const forceApp = options.forceApp === true;
   const extraMarkdownExtensions =
     options.extraMarkdownExtensions ?? getExtraMarkdownExtensions();
   const log =
@@ -125,7 +221,7 @@ export const resolveAnnotateTarget = async (options: {
   // (scoped-package-style names).
   const filePath = stripAtPrefix(rawFilePath);
 
-  if (process.env.PLANNOTATOR_DEBUG) {
+  if (hasText(process.env.PLANNOTATOR_DEBUG)) {
     log(`[DEBUG] Project root: ${projectRoot}`);
     log(`[DEBUG] File path arg: ${filePath}`);
   }
@@ -144,94 +240,12 @@ export const resolveAnnotateTarget = async (options: {
   }
 
   if (isUrl) {
-    // --- Live app detection (shared with the Pi extension) ---
-    // Loopback http URLs default to LIVE mode when a quick probe returns an
-    // HTML page; --static forces the classic conversion pipeline; --app
-    // forces live mode and fails loudly when it cannot apply. Non-loopback
-    // URLs keep the conversion pipeline untouched. Probe semantics and
-    // messages live in @plannotator/shared/live-probe so every host judges
-    // the same URL identically.
-    const { parsed: parsedUrl, loopback } = classifyLiveAppCandidate(filePath);
-
-    if (forceApp && !loopback) {
-      return {
-        ok: false,
-        notFound: false,
-        message: LIVE_APP_REQUIRES_LOOPBACK_MESSAGE,
-      };
-    }
-    if (forceApp && parsedUrl?.protocol === "https:") {
-      // The live proxy is http-only.
-      return {
-        ok: false,
-        notFound: false,
-        message: LIVE_APP_REQUIRES_HTTP_MESSAGE,
-      };
-    }
-
-    if (loopback && parsedUrl?.protocol === "http:" && !forceStatic) {
-      const probe = await probeLiveAppTarget(filePath, parsedUrl);
-      if (probe.liveEligible) {
-        log(`Live app: ${filePath}`);
-        return {
-          ok: true,
-          markdown: "",
-          absolutePath: filePath,
-          annotateMode: "annotate",
-          liveApp: true,
-          sourceInfo: filePath,
-          sourceConverted: false,
-          isUrl,
-        };
-      }
-      if (forceApp) {
-        return {
-          ok: false,
-          notFound: false,
-          message: buildForceAppFailureMessage(filePath, probe),
-        };
-      }
-      // Probe failure or non-HTML without --app: fall through to the static
-      // pipeline, whose own error surfaces verbatim (preserves the legacy
-      // behavior for dead URLs and JSON endpoints). A failed probe says so
-      // first: a dev server still starting up probes as unreachable, and a
-      // silent downgrade to static conversion reads as a broken live session.
-      if (probe.probeError !== null) {
-        log(buildLiveProbeFallbackNotice(filePath, probe.probeError));
-      }
-    }
-
-    const useJina = resolveUseJina(noJina, loadConfig());
-    log(
-      `Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}`
-    );
-    let markdown: string;
-    let sourceConverted: boolean;
-    try {
-      const result = await urlToMarkdown(filePath, { useJina });
-      markdown = result.markdown;
-      sourceConverted = isConvertedSource(result.source);
-      if (process.env.PLANNOTATOR_DEBUG) {
-        log(`[DEBUG] Fetched via ${result.source} (${markdown.length} chars)`);
-      }
-    } catch (error) {
-      return {
-        ok: false,
-        notFound: false,
-        message: `Failed to fetch URL: ${error instanceof Error ? error.message : String(error)}`,
-      };
-    }
-    return {
-      ok: true,
-      markdown,
-      // Use URL as the "path" for display
-      absolutePath: filePath,
-      annotateMode: "annotate",
-      // Full URL for source attribution
-      sourceInfo: filePath,
-      sourceConverted,
-      isUrl,
-    };
+    return await resolveUrlTarget(filePath, {
+      noJina,
+      forceApp,
+      forceStatic: options.forceStatic === true,
+      log,
+    });
   }
 
   // Folder check with literal-@ fallback for scoped-package-style names.

@@ -9,6 +9,8 @@
 
 import type { SessionInfo } from "@plannotator/server/sessions";
 
+import { hasText } from "../hooks/mod/values";
+
 const ageText = (startedAt: string, now: number): string => {
   const minutes = Math.max(
     0,
@@ -25,7 +27,7 @@ export const formatSessionsTable = (
   now: number = Date.now()
 ): string => {
   const lines = ["Active Plannotator sessions:", ""];
-  sessions.forEach((session, index) => {
+  for (const [index, session] of sessions.entries()) {
     const cells = [
       `#${index + 1}`.padEnd(4),
       session.mode.padEnd(10),
@@ -36,7 +38,7 @@ export const formatSessionsTable = (
       session.target ?? "-",
     ];
     lines.push(`  ${cells.join(" ")}`.trimEnd());
-  });
+  }
   lines.push("", "Reopen with: plannotator sessions --open [N]");
   return lines.join("\n");
 };
@@ -47,14 +49,16 @@ export const formatSessionsJson = (sessions: readonly SessionInfo[]): string =>
     sessions.map((session, index) => ({
       index: index + 1,
       mode: session.mode,
-      ...(session.reviewId ? { reviewId: session.reviewId } : {}),
-      ...(session.target ? { target: session.target } : {}),
+      ...(hasText(session.reviewId) ? { reviewId: session.reviewId } : {}),
+      ...(hasText(session.target) ? { target: session.target } : {}),
       url: session.url,
       port: session.port,
       pid: session.pid,
       project: session.project,
       label: session.label,
       startedAt: session.startedAt,
-      ...(session.hostSession ? { hostSession: session.hostSession } : {}),
+      ...(hasText(session.hostSession)
+        ? { hostSession: session.hostSession }
+        : {}),
     }))
   );

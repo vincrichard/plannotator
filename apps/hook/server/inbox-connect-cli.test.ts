@@ -15,7 +15,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { readInboxAgents } from "@plannotator/server/inbox-agents";
 
@@ -30,8 +30,10 @@ import {
   stopProvenInboxes,
 } from "../../../tests/helpers/inbox-process";
 import type { InboxEntry } from "../../../tests/helpers/inbox-process";
+import { ignore } from "../hooks/mod/values";
+import { holdsWithin, readRecord } from "../testing/helpers";
 
-const entry = resolve(import.meta.dir, "index.ts");
+const entry = nodePath.resolve(import.meta.dir, "index.ts");
 let stubs: string[] = [];
 const started: { entry: InboxEntry; root: string }[] = [];
 const worlds: FakeAgents[] = [];
@@ -43,30 +45,30 @@ afterAll(() => {
   removeStubbedHtml(stubs);
 });
 afterEach(async () => {
-  for (const world of worlds) {
-    const running = inboxEntryOf(join(world.home, ".plannotator"));
+  for (const { home, root } of worlds) {
+    const running = inboxEntryOf(nodePath.join(home, ".plannotator"));
     if (running) {
-      started.push({ entry: running, root: world.root });
+      started.push({ entry: running, root });
     }
   }
   await stopProvenInboxes(started.splice(0));
-  for (const world of worlds.splice(0)) {
-    world.remove();
+  for (const made of worlds.splice(0)) {
+    made.remove();
   }
 });
 
-function world(): FakeAgents {
+const world = (): FakeAgents => {
   const w = createFakeAgents("plannotator-connect-cli-");
   worlds.push(w);
   return w;
-}
+};
 
 const envOf = (
   w: FakeAgents,
   extra: Record<string, string> = {}
 ): Record<string, string> => ({
   ...w.env,
-  PLANNOTATOR_DATA_DIR: join(w.home, ".plannotator"),
+  PLANNOTATOR_DATA_DIR: nodePath.join(w.home, ".plannotator"),
   PLANNOTATOR_BROWSER: "none",
   PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
   PLANNOTATOR_RELAY_URL: "http://127.0.0.1:9",
@@ -120,7 +122,7 @@ test("--background never connects; a person's run on that Inbox does; a later ru
     "Connected Codex and Gemini CLI to the Inbox."
   );
   expect(person.stderr).toContain("Agents use it from their next session.");
-  expect(adds(w).sort()).toEqual(["codex", "gemini"]);
+  expect(adds(w).toSorted()).toEqual(["codex", "gemini"]);
 
   const quiet = await cli(w, ["inbox", "--no-open"]);
   expect(quiet.stderr).not.toContain("Connected");
@@ -131,9 +133,9 @@ test("--background never connects; a person's run on that Inbox does; a later ru
   expect(later.stderr).toContain(
     "Connected Amp to the Inbox (new on this computer)."
   );
-  expect(readInboxAgents(join(w.home, ".plannotator")).agents.amp?.state).toBe(
-    "added"
-  );
+  expect(
+    readInboxAgents(nodePath.join(w.home, ".plannotator")).agents.amp?.state
+  ).toBe("added");
 }, 60_000);
 
 test("a person's run that starts the Inbox connects once it listens; PLANNOTATOR_INBOX_CONNECT=0 skips it", async () => {
@@ -160,25 +162,24 @@ test("a person's run that starts the Inbox connects once it listens; PLANNOTATOR
   );
   let err = "";
   const reader = proc.stderr.getReader();
-  const deadline = Date.now() + 30_000;
   // One read at a time: a read that loses the race to the timer is kept, never dropped with its chunk.
   let pending = reader.read();
-  while (!err.includes("Connected Codex") && Date.now() < deadline) {
+  await holdsWithin(async () => {
     const chunk = await Promise.race([
       pending,
       Bun.sleep(500).then(() => null),
     ]);
-    if (!chunk) {
-      continue;
+    if (chunk?.done === true) {
+      return true;
     }
-    if (chunk.done) {
-      break;
+    if (chunk) {
+      err += new TextDecoder().decode(chunk.value);
+      pending = reader.read();
     }
-    err += new TextDecoder().decode(chunk.value);
-    pending = reader.read();
-  }
+    return err.includes("Connected Codex");
+  }, 30_000);
   // The read still waiting is cancelled by releaseLock: expected, not a failure.
-  pending.catch(() => {});
+  pending.catch(ignore);
   reader.releaseLock();
   expect(err).toContain("Plannotator Inbox: http://localhost:");
   expect(err).toContain("Connected Codex to the Inbox.");
@@ -191,8 +192,8 @@ test("an older Inbox's detached start (its Restart into this binary: only the lo
   // stdin closed, output to a file.
   const w = world();
   w.install("codex", "gemini");
-  mkdirSync(join(w.home, ".cursor"), { recursive: true });
-  const log = join(w.root, "inbox.log");
+  mkdirSync(nodePath.join(w.home, ".cursor"), { recursive: true });
+  const log = nodePath.join(w.root, "inbox.log");
   const fd = openSync(log, "a", 0o600);
   Bun.spawn([process.execPath, "run", entry, "inbox", "--no-open"], {
     cwd: w.root,
@@ -203,38 +204,36 @@ test("an older Inbox's detached start (its Restart into this binary: only the lo
   });
   closeSync(fd);
   const output = () => (existsSync(log) ? readFileSync(log, "utf-8") : "");
-  const deadline = Date.now() + 45_000;
-  while (
-    !output().includes("Plannotator Inbox: http://localhost:") &&
-    Date.now() < deadline
-  ) {
-    await Bun.sleep(250);
-  }
+  await holdsWithin(
+    () => output().includes("Plannotator Inbox: http://localhost:"),
+    45_000,
+    250
+  );
   expect(output()).toContain("Plannotator Inbox: http://localhost:");
   // A person's start connects right after this line; give it ample time to.
   await Bun.sleep(5000);
   const err = output();
   expect(err).not.toContain("Connected");
   expect(w.calls()).toEqual([]);
-  expect(existsSync(join(w.home, ".cursor", "mcp.json"))).toBe(false);
+  expect(existsSync(nodePath.join(w.home, ".cursor", "mcp.json"))).toBe(false);
   expect(
-    Object.values(readInboxAgents(join(w.home, ".plannotator")).agents).filter(
-      (a) => a?.state === "added"
-    )
+    Object.values(
+      readInboxAgents(nodePath.join(w.home, ".plannotator")).agents
+    ).filter((a) => a?.state === "added")
   ).toEqual([]);
 
   // The same computer and Inbox: a person's run does connect them.
   const person = await cli(w, ["inbox", "--no-open"]);
   expect(person.stderr).toContain("Connected");
-  expect(adds(w).sort()).toEqual(["codex", "gemini"]);
-  expect(existsSync(join(w.home, ".cursor", "mcp.json"))).toBe(true);
+  expect(adds(w).toSorted()).toEqual(["codex", "gemini"]);
+  expect(existsSync(nodePath.join(w.home, ".cursor", "mcp.json"))).toBe(true);
 }, 90_000);
 
 test("plannotator inbox --notes adds only the notes named, starts nothing, and answers the window's question", async () => {
   const w = world();
-  mkdirSync(join(w.home, ".codex"), { recursive: true });
-  writeFileSync(join(w.home, ".codex", "AGENTS.md"), "Mine.\n");
-  mkdirSync(join(w.home, ".gemini"), { recursive: true });
+  mkdirSync(nodePath.join(w.home, ".codex"), { recursive: true });
+  writeFileSync(nodePath.join(w.home, ".codex", "AGENTS.md"), "Mine.\n");
+  mkdirSync(nodePath.join(w.home, ".gemini"), { recursive: true });
   const result = await cli(w, ["inbox", "--notes", "codex,gemini"]);
   expect(result.code).toBe(0);
   expect(result.stdout).toBe("");
@@ -242,17 +241,16 @@ test("plannotator inbox --notes adds only the notes named, starts nothing, and a
     "Codex: Added a marked section to ~/.codex/AGENTS.md."
   );
   expect(result.stderr).toContain("Gemini CLI: Created ~/.gemini/GEMINI.md.");
-  expect(readFileSync(join(w.home, ".codex", "AGENTS.md"), "utf-8")).toContain(
-    "<!-- plannotator-inbox:start v1"
-  );
-  expect(existsSync(join(w.home, ".pi"))).toBe(false);
-  expect(existsSync(join(w.home, ".plannotator", "inbox", "inbox.json"))).toBe(
-    false
-  );
   expect(
-    JSON.parse(
-      readFileSync(join(w.home, ".plannotator", "config.json"), "utf-8")
-    ).inboxAgentNotes
+    readFileSync(nodePath.join(w.home, ".codex", "AGENTS.md"), "utf-8")
+  ).toContain("<!-- plannotator-inbox:start v1");
+  expect(existsSync(nodePath.join(w.home, ".pi"))).toBe(false);
+  expect(
+    existsSync(nodePath.join(w.home, ".plannotator", "inbox", "inbox.json"))
+  ).toBe(false);
+  expect(
+    readRecord(nodePath.join(w.home, ".plannotator", "config.json"))
+      .inboxAgentNotes
   ).toEqual({ offered: true, asked: ["codex", "gemini"] });
 
   const bad = await cli(w, ["inbox", "--notes", "vscode"]);

@@ -11,6 +11,8 @@
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
+import { isRecord } from "../hooks/mod/values";
+
 /** What the mod writes on stdin when it starts the subcommand. */
 export interface ModPlanInput {
   plan: string;
@@ -26,10 +28,10 @@ export const parseModPlanInput = (raw: string): ModPlanInput | null => {
   } catch {
     return null;
   }
-  if (!value || typeof value !== "object") {
+  if (!isRecord(value)) {
     return null;
   }
-  const record = value as Record<string, unknown>;
+  const record = value;
   if (typeof record.plan !== "string" || !record.plan.trim()) {
     return null;
   }
@@ -63,12 +65,11 @@ export const readModPlanRevision = (
     return null;
   }
   try {
-    const value = JSON.parse(readFileSync(path, "utf-8")) as Record<
-      string,
-      unknown
-    >;
-    const { seq } = value;
-    const { plan } = value;
+    const value: unknown = JSON.parse(readFileSync(path, "utf-8"));
+    if (!isRecord(value)) {
+      return null;
+    }
+    const { seq, plan } = value;
     if (typeof seq !== "number" || !Number.isInteger(seq) || seq <= afterSeq) {
       return null;
     }

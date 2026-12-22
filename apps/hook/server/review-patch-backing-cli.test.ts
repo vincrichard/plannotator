@@ -15,24 +15,25 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
+import { numberOf, parseRecord, required, waitFor } from "../testing/helpers";
 
-const entry = resolve(import.meta.dir, "index.ts");
+const entry = nodePath.resolve(import.meta.dir, "index.ts");
 let stubs: string[] = [];
 let root = "";
 let patchFile = "";
 
 beforeAll(() => {
   stubs = stubHookDistHtml();
-  root = mkdtempSync(join(tmpdir(), "plannotator-patch-backing-cli-"));
-  const repo = join(root, "repo");
-  mkdirSync(join(repo, "src"), { recursive: true });
-  mkdirSync(join(root, "elsewhere"));
+  root = mkdtempSync(nodePath.join(tmpdir(), "plannotator-patch-backing-cli-"));
+  const repo = nodePath.join(root, "repo");
+  mkdirSync(nodePath.join(repo, "src"), { recursive: true });
+  mkdirSync(nodePath.join(root, "elsewhere"));
   const git = (...args: string[]) => {
     const result = spawnSync(
       "git",
@@ -51,15 +52,18 @@ beforeAll(() => {
     return result.stdout;
   };
   git("init", "-q");
-  writeFileSync(join(repo, "src/pay.ts"), "export function charge() {}\n");
-  writeFileSync(join(repo, "src/unchanged.ts"), "charge();\n");
+  writeFileSync(
+    nodePath.join(repo, "src/pay.ts"),
+    "export function charge() {}\n"
+  );
+  writeFileSync(nodePath.join(repo, "src/unchanged.ts"), "charge();\n");
   git("add", "-A");
   git("commit", "-q", "-m", "base");
   writeFileSync(
-    join(repo, "src/pay.ts"),
+    nodePath.join(repo, "src/pay.ts"),
     "export function charge(amount: number) {}\n"
   );
-  patchFile = join(root, "change.patch");
+  patchFile = nodePath.join(root, "change.patch");
   writeFileSync(patchFile, git("diff"));
   git("checkout", "-q", "--", ".");
 });
@@ -68,11 +72,14 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function unchangedFileFrom(
+const unchangedFileFrom = async (
   command: "review" | "opencode-review",
   cwd: string
-): Promise<number> {
-  const ready = join(mkdtempSync(join(root, "ready-")), "ready");
+): Promise<number> => {
+  const ready = nodePath.join(
+    mkdtempSync(nodePath.join(root, "ready-")),
+    "ready"
+  );
   const proc = Bun.spawn(
     [
       process.execPath,
@@ -84,9 +91,9 @@ async function unchangedFileFrom(
     {
       cwd,
       env: {
-        ...(process.env as Record<string, string>),
+        ...process.env,
         PLANNOTATOR_CWD: cwd,
-        PLANNOTATOR_DATA_DIR: join(root, "data"),
+        PLANNOTATOR_DATA_DIR: nodePath.join(root, "data"),
         PLANNOTATOR_READY_FILE: ready,
         PLANNOTATOR_PORT: "0",
         PLANNOTATOR_REMOTE: "0",
@@ -106,39 +113,39 @@ async function unchangedFileFrom(
     }
   );
   try {
-    for (const deadline = Date.now() + 20_000; !existsSync(ready);) {
-      if (proc.exitCode !== null || Date.now() > deadline) {
-        throw new Error(
-          `did not start: ${await new Response(proc.stderr).text()}`
-        );
+    const readyText = await waitFor(async () => {
+      if (existsSync(ready)) {
+        return readFileSync(ready, "utf-8");
       }
-      await Bun.sleep(25);
-    }
-    const readyLine = readFileSync(ready, "utf-8").split("\n")[0];
-    if (readyLine === undefined) {
-      throw new Error("Expected ready line");
-    }
-    const { port } = JSON.parse(readyLine) as { port: number };
-    return (
-      await fetch(
-        `http://localhost:${port}/api/code-nav/file?path=src/unchanged.ts`
-      )
-    ).status;
+      if (proc.exitCode !== null) {
+        const stderr = await new Response(proc.stderr).text();
+        throw new Error(`did not start: ${stderr}`);
+      }
+      return null;
+    });
+    const [readyLine] = readyText.split("\n", 1);
+    const port = numberOf(parseRecord(required(readyLine)).port);
+    const answer = await fetch(
+      `http://localhost:${port}/api/code-nav/file?path=src/unchanged.ts`
+    );
+    return answer.status;
   } finally {
     proc.kill();
     await proc.exited;
   }
-}
+};
 
 describe("review --patch-file from the patch's repository", () => {
-  for (const command of ["review", "opencode-review"] as const) {
-    test(`${command} reads the repository it was launched in, and nothing from an unrelated folder`, async () => {
-      expect(await unchangedFileFrom(command, join(root, "repo", "src"))).toBe(
-        200
-      );
-      expect(await unchangedFileFrom(command, join(root, "elsewhere"))).toBe(
-        400
-      );
-    }, 60_000);
-  }
+  test.each(["review", "opencode-review"] as const)(
+    "%s reads the repository it was launched in, and nothing from an unrelated folder",
+    async (command) => {
+      expect(
+        await unchangedFileFrom(command, nodePath.join(root, "repo", "src"))
+      ).toBe(200);
+      expect(
+        await unchangedFileFrom(command, nodePath.join(root, "elsewhere"))
+      ).toBe(400);
+    },
+    60_000
+  );
 });

@@ -88,6 +88,16 @@ import type {
 } from "./tool";
 import { TurnTracker } from "./turns";
 import type { EnteredPrompt } from "./turns";
+import {
+  hasText,
+  ignore,
+  inOrder,
+  isList,
+  isRecord,
+  messageOf,
+  unreachable,
+  untilAnswered,
+} from "./values";
 
 /** Persisted in `$.store` so open reviews reattach after a restart or `--resume`. */
 export interface LaunchRecord {
@@ -132,7 +142,7 @@ export interface LaunchRecord {
 
 /** The `pn-` session id of a launch: the six hex digits that end its launch id. */
 export const sessionIdOf = (launch: { id: string }): string => {
-  const hex = /([0-9a-f]{6})$/iu.exec(launch.id)?.[1] ?? "000000";
+  const hex = /(?<hex>[0-9a-f]{6})$/iu.exec(launch.id)?.groups?.hex ?? "000000";
   return plannotatorSessionId(hex);
 };
 
@@ -144,10 +154,8 @@ export const HOST_CONTROL_DISABLED_CODE = "host_control_disabled";
 
 const jsonObjectOf = (text: string): Record<string, unknown> | null => {
   try {
-    const value = JSON.parse(text) as unknown;
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
+    const value: unknown = JSON.parse(text);
+    return isRecord(value) && !isList(value) ? value : null;
   } catch {
     return null;
   }
@@ -244,6 +252,36 @@ export const UNDELIVERED_AFTER_MS = 60_000;
 export const SETTLED_DELIVERED = `${SETTLED_DIR}/delivered`;
 export const SETTLED_REPORTED = `${SETTLED_DIR}/reported`;
 
+/** A record this mod can work with, as read back from the store. */
+const isStoredLaunch = (value: unknown): value is LaunchRecord =>
+  isRecord(value) &&
+  typeof value.dir === "string" &&
+  typeof value.sessionId === "string";
+
+const isApproval = (value: unknown): value is PendingApproval =>
+  isRecord(value) && typeof value.hash === "string";
+
+const targetText = (target: PlannotatorTarget): string =>
+  typeof target === "string" ? target : target.join(", ");
+
+const hostHeaders = (launch: LiveLaunch): Record<string, string> => ({
+  authorization: `Bearer ${launch.bridgeToken ?? ""}`,
+});
+
+type PlanLaunch = LiveLaunch & { version: number };
+
+/** Every plan launch is made with a version. */
+const isPlanLaunch = (launch: LiveLaunch): launch is PlanLaunch =>
+  launch.kind === "plan";
+
+/** What the single open review is waiting for, in the status line. */
+const waitingState = (launch: LiveLaunch | undefined): string => {
+  if (!hasText(launch?.url)) {
+    return "starting review server…";
+  }
+  return launch.kind === "plan" ? "waiting for your review" : "waiting for you";
+};
+
 /** A stored record minus the in-memory watch state. */
 const recordOf = (launch: LiveLaunch): LaunchRecord => {
   const {
@@ -308,7 +346,7 @@ const parseWatcherLease = (text: string): WatcherLease | null => {
     return null;
   }
   return {
-    owner: typeof body.owner === "string" && body.owner ? body.owner : null,
+    owner: hasText(body.owner) ? body.owner : null,
     at: body.at,
     touchedAt: typeof body.touchedAt === "number" ? body.touchedAt : 0,
   };
@@ -329,6 +367,8 @@ export interface SessionInfo {
 
 export class PlannotatorMod {
   readonly turns = new TurnTracker();
+  readonly session: SessionInfo;
+  private readonly host: Host;
   private readonly launches = new Map<string, LiveLaunch>();
   private approval: PendingApproval | null = null;
   /** ExitPlanMode calls passed through as the approved plan, by tool_use_id. */
@@ -363,10 +403,9 @@ export class PlannotatorMod {
   /** This session's connection to the Plannotator Inbox (the tool and the reply wake); null without one. */
   readonly inbox: InboxLink | null;
 
-  constructor(
-    private readonly host: Host,
-    readonly session: SessionInfo
-  ) {
+  constructor(host: Host, session: SessionInfo) {
+    this.host = host;
+    this.session = session;
     this.instanceId = host.randomHex(8);
     this.inbox = session.inboxTools
       ? new InboxLink({
@@ -392,34 +431,25 @@ export class PlannotatorMod {
    * (`holdLease`), and their decisions land in the conversation in use.
    */
   async restore(): Promise<void> {
-    const stored = await this.host.storeGet(STORE_LAUNCHES);
-    const records = (
-      Array.isArray(stored) ? (stored as LaunchRecord[]) : []
-    ).filter(
-      (record) =>
-        record &&
-        record.sessionId === this.session.sessionId &&
-        typeof record.dir === "string"
-    );
+    const records = await this.storedLaunchesHere();
     const now = await this.host.now();
     const mine: LaunchRecord[] = [];
-    for (const record of records) {
+    await inOrder(records, async (record) => {
       // Already settled: delivered, still on its way, or stranded (reported).
       if (await this.host.exists(`${record.dir}/${SETTLED_DIR}`)) {
         await this.watchClaimedElsewhere(record);
-        continue;
+        return;
       }
       // Cleaned up: nothing to reattach.
-      if (!(await this.host.exists(fileIn(record.dir, "stdin")))) {
-        continue;
+      if (await this.host.exists(fileIn(record.dir, "stdin"))) {
+        mine.push(record);
       }
-      mine.push(record);
-    }
+    });
     // Watched from here from now on (the lease is written at once, so a
     // decision arriving before the first tick lands here too).
-    for (const record of mine) {
-      await this.holdLease(this.adopt(record, now), true).catch(() => false);
-    }
+    await inOrder(mine, async (record) => {
+      await this.holdLease(this.adopt(record, now), true).catch(ignore);
+    });
     this.refreshSubjects();
     await this.loadApproval();
     for (const launch of this.launches.values()) {
@@ -436,7 +466,27 @@ export class PlannotatorMod {
     }
     this.ensureTimer();
     // Housekeeping off the session-start path.
-    this.pruning = this.pruneStoredLaunches().catch(() => {});
+    this.pruning = this.pruneStoredLaunches().catch(ignore);
+  }
+
+  /** The store's launch list, whatever is in it. */
+  private async storedLaunches(): Promise<unknown[]> {
+    const stored = await this.host.storeGet(STORE_LAUNCHES);
+    return isList(stored) ? stored : [];
+  }
+
+  /** The stored launches of the session this instance serves. */
+  private async storedLaunchesHere(): Promise<LaunchRecord[]> {
+    const stored = await this.storedLaunches();
+    return stored
+      .filter(isStoredLaunch)
+      .filter((record) => record.sessionId === this.session.sessionId);
+  }
+
+  /** A file's text without the whitespace around it; empty when it cannot be read. */
+  private async readTrimmed(path: string): Promise<string> {
+    const text = await this.host.readFile(path).catch(() => "");
+    return text.trim();
   }
 
   /**
@@ -446,12 +496,10 @@ export class PlannotatorMod {
    */
   private async loadApproval(): Promise<void> {
     const approvals = await this.host.storeGet(STORE_APPROVALS);
-    const approval =
-      approvals && typeof approvals === "object"
-        ? (approvals as Record<string, PendingApproval>)[this.session.sessionId]
-        : undefined;
-    this.approval =
-      approval && typeof approval.hash === "string" ? approval : null;
+    const approval = isRecord(approvals)
+      ? approvals[this.session.sessionId]
+      : undefined;
+    this.approval = isApproval(approval) ? approval : null;
   }
 
   /**
@@ -460,38 +508,30 @@ export class PlannotatorMod {
    * `close` see them here too.
    */
   private async adoptNewStoredLaunches(): Promise<void> {
-    const stored = await this.host.storeGet(STORE_LAUNCHES);
-    const records = Array.isArray(stored) ? (stored as LaunchRecord[]) : [];
+    const records = await this.storedLaunchesHere();
     const now = await this.host.now();
     let adopted = 0;
-    for (const record of records) {
-      if (
-        !record ||
-        record.sessionId !== this.session.sessionId ||
-        typeof record.dir !== "string"
-      ) {
-        continue;
-      }
+    await inOrder(records, async (record) => {
       if (
         this.launches.has(record.id) ||
         this.forgotten.has(record.id) ||
         this.claimedElsewhere.has(record.id)
       ) {
-        continue;
+        return;
       }
       if (await this.host.exists(`${record.dir}/${SETTLED_DIR}`)) {
         await this.watchClaimedElsewhere(record);
-        continue;
+        return;
       }
       if (!(await this.host.exists(fileIn(record.dir, "stdin")))) {
-        continue;
+        return;
       }
       const live = this.adopt(record, now);
       if (live.kind === "plan") {
         this.planVersion = Math.max(this.planVersion, live.version ?? 0);
       }
       adopted += 1;
-    }
+    });
     if (adopted > 0) {
       this.refreshStatus();
     }
@@ -523,19 +563,14 @@ export class PlannotatorMod {
     let decision: string | null = null;
     if (await this.host.exists(fileIn(dir, "result"))) {
       decision = fileIn(dir, "result");
-    } else if (
-      (await this.host.readFile(fileIn(dir, "exit")).catch(() => "")).trim() ===
-      "0"
-    ) {
+    } else if ((await this.readTrimmed(fileIn(dir, "exit"))) === "0") {
       decision = fileIn(dir, "stdout");
     }
     // A claim on a server that stopped without a decision: nothing was lost.
-    if (!decision) {
+    if (!hasText(decision)) {
       return "done";
     }
-    const by = (
-      await this.host.readFile(`${dir}/${SETTLED_BY}`).catch(() => "")
-    ).trim();
+    const by = await this.readTrimmed(`${dir}/${SETTLED_BY}`);
     if (by === this.instanceId) {
       return this.awaitingIdle.has(record.id) ? "waiting" : "done";
     }
@@ -544,7 +579,8 @@ export class PlannotatorMod {
     );
     const now = await this.host.now();
     if (
-      lease?.owner &&
+      lease !== null &&
+      hasText(lease.owner) &&
       lease.owner === by &&
       now - lease.at < UNDELIVERED_AFTER_MS
     ) {
@@ -576,7 +612,7 @@ export class PlannotatorMod {
         `${record.dir}/${SETTLED_REPORTED}`,
         String(await this.host.now())
       )
-      .catch(() => {});
+      .catch(ignore);
     this.host.log(
       `A decision for ${record.subject} arrived but wasn't delivered — it's saved in ${state.stranded}.`
     );
@@ -595,12 +631,12 @@ export class PlannotatorMod {
       return;
     }
     const now = await this.host.now();
-    for (const launch of [...this.launches.values()]) {
+    await inOrder([...this.launches.values()], async (launch) => {
       launch.touchedAt = now;
       if (!launch.settling) {
-        await this.holdLease(launch, true).catch(() => false);
+        await this.holdLease(launch, true).catch(ignore);
       }
-    }
+    });
   }
 
   /**
@@ -626,7 +662,7 @@ export class PlannotatorMod {
           fileIn(launch.dir, "watcher"),
           JSON.stringify({ owner: null, at: 0, touchedAt: 0 })
         )
-        .catch(() => {});
+        .catch(ignore);
     }
     // A decision still waiting for Claude to go idle: say at once that nobody waits for it any more.
     for (const record of this.awaitingIdle.values()) {
@@ -635,7 +671,7 @@ export class PlannotatorMod {
           fileIn(record.dir, "watcher"),
           JSON.stringify({ owner: null, at: 0, touchedAt: 0 })
         )
-        .catch(() => {});
+        .catch(ignore);
     }
   }
 
@@ -675,17 +711,11 @@ export class PlannotatorMod {
    * write, so a record another process added meanwhile is kept.
    */
   private async pruneStoredLaunches(): Promise<void> {
-    const stored = await this.host.storeGet(STORE_LAUNCHES);
-    const records = (
-      Array.isArray(stored) ? (stored as LaunchRecord[]) : []
-    ).filter(
-      (record) =>
-        record &&
-        typeof record.dir === "string" &&
-        typeof record.sessionId === "string"
-    );
+    const stored = await this.storedLaunches();
+    const records = stored.filter(isStoredLaunch);
     const now = await this.host.now();
-    const age = (record: LaunchRecord) => now - (Number(record.startedAt) || 0);
+    const age = (record: LaunchRecord) =>
+      now - (Number.isFinite(record.startedAt) ? record.startedAt : 0);
     const old = records.filter((record) => age(record) > LAUNCH_SETTLED_AGE_MS);
     if (old.length === 0) {
       return;
@@ -716,12 +746,10 @@ export class PlannotatorMod {
     if (gone.size === 0) {
       return;
     }
-    const current = await this.host.storeGet(STORE_LAUNCHES);
-    const all = Array.isArray(current) ? (current as LaunchRecord[]) : [];
+    const all = await this.storedLaunches();
     const kept = all.filter(
       (record) =>
-        !record ||
-        typeof record.dir !== "string" ||
+        !isStoredLaunch(record) ||
         !gone.has(record.dir) ||
         this.launches.has(record.id)
     );
@@ -737,17 +765,17 @@ export class PlannotatorMod {
    * session launched them) are kept, unless this instance settled them.
    */
   private async persist(): Promise<void> {
-    const stored = await this.host.storeGet(STORE_LAUNCHES);
-    const all = (
-      Array.isArray(stored) ? (stored as LaunchRecord[]) : []
-    ).filter((record) => !!record);
-    const others = all.filter(
-      (record) =>
-        record.sessionId !== this.session.sessionId ||
-        (!this.launches.has(record.id) &&
-          !this.awaitingIdle.has(record.id) &&
-          !this.forgotten.has(record.id))
-    );
+    const stored = await this.storedLaunches();
+    const others = stored
+      .filter(isRecord)
+      .filter(
+        (record) =>
+          record.sessionId !== this.session.sessionId ||
+          typeof record.id !== "string" ||
+          (!this.launches.has(record.id) &&
+            !this.awaitingIdle.has(record.id) &&
+            !this.forgotten.has(record.id))
+      );
     // A decision waiting for Claude to go idle keeps its record: if this
     // process quits first, the next restore finds and reports it.
     const mine: LaunchRecord[] = [
@@ -759,16 +787,15 @@ export class PlannotatorMod {
 
   private async persistApproval(): Promise<void> {
     const stored = await this.host.storeGet(STORE_APPROVALS);
-    const all =
-      stored && typeof stored === "object"
-        ? { ...(stored as Record<string, PendingApproval>) }
-        : {};
-    if (this.approval) {
-      all[this.session.sessionId] = this.approval;
-    } else {
-      delete all[this.session.sessionId];
-    }
-    await this.host.storeSet(STORE_APPROVALS, all);
+    const { [this.session.sessionId]: _mine, ...others } = isRecord(stored)
+      ? stored
+      : {};
+    await this.host.storeSet(
+      STORE_APPROVALS,
+      this.approval === null
+        ? others
+        : { ...others, [this.session.sessionId]: this.approval }
+    );
   }
 
   private hasWork(): boolean {
@@ -783,7 +810,7 @@ export class PlannotatorMod {
     if (this.disposed || this.timer || !this.hasWork()) {
       return;
     }
-    this.timer = this.host.every(TICK_MS, () => {
+    this.timer = this.host.repeat(TICK_MS, () => {
       void this.tick();
     });
   }
@@ -834,7 +861,8 @@ export class PlannotatorMod {
       }
       // The session's working directory (the CLI runs there too): what the
       // mod's fallback target resolves relative words against.
-      cwd = made.stdout.trim().split("\n").pop()?.trim() || undefined;
+      const printed = made.stdout.trim().split("\n").pop()?.trim();
+      cwd = hasText(printed) ? printed : undefined;
       await this.host.writeFile(
         fileIn(dir, "stdin"),
         typeof stdin === "function" ? stdin(dir) : stdin
@@ -865,7 +893,7 @@ export class PlannotatorMod {
         };
       }
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
+      return { error: messageOf(error) };
     }
     const target = extra.target ?? modTargetFor(kind, cliArgv.slice(2), cwd);
     const record: LaunchRecord = {
@@ -913,7 +941,7 @@ export class PlannotatorMod {
     const ready = fileIn(launch.dir, "ready");
     const exit = fileIn(launch.dir, "exit");
     const deadline = (await this.host.now()) + ms;
-    for (;;) {
+    return await untilAnswered(async () => {
       if (await this.readReady(launch)) {
         return "ready";
       }
@@ -930,11 +958,12 @@ export class PlannotatorMod {
         [ready, exit],
         (await this.host.exists(ready)) ? 200 : left
       );
-    }
+      return null;
+    });
   }
 
   private async readReady(launch: LiveLaunch): Promise<boolean> {
-    if (launch.url) {
+    if (hasText(launch.url)) {
       return true;
     }
     const path = fileIn(launch.dir, "ready");
@@ -979,14 +1008,14 @@ export class PlannotatorMod {
   }
 
   private async startupFailure(launch: LiveLaunch): Promise<string> {
-    const read = (name: "stderr" | "stdout" | "exit") =>
-      this.host.readFile(fileIn(launch.dir, name)).catch(() => "");
-    const code = Number.parseInt((await read("exit")).trim(), 10);
+    const read = async (name: "stderr" | "stdout") =>
+      await this.host.readFile(fileIn(launch.dir, name)).catch(() => "");
+    const code = await this.readTrimmed(fileIn(launch.dir, "exit"));
     const text = failedText(
       launch.subject,
       await read("stderr"),
       await read("stdout"),
-      Number.isFinite(code) ? code : null
+      /^\d+$/u.test(code) ? Number(code) : null
     );
     await this.forget(launch);
     return text;
@@ -1002,7 +1031,7 @@ export class PlannotatorMod {
     await this.forget(launch);
     await this.host
       .run(cleanupArgv(launch.dir), { timeoutMs: 5000 })
-      .catch(() => {});
+      .catch(ignore);
     this.host.log(CLASSIC_PLAN_REVIEW_TEXT);
   }
 
@@ -1042,6 +1071,9 @@ export class PlannotatorMod {
       case "ready": {
         return openedText(kind, opened.subject, opened.url, opened.extra);
       }
+      default: {
+        return unreachable(opened);
+      }
     }
   }
 
@@ -1059,20 +1091,13 @@ export class PlannotatorMod {
       return { deny: parsed.error };
     }
     const call = parsed.input;
-    switch (call.action) {
-      case "list": {
-        return { text: await this.listText() };
-      }
-      case "close": {
-        return await this.closeSessions(call.session as string);
-      }
-      case "annotate":
-      case "review":
-      case "last": {
-        break;
-      }
-    }
     const { action } = call;
+    if (action === "list") {
+      return { text: await this.listText() };
+    }
+    if (action === "close") {
+      return await this.closeSessions(call.session ?? "");
+    }
     const gate = call.gate === true;
     const targets = plannotatorToolTargets(call);
     // A list of files is one review of all of them (a bundle), named as such.
@@ -1116,6 +1141,9 @@ export class PlannotatorMod {
           ),
         };
       }
+      default: {
+        return unreachable(opened);
+      }
     }
   }
 
@@ -1124,19 +1152,15 @@ export class PlannotatorMod {
   /** The reviews this Claude session opened that are still open (not settling, not closed by Claude). */
   private openLaunches(): LiveLaunch[] {
     return [...this.launches.values()].filter(
-      (launch) => !launch.settling && !launch.closedByAgent
+      (launch) => !launch.settling && launch.closedByAgent !== true
     );
-  }
-
-  private hostHeaders(launch: LiveLaunch): Record<string, string> {
-    return { authorization: `Bearer ${launch.bridgeToken ?? ""}` };
   }
 
   /** `GET /api/host/status`, or null when the server cannot say (not up yet, an older CLI). */
   private async hostStatus(
     launch: LiveLaunch
   ): Promise<{ unsent: number; decided: boolean } | null> {
-    if (!launch.port || !launch.bridgeToken) {
+    if (launch.port === undefined || !hasText(launch.bridgeToken)) {
       return null;
     }
     try {
@@ -1144,7 +1168,7 @@ export class PlannotatorMod {
         `${bridgeBaseUrl(launch.port)}${HOST_STATUS_PATH}`,
         {
           method: "GET",
-          headers: this.hostHeaders(launch),
+          headers: hostHeaders(launch),
         }
       );
       if (!response.ok) {
@@ -1164,22 +1188,31 @@ export class PlannotatorMod {
   /** The tool's `list`: every open review of THIS Claude session (the launch store is per session). */
   async listText(): Promise<string> {
     const now = await this.host.now();
-    const sessions: PlannotatorSessionSummary[] = [];
-    for (const launch of this.openLaunches()) {
-      if (!launch.url) {
-        await this.readReady(launch).catch(() => false);
+    const sessions = await inOrder(
+      this.openLaunches(),
+      async (launch): Promise<PlannotatorSessionSummary> => {
+        if (!hasText(launch.url)) {
+          await this.readReady(launch).catch(ignore);
+        }
+        const summary = {
+          id: sessionIdOf(launch),
+          kind: launch.kind,
+          subject: launch.subject,
+          ageMs: now - launch.startedAt,
+        };
+        if (!hasText(launch.url)) {
+          return { ...summary, state: "starting", unsent: null };
+        }
+        const status = await this.hostStatus(launch);
+        return {
+          ...summary,
+          subject: launch.subject,
+          url: launch.url,
+          state: status?.decided === true ? "decided" : "open",
+          unsent: status ? status.unsent : null,
+        };
       }
-      const status = launch.url ? await this.hostStatus(launch) : null;
-      sessions.push({
-        id: sessionIdOf(launch),
-        kind: launch.kind,
-        subject: launch.subject,
-        ...(launch.url ? { url: launch.url } : {}),
-        ageMs: now - launch.startedAt,
-        state: launch.url ? (status?.decided ? "decided" : "open") : "starting",
-        unsent: status ? status.unsent : null,
-      });
-    }
+    );
     return plannotatorToolListText(sessions);
   }
 
@@ -1188,10 +1221,10 @@ export class PlannotatorMod {
     session: string
   ): Promise<{ text: string } | { deny: string }> {
     if (session === "all") {
-      const outcomes: PlannotatorCloseOutcome[] = [];
-      for (const launch of this.openLaunches()) {
-        outcomes.push(await this.closeLaunch(launch));
-      }
+      const outcomes = await inOrder(
+        this.openLaunches(),
+        async (launch) => await this.closeLaunch(launch)
+      );
       return { text: plannotatorToolCloseText(outcomes) };
     }
     const launch = this.openLaunches().find(
@@ -1218,7 +1251,7 @@ export class PlannotatorMod {
     if (launch.kind === "plan") {
       return { id, subject, closed: false, reason: "plan" };
     }
-    if (!launch.port) {
+    if (launch.port === undefined) {
       return {
         id,
         subject,
@@ -1231,7 +1264,7 @@ export class PlannotatorMod {
       .fetch(`${bridgeBaseUrl(launch.port)}${HOST_CLOSE_PATH}`, {
         method: "POST",
         headers: {
-          ...this.hostHeaders(launch),
+          ...hostHeaders(launch),
           "content-type": "application/json",
         },
         body: "{}",
@@ -1282,6 +1315,9 @@ export class PlannotatorMod {
       case "older": {
         return await this.stopOlderCli(launch, id, subject);
       }
+      default: {
+        return unreachable(answer);
+      }
     }
   }
 
@@ -1297,9 +1333,7 @@ export class PlannotatorMod {
     id: string,
     subject: string
   ): Promise<PlannotatorCloseOutcome> {
-    const pid = (
-      await this.host.readFile(fileIn(launch.dir, "pid")).catch(() => "")
-    ).trim();
+    const pid = await this.readTrimmed(fileIn(launch.dir, "pid"));
     if (!/^\d+$/u.test(pid)) {
       return {
         id,
@@ -1318,7 +1352,7 @@ export class PlannotatorMod {
         { timeoutMs: 5000 }
       )
       .catch(() => null);
-    switch (stopped?.exitCode) {
+    switch (stopped?.exitCode ?? -1) {
       case STOP_EXIT.stopped: {
         await this.markClosedByAgent(launch);
         return { id, subject, closed: true, unsent: null };
@@ -1382,7 +1416,7 @@ export class PlannotatorMod {
     await this.markDelivered(launch.dir);
     await this.host
       .run(cleanupArgv(launch.dir), { timeoutMs: 5000 })
-      .catch(() => {});
+      .catch(ignore);
   }
 
   /** The launch both entry points share: detached CLI, result later as a plugin turn, bridge, cleanup. */
@@ -1408,11 +1442,12 @@ export class PlannotatorMod {
         target?: PlannotatorTarget;
       }
   > {
+    let opening = subject;
     if (kind === "annotate") {
       // Strict gates and --hook answer on the CLI's exit code, stdout or result
       // file, which nothing reads under a detached launch: refuse up front.
       const flag = scriptOnlyAnnotateFlag(wordsOf(args));
-      if (flag) {
+      if (hasText(flag)) {
         return { state: "error", text: scriptOnlyAnnotateFlagText(flag) };
       }
     }
@@ -1421,8 +1456,8 @@ export class PlannotatorMod {
     const side: { messages?: string } = {};
     if (kind === "last") {
       const texts = recentAssistantTexts(await this.host.messages());
-      const text = texts[0];
-      if (!text) {
+      const [text] = texts;
+      if (!hasText(text)) {
         return {
           state: "error",
           text: "There is no assistant message to annotate yet.",
@@ -1430,12 +1465,13 @@ export class PlannotatorMod {
       }
       // stdin always carries the newest text: all an older CLI reads.
       stdin = text;
-      const picker = await pickerFile(texts, (value) =>
-        this.host.sha256(value)
+      const picker = await pickerFile(
+        texts,
+        async (value) => await this.host.sha256(value)
       );
       if (picker.messages.length > 1) {
         side.messages = picker.json;
-        subject = RECENT_MESSAGES_SUBJECT;
+        opening = RECENT_MESSAGES_SUBJECT;
         extra = `${picker.messages.length} messages, newest first`;
       } else {
         const words = text.trim().split(/\s+/u).length;
@@ -1445,7 +1481,7 @@ export class PlannotatorMod {
     const started = await this.launch(
       kind,
       cliArgvFor(kind, args),
-      subject,
+      opening,
       stdin,
       record,
       side
@@ -1475,10 +1511,10 @@ export class PlannotatorMod {
     }
     return {
       state: "ready",
-      url: started.url as string,
+      url: started.url ?? "",
       sessionId,
       ...named,
-      ...(extra ? { extra } : {}),
+      ...(hasText(extra) ? { extra } : {}),
     };
   }
 
@@ -1505,10 +1541,10 @@ export class PlannotatorMod {
     }
   }
 
-  private openPlanReview(): (LiveLaunch & { version: number }) | null {
+  private openPlanReview(): PlanLaunch | null {
     for (const launch of this.launches.values()) {
-      if (launch.kind === "plan" && !launch.settling) {
-        return launch as LiveLaunch & { version: number };
+      if (isPlanLaunch(launch) && !launch.settling) {
+        return launch;
       }
     }
     return null;
@@ -1594,7 +1630,7 @@ export class PlannotatorMod {
       {
         version,
         revisionSeq: 0,
-        ...(planFilePath ? { target: planFilePath } : {}),
+        ...(hasText(planFilePath) ? { target: planFilePath } : {}),
       }
     );
     if ("error" in started) {
@@ -1618,7 +1654,7 @@ export class PlannotatorMod {
   }
 
   private async revisePlan(
-    open: LiveLaunch & { version: number },
+    open: PlanLaunch,
     plan: string
   ): Promise<{ deny: string }> {
     const seq = (open.revisionSeq ?? 0) + 1;
@@ -1630,41 +1666,51 @@ export class PlannotatorMod {
     await this.persist();
     const ackPath = `${fileIn(open.dir, "revision")}.ack`;
     const deadline = (await this.host.now()) + REVISION_ACK_WAIT_MS;
-    while ((await this.host.now()) < deadline) {
-      await this.host.waitForAny([ackPath], 250);
-      if (await this.host.exists(ackPath)) {
-        try {
-          const ack = JSON.parse(await this.host.readFile(ackPath)) as {
-            seq?: number;
-            accepted?: boolean;
-            unchanged?: boolean;
-          };
-          if (ack.seq === seq) {
-            if (!ack.accepted) {
-              return { deny: decidingDenyText() };
-            }
-            if (ack.unchanged) {
-              return { deny: unchangedDenyText(open.version) };
-            }
-            const version = this.planVersion + 1;
-            this.planVersion = version;
-            open.version = version;
-            open.subject = subjectFor("plan", "", version);
-            open.baseSubject = open.subject;
-            this.refreshSubjects();
-            await this.persist();
-            this.refreshStatus();
-            this.host.toast(
-              `Plan v${version} replaced v${version - 1} in the open tab`
-            );
-            return { deny: revisedDenyText(version) };
-          }
-        } catch {
-          // An older ack or one being written; look again.
-        }
+    return await untilAnswered(async () => {
+      if ((await this.host.now()) >= deadline) {
+        return { deny: revisionPendingDenyText(open.version) };
       }
+      await this.host.waitForAny([ackPath], 250);
+      if (!(await this.host.exists(ackPath))) {
+        return null;
+      }
+      try {
+        return await this.acknowledgedRevision(open, seq, ackPath);
+      } catch {
+        // An older ack or one being written; look again.
+        return null;
+      }
+    });
+  }
+
+  /** The answer to a revision once the open review acknowledged it; null while it has not. */
+  private async acknowledgedRevision(
+    open: PlanLaunch,
+    seq: number,
+    ackPath: string
+  ): Promise<{ deny: string } | null> {
+    const ack: unknown = JSON.parse(await this.host.readFile(ackPath));
+    if (!isRecord(ack) || ack.seq !== seq) {
+      return null;
     }
-    return { deny: revisionPendingDenyText(open.version) };
+    if (ack.accepted !== true) {
+      return { deny: decidingDenyText() };
+    }
+    if (ack.unchanged === true) {
+      return { deny: unchangedDenyText(open.version) };
+    }
+    const version = this.planVersion + 1;
+    this.planVersion = version;
+    open.version = version;
+    open.subject = subjectFor("plan", "", version);
+    open.baseSubject = open.subject;
+    this.refreshSubjects();
+    await this.persist();
+    this.refreshStatus();
+    this.host.toast(
+      `Plan v${version} replaced v${version - 1} in the open tab`
+    );
+    return { deny: revisedDenyText(version) };
   }
 
   /** `classic.PermissionRequest` for ExitPlanMode: the decision, or null to defer. */
@@ -1672,7 +1718,9 @@ export class PlannotatorMod {
     toolUseId: string | undefined,
     toolInput: unknown
   ): ReturnType<typeof approvedPermissionDecision> | null {
-    const approval = toolUseId ? this.passing.get(toolUseId) : undefined;
+    const approval = hasText(toolUseId)
+      ? this.passing.get(toolUseId)
+      : undefined;
     if (!approval) {
       // The PermissionRequest input may not carry tool_use_id: take the one
       // approved call in flight, if exactly one.
@@ -1700,21 +1748,21 @@ export class PlannotatorMod {
     if (this.tickCount % LEASE_EVERY_TICKS === 0) {
       const now = await this.host.now();
       // Still waiting for Claude to go idle: keep saying so.
-      for (const record of this.awaitingIdle.values()) {
+      await inOrder(this.awaitingIdle.values(), async (record) => {
         await this.host
           .writeFile(
             fileIn(record.dir, "watcher"),
             JSON.stringify({ owner: this.instanceId, at: now, touchedAt: 0 })
           )
-          .catch(() => {});
-      }
-      for (const record of [...this.claimedElsewhere.values()]) {
-        await this.watchClaimedElsewhere(record).catch(() => {});
-      }
+          .catch(ignore);
+      });
+      await inOrder([...this.claimedElsewhere.values()], async (record) => {
+        await this.watchClaimedElsewhere(record).catch(ignore);
+      });
     }
-    for (const launch of [...this.launches.values()]) {
+    await inOrder([...this.launches.values()], async (launch) => {
       if (launch.settling || launch.starting || launch.checking) {
-        continue;
+        return;
       }
       launch.ticks += 1;
       launch.checking = true;
@@ -1725,12 +1773,12 @@ export class PlannotatorMod {
       } finally {
         launch.checking = false;
       }
-    }
+    });
     this.stopTimerIfIdle();
   }
 
   private async check(launch: LiveLaunch): Promise<void> {
-    if (!launch.url) {
+    if (!hasText(launch.url)) {
       await this.readReady(launch);
     }
     // Another Claude Code process on this session settled it (claimed, or delivered and cleaned up).
@@ -1744,110 +1792,21 @@ export class PlannotatorMod {
     }
     // Started from the timer, never from inside a hook: the loop outlives any one dispatch.
     if (
-      launch.port &&
+      launch.port !== undefined &&
       !launch.bridge &&
       !launch.bridgeOff &&
       (await this.host.now()) >= launch.bridgeRetryAt
     ) {
       this.startBridge(launch);
     }
-    const resultPath = fileIn(launch.dir, "result");
-    if (launch.closedByAgent) {
-      // Only a record marked closedBy "agent" (or an exit with no decision) is
-      // Claude's close. A record without it, or an older CLI that exited 0, is
-      // the reviewer's decision that won the race against a TERM: deliver it.
-      const record = (await this.host.exists(resultPath))
-        ? parseHostResult(await this.host.readFile(resultPath))
-        : null;
-      if (record) {
-        if (!(await this.claimSettlement(launch))) {
-          return;
-        }
-        if (record.closedBy === "agent") {
-          await this.finishAgentClose(launch, record);
-          return;
-        }
-        this.host.debug(
-          `result ${launch.id}: ${record.surface} ${record.decision} after Claude's close; delivering it`
-        );
-        launch.closedByAgent = false;
-        await this.settle(launch, record);
-        return;
-      }
-      const exitPath = fileIn(launch.dir, "exit");
-      if (await this.host.exists(exitPath)) {
-        const code = (
-          await this.host.readFile(exitPath).catch(() => "")
-        ).trim();
-        if (code !== "0" || launch.kind === "plan") {
-          if (!(await this.claimSettlement(launch))) {
-            return;
-          }
-          await this.finishAgentClose(launch, null);
-          return;
-        }
-        // Exit 0 with no record: fall through to the legacy stdout path below.
-        launch.closedByAgent = false;
-      } else {
-        if (launch.ticks % PID_CHECK_EVERY_TICKS === 0) {
-          await this.checkAlive(launch);
-        }
-        return;
-      }
+    if (launch.closedByAgent === true && (await this.checkAgentClose(launch))) {
+      return;
     }
-    if (await this.host.exists(resultPath)) {
-      const record = parseHostResult(await this.host.readFile(resultPath));
-      if (record) {
-        if (!(await this.claimSettlement(launch))) {
-          return;
-        }
-        this.host.debug(
-          `result ${launch.id}: ${record.surface} ${record.decision}${record.noop ? " (no-op)" : ""}`
-        );
-        // Claude closed it from another process on this session: nothing to deliver.
-        if (record.closedBy === "agent") {
-          await this.finishAgentClose(launch, record);
-          return;
-        }
-        await this.settle(launch, record);
-        return;
-      }
+    if (await this.checkResult(launch)) {
+      return;
     }
     if (await this.host.exists(fileIn(launch.dir, "exit"))) {
-      const code = (
-        await this.host.readFile(fileIn(launch.dir, "exit")).catch(() => "")
-      ).trim();
-      if (!(await this.claimSettlement(launch))) {
-        return;
-      }
-      // A CLI older than the host result file still prints the decision the
-      // skill would have shown Claude. (A plan never exits 0 without a record.)
-      if (code === "0" && launch.kind !== "plan") {
-        const printed = (
-          await this.host.readFile(fileIn(launch.dir, "stdout")).catch(() => "")
-        ).trim();
-        await this.settle(launch, legacyResult(launch.kind, printed));
-        return;
-      }
-      // An old CLI that took longer to refuse claude-mod-plan than the hook
-      // waited: Claude was told a review is open and is waiting on nothing.
-      if (launch.kind === "plan" && (await this.lacksModPlan(launch))) {
-        await this.fallBackToClassicPlans(launch);
-        this.delivering = this.delivering
-          .then(() =>
-            this.host.submit(
-              `Plannotator: ${launch.subject} — not opened.\n\n${CLASSIC_PLAN_RETRY_TEXT}`
-            )
-          )
-          .catch(() => {});
-        await this.delivering;
-        return;
-      }
-      // Exited without a decision: a crash, a kill, or a startup failure we did not wait for.
-      this.host.log(
-        `The review server for ${launch.subject} stopped${code ? ` (exit ${code})` : ""} without a decision. Your draft is saved.`
-      );
-      await this.forget(launch);
+      await this.checkExit(launch);
       return;
     }
     if (launch.ticks % PID_CHECK_EVERY_TICKS === 0) {
@@ -1855,10 +1814,112 @@ export class PlannotatorMod {
     }
   }
 
+  /** The launch's decision record; null when there is none (yet). */
+  private async readResult(
+    launch: LiveLaunch
+  ): Promise<HostResultRecord | null> {
+    const path = fileIn(launch.dir, "result");
+    return (await this.host.exists(path))
+      ? parseHostResult(await this.host.readFile(path))
+      : null;
+  }
+
+  /**
+   * A launch Claude closed. False when it turns out the reviewer decided and
+   * an older CLI only printed it: the caller goes on as for any other launch.
+   *
+   * Only a record marked closedBy "agent" (or an exit with no decision) is
+   * Claude's close. A record without it, or an older CLI that exited 0, is
+   * the reviewer's decision that won the race against a TERM: deliver it.
+   */
+  private async checkAgentClose(launch: LiveLaunch): Promise<boolean> {
+    const record = await this.readResult(launch);
+    if (record) {
+      if (!(await this.claimSettlement(launch))) {
+        return true;
+      }
+      if (record.closedBy === "agent") {
+        await this.finishAgentClose(launch, record);
+        return true;
+      }
+      this.host.debug(
+        `result ${launch.id}: ${record.surface} ${record.decision} after Claude's close; delivering it`
+      );
+      launch.closedByAgent = false;
+      await this.settle(launch, record);
+      return true;
+    }
+    const exitPath = fileIn(launch.dir, "exit");
+    if (!(await this.host.exists(exitPath))) {
+      if (launch.ticks % PID_CHECK_EVERY_TICKS === 0) {
+        await this.checkAlive(launch);
+      }
+      return true;
+    }
+    const code = await this.readTrimmed(exitPath);
+    if (code !== "0" || launch.kind === "plan") {
+      if (await this.claimSettlement(launch)) {
+        await this.finishAgentClose(launch, null);
+      }
+      return true;
+    }
+    // Exit 0 with no record: the legacy stdout path (checkExit) delivers it.
+    launch.closedByAgent = false;
+    return false;
+  }
+
+  /** Settle a launch whose decision record is there; false when there is none. */
+  private async checkResult(launch: LiveLaunch): Promise<boolean> {
+    const record = await this.readResult(launch);
+    if (!record) {
+      return false;
+    }
+    if (!(await this.claimSettlement(launch))) {
+      return true;
+    }
+    this.host.debug(
+      `result ${launch.id}: ${record.surface} ${record.decision}${record.noop ? " (no-op)" : ""}`
+    );
+    // Claude closed it from another process on this session: nothing to deliver.
+    await (record.closedBy === "agent"
+      ? this.finishAgentClose(launch, record)
+      : this.settle(launch, record));
+    return true;
+  }
+
+  /** The CLI exited and left no decision record. */
+  private async checkExit(launch: LiveLaunch): Promise<void> {
+    const code = await this.readTrimmed(fileIn(launch.dir, "exit"));
+    if (!(await this.claimSettlement(launch))) {
+      return;
+    }
+    // A CLI older than the host result file still prints the decision the
+    // skill would have shown Claude. (A plan never exits 0 without a record.)
+    if (code === "0" && launch.kind !== "plan") {
+      const printed = await this.readTrimmed(fileIn(launch.dir, "stdout"));
+      await this.settle(launch, legacyResult(launch.kind, printed));
+      return;
+    }
+    // An old CLI that took longer to refuse claude-mod-plan than the hook
+    // waited: Claude was told a review is open and is waiting on nothing.
+    if (launch.kind === "plan" && (await this.lacksModPlan(launch))) {
+      await this.fallBackToClassicPlans(launch);
+      await this.queueDelivery(async () => {
+        await this.host.submit(
+          `Plannotator: ${launch.subject} — not opened.\n\n${CLASSIC_PLAN_RETRY_TEXT}`
+        );
+      });
+      return;
+    }
+    // Exited without a decision: a crash, a kill, or a startup failure we did not wait for.
+    this.host.log(
+      `The review server for ${launch.subject} stopped${hasText(code) ? ` (exit ${code})` : ""} without a decision. Your draft is saved.`
+    );
+    await this.forget(launch);
+  }
+
   private async checkAlive(launch: LiveLaunch): Promise<void> {
-    const pid = (
-      await this.host.readFile(fileIn(launch.dir, "pid")).catch(() => "")
-    ).trim();
+    const pid = await this.readTrimmed(fileIn(launch.dir, "pid"));
     if (!/^\d+$/u.test(pid)) {
       return;
     }
@@ -1881,7 +1942,7 @@ export class PlannotatorMod {
       if (!(await this.claimSettlement(launch))) {
         return;
       }
-      if (launch.closedByAgent) {
+      if (launch.closedByAgent === true) {
         await this.finishAgentClose(launch, null);
         return;
       }
@@ -1936,9 +1997,7 @@ export class PlannotatorMod {
    */
   private async settledElsewhere(launch: LiveLaunch): Promise<boolean> {
     if (await this.host.exists(`${launch.dir}/${SETTLED_DIR}`)) {
-      const by = (
-        await this.host.readFile(`${launch.dir}/${SETTLED_BY}`).catch(() => "")
-      ).trim();
+      const by = await this.readTrimmed(`${launch.dir}/${SETTLED_BY}`);
       // Our own claim whose answer was lost: settle it now.
       return by !== this.instanceId;
     }
@@ -1959,7 +2018,7 @@ export class PlannotatorMod {
   private async markDelivered(dir: string): Promise<void> {
     await this.host
       .writeFile(`${dir}/${SETTLED_DELIVERED}`, String(await this.host.now()))
-      .catch(() => {});
+      .catch(ignore);
   }
 
   /**
@@ -1981,12 +2040,14 @@ export class PlannotatorMod {
     const lease = parseWatcherLease(
       await this.host.readFile(path).catch(() => "")
     );
-    const foreign =
-      !!lease?.owner &&
-      lease.owner !== this.instanceId &&
-      Math.abs(now - lease.at) < LEASE_STALE_MS;
     // A live holder keeps it unless the person touched the launch here more recently.
-    if (foreign && lease && lease.touchedAt >= launch.touchedAt) {
+    if (
+      lease !== null &&
+      hasText(lease.owner) &&
+      lease.owner !== this.instanceId &&
+      Math.abs(now - lease.at) < LEASE_STALE_MS &&
+      lease.touchedAt >= launch.touchedAt
+    ) {
       if (launch.leader) {
         this.host.debug(
           `launch ${launch.id}: another Claude Code process watches it now`
@@ -2004,7 +2065,7 @@ export class PlannotatorMod {
           touchedAt: launch.touchedAt,
         })
       )
-      .catch(() => {});
+      .catch(ignore);
     if (!launch.leader) {
       this.host.debug(
         `launch ${launch.id}: watching it (lease ${this.instanceId})`
@@ -2040,10 +2101,8 @@ export class PlannotatorMod {
     ) {
       // The decision's own server names the target, and its message says so.
       // A difference means the mod's idea of this review was wrong: say it.
-      const text = (target: PlannotatorTarget) =>
-        typeof target === "string" ? target : target.join(", ");
       this.host.log(
-        `The decision for ${launch.subject} (${sessionIdOf(launch)}) is about ${text(record.target)}, not ${text(launch.target)} as recorded when it opened. The message to Claude names ${text(record.target)}.`
+        `The decision for ${launch.subject} (${sessionIdOf(launch)}) is about ${targetText(record.target)}, not ${targetText(launch.target)} as recorded when it opened. The message to Claude names ${targetText(record.target)}.`
       );
     }
     const stored = recordOf(launch);
@@ -2058,7 +2117,7 @@ export class PlannotatorMod {
           touchedAt: 0,
         })
       )
-      .catch(() => {});
+      .catch(ignore);
     const delivery = deliveryFor(record, {
       // A review switched in place to another PR is named after that PR.
       subject: plannotatorDecisionSubject(
@@ -2072,32 +2131,32 @@ export class PlannotatorMod {
       ...(launch.target === undefined ? {} : { target: launch.target }),
     });
     // Several decisions are delivered one by one, in the order they arrived.
-    this.delivering = this.delivering
-      .then(async () => {
-        if (delivery.action === "log") {
-          this.host.log(delivery.text);
-          if (delivery.suggest) {
-            await this.host.suggest(delivery.suggest).catch(() => {});
-          }
-          return;
+    const delivered = this.queueDelivery(async () => {
+      if (delivery.action === "log") {
+        this.host.log(delivery.text);
+        if (hasText(delivery.suggest)) {
+          await this.host.suggest(delivery.suggest);
         }
-        if (delivery.overflow) {
-          await this.host.writeFile(
-            delivery.overflow.path,
-            delivery.overflow.text
-          );
-        }
-        this.host.toast(`${launch.subject} — feedback received`);
-        await this.host.submit(delivery.text).catch((error: unknown) => {
-          this.host.log(
-            `Could not send the ${launch.subject} decision to Claude (${error instanceof Error ? error.message : String(error)}).`
-          );
-        });
-      })
-      .catch(() => {});
+        return;
+      }
+      if (delivery.overflow) {
+        await this.host.writeFile(
+          delivery.overflow.path,
+          delivery.overflow.text
+        );
+      }
+      this.host.toast(`${launch.subject} — feedback received`);
+      try {
+        await this.host.submit(delivery.text);
+      } catch (error) {
+        this.host.log(
+          `Could not send the ${launch.subject} decision to Claude (${messageOf(error)}).`
+        );
+      }
+    });
     // `$.prompt.submit` resolves once Claude was idle and took the turn: a long
     // turn means a long wait, which this process may not survive (quit, crash).
-    await this.delivering;
+    await delivered;
     await this.markDelivered(launch.dir);
     this.awaitingIdle.delete(launch.id);
     await this.persist();
@@ -2106,7 +2165,18 @@ export class PlannotatorMod {
     // delivered (feedback.md stays: Claude reads it after this turn).
     await this.host
       .run(cleanupArgv(launch.dir), { timeoutMs: 5000 })
-      .catch(() => {});
+      .catch(ignore);
+  }
+
+  /** Runs `work` after every delivery queued before it; one that fails holds nothing up. */
+  private async queueDelivery(work: () => Promise<void>): Promise<void> {
+    const previous = this.delivering;
+    const run = async () => {
+      await previous;
+      await work().catch(ignore);
+    };
+    this.delivering = run();
+    await this.delivering;
   }
 
   private async forget(launch: LiveLaunch): Promise<void> {
@@ -2120,7 +2190,11 @@ export class PlannotatorMod {
   // --- Ask this session ------------------------------------------------------
 
   private startBridge(launch: LiveLaunch): void {
-    if (launch.bridge || !launch.port || !launch.bridgeToken) {
+    if (
+      launch.bridge ||
+      launch.port === undefined ||
+      !hasText(launch.bridgeToken)
+    ) {
       return;
     }
     const bridge = createBridge({
@@ -2132,12 +2206,20 @@ export class PlannotatorMod {
         !this.disposed &&
         this.launches.get(launch.id) === launch &&
         !launch.settling &&
-        !launch.closedByAgent &&
+        launch.closedByAgent !== true &&
         launch.leader,
     });
     launch.bridge = bridge;
     this.host.debug(`bridge ${launch.id}: started`);
-    void bridge.run().then((end) => this.bridgeEnded(launch, bridge, end));
+    void this.runBridge(launch, bridge);
+  }
+
+  private async runBridge(
+    launch: LiveLaunch,
+    bridge: BridgeHandle
+  ): Promise<void> {
+    const end = await bridge.run();
+    await this.bridgeEnded(launch, bridge, end);
   }
 
   /**
@@ -2165,18 +2247,21 @@ export class PlannotatorMod {
         this.host.debug(
           `bridge ${launch.id}: the server stopped answering; starting again in ${wait} ms`
         );
-        return;
+        break;
       }
       case "refused":
       case "closing": {
         launch.bridgeOff = true;
         this.host.debug(
-          `bridge ${launch.id}: ${end.reason}${end.status ? ` (HTTP ${end.status})` : ""}; not started again`
+          `bridge ${launch.id}: ${end.reason}${end.status === undefined ? "" : ` (HTTP ${end.status})`}; not started again`
         );
-        return;
+        break;
       }
       case "ended": {
-        return;
+        break;
+      }
+      default: {
+        unreachable(end.reason);
       }
     }
   }
@@ -2185,14 +2270,14 @@ export class PlannotatorMod {
   onPromptEntered(prompt: EnteredPrompt): void {
     const { text, fromUs, turnId, originKind } = prompt;
     this.host.debug(
-      `prompt.submit${fromUs ? " (ours)" : ""}${originKind ? ` [${originKind}]` : ""}${turnId ? ` into ${turnId}` : ""}: ${JSON.stringify(text.slice(0, 160))}`
+      `prompt.submit${fromUs ? " (ours)" : ""}${hasText(originKind) ? ` [${originKind}]` : ""}${hasText(turnId) ? ` into ${turnId}` : ""}: ${JSON.stringify(text.slice(0, 160))}`
     );
-    const wasOurs = !!turnId && this.turns.ownsTurn(turnId);
+    const wasOurs = turnId !== undefined && this.turns.ownsTurn(turnId);
     this.turns.onPromptEntered(prompt);
     if (!fromUs) {
       this.inbox?.onForeignPrompt(prompt);
     }
-    if (wasOurs && turnId && this.turns.isTakenOver(turnId)) {
+    if (wasOurs && this.turns.isTakenOver(turnId)) {
       this.host.debug(`ask turn ${turnId} taken over`);
     }
     // The person typed here: decisions should arrive in this conversation.
@@ -2227,8 +2312,8 @@ export class PlannotatorMod {
       `turn.start ${turnId}: ${JSON.stringify(text.slice(0, 160))}`
     );
     const drop = this.turns.onTurnStart(turnId, text);
-    if (drop) {
-      await this.host.abortTurn(drop).catch(() => {});
+    if (hasText(drop)) {
+      await this.host.abortTurn(drop).catch(ignore);
     }
     this.pushBridgeStatus();
   }
@@ -2258,7 +2343,7 @@ export class PlannotatorMod {
    */
   private refreshSubjects(): void {
     const launches = [...this.launches.values()].filter(
-      (launch) => !launch.closedByAgent
+      (launch) => launch.closedByAgent !== true
     );
     const subjects = plannotatorDistinctSubjects(
       launches.map((launch) => ({
@@ -2266,10 +2351,10 @@ export class PlannotatorMod {
         ...(launch.target === undefined ? {} : { target: launch.target }),
       }))
     );
-    launches.forEach((launch, index) => {
+    for (const [index, launch] of launches.entries()) {
       launch.baseSubject ??= launch.subject;
       launch.subject = subjects[index] ?? launch.subject;
-    });
+    }
   }
 
   // --- Status line ---------------------------------------------------------------
@@ -2282,12 +2367,7 @@ export class PlannotatorMod {
     }
     if (open.length === 1) {
       const [only] = open;
-      const state = only?.url
-        ? only.kind === "plan"
-          ? "waiting for your review"
-          : "waiting for you"
-        : "starting review server…";
-      this.host.status(`${only?.subject} · ${state}`);
+      this.host.status(`${only?.subject} · ${waitingState(only)}`);
       return;
     }
     this.host.status(

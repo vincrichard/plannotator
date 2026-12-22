@@ -14,15 +14,22 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
+import {
+  numberOf,
+  parseRecord,
+  readRecord,
+  recordFrom,
+  waitFor,
+} from "../testing/helpers";
 import { parseModPlanInput, readModPlanRevision } from "./claude-mod-plan";
 
-const entry = resolve(import.meta.dir, "index.ts");
+const entry = nodePath.resolve(import.meta.dir, "index.ts");
 const roots: string[] = [];
 let stubs: string[] = [];
 
@@ -37,42 +44,31 @@ afterAll(() => {
   }
 });
 
-const waitFor = async <T>(
-  read: () => T | null | undefined,
-  ms = 20_000
-): Promise<T> => {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const value = read();
-    if (value) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error("timed out");
-    }
-    await Bun.sleep(25);
-  }
-};
-
 const start = (plan: string) => {
   const root = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-claude-mod-plan-"))
+    mkdtempSync(nodePath.join(tmpdir(), "plannotator-claude-mod-plan-"))
   );
   roots.push(root);
   // The launch layout the mod uses: result.json must sit under the data dir's
   // claude-code-mod/ folder or the CLI refuses the path.
-  const launch = join(root, "data", "claude-code-mod", "session-1", "launch-1");
+  const launch = nodePath.join(
+    root,
+    "data",
+    "claude-code-mod",
+    "session-1",
+    "launch-1"
+  );
   mkdirSync(launch, { recursive: true });
   const files = {
-    ready: join(launch, "ready"),
-    result: join(launch, "result.json"),
-    revision: join(launch, "revision.json"),
+    ready: nodePath.join(launch, "ready"),
+    result: nodePath.join(launch, "result.json"),
+    revision: nodePath.join(launch, "revision.json"),
   };
   const proc = Bun.spawn([process.execPath, "run", entry, "claude-mod-plan"], {
     cwd: root,
     env: {
       ...process.env,
-      PLANNOTATOR_DATA_DIR: join(root, "data"),
+      PLANNOTATOR_DATA_DIR: nodePath.join(root, "data"),
       PLANNOTATOR_PORT: "0",
       PLANNOTATOR_REMOTE: "0",
       PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
@@ -93,7 +89,7 @@ const start = (plan: string) => {
         ? readFileSync(files.ready, "utf-8").split("\n")[0]
         : null
     );
-    return (JSON.parse(line) as { port: number }).port;
+    return numberOf(parseRecord(line).port);
   };
   return { proc, files, port };
 };
@@ -118,10 +114,7 @@ describe("claude-mod-plan", () => {
       revision: 1,
     });
 
-    const shown = (await (await fetch(`${base}/api/plan`)).json()) as {
-      plan: string;
-      planRevision?: number;
-    };
+    const shown = await recordFrom(await fetch(`${base}/api/plan`));
     expect(shown.plan).toBe("# Plan\n\n1. First.\n2. Second.\n");
     expect(shown.planRevision).toBe(1);
 
@@ -133,7 +126,7 @@ describe("claude-mod-plan", () => {
     expect(approve.status).toBe(200);
     expect(await proc.exited).toBe(0);
 
-    const record = JSON.parse(readFileSync(files.result, "utf-8"));
+    const record = readRecord(files.result);
     expect(record).toMatchObject({
       v: 1,
       surface: "plan",
@@ -158,7 +151,7 @@ describe("claude-mod-plan", () => {
     expect(deny.status).toBe(200);
     expect(await proc.exited).toBe(0);
 
-    const record = JSON.parse(readFileSync(files.result, "utf-8"));
+    const record = readRecord(files.result);
     expect(record.decision).toBe("answered");
     expect(record.message).toContain("Which? → A");
     expect(record.message).not.toContain("YOUR PLAN WAS NOT APPROVED");
@@ -179,9 +172,11 @@ describe("claude-mod-plan input", () => {
   });
 
   test("a revision file being written, or an old one, reads as nothing new", () => {
-    const root = mkdtempSync(join(tmpdir(), "plannotator-mod-revision-"));
+    const root = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-mod-revision-")
+    );
     roots.push(root);
-    const path = join(root, "revision.json");
+    const path = nodePath.join(root, "revision.json");
     expect(readModPlanRevision(path, 0)).toBeNull();
     writeFileSync(path, '{"seq":2,"plan":"# P');
     expect(readModPlanRevision(path, 0)).toBeNull();

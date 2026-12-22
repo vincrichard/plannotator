@@ -18,7 +18,7 @@ import {
   symlinkSync,
 } from "node:fs";
 import { tmpdir, homedir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   resolveLatestVibePlan,
@@ -51,9 +51,9 @@ afterEach(() => {
 });
 
 const makeVibeHome = (): string => {
-  const home = mkdtempSync(join(tmpdir(), "vibe-home-"));
+  const home = mkdtempSync(nodePath.join(tmpdir(), "vibe-home-"));
   tempDirs.push(home);
-  mkdirSync(join(home, "plans"), { recursive: true });
+  mkdirSync(nodePath.join(home, "plans"), { recursive: true });
   return home;
 };
 
@@ -67,35 +67,37 @@ const toolResultLine = (output: Record<string, unknown>): string =>
     tool_result: { output, duration: 0.5 },
   });
 
+const sec = (ms: number) => Math.floor(ms / 1000);
+
 describe("resolveVibePlansDir", () => {
   test("defaults to ~/.vibe/plans when VIBE_HOME unset", () => {
     delete process.env.VIBE_HOME;
     const dir = resolveVibePlansDir();
-    expect(dir).toBe(join(homedir(), ".vibe", "plans"));
+    expect(dir).toBe(nodePath.join(homedir(), ".vibe", "plans"));
   });
 
   test("respects VIBE_HOME override", () => {
-    const tmp = mkdtempSync(join(tmpdir(), "vibe-override-"));
+    const tmp = mkdtempSync(nodePath.join(tmpdir(), "vibe-override-"));
     tempDirs.push(tmp);
     process.env.VIBE_HOME = tmp;
-    expect(resolveVibePlansDir()).toBe(join(tmp, "plans"));
+    expect(resolveVibePlansDir()).toBe(nodePath.join(tmp, "plans"));
   });
 
   test("accepts explicit vibeHome argument over env", () => {
-    process.env.VIBE_HOME = mkdtempSync(join(tmpdir(), "ignored-"));
+    process.env.VIBE_HOME = mkdtempSync(nodePath.join(tmpdir(), "ignored-"));
     tempDirs.push(process.env.VIBE_HOME);
-    const arg = mkdtempSync(join(tmpdir(), "arg-wins-"));
+    const arg = mkdtempSync(nodePath.join(tmpdir(), "arg-wins-"));
     tempDirs.push(arg);
-    expect(resolveVibePlansDir(arg)).toBe(join(arg, "plans"));
+    expect(resolveVibePlansDir(arg)).toBe(nodePath.join(arg, "plans"));
   });
 });
 
 describe("findVibePlanInTranscript", () => {
   test("pins the last write_file result targeting the plans dir", () => {
     const home = makeVibeHome();
-    const planPath = join(home, "plans", "1789000000-my-plan.md");
+    const planPath = nodePath.join(home, "plans", "1789000000-my-plan.md");
     writeFileSync(planPath, "# Pinned plan");
-    const transcript = join(home, "transcript.jsonl");
+    const transcript = nodePath.join(home, "transcript.jsonl");
     writeFileSync(
       transcript,
       [
@@ -120,9 +122,9 @@ describe("findVibePlanInTranscript", () => {
 
   test("pins edit results via the `file` key too", () => {
     const home = makeVibeHome();
-    const planPath = join(home, "plans", "1789000001-edited.md");
+    const planPath = nodePath.join(home, "plans", "1789000001-edited.md");
     writeFileSync(planPath, "# Edited");
-    const transcript = join(home, "t.jsonl");
+    const transcript = nodePath.join(home, "t.jsonl");
     writeFileSync(
       transcript,
       [
@@ -141,7 +143,7 @@ describe("findVibePlanInTranscript", () => {
 
   test("returns null when the transcript has no plans-dir write", () => {
     const home = makeVibeHome();
-    const transcript = join(home, "t.jsonl");
+    const transcript = nodePath.join(home, "t.jsonl");
     writeFileSync(
       transcript,
       [
@@ -157,12 +159,12 @@ describe("findVibePlanInTranscript", () => {
 
   test("ignores a plans-dir path that no longer exists (failed/rolled-back write)", () => {
     const home = makeVibeHome();
-    const transcript = join(home, "t.jsonl");
+    const transcript = nodePath.join(home, "t.jsonl");
     writeFileSync(
       transcript,
       [
         toolResultLine({
-          file_path: join(home, "plans", "gone.md"),
+          file_path: nodePath.join(home, "plans", "gone.md"),
           bytes_written: 1,
           content: "x",
         }),
@@ -173,13 +175,13 @@ describe("findVibePlanInTranscript", () => {
 
   test("pins through a symlinked VIBE_HOME (transcript names the real path)", () => {
     const home = makeVibeHome();
-    const planPath = join(home, "plans", "1789000002-linked.md");
+    const planPath = nodePath.join(home, "plans", "1789000002-linked.md");
     writeFileSync(planPath, "# Linked");
-    const linkParent = mkdtempSync(join(tmpdir(), "vibe-link-"));
+    const linkParent = mkdtempSync(nodePath.join(tmpdir(), "vibe-link-"));
     tempDirs.push(linkParent);
-    const linkedHome = join(linkParent, "vibe");
+    const linkedHome = nodePath.join(linkParent, "vibe");
     symlinkSync(home, linkedHome, "dir");
-    const transcript = join(home, "t.jsonl");
+    const transcript = nodePath.join(home, "t.jsonl");
     writeFileSync(
       transcript,
       toolResultLine({ file_path: planPath, bytes_written: 1, content: "x" })
@@ -188,7 +190,11 @@ describe("findVibePlanInTranscript", () => {
       planPath
     );
     // And the reverse: VIBE_HOME is real, the transcript spells the link.
-    const linkedPlan = join(linkedHome, "plans", "1789000002-linked.md");
+    const linkedPlan = nodePath.join(
+      linkedHome,
+      "plans",
+      "1789000002-linked.md"
+    );
     writeFileSync(
       transcript,
       toolResultLine({ file_path: linkedPlan, bytes_written: 1, content: "x" })
@@ -200,11 +206,14 @@ describe("findVibePlanInTranscript", () => {
 
   test("tolerates a non-normalized transcript path but not a plans subdirectory", () => {
     const home = makeVibeHome();
-    writeFileSync(join(home, "plans", "1789000003-slash.md"), "# Slash");
+    writeFileSync(
+      nodePath.join(home, "plans", "1789000003-slash.md"),
+      "# Slash"
+    );
     // A doubled separator / `.` segment used to leave dirname() with a
     // trailing slash (or a `.`) that the exact string compare missed.
     const unnormalized = `${home}/./plans//1789000003-slash.md`;
-    const transcript = join(home, "t.jsonl");
+    const transcript = nodePath.join(home, "t.jsonl");
     writeFileSync(
       transcript,
       toolResultLine({
@@ -217,8 +226,8 @@ describe("findVibePlanInTranscript", () => {
       unnormalized
     );
 
-    mkdirSync(join(home, "plans", "nested"));
-    const nested = join(home, "plans", "nested", "deep.md");
+    mkdirSync(nodePath.join(home, "plans", "nested"));
+    const nested = nodePath.join(home, "plans", "nested", "deep.md");
     writeFileSync(nested, "# Nested");
     writeFileSync(
       transcript,
@@ -230,7 +239,9 @@ describe("findVibePlanInTranscript", () => {
   test("returns null for a missing transcript", () => {
     const home = makeVibeHome();
     expect(
-      findVibePlanInTranscript(join(home, "nope.jsonl"), { vibeHome: home })
+      findVibePlanInTranscript(nodePath.join(home, "nope.jsonl"), {
+        vibeHome: home,
+      })
     ).toBeNull();
   });
 });
@@ -238,12 +249,11 @@ describe("findVibePlanInTranscript", () => {
 describe("findNewestVibePlan", () => {
   test("returns the newest .md plan by mtime inside the freshness window", () => {
     const home = makeVibeHome();
-    const old = join(home, "plans", "1780000000-old-plan.md");
-    const newer = join(home, "plans", "1780001000-new-plan.md");
+    const old = nodePath.join(home, "plans", "1780000000-old-plan.md");
+    const newer = nodePath.join(home, "plans", "1780001000-new-plan.md");
     writeFileSync(old, "# Old plan");
     writeFileSync(newer, "# New plan");
     const now = Date.now();
-    const sec = (ms: number) => Math.floor(ms / 1000);
     utimesSync(
       old,
       sec(now - PLAN_FRESHNESS_MS - 5000),
@@ -257,7 +267,7 @@ describe("findNewestVibePlan", () => {
 
   test("returns null when the only plan is older than the freshness window", () => {
     const home = makeVibeHome();
-    const stale = join(home, "plans", "1780000000-stale.md");
+    const stale = nodePath.join(home, "plans", "1780000000-stale.md");
     writeFileSync(stale, "# Stale plan");
     const now = Date.now();
     const staleSec = Math.floor((now - PLAN_FRESHNESS_MS - 60_000) / 1000);
@@ -268,7 +278,7 @@ describe("findNewestVibePlan", () => {
   test("returns null when plans dir is empty or missing", () => {
     const home = makeVibeHome();
     expect(findNewestVibePlan({ vibeHome: home })).toBeNull();
-    const noDir = mkdtempSync(join(tmpdir(), "vibe-noplans-"));
+    const noDir = mkdtempSync(nodePath.join(tmpdir(), "vibe-noplans-"));
     tempDirs.push(noDir);
     expect(findNewestVibePlan({ vibeHome: noDir })).toBeNull();
   });
@@ -277,14 +287,14 @@ describe("findNewestVibePlan", () => {
 describe("resolveLatestVibePlan", () => {
   test("prefers the transcript-pinned plan over a newer mtime plan", () => {
     const home = makeVibeHome();
-    const pinned = join(home, "plans", "1789000000-pinned.md");
-    const newest = join(home, "plans", "1789009999-newest.md");
+    const pinned = nodePath.join(home, "plans", "1789000000-pinned.md");
+    const newest = nodePath.join(home, "plans", "1789009999-newest.md");
     writeFileSync(pinned, "# Pinned plan");
     writeFileSync(newest, "# Newest plan");
     // newest has the later mtime; the transcript points at pinned.
     utimesSync(pinned, 1, 1);
     utimesSync(newest, 100, 100);
-    const transcript = join(home, "t.jsonl");
+    const transcript = nodePath.join(home, "t.jsonl");
     writeFileSync(
       transcript,
       [
@@ -306,11 +316,11 @@ describe("resolveLatestVibePlan", () => {
 
   test("falls back to newest-by-mtime when the transcript names no plan", () => {
     const home = makeVibeHome();
-    const newer = join(home, "plans", "1780001000-new-plan.md");
+    const newer = nodePath.join(home, "plans", "1780001000-new-plan.md");
     writeFileSync(newer, "# New plan");
     const now = Date.now();
     utimesSync(newer, now - 1000, now - 1000);
-    const transcript = join(home, "t.jsonl");
+    const transcript = nodePath.join(home, "t.jsonl");
     writeFileSync(
       transcript,
       [
@@ -328,7 +338,7 @@ describe("resolveLatestVibePlan", () => {
 
   test("fails open (null) with no transcript and no fresh plan", () => {
     const home = makeVibeHome();
-    const stale = join(home, "plans", "1780000000-stale.md");
+    const stale = nodePath.join(home, "plans", "1780000000-stale.md");
     writeFileSync(stale, "# Stale");
     const now = Date.now();
     const staleSec = Math.floor((now - PLAN_FRESHNESS_MS - 60_000) / 1000);
@@ -338,7 +348,7 @@ describe("resolveLatestVibePlan", () => {
 
   test("ignores non-.md files", () => {
     const home = makeVibeHome();
-    writeFileSync(join(home, "plans", "note.txt"), "not a plan");
+    writeFileSync(nodePath.join(home, "plans", "note.txt"), "not a plan");
     expect(resolveLatestVibePlan({ vibeHome: home })).toBeNull();
   });
 });

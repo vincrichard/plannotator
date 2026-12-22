@@ -3,6 +3,8 @@
  * ExitPlanMode and the `classic.PermissionRequest` answer. Pure.
  */
 
+import { hasText, isRecord } from "./values";
+
 /** Claude Code's plan-mode tool. */
 export const PLAN_TOOL = "ExitPlanMode";
 
@@ -63,16 +65,13 @@ export const approvedPermissionDecision = (
   toolInput: unknown,
   approval: PendingApproval
 ) => {
-  const input =
-    toolInput && typeof toolInput === "object"
-      ? (toolInput as Record<string, unknown>)
-      : {};
+  const input = isRecord(toolInput) ? toolInput : {};
   return {
     behavior: "allow" as const,
     // Claude Code drops an ExitPlanMode allow without updatedInput (>= 2.1.199);
     // carry the approved text so execution starts from what the reviewer saw.
     updatedInput: { ...input, plan: approval.plan },
-    ...(approval.permissionMode
+    ...(hasText(approval.permissionMode)
       ? {
           updatedPermissions: [
             {
@@ -89,7 +88,7 @@ export const approvedPermissionDecision = (
 // --- Copy (what Claude reads in the denied ExitPlanMode result) -----------
 
 export const waitingDenyText = (version: number, url?: string): string => {
-  const where = url ? ` (${url})` : "";
+  const where = hasText(url) ? ` (${url})` : "";
   return `Plan v${version} is open in Plannotator for the user's review${where}. It is NOT approved. Stay in plan mode and do not implement. End your turn. The user's decision will arrive as a message from the plannotator plugin. Until then you may answer questions, and you may revise the plan by calling ExitPlanMode again.`;
 };
 

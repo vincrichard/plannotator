@@ -19,7 +19,7 @@
 
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   INBOX_AGENT_LABELS,
@@ -58,8 +58,22 @@ import {
 import type { InboxRegistryEntry } from "@plannotator/shared/inbox/registry";
 import { inboxDir } from "@plannotator/shared/inbox/schema";
 
+import { hasText, ignore, isRecord, messageOf } from "../hooks/mod/values";
 import { getCliVersion } from "./cli";
 import { inboxHostSessionFromEnv, runInboxMcpShim } from "./inbox-mcp-shim";
+
+type InboxServer = Awaited<ReturnType<typeof startInboxServer>>;
+
+/** The running Inbox's own answers; the same program wrote them, so only the shape's outline is checked. */
+const isTailscaleAnswer = (
+  value: unknown
+): value is { tailscale: InboxTailscaleState } =>
+  isRecord(value) && isRecord(value.tailscale);
+
+const isConnectAnswer = (
+  value: unknown
+): value is { connect: InboxConnectReport } =>
+  isRecord(value) && isRecord(value.connect);
 
 export const INBOX_LOG_FILE = "inbox.log";
 /** Set by a starter that holds the start lock for the detached Inbox it spawns. */
@@ -81,8 +95,12 @@ const START_TIMEOUT_MS = 20_000;
  * names it, as the window's connect snippets do (`mcp_command`).
  */
 export const selfCommand = (): [string, ...string[]] => {
-  const script = process.argv[1];
-  if (script && /\.(?:[cm]?[jt]s)$/u.test(script) && existsSync(script)) {
+  const [, script] = process.argv;
+  if (
+    hasText(script) &&
+    /\.(?:[cm]?[jt]s)$/u.test(script) &&
+    existsSync(script)
+  ) {
     return [process.execPath, script];
   }
   return [process.execPath];
@@ -92,7 +110,7 @@ export const selfCommand = (): [string, ...string[]] => {
 const spawnDetachedInbox = (dataDir: string, tailscale: boolean): void => {
   const dir = inboxDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const log = openSync(join(dir, INBOX_LOG_FILE), "a", 0o600);
+  const log = openSync(nodePath.join(dir, INBOX_LOG_FILE), "a", 0o600);
   const [command, ...rest] = selfCommand();
   const child = spawn(
     command,
@@ -118,10 +136,10 @@ const spawnDetachedInbox = (dataDir: string, tailscale: boolean): void => {
 };
 
 /** Wait for the Inbox to answer as running; null on timeout. */
-const waitUntilRunning = (
+const waitUntilRunning = async (
   dataDir: string
 ): Promise<InboxRegistryEntry | null> =>
-  waitForInbox(async () => {
+  await waitForInbox(async () => {
     const next = await inboxStatus(dataDir, 1000);
     return next.state === "running" ? next.entry : null;
   }, START_TIMEOUT_MS);
@@ -171,7 +189,7 @@ export const ensureInboxRunning = async (
     const running = await waitUntilRunning(dataDir);
     if (!running) {
       throw new Error(
-        `The Plannotator Inbox did not start; see ${join(inboxDir(dataDir), INBOX_LOG_FILE)}.`
+        `The Plannotator Inbox did not start; see ${nodePath.join(inboxDir(dataDir), INBOX_LOG_FILE)}.`
       );
     }
     return running;
@@ -196,7 +214,7 @@ const reportTailnet = (
     }
     return;
   }
-  if (state.exposed?.length) {
+  if (state.exposed !== undefined && state.exposed.length > 0) {
     process.stderr.write(
       `Warning: ${exposureWarning(state.exposed)} Open Settings > Over your tailnet to replace it.\n`
     );
@@ -207,15 +225,14 @@ const reportTailnet = (
     );
     return;
   }
-  if (state.url) {
-    const who = state.allowed?.length
-      ? ` (only ${state.allowed.join(", ")})`
-      : "";
+  if (hasText(state.url)) {
+    const allowed = state.allowed ?? [];
+    const who = allowed.length > 0 ? ` (only ${allowed.join(", ")})` : "";
     process.stderr.write(`Over your tailnet: ${state.url}${who}\n`);
     writeUrlQr(state.url);
     return;
   }
-  if (state.error) {
+  if (hasText(state.error)) {
     process.stderr.write(
       `Not published over your tailnet: ${state.error} The Inbox runs on this computer as usual.\n`
     );
@@ -262,14 +279,15 @@ const publishRunningInbox = async (
       );
       return;
     }
-    const body = (await response.json()) as { tailscale?: InboxTailscaleState };
-    reportTailnet(body.tailscale, true);
-    if (body.tailscale?.url && body.tailscale.source === "flag") {
+    const body: unknown = await response.json();
+    const state = isTailscaleAnswer(body) ? body.tailscale : undefined;
+    reportTailnet(state, true);
+    if (hasText(state?.url) && state.source === "flag") {
       reportFlagScope();
     }
   } catch (error) {
     process.stderr.write(
-      `Could not reach the running Inbox: ${error instanceof Error ? error.message : String(error)}\n`
+      `Could not reach the running Inbox: ${messageOf(error)}\n`
     );
   }
 };
@@ -309,11 +327,53 @@ const connectRunningInbox = async (
     if (!response.ok) {
       return;
     }
-    const body = (await response.json()) as { connect?: InboxConnectReport };
-    reportConnect(body.connect);
+    const body: unknown = await response.json();
+    reportConnect(isConnectAnswer(body) ? body.connect : undefined);
   } catch {
     // The agents are connected at the next run.
   }
+};
+
+/** `plannotator inbox` with an Inbox already running: name it, then do to it what a start would. */
+const attendRunningInbox = async (
+  entry: InboxRegistryEntry,
+  wanted: { tailscale: boolean; open: boolean; connect: boolean }
+): Promise<void> => {
+  process.stderr.write(`Plannotator Inbox: ${entry.url}\n`);
+  if (wanted.tailscale) {
+    await publishRunningInbox(entry);
+  }
+  if (wanted.open) {
+    await openBrowser(entry.url);
+  }
+  if (wanted.connect) {
+    await connectRunningInbox(entry);
+  }
+};
+
+/** The window's Restart: start the binary on disk detached, then end this process. */
+const restartDetached = async (
+  dataDir: string,
+  tailscale: boolean
+): Promise<void> => {
+  try {
+    await ensureInboxRunning(dataDir, { tailscale });
+  } catch (error) {
+    process.stderr.write(`Restart failed: ${messageOf(error)}\n`);
+  } finally {
+    process.exit(0);
+  }
+};
+
+/** Connect the agents on this computer and say what that did; a failure is left to the next run. */
+const connectAndReport = async (inbox: InboxServer): Promise<void> => {
+  let report: InboxConnectReport;
+  try {
+    report = await inbox.connectAgents();
+  } catch {
+    return;
+  }
+  reportConnect(report);
 };
 
 /** Run the Inbox server in this process until a signal or the stop route ends it. */
@@ -327,7 +387,7 @@ const serveInbox = async (
   // A detached Inbox runs under its starter's lock; anyone else takes it, so
   // two people (or a person and an agent) never start two writers on one store.
   const lockHeldByStarter = process.env[LOCK_HELD_ENV] === "1";
-  delete process.env[LOCK_HELD_ENV];
+  Reflect.deleteProperty(process.env, LOCK_HELD_ENV);
   const release = lockHeldByStarter ? null : acquireInboxStartLock(dataDir);
   if (!lockHeldByStarter && !release) {
     const running = await waitUntilRunning(dataDir);
@@ -337,19 +397,10 @@ const serveInbox = async (
       );
       process.exit(1);
     }
-    process.stderr.write(`Plannotator Inbox: ${running.url}\n`);
-    if (tailscale) {
-      await publishRunningInbox(running);
-    }
-    if (open) {
-      await openBrowser(running.url);
-    }
-    if (connect) {
-      await connectRunningInbox(running);
-    }
+    await attendRunningInbox(running, { tailscale, open, connect });
     process.exit(0);
   }
-  let inbox: Awaited<ReturnType<typeof startInboxServer>>;
+  let inbox: InboxServer;
   try {
     const status = await inboxStatus(dataDir);
     if (status.state === "running" || status.state === "busy") {
@@ -357,16 +408,7 @@ const serveInbox = async (
         status.state === "running"
           ? status.entry
           : await waitForBusyInbox(dataDir, status.entry.pid);
-      process.stderr.write(`Plannotator Inbox: ${entry.url}\n`);
-      if (tailscale) {
-        await publishRunningInbox(entry);
-      }
-      if (open) {
-        await openBrowser(entry.url);
-      }
-      if (connect) {
-        await connectRunningInbox(entry);
-      }
+      await attendRunningInbox(entry, { tailscale, open, connect });
       process.exit(0);
     }
     inbox = await startInboxServer({
@@ -386,13 +428,7 @@ const serveInbox = async (
       // start lock, the last port first) and end this process. A run
       // published only by --tailscale passes it on.
       onRestartRequested: () => {
-        ensureInboxRunning(dataDir, { tailscale: inbox.tailscale.runOnly() })
-          .catch((error) =>
-            process.stderr.write(
-              `Restart failed: ${error instanceof Error ? error.message : String(error)}\n`
-            )
-          )
-          .finally(() => process.exit(0));
+        restartDetached(dataDir, inbox.tailscale.runOnly()).catch(ignore);
       },
     });
   } finally {
@@ -408,18 +444,21 @@ const serveInbox = async (
   // Off the request path: the window is already open, and its note dialog shows
   // what this did once it is done (GET /api/inbox/agents).
   if (connect) {
-    void inbox.connectAgents().then(reportConnect, () => {});
+    connectAndReport(inbox).catch(ignore);
   }
   const tailnet = inbox.tailscale.state();
   if (tailnet.on || tailscale) {
     // This process's stderr already carries the server's own exposure warning.
     reportTailnet({ ...tailnet, exposed: [] }, tailscale);
-    if (tailnet.url && tailnet.source === "flag") {
+    if (hasText(tailnet.url) && tailnet.source === "flag") {
       reportFlagScope();
     }
   }
-  return await new Promise<never>(() => {});
+  return await Promise.withResolvers<never>().promise;
 };
+
+const isNoteAgentId = (id: string): id is InboxNoteAgentId =>
+  INBOX_NOTE_AGENT_IDS.some((known) => known === id);
 
 /**
  * `plannotator inbox --notes codex,gemini`: add the Inbox note to these
@@ -436,9 +475,8 @@ const writeNotes = async (dataDir: string, list: string): Promise<number> => {
         .filter(Boolean)
     ),
   ];
-  const unknown = ids.filter(
-    (id) => !(INBOX_NOTE_AGENT_IDS as readonly string[]).includes(id)
-  );
+  const agents = ids.filter(isNoteAgentId);
+  const unknown = ids.filter((id) => !isNoteAgentId(id));
   if (ids.length === 0 || unknown.length > 0) {
     process.stderr.write(
       `Unknown agent${unknown.length === 1 ? "" : "s"} for --notes: ${unknown.join(", ") || "(none)"}. Use any of: ${INBOX_NOTE_AGENT_IDS.join(", ")}.\n`
@@ -454,7 +492,7 @@ const writeNotes = async (dataDir: string, list: string): Promise<number> => {
   }
   let ok = true;
   const added: InboxNoteAgentId[] = [];
-  for (const id of ids as InboxNoteAgentId[]) {
+  for (const id of agents) {
     const label = INBOX_AGENT_LABELS[id];
     // Never a file for an agent that is not on this computer.
     if (!agentSpec(id).detect(environment)) {
@@ -505,6 +543,61 @@ const usageError: (message: string) => never = (message) => {
   process.exit(1);
 };
 
+interface InboxRunOptions {
+  background: boolean;
+  noOpen: boolean;
+  tailscale: boolean;
+}
+
+const parseRunOptions = (args: readonly string[]): InboxRunOptions => {
+  const options: InboxRunOptions = {
+    background: false,
+    noOpen: false,
+    tailscale: false,
+  };
+  for (const arg of args) {
+    if (arg === "--background") {
+      options.background = true;
+    } else if (arg === "--no-open") {
+      options.noOpen = true;
+    } else if (arg === "--tailscale") {
+      options.tailscale = true;
+    } else if (arg === "--notes") {
+      usageError(
+        "--notes goes first and alone: plannotator inbox --notes codex,gemini"
+      );
+    } else {
+      usageError(`Unknown inbox option: ${arg}`);
+    }
+  }
+  return options;
+};
+
+/** `--background`: the Inbox started (or found) detached, its URL alone on stdout, no browser. */
+const runInBackground = async (
+  dataDir: string,
+  tailscale: boolean
+): Promise<never> => {
+  try {
+    const before = await inboxStatus(dataDir);
+    const entry = await ensureInboxRunning(dataDir, { tailscale });
+    // Stdout stays the local URL alone (agents read it); the tailnet goes to stderr.
+    if (tailscale && (before.state === "running" || before.state === "busy")) {
+      await publishRunningInbox(entry);
+    } else {
+      reportTailnet(
+        readInboxRegistry(dataDir)?.tailscale ?? entry.tailscale,
+        tailscale
+      );
+    }
+    process.stdout.write(`${entry.url}\n`);
+    process.exit(0);
+  } catch (error) {
+    process.stderr.write(`${messageOf(error)}\n`);
+    process.exit(1);
+  }
+};
+
 export interface InboxCommandAssets {
   /** The built window (`apps/hook/dist/inbox.html`), embedded by the binary. */
   htmlContent?: string;
@@ -522,7 +615,7 @@ export const runInboxCommand = async (
   // first Inbox and a person's run never does; so it counts as detached too.
   const detached =
     process.env[DETACHED_ENV] === "1" || process.env[LOCK_HELD_ENV] === "1";
-  delete process.env[DETACHED_ENV];
+  Reflect.deleteProperty(process.env, DETACHED_ENV);
   // PLANNOTATOR_INBOX_CONNECT=0 in this shell skips it, also on an Inbox an agent started.
   const connect = !detached && !inboxConnectDisabled(process.env);
 
@@ -532,15 +625,17 @@ export const runInboxCommand = async (
     }
     await runInboxMcpShim({
       dataDir,
-      cwd: process.env.PLANNOTATOR_CWD || process.cwd(),
-      ensureRunning: () => ensureInboxRunning(dataDir),
+      cwd: hasText(process.env.PLANNOTATOR_CWD)
+        ? process.env.PLANNOTATOR_CWD
+        : process.cwd(),
+      ensureRunning: async () => await ensureInboxRunning(dataDir),
       hostSession: inboxHostSessionFromEnv(process.env),
     });
     process.exit(0);
   }
 
   if (args[0] === "--notes") {
-    const agentsArg = args[1];
+    const [, agentsArg] = args;
     if (args.length !== 2 || agentsArg === undefined) {
       usageError(
         "--notes takes one list of agents, e.g. --notes codex,gemini, and no other option."
@@ -549,49 +644,10 @@ export const runInboxCommand = async (
     process.exit(await writeNotes(dataDir, agentsArg));
   }
 
-  let background = false;
-  let noOpen = false;
-  let tailscale = false;
-  for (const arg of args) {
-    if (arg === "--background") {
-      background = true;
-    } else if (arg === "--no-open") {
-      noOpen = true;
-    } else if (arg === "--tailscale") {
-      tailscale = true;
-    } else if (arg === "--notes") {
-      usageError(
-        "--notes goes first and alone: plannotator inbox --notes codex,gemini"
-      );
-    } else {
-      usageError(`Unknown inbox option: ${arg}`);
-    }
-  }
+  const { background, noOpen, tailscale } = parseRunOptions(args);
 
   if (background) {
-    try {
-      const before = await inboxStatus(dataDir);
-      const entry = await ensureInboxRunning(dataDir, { tailscale });
-      // Stdout stays the local URL alone (agents read it); the tailnet goes to stderr.
-      if (
-        tailscale &&
-        (before.state === "running" || before.state === "busy")
-      ) {
-        await publishRunningInbox(entry);
-      } else {
-        reportTailnet(
-          readInboxRegistry(dataDir)?.tailscale ?? entry.tailscale,
-          tailscale
-        );
-      }
-      process.stdout.write(`${entry.url}\n`);
-      process.exit(0);
-    } catch (error) {
-      process.stderr.write(
-        `${error instanceof Error ? error.message : String(error)}\n`
-      );
-      process.exit(1);
-    }
+    return await runInBackground(dataDir, tailscale);
   }
 
   const status = await inboxStatus(dataDir);
@@ -603,21 +659,10 @@ export const runInboxCommand = async (
           ? status.entry
           : await waitForBusyInbox(dataDir, status.entry.pid);
     } catch (error) {
-      process.stderr.write(
-        `${error instanceof Error ? error.message : String(error)}\n`
-      );
+      process.stderr.write(`${messageOf(error)}\n`);
       process.exit(1);
     }
-    process.stderr.write(`Plannotator Inbox: ${entry.url}\n`);
-    if (tailscale) {
-      await publishRunningInbox(entry);
-    }
-    if (!noOpen) {
-      await openBrowser(entry.url);
-    }
-    if (connect) {
-      await connectRunningInbox(entry);
-    }
+    await attendRunningInbox(entry, { tailscale, open: !noOpen, connect });
     process.exit(0);
   }
   return await serveInbox(

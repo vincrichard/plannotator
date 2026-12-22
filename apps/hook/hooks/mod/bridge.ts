@@ -19,8 +19,16 @@
  * under the mod, so the status is never `blocked`.
  */
 
-import type { Host } from "./host";
+import type { Host, HttpResult } from "./host";
 import type { AskSink, TurnTracker } from "./turns";
+import {
+  hasText,
+  ignore,
+  isList,
+  isRecord,
+  messageOf,
+  untilAnswered,
+} from "./values";
 
 export const BRIDGE_POLL_PATH = "/api/ai/bridge/poll";
 export const BRIDGE_EVENT_PATH = "/api/ai/bridge/event";
@@ -63,7 +71,7 @@ export const takenOverFallback = (
   streamed: string,
   message: string | undefined
 ): { delta: string; answer: string } => {
-  const note = `_${(message || TAKEN_OVER_FALLBACK_NOTE).trim()}_`;
+  const note = `_${(hasText(message) ? message : TAKEN_OVER_FALLBACK_NOTE).trim()}_`;
   const delta = streamed ? `\n\n${note}` : note;
   return { delta, answer: `${streamed}${delta}` };
 };
@@ -96,30 +104,34 @@ export interface BridgeOptions {
 export const bridgeBaseUrl = (port: number): string =>
   `http://127.0.0.1:${port}`;
 
-export const parseBridgeCommands = (
-  text: string
-): {
+interface BridgeAnswer {
   commands: BridgeCommand[];
   closing: boolean;
   superseded: boolean;
   features: string[];
-} => {
+}
+
+const NO_COMMANDS: BridgeAnswer = {
+  commands: [],
+  closing: false,
+  superseded: false,
+  features: [],
+};
+
+/** A command as the server sent it: a type this client does not know is skipped by `handle`. */
+const isBridgeCommand = (value: unknown): value is BridgeCommand =>
+  isRecord(value) && typeof value.type === "string";
+
+export const parseBridgeCommands = (text: string): BridgeAnswer => {
   try {
-    const body = JSON.parse(text) as {
-      commands?: unknown;
-      closing?: unknown;
-      superseded?: unknown;
-      features?: unknown;
-    };
-    const commands = Array.isArray(body.commands)
-      ? body.commands.filter(
-          (command): command is BridgeCommand =>
-            !!command &&
-            typeof command === "object" &&
-            typeof (command as { type?: unknown }).type === "string"
-        )
+    const body: unknown = JSON.parse(text);
+    if (!isRecord(body)) {
+      return NO_COMMANDS;
+    }
+    const commands = isList(body.commands)
+      ? body.commands.filter(isBridgeCommand)
       : [];
-    const features = Array.isArray(body.features)
+    const features = isList(body.features)
       ? body.features.filter(
           (feature): feature is string => typeof feature === "string"
         )
@@ -131,7 +143,7 @@ export const parseBridgeCommands = (
       features,
     };
   } catch {
-    return { commands: [], closing: false, superseded: false, features: [] };
+    return NO_COMMANDS;
   }
 };
 
@@ -155,10 +167,18 @@ export interface BridgeEnd {
 
 export interface BridgeHandle {
   /** Runs until the server closes, refuses, stops answering, or the review is no longer live. Never throws. */
-  run(): Promise<BridgeEnd>;
+  run: () => Promise<BridgeEnd>;
   /** Push a busy/ready change now (from `turn.start` / `turn.complete`), not at the next poll. */
-  pushStatus(): void;
+  pushStatus: () => void;
 }
+
+/**
+ * While our question streams, poll briefly so deltas and status go out
+ * promptly (a mod has no timer that can interrupt a pending fetch); otherwise
+ * wait long.
+ */
+const pollWaitFor = (turns: TurnTracker): number =>
+  turns.askInFlight ? 750 : BRIDGE_POLL_WAIT_MS;
 
 export const createBridge = (options: BridgeOptions): BridgeHandle => {
   const { host, turns, token } = options;
@@ -199,15 +219,20 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
     }
   };
 
-  const flush = (): Promise<void> => {
+  const flush = async (): Promise<void> => {
     const batch = outbox;
     outbox = [];
-    sending = sending.then(() => post(batch));
-    return sending;
+    const previous = sending;
+    const send = async () => {
+      await previous;
+      await post(batch);
+    };
+    sending = send();
+    await sending;
   };
 
   const emit = (event: BridgeEvent, immediate = true) => {
-    const last = outbox[outbox.length - 1];
+    const last = outbox.at(-1);
     if (
       event.type === "delta" &&
       last?.type === "delta" &&
@@ -224,8 +249,16 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
 
   const stopAsk = async (askId: string) => {
     const turnId = turns.cancelAsk(askId);
-    if (turnId) {
-      await host.abortTurn(turnId).catch(() => {});
+    if (hasText(turnId)) {
+      await host.abortTurn(turnId).catch(ignore);
+    }
+  };
+
+  const submitAsk = async (askId: string, text: string) => {
+    try {
+      await host.submit(text);
+    } catch (error) {
+      turns.failAsk(askId, messageOf(error));
     }
   };
 
@@ -254,7 +287,12 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
           emit({ type: "done", askId, answer: fallback.answer });
           return;
         }
-        emit({ type: "error", askId, code, ...(message ? { message } : {}) });
+        emit({
+          type: "error",
+          askId,
+          code,
+          ...(hasText(message) ? { message } : {}),
+        });
       },
     };
     if (!turns.beginAsk(askId, command.text, sink)) {
@@ -267,12 +305,7 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
       return;
     }
     emit({ type: "started", askId });
-    host.submit(command.text).catch((error: unknown) => {
-      turns.failAsk(
-        askId,
-        error instanceof Error ? error.message : String(error)
-      );
-    });
+    void submitAsk(askId, command.text);
   };
 
   const runInterrupt = async (interruptId: string) => {
@@ -281,7 +314,7 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
     }
     seenInterrupts.add(interruptId);
     const running = turns.runningTurnId;
-    if (!running) {
+    if (!hasText(running)) {
       emit({ type: "interrupted", interruptId, ok: true });
       return;
     }
@@ -303,7 +336,7 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
         type: "interrupted",
         interruptId,
         ok: false,
-        message: error instanceof Error ? error.message : String(error),
+        message: messageOf(error),
       });
     }
   };
@@ -326,6 +359,10 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
         void runInterrupt(command.interruptId);
         break;
       }
+      default: {
+        // A command from a newer server: nothing this client can do.
+        break;
+      }
     }
   };
 
@@ -346,45 +383,59 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
     );
   };
 
+  const poll = async (): Promise<HttpResult | null> => {
+    const status: "ready" | "busy" = turns.busy ? "busy" : "ready";
+    lastStatus = status;
+    try {
+      return await host.fetch(`${base}${BRIDGE_POLL_PATH}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          status,
+          modes: { turn: true, transient: false },
+          waitMs: pollWaitFor(turns),
+        }),
+      });
+    } catch {
+      return null;
+    }
+  };
+
   const loop = async (): Promise<BridgeEnd> => {
     let failures = 0;
     let connected = false;
-    while (options.isLive()) {
+
+    /** A poll that got no answer: wait a little, or give up after too many in a row. */
+    const failed = async (status?: number): Promise<BridgeEnd | null> => {
+      failures += 1;
+      if (failures >= maxFailures) {
+        return {
+          reason: "failures",
+          ...(status === undefined ? {} : { status }),
+          connected,
+        };
+      }
+      await host.sleep(Math.min(4000, 500 * 2 ** (failures - 1)));
+      return null;
+    };
+
+    return await untilAnswered<BridgeEnd>(async () => {
+      if (!options.isLive()) {
+        return { reason: "ended", connected };
+      }
       // Deltas are batched per poll round.
       if (outbox.length > 0) {
         await flush();
       }
-      const status: "ready" | "busy" = turns.busy ? "busy" : "ready";
-      lastStatus = status;
-      let response;
-      try {
-        response = await host.fetch(`${base}${BRIDGE_POLL_PATH}`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            status,
-            modes: { turn: true, transient: false },
-            waitMs: pollWaitFor(turns),
-          }),
-        });
-      } catch {
-        failures += 1;
-        if (failures >= maxFailures) {
-          return { reason: "failures", connected };
-        }
-        await host.sleep(Math.min(4000, 500 * 2 ** (failures - 1)));
-        continue;
+      const response = await poll();
+      if (response === null) {
+        return await failed();
       }
       if (BRIDGE_REFUSED_STATUSES.includes(response.status)) {
         return { reason: "refused", status: response.status, connected };
       }
       if (!response.ok) {
-        failures += 1;
-        if (failures >= maxFailures) {
-          return { reason: "failures", status: response.status, connected };
-        }
-        await host.sleep(Math.min(4000, 500 * 2 ** (failures - 1)));
-        continue;
+        return await failed(response.status);
       }
       failures = 0;
       connected = true;
@@ -406,8 +457,8 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
         host.debug(`bridge ${base}: superseded, polling again in ${wait} ms`);
         await host.sleep(wait);
       }
-    }
-    return { reason: "ended", connected };
+      return null;
+    });
   };
 
   const run = async (): Promise<BridgeEnd> => {
@@ -422,12 +473,3 @@ export const createBridge = (options: BridgeOptions): BridgeHandle => {
 
   return { run, pushStatus };
 };
-
-/**
- * While our question streams, poll briefly so deltas and status go out
- * promptly (a mod has no timer that can interrupt a pending fetch); otherwise
- * wait long.
- */
-function pollWaitFor(turns: TurnTracker): number {
-  return turns.askInFlight ? 750 : BRIDGE_POLL_WAIT_MS;
-}

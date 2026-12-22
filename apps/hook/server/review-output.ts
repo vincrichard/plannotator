@@ -44,7 +44,7 @@ export const buildReviewOutput = (
   origin: Origin | undefined,
   config?: PlannotatorConfig
 ): ReviewOutput => {
-  if (result.exit) {
+  if (result.exit === true) {
     return {
       decision: "dismissed",
       message: "Review session closed without feedback.",

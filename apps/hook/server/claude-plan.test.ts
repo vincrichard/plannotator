@@ -7,7 +7,7 @@
 import { describe, expect, test, afterEach } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { MAX_ANNOTATABLE_FILE_BYTES } from "@plannotator/shared/annotatable";
 import { readPlanFile } from "@plannotator/shared/doc-resolve";
@@ -23,13 +23,13 @@ afterEach(() => {
 });
 
 const tempDir = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "claude-plans-"));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "claude-plans-"));
   tempDirs.push(dir);
   return dir;
 };
 
 const writePlanFile = (content: string, name = "plan.md"): string => {
-  const planFilePath = join(tempDir(), name);
+  const planFilePath = nodePath.join(tempDir(), name);
   writeFileSync(planFilePath, content);
   return planFilePath;
 };
@@ -50,7 +50,11 @@ describe("resolveClaudePlan", () => {
   });
 
   test("falls back to the inline plan when the plan file cannot be read", () => {
-    const planFilePath = join(tmpdir(), "claude-plans-missing", "plan.md");
+    const planFilePath = nodePath.join(
+      tmpdir(),
+      "claude-plans-missing",
+      "plan.md"
+    );
 
     expect(resolveClaudePlan({ plan: "# Inline plan", planFilePath })).toBe(
       "# Inline plan"
@@ -103,7 +107,7 @@ describe("resolveClaudePlan", () => {
     "does not block on a FIFO named like a plan file",
     () => {
       // Reading a FIFO with no writer blocks forever; this would hang the hook.
-      const fifo = join(tempDir(), "plan.md");
+      const fifo = nodePath.join(tempDir(), "plan.md");
       expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
       expect(
         resolveClaudePlan({ plan: "# Inline plan", planFilePath: fifo })

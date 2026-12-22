@@ -10,16 +10,9 @@
  * real build is absent and removed afterwards.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   removeStubbedHtml,
@@ -27,42 +20,82 @@ import {
 } from "../../../tests/helpers/hook-dist-stub";
 import { startFakeBitbucket } from "../../../tests/test-fixtures/bitbucket/fake-bitbucket";
 import type { FakeBitbucket } from "../../../tests/test-fixtures/bitbucket/fake-bitbucket";
+import { ignore } from "../hooks/mod/values";
+import {
+  at,
+  holdsWithin,
+  listOf,
+  readRecord,
+  recordFrom,
+  textOf,
+} from "../testing/helpers";
 
 const serverDir = import.meta.dir;
-const cliEntry = join(serverDir, "index.ts");
-const fixtures = join(serverDir, "../../../tests/test-fixtures/bitbucket");
+const cliEntry = nodePath.join(serverDir, "index.ts");
+const fixtures = nodePath.join(
+  serverDir,
+  "../../../tests/test-fixtures/bitbucket"
+);
 const TOKEN = "fake-token-for-cli-test-0987654321";
 const EMAIL = "ada@example.invalid";
 
 let stubs: string[] = [];
 let workDir: string;
 let fake: FakeBitbucket;
-let proc: ReturnType<typeof Bun.spawn> | undefined;
+let proc: Bun.Subprocess | undefined;
 let stderr = "";
 let base = "";
 
 const waitForReady = async (readyFile: string): Promise<string> => {
-  for (let i = 0; i < 200; i += 1) {
-    if (existsSync(readyFile)) {
-      const text = readFileSync(readyFile, "utf-8");
-      try {
-        return (JSON.parse(text) as { url: string }).url;
-      } catch {
-        /* partially written */
+  let url = "";
+  const ready = await holdsWithin(
+    () => {
+      if (!existsSync(readyFile)) {
+        return false;
       }
-    }
-    await Bun.sleep(100);
+      try {
+        url = textOf(readRecord(readyFile).url);
+        return true;
+      } catch {
+        // partially written
+        return false;
+      }
+    },
+    20_000,
+    100
+  );
+  if (!ready) {
+    throw new Error(`review server never became ready:\n${stderr}`);
   }
-  throw new Error(`review server never became ready:\n${stderr}`);
+  return url;
 };
+
+const readStderr = async (
+  stream: ReadableStream<Uint8Array>
+): Promise<void> => {
+  for await (const chunk of stream) {
+    stderr += new TextDecoder().decode(chunk);
+  }
+};
+
+/** The `body` of each comment in a list. */
+const bodies = (comments: unknown): unknown[] =>
+  listOf(comments).map((comment) => at(comment, "body"));
+
+const post = async (body: unknown): Promise<Response> =>
+  await fetch(`${base}/api/pr-action`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
 
 beforeAll(async () => {
   stubs = stubHookDistHtml();
-  workDir = mkdtempSync(join(tmpdir(), "plannotator-bb-cli-"));
+  workDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-bb-cli-"));
   fake = startFakeBitbucket({ email: EMAIL, token: TOKEN });
-  const readyFile = join(workDir, "ready.json");
+  const readyFile = nodePath.join(workDir, "ready.json");
 
-  proc = Bun.spawn(
+  const cli = Bun.spawn(
     [
       process.execPath,
       cliEntry,
@@ -75,7 +108,7 @@ beforeAll(async () => {
       env: {
         ...process.env,
         PLANNOTATOR_CWD: workDir,
-        PLANNOTATOR_DATA_DIR: join(workDir, "data"),
+        PLANNOTATOR_DATA_DIR: nodePath.join(workDir, "data"),
         PLANNOTATOR_READY_FILE: readyFile,
         PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
         PLANNOTATOR_REMOTE: "0",
@@ -88,12 +121,10 @@ beforeAll(async () => {
       stderr: "pipe",
     }
   );
-  (async () => {
-    for await (const chunk of proc.stderr as ReadableStream<Uint8Array>) {
-      stderr += new TextDecoder().decode(chunk);
-    }
-  })();
-  base = (await waitForReady(readyFile)).replace(/\/$/u, "");
+  proc = cli;
+  readStderr(cli.stderr).catch(ignore);
+  const url = await waitForReady(readyFile);
+  base = url.replace(/\/$/u, "");
 }, 30_000);
 
 afterAll(async () => {
@@ -119,12 +150,9 @@ afterAll(async () => {
 
 describe("plannotator review <bitbucket PR>", () => {
   test("serves the Bitbucket diff and PR metadata", async () => {
-    const diff = (await (await fetch(`${base}/api/diff`)).json()) as Record<
-      string,
-      any
-    >;
+    const diff = await recordFrom(await fetch(`${base}/api/diff`));
     expect(diff.rawPatch).toBe(
-      readFileSync(join(fixtures, "diff.txt"), "utf-8")
+      readFileSync(nodePath.join(fixtures, "diff.txt"), "utf-8")
     );
     expect(diff.gitRef).toBe("PR #1");
     expect(diff.prMetadata).toMatchObject({
@@ -141,34 +169,28 @@ describe("plannotator review <bitbucket PR>", () => {
   });
 
   test("serves existing comments as the read-only PR context", async () => {
-    const ctx = (await (
-      await fetch(`${base}/api/pr-context`)
-    ).json()) as Record<string, any>;
-    expect(ctx.comments.map((c: any) => c.body)).toContain(
+    const ctx = await recordFrom(await fetch(`${base}/api/pr-context`));
+    expect(bodies(ctx.comments)).toContain(
       "General note from the API explorer."
     );
-    const thread = ctx.reviewThreads.find((t: any) => t.id === "873432728");
-    expect(thread.comments.map((c: any) => c.body)).toEqual([
+    const thread = listOf(ctx.reviewThreads).find(
+      (item) => at(item, "id") === "873432728"
+    );
+    expect(bodies(at(thread, "comments"))).toEqual([
       "Inline on new line 9.",
       "Reply in thread.",
     ]);
   });
 
   test("expands context from file contents at the merge base and head", async () => {
-    const res = (await (
+    const res = await recordFrom(
       await fetch(`${base}/api/file-content?path=src/math.ts`)
-    ).json()) as Record<string, any>;
+    );
     expect(res.oldContent).not.toContain("mul");
     expect(res.newContent).toContain("export function mul");
   });
 
   test("posts inline comments + approve, then request changes, to Bitbucket", async () => {
-    const post = (body: unknown) =>
-      fetch(`${base}/api/pr-action`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
     const approve = await post({
       action: "approve",
       body: "LGTM with one nit.",
@@ -182,7 +204,7 @@ describe("plannotator review <bitbucket PR>", () => {
       ],
     });
     expect(approve.status).toBe(200);
-    expect((await approve.json()).submission).toEqual({
+    expect(at(await approve.json(), "submission")).toEqual({
       status: "complete",
     });
 

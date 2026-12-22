@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { COMMANDS } from "./launch";
 import { register } from "./register";
+import { isRecord } from "./values";
 
 /** Every `on(...)` the module makes, as written: the event, then the matcher when there is one. */
 const registrations = (): { event: string; matcher: unknown }[] => {
@@ -23,12 +24,13 @@ describe("command.run registration", () => {
     );
 
     expect(hooks).toHaveLength(1);
-    const matcher = hooks[0]?.matcher as { command?: unknown } | undefined;
-    expect(Array.isArray(matcher?.command)).toBe(true);
-    expect([...(matcher?.command as string[])].sort()).toEqual(
-      Object.keys(COMMANDS).sort()
-    );
-    expect(Object.keys(COMMANDS).sort()).toEqual([
+    const matcher = hooks[0]?.matcher;
+    const matched = isRecord(matcher) ? matcher.command : undefined;
+    const names = Object.keys(COMMANDS).toSorted();
+    expect(
+      Array.isArray(matched) ? matched.map(String).toSorted() : null
+    ).toEqual(names);
+    expect(names).toEqual([
       "plannotator-annotate",
       "plannotator-last",
       "plannotator-review",

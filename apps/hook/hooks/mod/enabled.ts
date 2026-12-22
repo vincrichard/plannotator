@@ -14,6 +14,8 @@
  * may import only its own files); `enabled.test.ts` keeps the two in step.
  */
 
+import { isList, isRecord } from "./values";
+
 /** The env override: true/false, or undefined when it does not decide (unset, empty, unrecognized). */
 export const parseClaudeModEnv = (
   value: string | undefined
@@ -29,22 +31,25 @@ export const parseClaudeModEnv = (
 };
 
 /**
- * config.json's `claudeCodeMod`, coerced like the CLI's other boolean keys
- * (`coerceConfigBoolean`): a boolean, or the strings true/1 and false/0.
- * Anything else, a missing key, or an unreadable file is the default: on.
+ * A boolean key of config.json, coerced like the CLI's (`coerceConfigBoolean`):
+ * a boolean, or the strings true/1 and false/0. Undefined when it does not
+ * decide: anything else, a missing key, or an unreadable file. `host` names
+ * this host's entry of a key that may also hold one value per host.
  */
-export const parseClaudeModConfig = (
-  configText: string | null | undefined
-): boolean => {
-  if (!configText) {
-    return true;
-  }
-  let value: unknown;
+const configSwitch = (
+  configText: string | null | undefined,
+  key: string,
+  host?: string
+): boolean | undefined => {
+  let config: unknown;
   try {
-    value = (JSON.parse(configText) as Record<string, unknown> | null)
-      ?.claudeCodeMod;
+    config = JSON.parse(configText ?? "");
   } catch {
-    return true;
+    return undefined;
+  }
+  let value = isRecord(config) ? config[key] : undefined;
+  if (host !== undefined && isRecord(value) && !isList(value)) {
+    value = value[host];
   }
   if (typeof value === "boolean") {
     return value;
@@ -58,8 +63,17 @@ export const parseClaudeModConfig = (
       return false;
     }
   }
-  return true;
+  return undefined;
 };
+
+/**
+ * config.json's `claudeCodeMod`, coerced like the CLI's other boolean keys
+ * (`coerceConfigBoolean`): a boolean, or the strings true/1 and false/0.
+ * Anything else, a missing key, or an unreadable file is the default: on.
+ */
+export const parseClaudeModConfig = (
+  configText: string | null | undefined
+): boolean => configSwitch(configText, "claudeCodeMod") ?? true;
 
 export const resolveClaudeModEnabled = (
   envValue: string | undefined,
@@ -88,35 +102,10 @@ export const AGENT_TOOL_DEFAULT = true;
 export const resolveAgentToolEnabled = (
   envValue: string | undefined,
   configText: string | null | undefined
-): boolean => {
-  const fromEnv = parseClaudeModEnv(envValue);
-  if (fromEnv !== undefined) {
-    return fromEnv;
-  }
-  if (!configText) {
-    return AGENT_TOOL_DEFAULT;
-  }
-  let value: unknown;
-  try {
-    value = (JSON.parse(configText) as Record<string, unknown> | null)
-      ?.agentTool;
-  } catch {
-    return AGENT_TOOL_DEFAULT;
-  }
-  if (typeof value === "boolean") {
-    return value;
-  }
-  if (typeof value === "string") {
-    const v = value.trim().toLowerCase();
-    if (v === "true" || v === "1") {
-      return true;
-    }
-    if (v === "false" || v === "0") {
-      return false;
-    }
-  }
-  return AGENT_TOOL_DEFAULT;
-};
+): boolean =>
+  parseClaudeModEnv(envValue) ??
+  configSwitch(configText, "agentTool") ??
+  AGENT_TOOL_DEFAULT;
 
 /**
  * Whether the mod registers the `plannotator_inbox` tool and runs the reply
@@ -142,38 +131,10 @@ export const INBOX_TOOL_DEFAULT = true;
 export const resolveInboxToolEnabled = (
   envValue: string | undefined,
   configText: string | null | undefined
-): boolean => {
-  const fromEnv = parseClaudeModEnv(envValue);
-  if (fromEnv !== undefined) {
-    return fromEnv;
-  }
-  if (!configText) {
-    return INBOX_TOOL_DEFAULT;
-  }
-  let value: unknown;
-  try {
-    value = (JSON.parse(configText) as Record<string, unknown> | null)
-      ?.inboxTool;
-  } catch {
-    return INBOX_TOOL_DEFAULT;
-  }
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    value = (value as Record<string, unknown>)["claude-code"];
-  }
-  if (typeof value === "boolean") {
-    return value;
-  }
-  if (typeof value === "string") {
-    const v = value.trim().toLowerCase();
-    if (v === "true" || v === "1") {
-      return true;
-    }
-    if (v === "false" || v === "0") {
-      return false;
-    }
-  }
-  return INBOX_TOOL_DEFAULT;
-};
+): boolean =>
+  parseClaudeModEnv(envValue) ??
+  configSwitch(configText, "inboxTool", "claude-code") ??
+  INBOX_TOOL_DEFAULT;
 
 /**
  * Whether a session that has the `plannotator_inbox` tool starts with the
@@ -191,34 +152,6 @@ export const resolveInboxToolEnabled = (
 export const resolveInboxReminderEnabled = (
   inboxToolEnv: string | undefined,
   configText: string | null | undefined
-): boolean => {
-  if (!resolveInboxToolEnabled(inboxToolEnv, configText)) {
-    return false;
-  }
-  if (!configText) {
-    return true;
-  }
-  let value: unknown;
-  try {
-    value = (JSON.parse(configText) as Record<string, unknown> | null)
-      ?.inboxReminder;
-  } catch {
-    return true;
-  }
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    value = (value as Record<string, unknown>)["claude-code"];
-  }
-  if (typeof value === "boolean") {
-    return value;
-  }
-  if (typeof value === "string") {
-    const v = value.trim().toLowerCase();
-    if (v === "true" || v === "1") {
-      return true;
-    }
-    if (v === "false" || v === "0") {
-      return false;
-    }
-  }
-  return true;
-};
+): boolean =>
+  resolveInboxToolEnabled(inboxToolEnv, configText) &&
+  (configSwitch(configText, "inboxReminder", "claude-code") ?? true);

@@ -21,7 +21,7 @@
  * the platform.
  */
 
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { INBOX_SET_ASIDE_HEADING } from "@plannotator/core/inbox-questions";
 import {
@@ -58,7 +58,11 @@ import {
   INBOX_TOOL_NAME,
 } from "@plannotator/shared/inbox/connection";
 
+import { hasText } from "../hooks/mod/values";
 import { INBOX_COMMAND_USAGE } from "./cli";
+
+/** Text as inline markdown code. */
+const code = (text: string): string => `\`${text}\``;
 
 export type InboxMcpToolName = (typeof INBOX_MCP_TOOLS)[number];
 
@@ -198,10 +202,6 @@ const SECTION_LABEL = (id: InboxSectionId): string =>
 const hostLabel = (host: string): string =>
   HARNESSES.find((harness) => harness.id === host)?.label ?? host;
 
-function code(text: string): string {
-  return `\`${text}\``;
-}
-
 /** One line of JSON (the window shows it pretty-printed); anything else unchanged. */
 const oneLine = (text: string): string => {
   try {
@@ -233,9 +233,9 @@ export const harnessHelpLine = (
   if (codes.length > 0) {
     const parts = codes.map(
       (artefact) =>
-        `${artefact.label ? `${where(artefact.label)}: ` : ""}${code(oneLine(artefact.text))}`
+        `${hasText(artefact.label) ? `${where(artefact.label)}: ` : ""}${code(oneLine(artefact.text))}`
     );
-    return `- **${harness.label}**: ${parts.join("; ")}.${panel.note ? ` ${sentence(panel.note)}` : ""}`;
+    return `- **${harness.label}**: ${parts.join("; ")}.${hasText(panel.note) ? ` ${sentence(panel.note)}` : ""}`;
   }
   const { another } = panel;
   if (another?.body?.kind === "code") {
@@ -260,8 +260,12 @@ export interface InboxHelpOptions {
 
 export const inboxHelpPlatform = (
   platform: NodeJS.Platform = process.platform
-): ConnectContext["platform"] =>
-  platform === "win32" ? "windows" : platform === "darwin" ? "mac" : "linux";
+): ConnectContext["platform"] => {
+  if (platform === "win32") {
+    return "windows";
+  }
+  return platform === "darwin" ? "mac" : "linux";
+};
 
 const toolBlock = (name: InboxMcpToolName): string[] => {
   const guide = TOOL_GUIDE[name];
@@ -281,13 +285,13 @@ export const formatInboxHelp = (options: InboxHelpOptions): string => {
     mcpUrl: INBOX_HELP_MCP_URL,
     platform: options.platform ?? inboxHelpPlatform(),
   };
-  const inboxPath = join(options.dataDir, "inbox");
-  const configPath = join(options.dataDir, "config.json");
+  const inboxPath = nodePath.join(options.dataDir, "inbox");
+  const configPath = nodePath.join(options.dataDir, "config.json");
   const agents = options.agentEnvironment ?? createAgentEnvironment();
   const noteLines = INBOX_NOTE_AGENT_IDS.map((id) => {
     const target = noteTarget(id, agents);
     const shown = displayPath(target.path, agents);
-    if (target.reason) {
+    if (hasText(target.reason)) {
       return `- ${INBOX_AGENT_LABELS[id]} (\`${id}\`): none. ${target.reason}`;
     }
     return `- ${INBOX_AGENT_LABELS[id]} (\`${id}\`): ${code(shown ?? "")}, ${target.create ? "creates the file" : "adds a marked section"}.`;

@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   CLAIM_EXIT,
@@ -20,6 +20,23 @@ import {
   STOP_EXIT,
   stopArgv,
 } from "./launch";
+
+const stop = async (pid: number, decidedFiles: string[]): Promise<number> => {
+  const proc = Bun.spawn(stopArgv(String(pid), decidedFiles), {
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  return await proc.exited;
+};
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // The TERM fallback for an older CLI runs this script for real. The failures
 // it guards: signalling a pid that no longer belongs to Plannotator (reused
@@ -36,34 +53,17 @@ describe("stopArgv (TERM for a CLI without host close)", () => {
     }
   });
 
-  function spawn(script: string) {
+  const spawn = (script: string) => {
     const child = Bun.spawn(["/bin/sh", "-c", script], {
       stdout: "ignore",
       stderr: "ignore",
     });
     children.push(child);
     return child;
-  }
-
-  const stop = async (pid: number, decidedFiles: string[]): Promise<number> => {
-    const proc = Bun.spawn(stopArgv(String(pid), decidedFiles), {
-      stdout: "ignore",
-      stderr: "ignore",
-    });
-    return proc.exited;
-  };
-
-  const alive = (pid: number): boolean => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch {
-      return false;
-    }
   };
 
   const tempDir = (): string => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-stop-"));
+    const dir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-stop-"));
     dirs.push(dir);
     return dir;
   };
@@ -72,7 +72,10 @@ describe("stopArgv (TERM for a CLI without host close)", () => {
     const child = spawn("sleep 30; : plannotator review");
     const dir = tempDir();
     expect(
-      await stop(child.pid, [join(dir, "result.json"), join(dir, "exit")])
+      await stop(child.pid, [
+        nodePath.join(dir, "result.json"),
+        nodePath.join(dir, "exit"),
+      ])
     ).toBe(STOP_EXIT.stopped);
     await child.exited;
     expect(alive(child.pid)).toBe(false);
@@ -101,13 +104,47 @@ describe("stopArgv (TERM for a CLI without host close)", () => {
   test("a decision already on disk wins: nothing is signalled", async () => {
     const child = spawn("sleep 30; : plannotator review");
     const dir = tempDir();
-    writeFileSync(join(dir, "result.json"), "{}");
+    writeFileSync(nodePath.join(dir, "result.json"), "{}");
     expect(
-      await stop(child.pid, [join(dir, "result.json"), join(dir, "exit")])
+      await stop(child.pid, [
+        nodePath.join(dir, "result.json"),
+        nodePath.join(dir, "exit"),
+      ])
     ).toBe(STOP_EXIT.decided);
     expect(alive(child.pid)).toBe(true);
   });
 });
+
+const run = async (
+  argv: string[],
+  stdin?: string
+): Promise<{ code: number; stdout: string }> => {
+  const proc = Bun.spawn(argv, {
+    stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  const stdout = await new Response(proc.stdout).text();
+  return { code: await proc.exited, stdout };
+};
+
+/** The exit code alone. */
+const exitOf = async (argv: string[]): Promise<number> => {
+  const { code } = await run(argv);
+  return code;
+};
+
+const launchDir = (
+  root: string,
+  name: string,
+  files: Record<string, string>
+): string => {
+  mkdirSync(nodePath.join(root, name));
+  for (const [file, text] of Object.entries(files)) {
+    writeFileSync(nodePath.join(root, name, file), text);
+  }
+  return nodePath.join(root, name);
+};
 
 // These scripts are what keeps two Claude Code processes on one session from
 // delivering a decision twice, the store from growing forever, and a shared
@@ -120,35 +157,10 @@ describe("the scripts several Claude Code processes share", () => {
     }
   });
 
-  function tempDir(): string {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-mod-"));
+  const tempDir = (): string => {
+    const dir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-mod-"));
     dirs.push(dir);
     return dir;
-  }
-
-  const run = async (
-    argv: string[],
-    stdin?: string
-  ): Promise<{ code: number; stdout: string }> => {
-    const proc = Bun.spawn(argv, {
-      stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    const stdout = await new Response(proc.stdout).text();
-    return { code: await proc.exited, stdout };
-  };
-
-  const launchDir = (
-    root: string,
-    name: string,
-    files: Record<string, string>
-  ): string => {
-    mkdirSync(join(root, name));
-    for (const [file, text] of Object.entries(files)) {
-      writeFileSync(join(root, name, file), text);
-    }
-    return join(root, name);
   };
 
   test("a launch has exactly one claim, even when two processes claim at once; the claimant wins again on retry", async () => {
@@ -161,19 +173,16 @@ describe("the scripts several Claude Code processes share", () => {
       run(claimArgv(dir, "process-a")),
       run(claimArgv(dir, "process-b")),
     ]);
-    expect(answers.map((answer) => answer.code).sort()).toEqual([
-      CLAIM_EXIT.won,
-      CLAIM_EXIT.lost,
-    ]);
-    const winner = readFileSync(join(dir, "settled", "by"), "utf-8");
-    // A timed-out call whose claim was made: the same claimant wins again, the other still loses.
-    expect((await run(claimArgv(dir, winner))).code).toBe(CLAIM_EXIT.won);
     expect(
-      (
-        await run(
-          claimArgv(dir, winner === "process-a" ? "process-b" : "process-a")
-        )
-      ).code
+      answers.map((answer) => answer.code).toSorted((a, b) => a - b)
+    ).toEqual([CLAIM_EXIT.won, CLAIM_EXIT.lost]);
+    const winner = readFileSync(nodePath.join(dir, "settled", "by"), "utf-8");
+    // A timed-out call whose claim was made: the same claimant wins again, the other still loses.
+    expect(await exitOf(claimArgv(dir, winner))).toBe(CLAIM_EXIT.won);
+    expect(
+      await exitOf(
+        claimArgv(dir, winner === "process-a" ? "process-b" : "process-a")
+      )
     ).toBe(CLAIM_EXIT.lost);
   });
 
@@ -184,36 +193,28 @@ describe("the scripts several Claude Code processes share", () => {
       "result.json": "{}",
       "feedback.md": "for Claude",
     });
-    expect((await run(claimArgv(kept, "process-a"))).code).toBe(CLAIM_EXIT.won);
-    expect((await run(cleanupArgv(kept))).code).toBe(0);
-    expect(existsSync(join(kept, "feedback.md"))).toBe(true);
-    expect(existsSync(join(kept, "settled", "by"))).toBe(true);
-    expect((await run(claimArgv(kept, "process-b"))).code).toBe(
-      CLAIM_EXIT.lost
-    );
+    expect(await exitOf(claimArgv(kept, "process-a"))).toBe(CLAIM_EXIT.won);
+    expect(await exitOf(cleanupArgv(kept))).toBe(0);
+    expect(existsSync(nodePath.join(kept, "feedback.md"))).toBe(true);
+    expect(existsSync(nodePath.join(kept, "settled", "by"))).toBe(true);
+    expect(await exitOf(claimArgv(kept, "process-b"))).toBe(CLAIM_EXIT.lost);
 
     const removed = launchDir(root, "removed", {
       stdin: "",
       "result.json": "{}",
     });
-    expect((await run(claimArgv(removed, "process-a"))).code).toBe(
-      CLAIM_EXIT.won
-    );
-    writeFileSync(join(removed, "settled", "delivered"), "1");
+    expect(await exitOf(claimArgv(removed, "process-a"))).toBe(CLAIM_EXIT.won);
+    writeFileSync(nodePath.join(removed, "settled", "delivered"), "1");
     await run(cleanupArgv(removed));
     expect(existsSync(removed)).toBe(false);
-    expect((await run(claimArgv(removed, "process-b"))).code).toBe(
-      CLAIM_EXIT.lost
-    );
+    expect(await exitOf(claimArgv(removed, "process-b"))).toBe(CLAIM_EXIT.lost);
 
     // Cleanup started (stdin gone) before anyone claimed: too late to deliver.
     const late = launchDir(root, "late", {
       "result.json": "{}",
       "feedback.md": "for Claude",
     });
-    expect((await run(claimArgv(late, "process-b"))).code).toBe(
-      CLAIM_EXIT.lost
-    );
+    expect(await exitOf(claimArgv(late, "process-b"))).toBe(CLAIM_EXIT.lost);
   });
 
   test("prune: settled or cleaned launches always, dead servers without a decision for other sessions, anything but a live server once expired", async () => {
@@ -221,27 +222,27 @@ describe("the scripts several Claude Code processes share", () => {
     const cleaned = launchDir(root, "cleaned", {
       "feedback.md": "kept for Claude",
     });
-    const removed = join(root, "removed");
+    const removed = nodePath.join(root, "removed");
     // A claim on a server that stopped without a decision, and a delivered claim: done.
     const settled = launchDir(root, "settled-own", {
       stdin: "",
       pid: "999995",
     });
-    mkdirSync(join(settled, "settled"));
+    mkdirSync(nodePath.join(settled, "settled"));
     const delivered = launchDir(root, "delivered", {
       stdin: "",
       pid: "999994",
       "result.json": "{}",
     });
-    mkdirSync(join(delivered, "settled"));
-    writeFileSync(join(delivered, "settled", "delivered"), "1");
+    mkdirSync(nodePath.join(delivered, "settled"));
+    writeFileSync(nodePath.join(delivered, "settled", "delivered"), "1");
     // Claimed but never marked delivered (its claimant quit while Claude was busy): kept for its session to report.
     const stranded = launchDir(root, "stranded", {
       stdin: "",
       pid: "999993",
       "result.json": "{}",
     });
-    mkdirSync(join(stranded, "settled"));
+    mkdirSync(nodePath.join(stranded, "settled"));
     const ownDead = launchDir(root, "own-dead", { stdin: "", pid: "999999" });
     const live = launchDir(root, "live", {
       stdin: "",
@@ -278,7 +279,7 @@ describe("the scripts several Claude Code processes share", () => {
     );
 
     expect(code).toBe(0);
-    expect(stdout.trim().split("\n").sort()).toEqual(
+    expect(stdout.trim().split("\n").toSorted()).toEqual(
       [
         cleaned,
         dead,
@@ -287,19 +288,19 @@ describe("the scripts several Claude Code processes share", () => {
         expiredExited,
         removed,
         settled,
-      ].sort()
+      ].toSorted()
     );
   });
 
   test("debug lines from several writers are appended, never overwritten", async () => {
-    const log = join(tempDir(), "claude-code-mod", "debug.log");
+    const log = nodePath.join(tempDir(), "claude-code-mod", "debug.log");
     await Promise.all([
       run(debugAppendArgv(log), "one\n"),
       run(debugAppendArgv(log), "two\n"),
     ]);
     await run(debugAppendArgv(log), "three\n");
     const lines = readFileSync(log, "utf-8").split("\n").filter(Boolean);
-    expect(lines.sort()).toEqual(["one", "three", "two"]);
+    expect(lines.toSorted()).toEqual(["one", "three", "two"]);
   });
 
   // The failure: two writers past the limit both rotated, the second moving
@@ -307,9 +308,9 @@ describe("the scripts several Claude Code processes share", () => {
   // window is narrow, so this checks the invariant (old log kept, no line
   // lost, no lock left behind) rather than reproducing the race every run.
   test("two writers past the limit rotate once: the old log survives as debug.log.1", async () => {
-    const dir = join(tempDir(), "claude-code-mod");
+    const dir = nodePath.join(tempDir(), "claude-code-mod");
     mkdirSync(dir);
-    const log = join(dir, "debug.log");
+    const log = nodePath.join(dir, "debug.log");
     const old = `${"x".repeat(99)}\n`.repeat(
       Math.ceil((DEBUG_LOG_MAX_BYTES + 1000) / 100)
     );
@@ -325,7 +326,7 @@ describe("the scripts several Claude Code processes share", () => {
       ...rotated.slice(old.length).split("\n"),
       ...readFileSync(log, "utf-8").split("\n"),
     ].filter(Boolean);
-    expect(fresh.sort()).toEqual(["one", "two"]);
+    expect(fresh.toSorted()).toEqual(["one", "two"]);
     expect(existsSync(`${log}.rotating`)).toBe(false);
   });
 });

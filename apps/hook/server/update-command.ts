@@ -45,6 +45,7 @@ import {
 } from "@plannotator/shared/update-check";
 import type { FetchReleaseResult } from "@plannotator/shared/update-check";
 
+import { hasText } from "../hooks/mod/values";
 import { UPDATE_COMMAND_USAGE } from "./cli";
 
 export interface UpdateCommandDeps {
@@ -76,70 +77,23 @@ const checksOffSource = (env: NodeJS.ProcessEnv): string | null => {
     : '{ "updateCheck": false } in config.json';
 };
 
-export const runUpdateCommand = async (
-  args: string[],
-  deps: UpdateCommandDeps
+/** Runs the install script for `latest` in the foreground; answers the exit code. */
+const installRelease = async (
+  release: { current: string; latest: string; command: string },
+  context: {
+    deps: UpdateCommandDeps;
+    dataDir: string;
+    env: NodeJS.ProcessEnv;
+    platform: NodeJS.Platform;
+    now: () => number;
+    out: (text: string) => void;
+    err: (text: string) => void;
+  }
 ): Promise<number> => {
-  const out = deps.out ?? ((t: string) => process.stdout.write(t));
-  const err = deps.err ?? ((t: string) => process.stderr.write(t));
-  const env = deps.env ?? process.env;
-  const platform = deps.platform ?? process.platform;
-  const dataDir = deps.dataDir ?? getPlannotatorDataDir();
-  const now = deps.now ?? Date.now;
-
-  let checkOnly = false;
-  for (const arg of args) {
-    if (arg === "--check") {
-      checkOnly = true;
-    } else {
-      err(`Unknown option: ${arg}\n\n${UPDATE_COMMAND_USAGE}\n`);
-      return 2;
-    }
-  }
-
-  const current = deps.currentVersion;
-  const { flags } = readInstallFlags(dataDir);
-  const command = installCommandFor(platform, flags);
-  if (!current || !parseStableVersion(current)) {
-    err(
-      "This is a development build of Plannotator (no release version), so there is nothing to update.\n" +
-        `To install a release: ${command}\n`
-    );
-    return 1;
-  }
-
-  const off = checksOffSource(env);
-  if (off) {
-    err(`Update checks are off (${off}). Checking because you asked.\n`);
-  }
-
-  const checked = await runReleaseCheck({
-    dataDir,
-    now,
-    enabled: () => true,
-    force: true,
-    ...(deps.fetchRelease && { fetchRelease: deps.fetchRelease }),
-  });
-  if (checked.outcome === "failed") {
-    err(`Could not ask GitHub for the latest release: ${checked.error}\n`);
-    return 1;
-  }
-  const latest = knownLatestRelease(readUpdateState(dataDir))?.version ?? null;
-  if (!latest || !isNewerStableVersion(latest, current)) {
-    out(
-      `Plannotator ${current} is installed. Up to date (checked just now).\n`
-    );
-    return 0;
-  }
-
-  out(`Plannotator ${latest} is available (you have ${current}).\n`);
-  if (checkOnly) {
-    out(`Update: plannotator update\nWhat's new: ${releaseUrlFor(latest)}\n`);
-    return 0;
-  }
-
+  const { current, latest, command } = release;
+  const { deps, dataDir, env, platform, now, out, err } = context;
   const execPath = deps.execPath ?? process.execPath;
-  const home = env.HOME || homedir();
+  const home = hasText(env.HOME) ? env.HOME : homedir();
   const managed = isManagedBinary(execPath, platform, env, home);
   const begun = beginManualUpdate({
     currentVersion: current,
@@ -200,4 +154,72 @@ export const runUpdateCommand = async (
     );
   }
   return 0;
+};
+
+export const runUpdateCommand = async (
+  args: string[],
+  deps: UpdateCommandDeps
+): Promise<number> => {
+  const out = deps.out ?? ((t: string) => process.stdout.write(t));
+  const err = deps.err ?? ((t: string) => process.stderr.write(t));
+  const env = deps.env ?? process.env;
+  const platform = deps.platform ?? process.platform;
+  const dataDir = deps.dataDir ?? getPlannotatorDataDir();
+  const now = deps.now ?? Date.now;
+
+  let checkOnly = false;
+  for (const arg of args) {
+    if (arg === "--check") {
+      checkOnly = true;
+    } else {
+      err(`Unknown option: ${arg}\n\n${UPDATE_COMMAND_USAGE}\n`);
+      return 2;
+    }
+  }
+
+  const current = deps.currentVersion;
+  const { flags } = readInstallFlags(dataDir);
+  const command = installCommandFor(platform, flags);
+  if (!hasText(current) || !parseStableVersion(current)) {
+    err(
+      "This is a development build of Plannotator (no release version), so there is nothing to update.\n" +
+        `To install a release: ${command}\n`
+    );
+    return 1;
+  }
+
+  const off = checksOffSource(env);
+  if (hasText(off)) {
+    err(`Update checks are off (${off}). Checking because you asked.\n`);
+  }
+
+  const checked = await runReleaseCheck({
+    dataDir,
+    now,
+    enabled: () => true,
+    force: true,
+    ...(deps.fetchRelease && { fetchRelease: deps.fetchRelease }),
+  });
+  if (checked.outcome === "failed") {
+    err(`Could not ask GitHub for the latest release: ${checked.error}\n`);
+    return 1;
+  }
+  const latest = knownLatestRelease(readUpdateState(dataDir))?.version ?? null;
+  if (!hasText(latest) || !isNewerStableVersion(latest, current)) {
+    out(
+      `Plannotator ${current} is installed. Up to date (checked just now).\n`
+    );
+    return 0;
+  }
+
+  out(`Plannotator ${latest} is available (you have ${current}).\n`);
+  if (checkOnly) {
+    out(`Update: plannotator update\nWhat's new: ${releaseUrlFor(latest)}\n`);
+    return 0;
+  }
+
+  return await installRelease(
+    { current, latest, command },
+    { deps, dataDir, env, platform, now, out, err }
+  );
 };

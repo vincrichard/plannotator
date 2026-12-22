@@ -1,3 +1,4 @@
+import { hasText } from "../hooks/mod/values";
 import {
   HIDDEN_SUBCOMMANDS,
   SUBCOMMAND_HELP,
@@ -69,12 +70,13 @@ export const findClosestSubcommand = (
     const prefixMatch = candidates.find((candidate) =>
       candidate.startsWith(normalized)
     );
-    if (prefixMatch) {
+    if (hasText(prefixMatch)) {
       return prefixMatch;
     }
   }
 
-  const tolerance = normalized.length <= 4 ? 1 : normalized.length <= 8 ? 2 : 3;
+  const longTolerance = normalized.length <= 8 ? 2 : 3;
+  const tolerance = normalized.length <= 4 ? 1 : longTolerance;
   let closest: string | null = null;
   let closestDistance = Infinity;
 
@@ -96,8 +98,8 @@ export const findClosestSubcommand = (
 export const findUnknownSubcommand = (
   args: readonly string[]
 ): string | null => {
-  const first = args[0];
-  if (!first || first.startsWith("-")) {
+  const [first] = args;
+  if (!hasText(first) || first.startsWith("-")) {
     return null;
   }
   return KNOWN_SUBCOMMANDS.has(first) ? null : first;
@@ -107,7 +109,9 @@ export const formatUnknownSubcommandError = (subcommand: string): string => {
   const suggestion = findClosestSubcommand(subcommand);
   return [
     `Unknown command: ${subcommand}`,
-    ...(suggestion ? ["", `Did you mean 'plannotator ${suggestion}'?`] : []),
+    ...(hasText(suggestion)
+      ? ["", `Did you mean 'plannotator ${suggestion}'?`]
+      : []),
     "",
     "Run 'plannotator --help' for the list of commands.",
   ].join("\n");
@@ -115,7 +119,7 @@ export const formatUnknownSubcommandError = (subcommand: string): string => {
 
 export const exitOnUnknownSubcommand = (args: readonly string[]): void => {
   const unknownSubcommand = findUnknownSubcommand(args);
-  if (!unknownSubcommand) {
+  if (!hasText(unknownSubcommand)) {
     return;
   }
 

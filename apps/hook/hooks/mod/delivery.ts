@@ -1,5 +1,6 @@
 import { plannotatorDecisionHeading } from "./tool";
 import type { PlannotatorTarget } from "./tool";
+import { hasText, isRecord, isTextList, unreachable } from "./values";
 
 /**
  * What to do with a decision the CLI published (the host result record,
@@ -39,14 +40,7 @@ const targetOf = (value: unknown): string | string[] | undefined => {
   if (typeof value === "string") {
     return value.trim() ? value : undefined;
   }
-  if (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every((item) => typeof item === "string" && item.trim() !== "")
-  ) {
-    return value as string[];
-  }
-  return undefined;
+  return isTextList(value) ? value : undefined;
 };
 
 /** Feedback longer than this goes to a file Claude reads, never truncated. */
@@ -56,6 +50,30 @@ export const INLINE_LIMIT_BYTES = 12 * 1024;
 export const PLAN_APPROVAL_NEXT_STEP =
   "Call ExitPlanMode once more with the approved plan, without editing the plan file first; it will be allowed.";
 
+const SURFACES: ReadonlySet<unknown> = new Set([
+  "plan",
+  "review",
+  "annotate",
+  "annotate-last",
+]);
+const DECISIONS: ReadonlySet<unknown> = new Set([
+  "approved",
+  "annotated",
+  "dismissed",
+  "denied",
+  "answered",
+]);
+
+/** The fields a decision cannot go without; the optional ones are the CLI's word. */
+const isHostResult = (value: unknown): value is HostResultRecord =>
+  isRecord(value) &&
+  typeof value.v === "number" &&
+  value.v >= 1 &&
+  SURFACES.has(value.surface) &&
+  DECISIONS.has(value.decision) &&
+  typeof value.message === "string" &&
+  typeof value.noop === "boolean";
+
 export const parseHostResult = (text: string): HostResultRecord | null => {
   let value: unknown;
   try {
@@ -63,40 +81,13 @@ export const parseHostResult = (text: string): HostResultRecord | null => {
   } catch {
     return null;
   }
-  if (!value || typeof value !== "object") {
+  if (!isHostResult(value)) {
     return null;
   }
-  const record = value as Record<string, unknown>;
-  const surfaces = ["plan", "review", "annotate", "annotate-last"];
-  const decisions = [
-    "approved",
-    "annotated",
-    "dismissed",
-    "denied",
-    "answered",
-  ];
-  if (typeof record.v !== "number" || record.v < 1) {
-    return null;
-  }
-  if (
-    typeof record.surface !== "string" ||
-    !surfaces.includes(record.surface)
-  ) {
-    return null;
-  }
-  if (
-    typeof record.decision !== "string" ||
-    !decisions.includes(record.decision)
-  ) {
-    return null;
-  }
-  if (typeof record.message !== "string" || typeof record.noop !== "boolean") {
-    return null;
-  }
-  const { target: rawTarget, ...rest } = record;
+  const { target: rawTarget, ...rest } = value;
   const target = targetOf(rawTarget);
   return {
-    ...(rest as unknown as HostResultRecord),
+    ...rest,
     ...(target === undefined ? {} : { target }),
   };
 };
@@ -114,7 +105,7 @@ export const outcomeOf = (record: HostResultRecord): string => {
   switch (record.decision) {
     case "approved": {
       if (record.surface === "plan") {
-        return record.withNotes ? "Approved with notes" : "Approved";
+        return record.withNotes === true ? "Approved with notes" : "Approved";
       }
       return record.noop ? "Approved" : `Approved with notes${comments}`;
     }
@@ -131,6 +122,9 @@ export const outcomeOf = (record: HostResultRecord): string => {
       return record.surface === "review"
         ? `Changes requested${comments}`
         : `Feedback${comments}`;
+    }
+    default: {
+      return unreachable(record.decision);
     }
   }
 };
@@ -191,16 +185,11 @@ const misreadAsPlatformPost = (record: HostResultRecord): boolean =>
   record.message.trim() !== "" &&
   !isPlatformStatusLine(record.message);
 
-/**
- * Decide the delivery. Done / LGTM / Close never start a turn (a log line
- * instead); a review posted straight to a PR platform logs and suggests the
- * follow-up; everything else is submitted, prefixed with one line naming the
- * subject and outcome, and moved to a file Claude reads when it is too long.
- */
-export const deliveryFor = (
+/** The delivery of a decision that is only logged; null when Claude should read it. */
+const loggedDelivery = (
   record: HostResultRecord,
   context: DeliveryContext
-): Delivery => {
+): Delivery | null => {
   const { subject } = context;
 
   // Claude closed it itself: nothing for Claude, whatever the record says.
@@ -243,6 +232,25 @@ export const deliveryFor = (
       text: `${subject} ${what}. Nothing was sent to Claude.`,
     };
   }
+  return null;
+};
+
+/**
+ * Decide the delivery. Done / LGTM / Close never start a turn (a log line
+ * instead); a review posted straight to a PR platform logs and suggests the
+ * follow-up; everything else is submitted, prefixed with one line naming the
+ * subject and outcome, and moved to a file Claude reads when it is too long.
+ */
+export const deliveryFor = (
+  record: HostResultRecord,
+  context: DeliveryContext
+): Delivery => {
+  const { subject } = context;
+
+  const logged = loggedDelivery(record, context);
+  if (logged) {
+    return logged;
+  }
 
   // The record's target is the submitting server's own: it wins over the launch's.
   const prefix = plannotatorDecisionHeading(
@@ -256,7 +264,7 @@ export const deliveryFor = (
       ? `\n\n${PLAN_APPROVAL_NEXT_STEP}`
       : "";
   const body = record.message.trim();
-  const inline = body
+  const inline = hasText(body)
     ? `${prefix}\n\n${body}${nextStep}`
     : `${prefix}${nextStep}`;
   const limit = context.inlineLimitBytes ?? INLINE_LIMIT_BYTES;
@@ -312,6 +320,14 @@ export const LEGACY_ANNOTATE_NO_FEEDBACK_TEXTS: readonly string[] = [
   "User reviewed the messages and has no feedback.",
 ];
 
+/** The surface an older CLI's launch stands for. */
+const LEGACY_SURFACES = {
+  annotate: "annotate",
+  last: "annotate-last",
+  plan: "annotate",
+  review: "review",
+} as const satisfies Record<SessionKind, HostResultRecord["surface"]>;
+
 /**
  * A CLI that predates the host result file (the plugin and the binary update
  * separately): what it printed on stdout, the text the skill would have shown
@@ -326,12 +342,7 @@ export const legacyResult = (
   kind: SessionKind,
   printed: string
 ): HostResultRecord => {
-  const surface =
-    kind === "review"
-      ? "review"
-      : kind === "last"
-        ? "annotate-last"
-        : "annotate";
+  const surface = LEGACY_SURFACES[kind];
   const text = printed.trim();
   if (!text || text === "Review session closed without feedback.") {
     return { v: 1, surface, decision: "dismissed", message: "", noop: true };

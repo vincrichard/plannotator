@@ -13,8 +13,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { rejection, rejectionMessage } from "../testing/helpers";
 import {
   annotateOutcomeExitCode,
   annotateStartupFailureExitCode,
@@ -28,16 +29,18 @@ import {
 const temporaryDirectories: string[] = [];
 
 const makeTemporaryDirectory = async (): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), "plannotator-result-"));
+  const directory = await mkdtemp(
+    nodePath.join(tmpdir(), "plannotator-result-")
+  );
   temporaryDirectories.push(directory);
   return directory;
 };
 
 afterEach(async () => {
   await Promise.all(
-    temporaryDirectories
-      .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true }))
+    temporaryDirectories.splice(0).map(async (directory) => {
+      await rm(directory, { recursive: true, force: true });
+    })
   );
 });
 
@@ -136,7 +139,10 @@ describe("annotate startup failure exit codes", () => {
     // its code from the parsed strict options. The failure classes live in
     // annotate-resolution.ts, which returns them instead of exiting; index.ts
     // maps every returned failure onto the helper.
-    const source = readFileSync(join(import.meta.dir, "index.ts"), "utf-8");
+    const source = readFileSync(
+      nodePath.join(import.meta.dir, "index.ts"),
+      "utf-8"
+    );
     const start = source.indexOf('} else if (args[0] === "annotate") {');
     const end = source.indexOf(
       '} else if (args[0] === "annotate-last" || args[0] === "last") {',
@@ -176,7 +182,7 @@ describe("annotate startup failure exit codes", () => {
     // The extracted resolution pipeline returns failures instead of exiting;
     // every failure class must be present there and none may exit directly.
     const resolutionSource = readFileSync(
-      join(import.meta.dir, "annotate-resolution.ts"),
+      nodePath.join(import.meta.dir, "annotate-resolution.ts"),
       "utf-8"
     );
     expect(resolutionSource).not.toContain("process.exit");
@@ -205,7 +211,7 @@ describe("atomic annotate result publication", () => {
 
   test("publishes one complete private newline-terminated record", async () => {
     const directory = await makeTemporaryDirectory();
-    const resultFile = join(directory, "result.json");
+    const resultFile = nodePath.join(directory, "result.json");
 
     await assertResultPathAvailable(resultFile);
     await writeAnnotateResultFile(resultFile, '{"decision":"approved"}');
@@ -214,25 +220,30 @@ describe("atomic annotate result publication", () => {
       '{"decision":"approved"}\n'
     );
     if (process.platform !== "win32") {
-      expect((await stat(resultFile)).mode & 0o077).toBe(0);
+      const { mode } = await stat(resultFile);
+      expect((mode % 0o100).toString(8)).toBe("0");
     }
     expect(await readdir(directory)).toEqual(["result.json"]);
   });
 
   test("rejects a missing parent and an existing destination", async () => {
     const directory = await makeTemporaryDirectory();
-    const missingParentResult = join(directory, "missing", "result.json");
-    const existingResult = join(directory, "existing.json");
+    const missingParentResult = nodePath.join(
+      directory,
+      "missing",
+      "result.json"
+    );
+    const existingResult = nodePath.join(directory, "existing.json");
     await writeFile(existingResult, "existing", "utf-8");
 
-    await expect(
-      assertResultPathAvailable(missingParentResult)
-    ).rejects.toThrow(
-      `Result file parent does not exist: ${join(directory, "missing")}`
+    expect(
+      await rejectionMessage(assertResultPathAvailable(missingParentResult))
+    ).toContain(
+      `Result file parent does not exist: ${nodePath.join(directory, "missing")}`
     );
-    await expect(assertResultPathAvailable(existingResult)).rejects.toThrow(
-      `Result file already exists: ${existingResult}`
-    );
+    expect(
+      await rejectionMessage(assertResultPathAvailable(existingResult))
+    ).toContain(`Result file already exists: ${existingResult}`);
     expect(await readdir(directory)).toEqual(["existing.json"]);
   });
 
@@ -240,24 +251,26 @@ describe("atomic annotate result publication", () => {
     "rejects a dangling destination symlink before startup",
     async () => {
       const directory = await makeTemporaryDirectory();
-      const resultFile = join(directory, "result.json");
-      await symlink(join(directory, "missing-target"), resultFile);
+      const resultFile = nodePath.join(directory, "result.json");
+      await symlink(nodePath.join(directory, "missing-target"), resultFile);
 
-      await expect(assertResultPathAvailable(resultFile)).rejects.toThrow(
-        `Result file already exists: ${resultFile}`
-      );
+      expect(
+        await rejectionMessage(assertResultPathAvailable(resultFile))
+      ).toContain(`Result file already exists: ${resultFile}`);
     }
   );
 
   test("never overwrites a destination created after validation", async () => {
     const directory = await makeTemporaryDirectory();
-    const resultFile = join(directory, "result.json");
+    const resultFile = nodePath.join(directory, "result.json");
     await assertResultPathAvailable(resultFile);
     await writeFile(resultFile, "raced", { mode: 0o600 });
 
-    await expect(
-      writeAnnotateResultFile(resultFile, '{"decision":"approved"}')
-    ).rejects.toThrow();
+    expect(
+      await rejection(
+        writeAnnotateResultFile(resultFile, '{"decision":"approved"}')
+      )
+    ).toBeInstanceOf(Error);
 
     expect(await readFile(resultFile, "utf-8")).toBe("raced");
     expect(await readdir(directory)).toEqual(["result.json"]);
@@ -265,36 +278,40 @@ describe("atomic annotate result publication", () => {
 
   test("removes the temporary file when writing fails", async () => {
     const directory = await makeTemporaryDirectory();
-    const resultFile = join(directory, "result.json");
+    const resultFile = nodePath.join(directory, "result.json");
 
-    await expect(
-      writeAnnotateResultFile(resultFile, '{"decision":"approved"}', {
-        open,
-        link,
-        unlink,
-        write: async () => {
-          throw new Error("write failed");
-        },
-      })
-    ).rejects.toThrow("write failed");
+    expect(
+      await rejectionMessage(
+        writeAnnotateResultFile(resultFile, '{"decision":"approved"}', {
+          open,
+          link,
+          unlink,
+          write: async () => await Promise.reject(new Error("write failed")),
+        })
+      )
+    ).toContain("write failed");
 
     expect(await readdir(directory)).toEqual([]);
   });
 
   test("fails closed when hard-link publication is unavailable", async () => {
     const directory = await makeTemporaryDirectory();
-    const resultFile = join(directory, "result.json");
+    const resultFile = nodePath.join(directory, "result.json");
 
-    await expect(
-      writeAnnotateResultFile(resultFile, '{"decision":"approved"}', {
-        open,
-        link: async () => {
-          throw new Error("hard links unavailable");
-        },
-        unlink,
-        write: (handle, contents) => handle.writeFile(contents, "utf-8"),
-      })
-    ).rejects.toThrow("hard links unavailable");
+    expect(
+      await rejectionMessage(
+        writeAnnotateResultFile(resultFile, '{"decision":"approved"}', {
+          open,
+          link: async () => {
+            await Promise.reject(new Error("hard links unavailable"));
+          },
+          unlink,
+          write: async (handle, contents) => {
+            await handle.writeFile(contents, "utf-8");
+          },
+        })
+      )
+    ).toContain("hard links unavailable");
 
     expect(await readdir(directory)).toEqual([]);
   });

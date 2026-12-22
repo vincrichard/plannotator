@@ -11,14 +11,23 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
+import { inOrder } from "../hooks/mod/values";
+import {
+  at,
+  parseRecord,
+  readRecord,
+  recordFrom,
+  textOf,
+  waitFor,
+} from "../testing/helpers";
 
-const entry = resolve(import.meta.dir, "index.ts");
+const entry = nodePath.resolve(import.meta.dir, "index.ts");
 const roots: string[] = [];
 let stubs: string[] = [];
 
@@ -46,21 +55,21 @@ const initRepo = (path: string, label: string) => {
   git(path, "init", "-q", "-b", "main");
   git(path, "config", "user.name", `${label} author`);
   git(path, "config", "user.email", "test@example.invalid");
-  writeFileSync(join(path, "app.ts"), `export const ${label} = 1;\n`);
+  writeFileSync(nodePath.join(path, "app.ts"), `export const ${label} = 1;\n`);
   git(path, "add", ".");
   git(path, "commit", "-qm", "initial");
-  writeFileSync(join(path, "app.ts"), `export const ${label} = 2;\n`);
+  writeFileSync(nodePath.join(path, "app.ts"), `export const ${label} = 2;\n`);
 };
 
 const fixture = () => {
   // realpath: macOS tmpdir is a symlink, and git reports the resolved toplevel.
   const root = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-review-directory-"))
+    mkdtempSync(nodePath.join(tmpdir(), "plannotator-review-directory-"))
   );
   roots.push(root);
-  const caller = join(root, "caller");
-  const target = join(root, "selected repo");
-  const dataDir = join(root, "data");
+  const caller = nodePath.join(root, "caller");
+  const target = nodePath.join(root, "selected repo");
+  const dataDir = nodePath.join(root, "data");
   initRepo(caller, "caller");
   initRepo(target, "selected");
   git(target, "checkout", "-qb", "selected-branch");
@@ -73,20 +82,20 @@ const fixture = () => {
   );
   mkdirSync(dataDir);
   writeFileSync(
-    join(dataDir, "config.json"),
+    nodePath.join(dataDir, "config.json"),
     JSON.stringify({ reviewAnalysis: { semanticDiff: false, callFlow: false } })
   );
   return { root, caller, target, dataDir };
 };
 
-async function launch(
+const launch = async (
   cwd: string,
   args: string[],
   dataDir: string,
   bridge = false,
   invocationCwd = cwd
-) {
-  const ready = join(dataDir, `ready-${crypto.randomUUID()}.json`);
+) => {
+  const ready = nodePath.join(dataDir, `ready-${crypto.randomUUID()}.json`);
   const proc = Bun.spawn(
     [
       process.execPath,
@@ -125,44 +134,53 @@ async function launch(
   );
   const stdout = new Response(proc.stdout).text();
   const stderr = new Response(proc.stderr).text();
-  for (let i = 0; i < 200; i += 1) {
+  let url = "";
+  try {
     // The CLI appends one JSON line; the file exists before the line is
     // written, so only a newline-terminated read is the whole record.
-    const line = existsSync(ready) ? readFileSync(ready, "utf-8") : "";
-    if (line.endsWith("\n")) {
-      const { url } = JSON.parse(line);
-      return {
-        async api(path: string, body?: unknown) {
-          const response = await fetch(
-            `${url}${path}`,
-            body === undefined
-              ? undefined
-              : {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify(body),
-                }
-          );
-          expect(response.status).toBe(200);
-          return await response.json();
-        },
-        async finish() {
-          expect(await proc.exited).toBe(0);
-          return JSON.parse((await stdout).trim());
-        },
-        stop: () => {
-          proc.kill();
-        },
-      };
-    }
-    if (proc.exitCode !== null) {
-      break;
-    }
-    await Bun.sleep(50);
+    const line = await waitFor(() => {
+      const text = existsSync(ready) ? readFileSync(ready, "utf-8") : "";
+      if (text.endsWith("\n")) {
+        return text;
+      }
+      if (proc.exitCode !== null) {
+        throw new Error("The CLI exited before it was ready");
+      }
+      return null;
+    }, 10_000);
+    url = textOf(parseRecord(line).url);
+  } catch (error) {
+    proc.kill();
+    throw new Error(`Review did not start: ${await stderr}`, { cause: error });
   }
-  proc.kill();
-  throw new Error(`Review did not start: ${await stderr}`);
-}
+  return {
+    async api(path: string, body?: unknown) {
+      const response = await fetch(
+        `${url}${path}`,
+        body === undefined
+          ? undefined
+          : {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            }
+      );
+      expect(response.status).toBe(200);
+      return await recordFrom(response);
+    },
+    async finish() {
+      expect(await proc.exited).toBe(0);
+      return parseRecord(await stdout);
+    },
+    stop: () => {
+      proc.kill();
+    },
+  };
+};
+
+/** The text a review handed back: `feedback` from the CLI, `message` on the bridge. */
+const sentText = (output: Record<string, unknown>): string =>
+  textOf(output.feedback ?? output.message);
 
 for (const bridge of [false, true]) {
   test(`${bridge ? "OpenCode bridge" : "CLI"}: selected repo owns reads, staging, refresh, progress, and feedback`, async () => {
@@ -173,7 +191,7 @@ for (const bridge of [false, true]) {
     const session = await launch(
       caller,
       [
-        relative(caller, target),
+        nodePath.relative(caller, target),
         "--base",
         "target-base",
         "--diff-type",
@@ -191,7 +209,7 @@ for (const bridge of [false, true]) {
         display: "example/selected",
         branch: "selected-branch",
       });
-      expect(diff.serverConfig.gitUser).toBe("selected author");
+      expect(at(diff, "serverConfig", "gitUser")).toBe("selected author");
       expect(await session.api("/api/file-content?path=app.ts")).toMatchObject({
         oldContent: "export const selected = 1;\n",
         newContent: "export const selected = 2;\n",
@@ -206,16 +224,19 @@ for (const bridge of [false, true]) {
       await session.api("/api/git-add", { filePath: "app.ts", undo: true });
       expect(git(target, "diff", "--cached")).toBe("");
 
-      writeFileSync(join(target, "app.ts"), "export const selected = 3;\n");
+      writeFileSync(
+        nodePath.join(target, "app.ts"),
+        "export const selected = 3;\n"
+      );
       expect(
-        await session.api(`/api/diff/fresh?snapshot=${diff.snapshotId}`)
+        await session.api(`/api/diff/fresh?snapshot=${textOf(diff.snapshotId)}`)
       ).toMatchObject({ fresh: false });
       diff = await session.api("/api/diff/switch", {
         diffType: "since-base",
         base: "target-base",
       });
       expect(diff.rawPatch).toContain("+export const selected = 3;");
-      const progressPath = `/api/review-progress?snapshot=${diff.snapshotId}`;
+      const progressPath = `/api/review-progress?snapshot=${textOf(diff.snapshotId)}`;
       const progress = await session.api(progressPath);
       expect(progress.available).toBe(true);
       await session.api(progressPath, {
@@ -223,7 +244,7 @@ for (const bridge of [false, true]) {
         changes: [
           {
             path: "app.ts",
-            fingerprint: progress.fingerprints["app.ts"],
+            fingerprint: at(progress, "fingerprints", "app.ts"),
             viewed: true,
           },
         ],
@@ -233,21 +254,16 @@ for (const bridge of [false, true]) {
         annotations: [],
       });
       const output = await session.finish();
-      expect(output.feedback ?? output.message).toContain(
-        `Review directory: ${target}`
+      expect(sentText(output)).toContain(`Review directory: ${target}`);
+      expect(sentText(output)).toContain("Check the selected change.");
+      const archived = readRecord(
+        nodePath.join(dataDir, "feedback", "selected-repo", "index.jsonl")
       );
-      expect(output.feedback ?? output.message).toContain(
-        "Check the selected change."
-      );
-      const archived = JSON.parse(
-        readFileSync(
-          join(dataDir, "feedback", "selected-repo", "index.jsonl"),
-          "utf-8"
-        ).trim()
-      );
-      expect(archived.target.review.cwd).toBe(target);
+      expect(at(archived, "target", "review", "cwd")).toBe(target);
       expect(archived.feedback).toBe("Check the selected change.");
-      expect(existsSync(join(dataDir, "feedback", "caller"))).toBe(false);
+      expect(existsSync(nodePath.join(dataDir, "feedback", "caller"))).toBe(
+        false
+      );
     } finally {
       session.stop();
     }
@@ -261,14 +277,16 @@ for (const bridge of [false, true]) {
     try {
       const diff = await reopened.api("/api/diff");
       expect(
-        await reopened.api(`/api/review-progress?snapshot=${diff.snapshotId}`)
+        await reopened.api(
+          `/api/review-progress?snapshot=${textOf(diff.snapshotId)}`
+        )
       ).toMatchObject({ viewedFiles: ["app.ts"] });
       await reopened.api("/api/exit", {});
       await reopened.finish();
     } finally {
       reopened.stop();
     }
-    expect(readFileSync(join(caller, "app.ts"), "utf-8")).toBe(
+    expect(readFileSync(nodePath.join(caller, "app.ts"), "utf-8")).toBe(
       "export const caller = 2;\n"
     );
     expect(process.cwd()).toBe(hostCwd);
@@ -276,20 +294,26 @@ for (const bridge of [false, true]) {
 
   test(`${bridge ? "OpenCode bridge" : "CLI"}: subdirectory targets normalize to the repo and feedback follows a worktree switch`, async () => {
     const { root, caller, target, dataDir } = fixture();
-    mkdirSync(join(target, "src"));
-    writeFileSync(join(target, "src/nested.ts"), "export const nested = 1;\n");
-    const worktree = join(root, "another worktree");
+    mkdirSync(nodePath.join(target, "src"));
+    writeFileSync(
+      nodePath.join(target, "src/nested.ts"),
+      "export const nested = 1;\n"
+    );
+    const worktree = nodePath.join(root, "another worktree");
     git(target, "worktree", "add", "-qb", "another-branch", worktree);
-    writeFileSync(join(worktree, "app.ts"), "export const switched = 42;\n");
+    writeFileSync(
+      nodePath.join(worktree, "app.ts"),
+      "export const switched = 42;\n"
+    );
     const session = await launch(
       caller,
-      [relative(caller, join(target, "src"))],
+      [nodePath.relative(caller, nodePath.join(target, "src"))],
       dataDir,
       bridge
     );
     try {
       const diff = await session.api("/api/diff");
-      expect(diff.gitContext.cwd).toBe(target);
+      expect(at(diff, "gitContext", "cwd")).toBe(target);
       expect(
         await session.api("/api/code-nav/file?path=src/nested.ts")
       ).toMatchObject({ content: "export const nested = 1;\n" });
@@ -303,12 +327,8 @@ for (const bridge of [false, true]) {
         approved: true,
       });
       const output = await session.finish();
-      expect(output.feedback ?? output.message).toContain(
-        `Review directory: ${worktree}`
-      );
-      expect(output.feedback ?? output.message).not.toContain(
-        `Review directory: ${target}`
-      );
+      expect(sentText(output)).toContain(`Review directory: ${worktree}`);
+      expect(sentText(output)).not.toContain(`Review directory: ${target}`);
     } finally {
       session.stop();
     }
@@ -316,34 +336,39 @@ for (const bridge of [false, true]) {
 }
 
 test("direct CLI honors PLANNOTATOR_CWD only for an explicit directory", async () => {
-  const { root, caller, target, dataDir } = fixture();
-  for (const [args, expected] of [
+  const { root, caller, dataDir } = fixture();
+  const cases: [string[], string][] = [
     [["selected repo"], "selected = 2"],
     [[], "caller = 2"],
-  ] as const) {
-    const session = await launch(caller, [...args], dataDir, false, root);
+  ];
+  await inOrder(cases, async ([args, expected]) => {
+    const session = await launch(caller, args, dataDir, false, root);
     try {
-      expect((await session.api("/api/diff")).rawPatch).toContain(expected);
+      const diff = await session.api("/api/diff");
+      expect(diff.rawPatch).toContain(expected);
       await session.api("/api/exit", {});
       await session.finish();
     } finally {
       session.stop();
     }
-  }
+  });
   // Two cold CLI boots plus the CLI's fixed 1.5 s exit grace each, like the
   // other two-session tests here; launch() alone allows each boot ~10 s.
 }, 30_000);
 
 test("a selected linked worktree and a multi-repo parent use existing discovery", async () => {
   const { root, caller, target, dataDir } = fixture();
-  const worktree = join(root, "feature worktree");
+  const worktree = nodePath.join(root, "feature worktree");
   git(target, "worktree", "add", "-qb", "feature", worktree);
-  writeFileSync(join(worktree, "app.ts"), "export const worktree = 42;\n");
+  writeFileSync(
+    nodePath.join(worktree, "app.ts"),
+    "export const worktree = 42;\n"
+  );
   const cases: readonly [string, string][] = [
     [worktree, "worktree = 42"],
     [root, "caller/app.ts"],
   ];
-  for (const [directory, expected] of cases) {
+  await inOrder(cases, async ([directory, expected]) => {
     const session = await launch(caller, [directory], dataDir);
     try {
       const diff = await session.api("/api/diff");
@@ -358,17 +383,18 @@ test("a selected linked worktree and a multi-repo parent use existing discovery"
     } finally {
       session.stop();
     }
-  }
+  });
 }, 30_000);
 
 test("invalid targets exit before opening the invoking repository", async () => {
   const { caller, dataDir } = fixture();
-  const ready = join(dataDir, "unexpected-ready.json");
-  for (const args of [
+  const ready = nodePath.join(dataDir, "unexpected-ready.json");
+  const invalid = [
     ["./missing-directory"],
     ["app.ts"],
     [".", "../selected repo"],
-  ]) {
+  ];
+  await inOrder(invalid, async (args) => {
     const proc = Bun.spawn(
       [process.execPath, "run", entry, "review", ...args],
       {
@@ -400,5 +426,5 @@ test("invalid targets exit before opening the invoking repository", async () => 
     } finally {
       proc.kill();
     }
-  }
+  });
 }, 15_000);

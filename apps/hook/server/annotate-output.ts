@@ -71,6 +71,47 @@ export interface AnnotateOutcomeExtra {
   target?: string | readonly string[];
 }
 
+/** The `--json` record of a decision. */
+const formatAnnotateJson = (
+  result: AnnotateOutcome,
+  extra: AnnotateOutcomeExtra
+): string => {
+  // Additive: how many annotations the decision carried, so a host can name
+  // the count in the message it delivers (the OpenCode bridge's decision
+  // heading). Absent when the decision carried no annotations list.
+  const count = Array.isArray(result.annotations)
+    ? { annotationCount: result.annotations.length }
+    : {};
+  const target =
+    extra.target === undefined || extra.target.length === 0
+      ? {}
+      : {
+          target:
+            typeof extra.target === "string" ? extra.target : [...extra.target],
+        };
+  if (result.approved === true) {
+    return JSON.stringify({
+      decision: "approved",
+      ...(result.feedback ? { feedback: result.feedback } : {}),
+      ...count,
+      ...target,
+    });
+  }
+  if (result.exit === true) {
+    return JSON.stringify({ decision: "dismissed", ...target });
+  }
+  return JSON.stringify({
+    decision: "annotated",
+    feedback: result.feedback || "",
+    // Additive, and only on a Done with nothing to send: `feedback` keeps
+    // the zero-state sentence, and a consumer that starts agent turns (the
+    // OpenCode CLI bridge) skips the turn (#1701).
+    ...(result.nothingToSend === true ? { nothingToSend: true } : {}),
+    ...count,
+    ...target,
+  });
+};
+
 export const formatAnnotateOutcome = (
   result: AnnotateOutcome,
   options: AnnotateOutputOptions,
@@ -78,7 +119,7 @@ export const formatAnnotateOutcome = (
   extra: AnnotateApprovalNotesContext & AnnotateOutcomeExtra = {}
 ): string | null => {
   if (options.hook) {
-    if (result.approved || result.exit) {
+    if (result.approved === true || result.exit === true) {
       return null;
     }
     return result.feedback
@@ -87,48 +128,13 @@ export const formatAnnotateOutcome = (
   }
 
   if (options.json) {
-    // Additive: how many annotations the decision carried, so a host can name
-    // the count in the message it delivers (the OpenCode bridge's decision
-    // heading). Absent when the decision carried no annotations list.
-    const count = Array.isArray(result.annotations)
-      ? { annotationCount: result.annotations.length }
-      : {};
-    const target =
-      extra.target === undefined || extra.target.length === 0
-        ? {}
-        : {
-            target:
-              typeof extra.target === "string"
-                ? extra.target
-                : [...extra.target],
-          };
-    if (result.approved) {
-      return JSON.stringify({
-        decision: "approved",
-        ...(result.feedback ? { feedback: result.feedback } : {}),
-        ...count,
-        ...target,
-      });
-    }
-    if (result.exit) {
-      return JSON.stringify({ decision: "dismissed", ...target });
-    }
-    return JSON.stringify({
-      decision: "annotated",
-      feedback: result.feedback || "",
-      // Additive, and only on a Done with nothing to send: `feedback` keeps
-      // the zero-state sentence, and a consumer that starts agent turns (the
-      // OpenCode CLI bridge) skips the turn (#1701).
-      ...(result.nothingToSend === true ? { nothingToSend: true } : {}),
-      ...count,
-      ...target,
-    });
+    return formatAnnotateJson(result, extra);
   }
 
-  if (result.exit) {
+  if (result.exit === true) {
     return null;
   }
-  if (result.approved) {
+  if (result.approved === true) {
     // A bare approval keeps the legacy marker byte for byte; only an approval
     // that carries a note (gate sessions, "Approve with a note…") is framed.
     const feedback = result.feedback?.trim() ? result.feedback : "";

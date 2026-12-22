@@ -42,7 +42,7 @@ export interface ShellResult {
 /** Open through the tool's launch; the tool's text becomes the Bash result, its error a deny. */
 export const answerShellCall = async (
   mod: {
-    runTool(input: unknown): Promise<{ text: string } | { deny: string }>;
+    runTool: (input: unknown) => Promise<{ text: string } | { deny: string }>;
   },
   input: PlannotatorToolInput
 ): Promise<{ result: ShellResult } | { deny: string }> => {

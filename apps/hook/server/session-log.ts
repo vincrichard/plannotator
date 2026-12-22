@@ -24,15 +24,29 @@ import {
   readFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, dirname, basename } from "node:path";
+import nodePath from "node:path";
 
-const claudeConfigDir =
-  process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
-const DEFAULT_SESSIONS_DIR = join(claudeConfigDir, "sessions");
-const DEFAULT_PROJECTS_DIR = join(claudeConfigDir, "projects");
-const factoryConfigDir =
-  process.env.FACTORY_CONFIG_DIR || join(homedir(), ".factory");
-const DEFAULT_FACTORY_SESSIONS_DIR = join(factoryConfigDir, "sessions");
+import { hasText, isRecord } from "../hooks/mod/values";
+
+/** The errno name of a failed file call (`ENOENT`, …). */
+const errorCode = (error: unknown): unknown =>
+  isRecord(error) ? error.code : undefined;
+
+const claudeConfigDir = hasText(process.env.CLAUDE_CONFIG_DIR)
+  ? process.env.CLAUDE_CONFIG_DIR
+  : nodePath.join(homedir(), ".claude");
+const DEFAULT_SESSIONS_DIR = nodePath.join(claudeConfigDir, "sessions");
+const DEFAULT_PROJECTS_DIR = nodePath.join(claudeConfigDir, "projects");
+const factoryConfigDir = hasText(process.env.FACTORY_CONFIG_DIR)
+  ? process.env.FACTORY_CONFIG_DIR
+  : nodePath.join(homedir(), ".factory");
+const DEFAULT_FACTORY_SESSIONS_DIR = nodePath.join(
+  factoryConfigDir,
+  "sessions"
+);
+
+const expandHome = (path: string): string =>
+  path.startsWith("~") ? nodePath.join(homedir(), path.slice(1)) : path;
 
 /**
  * Resolve the Vibe home directory. Vibe (Mistral's TUI agent) respects the
@@ -40,10 +54,10 @@ const DEFAULT_FACTORY_SESSIONS_DIR = join(factoryConfigDir, "sessions");
  */
 const resolveVibeHome = (): string => {
   const raw = process.env.VIBE_HOME;
-  if (raw) {
-    return raw.startsWith("~") ? join(homedir(), raw.slice(1)) : raw;
+  if (hasText(raw)) {
+    return expandHome(raw);
   }
-  return join(homedir(), ".vibe");
+  return nodePath.join(homedir(), ".vibe");
 };
 
 /**
@@ -123,7 +137,7 @@ export const findSessionLogs = (projectDir: string): string[] => {
 
   const withMtime: { path: string; mtime: number }[] = [];
   for (const f of files) {
-    const full = join(projectDir, f);
+    const full = nodePath.join(projectDir, f);
     try {
       withMtime.push({ path: full, mtime: statSync(full).mtimeMs });
     } catch {
@@ -131,7 +145,7 @@ export const findSessionLogs = (projectDir: string): string[] => {
     }
   }
 
-  return withMtime.sort((a, b) => b.mtime - a.mtime).map((f) => f.path);
+  return withMtime.toSorted((a, b) => b.mtime - a.mtime).map((f) => f.path);
 };
 
 /**
@@ -149,7 +163,7 @@ export const findSessionLogsForCwd = (
 ): string[] => {
   const slug = projectSlugFromCwd(cwd);
   const projectsDir = projectsDirOverride ?? DEFAULT_PROJECTS_DIR;
-  const projectDir = join(projectsDir, slug);
+  const projectDir = nodePath.join(projectsDir, slug);
 
   // Try exact match first
   const logs = findSessionLogs(projectDir);
@@ -163,7 +177,7 @@ export const findSessionLogsForCwd = (
     const dirs = readdirSync(projectsDir);
     for (const dir of dirs) {
       if (dir.toLowerCase() === slugLower) {
-        const fallbackLogs = findSessionLogs(join(projectsDir, dir));
+        const fallbackLogs = findSessionLogs(nodePath.join(projectsDir, dir));
         if (fallbackLogs.length > 0) {
           return fallbackLogs;
         }
@@ -192,7 +206,7 @@ const lookupClaudeSessionLogById = (
     sessionId.includes("/") ||
     sessionId.includes("\\") ||
     sessionId.includes("\0") ||
-    basename(sessionId) !== sessionId
+    nodePath.basename(sessionId) !== sessionId
   ) {
     return { status: "unknown" };
   }
@@ -204,21 +218,25 @@ const lookupClaudeSessionLogById = (
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT"
+    return errorCode(error) === "ENOENT"
       ? { status: "missing" }
       : { status: "unknown" };
   }
 
   const matches: string[] = [];
   for (const projectDir of projectDirs) {
-    const candidate = join(projectsDir, projectDir, `${sessionId}.jsonl`);
+    const candidate = nodePath.join(
+      projectsDir,
+      projectDir,
+      `${sessionId}.jsonl`
+    );
     try {
       if (statSync(candidate).isFile()) {
         accessSync(candidate, fsConstants.R_OK);
         matches.push(candidate);
       }
     } catch (error) {
-      const { code } = error as NodeJS.ErrnoException;
+      const code = errorCode(error);
       if (code !== "ENOENT" && code !== "ENOTDIR") {
         return { status: "unknown" };
       }
@@ -228,7 +246,7 @@ const lookupClaudeSessionLogById = (
     }
   }
 
-  return matches[0]
+  return hasText(matches[0])
     ? { status: "found", logPath: matches[0] }
     : { status: "missing" };
 };
@@ -258,6 +276,38 @@ export const findDroidSessionLogsForCwd = (
     cwd,
     sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR
   );
+
+/**
+ * Walk up the directory tree from `cwd` trying each ancestor as a project slug.
+ * Returns session logs from the first ancestor that has any, sorted by mtime.
+ *
+ * Used as a fallback when session metadata resolution (PPID) is unavailable.
+ * Stops at the filesystem root to avoid infinite loops.
+ */
+export const findSessionLogsByAncestorWalk = (
+  cwd: string,
+  projectsDirOverride?: string
+): string[] => {
+  let dir = nodePath.dirname(cwd);
+  if (dir === cwd) {
+    return [];
+  }
+
+  while (true) {
+    const logs = findSessionLogsForCwd(dir, projectsDirOverride);
+    if (logs.length > 0) {
+      return logs;
+    }
+
+    const parent = nodePath.dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+
+  return [];
+};
 
 /**
  * Walk up the directory tree trying each ancestor against the Droid/Factory
@@ -339,10 +389,10 @@ export interface ClaudeSessionLogResolutionOptions {
 }
 
 const parseSessionMetadata = (value: unknown): SessionMetadata | null => {
-  if (!value || typeof value !== "object") {
+  if (!isRecord(value)) {
     return null;
   }
-  const meta = value as Record<string, unknown>;
+  const meta = value;
   if (
     typeof meta.pid !== "number" ||
     !Number.isFinite(meta.pid) ||
@@ -375,30 +425,16 @@ const sleepSync = (ms: number): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 };
 
-const readSessionMetadataDetailed = (
-  pid: number,
-  sessionsDir: string,
-  beforeRetry?: (path: string) => void
-): SessionMetadataReadResult => {
-  const first = readSessionMetadataOnce(pid, sessionsDir);
-  if (first.status !== "invalid") {
-    return first;
-  }
-  beforeRetry?.(join(sessionsDir, `${pid}.json`));
-  sleepSync(SESSION_METADATA_RETRY_MS);
-  return readSessionMetadataOnce(pid, sessionsDir);
-};
-
-function readSessionMetadataOnce(
+const readSessionMetadataOnce = (
   pid: number,
   sessionsDir: string
-): SessionMetadataReadResult {
-  const metaPath = join(sessionsDir, `${pid}.json`);
+): SessionMetadataReadResult => {
+  const metaPath = nodePath.join(sessionsDir, `${pid}.json`);
   let content: string;
   try {
     content = readFileSync(metaPath, "utf-8");
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT"
+    return errorCode(error) === "ENOENT"
       ? { status: "absent" }
       : { status: "invalid" };
   }
@@ -408,7 +444,21 @@ function readSessionMetadataOnce(
   } catch {
     return { status: "invalid" };
   }
-}
+};
+
+const readSessionMetadataDetailed = (
+  pid: number,
+  sessionsDir: string,
+  beforeRetry?: (path: string) => void
+): SessionMetadataReadResult => {
+  const first = readSessionMetadataOnce(pid, sessionsDir);
+  if (first.status !== "invalid") {
+    return first;
+  }
+  beforeRetry?.(nodePath.join(sessionsDir, `${pid}.json`));
+  sleepSync(SESSION_METADATA_RETRY_MS);
+  return readSessionMetadataOnce(pid, sessionsDir);
+};
 
 /**
  * Parse `ps -eo pid=,ppid=` output into a pid → ppid map.
@@ -426,8 +476,8 @@ export const parseProcessTablePs = (stdout: string): Map<number, number> => {
     if (pidStr === undefined || ppidStr === undefined) {
       continue;
     }
-    const pid = Number.parseInt(pidStr, 10);
-    const ppid = Number.parseInt(ppidStr, 10);
+    const pid = Math.trunc(Number(pidStr));
+    const ppid = Math.trunc(Number(ppidStr));
     if (Number.isFinite(pid) && Number.isFinite(ppid)) {
       table.set(pid, ppid);
     }
@@ -448,12 +498,12 @@ export const parseProcessTableCsv = (stdout: string): Map<number, number> => {
     if (line === undefined) {
       continue;
     }
-    const match = /^"?(\d+)"?\s*,\s*"?(\d+)"?$/u.exec(line.trim());
-    if (!match?.[1] || !match[2]) {
+    const match = /^"?(?<pid>\d+)"?\s*,\s*"?(?<ppid>\d+)"?$/u.exec(line.trim());
+    if (!hasText(match?.groups?.pid) || !hasText(match.groups.ppid)) {
       continue;
     }
-    const pid = Number.parseInt(match[1], 10);
-    const ppid = Number.parseInt(match[2], 10);
+    const pid = Number(match.groups.pid);
+    const ppid = Number(match.groups.ppid);
     if (Number.isFinite(pid) && Number.isFinite(ppid)) {
       table.set(pid, ppid);
     }
@@ -513,11 +563,9 @@ export const createDefaultGetParentPid = (): ((
 ) => number | null) => {
   let table: Map<number, number> | null = null;
   return (pid: number) => {
-    if (table === null) {
-      table = snapshotProcessTable();
-    }
+    table ??= snapshotProcessTable();
     const ppid = table.get(pid);
-    return ppid && ppid > 0 ? ppid : null;
+    return ppid !== undefined && ppid > 0 ? ppid : null;
   };
 };
 
@@ -569,7 +617,7 @@ const resolveSessionRegistration = (
   }
 
   for (const f of files) {
-    const path = join(sessionsDir, f);
+    const path = nodePath.join(sessionsDir, f);
     let content: string;
     try {
       content = readFileSync(path, "utf-8");
@@ -594,11 +642,7 @@ const resolveSessionRegistration = (
     }
     // Match on the id alone so a record with other invalid fields still
     // counts as registering its session.
-    if (
-      value &&
-      typeof value === "object" &&
-      (value as Record<string, unknown>).sessionId === sessionId
-    ) {
+    if (isRecord(value) && value.sessionId === sessionId) {
       return "registered";
     }
   }
@@ -651,7 +695,7 @@ const resolveSessionLogByAncestorPidsDetailed = (
     const meta = metadata.metadata;
 
     const match = findClaudeSessionLogById(meta.sessionId, opts.projectsDir);
-    if (!match) {
+    if (!hasText(match)) {
       return {
         status: "identified",
         sessionId: meta.sessionId,
@@ -668,7 +712,7 @@ const resolveSessionLogByAncestorPidsDetailed = (
 
     // Check for stale metadata: if a newer sibling log has no registered
     // metadata, it's a ghost session from /clear — prefer it.
-    const candidates = findSessionLogs(dirname(match));
+    const candidates = findSessionLogs(nodePath.dirname(match));
     let matchMtime: number;
     try {
       matchMtime = statSync(match).mtimeMs;
@@ -683,7 +727,7 @@ const resolveSessionLogByAncestorPidsDetailed = (
         if (statSync(candidate).mtimeMs <= matchMtime) {
           break;
         }
-        const candidateSessionId = basename(candidate, ".jsonl");
+        const candidateSessionId = nodePath.basename(candidate, ".jsonl");
         const registration = resolveSessionRegistration(
           candidateSessionId,
           sessionsDir,
@@ -744,15 +788,15 @@ const resolveSessionLogByCwdScanDetailed = (
   for (const f of files) {
     let value: unknown;
     try {
-      value = JSON.parse(readFileSync(join(sessionsDir, f), "utf-8"));
+      value = JSON.parse(readFileSync(nodePath.join(sessionsDir, f), "utf-8"));
     } catch {
       // Cannot associate unreadable or malformed metadata with this cwd.
       continue;
     }
-    if (!value || typeof value !== "object") {
+    if (!isRecord(value)) {
       continue;
     }
-    const rawCwd = (value as Record<string, unknown>).cwd;
+    const rawCwd = value.cwd;
     if (
       typeof rawCwd !== "string" ||
       normalizeCwdForCompare(rawCwd) !== normalizedTarget
@@ -803,7 +847,7 @@ export const describeClaudeSessionResolutionFailure = (
   if (resolution.status === "blocked") {
     return "Claude session metadata for this directory could not be used, so the current session is ambiguous. Try again in a moment.";
   }
-  if (resolution.status === "identified" && !resolution.logPath) {
+  if (resolution.status === "identified" && !hasText(resolution.logPath)) {
     return `No unique readable transcript found for Claude session ${resolution.sessionId} (a new session has none until its first message).`;
   }
   return null;
@@ -819,39 +863,11 @@ export const resolveClaudeSessionLog = (
   return resolveSessionLogByCwdScanDetailed(opts);
 };
 
-/**
- * Walk up the directory tree from `cwd` trying each ancestor as a project slug.
- * Returns session logs from the first ancestor that has any, sorted by mtime.
- *
- * Used as a fallback when session metadata resolution (PPID) is unavailable.
- * Stops at the filesystem root to avoid infinite loops.
- */
-export function findSessionLogsByAncestorWalk(
-  cwd: string,
-  projectsDirOverride?: string
-): string[] {
-  let dir = dirname(cwd);
-  if (dir === cwd) {
-    return [];
-  }
-
-  while (true) {
-    const logs = findSessionLogsForCwd(dir, projectsDirOverride);
-    if (logs.length > 0) {
-      return logs;
-    }
-
-    const parent = dirname(dir);
-    if (parent === dir) {
-      break;
-    }
-    dir = parent;
-  }
-
-  return [];
-}
-
 // --- Log Parsing ---
+
+/** A transcript line; what its fields hold is checked where they are read. */
+const isSessionLogEntry = (value: unknown): value is SessionLogEntry =>
+  isRecord(value);
 
 /**
  * Parse a JSONL session log into entries.
@@ -862,7 +878,9 @@ export const parseSessionLog = (content: string): SessionLogEntry[] => {
   const entries: SessionLogEntry[] = [];
   for (const line of lines) {
     try {
-      entries.push(JSON.parse(line));
+      const entry: unknown = JSON.parse(line);
+      // A line that is not an object keeps its place: positions are line numbers.
+      entries.push(isSessionLogEntry(entry) ? entry : { type: "" });
     } catch {
       // Skip malformed lines
     }
@@ -901,9 +919,9 @@ const getVisibleTextBlocks = (
   if (!Array.isArray(content)) {
     return [];
   }
-  return content
-    .filter((b: ContentBlock) => b.type === "text" && b.text?.trim())
-    .map((b: ContentBlock) => b.text!);
+  return content.flatMap(({ type, text }) =>
+    type === "text" && hasText(text?.trim()) && text !== undefined ? [text] : []
+  );
 };
 
 const getEntryVisibility = (entry: SessionLogEntry): string | undefined =>
@@ -988,7 +1006,7 @@ export const findAnchorIndex = (
     if (!entry || !isHumanPrompt(entry)) {
       continue;
     }
-    if (!anchorText) {
+    if (!hasText(anchorText)) {
       return i;
     }
     const content = getVisibleTextBlocks(entry.message?.content).join("\n");
@@ -1051,7 +1069,7 @@ export const extractLastRenderedMessage = (
     }
 
     // If we already locked onto a message.id, collect earlier chunks of it
-    if (targetMessageId) {
+    if (hasText(targetMessageId)) {
       const msgId = getEntryMessageId(entry);
       if (msgId !== targetMessageId) {
         break;
@@ -1068,7 +1086,7 @@ export const extractLastRenderedMessage = (
       continue;
     }
     const msgId = getEntryMessageId(entry);
-    if (!msgId) {
+    if (!hasText(msgId)) {
       continue;
     }
 
@@ -1077,7 +1095,7 @@ export const extractLastRenderedMessage = (
     textParts.push(...texts.map((t) => ({ text: t, lineNum: i + 1 })));
   }
 
-  if (!targetMessageId || textParts.length === 0) {
+  if (!hasText(targetMessageId) || textParts.length === 0) {
     return null;
   }
 
@@ -1230,7 +1248,7 @@ export const extractRecentRenderedMessages = (
       continue;
     }
     const msgId = getEntryMessageId(entry);
-    if (!msgId) {
+    if (!hasText(msgId)) {
       continue;
     }
 
@@ -1249,7 +1267,7 @@ export const extractRecentRenderedMessages = (
 
   return Array.from(buckets, ([messageId, b]) => {
     // Walked backward, so reverse to restore chronological order within a message
-    const chrono = [...b.chunks].reverse();
+    const chrono = b.chunks.toReversed();
     return {
       messageId,
       text: chrono.flatMap((e) => e.texts).join("\n"),
@@ -1282,9 +1300,10 @@ export const getRecentRenderedMessages = (
   try {
     const content = readFileSync(logPath, "utf-8");
     const entries = parseSessionLog(content);
-    const branchIndices = opts.activeBranchOnly
-      ? resolveActiveBranchIndices(entries)
-      : null;
+    const branchIndices =
+      opts.activeBranchOnly === true
+        ? resolveActiveBranchIndices(entries)
+        : null;
     const messages = extractRecentRenderedMessages(
       entries,
       entries.length,
@@ -1317,17 +1336,110 @@ interface VibeSessionIndexEntry {
   mtime_ns: number;
   parent_session_id?: string | null;
 }
-type VibeSessionIndex = Record<string, VibeSessionIndexEntry>;
+type VibeSessionIndex = Record<string, unknown>;
+
+/** What the lookup needs of an entry; one without it is skipped. */
+const isVibeSessionIndexEntry = (
+  value: unknown
+): value is VibeSessionIndexEntry =>
+  isRecord(value) &&
+  hasText(value.cwd) &&
+  typeof value.mtime_ns === "number" &&
+  value.mtime_ns !== 0;
 
 const readVibeSessionIndex = (
   sessionLogDir: string
 ): VibeSessionIndex | null => {
-  const indexPath = join(sessionLogDir, ".session_index.json");
+  const indexPath = nodePath.join(sessionLogDir, ".session_index.json");
   try {
-    return JSON.parse(readFileSync(indexPath, "utf-8"));
+    const index: unknown = JSON.parse(readFileSync(indexPath, "utf-8"));
+    return isRecord(index) ? index : null;
   } catch {
     return null;
   }
+};
+
+/** The newest session of a cwd by the index's own mtimes, or null when it names none. */
+const newestIndexedVibeSession = (
+  index: VibeSessionIndex,
+  sessionLogDir: string,
+  normalizedTarget: string
+): string | null => {
+  let bestDir: string | null = null;
+  let bestMtime = -1;
+  for (const [dirName, entry] of Object.entries(index)) {
+    if (!isVibeSessionIndexEntry(entry)) {
+      continue;
+    }
+    if (normalizeCwdForCompare(entry.cwd) !== normalizedTarget) {
+      continue;
+    }
+    if (entry.mtime_ns > bestMtime) {
+      const messagesPath = nodePath.join(
+        sessionLogDir,
+        dirName,
+        "messages.jsonl"
+      );
+      try {
+        statSync(messagesPath);
+        bestMtime = entry.mtime_ns;
+        bestDir = messagesPath;
+      } catch {
+        continue;
+      }
+    }
+  }
+  return bestDir;
+};
+
+/** The working directory a session's meta.json records; throws when it cannot be read. */
+const vibeSessionCwd = (metaPath: string): unknown => {
+  const meta: unknown = JSON.parse(readFileSync(metaPath, "utf-8"));
+  return isRecord(meta) && isRecord(meta.environment)
+    ? meta.environment.working_directory
+    : undefined;
+};
+
+/**
+ * The newest session of a cwd without an index. Each session dir carries a
+ * meta.json with its working_directory under environment (see Vibe's
+ * session_logger), so filter on cwd the same way the index path does — never
+ * pick the newest session across all projects.
+ */
+const newestScannedVibeSession = (
+  sessionLogDir: string,
+  normalizedTarget: string
+): string | null => {
+  let dirs: string[];
+  try {
+    dirs = readdirSync(sessionLogDir).filter((d) => d.startsWith("session_"));
+  } catch {
+    return null;
+  }
+  let newest: string | null = null;
+  let newestMtime = -1;
+  for (const d of dirs) {
+    const messagesPath = nodePath.join(sessionLogDir, d, "messages.jsonl");
+    try {
+      const metaCwd = vibeSessionCwd(
+        nodePath.join(sessionLogDir, d, "meta.json")
+      );
+      if (
+        !hasText(metaCwd) ||
+        normalizeCwdForCompare(metaCwd) !== normalizedTarget
+      ) {
+        continue;
+      }
+      const mtime = statSync(messagesPath).mtimeMs;
+      if (mtime > newestMtime) {
+        newestMtime = mtime;
+        newest = messagesPath;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return newest;
 };
 
 /**
@@ -1345,84 +1457,19 @@ export const resolveVibeSessionLogForCwd = (
   cwd: string,
   opts: { vibeHome?: string } = {}
 ): string | null => {
-  const vibeHome = opts.vibeHome
-    ? opts.vibeHome.startsWith("~")
-      ? join(homedir(), opts.vibeHome.slice(1))
-      : opts.vibeHome
+  const vibeHome = hasText(opts.vibeHome)
+    ? expandHome(opts.vibeHome)
     : resolveVibeHome();
-  const sessionLogDir = join(vibeHome, "logs", "session");
+  const sessionLogDir = nodePath.join(vibeHome, "logs", "session");
   const normalizedTarget = normalizeCwdForCompare(cwd);
 
+  // The index is authoritative: a present-but-no-match means no session
+  // for this cwd, so do not fall through to the cwd-blind mtime scan.
   const index = readVibeSessionIndex(sessionLogDir);
-  if (index) {
-    let bestDir: string | null = null;
-    let bestMtime = -1;
-    for (const [dirName, entry] of Object.entries(index)) {
-      if (!entry?.cwd || !entry?.mtime_ns) {
-        continue;
-      }
-      if (normalizeCwdForCompare(entry.cwd) !== normalizedTarget) {
-        continue;
-      }
-      if (entry.mtime_ns > bestMtime) {
-        const messagesPath = join(sessionLogDir, dirName, "messages.jsonl");
-        try {
-          statSync(messagesPath);
-          bestMtime = entry.mtime_ns;
-          bestDir = messagesPath;
-        } catch {
-          continue;
-        }
-      }
-    }
-    // The index is authoritative: a present-but-no-match means no session
-    // for this cwd, so do not fall through to the cwd-blind mtime scan.
-    return bestDir;
-  }
-
-  // Fallback: scan session_<ts>_<id>/ directories when the index is absent.
-  // Each session dir carries a meta.json with its working_directory under
-  // environment (see Vibe's session_logger), so filter on cwd the same way
-  // the index path does — never pick the newest session across all projects.
-  let dirs: string[];
-  try {
-    dirs = readdirSync(sessionLogDir).filter((d) => d.startsWith("session_"));
-  } catch {
-    return null;
-  }
-  let newest: string | null = null;
-  let newestMtime = -1;
-  for (const d of dirs) {
-    const messagesPath = join(sessionLogDir, d, "messages.jsonl");
-    try {
-      const metaPath = join(sessionLogDir, d, "meta.json");
-      const meta = JSON.parse(readFileSync(metaPath, "utf-8"));
-      const metaCwd =
-        typeof meta?.environment?.working_directory === "string"
-          ? meta.environment.working_directory
-          : undefined;
-      if (!metaCwd || normalizeCwdForCompare(metaCwd) !== normalizedTarget) {
-        continue;
-      }
-      const mtime = statSync(messagesPath).mtimeMs;
-      if (mtime > newestMtime) {
-        newestMtime = mtime;
-        newest = messagesPath;
-      }
-    } catch {
-      continue;
-    }
-  }
-  return newest;
+  return index
+    ? newestIndexedVibeSession(index, sessionLogDir, normalizedTarget)
+    : newestScannedVibeSession(sessionLogDir, normalizedTarget);
 };
-
-interface VibeMessageEntry {
-  role?: string;
-  content?: string;
-  message_id?: string;
-  reasoning_content?: string;
-  tool_calls?: unknown[];
-}
 
 /**
  * Extract up to `limit` recent rendered assistant messages from a Vibe
@@ -1454,16 +1501,16 @@ export const getRecentVibeMessages = (
 
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]?.trim();
-    if (!line) {
+    if (!hasText(line)) {
       continue;
     }
-    let entry: VibeMessageEntry;
+    let entry: unknown;
     try {
       entry = JSON.parse(line);
     } catch {
       continue;
     }
-    if (entry.role !== "assistant") {
+    if (!isRecord(entry) || entry.role !== "assistant") {
       continue;
     }
     const text = typeof entry.content === "string" ? entry.content.trim() : "";
@@ -1471,7 +1518,7 @@ export const getRecentVibeMessages = (
       continue;
     }
     const msgId = entry.message_id;
-    if (!msgId) {
+    if (!hasText(msgId)) {
       continue;
     }
 
@@ -1488,11 +1535,11 @@ export const getRecentVibeMessages = (
   }
 
   return Array.from(buckets, ([messageId, b]) => {
-    const chrono = [...b.texts].reverse();
+    const chrono = b.texts.toReversed();
     return {
       messageId,
       text: chrono.join("\n"),
-      lineNumbers: [...b.lineNums].reverse(),
+      lineNumbers: b.lineNums.toReversed(),
     };
   });
 };

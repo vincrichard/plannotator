@@ -29,6 +29,12 @@
 
 // --- CONTRACT (copied byte for byte into apps/hook/hooks/mod/inbox-contract.ts; edit packages/shared/inbox/connection.ts, then paste) ---
 
+/** Any object, arrays included. */
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+
 /** The agent tool every connection registers. */
 export const INBOX_TOOL_NAME = "plannotator_inbox";
 
@@ -49,6 +55,9 @@ export const INBOX_TOOL_ACTIONS = [
 ] as const;
 
 export type InboxToolAction = (typeof INBOX_TOOL_ACTIONS)[number];
+
+const isToolAction = (name: unknown): name is InboxToolAction =>
+  INBOX_TOOL_ACTIONS.some((action) => action === name);
 
 /**
  * Arguments the connection fills itself, on the Inbox tools that take them:
@@ -81,12 +90,15 @@ export const INBOX_AGENT_PROJECT_PATH = "project_path";
 export const INBOX_AGENT_PROJECT_PATH_DESCRIPTION =
   "The repository or folder this is about; defaults to your working folder.";
 
+/** An ASCII control character (U+0000 to U+001F, U+007F); the C1 range is not one here. */
+const ASCII_CONTROL = /(?![\u0080-\u009F])\p{Cc}/u;
+
 /** Why an agent's `project_path` is refused before any folder is looked at, or null when its shape passes. */
 export const inboxProjectPathShapeRefusal = (value: unknown): string | null => {
   if (typeof value !== "string" || value.trim() === "") {
     return "project_path: a folder path (absolute, or relative to your working folder).";
   }
-  if (/[\u0000-\u001F\u007F]/u.test(value)) {
+  if (ASCII_CONTROL.test(value)) {
     return "project_path: no control characters or line breaks.";
   }
   if (value.length > 4096) {
@@ -106,16 +118,14 @@ export const inboxProjectPathShapeRefusal = (value: unknown): string | null => {
 export const INBOX_WAKES_META_KEY = "ai.plannotator/inbox-wakes";
 
 /** The `tools/call` params for an Inbox tool call: `wakes` when this session's replies arrive as turns. */
-export function inboxToolCallParams(
+export const inboxToolCallParams = (
   call: { name: string; arguments: Record<string, unknown> },
   options: { wakes: boolean }
-): Record<string, unknown> {
-  return {
-    name: call.name,
-    arguments: call.arguments,
-    ...(options.wakes ? { _meta: { [INBOX_WAKES_META_KEY]: true } } : {}),
-  };
-}
+): Record<string, unknown> => ({
+  name: call.name,
+  arguments: call.arguments,
+  ...(options.wakes ? { _meta: { [INBOX_WAKES_META_KEY]: true } } : {}),
+});
 
 /** The bridge routes on the Inbox server (bearer token, loopback Host, no Origin). */
 export const INBOX_BRIDGE_POLL_PATH = "/api/inbox/bridge/poll";
@@ -132,38 +142,22 @@ export interface InboxToolInfo {
 
 /** The tools in a `tools/list` result that the agent tool can carry, in INBOX_TOOL_ACTIONS order. */
 export const parseInboxToolList = (result: unknown): InboxToolInfo[] => {
-  const listed =
-    result && typeof result === "object"
-      ? (result as { tools?: unknown }).tools
-      : undefined;
-  if (!Array.isArray(listed)) {
+  const listed = isObject(result) ? result.tools : undefined;
+  if (!isList(listed)) {
     return [];
   }
   const byName = new Map<string, InboxToolInfo>();
-  for (const item of listed) {
-    if (!item || typeof item !== "object") {
-      continue;
+  for (const tool of listed) {
+    if (isObject(tool) && isToolAction(tool.name)) {
+      byName.set(tool.name, {
+        name: tool.name,
+        description:
+          typeof tool.description === "string" ? tool.description : "",
+        inputSchema: isObject(tool.inputSchema)
+          ? tool.inputSchema
+          : { type: "object" },
+      });
     }
-    const tool = item as {
-      name?: unknown;
-      description?: unknown;
-      inputSchema?: unknown;
-    };
-    if (
-      typeof tool.name !== "string" ||
-      !(INBOX_TOOL_ACTIONS as readonly string[]).includes(tool.name)
-    ) {
-      continue;
-    }
-    const schema =
-      tool.inputSchema && typeof tool.inputSchema === "object"
-        ? (tool.inputSchema as Record<string, unknown>)
-        : { type: "object" };
-    byName.set(tool.name, {
-      name: tool.name,
-      description: typeof tool.description === "string" ? tool.description : "",
-      inputSchema: schema,
-    });
   }
   return INBOX_TOOL_ACTIONS.flatMap((name) => {
     const tool = byName.get(name);
@@ -171,17 +165,13 @@ export const parseInboxToolList = (result: unknown): InboxToolInfo[] => {
   });
 };
 
-const propertiesOf = (
-  tool: InboxToolInfo
-): Record<string, Record<string, unknown>> => {
+const propertiesOf = (tool: InboxToolInfo): Record<string, unknown> => {
   const { properties } = tool.inputSchema;
-  return properties && typeof properties === "object"
-    ? (properties as Record<string, Record<string, unknown>>)
-    : {};
+  return isObject(properties) ? properties : {};
 };
 
 const isFilled = (name: string): boolean =>
-  (INBOX_FILLED_ARGUMENTS as readonly string[]).includes(name);
+  INBOX_FILLED_ARGUMENTS.some((filled) => filled === name);
 
 /** The first sentence of a description (up to the first ". " or line break). */
 const leadOf = (description: string): string => {
@@ -259,7 +249,10 @@ export const inboxAgentTool = (
     ...tools.map((tool) => `- ${tool.name}: ${leadOf(tool.description)}`),
     ...(options.wakes === false ? [] : ["", INBOX_TOOL_WAKE_NOTE]),
   ].join("\n");
-  const properties: Record<string, Record<string, unknown>> = {
+  const properties: Record<
+    string,
+    Record<string, unknown> & { description: string }
+  > = {
     action: {
       type: "string",
       enum: tools.map((tool) => tool.name),
@@ -268,7 +261,7 @@ export const inboxAgentTool = (
   };
   const usedBy = new Map<string, string[]>();
   for (const tool of tools) {
-    for (const [name, schema] of Object.entries(propertiesOf(tool))) {
+    for (const [name, property] of Object.entries(propertiesOf(tool))) {
       if (
         (isFilled(name) && name !== INBOX_AGENT_PROJECT_PATH) ||
         name === "action"
@@ -295,6 +288,7 @@ export const inboxAgentTool = (
         tool.name === "send_message" && name === "body"
           ? `\n\n${tool.description}`
           : "";
+      const schema = isObject(property) ? property : {};
       properties[name] = {
         ...schema,
         description:
@@ -303,11 +297,13 @@ export const inboxAgentTool = (
     }
   }
   for (const [name, users] of usedBy) {
-    const schema = properties[name]!;
-    properties[name] = {
-      ...schema,
-      description: `(${users.join(", ")}) ${schema.description}`.trim(),
-    };
+    const schema = properties[name];
+    if (schema) {
+      properties[name] = {
+        ...schema,
+        description: `(${users.join(", ")}) ${schema.description}`.trim(),
+      };
+    }
   }
   return {
     name: INBOX_TOOL_NAME,
@@ -330,24 +326,24 @@ export const inboxAgentTool = (
  * path that is not an existing folder, and puts the result in
  * `arguments.project_path` before calling the Inbox.
  */
-export function inboxToolCall(
+export const inboxToolCall = (
   input: unknown,
   tools: readonly InboxToolInfo[],
   filled: InboxFilledArguments
 ):
   | { name: string; arguments: Record<string, unknown>; projectPath?: string }
-  | { error: string } {
-  if (!input || typeof input !== "object" || Array.isArray(input)) {
+  | { error: string } => {
+  if (!isObject(input) || isList(input)) {
     return {
       error:
         "Invalid plannotator_inbox call: expected an object with an action.",
     };
   }
-  const { action, ...rest } = input as Record<string, unknown>;
+  const { action, ...rest } = input;
   const tool = tools.find((candidate) => candidate.name === action);
   if (!tool) {
     return {
-      error: `Invalid plannotator_inbox call: action must be one of ${tools.map((candidate) => candidate.name).join(", ")}${typeof action === "string" && (INBOX_TOOL_ACTIONS as readonly string[]).includes(action) ? ` (this Plannotator Inbox has no ${action}; update Plannotator for it)` : ""}.`,
+      error: `Invalid plannotator_inbox call: action must be one of ${tools.map((candidate) => candidate.name).join(", ")}${isToolAction(action) ? ` (this Plannotator Inbox has no ${action}; update Plannotator for it)` : ""}.`,
     };
   }
   const own = propertiesOf(tool);
@@ -359,10 +355,10 @@ export function inboxToolCall(
     }
     if (name === INBOX_AGENT_PROJECT_PATH && name in own) {
       const refusal = inboxProjectPathShapeRefusal(value);
-      if (refusal) {
+      if (refusal !== null) {
         return { error: `Invalid plannotator_inbox call: ${refusal}` };
       }
-      projectPath = value as string;
+      projectPath = typeof value === "string" ? value : undefined;
       continue;
     }
     if (!(name in own) || isFilled(name)) {
@@ -383,7 +379,7 @@ export function inboxToolCall(
   return projectPath === undefined
     ? { name: tool.name, arguments: args }
     : { name: tool.name, arguments: args, projectPath };
-}
+};
 
 /** An MCP `tools/call` result as the text the agent tool answers with: the text, then any structured content as JSON. */
 export const inboxToolResultText = (
@@ -392,41 +388,36 @@ export const inboxToolResultText = (
   text: string;
   isError: boolean;
 } => {
-  const value =
-    result && typeof result === "object"
-      ? (result as {
-          content?: unknown;
-          structuredContent?: unknown;
-          isError?: unknown;
-        })
-      : {};
-  const text = Array.isArray(value.content)
+  const value = isObject(result) ? result : {};
+  const text = isList(value.content)
     ? value.content
         .map((part) =>
-          part &&
-          typeof part === "object" &&
-          typeof (part as { text?: unknown }).text === "string"
-            ? (part as { text: string }).text
-            : ""
+          isObject(part) && typeof part.text === "string" ? part.text : ""
         )
-        .filter(Boolean)
+        .filter((part) => part !== "")
         .join("\n")
     : "";
-  const structured =
-    value.structuredContent && typeof value.structuredContent === "object"
-      ? `\n\n${JSON.stringify(value.structuredContent, null, 2)}`
-      : "";
+  const structured = isObject(value.structuredContent)
+    ? `\n\n${JSON.stringify(value.structuredContent, null, 2)}`
+    : "";
   return {
     text: `${text}${value.isError === true ? "" : structured}`.trim(),
     isError: value.isError === true,
   };
 };
 
+/** A JSON-RPC answer, as far as a connection reads it. */
+interface McpAnswer {
+  result?: unknown;
+  error?: { message?: string };
+}
+
+const isMcpAnswer = (value: unknown): value is McpAnswer =>
+  isObject(value) && ("result" in value || "error" in value);
+
 /** The JSON-RPC message in an MCP answer: a JSON body, or the `data:` lines of an SSE body. */
-export const mcpAnswerOf = (
-  text: string
-): { result?: unknown; error?: { message?: string } } | null => {
-  const candidates = /^\s*(event:|data:|:)/mu.test(text)
+export const mcpAnswerOf = (text: string): McpAnswer | null => {
+  const candidates = /^\s*(?:event:|data:|:)/mu.test(text)
     ? text
         .split(/\r?\n\r?\n/u)
         .map((block) =>
@@ -440,15 +431,8 @@ export const mcpAnswerOf = (
     : [text];
   for (const candidate of candidates) {
     try {
-      const value = JSON.parse(candidate) as {
-        result?: unknown;
-        error?: { message?: string };
-      };
-      if (
-        value &&
-        typeof value === "object" &&
-        ("result" in value || "error" in value)
-      ) {
+      const value: unknown = JSON.parse(candidate);
+      if (isMcpAnswer(value)) {
         return value;
       }
     } catch {
@@ -478,7 +462,7 @@ export const inboxRequestTooLargeMessage = (bytes?: number): string => {
 export const mcpAnswerOfResponse = (
   status: number,
   text: string
-): { result?: unknown; error?: { message?: string } } | null =>
+): McpAnswer | null =>
   mcpAnswerOf(text) ??
   (status === 413
     ? { error: { message: inboxRequestTooLargeMessage() } }
@@ -496,12 +480,13 @@ export interface InboxRegistryView {
 export const parseInboxRegistry = (
   text: string | null | undefined
 ): InboxRegistryView | null => {
-  if (!text) {
+  if (text === null || text === undefined || text === "") {
     return null;
   }
   try {
-    const value = JSON.parse(text) as Record<string, unknown>;
+    const value: unknown = JSON.parse(text);
     if (
+      isObject(value) &&
       value.v === 1 &&
       typeof value.pid === "number" &&
       typeof value.port === "number" &&
@@ -553,24 +538,19 @@ export interface InboxReplyCommand {
   redirected_from?: string | null;
 }
 
+const isReplyCommand = (command: unknown): command is InboxReplyCommand =>
+  isObject(command) &&
+  (command.type === "reply" || command.type === "message") &&
+  typeof command.id === "string" &&
+  typeof command.thread_id === "string" &&
+  typeof command.body === "string";
+
 export const parseInboxBridgeCommands = (text: string): InboxReplyCommand[] => {
   try {
-    const body = JSON.parse(text) as { commands?: unknown };
-    if (!Array.isArray(body.commands)) {
-      return [];
-    }
-    return body.commands.filter((command): command is InboxReplyCommand => {
-      if (!command || typeof command !== "object") {
-        return false;
-      }
-      const c = command as Record<string, unknown>;
-      return (
-        (c.type === "reply" || c.type === "message") &&
-        typeof c.id === "string" &&
-        typeof c.thread_id === "string" &&
-        typeof c.body === "string"
-      );
-    });
+    const body: unknown = JSON.parse(text);
+    return isObject(body) && isList(body.commands)
+      ? body.commands.filter(isReplyCommand)
+      : [];
   } catch {
     return [];
   }
@@ -619,7 +599,7 @@ export const inboxWakeText = (
   const asker =
     command.type !== "message" && typeof command.redirected_from === "string"
       ? command.redirected_from
-          .replaceAll(/[\u0000-\u001F\u007F-\u009F\s]+/gu, " ")
+          .replaceAll(/[\p{Cc}\s]+/gu, " ")
           .trim()
           .slice(0, INBOX_REDIRECTED_NAME_MAX)
           .trim()

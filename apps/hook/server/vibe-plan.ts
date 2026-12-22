@@ -27,7 +27,9 @@ import {
   realpathSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, dirname, resolve, sep } from "node:path";
+import nodePath from "node:path";
+
+import { hasText, isRecord } from "../hooks/mod/values";
 
 /** Freshness window for the mtime fallback: a plan older than this is treated
  * as stale (the session's write likely failed) and the gate fails open. */
@@ -35,19 +37,20 @@ export const PLAN_FRESHNESS_MS = 10 * 60 * 1000;
 
 const expandTilde = (p: string): string => {
   if (p.startsWith("~")) {
-    return join(homedir(), p.slice(1));
+    return nodePath.join(homedir(), p.slice(1));
   }
   return p;
 };
 
 /** Resolve the Vibe plans directory ($VIBE_HOME/plans, default ~/.vibe/plans). */
 export const resolveVibePlansDir = (vibeHomeOverride?: string): string => {
-  const vibeHome = vibeHomeOverride
-    ? expandTilde(vibeHomeOverride)
-    : process.env.VIBE_HOME
-      ? expandTilde(process.env.VIBE_HOME)
-      : join(homedir(), ".vibe");
-  return join(vibeHome, "plans");
+  const configured = hasText(vibeHomeOverride)
+    ? vibeHomeOverride
+    : process.env.VIBE_HOME;
+  const vibeHome = hasText(configured)
+    ? expandTilde(configured)
+    : nodePath.join(homedir(), ".vibe");
+  return nodePath.join(vibeHome, "plans");
 };
 
 /**
@@ -57,7 +60,7 @@ export const resolveVibePlansDir = (vibeHomeOverride?: string): string => {
  * cannot be realpath'd (missing, unreadable) falls back to its resolved form.
  */
 const canonicalDir = (dir: string): string => {
-  const resolved = resolve(dir);
+  const resolved = nodePath.resolve(dir);
   try {
     return realpathSync(resolved);
   } catch {
@@ -69,7 +72,7 @@ const isInsidePlansDir = (filePath: string, plansDir: string): boolean => {
   if (!filePath.endsWith(".md")) {
     return false;
   }
-  return canonicalDir(dirname(filePath)) === canonicalDir(plansDir);
+  return canonicalDir(nodePath.dirname(filePath)) === canonicalDir(plansDir);
 };
 
 /**
@@ -99,29 +102,27 @@ export const findVibePlanInTranscript = (
 
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]?.trim();
-    if (!line) {
+    if (!hasText(line)) {
       continue;
     }
-    let entry: any;
+    let entry: unknown;
     try {
       entry = JSON.parse(line);
     } catch {
       continue;
     }
-    if (entry?.role !== "tool") {
+    if (!isRecord(entry) || entry.role !== "tool") {
       continue;
     }
-    const output = entry?.tool_result?.output;
-    if (!output || typeof output !== "object") {
+    const output = isRecord(entry.tool_result)
+      ? entry.tool_result.output
+      : undefined;
+    if (!isRecord(output)) {
       continue;
     }
-    const target: string | undefined =
-      typeof output.file_path === "string"
-        ? output.file_path
-        : typeof output.file === "string"
-          ? output.file
-          : undefined;
-    if (!target) {
+    const target =
+      typeof output.file_path === "string" ? output.file_path : output.file;
+    if (!hasText(target)) {
       continue;
     }
     if (!isInsidePlansDir(target, plansDir)) {
@@ -168,7 +169,7 @@ export const findNewestVibePlan = (opts?: {
   let newestMtime = -1;
   for (const f of mdFiles) {
     try {
-      const mtime = statSync(join(plansDir, f)).mtimeMs;
+      const mtime = statSync(nodePath.join(plansDir, f)).mtimeMs;
       if (mtime > newestMtime) {
         newestMtime = mtime;
         newestFile = f;
@@ -178,10 +179,10 @@ export const findNewestVibePlan = (opts?: {
     }
   }
 
-  if (!newestFile) {
+  if (!hasText(newestFile)) {
     return null;
   }
-  const planPath = join(plansDir, newestFile);
+  const planPath = nodePath.join(plansDir, newestFile);
   if ((opts?.now ?? Date.now()) - newestMtime > PLAN_FRESHNESS_MS) {
     // Stale: the plan predates the freshness window, so the current session's
     // write likely failed. Do not review a yesterday-plan as current.
@@ -212,9 +213,9 @@ export const resolveLatestVibePlan = (opts?: {
   transcriptPath?: string;
   now?: number;
 }): string | null => {
-  if (opts?.transcriptPath) {
+  if (hasText(opts?.transcriptPath)) {
     const pinned = findVibePlanInTranscript(opts.transcriptPath, opts);
-    if (pinned) {
+    if (hasText(pinned)) {
       try {
         return readFileSync(pinned, "utf-8");
       } catch {

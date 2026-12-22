@@ -15,7 +15,9 @@
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { hasText, isRecord } from "../hooks/mod/values";
 
 // --- Types ---
 
@@ -58,6 +60,12 @@ export interface GetLatestCodexPlanOptions {
   stopHookActive?: boolean;
 }
 
+/** The Stop payload is untrusted JSON, so a named turn may be any value. */
+export interface CodexStopPlanOptions {
+  turnId?: unknown;
+  stopHookActive?: boolean;
+}
+
 export type CodexStopSkipReason = "missing-turn-id" | "missing-turn-marker";
 
 export interface CodexStopPlanLookup {
@@ -77,7 +85,7 @@ export interface CodexStopPlanLookup {
 
 const TURN_START_TYPES = new Set(["task_started", "turn_started"]);
 const TURN_COMPLETE_TYPES = new Set(["task_complete", "turn_completed"]);
-const PROPOSED_PLAN_RE = /<proposed_plan>([\s\S]*?)<\/proposed_plan>/giu;
+const PROPOSED_PLAN_RE = /<proposed_plan>(?<plan>[\s\S]*?)<\/proposed_plan>/giu;
 
 // --- Rollout File Discovery ---
 
@@ -89,13 +97,23 @@ const PROPOSED_PLAN_RE = /<proposed_plan>([\s\S]*?)<\/proposed_plan>/giu;
  * in session-log.ts. (#852)
  */
 const codexHome = (): string =>
-  process.env.CODEX_HOME || join(homedir(), ".codex");
+  hasText(process.env.CODEX_HOME)
+    ? process.env.CODEX_HOME
+    : nodePath.join(homedir(), ".codex");
 
 const mtimeMs = (path: string): number => {
   try {
     return statSync(path).mtimeMs;
   } catch {
     return 0;
+  }
+};
+
+const isDir = (path: string): boolean => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
   }
 };
 
@@ -115,36 +133,36 @@ const mtimeMs = (path: string): number => {
  * Scans $CODEX_HOME/sessions/ (default ~/.codex/sessions/).
  */
 export const findCodexRolloutsByThreadId = (threadId: string): string[] => {
-  const sessionsDir = join(codexHome(), "sessions");
+  const sessionsDir = nodePath.join(codexHome(), "sessions");
 
   try {
     const matches: string[] = [];
 
     // Walk YYYY/MM/DD directories in reverse order (most recent first)
-    const years = readdirSync(sessionsDir).sort().reverse();
+    const years = readdirSync(sessionsDir).toSorted().toReversed();
     for (const year of years) {
-      const yearDir = join(sessionsDir, year);
+      const yearDir = nodePath.join(sessionsDir, year);
       if (!isDir(yearDir)) {
         continue;
       }
 
-      const months = readdirSync(yearDir).sort().reverse();
+      const months = readdirSync(yearDir).toSorted().toReversed();
       for (const month of months) {
-        const monthDir = join(yearDir, month);
+        const monthDir = nodePath.join(yearDir, month);
         if (!isDir(monthDir)) {
           continue;
         }
 
-        const days = readdirSync(monthDir).sort().reverse();
+        const days = readdirSync(monthDir).toSorted().toReversed();
         for (const day of days) {
-          const dayDir = join(monthDir, day);
+          const dayDir = nodePath.join(monthDir, day);
           if (!isDir(dayDir)) {
             continue;
           }
 
           for (const file of readdirSync(dayDir)) {
             if (file.endsWith(".jsonl") && file.includes(threadId)) {
-              matches.push(join(dayDir, file));
+              matches.push(nodePath.join(dayDir, file));
             }
           }
         }
@@ -153,7 +171,7 @@ export const findCodexRolloutsByThreadId = (threadId: string): string[] => {
 
     // Newest first by mtime; the filename carries the same timestamp, so a
     // filename comparison breaks ties and covers a failed stat.
-    return matches.sort((a, b) => {
+    return matches.toSorted((a, b) => {
       const byMtime = mtimeMs(b) - mtimeMs(a);
       return byMtime === 0 ? b.localeCompare(a) : byMtime;
     });
@@ -170,15 +188,11 @@ export const findCodexRolloutsByThreadId = (threadId: string): string[] => {
 export const findCodexRolloutByThreadId = (threadId: string): string | null =>
   findCodexRolloutsByThreadId(threadId)[0] ?? null;
 
-function isDir(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
 // --- Message Extraction ---
+
+/** A rollout line; what its fields hold is checked where they are read. */
+const isRolloutEntry = (value: unknown): value is RolloutEntry =>
+  isRecord(value);
 
 const parseRolloutEntries = (rolloutPath: string): RolloutEntry[] => {
   const content = readFileSync(rolloutPath, "utf-8");
@@ -191,7 +205,8 @@ const parseRolloutEntries = (rolloutPath: string): RolloutEntry[] => {
     .filter(Boolean)
     .flatMap((line) => {
       try {
-        return [JSON.parse(line) as RolloutEntry];
+        const entry: unknown = JSON.parse(line);
+        return isRolloutEntry(entry) ? [entry] : [];
       } catch {
         return [];
       }
@@ -228,8 +243,8 @@ const getMessageText = (
 
 const extractLastProposedPlan = (text: string): string | null => {
   const matches = [...text.matchAll(PROPOSED_PLAN_RE)];
-  const latest = matches.at(-1)?.[1]?.trim();
-  return latest || null;
+  const latest = matches.at(-1)?.groups?.plan?.trim();
+  return hasText(latest) ? latest : null;
 };
 
 const findLastIndex = (
@@ -251,7 +266,7 @@ const findLastIndex = (
  */
 const isTurnMarker = (entry: RolloutEntry): boolean =>
   (entry.type === "event_msg" &&
-    TURN_START_TYPES.has(entry.payload?.type || "")) ||
+    TURN_START_TYPES.has(entry.payload?.type ?? "")) ||
   entry.type === "turn_context";
 
 const getTurnId = (entry: RolloutEntry): string | null => {
@@ -290,7 +305,7 @@ const findLatestRolloutTurnId = (entries: RolloutEntry[]): string | null => {
       continue;
     }
     const turnId = getTurnId(entry);
-    if (turnId) {
+    if (hasText(turnId)) {
       return turnId;
     }
   }
@@ -302,7 +317,7 @@ const findActiveTurnStartIndex = (entries: RolloutEntry[]): number => {
     entries,
     (entry) =>
       entry.type === "event_msg" &&
-      TURN_START_TYPES.has(entry.payload?.type || "")
+      TURN_START_TYPES.has(entry.payload?.type ?? "")
   );
   if (latestTurnStart === -1) {
     return -1;
@@ -312,7 +327,7 @@ const findActiveTurnStartIndex = (entries: RolloutEntry[]): number => {
     entries,
     (entry) =>
       entry.type === "event_msg" &&
-      TURN_COMPLETE_TYPES.has(entry.payload?.type || "")
+      TURN_COMPLETE_TYPES.has(entry.payload?.type ?? "")
   );
   return latestTurnStart > latestTurnComplete ? latestTurnStart : -1;
 };
@@ -329,7 +344,7 @@ const isHookPromptMessage = (entry: RolloutEntry): boolean => {
   }
 
   const messageText = getMessageText(entry, ["input_text"]);
-  return !!messageText?.includes("<hook_prompt");
+  return messageText?.includes("<hook_prompt") === true;
 };
 
 const findLastHookPromptIndex = (
@@ -422,7 +437,7 @@ const getAssistantProposedPlanText = (entry: RolloutEntry): string | null => {
   }
 
   const messageText = getMessageText(entry, ["output_text"]);
-  if (!messageText) {
+  if (!hasText(messageText)) {
     return null;
   }
 
@@ -436,7 +451,7 @@ export const logCodexStopSkip = (
     write?: (message: string) => void;
   } = {}
 ): void => {
-  if (!opts.debug) {
+  if (!hasText(opts.debug)) {
     return;
   }
   const detail =
@@ -482,13 +497,13 @@ const collectPlanCandidates = (
     if (isTurnMarker(entry)) {
       // A `turn_context` line may omit the id; those keep the active turn.
       const boundaryTurnId = getTurnId(entry);
-      if (boundaryTurnId) {
+      if (hasText(boundaryTurnId)) {
         activeTurnId = boundaryTurnId;
       }
     }
 
     const planItemText = getPlanItemText(entry, turnId);
-    if (planItemText) {
+    if (hasText(planItemText)) {
       candidates.push({ index: i, text: planItemText, source: "plan-item" });
     }
 
@@ -496,7 +511,7 @@ const collectPlanCandidates = (
     // its own, so it counts only while the scan is inside the named turn.
     const assistantPlanText =
       activeTurnId === turnId ? getAssistantProposedPlanText(entry) : null;
-    if (assistantPlanText) {
+    if (hasText(assistantPlanText)) {
       candidates.push({
         index: i,
         text: assistantPlanText,
@@ -511,14 +526,14 @@ const collectPlanCandidates = (
 const pickLatestPreferredPlan = (
   candidates: CodexPlanCandidate[]
 ): CodexPlanCandidate | null => {
-  const latestPlanItem = [...candidates]
-    .reverse()
-    .find((candidate) => candidate.source === "plan-item");
+  const latestPlanItem = candidates.findLast(
+    (candidate) => candidate.source === "plan-item"
+  );
   if (latestPlanItem) {
     return latestPlanItem;
   }
 
-  return candidates.at(-1) || null;
+  return candidates.at(-1) ?? null;
 };
 
 /**
@@ -536,9 +551,8 @@ export const getLastCodexMessage = (
   options: GetLastCodexMessageOptions = {}
 ): { text: string } | null => {
   const entries = parseRolloutEntries(rolloutPath);
-  const activeTurnStart = options.beforeActiveTurn
-    ? findActiveTurnStartIndex(entries)
-    : -1;
+  const activeTurnStart =
+    options.beforeActiveTurn === true ? findActiveTurnStartIndex(entries) : -1;
   const endIndex =
     activeTurnStart === -1 ? entries.length - 1 : activeTurnStart - 1;
 
@@ -556,7 +570,7 @@ export const getLastCodexMessage = (
     }
 
     const messageText = getMessageText(entry, ["output_text"]);
-    if (messageText) {
+    if (hasText(messageText)) {
       return { text: messageText };
     }
   }
@@ -587,9 +601,8 @@ export const getRecentCodexMessages = (
     return [];
   }
   const entries = parseRolloutEntries(rolloutPath);
-  const activeTurnStart = options.beforeActiveTurn
-    ? findActiveTurnStartIndex(entries)
-    : -1;
+  const activeTurnStart =
+    options.beforeActiveTurn === true ? findActiveTurnStartIndex(entries) : -1;
   const endIndex =
     activeTurnStart === -1 ? entries.length - 1 : activeTurnStart - 1;
 
@@ -610,7 +623,7 @@ export const getRecentCodexMessages = (
     }
 
     const text = getMessageText(entry, ["output_text"]);
-    if (!text) {
+    if (!hasText(text)) {
       continue;
     }
     // Codex doesn't expose a stable message id in the rollout format we read,
@@ -623,91 +636,6 @@ export const getRecentCodexMessages = (
   }
   return messages;
 };
-
-/**
- * Extract the latest Codex plan from a rollout file.
- *
- * Primary source: persisted completed TurnItem::Plan events.
- * Fallback source: raw assistant response_item messages that still contain a
- * <proposed_plan> block in the rollout transcript.
- *
- * When stopHookActive is true, this only returns a changed post-feedback plan,
- * measured across the boundary the previous blocking Stop left in the turn (a
- * `<hook_prompt>` user message on Codex >= 0.117, a developer-role message on
- * the rollout-fallback path that serves Codex < 0.117):
- * - no plan after that boundary => null
- * - identical plan after that boundary => null
- *
- * The turn comes from options.turnId, or from the rollout's own turn markers
- * when the Stop payload carried no `turn_id` field, and must be anchored in the
- * file: see resolveCodexStopPlan, which this thin wrapper drops the reason from.
- */
-export const getLatestCodexPlan = (
-  rolloutPath: string,
-  options: GetLatestCodexPlanOptions = {}
-): CodexPlanResult | null => resolveCodexStopPlan(rolloutPath, options).plan;
-
-/**
- * The Stop hook's single entry point: the plan to review, plus the reason no
- * plan was looked for. Reads and parses the rollout at most once — the hook
- * needs both answers and the file is the whole session transcript.
- */
-export function resolveCodexStopPlan(
-  rolloutPath: string,
-  options: GetLatestCodexPlanOptions = {}
-): CodexStopPlanLookup {
-  // A payload that NAMES a turn but names it unusably — blank, or any
-  // non-string a foreign/untyped caller hands through — is truncated or
-  // foreign, not an old Codex: fail closed before the file is read, so stale
-  // plan content is never even loaded. Keyed on the field being present,
-  // because an absent field is the old-Codex shape handled below. The
-  // non-string coercion lives here rather than only at the call site so the
-  // module fails closed for every caller instead of throwing at `.trim()`.
-  const rawTurnId: unknown = options.turnId;
-  const payloadTurnId =
-    rawTurnId === undefined
-      ? undefined
-      : typeof rawTurnId === "string"
-        ? rawTurnId.trim()
-        : "";
-  if (rawTurnId !== undefined && !payloadTurnId) {
-    return { plan: null, skipReason: "missing-turn-id" };
-  }
-
-  const entries = parseRolloutEntries(rolloutPath);
-
-  // Codex only added `turn_id` to the Stop payload in rust-v0.117.0
-  // (rust-v0.116.0-alpha.12); rust-v0.114.0/0.115.0/0.116.0 ship the hooks
-  // engine and send a Stop payload without the field. Their rollouts still
-  // record the turn id on every turn marker (`TurnContext::to_turn_context_item`
-  // writes `turn_id: Some(sub_id)`), so derive the current turn from the file
-  // rather than failing closed and silently disabling plan review there.
-  const turnId = payloadTurnId ?? findLatestRolloutTurnId(entries);
-  if (!turnId) {
-    return { plan: null, skipReason: "missing-turn-marker" };
-  }
-
-  // The named turn must be anchored in THIS rollout file. Without an anchor,
-  // every plan in the file belongs to some other turn — the normal shape of an
-  // older segment of a split thread, which routinely ends with an
-  // already-decided plan that must not be reopened.
-  const turnStartIndex = findTurnStartIndex(entries, turnId);
-  if (turnStartIndex === -1) {
-    return { plan: null, skipReason: "missing-turn-marker" };
-  }
-
-  return {
-    plan: findPlanInTurn(entries, turnStartIndex, turnId, {
-      stopHookActive: !!options.stopHookActive,
-      // Only the rollout-fallback path (a Stop payload with no `turn_id`, i.e.
-      // Codex < 0.117) accepts the developer-role continuation boundary, so
-      // every Codex that sends `turn_id` keeps byte-identical behaviour.
-      allowDeveloperBoundary: payloadTurnId === undefined,
-    }),
-    skipReason: null,
-    ...(payloadTurnId ? {} : { fallbackTurnId: turnId }),
-  };
-}
 
 const normalizePlan = (text: string): string =>
   text.replaceAll("\r\n", "\n").trim();
@@ -754,12 +682,12 @@ const planChangedAcrossBoundary = (
   return toPlanResult(latestAfter);
 };
 
-function findPlanInTurn(
+const findPlanInTurn = (
   entries: RolloutEntry[],
   turnStartIndex: number,
   turnId: string,
   options: { stopHookActive: boolean; allowDeveloperBoundary: boolean }
-): CodexPlanResult | null {
+): CodexPlanResult | null => {
   const candidates = collectPlanCandidates(entries, turnStartIndex, turnId);
   if (candidates.length === 0) {
     return null;
@@ -788,4 +716,85 @@ function findPlanInTurn(
   }
 
   return toPlanResult(pickLatestPreferredPlan(candidates));
-}
+};
+
+/**
+ * The Stop hook's single entry point: the plan to review, plus the reason no
+ * plan was looked for. Reads and parses the rollout at most once — the hook
+ * needs both answers and the file is the whole session transcript.
+ */
+export const resolveCodexStopPlan = (
+  rolloutPath: string,
+  options: CodexStopPlanOptions = {}
+): CodexStopPlanLookup => {
+  // A payload that NAMES a turn but names it unusably — blank, or any
+  // non-string a foreign/untyped caller hands through — is truncated or
+  // foreign, not an old Codex: fail closed before the file is read, so stale
+  // plan content is never even loaded. Keyed on the field being present,
+  // because an absent field is the old-Codex shape handled below. The
+  // non-string coercion lives here rather than only at the call site so the
+  // module fails closed for every caller instead of throwing at `.trim()`.
+  const rawTurnId = options.turnId;
+  const namedTurnId = typeof rawTurnId === "string" ? rawTurnId.trim() : "";
+  const payloadTurnId = rawTurnId === undefined ? undefined : namedTurnId;
+  if (rawTurnId !== undefined && !hasText(payloadTurnId)) {
+    return { plan: null, skipReason: "missing-turn-id" };
+  }
+
+  const entries = parseRolloutEntries(rolloutPath);
+
+  // Codex only added `turn_id` to the Stop payload in rust-v0.117.0
+  // (rust-v0.116.0-alpha.12); rust-v0.114.0/0.115.0/0.116.0 ship the hooks
+  // engine and send a Stop payload without the field. Their rollouts still
+  // record the turn id on every turn marker (`TurnContext::to_turn_context_item`
+  // writes `turn_id: Some(sub_id)`), so derive the current turn from the file
+  // rather than failing closed and silently disabling plan review there.
+  const turnId = payloadTurnId ?? findLatestRolloutTurnId(entries);
+  if (!hasText(turnId)) {
+    return { plan: null, skipReason: "missing-turn-marker" };
+  }
+
+  // The named turn must be anchored in THIS rollout file. Without an anchor,
+  // every plan in the file belongs to some other turn — the normal shape of an
+  // older segment of a split thread, which routinely ends with an
+  // already-decided plan that must not be reopened.
+  const turnStartIndex = findTurnStartIndex(entries, turnId);
+  if (turnStartIndex === -1) {
+    return { plan: null, skipReason: "missing-turn-marker" };
+  }
+
+  return {
+    plan: findPlanInTurn(entries, turnStartIndex, turnId, {
+      stopHookActive: options.stopHookActive === true,
+      // Only the rollout-fallback path (a Stop payload with no `turn_id`, i.e.
+      // Codex < 0.117) accepts the developer-role continuation boundary, so
+      // every Codex that sends `turn_id` keeps byte-identical behaviour.
+      allowDeveloperBoundary: payloadTurnId === undefined,
+    }),
+    skipReason: null,
+    ...(hasText(payloadTurnId) ? {} : { fallbackTurnId: turnId }),
+  };
+};
+
+/**
+ * Extract the latest Codex plan from a rollout file.
+ *
+ * Primary source: persisted completed TurnItem::Plan events.
+ * Fallback source: raw assistant response_item messages that still contain a
+ * <proposed_plan> block in the rollout transcript.
+ *
+ * When stopHookActive is true, this only returns a changed post-feedback plan,
+ * measured across the boundary the previous blocking Stop left in the turn (a
+ * `<hook_prompt>` user message on Codex >= 0.117, a developer-role message on
+ * the rollout-fallback path that serves Codex < 0.117):
+ * - no plan after that boundary => null
+ * - identical plan after that boundary => null
+ *
+ * The turn comes from options.turnId, or from the rollout's own turn markers
+ * when the Stop payload carried no `turn_id` field, and must be anchored in the
+ * file: see resolveCodexStopPlan, which this thin wrapper drops the reason from.
+ */
+export const getLatestCodexPlan = (
+  rolloutPath: string,
+  options: GetLatestCodexPlanOptions = {}
+): CodexPlanResult | null => resolveCodexStopPlan(rolloutPath, options).plan;

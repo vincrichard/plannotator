@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { required } from "../../testing/helpers";
 import { PlannotatorMod } from "./controller";
 import { fakeHost } from "./testing/fake-host";
 import type { FakeHost, RunCall } from "./testing/fake-host";
+import { inOrder } from "./values";
 
 // The failure these guard (a real report): an approval for
 // releases-2026-10-04/QUESTIONS.md arrived as "Plannotator: QUESTIONS.md —
@@ -16,7 +18,7 @@ const OLD = "/work/releases-2026-09-20/QUESTIONS.md";
 const isLaunch = (call: RunCall): boolean =>
   call.argv[0] === "/bin/sh" && call.argv[3] === "plannotator-launch";
 
-const dirOf = (call: RunCall): string => call.argv[4];
+const dirOf = (call: RunCall): string => required(call.argv[4]);
 
 /** The CLI comes up for each launch on its own port, naming `targets[i]` (or nothing: an older CLI). */
 const serve = (
@@ -30,20 +32,23 @@ const serve = (
       return { exitCode: 0, stdout: `${cwd}\n`, stderr: "" };
     }
     if (!isLaunch(call)) {
-      return;
+      return null;
     }
     const target = targets[index];
     const port = 4000 + index;
     index += 1;
     host.files.set(
       `${dirOf(call)}/ready`,
-      `${JSON.stringify({ url: `http://localhost:${port}`, isRemote: false, port, ...(target ? { target } : {}) })}\n`
+      `${JSON.stringify({ url: `http://localhost:${port}`, isRemote: false, port, ...(target === undefined ? {} : { target }) })}\n`
     );
-    return;
+    return null;
   };
 };
 
 const launches = (host: FakeHost): RunCall[] => host.runs.filter(isLaunch);
+
+const launchAt = (host: FakeHost, index: number): RunCall =>
+  required(launches(host)[index]);
 
 const decide = (
   host: FakeHost,
@@ -87,7 +92,8 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
     expect(host.statuses.at(-1)).toContain("releases-2026-09-20/QUESTIONS.md");
     expect(host.statuses.at(-1)).toContain("releases-2026-10-04/QUESTIONS.md");
 
-    const [oldLaunch, newLaunch] = launches(host);
+    const oldLaunch = launchAt(host, 0);
+    const newLaunch = launchAt(host, 1);
     decide(host, oldLaunch, {
       surface: "annotate",
       decision: "annotated",
@@ -102,7 +108,7 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
     expect(host.submits).toHaveLength(2);
     expect(host.submits[0]).toContain(`Target: ${OLD}`);
     // The bare approval: the heading names the right file in full, and never the other one.
-    const approval = host.submits[1];
+    const approval = required(host.submits[1]);
     expect(approval.split("\n")[0]).toContain(
       "releases-2026-10-04/QUESTIONS.md"
     );
@@ -122,7 +128,7 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
       gate: true,
     });
     expect("text" in opened && opened.text).toContain(`Target: ${NEW}`);
-    decide(host, launches(host)[0], APPROVED);
+    decide(host, launchAt(host, 0), APPROVED);
     await host.tick();
 
     expect(host.submits[0]).toContain(`Target: ${NEW}`);
@@ -132,7 +138,8 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
   // The CLI may find a bare or relative name elsewhere in the project, so the
   // mod must not assert a path it only guessed: no Target line beats a wrong one.
   test("an older CLI with a relative or bare name: no guessed Target line, in the opened text or the decision", async () => {
-    for (const word of ["releases-2026-10-04/QUESTIONS.md", "QUESTIONS.md"]) {
+    const words = ["releases-2026-10-04/QUESTIONS.md", "QUESTIONS.md"];
+    await inOrder(words, async (word) => {
       const host = fakeHost();
       serve(host, [undefined]);
       const mod = new PlannotatorMod(host, SESSION);
@@ -143,10 +150,10 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
         gate: true,
       });
       expect("text" in opened && opened.text).not.toContain("Target:");
-      decide(host, launches(host)[0], APPROVED);
+      decide(host, launchAt(host, 0), APPROVED);
       await host.tick();
       expect(host.submits[0]).not.toContain("Target:");
-    }
+    });
   });
 
   test("review prose is never read as a directory; a review with no words names the session directory", async () => {
@@ -156,7 +163,8 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
 
     await mod.runCommand("review", "please look at the auth changes");
     await mod.runCommand("review", "");
-    const [prose, bare] = launches(host);
+    const prose = launchAt(host, 0);
+    const bare = launchAt(host, 1);
     decide(host, prose, {
       surface: "review",
       decision: "annotated",
@@ -185,7 +193,7 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
       action: "review",
       target: "https://github.com/o/r/pull/12",
     });
-    decide(host, launches(host)[0], {
+    decide(host, launchAt(host, 0), {
       surface: "review",
       decision: "annotated",
       message: "fix the handler",
@@ -218,7 +226,7 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
 
     const second = new PlannotatorMod(host, SESSION);
     await second.restore();
-    decide(host, launches(host)[1], APPROVED);
+    decide(host, launchAt(host, 1), APPROVED);
     await host.tick();
     await host.tick();
 
@@ -240,7 +248,7 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
       target: "releases-2026-10-04/QUESTIONS.md",
       gate: true,
     });
-    decide(host, launches(host)[0], { ...APPROVED, target: OLD });
+    decide(host, launchAt(host, 0), { ...APPROVED, target: OLD });
     await host.tick();
 
     expect(host.submits[0]).toContain(`Target: ${OLD}`);
@@ -255,11 +263,11 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
 
     const opened = await mod.runTool({ action: "annotate", target: NEW });
 
-    const id = /Session: (pn-[0-9a-f]{6})/u.exec(
+    const id = /Session: (?<id>pn-[0-9a-f]{6})/u.exec(
       "text" in opened ? opened.text : ""
-    )?.[1];
+    )?.groups?.id;
     expect(id).toBeDefined();
-    expect(launches(host)[0]?.env?.PLANNOTATOR_HOST_REVIEW_ID).toBe(id);
+    expect(launchAt(host, 0).env?.PLANNOTATOR_HOST_REVIEW_ID).toBe(id);
   });
 });
 
@@ -277,7 +285,7 @@ describe("subjects come from what the CLI opened", () => {
     expect(reply).not.toContain("2 files");
     expect(host.statuses.at(-1)).toBe("a.md · waiting for you");
 
-    decide(host, launches(host)[0], {
+    decide(host, launchAt(host, 0), {
       surface: "annotate",
       decision: "annotated",
       message: "fix it",

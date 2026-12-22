@@ -11,14 +11,15 @@ import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
-  readFileSync,
   writeFileSync,
   rmSync,
   utimesSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { hasText } from "../hooks/mod/values";
+import { parseRecord, required } from "../testing/helpers";
 import {
   parseSessionLog,
   isHumanPrompt,
@@ -32,7 +33,6 @@ import {
   findClaudeSessionLogById,
   projectSlugFromCwd,
   findSessionLogsByAncestorWalk,
-  findSessionLogsForCwd,
   getAncestorPids,
   normalizeCwdForCompare,
   parseProcessTableCsv,
@@ -140,7 +140,7 @@ const userToolResult = (toolUseId: string, output: string): string =>
   });
 
 /** Progress entry (sub-agent noise) */
-const progress = (subtype: string = "agent_progress"): string =>
+const progress = (subtype = "agent_progress"): string =>
   JSON.stringify({
     type: "progress",
     data: { type: subtype },
@@ -149,7 +149,7 @@ const progress = (subtype: string = "agent_progress"): string =>
   });
 
 /** System entry (hook summary, etc.) */
-const systemEntry = (subtype: string = "stop_hook_summary"): string =>
+const systemEntry = (subtype = "stop_hook_summary"): string =>
   JSON.stringify({
     type: "system",
     subtype,
@@ -187,7 +187,7 @@ const linkChain = (
 ): string[] => {
   let previous = parentUuid;
   return lines.map((line) => {
-    const entry = JSON.parse(line);
+    const entry = parseRecord(line);
     if (typeof entry.uuid !== "string") {
       return JSON.stringify(entry);
     }
@@ -204,7 +204,7 @@ const tailUuid = (lines: string[]): string => {
     if (line === undefined) {
       continue;
     }
-    const entry = JSON.parse(line);
+    const entry = parseRecord(line);
     if (typeof entry.uuid === "string") {
       return entry.uuid;
     }
@@ -243,7 +243,7 @@ const droidMessage = (
   const message = {
     role,
     content: [{ type: "text", text }],
-    ...(opts.visibility && opts.visibilityPlacement !== "entry"
+    ...(hasText(opts.visibility) && opts.visibilityPlacement !== "entry"
       ? { visibility: opts.visibility }
       : {}),
   };
@@ -252,10 +252,92 @@ const droidMessage = (
     id,
     timestamp: new Date().toISOString(),
     message,
-    ...(opts.visibility && opts.visibilityPlacement === "entry"
+    ...(hasText(opts.visibility) && opts.visibilityPlacement === "entry"
       ? { visibility: opts.visibility }
       : {}),
   });
+};
+
+/** One transcript line as the parser reads it. */
+const entryOf = (line: string): SessionLogEntry =>
+  required(parseSessionLog(line)[0]);
+
+/** Build an isolated sessions + projects dir under tmpdir for a test. */
+const makeTempDirs = (
+  label: string
+): {
+  sessionsDir: string;
+  projectsDir: string;
+  cleanup: () => void;
+} => {
+  const base = nodePath.join(
+    tmpdir(),
+    `plannotator-resolver-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
+  const sessionsDir = nodePath.join(base, "sessions");
+  const projectsDir = nodePath.join(base, "projects");
+  mkdirSync(sessionsDir, { recursive: true });
+  mkdirSync(projectsDir, { recursive: true });
+  return {
+    sessionsDir,
+    projectsDir,
+    cleanup: () => {
+      rmSync(base, { recursive: true, force: true });
+    },
+  };
+};
+
+/** Create a session jsonl for a given cwd + sessionId. */
+const writeSessionLog = (
+  projectsDir: string,
+  cwd: string,
+  sessionId: string,
+  content = '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"hi"}]}}\n'
+): string => {
+  const slug = cwd.replaceAll(/[^a-zA-Z0-9-]/gu, "-");
+  const dir = nodePath.join(projectsDir, slug);
+  mkdirSync(dir, { recursive: true });
+  const path = nodePath.join(dir, `${sessionId}.jsonl`);
+  writeFileSync(path, content);
+  return path;
+};
+
+const rewoundLog = () =>
+  buildRewoundLog({
+    kept: [
+      userPrompt("are the remotes named weirdly?"),
+      assistantText(
+        "msg_target",
+        "They're inverted from the GitHub convention."
+      ),
+    ],
+    abandoned: [
+      userPrompt("nah, use the standard convention"),
+      assistantText("msg_orphan", "Pushed. All three are on 68c1291c."),
+    ],
+    resumed: [userPrompt("/plannotator-last")],
+  });
+
+// A compact boundary is written with `parentUuid: null`, so it is a tree
+// root: the active branch stops there and pre-compaction entries are cut.
+const compactedLog = () => {
+  const preCompact = linkChain([
+    userPrompt("early question"),
+    assistantText("msg_pre", "Pre-compaction answer"),
+  ]);
+  const boundary = JSON.stringify({
+    type: "system",
+    subtype: "compact_boundary",
+    uuid: "u-compact",
+    parentUuid: null,
+  });
+  const postPrompt = JSON.stringify({
+    type: "user",
+    message: { role: "user", content: "/plannotator-last" },
+    uuid: "u-after",
+    parentUuid: "u-compact",
+  });
+  return [...preCompact, boundary, postPrompt].join("\n");
 };
 
 // --- Tests ---
@@ -328,31 +410,29 @@ describe("projectSlugFromCwd", () => {
 
 describe("isHumanPrompt", () => {
   test("identifies human prompt (string content)", () => {
-    const entry = JSON.parse(userPrompt("hello"));
+    const entry = entryOf(userPrompt("hello"));
     expect(isHumanPrompt(entry)).toBe(true);
   });
 
   test("rejects tool result (array content)", () => {
-    const entry = JSON.parse(userToolResult("toolu_123", "output"));
+    const entry = entryOf(userToolResult("toolu_123", "output"));
     expect(isHumanPrompt(entry)).toBe(false);
   });
 
   test("rejects assistant entries", () => {
-    const entry = JSON.parse(assistantText("msg_1", "hello"));
+    const entry = entryOf(assistantText("msg_1", "hello"));
     expect(isHumanPrompt(entry)).toBe(false);
   });
 
   test("accepts visible Droid user messages", () => {
-    const entry = JSON.parse(
-      droidMessage("m_user", "user", "real human prompt")
-    );
+    const entry = entryOf(droidMessage("m_user", "user", "real human prompt"));
     expect(isHumanPrompt(entry)).toBe(true);
   });
 
   test("accepts Droid messages with visible transcript visibility", () => {
     expect(
       isHumanPrompt(
-        JSON.parse(
+        entryOf(
           droidMessage("m_both", "user", "visible to both", {
             visibility: "both",
           })
@@ -361,7 +441,7 @@ describe("isHumanPrompt", () => {
     ).toBe(true);
     expect(
       isHumanPrompt(
-        JSON.parse(
+        entryOf(
           droidMessage("m_user_only", "user", "visible to user", {
             visibility: "user_only",
           })
@@ -373,12 +453,12 @@ describe("isHumanPrompt", () => {
   test("rejects Droid system reminders and command notifications", () => {
     expect(
       isHumanPrompt(
-        JSON.parse(droidMessage("m_sys", "user", "<system-reminder>\ninternal"))
+        entryOf(droidMessage("m_sys", "user", "<system-reminder>\ninternal"))
       )
     ).toBe(false);
     expect(
       isHumanPrompt(
-        JSON.parse(
+        entryOf(
           droidMessage(
             "m_note",
             "user",
@@ -390,14 +470,14 @@ describe("isHumanPrompt", () => {
   });
 
   test("rejects hidden Droid user messages", () => {
-    const entry = JSON.parse(
+    const entry = entryOf(
       droidMessage("m_hidden", "user", "hidden", { visibility: "llm_only" })
     );
     expect(isHumanPrompt(entry)).toBe(false);
   });
 
   test("rejects hidden Droid user messages with top-level visibility", () => {
-    const entry = JSON.parse(
+    const entry = entryOf(
       droidMessage("m_hidden_top", "user", "hidden", {
         visibility: "llm_only",
         visibilityPlacement: "entry",
@@ -461,7 +541,7 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Simple response");
+    expect(required(result).text).toBe("Simple response");
   });
 
   test("grabs last message.id only, not earlier text in the turn", () => {
@@ -478,8 +558,8 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.messageId).toBe("msg_2");
-    expect(result!.text).toBe("Here's what I found.");
+    expect(required(result).messageId).toBe("msg_2");
+    expect(required(result).text).toBe("Here's what I found.");
   });
 
   test("grabs last message.id even with mixed text+tool_use earlier", () => {
@@ -494,8 +574,8 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.messageId).toBe("msg_2");
-    expect(result!.text).toBe("Here's what I found");
+    expect(required(result).messageId).toBe("msg_2");
+    expect(required(result).text).toBe("Here's what I found");
   });
 
   test("grabs last message.id in multi-tool turn", () => {
@@ -516,8 +596,8 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.messageId).toBe("msg_4");
-    expect(result!.text).toBe("The fix is in handler.ts.");
+    expect(required(result).messageId).toBe("msg_4");
+    expect(required(result).text).toBe("The fix is in handler.ts.");
   });
 
   test("stops at previous human prompt (turn boundary)", () => {
@@ -532,7 +612,7 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("New turn response");
+    expect(required(result).text).toBe("New turn response");
   });
 
   test("skips back-to-back user messages to find previous turn", () => {
@@ -548,7 +628,7 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("The actual response");
+    expect(required(result).text).toBe("The actual response");
   });
 
   test("skips multiple empty turns to find assistant text", () => {
@@ -564,7 +644,7 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Deep response");
+    expect(required(result).text).toBe("Deep response");
   });
 
   test("skips progress and system noise", () => {
@@ -581,7 +661,7 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("The real message");
+    expect(required(result).text).toBe("The real message");
   });
 
   test("skips tool-only assistant entries (no text to collect)", () => {
@@ -598,7 +678,7 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("All done.");
+    expect(required(result).text).toBe("All done.");
   });
 
   test("collects multiple text chunks with same message.id", () => {
@@ -613,8 +693,8 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Part one.\nPart two.\nPart three.");
-    expect(result!.lineNumbers).toEqual([2, 3, 4]);
+    expect(required(result).text).toBe("Part one.\nPart two.\nPart three.");
+    expect(required(result).lineNumbers).toEqual([2, 3, 4]);
   });
 
   test("handles empty text blocks gracefully", () => {
@@ -638,7 +718,7 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Real content");
+    expect(required(result).text).toBe("Real content");
   });
 
   test("returns null when no assistant messages exist before anchor", () => {
@@ -674,7 +754,7 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Response");
+    expect(required(result).text).toBe("Response");
   });
 
   test("skips queue-operation entries", () => {
@@ -689,7 +769,7 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Response before queue op");
+    expect(required(result).text).toBe("Response before queue op");
   });
 
   test("handles Droid transcript entries and ignores slash-command notifications", () => {
@@ -710,8 +790,8 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.messageId).toBe("a1");
-    expect(result!.text).toBe("Once upon a time.");
+    expect(required(result).messageId).toBe("a1");
+    expect(required(result).text).toBe("Once upon a time.");
   });
 
   test("uses top-level Droid message ids when message.id is absent", () => {
@@ -724,8 +804,8 @@ describe("extractLastRenderedMessage", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.messageId).toBe("a-top-level-id");
-    expect(result!.text).toBe("Factory answer");
+    expect(required(result).messageId).toBe("a-top-level-id");
+    expect(required(result).text).toBe("Factory answer");
   });
 });
 
@@ -753,7 +833,7 @@ describe("extractLastRenderedMessage — edge cases", () => {
     const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Here is my response.");
+    expect(required(result).text).toBe("Here is my response.");
   });
 });
 
@@ -804,7 +884,7 @@ describe("extractRecentRenderedMessages (picker)", () => {
       assistantText("msg_2", "New")
     );
     const entries = parseSessionLog(log);
-    const last = extractLastRenderedMessage(entries, entries.length)!;
+    const last = required(extractLastRenderedMessage(entries, entries.length));
     const recent = extractRecentRenderedMessages(entries, entries.length, 5);
     expect(recent[0]?.messageId).toBe(last.messageId);
     expect(recent[0]?.text).toBe(last.text);
@@ -931,22 +1011,6 @@ describe("resolveActiveBranchIndices", () => {
 });
 
 describe("extractRecentRenderedMessages — after a rewind", () => {
-  const rewoundLog = () =>
-    buildRewoundLog({
-      kept: [
-        userPrompt("are the remotes named weirdly?"),
-        assistantText(
-          "msg_target",
-          "They're inverted from the GitHub convention."
-        ),
-      ],
-      abandoned: [
-        userPrompt("nah, use the standard convention"),
-        assistantText("msg_orphan", "Pushed. All three are on 68c1291c."),
-      ],
-      resumed: [userPrompt("/plannotator-last")],
-    });
-
   test("the default pick is the live message, not the orphan", () => {
     const entries = parseSessionLog(rewoundLog());
     const result = extractRecentRenderedMessages(entries, entries.length, 25, {
@@ -995,28 +1059,6 @@ describe("extractRecentRenderedMessages — after a rewind", () => {
 });
 
 describe("getRecentRenderedMessages — after a /compact", () => {
-  // A compact boundary is written with `parentUuid: null`, so it is a tree
-  // root: the active branch stops there and pre-compaction entries are cut.
-  const compactedLog = () => {
-    const preCompact = linkChain([
-      userPrompt("early question"),
-      assistantText("msg_pre", "Pre-compaction answer"),
-    ]);
-    const boundary = JSON.stringify({
-      type: "system",
-      subtype: "compact_boundary",
-      uuid: "u-compact",
-      parentUuid: null,
-    });
-    const postPrompt = JSON.stringify({
-      type: "user",
-      message: { role: "user", content: "/plannotator-last" },
-      uuid: "u-after",
-      parentUuid: "u-compact",
-    });
-    return [...preCompact, boundary, postPrompt].join("\n");
-  };
-
   test("the active branch stops at the compact boundary", () => {
     const entries = parseSessionLog(compactedLog());
     expect(resolveActiveBranchIndices(entries)).toEqual(new Set([2, 3]));
@@ -1026,9 +1068,12 @@ describe("getRecentRenderedMessages — after a /compact", () => {
     // Right after a compaction the branch holds no assistant messages. An
     // empty result must not escape: callers treat it as "wrong log file" and
     // walk off to an older session. Fail open to the file-order read instead.
-    const dir = join(tmpdir(), `plannotator-compact-test-${process.pid}`);
+    const dir = nodePath.join(
+      tmpdir(),
+      `plannotator-compact-test-${process.pid}`
+    );
     mkdirSync(dir, { recursive: true });
-    const logPath = join(dir, "session.jsonl");
+    const logPath = nodePath.join(dir, "session.jsonl");
     try {
       writeFileSync(logPath, compactedLog());
       const result = getRecentRenderedMessages(logPath, 25, {
@@ -1050,9 +1095,12 @@ describe("getRecentRenderedMessages — after a /compact", () => {
         "u-after"
       ).join("\n"),
     ].join("\n");
-    const dir = join(tmpdir(), `plannotator-compact-test2-${process.pid}`);
+    const dir = nodePath.join(
+      tmpdir(),
+      `plannotator-compact-test2-${process.pid}`
+    );
     mkdirSync(dir, { recursive: true });
-    const logPath = join(dir, "session.jsonl");
+    const logPath = nodePath.join(dir, "session.jsonl");
     try {
       writeFileSync(logPath, log);
       const result = getRecentRenderedMessages(logPath, 25, {
@@ -1087,14 +1135,13 @@ describe("findSessionLogsByAncestorWalk", () => {
     const { projectsDir, cleanup } = makeTempDirs("ancestor-walk");
     try {
       const testId = `plannotator-test-${Date.now()}`;
-      const testDir = join(tmpdir(), testId, "sub", "deep");
-      const parentSlug = join(tmpdir(), testId).replaceAll(
-        /[^a-zA-Z0-9-]/gu,
-        "-"
-      );
-      const slugDir = join(projectsDir, parentSlug);
+      const testDir = nodePath.join(tmpdir(), testId, "sub", "deep");
+      const parentSlug = nodePath
+        .join(tmpdir(), testId)
+        .replaceAll(/[^a-zA-Z0-9-]/gu, "-");
+      const slugDir = nodePath.join(projectsDir, parentSlug);
       mkdirSync(slugDir, { recursive: true });
-      const fakeLog = join(slugDir, "fake-session.jsonl");
+      const fakeLog = nodePath.join(slugDir, "fake-session.jsonl");
       writeFileSync(
         fakeLog,
         '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"hello"}]}}\n'
@@ -1112,12 +1159,12 @@ describe("findSessionLogsByAncestorWalk", () => {
     const { projectsDir, cleanup } = makeTempDirs("ancestor-exact");
     try {
       const testId = `plannotator-test-exact-${Date.now()}`;
-      const testDir = join(tmpdir(), testId);
+      const testDir = nodePath.join(tmpdir(), testId);
       const cwdSlug = testDir.replaceAll(/[^a-zA-Z0-9-]/gu, "-");
-      const slugDir = join(projectsDir, cwdSlug);
+      const slugDir = nodePath.join(projectsDir, cwdSlug);
       mkdirSync(slugDir, { recursive: true });
       writeFileSync(
-        join(slugDir, "fake.jsonl"),
+        nodePath.join(slugDir, "fake.jsonl"),
         '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"hi"}]}}\n'
       );
 
@@ -1242,29 +1289,6 @@ describe("getAncestorPids", () => {
   });
 });
 
-/** Build an isolated sessions + projects dir under tmpdir for a test. */
-function makeTempDirs(label: string): {
-  sessionsDir: string;
-  projectsDir: string;
-  cleanup: () => void;
-} {
-  const base = join(
-    tmpdir(),
-    `plannotator-resolver-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  );
-  const sessionsDir = join(base, "sessions");
-  const projectsDir = join(base, "projects");
-  mkdirSync(sessionsDir, { recursive: true });
-  mkdirSync(projectsDir, { recursive: true });
-  return {
-    sessionsDir,
-    projectsDir,
-    cleanup: () => {
-      rmSync(base, { recursive: true, force: true });
-    },
-  };
-}
-
 /** Write a session metadata file for a PID. */
 const writeSessionMeta = (
   sessionsDir: string,
@@ -1272,7 +1296,7 @@ const writeSessionMeta = (
   meta: { sessionId: string; cwd: string; startedAt?: number }
 ): void => {
   writeFileSync(
-    join(sessionsDir, `${pid}.json`),
+    nodePath.join(sessionsDir, `${pid}.json`),
     JSON.stringify({
       pid,
       sessionId: meta.sessionId,
@@ -1282,28 +1306,13 @@ const writeSessionMeta = (
   );
 };
 
-/** Create a session jsonl for a given cwd + sessionId. */
-function writeSessionLog(
-  projectsDir: string,
-  cwd: string,
-  sessionId: string,
-  content = '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"hi"}]}}\n'
-): string {
-  const slug = cwd.replaceAll(/[^a-zA-Z0-9-]/gu, "-");
-  const dir = join(projectsDir, slug);
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, `${sessionId}.jsonl`);
-  writeFileSync(path, content);
-  return path;
-}
-
 describe("findClaudeSessionLogById", () => {
   test("finds a unique session log under a different project slug", () => {
     const { projectsDir, cleanup } = makeTempDirs("session-id-cross-slug");
     try {
-      const launchDir = join(projectsDir, "launch-slug");
+      const launchDir = nodePath.join(projectsDir, "launch-slug");
       mkdirSync(launchDir, { recursive: true });
-      const logPath = join(launchDir, "session-a.jsonl");
+      const logPath = nodePath.join(launchDir, "session-a.jsonl");
       writeFileSync(logPath, "{}\n");
 
       expect(findClaudeSessionLogById("session-a", projectsDir)).toBe(logPath);
@@ -1315,9 +1324,9 @@ describe("findClaudeSessionLogById", () => {
   test("accepts a dotted session id basename", () => {
     const { projectsDir, cleanup } = makeTempDirs("session-id-dotted");
     try {
-      const dir = join(projectsDir, "project-slug");
+      const dir = nodePath.join(projectsDir, "project-slug");
       mkdirSync(dir, { recursive: true });
-      const logPath = join(dir, "session.v1.jsonl");
+      const logPath = nodePath.join(dir, "session.v1.jsonl");
       writeFileSync(logPath, "{}\n");
 
       expect(findClaudeSessionLogById("session.v1", projectsDir)).toBe(logPath);
@@ -1355,9 +1364,9 @@ describe("findClaudeSessionLogById", () => {
     }
     const { projectsDir, cleanup } = makeTempDirs("session-id-unreadable");
     try {
-      const dir = join(projectsDir, "project-slug");
+      const dir = nodePath.join(projectsDir, "project-slug");
       mkdirSync(dir, { recursive: true });
-      const logPath = join(dir, "unreadable-session.jsonl");
+      const logPath = nodePath.join(dir, "unreadable-session.jsonl");
       writeFileSync(logPath, "{}\n");
       chmodSync(logPath, 0o000);
 
@@ -1373,9 +1382,9 @@ describe("findClaudeSessionLogById", () => {
     const { projectsDir, cleanup } = makeTempDirs("session-id-duplicate");
     try {
       for (const slug of ["first-slug", "second-slug"]) {
-        const dir = join(projectsDir, slug);
+        const dir = nodePath.join(projectsDir, slug);
         mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, "duplicate-session.jsonl"), "{}\n");
+        writeFileSync(nodePath.join(dir, "duplicate-session.jsonl"), "{}\n");
       }
 
       expect(
@@ -1395,7 +1404,7 @@ describe("resolveClaudeSessionLog", () => {
     try {
       const cwd = "/tmp/non-string-ancestor";
       writeFileSync(
-        join(sessionsDir, "400.json"),
+        nodePath.join(sessionsDir, "400.json"),
         JSON.stringify({
           pid: 400,
           sessionId: 123,
@@ -1434,7 +1443,7 @@ describe("resolveClaudeSessionLog", () => {
     try {
       const cwd = "/tmp/non-string-cwd";
       writeFileSync(
-        join(sessionsDir, "400.json"),
+        nodePath.join(sessionsDir, "400.json"),
         JSON.stringify({
           pid: 400,
           sessionId: { value: "session-a" },
@@ -1472,7 +1481,7 @@ describe("resolveClaudeSessionLog", () => {
     );
     try {
       const cwd = "/tmp/ancestor-malformed";
-      writeFileSync(join(sessionsDir, "400.json"), "not json");
+      writeFileSync(nodePath.join(sessionsDir, "400.json"), "not json");
       writeSessionMeta(sessionsDir, 111, { sessionId: "session-a", cwd });
       const logPath = writeSessionLog(projectsDir, cwd, "session-a");
 
@@ -1504,7 +1513,7 @@ describe("resolveClaudeSessionLog", () => {
     );
     try {
       const cwd = "/tmp/ancestor-unreadable";
-      const metaPath = join(sessionsDir, "400.json");
+      const metaPath = nodePath.join(sessionsDir, "400.json");
       writeFileSync(
         metaPath,
         JSON.stringify({
@@ -1542,7 +1551,10 @@ describe("resolveClaudeSessionLog", () => {
       "detailed-ancestor-invalid-outer"
     );
     try {
-      writeFileSync(join(sessionsDir, "400.json"), '{"pid": 400, "sessi');
+      writeFileSync(
+        nodePath.join(sessionsDir, "400.json"),
+        '{"pid": 400, "sessi'
+      );
       writeSessionMeta(sessionsDir, 300, {
         sessionId: "outer-session",
         cwd: "/tmp/outer-project",
@@ -1570,7 +1582,7 @@ describe("resolveClaudeSessionLog", () => {
     try {
       const cwd = "/tmp/cwd-invalid-order";
       writeFileSync(
-        join(sessionsDir, "400.json"),
+        nodePath.join(sessionsDir, "400.json"),
         JSON.stringify({
           pid: 400,
           sessionId: "session-a",
@@ -1599,7 +1611,7 @@ describe("resolveClaudeSessionLog", () => {
     );
     try {
       writeFileSync(
-        join(sessionsDir, "400.json"),
+        nodePath.join(sessionsDir, "400.json"),
         JSON.stringify({
           pid: "invalid",
           sessionId: { value: "session-a" },
@@ -1629,9 +1641,9 @@ describe("resolveClaudeSessionLog", () => {
     try {
       const cwd = "/tmp/moved-worktree";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
-      const launchDir = join(projectsDir, "launch-slug");
+      const launchDir = nodePath.join(projectsDir, "launch-slug");
       mkdirSync(launchDir, { recursive: true });
-      const logPath = join(launchDir, "session-a.jsonl");
+      const logPath = nodePath.join(launchDir, "session-a.jsonl");
       writeFileSync(logPath, "{}\n");
 
       expect(
@@ -1779,13 +1791,13 @@ describe("resolveClaudeSessionLog", () => {
         cwd,
       });
 
-      const launchDir = join(projectsDir, "launch-slug");
-      const otherDir = join(projectsDir, "other-slug");
+      const launchDir = nodePath.join(projectsDir, "launch-slug");
+      const otherDir = nodePath.join(projectsDir, "other-slug");
       mkdirSync(launchDir, { recursive: true });
       mkdirSync(otherDir, { recursive: true });
-      const sessionA = join(launchDir, "session-a.jsonl");
-      const olderSibling = join(launchDir, "older-unregistered.jsonl");
-      const sessionX = join(otherDir, "session-x.jsonl");
+      const sessionA = nodePath.join(launchDir, "session-a.jsonl");
+      const olderSibling = nodePath.join(launchDir, "older-unregistered.jsonl");
+      const sessionX = nodePath.join(otherDir, "session-x.jsonl");
       writeFileSync(sessionA, "{}\n");
       writeFileSync(olderSibling, "{}\n");
       writeFileSync(sessionX, "{}\n");
@@ -1963,7 +1975,7 @@ describe("resolveClaudeSessionLog", () => {
       const cwd = "/tmp/detailed-clear-malformed";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
       writeFileSync(
-        join(sessionsDir, "600.json"),
+        nodePath.join(sessionsDir, "600.json"),
         JSON.stringify({
           pid: 600,
           sessionId: "session-z",
@@ -2003,7 +2015,7 @@ describe("resolveClaudeSessionLog", () => {
       const cwd = "/tmp/detailed-clear-truncated";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
       writeFileSync(
-        join(sessionsDir, "500.json"),
+        nodePath.join(sessionsDir, "500.json"),
         '{"pid":500,"sessionId":"sess'
       );
       const sessionA = writeSessionLog(projectsDir, cwd, "session-a");
@@ -2039,7 +2051,7 @@ describe("resolveClaudeSessionLog", () => {
       const cwd = "/tmp/detailed-clear-rewritten";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
       writeFileSync(
-        join(sessionsDir, "600.json"),
+        nodePath.join(sessionsDir, "600.json"),
         '{"pid":600,"sessionId":"sess'
       );
       const sessionA = writeSessionLog(projectsDir, cwd, "session-a");
@@ -2082,7 +2094,7 @@ describe("resolveClaudeSessionLog", () => {
       const cwd = "/tmp/detailed-clear-partial";
       writeSessionMeta(sessionsDir, 400, { sessionId: "session-a", cwd });
       writeFileSync(
-        join(sessionsDir, "500.json"),
+        nodePath.join(sessionsDir, "500.json"),
         JSON.stringify({
           pid: 500,
           sessionId: "session-b",
@@ -2238,7 +2250,6 @@ describe("resolveSessionLogByAncestorPids", () => {
       writeSessionMeta(sessionsDir, 400, { sessionId: oldSessionId, cwd });
 
       // Both logs exist; force mtime ordering via utimes
-      const { utimesSync } = require("node:fs");
       const oldLog = writeSessionLog(
         projectsDir,
         cwd,
@@ -2287,7 +2298,6 @@ describe("resolveSessionLogByAncestorPids", () => {
       writeSessionMeta(sessionsDir, 500, { sessionId: sessionB, cwd });
 
       // Terminal 1's log (older)
-      const { utimesSync } = require("node:fs");
       const logA = writeSessionLog(
         projectsDir,
         cwd,
@@ -2301,7 +2311,7 @@ describe("resolveSessionLogByAncestorPids", () => {
       utimesSync(logA, past, past);
 
       // Terminal 2's log (more recently modified)
-      const logB = writeSessionLog(
+      writeSessionLog(
         projectsDir,
         cwd,
         sessionB,
@@ -2421,7 +2431,7 @@ describe("resolveSessionLogByCwdScan", () => {
     const { sessionsDir, projectsDir, cleanup } = makeTempDirs("malformed");
     try {
       const cwd = "/tmp/malformed-project";
-      writeFileSync(join(sessionsDir, "999.json"), "not valid json");
+      writeFileSync(nodePath.join(sessionsDir, "999.json"), "not valid json");
       writeSessionMeta(sessionsDir, 111, { sessionId: "good", cwd });
       const goodLog = writeSessionLog(projectsDir, cwd, "good");
 
@@ -2570,7 +2580,7 @@ describe("describeClaudeSessionResolutionFailure", () => {
     try {
       const cwd = "/tmp/describe-blocked";
       writeFileSync(
-        join(sessionsDir, "400.json"),
+        nodePath.join(sessionsDir, "400.json"),
         JSON.stringify({
           pid: 400,
           sessionId: "session-a",

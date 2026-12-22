@@ -231,7 +231,7 @@ describe("legacyResult (a CLI that predates the host result file)", () => {
     // Only an annotate sentence: a review's stdout never carries it.
     expect(
       deliveryFor(
-        legacyResult("review", LEGACY_ANNOTATE_NO_FEEDBACK_TEXTS[0]),
+        legacyResult("review", String(LEGACY_ANNOTATE_NO_FEEDBACK_TEXTS[0])),
         CONTEXT
       ).action
     ).toBe("submit");

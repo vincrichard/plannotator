@@ -17,23 +17,19 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
+import { holdsWithin, parseRecord, recordFrom } from "../testing/helpers";
 
-const entry = resolve(import.meta.dir, "index.ts");
+const entry = nodePath.resolve(import.meta.dir, "index.ts");
 let stubbedDist: string[] = [];
 const tempDirs: string[] = [];
 
@@ -56,35 +52,30 @@ const git = (cwd: string, args: string[]): void => {
 };
 
 const initRepo = (): string => {
-  const repoDir = mkdtempSync(join(tmpdir(), "plannotator-oc-advert-repo-"));
+  const repoDir = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-oc-advert-repo-")
+  );
   tempDirs.push(repoDir);
   git(repoDir, ["init", "-q"]);
   git(repoDir, ["branch", "-M", "main"]);
   git(repoDir, ["config", "user.email", "test@example.com"]);
   git(repoDir, ["config", "user.name", "Test"]);
-  writeFileSync(join(repoDir, "app.ts"), "export const a = 1;\n");
+  writeFileSync(nodePath.join(repoDir, "app.ts"), "export const a = 1;\n");
   git(repoDir, ["add", "app.ts"]);
   git(repoDir, ["commit", "-q", "-m", "initial"]);
   // An uncommitted change so the default diff is non-empty.
-  writeFileSync(join(repoDir, "app.ts"), "export const a = 2;\n");
+  writeFileSync(nodePath.join(repoDir, "app.ts"), "export const a = 2;\n");
   return repoDir;
 };
 
 const reservePort = async (): Promise<number> => {
   const server = createServer();
-  await new Promise<void>((resolvePort, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      resolvePort();
-    });
-  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolvePort) => {
-    server.close(() => {
-      resolvePort();
-    });
-  });
+  server.close();
+  await once(server, "close");
   return port;
 };
 
@@ -94,11 +85,13 @@ const reservePort = async (): Promise<number> => {
 const runBridgeReview = async (
   stdinJson: object
 ): Promise<{
-  advert: boolean | undefined;
-  decision: string;
+  advert: unknown;
+  decision: unknown;
 }> => {
   const repoDir = initRepo();
-  const dataDir = mkdtempSync(join(tmpdir(), "plannotator-oc-advert-data-"));
+  const dataDir = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-oc-advert-data-")
+  );
   tempDirs.push(dataDir);
   const port = await reservePort();
   const env = {
@@ -117,24 +110,25 @@ const runBridgeReview = async (
   });
   try {
     const base = `http://127.0.0.1:${port}`;
-    let advert: boolean | undefined;
-    let up = false;
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      try {
-        const res = await fetch(`${base}/api/diff`);
-        if (res.ok) {
-          const data = (await res.json()) as {
-            approvalNotesSupported?: boolean;
-          };
-          advert = data.approvalNotesSupported;
-          up = true;
-          break;
+    let advert: unknown;
+    const up = await holdsWithin(
+      async () => {
+        try {
+          const res = await fetch(`${base}/api/diff`);
+          if (!res.ok) {
+            return false;
+          }
+          const { approvalNotesSupported } = await recordFrom(res);
+          advert = approvalNotesSupported;
+          return true;
+        } catch {
+          // Server not listening yet.
+          return false;
         }
-      } catch {
-        // Server not listening yet.
-      }
-      await Bun.sleep(100);
-    }
+      },
+      10_000,
+      100
+    );
     if (!up) {
       throw new Error("review server did not come up");
     }
@@ -151,7 +145,7 @@ const runBridgeReview = async (
     if (lastLine === undefined) {
       throw new Error("Expected JSON decision record on stdout");
     }
-    const record = JSON.parse(lastLine) as { decision: string };
+    const record = parseRecord(lastLine);
     return { advert, decision: record.decision };
   } finally {
     proc.kill();

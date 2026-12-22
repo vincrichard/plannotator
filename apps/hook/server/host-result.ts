@@ -14,7 +14,7 @@
  */
 
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, resolve, sep } from "node:path";
+import nodePath from "node:path";
 
 import type { Origin } from "@plannotator/shared/agents";
 import {
@@ -34,6 +34,7 @@ import {
   getPlanToolName,
 } from "@plannotator/shared/prompts";
 
+import { hasText } from "../hooks/mod/values";
 import type { ReviewOutput } from "./review-output";
 
 export const HOST_RESULT_FILE_ENV = "PLANNOTATOR_HOST_RESULT_FILE";
@@ -116,11 +117,13 @@ export const isAllowedHostResultPath = (
   path: string,
   dataDir: string = getPlannotatorDataDir()
 ): boolean => {
-  if (!isAbsolute(path) || basename(path) !== "result.json") {
+  if (!nodePath.isAbsolute(path) || nodePath.basename(path) !== "result.json") {
     return false;
   }
   return ["claude-code-mod", "t3-code"].some((host) =>
-    resolve(path).startsWith(resolve(dataDir, host) + sep)
+    nodePath
+      .resolve(path)
+      .startsWith(nodePath.resolve(dataDir, host) + nodePath.sep)
   );
 };
 
@@ -131,9 +134,9 @@ export const takeHostResultPath = (
   if (!taken) {
     taken = true;
     const value = env[HOST_RESULT_FILE_ENV];
-    delete env[HOST_RESULT_FILE_ENV];
-    const path = value && value.trim() ? value : undefined;
-    if (path && !isAllowedHostResultPath(path)) {
+    Reflect.deleteProperty(env, HOST_RESULT_FILE_ENV);
+    const path = hasText(value) && value.trim() ? value : undefined;
+    if (hasText(path) && !isAllowedHostResultPath(path)) {
       console.error(
         `Plannotator: ignoring ${HOST_RESULT_FILE_ENV}: not a result.json under the data dir's host launch folders.`
       );
@@ -151,7 +154,7 @@ export const writeHostResult = (
   record: HostResultRecord
 ): void => {
   try {
-    mkdirSync(dirname(path), { recursive: true });
+    mkdirSync(nodePath.dirname(path), { recursive: true });
     const temp = `${path}.${process.pid}.tmp`;
     writeFileSync(temp, `${JSON.stringify(record)}\n`, {
       encoding: "utf-8",
@@ -167,7 +170,7 @@ export const writeHostResult = (
 
 export const publishHostResult = (record: HostResultRecord): void => {
   const path = takeHostResultPath();
-  if (path) {
+  if (hasText(path)) {
     writeHostResult(path, record);
   }
 };
@@ -185,22 +188,11 @@ interface ReviewOutcomeLike {
   platform?: boolean;
 }
 
-/**
- * Review: `output` is what the CLI prints (buildReviewOutput), so the message
- * is byte-identical to the plaintext a skill-run review hands the agent.
- */
-export const reviewHostResult = (
-  result: ReviewOutcomeLike,
-  output: ReviewOutput,
-  context: { target?: string } = {}
-): HostResultRecord =>
-  withTarget(reviewHostRecord(result, output), context.target);
-
 /** `record` with `target` added when there is one. */
-function withTarget(
+const withTarget = (
   record: HostResultRecord,
   target: string | readonly string[] | undefined
-): HostResultRecord {
+): HostResultRecord => {
   if (target === undefined) {
     return record;
   }
@@ -208,12 +200,12 @@ function withTarget(
     return target.trim() ? { ...record, target } : record;
   }
   return target.length > 0 ? { ...record, target: [...target] } : record;
-}
+};
 
-function reviewHostRecord(
+const reviewHostRecord = (
   result: ReviewOutcomeLike,
   output: ReviewOutput
-): HostResultRecord {
+): HostResultRecord => {
   const annotationCount = result.annotations.length;
   const hasFeedback = !!result.feedback && result.feedback.trim() !== "";
   if (output.decision === "dismissed") {
@@ -274,7 +266,18 @@ function reviewHostRecord(
     noop: false,
     annotationCount,
   };
-}
+};
+
+/**
+ * Review: `output` is what the CLI prints (buildReviewOutput), so the message
+ * is byte-identical to the plaintext a skill-run review hands the agent.
+ */
+export const reviewHostResult = (
+  result: ReviewOutcomeLike,
+  output: ReviewOutput,
+  context: { target?: string } = {}
+): HostResultRecord =>
+  withTarget(reviewHostRecord(result, output), context.target);
 
 interface AnnotateOutcomeLike {
   approved?: boolean;
@@ -301,16 +304,13 @@ export interface AnnotateHostContext {
 }
 
 /** The header word for an annotate target (`File`, `Folder`, `URL`, `Files`). */
-const annotateTargetHeader = (
-  kind: AnnotateHostContext["kind"]
-): "File" | "Folder" | "URL" | "Files" =>
-  kind === "folder"
-    ? "Folder"
-    : kind === "url"
-      ? "URL"
-      : kind === "bundle"
-        ? "Files"
-        : "File";
+const ANNOTATE_TARGET_HEADERS = {
+  file: "File",
+  folder: "Folder",
+  url: "URL",
+  bundle: "Files",
+  last: "File",
+} as const satisfies Record<AnnotateHostContext["kind"], string>;
 
 /** The target an annotate session names: the bundle's file list, else `target`. */
 const annotateTargetText = (context: AnnotateHostContext): string =>
@@ -328,43 +328,13 @@ export const annotateContextLine = (context: AnnotateHostContext): string => {
   if (context.kind === "last") {
     return "";
   }
-  return `${annotateTargetHeader(context.kind)}: ${annotateTargetText(context)}`;
+  return `${ANNOTATE_TARGET_HEADERS[context.kind]}: ${annotateTargetText(context)}`;
 };
 
-/**
- * Annotate and annotate-last. The CLI prints raw feedback for these (the skill
- * text frames it); a detached host has no skill, so the record carries the
- * framing the OpenCode and Pi hosts use.
- */
-export const annotateHostResult = (
+const annotateHostRecord = (
   result: AnnotateOutcomeLike,
   context: AnnotateHostContext
 ): HostResultRecord => {
-  const record = withTarget(
-    annotateHostRecord(result, context),
-    context.kind === "last"
-      ? undefined
-      : context.kind === "bundle"
-        ? context.bundlePaths
-        : context.target
-  );
-  if (context.kind !== "bundle") {
-    return record;
-  }
-  // A bundle names each file with its comment count, in review order.
-  return {
-    ...record,
-    documents: annotateBundleDocumentCounts(
-      context.bundlePaths ?? [],
-      Array.isArray(result.annotations) ? result.annotations : []
-    ),
-  };
-};
-
-function annotateHostRecord(
-  result: AnnotateOutcomeLike,
-  context: AnnotateHostContext
-): HostResultRecord {
   const surface: HostResultSurface =
     context.kind === "last" ? "annotate-last" : "annotate";
   const annotationCount = Array.isArray(result.annotations)
@@ -374,7 +344,7 @@ function annotateHostRecord(
     ? (result.feedback ?? "")
     : "";
   const runtime = context.origin ?? "claude-code";
-  if (result.exit) {
+  if (result.exit === true) {
     return {
       v: 1,
       surface,
@@ -385,8 +355,8 @@ function annotateHostRecord(
       ...closedByFields(result),
     };
   }
-  const header = annotateTargetHeader(context.kind);
-  if (result.approved) {
+  const header = ANNOTATE_TARGET_HEADERS[context.kind];
+  if (result.approved === true) {
     if (!feedback) {
       return {
         v: 1,
@@ -438,7 +408,33 @@ function annotateHostRecord(
     noop: false,
     ...(annotationCount !== undefined && { annotationCount }),
   };
-}
+};
+
+/**
+ * Annotate and annotate-last. The CLI prints raw feedback for these (the skill
+ * text frames it); a detached host has no skill, so the record carries the
+ * framing the OpenCode and Pi hosts use.
+ */
+export const annotateHostResult = (
+  result: AnnotateOutcomeLike,
+  context: AnnotateHostContext
+): HostResultRecord => {
+  const record = annotateHostRecord(result, context);
+  if (context.kind === "last") {
+    return record;
+  }
+  if (context.kind !== "bundle") {
+    return withTarget(record, context.target);
+  }
+  // A bundle names each file with its comment count, in review order.
+  return {
+    ...withTarget(record, context.bundlePaths),
+    documents: annotateBundleDocumentCounts(
+      context.bundlePaths ?? [],
+      Array.isArray(result.annotations) ? result.annotations : []
+    ),
+  };
+};
 
 interface PlanDecisionLike {
   approved: boolean;
@@ -448,33 +444,22 @@ interface PlanDecisionLike {
   answersOnly?: boolean;
 }
 
-/** Plan review in a host that does not block on ExitPlanMode (the Claude Code mod). */
-export const planHostResult = (
+const planHostRecord = (
   result: PlanDecisionLike,
   context: {
     approvedPlan: string;
     planFilePath?: string;
     config?: PlannotatorConfig;
   }
-): HostResultRecord =>
-  withTarget(planHostRecord(result, context), context.planFilePath);
-
-function planHostRecord(
-  result: PlanDecisionLike,
-  context: {
-    approvedPlan: string;
-    planFilePath?: string;
-    config?: PlannotatorConfig;
-  }
-): HostResultRecord {
+): HostResultRecord => {
   const runtime = "claude-code" as const;
   if (result.approved) {
     const vars = {
       planFilePath: context.planFilePath ?? "the approved plan",
-      doneMsg: result.savedPath ? `Saved to: ${result.savedPath}` : "",
+      doneMsg: hasText(result.savedPath) ? `Saved to: ${result.savedPath}` : "",
       feedback: result.feedback ?? "",
     };
-    const withNotes = !!result.feedback && result.feedback.trim() !== "";
+    const withNotes = hasText(result.feedback) && result.feedback.trim() !== "";
     const message = withNotes
       ? getPlanApprovedWithNotesPrompt(runtime, context.config, vars)
       : getPlanApprovedPrompt(runtime, context.config, vars);
@@ -486,7 +471,9 @@ function planHostRecord(
       noop: false,
       ...(withNotes && { withNotes: true }),
       approvedPlan: context.approvedPlan,
-      ...(result.permissionMode && { permissionMode: result.permissionMode }),
+      ...(hasText(result.permissionMode) && {
+        permissionMode: result.permissionMode,
+      }),
     };
   }
   const answersOnly = result.answersOnly === true;
@@ -500,10 +487,23 @@ function planHostRecord(
       {
         toolName: getPlanToolName(runtime),
         planFileRule: "",
-        feedback: result.feedback || "Plan changes requested",
+        feedback: hasText(result.feedback)
+          ? result.feedback
+          : "Plan changes requested",
       },
       { answersOnly }
     ),
     noop: false,
   };
-}
+};
+
+/** Plan review in a host that does not block on ExitPlanMode (the Claude Code mod). */
+export const planHostResult = (
+  result: PlanDecisionLike,
+  context: {
+    approvedPlan: string;
+    planFilePath?: string;
+    config?: PlannotatorConfig;
+  }
+): HostResultRecord =>
+  withTarget(planHostRecord(result, context), context.planFilePath);

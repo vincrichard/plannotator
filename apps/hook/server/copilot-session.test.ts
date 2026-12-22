@@ -10,7 +10,7 @@
 import { describe, expect, test, afterEach } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   matchCopilotSessionLockToPids,
@@ -22,7 +22,7 @@ import {
 const tempDirs: string[] = [];
 
 const makeSessionStateDir = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-copilot-test-"));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-copilot-test-"));
   tempDirs.push(dir);
   return dir;
 };
@@ -32,10 +32,10 @@ const addSession = (
   name: string,
   files: string[] = []
 ): string => {
-  const dir = join(sessionStateDir, name);
+  const dir = nodePath.join(sessionStateDir, name);
   mkdirSync(dir, { recursive: true });
   for (const f of files) {
-    writeFileSync(join(dir, f), "");
+    writeFileSync(nodePath.join(dir, f), "");
   }
   return dir;
 };
@@ -77,7 +77,7 @@ describe("matchCopilotSessionLockToPids", () => {
 
   test("returns null when the session-state dir does not exist", () => {
     const stateDir = makeSessionStateDir();
-    const missing = join(stateDir, "no-such-dir");
+    const missing = nodePath.join(stateDir, "no-such-dir");
 
     expect(matchCopilotSessionLockToPids(missing, [100])).toBeNull();
   });
@@ -202,9 +202,11 @@ describe("findCopilotSessionByAncestorPids", () => {
   });
 
   test("respects COPILOT_HOME for the default session-state dir", () => {
-    const home = mkdtempSync(join(tmpdir(), "plannotator-copilot-home-"));
+    const home = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-copilot-home-")
+    );
     tempDirs.push(home);
-    const stateDir = join(home, "session-state");
+    const stateDir = nodePath.join(home, "session-state");
     mkdirSync(stateDir, { recursive: true });
     const session = addSession(stateDir, "aaaa-1111", ["inuse.300.lock"]);
     const parents: Record<number, number> = { 100: 200, 200: 300 };

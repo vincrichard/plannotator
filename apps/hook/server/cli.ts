@@ -1,6 +1,8 @@
 import { GUIDE_CLI_USAGE } from "@plannotator/server/guide-cli";
 import { T3_CLI_USAGE } from "@plannotator/t3-code/usage";
 
+import { hasText } from "../hooks/mod/values";
+
 const HELP_FLAGS = new Set(["--help", "-h"]);
 
 export interface ParsedStrictAnnotateOptions {
@@ -87,7 +89,7 @@ export const parseStrictAnnotateOptions = (
         throw new Error("--result-file may only be specified once");
       }
       const value = args[index + 1];
-      if (!value || value.startsWith("--")) {
+      if (!hasText(value) || value.startsWith("--")) {
         throw new Error("Missing value for --result-file");
       }
       resultFile = value;
@@ -128,14 +130,12 @@ export const hasHelpFlag = (args: string[]): boolean =>
   args.some((arg) => HELP_FLAGS.has(arg));
 
 export const isTopLevelHelpInvocation = (args: string[]): boolean => {
-  const first = args[0];
+  const [first] = args;
   return first !== undefined && HELP_FLAGS.has(first);
 };
 
 export const isVersionInvocation = (args: string[]): boolean =>
   args[0] === "--version" || args[0] === "-v";
-
-declare const __CLI_VERSION__: string;
 
 /** The release version baked in at compile time; undefined for dev/source runs. */
 export const getCliVersion = (): string | undefined =>
@@ -445,8 +445,8 @@ export const SUBCOMMAND_HELP_ALIASES: Record<string, string> = {
  * print usage and exit before a subcommand branch can launch the UI.
  */
 export const isSubcommandHelpInvocation = (args: string[]): string | null => {
-  const sub = args[0];
-  if (!sub) {
+  const [sub] = args;
+  if (!hasText(sub)) {
     return null;
   }
   const canonical = SUBCOMMAND_HELP_ALIASES[sub] ?? sub;

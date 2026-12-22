@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "ES2023.Array", "ES2024.Promise"],
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
@@ -38,7 +38,11 @@
     "*.tsx",
     "vite-env.d.ts",
     "server/**/*.ts",
+    "hooks/mod/*.test.ts",
+    "hooks/mod/testing/*.ts",
+    "testing/**/*.ts",
+    "tests/**/*.ts",
     "../../packages/ui/components/types.d.ts"
   ],
-  "exclude": ["node_modules", "dist", "hooks/mod", "tests"]
+  "exclude": ["node_modules", "dist"]
 }

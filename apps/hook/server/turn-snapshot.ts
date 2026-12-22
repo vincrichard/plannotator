@@ -1,12 +1,14 @@
-import { isAbsolute } from "node:path";
+import nodePath from "node:path";
 
 import { captureReviewTurn } from "@plannotator/shared/review-turn";
 
+import { isRecord } from "../hooks/mod/values";
+
 export const runTurnSnapshotHook = async (input: unknown): Promise<void> => {
-  if (!input || typeof input !== "object") {
+  if (!isRecord(input)) {
     throw new Error("Invalid turn hook input");
   }
-  const data = input as Record<string, unknown>;
+  const data = input;
   if (
     data.hook_event_name !== "UserPromptSubmit" &&
     data.hook_event_name !== "Stop"
@@ -15,7 +17,7 @@ export const runTurnSnapshotHook = async (input: unknown): Promise<void> => {
   }
   if (
     typeof data.cwd !== "string" ||
-    !isAbsolute(data.cwd) ||
+    !nodePath.isAbsolute(data.cwd) ||
     typeof data.session_id !== "string"
   ) {
     throw new Error("Turn hook requires an absolute cwd and session_id");

@@ -62,6 +62,7 @@ import type {
 } from "./inbox-contract";
 import { INBOX_DEFAULT_TOOLS } from "./inbox-default-tools";
 import { privateDirArgv } from "./launch";
+import { hasText, ignore, inOrder, isRecord, messageOf } from "./values";
 
 /** The host this connection names on its messages and deliveries. */
 export const INBOX_HOST = "claude-code";
@@ -76,11 +77,15 @@ export const INBOX_REMINDER_BLOCK = "plannotatorInbox";
  * registered it, so tool search finds the deferred tool). Never twice: a
  * block of that name already there (a hook above added it) is left as it is.
  */
-export const withInboxReminder = <T extends { name: string; text: string }>(
-  blocks: readonly T[],
+export const withInboxReminder = (
+  blocks: readonly unknown[],
   toolName: string
-): (T | { name: string; text: string })[] => {
-  if (blocks.some((block) => block?.name === INBOX_REMINDER_BLOCK)) {
+): unknown[] => {
+  if (
+    blocks.some(
+      (block) => isRecord(block) && block.name === INBOX_REMINDER_BLOCK
+    )
+  ) {
     return [...blocks];
   }
   return [
@@ -200,12 +205,12 @@ const within = async <T>(
   work: Promise<T>
 ): Promise<T | null> => {
   const stop = new AbortController();
-  const late = host.sleep(ms, stop.signal).then(
-    () => null,
-    () => null
-  );
+  const late = async (): Promise<null> => {
+    await host.sleep(ms, stop.signal).catch(ignore);
+    return null;
+  };
   try {
-    return await Promise.race([work, late]);
+    return await Promise.race([work, late()]);
   } finally {
     stop.abort();
   }
@@ -236,7 +241,7 @@ export const discoverInboxTools = async (
     const tools =
       answer && "result" in answer ? parseInboxToolList(answer.result) : [];
     if (tools.length > 0) {
-      await host.storeSet(STORE_INBOX_TOOLS, { tools }).catch(() => {});
+      await host.storeSet(STORE_INBOX_TOOLS, { tools }).catch(ignore);
       return tools;
     }
   }
@@ -256,13 +261,12 @@ interface InboxLease {
 
 const parseLease = (text: string): InboxLease | null => {
   try {
-    const value = JSON.parse(text) as Record<string, unknown>;
-    if (typeof value.at !== "number") {
+    const value: unknown = JSON.parse(text);
+    if (!isRecord(value) || typeof value.at !== "number") {
       return null;
     }
     return {
-      owner:
-        typeof value.owner === "string" && value.owner ? value.owner : null,
+      owner: hasText(value.owner) ? value.owner : null,
       at: value.at,
       touchedAt: typeof value.touchedAt === "number" ? value.touchedAt : 0,
     };
@@ -286,6 +290,7 @@ export interface InboxLinkOptions {
 
 export class InboxLink {
   readonly tools: readonly InboxToolInfo[];
+  private readonly options: InboxLinkOptions;
   private readonly host: Host;
   private readonly dir: string;
   private timer: { cancel: () => void } | null = null;
@@ -320,7 +325,8 @@ export class InboxLink {
   private busy: boolean | null = null;
   private idleSince = 0;
 
-  constructor(private readonly options: InboxLinkOptions) {
+  constructor(options: InboxLinkOptions) {
+    this.options = options;
     this.host = options.host;
     this.tools = options.tools;
     this.dir = inboxSessionDirOf(options.dataDir, options.sessionId);
@@ -335,26 +341,31 @@ export class InboxLink {
     if (this.timer || this.disposed) {
       return;
     }
-    void this.host.now().then((now) => {
-      this.startedAt ||= now;
-      this.idleSince ||= now;
-    });
+    void this.noteStart();
     void this.touch();
-    this.timer = this.host.every(INBOX_TICK_MS, () => {
+    this.timer = this.host.repeat(INBOX_TICK_MS, () => {
       if (this.ticking) {
         return;
       }
       this.ticking = true;
-      void this.tick()
-        .catch((error: unknown) => {
-          this.host.debug(
-            `inbox tick: ${error instanceof Error ? error.message : String(error)}`
-          );
-        })
-        .finally(() => {
-          this.ticking = false;
-        });
+      void this.guardedTick();
     });
+  }
+
+  private async noteStart(): Promise<void> {
+    const now = await this.host.now();
+    this.startedAt ||= now;
+    this.idleSince ||= now;
+  }
+
+  private async guardedTick(): Promise<void> {
+    try {
+      await this.tick();
+    } catch (error) {
+      this.host.debug(`inbox tick: ${messageOf(error)}`);
+    } finally {
+      this.ticking = false;
+    }
   }
 
   /** The session ended (`session.end`, `/clear`): stop, and let another process take the lease at once. */
@@ -371,7 +382,7 @@ export class InboxLink {
           this.leasePath,
           JSON.stringify({ owner: null, at: 0, touchedAt: 0 })
         )
-        .catch(() => {});
+        .catch(ignore);
     }
     this.leader = false;
   }
@@ -411,7 +422,7 @@ export class InboxLink {
    * also pulls the lease to this process.
    */
   onForeignPrompt(prompt: { turnId?: string; originKind?: string }): void {
-    if (!prompt.turnId) {
+    if (!hasText(prompt.turnId)) {
       this.idleTicks = 0;
     }
     if (prompt.originKind === "composer") {
@@ -475,7 +486,7 @@ export class InboxLink {
       );
     } catch (error) {
       return {
-        deny: `The Plannotator Inbox did not answer (${error instanceof Error ? error.message : String(error)}).`,
+        deny: `The Plannotator Inbox did not answer (${messageOf(error)}).`,
       };
     }
     if (!answer) {
@@ -519,9 +530,9 @@ export class InboxLink {
       return false;
     }
     try {
+      const health: unknown = JSON.parse(response.text);
       return (
-        (JSON.parse(response.text) as { serverSession?: unknown })
-          .serverSession === registry.serverSession
+        isRecord(health) && health.serverSession === registry.serverSession
       );
     } catch {
       return false;
@@ -544,7 +555,7 @@ export class InboxLink {
       .catch((error: unknown) => ({
         exitCode: -1,
         stdout: "",
-        stderr: error instanceof Error ? error.message : String(error),
+        stderr: messageOf(error),
       }));
     if (started.exitCode !== 0) {
       const why =
@@ -607,18 +618,18 @@ export class InboxLink {
     }
     if (now - this.leaseCheckedAt >= LEASE_EVERY_MS) {
       await this.holdLease(now);
-      if (this.submitting) {
+      if (hasText(this.submitting)) {
         await this.host
           .writeFile(`${this.claimDir(this.submitting)}/alive`, String(now))
-          .catch(() => {});
+          .catch(ignore);
       }
-      for (const id of [...this.elsewhere.keys()]) {
+      await inOrder([...this.elsewhere.keys()], async (id) => {
         await this.watchElsewhere(id, now);
-      }
+      });
     }
-    for (const id of [...this.unacked]) {
+    await inOrder([...this.unacked], async (id) => {
       await this.acknowledge(id);
-    }
+    });
     if (!this.leader) {
       return;
     }
@@ -643,11 +654,13 @@ export class InboxLink {
     const lease = parseLease(
       await this.host.readFile(this.leasePath).catch(() => "")
     );
-    const foreign =
-      !!lease?.owner &&
+    if (
+      lease !== null &&
+      hasText(lease.owner) &&
       lease.owner !== this.options.instanceId &&
-      Math.abs(now - lease.at) < INBOX_LEASE_STALE_MS;
-    if (foreign && lease && lease.touchedAt >= this.touchedAt) {
+      Math.abs(now - lease.at) < INBOX_LEASE_STALE_MS &&
+      lease.touchedAt >= this.touchedAt
+    ) {
       if (this.leader) {
         this.host.debug(
           "inbox: another Claude Code process on this session delivers replies now"
@@ -665,7 +678,7 @@ export class InboxLink {
           touchedAt: this.touchedAt,
         })
       )
-      .catch(() => {});
+      .catch(ignore);
     this.leader = true;
     return true;
   }
@@ -793,7 +806,7 @@ export class InboxLink {
     this.submitting = command.id;
     await this.host
       .writeFile(`${dir}/alive`, String(await this.host.now()))
-      .catch(() => {});
+      .catch(ignore);
     this.host.debug(`inbox: delivering ${command.type} ${command.id}`);
     try {
       // Resolves once Claude is idle and took the turn.
@@ -801,16 +814,16 @@ export class InboxLink {
     } catch (error) {
       this.submitting = null;
       this.settle(command.id);
-      await this.host.writeFile(`${dir}/reported`, "1").catch(() => {});
+      await this.host.writeFile(`${dir}/reported`, "1").catch(ignore);
       this.host.toast(
-        `${command.type === "message" ? "A message" : "A reply"} in the Plannotator Inbox (${command.subject ?? "a thread"}) could not be delivered to this session (${error instanceof Error ? error.message : String(error)}). Read it in the Inbox: ${command.url}`
+        `${command.type === "message" ? "A message" : "A reply"} in the Plannotator Inbox (${command.subject ?? "a thread"}) could not be delivered to this session (${messageOf(error)}). Read it in the Inbox: ${command.url}`
       );
       return;
     }
     this.submitting = null;
     await this.host
       .writeFile(`${dir}/delivered`, String(await this.host.now()))
-      .catch(() => {});
+      .catch(ignore);
     this.settle(command.id);
     this.unacked.add(command.id);
     await this.acknowledge(command.id);
@@ -858,16 +871,15 @@ export class InboxLink {
       this.settled.add(id);
       return;
     }
-    const alive = Number(
-      (await this.host.readFile(`${dir}/alive`).catch(() => "")).trim()
-    );
+    const written = await this.host.readFile(`${dir}/alive`).catch(() => "");
+    const alive = Number(written.trim());
     const last = Number.isFinite(alive) && alive > 0 ? alive : entry.since;
     if (now - last < INBOX_UNDELIVERED_AFTER_MS || !this.leader) {
       return;
     }
     this.elsewhere.delete(id);
     this.settled.add(id);
-    await this.host.writeFile(`${dir}/reported`, "1").catch(() => {});
+    await this.host.writeFile(`${dir}/reported`, "1").catch(ignore);
     this.host.toast(
       `${entry.command.type === "message" ? "A message" : "A reply"} in the Plannotator Inbox (${entry.command.subject ?? "a thread"}) arrived for this session but was not delivered (the Claude Code process that took it quit). Read it in the Inbox: ${entry.command.url}`
     );

@@ -27,11 +27,13 @@
  * "Interrupt and ask now" refuses.
  */
 
+import { hasText } from "./values";
+
 export interface AskSink {
-  delta(text: string): void;
-  tool(name: string): void;
-  done(answer: string): void;
-  error(code: AskErrorCode, message?: string): void;
+  delta: (text: string) => void;
+  tool: (name: string) => void;
+  done: (answer: string) => void;
+  error: (code: AskErrorCode, message?: string) => void;
 }
 
 export type AskErrorCode =
@@ -94,7 +96,7 @@ const PERSON_ORIGINS: ReadonlySet<string> = new Set(["composer", "bridge"]);
 
 /** The turn a prompt would take over, or null. */
 const takeoverTurn = (prompt: Omit<EnteredPrompt, "text">): string | null => {
-  if (prompt.fromUs || !prompt.turnId || !prompt.originKind) {
+  if (prompt.fromUs || !hasText(prompt.turnId) || !hasText(prompt.originKind)) {
     return null;
   }
   return TAKEOVER_ORIGINS.has(prompt.originKind) ? prompt.turnId : null;
@@ -120,6 +122,50 @@ interface ActiveAsk {
   /** How the turn's last finished model response stopped (`end_turn`: the answer was complete). */
   lastStop: string | null;
 }
+
+/** The engine's frame around a plugin's prompt at turn.start. */
+const PLUGIN_FRAME = /^The [^\n]{1,200}? plugin sent a message:\s*/u;
+
+/**
+ * Whether a turn's text is our question. The engine may wrap a plugin's
+ * prompt in a "sent a message" frame, expand pastes or trim, so the question's
+ * first and last lines are what identify it.
+ */
+export const sameQuestion = (turnText: string, askText: string): boolean => {
+  const turn = turnText.trim();
+  const ask = askText.trim();
+  if (!ask) {
+    return false;
+  }
+  if (turn.includes(ask)) {
+    return true;
+  }
+  const firstLine = ask.split("\n", 1)[0] ?? "";
+  const lastLine = ask.slice(ask.lastIndexOf("\n") + 1);
+  return (
+    firstLine.length > 0 && turn.includes(firstLine) && turn.includes(lastLine)
+  );
+};
+
+/** Whether output of the question's turn is held back rather than streamed. */
+const holding = (ask: ActiveAsk): boolean => ask.takenOver || ask.pending > 0;
+
+const forward = (ask: ActiveAsk, text: string): void => {
+  ask.streamed += text;
+  ask.sink.delta(text);
+};
+
+const releaseHeld = (ask: ActiveAsk): void => {
+  const { held } = ask;
+  ask.held = [];
+  for (const item of held) {
+    if (item.kind === "text") {
+      forward(ask, item.value);
+    } else {
+      ask.sink.tool(item.value);
+    }
+  }
+};
 
 export class TurnTracker {
   /** The main-loop turn running now, if any. */
@@ -176,8 +222,11 @@ export class TurnTracker {
       return;
     }
     ask.takenOver = true;
-    ask.byPerson = !!prompt.originKind && PERSON_ORIGINS.has(prompt.originKind);
-    this.takenOverTurns.add(ask.turnId!);
+    ask.byPerson =
+      prompt.originKind !== undefined && PERSON_ORIGINS.has(prompt.originKind);
+    if (ask.turnId !== null) {
+      this.takenOverTurns.add(ask.turnId);
+    }
   }
 
   /** A prompt announced by onPromptSubmitting did not enter (a hook beneath dropped it). */
@@ -188,18 +237,16 @@ export class TurnTracker {
     }
     ask.pending -= 1;
     if (!ask.takenOver && ask.pending === 0) {
-      this.releaseHeld(ask);
+      releaseHeld(ask);
     }
   }
 
   /** The unfinished question running as `turnId`, if any. */
   private askOn(turnId: string | null): ActiveAsk | null {
     const { ask } = this;
-    return turnId && ask && !ask.finished && ask.turnId === turnId ? ask : null;
-  }
-
-  private holding(ask: ActiveAsk): boolean {
-    return ask.takenOver || ask.pending > 0;
+    return hasText(turnId) && ask && !ask.finished && ask.turnId === turnId
+      ? ask
+      : null;
   }
 
   /** Whether the turn is a prompt someone else submitted (consumed). */
@@ -296,10 +343,10 @@ export class TurnTracker {
     if (!ask || !this.ownsTurn(turnId) || !text) {
       return;
     }
-    if (this.holding(ask)) {
+    if (holding(ask)) {
       ask.held.push({ kind: "text", value: text });
     } else {
-      this.forward(ask, text);
+      forward(ask, text);
     }
   }
 
@@ -308,7 +355,7 @@ export class TurnTracker {
     if (!ask || !this.ownsTurn(turnId) || !name) {
       return;
     }
-    if (this.holding(ask)) {
+    if (holding(ask)) {
       ask.held.push({ kind: "tool", value: name });
     } else {
       ask.sink.tool(name);
@@ -330,7 +377,7 @@ export class TurnTracker {
       return;
     }
     ask.finished = true;
-    this.releaseHeld(ask);
+    releaseHeld(ask);
     // The response before this request ended the answer (no tool call): the
     // engine runs on only for their prompt, and the question was answered whole.
     // A thinking-only final response streamed nothing: an empty `done` would
@@ -366,7 +413,7 @@ export class TurnTracker {
     if (ask.takenOver) {
       // No step ran after the other prompt entered: everything the turn said
       // answered the question (their prompt runs as a turn of its own).
-      this.releaseHeld(ask);
+      releaseHeld(ask);
       if (aborted || !answer.trim()) {
         ask.sink.error(
           "taken_over",
@@ -378,7 +425,7 @@ export class TurnTracker {
       return;
     }
     // A prompt still on its way never entered this turn: what was held is the answer.
-    this.releaseHeld(ask);
+    releaseHeld(ask);
     if (aborted || ask.cancelled) {
       ask.sink.error("aborted");
     } else if (answer.trim()) {
@@ -389,23 +436,6 @@ export class TurnTracker {
         "Claude finished the turn without a text answer."
       );
     }
-  }
-
-  private releaseHeld(ask: ActiveAsk): void {
-    const { held } = ask;
-    ask.held = [];
-    for (const item of held) {
-      if (item.kind === "text") {
-        this.forward(ask, item.value);
-      } else {
-        ask.sink.tool(item.value);
-      }
-    }
-  }
-
-  private forward(ask: ActiveAsk, text: string): void {
-    ask.streamed += text;
-    ask.sink.delta(text);
   }
 
   /**
@@ -425,7 +455,7 @@ export class TurnTracker {
       ask.sink.error("aborted");
       return null;
     }
-    if (ask.turnId) {
+    if (hasText(ask.turnId)) {
       return ask.turnId;
     }
     // Still queued behind another turn: confirm now, abort its turn when it starts.
@@ -444,28 +474,4 @@ export class TurnTracker {
     ask.finished = true;
     ask.sink.error("failed", message);
   }
-}
-
-/** The engine's frame around a plugin's prompt at turn.start. */
-const PLUGIN_FRAME = /^The [^\n]{1,200}? plugin sent a message:\s*/u;
-
-/**
- * Whether a turn's text is our question. The engine may wrap a plugin's
- * prompt in a "sent a message" frame, expand pastes or trim, so the question's
- * first and last lines are what identify it.
- */
-export function sameQuestion(turnText: string, askText: string): boolean {
-  const turn = turnText.trim();
-  const ask = askText.trim();
-  if (!ask) {
-    return false;
-  }
-  if (turn.includes(ask)) {
-    return true;
-  }
-  const firstLine = ask.split("\n", 1)[0] ?? "";
-  const lastLine = ask.slice(ask.lastIndexOf("\n") + 1);
-  return (
-    firstLine.length > 0 && turn.includes(firstLine) && turn.includes(lastLine)
-  );
 }

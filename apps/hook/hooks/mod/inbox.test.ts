@@ -22,13 +22,12 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   inboxEntryOf,
@@ -40,6 +39,17 @@ import {
   removeStubbedHtml,
   stubBuiltHtml,
 } from "../../../../tests/helpers/inbox-world";
+import {
+  at,
+  listOf,
+  numberOf,
+  parseRecord,
+  readRecord,
+  recordFrom,
+  recordOf,
+  required,
+  textOf,
+} from "../../testing/helpers";
 import { INBOX_DISCOVER_TIMEOUT_MS, STORE_INBOX_TOOLS } from "./inbox";
 import {
   inboxAgentTool,
@@ -51,8 +61,9 @@ import {
   mcpAnswerOf,
 } from "./inbox-contract";
 import { ClaudeSession } from "./testing/claude-session";
+import { hasText, inOrder, isRecord, untilAnswered } from "./values";
 
-const entry = resolve(import.meta.dir, "../../server/index.ts");
+const cliEntry = nodePath.resolve(import.meta.dir, "../../server/index.ts");
 const binary = process.env.PLANNOTATOR_INBOX_TEST_BINARY;
 const proofDir = process.env.INBOX_PROOF_DIR;
 let stubs: string[] = [];
@@ -70,26 +81,15 @@ afterEach(async () => {
   for (const session of sessions.splice(0)) {
     session.quit();
   }
-  for (const root of roots.splice(0)) {
+  await inOrder(roots.splice(0), async (root) => {
     // Only an Inbox proven to be the one this world started (tests/helpers/inbox-process.ts).
-    const entry = inboxEntryOf(join(root, "home", ".plannotator"));
+    const entry = inboxEntryOf(nodePath.join(root, "home", ".plannotator"));
     if (entry) {
       await stopProvenInboxes([{ entry, root }], { signal: "SIGKILL" });
     }
     rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
-
-/** SIGKILL the world's Inbox, once proven to be the one it started, and wait for it to die. */
-const killInbox = async (w: World): Promise<number> => {
-  const { pid } = await mustSignalInbox(
-    inboxEntryOf(w.dataDir),
-    w.root,
-    "SIGKILL"
-  );
-  await waitFor("the Inbox to die", () => !isAlive(pid));
-  return pid;
-};
 
 interface World {
   root: string;
@@ -103,34 +103,36 @@ interface World {
 
 const world = (name: string): World => {
   const root = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-inbox-mod-"))
+    mkdtempSync(nodePath.join(tmpdir(), "plannotator-inbox-mod-"))
   );
   roots.push(root);
-  const home = join(root, "home");
-  const dataDir = join(home, ".plannotator");
-  const project = join(root, "refund-service");
-  const bin = join(root, "bin");
+  const home = nodePath.join(root, "home");
+  const dataDir = nodePath.join(home, ".plannotator");
+  const project = nodePath.join(root, "refund-service");
+  const bin = nodePath.join(root, "bin");
   mkdirSync(project, { recursive: true });
   mkdirSync(bin, { recursive: true });
   // `plannotator` on PATH, as the mod runs it.
-  const plannotator = join(bin, "plannotator");
+  const plannotator = nodePath.join(bin, "plannotator");
   writeFileSync(
     plannotator,
-    binary
+    hasText(binary)
       ? `#!/bin/sh\nexec '${binary}' "$@"\n`
-      : `#!/bin/sh\nexec '${process.execPath}' '${entry}' "$@"\n`
+      : `#!/bin/sh\nexec '${process.execPath}' '${cliEntry}' "$@"\n`
   );
   chmodSync(plannotator, 0o755);
-  const browserMarker = join(root, "browser-opened");
-  const browser = join(root, "fake-browser.sh");
+  const browserMarker = nodePath.join(root, "browser-opened");
+  const browser = nodePath.join(root, "fake-browser.sh");
   writeFileSync(browser, `#!/bin/sh\necho "$1" >> '${browserMarker}'\n`);
   chmodSync(browser, 0o755);
-  const proofFile = proofDir ? join(proofDir, `${name}.txt`) : null;
-  if (proofFile) {
-    mkdirSync(proofDir!, { recursive: true });
+  const proofFile = hasText(proofDir)
+    ? nodePath.join(proofDir, `${name}.txt`)
+    : null;
+  if (proofFile !== null) {
+    mkdirSync(nodePath.dirname(proofFile), { recursive: true });
     writeFileSync(
       proofFile,
-      `# ${name}\n# Inbox: ${binary ? `compiled binary ${binary}` : "CLI from source"}\n\n`
+      `# ${name}\n# Inbox: ${hasText(binary) ? `compiled binary ${binary}` : "CLI from source"}\n\n`
     );
   }
   return {
@@ -147,17 +149,71 @@ const world = (name: string): World => {
       PLANNOTATOR_BROWSER: browser,
     },
     proof: (line) => {
-      if (proofFile) {
+      if (proofFile !== null) {
         appendFileSync(proofFile, `${line}\n`);
       }
     },
   };
 };
 
+interface Registry {
+  pid: number;
+  port: number;
+  url: string;
+  token: string;
+}
+
+const registry = (w: World): Registry => {
+  const { pid, port, url, token } = readRecord(
+    nodePath.join(w.dataDir, "inbox", "inbox.json")
+  );
+  return {
+    pid: numberOf(pid),
+    port: numberOf(port),
+    url: textOf(url),
+    token: textOf(token),
+  };
+};
+
+const waitFor = async <T>(
+  what: string,
+  check: () =>
+    | T
+    | null
+    | undefined
+    | false
+    | Promise<T | null | undefined | false>,
+  timeoutMs = 20_000
+): Promise<T> => {
+  const deadline = Date.now() + timeoutMs;
+  return await untilAnswered(async () => {
+    const value = await check();
+    if (value !== null && value !== undefined && value !== false) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`);
+    }
+    await Bun.sleep(100);
+    return null;
+  });
+};
+
+/** SIGKILL the world's Inbox, once proven to be the one it started, and wait for it to die. */
+const killInbox = async (w: World): Promise<number> => {
+  const { pid } = await mustSignalInbox(
+    inboxEntryOf(w.dataDir),
+    w.root,
+    "SIGKILL"
+  );
+  await waitFor("the Inbox to die", () => !isAlive(pid));
+  return pid;
+};
+
 /** The person runs the Inbox once: `plannotator inbox --background` (no tab). */
 const startInbox = (w: World): { pid: number; port: number; url: string } => {
   const run = Bun.spawnSync(
-    [join(w.root, "bin", "plannotator"), "inbox", "--background"],
+    [nodePath.join(w.root, "bin", "plannotator"), "inbox", "--background"],
     { env: w.env, cwd: w.root }
   );
   if (run.exitCode !== 0) {
@@ -165,17 +221,6 @@ const startInbox = (w: World): { pid: number; port: number; url: string } => {
   }
   return registry(w);
 };
-
-function registry(w: World): {
-  pid: number;
-  port: number;
-  url: string;
-  token: string;
-} {
-  return JSON.parse(
-    readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf-8")
-  );
-}
 
 const open = async (w: World, sessionId: string): Promise<ClaudeSession> => {
   const session = await ClaudeSession.start({
@@ -189,59 +234,101 @@ const open = async (w: World, sessionId: string): Promise<ClaudeSession> => {
   return session;
 };
 
-async function waitFor<T>(
-  what: string,
-  check: () =>
-    | T
-    | null
-    | undefined
-    | false
-    | Promise<T | null | undefined | false>,
-  timeoutMs = 20_000
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
-    if (value) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error(`timed out waiting for ${what}`);
-    }
-    await Bun.sleep(100);
-  }
-}
-
 interface ThreadMessage {
   id: string;
   body: string;
-  author: {
-    kind: string;
-    session?: string | null;
-    host?: string | null;
-    name?: string | null;
-  };
-  delivery?: {
-    state: string;
-    host: string;
-    session: string;
-    at: string;
-  } | null;
+  author: Record<string, unknown>;
+  delivery: Record<string, unknown> | null;
 }
 
-const thread = async (
-  w: World,
-  threadId: string
-): Promise<{
-  subject: string;
-  project: { root: string };
-  messages: ThreadMessage[];
-}> => {
-  const response = await fetch(
-    `http://127.0.0.1:${registry(w).port}/api/inbox/threads/${threadId}`
-  );
-  return ((await response.json()) as { thread: never }).thread;
+const messageFrom = (value: unknown): ThreadMessage => {
+  const { id, body, author, delivery } = recordOf(value);
+  return {
+    id: textOf(id),
+    body: textOf(body),
+    author: recordOf(author),
+    delivery: isRecord(delivery) ? delivery : null,
+  };
 };
+
+interface Thread {
+  subject: string;
+  root: string;
+  messages: ThreadMessage[];
+}
+
+const inboxUrl = (w: World, path: string): string =>
+  `http://127.0.0.1:${registry(w).port}${path}`;
+
+/** GET one of the window's JSON routes. */
+const readInbox = async (
+  w: World,
+  path: string
+): Promise<Record<string, unknown>> =>
+  await recordFrom(await fetch(inboxUrl(w, path)));
+
+const thread = async (w: World, threadId: string): Promise<Thread> => {
+  const { thread: read } = await readInbox(w, `/api/inbox/threads/${threadId}`);
+  const { subject, project, messages } = recordOf(read);
+  return {
+    subject: textOf(subject),
+    root: textOf(at(project, "root")),
+    messages: listOf(messages).map(messageFrom),
+  };
+};
+
+/** The delivery record of one message, null until the session got it. */
+const deliveryOf = async (
+  w: World,
+  threadId: string,
+  messageId: string
+): Promise<Record<string, unknown> | null> => {
+  const { messages } = await thread(w, threadId);
+  return messages.find((message) => message.id === messageId)?.delivery ?? null;
+};
+
+const liveSessions = async (w: World, threadId: string): Promise<unknown[]> => {
+  const { sessions: live } = await readInbox(
+    w,
+    `/api/inbox/threads/${threadId}/sessions`
+  );
+  return listOf(live);
+};
+
+/** The session nonce the window echoes on every write. */
+const serverSessionOf = async (w: World): Promise<string> => {
+  const { serverSession } = await readInbox(w, "/api/inbox/health");
+  return textOf(serverSession);
+};
+
+/** The window's own POST: same origin, JSON. */
+const windowPosts = async (
+  w: World,
+  path: string,
+  body: Record<string, unknown>
+): Promise<Response> => {
+  const { port } = registry(w);
+  return await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: `http://127.0.0.1:${port}`,
+    },
+    body: JSON.stringify(body),
+  });
+};
+
+/** The text of a tool answer; a refusal fails the test. */
+const answered = (answer: { text: string } | { deny: string }): string => {
+  if ("deny" in answer) {
+    throw new Error(answer.deny);
+  }
+  return answer.text;
+};
+
+/** The structured part of a tool answer's text. */
+const structured = (text: string): Record<string, unknown> =>
+  parseRecord(text.slice(text.indexOf("{")));
 
 const send = async (
   session: ClaudeSession,
@@ -252,16 +339,15 @@ const send = async (
     { action: "send_message", body },
     w.project
   );
-  if ("deny" in answer) {
-    throw new Error(answer.deny);
-  }
+  const text = answered(answer);
   w.proof(
-    `> plannotator_inbox send_message (session ${session.sessionId})\n${answer.text}\n`
+    `> plannotator_inbox send_message (session ${session.sessionId})\n${text}\n`
   );
-  const structured = JSON.parse(
-    answer.text.slice(answer.text.indexOf("{"))
-  ) as { message_id: string; thread_id: string };
-  return structured;
+  const sent = structured(text);
+  return {
+    message_id: textOf(sent.message_id),
+    thread_id: textOf(sent.thread_id),
+  };
 };
 
 /** The person's Send, through the route the window posts to. */
@@ -270,33 +356,21 @@ const personSends = async (
   messageId: string,
   words: string
 ): Promise<string> => {
-  const { port } = registry(w);
-  const health = (await (
-    await fetch(`http://127.0.0.1:${port}/api/inbox/health`)
-  ).json()) as { serverSession: string };
-  const response = await fetch(
-    `http://127.0.0.1:${port}/api/inbox/messages/${messageId}/reply`,
+  const response = await windowPosts(
+    w,
+    `/api/inbox/messages/${messageId}/reply`,
     {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: `http://127.0.0.1:${port}`,
-      },
-      body: JSON.stringify({
-        serverSession: health.serverSession,
-        idempotency_key: `window-${messageId}-${words.length}`,
-        words,
-      }),
+      serverSession: await serverSessionOf(w),
+      idempotency_key: `window-${messageId}-${words.length}`,
+      words,
     }
   );
   expect(response.status).toBe(200);
-  const { reply } = (await response.json()) as {
-    reply: { id: string; body: string };
-  };
+  const { reply } = await recordFrom(response);
   w.proof(
-    `> the person presses Send in the Inbox window on ${messageId}\n${reply.body}\n`
+    `> the person presses Send in the Inbox window on ${messageId}\n${textOf(at(reply, "body"))}\n`
   );
-  return reply.id;
+  return textOf(at(reply, "id"));
 };
 
 const QUESTION = [
@@ -322,18 +396,22 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     await Bun.sleep(2500);
     expect(silent.host.fetches).toEqual([]);
     expect(
-      existsSync(join(w.dataDir, "claude-code-mod", "session-silent", "inbox"))
+      existsSync(
+        nodePath.join(w.dataDir, "claude-code-mod", "session-silent", "inbox")
+      )
     ).toBe(false);
-    expect(existsSync(join(w.dataDir, "inbox"))).toBe(false);
+    expect(existsSync(nodePath.join(w.dataDir, "inbox"))).toBe(false);
     w.proof(
       "no inbox/inbox.json: plannotator_inbox from the bundled list, 0 HTTP requests and no files in 2.5 s"
     );
 
     // The first call starts the Inbox (plannotator inbox --background, no tab) and the message lands.
     const first = await send(silent, w, "Is the staging deploy green?");
-    expect(
-      (await thread(w, first.thread_id)).messages[0]?.author
-    ).toMatchObject({ host: "claude-code", session: "session-silent" });
+    const landed = await thread(w, first.thread_id);
+    expect(landed.messages[0]?.author).toMatchObject({
+      host: "claude-code",
+      session: "session-silent",
+    });
     expect(existsSync(w.browserMarker)).toBe(false);
     // And from then on the wake polls this session's replies.
     await waitFor("the wake to poll the new Inbox", () =>
@@ -360,31 +438,30 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
         params: {},
       }),
     });
-    const offered = mcpAnswerOf(await listed.text())?.result as {
-      tools: { name: string }[];
-    };
+    const offered = listOf(
+      at(mcpAnswerOf(await listed.text()), "result", "tools")
+    );
     expect(names).toEqual(
       INBOX_TOOL_ACTIONS.filter((action) =>
-        offered.tools.some((tool) => tool.name === action)
+        offered.some((tool) => at(tool, "name") === action)
       )
     );
     expect(names).toContain("record_decision");
-    const spec = inboxAgentTool(session.inboxTools!)!;
-    const actions = (
-      spec.inputSchema.properties as { action: { enum: string[] } }
-    ).action.enum;
-    expect(actions).toEqual(names!);
+    const spec = required(inboxAgentTool(required(session.inboxTools)));
+    const actions = listOf(
+      at(spec.inputSchema, "properties", "action", "enum")
+    );
+    expect(actions).toEqual(required(names));
     // The filled arguments never reach the agent's schema, except an optional project_path; the question guide rides `body`.
-    const properties = Object.keys(spec.inputSchema.properties as object);
+    const properties = Object.keys(recordOf(spec.inputSchema.properties));
     for (const filled of ["agent_session", "agent_host", "agent_name"]) {
       expect(properties).not.toContain(filled);
     }
     expect(properties).toContain("project_path");
     expect(spec.inputSchema.required).toEqual(["action"]);
-    expect(
-      (spec.inputSchema.properties as { body: { description: string } }).body
-        .description
-    ).toContain(":::question");
+    expect(at(spec.inputSchema, "properties", "body", "description")).toContain(
+      ":::question"
+    );
     expect(spec.description.length).toBeLessThan(2048);
     w.proof(
       `registry present, Inbox running: plannotator_inbox actions = ${JSON.stringify(actions)}\n\n${spec.description}`
@@ -397,7 +474,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     const session = await open(w, "session-send");
     const sent = await send(session, w, QUESTION);
     const t = await thread(w, sent.thread_id);
-    expect(t.project.root).toBe(w.project);
+    expect(t.root).toBe(w.project);
     expect(t.subject).toBe("What should the worker do on a Stripe 409?");
     expect(t.messages[0]?.author).toMatchObject({
       kind: "agent",
@@ -422,7 +499,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       "wait_for_reply with this thread_id"
     );
     w.proof(
-      `thread ${sent.thread_id}: project ${t.project.root}, author ${JSON.stringify(t.messages[0]?.author)}`
+      `thread ${sent.thread_id}: project ${t.root}, author ${JSON.stringify(t.messages[0]?.author)}`
     );
   }, 60_000);
 
@@ -440,15 +517,14 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     );
     await Bun.sleep(3000);
     expect(session.host.submits).toHaveLength(1);
-    const text = session.host.submits[0];
+    const text = required(session.host.submits[0]);
     const lines = text.split("\n");
     expect(lines[0]).toBe(
       `Plannotator Inbox: What should the worker do on a Stripe 409? (${replyId})`
     );
     expect(lines[1]).toBe(INBOX_WAKE_INSTRUCTION);
-    const reply = (await thread(w, asked.thread_id)).messages.find(
-      (m) => m.id === replyId
-    )!;
+    const { messages } = await thread(w, asked.thread_id);
+    const reply = required(messages.find((m) => m.id === replyId));
     expect(text).toBe(
       inboxWakeText({
         id: replyId,
@@ -462,33 +538,20 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
 
     const delivered = await waitFor(
       "the delivery record",
-      async () =>
-        (await thread(w, asked.thread_id)).messages.find(
-          (m) => m.id === replyId
-        )?.delivery
+      async () => await deliveryOf(w, asked.thread_id, replyId)
     );
     expect(delivered).toMatchObject({
       state: "delivered",
       host: "claude-code",
       session: "session-wake",
     });
-    const list = (await (
-      await fetch(`http://127.0.0.1:${registry(w).port}/api/inbox/threads`)
-    ).json()) as {
-      sections: {
-        id: string;
-        threads: {
-          thread_id: string;
-          sent: { checked_at: string | null } | null;
-        }[];
-      }[];
-    };
-    const row = list.sections
-      .flatMap((s) => s.threads)
-      .find((r) => r.thread_id === asked.thread_id);
-    expect(row?.sent?.checked_at).toBe(delivered.at);
+    const { sections } = await readInbox(w, "/api/inbox/threads");
+    const row = listOf(sections)
+      .flatMap((section) => listOf(at(section, "threads")))
+      .find((entry) => at(entry, "thread_id") === asked.thread_id);
+    expect(at(row, "sent", "checked_at")).toBe(delivered.at);
     w.proof(
-      `thread shows: Delivered to Claude Code, ${delivered.at} (reply.delivery ${JSON.stringify(delivered)})`
+      `thread shows: Delivered to Claude Code, ${textOf(delivered.at)} (reply.delivery ${JSON.stringify(delivered)})`
     );
 
     await send(
@@ -548,12 +611,10 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     await Bun.sleep(2500);
     expect(session.host.submits).toHaveLength(1);
     expect(session.host.aborted).toEqual([]);
-    const delivered = (await thread(w, asked.thread_id)).messages.find(
-      (m) => m.id === replyId
-    )?.delivery;
+    const delivered = await deliveryOf(w, asked.thread_id, replyId);
     expect(delivered?.state).toBe("delivered");
     w.proof(
-      `reply turn ${turn.id} taken over by a typed prompt: 1 submit, 0 aborts, delivered once at ${delivered?.at}`
+      `reply turn ${turn.id} taken over by a typed prompt: 1 submit, 0 aborts, delivered once at ${textOf(delivered?.at)}`
     );
   }, 90_000);
 
@@ -575,9 +636,8 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     );
 
     const after = await send(session, w, "Ship the hotfix now or after QA?");
-    expect((await thread(w, after.thread_id)).messages[0]?.author.session).toBe(
-      "session-after-clear"
-    );
+    const afterThread = await thread(w, after.thread_id);
+    expect(afterThread.messages[0]?.author.session).toBe("session-after-clear");
     const newReply = await personSends(w, after.message_id, "After QA.");
     await waitFor(
       "the new session's wake",
@@ -596,11 +656,10 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
         body: JSON.stringify({ session: "session-before-clear", waitMs: 0 }),
       }
     );
-    expect(
-      ((await poll.json()) as { commands: { id: string }[] }).commands.map(
-        (c) => c.id
-      )
-    ).toEqual([oldReply]);
+    const { commands } = await recordFrom(poll);
+    expect(listOf(commands).map((command) => at(command, "id"))).toEqual([
+      oldReply,
+    ]);
     w.proof(
       `session-after-clear got only its own reply ${newReply}; ${oldReply} still waits for session-before-clear`
     );
@@ -660,71 +719,54 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       { action: "send_message", body: QUESTION, thread: "refund-webhooks" },
       w.project
     );
-    if ("deny" in asked) {
-      throw new Error(asked.deny);
-    }
-    const sent = JSON.parse(asked.text.slice(asked.text.indexOf("{"))) as {
-      message_id: string;
-      thread_id: string;
-    };
+    const askedText = answered(asked);
+    const sent = structured(askedText);
+    const threadId = textOf(sent.thread_id);
     w.proof(
-      `> plannotator_inbox send_message thread "refund-webhooks"\n${asked.text}\n`
+      `> plannotator_inbox send_message thread "refund-webhooks"\n${askedText}\n`
     );
     const replyId = await personSends(
       w,
-      sent.message_id,
+      textOf(sent.message_id),
       "Retry with the same key."
     );
     await waitFor("the wake turn", () => session.host.submits.length === 1);
-    const wake = session.host.submits[0];
+    const wake = required(session.host.submits[0]);
+    const wakeLine = required(wake.split("\n")[0]);
     // What the fixed line tells the agent to do, read from the turn as the agent reads it.
-    const header = /^Plannotator Inbox: .* \((msg_[0-9A-Z]+)\)$/u.exec(
-      wake.split("\n")[0]
+    const header = /^Plannotator Inbox: .* \((?<id>msg_[0-9A-Z]+)\)$/u.exec(
+      wakeLine
     );
-    expect(header?.[1]).toBe(replyId);
+    expect(header?.groups?.id).toBe(replyId);
     expect(wake.split("\n")[1]).toContain(
       "reply_to set to the id in parentheses on the line above"
     );
     const answer = await session.callInbox(
       {
         action: "send_message",
-        reply_to: header![1],
+        reply_to: replyId,
         body: "Done: retries reuse the key.",
       },
       w.project
     );
-    if ("deny" in answer) {
-      throw new Error(answer.deny);
-    }
-    const answered = JSON.parse(
-      answer.text.slice(answer.text.indexOf("{"))
-    ) as { thread_id: string; new_thread: boolean };
-    expect(answered.thread_id).toBe(sent.thread_id);
-    expect(answered.new_thread).toBe(false);
-    const t = await thread(w, sent.thread_id);
+    const reply = structured(answered(answer));
+    expect(reply.thread_id).toBe(threadId);
+    expect(reply.new_thread).toBe(false);
+    const t = await thread(w, threadId);
     expect(t.messages.map((m) => m.author.kind)).toEqual([
       "agent",
       "person",
       "agent",
     ]);
     w.proof(
-      `wake line 1: ${wake.split("\n")[0]}\n> plannotator_inbox send_message reply_to ${header![1]}\nlanded in ${answered.thread_id} (the asked thread ${sent.thread_id}), new_thread ${answered.new_thread}`
+      `wake line 1: ${wakeLine}\n> plannotator_inbox send_message reply_to ${replyId}\nlanded in ${textOf(reply.thread_id)} (the asked thread ${threadId}), new_thread ${String(reply.new_thread)}`
     );
     // Why the line says reply_to: without it the answer would start another thread.
     const loose = await session.callInbox(
       { action: "send_message", body: "An answer without reply_to." },
       w.project
     );
-    if ("deny" in loose) {
-      throw new Error(loose.deny);
-    }
-    expect(
-      (
-        JSON.parse(loose.text.slice(loose.text.indexOf("{"))) as {
-          thread_id: string;
-        }
-      ).thread_id
-    ).not.toBe(sent.thread_id);
+    expect(structured(answered(loose)).thread_id).not.toBe(threadId);
     w.proof("the same answer without reply_to lands in a different thread");
   }, 90_000);
 
@@ -739,9 +781,8 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     const sent = await send(session, w, "Is the staging deploy green?");
     const now = registry(w);
     expect(now.pid).not.toBe(first.pid);
-    expect((await thread(w, sent.thread_id)).messages[0]?.body).toBe(
-      "Is the staging deploy green?"
-    );
+    const landed = await thread(w, sent.thread_id);
+    expect(landed.messages[0]?.body).toBe("Is the staging deploy green?");
     expect(existsSync(w.browserMarker)).toBe(false);
     w.proof(
       `the tool call started a new Inbox (pid ${now.pid}) through plannotator inbox --background; no browser opened`
@@ -761,9 +802,12 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
   test("project_path names the project for a session working in another folder; a bad one is refused before the Inbox is reached", async () => {
     const w = world("07b-project-path");
     const first = startInbox(w);
-    const notes = join(w.root, "meeting-notes");
+    const notes = nodePath.join(w.root, "meeting-notes");
     mkdirSync(notes, { recursive: true });
-    writeFileSync(join(w.project, "replay.sh"), "#!/bin/sh\necho replay\n");
+    writeFileSync(
+      nodePath.join(w.project, "replay.sh"),
+      "#!/bin/sh\necho replay\n"
+    );
     const session = await open(w, "session-notes");
 
     const named = await session.callInbox(
@@ -775,46 +819,34 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       },
       notes
     );
-    if ("deny" in named) {
-      throw new Error(named.deny);
-    }
-    const sent = JSON.parse(named.text.slice(named.text.indexOf("{"))) as {
-      thread_id: string;
-      attachments: { kind: string }[];
-    };
-    expect((await thread(w, sent.thread_id)).project.root).toBe(w.project);
-    expect(sent.attachments[0]?.kind).toBe("code");
+    const sent = structured(answered(named));
+    const inProject = await thread(w, textOf(sent.thread_id));
+    expect(inProject.root).toBe(w.project);
+    expect(at(sent.attachments, 0, "kind")).toBe("code");
     const plain = await session.callInbox(
       { action: "send_message", body: "From the notes folder." },
       notes
     );
-    if ("deny" in plain) {
-      throw new Error(plain.deny);
-    }
-    expect(
-      (
-        await thread(
-          w,
-          JSON.parse(plain.text.slice(plain.text.indexOf("{"))).thread_id
-        )
-      ).project.root
-    ).toBe(notes);
+    const { thread_id: plainThread } = structured(answered(plain));
+    const inNotes = await thread(w, textOf(plainThread));
+    expect(inNotes.root).toBe(notes);
     w.proof(
       `project_path "../refund-service" from ${notes} landed in ${w.project}; without it, in ${notes}`
     );
 
     expect(await killInbox(w)).toBe(first.pid);
-    for (const bad of [
+    const badPaths = [
       "../missing",
-      join(w.project, "replay.sh"),
+      nodePath.join(w.project, "replay.sh"),
       "two\nlines",
-    ]) {
+    ];
+    await inOrder(badPaths, async (bad) => {
       const refused = await session.callInbox(
         { action: "send_message", body: "x", project_path: bad },
         notes
       );
       expect("deny" in refused && refused.deny, bad).toContain("project_path");
-    }
+    });
     // Nothing started the stopped Inbox: the registry still names the dead one.
     expect(registry(w).pid).toBe(first.pid);
   }, 60_000);
@@ -830,11 +862,11 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       port: 0,
       socket: { data() {} },
     });
-    const registryPath = join(w.dataDir, "inbox", "inbox.json");
+    const registryPath = nodePath.join(w.dataDir, "inbox", "inbox.json");
     // A pid that has exited: afterEach kills whatever pid the registry names.
     const exited = Bun.spawnSync(["true"]).pid;
     try {
-      mkdirSync(join(w.dataDir, "inbox"), { recursive: true });
+      mkdirSync(nodePath.join(w.dataDir, "inbox"), { recursive: true });
       writeFileSync(
         registryPath,
         JSON.stringify({
@@ -885,24 +917,14 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       "Run finished. The export now streams rows to the file."
     );
     const other = await open(w, "session-other");
-    const { port } = registry(w);
     const live = await waitFor("both sessions live", async () => {
-      const model = (await (
-        await fetch(
-          `http://127.0.0.1:${port}/api/inbox/threads/${asked.thread_id}/sessions`
-        )
-      ).json()) as {
-        sessions: {
-          session: string;
-          host: string;
-          busy: boolean | null;
-          wrote_thread: boolean;
-        }[];
-      };
-      return model.sessions.length === 2 ? model.sessions : null;
+      const listed = await liveSessions(w, asked.thread_id);
+      return listed.length === 2 ? listed : null;
     });
     expect(
-      live.map((s) => [s.session, s.host, s.wrote_thread, s.busy])
+      live.map((s) =>
+        ["session", "host", "wrote_thread", "busy"].map((key) => at(s, key))
+      )
     ).toEqual([
       ["session-writer", "claude-code", true, false],
       ["session-other", "claude-code", false, false],
@@ -911,26 +933,14 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       `live sessions of the thread's project, from the mod's polls (project_path = ${w.project}):\n${JSON.stringify(live, null, 2)}\n`
     );
 
-    const health = (await (
-      await fetch(`http://127.0.0.1:${port}/api/inbox/health`)
-    ).json()) as { serverSession: string };
-    const post = (session: string, body: string, key: string) =>
-      fetch(
-        `http://127.0.0.1:${port}/api/inbox/threads/${asked.thread_id}/message`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Origin: `http://127.0.0.1:${port}`,
-          },
-          body: JSON.stringify({
-            serverSession: health.serverSession,
-            session,
-            body,
-            idempotency_key: key,
-          }),
-        }
-      );
+    const serverSession = await serverSessionOf(w);
+    const post = async (session: string, body: string, key: string) =>
+      await windowPosts(w, `/api/inbox/threads/${asked.thread_id}/message`, {
+        serverSession,
+        session,
+        body,
+        idempotency_key: key,
+      });
     const words = "While you are in there, add a header row to the CSV export.";
     // The writer waits on the thread while the person picks the other session (review blocker B1, PR 1764).
     const writerWait = writer.callInbox(
@@ -944,39 +954,37 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     await Bun.sleep(500);
     const response = await post("session-other", words, "nm-1");
     expect(response.status).toBe(200);
-    const { message } = (await response.json()) as {
-      message: { id: string; to: unknown; reply_to: unknown };
-    };
+    const { message } = await recordFrom(response);
     expect(message).toMatchObject({
       reply_to: null,
       to: { host: "claude-code", session: "session-other" },
     });
+    const messageId = textOf(at(message, "id"));
     // A double press of Send writes nothing new.
-    expect(
-      (await (await post("session-other", words, "nm-1")).json()) as {
-        replayed: boolean;
-        message: { id: string };
-      }
-    ).toMatchObject({ replayed: true, message: { id: message.id } });
+    const pressedAgain = await post("session-other", words, "nm-1");
+    expect(await recordFrom(pressedAgain)).toMatchObject({
+      replayed: true,
+      message: { id: messageId },
+    });
 
     const turn = await waitFor("the New message turn", () =>
-      other.turns.find((t) => t.text.includes(message.id))
+      other.turns.find((t) => t.text.includes(messageId))
     );
     await Bun.sleep(3000);
     expect(other.host.submits).toEqual([
       inboxWakeText({
         type: "message",
-        id: message.id,
+        id: messageId,
         subject: "Run finished. The export now streams rows to the file.",
         body: words,
       }),
     ]);
-    const lines = other.host.submits[0].split("\n");
+    const lines = required(other.host.submits[0]).split("\n");
     expect(lines[0]).toBe(
-      `Plannotator Inbox: Run finished. The export now streams rows to the file. (${message.id})`
+      `Plannotator Inbox: Run finished. The export now streams rows to the file. (${messageId})`
     );
     expect(lines[1]).toBe(INBOX_MESSAGE_INSTRUCTION);
-    expect(other.host.submits[0].endsWith(`\n\n${words}`)).toBe(true);
+    expect(other.host.submits[0]?.endsWith(`\n\n${words}`)).toBe(true);
     expect(writer.host.submits).toEqual([]);
     const waited = await writerWait;
     expect("text" in waited && waited.text).toContain('"status": "waiting"');
@@ -989,31 +997,27 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
 
     const delivered = await waitFor(
       "the delivery record",
-      async () =>
-        (await thread(w, asked.thread_id)).messages.find(
-          (m) => m.id === message.id
-        )?.delivery
+      async () => await deliveryOf(w, asked.thread_id, messageId)
     );
     expect(delivered).toMatchObject({
       state: "delivered",
       host: "claude-code",
       session: "session-other",
     });
-    w.proof(`thread shows: Delivered to Claude Code, ${delivered.at}`);
+    w.proof(`thread shows: Delivered to Claude Code, ${textOf(delivered.at)}`);
 
     // The wake's fixed line asks for reply_to set to the id it names: that answer lands in the same thread.
     const answer = await other.callInbox(
       {
         action: "send_message",
         body: "Added the header row.",
-        reply_to: message.id,
+        reply_to: messageId,
       },
       w.project
     );
-    if ("deny" in answer) {
-      throw new Error(answer.deny);
-    }
-    expect((await thread(w, asked.thread_id)).messages.at(-1)).toMatchObject({
+    answered(answer);
+    const answeredThread = await thread(w, asked.thread_id);
+    expect(answeredThread.messages.at(-1)).toMatchObject({
       body: "Added the header row.",
       author: { kind: "agent", session: "session-other" },
     });
@@ -1024,27 +1028,21 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     // The picked session quits: it is not live once its last poll is 30 s old,
     // and a message to it is refused, nothing written.
     other.quit();
-    const before = (await thread(w, asked.thread_id)).messages.length;
+    const before = answeredThread.messages.length;
     await waitFor(
       "session-other no longer live",
       async () => {
-        const model = (await (
-          await fetch(
-            `http://127.0.0.1:${port}/api/inbox/threads/${asked.thread_id}/sessions`
-          )
-        ).json()) as { sessions: { session: string }[] };
-        return model.sessions.every((s) => s.session !== "session-other")
-          ? true
-          : null;
+        const listed = await liveSessions(w, asked.thread_id);
+        return listed.every((s) => at(s, "session") !== "session-other");
       },
       60_000
     );
     const refused = await post("session-other", "Are you there?", "nm-2");
     expect(refused.status).toBe(409);
-    expect(((await refused.json()) as { code: string }).code).toBe(
-      "session_not_live"
-    );
-    expect((await thread(w, asked.thread_id)).messages).toHaveLength(before);
+    const { code } = await recordFrom(refused);
+    expect(code).toBe("session_not_live");
+    const unchanged = await thread(w, asked.thread_id);
+    expect(unchanged.messages).toHaveLength(before);
     w.proof(
       "session-other quit: gone from the live list after 30 s; a New message to it answers 409 session_not_live and writes nothing"
     );
@@ -1057,40 +1055,26 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     const asked = await send(asker, w, QUESTION);
     asker.quit();
     const taker = await open(w, "session-taker");
-    const { port } = registry(w);
     await waitFor("the other session live", async () => {
-      const model = (await (
-        await fetch(
-          `http://127.0.0.1:${port}/api/inbox/threads/${asked.thread_id}/sessions`
-        )
-      ).json()) as { sessions: { session: string }[] };
-      return model.sessions.some((s) => s.session === "session-taker")
-        ? true
-        : null;
+      const listed = await liveSessions(w, asked.thread_id);
+      return listed.some((s) => at(s, "session") === "session-taker");
     });
-    const health = (await (
-      await fetch(`http://127.0.0.1:${port}/api/inbox/health`)
-    ).json()) as { serverSession: string };
     const words = "Retry with the same key.";
-    const response = await fetch(
-      `http://127.0.0.1:${port}/api/inbox/messages/${asked.message_id}/reply`,
+    const response = await windowPosts(
+      w,
+      `/api/inbox/messages/${asked.message_id}/reply`,
       {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: `http://127.0.0.1:${port}`,
-        },
-        body: JSON.stringify({
-          serverSession: health.serverSession,
-          idempotency_key: "ended-1",
-          words,
-          to: { host: "claude-code", session: "session-taker" },
-        }),
+        serverSession: await serverSessionOf(w),
+        idempotency_key: "ended-1",
+        words,
+        to: { host: "claude-code", session: "session-taker" },
       }
     );
     expect(response.status).toBe(200);
-    const { reply } = (await response.json()) as {
-      reply: { id: string; body: string };
+    const { reply: sentReply } = await recordFrom(response);
+    const reply = {
+      id: textOf(at(sentReply, "id")),
+      body: textOf(at(sentReply, "body")),
     };
     w.proof(
       `> the person picks session-taker at Send (session-asker has ended)\n${reply.body}\n`
@@ -1108,7 +1092,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
         redirected_from: "Claude Code",
       }),
     ]);
-    const lines = taker.host.submits[0].split("\n");
+    const lines = required(taker.host.submits[0]).split("\n");
     expect(lines[1]).toBe(INBOX_WAKE_INSTRUCTION);
     expect(lines[2]).toBe(inboxRedirectedLine("Claude Code", reply.id));
     expect(asker.host.submits).toEqual([]);
@@ -1116,10 +1100,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
 
     const delivered = await waitFor(
       "the delivery record",
-      async () =>
-        (await thread(w, asked.thread_id)).messages.find(
-          (m) => m.id === reply.id
-        )?.delivery
+      async () => await deliveryOf(w, asked.thread_id, reply.id)
     );
     expect(delivered).toMatchObject({
       state: "delivered",
@@ -1127,7 +1108,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       session: "session-taker",
     });
     w.proof(
-      `thread shows: Delivered to Claude Code (another session), ${delivered.at}`
+      `thread shows: Delivered to Claude Code (another session), ${textOf(delivered.at)}`
     );
   }, 120_000);
 });

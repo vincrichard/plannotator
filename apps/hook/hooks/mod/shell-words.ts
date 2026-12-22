@@ -15,7 +15,7 @@ export const splitShellWords = (input: string): string[] => {
   let quote: '"' | "'" | null = null;
 
   for (let index = 0; index < input.length; index += 1) {
-    const char = input[index] as string;
+    const char = input.charAt(index);
 
     if (quote === "'") {
       if (char === "'") {
@@ -32,7 +32,7 @@ export const splitShellWords = (input: string): string[] => {
       } else if (
         char === "\\" &&
         index + 1 < input.length &&
-        '"\\$`'.includes(input[index + 1] as string)
+        '"\\$`'.includes(input.charAt(index + 1))
       ) {
         word += input[index + 1];
         index += 1;

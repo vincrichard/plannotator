@@ -53,10 +53,10 @@ describe("on/off knob", () => {
     for (const env of envs) {
       for (const value of configs) {
         const config = value === undefined ? {} : { claudeCodeMod: value };
-        const shared = resolveClaudeCodeMod(
-          config as never,
-          env === undefined ? {} : { PLANNOTATOR_CLAUDE_MOD: env }
-        );
+        const shared: unknown = Reflect.apply(resolveClaudeCodeMod, undefined, [
+          config,
+          env === undefined ? {} : { PLANNOTATOR_CLAUDE_MOD: env },
+        ]);
         expect([
           env,
           value,
@@ -126,11 +126,11 @@ describe("agent tool switch", () => {
     for (const env of envs) {
       for (const value of configs) {
         const config = value === undefined ? {} : { agentTool: value };
-        const shared = resolveAgentTool(
-          config as never,
+        const shared: unknown = Reflect.apply(resolveAgentTool, undefined, [
+          config,
           env === undefined ? {} : { PLANNOTATOR_AGENT_TOOL: env },
-          "claude-code"
-        );
+          "claude-code",
+        ]);
         expect([
           env,
           value,
@@ -194,11 +194,11 @@ describe("inbox tool switch", () => {
     for (const env of envs) {
       for (const value of configs) {
         const config = value === undefined ? {} : { inboxTool: value };
-        const shared = resolveInboxTool(
-          config as never,
+        const shared: unknown = Reflect.apply(resolveInboxTool, undefined, [
+          config,
           env === undefined ? {} : { PLANNOTATOR_INBOX_TOOL: env },
-          "claude-code"
-        );
+          "claude-code",
+        ]);
         expect([
           env,
           value,

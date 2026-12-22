@@ -8,6 +8,8 @@
 
 import path from "node:path";
 
+import { hasText } from "../hooks/mod/values";
+
 /** Review: the PR URL, the patch file (absolute), or the reviewed directory (absolute). Undefined for a patch on stdin. */
 export const reviewDecisionTarget = (input: {
   prUrl?: string;
@@ -15,7 +17,7 @@ export const reviewDecisionTarget = (input: {
   cwd: string;
   invocationCwd: string;
 }): string | undefined => {
-  if (input.prUrl) {
+  if (hasText(input.prUrl)) {
     return input.prUrl;
   }
   if (input.patchFile !== undefined) {
@@ -35,7 +37,7 @@ export const annotateDecisionTarget = (input: {
   if (input.bundlePaths && input.bundlePaths.length > 0) {
     return [...input.bundlePaths];
   }
-  return input.folderPath || input.absolutePath || undefined;
+  return [input.folderPath, input.absolutePath].find(hasText);
 };
 
 /** The registry's one-line form of a target: a bundle's paths joined with ", ". */
@@ -64,7 +66,7 @@ export const takeHostReviewId = (
   env: NodeJS.ProcessEnv = process.env
 ): string | undefined => {
   const value = env[HOST_REVIEW_ID_ENV];
-  delete env[HOST_REVIEW_ID_ENV];
+  Reflect.deleteProperty(env, HOST_REVIEW_ID_ENV);
   const id = value?.trim().toLowerCase();
-  return id && /^pn-[0-9a-f]{6}$/u.test(id) ? id : undefined;
+  return hasText(id) && /^pn-[0-9a-f]{6}$/u.test(id) ? id : undefined;
 };

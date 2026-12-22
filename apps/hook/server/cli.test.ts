@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder } from "../hooks/mod/values";
+import { parseRecord } from "../testing/helpers";
 import {
   formatInteractiveNoArgClarification,
   formatSubcommandHelp,
@@ -362,12 +363,13 @@ describe("guide subcommand through the entrypoint", () => {
   test("guide share --json prints the JSON record, wherever --json sits", async () => {
     const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
     const { FIXTURE_V1_PR } =
       await import("@plannotator/shared/guide-format-fixtures");
     const { removeStubbedHtml, stubHookDistHtml } =
       await import("../../../tests/helpers/hook-dist-stub");
-    const workDir = mkdtempSync(join(tmpdir(), "plannotator-guide-entry-"));
+    const workDir = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-guide-entry-")
+    );
     const stubbed = stubHookDistHtml();
     const host = Bun.serve({
       port: 0,
@@ -388,18 +390,22 @@ describe("guide subcommand through the entrypoint", () => {
       },
     });
     try {
-      writeFileSync(join(workDir, "snap.json"), JSON.stringify(FIXTURE_V1_PR));
-      const entry = resolve(import.meta.dir, "index.ts");
+      writeFileSync(
+        nodePath.join(workDir, "snap.json"),
+        JSON.stringify(FIXTURE_V1_PR)
+      );
+      const entry = nodePath.resolve(import.meta.dir, "index.ts");
       const env: Record<string, string | undefined> = {
         ...process.env,
-        PLANNOTATOR_DATA_DIR: join(workDir, "data"),
+        PLANNOTATOR_DATA_DIR: nodePath.join(workDir, "data"),
         PLANNOTATOR_GUIDE_SHARE_URL: `http://127.0.0.1:${host.port}`,
       };
       delete env.PLANNOTATOR_SHARE;
-      for (const argv of [
+      const argvs = [
         ["guide", "share", "--snapshot", "snap.json", "--json"],
         ["guide", "share", "--json", "--snapshot", "snap.json"],
-      ]) {
+      ];
+      await inOrder(argvs, async (argv) => {
         const proc = Bun.spawn(["bun", "run", entry, ...argv], {
           cwd: workDir,
           env,
@@ -412,20 +418,16 @@ describe("guide subcommand through the entrypoint", () => {
           proc.exited,
         ]);
         expect(code, stderr).toBe(0);
-        const record = JSON.parse(stdout) as {
-          id: string;
-          url: string;
-          deleteToken: string;
-        };
+        const record = parseRecord(stdout);
         expect(record.id).toBe("HostId0123456789abcdef");
         expect(record.deleteToken).toBe("host-del-tok");
         expect(record.url).toContain("#key=");
         expect(stderr).toContain(
           "plannotator guide unshare HostId0123456789abcdef --token host-del-tok"
         );
-      }
+      });
     } finally {
-      host.stop(true);
+      await host.stop(true);
       rmSync(workDir, { recursive: true, force: true });
       removeStubbedHtml(stubbed);
     }

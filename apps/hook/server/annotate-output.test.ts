@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { parseRecord, textOf } from "../testing/helpers";
 import {
   formatAnnotateOutcome,
   supportsAnnotateApprovalNotes,
@@ -67,8 +68,8 @@ describe("annotate stdout", () => {
   test("the JSON record carries annotationCount; plaintext, hook and the strict record do not", () => {
     const sent = { feedback: "Revise this.", annotations: [{}, {}] };
     expect(
-      JSON.parse(
-        formatAnnotateOutcome(sent, { hook: false, json: true }) as string
+      parseRecord(
+        textOf(formatAnnotateOutcome(sent, { hook: false, json: true }))
       )
     ).toEqual({
       decision: "annotated",
@@ -76,11 +77,13 @@ describe("annotate stdout", () => {
       annotationCount: 2,
     });
     expect(
-      JSON.parse(
-        formatAnnotateOutcome(
-          { ...sent, approved: true },
-          { hook: false, json: true }
-        ) as string
+      parseRecord(
+        textOf(
+          formatAnnotateOutcome(
+            { ...sent, approved: true },
+            { hook: false, json: true }
+          )
+        )
       )
     ).toEqual({
       decision: "approved",
@@ -221,6 +224,32 @@ describe("annotate stdout", () => {
   });
 });
 
+/** Slice out the option object literal of every startAnnotateServer( call. */
+const annotateServerCallSites = (source: string): string[] => {
+  const sites: string[] = [];
+  const call = "startAnnotateServer({";
+  for (
+    let at = source.indexOf(call);
+    at !== -1;
+    at = source.indexOf(call, at + call.length)
+  ) {
+    let depth = 0;
+    const open = at + call.length - 1;
+    for (let i = open; i < source.length; i += 1) {
+      if (source[i] === "{") {
+        depth += 1;
+      } else if (source[i] === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          sites.push(source.slice(open, i + 1));
+          break;
+        }
+      }
+    }
+  }
+  return sites;
+};
+
 /**
  * index.ts is a top-level CLI dispatcher, not an importable module, so the
  * repo's precedent for pinning a call-site invariant in it is a source scan
@@ -233,34 +262,11 @@ describe("annotate stdout", () => {
  * hanging on waitForDecision() forever once its tab was abandoned.
  */
 describe("annotate client-lease call sites", () => {
-  /** Slice out the option object literal of every startAnnotateServer( call. */
-  const annotateServerCallSites = (source: string): string[] => {
-    const sites: string[] = [];
-    const call = "startAnnotateServer({";
-    for (
-      let at = source.indexOf(call);
-      at !== -1;
-      at = source.indexOf(call, at + call.length)
-    ) {
-      let depth = 0;
-      const open = at + call.length - 1;
-      for (let i = open; i < source.length; i += 1) {
-        if (source[i] === "{") {
-          depth += 1;
-        } else if (source[i] === "}") {
-          depth -= 1;
-          if (depth === 0) {
-            sites.push(source.slice(open, i + 1));
-            break;
-          }
-        }
-      }
-    }
-    return sites;
-  };
-
   test("every startAnnotateServer call site advertises the lease via the shared predicate", () => {
-    const source = readFileSync(join(import.meta.dir, "index.ts"), "utf-8");
+    const source = readFileSync(
+      nodePath.join(import.meta.dir, "index.ts"),
+      "utf-8"
+    );
     const sites = annotateServerCallSites(source);
 
     // Sanity: the scan found the call sites at all (import-only sites like the
@@ -285,7 +291,7 @@ describe("annotate client-lease call sites", () => {
     const bridgeSites = sites.filter((site) => site.includes(bridge));
     expect(bridgeSites).toHaveLength(1);
     expect(bridgeSites[0]).toContain('mode: "annotate-last"');
-    for (const site of sites.filter((site) => !site.includes(bridge))) {
+    for (const site of sites.filter((other) => !other.includes(bridge))) {
       expect(site).toContain(
         "approvalNotesSupported: supportsAnnotateApprovalNotes({"
       );

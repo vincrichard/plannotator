@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { deliveryFor } from "../hooks/mod/delivery";
+import { textOf } from "../testing/helpers";
 import { formatAnnotateOutcome } from "./annotate-output";
 import {
   annotateContextLine,
@@ -195,7 +196,7 @@ describe("annotateHostResult", () => {
         { hook: false, json: false },
         { context: annotateContextLine(context), config }
       );
-      expect(record.message).toBe(stdout!);
+      expect(record.message).toBe(textOf(stdout));
       return annotateContextLine(context);
     });
     expect(lines.map((line) => line.split(":")[0])).toEqual([
@@ -428,7 +429,7 @@ describe("decision target", () => {
       { approved: true, feedback: "" },
       { kind: "file", target: "/w/releases-2026-10-04/QUESTIONS.md" }
     );
-    const delivery = deliveryFor(JSON.parse(JSON.stringify(record)), {
+    const delivery = deliveryFor(structuredClone(record), {
       subject: "QUESTIONS.md",
       sessionId: "pn-abc123",
       overflowPath: "/tmp/feedback.md",

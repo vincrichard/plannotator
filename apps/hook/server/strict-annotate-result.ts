@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, statSync } from "node:fs";
-import { link, open, unlink } from "node:fs/promises";
+import { existsSync, statSync } from "node:fs";
+import { link, lstat, open, unlink } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
+
+import { hasText, ignore } from "../hooks/mod/values";
 
 export interface AnnotateOutcome {
   feedback: string;
@@ -43,7 +45,7 @@ export interface StrictAnnotateFlags {
  */
 export const isStrictAnnotateInvocation = (
   flags: StrictAnnotateFlags
-): boolean => flags.requireApproval || !!flags.resultFile;
+): boolean => flags.requireApproval || hasText(flags.resultFile);
 
 /**
  * Exit code for an annotate startup failure (missing path, unreachable URL,
@@ -61,13 +63,13 @@ export const annotateStartupFailureExitCode = (
 export const serializeStrictAnnotateResult = (
   result: AnnotateOutcome
 ): string => {
-  if (result.approved) {
+  if (result.approved === true) {
     return JSON.stringify({
       decision: "approved",
       ...(result.feedback ? { feedback: result.feedback } : {}),
     });
   }
-  if (result.exit) {
+  if (result.exit === true) {
     return JSON.stringify({ decision: "dismissed" });
   }
   return JSON.stringify({
@@ -79,12 +81,12 @@ export const serializeStrictAnnotateResult = (
 export const annotateOutcomeExitCode = (
   result: AnnotateOutcome,
   requireApproval: boolean
-): number => (requireApproval && !result.approved ? 1 : 0);
+): number => (requireApproval && result.approved !== true ? 1 : 0);
 
 export const resolveResultFilePath = (
   resultFile: string,
   invocationCwd: string
-): string => resolve(invocationCwd, resultFile);
+): string => nodePath.resolve(invocationCwd, resultFile);
 
 export const assertResultPathAvailable = async (
   resultFile: string
@@ -92,7 +94,7 @@ export const assertResultPathAvailable = async (
   let destinationExists = existsSync(resultFile);
   if (!destinationExists) {
     try {
-      lstatSync(resultFile);
+      await lstat(resultFile);
       destinationExists = true;
     } catch (error) {
       if (
@@ -107,7 +109,7 @@ export const assertResultPathAvailable = async (
   if (destinationExists) {
     throw new Error(`Result file already exists: ${resultFile}`);
   }
-  const parent = dirname(resultFile);
+  const parent = nodePath.dirname(resultFile);
   if (!existsSync(parent) || !statSync(parent).isDirectory()) {
     throw new Error(`Result file parent does not exist: ${parent}`);
   }
@@ -124,7 +126,9 @@ const defaultResultFileOperations: ResultFileOperations = {
   open,
   link,
   unlink,
-  write: (handle, contents) => handle.writeFile(contents, "utf-8"),
+  write: async (handle, contents) => {
+    await handle.writeFile(contents, "utf-8");
+  },
 };
 
 export const writeAnnotateResultFile = async (
@@ -132,9 +136,9 @@ export const writeAnnotateResultFile = async (
   serialized: string,
   operations: ResultFileOperations = defaultResultFileOperations
 ): Promise<void> => {
-  const temporary = join(
-    dirname(resultFile),
-    `.${basename(resultFile)}.${process.pid}.${randomUUID()}.tmp`
+  const temporary = nodePath.join(
+    nodePath.dirname(resultFile),
+    `.${nodePath.basename(resultFile)}.${process.pid}.${randomUUID()}.tmp`
   );
   let handle: FileHandle | null = null;
   try {
@@ -146,8 +150,8 @@ export const writeAnnotateResultFile = async (
     await operations.link(temporary, resultFile);
     await operations.unlink(temporary);
   } catch (error) {
-    await handle?.close().catch(() => {});
-    await operations.unlink(temporary).catch(() => {});
+    await handle?.close().catch(ignore);
+    await operations.unlink(temporary).catch(ignore);
     throw error;
   }
 };

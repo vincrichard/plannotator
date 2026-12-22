@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   removeStubbedHtml,
@@ -29,6 +29,13 @@ import {
   RECENT_MESSAGES_LIMIT,
 } from "../hooks/mod/launch";
 import {
+  numberOf,
+  parseRecord,
+  recordFrom,
+  required,
+  waitFor,
+} from "../testing/helpers";
+import {
   HOST_MESSAGES_FILE_ENV,
   isAllowedHostMessagesPath,
   MAX_HOST_MESSAGE_BYTES,
@@ -37,7 +44,7 @@ import {
   parseHostMessages,
 } from "./host-messages";
 
-const entry = resolve(import.meta.dir, "index.ts");
+const entry = nodePath.resolve(import.meta.dir, "index.ts");
 const roots: string[] = [];
 let stubs: string[] = [];
 
@@ -52,33 +59,22 @@ afterAll(() => {
   }
 });
 
-const waitFor = async <T>(
-  read: () => T | null | undefined,
-  ms = 20_000
-): Promise<T> => {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const value = read();
-    if (value) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error("timed out");
-    }
-    await Bun.sleep(25);
-  }
-};
-
 /** Start `annotate-last --stdin` in the mod's launch layout; `messages` is the file's text, if any. */
 const start = (stdin: string, messages?: string) => {
   const root = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-host-messages-"))
+    mkdtempSync(nodePath.join(tmpdir(), "plannotator-host-messages-"))
   );
   roots.push(root);
-  const launch = join(root, "data", "claude-code-mod", "session-1", "launch-1");
+  const launch = nodePath.join(
+    root,
+    "data",
+    "claude-code-mod",
+    "session-1",
+    "launch-1"
+  );
   mkdirSync(launch, { recursive: true });
-  const ready = join(launch, "ready");
-  const messagesPath = join(launch, "messages.json");
+  const ready = nodePath.join(launch, "ready");
+  const messagesPath = nodePath.join(launch, "messages.json");
   if (messages !== undefined) {
     writeFileSync(messagesPath, messages);
   }
@@ -88,7 +84,7 @@ const start = (stdin: string, messages?: string) => {
       cwd: root,
       env: {
         ...process.env,
-        PLANNOTATOR_DATA_DIR: join(root, "data"),
+        PLANNOTATOR_DATA_DIR: nodePath.join(root, "data"),
         PLANNOTATOR_PORT: "0",
         PLANNOTATOR_REMOTE: "0",
         PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
@@ -108,7 +104,7 @@ const start = (stdin: string, messages?: string) => {
     const line = await waitFor(() =>
       existsSync(ready) ? readFileSync(ready, "utf-8").split("\n")[0] : null
     );
-    return `http://localhost:${(JSON.parse(line) as { port: number }).port}`;
+    return `http://localhost:${numberOf(parseRecord(line).port)}`;
   };
   return { proc, base };
 };
@@ -121,12 +117,6 @@ const close = async (proc: ReturnType<typeof Bun.spawn>, base: string) => {
   });
   await proc.exited;
 };
-
-interface PlanPayload {
-  plan: string;
-  mode: string;
-  recentMessages?: { messageId: string; text: string; timestamp?: string }[];
-}
 
 describe("annotate-last --stdin with the host messages file", () => {
   test("the picker lists the host's messages newest first, with the newest open", async () => {
@@ -144,9 +134,7 @@ describe("annotate-last --stdin with the host messages file", () => {
     );
     const url = await base();
 
-    const shown = (await (
-      await fetch(`${url}/api/plan`)
-    ).json()) as PlanPayload;
+    const shown = await recordFrom(await fetch(`${url}/api/plan`));
     expect(shown.mode).toBe("annotate-last");
     expect(shown.plan).toBe("Newest answer.");
     expect(shown.recentMessages).toEqual(messages);
@@ -157,9 +145,7 @@ describe("annotate-last --stdin with the host messages file", () => {
     const { proc, base } = start("  Just this one.\n");
     const url = await base();
 
-    const shown = (await (
-      await fetch(`${url}/api/plan`)
-    ).json()) as PlanPayload;
+    const shown = await recordFrom(await fetch(`${url}/api/plan`));
     expect(shown.plan).toBe("Just this one.");
     expect(shown.recentMessages).toBeUndefined();
     await close(proc, url);
@@ -176,13 +162,15 @@ describe("annotate-last --stdin with the host messages file", () => {
   }, 30_000);
 });
 
-describe("the mod's messages.json against the CLI's limits", () => {
-  const sha256 = async (text: string) =>
-    new Bun.CryptoHasher("sha256").update(text).digest("hex");
-  // Quote, backslash and ESC: 3 raw bytes that serialize to 10 (\" \\ \u001b).
-  const escapeHeavy = (tag: number, units: number) =>
-    `${tag}:${'"\\\u001B'.repeat(units)}`;
+const sha256 = async (text: string) =>
+  await Promise.resolve(
+    new Bun.CryptoHasher("sha256").update(text).digest("hex")
+  );
+// Quote, backslash and ESC: 3 raw bytes that serialize to 10 (\" \\ \u001b).
+const escapeHeavy = (tag: number, units: number) =>
+  `${tag}:${'"\\\u001B'.repeat(units)}`;
 
+describe("the mod's messages.json against the CLI's limits", () => {
   test("escape-heavy messages: the written file stays under the CLI cap and the CLI accepts it", async () => {
     // ~1 MiB raw each, ~3.3 MiB serialized: a raw-text budget would take
     // seven of these and write ~23 MiB, which the CLI refuses.
@@ -201,17 +189,12 @@ describe("the mod's messages.json against the CLI's limits", () => {
       file.messages.map((message) => message.text)
     );
 
-    const newestText = texts[0];
-    if (newestText === undefined) {
-      throw new Error("Expected at least one text");
-    }
+    const newestText = required(texts[0]);
     const { proc, base } = start(newestText, file.json);
     const url = await base();
-    const shown = (await (
-      await fetch(`${url}/api/plan`)
-    ).json()) as PlanPayload;
+    const shown = await recordFrom(await fetch(`${url}/api/plan`));
     expect(shown.plan).toBe(newestText);
-    expect(shown.recentMessages?.length).toBe(file.messages.length);
+    expect(shown.recentMessages).toHaveLength(file.messages.length);
     await close(proc, url);
   }, 60_000);
 
@@ -231,10 +214,10 @@ describe("the mod's messages.json against the CLI's limits", () => {
   });
 });
 
-describe("parseHostMessages", () => {
-  const ok = (messages: unknown) =>
-    parseHostMessages(JSON.stringify({ v: 1, messages }));
+const ok = (messages: unknown) =>
+  parseHostMessages(JSON.stringify({ v: 1, messages }));
 
+describe("parseHostMessages", () => {
   test("refuses every shape the CLI should not guess at", () => {
     // plain text, e.g. a mix-up with stdin
     expect(parseHostMessages("Newest answer.").ok).toBe(false);

@@ -17,8 +17,10 @@ import {
   mkdtempSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { hasText } from "../hooks/mod/values";
+import { required } from "../testing/helpers";
 import {
   resolveVibeSessionLogForCwd,
   getRecentVibeMessages,
@@ -34,9 +36,9 @@ afterEach(() => {
 });
 
 const makeVibeHome = (): string => {
-  const home = mkdtempSync(join(tmpdir(), "vibe-home-"));
+  const home = mkdtempSync(nodePath.join(tmpdir(), "vibe-home-"));
   tempDirs.push(home);
-  mkdirSync(join(home, "logs", "session"), { recursive: true });
+  mkdirSync(nodePath.join(home, "logs", "session"), { recursive: true });
   return home;
 };
 
@@ -47,13 +49,13 @@ const writeSession = (
   mtimeSec?: number,
   cwd?: string
 ): string => {
-  const sessionDir = join(home, "logs", "session", dirName);
+  const sessionDir = nodePath.join(home, "logs", "session", dirName);
   mkdirSync(sessionDir, { recursive: true });
-  const messagesPath = join(sessionDir, "messages.jsonl");
+  const messagesPath = nodePath.join(sessionDir, "messages.jsonl");
   writeFileSync(messagesPath, messages);
-  if (cwd) {
+  if (hasText(cwd)) {
     writeFileSync(
-      join(sessionDir, "meta.json"),
+      nodePath.join(sessionDir, "meta.json"),
       JSON.stringify({
         session_id: dirName,
         environment: { working_directory: cwd },
@@ -87,7 +89,7 @@ describe("resolveVibeSessionLogForCwd", () => {
     );
 
     writeFileSync(
-      join(home, "logs", "session", ".session_index.json"),
+      nodePath.join(home, "logs", "session", ".session_index.json"),
       JSON.stringify({
         session_1_old: { session_id: "s1", cwd, mtime_ns: 1_000_000 },
         session_2_new: { session_id: "s2", cwd, mtime_ns: 100_000_000 },
@@ -96,14 +98,14 @@ describe("resolveVibeSessionLogForCwd", () => {
 
     const log = resolveVibeSessionLogForCwd(cwd, { vibeHome: home });
     expect(log).toBeTruthy();
-    expect(log!.endsWith("session_2_new/messages.jsonl")).toBe(true);
+    expect(required(log).endsWith("session_2_new/messages.jsonl")).toBe(true);
   });
 
   test("skips sessions whose cwd differs", () => {
     const home = makeVibeHome();
     writeSession(home, "session_a", vibeLine("assistant", "x", "m1"), 100);
     writeFileSync(
-      join(home, "logs", "session", ".session_index.json"),
+      nodePath.join(home, "logs", "session", ".session_index.json"),
       JSON.stringify({
         session_a: {
           session_id: "a",
@@ -146,7 +148,7 @@ describe("resolveVibeSessionLogForCwd", () => {
     // No .session_index.json — picks the newest matching session by mtime.
     const log = resolveVibeSessionLogForCwd(cwd, { vibeHome: home });
     expect(log).toBeTruthy();
-    expect(log!.endsWith("session_new/messages.jsonl")).toBe(true);
+    expect(required(log).endsWith("session_new/messages.jsonl")).toBe(true);
   });
 
   test("returns null in the fallback when no session's meta.json matches the cwd", () => {
@@ -185,8 +187,8 @@ describe("getRecentVibeMessages", () => {
     );
     const last = getLastVibeRenderedMessage(messagesPath);
     expect(last).not.toBeNull();
-    expect(last!.text).toBe("second reply");
-    expect(last!.messageId).toBe("a2");
+    expect(required(last).text).toBe("second reply");
+    expect(required(last).messageId).toBe("a2");
   });
 
   test("skips reasoning-only and tool-call-only assistant turns", () => {
@@ -209,7 +211,7 @@ describe("getRecentVibeMessages", () => {
     );
     const last = getLastVibeRenderedMessage(messagesPath);
     expect(last).not.toBeNull();
-    expect(last!.text).toBe("real reply");
+    expect(required(last).text).toBe("real reply");
   });
 
   test("returns empty list when no assistant text exists", () => {

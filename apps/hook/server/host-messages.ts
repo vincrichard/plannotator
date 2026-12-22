@@ -20,9 +20,11 @@
  */
 
 import { readFileSync, statSync } from "node:fs";
-import { basename, isAbsolute, resolve, sep } from "node:path";
+import nodePath from "node:path";
 
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
+
+import { hasText, isList, isRecord } from "../hooks/mod/values";
 
 export const HOST_MESSAGES_FILE_ENV = "PLANNOTATOR_HOST_MESSAGES_FILE";
 
@@ -49,11 +51,14 @@ export const isAllowedHostMessagesPath = (
   path: string,
   dataDir: string = getPlannotatorDataDir()
 ): boolean => {
-  if (!isAbsolute(path) || basename(path) !== "messages.json") {
+  if (
+    !nodePath.isAbsolute(path) ||
+    nodePath.basename(path) !== "messages.json"
+  ) {
     return false;
   }
-  const root = resolve(dataDir, "claude-code-mod") + sep;
-  return resolve(path).startsWith(root);
+  const root = nodePath.resolve(dataDir, "claude-code-mod") + nodePath.sep;
+  return nodePath.resolve(path).startsWith(root);
 };
 
 /** Read the side-channel path once and scrub it from the environment. */
@@ -63,9 +68,9 @@ export const takeHostMessagesPath = (
   if (!taken) {
     taken = true;
     const value = env[HOST_MESSAGES_FILE_ENV];
-    delete env[HOST_MESSAGES_FILE_ENV];
-    const path = value && value.trim() ? value : undefined;
-    if (path && !isAllowedHostMessagesPath(path)) {
+    Reflect.deleteProperty(env, HOST_MESSAGES_FILE_ENV);
+    const path = hasText(value) && value.trim() ? value : undefined;
+    if (hasText(path) && !isAllowedHostMessagesPath(path)) {
       console.error(
         `Plannotator: ignoring ${HOST_MESSAGES_FILE_ENV}: not a messages.json under the data dir's claude-code-mod/ folder.`
       );
@@ -86,6 +91,41 @@ const fail = (error: string): HostMessagesParse => ({
   error: `invalid host messages: ${error}`,
 });
 
+/** One entry of the list, or what is wrong with it. */
+const parseHostMessage = (
+  item: unknown,
+  index: number,
+  seen: ReadonlySet<string>
+): HostMessage | string => {
+  if (!isRecord(item) || isList(item)) {
+    return `message ${index} is not an object`;
+  }
+  const { messageId, text: body, timestamp } = item;
+  if (!hasText(messageId) || messageId.length > MAX_ID_LENGTH) {
+    return `message ${index} has no valid messageId`;
+  }
+  if (seen.has(messageId)) {
+    return `duplicate messageId at ${index}`;
+  }
+  if (typeof body !== "string" || !body.trim()) {
+    return `message ${index} has no text`;
+  }
+  if (Buffer.byteLength(body, "utf-8") > MAX_HOST_MESSAGE_BYTES) {
+    return `message ${index} is too large`;
+  }
+  if (
+    timestamp !== undefined &&
+    (typeof timestamp !== "string" || timestamp.length > MAX_TIMESTAMP_LENGTH)
+  ) {
+    return `message ${index} has an invalid timestamp`;
+  }
+  return {
+    messageId,
+    text: body,
+    ...(hasText(timestamp) ? { timestamp } : {}),
+  };
+};
+
 /**
  * Validate the payload fail-closed: version 1, 1..25 messages, string fields
  * only, bounded sizes, non-empty text, unique ids. Error text never quotes the
@@ -98,15 +138,14 @@ export const parseHostMessages = (text: string): HostMessagesParse => {
   } catch {
     return fail("not JSON");
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+  if (!isRecord(value) || isList(value)) {
     return fail("expected an object");
   }
-  const record = value as Record<string, unknown>;
-  if (record.v !== 1) {
+  if (value.v !== 1) {
     return fail("unsupported version");
   }
-  const list = record.messages;
-  if (!Array.isArray(list)) {
+  const list = value.messages;
+  if (!isList(list)) {
     return fail("messages must be an array");
   }
   if (list.length === 0) {
@@ -118,39 +157,12 @@ export const parseHostMessages = (text: string): HostMessagesParse => {
   const seen = new Set<string>();
   const messages: HostMessage[] = [];
   for (const [index, item] of list.entries()) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) {
-      return fail(`message ${index} is not an object`);
+    const message = parseHostMessage(item, index, seen);
+    if (typeof message === "string") {
+      return fail(message);
     }
-    const entry = item as Record<string, unknown>;
-    const { messageId, text: body, timestamp } = entry;
-    if (
-      typeof messageId !== "string" ||
-      !messageId ||
-      messageId.length > MAX_ID_LENGTH
-    ) {
-      return fail(`message ${index} has no valid messageId`);
-    }
-    if (seen.has(messageId)) {
-      return fail(`duplicate messageId at ${index}`);
-    }
-    seen.add(messageId);
-    if (typeof body !== "string" || !body.trim()) {
-      return fail(`message ${index} has no text`);
-    }
-    if (Buffer.byteLength(body, "utf-8") > MAX_HOST_MESSAGE_BYTES) {
-      return fail(`message ${index} is too large`);
-    }
-    if (
-      timestamp !== undefined &&
-      (typeof timestamp !== "string" || timestamp.length > MAX_TIMESTAMP_LENGTH)
-    ) {
-      return fail(`message ${index} has an invalid timestamp`);
-    }
-    messages.push({
-      messageId,
-      text: body,
-      ...(timestamp ? { timestamp } : {}),
-    });
+    seen.add(message.messageId);
+    messages.push(message);
   }
   return { ok: true, messages };
 };
@@ -163,7 +175,7 @@ export const readHostMessages = (path: string): HostMessagesParse => {
     if (!stat.isFile()) {
       return fail("not a regular file");
     }
-    size = stat.size;
+    ({ size } = stat);
   } catch {
     return fail("file not found");
   }

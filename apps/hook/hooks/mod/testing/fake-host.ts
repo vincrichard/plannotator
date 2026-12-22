@@ -9,10 +9,11 @@ import type {
   ProcessResult,
   TranscriptMessage,
 } from "../host";
+import { ignore } from "../values";
 
 export interface RunCall {
   argv: readonly string[];
-  env?: Record<string, string>;
+  env?: Record<string, string> | undefined;
 }
 
 export interface FakeHost extends Host {
@@ -27,15 +28,23 @@ export interface FakeHost extends Host {
   aborted: string[];
   transcript: TranscriptMessage[];
   /** Answer a process run (the detached launcher, the liveness probe). */
-  onRun: (call: RunCall) => ProcessResult | void;
+  onRun: (call: RunCall) => ProcessResult | null | undefined;
   /** Answer a fetch (the bridge). */
   onFetch: (url: string, body: unknown) => Promise<HttpResult> | HttpResult;
   /** Called whenever the code under test waits; tests create files here. */
   onWait: (paths: readonly string[]) => void;
   /** Run every timer once (one tick). */
-  tick(): Promise<void>;
+  tick: () => Promise<void>;
   clock: number;
 }
+
+/** Yields to the promises already in flight `rounds` times over. */
+const drainMicrotasks = async (rounds: number): Promise<void> => {
+  await Promise.resolve();
+  if (rounds > 1) {
+    await drainMicrotasks(rounds - 1);
+  }
+};
 
 export const fakeHost = (): FakeHost => {
   const timers = new Set<() => void>();
@@ -51,23 +60,24 @@ export const fakeHost = (): FakeHost => {
     aborted: [],
     transcript: [],
     clock: 1_000_000,
-    onRun: () => {},
+    onRun: ignore,
     onFetch: () => ({ status: 404, ok: false, text: "" }),
-    onWait: () => {},
+    onWait: ignore,
     async tick() {
-      for (const fn of [...timers]) {
+      const due = [...timers];
+      for (const fn of due) {
         fn();
       }
       // Let the async work the timers started settle.
-      for (let index = 0; index < 500; index += 1) {
-        await Promise.resolve();
-      }
+      await drainMicrotasks(1000);
     },
-    now: async () => host.clock,
+    now: async () => await Promise.resolve(host.clock),
     sleep: async (ms) => {
       host.clock += ms;
+      await Promise.resolve();
     },
     waitForAny: async (paths, ms) => {
+      await Promise.resolve();
       if (paths.some((path) => host.files.has(path))) {
         return;
       }
@@ -76,11 +86,16 @@ export const fakeHost = (): FakeHost => {
         host.clock += ms;
       }
     },
-    every: (_ms, fn) => {
+    repeat: (_ms, fn) => {
       timers.add(fn);
-      return { cancel: () => timers.delete(fn) };
+      return {
+        cancel: () => {
+          timers.delete(fn);
+        },
+      };
     },
     run: async (argv, init) => {
+      await Promise.resolve();
       const call: RunCall = { argv, env: init?.env };
       host.runs.push(call);
       const answered = host.onRun(call);
@@ -90,15 +105,13 @@ export const fakeHost = (): FakeHost => {
       // What the real scripts do to the files, so several instances sharing
       // one file map see each other: the launcher writes the pid, a claim
       // renames its file (one winner).
-      if (argv[3] === "plannotator-launch") {
-        const dir = argv[4];
+      const [script, dir, me = ""] = argv.slice(3);
+      if (script === "plannotator-launch") {
         if (!host.files.has(`${dir}/pid`)) {
           host.files.set(`${dir}/pid`, "4242\n");
         }
-      } else if (argv[3] === "plannotator-claim") {
+      } else if (script === "plannotator-claim") {
         // mkdir "$dir/settled" (one winner), naming the claimant; a claimant's own claim wins again.
-        const dir = argv[4];
-        const me = argv[5];
         const by = host.files.get(`${dir}/settled/by`);
         if (by !== undefined) {
           return { exitCode: by === me ? 0 : 3, stdout: "", stderr: "" };
@@ -118,30 +131,40 @@ export const fakeHost = (): FakeHost => {
       if (text === undefined) {
         throw new Error(`ENOENT: ${path}`);
       }
-      return text;
+      return await Promise.resolve(text);
     },
     writeFile: async (path, text) => {
       host.files.set(path, text);
+      await Promise.resolve();
     },
-    exists: async (path) => host.files.has(path),
+    exists: async (path) => await Promise.resolve(host.files.has(path)),
     fileSize: async (path) => {
-      const text = host.files.get(path);
+      const text = await Promise.resolve(host.files.get(path));
       return text === undefined ? null : new TextEncoder().encode(text).length;
     },
-    storeGet: async (key) => host.store.get(key),
+    storeGet: async (key) => await Promise.resolve(host.store.get(key)),
     storeSet: async (key, value) => {
-      host.store.set(key, JSON.parse(JSON.stringify(value)));
+      host.store.set(key, structuredClone(value));
+      await Promise.resolve();
     },
     submit: async (text) => {
       host.submits.push(text);
+      await Promise.resolve();
     },
     suggest: async (text) => {
       host.suggests.push(text);
+      await Promise.resolve();
     },
-    status: (text) => host.statuses.push(text),
-    log: (text) => host.logs.push(text),
-    toast: (text) => host.toasts.push(text),
-    messages: async () => host.transcript,
+    status: (text) => {
+      host.statuses.push(text);
+    },
+    log: (text) => {
+      host.logs.push(text);
+    },
+    toast: (text) => {
+      host.toasts.push(text);
+    },
+    messages: async () => await Promise.resolve(host.transcript),
     fetch: async (url, init) =>
       await host.onFetch(
         url,
@@ -149,15 +172,17 @@ export const fakeHost = (): FakeHost => {
       ),
     abortTurn: async (turnId) => {
       host.aborted.push(turnId);
+      await Promise.resolve();
     },
     randomHex: (bytes) => "ab".repeat(bytes),
-    debug: () => {},
+    debug: ignore,
     sha256: async (text) => {
       // Not SHA-256; a stable digest is all the tests need.
       let hash = 0;
       for (const char of text) {
-        hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+        hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 2 ** 32;
       }
+      await Promise.resolve();
       return `h${hash.toString(16)}-${text.length}`;
     },
   };

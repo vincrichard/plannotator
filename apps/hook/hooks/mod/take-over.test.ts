@@ -4,6 +4,7 @@ import { PlannotatorMod } from "./controller";
 import { answerShellCall, shellTakeOver } from "./take-over";
 import { fakeHost } from "./testing/fake-host";
 import type { FakeHost, RunCall } from "./testing/fake-host";
+import { inOrder } from "./values";
 
 const SESSION = { sessionId: "session-1", dataDir: "/data", interactive: true };
 
@@ -21,13 +22,16 @@ const serveOnLaunch = (host: FakeHost, port = 4321) => {
   };
 };
 
+const withoutSession = (text: string) =>
+  text.replace(/^Session: pn-[0-9a-f]{6}\n/u, "");
+
 /** What register.ts does with a Bash call: the answer, or 'run' when the command runs as written. */
 const bashCall = async (
   mod: PlannotatorMod,
   command: string,
   agentId?: string
 ) => {
-  const input = shellTakeOver(command, !!agentId);
+  const input = shellTakeOver(command, agentId !== undefined);
   if (!input) {
     return "run" as const;
   }
@@ -69,16 +73,12 @@ describe("Bash take-over", () => {
     );
     // The Bash result is the tool's own text, in the Bash tool's record shape
     // (each launch names its own session id, so that line differs).
-    const withoutSession = (text: string) =>
-      text.replace(/^Session: pn-[0-9a-f]{6}\n/u, "");
+    const bashText =
+      answer !== "run" && "result" in answer ? answer.result.stdout : "";
     expect(answer).toEqual({
-      result: {
-        stdout: expect.stringMatching(/^Session: pn-[0-9a-f]{6}\n/u),
-        stderr: "",
-        interrupted: false,
-      },
+      result: { stdout: bashText, stderr: "", interrupted: false },
     });
-    const bashText = "result" in answer ? answer.result.stdout : "";
+    expect(bashText).toMatch(/^Session: pn-[0-9a-f]{6}\n/u);
     expect(withoutSession(bashText)).toBe(
       withoutSession("text" in viaTool ? viaTool.text : "")
     );
@@ -91,7 +91,7 @@ describe("Bash take-over", () => {
     const mod = new PlannotatorMod(host, SESSION);
     await bashCall(mod, "plannotator annotate spec.md --gate --json");
 
-    const [launch] = host.runs.filter(isLaunch);
+    const launch = host.runs.find(isLaunch);
     host.files.set(
       `${launch?.argv[4]}/result.json`,
       JSON.stringify({
@@ -119,9 +119,9 @@ describe("Bash take-over", () => {
     const mod = new PlannotatorMod(host, SESSION);
 
     const answer = await bashCall(mod, "plannotator annotate nope.md");
-    expect(
-      "deny" in (answer as object) && (answer as { deny: string }).deny
-    ).toContain("File not found: nope.md");
+    expect(answer !== "run" && "deny" in answer && answer.deny).toContain(
+      "File not found: nope.md"
+    );
   });
 
   test("strict gates, pipelines and compound commands run as written, and nothing launches", async () => {
@@ -129,15 +129,18 @@ describe("Bash take-over", () => {
     serveOnLaunch(host);
     const mod = new PlannotatorMod(host, SESSION);
 
-    for (const command of [
+    const commands = [
       "plannotator annotate a.md --gate --json --require-approval",
       "plannotator annotate a.md --gate --json --result-file out.json",
       "plannotator annotate a.md --gate --json | jq .decision",
       "cd docs && plannotator annotate a.md",
       "git status",
-    ]) {
-      expect([command, await bashCall(mod, command)]).toEqual([command, "run"]);
-    }
+    ];
+    const answers = await inOrder(
+      commands,
+      async (command) => await bashCall(mod, command)
+    );
+    expect(answers).toEqual(commands.map(() => "run"));
     expect(host.runs.filter(isLaunch)).toHaveLength(0);
   });
 
@@ -149,16 +152,16 @@ describe("Bash take-over", () => {
     host.transcript = [{ role: "assistant", text: "Main session answer." }];
     const mod = new PlannotatorMod(host, SESSION);
 
-    for (const command of [
+    const commands = [
       "plannotator review",
       "plannotator annotate notes.md --gate --json",
       "plannotator last",
-    ]) {
-      expect([command, await bashCall(mod, command, "agent-7")]).toEqual([
-        command,
-        "run",
-      ]);
-    }
+    ];
+    const answers = await inOrder(
+      commands,
+      async (command) => await bashCall(mod, command, "agent-7")
+    );
+    expect(answers).toEqual(commands.map(() => "run"));
     expect(host.runs.filter(isLaunch)).toHaveLength(0);
   });
 

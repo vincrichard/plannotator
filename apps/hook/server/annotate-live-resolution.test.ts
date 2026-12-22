@@ -65,16 +65,16 @@ beforeAll(() => {
   unreachableUrl = "http://127.0.0.1:1/";
 });
 
-afterAll(() => {
-  fakeApp.stop(true);
-  otherApp.stop(true);
+afterAll(async () => {
+  await fakeApp.stop(true);
+  await otherApp.stop(true);
 });
 
-const resolve = (
+const resolve = async (
   rawFilePath: string,
   overrides: { forceApp?: boolean; forceStatic?: boolean } = {}
 ) =>
-  resolveAnnotateTarget({
+  await resolveAnnotateTarget({
     rawFilePath,
     projectRoot: process.cwd(),
     noJina: true,
@@ -206,7 +206,9 @@ describe("annotate URL resolution: live app probe", () => {
       projectRoot: process.cwd(),
       noJina: true,
       renderMarkdown: false,
-      log: (line) => lines.push(line),
+      log: (line) => {
+        lines.push(line);
+      },
     });
     const notice = lines.find((line) => line.includes("static conversion"));
     expect(notice).toBeDefined();
@@ -221,7 +223,9 @@ describe("annotate URL resolution: live app probe", () => {
       projectRoot: process.cwd(),
       noJina: true,
       renderMarkdown: false,
-      log: (line) => lines.push(line),
+      log: (line) => {
+        lines.push(line);
+      },
     });
     expect(result.ok).toBe(true);
     expect(lines.some((line) => line.includes("static conversion"))).toBe(

@@ -31,6 +31,14 @@ import {
 import { inboxStatus } from "@plannotator/shared/inbox/registry";
 import type { InboxRegistryEntry } from "@plannotator/shared/inbox/registry";
 
+import {
+  hasText,
+  ignore,
+  isList,
+  isRecord,
+  messageOf,
+} from "../hooks/mod/values";
+
 const FILLED_TOOLS = new Set([
   "send_message",
   "read_thread",
@@ -141,12 +149,12 @@ const rpcError = (
  * not that session, and a reply to it must not wake the session), and then its
  * host and name are filled too on the tools that record an author.
  */
-export function fillInboxToolArguments(
+export const fillInboxToolArguments = (
   message: JsonRpc,
   cwd: string,
   own: string,
   hostSession?: InboxHostSession | null
-): JsonRpc {
+): JsonRpc => {
   if (message.method !== "tools/call" || !message.params) {
     return message;
   }
@@ -154,10 +162,8 @@ export function fillInboxToolArguments(
   if (typeof name !== "string" || !FILLED_TOOLS.has(name)) {
     return message;
   }
-  const args = {
-    ...((message.params.arguments as Record<string, unknown> | undefined) ??
-      {}),
-  };
+  const given = message.params.arguments;
+  const args: Record<string, unknown> = isRecord(given) ? { ...given } : {};
   if (args.project_path === undefined && args.reply_to === undefined) {
     args.project_path = cwd;
   }
@@ -178,7 +184,7 @@ export function fillInboxToolArguments(
     }
   }
   return { ...message, params: { ...message.params, arguments: args } };
-}
+};
 
 /** The JSON-RPC messages in an SSE body (`data:` lines, joined per event). */
 const sseMessages = (text: string): string[] => {
@@ -196,13 +202,74 @@ const sseMessages = (text: string): string[] => {
   return out;
 };
 
+/** Every JSON-RPC message in an HTTP answer, in order; text that is not JSON is left out. */
+const answeredMessages = (text: string, contentType: string): unknown[] => {
+  const plain = text.trim() ? [text] : [];
+  const bodies = contentType.includes("text/event-stream")
+    ? sseMessages(text)
+    : plain;
+  return bodies.flatMap((body) => {
+    try {
+      const parsed: unknown = JSON.parse(body);
+      return isList(parsed) ? parsed : [parsed];
+    } catch {
+      return [];
+    }
+  });
+};
+
+/** The protocol version an `initialize` answer settles on. */
+const protocolVersionOf = (answer: unknown): string | null => {
+  const result = isRecord(answer) ? answer.result : undefined;
+  return isRecord(result) && typeof result.protocolVersion === "string"
+    ? result.protocolVersion
+    : null;
+};
+
+/**
+ * An HTTP-level refusal (413, 400, 406, ...) is a JSON-RPC error the server
+ * could not tie to a request, so it carries `id: null`, which a client never
+ * matches: it would wait for its request until its own timeout. The error
+ * answers this request, so it gets this id.
+ */
+const withRequestId = (answer: unknown, id: JsonRpc["id"]): unknown =>
+  isRecord(answer) &&
+  (answer.id === null || answer.id === undefined) &&
+  "error" in answer
+    ? { ...answer, id }
+    : answer;
+
+/** The headers of one POST: the message's own protocol version, else the negotiated one. */
+const requestHeaders = (
+  message: JsonRpc,
+  negotiatedVersion: string | null
+): Record<string, string> => {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+  };
+  const meta = message.params?._meta;
+  const envelopeVersion = isRecord(meta)
+    ? meta[PROTOCOL_VERSION_META_KEY]
+    : undefined;
+  if (typeof envelopeVersion === "string") {
+    headers["MCP-Protocol-Version"] = envelopeVersion;
+  } else if (hasText(negotiatedVersion) && message.method !== "initialize") {
+    headers["MCP-Protocol-Version"] = negotiatedVersion;
+  }
+  return headers;
+};
+
 export const runInboxMcpShim = async (
   options: InboxMcpShimOptions
 ): Promise<void> => {
   const own = inboxId("ses");
   const hostSession = options.hostSession ?? null;
   const write =
-    options.write ?? ((line: string) => void process.stdout.write(`${line}\n`));
+    options.write ??
+    ((line: string) => {
+      process.stdout.write(`${line}\n`);
+    });
   let negotiatedVersion: string | null = null;
 
   const entry = async (): Promise<InboxRegistryEntry> => {
@@ -214,148 +281,98 @@ export const runInboxMcpShim = async (
   };
 
   const forward = async (raw: string): Promise<void> => {
-    let message: JsonRpc;
+    let parsed: unknown;
     try {
-      message = JSON.parse(raw) as JsonRpc;
+      parsed = JSON.parse(raw);
     } catch {
       write(rpcError(null, "Parse error", -32_700));
       return;
     }
-    const isRequest =
-      message &&
-      typeof message === "object" &&
-      "id" in message &&
-      typeof message.method === "string";
-    const outgoing = fillInboxToolArguments(
-      message,
-      options.cwd,
-      own,
-      hostSession
-    );
+    const message: JsonRpc = isRecord(parsed) ? parsed : {};
+    const isRequest = "id" in message && typeof message.method === "string";
+    /** Answers the request itself when nothing the Inbox said can. */
+    const refuse = (reason: string, code?: number) => {
+      if (isRequest) {
+        write(rpcError(message.id, reason, code));
+      }
+    };
+    // Only an object can be a tool call; anything else goes on as it came.
+    const outgoing = isRecord(parsed)
+      ? fillInboxToolArguments(message, options.cwd, own, hostSession)
+      : parsed;
     let target: InboxRegistryEntry;
     try {
       target = await entry();
     } catch (error) {
-      if (isRequest) {
-        write(
-          rpcError(
-            message.id,
-            `Plannotator Inbox is not running: ${error instanceof Error ? error.message : String(error)}`
-          )
-        );
-      }
+      refuse(`Plannotator Inbox is not running: ${messageOf(error)}`);
       return;
     }
     // Refused before anything is sent: the Inbox would answer 413 to it anyway.
     const body = JSON.stringify(outgoing);
     const bytes = Buffer.byteLength(body);
     if (bytes > INBOX_MAX_REQUEST_BYTES) {
-      if (isRequest) {
-        write(
-          rpcError(message.id, inboxRequestTooLargeMessage(bytes), -32_600)
-        );
-      }
+      refuse(inboxRequestTooLargeMessage(bytes), -32_600);
       return;
-    }
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    };
-    const envelopeVersion = (
-      outgoing.params?._meta as Record<string, unknown> | undefined
-    )?.[PROTOCOL_VERSION_META_KEY];
-    if (typeof envelopeVersion === "string") {
-      headers["MCP-Protocol-Version"] = envelopeVersion;
-    } else if (negotiatedVersion && outgoing.method !== "initialize") {
-      headers["MCP-Protocol-Version"] = negotiatedVersion;
     }
 
     let response: Response;
     try {
       response = await fetch(`http://127.0.0.1:${target.port}/mcp`, {
         method: "POST",
-        headers,
+        headers: requestHeaders(message, negotiatedVersion),
         body,
       });
     } catch (error) {
-      if (isRequest) {
-        write(
-          rpcError(
-            message.id,
-            `Plannotator Inbox did not answer: ${error instanceof Error ? error.message : String(error)}`
-          )
-        );
-      }
+      refuse(`Plannotator Inbox did not answer: ${messageOf(error)}`);
       return;
     }
     if (response.status === 202) {
       return;
     }
-    const text = await response.text();
-    const type = response.headers.get("content-type") ?? "";
-    const bodies = type.includes("text/event-stream")
-      ? sseMessages(text)
-      : text.trim()
-        ? [text]
-        : [];
-    let wrote = false;
-    for (const body of bodies) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(body);
-      } catch {
-        continue;
+    const answers = answeredMessages(
+      await response.text(),
+      response.headers.get("content-type") ?? ""
+    );
+    for (const answer of answers) {
+      const version = protocolVersionOf(answer);
+      if (message.method === "initialize" && version !== null) {
+        negotiatedVersion = version;
       }
-      for (const raw of Array.isArray(parsed) ? parsed : [parsed]) {
-        // An HTTP-level refusal (413, 400, 406, ...) is a JSON-RPC error the
-        // server could not tie to a request, so it carries `id: null`, which
-        // a client never matches: it would wait for its request until its own
-        // timeout. The error answers this request, so it gets this id.
-        const item =
-          isRequest &&
-          !response.ok &&
-          raw &&
-          typeof raw === "object" &&
-          (raw as { id?: unknown }).id == null &&
-          "error" in raw
-            ? { ...(raw as object), id: message.id }
-            : raw;
-        const reply = item as JsonRpc;
-        if (
-          outgoing.method === "initialize" &&
-          typeof reply?.result?.protocolVersion === "string"
-        ) {
-          negotiatedVersion = reply.result.protocolVersion;
-        }
-        write(JSON.stringify(item));
-        wrote = true;
-      }
-    }
-    if (!wrote && isRequest) {
       write(
-        response.status === 413
-          ? rpcError(message.id, inboxRequestTooLargeMessage(bytes), -32_600)
-          : rpcError(
-              message.id,
-              `Plannotator Inbox answered HTTP ${response.status}.`
-            )
+        JSON.stringify(
+          isRequest && !response.ok ? withRequestId(answer, message.id) : answer
+        )
       );
+    }
+    if (answers.length > 0) {
+      return;
+    }
+    if (response.status === 413) {
+      refuse(inboxRequestTooLargeMessage(bytes), -32_600);
+    } else {
+      refuse(`Plannotator Inbox answered HTTP ${response.status}.`);
     }
   };
 
   const input = options.input ?? Bun.stdin.stream();
   const inFlight = new Set<Promise<void>>();
+  const forget = async (task: Promise<void>) => {
+    await task;
+    inFlight.delete(task);
+  };
   const dispatch = (line: string) => {
     if (!line.trim()) {
       return;
     }
-    const task = forward(line).catch((error) => {
-      process.stderr.write(
-        `[plannotator inbox mcp] ${error instanceof Error ? error.message : String(error)}\n`
-      );
-    });
+    const task = (async () => {
+      try {
+        await forward(line);
+      } catch (error) {
+        process.stderr.write(`[plannotator inbox mcp] ${messageOf(error)}\n`);
+      }
+    })();
     inFlight.add(task);
-    void task.finally(() => inFlight.delete(task));
+    forget(task).catch(ignore);
   };
   // Lines are split on bytes and decoded once each, so a line's cost is linear
   // in its length however many chunks it arrives in (a 4 MiB message is ~64

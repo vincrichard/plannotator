@@ -9,7 +9,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { INBOX_DATA_CHECK_MS } from "@plannotator/server/inbox";
 import { isPidAlive } from "@plannotator/shared/inbox/registry";
@@ -27,6 +27,7 @@ import {
   worldEnv,
 } from "../../../tests/helpers/inbox-world";
 import type { InboxWorld } from "../../../tests/helpers/inbox-world";
+import { at, holdsWithin, textOf } from "../testing/helpers";
 
 const worlds: InboxWorld[] = [];
 /** Each Inbox started, with its world: killed after only when still provably that Inbox (its data folder may be gone). */
@@ -49,17 +50,17 @@ const fakeTailscale = (w: InboxWorld): void => {
     `  "status --json") echo '{"Self":{"DNSName":"box.tail0000.ts.net.","UserID":1},"User":{"1":{"LoginName":"owner@example.com"}}}'; exit 0;;`,
     `  "serve status") echo '{}'; exit 0;;`,
     "esac",
-    'for a in "$@"; do case "$a" in --https=*) P="${a#--https=}";; esac; done',
+    `for a in "$@"; do case "$a" in --https=*) P="\${a#--https=}";; esac; done`,
     'case "$*" in *--bg*) echo "https://box.tail0000.ts.net:$P/"; exit 0;; *off*) exit 0;; esac',
     "exit 2",
   ].join("\n");
-  writeFileSync(join(w.bin, "tailscale"), `${script}\n`);
-  chmodSync(join(w.bin, "tailscale"), 0o755);
+  writeFileSync(nodePath.join(w.bin, "tailscale"), `${script}\n`);
+  chmodSync(nodePath.join(w.bin, "tailscale"), 0o755);
 };
 
 const startBackground = (w: InboxWorld, args: string[]): number => {
   const run = Bun.spawnSync(
-    [join(w.bin, "plannotator"), "inbox", "--background", ...args],
+    [nodePath.join(w.bin, "plannotator"), "inbox", "--background", ...args],
     {
       env: { ...process.env, ...worldEnv(w), PLANNOTATOR_INBOX_TAILSCALE: "" },
       cwd: w.root,
@@ -74,20 +75,18 @@ const startBackground = (w: InboxWorld, args: string[]): number => {
   return pid;
 };
 
-const exitsWithin = async (pid: number, ms: number): Promise<boolean> => {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (!isPidAlive(pid)) {
-      return true;
-    }
-    await Bun.sleep(100);
-  }
-  return !isPidAlive(pid);
-};
+const exitsWithin = async (pid: number, ms: number): Promise<boolean> =>
+  await holdsWithin(() => !isPidAlive(pid), ms, 100);
+
+const RUNS: { command: string; args: string[] }[] = [
+  { command: "inbox --background", args: [] },
+  { command: "inbox --background --tailscale", args: ["--tailscale"] },
+];
 
 describe("plannotator inbox: the data folder removed while it runs", () => {
-  for (const args of [[], ["--tailscale"]]) {
-    test(`${["inbox", "--background", ...args].join(" ")}: the Inbox exits within two checks and the folder stays removed`, async () => {
+  test.each(RUNS)(
+    "$command: the Inbox exits within two checks and the folder stays removed",
+    async ({ args }) => {
       stubs = stubBuiltHtml();
       const w = createInboxWorld(
         "plannotator-inbox-data-gone-",
@@ -101,15 +100,16 @@ describe("plannotator inbox: the data folder removed while it runs", () => {
       const pid = startBackground(w, args);
       expect(isPidAlive(pid)).toBe(true);
       if (args.includes("--tailscale")) {
-        expect(registry(w)).toMatchObject({
-          tailscale: { url: expect.stringContaining("box.tail0000.ts.net") },
-        });
+        expect(textOf(at(registry(w), "tailscale", "url"))).toContain(
+          "box.tail0000.ts.net"
+        );
       }
 
       rmSync(w.root, { recursive: true, force: true });
       // Two misses in a row, plus slack for a loaded machine.
       expect(await exitsWithin(pid, 3 * INBOX_DATA_CHECK_MS)).toBe(true);
       expect(existsSync(w.root)).toBe(false);
-    }, 60_000);
-  }
+    },
+    60_000
+  );
 });

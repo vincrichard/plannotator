@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { createPullSessionBridge } from "../../../../packages/ai/session-bridge-pull.ts";
 import type { PullSessionBridge } from "../../../../packages/ai/session-bridge-pull.ts";
+import { parseRecord, rejection, required } from "../../testing/helpers";
 import {
   createBridge,
   TAKEN_OVER_INTERRUPT_TEXT,
@@ -15,15 +16,15 @@ import {
 import { fakeHost } from "./testing/fake-host";
 import type { FakeHost } from "./testing/fake-host";
 import { TAKEN_OVER_BY_PERSON_TEXT, TurnTracker } from "./turns";
+import { untilAnswered } from "./values";
 
 const TOKEN = "k".repeat(64);
-let server: PullSessionBridge | null = null;
+let server: PullSessionBridge;
 let live = true;
 
 afterEach(() => {
   live = false;
   server?.dispose();
-  server = null;
 });
 
 const wire = (
@@ -46,9 +47,9 @@ const wire = (
       return { status: 404, ok: false, text: "" };
     }
     let text = await response.text();
-    if (options.olderServer && url.endsWith("/poll")) {
+    if (options.olderServer === true && url.endsWith("/poll")) {
       // A server from before the `features` advert.
-      const { features: _features, ...rest } = JSON.parse(text);
+      const { features: _features, ...rest } = parseRecord(text);
       text = JSON.stringify(rest);
     }
     return { status: response.status, ok: response.ok, text };
@@ -57,14 +58,16 @@ const wire = (
 
 const until = async (check: () => boolean, ms = 3000) => {
   const deadline = Date.now() + ms;
-  while (!check()) {
+  await untilAnswered(async () => {
+    if (check()) {
+      return true;
+    }
     if (Date.now() > deadline) {
       throw new Error("timed out");
     }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
-  }
+    await Bun.sleep(10);
+    return null;
+  });
 };
 
 const collector = () => {
@@ -111,7 +114,7 @@ describe("Ask this session over the pull bridge", () => {
     });
     const running = client.run();
 
-    await until(() => server!.bridge.status() === "ready");
+    await until(() => server.bridge.status() === "ready");
     const { seen, sink } = collector();
     server.bridge.ask(
       {
@@ -165,7 +168,7 @@ describe("Ask this session over the pull bridge", () => {
     });
     const running = client.run();
 
-    await until(() => server!.bridge.status() === "busy");
+    await until(() => server.bridge.status() === "busy");
     await server.bridge.interrupt?.();
     expect(host.aborted).toEqual(["user-turn"]);
 
@@ -193,7 +196,7 @@ describe("Ask this session over the pull bridge", () => {
     });
     const running = client.run();
 
-    await until(() => server!.bridge.status() === "ready");
+    await until(() => server.bridge.status() === "ready");
     const { seen, sink } = collector();
     const controller = new AbortController();
     server.bridge.ask(
@@ -236,7 +239,7 @@ describe("Ask this session over the pull bridge", () => {
     });
     const running = client.run();
 
-    await until(() => server!.bridge.status() === "ready");
+    await until(() => server.bridge.status() === "ready");
     const { seen, sink } = collector();
     const controller = new AbortController();
     server.bridge.ask(
@@ -272,9 +275,12 @@ describe("Ask this session over the pull bridge", () => {
 
     // A late Stop and "Interrupt and ask now" both leave the person's turn alone.
     controller.abort();
-    await expect(server.bridge.interrupt!()).rejects.toThrow(
-      TAKEN_OVER_INTERRUPT_TEXT
+    const refusal = await rejection(
+      (async () => {
+        await server.bridge.interrupt?.();
+      })()
     );
+    expect(String(refusal)).toContain(TAKEN_OVER_INTERRUPT_TEXT);
     expect(host.aborted).toEqual([]);
 
     live = false;
@@ -304,7 +310,7 @@ describe("Ask this session over the pull bridge", () => {
     });
     const running = client.run();
 
-    await until(() => server!.bridge.status() === "ready");
+    await until(() => server.bridge.status() === "ready");
     const { seen, sink } = collector();
     server.bridge.ask(
       {
@@ -333,10 +339,10 @@ describe("Ask this session over the pull bridge", () => {
     await until(() => seen.done !== null);
     expect(seen.error).toBeNull();
     expect(seen.done).toBe(
-      takenOverFallback("Because ", TAKEN_OVER_BY_PERSON_TEXT).answer
+      required(takenOverFallback("Because ", TAKEN_OVER_BY_PERSON_TEXT).answer)
     );
-    expect(seen.deltas).toBe(seen.done);
-    expect(seen.done).toContain(TAKEN_OVER_BY_PERSON_TEXT);
+    expect(seen.deltas).toBe(required(seen.done));
+    expect(String(seen.done)).toContain(TAKEN_OVER_BY_PERSON_TEXT);
 
     live = false;
     server.dispose();
@@ -367,21 +373,20 @@ describe("Ask this session over the pull bridge", () => {
   });
 });
 
+const client = (host: FakeHost, isLive = () => true) =>
+  createBridge({
+    host,
+    baseUrl: "http://127.0.0.1:4321",
+    token: TOKEN,
+    turns: new TurnTracker(),
+    isLive,
+    maxFailures: 3,
+  });
+
 // The controller decides from these whether to start the loop again, so each
 // way a loop ends has to say which it was.
 describe("how a bridge loop ends", () => {
   const POLL = "http://127.0.0.1:4321/api/ai/bridge/poll";
-
-  function client(host: FakeHost, isLive = () => true) {
-    return createBridge({
-      host,
-      baseUrl: "http://127.0.0.1:4321",
-      token: TOKEN,
-      turns: new TurnTracker(),
-      isLive,
-      maxFailures: 3,
-    });
-  }
 
   test("a server that stops answering ends it as failures, saying whether a poll got through first", async () => {
     const host = fakeHost();
@@ -445,7 +450,7 @@ describe("how a bridge loop ends", () => {
     });
     expect(pollTimes).toHaveLength(3);
     for (const [index, time] of pollTimes.slice(1).entries()) {
-      const gap = time - pollTimes[index];
+      const gap = time - required(pollTimes[index]);
       expect(gap).toBeGreaterThanOrEqual(10_000);
       expect(gap).toBeLessThanOrEqual(15_000);
     }
@@ -453,12 +458,12 @@ describe("how a bridge loop ends", () => {
 
   test("a review that is no longer live ends it as ended", async () => {
     const host = fakeHost();
-    let live = true;
+    let open = true;
     host.onFetch = () => {
-      live = false;
+      open = false;
       return { status: 200, ok: true, text: JSON.stringify({ commands: [] }) };
     };
-    expect(await client(host, () => live).run()).toEqual({
+    expect(await client(host, () => open).run()).toEqual({
       reason: "ended",
       connected: true,
     });

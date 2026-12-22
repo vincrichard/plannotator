@@ -12,12 +12,15 @@
  * own `$`; these sessions cover what the mod does against the real Inbox.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { PlannotatorMod } from "../controller";
 import type { Host, HttpResult, ProcessResult } from "../host";
 import { discoverInboxTools } from "../inbox";
 import type { InboxToolInfo } from "../inbox-contract";
+import { ignore, untilAnswered } from "../values";
 
 /** The engine's frame around a plugin's prompt at `turn.start`. */
 export const PLUGIN_FRAME = "The plannotator plugin sent a message: ";
@@ -51,29 +54,24 @@ export const realHost = (options: RealHostOptions): RealHost => {
     aborted: [],
     fetches: [],
     timers: new Set(),
-    onSubmit: async () => {},
-    now: async () => Date.now(),
-    sleep: (ms, signal) =>
-      new Promise((resolve, reject) => {
-        const timer = setTimeout(resolve, ms);
-        signal?.addEventListener(
-          "abort",
-          () => {
-            clearTimeout(timer);
-            reject(new Error("aborted"));
-          },
-          { once: true }
-        );
-      }),
+    onSubmit: async () => {
+      await Promise.resolve();
+    },
+    now: async () => await Promise.resolve(Date.now()),
+    sleep: async (ms, signal) => {
+      await delay(ms, undefined, signal ? { signal } : {});
+    },
     waitForAny: async (paths, timeoutMs) => {
       const deadline = Date.now() + timeoutMs;
-      while (Date.now() < deadline && !paths.some((path) => existsSync(path))) {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 50);
-        });
-      }
+      await untilAnswered(async () => {
+        if (Date.now() >= deadline || paths.some((path) => existsSync(path))) {
+          return true;
+        }
+        await delay(50);
+        return null;
+      });
     },
-    every: (ms, fn) => {
+    repeat: (ms, fn) => {
       const timer = setInterval(fn, ms);
       host.timers.add(timer);
       return {
@@ -108,26 +106,38 @@ export const realHost = (options: RealHostOptions): RealHost => {
         clearTimeout(timeout);
       }
     },
-    readFile: async (path) => readFileSync(path, "utf-8"),
+    readFile: async (path) => await readFile(path, "utf-8"),
     writeFile: async (path, text) => {
-      writeFileSync(path, text);
+      await writeFile(path, text);
     },
-    exists: async (path) => existsSync(path),
-    fileSize: async (path) =>
-      existsSync(path) ? readFileSync(path).length : null,
-    storeGet: async (key) => options.store.get(key),
+    exists: async (path) => await Promise.resolve(existsSync(path)),
+    fileSize: async (path) => {
+      if (!existsSync(path)) {
+        return null;
+      }
+      const { size } = await stat(path);
+      return size;
+    },
+    storeGet: async (key) => await Promise.resolve(options.store.get(key)),
     storeSet: async (key, value) => {
-      options.store.set(key, JSON.parse(JSON.stringify(value)));
+      options.store.set(key, structuredClone(value));
+      await Promise.resolve();
     },
     submit: async (text) => {
       host.submits.push(text);
       await host.onSubmit(text);
     },
-    suggest: async () => {},
-    status: () => {},
-    log: (text) => host.logs.push(text),
-    toast: (text) => host.toasts.push(text),
-    messages: async () => [],
+    suggest: async () => {
+      await Promise.resolve();
+    },
+    status: ignore,
+    log: (text) => {
+      host.logs.push(text);
+    },
+    toast: (text) => {
+      host.toasts.push(text);
+    },
+    messages: async () => await Promise.resolve([]),
     fetch: async (url, init) => {
       host.fetches.push(`${init.method} ${url}`);
       const response = await fetch(url, {
@@ -143,14 +153,17 @@ export const realHost = (options: RealHostOptions): RealHost => {
     },
     abortTurn: async (turnId) => {
       host.aborted.push(turnId);
+      await Promise.resolve();
     },
     randomHex: (bytes) =>
       [...crypto.getRandomValues(new Uint8Array(bytes))]
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join(""),
-    debug: () => {},
+    debug: ignore,
     sha256: async (text) =>
-      new Bun.CryptoHasher("sha256").update(text).digest("hex"),
+      await Promise.resolve(
+        new Bun.CryptoHasher("sha256").update(text).digest("hex")
+      ),
   };
   return host;
 };
@@ -168,18 +181,23 @@ export class ClaudeSession {
   holdPluginTurns = false;
   private readonly idleWaiters: (() => void)[] = [];
   private sequence = 0;
+  private readonly dataDir: string;
+  private readonly cwd: string;
 
   private constructor(
     host: RealHost,
     mod: PlannotatorMod,
     inboxTools: readonly InboxToolInfo[] | null,
-    private readonly dataDir: string,
-    private readonly cwd: string
+    folders: { dataDir: string; cwd: string }
   ) {
+    this.dataDir = folders.dataDir;
+    this.cwd = folders.cwd;
     this.host = host;
     this.mod = mod;
     this.inboxTools = inboxTools;
-    host.onSubmit = (text) => this.pluginTurn(text);
+    host.onSubmit = async (text) => {
+      await this.pluginTurn(text);
+    };
   }
 
   /** `session.start`: decide the Inbox connection once (inbox.ts), then make the session's mod. */
@@ -192,15 +210,10 @@ export class ClaudeSession {
       sessionId: options.sessionId,
       dataDir: options.dataDir,
       interactive: true,
-      ...(inboxTools ? { inboxTools, cwd: async () => options.cwd } : {}),
-    });
-    return new ClaudeSession(
-      host,
-      mod,
       inboxTools,
-      options.dataDir,
-      options.cwd
-    );
+      cwd: async () => await Promise.resolve(options.cwd),
+    });
+    return new ClaudeSession(host, mod, inboxTools, options);
   }
 
   get sessionId(): string {
@@ -215,7 +228,10 @@ export class ClaudeSession {
       dataDir: this.dataDir,
       interactive: true,
       ...(this.inboxTools
-        ? { inboxTools: this.inboxTools, cwd: async () => this.cwd }
+        ? {
+            inboxTools: this.inboxTools,
+            cwd: async () => await Promise.resolve(this.cwd),
+          }
         : {}),
     });
   }
@@ -230,18 +246,19 @@ export class ClaudeSession {
   }
 
   /** The tool call register.ts answers for `mcp__plannotator__plannotator_inbox`. */
-  callInbox(
+  async callInbox(
     input: Record<string, unknown>,
     cwd: string
   ): Promise<{ text: string } | { deny: string }> {
     if (!this.mod.inbox) {
       throw new Error("no Inbox connection in this session");
     }
-    return this.mod.inbox.callTool(input, cwd);
+    return await this.mod.inbox.callTool(input, cwd);
   }
 
   async startTurn(text: string): Promise<string> {
-    const id = `turn-${++this.sequence}`;
+    this.sequence += 1;
+    const id = `turn-${this.sequence}`;
     this.running = { id, text };
     this.turns.push({ id, text });
     await this.mod.onTurnStart(id, text);
@@ -276,11 +293,16 @@ export class ClaudeSession {
 
   /** `$.prompt.submit`: waits for idle, then its turn starts under the plugin's frame. */
   private async pluginTurn(text: string): Promise<void> {
-    while (this.running) {
-      await new Promise<void>((resolve) => {
-        this.idleWaiters.push(resolve);
+    await untilAnswered(async () => {
+      if (!this.running) {
+        return true;
+      }
+      const { promise, resolve } = Promise.withResolvers<null>();
+      this.idleWaiters.push(() => {
+        resolve(null);
       });
-    }
+      return await promise;
+    });
     await this.startTurn(`${PLUGIN_FRAME}${text}`);
     if (!this.holdPluginTurns) {
       setTimeout(() => {

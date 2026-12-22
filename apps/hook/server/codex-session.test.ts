@@ -16,8 +16,10 @@ import {
   utimesSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { hasText } from "../hooks/mod/values";
+import { required } from "../testing/helpers";
 import {
   findCodexRolloutByThreadId,
   findCodexRolloutsByThreadId,
@@ -59,14 +61,13 @@ const developerMessage = (text: string): string =>
     content: [{ type: "input_text", text }],
   });
 
-function functionCall(name: string, args: string): string {
-  return rolloutLine("response_item", {
+const functionCall = (name: string, args: string): string =>
+  rolloutLine("response_item", {
     type: "function_call",
     name,
     arguments: args,
     call_id: `call_${crypto.randomUUID().slice(0, 12)}`,
   });
-}
 
 const functionOutput = (callId: string, output: string): string =>
   rolloutLine("response_item", {
@@ -86,7 +87,7 @@ const turnContext = (turnId?: string): string =>
   rolloutLine("turn_context", {
     cwd: "/tmp/test",
     model: "o3",
-    ...(turnId && { turn_id: turnId }),
+    ...(hasText(turnId) && { turn_id: turnId }),
   });
 
 const eventMsg = (type: string): string =>
@@ -157,8 +158,8 @@ const buildRollout = (...lines: string[]): string => lines.join("\n");
 const tempFiles: string[] = [];
 
 const writeTempRollout = (content: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-codex-test-"));
-  const path = join(dir, "rollout.jsonl");
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-codex-test-"));
+  const path = nodePath.join(dir, "rollout.jsonl");
   writeFileSync(path, content);
   tempFiles.push(dir);
   return path;
@@ -174,12 +175,14 @@ afterEach(() => {
 
 describe("findCodexRolloutByThreadId", () => {
   test("respects CODEX_HOME for session discovery (#852)", () => {
-    const home = mkdtempSync(join(tmpdir(), "plannotator-codex-home-"));
+    const home = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-codex-home-")
+    );
     tempFiles.push(home);
     const threadId = "0196f8a2-aaaa-bbbb-cccc-1234567890ab";
-    const dayDir = join(home, "sessions", "2026", "06", "04");
+    const dayDir = nodePath.join(home, "sessions", "2026", "06", "04");
     mkdirSync(dayDir, { recursive: true });
-    const rollout = join(
+    const rollout = nodePath.join(
       dayDir,
       `rollout-2026-06-04T10-00-00-${threadId}.jsonl`
     );
@@ -211,28 +214,28 @@ describe("findCodexRolloutByThreadId", () => {
  * an older segment, so a fallback file's plan is stale by construction.
  * These tests pin both contracts.
  */
+const withCodexHome = <T>(home: string, fn: () => T): T => {
+  const prev = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = home;
+  try {
+    return fn();
+  } finally {
+    if (prev === undefined) {
+      delete process.env.CODEX_HOME;
+    } else {
+      process.env.CODEX_HOME = prev;
+    }
+  }
+};
+
+const sessionsHome = (): string => {
+  const home = mkdtempSync(nodePath.join(tmpdir(), "plannotator-codex-home-"));
+  tempFiles.push(home);
+  return home;
+};
+
 describe("multi-rollout threads (#1367)", () => {
   const THREAD_ID = "0196f8a2-1111-2222-3333-1234567890ab";
-
-  const withCodexHome = <T>(home: string, fn: () => T): T => {
-    const prev = process.env.CODEX_HOME;
-    process.env.CODEX_HOME = home;
-    try {
-      return fn();
-    } finally {
-      if (prev === undefined) {
-        delete process.env.CODEX_HOME;
-      } else {
-        process.env.CODEX_HOME = prev;
-      }
-    }
-  };
-
-  const sessionsHome = (): string => {
-    const home = mkdtempSync(join(tmpdir(), "plannotator-codex-home-"));
-    tempFiles.push(home);
-    return home;
-  };
 
   /**
    * Write a rollout segment into <home>/sessions/<date>/ with an exact mtime.
@@ -247,10 +250,19 @@ describe("multi-rollout threads (#1367)", () => {
     mtimeIso: string,
     segment?: number
   ): string => {
-    const dayDir = join(home, "sessions", date.year, date.month, date.day);
+    const dayDir = nodePath.join(
+      home,
+      "sessions",
+      date.year,
+      date.month,
+      date.day
+    );
     mkdirSync(dayDir, { recursive: true });
     const suffix = segment === undefined ? "" : `_${segment}`;
-    const path = join(dayDir, `rollout-${stamp}-${THREAD_ID}${suffix}.jsonl`);
+    const path = nodePath.join(
+      dayDir,
+      `rollout-${stamp}-${THREAD_ID}${suffix}.jsonl`
+    );
     writeFileSync(path, content);
     const mtime = new Date(mtimeIso);
     utimesSync(path, mtime, mtime);
@@ -288,12 +300,12 @@ describe("multi-rollout threads (#1367)", () => {
         findCodexRolloutsByThreadId(THREAD_ID).find((path) =>
           existsSync(path)
         ) ?? null;
-      if (!rollout) {
+      if (!hasText(rollout)) {
         return null;
       }
       const plan = getLatestCodexPlan(rollout, {
         ...(options.turnId === undefined ? {} : { turnId: options.turnId }),
-        stopHookActive: !!options.stopHookActive,
+        stopHookActive: options.stopHookActive === true,
       });
       return plan?.text ?? null;
     });
@@ -527,7 +539,7 @@ describe("getLastCodexMessage", () => {
     );
     const result = getLastCodexMessage(path);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("You're welcome.");
+    expect(required(result).text).toBe("You're welcome.");
   });
 
   test("skips function_call entries", () => {
@@ -543,7 +555,7 @@ describe("getLastCodexMessage", () => {
     );
     const result = getLastCodexMessage(path);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Found the issue.");
+    expect(required(result).text).toBe("Found the issue.");
   });
 
   test("skips developer and user messages", () => {
@@ -559,7 +571,7 @@ describe("getLastCodexMessage", () => {
     );
     const result = getLastCodexMessage(path);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("The actual response");
+    expect(required(result).text).toBe("The actual response");
   });
 
   test("extracts multiple output_text blocks", () => {
@@ -578,7 +590,7 @@ describe("getLastCodexMessage", () => {
     );
     const result = getLastCodexMessage(path);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("First part.\nSecond part.");
+    expect(required(result).text).toBe("First part.\nSecond part.");
   });
 
   test("ignores non-output assistant text blocks", () => {
@@ -595,7 +607,7 @@ describe("getLastCodexMessage", () => {
     );
     const result = getLastCodexMessage(path);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Renderable response");
+    expect(required(result).text).toBe("Renderable response");
   });
 
   test("skips event_msg and turn_context entries", () => {
@@ -612,7 +624,7 @@ describe("getLastCodexMessage", () => {
     );
     const result = getLastCodexMessage(path);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Response here");
+    expect(required(result).text).toBe("Response here");
   });
 
   test("skips assistant messages with empty text", () => {
@@ -629,7 +641,7 @@ describe("getLastCodexMessage", () => {
     );
     const result = getLastCodexMessage(path);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Good response");
+    expect(required(result).text).toBe("Good response");
   });
 
   test("returns null when no assistant messages exist", () => {
@@ -661,7 +673,7 @@ describe("getLastCodexMessage", () => {
     );
     const result = getLastCodexMessage(path);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Valid message");
+    expect(required(result).text).toBe("Valid message");
   });
 
   test("can ignore assistant messages from the active Codex turn", () => {
@@ -682,7 +694,7 @@ describe("getLastCodexMessage", () => {
 
     const result = getLastCodexMessage(path, { beforeActiveTurn: true });
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Substantive final answer");
+    expect(required(result).text).toBe("Substantive final answer");
   });
 
   test("keeps default latest-message behavior inside an active turn", () => {
@@ -698,7 +710,7 @@ describe("getLastCodexMessage", () => {
 
     const result = getLastCodexMessage(path);
     expect(result).not.toBeNull();
-    expect(result!.text).toBe("Current status update");
+    expect(required(result).text).toBe("Current status update");
   });
 });
 
@@ -774,7 +786,9 @@ describe("getLatestCodexPlan", () => {
 
     test("writes the exact skip breadcrumb only when debug is enabled", () => {
       const messages: string[] = [];
-      const write = (message: string) => messages.push(message);
+      const write = (message: string): void => {
+        messages.push(message);
+      };
 
       logCodexStopSkip("missing-turn-id", { debug: "", write });
       expect(messages).toEqual([]);
@@ -894,7 +908,9 @@ describe("getLatestCodexPlan", () => {
     test("announces the fallback on stderr unconditionally", () => {
       const messages: string[] = [];
       logCodexStopTurnIdFallback("turn-42", {
-        write: (message) => messages.push(message),
+        write: (message) => {
+          messages.push(message);
+        },
       });
 
       expect(messages).toHaveLength(1);
@@ -1292,7 +1308,7 @@ describe("deny/resubmit de-duplication on the rollout-fallback path", () => {
     for (const raw of [42, true, null, {}, []]) {
       expect(
         resolveCodexStopPlan("not-read.jsonl", {
-          turnId: raw as unknown as string,
+          turnId: raw,
         })
       ).toEqual({ plan: null, skipReason: "missing-turn-id" });
     }

@@ -28,6 +28,7 @@ import {
   plannotatorTargetSubject,
 } from "./tool";
 import type { PlannotatorTarget } from "./tool";
+import { hasText, inOrder, isRecord, isTextList, unreachable } from "./values";
 
 /** The wrapper. `$1` is the launch directory; the CLI argv follows. */
 export const LAUNCH_SCRIPT = [
@@ -110,34 +111,34 @@ export const launchArgv = (
  * CLI's cwd) is refused: the mod could not name the same directory.
  */
 export const dataDirOf = (env: {
-  home?: string;
-  dataDir?: string;
-  xdgDataHome?: string;
+  home?: string | undefined;
+  dataDir?: string | undefined;
+  xdgDataHome?: string | undefined;
   legacyExists?: boolean;
 }): string | null => {
   const home = env.home?.replace(/\/+$/u, "");
   const custom = env.dataDir?.trim();
-  if (custom) {
+  if (hasText(custom)) {
     if (custom === "~") {
       return home ?? null;
     }
     if (custom.startsWith("~/")) {
-      return home ? `${home}/${custom.slice(2)}` : null;
+      return hasText(home) ? `${home}/${custom.slice(2)}` : null;
     }
     if (custom.startsWith("/")) {
       return custom.replace(/\/+$/u, "") || "/";
     }
     return null;
   }
-  if (!home) {
+  if (!hasText(home)) {
     return null;
   }
   const legacy = `${home}/.plannotator`;
-  if (env.legacyExists) {
+  if (env.legacyExists === true) {
     return legacy;
   }
   const xdg = env.xdgDataHome?.trim();
-  if (xdg && xdg.startsWith("/")) {
+  if (hasText(xdg) && xdg.startsWith("/")) {
     return `${xdg.replace(/\/+$/u, "")}/plannotator`;
   }
   return legacy;
@@ -180,6 +181,25 @@ const absoluteWord = (word: string): string | undefined => {
   return path.startsWith("/") ? normalizeAbsolute(path) : undefined;
 };
 
+/** A slash command's typed arguments split like its shell line, or words that are already split (a tool call). */
+export const wordsOf = (args: string | readonly string[]): string[] =>
+  typeof args === "string" ? splitShellWords(args) : [...args];
+
+/**
+ * Whether annotate's words (flags ignored) are several file paths, i.e. a
+ * review of several files (the CLI checks they exist; this only reads their
+ * shape, for naming the session and for reading an older CLI's refusal).
+ */
+export const isSeveralFilePaths = (words: readonly string[]): boolean => {
+  const targets = [...new Set(words.filter((word) => !word.startsWith("-")))];
+  return (
+    targets.length > 1 && targets.every((target) => looksLikeFilePath(target))
+  );
+};
+
+const PR_URL =
+  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(?<number>\d+)\b/iu;
+
 /**
  * The mod's own idea of what a launch shows, only for a CLI that predates
  * naming its target in the ready file and result record. It never guesses:
@@ -198,17 +218,20 @@ export const modTargetFor = (
 ): string | string[] | undefined => {
   const all = wordsOf(args);
   const words: string[] = [];
-  for (let index = 0; index < all.length; index += 1) {
-    const word = all[index] as string;
-    // `--base <ref>` / `--diff-type <id>` take a value that is not a target.
-    if (word === "--base" || word === "--diff-type") {
-      index += 1;
+  let isValue = false;
+  for (const word of all) {
+    if (isValue) {
+      isValue = false;
       continue;
     }
-    if (!word.startsWith("-")) {
+    // `--base <ref>` / `--diff-type <id>` take a value that is not a target.
+    if (word === "--base" || word === "--diff-type") {
+      isValue = true;
+    } else if (!word.startsWith("-")) {
       words.push(word);
     }
   }
+  const [first = ""] = words;
   switch (kind) {
     case "plan":
     case "last": {
@@ -216,13 +239,15 @@ export const modTargetFor = (
     }
     case "review": {
       const pr = words.find((word) => PR_URL.test(word));
-      if (pr) {
+      if (hasText(pr)) {
         return pr;
       }
       if (words.length === 0) {
-        return cwd && cwd.startsWith("/") ? normalizeAbsolute(cwd) : undefined;
+        return hasText(cwd) && cwd.startsWith("/")
+          ? normalizeAbsolute(cwd)
+          : undefined;
       }
-      return words.length === 1 ? absoluteWord(words[0] as string) : undefined;
+      return words.length === 1 ? absoluteWord(first) : undefined;
     }
     case "annotate": {
       if (isSeveralFilePaths(words)) {
@@ -234,11 +259,10 @@ export const modTargetFor = (
       if (words.length !== 1) {
         return undefined;
       }
-      const target = words[0] as string;
-      if (/^https?:\/\//iu.test(target)) {
-        return target;
-      }
-      return absoluteWord(target);
+      return /^https?:\/\//iu.test(first) ? first : absoluteWord(first);
+    }
+    default: {
+      return unreachable(kind);
     }
   }
 };
@@ -325,7 +349,7 @@ export const claimArgv = (dir: string, claimant: string): string[] => [
 export const PRUNE_SCRIPT = [
   "mode=cleaned",
   'for d in "$@"; do',
-  '  case "$d" in --cleaned|--dead|--expired) mode=${d#--}; continue ;; esac',
+  `  case "$d" in --cleaned|--dead|--expired) mode=\${d#--}; continue ;; esac`,
   '  if [ ! -e "$d/stdin" ]; then echo "$d"; continue; fi',
   `  if [ -e "$d/${SETTLED_DIR}" ]; then`,
   // Delivered, reported, or a claim on a server that stopped without a decision.
@@ -449,14 +473,15 @@ export const stopArgv = (
   ...decidedFiles,
 ];
 
+const safeSegment = (value: string): string =>
+  value.replaceAll(/[^A-Za-z0-9._-]/gu, "_");
+
 export const launchDirOf = (
   dataDir: string,
   sessionId: string,
   launchId: string
-): string => {
-  const safe = (value: string) => value.replaceAll(/[^A-Za-z0-9._-]/gu, "_");
-  return `${dataDir}/claude-code-mod/${safe(sessionId)}/${safe(launchId)}`;
-};
+): string =>
+  `${dataDir}/claude-code-mod/${safeSegment(sessionId)}/${safeSegment(launchId)}`;
 
 export interface ReadyInfo {
   url: string;
@@ -470,14 +495,7 @@ const readyTargetOf = (value: unknown): string | string[] | undefined => {
   if (typeof value === "string") {
     return value.trim() ? value : undefined;
   }
-  if (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every((item) => typeof item === "string" && item.trim() !== "")
-  ) {
-    return value as string[];
-  }
-  return undefined;
+  return isTextList(value) ? value : undefined;
 };
 
 /** The first well-formed line of the ready file. */
@@ -487,8 +505,12 @@ export const parseReadyFile = (text: string): ReadyInfo | null => {
       continue;
     }
     try {
-      const value = JSON.parse(line) as Record<string, unknown>;
-      if (typeof value.url === "string" && typeof value.port === "number") {
+      const value: unknown = JSON.parse(line);
+      if (
+        isRecord(value) &&
+        typeof value.url === "string" &&
+        typeof value.port === "number"
+      ) {
         const target = readyTargetOf(value.target);
         return {
           url: value.url,
@@ -536,11 +558,6 @@ export type CommandName = keyof typeof COMMANDS;
 export const isModCommand = (name: string): name is CommandName =>
   Object.hasOwn(COMMANDS, name);
 
-/** A slash command's typed arguments split like its shell line, or words that are already split (a tool call). */
-export function wordsOf(args: string | readonly string[]): string[] {
-  return typeof args === "string" ? splitShellWords(args) : [...args];
-}
-
 /** The CLI argv for a command, with the user's words passed through unchanged. */
 export const cliArgvFor = (
   kind: Exclude<SessionKind, "plan">,
@@ -557,26 +574,16 @@ export const cliArgvFor = (
     case "last": {
       return ["plannotator", "annotate-last", "--stdin"];
     }
+    default: {
+      return unreachable(kind);
+    }
   }
 };
-
-const PR_URL =
-  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(\d+)\b/iu;
 
 const baseName = (path: string): string => {
   const trimmed = path.replace(/\/+$/u, "");
   return trimmed.slice(trimmed.lastIndexOf("/") + 1) || trimmed;
 };
-
-/**
- * Whether annotate's words (flags ignored) are several file paths, i.e. a
- * review of several files (the CLI checks they exist; this only reads their
- * shape, for naming the session and for reading an older CLI's refusal).
- */
-export function isSeveralFilePaths(words: readonly string[]): boolean {
-  const targets = [...new Set(words.filter((word) => !word.startsWith("-")))];
-  return targets.length > 1 && targets.every(looksLikeFilePath);
-}
 
 /** A review of the session's own working tree, opened with no target words. */
 export const LOCAL_CHANGES_SUBJECT = "local changes";
@@ -619,14 +626,15 @@ export const subjectFor = (
     case "review": {
       for (const word of words) {
         const match = PR_URL.exec(word);
-        if (match) {
+        const number = match?.groups?.number;
+        if (number !== undefined) {
           return /merge_requests/iu.test(word)
-            ? `MR !${match[1]}`
-            : `PR #${match[1]}`;
+            ? `MR !${number}`
+            : `PR #${number}`;
         }
       }
-      const directory = words[words.length - 1];
-      return directory
+      const directory = words.at(-1);
+      return hasText(directory)
         ? `changes in ${baseName(directory)}`
         : LOCAL_CHANGES_SUBJECT;
     }
@@ -639,7 +647,7 @@ export const subjectFor = (
         words.find(
           (word) => /^https?:\/\//iu.test(word) || /[./]/u.test(word)
         ) ?? words[0];
-      if (!target) {
+      if (!hasText(target)) {
         return "document";
       }
       if (/^https?:\/\//iu.test(target)) {
@@ -650,6 +658,9 @@ export const subjectFor = (
         }
       }
       return baseName(target);
+    }
+    default: {
+      return unreachable(kind);
     }
   }
 };
@@ -746,9 +757,12 @@ export const pickerFile = async (
   const used = new Map<string, number>();
   // `{"v":1,"messages":[]}`, then each entry's JSON plus a comma between entries.
   let total = size(empty.json);
-  for (const [index, text] of texts.entries()) {
+  const entries = await inOrder(texts, async (text) => {
     const fits = size(text) <= MAX_PICKER_MESSAGE_BYTES;
-    const base = fits ? `cc-${(await sha256(text)).slice(0, 16)}` : "";
+    const hash = fits ? await sha256(text) : "";
+    return { base: fits ? `cc-${hash.slice(0, 16)}` : "", fits, text };
+  });
+  for (const [index, { base, fits, text }] of entries.entries()) {
     const seen = used.get(base) ?? 0;
     const message = {
       messageId: seen === 0 ? base : `${base}-${seen + 1}`,
@@ -775,7 +789,7 @@ export const openedText = (
   url: string,
   extra?: string
 ): string => {
-  const detail = extra ? ` · ${extra}` : "";
+  const detail = hasText(extra) ? ` · ${extra}` : "";
   const second =
     kind === "review"
       ? "Take your time. Feedback comes back here when you send it."

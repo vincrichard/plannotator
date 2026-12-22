@@ -13,6 +13,7 @@ import {
   TurnTracker,
 } from "./turns";
 import type { AskSink } from "./turns";
+import { ignore } from "./values";
 
 const sink = (): AskSink & {
   deltas: string[];
@@ -29,9 +30,13 @@ const sink = (): AskSink & {
     errors,
     messages,
     answers,
-    delta: (t) => deltas.push(t),
-    tool: () => {},
-    done: (answer) => answers.push(answer),
+    delta: (t) => {
+      deltas.push(t);
+    },
+    tool: ignore,
+    done: (answer) => {
+      answers.push(answer);
+    },
     error: (c, m) => {
       errors.push(c);
       messages.push(m);
@@ -113,7 +118,7 @@ describe("TurnTracker claims a question carrying a draft list", () => {
     const collapsed = [
       lines[0],
       "[Pasted text #1 +6 lines]",
-      lines[lines.length - 1],
+      lines.at(-1),
     ].join("\n");
     turns.onTurnStart("t1", collapsed);
     expect(turns.ownsTurn("t1")).toBe(true);

@@ -1,3 +1,4 @@
+import { hasText } from "../hooks/mod/values";
 import {
   annotateOutcomeExitCode,
   serializeStrictAnnotateResult,
@@ -19,17 +20,17 @@ export interface CompleteAnnotateCommandOptions {
   logError?: (message: string) => void;
 }
 
-export function writeStdout(output: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    process.stdout.write(output, (error) => {
-      if (error) {
-        reject(error);
-      } else {
-        resolve();
-      }
-    });
+export const writeStdout = async (output: string): Promise<void> => {
+  const { promise, resolve, reject } = Promise.withResolvers<null>();
+  process.stdout.write(output, (failure) => {
+    if (failure) {
+      reject(failure);
+    } else {
+      resolve(null);
+    }
   });
-}
+  await promise;
+};
 
 export const completeAnnotateCommand = async ({
   waitForDecision,
@@ -40,7 +41,7 @@ export const completeAnnotateCommand = async ({
   writeResultFile = writeAnnotateResultFile,
   writeStdout: outputWriter = writeStdout,
   emitLegacyOutcome,
-  exit = process.exit,
+  exit = (code) => process.exit(code),
   logError = (message) => {
     console.error(message);
   },
@@ -49,7 +50,7 @@ export const completeAnnotateCommand = async ({
   await settleAfterDecision();
   stopServer();
 
-  if (requireApproval || resultFile) {
+  if (requireApproval || hasText(resultFile)) {
     const serialized = serializeStrictAnnotateResult(result);
     try {
       // stdout first: the reviewer's autosaved draft is already gone by the
@@ -57,7 +58,7 @@ export const completeAnnotateCommand = async ({
       // channel before a result-file publication failure can abort the run.
       // Result-file publication is best-effort on top of that record.
       await outputWriter(`${serialized}\n`);
-      if (resultFile) {
+      if (hasText(resultFile)) {
         await writeResultFile(resultFile, serialized);
       }
     } catch (error) {

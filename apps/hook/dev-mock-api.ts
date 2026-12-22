@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import nodePath from "node:path";
 
 import { preloadFile } from "@pierre/diffs/ssr";
 /**
@@ -33,6 +34,7 @@ import { preloadFile } from "@pierre/diffs/ssr";
 import type { Plugin } from "vite";
 
 import { isCodeFilePath } from "../../packages/shared/code-file";
+import { hasText, ignore, isRecord } from "./hooks/mod/values";
 
 // ─── Default plans (Real-time Collaboration) ─────────────────────────────
 // What every dev sees when running `bun run dev:hook` without any flag.
@@ -573,80 +575,140 @@ const versionPlans: Record<number, string> = {
   // Version 3 is the current plan — served live by the editor (demo-plan-diff-demo.ts)
 };
 
+const answerHooksStatus = async (res: ServerResponse): Promise<void> => {
+  res.setHeader("Content-Type", "application/json");
+  try {
+    const { readImprovementHook, getImprovementHookExpectedPath } =
+      await import("@plannotator/shared/improvement-hooks");
+    const { loadConfig } = await import("@plannotator/shared/config");
+    const { composeImproveContext } =
+      await import("@plannotator/shared/pfm-reminder");
+    const config = loadConfig();
+    const hook = readImprovementHook("enterplanmode-improve");
+    const pfmEnabled = config.pfmReminder === true;
+    const composed = composeImproveContext({
+      pfmEnabled,
+      improvementHookContent: hook?.content ?? null,
+    });
+    res.end(
+      JSON.stringify({
+        pfmReminder: { enabled: pfmEnabled },
+        improvementHook: {
+          present: !!hook,
+          filePath:
+            hook?.filePath ??
+            getImprovementHookExpectedPath("enterplanmode-improve"),
+          fileSize: hook?.content?.length ?? null,
+          content: hook?.content ?? null,
+        },
+        composedLength: composed?.length ?? null,
+      })
+    );
+  } catch {
+    res.end(
+      JSON.stringify({
+        pfmReminder: { enabled: false },
+        improvementHook: {
+          present: false,
+          filePath:
+            "~/.plannotator/hooks/compound/enterplanmode-improve-hook.txt",
+          fileSize: null,
+          content: null,
+        },
+        composedLength: null,
+      })
+    );
+  }
+};
+
+const saveMockConfig = (req: IncomingMessage, res: ServerResponse): void => {
+  let body = "";
+  req.on("data", (chunk: Buffer) => {
+    body += chunk.toString();
+  });
+  const save = async () => {
+    try {
+      const { saveConfig } = await import("@plannotator/shared/config");
+      const parsed: unknown = JSON.parse(body);
+      const toSave: Record<string, unknown> = {};
+      if (isRecord(parsed) && parsed.pfmReminder !== undefined) {
+        toSave.pfmReminder = parsed.pfmReminder;
+      }
+      if (Object.keys(toSave).length > 0) {
+        saveConfig(toSave);
+      }
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: "Invalid request" }));
+    }
+  };
+  req.on("end", () => {
+    save().catch(ignore);
+  });
+};
+
+const answerDoc = async (
+  requestUrl: string,
+  res: ServerResponse
+): Promise<void> => {
+  const url = new URL(requestUrl, "http://localhost");
+  const reqPath = url.searchParams.get("path");
+  if (!hasText(reqPath)) {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ error: "Missing path parameter" }));
+    return;
+  }
+  const base = url.searchParams.get("base");
+  const repoRoot = nodePath.resolve(import.meta.dirname, "../..");
+  const resolved = nodePath.resolve(hasText(base) ? base : repoRoot, reqPath);
+  if (!existsSync(resolved) || statSync(resolved).isDirectory()) {
+    res.statusCode = 404;
+    res.end(JSON.stringify({ error: `File not found: ${reqPath}` }));
+    return;
+  }
+  const contents = readFileSync(resolved, "utf-8");
+  res.setHeader("Content-Type", "application/json");
+  if (isCodeFilePath(reqPath)) {
+    const displayName = nodePath.basename(resolved);
+    let prerenderedHTML: string | undefined;
+    try {
+      const result = await preloadFile({
+        file: { name: displayName, contents },
+        options: { disableFileHeader: true },
+      });
+      ({ prerenderedHTML } = result);
+    } catch {
+      /* fall back to client-side rendering */
+    }
+    res.end(
+      JSON.stringify({
+        codeFile: true,
+        contents,
+        filepath: resolved,
+        prerenderedHTML,
+      })
+    );
+  } else {
+    res.end(JSON.stringify({ markdown: contents, filepath: resolved }));
+  }
+};
+
 export const devMockApi = (): Plugin => ({
   name: "plannotator-dev-mock-api",
   configureServer(server) {
-    server.middlewares.use(async (req, res, next) => {
+    server.middlewares.use((req, res, next) => {
+      const passOn = (reason: unknown): void => {
+        next(reason);
+      };
       if (req.url === "/api/hooks/status") {
-        res.setHeader("Content-Type", "application/json");
-        try {
-          const { readImprovementHook, getImprovementHookExpectedPath } =
-            await import("@plannotator/shared/improvement-hooks");
-          const { loadConfig } = await import("@plannotator/shared/config");
-          const { composeImproveContext } =
-            await import("@plannotator/shared/pfm-reminder");
-          const config = loadConfig();
-          const hook = readImprovementHook("enterplanmode-improve");
-          const pfmEnabled = config.pfmReminder === true;
-          const composed = composeImproveContext({
-            pfmEnabled,
-            improvementHookContent: hook?.content ?? null,
-          });
-          res.end(
-            JSON.stringify({
-              pfmReminder: { enabled: pfmEnabled },
-              improvementHook: {
-                present: !!hook,
-                filePath:
-                  hook?.filePath ??
-                  getImprovementHookExpectedPath("enterplanmode-improve"),
-                fileSize: hook?.content?.length ?? null,
-                content: hook?.content ?? null,
-              },
-              composedLength: composed?.length ?? null,
-            })
-          );
-        } catch {
-          res.end(
-            JSON.stringify({
-              pfmReminder: { enabled: false },
-              improvementHook: {
-                present: false,
-                filePath:
-                  "~/.plannotator/hooks/compound/enterplanmode-improve-hook.txt",
-                fileSize: null,
-                content: null,
-              },
-              composedLength: null,
-            })
-          );
-        }
+        answerHooksStatus(res).catch(passOn);
         return;
       }
 
       if (req.url === "/api/config" && req.method === "POST") {
-        let body = "";
-        req.on("data", (chunk: Buffer) => {
-          body += chunk.toString();
-        });
-        req.on("end", async () => {
-          try {
-            const { saveConfig } = await import("@plannotator/shared/config");
-            const parsed = JSON.parse(body);
-            const toSave: Record<string, unknown> = {};
-            if (parsed.pfmReminder !== undefined) {
-              toSave.pfmReminder = parsed.pfmReminder;
-            }
-            if (Object.keys(toSave).length > 0) {
-              saveConfig(toSave);
-            }
-            res.setHeader("Content-Type", "application/json");
-            res.end(JSON.stringify({ ok: true }));
-          } catch {
-            res.statusCode = 400;
-            res.end(JSON.stringify({ error: "Invalid request" }));
-          }
-        });
+        saveMockConfig(req, res);
         return;
       }
 
@@ -865,7 +927,7 @@ export const devMockApi = (): Plugin => ({
       }
 
       if (req.url === "/api/goal-setup/submit" && req.method === "POST") {
-        req.on("data", () => {});
+        req.on("data", ignore);
         req.on("end", () => {
           res.setHeader("Content-Type", "application/json");
           res.end(JSON.stringify({ ok: true }));
@@ -885,11 +947,11 @@ export const devMockApi = (): Plugin => ({
         return;
       }
 
-      if (req.url?.startsWith("/api/plan/version?")) {
+      if (req.url?.startsWith("/api/plan/version?") === true) {
         const url = new URL(req.url, "http://localhost");
         const v = Number(url.searchParams.get("v"));
         const plan = versionPlans[v];
-        if (plan) {
+        if (hasText(plan)) {
           res.setHeader("Content-Type", "application/json");
           res.end(JSON.stringify({ plan, version: v }));
         } else {
@@ -899,47 +961,8 @@ export const devMockApi = (): Plugin => ({
         return;
       }
 
-      if (req.url?.startsWith("/api/doc?")) {
-        const url = new URL(req.url, "http://localhost");
-        const reqPath = url.searchParams.get("path");
-        if (!reqPath) {
-          res.statusCode = 400;
-          res.end(JSON.stringify({ error: "Missing path parameter" }));
-          return;
-        }
-        const base = url.searchParams.get("base");
-        const repoRoot = resolve(import.meta.dirname, "../..");
-        const resolved = resolve(base || repoRoot, reqPath);
-        if (!existsSync(resolved) || statSync(resolved).isDirectory()) {
-          res.statusCode = 404;
-          res.end(JSON.stringify({ error: `File not found: ${reqPath}` }));
-          return;
-        }
-        const contents = readFileSync(resolved, "utf-8");
-        res.setHeader("Content-Type", "application/json");
-        if (isCodeFilePath(reqPath)) {
-          const displayName = resolved.split("/").pop() || resolved;
-          let prerenderedHTML: string | undefined;
-          try {
-            const result = await preloadFile({
-              file: { name: displayName, contents },
-              options: { disableFileHeader: true },
-            });
-            prerenderedHTML = result.prerenderedHTML;
-          } catch {
-            /* fall back to client-side rendering */
-          }
-          res.end(
-            JSON.stringify({
-              codeFile: true,
-              contents,
-              filepath: resolved,
-              prerenderedHTML,
-            })
-          );
-        } else {
-          res.end(JSON.stringify({ markdown: contents, filepath: resolved }));
-        }
+      if (req.url?.startsWith("/api/doc?") === true) {
+        answerDoc(req.url, res).catch(passOn);
         return;
       }
 

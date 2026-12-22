@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { startInboxServer } from "@plannotator/server/inbox";
 import type { InboxServer } from "@plannotator/server/inbox";
@@ -23,7 +23,7 @@ describe("the bundled Inbox tool list", () => {
 
   beforeAll(async () => {
     dataDir = realpathSync(
-      mkdtempSync(join(tmpdir(), "plannotator-mod-default-tools-"))
+      mkdtempSync(nodePath.join(tmpdir(), "plannotator-mod-default-tools-"))
     );
     inbox = await startInboxServer({
       dataDir,
@@ -55,8 +55,6 @@ describe("the bundled Inbox tool list", () => {
       mcpAnswerOf(await response.text())?.result
     );
     expect(served.map((tool) => tool.name)).toEqual([...INBOX_TOOL_ACTIONS]);
-    expect(JSON.parse(JSON.stringify(INBOX_DEFAULT_TOOLS))).toEqual(
-      JSON.parse(JSON.stringify(served))
-    );
+    expect(structuredClone([...INBOX_DEFAULT_TOOLS])).toEqual(served);
   });
 });

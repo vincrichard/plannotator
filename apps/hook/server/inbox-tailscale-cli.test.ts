@@ -17,7 +17,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { isPidAlive } from "@plannotator/shared/inbox/registry";
 
@@ -32,11 +32,27 @@ import {
   worldEnv,
 } from "../../../tests/helpers/inbox-world";
 import type { InboxWorld } from "../../../tests/helpers/inbox-world";
-
-type Json = Record<string, any>;
+import { hasText, inOrder } from "../hooks/mod/values";
+import { at, readRecord, recordFrom, textOf } from "../testing/helpers";
 
 const MAGIC = "studio.tail0000.ts.net";
 const OWNER = "owner@example.com";
+
+const codeOf = async (response: Response): Promise<[number, unknown]> => {
+  const { code } = await recordFrom(response);
+  return [response.status, code];
+};
+
+const statusOf = async (answer: Promise<Response>): Promise<number> => {
+  const { status } = await answer;
+  return status;
+};
+
+/** A JSON object whose values are all strings. */
+const textFields = (record: Record<string, unknown>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [key, textOf(value)])
+  );
 
 /** The fake CLI: `status --json`, `serve status --json`, `serve --bg --https=P <target>`, `serve --https=P off`. */
 const FAKE = `
@@ -69,15 +85,17 @@ process.exit(2);
 
 describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", () => {
   let w: InboxWorld;
+  /** Holds `w` once it is made, so a failed setup has nothing to destroy. */
+  const worlds: InboxWorld[] = [];
   let stubs: string[] = [];
   let state = "";
   let log = "";
 
   const mappings = (): Record<string, string> =>
-    existsSync(state) ? JSON.parse(readFileSync(state, "utf-8")) : {};
+    existsSync(state) ? textFields(readRecord(state)) : {};
   const run = (args: string[], env: Record<string, string> = {}) => {
     const result = Bun.spawnSync(
-      [join(w.bin, "plannotator"), "inbox", ...args],
+      [nodePath.join(w.bin, "plannotator"), "inbox", ...args],
       { env: { ...process.env, ...worldEnv(w), ...env }, cwd: w.root }
     );
     return {
@@ -86,7 +104,7 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
       stderr: result.stderr.toString(),
     };
   };
-  const throughServe = (
+  const throughServe = async (
     path: string,
     init: {
       method?: string;
@@ -97,7 +115,7 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
   ) => {
     const { port } = registry(w);
     const target = mappings()[String(port)];
-    if (!target) {
+    if (!hasText(target)) {
       throw new Error("no mapping");
     }
     const headers: Record<string, string> = {
@@ -108,26 +126,20 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
     if (login !== null) {
       headers["Tailscale-User-Login"] = login;
     }
-    return fetch(`${target}${path}`, {
+    return await fetch(`${target}${path}`, {
       method: init.method ?? "GET",
       headers,
       ...(init.body === undefined ? {} : { body: init.body }),
     });
   };
-  const codeOf = async (response: Response) => [
-    response.status,
-    ((await response.json()) as Json).code,
-  ];
   const stop = async (signal: "SIGTERM" | "route") => {
     const entry = registry(w);
-    if (signal === "SIGTERM") {
-      await signalInbox(w, "SIGTERM");
-    } else {
-      await fetch(`http://127.0.0.1:${entry.port}/api/inbox/control/stop`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${entry.token}` },
-      });
-    }
+    await (signal === "SIGTERM"
+      ? signalInbox(w, "SIGTERM")
+      : fetch(`http://127.0.0.1:${entry.port}/api/inbox/control/stop`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${entry.token}` },
+        }));
     await waitFor("the Inbox to exit", () => !isPidAlive(entry.pid));
   };
 
@@ -138,20 +150,19 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
       "tailscale-cli",
       "tailscale-cli"
     );
-    state = join(w.root, "serve.json");
-    log = join(w.root, "tailscale-calls.txt");
-    writeFileSync(join(w.root, "fake-tailscale.mjs"), FAKE);
+    worlds.push(w);
+    state = nodePath.join(w.root, "serve.json");
+    log = nodePath.join(w.root, "tailscale-calls.txt");
+    writeFileSync(nodePath.join(w.root, "fake-tailscale.mjs"), FAKE);
     writeFileSync(
-      join(w.bin, "tailscale"),
-      `#!/bin/sh\nexec '${process.execPath}' '${join(w.root, "fake-tailscale.mjs")}' '${state}' '${log}' "$@"\n`
+      nodePath.join(w.bin, "tailscale"),
+      `#!/bin/sh\nexec '${process.execPath}' '${nodePath.join(w.root, "fake-tailscale.mjs")}' '${state}' '${log}' "$@"\n`
     );
-    chmodSync(join(w.bin, "tailscale"), 0o755);
+    chmodSync(nodePath.join(w.bin, "tailscale"), 0o755);
   });
 
   afterAll(async () => {
-    if (w) {
-      await destroyInboxWorld(w);
-    }
+    await Promise.all(worlds.map(destroyInboxWorld));
     removeStubbedHtml(stubs);
   });
 
@@ -170,7 +181,7 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
     expect(target).not.toBe(`http://127.0.0.1:${entry.port}`);
     expect(readFileSync(log, "utf-8")).not.toContain("funnel");
 
-    expect((await throughServe("/api/inbox/threads")).status).toBe(200);
+    expect(await statusOf(throughServe("/api/inbox/threads"))).toBe(200);
     expect(
       await codeOf(
         await throughServe("/api/inbox/threads", { login: "guest@example.com" })
@@ -183,11 +194,12 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
       Authorization: `Bearer ${entry.token}`,
       "Content-Type": "application/json",
     };
-    for (const path of [
+    const localOnly = [
       "/mcp",
       "/api/inbox/bridge/poll",
       "/api/inbox/control/stop",
-    ]) {
+    ];
+    await inOrder(localOnly, async (path) => {
       expect([
         path,
         ...(await codeOf(
@@ -208,10 +220,10 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
           })
         )),
       ]).toEqual([path, 403, "local_only"]);
-    }
+    });
     // Loopback is unchanged.
     expect(
-      (await fetch(`http://127.0.0.1:${entry.port}/api/inbox/threads`)).status
+      await statusOf(fetch(`http://127.0.0.1:${entry.port}/api/inbox/threads`))
     ).toBe(200);
 
     await stop("SIGTERM");
@@ -233,13 +245,11 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
     expect(asked.stderr).toContain("Published for this run");
     // The same Inbox, not a second one.
     expect(registry(w).pid).toBe(before.pid);
-    expect((await throughServe("/api/inbox/threads")).status).toBe(200);
+    expect(await statusOf(throughServe("/api/inbox/threads"))).toBe(200);
     // config.json was not changed by the flag.
-    const config = join(w.dataDir, "config.json");
+    const config = nodePath.join(w.dataDir, "config.json");
     expect(
-      existsSync(config)
-        ? JSON.parse(readFileSync(config, "utf-8")).inboxTailscale
-        : undefined
+      existsSync(config) ? readRecord(config).inboxTailscale : undefined
     ).toBeUndefined();
 
     await stop("route");
@@ -249,19 +259,24 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
   test("Tailscale missing never stops the Inbox: it starts locally and says why", async () => {
     // A PATH of one folder holding only the world's wrapper and a link to bun:
     // no tailscale at all, even where bun and tailscale share a directory.
-    const bare = join(w.root, "no-tailscale");
+    const bare = nodePath.join(w.root, "no-tailscale");
     mkdirSync(bare, { recursive: true });
     writeFileSync(
-      join(bare, "plannotator"),
-      readFileSync(join(w.bin, "plannotator"))
+      nodePath.join(bare, "plannotator"),
+      readFileSync(nodePath.join(w.bin, "plannotator"))
     );
-    chmodSync(join(bare, "plannotator"), 0o755);
-    symlinkSync(process.execPath, join(bare, "bun"));
+    chmodSync(nodePath.join(bare, "plannotator"), 0o755);
+    symlinkSync(process.execPath, nodePath.join(bare, "bun"));
     const PATH = bare;
     expect(Bun.which("tailscale", { PATH })).toBeNull();
     const env = { ...worldEnv(w), PATH };
     const result = Bun.spawnSync(
-      [join(bare, "plannotator"), "inbox", "--background", "--tailscale"],
+      [
+        nodePath.join(bare, "plannotator"),
+        "inbox",
+        "--background",
+        "--tailscale",
+      ],
       { env: { ...process.env, ...env }, cwd: w.root }
     );
     expect(result.exitCode).toBe(0);
@@ -273,11 +288,16 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
     );
     const entry = registry(w);
     expect(
-      (await fetch(`http://127.0.0.1:${entry.port}/api/inbox/health`)).status
+      await statusOf(fetch(`http://127.0.0.1:${entry.port}/api/inbox/health`))
     ).toBe(200);
     expect(
-      JSON.parse(readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf-8"))
-        .tailscale.error
+      textOf(
+        at(
+          readRecord(nodePath.join(w.dataDir, "inbox", "inbox.json")),
+          "tailscale",
+          "error"
+        )
+      )
     ).toContain("not found on PATH");
     await stop("SIGTERM");
   });

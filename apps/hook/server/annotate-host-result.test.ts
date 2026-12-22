@@ -16,14 +16,27 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
+import { hasText } from "../hooks/mod/values";
+import {
+  at,
+  listOf,
+  numberOf,
+  parseRecord,
+  readRecord,
+  recordFrom,
+  recordOf,
+  required,
+  textOf,
+  waitFor,
+} from "../testing/helpers";
 
-const entry = resolve(import.meta.dir, "index.ts");
+const entry = nodePath.resolve(import.meta.dir, "index.ts");
 const roots: string[] = [];
 let stubs: string[] = [];
 
@@ -42,38 +55,27 @@ afterAll(() => {
   }
 });
 
-const waitFor = async <T>(
-  read: () => T | null | undefined,
-  ms = 20_000
-): Promise<T> => {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const value = read();
-    if (value) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error("timed out");
-    }
-    await Bun.sleep(25);
-  }
-};
-
 const start = (
   args: string[],
   setup: (root: string) => void,
   env: Record<string, string> = {}
 ) => {
   const root = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-annotate-host-result-"))
+    mkdtempSync(nodePath.join(tmpdir(), "plannotator-annotate-host-result-"))
   );
   roots.push(root);
   setup(root);
-  const launch = join(root, "data", "claude-code-mod", "session-1", "launch-1");
+  const launch = nodePath.join(
+    root,
+    "data",
+    "claude-code-mod",
+    "session-1",
+    "launch-1"
+  );
   mkdirSync(launch, { recursive: true });
   const files = {
-    ready: join(launch, "ready"),
-    result: join(launch, "result.json"),
+    ready: nodePath.join(launch, "ready"),
+    result: nodePath.join(launch, "result.json"),
   };
   const proc = Bun.spawn(
     [process.execPath, "run", entry, "annotate", ...args],
@@ -81,7 +83,7 @@ const start = (
       cwd: root,
       env: {
         ...process.env,
-        PLANNOTATOR_DATA_DIR: join(root, "data"),
+        PLANNOTATOR_DATA_DIR: nodePath.join(root, "data"),
         PLANNOTATOR_PORT: "0",
         PLANNOTATOR_REMOTE: "0",
         PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
@@ -101,7 +103,7 @@ const start = (
         ? readFileSync(files.ready, "utf-8").split("\n")[0]
         : null
     );
-    return `http://localhost:${(JSON.parse(line) as { port: number }).port}`;
+    return `http://localhost:${numberOf(parseRecord(line).port)}`;
   };
   const finish = async () => {
     const code = await proc.exited;
@@ -109,14 +111,14 @@ const start = (
     return {
       code,
       stdout,
-      record: JSON.parse(readFileSync(files.result, "utf-8")),
+      record: readRecord(files.result),
     };
   };
   return { root, base, finish };
 };
 
 const note = (root: string) => {
-  writeFileSync(join(root, "notes.md"), "# Notes\n\nHello.\n");
+  writeFileSync(nodePath.join(root, "notes.md"), "# Notes\n\nHello.\n");
 };
 
 const post = async (base: string, path: string, body: unknown) => {
@@ -160,13 +162,13 @@ describe("annotate Done with nothing to send", () => {
     // Three additive fields: nothingToSend (#1701), annotationCount (the
     // OpenCode bridge's heading) and target (the file as the CLI resolved it,
     // which the bridge names instead of the words it passed).
-    const printed = JSON.parse(stdout.trim());
+    const printed = parseRecord(stdout);
     expect(printed).toEqual({
       decision: "annotated",
       feedback: NO_FEEDBACK,
       nothingToSend: true,
       annotationCount: 0,
-      target: expect.any(String),
+      target: textOf(printed.target),
     });
     expect(printed.target).toMatch(/\/notes\.md$/u);
     expect(record.noop).toBe(true);
@@ -203,10 +205,10 @@ describe("annotate folder session", () => {
     const run = start(
       ["docs/"],
       (root) => {
-        docs = join(root, "docs");
+        docs = nodePath.join(root, "docs");
         mkdirSync(docs);
-        writeFileSync(join(docs, "a.md"), "# A\n\nAlpha.\n");
-        writeFileSync(join(docs, "b.md"), "# B\n\nBeta.\n");
+        writeFileSync(nodePath.join(docs, "a.md"), "# A\n\nAlpha.\n");
+        writeFileSync(nodePath.join(docs, "b.md"), "# B\n\nBeta.\n");
       },
       { PLANNOTATOR_FEEDBACK_HISTORY: "1" }
     );
@@ -218,14 +220,14 @@ describe("annotate folder session", () => {
           type: "COMMENT",
           text: "first",
           originalText: "Alpha.",
-          documentPath: join(docs, "a.md"),
+          documentPath: nodePath.join(docs, "a.md"),
         },
         {
           id: "b1",
           type: "COMMENT",
           text: "second",
           originalText: "Beta.",
-          documentPath: join(docs, "b.md"),
+          documentPath: nodePath.join(docs, "b.md"),
         },
       ],
     });
@@ -236,19 +238,20 @@ describe("annotate folder session", () => {
       annotationCount: 2,
     });
 
-    const feedbackRoot = join(run.root, "data", "feedback");
+    const feedbackRoot = nodePath.join(run.root, "data", "feedback");
     const [project] = readdirSync(feedbackRoot);
-    if (!project) {
+    if (!hasText(project)) {
       throw new Error("Expected a project directory under feedback root");
     }
-    const line = JSON.parse(
-      readFileSync(join(feedbackRoot, project, "index.jsonl"), "utf-8").trim()
+    const line = readRecord(
+      nodePath.join(feedbackRoot, project, "index.jsonl")
     );
     expect(line.surface).toBe("annotate-folder");
-    expect(line.counts.annotations).toBe(2);
-    expect(
-      line.annotations.map((a: { documentPath?: string }) => a.documentPath)
-    ).toEqual([join(docs, "a.md"), join(docs, "b.md")]);
+    expect(at(line, "counts", "annotations")).toBe(2);
+    expect(listOf(line.annotations).map((a) => at(a, "documentPath"))).toEqual([
+      nodePath.join(docs, "a.md"),
+      nodePath.join(docs, "b.md"),
+    ]);
   }, 30_000);
 });
 
@@ -256,23 +259,24 @@ describe("annotate folder session", () => {
 // process names the file it resolved, in full, in the ready line, the
 // sessions registry and the decision record, and `plannotator sessions`
 // prints it with the host's pn- id.
+const nested = (root: string) => {
+  mkdirSync(nodePath.join(root, "releases-2026-10-04"), { recursive: true });
+  writeFileSync(
+    nodePath.join(root, "releases-2026-10-04", "QUESTIONS.md"),
+    "# Questions\n"
+  );
+};
+
 describe("decision target", () => {
   test("ready line, registry, `sessions --json` and the record name the resolved file; the pn- id rides along", async () => {
-    const nested = (root: string) => {
-      mkdirSync(join(root, "releases-2026-10-04"), { recursive: true });
-      writeFileSync(
-        join(root, "releases-2026-10-04", "QUESTIONS.md"),
-        "# Questions\n"
-      );
-    };
     const run = start(["releases-2026-10-04/QUESTIONS.md"], nested, {
       PLANNOTATOR_HOST_REVIEW_ID: "pn-abc123",
     });
     const base = await run.base();
-    const file = join(run.root, "releases-2026-10-04", "QUESTIONS.md");
+    const file = nodePath.join(run.root, "releases-2026-10-04", "QUESTIONS.md");
 
-    const readyLine = readFileSync(
-      join(
+    const [readyLine] = readFileSync(
+      nodePath.join(
         run.root,
         "data",
         "claude-code-mod",
@@ -281,30 +285,22 @@ describe("decision target", () => {
         "ready"
       ),
       "utf-8"
-    ).split("\n")[0];
-    if (readyLine === undefined) {
-      throw new Error("Expected ready line");
-    }
-    expect(JSON.parse(readyLine).target).toBe(file);
+    ).split("\n", 1);
+    expect(parseRecord(required(readyLine)).target).toBe(file);
 
     const listed = Bun.spawnSync(
       [process.execPath, "run", entry, "sessions", "--json"],
       {
         cwd: run.root,
-        env: { ...process.env, PLANNOTATOR_DATA_DIR: join(run.root, "data") },
+        env: {
+          ...process.env,
+          PLANNOTATOR_DATA_DIR: nodePath.join(run.root, "data"),
+        },
       }
     );
-    const sessions = JSON.parse(listed.stdout.toString()) as {
-      index: number;
-      reviewId?: string;
-      target?: string;
-      url: string;
-    }[];
+    const sessions = listOf(JSON.parse(listed.stdout.toString()));
     expect(sessions).toHaveLength(1);
-    const firstSession = sessions[0];
-    if (!firstSession) {
-      throw new Error("Expected one session");
-    }
+    const firstSession = recordOf(sessions[0]);
     expect(firstSession).toMatchObject({
       index: 1,
       reviewId: "pn-abc123",
@@ -314,7 +310,10 @@ describe("decision target", () => {
     // The table names the full target too (stderr, as before).
     const table = Bun.spawnSync([process.execPath, "run", entry, "sessions"], {
       cwd: run.root,
-      env: { ...process.env, PLANNOTATOR_DATA_DIR: join(run.root, "data") },
+      env: {
+        ...process.env,
+        PLANNOTATOR_DATA_DIR: nodePath.join(run.root, "data"),
+      },
     });
     expect(table.stderr.toString()).toContain(file);
     expect(table.stderr.toString()).toContain("pn-abc123");
@@ -337,23 +336,20 @@ describe("decision target", () => {
 // `--gate` with the result file, and the classic skill runs plain `--gate`.
 // Failure caught: the header hiding "Approve with a note…" there (the advert
 // used to require --json), or a note approved there being dropped.
+const page = (root: string) => {
+  writeFileSync(
+    nodePath.join(root, "page.html"),
+    "<!doctype html><h1>Plan</h1><p>Body.</p>"
+  );
+};
+
 describe("gated approval with a note, plaintext launch", () => {
-  const page = (root: string) => {
-    writeFileSync(
-      join(root, "page.html"),
-      "<!doctype html><h1>Plan</h1><p>Body.</p>"
-    );
-  };
   const NOTE = "Approved, but rename the header before shipping.";
 
   test("an HTML file advertises approval notes; the note reaches stdout and the host record", async () => {
     const run = start(["page.html", "--gate"], page);
     const base = await run.base();
-    const plan = (await (await fetch(`${base}/api/plan`)).json()) as {
-      renderAs?: string;
-      gate?: boolean;
-      approvalNotesSupported?: boolean;
-    };
+    const plan = await recordFrom(await fetch(`${base}/api/plan`));
     expect(plan).toMatchObject({
       renderAs: "html",
       gate: true,
@@ -368,7 +364,7 @@ describe("gated approval with a note, plaintext launch", () => {
     const { code, stdout, record } = await run.finish();
     expect(code).toBe(0);
     expect(stdout).toContain(NOTE);
-    expect(stdout).toContain(join(run.root, "page.html"));
+    expect(stdout).toContain(nodePath.join(run.root, "page.html"));
     expect(record).toMatchObject({
       surface: "annotate",
       decision: "approved",
@@ -392,9 +388,7 @@ describe("gated approval with a note, plaintext launch", () => {
   test("--hook (no message on approval) keeps the advert off", async () => {
     const run = start(["page.html", "--gate", "--hook"], page);
     const base = await run.base();
-    const plan = (await (await fetch(`${base}/api/plan`)).json()) as {
-      approvalNotesSupported?: boolean;
-    };
+    const plan = await recordFrom(await fetch(`${base}/api/plan`));
     expect(plan.approvalNotesSupported).toBe(false);
     await post(base, "/api/approve", { annotations: [], codeAnnotations: [] });
     await run.finish();

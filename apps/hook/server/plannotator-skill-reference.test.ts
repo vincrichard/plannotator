@@ -30,11 +30,12 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { AGENT_CONFIG } from "@plannotator/shared/agents";
 import { QUESTION_AUTHORING_GUIDE } from "@plannotator/shared/question-block";
 
+import { namesIn, required } from "../testing/helpers";
 import {
   formatTopLevelHelp,
   HIDDEN_SUBCOMMANDS,
@@ -42,7 +43,7 @@ import {
   SUBCOMMAND_HELP_ALIASES,
 } from "./cli";
 
-const SKILL_MD_PATH = join(
+const SKILL_MD_PATH = nodePath.join(
   import.meta.dir,
   "..",
   "..",
@@ -52,7 +53,7 @@ const SKILL_MD_PATH = join(
   "SKILL.md"
 );
 
-const ANNOTATE_SKILL_MD_PATH = join(
+const ANNOTATE_SKILL_MD_PATH = nodePath.join(
   import.meta.dir,
   "..",
   "..",
@@ -65,9 +66,9 @@ const ANNOTATE_SKILL_MD_PATH = join(
 // CLI sources that parse flags. index.ts strips flags via
 // args.indexOf/includes; the shared parsers use case/=== comparisons.
 const PARSER_SOURCES = [
-  join(import.meta.dir, "index.ts"),
-  join(import.meta.dir, "cli.ts"),
-  join(
+  nodePath.join(import.meta.dir, "index.ts"),
+  nodePath.join(import.meta.dir, "cli.ts"),
+  nodePath.join(
     import.meta.dir,
     "..",
     "..",
@@ -76,7 +77,7 @@ const PARSER_SOURCES = [
     "shared",
     "review-args.ts"
   ),
-  join(
+  nodePath.join(
     import.meta.dir,
     "..",
     "..",
@@ -91,25 +92,23 @@ const PARSER_SOURCES = [
 const FLAG_TOKEN = /--[a-z][a-z0-9-]*/gu;
 
 const extractFlagsFromUsageText = (text: string): Set<string> =>
-  new Set(text.match(FLAG_TOKEN) ?? []);
+  new Set(text.match(FLAG_TOKEN));
 
 const extractFlagsFromParserSource = (source: string): Set<string> => {
   const flags = new Set<string>();
   // args.indexOf("--x") / args.includes("--x")
-  for (const m of source.matchAll(
-    /args\.(?:indexOf|includes)\(\s*"(--[a-z][a-z0-9-]*)"/gu
+  for (const name of namesIn(
+    source,
+    /args\.(?:indexOf|includes)\(\s*"(?<name>--[a-z][a-z0-9-]*)"/gu
   )) {
-    if (m[1]) {
-      flags.add(m[1]);
-    }
+    flags.add(name);
   }
   // case "--x": / === "--x" / !== "--x" comparisons in hand-rolled parsers
-  for (const m of source.matchAll(
-    /(?:case\s+|[=!]==\s*)"(--[a-z][a-z0-9-]*)"/gu
+  for (const name of namesIn(
+    source,
+    /(?:case\s+|[=!]==\s*)"(?<name>--[a-z][a-z0-9-]*)"/gu
   )) {
-    if (m[1]) {
-      flags.add(m[1]);
-    }
+    flags.add(name);
   }
   return flags;
 };
@@ -130,26 +129,55 @@ for (const sourcePath of PARSER_SOURCES) {
   }
 }
 
-const indexSource = readFileSync(join(import.meta.dir, "index.ts"), "utf-8");
+const indexSource = readFileSync(
+  nodePath.join(import.meta.dir, "index.ts"),
+  "utf-8"
+);
 
 const cliSubcommands = new Set<string>([
   ...Object.keys(SUBCOMMAND_HELP),
   ...Object.keys(SUBCOMMAND_HELP_ALIASES),
 ]);
-for (const m of formatTopLevelHelp().matchAll(
-  /^ {2}plannotator ([a-z][a-z0-9-]*)/gmu
+for (const name of namesIn(
+  formatTopLevelHelp(),
+  /^ {2}plannotator (?<name>[a-z][a-z0-9-]*)/gmu
 )) {
-  if (m[1]) {
-    cliSubcommands.add(m[1]);
-  }
+  cliSubcommands.add(name);
 }
 // Dispatch sites (`args[0] === "install-runtime"` etc.) cover internal
 // subcommands that have no usage entry but that the skill may still name.
-for (const m of indexSource.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/gu)) {
-  if (m[1]) {
-    cliSubcommands.add(m[1]);
-  }
+for (const name of namesIn(
+  indexSource,
+  /args\[0\] === "(?<name>[a-z][a-z0-9-]*)"/gu
+)) {
+  cliSubcommands.add(name);
 }
+
+// Every way a hidden subcommand can leak, for one name. Separate from the
+// test so the check can be driven with a set other than HIDDEN_SUBCOMMANDS,
+// which is empty while nothing is unreleased.
+const hiddenSubcommandLeaks = (sub: string): string[] => {
+  const leaks: string[] = [];
+  if (!(sub in SUBCOMMAND_HELP)) {
+    leaks.push(
+      `HIDDEN_SUBCOMMANDS names \`${sub}\`, which has no SUBCOMMAND_HELP entry — remove it from the set`
+    );
+  }
+  if (
+    documentedSubcommands.has(sub) ||
+    skillDoc.toLowerCase().includes(`plannotator ${sub}`)
+  ) {
+    leaks.push(
+      `\`plannotator ${sub}\` is unreleased (HIDDEN_SUBCOMMANDS in cli.ts) but apps/skills/core/plannotator/SKILL.md documents it`
+    );
+  }
+  if (formatTopLevelHelp().includes(`plannotator ${sub}`)) {
+    leaks.push(
+      `\`plannotator ${sub}\` is unreleased (HIDDEN_SUBCOMMANDS in cli.ts) but \`plannotator --help\` lists it`
+    );
+  }
+  return leaks;
+};
 
 // --- The skill's documented surface ---
 
@@ -157,15 +185,12 @@ const skillDoc = readFileSync(SKILL_MD_PATH, "utf-8");
 const annotateSkillDoc = readFileSync(ANNOTATE_SKILL_MD_PATH, "utf-8");
 
 const documentedSubcommands = new Set<string>();
-for (const fence of skillDoc.matchAll(/```[a-z]*\n([\s\S]*?)```/gu)) {
-  const body = fence[1];
-  if (!body) {
-    continue;
-  }
-  for (const m of body.matchAll(/^\s*plannotator\s+([a-z][a-z0-9-]*)/gmu)) {
-    if (m[1]) {
-      documentedSubcommands.add(m[1]);
-    }
+for (const body of namesIn(skillDoc, /```[a-z]*\n(?<name>[\s\S]*?)```/gu)) {
+  for (const name of namesIn(
+    body,
+    /^\s*plannotator\s+(?<name>[a-z][a-z0-9-]*)/gmu
+  )) {
+    documentedSubcommands.add(name);
   }
 }
 
@@ -229,9 +254,7 @@ describe("plannotator knowledge skill freshness", () => {
     ).toBeDefined();
 
     const documentedOrigins = new Set(
-      [...(row ?? "").matchAll(/`([a-z][a-z0-9-]*)`/gu)]
-        .map((m) => m[1])
-        .filter((origin): origin is string => origin !== undefined)
+      namesIn(row ?? "", /`(?<name>[a-z][a-z0-9-]*)`/gu)
     );
     for (const origin of Object.keys(AGENT_CONFIG)) {
       expect(
@@ -256,12 +279,11 @@ describe("plannotator knowledge skill freshness", () => {
       ...Object.keys(SUBCOMMAND_HELP),
       ...Object.keys(SUBCOMMAND_HELP_ALIASES),
     ]);
-    for (const m of formatTopLevelHelp().matchAll(
-      /^ {2}plannotator ([a-z][a-z0-9-]*)/gmu
+    for (const name of namesIn(
+      formatTopLevelHelp(),
+      /^ {2}plannotator (?<name>[a-z][a-z0-9-]*)/gmu
     )) {
-      if (m[1]) {
-        userFacing.add(m[1]);
-      }
+      userFacing.add(name);
     }
     for (const sub of HIDDEN_SUBCOMMANDS) {
       userFacing.delete(sub);
@@ -274,32 +296,6 @@ describe("plannotator knowledge skill freshness", () => {
       ).toBe(true);
     }
   });
-
-  // Every way a hidden subcommand can leak, for one name. Separate from the
-  // test so the check can be driven with a set other than HIDDEN_SUBCOMMANDS,
-  // which is empty while nothing is unreleased.
-  const hiddenSubcommandLeaks = (sub: string): string[] => {
-    const leaks: string[] = [];
-    if (!(sub in SUBCOMMAND_HELP)) {
-      leaks.push(
-        `HIDDEN_SUBCOMMANDS names \`${sub}\`, which has no SUBCOMMAND_HELP entry — remove it from the set`
-      );
-    }
-    if (
-      documentedSubcommands.has(sub) ||
-      skillDoc.toLowerCase().includes(`plannotator ${sub}`)
-    ) {
-      leaks.push(
-        `\`plannotator ${sub}\` is unreleased (HIDDEN_SUBCOMMANDS in cli.ts) but apps/skills/core/plannotator/SKILL.md documents it`
-      );
-    }
-    if (formatTopLevelHelp().includes(`plannotator ${sub}`)) {
-      leaks.push(
-        `\`plannotator ${sub}\` is unreleased (HIDDEN_SUBCOMMANDS in cli.ts) but \`plannotator --help\` lists it`
-      );
-    }
-    return leaks;
-  };
 
   test("unreleased subcommands stay out of the skill and the top-level help", () => {
     // What regresses: someone documents a hidden subcommand and agents start
@@ -334,7 +330,7 @@ describe("plannotator knowledge skill freshness", () => {
  * the guide again".
  */
 describe("plannotator skill: question authoring section", () => {
-  const heading = QUESTION_AUTHORING_GUIDE.split("\n", 1)[0];
+  const [heading] = QUESTION_AUTHORING_GUIDE.split("\n", 1);
 
   const skillSection = (doc: string): string | null => {
     const start = doc.indexOf(`\n${heading}\n`);
@@ -349,7 +345,7 @@ describe("plannotator skill: question authoring section", () => {
       if (line === undefined) {
         continue;
       }
-      if (/^(```|~~~)/u.test(line)) {
+      if (/^(?:```|~~~)/u.test(line)) {
         inFence = !inFence;
       }
       if (!inFence && line.startsWith("## ")) {
@@ -365,7 +361,7 @@ describe("plannotator skill: question authoring section", () => {
       section,
       `apps/skills/core/plannotator/SKILL.md has no "${heading}" section — paste QUESTION_AUTHORING_GUIDE from packages/core/question-block.ts`
     ).not.toBeNull();
-    expect(section!.trim()).toBe(QUESTION_AUTHORING_GUIDE.trim());
+    expect(required(section).trim()).toBe(QUESTION_AUTHORING_GUIDE.trim());
   });
 
   test("the guide covers the rules agents need", () => {
