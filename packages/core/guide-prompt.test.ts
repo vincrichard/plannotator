@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
 
 import { GUIDE_NO_SECTIONS_ERROR, validateGuideOutput } from "./guide-prompt";
+import { required } from "./project.ts";
 
 // Moved from packages/server/guide/guide-review.test.ts with the validator
 // itself. Pins the behaviors the PR-993 review rounds fixed: the validator is
@@ -23,19 +24,21 @@ const guideJson = (
 
 describe("validateGuideOutput", () => {
   it("gives a diffs-only section a fallback title instead of a blank chapter (round 12)", () => {
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       guideJson([{ title: "", overview: "", diffs: [{ file: "src/a.ts" }] }])
     );
     const result = validateGuideOutput(raw, FILES);
     if ("error" in result) {
       throw new Error(result.error);
     }
-    expect(result.guide.sections[0].title).toBe("Untitled section");
-    expect(result.guide.sections[0].diffs).toEqual([{ file: "src/a.ts" }]);
+    expect(required(result.guide.sections[0]).title).toBe("Untitled section");
+    expect(required(result.guide.sections[0]).diffs).toEqual([
+      { file: "src/a.ts" },
+    ]);
   });
 
   it("first placement wins on duplicate refs; loser section keeps its other files", () => {
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       guideJson([
         { title: "One", overview: "o", diffs: [{ file: "src/a.ts" }] },
         {
@@ -49,12 +52,16 @@ describe("validateGuideOutput", () => {
     if ("error" in result) {
       throw new Error(result.error);
     }
-    expect(result.guide.sections[0].diffs).toEqual([{ file: "src/a.ts" }]);
-    expect(result.guide.sections[1].diffs).toEqual([{ file: "src/b.ts" }]);
+    expect(required(result.guide.sections[0]).diffs).toEqual([
+      { file: "src/a.ts" },
+    ]);
+    expect(required(result.guide.sections[1]).diffs).toEqual([
+      { file: "src/b.ts" },
+    ]);
   });
 
   it("drops refs outside changedFiles and fails closed when nothing survives", () => {
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       guideJson([
         { title: "X", overview: "", diffs: [{ file: "not/changed.ts" }] },
       ])
@@ -68,7 +75,7 @@ describe("validateGuideOutput", () => {
     // failure card must say so instead of the bare generic message. Asserts
     // the data the message carries (count, example paths, the Commits-panel
     // pointer), not the surrounding prose.
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       guideJson([
         {
           title: "X",
@@ -113,7 +120,7 @@ describe("validateGuideOutput", () => {
   });
 
   it("keeps a deliberate prose-only section but drops one that LOST its diffs to validation", () => {
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       guideJson([
         { title: "Context", overview: "Background reading.", diffs: [] },
         {
@@ -135,7 +142,7 @@ describe("validateGuideOutput", () => {
   });
 
   it("unplacedFiles = unplaced changed files, deduped against placements, ignoring fabricated entries", () => {
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       guideJson(
         [{ title: "S", overview: "o", diffs: [{ file: "src/a.ts" }] }],
         {
@@ -148,14 +155,14 @@ describe("validateGuideOutput", () => {
     if ("error" in result) {
       throw new Error(result.error);
     }
-    expect(result.guide.unplacedFiles?.sort()).toEqual([
+    expect(result.guide.unplacedFiles?.toSorted()).toEqual([
       "src/b.ts",
       "src/c.ts",
     ]);
   });
 
   it("carries per-file summaries through, omitting blank/non-string ones without dropping the ref", () => {
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       guideJson([
         {
           title: "S",
@@ -172,7 +179,7 @@ describe("validateGuideOutput", () => {
     if ("error" in result) {
       throw new Error(result.error);
     }
-    expect(result.guide.sections[0].diffs).toEqual([
+    expect(required(result.guide.sections[0]).diffs).toEqual([
       { file: "src/a.ts", summary: "Adds the thing." },
       { file: "src/b.ts" },
       { file: "src/c.ts" },
@@ -180,11 +187,13 @@ describe("validateGuideOutput", () => {
   });
 
   it("coerces non-string title/intent from prompt-only marker engines", () => {
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       guideJson([{ title: "S", overview: "o", diffs: [{ file: "src/a.ts" }] }])
     );
-    raw.title = 42;
-    raw.intent = { nested: true };
+    if (typeof raw !== "object" || raw === null) {
+      throw new Error("Expected fixture object");
+    }
+    Object.assign(raw, { title: 42, intent: { nested: true } });
     const result = validateGuideOutput(raw, FILES);
     if ("error" in result) {
       throw new Error(result.error);

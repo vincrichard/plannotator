@@ -7,10 +7,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue, requireRecord } from "../required.ts";
 import { PiSDKNodeProvider } from "./pi-sdk-node.ts";
 import { PiSDKProvider } from "./pi-sdk.ts";
+
+const { join } = nodePath;
 
 /**
  * A stand-in for `pi`. `--version` prints the version the test baked in;
@@ -119,7 +122,7 @@ const sentCommands = (logPath: string): Record<string, unknown>[] =>
   readFileSync(logPath, "utf-8")
     .split("\n")
     .filter((line) => line.trim())
-    .map((line) => JSON.parse(line));
+    .map((line) => requireRecord(JSON.parse(line)));
 
 const SESSION_SCOPED = "0.85.1";
 const PERSISTS_GLOBALLY = "0.84.2";
@@ -156,7 +159,7 @@ for (const [runtime, Provider] of [
     const session = await provider.createSession({
       context: { mode: "code-review", review: { patch: "" } },
       model: "provider-a/shared-model",
-      ...(reasoningEffort ? { reasoningEffort } : {}),
+      ...(hasValue(reasoningEffort) ? { reasoningEffort } : {}),
     });
     for await (const _message of session.query("hello")) {
       // Drain the turn; the fake ends it with `agent_end`.

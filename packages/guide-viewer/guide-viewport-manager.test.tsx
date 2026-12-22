@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CodeGuideData } from "@plannotator/core/guide";
+import { required } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
@@ -28,9 +29,16 @@ class SilentIntersectionObserver {
   constructor(_callback: IntersectionObserverCallback) {
     SilentIntersectionObserver.instances += 1;
   }
-  observe = () => {};
-  unobserve = () => {};
-  disconnect = () => {};
+  private readonly observed = new Set<Element>();
+  observe = (element: Element) => {
+    this.observed.add(element);
+  };
+  unobserve = (element: Element) => {
+    this.observed.delete(element);
+  };
+  disconnect = () => {
+    this.observed.clear();
+  };
 }
 
 /** One registered shell; renders a marker only while the manager admits it. */
@@ -43,10 +51,9 @@ const Shell = ({ id }: { id: string }) => {
   );
 };
 
-const FakeDiffRenderer = (props: Record<string, unknown>) => {
-  const files = props.files as DiffFile[];
-  return <div data-testid="file-code-view" data-file={files[0]?.path} />;
-};
+const FakeDiffRenderer = ({ files }: { files: DiffFile[] }) => (
+  <div data-testid="file-code-view" data-file={files[0]?.path} />
+);
 
 const makeFile = (path: string): DiffFile => ({
   path,
@@ -81,9 +88,9 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 const originalObserver = globalThis.IntersectionObserver;
 
-afterEach(async () => {
+afterEach(() => {
   if (root !== null) {
-    await act(async () => root?.unmount());
+    act(() => root?.unmount());
     root = null;
   }
   host?.remove();
@@ -98,7 +105,7 @@ afterEach(async () => {
   }
 });
 
-async function render(node: React.ReactNode) {
+const render = async (node: React.ReactNode) => {
   Object.defineProperty(globalThis, "IntersectionObserver", {
     configurable: true,
     value: SilentIntersectionObserver,
@@ -106,15 +113,29 @@ async function render(node: React.ReactNode) {
   host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(required(host));
     root.render(node);
+    await Promise.resolve();
   });
-}
+};
 
 const mountedIds = (): string[] =>
-  [...host!.querySelectorAll<HTMLElement>("[data-shell-mounted]")].map(
-    (el) => el.dataset.shellMounted!
+  [...required(host).querySelectorAll<HTMLElement>("[data-shell-mounted]")].map(
+    (el) => required(el.dataset.shellMounted)
   );
+const PinnableShell = ({ id, pinned }: { id: string; pinned: boolean }) => {
+  const { mounted, register, requestMount } = useGuideFileWindow(id, pinned);
+  React.useEffect(() => {
+    if (pinned) {
+      requestMount();
+    }
+  }, [pinned, requestMount]);
+  return (
+    <div ref={register} data-shell={id}>
+      {mounted && <span data-shell-mounted={id} />}
+    </div>
+  );
+};
 
 describe("GuideViewportProvider eager mode", () => {
   const ids = Array.from({ length: 12 }, (_, index) => `src/file-${index}.ts`);
@@ -152,28 +173,14 @@ describe("GuideViewportProvider eager mode", () => {
           ))}
         </GuideViewportProvider>
       );
-      function PinnableShell({ id, pinned }: { id: string; pinned: boolean }) {
-        const { mounted, register, requestMount } = useGuideFileWindow(
-          id,
-          pinned
-        );
-        React.useEffect(() => {
-          if (pinned) {
-            requestMount();
-          }
-        }, [pinned, requestMount]);
-        return (
-          <div ref={register} data-shell={id}>
-            {mounted && <span data-shell-mounted={id} />}
-          </div>
-        );
-      }
 
-      await render(<Harness count={11} focused={ids[0]} />);
+      await render(<Harness count={11} focused={required(ids[0])} />);
       expect(mountedIds()).toEqual(ids.slice(0, 11));
 
-      await act(async () => {
-        root!.render(<Harness count={12} focused={ids[11]} />);
+      act(() => {
+        required(root).render(
+          <Harness count={12} focused={required(ids[11])} />
+        );
       });
       expect(mountedIds()).toEqual(ids);
     }
@@ -198,21 +205,24 @@ describe("GuideViewportProvider eager mode", () => {
     }
   );
 });
+const renderGuide = async (
+  files: DiffFile[],
+  hostFiles: DiffFile[] = files
+) => {
+  await render(
+    <GuideHostProvider value={makeHost(hostFiles)}>
+      <GuideView
+        guide={makeGuide(files)}
+        reviewed={[false]}
+        onToggleReviewed={() => {}}
+        focusedFile={null}
+        onFocusFile={() => {}}
+      />
+    </GuideHostProvider>
+  );
+};
 
 describe("GuideView eager threshold", () => {
-  const renderGuide = (files: DiffFile[], hostFiles: DiffFile[] = files) =>
-    render(
-      <GuideHostProvider value={makeHost(hostFiles)}>
-        <GuideView
-          guide={makeGuide(files)}
-          reviewed={[false]}
-          onToggleReviewed={() => {}}
-          focusedFile={null}
-          onFocusFile={() => {}}
-        />
-      </GuideHostProvider>
-    );
-
   test.skipIf(!hasDom)(
     "a guide at the file limit mounts every CodeView up front, however large the review",
     async () => {
@@ -224,11 +234,11 @@ describe("GuideView eager threshold", () => {
       const files = review.slice(0, GUIDE_EAGER_MOUNT_MAX_FILES);
       await renderGuide(files, review);
 
-      expect(host!.querySelectorAll("[data-guide-file-shell]")).toHaveLength(
-        files.length
-      );
       expect(
-        host!.querySelectorAll('[data-testid="file-code-view"]')
+        required(host).querySelectorAll("[data-guide-file-shell]")
+      ).toHaveLength(files.length);
+      expect(
+        required(host).querySelectorAll('[data-testid="file-code-view"]')
       ).toHaveLength(files.length);
     }
   );
@@ -242,10 +252,10 @@ describe("GuideView eager threshold", () => {
       );
       await renderGuide(files);
 
-      expect(host!.querySelectorAll("[data-guide-file-shell]")).toHaveLength(
-        files.length
-      );
-      const mounted = host!.querySelectorAll(
+      expect(
+        required(host).querySelectorAll("[data-guide-file-shell]")
+      ).toHaveLength(files.length);
+      const mounted = required(host).querySelectorAll(
         '[data-testid="file-code-view"]'
       ).length;
       expect(mounted).toBeGreaterThan(0);

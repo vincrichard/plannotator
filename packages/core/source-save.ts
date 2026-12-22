@@ -122,7 +122,7 @@ export const hasSourceSaveConflictSnapshot = (
   );
 };
 
-export const SOURCE_SAVE_FILE_REGEX = /\.(md|mdx|txt)$/iu;
+export const SOURCE_SAVE_FILE_REGEX = /\.(?<extension>md|mdx|txt)$/iu;
 
 export const isSourceSaveFilePath = (filePath: string): boolean =>
   SOURCE_SAVE_FILE_REGEX.test(filePath);
@@ -145,7 +145,7 @@ export const getSourceSaveLanguage = (
 
 export const basenameFromPath = (filePath: string): string => {
   const normalized = filePath.replaceAll("\\", "/");
-  return normalized.split("/").pop() || filePath;
+  return (normalized.split("/").pop() ?? "") || filePath;
 };
 
 export const disabledSourceSave = (

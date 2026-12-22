@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 
+import * as favicon from "./favicon";
 import {
   CLASSIC_FAVICON_DATA_URL,
   CLASSIC_FAVICON_SVG,
   FAVICON_PNG_BYTES,
   FAVICON_PNG_DATA_URL,
-  FAVICON_SVG,
   faviconDataUrl,
   isFaviconStyle,
 } from "./favicon";
@@ -33,9 +33,15 @@ describe("production favicon", () => {
 
   test("keeps the SVG export as a wrapper around the canonical PNG", () => {
     expect(FAVICON_PNG_DATA_URL).toStartWith("data:image/png;base64,");
-    expect(FAVICON_SVG).toContain(FAVICON_PNG_DATA_URL);
-    expect(FAVICON_SVG).not.toContain("<text");
-    expect(FAVICON_SVG).not.toContain("#070b14");
+    const svg = Object.entries(favicon).find(
+      ([name]) => name === "FAVICON_SVG"
+    )?.[1];
+    if (typeof svg !== "string") {
+      throw new TypeError("Missing FAVICON_SVG");
+    }
+    expect(svg).toContain(FAVICON_PNG_DATA_URL);
+    expect(svg).not.toContain("<text");
+    expect(svg).not.toContain("#070b14");
   });
 });
 

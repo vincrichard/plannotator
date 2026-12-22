@@ -8,6 +8,7 @@ import {
   stripPatchColor,
 } from "./diff-files";
 import { displayPatch, trimFilePatch } from "./patch-hunks";
+import { required } from "./project.ts";
 
 const sha = "a".repeat(40);
 const quoted =
@@ -72,8 +73,12 @@ describe("a commit message that quotes a diff", () => {
       ]);
       // The header that tells the commits apart is still there.
       expect(splitPatchDiffs(files)).toHaveLength(4);
-      expect(isLineRangeInPatch(files[2].patch, 1, 2, "new")).toBe(true);
-      expect(isLineRangeInPatch(files[2].patch, 6, 17, "new")).toBe(false);
+      expect(isLineRangeInPatch(required(files[2]).patch, 1, 2, "new")).toBe(
+        true
+      );
+      expect(isLineRangeInPatch(required(files[2]).patch, 6, 17, "new")).toBe(
+        false
+      );
     });
   }
 });
@@ -98,7 +103,9 @@ describe("git log -p --abbrev-commit", () => {
         splitPatchDiffs(files).map((diff) => diff.map(({ path }) => path))
       ).toEqual([["a.ts"], ["moved.ts"]]);
       expect(patchFileOwners(files).get("a.ts")).toBe(files[0]);
-      expect(trimFilePatch(files[0].patch).trimEnd()).toBe(moved.trimEnd());
+      expect(trimFilePatch(required(files[0]).patch).trimEnd()).toBe(
+        moved.trimEnd()
+      );
     });
   }
 });
@@ -125,10 +132,12 @@ describe("the header of a commit with a short id, or on one line", () => {
         `${header}\n${first}${header}\n${second}${header}\n${edit}${header}\n${edit}`
       );
       expect(
-        splitPatchDiffs(files).map((diff) => files.indexOf(diff[0]))
+        splitPatchDiffs(files).map((diff) => files.indexOf(required(diff[0])))
       ).toEqual([3, 2, 1, 0]);
       for (const [i, text] of [first, second, edit, edit].entries()) {
-        expect(displayPatch(files[i].patch).trimEnd()).toBe(text.trimEnd());
+        expect(displayPatch(required(files[i]).patch).trimEnd()).toBe(
+          text.trimEnd()
+        );
       }
     });
   }
@@ -151,7 +160,9 @@ describe("the header of a commit with a short id, or on one line", () => {
         line,
         diffs: 1,
       });
-      expect(trimFilePatch(files[0].patch)).toBe(files[0].patch);
+      expect(trimFilePatch(required(files[0]).patch)).toBe(
+        required(files[0]).patch
+      );
     }
   });
 });
@@ -177,7 +188,7 @@ describe("colorized patches", () => {
     expect(files.map((f) => [f.path, f.additions, f.deletions])).toEqual([
       ["a.txt", 1, 0],
     ]);
-    expect(files[0].patch).not.toContain(ESC);
+    expect(required(files[0]).patch).not.toContain(ESC);
   });
 
   it("leaves a plain patch whose content contains escape bytes untouched", () => {
@@ -190,7 +201,7 @@ describe("colorized patches", () => {
       "",
     ].join("\n");
     expect(stripPatchColor(plain)).toBe(plain);
-    expect(parseDiffToFiles(plain)[0].patch).toBe(plain);
+    expect(required(parseDiffToFiles(plain)[0]).patch).toBe(plain);
   });
 });
 
@@ -208,10 +219,10 @@ describe("parseDiffToFiles", () => {
     );
 
     expect(files).toHaveLength(1);
-    expect(files[0].path).toBe("api/foo b/bar.ts");
-    expect(files[0].oldPath).toBeUndefined();
-    expect(files[0].additions).toBe(1);
-    expect(files[0].deletions).toBe(1);
+    expect(required(files[0]).path).toBe("api/foo b/bar.ts");
+    expect(required(files[0]).oldPath).toBeUndefined();
+    expect(required(files[0]).additions).toBe(1);
+    expect(required(files[0]).deletions).toBe(1);
   });
 
   it("handles renamed quoted paths", () => {
@@ -227,8 +238,8 @@ describe("parseDiffToFiles", () => {
     );
 
     expect(files).toHaveLength(1);
-    expect(files[0].path).toBe("api/new name.ts");
-    expect(files[0].oldPath).toBe("api/old name.ts");
+    expect(required(files[0]).path).toBe("api/new name.ts");
+    expect(required(files[0]).oldPath).toBe("api/old name.ts");
   });
 
   it("parses unquoted headers from the right when file lines are absent", () => {
@@ -242,8 +253,8 @@ describe("parseDiffToFiles", () => {
     );
 
     expect(files).toHaveLength(1);
-    expect(files[0].path).toBe("api/new.bin");
-    expect(files[0].oldPath).toBe("api/foo b/old.bin");
+    expect(required(files[0]).path).toBe("api/new.bin");
+    expect(required(files[0]).oldPath).toBe("api/foo b/old.bin");
   });
 
   it("does not treat hunk body lines as file headers", () => {
@@ -259,14 +270,13 @@ describe("parseDiffToFiles", () => {
     );
 
     expect(files).toHaveLength(1);
-    expect(files[0].path).toBe("api/file.txt");
-    expect(files[0].oldPath).toBeUndefined();
+    expect(required(files[0]).path).toBe("api/file.txt");
+    expect(required(files[0]).oldPath).toBeUndefined();
   });
 });
+const parse = (...lines: string[]) => parseDiffToFiles(lines.join("\n"));
 
 describe("parseDiffToFiles — change-type status", () => {
-  const parse = (...lines: string[]) => parseDiffToFiles(lines.join("\n"));
-
   it("classifies modified files", () => {
     const [file] = parse(
       "diff --git a/src/app.ts b/src/app.ts",
@@ -277,7 +287,7 @@ describe("parseDiffToFiles — change-type status", () => {
       "-old",
       "+new"
     );
-    expect(file.status).toBe("modified");
+    expect(required(file).status).toBe("modified");
   });
 
   it("classifies added files", () => {
@@ -290,7 +300,7 @@ describe("parseDiffToFiles — change-type status", () => {
       "@@ -0,0 +1 @@",
       "+hello"
     );
-    expect(file.status).toBe("added");
+    expect(required(file).status).toBe("added");
   });
 
   it("classifies deleted files", () => {
@@ -303,7 +313,7 @@ describe("parseDiffToFiles — change-type status", () => {
       "@@ -1 +0,0 @@",
       "-bye"
     );
-    expect(file.status).toBe("deleted");
+    expect(required(file).status).toBe("deleted");
   });
 
   it("classifies renames with edits and keeps the old path", () => {
@@ -318,9 +328,9 @@ describe("parseDiffToFiles — change-type status", () => {
       "-a",
       "+b"
     );
-    expect(file.status).toBe("renamed");
-    expect(file.path).toBe("src/after.ts");
-    expect(file.oldPath).toBe("src/before.ts");
+    expect(required(file).status).toBe("renamed");
+    expect(required(file).path).toBe("src/after.ts");
+    expect(required(file).oldPath).toBe("src/before.ts");
   });
 
   it("classifies header-only pure renames (no hunks at all)", () => {
@@ -331,8 +341,8 @@ describe("parseDiffToFiles — change-type status", () => {
       "rename to src/new.ts",
       ""
     );
-    expect(file.status).toBe("renamed");
-    expect(file.oldPath).toBe("src/old.ts");
+    expect(required(file).status).toBe("renamed");
+    expect(required(file).oldPath).toBe("src/old.ts");
   });
 
   it("falls back to renamed when paths differ without rename metadata", () => {
@@ -344,7 +354,7 @@ describe("parseDiffToFiles — change-type status", () => {
       "-a",
       "+b"
     );
-    expect(file.status).toBe("renamed");
+    expect(required(file).status).toBe("renamed");
   });
 
   it("is not fooled by diff content containing metadata-looking lines", () => {
@@ -358,6 +368,6 @@ describe("parseDiffToFiles — change-type status", () => {
       "+rename from and rename to lines appear in headers",
       " new file mode is another header"
     );
-    expect(file.status).toBe("modified");
+    expect(required(file).status).toBe("modified");
   });
 });

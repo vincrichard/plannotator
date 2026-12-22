@@ -9,6 +9,7 @@ import {
   normalizeGoalSetupBundle,
   normalizeInterviewBundle,
 } from "./goal-setup";
+import { required } from "./project.ts";
 
 describe("goal setup model", () => {
   test("normalizes bundled interview questions", () => {
@@ -26,13 +27,13 @@ describe("goal setup model", () => {
     });
 
     expect(bundle.stage).toBe("interview");
-    expect(bundle.questions[0]).toMatchObject({
+    expect(required(bundle.questions[0])).toMatchObject({
       id: "scope",
       answerMode: "multi-custom",
       recommendedAnswer: "Ship the interactive flow.",
       required: true,
     });
-    expect(bundle.questions[0].options?.[0].label).toBe("UI");
+    expect(required(bundle.questions[0]).options?.[0]?.label).toBe("UI");
   });
 
   test("creates complete interview result from selected options and text", () => {
@@ -133,8 +134,10 @@ describe("goal setup model", () => {
       ],
     });
 
-    expect(bundle.facts[0].automatedVerification).toBe(true);
-    expect(bundle.facts[0].recommendedAutomatedVerification).toBe(true);
+    expect(required(bundle.facts[0]).automatedVerification).toBe(true);
+    expect(required(bundle.facts[0]).recommendedAutomatedVerification).toBe(
+      true
+    );
   });
 
   test("serializes accepted facts as flat markdown while metadata stays structured", () => {
@@ -208,7 +211,7 @@ describe("goal setup model", () => {
       },
     ]);
 
-    expect(result.facts[0].comment).toBeUndefined();
+    expect(required(result.facts[0]).comment).toBeUndefined();
   });
 
   test("rejects blank live fact text", () => {

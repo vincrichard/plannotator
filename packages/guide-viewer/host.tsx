@@ -93,8 +93,14 @@ export interface GuideHostValue<P extends object = Record<string, unknown>> {
   activeSearchMatch?: GuideActiveSearchMatch | null;
 }
 
-// The context erases the renderer's extra-prop generic; hosts recover typing at the provider site.
-const GuideHostContext = createContext<GuideHostValue<any> | null>(null);
+// Keep the host-specific props paired with the component that accepts them.
+type BoundRenderer = (props: GuideDiffRendererProps) => React.ReactElement;
+const HostDiff = ({
+  renderGuideDiff,
+  ...props
+}: GuideDiffRendererProps & { renderGuideDiff?: BoundRenderer }) =>
+  renderGuideDiff?.(props);
+const GuideHostContext = createContext<GuideHostValue | null>(null);
 
 export const GuideHostProvider = <P extends object>({
   value,
@@ -102,11 +108,27 @@ export const GuideHostProvider = <P extends object>({
 }: {
   value: GuideHostValue<P>;
   children: React.ReactNode;
-}) => (
-  <GuideHostContext.Provider value={value}>
-    {children}
-  </GuideHostContext.Provider>
-);
+}) => {
+  const host = React.useMemo<GuideHostValue>(
+    () => ({
+      ...value,
+      DiffRenderer: HostDiff,
+      getDiffRendererProps: (context) => {
+        const extra = value.getDiffRendererProps(context);
+        const renderGuideDiff: BoundRenderer = (props) => (
+          <value.DiffRenderer {...extra} {...props} />
+        );
+        return { ...extra, renderGuideDiff };
+      },
+    }),
+    [value]
+  );
+  return (
+    <GuideHostContext.Provider value={host}>
+      {children}
+    </GuideHostContext.Provider>
+  );
+};
 
 /** Throws when no host is mounted — rendering the guide chain without one is always a wiring bug. */
 export const useGuideHost = (): GuideHostValue => {

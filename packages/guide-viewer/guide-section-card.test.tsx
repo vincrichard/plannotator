@@ -1,20 +1,24 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { GuideSection } from "@plannotator/core/guide";
+import { required } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { GuideSectionCard } from "./guide-section-card";
 import { GuideViewportProvider } from "./guide-viewport-manager";
 import { GuideHostProvider } from "./host";
-import type { GuideHostValue } from "./host";
+import type { GuideDiffRendererProps, GuideHostValue } from "./host";
 import type { DiffFile } from "./types";
 
-let codeViewProps: Record<string, unknown>[] = [];
+let codeViewProps: (GuideDiffRendererProps & Record<string, unknown>)[] = [];
 /** Stand-in diff renderer: records the props the guide chain hands it. */
-const FakeDiffRenderer = (props: Record<string, unknown>) => {
+const FakeDiffRenderer = (
+  props: GuideDiffRendererProps & Record<string, unknown>
+) => {
   codeViewProps.push(props);
-  const files = props.files as DiffFile[];
+  const { files } = props;
   return (
     <div data-testid="file-code-view" data-file={files[0]?.path}>
       {props.threadOpen !== undefined && (
@@ -30,7 +34,7 @@ const FakeDiffRenderer = (props: Record<string, unknown>) => {
             }
           }}
         >
-          <button aria-expanded={props.threadOpen as boolean}>
+          <button type="button" aria-expanded={props.threadOpen === true}>
             Discussion
           </button>
         </section>
@@ -38,7 +42,6 @@ const FakeDiffRenderer = (props: Record<string, unknown>) => {
     </div>
   );
 };
-import { GuideSectionCard } from "./guide-section-card";
 
 const hasDom = typeof document !== "undefined";
 
@@ -82,7 +85,7 @@ const makeState = (overrides: HostOverrides = {}): GuideHostValue => {
       activeSearchMatch: allFilesActiveSearchMatch,
     }),
     revealFile: guideRevealFile,
-    onRevealFile: onGuideRevealFile,
+    ...(onGuideRevealFile && { onRevealFile: onGuideRevealFile }),
     activeSearchMatch: allFilesActiveSearchMatch,
   };
 };
@@ -90,9 +93,9 @@ const makeState = (overrides: HostOverrides = {}): GuideHostValue => {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-afterEach(async () => {
+afterEach(() => {
   if (root !== null) {
-    await act(async () => root?.unmount());
+    act(() => root?.unmount());
     root = null;
   }
   host?.remove();
@@ -132,7 +135,7 @@ const renderCard = (
 describe("GuideSectionCard", () => {
   test.skipIf(!hasDom)(
     "renders per-file summaries in the card and never delegates them to the renderer",
-    async () => {
+    () => {
       // Windowing at scale is covered by guide-view.test.tsx; this guards only what the card owns.
       const files = Array.from({ length: 3 }, (_, index) =>
         makeFile(`src/file-${index}.ts`)
@@ -147,13 +150,13 @@ describe("GuideSectionCard", () => {
       };
       host = document.createElement("div");
       document.body.append(host);
-      await act(async () => {
-        root = createRoot(host!);
+      act(() => {
+        root = createRoot(required(host));
         root.render(
           renderCard(makeState({ files }), {
             section: summarized,
             files,
-            focusedFile: files[0].path,
+            focusedFile: required(files[0]).path,
           })
         );
       });
@@ -169,12 +172,12 @@ describe("GuideSectionCard", () => {
 
   test.skipIf(!hasDom)(
     "a reveal expands a reviewed chapter and force-targets its file CodeView",
-    async () => {
+    () => {
       const file = makeFile();
       host = document.createElement("div");
       document.body.append(host);
-      await act(async () => {
-        root = createRoot(host!);
+      act(() => {
+        root = createRoot(required(host));
         root.render(
           renderCard(makeState({ files: [file] }), { reviewed: true })
         );
@@ -182,8 +185,8 @@ describe("GuideSectionCard", () => {
       expect(host.querySelector("[data-guide-file-shell]")).toBeNull();
 
       const revealTarget = { filePath: file.path, token: 1 };
-      await act(async () => {
-        root!.render(
+      act(() => {
+        required(root).render(
           renderCard(makeState({ files: [file] }), {
             reviewed: true,
             revealTarget,
@@ -193,7 +196,9 @@ describe("GuideSectionCard", () => {
 
       expect(host.querySelector("[data-guide-file-shell]")).not.toBeNull();
       const targeted = codeViewProps.find(
-        (props) => props.fileScrollTarget != null
+        (props) =>
+          props.fileScrollTarget !== null &&
+          props.fileScrollTarget !== undefined
       );
       expect(targeted?.fileScrollTarget).toEqual(revealTarget);
     }
@@ -201,22 +206,25 @@ describe("GuideSectionCard", () => {
 
   test.skipIf(!hasDom)(
     "the footer marks the chapter reviewed and keeps the folded row on screen",
-    async () => {
+    () => {
       const file = makeFile();
       host = document.createElement("div");
       document.body.append(host);
       let toggled = 0;
       const scrolled: unknown[] = [];
-      const original = HTMLElement.prototype.scrollIntoView;
+      const original = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        "scrollIntoView"
+      );
       HTMLElement.prototype.scrollIntoView = function scrollIntoView(
         options?: unknown
       ) {
         scrolled.push(options);
       };
       try {
-        const render = async (reviewed: boolean) => {
-          await act(async () => {
-            root ??= createRoot(host!);
+        const render = (reviewed: boolean) => {
+          act(() => {
+            root ??= createRoot(required(host));
             root.render(
               renderCard(makeState({ files: [file] }), {
                 reviewed,
@@ -227,20 +235,32 @@ describe("GuideSectionCard", () => {
             );
           });
         };
-        await render(false);
-        const footer = host.querySelector("[data-guide-section-footer]")!;
-        const reviewedButton = [...footer.querySelectorAll("button")].find(
-          (b) => b.textContent === "Reviewed"
-        )!;
-        await act(async () => {
+        render(false);
+        const footer = required(
+          host.querySelector("[data-guide-section-footer]")
+        );
+        const reviewedButton = required(
+          [...footer.querySelectorAll("button")].find(
+            (b) => b.textContent === "Reviewed"
+          )
+        );
+        act(() => {
           reviewedButton.click();
         });
         expect(toggled).toBe(1);
-        await render(true);
+        render(true);
         expect(host.querySelector("[data-guide-file-shell]")).toBeNull();
         expect(scrolled).toEqual([{ block: "nearest" }]);
       } finally {
-        HTMLElement.prototype.scrollIntoView = original;
+        if (original) {
+          Object.defineProperty(
+            HTMLElement.prototype,
+            "scrollIntoView",
+            original
+          );
+        } else {
+          Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+        }
       }
     }
   );
@@ -252,23 +272,26 @@ describe("GuideSectionCard", () => {
       host = document.createElement("div");
       document.body.append(host);
       const height = () =>
-        (host!.querySelector("[data-guide-code-view-mounted]") as HTMLElement)
-          .style.height;
+        required(
+          required(host).querySelector<HTMLElement>(
+            "[data-guide-code-view-mounted]"
+          )
+        ).style.height;
       const render = async (threadOpen: boolean) => {
-        await act(async () => {
-          root ??= createRoot(host!);
+        act(() => {
+          root ??= createRoot(required(host));
           root.render(renderCard(makeState({ files: [file], threadOpen })));
         });
         await act(async () => {
-          await new Promise((resolve) => {
-            setTimeout(resolve, 0);
-          });
+          await Bun.sleep(0);
         });
       };
       await render(false);
       const closed = height();
       await render(true);
-      expect(Number.parseInt(height())).toBe(Number.parseInt(closed) + 300);
+      expect(Number(height().replace("px", ""))).toBe(
+        Number(closed.replace("px", "")) + 300
+      );
       await render(false);
       expect(height()).toBe(closed);
     }
@@ -276,74 +299,69 @@ describe("GuideSectionCard", () => {
 
   test.skipIf(!hasDom)(
     "keeps collapse state in the lightweight shell across CodeView renders",
-    async () => {
+    () => {
       const file = makeFile();
       host = document.createElement("div");
       document.body.append(host);
-      await act(async () => {
-        root = createRoot(host!);
+      act(() => {
+        root = createRoot(required(host));
         root.render(renderCard(makeState({ files: [file] })));
       });
 
-      const latest = codeViewProps[codeViewProps.length - 1];
-      await act(async () => {
-        (
-          latest.onFileCollapsedChange as (
-            path: string,
-            collapsed: boolean
-          ) => void
-        )(file.path, true);
+      const latest = codeViewProps.at(-1);
+      act(() => {
+        required(latest).onFileCollapsedChange(file.path, true);
       });
       const shell = host.querySelector<HTMLElement>(
         "[data-guide-code-view-mounted]"
       );
       expect(shell?.style.height).toBe("49px");
 
-      const rerendered = codeViewProps[codeViewProps.length - 1];
-      expect(rerendered.mountCollapsed).toBe(true);
-      expect(rerendered.defaultCollapsed).toBeUndefined();
+      const rerendered = codeViewProps.at(-1);
+      expect(required(rerendered).mountCollapsed).toBe(true);
+      expect(required(rerendered).defaultCollapsed).toBeUndefined();
     }
   );
 
   test.skipIf(!hasDom)(
     "keeps the one-file array stable across guide rerenders",
-    async () => {
+    () => {
       const files = [makeFile()];
       host = document.createElement("div");
       document.body.append(host);
-      await act(async () => {
-        root = createRoot(host!);
+      act(() => {
+        root = createRoot(required(host));
         root.render(renderCard(makeState({ files }), { files }));
       });
-      const firstFileList = codeViewProps[codeViewProps.length - 1].files;
+      const firstFileList = required(codeViewProps.at(-1)).files;
 
-      await act(async () => {
-        root!.render(
+      act(() => {
+        required(root).render(
           renderCard(makeState({ files, viewedFiles: new Set() }), { files })
         );
       });
 
-      expect(codeViewProps[codeViewProps.length - 1].files).toBe(firstFileList);
+      expect(required(codeViewProps.at(-1)).files).toBe(firstFileList);
     }
   );
 
   test.skipIf(!hasDom)(
     "forwards host renderer props and enables outer scroll chaining",
-    async () => {
+    () => {
       const file = makeFile();
       host = document.createElement("div");
       document.body.append(host);
-      await act(async () => {
-        root = createRoot(host!);
+      act(() => {
+        root = createRoot(required(host));
         // Sentinel: the chain must hand getDiffRendererProps() output to the renderer untouched.
         root.render(
           renderCard(makeState({ files: [file], hostSentinel: "sentinel-42" }))
         );
       });
 
-      const latest = codeViewProps[codeViewProps.length - 1];
-      expect(latest.hostSentinel).toBe("sentinel-42");
-      expect(latest.allowScrollChaining).toBe(true);
+      const latest = codeViewProps.at(-1);
+      expect(required(latest).hostSentinel).toBe("sentinel-42");
+      expect(required(latest).allowScrollChaining).toBe(true);
     }
   );
 });

@@ -8,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   parseT3HookCommand,
@@ -16,9 +16,13 @@ import {
   t3HookCommand,
 } from "@plannotator/shared/t3-hook-command";
 
+import { requireRecord } from "./required.ts";
+
+const { dirname, resolve } = nodePath;
+
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+    ? requireRecord(value)
     : undefined;
 
 const readSettings = (
@@ -40,7 +44,7 @@ const readSettings = (
   if (!settings) {
     throw new Error(`Claude settings must contain a JSON object: ${file}`);
   }
-  return { settings, original, mode: stat.mode & 0o777 };
+  return { settings, original, mode: stat.mode % 0o1000 };
 };
 
 const ownedHook = (value: unknown): boolean => {
@@ -52,25 +56,7 @@ const ownedHook = (value: unknown): boolean => {
   );
 };
 
-export const configureT3Hook = (
-  file: string,
-  executable: string,
-  dataDir: string,
-  enabled: boolean
-): boolean => {
-  const { settings, original, mode } = readSettings(file);
-  const hooks = settings.hooks === undefined ? {} : record(settings.hooks);
-  if (!hooks) {
-    throw new Error(
-      "Claude hooks must be an object; existing settings were preserved."
-    );
-  }
-  const entries = hooks.PreToolUse === undefined ? [] : hooks.PreToolUse;
-  if (!Array.isArray(entries)) {
-    throw new TypeError(
-      "Claude PreToolUse hooks must be an array; existing settings were preserved."
-    );
-  }
+const removeOwnedHooks = (entries: unknown[]) => {
   let removed = false;
   const nextEntries: unknown[] = [];
   for (const value of entries) {
@@ -97,6 +83,28 @@ export const configureT3Hook = (
       nextEntries.push({ ...entry, hooks: retained });
     }
   }
+  return { removed, nextEntries };
+};
+export const configureT3Hook = (
+  file: string,
+  executable: string,
+  dataDir: string,
+  enabled: boolean
+): boolean => {
+  const { settings, original, mode } = readSettings(file);
+  const hooks = settings.hooks === undefined ? {} : record(settings.hooks);
+  if (!hooks) {
+    throw new Error(
+      "Claude hooks must be an object; existing settings were preserved."
+    );
+  }
+  const entries = hooks.PreToolUse === undefined ? [] : hooks.PreToolUse;
+  if (!Array.isArray(entries)) {
+    throw new TypeError(
+      "Claude PreToolUse hooks must be an array; existing settings were preserved."
+    );
+  }
+  const { removed, nextEntries } = removeOwnedHooks(entries);
   if (!enabled && !removed) {
     return false;
   }
@@ -180,8 +188,8 @@ export const hasPlanHookOverlap = (file: string): boolean => {
         continue;
       }
       if (
-        entry.hooks.some((value) => {
-          const hook = record(value);
+        entry.hooks.some((candidate) => {
+          const hook = record(candidate);
           return (
             hook?.type === "command" &&
             typeof hook.command === "string" &&

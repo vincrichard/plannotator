@@ -8,10 +8,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { T3Credentials } from "./auth";
 import { T3Delivery } from "./delivery";
+import { requireRecord } from "./required.ts";
 import {
   T3_FAILED_REVIEW_KEEP_MS,
   T3_OPEN_ABANDONED_MS,
@@ -20,6 +21,8 @@ import {
 } from "./reviews";
 import { T3SessionBridge } from "./session-bridge";
 import { T3Thread } from "./t3-client";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 afterEach(() => {
@@ -36,7 +39,9 @@ const world = () => {
   const thread = new T3Thread(
     {
       async call() {
-        throw new Error("T3 is not reached in these tests");
+        return await Promise.reject(
+          new Error("T3 is not reached in these tests")
+        );
       },
     },
     "thread-a"
@@ -60,9 +65,9 @@ const world = () => {
     );
   };
   const read = (id: string) =>
-    JSON.parse(
-      readFileSync(join(directory, id, "launch.json"), "utf-8")
-    ) as Record<string, unknown>;
+    requireRecord(
+      JSON.parse(readFileSync(join(directory, id, "launch.json"), "utf-8"))
+    );
   const open = () =>
     new T3Reviews(
       directory,
@@ -79,12 +84,8 @@ const world = () => {
 /** A pid that existed and is gone. */
 const deadPid = (): number => Bun.spawnSync(["/bin/sh", "-c", "exit 0"]).pid;
 
-const tick = async (reviews: T3Reviews): Promise<void> => {
-  await (reviews as unknown as { tick(): Promise<void> }).tick();
-};
-
 describe("T3 review records", () => {
-  test("a launch that never came up does not keep the worker alive, and the next worker does not inherit it", async () => {
+  test("a launch that never came up does not keep the worker alive, and the next worker does not inherit it", () => {
     // What regresses: a worker killed while opening a review left a record
     // with no port; it was adopted by every later worker and idle() stayed false forever.
     const w = world();
@@ -106,7 +107,7 @@ describe("T3 review records", () => {
       // opened, server gone
     });
     const reviews = w.open();
-    await tick(reviews);
+    reviews.tick();
     for (const id of ["pn-aaaaa1", "pn-aaaaa2", "pn-aaaaa3", "pn-aaaaa5"]) {
       expect(w.read(id).failure).toBeString();
       expect(w.read(id).token).toBe("");
@@ -115,13 +116,11 @@ describe("T3 review records", () => {
     expect(reviews.idle()).toBe(false);
     reviews.dispose();
     const later = w.open();
-    expect(
-      (later as unknown as { reviews: Map<string, unknown> }).reviews.size
-    ).toBe(1);
+    expect(later.pendingCount).toBe(1);
     later.dispose();
     rmSync(join(w.directory, "pn-aaaaa4"), { recursive: true });
     const clean = w.open();
-    await tick(clean);
+    clean.tick();
     expect(clean.idle()).toBe(true);
     clean.dispose();
   });

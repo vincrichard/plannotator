@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
+import { hasValue } from "../types.ts";
+
 type Platform = NodeJS.Platform;
 type ExistsFn = (path: string) => boolean;
 type TaskkillFn = (
@@ -15,8 +17,10 @@ const WINDOWS_SHELL_EXTENSIONS = new Set([".cmd", ".bat"]);
 const trimCommandPath = (commandPath: string): string => commandPath.trim();
 
 const getKnownWindowsExtension = (commandPath: string): string | null => {
-  const match = /\.(cmd|exe|bat|com)$/iu.exec(trimCommandPath(commandPath));
-  return match?.[1] ? `.${match[1].toLowerCase()}` : null;
+  const match = /\.(?<extension>cmd|exe|bat|com)$/iu.exec(
+    trimCommandPath(commandPath)
+  );
+  return hasValue(match?.[1]) ? `.${match[1].toLowerCase()}` : null;
 };
 
 export const resolveWindowsCommandShim = (
@@ -28,7 +32,7 @@ export const resolveWindowsCommandShim = (
   if (
     !candidate ||
     platform !== "win32" ||
-    getKnownWindowsExtension(candidate)
+    hasValue(getKnownWindowsExtension(candidate))
   ) {
     return candidate;
   }
@@ -62,7 +66,7 @@ export const resolveCommandFromWhichOutput = (
 
   for (const candidate of candidates) {
     const resolved = resolveWindowsCommandShim(candidate, platform, exists);
-    if (getKnownWindowsExtension(resolved)) {
+    if (hasValue(getKnownWindowsExtension(resolved))) {
       return resolved;
     }
   }
@@ -80,7 +84,7 @@ export const shouldSpawnViaShell = (
     return false;
   }
   const ext = getKnownWindowsExtension(commandPath);
-  return ext ? WINDOWS_SHELL_EXTENSIONS.has(ext) : false;
+  return hasValue(ext) ? WINDOWS_SHELL_EXTENSIONS.has(ext) : false;
 };
 
 const quoteWindowsShellArg = (arg: string): string => {
@@ -101,7 +105,7 @@ export const buildWindowsCommandScriptSpawnCommand = (
   }
 
   return [
-    comspec || "cmd.exe",
+    (comspec ?? "") || "cmd.exe",
     "/d",
     "/s",
     "/c",

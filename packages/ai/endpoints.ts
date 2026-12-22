@@ -1,3 +1,6 @@
+import { resolveModelChoice } from "@plannotator/core/model-catalog";
+
+import type { ProviderRegistry } from "./provider.ts";
 /**
  * HTTP endpoint handlers for AI features.
  *
@@ -14,10 +17,6 @@
  *   POST /api/ai/bridge/poll   — "Ask this session" pull bridge: host long-poll (session-bridge-pull.ts)
  *   POST /api/ai/bridge/event  — "Ask this session" pull bridge: host progress events
  */
-
-import { resolveModelChoice } from "@plannotator/core/model-catalog";
-
-import type { ProviderRegistry } from "./provider.ts";
 import {
   SESSION_BRIDGE_EVENT_PATH,
   SESSION_BRIDGE_POLL_PATH,
@@ -27,7 +26,17 @@ import {
   SessionBridgeSession,
 } from "./session-bridge.ts";
 import type { SessionManager } from "./session-manager.ts";
+import {
+  required,
+  hasValue,
+  asRecord,
+  isRecord,
+  requireRecord,
+  readString,
+  records,
+} from "./types.ts";
 import type {
+  AIQueryOptions,
   AIContext,
   AIMessage,
   AIProvider,
@@ -154,7 +163,7 @@ export interface AIEndpointDeps {
    * token. Its two endpoints answer 404 without it, and are also gated by
    * `authorizeSessionBridgeRequest` (loopback Host) before the token check.
    */
-  pullBridge?: { handle(req: Request): Promise<Response> | null };
+  pullBridge?: { handle: (req: Request) => Promise<Response> | null };
 }
 
 /** Error code for a bridge request refused by `authorizeSessionBridgeRequest`. */
@@ -186,7 +195,7 @@ export const createBestEffortOnce = (
 ): (() => Promise<void>) => {
   let result: Promise<void> | null = null;
   let failedAt = 0;
-  return () => {
+  return async () => {
     if (
       result === null ||
       (failedAt && Date.now() - failedAt >= retryAfterMs)
@@ -196,7 +205,7 @@ export const createBestEffortOnce = (
         failedAt = Date.now();
       });
     }
-    return result;
+    await result;
   };
 };
 
@@ -212,31 +221,30 @@ export const createBestEffortOnce = (
  * resolving now would silently change the pick for the first session only, so
  * the session waits for discovery (bounded by the provider's own timeout).
  */
+const supportsDiscovery = (
+  provider: object | null | undefined
+): provider is { fetchModels: () => Promise<void> } =>
+  typeof asRecord(provider)?.fetchModels === "function";
 export const createDeferredModelDiscovery = () => {
   const initializers = new Map<string, () => Promise<void>>();
-  const background = new Map<
-    string,
-    Pick<AIProvider, "models" | "modelsSource">
-  >();
+  const background = new Map<string, object>();
   return {
     defer(
       providerId: string,
       provider: object | null | undefined,
       { blockSession = true }: { blockSession?: boolean } = {}
     ) {
-      if (!provider || !("fetchModels" in provider)) {
+      if (!supportsDiscovery(provider)) {
         return;
       }
-      const fetchModels = provider.fetchModels as () => Promise<void>;
       initializers.set(
         providerId,
-        createBestEffortOnce(() => fetchModels.call(provider))
+        createBestEffortOnce(async () => {
+          await provider.fetchModels();
+        })
       );
       if (!blockSession) {
-        background.set(
-          providerId,
-          provider as Pick<AIProvider, "models" | "modelsSource">
-        );
+        background.set(providerId, provider);
       }
     },
     async beforeProviderSession(
@@ -248,12 +256,12 @@ export const createDeferredModelDiscovery = () => {
       if (!initialize) {
         return;
       }
-      const provider = background.get(providerId);
+      const provider = asRecord(background.get(providerId));
       if (reason === "session" && provider) {
         const pickOnFallbackOnly =
-          !!requestedModel &&
+          hasValue(requestedModel) &&
           provider.modelsSource === "fallback" &&
-          !(provider.models ?? []).some((m) => m.id === requestedModel);
+          !records(provider.models).some((m) => m.id === requestedModel);
         if (!pickOnFallbackOnly) {
           void initialize();
           return;
@@ -283,6 +291,16 @@ const clampPositiveNumber = (
   }
   return Math.min(max, value);
 };
+const describe = (id: string, p: AIProvider) => ({
+  id,
+  name: p.name,
+  capabilities: p.capabilities,
+  models: p.models ?? [],
+  ...(p.modelsSource ? { modelsSource: p.modelsSource } : {}),
+  ...(hasValue(p.toolVersion) ? { toolVersion: p.toolVersion } : {}),
+  ...(hasValue(p.label) ? { label: p.label } : {}),
+  ...(p.sessionBridge ? { sessionBridge: p.sessionBridge } : {}),
+});
 
 /**
  * Create the route handler map for AI endpoints.
@@ -298,6 +316,73 @@ const clampPositiveNumber = (
  * }
  * ```
  */
+const isContext = (value: unknown): value is AIContext => {
+  if (!isRecord(value)) {
+    return false;
+  }
+  switch (value.mode) {
+    case "plan-review": {
+      return typeof asRecord(value.plan)?.plan === "string";
+    }
+    case "code-review": {
+      return typeof asRecord(value.review)?.patch === "string";
+    }
+    case "annotate": {
+      const note = asRecord(value.annotate);
+      return (
+        typeof note?.content === "string" && typeof note.filePath === "string"
+      );
+    }
+    default: {
+      return false;
+    }
+  }
+};
+const sessionOptions = (
+  provider: AIProvider,
+  body: Record<string, unknown>,
+  context: AIContext,
+  cwd: string | undefined
+): CreateSessionOptions => {
+  const { maxTurns, maxBudgetUsd } = body;
+  const model = readString(body.model);
+  const reasoningEffort = readString(body.reasoningEffort);
+  // Resolve the model against the post-activation list with the shared
+  // resolver (exact id → the model an alias covers → same-family alias →
+  // the provider's default), so a stale pre-discovery pick lands on the
+  // closest current model. Providers that report no models pass the
+  // request through verbatim.
+  const models = provider.models ?? [];
+  const effectiveModel =
+    models.length > 0 ? resolveModelChoice(model ?? "", models) : model;
+  // Only forward an effort the resolved model accepts (a model that
+  // reports no efforts takes none); unlisted models pass it through.
+  const modelInfo = models.find((candidate) => candidate.id === effectiveModel);
+  const effectiveEffort =
+    hasValue(reasoningEffort) &&
+    (!modelInfo ||
+      modelInfo.reasoningEfforts?.some((e) => e.id === reasoningEffort) ===
+        true)
+      ? reasoningEffort
+      : undefined;
+  const boundedMaxTurns = clampPositiveInteger(maxTurns, MAX_CLIENT_MAX_TURNS);
+  const boundedMaxBudgetUsd = clampPositiveNumber(
+    maxBudgetUsd,
+    MAX_CLIENT_BUDGET_USD
+  );
+  return {
+    context,
+    ...(cwd !== undefined && { cwd }),
+    ...(effectiveModel !== undefined && { model: effectiveModel }),
+    ...(boundedMaxTurns !== undefined && { maxTurns: boundedMaxTurns }),
+    ...(boundedMaxBudgetUsd !== undefined && {
+      maxBudgetUsd: boundedMaxBudgetUsd,
+    }),
+    ...(effectiveEffort !== undefined && {
+      reasoningEffort: effectiveEffort,
+    }),
+  };
+};
 export const createAIEndpoints = (deps: AIEndpointDeps) => {
   const {
     registry,
@@ -320,7 +405,7 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
         { status: 404 }
       );
     }
-    if (!authorizeSessionBridgeRequest?.(req)) {
+    if (!(authorizeSessionBridgeRequest?.(req) === true)) {
       return sessionBridgeForbidden();
     }
     return (
@@ -341,31 +426,22 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
       // deferral exists to prevent.
       const activateId = new URL(req.url).searchParams.get("activate");
       const catalogOnly =
-        activateId && !registry.get(activateId)
+        hasValue(activateId) && !registry.get(activateId)
           ? catalogRegistry?.get(activateId)
           : undefined;
-      if (activateId && (registry.get(activateId) || catalogOnly)) {
+      if (hasValue(activateId) && (registry.get(activateId) || catalogOnly)) {
         await beforeProviderSession?.(activateId, "activate");
       }
       const defaultEntry = registry.getDefault();
-      const describe = (id: string, p: AIProvider) => ({
-        id,
-        name: p.name,
-        capabilities: p.capabilities,
-        models: p.models ?? [],
-        ...(p.modelsSource ? { modelsSource: p.modelsSource } : {}),
-        ...(p.toolVersion ? { toolVersion: p.toolVersion } : {}),
-        ...(p.label ? { label: p.label } : {}),
-        ...(p.sessionBridge ? { sessionBridge: p.sessionBridge } : {}),
-      });
+
       const providerDetails = registry
         .list()
-        .map((id) => describe(id, registry.get(id)!));
+        .map((id) => describe(id, required(registry.get(id))));
       return Response.json({
         available: !!defaultEntry,
         providers: providerDetails,
         defaultProvider: defaultEntry?.id ?? null,
-        ...(activateId && catalogOnly
+        ...(hasValue(activateId) && catalogOnly
           ? { catalogProviders: [describe(activateId, catalogOnly)] }
           : {}),
       });
@@ -376,17 +452,11 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
         return new Response("Method not allowed", { status: 405 });
       }
 
-      const body = (await req.json()) as CreateSessionRequest;
-      const {
-        context,
-        providerId,
-        model,
-        maxTurns,
-        maxBudgetUsd,
-        reasoningEffort,
-      } = body;
-
-      if (!context?.mode) {
+      const body = requireRecord(await req.json());
+      const { context } = body;
+      const providerId = readString(body.providerId);
+      const model = readString(body.model);
+      if (!isContext(context)) {
         return Response.json(
           { error: "Missing context.mode" },
           { status: 400 }
@@ -394,7 +464,7 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
       }
 
       // Resolve provider: by ID, or default
-      const providerEntry = providerId
+      const providerEntry = hasValue(providerId)
         ? { id: providerId, provider: registry.get(providerId) }
         : registry.getDefault();
       const provider = providerEntry?.provider;
@@ -402,7 +472,7 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
       if (!provider) {
         return Response.json(
           {
-            error: providerId
+            error: hasValue(providerId)
               ? `Provider "${providerId}" not found`
               : "No AI provider available",
           },
@@ -412,61 +482,23 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
 
       if (
         provider instanceof SessionBridgeProvider &&
-        !authorizeSessionBridgeRequest?.(req)
+        !(authorizeSessionBridgeRequest?.(req) === true)
       ) {
         return sessionBridgeForbidden();
       }
 
       try {
         await beforeProviderSession?.(providerEntry.id, "session", model);
-        // Resolve the model against the post-activation list with the shared
-        // resolver (exact id → the model an alias covers → same-family alias →
-        // the provider's default), so a stale pre-discovery pick lands on the
-        // closest current model. Providers that report no models pass the
-        // request through verbatim.
-        const models = provider.models ?? [];
-        const effectiveModel =
-          models.length > 0 ? resolveModelChoice(model ?? "", models) : model;
-        // Only forward an effort the resolved model accepts (a model that
-        // reports no efforts takes none); unlisted models pass it through.
-        const modelInfo = models.find(
-          (candidate) => candidate.id === effectiveModel
-        );
-        const effectiveEffort =
-          reasoningEffort &&
-          (!modelInfo ||
-            modelInfo.reasoningEfforts?.some((e) => e.id === reasoningEffort))
-            ? reasoningEffort
-            : undefined;
-        const boundedMaxTurns = clampPositiveInteger(
-          maxTurns,
-          MAX_CLIENT_MAX_TURNS
-        );
-        const boundedMaxBudgetUsd = clampPositiveNumber(
-          maxBudgetUsd,
-          MAX_CLIENT_BUDGET_USD
-        );
-        const cwd = getCwd?.();
-        const options: CreateSessionOptions = {
-          context,
-          ...(cwd !== undefined && { cwd }),
-          ...(effectiveModel !== undefined && { model: effectiveModel }),
-          ...(boundedMaxTurns !== undefined && { maxTurns: boundedMaxTurns }),
-          ...(boundedMaxBudgetUsd !== undefined && {
-            maxBudgetUsd: boundedMaxBudgetUsd,
-          }),
-          ...(effectiveEffort !== undefined && {
-            reasoningEffort: effectiveEffort,
-          }),
-        };
+        const options = sessionOptions(provider, body, context, getCwd?.());
 
         // Fork if parent session is provided AND provider supports it.
         // Providers that can't fork (e.g. Codex) fall back to a fresh
         // session with the full system prompt — no fake history.
         const shouldFork = context.parent && provider.capabilities.fork;
-        const session = shouldFork
-          ? await provider.forkSession(options)
-          : await provider.createSession(options);
+        const session =
+          shouldFork === true
+            ? await provider.forkSession(options)
+            : await provider.createSession(options);
 
         const entry = sessionManager.track(session, context.mode);
 
@@ -494,8 +526,10 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
         return new Response("Method not allowed", { status: 405 });
       }
 
-      const body = (await req.json()) as QueryRequest;
-      const { sessionId, prompt, contextUpdate } = body;
+      const body = requireRecord(await req.json());
+      const sessionId = readString(body.sessionId);
+      const prompt = readString(body.prompt);
+      const contextUpdate = readString(body.contextUpdate);
       const busyPolicy =
         body.busyPolicy === "wait" || body.busyPolicy === "interrupt"
           ? body.busyPolicy
@@ -505,7 +539,7 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
           ? body.draftAnnotations
           : undefined;
 
-      if (!sessionId || !prompt) {
+      if (!hasValue(sessionId) || !hasValue(prompt)) {
         return Response.json(
           { error: "Missing sessionId or prompt" },
           { status: 400 }
@@ -519,7 +553,7 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
 
       if (
         entry.session instanceof SessionBridgeSession &&
-        !authorizeSessionBridgeRequest?.(req)
+        !(authorizeSessionBridgeRequest?.(req) === true)
       ) {
         return sessionBridgeForbidden();
       }
@@ -534,17 +568,17 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
       // not submitted, which it would carry out (#1748). Drafts reach it only
       // as `draftAnnotations`, inside the bridge's read-only frame.
       const effectivePrompt =
-        contextUpdate && !isSessionBridge
+        hasValue(contextUpdate) && !isSessionBridge
           ? `[Context update: the user has made changes since this conversation started]\n${contextUpdate}\n\n${prompt}`
           : prompt;
-      const queryOptions = {
+      const queryOptions: AIQueryOptions = {
         ...(busyPolicy && { busyPolicy }),
         ...(isSessionBridge &&
           draftAnnotations !== undefined && { draftAnnotations }),
       };
 
       // Set label from first query if not already set
-      if (!entry.label) {
+      if (!hasValue(entry.label)) {
         entry.label = prompt.slice(0, 80);
       }
 
@@ -597,8 +631,8 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
         return new Response("Method not allowed", { status: 405 });
       }
 
-      const body = (await req.json()) as AbortRequest;
-      const entry = sessionManager.get(body.sessionId);
+      const body = requireRecord(await req.json());
+      const entry = sessionManager.get(readString(body.sessionId) ?? "");
       if (!entry) {
         return Response.json({ error: "Session not found" }, { status: 404 });
       }
@@ -612,29 +646,25 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
         return new Response("Method not allowed", { status: 405 });
       }
 
-      const body = (await req.json()) as {
-        sessionId: string;
-        requestId: string;
-        allow: boolean;
-        message?: string;
-      };
-
-      if (!body.sessionId || !body.requestId) {
+      const body = requireRecord(await req.json());
+      const sessionId = readString(body.sessionId);
+      const requestId = readString(body.requestId);
+      if (!hasValue(sessionId) || !hasValue(requestId)) {
         return Response.json(
           { error: "Missing sessionId or requestId" },
           { status: 400 }
         );
       }
 
-      const entry = sessionManager.get(body.sessionId);
+      const entry = sessionManager.get(sessionId);
       if (!entry) {
         return Response.json({ error: "Session not found" }, { status: 404 });
       }
 
       entry.session.respondToPermission?.(
-        body.requestId,
-        body.allow,
-        body.message
+        requestId,
+        body.allow === true,
+        readString(body.message)
       );
 
       return Response.json({ ok: true });
@@ -642,16 +672,18 @@ export const createAIEndpoints = (deps: AIEndpointDeps) => {
 
     "/api/ai/sessions": async (_req: Request) => {
       const entries = sessionManager.list();
-      return Response.json(
-        entries.map((e) => ({
-          sessionId: e.session.id,
-          mode: e.mode,
-          parentSessionId: e.parentSessionId,
-          createdAt: e.createdAt,
-          lastActiveAt: e.lastActiveAt,
-          isActive: e.session.isActive,
-          label: e.label,
-        }))
+      return await Promise.resolve(
+        Response.json(
+          entries.map((e) => ({
+            sessionId: e.session.id,
+            mode: e.mode,
+            parentSessionId: e.parentSessionId,
+            createdAt: e.createdAt,
+            lastActiveAt: e.lastActiveAt,
+            isActive: e.session.isActive,
+            label: e.label,
+          }))
+        )
       );
     },
 

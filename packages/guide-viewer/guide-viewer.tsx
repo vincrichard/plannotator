@@ -1,6 +1,7 @@
 import { GUIDE_ENGINE_LABEL } from "@plannotator/core/guide";
 import type { CodeGuideData } from "@plannotator/core/guide";
 import type { GuideSnapshot } from "@plannotator/core/guide-format";
+import { hasValue } from "@plannotator/core/project";
 import React, { useCallback, useMemo, useState } from "react";
 
 import { parseDiffToFiles } from "./diff-parser";
@@ -57,14 +58,12 @@ export const engineLabel = (
   engine: string | undefined,
   model: string | undefined
 ): string | undefined => {
-  if (!engine) {
-    return model || undefined;
+  if (!hasValue(engine)) {
+    return (model ?? "") || undefined;
   }
-  const label =
-    (GUIDE_ENGINE_LABEL as Record<string, string>)[engine] ??
-    AUTHORED_ENGINE_LABEL[engine] ??
-    engine;
-  return model ? `${label} · ${model}` : label;
+  const engineLabels: Readonly<Record<string, string>> = GUIDE_ENGINE_LABEL;
+  const label = engineLabels[engine] ?? AUTHORED_ENGINE_LABEL[engine] ?? engine;
+  return hasValue(model) ? `${label} · ${model}` : label;
 };
 
 export const GuideViewer = <P extends object>({

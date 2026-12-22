@@ -175,18 +175,10 @@ export type OpenInPlatform = "mac" | "win" | "linux";
  * Per-platform label for the 'reveal' (file-manager) entry.
  */
 export const resolveRevealLabel = (platform: OpenInPlatform): string => {
-  switch (platform) {
-    case "win": {
-      return "Explorer";
-    }
-    case "linux": {
-      return "Files";
-    }
-    case "mac":
-    default: {
-      return "Finder";
-    }
+  if (platform === "win") {
+    return "Explorer";
   }
+  return platform === "linux" ? "Files" : "Finder";
 };
 
 /**

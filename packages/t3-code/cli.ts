@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
 import { openBrowser } from "@plannotator/server/browser";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
@@ -9,8 +9,11 @@ import { stopT3Workers } from "@plannotator/shared/t3-workers";
 import { T3Credentials, loginT3 } from "./auth";
 import { callDaemon, daemonStatus, serveDaemon } from "./daemon";
 import type { AdapterOptions } from "./daemon";
-import { t3Endpoint, T3Client, T3Thread } from "./t3-client";
+import { required, hasValue } from "./required.ts";
+import { t3Endpoint, T3Client, validateThreadId } from "./t3-client";
 import { T3_CLI_USAGE } from "./usage";
+
+const { resolve } = nodePath;
 
 const COMMANDS = [
   "login",
@@ -34,19 +37,21 @@ interface Invocation {
   review?: PlannotatorToolInput;
 }
 
-export const parseT3Args = (args: readonly string[]): Invocation => {
-  const [name, ...rest] = args;
-  if (!COMMANDS.includes(name as Command)) {
-    throw new Error(
-      `Unknown T3 command: ${name ?? "missing command"}. Run 'plannotator t3 --help'.`
-    );
-  }
-  const command = name as Command;
+const parseFlags = (rest: string[], command: Command) => {
   const flags = new Map<string, string>();
   const targets: string[] = [];
   let gate = false;
   let markdown = false;
   let positionalOnly = false;
+  const toggle = (arg: string, enabled: boolean) => {
+    if (command !== "annotate") {
+      throw new Error(`${arg} is only valid with t3 annotate.`);
+    }
+    if (enabled) {
+      throw new Error(`Repeated ${arg}.`);
+    }
+    return true;
+  };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     if (arg === undefined) {
@@ -57,19 +62,10 @@ export const parseT3Args = (args: readonly string[]): Invocation => {
       continue;
     }
     if (!positionalOnly && (arg === "--gate" || arg === "--markdown")) {
-      if (command !== "annotate") {
-        throw new Error(`${arg} is only valid with t3 annotate.`);
-      }
       if (arg === "--gate") {
-        if (gate) {
-          throw new Error("Repeated --gate.");
-        }
-        gate = true;
+        gate = toggle(arg, gate);
       } else {
-        if (markdown) {
-          throw new Error("Repeated --markdown.");
-        }
-        markdown = true;
+        markdown = toggle(arg, markdown);
       }
     } else if (!positionalOnly && arg.startsWith("--")) {
       if (
@@ -83,8 +79,9 @@ export const parseT3Args = (args: readonly string[]): Invocation => {
       ) {
         throw new Error(`Unknown T3 option: ${arg}.`);
       }
-      const value = rest[++i];
-      if (!value || value.startsWith("--") || flags.has(arg)) {
+      i += 1;
+      const value = rest[i];
+      if (!hasValue(value) || value.startsWith("--") || flags.has(arg)) {
         throw new Error(`Missing value or repeated option: ${arg}.`);
       }
       if (arg === "--base" && command !== "review") {
@@ -95,26 +92,12 @@ export const parseT3Args = (args: readonly string[]): Invocation => {
       targets.push(arg);
     }
   }
-  const url = flags.get("--url");
-  if (!url) {
-    throw new Error(
-      "--url is required; copy the MCP URL from T3 Settings → Connections."
-    );
-  }
-  const thread = flags.get("--thread");
-  if ((command === "login" || command === "logout") && thread) {
-    throw new Error(
-      `${command === "login" ? "Login authorizes" : "Logout forgets"} an environment; it takes no --thread.`
-    );
-  }
-  if (command !== "login" && command !== "logout") {
-    if (!thread) {
-      throw new Error(
-        "--thread is required; use the current T3 conversation's explicit ID."
-      );
-    }
-    new T3Thread({ call: async () => {} }, thread);
-  }
+  return { flags, targets, gate, markdown };
+};
+const parseReview = (
+  command: Command,
+  { targets, flags, gate, markdown }: ReturnType<typeof parseFlags>
+) => {
   let review: PlannotatorToolInput | undefined;
   if (["annotate", "review", "last", "list", "close"].includes(command)) {
     if (
@@ -125,7 +108,7 @@ export const parseT3Args = (args: readonly string[]): Invocation => {
     }
     const input: Record<string, unknown> = { action: command };
     if (command === "close") {
-      input.session = targets[0];
+      input.session = targets.at(0);
     } else if (targets.length) {
       input.target = targets.length === 1 ? targets[0] : targets;
     }
@@ -146,6 +129,39 @@ export const parseT3Args = (args: readonly string[]): Invocation => {
   } else if (targets.length) {
     throw new Error(`t3 ${command} takes no target.`);
   }
+  return review;
+};
+export const parseT3Args = (args: readonly string[]): Invocation => {
+  const [name, ...rest] = args;
+  const command = COMMANDS.find((candidate) => candidate === name);
+  if (!command) {
+    throw new Error(
+      `Unknown T3 command: ${name ?? "missing command"}. Run 'plannotator t3 --help'.`
+    );
+  }
+  const parsed = parseFlags(rest, command);
+  const { flags } = parsed;
+  const url = flags.get("--url");
+  if (!hasValue(url)) {
+    throw new Error(
+      "--url is required; copy the MCP URL from T3 Settings → Connections."
+    );
+  }
+  const thread = flags.get("--thread");
+  if ((command === "login" || command === "logout") && hasValue(thread)) {
+    throw new Error(
+      `${command === "login" ? "Login authorizes" : "Logout forgets"} an environment; it takes no --thread.`
+    );
+  }
+  if (command !== "login" && command !== "logout") {
+    if (!hasValue(thread)) {
+      throw new Error(
+        "--thread is required; use the current T3 conversation's explicit ID."
+      );
+    }
+    validateThreadId(thread);
+  }
+  const review = parseReview(command, parsed);
   const dataDir = flags.get("--data-dir");
   const executable = flags.get("--plannotator");
   return {
@@ -174,8 +190,10 @@ export const runT3Command = async (
   const input = parseT3Args(args);
   const options: AdapterOptions = {
     endpoint: input.endpoint,
-    dataDir: input.dataDir ? resolve(input.dataDir) : getPlannotatorDataDir(),
-    command: input.executable ? [input.executable] : selfCommand,
+    dataDir: hasValue(input.dataDir)
+      ? resolve(input.dataDir)
+      : getPlannotatorDataDir(),
+    command: hasValue(input.executable) ? [input.executable] : selfCommand,
     workerCommand: [...selfCommand, "t3"],
   };
   if (input.command === "login") {
@@ -191,8 +209,9 @@ export const runT3Command = async (
     );
   } else if (input.command === "logout") {
     const stopped = await stopT3Workers(options.dataDir, options.endpoint.href);
-    const stuck = stopped.filter((worker) => worker.state === "still_running");
-    const firstStuck = stuck[0];
+    const firstStuck = stopped.find(
+      (worker) => worker.state === "still_running"
+    );
     if (firstStuck) {
       throw new Error(
         `A T3 companion (pid ${firstStuck.entry.pid}) did not stop; the saved grant was kept. Run logout again.`
@@ -219,15 +238,23 @@ export const runT3Command = async (
       ].join("\n")
     );
   } else if (input.command === "serve") {
-    await serveDaemon(options, input.thread!);
+    await serveDaemon(options, required(input.thread));
   } else if (input.command === "status" || input.command === "stop") {
     console.log(
       JSON.stringify(
-        await daemonStatus(options, input.thread!, input.command === "stop")
+        await daemonStatus(
+          options,
+          required(input.thread),
+          input.command === "stop"
+        )
       )
     );
   } else {
-    const answer = await callDaemon(options, input.thread!, input.review!);
+    const answer = await callDaemon(
+      options,
+      required(input.thread),
+      required(input.review)
+    );
     if (answer.isError) {
       throw new TypeError(answer.text);
     }

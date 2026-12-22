@@ -1,5 +1,6 @@
 import * as z from "zod";
 
+import { attempts, inOrder } from "./required";
 import type { T3Rpc } from "./t3-client";
 
 const projectsPage = z.object({
@@ -40,6 +41,54 @@ export const claudeToolItemId = (toolId: string): string => {
   return `turn-item:provider:claudeAgent:native-item:${encodeURIComponent(toolId)}`;
 };
 
+const checkOwner = async (
+  rpc: T3Rpc,
+  project: z.infer<typeof projectsPage>["projects"][number],
+  candidate: { threadId: string },
+  itemId: string,
+  signal?: AbortSignal
+): Promise<HookThread | undefined> => {
+  let raw: unknown;
+  try {
+    raw = await rpc.call(
+      "t3_thread_read",
+      {
+        threadId: candidate.threadId,
+        view: "activity",
+        itemId,
+        limit: 1,
+      },
+      signal
+    );
+  } catch (error) {
+    if (signal?.aborted === true) {
+      throw error;
+    }
+    return undefined;
+  }
+  const activity = activityPage.parse(raw);
+  if (
+    activity.thread.threadId !== candidate.threadId ||
+    activity.thread.projectId !== project.id ||
+    activity.thread.archived
+  ) {
+    return undefined;
+  }
+  const ownsCall = activity.items.some(
+    (item) =>
+      item.itemId === itemId &&
+      item.sourceThreadId === candidate.threadId &&
+      item.visibility === "local" &&
+      item.status === "running"
+  );
+  if (ownsCall) {
+    return {
+      thread: candidate.threadId,
+      cwd: activity.thread.worktreePath ?? project.workspaceRoot,
+    };
+  }
+  return undefined;
+};
 export const findHookThread = async (
   rpc: T3Rpc,
   toolId: string,
@@ -48,7 +97,7 @@ export const findHookThread = async (
   const itemId = claudeToolItemId(toolId);
   const matches: HookThread[] = [];
   let projectCursor: number | undefined;
-  for (let projectPages = 0; projectPages < 100; projectPages += 1) {
+  for await (const projectPages of attempts((index) => index < 100)) {
     const projects = projectsPage.parse(
       await rpc.call(
         "t3_project_list",
@@ -59,9 +108,9 @@ export const findHookThread = async (
         signal
       )
     );
-    for (const project of projects.projects) {
+    for await (const project of inOrder(projects.projects)) {
       let threadCursor: number | undefined;
-      for (let threadPages = 0; threadPages < 100; threadPages += 1) {
+      for await (const threadPages of attempts((index) => index < 100)) {
         const threads = threadsPage.parse(
           await rpc.call(
             "t3_thread_list",
@@ -81,45 +130,16 @@ export const findHookThread = async (
             signal
           )
         );
-        for (const candidate of threads.threads) {
-          let raw: unknown;
-          try {
-            raw = await rpc.call(
-              "t3_thread_read",
-              {
-                threadId: candidate.threadId,
-                view: "activity",
-                itemId,
-                limit: 1,
-              },
-              signal
-            );
-          } catch (error) {
-            if (signal?.aborted) {
-              throw error;
-            }
-            continue;
-          }
-          const activity = activityPage.parse(raw);
-          if (
-            activity.thread.threadId !== candidate.threadId ||
-            activity.thread.projectId !== project.id ||
-            activity.thread.archived
-          ) {
-            continue;
-          }
-          const ownsCall = activity.items.some(
-            (item) =>
-              item.itemId === itemId &&
-              item.sourceThreadId === candidate.threadId &&
-              item.visibility === "local" &&
-              item.status === "running"
+        for await (const candidate of inOrder(threads.threads)) {
+          const match = await checkOwner(
+            rpc,
+            project,
+            candidate,
+            itemId,
+            signal
           );
-          if (ownsCall) {
-            matches.push({
-              thread: candidate.threadId,
-              cwd: activity.thread.worktreePath ?? project.workspaceRoot,
-            });
+          if (match) {
+            matches.push(match);
           }
         }
         if (threads.nextCursor === null) {

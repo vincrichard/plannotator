@@ -1,3 +1,32 @@
+import type {
+  InboxDecisionDraft,
+  InboxQuestion,
+  InboxQuestionFacts,
+  InboxQuestionRecord,
+  InboxQuestionState,
+  InboxQuestionSummary,
+} from "./inbox-types";
+import { resolveReferenceLinks } from "./markdown-structure";
+import { hasValue } from "./project.ts";
+// The grapheme-safe cuts, re-exported here: core's export map is checked against the published package, and the Inbox is what uses them.
+import type {
+  QuestionAnswer,
+  QuestionChoice,
+  QuestionExportItem,
+  QuestionKind,
+} from "./question-block";
+import {
+  canonicalQuestionAnswer,
+  findQuestionBlocks,
+  formatQuestionAnswersSection,
+  isQuestionAnswerEmpty,
+  isQuestionAnswered,
+  capQuestionPrompt,
+  MAX_QUESTION_PROMPT_CHARS,
+  parseQuestionAnswer,
+  parseQuestionBlock,
+  questionChoicesNeedCanonicalLabels,
+} from "./question-block";
 /**
  * Plannotator Inbox: question blocks in a message, their derived state, the
  * person's picks, and the reply text a Send writes.
@@ -22,37 +51,9 @@
  *
  * Pure: no I/O, no clock unless passed in. Never throws on any input.
  */
-
-import { resolveReferenceLinks } from "./markdown-structure";
 import { cutText } from "./text-cut";
-// The grapheme-safe cuts, re-exported here: core's export map is checked against the published package, and the Inbox is what uses them.
+
 export { cutText, sliceText } from "./text-cut";
-import type {
-  InboxDecisionDraft,
-  InboxQuestion,
-  InboxQuestionFacts,
-  InboxQuestionRecord,
-  InboxQuestionState,
-  InboxQuestionSummary,
-} from "./inbox-types";
-import {
-  canonicalQuestionAnswer,
-  findQuestionBlocks,
-  formatQuestionAnswersSection,
-  isQuestionAnswerEmpty,
-  isQuestionAnswered,
-  capQuestionPrompt,
-  MAX_QUESTION_PROMPT_CHARS,
-  parseQuestionAnswer,
-  parseQuestionBlock,
-  questionChoicesNeedCanonicalLabels,
-} from "./question-block";
-import type {
-  QuestionAnswer,
-  QuestionChoice,
-  QuestionExportItem,
-  QuestionKind,
-} from "./question-block";
 
 /** One question block of a message body, in block order. */
 export interface ParsedInboxQuestion {
@@ -68,8 +69,8 @@ export interface ParsedInboxQuestion {
   replaces: string[];
 }
 
-const STOPPED_RE = /^stopped\s*:\s*(.*)$/iu;
-const HOLDS_UP_RE = /^holds up\s*:\s*(.*)$/iu;
+const STOPPED_RE = /^stopped\s*:\s*(?<reason>.*)$/iu;
+const HOLDS_UP_RE = /^holds up\s*:\s*(?<reason>.*)$/iu;
 const CLOSE_RE = /^\s*:::\s*$/u;
 
 /**
@@ -117,7 +118,7 @@ export const parseInboxQuestionBlocks = (
           settled: choice.settled,
         })),
         aliases: parsed.choices.map((choice) =>
-          choice.aliases?.length ? [...choice.aliases] : null
+          hasValue(choice.aliases?.length) ? [...choice.aliases] : null
         ),
         recommendation: parsed.recommendation ?? null,
         suggested_text: parsed.suggestedText ?? null,
@@ -155,10 +156,12 @@ export const isNegativeWaitValue = (value: string): boolean =>
  * there is no stop; bare-negative `Holds up:` entries are dropped. The lines
  * stay in the context either way.
  */
-function waitsOf(context: string): {
+const waitsOf = (
+  context: string
+): {
   stopped: string | null;
   holds_up: string[];
-} {
+} => {
   let stopped: string | null = null;
   let sawStopped = false;
   let holdsUp: string[] | null = null;
@@ -186,7 +189,7 @@ function waitsOf(context: string): {
     }
   }
   return { stopped, holds_up: holdsUp ?? [] };
-}
+};
 
 /**
  * Derived, never stored: superseded when an agent replaced or withdrew it,
@@ -279,7 +282,7 @@ export const toInboxQuestion = (
 // ─────────────────────────────── Superseding ───────────────────────────────
 
 const SUPERSEDE_REF_RE =
-  /^(msg_[0-9A-HJKMNP-TV-Z]{26})(?:\/(q-[0-9a-f]{8}(?:-\d{1,3})?))?$/u;
+  /^(?<messageId>msg_[0-9A-HJKMNP-TV-Z]{26})(?:\/(?<questionId>q-[0-9a-f]{8}(?:-\d{1,3})?))?$/u;
 
 /**
  * One id an agent supersedes with (send_message's `supersedes`, or a token of
@@ -293,7 +296,7 @@ export const parseInboxSupersedeRef = (
     return null;
   }
   const match = SUPERSEDE_REF_RE.exec(value.trim());
-  if (!match?.[1]) {
+  if (!hasValue(match?.[1])) {
     return null;
   }
   return { message_id: match[1], key: match[2] ?? null };
@@ -332,9 +335,7 @@ export const summarizeInboxQuestions = (
         holdsUp.push(name);
       }
     }
-    if (prompt === null) {
-      prompt = q.prompt;
-    }
+    prompt ??= q.prompt;
   }
   return { open, picked, stopped, holds_up: holdsUp, prompt };
 };
@@ -485,9 +486,12 @@ export const composeInboxReplyBody = (input: {
     if (isQuestionAnswerEmpty(a)) {
       continue;
     }
-    if (isQuestionAnswered(a) || (settled.has(a.key) && !a.skipped)) {
+    if (
+      isQuestionAnswered(a) ||
+      (settled.has(a.key) && !(a.skipped === true))
+    ) {
       answered += 1;
-    } else if (a.skipped) {
+    } else if (a.skipped === true) {
       skipped += 1;
     }
   }
@@ -495,7 +499,7 @@ export const composeInboxReplyBody = (input: {
   // A superseded question is neither answered nor "Unanswered": the agent
   // withdrew it. The others keep their numbers ("Q2" stays the card's 2).
   const items = [...input.questions]
-    .sort((a, b) => a.position - b.position)
+    .toSorted((a, b) => a.position - b.position)
     .map((q, i) => (q.superseded_by ? null : exportItem(q, i + 1)))
     .filter((item): item is QuestionExportItem => item !== null);
   const section =
@@ -524,9 +528,9 @@ export const composeInboxReplyBody = (input: {
  * waiting on the person. `INBOX_STILL_OPEN_LINE` matches it, so the window
  * can tell it from the person's own words.
  */
-export function inboxStillOpenLine(
+export const inboxStillOpenLine = (
   questions: readonly InboxQuestionRecord[]
-): string {
+): string => {
   const states = questions.map((q) => inboxQuestionState(q, false));
   const open = states.filter((s) => s === "open" || s === "picked").length;
   if (open === 0) {
@@ -540,7 +544,7 @@ export function inboxStillOpenLine(
     return "No question answered yet; it is still open. Don't re-ask it; the person will answer in the Inbox.";
   }
   return `No questions answered yet; all ${open} are still open. Don't re-ask them; the person will answer in the Inbox.`;
-}
+};
 
 /** Matches `inboxStillOpenLine`'s line (one line of a reply body). */
 export const INBOX_STILL_OPEN_LINE =
@@ -554,7 +558,7 @@ const questionsWord = (n: number): string =>
  * "Answered 1 question, skipped 2." A skip is not an answer, so a Send of
  * skips alone never opens with "Answered".
  */
-function replySentence(answered: number, skipped: number): string {
+const replySentence = (answered: number, skipped: number): string => {
   if (answered > 0 && skipped > 0) {
     return `Answered ${questionsWord(answered)}, skipped ${skipped}.`;
   }
@@ -565,7 +569,7 @@ function replySentence(answered: number, skipped: number): string {
     return `Skipped ${questionsWord(skipped)}.`;
   }
   return "";
-}
+};
 
 /**
  * A skip the Inbox writes for the person: a Send's for a question it left
@@ -599,7 +603,7 @@ export const composeInboxSetAsideBody = (
   questions: readonly Pick<InboxQuestionRecord, "position" | "prompt">[]
 ): string => {
   const lines = [...questions]
-    .sort((a, b) => a.position - b.position)
+    .toSorted((a, b) => a.position - b.position)
     .map(
       (q) => `- Q${q.position + 1}. ${q.prompt.replaceAll(/\s+/gu, " ").trim()}`
     );
@@ -624,7 +628,7 @@ export const composeInboxReopenedBody = (
   questions: readonly Pick<InboxQuestionRecord, "position" | "prompt">[]
 ): string => {
   const lines = [...questions]
-    .sort((a, b) => a.position - b.position)
+    .toSorted((a, b) => a.position - b.position)
     .map(
       (q) => `- Q${q.position + 1}. ${q.prompt.replaceAll(/\s+/gu, " ").trim()}`
     );
@@ -650,7 +654,7 @@ export const deriveInboxSubject = (
   questions: readonly Pick<ParsedInboxQuestion, "prompt">[]
 ): string | null => {
   const pick = questions[0]?.prompt ?? firstLine(body);
-  if (!pick) {
+  if (!hasValue(pick)) {
     return null;
   }
   const plain = pick
@@ -665,7 +669,7 @@ export const deriveInboxSubject = (
   return cutText(plain, SUBJECT_MAX);
 };
 
-function firstLine(body: string): string | null {
+const firstLine = (body: string): string | null => {
   for (const raw of body.split("\n")) {
     const line = raw.trim();
     if (line && !line.startsWith(":::") && !line.startsWith("```")) {
@@ -673,7 +677,7 @@ function firstLine(body: string): string | null {
     }
   }
   return null;
-}
+};
 
 // ─────────────────────── Decisions drafted from an answer (step 3) ───────────────────────
 //
@@ -704,13 +708,13 @@ const joinWords = (parts: readonly string[]): string => {
 export const draftInboxDecisionText = (
   answer: Pick<QuestionAnswer, "selected" | "other" | "text" | "skipped"> | null
 ): string | null => {
-  if (!answer || answer.skipped) {
+  if (!answer || answer.skipped === true) {
     return null;
   }
   const parts = [
     ...answer.selected,
-    ...(answer.other ? [answer.other] : []),
-    ...(answer.text ? [answer.text] : []),
+    ...(hasValue(answer.other) ? [answer.other] : []),
+    ...(hasValue(answer.text) ? [answer.text] : []),
   ]
     .map(oneDecisionLine)
     .filter((part) => part !== "");
@@ -734,11 +738,9 @@ export const draftInboxDecisionReason = (
  * switch when they touched it, else on exactly when the block says
  * `Decision: when answered`.
  */
-export function inboxDecisionRecording(
+export const inboxDecisionRecording = (
   record: Pick<InboxQuestionRecord, "decision_recording" | "decision_on_answer">
-): boolean {
-  return record.decision_recording ?? record.decision_on_answer;
-}
+): boolean => record.decision_recording ?? record.decision_on_answer;
 
 /**
  * The words a decision from this answer records: the card's edits where the
@@ -754,11 +756,12 @@ export const inboxDecisionWords = (input: {
   askerName: string;
   draft: InboxDecisionDraft | null | undefined;
 }): { text: string | null; reason: string } => {
-  const edited = input.draft?.text?.trim() || null;
+  const edited = (input.draft?.text?.trim() ?? "") || null;
   return {
-    text: input.answer?.skipped
-      ? null
-      : (edited ?? draftInboxDecisionText(input.answer)),
+    text:
+      input.answer?.skipped === true
+        ? null
+        : (edited ?? draftInboxDecisionText(input.answer)),
     reason:
       input.draft?.reason ??
       draftInboxDecisionReason(input.askerName, input.prompt),

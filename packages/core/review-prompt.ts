@@ -1,12 +1,3 @@
-/**
- * Pure, browser-safe prompt context shared by the review-agent and guide
- * prompt builders: the per-diff-type "what to review / how to inspect it"
- * instruction and the multi-repo workspace context lines. Moved here from
- * packages/server/agent-review-message.ts (which re-exports every name) so
- * @plannotator/core/guide-prompt can build Plannotator's exact guide user
- * message in any runtime. Zero dependencies beyond ./diff-type.
- */
-
 import {
   JJ_TRUNK_REVSET,
   jjCommitRevset,
@@ -15,7 +6,16 @@ import {
   parseJjCommitDiffType,
   parseWorktreeDiffType,
 } from "./diff-type";
+/**
+ * Pure, browser-safe prompt context shared by the review-agent and guide
+ * prompt builders: the per-diff-type "what to review / how to inspect it"
+ * instruction and the multi-repo workspace context lines. Moved here from
+ * packages/server/agent-review-message.ts (which re-exports every name) so
+ * @plannotator/core/guide-prompt can build Plannotator's exact guide user
+ * message in any runtime. Zero dependencies beyond ./diff-type.
+ */
 import type { DiffType } from "./diff-type";
+import { hasValue } from "./project.ts";
 
 export type WorkspaceChildVcsType = "git" | "gitbutler" | "jj";
 
@@ -48,7 +48,7 @@ export const buildWorkspacePromptContextLines = (
           .map((repo) => {
             const status = repo.changed ? "changed" : "failed";
             const details = [repo.vcsType, status].filter(Boolean).join(", ");
-            return `- ${repo.label}/${details ? ` [${details}]` : ""} -> ${repo.cwd}${repo.gitRef ? ` (${repo.gitRef})` : ""}${repo.error ? ` - ${repo.changed ? "warning" : "error"}: ${repo.error}` : ""}`;
+            return `- ${repo.label}/${details ? ` [${details}]` : ""} -> ${repo.cwd}${hasValue(repo.gitRef) ? ` (${repo.gitRef})` : ""}${hasValue(repo.error) ? ` - ${repo.changed ? "warning" : "error"}: ${repo.error}` : ""}`;
           })
           .join("\n")
       : "- No changed child repositories were detected.";
@@ -62,7 +62,7 @@ export const buildWorkspacePromptContextLines = (
     "For surrounding context, read and search files by their folder-prefixed paths (such as `api/src/file.ts`) from the workspace root.",
   ];
 
-  if (options.includeReportingInstruction) {
+  if (options.includeReportingInstruction === true) {
     lines.push(
       "When reporting findings, the file path must exactly match the path shown in the diff.",
       "Use the child repo prefix, such as `api/src/file.ts` or `web/src/file.ts`.",
@@ -103,6 +103,12 @@ export const getLocalDiffInstruction = (
     };
   }
 
+  return describeLocalDiff(effectiveDiffType, defaultBranch);
+};
+const describeLocalDiff = (
+  effectiveDiffType: string,
+  defaultBranch?: string
+): LocalDiffInstruction | null => {
   switch (effectiveDiffType) {
     case "local-vs-remote": {
       return {
@@ -113,7 +119,7 @@ export const getLocalDiffInstruction = (
       };
     }
     case "since-base": {
-      const base = defaultBranch || "main";
+      const base = (defaultBranch ?? "") || "main";
       return {
         target: `all changes since the merge-base with '${base}' — committed, uncommitted, and untracked; the full set a PR would show once it is all committed and pushed`,
         inspect: `First find the common ancestor with \`git merge-base ${base} HEAD\`, then run \`git diff <merge-base>\` (no right-hand ref — it compares against the working tree) to inspect committed + uncommitted changes. That diff does NOT include untracked files, so also list them with \`git status --porcelain\` (or \`git ls-files --others --exclude-standard\`) and read each new file directly — they are part of this review.`,
@@ -146,14 +152,14 @@ export const getLocalDiffInstruction = (
       };
     }
     case "branch": {
-      const base = defaultBranch || "main";
+      const base = (defaultBranch ?? "") || "main";
       return {
         target: `the code changes against the base branch '${base}'`,
         inspect: `Run \`git diff ${base}..HEAD\` to inspect the changes.`,
       };
     }
     case "merge-base": {
-      const base = defaultBranch || "main";
+      const base = (defaultBranch ?? "") || "main";
       return {
         target: `the PR-style diff against base '${base}'`,
         inspect: `First find the common ancestor with \`git merge-base ${base} HEAD\`, then run \`git diff <merge-base>..HEAD\` using that commit to inspect only the changes introduced on this branch (matches GitHub's PR view).`,
@@ -166,6 +172,16 @@ export const getLocalDiffInstruction = (
           "All files are shown as additions, diffed against an empty tree.",
       };
     }
+    default: {
+      return describeJjDiff(effectiveDiffType, defaultBranch);
+    }
+  }
+};
+const describeJjDiff = (
+  effectiveDiffType: string,
+  defaultBranch?: string
+): LocalDiffInstruction | null => {
+  switch (effectiveDiffType) {
     case "jj-current": {
       return {
         target: "the current JJ change",
@@ -179,7 +195,7 @@ export const getLocalDiffInstruction = (
       };
     }
     case "jj-line": {
-      const base = defaultBranch || JJ_TRUNK_REVSET;
+      const base = (defaultBranch ?? "") || JJ_TRUNK_REVSET;
       const baseRevset = jjLineBaseRevset(base);
       return {
         target: `the JJ line of work against \`${base}\``,
@@ -187,7 +203,7 @@ export const getLocalDiffInstruction = (
       };
     }
     case "jj-evolog": {
-      const fromRev = defaultBranch || "<previous-evolog-commit>";
+      const fromRev = (defaultBranch ?? "") || "<previous-evolog-commit>";
       return {
         target: "what changed between two evolutions of the current JJ change",
         inspect: `Run \`jj diff --git --from ${shellQuote(fromRev)} --to @\` to inspect the changes (shows what was amended since the selected prior evolution).`,
@@ -206,11 +222,10 @@ export const getLocalDiffInstruction = (
   }
 };
 
-function normalizeLocalDiffType(diffType: DiffType): string {
+const normalizeLocalDiffType = (diffType: DiffType): string => {
   const worktree = parseWorktreeDiffType(diffType);
   return worktree?.subType ?? diffType;
-}
+};
 
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
+const shellQuote = (value: string): string =>
+  `'${value.replaceAll("'", "'\\''")}'`;

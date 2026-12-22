@@ -13,6 +13,7 @@ import {
 import type { DiffFile } from "./diff-files";
 import { carryLines, parsePatchHunks, trimFilePatch } from "./patch-hunks";
 import type { LineRun, PatchHunk } from "./patch-hunks";
+import { required, hasValue } from "./project.ts";
 
 /** One file of one diff in the patch. */
 export interface PatchSection {
@@ -51,7 +52,7 @@ export const describePatchFiles = (files: DiffFile[]): PatchSections => {
       const writer = writers.get(formerPath(file));
       return describeSection(
         file,
-        writer?.sameContent
+        writer?.sameContent === true
           ? writer.from
           : {
               ...(writer === undefined ? {} : { writer }),
@@ -61,7 +62,10 @@ export const describePatchFiles = (files: DiffFile[]): PatchSections => {
     });
     // A name that is gone says nothing about a file that has it later.
     for (const { file } of sections) {
-      if (file.status === "deleted" || (file.oldPath && !isCopiedFile(file))) {
+      if (
+        file.status === "deleted" ||
+        (hasValue(file.oldPath) && !isCopiedFile(file))
+      ) {
         writers.delete(formerPath(file));
       }
     }
@@ -76,7 +80,7 @@ export const describePatchFiles = (files: DiffFile[]): PatchSections => {
   const owners = new Map(
     [...patchFileOwners(files, diffs)].map(([path, file]) => [
       path,
-      sectionOf.get(file)!,
+      required(sectionOf.get(file)),
     ])
   );
   return { all, owners };
@@ -104,14 +108,14 @@ export const shownLines = (section: PatchSection): LineRun[] => {
   }
   let changes: PatchHunk[][] = [];
   let left: string | null | undefined;
-  for (const { blobs, hunks, sameContent } of steps.reverse()) {
+  for (const { blobs, hunks, sameContent } of steps.toReversed()) {
     if (sameContent) {
       continue;
     }
     // Another version came in between, or the change itself is not shown.
     if (
       !hunks.length ||
-      (left && blobs?.old && !isSameBlobId(left, blobs.old))
+      (hasValue(left) && hasValue(blobs?.old) && !isSameBlobId(left, blobs.old))
     ) {
       changes = [];
     }
@@ -125,15 +129,18 @@ export const shownLines = (section: PatchSection): LineRun[] => {
 
 /** The name a file had before its section. */
 const formerPath = (file: DiffFile) => file.oldPath ?? file.path;
+const id = (value: string) => (/^0+$/u.test(value) ? null : value);
 
-function describeSection(
+const describeSection = (
   file: DiffFile,
   from: PatchSection["from"]
-): PatchSection {
+): PatchSection => {
   const header = patchFileHeader(file.patch).join("\n");
   const index =
-    /^index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})(?: (\d+))?$/mu.exec(header);
-  const id = (value: string) => (/^0+$/u.test(value) ? null : value);
+    /^index (?<before>[0-9a-f]{4,64})\.\.(?<after>[0-9a-f]{4,64})(?: (?<mode>\d+))?$/mu.exec(
+      header
+    );
+
   const hunks = parsePatchHunks(file.patch);
   const isBinary =
     !hunks.length &&
@@ -142,8 +149,8 @@ function describeSection(
     file,
     hunks,
     blobs: index && {
-      old: file.status === "added" ? null : id(index[1]!),
-      new: file.status === "deleted" ? null : id(index[2]!),
+      old: file.status === "added" ? null : id(required(index[1])),
+      new: file.status === "deleted" ? null : id(required(index[2])),
     },
     sameContent:
       !index &&
@@ -157,4 +164,4 @@ function describeSection(
       /^(?:new|deleted) file mode 160000$/mu.test(header),
     from,
   };
-}
+};

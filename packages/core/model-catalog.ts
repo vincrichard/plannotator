@@ -1,3 +1,4 @@
+import { required, hasValue } from "./ai-context.ts";
 /**
  * Model catalogs — the per-provider model lists every picker (Ask AI and the
  * review / Guided Review / Code Tour launchers) reads.
@@ -123,7 +124,9 @@ export const PI_SESSION_SCOPED_THINKING_VERSION = "0.84.3";
 const parseVersionTriple = (
   version: string
 ): [number, number, number] | undefined => {
-  const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(version.trim());
+  const match = /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)/u.exec(
+    version.trim()
+  );
   return match
     ? [Number(match[1]), Number(match[2]), Number(match[3])]
     : undefined;
@@ -137,8 +140,10 @@ const parseVersionTriple = (
 export const piThinkingLevelsSupported = (
   version: string | undefined
 ): boolean => {
-  const actual = version ? parseVersionTriple(version) : undefined;
-  const minimum = parseVersionTriple(PI_SESSION_SCOPED_THINKING_VERSION)!;
+  const actual = hasValue(version) ? parseVersionTriple(version) : undefined;
+  const minimum = required(
+    parseVersionTriple(PI_SESSION_SCOPED_THINKING_VERSION)
+  );
   if (!actual) {
     return false;
   }
@@ -164,7 +169,7 @@ export const piSupportedThinkingLevels = (
   reasoning: boolean | undefined,
   thinkingLevelMap?: Readonly<Record<string, string | null | undefined>> | null
 ): string[] => {
-  if (!reasoning) {
+  if (!(reasoning === true)) {
     return [];
   }
   return PI_THINKING_LEVELS.filter((level) => {
@@ -199,16 +204,16 @@ export interface PiRpcModel {
  * is sent.
  */
 export const piCatalogFromRpc = (
-  rows: readonly PiRpcModel[],
+  rows: readonly (PiRpcModel | null)[],
   toolVersion: string | undefined
 ): CatalogModel[] => {
   const valid = rows.filter(
-    (m) =>
-      m &&
+    (m): m is PiRpcModel =>
+      m !== null &&
       typeof m.provider === "string" &&
-      m.provider &&
+      m.provider.length > 0 &&
       typeof m.id === "string" &&
-      m.id
+      m.id.length > 0
   );
   const withLevels = piThinkingLevelsSupported(toolVersion);
   const labelOf = (m: PiRpcModel) =>
@@ -245,7 +250,7 @@ export const cliVersionFrom = (
   const lines = (text ?? "").split(/\r?\n/u).filter((l) => l.trim());
   const line =
     (toolLine && lines.find((l) => toolLine.test(l))) ?? lines[0] ?? "";
-  return /\b(\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.]{1,24})?)(?![0-9A-Za-z.-])/u.exec(
+  return /\b(?<version>\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.]{1,24})?)(?![0-9A-Za-z.-])/u.exec(
     line
   )?.[1];
 };
@@ -286,13 +291,13 @@ export const claudeModelVersion = (
   resolvedId: string | undefined
 ): string | undefined => {
   const match =
-    /^claude-(?:opus|sonnet|fable|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/u.exec(
+    /^claude-(?:opus|sonnet|fable|haiku)-(?<major>\d+)(?:-(?<minor>\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/u.exec(
       resolvedId ?? ""
     );
   if (!match) {
     return undefined;
   }
-  return match[2] ? `${match[1]}.${match[2]}` : match[1];
+  return hasValue(match[2]) ? `${match[1]}.${match[2]}` : match[1];
 };
 
 /**
@@ -308,35 +313,35 @@ const aliasLabel = (
   fallbackVersion?: string
 ): string | undefined => {
   const family = CLAUDE_FAMILIES.find((f) => id === f || id === `${f}${ONE_M}`);
-  if (!family) {
+  if (!hasValue(family)) {
     return undefined;
   }
   const version = claudeModelVersion(resolvedId) ?? fallbackVersion;
-  return `${titleCase(family)}${version ? ` ${version}` : ""}${isOneM(id) ? " 1M" : ""} (latest)`;
+  return `${titleCase(family)}${hasValue(version) ? ` ${version}` : ""}${isOneM(id) ? " 1M" : ""} (latest)`;
 };
 
 /** Aliases the claude CLI always accepts; a discovered catalog always offers them. */
-const CORE_CLAUDE_ALIASES = ["opus", "sonnet", "haiku"];
+const CORE_CLAUDE_ALIASES = new Set(["opus", "sonnet", "haiku"]);
 
 /** The family and version the SDK's `default` row points at: its resolvedModel, else its description. */
 const defaultRowTarget = (
   info: ClaudeSdkModelInfo
 ): { family: string; version?: string } | undefined => {
-  const family = info.resolvedModel
+  const family = hasValue(info.resolvedModel)
     ? claudeFamily(info.resolvedModel)
     : undefined;
-  if (family) {
+  if (hasValue(family)) {
     const version = claudeModelVersion(info.resolvedModel);
     return { family, ...(version === undefined ? {} : { version }) };
   }
   // Older CLIs: "Use the default model (currently Opus 4.7 (1M context))", no resolvedModel.
   // A number followed by `M` or more digits is a context size ("Opus 1M context"), not a version.
   const match =
-    /\b(opus|sonnet|fable|haiku)\b(?:\s+(\d+(?:\.\d+)?)(?![\d.]|\s*M\b))?/iu.exec(
+    /\b(?<family>opus|sonnet|fable|haiku)\b(?:\s+(?<version>\d+(?:\.\d+)?)(?![\d.]|\s*M\b))?/iu.exec(
       info.description ?? ""
     );
   const matchedFamily = match?.[1];
-  return matchedFamily
+  return match && hasValue(matchedFamily)
     ? {
         family: matchedFamily.toLowerCase(),
         ...(match[2] === undefined ? {} : { version: match[2] }),
@@ -358,8 +363,37 @@ const defaultRowTarget = (
  * and its support from the static fallback. `sonnet` is the default pick (Ask
  * AI's historical default).
  */
+const claudeRow = (info: ClaudeSdkModelInfo): CatalogModel => {
+  // Older Claude Code put the model name before ' · ' in `description`
+  // ("Fable 5.1 · Most capable…"); 2.1.282+ puts it in `displayName` and
+  // leaves `description` as a tagline only, so a description with no ' · '
+  // must never become the label.
+  const desc = info.description ?? "";
+  const lead =
+    (desc.includes(" · ") ? (desc.split(" · ")[0]?.trim() ?? "") : "") ||
+    (info.displayName ?? "") ||
+    info.value;
+  const efforts =
+    info.supportsEffort === false ? [] : (info.supportedEffortLevels ?? []);
+  return {
+    id: info.value,
+    label:
+      aliasLabel(info.value, info.resolvedModel) ??
+      (isOneM(info.value) && !/1M/iu.test(lead) ? `${lead} (1M)` : lead),
+    ...(hasValue(info.resolvedModel) ? { resolvedId: info.resolvedModel } : {}),
+    ...(efforts.length
+      ? {
+          reasoningEfforts: effortList(efforts),
+          ...(efforts.includes("high")
+            ? { defaultReasoningEffort: "high" }
+            : {}),
+        }
+      : {}),
+    ...(info.supportsFastMode === true ? { fastMode: true } : {}),
+  };
+};
 export const claudeCatalogFromSdk = (
-  infos: readonly ClaudeSdkModelInfo[]
+  infos: readonly (ClaudeSdkModelInfo | null)[]
 ): CatalogModel[] => {
   const rows: CatalogModel[] = [];
   let pointer: ClaudeSdkModelInfo | undefined;
@@ -371,33 +405,7 @@ export const claudeCatalogFromSdk = (
       pointer ??= info;
       continue;
     }
-    // Older Claude Code put the model name before ' · ' in `description`
-    // ("Fable 5.1 · Most capable…"); 2.1.282+ puts it in `displayName` and
-    // leaves `description` as a tagline only, so a description with no ' · '
-    // must never become the label.
-    const desc = info.description ?? "";
-    const lead =
-      (desc.includes(" · ") ? (desc.split(" · ")[0]?.trim() ?? "") : "") ||
-      info.displayName ||
-      info.value;
-    const efforts =
-      info.supportsEffort === false ? [] : (info.supportedEffortLevels ?? []);
-    rows.push({
-      id: info.value,
-      label:
-        aliasLabel(info.value, info.resolvedModel) ??
-        (isOneM(info.value) && !/1M/iu.test(lead) ? `${lead} (1M)` : lead),
-      ...(info.resolvedModel ? { resolvedId: info.resolvedModel } : {}),
-      ...(efforts.length
-        ? {
-            reasoningEfforts: effortList(efforts),
-            ...(efforts.includes("high")
-              ? { defaultReasoningEffort: "high" }
-              : {}),
-          }
-        : {}),
-      ...(info.supportsFastMode ? { fastMode: true } : {}),
-    });
+    rows.push(claudeRow(info));
   }
   if (rows.length === 0) {
     return [];
@@ -414,19 +422,16 @@ export const claudeCatalogFromSdk = (
       aliases.push({
         ...support,
         id: family,
-        label: aliasLabel(family, source.resolvedId)!,
+        label: required(aliasLabel(family, source.resolvedId)),
       });
-    } else if (
-      CORE_CLAUDE_ALIASES.includes(family) ||
-      target?.family === family
-    ) {
-      const { default: _, ...fallback } = CLAUDE_FALLBACK_MODELS.find(
-        (m) => m.id === family
-      )!;
+    } else if (CORE_CLAUDE_ALIASES.has(family) || target?.family === family) {
+      const { default: _, ...fallback } = required(
+        CLAUDE_FALLBACK_MODELS.find((m) => m.id === family)
+      );
       const version = target?.family === family ? target.version : undefined;
       aliases.push({
         ...fallback,
-        label: aliasLabel(family, undefined, version)!,
+        label: required(aliasLabel(family, undefined, version)),
       });
     }
   }
@@ -463,7 +468,7 @@ export const resolveModelChoice = (
       return covering.id;
     }
     const family = claudeFamily(saved);
-    if (family) {
+    if (hasValue(family)) {
       if (isOneM(saved) && offers(`${family}${ONE_M}`)) {
         return `${family}${ONE_M}`;
       }
@@ -475,7 +480,7 @@ export const resolveModelChoice = (
   if (preferred && offers(preferred)) {
     return preferred;
   }
-  return (models.find((m) => m.default) ?? models[0])?.id ?? saved;
+  return (models.find((m) => m.default === true) ?? models[0])?.id ?? saved;
 };
 
 /**
@@ -493,7 +498,7 @@ export const resolveEffortChoice = (
     return effort;
   }
   const efforts = model.reasoningEfforts ?? [];
-  const firstEffort = efforts[0];
+  const [firstEffort] = efforts;
   if (!firstEffort) {
     return "";
   }
@@ -509,7 +514,7 @@ export const modelSelectOptions = (
   current?: string
 ): { value: string; label: string }[] => {
   const options = models.map((m) => ({ value: m.id, label: m.label }));
-  if (current && !options.some((o) => o.value === current)) {
+  if (hasValue(current) && !options.some((o) => o.value === current)) {
     options.push({ value: current, label: current });
   }
   return options;

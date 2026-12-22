@@ -1,3 +1,4 @@
+import { hasValue } from "./project.ts";
 /**
  * Reply threading (`inReplyTo`) rules shared by every consumer: the feedback
  * export, the annotations panel, and the external-annotation ingest.
@@ -34,7 +35,7 @@ const replyTarget = <T extends ThreadableAnnotation>(
   byId: Map<string, T>
 ): string | null => {
   const target = typeof item.inReplyTo === "string" ? item.inReplyTo : null;
-  if (!target || target === item.id || !byId.has(target)) {
+  if (!hasValue(target) || target === item.id || !byId.has(target)) {
     return null;
   }
   return target;
@@ -47,8 +48,8 @@ const replyTarget = <T extends ThreadableAnnotation>(
  */
 export const resolveReplyParents = <T extends ThreadableAnnotation>(
   items: readonly T[]
-): Map<string, string | null> => {
-  const byId = new Map<string, T>();
+): Map<T["id"], string | null> => {
+  const byId = new Map<string, ThreadableAnnotation>();
   for (const item of items) {
     byId.set(item.id, item);
   }
@@ -60,9 +61,9 @@ export const resolveReplyParents = <T extends ThreadableAnnotation>(
     // Walk the chain until it reaches an already classified id, a root, or
     // an id already on this walk (a cycle). Ids on the walk are remembered
     // with their position so the cycle segment can be told from the run-in.
-    const path: T[] = [];
+    const path: ThreadableAnnotation[] = [];
     const position = new Map<string, number>();
-    let current: T | undefined = item;
+    let current: ThreadableAnnotation | undefined = item;
     let cycleStart = -1;
     while (current) {
       if (parents.has(current.id)) {
@@ -76,7 +77,7 @@ export const resolveReplyParents = <T extends ThreadableAnnotation>(
       position.set(current.id, path.length);
       path.push(current);
       const target = replyTarget(current, byId);
-      if (!target) {
+      if (!hasValue(target)) {
         parents.set(current.id, null);
         break;
       }
@@ -106,8 +107,8 @@ export const resolveThreadRootTimestamps = <
 >(
   items: readonly T[],
   parents: ReadonlyMap<string, string | null> = resolveReplyParents(items)
-): Map<string, number> => {
-  const byId = new Map<string, T>();
+): Map<T["id"], number> => {
+  const byId = new Map<string, ThreadableAnnotation & { createdA: number }>();
   for (const item of items) {
     byId.set(item.id, item);
   }
@@ -117,7 +118,8 @@ export const resolveThreadRootTimestamps = <
       continue;
     }
     const path: string[] = [];
-    let current: T | undefined = item;
+    let current: (ThreadableAnnotation & { createdA: number }) | undefined =
+      item;
     let ts: number | undefined;
     while (current) {
       const known = rootTs.get(current.id);
@@ -127,7 +129,7 @@ export const resolveThreadRootTimestamps = <
       }
       path.push(current.id);
       const parent = parents.get(current.id) ?? null;
-      if (!parent) {
+      if (!hasValue(parent)) {
         ts = current.createdA;
         break;
       }
@@ -184,7 +186,7 @@ export const validateReplyTarget = (
     seen.add(current.id);
     const next =
       typeof current.inReplyTo === "string" ? current.inReplyTo : null;
-    current = next ? byId.get(next) : undefined;
+    current = hasValue(next) ? byId.get(next) : undefined;
   }
   return null;
 };

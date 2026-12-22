@@ -3,7 +3,8 @@ import {
   StreamableHTTPClientTransport,
   UnauthorizedError,
 } from "@modelcontextprotocol/client";
-import * as z from "zod";
+
+import { isRecord, fromCallback, hasValue } from "./required";
 
 export const t3Endpoint = (value: string): URL => {
   const url = new URL(value);
@@ -27,68 +28,15 @@ export const t3Endpoint = (value: string): URL => {
   return url;
 };
 
-const timelineItem = z
-  .object({
-    position: z.number().int().nonnegative(),
-    itemId: z.string(),
-    messageId: z.string().nullable(),
-    runId: z.string().nullable(),
-    sourceThreadId: z.string(),
-    type: z.string(),
-    visibility: z.enum(["local", "inherited", "synthetic"]).optional(),
-    status: z.string(),
-    text: z.string().nullable(),
-    textTruncated: z.boolean(),
-    nextTextOffset: z.number().nullable().optional(),
-  })
-  .passthrough();
-
-const threadRead = z.object({
-  thread: z
-    .object({
-      threadId: z.string(),
-      projectId: z.string(),
-      status: z.string(),
-      activeRunId: z.string().nullable(),
-      latestRunId: z.string().nullable(),
-      itemCount: z.number().int().nonnegative(),
-      worktreePath: z.string().nullable(),
-      archived: z.boolean(),
-      pendingRequestCount: z.number(),
-    })
-    .passthrough(),
-  recentRuns: z.array(
-    z
-      .object({
-        runId: z.string(),
-        status: z.string(),
-        startedAt: z.string().nullable(),
-      })
-      .passthrough()
-  ),
-  items: z.array(timelineItem),
-  nextPosition: z.number().nullable(),
-  hasMore: z.boolean(),
-});
-
-const sentMessage = z.object({
-  threadId: z.string(),
-  messageId: z.string(),
-  runId: z.string(),
-  status: z.string(),
-  delivery: z.enum(["started", "queued", "steered", "restarted"]),
-});
-
-export type T3ThreadRead = z.infer<typeof threadRead>;
-export type T3TimelineItem = z.infer<typeof timelineItem>;
-export type T3SentMessage = z.infer<typeof sentMessage>;
+export { T3Thread, validateThreadId } from "./thread";
+export type { T3ThreadRead, T3TimelineItem, T3SentMessage } from "./thread";
 
 export interface T3Rpc {
-  call(
+  call: (
     name: string,
     args: Record<string, unknown>,
     signal?: AbortSignal
-  ): Promise<unknown>;
+  ) => Promise<unknown>;
 }
 
 /**
@@ -100,10 +48,9 @@ const isSessionRefusal = (error: unknown): boolean => {
   if (error instanceof UnauthorizedError) {
     return true;
   }
-  const status =
-    (error as { status?: unknown; data?: { status?: unknown } } | null)
-      ?.status ??
-    (error as { data?: { status?: unknown } } | null)?.data?.status;
+  const status = isRecord(error)
+    ? (error.status ?? (isRecord(error.data) ? error.data.status : undefined))
+    : undefined;
   if (status === 401 || status === 404) {
     return true;
   }
@@ -121,22 +68,31 @@ const openClient = async (
     // applies to a running worker without restarting it.
     await client.connect(
       new StreamableHTTPClientTransport(url, {
-        authProvider: { token: async () => token() },
+        authProvider: { token: async () => await Promise.resolve(token()) },
       })
     );
     return client;
   } catch (error) {
-    await client.close().catch(() => {});
+    await client.close().catch(() => {
+      /* Preserve the original error. */
+    });
     throw error;
   }
 };
 
 export class T3Client implements T3Rpc {
+  private readonly token: () => string | undefined;
+  private readonly url: URL;
+  private client: Client;
   private constructor(
-    private client: Client,
-    private readonly url: URL,
-    private readonly token: () => string | undefined
-  ) {}
+    client: Client,
+    url: URL,
+    token: () => string | undefined
+  ) {
+    this.token = token;
+    this.url = url;
+    this.client = client;
+  }
 
   static async connect(
     url: URL,
@@ -157,13 +113,15 @@ export class T3Client implements T3Rpc {
         { ...(signal === undefined ? {} : { signal }), timeout: 60_000 }
       );
     } catch (error) {
-      if (signal?.aborted || !isSessionRefusal(error)) {
+      if (signal?.aborted === true || !isSessionRefusal(error)) {
         throw error;
       }
       // After a new login the old MCP session may be refused; open a new one.
       const previous = this.client;
       this.client = await openClient(this.url, this.token);
-      void previous.close().catch(() => {});
+      void previous.close().catch(() => {
+        /* Discard the expired session. */
+      });
       result = await this.client.callTool(
         { name, arguments: args },
         { ...(signal === undefined ? {} : { signal }), timeout: 60_000 }
@@ -173,10 +131,10 @@ export class T3Client implements T3Rpc {
       .filter((block) => block.type === "text")
       .map((block) => block.text)
       .join("\n");
-    if (result.isError) {
+    if (result.isError === true) {
       throw new TypeError(`T3 ${name}: ${text || "request refused"}`);
     }
-    if (result.structuredContent) {
+    if (hasValue(result.structuredContent)) {
       return result.structuredContent;
     }
     try {
@@ -186,144 +144,8 @@ export class T3Client implements T3Rpc {
     }
   }
 
-  close(): Promise<void> {
-    return this.client.close();
-  }
-}
-
-export class T3Thread {
-  constructor(
-    readonly rpc: T3Rpc,
-    readonly id: string
-  ) {
-    if (!id.trim() || id.length > 256 || /[\s\u0000-\u001F]/u.test(id)) {
-      throw new Error("An explicit T3 thread ID is required.");
-    }
-  }
-
-  async read(
-    args: Record<string, unknown> = {},
-    signal?: AbortSignal
-  ): Promise<T3ThreadRead> {
-    const result = threadRead.parse(
-      await this.rpc.call(
-        "t3_thread_read",
-        {
-          view: "messages",
-          limit: 100,
-          runLimit: 50,
-          maxCharsPerItem: 50_000,
-          ...args,
-          threadId: this.id,
-        },
-        signal
-      )
-    );
-    if (result.thread.threadId !== this.id) {
-      throw new Error(
-        "T3 returned a different thread; the connection was refused."
-      );
-    }
-    return result;
-  }
-
-  async send(
-    text: string,
-    requestId: string,
-    signal?: AbortSignal
-  ): Promise<T3SentMessage> {
-    if (!text.trim() || text.length > 120_000) {
-      throw new Error("T3 messages must contain 1–120,000 characters.");
-    }
-    const result = sentMessage.parse(
-      await this.rpc.call(
-        "t3_thread_send",
-        {
-          threadId: this.id,
-          message: text,
-          mode: "queue",
-          clientRequestId: requestId,
-        },
-        signal
-      )
-    );
-    if (
-      result.threadId !== this.id ||
-      result.delivery === "steered" ||
-      result.delivery === "restarted"
-    ) {
-      throw new Error("T3 did not queue the message into the selected thread.");
-    }
-    return result;
-  }
-
-  async runStatus(runId: string, signal?: AbortSignal): Promise<string> {
-    const result = z
-      .object({
-        threadId: z.string(),
-        runId: z.string().nullable(),
-        status: z.string(),
-      })
-      .parse(
-        await this.rpc.call(
-          "t3_thread_wait",
-          { threadId: this.id, runId, timeoutMs: 0 },
-          signal
-        )
-      );
-    if (result.threadId !== this.id || result.runId !== runId) {
-      throw new Error("T3 returned a different question run.");
-    }
-    return result.status;
-  }
-
-  async itemsAfter(
-    position: number | undefined,
-    signal?: AbortSignal
-  ): Promise<T3ThreadRead> {
-    let page = await this.read(
-      position === undefined ? {} : { afterPosition: position },
-      signal
-    );
-    const result = { ...page, items: [...page.items] };
-    for (let count = 0; page.hasMore; count += 1) {
-      if (count >= 100 || page.nextPosition === null) {
-        throw new Error("T3 timeline pagination did not settle.");
-      }
-      const cursor = page.nextPosition;
-      page = await this.read({ afterPosition: cursor }, signal);
-      if (page.hasMore && page.nextPosition === cursor) {
-        throw new Error("T3 timeline cursor did not advance.");
-      }
-      result.items.push(...page.items);
-    }
-    return result;
-  }
-
-  async fullText(item: T3TimelineItem, signal?: AbortSignal): Promise<string> {
-    let text = item.text ?? "";
-    let current = item;
-    while (current.textTruncated) {
-      if (current.nextTextOffset == null || text.length > 2_000_000) {
-        throw new Error("T3 answer exceeds the supported read limit.");
-      }
-      const offset = current.nextTextOffset;
-      const page = await this.read(
-        { itemId: item.itemId, textOffset: offset },
-        signal
-      );
-      const next = page.items.find((part) => part.itemId === item.itemId);
-      if (
-        !next ||
-        (next.textTruncated &&
-          (next.nextTextOffset == null || next.nextTextOffset <= offset))
-      ) {
-        throw new Error("T3 truncated answer cursor did not advance.");
-      }
-      text += next.text ?? "";
-      current = next;
-    }
-    return text;
+  async close(): Promise<void> {
+    await this.client.close();
   }
 }
 
@@ -335,21 +157,25 @@ export const T3_TERMINAL = new Set([
   "rolled_back",
 ]);
 
-export const pause = (ms: number, signal?: AbortSignal): Promise<void> =>
-  new Promise((resolve, reject) => {
-    if (signal?.aborted) {
+export const pause = async (
+  ms: number,
+  signal?: AbortSignal
+): Promise<void> => {
+  await fromCallback((resolve, reject) => {
+    if (signal?.aborted === true) {
       reject(signal.reason);
       return;
     }
-    const timer = setTimeout(done, ms);
-    function done() {
+    const done = () => {
       signal?.removeEventListener("abort", abort);
       resolve();
-    }
-    function abort() {
+    };
+    const timer = setTimeout(done, ms);
+    const abort = () => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
       reject(signal?.reason);
-    }
+    };
     signal?.addEventListener("abort", abort, { once: true });
   });
+};

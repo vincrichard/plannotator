@@ -1,33 +1,41 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CodeGuideData } from "@plannotator/core/guide";
+import { required, hasValue } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { GuideView, resolveGuideSectionFiles } from "./guide-view";
 import { GuideHostProvider } from "./host";
-import type { GuideHostValue } from "./host";
+import type { GuideDiffRendererProps, GuideHostValue } from "./host";
 import type { DiffFile } from "./types";
 
-let latestCodeViewProps: Record<string, unknown>[] = [];
+let latestCodeViewProps: (GuideDiffRendererProps & Record<string, unknown>)[] =
+  [];
 /** Stand-in diff renderer: records the props the guide chain hands it. */
-const FakeDiffRenderer = (props: Record<string, unknown>) => {
+const FakeDiffRenderer = (
+  props: GuideDiffRendererProps & Record<string, unknown>
+) => {
   latestCodeViewProps.push(props);
-  const files = props.files as DiffFile[];
+  const { files } = props;
   return <div data-testid="file-code-view" data-file={files[0]?.path} />;
 };
-import { GuideView, resolveGuideSectionFiles } from "./guide-view";
 
 const hasDom = typeof document !== "undefined";
 
 class FakeIntersectionObserver {
   static latest: FakeIntersectionObserver | null = null;
 
-  private readonly callback: IntersectionObserverCallback;
+  private readonly deliver: (
+    entries: { target: Element; isIntersecting: boolean }[]
+  ) => void;
   private readonly observed = new Set<Element>();
 
-  constructor(callback: IntersectionObserverCallback) {
-    this.callback = callback;
+  constructor(
+    deliver: (entries: { target: Element; isIntersecting: boolean }[]) => void
+  ) {
+    this.deliver = deliver;
     FakeIntersectionObserver.latest = this;
   }
 
@@ -44,13 +52,7 @@ class FakeIntersectionObserver {
   };
 
   trigger(entries: { target: Element; isIntersecting: boolean }[]) {
-    const observedEntries = entries
-      .filter(({ target }) => this.observed.has(target))
-      .map(
-        ({ target, isIntersecting }) =>
-          ({ target, isIntersecting }) as IntersectionObserverEntry
-      );
-    this.callback(observedEntries, this as unknown as IntersectionObserver);
+    this.deliver(entries.filter(({ target }) => this.observed.has(target)));
   }
 }
 
@@ -107,7 +109,7 @@ const makeState = (overrides: HostOverrides = {}): GuideHostValue => {
       activeSearchMatch: allFilesActiveSearchMatch,
     }),
     revealFile: guideRevealFile,
-    onRevealFile: onGuideRevealFile,
+    ...(onGuideRevealFile && { onRevealFile: onGuideRevealFile }),
     activeSearchMatch: allFilesActiveSearchMatch,
   };
 };
@@ -115,9 +117,9 @@ const makeState = (overrides: HostOverrides = {}): GuideHostValue => {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-afterEach(async () => {
+afterEach(() => {
   if (root !== null) {
-    await act(async () => root?.unmount());
+    act(() => root?.unmount());
     root = null;
   }
   host?.remove();
@@ -136,15 +138,13 @@ const renderView = async (
     onFocusFile?: (path: string) => void;
   } = {}
 ) => {
+  const { onFocusFile } = options;
   const Harness = () => {
     const [focusedFile, setFocusedFile] = React.useState<string | null>(null);
-    const handleFocusFile = React.useCallback(
-      (path: string) => {
-        setFocusedFile(path);
-        options.onFocusFile?.(path);
-      },
-      [options.onFocusFile]
-    );
+    const handleFocusFile = React.useCallback((path: string) => {
+      setFocusedFile(path);
+      onFocusFile?.(path);
+    }, []);
     return (
       <GuideHostProvider value={options.state ?? makeState()}>
         <GuideView
@@ -153,7 +153,7 @@ const renderView = async (
           onToggleReviewed={() => {}}
           focusedFile={focusedFile}
           onFocusFile={handleFocusFile}
-          onRegenerate={options.onRegenerate}
+          {...(options.onRegenerate && { onRegenerate: options.onRegenerate })}
         />
       </GuideHostProvider>
     );
@@ -161,14 +161,15 @@ const renderView = async (
 
   // A second render inside one test replaces the previous tree instead of leaking it into document.body.
   if (root !== null) {
-    await act(async () => root?.unmount());
+    act(() => root?.unmount());
   }
   host?.remove();
   host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(required(host));
     root.render(<Harness />);
+    await Promise.resolve();
   });
 };
 
@@ -220,11 +221,11 @@ describe("Guide section layout", () => {
         })
       );
       expect(
-        host!.querySelector("[data-guide-explanation]")?.textContent
+        required(host).querySelector("[data-guide-explanation]")?.textContent
       ).toContain("Read the lifecycle first.");
-      expect(host!.querySelector("[data-guide-code]")).toBeNull();
-      expect(host!.querySelector('[role="separator"]')).toBeNull();
-      expect(host!.textContent).not.toContain("No code references");
+      expect(required(host).querySelector("[data-guide-code]")).toBeNull();
+      expect(required(host).querySelector('[role="separator"]')).toBeNull();
+      expect(required(host).textContent).not.toContain("No code references");
     }
   );
 
@@ -245,25 +246,31 @@ describe("Guide section layout", () => {
           state: makeState({ files: [makeFile("a.ts")] }),
         }
       );
-      const code = host!.querySelector("[data-guide-code]");
-      const explanation = host!.querySelector("[data-guide-explanation]");
-      const toggle = [...host!.querySelectorAll("button")].find(
-        (button) => button.textContent === "Hide file list"
-      )!;
+      const code = required(host).querySelector("[data-guide-code]");
+      const explanation = required(host).querySelector(
+        "[data-guide-explanation]"
+      );
+      const toggle = required(
+        [...required(host).querySelectorAll("button")].find(
+          (button) => button.textContent === "Hide file list"
+        )
+      );
       expect(code).not.toBeNull();
-      await act(async () => {
+      act(() => {
         toggle.click();
       });
-      expect(host!.querySelector("[data-guide-files]")).toBeNull();
-      expect(host!.querySelector('[role="separator"]')).toBeNull();
-      expect(host!.querySelector("[data-guide-code]")).toBe(code);
-      expect(host!.querySelector("[data-guide-explanation]")).toBe(explanation);
-      await act(async () => {
+      expect(required(host).querySelector("[data-guide-files]")).toBeNull();
+      expect(required(host).querySelector('[role="separator"]')).toBeNull();
+      expect(required(host).querySelector("[data-guide-code]")).toBe(code);
+      expect(required(host).querySelector("[data-guide-explanation]")).toBe(
+        explanation
+      );
+      act(() => {
         toggle.click();
       });
-      expect(host!.querySelector("[data-guide-files]")).not.toBeNull();
-      expect(host!.querySelector('[role="separator"]')).not.toBeNull();
-      expect(host!.querySelector("[data-guide-code]")).toBe(code);
+      expect(required(host).querySelector("[data-guide-files]")).not.toBeNull();
+      expect(required(host).querySelector('[role="separator"]')).not.toBeNull();
+      expect(required(host).querySelector("[data-guide-code]")).toBe(code);
     }
   );
 
@@ -282,10 +289,10 @@ describe("Guide section layout", () => {
         })
       );
       expect(
-        host!.querySelector("[data-guide-explanation]")?.textContent
+        required(host).querySelector("[data-guide-explanation]")?.textContent
       ).toContain("No code references available");
-      expect(host!.querySelector("[data-guide-code]")).toBeNull();
-      expect(host!.textContent).toContain("outdated");
+      expect(required(host).querySelector("[data-guide-code]")).toBeNull();
+      expect(required(host).textContent).toContain("outdated");
     }
   );
 });
@@ -330,14 +337,14 @@ describe("GuideView persistence affordances (#1112)", () => {
     "renders the Saved chip only when persisted, and no outdated hint either way",
     async () => {
       await renderView(makeGuide());
-      expect(host!.textContent).not.toContain("Saved");
-      expect(host!.textContent).not.toContain(
+      expect(required(host).textContent).not.toContain("Saved");
+      expect(required(host).textContent).not.toContain(
         "Generated on a different version"
       );
 
       await renderView(makeGuide({ saved: true }));
-      expect(host!.textContent).toContain("Saved");
-      expect(host!.textContent).not.toContain(
+      expect(required(host).textContent).toContain("Saved");
+      expect(required(host).textContent).not.toContain(
         "Generated on a different version"
       );
     }
@@ -352,12 +359,12 @@ describe("GuideView persistence affordances (#1112)", () => {
           regenerated += 1;
         },
       });
-      const regenerate = [...host!.querySelectorAll("button")].find(
+      const regenerate = [...required(host).querySelectorAll("button")].find(
         (button) => button.textContent === "Regenerate"
       );
       expect(regenerate).not.toBeNull();
-      await act(async () => {
-        regenerate!.click();
+      act(() => {
+        required(regenerate).click();
       });
       expect(regenerated).toBe(1);
     }
@@ -368,7 +375,7 @@ describe("GuideView persistence affordances (#1112)", () => {
     async () => {
       await renderView(makeGuide({ saved: true, moved: true }));
       expect(
-        [...host!.querySelectorAll("button")].find(
+        [...required(host).querySelectorAll("button")].find(
           (button) => button.textContent === "Regenerate"
         )
       ).toBeUndefined();
@@ -393,7 +400,7 @@ describe("GuideView section count", () => {
           files: [makeFile("a.ts"), makeFile("b.ts"), makeFile("c.ts")],
         }),
       });
-      const text = host!.textContent ?? "";
+      const text = required(host).textContent ?? "";
       expect(text).toContain("2 sections");
       expect(text).toContain("01 / 02");
       expect(text).toContain("02 / 02");
@@ -427,18 +434,20 @@ describe("GuideView per-file windowing", () => {
 
       await renderView(guide, { state: makeState({ files }) });
 
-      expect(host!.querySelectorAll("[data-guide-file-shell]")).toHaveLength(
-        250
+      expect(
+        required(host).querySelectorAll("[data-guide-file-shell]")
+      ).toHaveLength(250);
+      const mounted = required(host).querySelectorAll(
+        '[data-testid="file-code-view"]'
       );
-      const mounted = host!.querySelectorAll('[data-testid="file-code-view"]');
       expect(mounted.length).toBeGreaterThan(0);
       expect(mounted.length).toBeLessThanOrEqual(8);
       expect(
-        latestCodeViewProps.every(
-          (props) => (props.files as DiffFile[]).length === 1
-        )
+        latestCodeViewProps.every((props) => props.files.length === 1)
       ).toBe(true);
-      expect(host!.querySelectorAll("diffs-container")).toHaveLength(0);
+      expect(required(host).querySelectorAll("diffs-container")).toHaveLength(
+        0
+      );
     }
   );
 
@@ -448,7 +457,7 @@ describe("GuideView per-file windowing", () => {
       const files = Array.from({ length: 20 }, (_, index) =>
         makeFile(`src/file-${index}.ts`)
       );
-      const target = files[19];
+      const target = files.at(19);
       const guide = makeGuide({
         sections: [
           {
@@ -463,21 +472,22 @@ describe("GuideView per-file windowing", () => {
       await renderView(guide, {
         state: makeState({
           files,
-          guideRevealFile: { path: target.path, token: 7 },
+          guideRevealFile: { path: required(target).path, token: 7 },
         }),
       });
 
       const targeted = latestCodeViewProps.find(
         (props) =>
-          (props.files as DiffFile[])[0]?.path === target.path &&
-          props.fileScrollTarget != null
+          props.files[0]?.path === required(target).path &&
+          props.fileScrollTarget !== null &&
+          props.fileScrollTarget !== undefined
       );
       expect(targeted?.fileScrollTarget).toEqual({
-        filePath: target.path,
+        filePath: required(target).path,
         token: 7,
       });
       expect(
-        host!.querySelectorAll('[data-testid="file-code-view"]').length
+        required(host).querySelectorAll('[data-testid="file-code-view"]').length
       ).toBeLessThanOrEqual(8);
     }
   );
@@ -490,11 +500,11 @@ describe("GuideView per-file windowing", () => {
       const baseState = makeState({ files });
       await renderView(guide, { state: baseState });
       expect(
-        host!.querySelectorAll('[data-testid="file-code-view"]')
+        required(host).querySelectorAll('[data-testid="file-code-view"]')
       ).toHaveLength(0);
 
-      await act(async () => {
-        root!.render(
+      act(() => {
+        required(root).render(
           <GuideHostProvider
             value={makeState({
               files,
@@ -512,7 +522,7 @@ describe("GuideView per-file windowing", () => {
         );
       });
       expect(
-        host!.querySelectorAll('[data-testid="file-code-view"]')
+        required(host).querySelectorAll('[data-testid="file-code-view"]')
       ).toHaveLength(1);
     }
   );
@@ -525,16 +535,18 @@ describe("GuideView per-file windowing", () => {
       await renderView(makeGuide(), {
         state: makeState({
           files,
-          onGuideRevealFile: (path) => reveals.push(path),
+          onGuideRevealFile: (path) => {
+            reveals.push(path);
+          },
         }),
       });
 
-      const chip = host!.querySelector<HTMLButtonElement>(
+      const chip = required(host).querySelector<HTMLButtonElement>(
         'button[title^="a.ts"]'
       );
       expect(chip).not.toBeNull();
-      await act(async () => {
-        chip!.click();
+      act(() => {
+        required(chip).click();
       });
       expect(reveals).toEqual(["a.ts"]);
     }
@@ -546,10 +558,10 @@ describe("GuideView per-file windowing", () => {
       const files = Array.from({ length: 20 }, (_, index) =>
         makeFile(`src/file-${index}.ts`)
       );
-      const target = files[19];
+      const target = files.at(19);
       const match = {
-        id: `${target.path}:addition:1:0:0`,
-        filePath: target.path,
+        id: `${required(target).path}:addition:1:0:0`,
+        filePath: required(target).path,
         side: "addition" as const,
         lineNumber: 1,
         text: "new",
@@ -578,10 +590,10 @@ describe("GuideView per-file windowing", () => {
       });
 
       const targetProps = [...latestCodeViewProps]
-        .reverse()
-        .find((props) => (props.files as DiffFile[])[0]?.path === target.path);
+        .toReversed()
+        .find((props) => props.files[0]?.path === required(target).path);
       expect(targetProps?.fileScrollTarget).toEqual({
-        filePath: target.path,
+        filePath: required(target).path,
         token: 1,
       });
       expect(targetProps?.activeSearchMatch).toEqual(match);
@@ -615,9 +627,11 @@ describe("GuideView per-file windowing", () => {
         await renderView(guide, { state: makeState({ files }) });
 
         const shells = [
-          ...host!.querySelectorAll<HTMLElement>("[data-guide-file-shell]"),
+          ...required(host).querySelectorAll<HTMLElement>(
+            "[data-guide-file-shell]"
+          ),
         ];
-        shells.forEach((shell, index) => {
+        for (const [index, shell] of shells.entries()) {
           const top = index === 19 ? 100 : 5000 + index * 100;
           shell.getBoundingClientRect = () => ({
             x: 0,
@@ -630,22 +644,21 @@ describe("GuideView per-file windowing", () => {
             height: 80,
             toJSON: () => ({}),
           });
-        });
+        }
 
         await act(async () => {
           window.dispatchEvent(new Event("scroll"));
-          await new Promise((resolve) => {
-            setTimeout(resolve, 25);
-          });
+          await Bun.sleep(25);
         });
 
         expect(
-          host!.querySelector(
-            `[data-testid="file-code-view"][data-file="${files[19].path}"]`
+          required(host).querySelector(
+            `[data-testid="file-code-view"][data-file="${required(files[19]).path}"]`
           )
         ).not.toBeNull();
         expect(
-          host!.querySelectorAll('[data-testid="file-code-view"]').length
+          required(host).querySelectorAll('[data-testid="file-code-view"]')
+            .length
         ).toBeLessThanOrEqual(8);
       } finally {
         Object.defineProperty(globalThis, "IntersectionObserver", {
@@ -684,89 +697,78 @@ describe("GuideView per-file windowing", () => {
         const observer = FakeIntersectionObserver.latest;
         expect(observer).not.toBeNull();
         const shells = [
-          ...host!.querySelectorAll<HTMLElement>("[data-guide-file-shell]"),
+          ...required(host).querySelectorAll<HTMLElement>(
+            "[data-guide-file-shell]"
+          ),
         ];
         await act(async () => {
-          observer!.trigger(
+          required(observer).trigger(
             shells.map((target, index) => ({
               target,
               isIntersecting: index < 8,
             }))
           );
-          await new Promise((resolve) => {
-            setTimeout(resolve, 25);
-          });
+          await Bun.sleep(25);
         });
 
-        const focusedBefore = host!.querySelector<HTMLElement>(
-          `[data-testid="file-code-view"][data-file="${files[0].path}"]`
+        const focusedBefore = required(host).querySelector<HTMLElement>(
+          `[data-testid="file-code-view"][data-file="${required(files[0]).path}"]`
         );
         expect(focusedBefore).not.toBeNull();
 
         const fileOneProps = [...latestCodeViewProps]
-          .reverse()
-          .find(
-            (props) => (props.files as DiffFile[])[0]?.path === files[1].path
+          .toReversed()
+          .find((props) => props.files[0]?.path === required(files[1]).path);
+        act(() => {
+          required(fileOneProps).onFileCollapsedChange(
+            required(files[1]).path,
+            true
           );
-        await act(async () => {
-          (
-            fileOneProps!.onFileCollapsedChange as (
-              path: string,
-              collapsed: boolean
-            ) => void
-          )(files[1].path, true);
         });
 
         // Let the old 1.5s force-mount lease expire; only the focus pin may keep
         // file 0 alive when the observer moves the near window away.
         await act(async () => {
-          await new Promise((resolve) => {
-            setTimeout(resolve, 1550);
-          });
+          await Bun.sleep(1550);
         });
         await act(async () => {
-          observer!.trigger(
+          required(observer).trigger(
             shells.map((target, index) => ({
               target,
               isIntersecting: index >= 8 && index < 16,
             }))
           );
-          await new Promise((resolve) => {
-            setTimeout(resolve, 25);
-          });
+          await Bun.sleep(25);
         });
 
         expect(
-          host!.querySelector(
-            `[data-testid="file-code-view"][data-file="${files[0].path}"]`
+          required(host).querySelector(
+            `[data-testid="file-code-view"][data-file="${required(files[0]).path}"]`
           )
         ).toBe(focusedBefore);
         expect(
-          host!.querySelector(
-            `[data-testid="file-code-view"][data-file="${files[1].path}"]`
+          required(host).querySelector(
+            `[data-testid="file-code-view"][data-file="${required(files[1]).path}"]`
           )
         ).toBeNull();
         expect(
-          host!.querySelectorAll('[data-testid="file-code-view"]').length
+          required(host).querySelectorAll('[data-testid="file-code-view"]')
+            .length
         ).toBeLessThanOrEqual(8);
 
         await act(async () => {
-          observer!.trigger(
+          required(observer).trigger(
             shells.map((target, index) => ({
               target,
               isIntersecting: index === 1 || (index >= 8 && index < 15),
             }))
           );
-          await new Promise((resolve) => {
-            setTimeout(resolve, 25);
-          });
+          await Bun.sleep(25);
         });
 
         const remountedFileOneProps = [...latestCodeViewProps]
-          .reverse()
-          .find(
-            (props) => (props.files as DiffFile[])[0]?.path === files[1].path
-          );
+          .toReversed()
+          .find((props) => props.files[0]?.path === required(files[1]).path);
         expect(remountedFileOneProps?.mountCollapsed).toBe(true);
       } finally {
         FakeIntersectionObserver.latest = null;
@@ -792,15 +794,18 @@ describe("GuideView per-file windowing", () => {
       await renderView(guide, { state: makeState({ files }) });
 
       const codeViews = [
-        ...host!.querySelectorAll<HTMLElement>(
+        ...required(host).querySelectorAll<HTMLElement>(
           '[data-testid="file-code-view"]'
         ),
       ];
       expect(codeViews).toHaveLength(2);
-      const latestByFile = new Map<string, Record<string, unknown>>();
+      const latestByFile = new Map<
+        string,
+        GuideDiffRendererProps & Record<string, unknown>
+      >();
       for (const props of latestCodeViewProps) {
-        const path = (props.files as DiffFile[])[0]?.path;
-        if (path) {
+        const path = props.files[0]?.path;
+        if (hasValue(path)) {
           latestByFile.set(path, props);
         }
       }
@@ -809,57 +814,57 @@ describe("GuideView per-file windowing", () => {
     }
   );
 });
+const focusedGuide = (): CodeGuideData =>
+  makeGuide({
+    focused: true,
+    sections: [
+      {
+        title: "Lifecycle",
+        overview: "Start, execute, finish.",
+        diffs: Array.from({ length: 4 }, (_, i) => ({
+          id: `part-${i}`,
+          file: "large.ts",
+          summary: `Part ${i + 1}`,
+          newRange: { start: i * 250 + 1, end: Math.min((i + 1) * 250, 900) },
+        })),
+      },
+    ],
+    reviewed: [false],
+  });
+
+const addedFile = (): DiffFile => ({
+  path: "large.ts",
+  status: "added",
+  additions: 900,
+  deletions: 0,
+  patch: `diff --git a/large.ts b/large.ts\nnew file mode 100644\n--- /dev/null\n+++ b/large.ts\n@@ -0,0 +1,900 @@\n${Array.from(
+    { length: 900 },
+    (_, i) => `+line ${i + 1}`
+  ).join("\n")}\n`,
+});
 
 describe("Focused guide blocks", () => {
-  const addedFile = (): DiffFile => ({
-    path: "large.ts",
-    status: "added",
-    additions: 900,
-    deletions: 0,
-    patch: `diff --git a/large.ts b/large.ts\nnew file mode 100644\n--- /dev/null\n+++ b/large.ts\n@@ -0,0 +1,900 @@\n${Array.from(
-      { length: 900 },
-      (_, i) => `+line ${i + 1}`
-    ).join("\n")}\n`,
-  });
-  const focusedGuide = (): CodeGuideData =>
-    makeGuide({
-      focused: true,
-      sections: [
-        {
-          title: "Lifecycle",
-          overview: "Start, execute, finish.",
-          diffs: Array.from({ length: 4 }, (_, i) => ({
-            id: `part-${i}`,
-            file: "large.ts",
-            summary: `Part ${i + 1}`,
-            newRange: { start: i * 250 + 1, end: Math.min((i + 1) * 250, 900) },
-          })),
-        },
-      ],
-      reviewed: [false],
-    });
-
   test("resolves repeated paths into individual source-coordinate blocks without global deduplication", () => {
     const guide = focusedGuide();
-    guide.sections[0].diffs.push({
+    required(guide.sections[0]).diffs.push({
       id: "repeat",
       file: "large.ts",
       summary: "Return to entry.",
       newRange: { start: 1, end: 5 },
     });
     const resolved = resolveGuideSectionFiles(guide, [addedFile()]);
-    expect(resolved.sectionBlocks?.[0].map((block) => block.id)).toEqual([
-      "part-0",
-      "part-1",
-      "part-2",
-      "part-3",
-      "repeat",
-    ]);
-    expect(resolved.sectionFiles[0].map((file) => file.path)).toEqual(
-      Array(5).fill("large.ts")
+    expect(
+      required(resolved.sectionBlocks?.[0]).map((block) => block.id)
+    ).toEqual(["part-0", "part-1", "part-2", "part-3", "repeat"]);
+    expect(required(resolved.sectionFiles[0]).map((file) => file.path)).toEqual(
+      Array.from({ length: 5 }, () => "large.ts")
     );
-    expect(resolved.sectionFiles[0][1].patch).toContain("@@ -0,0 +251,250 @@");
-    expect(resolved.sectionFiles[0][1].patch).not.toContain("+line 1\n");
+    expect(required(required(resolved.sectionFiles[0])[1]).patch).toContain(
+      "@@ -0,0 +251,250 @@"
+    );
+    expect(required(required(resolved.sectionFiles[0])[1]).patch).not.toContain(
+      "+line 1\n"
+    );
   });
 
   test.skipIf(!hasDom)(
@@ -867,39 +872,49 @@ describe("Focused guide blocks", () => {
     async () => {
       const guide = focusedGuide();
       await renderView(guide, { state: makeState({ files: [addedFile()] }) });
-      expect(host!.querySelectorAll("[data-guide-block]").length).toBe(4);
-      expect(host!.textContent).toContain("Complete coverage");
-      expect(host!.textContent).toContain("900/900");
-      const first = host!.querySelector('[data-guide-block="part-0"]')!;
-      const second = host!.querySelector('[data-guide-block="part-1"]')!;
+      expect(required(host).querySelectorAll("[data-guide-block]").length).toBe(
+        4
+      );
+      expect(required(host).textContent).toContain("Complete coverage");
+      expect(required(host).textContent).toContain("900/900");
+      const first = required(
+        required(host).querySelector('[data-guide-block="part-0"]')
+      );
+      const second = required(
+        required(host).querySelector('[data-guide-block="part-1"]')
+      );
       expect(first.textContent).toContain("Part 1");
       expect(second.textContent).toContain("Part 2");
-      await act(async () =>
-        second.dispatchEvent(new Event("focusin", { bubbles: true }))
-      );
+      act(() => {
+        second.dispatchEvent(new Event("focusin", { bubbles: true }));
+      });
       const recent = latestCodeViewProps.slice(-4);
       expect(recent.filter((props) => props.isActive)).toHaveLength(1);
       expect(
         recent.every((props) => props.contextExpansionAvailable === false)
       ).toBe(true);
-      const expand = [...second.querySelectorAll("button")].find(
-        (button) => button.textContent === "Show full file diff"
-      )!;
-      await act(async () => {
+      const expand = required(
+        [...second.querySelectorAll("button")].find(
+          (button) => button.textContent === "Show full file diff"
+        )
+      );
+      act(() => {
         expand.click();
       });
       expect(
-        (latestCodeViewProps.at(-1)!.files as DiffFile[])[0].patch
+        required(required(latestCodeViewProps.at(-1)).files[0]).patch
       ).toContain("+line 900");
       expect(
-        latestCodeViewProps.at(-1)!.contextExpansionAvailable
+        required(latestCodeViewProps.at(-1)).contextExpansionAvailable
       ).toBeUndefined();
       expect(second.textContent).toContain("Show focused block");
       expect(first.textContent).toContain("Show full file diff");
-      await act(async () => {
+      act(() => {
         expand.click();
       });
-      expect(latestCodeViewProps.at(-1)!.contextExpansionAvailable).toBe(false);
+      expect(
+        required(latestCodeViewProps.at(-1)).contextExpansionAvailable
+      ).toBe(false);
     }
   );
 
@@ -922,10 +937,10 @@ describe("Focused guide blocks", () => {
         .slice(-4)
         .filter((props) => props.isActive);
       expect(active).toHaveLength(1);
-      expect((active[0].files as DiffFile[])[0].patch).toContain(
+      expect(required(required(active[0]).files[0]).patch).toContain(
         "@@ -0,0 +501,250 @@"
       );
-      expect((active[0].files as DiffFile[])[0].patch).not.toContain(
+      expect(required(required(active[0]).files[0]).patch).not.toContain(
         "+line 1\n"
       );
     }
@@ -935,8 +950,8 @@ describe("Focused guide blocks", () => {
     "quotes captured repository context without adding coverage and lists missing code actionably",
     async () => {
       const guide = focusedGuide();
-      guide.sections[0].diffs = [
-        guide.sections[0].diffs[0],
+      required(guide.sections[0]).diffs = [
+        required(required(guide.sections[0]).diffs[0]),
         {
           id: "entry",
           file: "unchanged-entry.ts",
@@ -947,22 +962,22 @@ describe("Focused guide blocks", () => {
         },
       ];
       await renderView(guide, { state: makeState({ files: [addedFile()] }) });
-      expect(host!.textContent).toContain("Guide incomplete");
-      expect(host!.textContent).toContain("250/900");
-      expect(host!.textContent).toContain("251");
-      expect(host!.textContent).toContain("900");
-      expect(host!.textContent).toContain("Unchanged context");
-      const contextProps = latestCodeViewProps.find(
-        (props) => (props.files as DiffFile[])[0]?.path === "unchanged-entry.ts"
-      )!;
+      expect(required(host).textContent).toContain("Guide incomplete");
+      expect(required(host).textContent).toContain("250/900");
+      expect(required(host).textContent).toContain("251");
+      expect(required(host).textContent).toContain("900");
+      expect(required(host).textContent).toContain("Unchanged context");
+      const contextProps = required(
+        latestCodeViewProps.find(
+          (props) => props.files[0]?.path === "unchanged-entry.ts"
+        )
+      );
       expect(contextProps.sourceSide).toBe("new");
       expect(contextProps.contextExpansionAvailable).toBeUndefined();
-      expect((contextProps.files as DiffFile[])[0].patch).toContain(
+      expect(required(contextProps.files[0]).patch).toContain(
         "@@ -42,2 +42,2 @@"
       );
-      expect((contextProps.files as DiffFile[])[0].patch).toContain(
-        " startTask();"
-      );
+      expect(required(contextProps.files[0]).patch).toContain(" startTask();");
     }
   );
 });

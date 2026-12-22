@@ -9,7 +9,7 @@ import {
   realpathSync,
   rmSync,
 } from "node:fs";
-import { basename, join, resolve, sep } from "node:path";
+import nodePath from "node:path";
 
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import {
@@ -23,7 +23,10 @@ import { privateWrite, T3Credentials } from "./auth";
 import { callDaemon } from "./daemon";
 import { findHookThread } from "./hook-routing";
 import { configureT3Hook, hasPlanHookOverlap } from "./install-hook";
+import { inOrder, hasValue } from "./required";
 import { t3Endpoint, T3Client } from "./t3-client";
+
+const { basename, join, resolve, sep } = nodePath;
 
 const hookEvent = z.object({
   hook_event_name: z.literal("PreToolUse"),
@@ -32,7 +35,7 @@ const hookEvent = z.object({
   session_id: z.string(),
   cwd: z.string(),
   agent_id: z.string().optional(),
-  tool_input: z.object({ command: z.string() }).passthrough(),
+  tool_input: z.looseObject({ command: z.string() }),
 });
 const launchSchema = z.object({
   v: z.literal(1),
@@ -91,7 +94,7 @@ export const prepareT3Hook = async (
     return {};
   }
   const parsed = hookEvent.safeParse(value);
-  if (!parsed.success || parsed.data.agent_id) {
+  if (!parsed.success || hasValue(parsed.data.agent_id)) {
     return {};
   }
   const event = parsed.data;
@@ -110,7 +113,7 @@ export const prepareT3Hook = async (
     controller.abort(new Error("T3 automatic connection timed out."));
   }, timeoutMs);
   try {
-    for (const endpoint of endpoints) {
+    for await (const endpoint of inOrder(endpoints)) {
       const client = await untilAborted(
         T3Client.connect(endpoint, new T3Credentials(dataDir, endpoint).token),
         controller.signal,
@@ -145,7 +148,7 @@ export const prepareT3Hook = async (
         "T3 conversation identity is ambiguous; automatic connection was refused."
       );
     }
-    const match = matches[0];
+    const [match] = matches;
     if (!match) {
       return {};
     }
@@ -181,33 +184,34 @@ export const prepareT3Hook = async (
 };
 
 /** `work`, or the signal's reason once it aborts; a result that arrives after that is handed to `discard`. */
-function untilAborted<T>(
+const untilAborted = async <T>(
   work: Promise<T>,
   signal: AbortSignal,
   discard: (late: T) => void
-): Promise<T> {
+): Promise<T> => {
+  const cancellation = Promise.withResolvers<never>();
+  const discardLate = async () => {
+    try {
+      discard(await work);
+    } catch {
+      /* No client was created. */
+    }
+  };
+  const abort = () => {
+    void discardLate();
+    cancellation.reject(signal.reason);
+  };
   if (signal.aborted) {
-    void work.then(discard, () => {});
-    return Promise.reject(signal.reason);
+    void discardLate();
+    signal.throwIfAborted();
   }
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => {
-      void work.then(discard, () => {});
-      reject(signal.reason);
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    work.then(
-      (value) => {
-        signal.removeEventListener("abort", abort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", abort);
-        reject(error);
-      }
-    );
-  });
-}
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    return await Promise.race([work, cancellation.promise]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+};
 
 const logHookFailure = (dataDir: string, error: unknown): void => {
   try {
@@ -226,42 +230,51 @@ const logHookFailure = (dataDir: string, error: unknown): void => {
   }
 };
 
+const changeSettings = (
+  args: readonly string[],
+  selfCommand: readonly string[]
+) => {
+  const [operation, flag, file, executableFlag, installedExecutable, ...extra] =
+    args;
+  const installing = operation === "install";
+  const validExecutable = installing
+    ? executableFlag === "--executable" && hasValue(installedExecutable)
+    : executableFlag === undefined;
+  if (
+    flag !== "--settings" ||
+    !hasValue(file) ||
+    !validExecutable ||
+    extra.length
+  ) {
+    throw new Error("Invalid T3 hook settings command.");
+  }
+  const executable = installedExecutable ?? selfCommand[0];
+  if (!hasValue(executable)) {
+    throw new Error("Invalid T3 hook settings command.");
+  }
+  configureT3Hook(
+    resolve(file),
+    executable,
+    getPlannotatorDataDir(),
+    operation === "install"
+  );
+  console.log(
+    `T3 hook ${operation === "install" ? "installed" : "removed"} in ${resolve(file)}. Restart the Claude provider session to load changed hooks.`
+  );
+};
 export const runT3Hook = async (
   args: readonly string[],
   selfCommand: readonly string[]
 ): Promise<void> => {
   if (args[0] === "install" || args[0] === "remove") {
-    const [
-      operation,
-      flag,
-      file,
-      executableFlag,
-      installedExecutable,
-      ...extra
-    ] = args;
-    const installing = operation === "install";
-    const validExecutable = installing
-      ? executableFlag === "--executable" && !!installedExecutable
-      : executableFlag === undefined;
-    if (flag !== "--settings" || !file || !validExecutable || extra.length) {
-      throw new Error("Invalid T3 hook settings command.");
-    }
-    const executable = installedExecutable ?? selfCommand[0];
-    if (!executable) {
-      throw new Error("Invalid T3 hook settings command.");
-    }
-    configureT3Hook(
-      resolve(file),
-      executable,
-      getPlannotatorDataDir(),
-      operation === "install"
-    );
-    console.log(
-      `T3 hook ${operation === "install" ? "installed" : "removed"} in ${resolve(file)}. Restart the Claude provider session to load changed hooks.`
-    );
+    changeSettings(args, selfCommand);
     return;
   }
-  if (args[0] === "plan-hook-present" && args.length === 2 && args[1]) {
+  if (
+    args[0] === "plan-hook-present" &&
+    args.length === 2 &&
+    hasValue(args[1])
+  ) {
     process.exit(hasPlanHookOverlap(resolve(args[1])) ? 0 : 1);
   }
   if (!args.length) {
@@ -284,9 +297,9 @@ export const runT3Hook = async (
   const [operation, file, flag, directory, ...extra] = args;
   if (
     operation !== "open" ||
-    !file ||
+    !hasValue(file) ||
     flag !== "--data-dir" ||
-    !directory ||
+    !hasValue(directory) ||
     extra.length
   ) {
     throw new Error("Invalid internal T3 hook launch.");

@@ -65,7 +65,7 @@ export class ProviderRegistry {
   /** Get the first registered provider (convenience for single-provider setups). */
   getDefault(): { id: string; provider: AIProvider } | undefined {
     const first = this.instances.entries().next();
-    if (first.done) {
+    if (first.done === true) {
       return undefined;
     }
     return { id: first.value[0], provider: first.value[1] };

@@ -4,12 +4,13 @@ import {
   isCodeFilePathStrict,
 } from "./code-file";
 
-const FENCED_CODE_BLOCK = /(^|\n)([ \t]*)(```|~~~)[\s\S]*?\n\2\3/gu;
+const FENCED_CODE_BLOCK =
+  /(?<start>^|\n)(?<indent>[ \t]*)(?<fence>```|~~~)[\s\S]*?\n\2\3/gu;
 const HTML_COMMENT = /<!--[\s\S]*?-->/gu;
 // Match inline-markdown.tsx's bare-URL regex exactly so URL ranges excised
 // here mirror the ranges the renderer would consume.
-const URL_REGEX = new RegExp("https?://[^\\s<>\"']+", "g");
-const BACKTICK_SPAN = /`([^`\n]+)`/gu;
+const URL_REGEX = /https?:\/\/[^\s<>"']+/gu;
+const BACKTICK_SPAN = /`(?<code>[^`\n]+)`/gu;
 
 /**
  * Extract candidate code-file paths from markdown text. Mirrors the renderer's
@@ -32,9 +33,9 @@ export const extractCandidateCodePaths = (markdown: string): string[] => {
   const candidates = new Set<string>();
 
   let m: RegExpExecArray | null;
-  const backtickRe = new RegExp(BACKTICK_SPAN.source, "g");
+  const backtickRe = new RegExp(BACKTICK_SPAN.source, "gu");
   while ((m = backtickRe.exec(stripped)) !== null) {
-    const rawInner = m[1];
+    const [, rawInner] = m;
     if (rawInner === undefined) {
       continue;
     }
@@ -46,12 +47,12 @@ export const extractCandidateCodePaths = (markdown: string): string[] => {
 
   for (const line of stripped.split("\n")) {
     const urlRanges: [number, number][] = [];
-    const urlRe = new RegExp(URL_REGEX.source, "g");
+    const urlRe = new RegExp(URL_REGEX.source, "gu");
     while ((m = urlRe.exec(line)) !== null) {
       urlRanges.push([m.index, m.index + m[0].length]);
     }
 
-    const pathRe = new RegExp(CODE_PATH_BARE_REGEX.source, "g");
+    const pathRe = new RegExp(CODE_PATH_BARE_REGEX.source, "gu");
     while ((m = pathRe.exec(line)) !== null) {
       const start = m.index;
       const end = start + m[0].length;

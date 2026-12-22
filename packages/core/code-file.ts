@@ -1,8 +1,10 @@
+import { hasValue } from "./project.ts";
+
 export const CODE_FILE_REGEX =
-  /(?:\.([cm]?[jt]s|[jt]sx|py|rb|go|rs|java|c|cpp|h|hpp|cs|swift|kt|scala|sh|bash|zsh|sql|graphql|json|ya?ml|toml|ini|css|scss|less|xml|tf|lua|r|dart|ex|exs|vue|svelte|astro|zig|proto)|(?:^|\/)(Dockerfile|Makefile|Rakefile|Gemfile|Procfile|Vagrantfile|Brewfile|Justfile))$/iu;
+  /(?:\.(?<extension>[cm]?[jt]s|[jt]sx|py|rb|go|rs|java|c|cpp|h|hpp|cs|swift|kt|scala|sh|bash|zsh|sql|graphql|json|ya?ml|toml|ini|css|scss|less|xml|tf|lua|r|dart|ex|exs|vue|svelte|astro|zig|proto)|(?:^|\/)(?<filename>Dockerfile|Makefile|Rakefile|Gemfile|Procfile|Vagrantfile|Brewfile|Justfile))$/iu;
 
 export const CODE_PATH_BARE_REGEX =
-  /(?:\.{0,2}\/)?(?:[a-zA-Z0-9_@.\-\[\]]+\/)+[a-zA-Z0-9_.\-\[\]]+\.[a-zA-Z0-9]+(?::\d+(?:-\d+)?)?/gu;
+  /(?:\.{0,2}\/)?(?:[a-zA-Z0-9_@.\-[\]]+\/)+[a-zA-Z0-9_.\-[\]]+\.[a-zA-Z0-9]+(?::\d+(?:-\d+)?)?/gu;
 
 const IMPLAUSIBLE_CHARS = /[{},*?\s]/u;
 
@@ -15,17 +17,17 @@ export interface ParsedCodePath {
   lineEnd?: number;
 }
 
-const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+))?$/u;
+const LINE_SUFFIX_RE = /:(?<start>\d+)(?:-(?<end>\d+))?$/u;
 
 export const parseCodePath = (input: string): ParsedCodePath => {
   const clean = input.replace(/#.*$/u, "");
   const m = LINE_SUFFIX_RE.exec(clean);
-  if (!m?.[1]) {
+  if (!hasValue(m?.[1])) {
     return { filePath: clean };
   }
-  let line = Number.parseInt(m[1], 10);
-  let lineEnd = m[2] ? Number.parseInt(m[2], 10) : undefined;
-  if (lineEnd != null && lineEnd < line) {
+  let line = Number(m[1]);
+  let lineEnd = hasValue(m[2]) ? Number(m[2]) : undefined;
+  if (lineEnd !== null && lineEnd !== undefined && lineEnd < line) {
     const tmp = line;
     line = lineEnd;
     lineEnd = tmp;

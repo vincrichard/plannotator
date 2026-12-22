@@ -20,7 +20,7 @@ describe("source-save response guards", () => {
   });
 
   test("rejects conflict responses without usable snapshot metadata", () => {
-    const response = {
+    const response: SourceSaveResponse = {
       ok: false,
       code: "conflict",
       message: "changed",
@@ -28,8 +28,9 @@ describe("source-save response guards", () => {
       currentHash: "sha256:disk",
       currentMtimeMs: 1000,
       currentSize: 5,
-      currentEol: "unknown",
-    } as unknown as SourceSaveResponse;
+      currentEol: "lf",
+    };
+    Object.defineProperty(response, "currentEol", { value: "unknown" });
 
     expect(hasSourceSaveConflictSnapshot(response)).toBe(false);
   });

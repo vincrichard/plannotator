@@ -23,6 +23,7 @@ import {
   FIXTURE_V1_PR,
   GUIDE_SNAPSHOT_FIXTURES,
 } from "./guide-format-fixtures";
+import { required } from "./project.ts";
 
 const VIEWER = {
   baseUrl: "https://guides.show/v1/",
@@ -46,9 +47,10 @@ const snapshotFromHtml = (html: string): GuideSnapshotV1 => {
   const doc = {
     getElementById(id: string) {
       const match = new RegExp(
-        `<script id="${id}" type="application/json">([\\s\\S]*?)</script>`
+        `<script id="${id}" type="application/json">([\\s\\S]*?)</script>`,
+        "u"
       ).exec(html);
-      return match ? { textContent: match[1] } : null;
+      return match ? { textContent: match[1] ?? null } : null;
     },
   };
   const parsed = readEmbeddedGuideSnapshot(doc);
@@ -67,7 +69,7 @@ describe("compatibility: every shipped fixture parses with the current parser", 
   // edit the fixture.
   for (const { name, snapshot } of GUIDE_SNAPSHOT_FIXTURES) {
     test(name, () => {
-      const parsed = parseGuideSnapshot(JSON.parse(JSON.stringify(snapshot)));
+      const parsed = parseGuideSnapshot(structuredClone(snapshot));
       expect(parsed.ok).toBe(true);
       if (parsed.ok) {
         expect(parsed.value.guide.reviewed).toHaveLength(
@@ -80,41 +82,131 @@ describe("compatibility: every shipped fixture parses with the current parser", 
 });
 
 describe("parseGuideSnapshot rejects what it must", () => {
-  const cases: [string, (s: any) => void, string][] = [
-    ["unknown top-level field", (s) => (s.annotations = []), "$"],
-    ["unknown guide field", (s) => (s.guide.saved = true), "$.guide"],
+  const cases: [string, (s: GuideSnapshotV1) => void, string][] = [
+    [
+      "unknown top-level field",
+      (s) => {
+        Object.defineProperty(s, "annotations", {
+          enumerable: true,
+          value: [],
+        });
+      },
+      "$",
+    ],
+    [
+      "unknown guide field",
+      (s) => {
+        Object.defineProperty(s.guide, "saved", {
+          enumerable: true,
+          value: true,
+        });
+      },
+      "$.guide",
+    ],
     [
       "unknown section field",
-      (s) => (s.guide.sections[0].order = 1),
+      (s) => {
+        Object.defineProperty(required(s.guide.sections[0]), "order", {
+          enumerable: true,
+          value: 1,
+        });
+      },
       "$.guide.sections[0]",
     ],
-    ["wrong version", (s) => (s.version = 2), "$.version"],
-    ["wrong kind", (s) => (s.kind = "nope"), "$.kind"],
+    [
+      "wrong version",
+      (s) => {
+        Object.defineProperty(s, "version", { enumerable: true, value: 2 });
+      },
+      "$.version",
+    ],
+    [
+      "wrong kind",
+      (s) => {
+        Object.defineProperty(s, "kind", { enumerable: true, value: "nope" });
+      },
+      "$.kind",
+    ],
     [
       "non-boolean reviewed",
-      (s) => (s.guide.reviewed = ["yes"]),
+      (s) => {
+        Object.defineProperty(s.guide, "reviewed", {
+          enumerable: true,
+          value: ["yes"],
+        });
+      },
       "$.guide.reviewed[0]",
     ],
-    ["empty sections", (s) => (s.guide.sections = []), "$.guide.sections"],
-    ["bad source kind", (s) => (s.source.kind = "branch"), "$.source.kind"],
-    ["pr without url", (s) => (s.source.pr = { number: 1 }), "$.source.pr.url"],
+    [
+      "empty sections",
+      (s) => {
+        Object.defineProperty(s.guide, "sections", {
+          enumerable: true,
+          value: [],
+        });
+      },
+      "$.guide.sections",
+    ],
+    [
+      "bad source kind",
+      (s) => {
+        Object.defineProperty(s.source, "kind", {
+          enumerable: true,
+          value: "branch",
+        });
+      },
+      "$.source.kind",
+    ],
+    [
+      "pr without url",
+      (s) => {
+        Object.defineProperty(s.source, "pr", {
+          enumerable: true,
+          value: { number: 1 },
+        });
+      },
+      "$.source.pr.url",
+    ],
     [
       "bad platform",
-      (s) => (s.source.pr = { url: "https://x", platform: "bitbucket" }),
+      (s) => {
+        Object.defineProperty(s.source, "pr", {
+          value: { url: "https://x", platform: "bitbucket" },
+        });
+      },
       "$.source.pr.platform",
     ],
     // Rendered into an href on hosted pages: only web URLs.
     [
       "pr url with a script scheme",
-      (s) => (s.source.pr = { url: "javascript:alert(1)" }),
+      (s) => {
+        Object.defineProperty(s.source, "pr", {
+          value: { url: ["javascript", "alert(1)"].join(":") },
+        });
+      },
       "$.source.pr.url",
     ],
-    ["missing rawPatch", (s) => delete s.review.rawPatch, "$.review.rawPatch"],
-    ["bad exportedAt", (s) => (s.exportedAt = "yesterday"), "$.exportedAt"],
+    [
+      "missing rawPatch",
+      (s) => {
+        Reflect.deleteProperty(s.review, "rawPatch");
+      },
+      "$.review.rawPatch",
+    ],
+    [
+      "bad exportedAt",
+      (s) => {
+        Object.defineProperty(s, "exportedAt", {
+          enumerable: true,
+          value: "yesterday",
+        });
+      },
+      "$.exportedAt",
+    ],
   ];
   for (const [name, mutate, path] of cases) {
     test(name, () => {
-      const s = JSON.parse(JSON.stringify(FIXTURE_V1_PR));
+      const s = structuredClone(FIXTURE_V1_PR);
       mutate(s);
       const parsed = parseGuideSnapshot(s);
       expect(parsed.ok).toBe(false);
@@ -125,11 +217,11 @@ describe("parseGuideSnapshot rejects what it must", () => {
   }
 
   test("reviewed is normalized to sections.length (pad + truncate)", () => {
-    const s = JSON.parse(JSON.stringify(FIXTURE_V1_LOCAL));
-    s.guide.reviewed = [true, false, true, true];
+    const s: GuideSnapshotV1 = structuredClone(FIXTURE_V1_LOCAL);
+    Object.assign(s.guide, { reviewed: [true, false, true, true] });
     const parsed = parseGuideSnapshot(s);
     expect(parsed.ok && parsed.value.guide.reviewed).toEqual([true, false]);
-    s.guide.reviewed = [];
+    Object.assign(s.guide, { reviewed: [] });
     const parsed2 = parseGuideSnapshot(s);
     expect(parsed2.ok && parsed2.value.guide.reviewed).toEqual([false, false]);
   });
@@ -142,6 +234,8 @@ describe("parseGuideSnapshot rejects what it must", () => {
     }
   });
 });
+const edit = (path: string) =>
+  `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,4 +1,4 @@\n-old();\n+work();\n\n keep();\n\n`;
 
 describe("createGuideHtml", () => {
   test("a patch line containing </script> cannot terminate the snapshot element", () => {
@@ -175,7 +269,9 @@ describe("createGuideHtml", () => {
 
   test("CSP allows only the viewer origin, inline styles, and blob workers", () => {
     const html = createGuideHtml(FIXTURE_V1_LOCAL, { viewer: VIEWER });
-    const csp = /Content-Security-Policy" content="([^"]+)"/u.exec(html)![1];
+    const [, csp] = required(
+      /Content-Security-Policy" content="(?<policy>[^"]+)"/u.exec(html)
+    );
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain(
       "script-src https://guides.show 'wasm-unsafe-eval' blob:"
@@ -199,24 +295,34 @@ describe("createGuideHtml", () => {
 
   test("a whole-file block shows the same numbered lines as its range, without the mail that follows", () => {
     // Blank context lines as `diff.suppressBlankEmpty` leaves them.
-    const edit = (path: string) =>
-      `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,4 +1,4 @@\n-old();\n+work();\n\n keep();\n\n`;
+
     const move =
       "diff --git a/c.ts b/d.ts\nsimilarity index 100%\nrename from c.ts\nrename to d.ts\n";
     const mail = `-- \n2.43.0\n\nFrom ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n---\n 1 file changed, 1 insertion(+)\n\n`;
     const code = (ref: GuideDiffRef) => {
-      const s = structuredClone(FIXTURE_V1_FOCUSED);
-      s.review.rawPatch = edit("a.ts") + mail + move + mail + edit("b.ts");
-      s.guide.sections = [{ ...s.guide.sections[0], diffs: [ref] }];
-      return /<pre class="pgr-code">(.*?)<\/pre>/su.exec(
-        renderGuideFallbackHtml(s)
-      )![1];
+      const base = FIXTURE_V1_FOCUSED;
+      const s: GuideSnapshotV1 = {
+        ...base,
+        review: {
+          ...base.review,
+          rawPatch: edit("a.ts") + mail + move + mail + edit("b.ts"),
+        },
+        guide: {
+          ...base.guide,
+          sections: [{ ...required(base.guide.sections[0]), diffs: [ref] }],
+        },
+      };
+      return required(
+        /<pre class="pgr-code">(?<body>.*?)<\/pre>/su.exec(
+          renderGuideFallbackHtml(s)
+        )
+      )[1];
     };
     const whole = code({ id: "b1", file: "a.ts", summary: "" });
     expect(
       [
-        ...whole.matchAll(
-          /<span class="pgr-number">(\d*)<\/span><span class="pgr-number">(\d*)<\/span><code>(.*?)<\/code>/gu
+        ...required(whole).matchAll(
+          /<span class="pgr-number">(?<oldLine>\d*)<\/span><span class="pgr-number">(?<newLine>\d*)<\/span><code>(?<code>.*?)<\/code>/gu
         ),
       ].map((row) => row.slice(1))
     ).toEqual([
@@ -236,9 +342,9 @@ describe("createGuideHtml", () => {
       })
     );
     // A file with no lines to number shows its header alone.
-    expect(code({ id: "b1", file: "d.ts", summary: "" }).trimEnd()).toBe(
-      move.trimEnd()
-    );
+    expect(
+      required(code({ id: "b1", file: "d.ts", summary: "" })).trimEnd()
+    ).toBe(move.trimEnd());
   });
 
   test("HTML-significant characters in guide text are escaped in the fallback body", () => {
@@ -266,7 +372,7 @@ describe("createGuideHtml", () => {
   test("refuses a non-https viewer base (except http localhost)", () => {
     expect(() =>
       createGuideHtml(FIXTURE_V1_LOCAL, {
-        viewer: { ...VIEWER, baseUrl: "javascript:alert(1)" },
+        viewer: { ...VIEWER, baseUrl: ["javascript", "alert(1)"].join(":") },
       })
     ).toThrow();
     expect(() =>

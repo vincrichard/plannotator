@@ -13,6 +13,7 @@ import {
   resolveModelChoice,
 } from "./model-catalog";
 import type { CatalogModel, ClaudeSdkModelInfo } from "./model-catalog";
+import { hasValue } from "./project.ts";
 
 const ALL = ["low", "medium", "high", "xhigh", "max"];
 
@@ -96,7 +97,7 @@ describe("claudeCatalogFromSdk", () => {
       ["fable", "Fable 5.1 (latest)"],
       ["haiku", "Haiku 4.5 (latest)"],
     ]) {
-      expect(byId(id)?.label).toBe(label);
+      expect(byId(id ?? "")?.label).toBe(label);
     }
     expect(byId("claude-fable-5-1[1m]")?.label).toBe("Fable 5.1 (1M)");
   });
@@ -119,7 +120,7 @@ describe("claudeCatalogFromSdk", () => {
   });
 
   test("sonnet is the single default", () => {
-    expect(catalog.filter((m) => m.default).map((m) => m.id)).toEqual([
+    expect(catalog.filter((m) => m.default === true).map((m) => m.id)).toEqual([
       "sonnet",
     ]);
   });
@@ -157,7 +158,9 @@ describe("claudeCatalogFromSdk", () => {
     expect(old.find((m) => m.id === "opus")?.label).toBe("Opus 4.7 (latest)");
     expect(resolveModelChoice("opus", old, "opus")).toBe("opus");
     expect(resolveModelChoice("claude-opus-4-7", old)).toBe("opus");
-    expect(old.filter((m) => m.default).map((m) => m.id)).toEqual(["sonnet"]);
+    expect(old.filter((m) => m.default === true).map((m) => m.id)).toEqual([
+      "sonnet",
+    ]);
   });
 
   test("a context size in the default row's description is not read as a version", () => {
@@ -175,10 +178,14 @@ describe("claudeCatalogFromSdk", () => {
     const models = claudeCatalogFromSdk([
       { value: "sonnet", resolvedModel: "claude-sonnet-5" },
     ]);
-    expect(models.map((m) => m.id).sort()).toEqual(["haiku", "opus", "sonnet"]);
+    expect(models.map((m) => m.id).toSorted()).toEqual([
+      "haiku",
+      "opus",
+      "sonnet",
+    ]);
     expect(models.find((m) => m.id === "opus")?.label).toBe("Opus (latest)");
     // The 2.1.280 shape already offers every family; nothing extra is added.
-    expect(catalog.map((m) => m.id).sort()).toEqual([
+    expect(catalog.map((m) => m.id).toSorted()).toEqual([
       "claude-fable-5-1[1m]",
       "fable",
       "haiku",
@@ -223,12 +230,7 @@ describe("claudeCatalogFromSdk", () => {
 
   test("tolerates an empty or malformed reply", () => {
     expect(claudeCatalogFromSdk([])).toEqual([]);
-    expect(
-      claudeCatalogFromSdk([
-        { value: "" },
-        null as unknown as ClaudeSdkModelInfo,
-      ])
-    ).toEqual([]);
+    expect(claudeCatalogFromSdk([{ value: "" }, null])).toEqual([]);
   });
 });
 
@@ -327,9 +329,9 @@ test("a current pick the catalog lacks stays visible in the picker", () => {
 
 test("fallbacks: one default each, and every default effort is one the model lists", () => {
   for (const list of [CLAUDE_FALLBACK_MODELS, CODEX_FALLBACK_MODELS]) {
-    expect(list.filter((m) => m.default)).toHaveLength(1);
+    expect(list.filter((m) => m.default === true)).toHaveLength(1);
     for (const m of list) {
-      if (m.defaultReasoningEffort) {
+      if (hasValue(m.defaultReasoningEffort)) {
         expect(m.reasoningEfforts?.map((e) => e.id)).toContain(
           m.defaultReasoningEffort
         );
@@ -354,7 +356,7 @@ test("claudeModelVersion reads major.minor and ignores date and [1m] suffixes", 
 
 test("the Codex fallback defaults to GPT-6-Sol, which codex >= 0.155 lists", () => {
   expect(
-    CODEX_FALLBACK_MODELS.filter((m) => m.default).map((m) => m.id)
+    CODEX_FALLBACK_MODELS.filter((m) => m.default === true).map((m) => m.id)
   ).toEqual(["gpt-6-sol"]);
 });
 
@@ -386,6 +388,8 @@ test("cliVersionFrom refuses an unbounded prerelease suffix", () => {
   expect(cliVersionFrom(`0.156.0-${"a".repeat(200)}`)).toBeUndefined();
   expect(cliVersionFrom("0.156.0-alpha.2")).toBe("0.156.0-alpha.2");
 });
+const levelsOf = (models: CatalogModel[], id: string) =>
+  models.find((m) => m.id === id)?.reasoningEfforts?.map((e) => e.id);
 
 describe("piCatalogFromRpc", () => {
   // get_available_models rows shaped like pi 0.85's (fields not read omitted).
@@ -421,8 +425,6 @@ describe("piCatalogFromRpc", () => {
     // Not a reasoning model: no picker at all.
     { provider: "groq", id: "llama", name: "Llama", reasoning: false },
   ];
-  const levelsOf = (models: CatalogModel[], id: string) =>
-    models.find((m) => m.id === id)?.reasoningEfforts?.map((e) => e.id);
 
   test("levels follow each model's thinkingLevelMap the way pi's getSupportedThinkingLevels does", () => {
     const models = piCatalogFromRpc(ROWS, "0.85.1");
@@ -451,8 +453,8 @@ describe("piCatalogFromRpc", () => {
     ]);
     expect(levelsOf(models, "groq/llama")).toBeUndefined();
     // pi reports no default level, so nothing claims one (the bar reads Auto).
-    expect(models.some((m) => m.defaultReasoningEffort)).toBe(false);
-    expect(models.filter((m) => m.default).map((m) => m.id)).toEqual([
+    expect(models.some((m) => Boolean(m.defaultReasoningEffort))).toBe(false);
+    expect(models.filter((m) => m.default === true).map((m) => m.id)).toEqual([
       "anthropic/claude-opus-5-5",
     ]);
   });

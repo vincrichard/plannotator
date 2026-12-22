@@ -15,7 +15,7 @@ describe("getAgentName", () => {
   test("falls back to Coding Agent for null/undefined/unknown origins", () => {
     expect(getAgentName(null)).toBe("Coding Agent");
     expect(getAgentName(undefined)).toBe("Coding Agent");
-    expect(getAgentName("not-a-real-origin" as never)).toBe("Coding Agent");
+    expect(getAgentName("not-a-real-origin")).toBe("Coding Agent");
   });
 });
 

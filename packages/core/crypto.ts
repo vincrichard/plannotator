@@ -61,7 +61,7 @@ export const decrypt = async (
 
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
-    rawKey.buffer as ArrayBuffer,
+    rawKey.buffer,
     { name: "AES-GCM", length: 256 },
     false,
     ["decrypt"]
@@ -88,7 +88,7 @@ export const encryptWithKey = async (
 ): Promise<string> => {
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
-    base64urlToBytes(key).buffer as ArrayBuffer,
+    base64urlToBytes(key).buffer,
     { name: "AES-GCM", length: 256 },
     false,
     ["encrypt"]
@@ -106,10 +106,10 @@ export const encryptWithKey = async (
 };
 
 /** Open an envelope from `encryptWithKey` (or `encrypt`): the same layout, so the same reader. Throws on a wrong key or a changed byte. */
-export const decryptWithKey = (
+export const decryptWithKey = async (
   envelope: string,
   key: string
-): Promise<string> => decrypt(envelope, key);
+): Promise<string> => await decrypt(envelope, key);
 
 const RELAY_KEY_INFO = "plannotator-inbox relay key v1";
 const RELAY_AUTH_INFO = "plannotator-inbox relay auth v1";
@@ -137,7 +137,7 @@ export const deriveRelayKeys = async (
 }> => {
   const ikm = await crypto.subtle.importKey(
     "raw",
-    base64urlToBytes(pairingSecret).buffer as ArrayBuffer,
+    base64urlToBytes(pairingSecret).buffer,
     "HKDF",
     false,
     ["deriveBits"]
@@ -168,20 +168,20 @@ export const deriveRelayKeys = async (
 
 // --- Helpers ---
 
-function bytesToBase64url(bytes: Uint8Array): string {
+const bytesToBase64url = (bytes: Uint8Array): string => {
   // Loop to avoid RangeError on large payloads (same approach as compress.ts)
   let binary = "";
   for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+    binary += String.fromCodePoint(byte);
   }
   return btoa(binary)
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replaceAll("=", "");
-}
+};
 
-function base64urlToBytes(b64: string): Uint8Array {
+const base64urlToBytes = (b64: string): Uint8Array<ArrayBuffer> => {
   const base64 = b64.replaceAll("-", "+").replaceAll("_", "/");
   const binary = atob(base64);
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
-}
+  return Uint8Array.from(binary, (c) => c.codePointAt(0) ?? 0);
+};

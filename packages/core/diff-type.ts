@@ -1,3 +1,4 @@
+import { hasValue } from "./project.ts";
 /**
  * Pure, browser-safe diff-type vocabulary and parsers shared by every review
  * runtime: the `DiffType` union plus the helpers that read a diff-type id
@@ -61,7 +62,7 @@ export const jjCompareTargetRevset = (target: string): string => {
   }
 
   const localBookmark = parseJjBookmarkName(target);
-  return localBookmark
+  return hasValue(localBookmark)
     ? `bookmarks(exact:${quoteJjString(localBookmark)})`
     : target;
 };
@@ -71,16 +72,14 @@ export const jjLineBaseRevset = (target: string): string => {
   return `heads(::@ & ::(${compareTarget}))`;
 };
 
-function parseJjBookmarkName(target: string): string | null {
+const parseJjBookmarkName = (target: string): string | null => {
   if (!target || target.startsWith("@") || /[()\s]/u.test(target)) {
     return null;
   }
   return target;
-}
+};
 
-function quoteJjString(value: string): string {
-  return JSON.stringify(value);
-}
+const quoteJjString = (value: string): string => JSON.stringify(value);
 
 // LOCKSTEP: packages/review-editor/app.tsx's activeWorktreePath memo
 // hand-parses worktree: diffTypes with a COPY of this list. Adding a
@@ -159,10 +158,12 @@ export const commitFamilyId = (diffType: string): string | null => {
     null
   );
 };
+const finalize = (path: string, subType: string) =>
+  path === "" ? null : { path, subType };
 
-export function parseWorktreeDiffType(
+export const parseWorktreeDiffType = (
   diffType: string
-): { path: string; subType: string } | null {
+): { path: string; subType: string } | null => {
   if (!diffType.startsWith("worktree:")) {
     return null;
   }
@@ -176,8 +177,6 @@ export function parseWorktreeDiffType(
   // and Bun.spawn({ cwd: "" }) silently runs git in the SERVER's own directory
   // rather than the target repo — leaking an unrelated checkout's diff. Treat a
   // missing path as unparseable so callers fall back to their real cwd.
-  const finalize = (path: string, subType: string) =>
-    path === "" ? null : { path, subType };
 
   const commitIdx = rest.lastIndexOf(":commit:");
   if (commitIdx !== -1) {
@@ -195,4 +194,4 @@ export function parseWorktreeDiffType(
   }
 
   return finalize(rest, "uncommitted");
-}
+};

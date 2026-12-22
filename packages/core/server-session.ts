@@ -1,3 +1,4 @@
+import { requireRecord, hasValue } from "./project.ts";
 /**
  * Stale-tab guard for decision POSTs.
  *
@@ -45,10 +46,10 @@ export const checkServerSession = (
   body: unknown,
   expected: string
 ): "ok" | "mismatch" => {
-  if (!body || typeof body !== "object") {
+  if (!hasValue(body) || typeof body !== "object") {
     return "ok";
   }
-  const value = (body as Record<string, unknown>)[SERVER_SESSION_FIELD];
+  const value = requireRecord(body)[SERVER_SESSION_FIELD];
   if (typeof value !== "string") {
     return "ok";
   }

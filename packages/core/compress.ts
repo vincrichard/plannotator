@@ -12,17 +12,17 @@ export const compress = async (data: unknown): Promise<string> => {
 
   const stream = new CompressionStream("deflate-raw");
   const writer = stream.writable.getWriter();
-  writer.write(byteArray);
-  writer.close();
+  void writer.write(byteArray);
+  void writer.close();
 
   const buffer = await new Response(stream.readable).arrayBuffer();
   const compressed = new Uint8Array(buffer);
 
   // Loop instead of spread to avoid RangeError on large payloads
-  // (String.fromCharCode(...arr) has a ~65K argument limit)
+  // (String.fromCodePoint(...arr) has a ~65K argument limit)
   let binary = "";
   for (const byte of compressed) {
-    binary += String.fromCharCode(byte);
+    binary += String.fromCodePoint(byte);
   }
   const base64 = btoa(binary);
   return base64.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
@@ -32,12 +32,12 @@ export const decompress = async (b64: string): Promise<unknown> => {
   const base64 = b64.replaceAll("-", "+").replaceAll("_", "/");
 
   const binary = atob(base64);
-  const byteArray = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const byteArray = Uint8Array.from(binary, (c) => c.codePointAt(0) ?? 0);
 
   const stream = new DecompressionStream("deflate-raw");
   const writer = stream.writable.getWriter();
-  writer.write(byteArray);
-  writer.close();
+  void writer.write(byteArray);
+  void writer.close();
 
   const buffer = await new Response(stream.readable).arrayBuffer();
   const json = new TextDecoder().decode(buffer);

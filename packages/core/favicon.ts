@@ -97,7 +97,7 @@ export const FAVICON_PNG_DATA_URL = `data:image/png;base64,${FAVICON_PNG_BASE64}
 
 export const FAVICON_PNG_BYTES = Uint8Array.from(
   atob(FAVICON_PNG_BASE64),
-  (character) => character.charCodeAt(0)
+  (character) => character.codePointAt(0) ?? 0
 );
 
 /**

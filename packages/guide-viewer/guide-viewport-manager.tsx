@@ -1,9 +1,9 @@
+import { hasValue } from "@plannotator/core/project";
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
-  useState,
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
@@ -241,11 +241,10 @@ class GuideViewportManager {
     }
 
     this.pinned.add(id);
-    const next = new Set(this.mounted);
-    next.add(id);
+    const next = new Set([...this.mounted, id]);
     if (next.size > MAX_MOUNTED_CODE_VIEWS) {
       const eviction = this.farthestMountedFrom(id, next);
-      if (eviction) {
+      if (hasValue(eviction)) {
         next.delete(eviction);
       }
     }
@@ -260,11 +259,10 @@ class GuideViewportManager {
       return;
     }
     this.forcedId = id;
-    const next = new Set(this.mounted);
-    next.add(id);
+    const next = new Set([...this.mounted, id]);
     if (next.size > MAX_MOUNTED_CODE_VIEWS) {
       const eviction = this.farthestMountedFrom(id, next);
-      if (eviction) {
+      if (hasValue(eviction)) {
         next.delete(eviction);
       }
     }
@@ -290,7 +288,7 @@ class GuideViewportManager {
         continue;
       }
       const id = this.elementIds.get(change.target);
-      const entry = id ? this.entries.get(id) : undefined;
+      const entry = hasValue(id) ? this.entries.get(id) : undefined;
       if (entry) {
         entry.near = change.isIntersecting;
       }
@@ -330,7 +328,7 @@ class GuideViewportManager {
   }
 
   private scheduleReconcile(): void {
-    if (this.reconcileRaf != null) {
+    if (this.reconcileRaf !== null && this.reconcileRaf !== undefined) {
       return;
     }
     this.reconcileRaf = requestAnimationFrame(() => {
@@ -355,12 +353,12 @@ class GuideViewportManager {
       .map(([id, entry]) => ({
         id,
         distance:
-          this.distanceFromViewport(
+          GuideViewportManager.distanceFromViewport(
             entry.element.getBoundingClientRect(),
             rootRect
           ) - (this.mounted.has(id) ? 80 : 0),
       }))
-      .sort((left, right) => left.distance - right.distance);
+      .toSorted((left, right) => left.distance - right.distance);
 
     // Before the first observer delivery, retain the tiny eager seed rather
     // than flashing every CodeView off and back on.
@@ -378,7 +376,7 @@ class GuideViewportManager {
       }
     }
     if (
-      this.forcedId &&
+      hasValue(this.forcedId) &&
       this.entries.has(this.forcedId) &&
       next.size < MAX_MOUNTED_CODE_VIEWS
     ) {
@@ -407,7 +405,7 @@ class GuideViewportManager {
       if (!entry) {
         return id;
       }
-      const distance = this.distanceFromViewport(
+      const distance = GuideViewportManager.distanceFromViewport(
         entry.element.getBoundingClientRect(),
         rootRect
       );
@@ -452,7 +450,7 @@ class GuideViewportManager {
     return new DOMRectReadOnly(0, 0, window.innerWidth, window.innerHeight);
   }
 
-  private distanceFromViewport(
+  private static distanceFromViewport(
     rect: DOMRectReadOnly,
     root: DOMRectReadOnly
   ): number {
@@ -477,7 +475,7 @@ class GuideViewportManager {
     const scrollTarget: EventTarget = this.scrollRoot ?? window;
     scrollTarget.removeEventListener("scroll", this.handleOuterScroll);
     this.scrollRoot = null;
-    if (this.reconcileRaf != null) {
+    if (this.reconcileRaf !== null && this.reconcileRaf !== undefined) {
       cancelAnimationFrame(this.reconcileRaf);
     }
     this.reconcileRaf = null;
@@ -506,7 +504,7 @@ export const GuideViewportProvider = ({
   /** Mount every registered shell immediately and keep it mounted (small guides). */
   eager?: boolean;
 }) => {
-  const [manager] = useState(() => new GuideViewportManager(eager));
+  const manager = React.useMemo(() => new GuideViewportManager(eager), [eager]);
   useEffect(() => {
     manager.setEager(eager);
   }, [manager, eager]);
@@ -535,7 +533,7 @@ export const useGuideFileWindow = (
   }
 
   const subscribe = useCallback(
-    (callback: Subscriber) => manager.subscribe(id, callback),
+    (notify: Subscriber) => manager.subscribe(id, notify),
     [manager, id]
   );
   const getSnapshot = useCallback(() => manager.isMounted(id), [manager, id]);

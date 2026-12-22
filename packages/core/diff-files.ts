@@ -1,3 +1,10 @@
+import {
+  parseDiffFilePathLines,
+  parseDiffGitHeader,
+  parseDiffMetadataPathLines,
+} from "./diff-paths";
+import { COMMIT_HEADER, displayPatch } from "./patch-hunks";
+import { required, hasValue } from "./project.ts";
 /**
  * Unified diff → per-file records. The one splitter/path resolver shared by
  * the review app, the guide chain, and the portable-format helpers
@@ -6,13 +13,6 @@
  *
  * Browser-safe and dependency-free.
  */
-
-import {
-  parseDiffFilePathLines,
-  parseDiffGitHeader,
-  parseDiffMetadataPathLines,
-} from "./diff-paths";
-import { COMMIT_HEADER, displayPatch } from "./patch-hunks";
 
 /**
  * Change type derived from the diff's metadata lines. 'modified' is the
@@ -32,9 +32,13 @@ export interface DiffFile {
 }
 
 /** ANSI CSI sequences (SGR color/bold `\x1b[1;31m`, the bare reset `\x1b[m`, …). */
-const ANSI_CSI = /\u001B\[[0-9;:?]*[A-Za-z]/gu;
+const escapeCode = String.fromCodePoint(27);
+const ANSI_CSI = new RegExp(String.raw`${escapeCode}\[[0-9;:?]*[A-Za-z]`, "gu");
 /** A file header line that a terminal color code was wrapped around. */
-const COLORED_DIFF_HEADER = /^(?:\u001B\[[0-9;:?]*[A-Za-z])+diff --git /mu;
+const COLORED_DIFF_HEADER = new RegExp(
+  `^(?:${ANSI_CSI.source})+diff --git `,
+  "mu"
+);
 
 /**
  * True when the patch's own headers carry ANSI color codes, the shape a VCS
@@ -120,7 +124,7 @@ export const parseDiffToFiles = (rawPatch: string): DiffFile[] => {
       fromFileLines.oldPath ??
       fromMetadata.newPath ??
       fromHeader.newPath;
-    if (!oldPath || !newPath) {
+    if (!hasValue(oldPath) || !hasValue(newPath)) {
       continue;
     }
 
@@ -168,20 +172,21 @@ export const isCopiedFile = (file: DiffFile): boolean =>
 /** Whether two blob ids, each possibly abbreviated, can be the same one. */
 export const isSameBlobId = (a: string, b: string) =>
   a.startsWith(b) || b.startsWith(a);
+const blobVersion = (id: string) => (/^0+$/u.test(id) ? undefined : id);
 
 /** The versions a file's diff runs between. Git writes zeros for a side where the file does not exist, which is no version. */
 const blobIds = (
   file: DiffFile
 ): { old?: string; new?: string } | undefined => {
-  const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/mu.exec(
+  const index = /^index (?<before>[0-9a-f]+)\.\.(?<after>[0-9a-f]+)/mu.exec(
     patchFileHeader(file.patch).join("\n")
   );
-  if (!index?.[1] || !index[2]) {
+  if (!hasValue(index?.[1]) || !hasValue(index[2])) {
     return undefined;
   }
-  const version = (id: string) => (/^0+$/u.test(id) ? undefined : id);
-  const oldId = version(index[1]);
-  const newId = version(index[2]);
+
+  const oldId = blobVersion(index[1]);
+  const newId = blobVersion(index[2]);
   return {
     ...(oldId === undefined ? {} : { old: oldId }),
     ...(newId === undefined ? {} : { new: newId }),
@@ -194,7 +199,7 @@ const isTypeChange = (
   after: DiffFile
 ): boolean => {
   const kind = (file: DiffFile) =>
-    /^(?:new|deleted) file mode (\d{3})/mu.exec(
+    /^(?:new|deleted) file mode (?<mode>\d{3})/mu.exec(
       patchFileHeader(file.patch).join("\n")
     )?.[1];
   return (
@@ -204,6 +209,15 @@ const isTypeChange = (
     kind(before) !== kind(after)
   );
 };
+const connects = (a: string | undefined, b: string | undefined) =>
+  hasValue(a) && hasValue(b) && isSameBlobId(a, b);
+
+const keep = (
+  versions: Map<string, string>,
+  path: string,
+  version: string | undefined
+) =>
+  version === undefined ? versions.delete(path) : versions.set(path, version);
 
 /**
  * Whether the diffs run from the newest commit to the oldest, as `git log -p`
@@ -219,18 +233,17 @@ const isTypeChange = (
 const isNewestFirst = (diffs: DiffFile[][], logged: boolean): boolean => {
   const startedFrom = new Map<string, string>();
   const ledTo = new Map<string, string>();
-  const keep = (
-    versions: Map<string, string>,
-    path: string,
-    version: string | undefined
-  ) =>
-    version === undefined ? versions.delete(path) : versions.set(path, version);
-  const connects = (a: string | undefined, b: string | undefined) =>
-    !!a && !!b && isSameBlobId(a, b);
+
   let forward = 0;
   let backward = 0;
   for (const diff of diffs) {
-    const changes = diff.map((file) => {
+    const changes: {
+      file: DiffFile;
+      from: string;
+      old?: string | undefined;
+      new?: string | undefined;
+    }[] = [];
+    for (const file of diff) {
       const versions = blobIds(file);
       const from = file.oldPath ?? file.path;
       const led = ledTo.get(from);
@@ -245,40 +258,43 @@ const isNewestFirst = (diffs: DiffFile[][], logged: boolean): boolean => {
         backward += 1;
       }
       // Without ids the content did not change: what is known of it goes along to its other name.
-      return { file, from, ...(versions ?? { old: started, new: led }) };
-    });
-    // A name given up, or not there yet, tells nothing about another file that has it.
-    for (const { file, from } of changes) {
-      if (from === file.path) {
-        continue;
-      }
-      startedFrom.delete(file.path);
-      if (!isCopiedFile(file)) {
-        ledTo.delete(from);
-      }
+      changes.push({ file, from, ...(versions ?? { old: started, new: led }) });
     }
-    // Within one diff, a file that takes over a name speaks for it rather than the one that is created or deleted there.
-    for (const change of changes) {
-      if (change.file.status === "added") {
-        keep(startedFrom, change.from, change.old);
+    const updateVersions = () => {
+      // A name given up, or not there yet, tells nothing about another file that has it.
+      for (const { file, from } of changes) {
+        if (from === file.path) {
+          continue;
+        }
+        startedFrom.delete(file.path);
+        if (!isCopiedFile(file)) {
+          ledTo.delete(from);
+        }
       }
-    }
-    for (const change of changes) {
-      if (change.file.status === "deleted") {
-        keep(ledTo, change.file.path, change.new);
+      // Within one diff, a file that takes over a name speaks for it rather than the one that is created or deleted there.
+      for (const change of changes) {
+        if (change.file.status === "added") {
+          keep(startedFrom, change.from, change.old);
+        }
       }
-    }
-    for (const { file, from, ...version } of changes) {
-      if (
-        file.status !== "added" &&
-        (version.old !== undefined || !isCopiedFile(file))
-      ) {
-        keep(startedFrom, from, version.old);
+      for (const change of changes) {
+        if (change.file.status === "deleted") {
+          keep(ledTo, change.file.path, change.new);
+        }
       }
-      if (file.status !== "deleted") {
-        keep(ledTo, file.path, version.new);
+      for (const { file, from, ...version } of changes) {
+        if (
+          file.status !== "added" &&
+          (version.old !== undefined || !isCopiedFile(file))
+        ) {
+          keep(startedFrom, from, version.old);
+        }
+        if (file.status !== "deleted") {
+          keep(ledTo, file.path, version.new);
+        }
       }
-    }
+    };
+    updateVersions();
   }
   return backward === forward ? logged : backward > forward;
 };
@@ -303,7 +319,7 @@ export const splitPatchDiffs = <T extends DiffFile>(files: T[]): T[][] => {
       diffs.push([]);
       paths = new Set();
     }
-    diffs.at(-1)!.push(file);
+    required(diffs.at(-1)).push(file);
     paths.add(file.path);
     previous = file;
     // Content lines carry a marker, so this can only be the next commit's own header.
@@ -312,7 +328,7 @@ export const splitPatchDiffs = <T extends DiffFile>(files: T[]): T[][] => {
     logged ||= !!header && header[1] !== "From";
   }
   return diffs.length > 1 && isNewestFirst(diffs, logged)
-    ? diffs.reverse()
+    ? diffs.toReversed()
     : diffs;
 };
 
@@ -340,7 +356,7 @@ export const patchFileOwners = <T extends DiffFile>(
         former.file.status !== "deleted" &&
         file.status !== "added" &&
         former.file.path === (file.oldPath ?? file.path);
-      return { file, entry: continues ? former : { file } };
+      return { file, entry: continues === true ? former : { file } };
     });
     for (const { file, entry } of changes) {
       entry.file = file;
@@ -372,7 +388,10 @@ export const isLineRangeInPatch = (
     return false;
   }
   for (const line of displayPatch(patch).split("\n")) {
-    const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(line);
+    const match =
+      /^@@ -(?<oldStart>\d+)(?:,(?<oldCount>\d+))? \+(?<newStart>\d+)(?:,(?<newCount>\d+))? @@/u.exec(
+        line
+      );
     if (!match) {
       continue;
     }

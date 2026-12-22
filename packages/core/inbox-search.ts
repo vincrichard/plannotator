@@ -1,3 +1,5 @@
+import type { InboxDecision, InboxSectionId } from "./inbox-types";
+import { required, hasValue } from "./project.ts";
 /**
  * Plannotator Inbox search: the text rules both sides share (browser-safe,
  * no Node). The server's index (packages/shared/inbox/search.ts) tokenizes
@@ -19,8 +21,6 @@
  *   the last one as a prefix.
  */
 
-import type { InboxDecision, InboxSectionId } from "./inbox-types";
-
 export const INBOX_SEARCH_QUERY_MAX = 200;
 export const INBOX_SEARCH_TERMS_MAX = 8;
 
@@ -38,7 +38,7 @@ const CJK =
 /** Scripts written without spaces between words: only these need the segmenter. */
 const NO_SPACES =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
-const NON_ASCII = /[^\u0000-\u007F]/u;
+const NON_ASCII = /[^\p{ASCII}]/u;
 const WORD_RUN = /[\p{L}\p{N}\p{M}]+/gu;
 
 let wordSegmenter: Intl.Segmenter | null | undefined;
@@ -120,7 +120,7 @@ const visitRich = (
     return;
   }
   for (const segment of words.segment(part)) {
-    if (!segment.isWordLike) {
+    if (!(segment.isWordLike === true)) {
       continue;
     }
     const base = from + segment.index;
@@ -187,22 +187,45 @@ export const forEachInboxSearchToken = (
  * a capital, so its folded form is the span lower-cased); every other token
  * comes folded through `other`.
  */
-export function scanInboxSearchTokens(
+export const scanInboxSearchTokens = (
   text: string,
   ascii: (start: number, end: number, upper: boolean) => void,
   other: InboxSearchTokenVisitor
-): void {
+): void => {
+  const scanAscii = (i: number, j: number) => {
+    let start = -1;
+    let upper = false;
+    for (let k = i; k <= j; k += 1) {
+      const c = k < j ? (text[k]?.codePointAt(0) ?? Number.NaN) : 0;
+      const lower = c >= 0x61 && c <= 0x7a;
+      const up = c >= 0x41 && c <= 0x5a;
+      if (lower || up || (c >= 0x30 && c <= 0x39)) {
+        if (start < 0) {
+          start = k;
+          upper = false;
+        }
+        if (up) {
+          upper = true;
+        }
+      } else if (start >= 0) {
+        if (k - start >= 2) {
+          ascii(start, k, upper);
+        }
+        start = -1;
+      }
+    }
+  };
   const n = text.length;
   let i = 0;
   while (i < n) {
-    if (isSpace(text.charCodeAt(i))) {
+    if (isSpace(text[i]?.codePointAt(0) ?? Number.NaN)) {
       i += 1;
       continue;
     }
     let j = i;
     let plain = true;
     for (; j < n; j += 1) {
-      const c = text.charCodeAt(j);
+      const c = text[j]?.codePointAt(0) ?? Number.NaN;
       if (c > 0x7f) {
         if (isSpace(c)) {
           break;
@@ -213,41 +236,21 @@ export function scanInboxSearchTokens(
       }
     }
     if (plain) {
-      let start = -1;
-      let upper = false;
-      for (let k = i; k <= j; k += 1) {
-        const c = k < j ? text.charCodeAt(k) : 0;
-        const lower = c >= 0x61 && c <= 0x7a;
-        const up = c >= 0x41 && c <= 0x5a;
-        if (lower || up || (c >= 0x30 && c <= 0x39)) {
-          if (start < 0) {
-            start = k;
-            upper = false;
-          }
-          if (up) {
-            upper = true;
-          }
-        } else if (start >= 0) {
-          if (k - start >= 2) {
-            ascii(start, k, upper);
-          }
-          start = -1;
-        }
-      }
+      scanAscii(i, j);
     } else {
       visitRich(text, i, j, other);
     }
     i = j;
   }
-}
+};
 
 /** A text's tokens with their places (see `forEachInboxSearchToken`). */
 export const tokenizeInboxSearchText = (text: string): InboxSearchToken[] => {
   const out: InboxSearchToken[] = [];
   if (text) {
-    forEachInboxSearchToken(text, (token, start, end) =>
-      out.push({ token, start, end })
-    );
+    forEachInboxSearchToken(text, (token, start, end) => {
+      out.push({ token, start, end });
+    });
   }
   return out;
 };
@@ -282,7 +285,7 @@ const prefixEnd = (
 ): number => {
   let folded = 0;
   for (let i = start; i < end;) {
-    const cp = text.codePointAt(i)!;
+    const cp = required(text.codePointAt(i));
     const width = cp > 0xff_ff ? 2 : 1;
     folded += foldInboxSearchText(text.slice(i, i + width)).length;
     i += width;
@@ -308,7 +311,7 @@ export const inboxSearchRanges = (
     return [];
   }
   const prefixLast = options.prefixLast ?? true;
-  const last = terms[terms.length - 1]!;
+  const last = required(terms.at(-1));
   const exact = new Set(terms);
   const out: [number, number][] = [];
   for (const t of tokenizeInboxSearchText(text)) {
@@ -316,12 +319,13 @@ export const inboxSearchRanges = (
       out.push([t.start, t.end]);
       continue;
     }
-    const prefix = options.prefixAll
-      ? terms.find((term) => t.token.startsWith(term))
-      : prefixLast && t.token.startsWith(last)
-        ? last
-        : undefined;
-    if (prefix) {
+    const lastPrefix =
+      prefixLast && t.token.startsWith(last) ? last : undefined;
+    const prefix =
+      options.prefixAll === true
+        ? terms.find((term) => t.token.startsWith(term))
+        : lastPrefix;
+    if (hasValue(prefix)) {
       out.push([t.start, prefixEnd(text, t.start, t.end, prefix.length)]);
     }
   }
@@ -365,7 +369,7 @@ const graphemeStarts = (text: string): number[] => {
     const out: number[] = [];
     for (let i = 0; i < text.length;) {
       out.push(i);
-      i += text.codePointAt(i)! > 0xff_ff ? 2 : 1;
+      i += required(text.codePointAt(i)) > 0xff_ff ? 2 : 1;
     }
     out.push(text.length);
     return out;
@@ -380,14 +384,14 @@ const snapDown = (starts: readonly number[], at: number): number => {
   let lo = 0;
   let hi = starts.length - 1;
   while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (starts[mid]! <= at) {
+    const mid = Math.floor((lo + hi + 1) / 2);
+    if (required(starts[mid]) <= at) {
       lo = mid;
     } else {
       hi = mid - 1;
     }
   }
-  return starts[lo]!;
+  return required(starts[lo]);
 };
 
 /** The first grapheme start at or after `at`. */
@@ -397,7 +401,7 @@ const snapUp = (starts: readonly number[], at: number): number => {
       return s;
     }
   }
-  return starts[starts.length - 1]!;
+  return required(starts.at(-1));
 };
 
 /**
@@ -425,21 +429,22 @@ export const inboxSearchSnippet = (
     let from = Math.max(0, first - before - 200);
     if (from > 0) {
       // Start the window after a space, so it never begins mid-word.
-      while (from < first && !isSpace(source.charCodeAt(from - 1))) {
+      while (
+        from < first &&
+        !isSpace(source[from - 1]?.codePointAt(0) ?? Number.NaN)
+      ) {
         from += 1;
       }
     }
     const reach =
-      ranges.filter(([a]) => a < first + before + after + 40).at(-1)?.[1] ??
-      first;
+      ranges.findLast(([a]) => a < first + before + after + 40)?.[1] ?? first;
     let to = Math.min(source.length, Math.max(reach, first) + after + 200);
     // Never end inside a surrogate pair.
-    if (
-      to < source.length &&
-      to > 0 &&
-      source.charCodeAt(to - 1) >= 0xd8_00 &&
-      source.charCodeAt(to - 1) <= 0xdb_ff
-    ) {
+    const splitsPair = (at: number) => {
+      const unit = source[at - 1]?.codePointAt(0) ?? 0;
+      return at < source.length && at > 0 && unit >= 0xd8_00 && unit <= 0xdb_ff;
+    };
+    if (splitsPair(to)) {
       to += 1;
     }
     if (from > 0 || to < source.length) {
@@ -447,7 +452,7 @@ export const inboxSearchSnippet = (
         source.slice(from, to),
         ranges
           .filter(([a, b]) => a >= from && b <= to)
-          .map(([a, b]) => [a - from, b - from] as [number, number]),
+          .map(([a, b]): [number, number] => [a - from, b - from]),
         before,
         after,
         from > 0,
@@ -459,43 +464,47 @@ export const inboxSearchSnippet = (
   return snippetOf(source, ranges, before, after, false, false);
 };
 
-function snippetOf(
+const snippetOf = (
   source: string,
   ranges: readonly [number, number][],
   before: number,
   after: number,
   headCut: boolean,
   tailCut: boolean
-): InboxSearchSnippet {
+): InboxSearchSnippet => {
   // Collapse whitespace first, keeping a map back to the source offsets.
-  let text = "";
-  const map: number[] = [];
-  let space = false;
-  for (let i = 0; i < source.length; i += 1) {
-    const ch = source[i]!;
-    if (isSpace(source.charCodeAt(i))) {
-      if (!space && text.length > 0) {
-        text += " ";
-        map.push(i);
+  const collapseWhitespace = () => {
+    let text = "";
+    const map: number[] = [];
+    let space = false;
+    for (let i = 0; i < source.length; i += 1) {
+      const ch = required(source[i]);
+      if (isSpace(source[i]?.codePointAt(0) ?? Number.NaN)) {
+        if (!space && text.length > 0) {
+          text += " ";
+          map.push(i);
+        }
+        space = true;
+        continue;
       }
-      space = true;
-      continue;
+      space = false;
+      text += ch;
+      map.push(i);
     }
-    space = false;
-    text += ch;
-    map.push(i);
-  }
-  if (text.endsWith(" ")) {
-    text = text.slice(0, -1);
-    map.pop();
-  }
-  map.push(source.length);
+    if (text.endsWith(" ")) {
+      text = text.slice(0, -1);
+      map.pop();
+    }
+    map.push(source.length);
+    return { text, map };
+  };
+  const { text, map } = collapseWhitespace();
   const toText = (offset: number): number => {
     let lo = 0;
     let hi = map.length - 1;
     while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (map[mid]! < offset) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (required(map[mid]) < offset) {
         lo = mid + 1;
       } else {
         hi = mid;
@@ -504,7 +513,7 @@ function snippetOf(
     return lo;
   };
   const marks = ranges
-    .map(([a, b]) => [toText(a), toText(b)] as [number, number])
+    .map(([a, b]): [number, number] => [toText(a), toText(b)])
     .filter(([a, b]) => b > a);
   const starts = graphemeStarts(text);
   const first = marks[0]?.[0] ?? 0;
@@ -516,7 +525,7 @@ function snippetOf(
     }
   }
   const lastShown =
-    marks.filter(([a]) => a < start + before + after + 40).at(-1)?.[1] ?? first;
+    marks.findLast(([a]) => a < start + before + after + 40)?.[1] ?? first;
   let end = Math.min(text.length, Math.max(lastShown, first) + after);
   if (end < text.length) {
     const space = text.lastIndexOf(" ", end);
@@ -526,10 +535,10 @@ function snippetOf(
   let out = text.slice(start, end);
   let shown = marks
     .filter(([a, b]) => a >= start && b <= end)
-    .map(([a, b]) => [a - start, b - start] as [number, number]);
+    .map(([a, b]): [number, number] => [a - start, b - start]);
   const lead = start > 0 || headCut ? "…" : "";
   if (lead) {
-    shown = shown.map(([a, b]) => [a + 1, b + 1] as [number, number]);
+    shown = shown.map(([a, b]): [number, number] => [a + 1, b + 1]);
   }
   out = lead + out;
   // Long unbroken runs: head and tail around an ellipsis, unless a mark is in
@@ -543,7 +552,7 @@ function snippetOf(
     );
   });
   for (let i = runs.length - 1; i >= 0; i -= 1) {
-    const match = runs[i]!;
+    const match = required(runs[i]);
     const runStart = match.index;
     const runEnd = runStart + match[0].length;
     const runStarts = graphemeStarts(match[0]);
@@ -562,7 +571,7 @@ function snippetOf(
   }
   const trail = end < text.length || tailCut ? "…" : "";
   return { text: out + trail, marks: shown.map(([a, b]) => [a, b - a]) };
-}
+};
 
 /**
  * A file name too long for its line, cut in the middle so the extension and
@@ -581,8 +590,8 @@ export const middleCutInboxName = (
     return { text: name, marks: marks.map(([a, l]) => [a, l]) };
   }
   const tailCount = Math.round(max * 0.45);
-  const headEnd = starts[max - tailCount - 1]!;
-  const tailStart = starts[count - tailCount]!;
+  const headEnd = required(starts[max - tailCount - 1]);
+  const tailStart = required(starts[count - tailCount]);
   const text = `${name.slice(0, headEnd)}…${name.slice(tailStart)}`;
   const removed = tailStart - headEnd - 1;
   const out: [number, number][] = [];

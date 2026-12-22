@@ -8,6 +8,7 @@ import {
   analyzeGuideCoverage,
   resolveGuideBlock,
 } from "@plannotator/core/guide-blocks";
+import { hasValue } from "@plannotator/core/project";
 import { limitDiscussionContext } from "@plannotator/core/review-discussion-context";
 import React, {
   useCallback,
@@ -157,12 +158,12 @@ export const GuideView: React.FC<GuideViewProps> = ({
     blocks.find(
       (block) =>
         block.id === focusedBlock &&
-        (!focusedFile || block.file.path === focusedFile)
+        (!hasValue(focusedFile) || block.file.path === focusedFile)
     ) ??
     blocks.find((block) => block.file.path === focusedFile) ??
     blocks[0];
   const activateBlock = (path: string, blockId?: string) => {
-    if (blockId) {
+    if (hasValue(blockId)) {
       setFocusedBlock(blockId);
     }
     onFocusFile(path);
@@ -170,11 +171,15 @@ export const GuideView: React.FC<GuideViewProps> = ({
   // The header counts sections, so the cards do too: "Everything else" is unnumbered.
   const cardTotal = guide.sections.length;
   const reviewedCount = reviewed.filter(Boolean).length;
-  const effectiveFocusedFile =
-    focusedFile ??
-    resolved.sectionFiles.find((files) => files.length > 0)?.[0]?.path ??
-    resolved.unplacedFiles[0]?.path ??
-    null;
+  const getFocusedFile = () => {
+    const effectiveFocusedFile =
+      focusedFile ??
+      resolved.sectionFiles.find((files) => files.length > 0)?.[0]?.path ??
+      resolved.unplacedFiles[0]?.path ??
+      null;
+    return effectiveFocusedFile;
+  };
+  const effectiveFocusedFile = getFocusedFile();
 
   const localRevealTokenRef = useRef(0);
   const [localRevealTarget, setLocalRevealTarget] = useState<{
@@ -182,27 +187,29 @@ export const GuideView: React.FC<GuideViewProps> = ({
     token: number;
     blockId?: string;
   } | null>(null);
-  const externalRevealTarget = host.revealFile
-    ? {
-        filePath: host.revealFile.path,
-        token: host.revealFile.token,
-        ...(host.revealFile.lineNumber === undefined
-          ? {}
-          : { lineNumber: host.revealFile.lineNumber }),
-        ...(host.revealFile.side === undefined
-          ? {}
-          : { side: host.revealFile.side }),
-      }
-    : null;
+  const externalTarget = () => {
+    const externalRevealTarget = host.revealFile
+      ? {
+          filePath: host.revealFile.path,
+          token: host.revealFile.token,
+          ...(host.revealFile.lineNumber === undefined
+            ? {}
+            : { lineNumber: host.revealFile.lineNumber }),
+          ...(host.revealFile.side === undefined
+            ? {}
+            : { side: host.revealFile.side }),
+        }
+      : null;
+    return externalRevealTarget;
+  };
+  const externalRevealTarget = externalTarget();
   const [lastExternalReveal, setLastExternalReveal] = useState<
     number | undefined
   >();
-  useEffect(() => {
-    if (host.revealFile?.token !== lastExternalReveal) {
-      setLastExternalReveal(host.revealFile?.token);
-      setLocalRevealTarget(null);
-    }
-  }, [host.revealFile?.token, lastExternalReveal]);
+  if (host.revealFile?.token !== lastExternalReveal) {
+    setLastExternalReveal(host.revealFile?.token);
+    setLocalRevealTarget(null);
+  }
   const rawRevealTarget: {
     filePath: string;
     token: number;
@@ -210,35 +217,41 @@ export const GuideView: React.FC<GuideViewProps> = ({
     lineNumber?: number;
     side?: "old" | "new";
   } | null = localRevealTarget ?? externalRevealTarget;
-  const resolvedBlockId =
-    rawRevealTarget && guide.focused
-      ? (rawRevealTarget.blockId ??
-        blocks.find(
-          (block) =>
-            block.file.path === rawRevealTarget.filePath &&
-            (!rawRevealTarget.lineNumber ||
-              isLineRangeInPatch(
-                block.file.patch,
-                rawRevealTarget.lineNumber,
-                rawRevealTarget.lineNumber,
-                rawRevealTarget.side ?? "new"
-              ))
-        )?.id ??
-        blocks.find((block) => block.file.path === rawRevealTarget.filePath)
-          ?.id)
-      : undefined;
-  const revealTarget =
-    rawRevealTarget && guide.focused
-      ? {
-          ...rawRevealTarget,
-          ...(resolvedBlockId === undefined
-            ? {}
-            : { blockId: resolvedBlockId }),
-        }
-      : rawRevealTarget;
+  const resolveTarget = () => {
+    const resolvedBlockId =
+      rawRevealTarget && guide.focused
+        ? (rawRevealTarget.blockId ??
+          blocks.find(
+            (block) =>
+              block.file.path === rawRevealTarget.filePath &&
+              (!hasValue(rawRevealTarget.lineNumber) ||
+                isLineRangeInPatch(
+                  block.file.patch,
+                  rawRevealTarget.lineNumber,
+                  rawRevealTarget.lineNumber,
+                  rawRevealTarget.side ?? "new"
+                ))
+          )?.id ??
+          blocks.find((block) => block.file.path === rawRevealTarget.filePath)
+            ?.id)
+        : undefined;
+    const revealTarget =
+      rawRevealTarget && guide.focused
+        ? {
+            ...rawRevealTarget,
+            ...(resolvedBlockId === undefined
+              ? {}
+              : { blockId: resolvedBlockId }),
+          }
+        : rawRevealTarget;
+    return revealTarget;
+  };
+  const revealTarget = resolveTarget();
 
   const revealFocusRef = useRef({ onFocusFile, revealTarget });
-  revealFocusRef.current = { onFocusFile, revealTarget };
+  React.useLayoutEffect(() => {
+    revealFocusRef.current = { onFocusFile, revealTarget };
+  });
   const revealFilePath = revealTarget?.filePath;
   const revealToken = revealTarget?.token;
   useEffect(() => {
@@ -263,11 +276,11 @@ export const GuideView: React.FC<GuideViewProps> = ({
   const onHostRevealFile = host.onRevealFile;
   const handleRequestReveal = useCallback(
     (filePath: string, blockId?: string) => {
-      if (blockId) {
+      if (hasValue(blockId)) {
         setFocusedBlock(blockId);
       }
       onFocusFile(filePath);
-      if (onHostRevealFile && !blockId) {
+      if (onHostRevealFile && !hasValue(blockId)) {
         onHostRevealFile(filePath);
       } else {
         localRevealTokenRef.current += 1;
@@ -278,7 +291,7 @@ export const GuideView: React.FC<GuideViewProps> = ({
         });
       }
     },
-    [onFocusFile, onHostRevealFile]
+    [onFocusFile, onHostRevealFile, setLocalRevealTarget]
   );
 
   // Search results are global to the review, but an offscreen guide file has no
@@ -287,7 +300,9 @@ export const GuideView: React.FC<GuideViewProps> = ({
   // mounts, and the target viewer becomes active before line navigation runs.
   const { activeSearchMatch } = host;
   const searchRevealContextRef = useRef({ activeSearchMatch, blocks });
-  searchRevealContextRef.current = { activeSearchMatch, blocks };
+  React.useLayoutEffect(() => {
+    searchRevealContextRef.current = { activeSearchMatch, blocks };
+  });
   const activeSearchMatchId = activeSearchMatch?.id;
   const activeSearchMatchFilePath = activeSearchMatch?.filePath;
   useEffect(() => {
@@ -303,7 +318,7 @@ export const GuideView: React.FC<GuideViewProps> = ({
     const matchingBlock = currentBlocks.find(
       (block) =>
         block.file.path === activeSearchMatchFilePath &&
-        (!currentMatch.lineNumber ||
+        (!hasValue(currentMatch.lineNumber) ||
           isLineRangeInPatch(
             block.file.patch,
             currentMatch.lineNumber,
@@ -327,13 +342,10 @@ export const GuideView: React.FC<GuideViewProps> = ({
     [guide.unplacedFiles, hasUnplaced]
   );
 
-  return (
-    <GuideViewportProvider
-      className="w-full px-[var(--guide-page-inset)] py-5 [--guide-page-inset:0.75rem] sm:py-6 sm:[--guide-page-inset:1.5rem] lg:py-8 lg:[--guide-page-inset:2.5rem]"
-      eager={guideFileCount <= GUIDE_EAGER_MOUNT_MAX_FILES}
-    >
+  const renderHeader = () => (
+    <>
       {/* Header actions sit in a row above the title on narrow screens and float beside it from md up (desktop unchanged). */}
-      {headerActions && (
+      {hasValue(headerActions) && (
         <div className="mb-3 flex items-center justify-end gap-2 md:float-right md:mb-0 md:ml-6">
           {headerActions}
         </div>
@@ -353,9 +365,9 @@ export const GuideView: React.FC<GuideViewProps> = ({
             {guide.sections.length === 1 ? "" : "s"}
             {reviewedCount > 0 &&
               ` · ${reviewedCount}/${guide.sections.length} reviewed`}
-            {engineLabel && ` · generated by ${engineLabel}`}
+            {hasValue(engineLabel) && ` · generated by ${engineLabel}`}
           </span>
-          {guide.saved && (
+          {guide.saved === true && (
             <span
               className="border-border/50 bg-muted/40 text-muted-foreground rounded border px-1.5 py-px text-[10px]"
               title="This guide is persisted and will be available the next time this review opens"
@@ -364,12 +376,12 @@ export const GuideView: React.FC<GuideViewProps> = ({
             </span>
           )}
         </p>
-        {sourceLine && (
+        {hasValue(sourceLine) && (
           <p className="text-muted-foreground/60 mt-1.5 font-mono text-[11px]">
             {sourceLine}
           </p>
         )}
-        {guide.moved && (
+        {guide.moved === true && (
           <p className="text-muted-foreground/50 mt-1.5 font-mono text-[11px]">
             Generated on a different version of this branch
             {onRegenerate && (
@@ -387,34 +399,42 @@ export const GuideView: React.FC<GuideViewProps> = ({
           </p>
         )}
       </div>
-
-      {coverage && (
-        <details
-          className="border-border/50 bg-muted/20 mt-4 rounded-lg border px-4 py-3"
-          open={!coverage.complete}
-        >
-          <summary className="cursor-pointer text-sm font-medium">
-            {coverage.complete ? "Complete coverage" : "Guide incomplete"} ·{" "}
-            {coverage.coveredLines}/{coverage.totalLines} changed lines
-            explained
-          </summary>
-          {!coverage.complete && (
-            <>
-              <p className="text-muted-foreground mt-2 text-xs">
-                The author can add or replace individual blocks to address these
-                gaps. The ordinary diff remains available.
-              </p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
-                {coverage.issues.map((issue, index) => (
-                  <li key={`${issue.blockId ?? issue.file}:${index}`}>
-                    {issue.message}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </details>
-      )}
+    </>
+  );
+  const renderCoverage = () =>
+    coverage && (
+      <details
+        className="border-border/50 bg-muted/20 mt-4 rounded-lg border px-4 py-3"
+        open={!coverage.complete}
+      >
+        <summary className="cursor-pointer text-sm font-medium">
+          {coverage.complete ? "Complete coverage" : "Guide incomplete"} ·{" "}
+          {coverage.coveredLines}/{coverage.totalLines} changed lines explained
+        </summary>
+        {!coverage.complete && (
+          <>
+            <p className="text-muted-foreground mt-2 text-xs">
+              The author can add or replace individual blocks to address these
+              gaps. The ordinary diff remains available.
+            </p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
+              {coverage.issues.map((issue, index) => (
+                <li key={`${issue.blockId ?? issue.file}:${index}`}>
+                  {issue.message}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </details>
+    );
+  return (
+    <GuideViewportProvider
+      className="w-full px-[var(--guide-page-inset)] py-5 [--guide-page-inset:0.75rem] sm:py-6 sm:[--guide-page-inset:1.5rem] lg:py-8 lg:[--guide-page-inset:2.5rem]"
+      eager={guideFileCount <= GUIDE_EAGER_MOUNT_MAX_FILES}
+    >
+      {renderHeader()}
+      {renderCoverage()}
 
       <div className="mt-6 space-y-4">
         {guide.sections.map((section, index) => {
@@ -434,7 +454,7 @@ export const GuideView: React.FC<GuideViewProps> = ({
                 : { focusedBlock: focusedBlockId })}
               index={index}
               total={cardTotal}
-              reviewed={!!reviewed[index]}
+              reviewed={reviewed[index] === true}
               onToggleReviewed={() => {
                 onToggleReviewed(index);
               }}

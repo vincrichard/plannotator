@@ -12,7 +12,10 @@ import {
   validateReplyTarget,
 } from "./annotation-threads";
 
-const a = (id: string, inReplyTo?: string) => ({ id, inReplyTo });
+const a = (id: string, inReplyTo?: string) => ({
+  id,
+  ...(inReplyTo === undefined ? {} : { inReplyTo }),
+});
 
 describe("resolveReplyParents", () => {
   test("valid replies keep their parent; roots, orphans and self-references are roots", () => {
@@ -71,8 +74,8 @@ describe("resolveReplyParents", () => {
   // to its root without memoization made this quadratic (5,000 = 431 ms,
   // 20,000 = 9.8 s), and the panel re-ran it on every render.
   test("a 5,000-deep chain resolves parents and root timestamps in linear time", () => {
-    const items = [
-      { id: "0", inReplyTo: undefined as string | undefined, createdA: 0 },
+    const items: { id: string; createdA: number; inReplyTo?: string }[] = [
+      { id: "0", createdA: 0 },
     ];
     for (let i = 1; i < 5000; i += 1) {
       items.push({ id: String(i), inReplyTo: String(i - 1), createdA: i });

@@ -1,3 +1,4 @@
+import { hasValue } from "./project.ts";
 /**
  * Annotatable file-type predicates — the single source of truth for which
  * files the annotate flow accepts (#1029).
@@ -120,7 +121,7 @@ export const annotateDiagramRenderKind = (options: {
 /** Plain-text file extensions annotate accepts as markdown-rendered text (no HTML). */
 export const ANNOTATABLE_TEXT_REGEX = new RegExp(
   `${BUILTIN_TEXT_PATTERN}$`,
-  "i"
+  "iu"
 );
 
 /**
@@ -128,7 +129,10 @@ export const ANNOTATABLE_TEXT_REGEX = new RegExp(
  * .html/.htm (which render as raw HTML via their own branch). Used by folder
  * discovery and the file-browser listing.
  */
-export const ANNOTATABLE_DOC_REGEX = new RegExp(`${BUILTIN_DOC_PATTERN}$`, "i");
+export const ANNOTATABLE_DOC_REGEX = new RegExp(
+  `${BUILTIN_DOC_PATTERN}$`,
+  "iu"
+);
 
 /** Extensions a user may never register through config (see module comment). */
 export const DENIED_MARKDOWN_EXTENSIONS = [".env"] as const;
@@ -220,7 +224,7 @@ const buildRegex = (basePattern: string, extra: readonly string[]): RegExp => {
     return cached;
   }
   const alternation = [basePattern, ...extra.map(escapeRegExp)].join("|");
-  const regex = new RegExp(`(?:${alternation})$`, "i");
+  const regex = new RegExp(`(?:${alternation})$`, "iu");
   regexCache.set(key, regex);
   return regex;
 };
@@ -254,7 +258,7 @@ export const isAnnotatableDocPath = (
  * attachment rule and the HTML asset route's hidden-path refusal.
  */
 export const isDotenvFileName = (name: string): boolean => {
-  if (/(^|\.)env$/iu.test(name) || /^\.envrc$/iu.test(name)) {
+  if (/(?<boundary>^|\.)env$/iu.test(name) || /^\.envrc$/iu.test(name)) {
     return true;
   }
   return /^\.env\./iu.test(name) && !isAnnotatableDocPath(name);
@@ -318,7 +322,7 @@ export const shouldStripFrontmatter = (
   path: string | null | undefined,
   extra: readonly string[] = []
 ): boolean => {
-  if (!path) {
+  if (!hasValue(path)) {
     return true;
   }
   const trimmed = path.trim();

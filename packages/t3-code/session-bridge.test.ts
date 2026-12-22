@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { SessionBridgeSink } from "@plannotator/ai/session-bridge";
 
+import { fromCallback, rejection, hasValue, inOrder } from "./required";
 import { lastFinishedAssistantMessage } from "./reviews";
 import { T3SessionBridge } from "./session-bridge";
 import { T3Thread, t3Endpoint } from "./t3-client";
@@ -53,19 +54,22 @@ const snapshot = (
 });
 class Scripted implements T3Rpc {
   calls: { name: string; args: Record<string, unknown> }[] = [];
-  constructor(readonly read: (args: Record<string, unknown>) => T3ThreadRead) {}
+  readonly read: (args: Record<string, unknown>) => T3ThreadRead;
+  constructor(read: (args: Record<string, unknown>) => T3ThreadRead) {
+    this.read = read;
+  }
   async call(name: string, args: Record<string, unknown>): Promise<unknown> {
     this.calls.push({ name, args });
     if (name === "t3_thread_send") {
-      return {
+      return await Promise.resolve({
         threadId: "thread-a",
         messageId: "question",
         runId: "answer-run",
         status: "queued",
         delivery: "queued",
-      };
+      });
     }
-    return this.read(args);
+    return await Promise.resolve(this.read(args));
   }
 }
 const ask = async (
@@ -74,12 +78,12 @@ const ask = async (
 ): Promise<{
   answer?: string;
   code?: string;
-  message?: string;
+  message?: string | undefined;
   partial: string;
 }> => {
   const bridge = new T3SessionBridge(new T3Thread(rpc, "thread-a"), 5, 1000);
   await bridge.refresh();
-  return await new Promise((resolve) => {
+  return await fromCallback((resolve) => {
     let partial = "";
     const sink: SessionBridgeSink = {
       delta: (text) => {
@@ -99,7 +103,7 @@ const ask = async (
 describe("T3 question correlation", () => {
   test("queues a turn, follows all timeline pages and retrieves truncated text", async () => {
     const rpc = new Scripted((args) => {
-      if (args.itemId) {
+      if (hasValue(args.itemId)) {
         return snapshot([item(21, "assistant_message", " remainder")]);
       }
       if (args.afterPosition === 20) {
@@ -163,12 +167,12 @@ describe("T3 question correlation", () => {
     });
   });
   test("a takeover omits mutable or truncated answers rather than reading them after the new prompt", async () => {
-    for (const unfinished of [
+    for await (const unfinished of inOrder([
       { status: "running" },
       { textTruncated: true, nextTextOffset: 7 },
-    ]) {
+    ])) {
       const rpc = new Scripted((args) => {
-        if (args.itemId) {
+        if (hasValue(args.itemId)) {
           throw new Error(
             "Text fetched after takeover may already answer the foreign prompt"
           );
@@ -188,7 +192,7 @@ describe("T3 question correlation", () => {
         message: undefined,
         partial: "",
       });
-      expect(rpc.calls.some((call) => call.args.itemId)).toBe(false);
+      expect(rpc.calls.some((call) => Boolean(call.args.itemId))).toBe(false);
     }
   });
   test("queued runs belonging to another prompt do not contaminate the answer", async () => {
@@ -205,7 +209,8 @@ describe("T3 question correlation", () => {
           ])
         : snapshot()
     );
-    expect((await ask(rpc)).answer).toBe("Ours");
+    const response1 = await ask(rpc);
+    expect(response1.answer).toBe("Ours");
   });
   test("a queued question promoted to someone else's run is taken over", async () => {
     const rpc = new Scripted((args) =>
@@ -213,22 +218,20 @@ describe("T3 question correlation", () => {
         ? snapshot([item(20, "user_message", "Why?", { runId: "steered-run" })])
         : snapshot()
     );
-    expect((await ask(rpc)).code).toBe("taken_over");
+    const response2 = await ask(rpc);
+    expect(response2.code).toBe("taken_over");
   });
   test.each(["busy", "blocked", "gone"])(
     "refuses an unavailable %s thread without sending",
     async (state) => {
+      const busy = { activeRunId: "other", status: "running" };
+      const unavailable =
+        state === "blocked" ? { pendingRequestCount: 1 } : { archived: true };
       const rpc = new Scripted(() =>
-        snapshot(
-          [],
-          state === "busy"
-            ? { activeRunId: "other", status: "running" }
-            : state === "blocked"
-              ? { pendingRequestCount: 1 }
-              : { archived: true }
-        )
+        snapshot([], state === "busy" ? busy : unavailable)
       );
-      expect((await ask(rpc)).code).toBe(state);
+      const response3 = await ask(rpc);
+      expect(response3.code).toBe(state);
       expect(
         rpc.calls.filter((call) => call.name === "t3_thread_send")
       ).toHaveLength(0);
@@ -254,13 +257,14 @@ describe("T3 question correlation", () => {
     setTimeout(() => {
       abort.abort();
     }, 20);
-    expect((await result).code).toBe("aborted");
+    const response4 = await result;
+    expect(response4.code).toBe("aborted");
     expect(rpc.calls.some((call) => call.name.includes("interrupt"))).toBe(
       false
     );
   });
   test("a terminated run and a completed run with no answer are failures", async () => {
-    for (const status of ["failed", "completed"]) {
+    for await (const status of inOrder(["failed", "completed"])) {
       const rpc = new Scripted((args) =>
         args.afterPosition === 19
           ? {
@@ -269,7 +273,8 @@ describe("T3 question correlation", () => {
             }
           : snapshot()
       );
-      expect((await ask(rpc)).code).toBe("failed");
+      const response5 = await ask(rpc);
+      expect(response5.code).toBe("failed");
     }
   });
   test("an empty transcript omits the unsupported negative cursor", async () => {
@@ -278,45 +283,52 @@ describe("T3 question correlation", () => {
       async call(name, args) {
         if (name === "t3_thread_send") {
           sent = true;
-          return {
+          return await Promise.resolve({
             threadId: "thread-a",
             messageId: "question",
             runId: "answer-run",
             status: "queued",
             delivery: "queued",
-          };
+          });
         }
         expect(args.afterPosition).toBeUndefined();
-        return snapshot(
-          sent
-            ? [
-                item(0, "user_message", "Why?"),
-                item(1, "assistant_message", "Yes"),
-              ]
-            : [],
-          { itemCount: sent ? 2 : 0 }
+        return await Promise.resolve(
+          snapshot(
+            sent
+              ? [
+                  item(0, "user_message", "Why?"),
+                  item(1, "assistant_message", "Yes"),
+                ]
+              : [],
+            { itemCount: sent ? 2 : 0 }
+          )
         );
       },
     };
-    expect((await ask(rpc)).answer).toBe("Yes");
+    const response6 = await ask(rpc);
+    expect(response6.answer).toBe("Yes");
   });
   test("thread mismatches and stalled pagination are refused", async () => {
-    await expect(
-      new T3Thread(
-        new Scripted(() => snapshot([], { threadId: "wrong" })),
-        "thread-a"
-      ).read()
-    ).rejects.toThrow("different thread");
-    await expect(
-      new T3Thread(
-        new Scripted(() => ({
-          ...snapshot(),
-          hasMore: true,
-          nextPosition: 20,
-        })),
-        "thread-a"
-      ).itemsAfter(19)
-    ).rejects.toThrow("did not advance");
+    expect(
+      await rejection(
+        new T3Thread(
+          new Scripted(() => snapshot([], { threadId: "wrong" })),
+          "thread-a"
+        ).read()
+      )
+    ).toThrow("different thread");
+    expect(
+      await rejection(
+        new T3Thread(
+          new Scripted(() => ({
+            ...snapshot(),
+            hasMore: true,
+            nextPosition: 20,
+          })),
+          "thread-a"
+        ).itemsAfter(19)
+      )
+    ).toThrow("did not advance");
   });
   test("a recovered question finds the original receipt's answer before the new cursor", async () => {
     const rpc = new Scripted((args) =>
@@ -327,7 +339,8 @@ describe("T3 question correlation", () => {
             item(5, "assistant_message", "Recovered answer"),
           ])
     );
-    expect((await ask(rpc)).answer).toBe("Recovered answer");
+    const response7 = await ask(rpc);
+    expect(response7.answer).toBe("Recovered answer");
   });
   test("last skips the run that called it (its 'opening it now' text) and any run still writing", () => {
     // What regresses: `plannotator last` opened the agent's own current message.

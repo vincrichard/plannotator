@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { required } from "./project.ts";
 import { matchSourceLine, quoteSourceLine } from "./source-line";
 
 const start = `const x = ${" ".repeat(190)}`;
@@ -28,7 +29,7 @@ test("a line that spells out the cut quote, its ellipsis included, is not the li
   expect(
     matchSourceLine("short();", {
       ...quoteSourceLine("short();"),
-      lineHash: quote.lineHash,
+      lineHash: required(quote.lineHash),
     })
   ).toBeNull();
 });

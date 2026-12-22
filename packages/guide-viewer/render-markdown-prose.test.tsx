@@ -35,7 +35,7 @@ describe("renderMarkdownProse", () => {
   it("keeps the single-line callout opener's own text (regression: used to render empty)", () => {
     const nodes = renderMarkdownProse("> [!IMPORTANT] message here");
     expect(nodes).toHaveLength(1);
-    const callout = nodes[0];
+    const [callout] = nodes;
     expect(isElement(callout) && callout.type).toBe("div");
     expect(textOf(callout)).toContain("message here");
 
@@ -43,7 +43,10 @@ describe("renderMarkdownProse", () => {
     // span specifically (not just the label) must carry the opener's text.
     const children = isElement(callout) ? callout.props.children : null;
     expect(Array.isArray(children)).toBe(true);
-    const contentSpan = (children as unknown[])[1];
+    if (!Array.isArray(children)) {
+      throw new TypeError("Missing content");
+    }
+    const contentSpan: unknown = children[1];
     expect(textOf(contentSpan)).toBe("message here");
   });
 
@@ -52,7 +55,7 @@ describe("renderMarkdownProse", () => {
       "> [!NOTE]\n> multi-line body\n> more body"
     );
     expect(nodes).toHaveLength(1);
-    const callout = nodes[0];
+    const [callout] = nodes;
     expect(isElement(callout) && callout.type).toBe("div");
     expect(textOf(callout)).toContain("multi-line body more body");
   });
@@ -73,7 +76,7 @@ describe("renderMarkdownProse", () => {
   it("applies inline markdown inside ### headings (regression: rendered raw tokens)", () => {
     const nodes = renderMarkdownProse("### The `useGuideData` hook");
     expect(nodes).toHaveLength(1);
-    const heading = nodes[0];
+    const [heading] = nodes;
     expect(isElement(heading) && heading.type).toBe("h3");
     // Inline rendering strips the backticks into a <code> element, so the
     // flattened text must NOT contain the raw markdown tokens.

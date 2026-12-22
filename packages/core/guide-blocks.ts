@@ -2,6 +2,7 @@
 import type { DiffFile } from "./diff-files";
 import type { CodeGuideOutput, GuideDiffRef, GuideLineRange } from "./guide";
 import { displayPatch } from "./patch-hunks";
+import { hasValue } from "./project.ts";
 
 export const GUIDE_BLOCK_MAX_LINES = 250;
 
@@ -35,11 +36,16 @@ interface PatchHunk {
 }
 
 export const isGuideLineRange = (value: unknown): value is GuideLineRange => {
-  if (!value || typeof value !== "object") {
+  if (!hasValue(value) || typeof value !== "object") {
     return false;
   }
-  const r = value as GuideLineRange;
+  if (!("start" in value && "end" in value)) {
+    return false;
+  }
+  const r = value;
   return (
+    typeof r.start === "number" &&
+    typeof r.end === "number" &&
     Number.isSafeInteger(r.start) &&
     Number.isSafeInteger(r.end) &&
     r.start >= 1 &&
@@ -54,7 +60,10 @@ const readPatch = (patch: string): { header: string[]; hunks: PatchHunk[] } => {
   let oldLine = 0;
   let newLine = 0;
   for (const text of displayPatch(patch).split("\n")) {
-    const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(text);
+    const match =
+      /^@@ -(?<oldStart>\d+)(?:,(?<oldCount>\d+))? \+(?<newStart>\d+)(?:,(?<newCount>\d+))? @@/u.exec(
+        text
+      );
     if (match) {
       oldLine = Number(match[1]) + (match[2] === "0" ? 1 : 0);
       newLine = Number(match[3]) + (match[4] === "0" ? 1 : 0);
@@ -74,10 +83,12 @@ const readPatch = (patch: string): { header: string[]; hunks: PatchHunk[] } => {
     ) {
       const row: PatchRow = { text, oldBefore: oldLine, newBefore: newLine };
       if (!text.startsWith("+")) {
-        row.oldLine = oldLine++;
+        row.oldLine = oldLine;
+        oldLine += 1;
       }
       if (!text.startsWith("-")) {
-        row.newLine = newLine++;
+        row.newLine = newLine;
+        newLine += 1;
       }
       hunk.rows.push(row);
     }
@@ -116,7 +127,7 @@ const rangePresent = (
 };
 
 const renderHunk = (rows: PatchRow[]): string[] => {
-  const first = rows[0];
+  const [first] = rows;
   if (!first) {
     return [];
   }
@@ -127,7 +138,7 @@ const renderHunk = (rows: PatchRow[]): string[] => {
   return [
     `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`,
     ...rows.flatMap((row) =>
-      row.noNewline ? [row.text, row.noNewline] : [row.text]
+      hasValue(row.noNewline) ? [row.text, row.noNewline] : [row.text]
     ),
   ];
 };
@@ -136,6 +147,42 @@ export const guideContextLines = (source: string): string[] =>
   source.split("\n");
 
 /** Returns a patch with original line coordinates; annotations can keep using file/side/line. */
+const resolveContext = (
+  ref: GuideDiffRef
+): { file: DiffFile; displayedLines: number } | { error: string } => {
+  if (!ref.newRange || ref.oldRange || typeof ref.source !== "string") {
+    return {
+      error: `Context block ${ref.id ?? ref.file} requires a verified repository excerpt and newRange only.`,
+    };
+  }
+  const lines = guideContextLines(ref.source);
+  const count = ref.newRange.end - ref.newRange.start + 1;
+  if (lines.length !== count) {
+    return {
+      error: `Context excerpt for ${ref.file} does not match new lines ${ref.newRange.start}-${ref.newRange.end}.`,
+    };
+  }
+  const a = JSON.stringify(`a/${ref.file}`);
+  const b = JSON.stringify(`b/${ref.file}`);
+  const patch = [
+    `diff --git ${a} ${b}`,
+    `--- ${a}`,
+    `+++ ${b}`,
+    `@@ -${ref.newRange.start},${count} +${ref.newRange.start},${count} @@`,
+    ...lines.map((line) => ` ${line}`),
+    "",
+  ].join("\n");
+  return {
+    file: {
+      path: ref.file,
+      patch,
+      additions: 0,
+      deletions: 0,
+      status: "modified",
+    },
+    displayedLines: count,
+  };
+};
 export const resolveGuideBlock = (
   ref: GuideDiffRef,
   files: readonly DiffFile[]
@@ -149,40 +196,9 @@ export const resolveGuideBlock = (
     }
   }
   if (ref.kind === "context") {
-    if (!ref.newRange || ref.oldRange || typeof ref.source !== "string") {
-      return {
-        error: `Context block ${ref.id ?? ref.file} requires a verified repository excerpt and newRange only.`,
-      };
-    }
-    const lines = guideContextLines(ref.source);
-    const count = ref.newRange.end - ref.newRange.start + 1;
-    if (lines.length !== count) {
-      return {
-        error: `Context excerpt for ${ref.file} does not match new lines ${ref.newRange.start}-${ref.newRange.end}.`,
-      };
-    }
-    const a = JSON.stringify(`a/${ref.file}`);
-    const b = JSON.stringify(`b/${ref.file}`);
-    const patch = [
-      `diff --git ${a} ${b}`,
-      `--- ${a}`,
-      `+++ ${b}`,
-      `@@ -${ref.newRange.start},${count} +${ref.newRange.start},${count} @@`,
-      ...lines.map((line) => ` ${line}`),
-      "",
-    ].join("\n");
-    return {
-      file: {
-        path: ref.file,
-        patch,
-        additions: 0,
-        deletions: 0,
-        status: "modified",
-      },
-      displayedLines: count,
-    };
+    return resolveContext(ref);
   }
-  const file = files.find((file) => file.path === ref.file);
+  const file = files.find((candidate) => candidate.path === ref.file);
   if (!file) {
     return {
       error: `Diff file ${ref.file} is not in the review patch. Use kind: "context" to quote unchanged repository code.`,
@@ -247,7 +263,7 @@ const missingRanges = (
 ): GuideCoverageIssue[] => {
   const issues: GuideCoverageIssue[] = [];
   for (const line of lines) {
-    const previous = issues[issues.length - 1];
+    const previous = issues.at(-1);
     if (previous && previous.end === line - 1) {
       previous.end = line;
     } else {
@@ -276,54 +292,57 @@ export const analyzeGuideCoverage = (
   const ids = new Set<string>();
   const refs = guide.sections.flatMap((section) => section.diffs);
   const valid = new Set<GuideDiffRef>();
-  for (const ref of refs) {
-    if (guide.focused && (!ref.id?.trim() || ids.has(ref.id))) {
-      issues.push({
-        code: "invalid",
-        file: ref.file,
-        ...(ref.id === undefined ? {} : { blockId: ref.id }),
-        message: `Each focused block needs a unique non-empty id; repair ${ref.id ?? ref.file}.`,
-      });
+  const validateBlocks = () => {
+    for (const ref of refs) {
+      if (guide.focused && (!hasValue(ref.id?.trim()) || ids.has(ref.id))) {
+        issues.push({
+          code: "invalid",
+          file: ref.file,
+          ...(ref.id === undefined ? {} : { blockId: ref.id }),
+          message: `Each focused block needs a unique non-empty id; repair ${ref.id ?? ref.file}.`,
+        });
+      }
+      if (hasValue(ref.id)) {
+        ids.add(ref.id);
+      }
+      if (
+        ref.kind === "context" &&
+        isGuideLineRange(ref.newRange) &&
+        ref.newRange.end - ref.newRange.start + 1 > GUIDE_BLOCK_MAX_LINES
+      ) {
+        issues.push({
+          code: "oversized",
+          file: ref.file,
+          ...(ref.id === undefined ? {} : { blockId: ref.id }),
+          side: "new",
+          start: ref.newRange.start,
+          end: ref.newRange.end,
+          message: `Context block ${ref.id ?? ref.file} selects ${ref.newRange.end - ref.newRange.start + 1} source lines. Split it into meaningful blocks of at most ${GUIDE_BLOCK_MAX_LINES} lines.`,
+        });
+        continue;
+      }
+      const resolved = resolveGuideBlock(ref, files);
+      if ("error" in resolved) {
+        issues.push({
+          code: "invalid",
+          file: ref.file,
+          ...(ref.id === undefined ? {} : { blockId: ref.id }),
+          message: resolved.error,
+        });
+        continue;
+      }
+      valid.add(ref);
+      if (resolved.displayedLines > GUIDE_BLOCK_MAX_LINES) {
+        issues.push({
+          code: "oversized",
+          file: ref.file,
+          ...(ref.id === undefined ? {} : { blockId: ref.id }),
+          message: `Block ${ref.id ?? ref.file} displays ${resolved.displayedLines} source lines. Split it into meaningful blocks of at most ${GUIDE_BLOCK_MAX_LINES} lines.`,
+        });
+      }
     }
-    if (ref.id) {
-      ids.add(ref.id);
-    }
-    if (
-      ref.kind === "context" &&
-      isGuideLineRange(ref.newRange) &&
-      ref.newRange.end - ref.newRange.start + 1 > GUIDE_BLOCK_MAX_LINES
-    ) {
-      issues.push({
-        code: "oversized",
-        file: ref.file,
-        ...(ref.id === undefined ? {} : { blockId: ref.id }),
-        side: "new",
-        start: ref.newRange.start,
-        end: ref.newRange.end,
-        message: `Context block ${ref.id ?? ref.file} selects ${ref.newRange.end - ref.newRange.start + 1} source lines. Split it into meaningful blocks of at most ${GUIDE_BLOCK_MAX_LINES} lines.`,
-      });
-      continue;
-    }
-    const resolved = resolveGuideBlock(ref, files);
-    if ("error" in resolved) {
-      issues.push({
-        code: "invalid",
-        file: ref.file,
-        ...(ref.id === undefined ? {} : { blockId: ref.id }),
-        message: resolved.error,
-      });
-      continue;
-    }
-    valid.add(ref);
-    if (resolved.displayedLines > GUIDE_BLOCK_MAX_LINES) {
-      issues.push({
-        code: "oversized",
-        file: ref.file,
-        ...(ref.id === undefined ? {} : { blockId: ref.id }),
-        message: `Block ${ref.id ?? ref.file} displays ${resolved.displayedLines} source lines. Split it into meaningful blocks of at most ${GUIDE_BLOCK_MAX_LINES} lines.`,
-      });
-    }
-  }
+  };
+  validateBlocks();
   let totalLines = 0;
   let coveredLines = 0;
   for (const file of files) {
@@ -332,7 +351,7 @@ export const analyzeGuideCoverage = (
         valid.has(ref) && ref.kind !== "context" && ref.file === file.path
     );
     const { hunks } = readPatch(file.patch);
-    const missing = { old: [] as number[], new: [] as number[] };
+    const missing: { old: number[]; new: number[] } = { old: [], new: [] };
     let changed = 0;
     for (const { rows } of hunks) {
       for (const row of rows) {

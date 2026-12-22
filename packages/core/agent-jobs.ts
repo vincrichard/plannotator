@@ -1,3 +1,4 @@
+import { hasValue } from "./project.ts";
 /**
  * Agent Jobs — shared types, state machine, and SSE helpers.
  *
@@ -57,7 +58,7 @@ export const getAgentJobAnnotationContext = (
   const commitPrefix = ["commit:", "jj-commit:"].find((prefix) =>
     diffContext.mode.startsWith(prefix)
   );
-  if (commitPrefix) {
+  if (hasValue(commitPrefix)) {
     const commitSha = diffContext.mode.slice(commitPrefix.length);
     return commitSha ? { commitSha } : {};
   }
@@ -66,9 +67,11 @@ export const getAgentJobAnnotationContext = (
   }
   return {
     gitButlerDiffType: diffContext.mode,
-    ...(diffContext.label ? { gitButlerDiffLabel: diffContext.label } : {}),
-    ...(diffContext.base ? { gitButlerBase: diffContext.base } : {}),
-    ...(diffContext.snapshotId
+    ...(hasValue(diffContext.label)
+      ? { gitButlerDiffLabel: diffContext.label }
+      : {}),
+    ...(hasValue(diffContext.base) ? { gitButlerBase: diffContext.base } : {}),
+    ...(hasValue(diffContext.snapshotId)
       ? { gitButlerSnapshotId: diffContext.snapshotId }
       : {}),
   };

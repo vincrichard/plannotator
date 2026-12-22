@@ -9,8 +9,7 @@
  */
 
 const graphemes: Intl.Segmenter | null =
-  typeof Intl !== "undefined" &&
-  typeof (Intl as { Segmenter?: unknown }).Segmenter === "function"
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
     ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
     : null;
 
@@ -42,7 +41,7 @@ export const sliceText = (text: string, max: number): string => {
     }
     return text.slice(0, end);
   }
-  const last = text.charCodeAt(max - 1);
+  const last = text[max - 1]?.codePointAt(0) ?? Number.NaN;
   return text.slice(0, last >= 0xd8_00 && last <= 0xdb_ff ? max - 1 : max);
 };
 

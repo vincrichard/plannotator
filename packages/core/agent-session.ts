@@ -1,3 +1,5 @@
+import { required, hasValue } from "./project.ts";
+
 type Env = Record<string, string | undefined>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -23,7 +25,10 @@ export const AGENT_SESSIONS = [
     provider: "claude",
     pattern: UUID,
     session: (env: Env) =>
-      env.PLANNOTATOR_SESSION_TAG?.match(/^claude-code:(.+)$/u)?.[1] ||
+      (env.PLANNOTATOR_SESSION_TAG?.match(
+        /^claude-code:(?<session>.+)$/u
+      )?.[1] ??
+        "") ||
       env.CLAUDE_CODE_SESSION_ID,
   },
   {
@@ -40,7 +45,7 @@ export interface AgentSession {
 }
 
 export const agentSessionPattern = (provider: AgentProvider): RegExp =>
-  AGENT_SESSIONS.find((agent) => agent.provider === provider)!.pattern;
+  required(AGENT_SESSIONS.find((agent) => agent.provider === provider)).pattern;
 
 /** Only the launching session, never the newest one on disk: that can belong to another review. */
 export const discoverAgentSession = (env: Env): AgentSession | null => {
@@ -49,8 +54,8 @@ export const discoverAgentSession = (env: Env): AgentSession | null => {
   if (provider === undefined && sessionId === undefined) {
     for (const agent of AGENT_SESSIONS) {
       sessionId = agent.session(env);
-      if (sessionId) {
-        provider = agent.provider;
+      if (hasValue(sessionId)) {
+        ({ provider } = agent);
         break;
       }
     }
@@ -58,7 +63,7 @@ export const discoverAgentSession = (env: Env): AgentSession | null => {
   const agent = AGENT_SESSIONS.find(
     (candidate) => candidate.provider === provider
   );
-  return agent && sessionId && agent.pattern.test(sessionId)
+  return agent && hasValue(sessionId) && agent.pattern.test(sessionId)
     ? { provider: agent.provider, sessionId }
     : null;
 };
@@ -68,5 +73,5 @@ export const turnSessionId = (env: Env): string | undefined => {
   const id =
     env.PLANNOTATOR_DISCUSSION_SESSION_ID ??
     discoverAgentSession(env)?.sessionId;
-  return id && UUID.test(id) ? id : undefined;
+  return hasValue(id) && UUID.test(id) ? id : undefined;
 };

@@ -1,3 +1,4 @@
+import type { DiffType } from "./diff-type";
 /**
  * Guided Review generation, the pure half: the organizer prompt, its JSON
  * output schema, the user message that frames the changeset, and the
@@ -8,10 +9,9 @@
  * re-exports every name; the engine plumbing (commands, output parsing,
  * sessions) stays there.
  */
-
-import type { DiffType } from "./diff-type";
 import type { CodeGuideOutput, GuideDiffRef, GuideSection } from "./guide";
 import { isGuideLineRange } from "./guide-blocks";
+import { isRecord, requireRecord, hasValue } from "./project.ts";
 import {
   buildWorkspacePromptContextLines,
   getLocalDiffInstruction,
@@ -233,7 +233,7 @@ export const buildGuideUserMessage = (
         "```",
       ].join("\n");
     }
-    if (options?.hasLocalAccess) {
+    if (options?.hasLocalAccess === true) {
       return [
         prMetadata.url,
         "",
@@ -245,7 +245,7 @@ export const buildGuideUserMessage = (
         ...changedFilesBlock,
       ].join("\n");
     }
-    if (prMetadata.inlineDiff) {
+    if (prMetadata.inlineDiff === true) {
       return [
         prMetadata.url,
         "",
@@ -283,12 +283,12 @@ export const buildGuideUserMessage = (
   ].join("\n");
 };
 
-function buildWorkspaceGuideUserMessage(
+const buildWorkspaceGuideUserMessage = (
   patch: string,
   workspace: WorkspaceReviewPromptContext,
   changedFilesBlock: string[]
-): string {
-  return [
+): string =>
+  [
     "Organize the local workspace changes across multiple nested VCS repositories into a guided review.",
     "",
     ...buildWorkspacePromptContextLines(workspace),
@@ -298,7 +298,6 @@ function buildWorkspaceGuideUserMessage(
     patch,
     "```",
   ].join("\n");
-}
 
 /**
  * Coerces one raw (untrusted) section from model output into a well-typed
@@ -310,10 +309,10 @@ function buildWorkspaceGuideUserMessage(
  * section with nothing of value (no title, no overview, no diffs).
  */
 export const sanitizeGuideSection = (raw: unknown): GuideSection | null => {
-  if (!raw || typeof raw !== "object") {
+  if (!hasValue(raw) || typeof raw !== "object") {
     return null;
   }
-  const s = raw as Record<string, unknown>;
+  const s = requireRecord(raw);
   const title = typeof s.title === "string" ? s.title : "";
   const overview = typeof s.overview === "string" ? s.overview : "";
   // Retain supported block coordinates only; server-captured source and stray fields never reach
@@ -323,9 +322,9 @@ export const sanitizeGuideSection = (raw: unknown): GuideSection | null => {
     ? s.diffs
         .filter(
           (d): d is Record<string, unknown> & { file: string } =>
-            !!d &&
+            hasValue(d) &&
             typeof d === "object" &&
-            typeof (d as Record<string, unknown>).file === "string"
+            typeof requireRecord(d).file === "string"
         )
         .map((d) => {
           const summary =
@@ -334,7 +333,7 @@ export const sanitizeGuideSection = (raw: unknown): GuideSection | null => {
               : undefined;
           return {
             file: d.file,
-            ...(summary && { summary }),
+            ...(hasValue(summary) && { summary }),
             ...(typeof d.id === "string" && { id: d.id }),
             ...((d.kind === "diff" || d.kind === "context") && {
               kind: d.kind,
@@ -398,32 +397,86 @@ export const sanitizeUnplacedFiles = (raw: unknown): string[] =>
  * repair paste), so a malformed model or human-pasted payload is held to
  * exactly the same bar either way.
  */
-export const validateGuideOutput = (
-  raw: unknown,
-  changedFiles: string[]
-): { guide: CodeGuideOutput } | { error: string } => {
-  if (!raw || typeof raw !== "object") {
-    return { error: "Malformed guide output (not an object)" };
+const focusedBlockError = (ref: unknown) => {
+  if (
+    !isRecord(ref) ||
+    typeof ref.file !== "string" ||
+    !hasValue(ref.file.trim())
+  ) {
+    return {
+      error: "Each focused block requires a repository file path.",
+    };
   }
-  const output = raw as Record<string, unknown>;
+  if (typeof ref.id !== "string" || !hasValue(ref.id.trim())) {
+    return { error: `Block in ${ref.file} needs a stable non-empty id.` };
+  }
+  if (ref.kind !== undefined && ref.kind !== "diff" && ref.kind !== "context") {
+    return { error: `Invalid block kind in ${ref.file}.` };
+  }
+  for (const key of ["oldRange", "newRange"]) {
+    if (ref[key] !== undefined && !isGuideLineRange(ref[key])) {
+      return {
+        error: `${ref.file}: invalid ${key}; use inclusive positive start/end lines.`,
+      };
+    }
+  }
+  if (
+    ref.kind === "context" &&
+    (!hasValue(ref.newRange) || hasValue(ref.oldRange))
+  ) {
+    return { error: `Context block ${ref.id} requires newRange only.` };
+  }
+  return null;
+};
+const validateFocused = (
+  output: Record<string, unknown>
+): { guide: CodeGuideOutput } | { error: string } => {
+  if (!Array.isArray(output.sections)) {
+    return { error: GUIDE_NO_SECTIONS_ERROR };
+  }
+  for (const section of output.sections) {
+    if (!isRecord(section) || !Array.isArray(section.diffs)) {
+      return { error: "Focused sections require a diffs array." };
+    }
+    for (const ref of section.diffs) {
+      const issue = focusedBlockError(ref);
+      if (issue) {
+        return issue;
+      }
+    }
+  }
+  const sections = sanitizeGuideSections(output.sections);
+  if (!sections.length) {
+    return { error: GUIDE_NO_SECTIONS_ERROR };
+  }
+  return {
+    guide: {
+      focused: true,
+      title:
+        typeof output.title === "string" && output.title.trim()
+          ? output.title
+          : "Guided review",
+      intent: typeof output.intent === "string" ? output.intent : "",
+      sections,
+    },
+  };
+};
 
-  // Model source text is deliberately stripped by sanitizeGuideSections. A host
-  // resolves context against its repository before coverage validation or display.
+const usesFocusedBlocks = (output: Record<string, unknown>) => {
   const focused =
     output.focused === true ||
     (Array.isArray(output.sections) &&
       output.sections.some((value: unknown) => {
-        if (!value || typeof value !== "object") {
+        if (!hasValue(value) || typeof value !== "object") {
           return false;
         }
-        const section = value as Record<string, unknown>;
+        const section = requireRecord(value);
         return (
           Array.isArray(section.diffs) &&
-          section.diffs.some((value: unknown) => {
-            if (!value || typeof value !== "object") {
+          section.diffs.some((ref: unknown) => {
+            if (!isRecord(ref)) {
               return false;
             }
-            const ref = value as Record<string, unknown>;
             return (
               ref.id !== undefined ||
               ref.kind !== undefined ||
@@ -433,66 +486,21 @@ export const validateGuideOutput = (
           })
         );
       }));
-  if (focused) {
-    if (!Array.isArray(output.sections)) {
-      return { error: GUIDE_NO_SECTIONS_ERROR };
-    }
-    for (const section of output.sections) {
-      if (
-        !section ||
-        typeof section !== "object" ||
-        !Array.isArray(section.diffs)
-      ) {
-        return { error: "Focused sections require a diffs array." };
-      }
-      for (const ref of section.diffs) {
-        if (
-          !ref ||
-          typeof ref !== "object" ||
-          typeof ref.file !== "string" ||
-          !ref.file.trim()
-        ) {
-          return {
-            error: "Each focused block requires a repository file path.",
-          };
-        }
-        if (typeof ref.id !== "string" || !ref.id.trim()) {
-          return { error: `Block in ${ref.file} needs a stable non-empty id.` };
-        }
-        if (
-          ref.kind !== undefined &&
-          ref.kind !== "diff" &&
-          ref.kind !== "context"
-        ) {
-          return { error: `Invalid block kind in ${ref.file}.` };
-        }
-        for (const key of ["oldRange", "newRange"]) {
-          if (ref[key] !== undefined && !isGuideLineRange(ref[key])) {
-            return {
-              error: `${ref.file}: invalid ${key}; use inclusive positive start/end lines.`,
-            };
-          }
-        }
-        if (ref.kind === "context" && (!ref.newRange || ref.oldRange)) {
-          return { error: `Context block ${ref.id} requires newRange only.` };
-        }
-      }
-    }
-    const sections = sanitizeGuideSections(output.sections);
-    if (!sections.length) {
-      return { error: GUIDE_NO_SECTIONS_ERROR };
-    }
-    return {
-      guide: {
-        focused: true,
-        title:
-          typeof output.title === "string" && output.title.trim()
-            ? output.title
-            : "Guided review",
-        intent: typeof output.intent === "string" ? output.intent : "",
-        sections,
-      },
-    };
+  return focused;
+};
+export const validateGuideOutput = (
+  raw: unknown,
+  changedFiles: string[]
+): { guide: CodeGuideOutput } | { error: string } => {
+  if (!hasValue(raw) || typeof raw !== "object") {
+    return { error: "Malformed guide output (not an object)" };
+  }
+  const output = requireRecord(raw);
+
+  // Model source text is deliberately stripped by sanitizeGuideSections. A host
+  // resolves context against its repository before coverage validation or display.
+  if (usesFocusedBlocks(output)) {
+    return validateFocused(output);
   }
 
   const changedSet = new Set(changedFiles);

@@ -1,3 +1,4 @@
+import { requireRecord } from "./project.ts";
 /**
  * Diagram anchors: the pure, browser-safe half of the diagram comment codec
  * (the DOM half — the finders that walk a rendered svg — lives in
@@ -155,11 +156,10 @@ export const diagramAnchorLocationLine = (anchor: DiagramAnchor): string => {
     return whole;
   }
   const ref =
-    anchor.id === undefined
-      ? anchor.from !== undefined && anchor.to !== undefined
-        ? `${anchor.from} → ${anchor.to}`
-        : ""
-      : anchor.id;
+    anchor.id ??
+    (anchor.from !== undefined && anchor.to !== undefined
+      ? `${anchor.from} → ${anchor.to}`
+      : "");
   const label = anchor.label === "" ? ref : anchor.label;
   let line = `Diagram ${anchor.kind} ${label}`;
   if (ref !== "" && ref !== label) {
@@ -286,14 +286,16 @@ export const diagramSourceLine = (
   if (target.family === "sequence" && target.id !== undefined) {
     // Sequence ids are ordinals by document order, and the statements of a
     // sequence diagram sit in that same order in the text.
-    const ordinal = /^(msg|note|frame)-(\d+)$/u.exec(target.id);
+    const ordinal = /^(?<kind>msg|note|frame)-(?<ordinal>\d+)$/u.exec(
+      target.id
+    );
     if (ordinal !== null) {
-      const pattern =
-        ordinal[1] === "msg"
-          ? SEQUENCE_MESSAGE
-          : ordinal[1] === "note"
-            ? SEQUENCE_NOTE
-            : SEQUENCE_FRAME;
+      let pattern = SEQUENCE_FRAME;
+      if (ordinal[1] === "msg") {
+        pattern = SEQUENCE_MESSAGE;
+      } else if (ordinal[1] === "note") {
+        pattern = SEQUENCE_NOTE;
+      }
       return nthMatchingLine(lines, pattern, Number(ordinal[2]));
     }
   }
@@ -369,17 +371,20 @@ const boundedString = (value: unknown): string | undefined => {
 };
 
 /** Read one target tolerantly: a foreign or partial value is null. */
+const isFamily = (value: string): value is DiagramFamily => FAMILIES.has(value);
+const isTargetKind = (value: string): value is DiagramTargetKind =>
+  KINDS.has(value);
 export const parseDiagramTarget = (value: unknown): DiagramTarget | null => {
   if (typeof value !== "object" || value === null) {
     return null;
   }
-  const raw = value as Record<string, unknown>;
+  const raw = requireRecord(value);
   const { family } = raw;
   const { kind } = raw;
-  if (typeof family !== "string" || !FAMILIES.has(family)) {
+  if (typeof family !== "string" || !isFamily(family)) {
     return null;
   }
-  if (typeof kind !== "string" || !KINDS.has(kind)) {
+  if (typeof kind !== "string" || !isTargetKind(kind)) {
     return null;
   }
   const id = boundedString(raw.id);
@@ -394,8 +399,8 @@ export const parseDiagramTarget = (value: unknown): DiagramTarget | null => {
   }
   const label = boundedString(raw.label) ?? "";
   return {
-    family: family as DiagramFamily,
-    kind: kind as DiagramTargetKind,
+    family,
+    kind,
     ...(id === undefined ? {} : { id }),
     ...(from === undefined ? {} : { from }),
     ...(to === undefined ? {} : { to }),
@@ -411,7 +416,7 @@ export const parseDiagramAnchor = (value: unknown): DiagramAnchor | null => {
   if (target === null) {
     return null;
   }
-  const raw = value as Record<string, unknown>;
+  const raw = requireRecord(value);
   if (raw.v !== 1) {
     return null;
   }
@@ -419,8 +424,10 @@ export const parseDiagramAnchor = (value: unknown): DiagramAnchor | null => {
   const sourceLine =
     Array.isArray(line) &&
     line.length === 2 &&
+    typeof line[0] === "number" &&
+    typeof line[1] === "number" &&
     line.every((n) => typeof n === "number" && Number.isInteger(n) && n > 0)
-      ? ([line[0] as number, line[1] as number] as const)
+      ? ([line[0], line[1]] as const)
       : null;
   return { ...target, v: 1, sourceLine };
 };

@@ -1,3 +1,4 @@
+import { parseDiffToFiles } from "./diff-files";
 /**
  * Portable Guided Review format — the versioned snapshot document plus the
  * pure `(snapshot) → HTML` renderer every producer shares (Plannotator UI,
@@ -8,8 +9,6 @@
  *
  * Decision record: adr/decisions/007-portable-guided-reviews-20260815.md (D1, D5, D9).
  */
-
-import { parseDiffToFiles } from "./diff-files";
 import type {
   CodeGuideOutput,
   GuideDiffRef,
@@ -22,6 +21,7 @@ import {
   resolveGuideBlock,
 } from "./guide-blocks";
 import { displayPatch } from "./patch-hunks";
+import { requireRecord, hasValue } from "./project.ts";
 
 /** Discriminator for a portable guided-review snapshot. */
 export const GUIDE_SNAPSHOT_KIND = "plannotator-guided-review" as const;
@@ -137,24 +137,22 @@ export const buildGuideSnapshot = (
   input: BuildGuideSnapshotInput
 ): GuideSnapshotV1 => {
   const { guide } = input;
-  const reviewed = new Array<boolean>(guide.sections.length).fill(false);
-  input.reviewed.forEach((v, i) => {
-    if (i < reviewed.length) {
-      reviewed[i] = v === true;
-    }
-  });
+  const reviewed = Array.from(
+    { length: guide.sections.length },
+    (_, index) => input.reviewed[index] === true
+  );
   const generatorInput: GuideSnapshotGenerator = {
     ...input.generator,
     ...(input.generator?.customInstructions === undefined &&
-    input.review.customInstructions
+    hasValue(input.review.customInstructions)
       ? { customInstructions: input.review.customInstructions }
       : {}),
   };
-  const generator = Object.fromEntries(
+  const generator: GuideSnapshotGenerator = Object.fromEntries(
     Object.entries(generatorInput).filter(
       ([, v]) => typeof v === "string" && v.length > 0
     )
-  ) as GuideSnapshotGenerator;
+  );
   return {
     kind: GUIDE_SNAPSHOT_KIND,
     version: GUIDE_SNAPSHOT_VERSION,
@@ -179,7 +177,9 @@ export const buildGuideSnapshot = (
     },
     source: input.review.source,
     ...(Object.keys(generator).length > 0 && { generator }),
-    ...(input.theme?.palette && { theme: { palette: input.theme.palette } }),
+    ...(hasValue(input.theme?.palette) && {
+      theme: { palette: input.theme.palette },
+    }),
   };
 };
 
@@ -226,7 +226,7 @@ const asRecord = (
     return fail(path, "Expected an object");
   }
   // SAFETY: object/null/array checks above establish a string-keyed object.
-  return { ok: true, value: input as Record<string, unknown> };
+  return { ok: true, value: requireRecord(input) };
 };
 
 const strict = (
@@ -253,7 +253,7 @@ const str = (
   if (typeof input !== "string") {
     return fail(path, "Expected a string");
   }
-  if (opts?.nonEmpty && input.trim().length === 0) {
+  if (opts?.nonEmpty === true && input.trim().length === 0) {
     return fail(path, "Expected a non-empty string");
   }
   return { ok: true, value: input };
@@ -286,6 +286,42 @@ const optNum = (
   return { ok: true, value: input };
 };
 
+const isRepositoryPath = (file: string) =>
+  !(
+    file.startsWith("/") ||
+    file.includes("\\") ||
+    file.split("/").some((part) => !part || part === "." || part === "..") ||
+    /[^\u0020-\u{10FFFF}]/u.test(file) ||
+    /^[A-Za-z]:/u.test(file)
+  );
+const readRanges = (
+  value: Record<string, unknown>,
+  path: string
+): Parsed<{ oldRange?: GuideLineRange; newRange?: GuideLineRange }> => {
+  const s = { value };
+  const ranges: { oldRange?: GuideLineRange; newRange?: GuideLineRange } = {};
+  for (const key of ["oldRange", "newRange"] as const) {
+    if (s.value[key] === undefined) {
+      continue;
+    }
+    const range = asRecord(s.value[key], `${path}.${key}`);
+    if (isFail(range)) {
+      return range;
+    }
+    const fields = strict(range.value, ["start", "end"], `${path}.${key}`);
+    if (isFail(fields)) {
+      return fields;
+    }
+    if (!isGuideLineRange(fields.value)) {
+      return fail(
+        `${path}.${key}`,
+        "Expected positive inclusive start/end line numbers"
+      );
+    }
+    ranges[key] = { start: fields.value.start, end: fields.value.end };
+  }
+  return { ok: true, value: ranges };
+};
 const parseDiffRef = (input: unknown, path: string): Parsed<GuideDiffRef> => {
   const object = asRecord(input, path);
   if (isFail(object)) {
@@ -318,51 +354,37 @@ const parseDiffRef = (input: unknown, path: string): Parsed<GuideDiffRef> => {
   if (kind !== undefined && kind !== "diff" && kind !== "context") {
     return fail(`${path}.kind`, "Expected diff or context");
   }
-  const ranges: { oldRange?: GuideLineRange; newRange?: GuideLineRange } = {};
-  for (const key of ["oldRange", "newRange"] as const) {
-    if (s.value[key] === undefined) {
-      continue;
-    }
-    const range = asRecord(s.value[key], `${path}.${key}`);
-    if (isFail(range)) {
-      return range;
-    }
-    const fields = strict(range.value, ["start", "end"], `${path}.${key}`);
-    if (isFail(fields)) {
-      return fields;
-    }
-    if (!isGuideLineRange(fields.value)) {
-      return fail(
-        `${path}.${key}`,
-        "Expected positive inclusive start/end line numbers"
-      );
-    }
-    ranges[key] = { start: fields.value.start, end: fields.value.end };
+  const parsedRanges = readRanges(s.value, path);
+  if (isFail(parsedRanges)) {
+    return parsedRanges;
   }
+  const ranges = parsedRanges.value;
   const source = optStr(s.value, "source", path);
   if (isFail(source)) {
     return source;
   }
-  if (kind === "context") {
-    if (!ranges.newRange || ranges.oldRange || source.value === undefined) {
-      return fail(path, "Context requires newRange and captured source only");
-    }
-    if (
-      file.value.startsWith("/") ||
-      file.value.includes("\\") ||
-      file.value
-        .split("/")
-        .some((part) => !part || part === "." || part === "..") ||
-      /[\u0000-\u001F]/u.test(file.value) ||
-      /^[A-Za-z]:/u.test(file.value)
-    ) {
+  const checkSource = () => {
+    if (kind === "context") {
+      if (!ranges.newRange || ranges.oldRange || source.value === undefined) {
+        return fail(path, "Context requires newRange and captured source only");
+      }
+      if (!isRepositoryPath(file.value)) {
+        return fail(
+          `${path}.file`,
+          "Context must name a repository-relative file"
+        );
+      }
+    } else if (source.value !== undefined) {
       return fail(
-        `${path}.file`,
-        "Context must name a repository-relative file"
+        `${path}.source`,
+        "Only context blocks carry captured source"
       );
     }
-  } else if (source.value !== undefined) {
-    return fail(`${path}.source`, "Only context blocks carry captured source");
+    return null;
+  };
+  const invalid = checkSource();
+  if (invalid) {
+    return invalid;
   }
   return {
     ok: true,
@@ -370,7 +392,7 @@ const parseDiffRef = (input: unknown, path: string): Parsed<GuideDiffRef> => {
       file: file.value,
       ...(summary.value !== undefined && { summary: summary.value }),
       ...(id.value !== undefined && { id: id.value }),
-      ...(kind !== undefined && { kind: kind }),
+      ...(kind !== undefined && { kind }),
       ...ranges,
       ...(source.value !== undefined && { source: source.value }),
     },
@@ -411,6 +433,38 @@ const parseSection = (input: unknown, path: string): Parsed<GuideSection> => {
   };
 };
 
+const parseUnplaced = (
+  value: Record<string, unknown>,
+  path: string,
+  refCount: number
+): Parsed<string[] | undefined> => {
+  const s = { value };
+  let unplacedFiles: string[] | undefined;
+  if (s.value.unplacedFiles !== undefined) {
+    if (!Array.isArray(s.value.unplacedFiles)) {
+      return fail(`${path}.unplacedFiles`, "Expected an array");
+    }
+    if (refCount + s.value.unplacedFiles.length > MAX_GUIDE_DIFF_REFS) {
+      return fail(
+        `${path}.unplacedFiles`,
+        `Guide exceeds the ${MAX_GUIDE_DIFF_REFS}-file-reference limit`
+      );
+    }
+    unplacedFiles = [];
+    for (let i = 0; i < s.value.unplacedFiles.length; i += 1) {
+      const file = str(
+        s.value.unplacedFiles[i],
+        `${path}.unplacedFiles[${i}]`,
+        { nonEmpty: true }
+      );
+      if (isFail(file)) {
+        return file;
+      }
+      unplacedFiles.push(file.value);
+    }
+  }
+  return { ok: true, value: unplacedFiles };
+};
 const parseGuide = (input: unknown): Parsed<GuideSnapshotGuide> => {
   const path = "$.guide";
   const object = asRecord(input, path);
@@ -465,38 +519,19 @@ const parseGuide = (input: unknown): Parsed<GuideSnapshotGuide> => {
     sections.push(section.value);
   }
 
-  let unplacedFiles: string[] | undefined;
-  if (s.value.unplacedFiles !== undefined) {
-    if (!Array.isArray(s.value.unplacedFiles)) {
-      return fail(`${path}.unplacedFiles`, "Expected an array");
-    }
-    if (refCount + s.value.unplacedFiles.length > MAX_GUIDE_DIFF_REFS) {
-      return fail(
-        `${path}.unplacedFiles`,
-        `Guide exceeds the ${MAX_GUIDE_DIFF_REFS}-file-reference limit`
-      );
-    }
-    unplacedFiles = [];
-    for (let i = 0; i < s.value.unplacedFiles.length; i += 1) {
-      const file = str(
-        s.value.unplacedFiles[i],
-        `${path}.unplacedFiles[${i}]`,
-        { nonEmpty: true }
-      );
-      if (isFail(file)) {
-        return file;
-      }
-      unplacedFiles.push(file.value);
-    }
+  const unplaced = parseUnplaced(s.value, path, refCount);
+  if (isFail(unplaced)) {
+    return unplaced;
   }
+  const unplacedFiles = unplaced.value;
 
   if (!Array.isArray(s.value.reviewed)) {
     return fail(`${path}.reviewed`, "Expected an array");
   }
   // Normalize to sections.length: pad with false, drop extras.
-  const reviewed = new Array<boolean>(sections.length).fill(false);
+  const reviewed = Array.from({ length: sections.length }, () => false);
   for (let i = 0; i < s.value.reviewed.length; i += 1) {
-    const value = s.value.reviewed[i];
+    const value: unknown = s.value.reviewed[i];
     if (typeof value !== "boolean") {
       return fail(`${path}.reviewed[${i}]`, "Expected a boolean");
     }
@@ -633,11 +668,8 @@ const parseSource = (input: unknown): Parsed<GuideSnapshotSource> => {
   if (isFail(s)) {
     return s;
   }
-  const { kind } = s.value;
-  if (
-    typeof kind !== "string" ||
-    !SOURCE_KINDS.includes(kind as GuideSourceKind)
-  ) {
+  const kind = SOURCE_KINDS.find((entry) => entry === s.value.kind);
+  if (kind === undefined) {
     return fail(`${path}.kind`, `Expected one of ${SOURCE_KINDS.join(", ")}`);
   }
   const repo = optStr(s.value, "repo", path);
@@ -663,7 +695,7 @@ const parseSource = (input: unknown): Parsed<GuideSnapshotSource> => {
   return {
     ok: true,
     value: {
-      kind: kind as GuideSourceKind,
+      kind,
       ...(repo.value !== undefined && { repo: repo.value }),
       ...(branch.value !== undefined && { branch: branch.value }),
       ...(headSha.value !== undefined && { headSha: headSha.value }),
@@ -954,7 +986,7 @@ export const GUIDE_LANGUAGE_IDS: readonly string[] = [
     ...Object.values(EXTENSION_LANGUAGES),
     ...Object.values(BASENAME_LANGUAGES),
   ]),
-].sort();
+].toSorted();
 
 /** Shiki grammar id for a path, or undefined when the viewer should render plain text. */
 export const guideLanguageForPath = (path: string): string | undefined => {
@@ -963,7 +995,7 @@ export const guideLanguageForPath = (path: string): string | undefined => {
   const byBasename =
     BASENAME_LANGUAGES[lowerBase.replace(/\.[^.]*$/u, "")] ??
     BASENAME_LANGUAGES[lowerBase];
-  if (byBasename) {
+  if (hasValue(byBasename)) {
     return byBasename;
   }
   const dot = lowerBase.lastIndexOf(".");
@@ -978,11 +1010,11 @@ export const detectGuideLanguages = (rawPatch: string): string[] => {
   const langs = new Set<string>();
   for (const file of listGuidePatchFiles(rawPatch)) {
     const lang = guideLanguageForPath(file.path);
-    if (lang) {
+    if (hasValue(lang)) {
       langs.add(lang);
     }
   }
-  return [...langs].sort();
+  return [...langs].toSorted();
 };
 
 // ---------------------------------------------------------------------------
@@ -1042,7 +1074,9 @@ export const resolveGuideViewerAssets = (
   const candidate = options?.baseUrl?.trim();
   const fallback = options?.defaultBaseUrl ?? DEFAULT_GUIDE_VIEWER_BASE_URL;
   const base =
-    (candidate && normalizeGuideViewerBaseUrl(candidate)?.href) || fallback;
+    (hasValue(candidate) &&
+      (normalizeGuideViewerBaseUrl(candidate)?.href ?? "")) ||
+    fallback;
   return { ...manifest, baseUrl: base };
 };
 
@@ -1073,7 +1107,7 @@ export const escapeJsonForHtmlScript = (json: string): string =>
     .replaceAll("\u2029", "\\u2029");
 
 /** Validate and normalize a viewer base URL. Returns null when it must not be embedded. */
-export function normalizeGuideViewerBaseUrl(input: string): URL | null {
+export const normalizeGuideViewerBaseUrl = (input: string): URL | null => {
   let parsed: URL;
   try {
     parsed = new URL(input);
@@ -1098,7 +1132,7 @@ export function normalizeGuideViewerBaseUrl(input: string): URL | null {
     parsed.pathname += "/";
   }
   return parsed;
-}
+};
 
 const describeSource = (snapshot: GuideSnapshotV1): string => {
   const s = snapshot.source;
@@ -1110,14 +1144,14 @@ const describeSource = (snapshot: GuideSnapshotV1): string => {
           ? "Pull request"
           : `Pull request #${s.pr.number}`
       );
-      if (s.pr?.title) {
+      if (hasValue(s.pr?.title)) {
         parts.push(`— ${s.pr.title}`);
       }
       break;
     }
     case "commit": {
       parts.push(
-        `Commit ${s.commitSha ? s.commitSha.slice(0, 12) : ""}`.trim()
+        `Commit ${hasValue(s.commitSha) ? s.commitSha.slice(0, 12) : ""}`.trim()
       );
       break;
     }
@@ -1125,14 +1159,18 @@ const describeSource = (snapshot: GuideSnapshotV1): string => {
       parts.push("Multi-repository workspace changes");
       break;
     }
+    case "local": {
+      parts.push("Local changes");
+      break;
+    }
     default: {
       parts.push("Local changes");
     }
   }
-  if (s.repo) {
+  if (hasValue(s.repo)) {
     parts.push(`in ${s.repo}`);
   }
-  if (s.branch) {
+  if (hasValue(s.branch)) {
     parts.push(`(${s.branch})`);
   }
   return parts.join(" ");
@@ -1153,7 +1191,10 @@ const renderFocusedBlockHtml = (
   let inHunk = false;
   const rows: string[] = [];
   for (const line of patch.split("\n")) {
-    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(line);
+    const header =
+      /^@@ -(?<oldStart>\d+)(?:,(?<oldCount>\d+))? \+(?<newStart>\d+)(?:,(?<newCount>\d+))? @@/u.exec(
+        line
+      );
     if (header) {
       oldLine = Number(header[1]);
       newLine = Number(header[3]);
@@ -1163,13 +1204,20 @@ const renderFocusedBlockHtml = (
       inHunk &&
       (line.startsWith("+") || line.startsWith("-") || line.startsWith(" "))
     ) {
-      const oldNumber = line.startsWith("+") ? "" : String(oldLine++);
-      const newNumber = line.startsWith("-") ? "" : String(newLine++);
-      const kind = line.startsWith("+")
-        ? "add"
-        : line.startsWith("-")
-          ? "delete"
-          : "context";
+      const oldNumber = line.startsWith("+") ? "" : String(oldLine);
+      if (oldNumber !== "") {
+        oldLine += 1;
+      }
+      const newNumber = line.startsWith("-") ? "" : String(newLine);
+      if (newNumber !== "") {
+        newLine += 1;
+      }
+      let kind = "context";
+      if (line.startsWith("+")) {
+        kind = "add";
+      } else if (line.startsWith("-")) {
+        kind = "delete";
+      }
       rows.push(
         `<span class="pgr-line ${kind}"><span class="pgr-number">${oldNumber}</span><span class="pgr-number">${newNumber}</span><code>${escapeHtmlText(line)}</code></span>`
       );
@@ -1182,7 +1230,7 @@ const renderFocusedBlockHtml = (
     .filter(Boolean)
     .join(", ");
   const label = `${ref.file}${ranges ? ` · ${ranges}` : ""}${ref.kind === "context" ? " · Repository context" : ""}`;
-  return `<details open class="pgr-block"><summary>${escapeHtmlText(label)}</summary>${ref.summary ? `<pre class="prose">${escapeHtmlText(ref.summary)}</pre>` : ""}<pre class="pgr-code">${rows.length ? rows.join("") : escapeHtmlText(patch)}</pre></details>`;
+  return `<details open class="pgr-block"><summary>${escapeHtmlText(label)}</summary>${hasValue(ref.summary) ? `<pre class="prose">${escapeHtmlText(ref.summary)}</pre>` : ""}<pre class="pgr-code">${rows.length ? rows.join("") : escapeHtmlText(patch)}</pre></details>`;
 };
 
 /**
@@ -1204,24 +1252,24 @@ export const renderGuideFallbackHtml = (snapshot: GuideSnapshotV1): string => {
         : section.diffs
             .map(
               (ref) =>
-                `<li><code>${escapeHtmlText(ref.file)}</code>${ref.summary ? ` — ${escapeHtmlText(ref.summary)}` : ""}</li>`
+                `<li><code>${escapeHtmlText(ref.file)}</code>${hasValue(ref.summary) ? ` — ${escapeHtmlText(ref.summary)}` : ""}</li>`
             )
             .join("");
       return `<section>
 <h2>${index + 1}. ${escapeHtmlText(section.title)}</h2>
 <pre class="prose">${escapeHtmlText(section.overview)}</pre>
-${files ? (g.focused ? files : `<ul>${files}</ul>`) : ""}
+${files && !g.focused ? `<ul>${files}</ul>` : files}
 </section>`;
     })
     .join("\n");
-  const unplaced = g.unplacedFiles?.length
+  const unplaced = hasValue(g.unplacedFiles?.length)
     ? `<section><h2>Everything else</h2><ul>${g.unplacedFiles.map((f) => `<li><code>${escapeHtmlText(f)}</code></li>`).join("")}</ul></section>`
     : "";
   const gen = snapshot.generator;
-  const genLine = gen?.engine
-    ? `Generated by ${escapeHtmlText(gen.engine)}${gen.model ? ` (${escapeHtmlText(gen.model)})` : ""}`
+  const genLine = hasValue(gen?.engine)
+    ? `Generated by ${escapeHtmlText(gen.engine)}${hasValue(gen.model) ? ` (${escapeHtmlText(gen.model)})` : ""}`
     : "";
-  const prLink = snapshot.source.pr?.url
+  const prLink = hasValue(snapshot.source.pr?.url)
     ? ` · <a href="${escapeHtmlAttribute(snapshot.source.pr.url)}" rel="noopener noreferrer">${escapeHtmlText(snapshot.source.pr.url)}</a>`
     : "";
   return `<article class="pgr-fallback${g.focused ? " pgr-focused" : ""}">
@@ -1351,10 +1399,12 @@ interface GuideHeadInput {
 }
 
 /** Shared `<head>` + viewer `<script>` for exported and hosted guide pages. */
-function buildGuideHead(input: GuideHeadInput): {
+const buildGuideHead = (
+  input: GuideHeadInput
+): {
   head: string;
   script: string;
-} {
+} => {
   const base = normalizeGuideViewerBaseUrl(input.viewer.baseUrl);
   if (!base) {
     throw new Error(
@@ -1365,9 +1415,9 @@ function buildGuideHead(input: GuideHeadInput): {
   const jsUrl = new URL(input.viewer.js, base).href;
   const cssUrl = new URL(input.viewer.css, base).href;
   const integrityAttr = (value?: string) =>
-    value ? ` integrity="${escapeHtmlAttribute(value)}"` : "";
+    hasValue(value) ? ` integrity="${escapeHtmlAttribute(value)}"` : "";
   const langs = input.viewer.langs ?? {};
-  const preloads = (input.staticOnly ? [] : input.languages)
+  const preloads = (input.staticOnly === true ? [] : input.languages)
     .map((lang) => langs[lang])
     .filter((path): path is string => typeof path === "string")
     .map(
@@ -1379,7 +1429,7 @@ function buildGuideHead(input: GuideHeadInput): {
   // only ever talks to the viewer origin.
   const hostedOrigin = input.hosted ? safeOrigin(input.hosted.url) : null;
   const connectSrc =
-    hostedOrigin && hostedOrigin !== origin
+    hasValue(hostedOrigin) && hostedOrigin !== origin
       ? `${origin} ${hostedOrigin}`
       : origin;
   const csp = [
@@ -1408,7 +1458,7 @@ function buildGuideHead(input: GuideHeadInput): {
         `<meta name="robots" content="noindex">`,
       ].join("\n")
     : "";
-  const payloadMeta = input.payloadUrl
+  const payloadMeta = hasValue(input.payloadUrl)
     ? `<meta name="${GUIDE_PAYLOAD_META_NAME}" content="${escapeHtmlAttribute(input.payloadUrl)}">`
     : "";
   // A hosted plain guide's URL is the whole capability, and a file put on
@@ -1424,7 +1474,7 @@ function buildGuideHead(input: GuideHeadInput): {
     `<title>${escapeHtmlText(input.title)} · Guided Review</title>`,
     hostedMeta,
     payloadMeta,
-    input.staticOnly
+    input.staticOnly === true
       ? ""
       : `<link rel="stylesheet" href="${escapeHtmlAttribute(cssUrl)}"${integrityAttr(input.viewer.cssIntegrity)} crossorigin="anonymous">`,
     preloads,
@@ -1433,22 +1483,23 @@ function buildGuideHead(input: GuideHeadInput): {
     .filter((line) => line.length > 0)
     .join("\n");
   // shortcut: keep focused exports self-contained until a compatible hosted viewer is deployed.
-  const script = input.staticOnly
-    ? ""
-    : `<script type="module" src="${escapeHtmlAttribute(jsUrl)}"${integrityAttr(input.viewer.jsIntegrity)} crossorigin="anonymous"></script>`;
+  const script =
+    input.staticOnly === true
+      ? ""
+      : `<script type="module" src="${escapeHtmlAttribute(jsUrl)}"${integrityAttr(input.viewer.jsIntegrity)} crossorigin="anonymous"></script>`;
   return { head, script };
-}
+};
 
 /** `og:site_name` for a hosted page: the host that serves it (a self-host is not guides.show). */
-function hostedSiteName(url: string): string {
+const hostedSiteName = (url: string): string => {
   try {
     return new URL(url).host || "guides.show";
   } catch {
     return "guides.show";
   }
-}
+};
 
-function safeOrigin(url: string): string | null {
+const safeOrigin = (url: string): string | null => {
   try {
     const parsed = new URL(url);
     return parsed.protocol === "https:" || parsed.protocol === "http:"
@@ -1457,19 +1508,20 @@ function safeOrigin(url: string): string | null {
   } catch {
     return null;
   }
-}
+};
 
-function truncateForMeta(text: string): string {
+const truncateForMeta = (text: string): string => {
   const flat = text.replaceAll(/\s+/gu, " ").trim();
   return flat.length > 300 ? `${flat.slice(0, 297)}…` : flat;
-}
+};
 
 /** Read the snapshot back out of an exported document's DOM (viewer boot). */
 export const readEmbeddedGuideSnapshot = (doc: {
-  getElementById(id: string): { textContent: string | null } | null;
+  getElementById: (id: string) => { textContent: string | null } | null;
 }): GuideSnapshotParseResult | null => {
-  const el = doc.getElementById(GUIDE_SNAPSHOT_SCRIPT_ID);
-  if (!el) {
+  const { getElementById } = doc;
+  const el = getElementById.call(doc, GUIDE_SNAPSHOT_SCRIPT_ID);
+  if (!hasValue(el)) {
     return null;
   }
   return parseGuideSnapshotJson(el.textContent ?? "");

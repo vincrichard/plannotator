@@ -1,3 +1,4 @@
+import { hasValue } from "./project";
 /**
  * Centralized agent configuration — single source of truth for all supported agents.
  *
@@ -55,9 +56,12 @@ export const AGENT_CONFIG = {
 /** All recognized origin values. */
 export type Origin = keyof typeof AGENT_CONFIG;
 
+const isOrigin = (value: string): value is Origin =>
+  Object.hasOwn(AGENT_CONFIG, value);
+
 /** Resolve an origin to a human-readable agent name. */
-export const getAgentName = (origin: Origin | null | undefined): string => {
-  if (origin && origin in AGENT_CONFIG) {
+export const getAgentName = (origin: string | null | undefined): string => {
+  if (hasValue(origin) && isOrigin(origin)) {
     return AGENT_CONFIG[origin].name;
   }
   return "Coding Agent";

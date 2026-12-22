@@ -6,6 +6,7 @@ import {
   patchFileOwners,
   splitPatchDiffs,
 } from "./diff-files";
+import { required } from "./project.ts";
 
 const edit = (path: string, text: string) =>
   `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+${text}\n`;
@@ -18,16 +19,40 @@ const create = (path: string, text: string) =>
 const mail = (body = "") =>
   `-- \n2.43.0\n\nFrom ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n${body}\n---\n`;
 
+const at = (path: string, from: string, to: string, text: string) =>
+  edit(path, text).replace("1111111..2222222", `${from}..${to}`);
+const datedLog = (day: string) =>
+  `commit ${"b".repeat(40)}\nAuthor: A\nDate:   ${day} 10:00:00 2026 +0900\n\n    message\n\n`;
 /** Every path the patch names, as "path: owning file, its last added line". */
 const owned = (patch: string) =>
   Object.fromEntries(
     [...patchFileOwners(parseDiffToFiles(patch))]
-      .map(([path, file]) => [
+      .map(([path, file]): [string, string] => [
         path,
-        `${file.path} ${/^\+(?!\+)(.*)$/mu.exec(file.patch)?.[1] ?? file.status}`,
+        `${file.path} ${/^\+(?!\+)(?<addition>.*)$/mu.exec(file.patch)?.[1] ?? file.status}`,
       ])
-      .sort()
+      .toSorted(([a], [b]) => a.localeCompare(b))
   );
+const movedAndEdited = (
+  verb: "rename" | "copy",
+  from: string,
+  to: string,
+  ids: string,
+  text: string
+) =>
+  `${move(verb, from, to).replace(
+    "100%",
+    "90%"
+  )}index ${ids} 100644\n--- a/${from}\n+++ b/${to}\n@@ -1 +1,2 @@\n same\n+${text}\n`;
+
+const dated = (day: string) =>
+  mail().replace("Subject:", `Date: ${day} 2026 10:00:00 +0900\nSubject:`);
+
+const series = (order: string[], headers: string[]) =>
+  owned(order.map((commit, i) => `${headers[i]}${commit}\n`).join(""));
+
+const version = (path: string, from: string, to: string, text: string) =>
+  edit(path, text).replace("1111111..2222222", `${from}..${to}`);
 
 describe("patchFileOwners", () => {
   test("a renamed file owns its old name; a copy's source stays its own file", () => {
@@ -85,12 +110,10 @@ describe("patchFileOwners", () => {
     ];
     const expected = { "old.ts": "a.ts deleted", "a.ts": "a.ts unrelated" };
     expect(owned(commits.join(mail()))).toEqual(expected);
-    expect(owned([...commits].reverse().join(log))).toEqual(expected);
+    expect(owned([...commits].toReversed().join(log))).toEqual(expected);
   });
 
   describe("newest commit first", () => {
-    const version = (path: string, from: string, to: string, text: string) =>
-      edit(path, text).replace("1111111..2222222", `${from}..${to}`);
     const log = `\ncommit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;
     const newest = version("a.ts", "bbbbbbb", "ccccccc", "two");
     const oldest = version("a.ts", "aaaaaaa", "bbbbbbb", "one");
@@ -129,8 +152,6 @@ describe("patchFileOwners", () => {
   });
 
   test("a name taken again after a rename says nothing about the order of the commits", () => {
-    const at = (path: string, from: string, to: string, text: string) =>
-      edit(path, text).replace("1111111..2222222", `${from}..${to}`);
     const added = `diff --git a/old.ts b/old.ts\nnew file mode 100644\nindex 0000000..aaaaaaa\n--- /dev/null\n+++ b/old.ts\n@@ -0,0 +1 @@\n+restored\n`;
     const log = `\ncommit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;
     const commits = [
@@ -143,7 +164,7 @@ describe("patchFileOwners", () => {
       "new.ts": "new.ts renamed",
     };
     expect(owned(commits.join(mail()))).toEqual(expected);
-    expect(owned([...commits].reverse().join(log))).toEqual(expected);
+    expect(owned([...commits].toReversed().join(log))).toEqual(expected);
     // Through the rename, the versions still tell the order against the headers.
     const chain = [
       at("old.ts", "aaaaaaa", "bbbbbbb", "one"),
@@ -151,7 +172,7 @@ describe("patchFileOwners", () => {
       at("new.ts", "bbbbbbb", "ccccccc", "two"),
     ];
     for (const header of [log, mail()]) {
-      for (const order of [chain, [...chain].reverse()]) {
+      for (const order of [chain, [...chain].toReversed()]) {
         expect(owned(order.join(header))).toEqual({
           "old.ts": "new.ts two",
           "new.ts": "new.ts two",
@@ -188,34 +209,33 @@ describe("patchFileOwners", () => {
       });
       expect({
         name,
-        owned: owned(log + [...commits].reverse().join(log)),
+        owned: owned(log + [...commits].toReversed().join(log)),
       }).toEqual({ name, owned: expected });
     }
     // A copy takes nothing away: its source may have been edited before or after it.
     const copied = [edit("b.ts", "edited"), move("copy", "b.ts", "d.ts")];
-    for (const order of [copied, [...copied].reverse()]) {
+    for (const order of [copied, [...copied].toReversed()]) {
       expect(
-        splitPatchDiffs(parseDiffToFiles(order.join(log)))[0][0].patch
-      ).toStartWith(order[1]);
+        required(
+          required(splitPatchDiffs(parseDiffToFiles(order.join(log)))[0])[0]
+        ).patch
+      ).toStartWith(required(order[1]));
     }
   });
 
   test("with nothing else to go by, `git log` runs newest first and mails oldest first, whatever their dates", () => {
-    const log = (day: string) =>
-      `commit ${"b".repeat(40)}\nAuthor: A\nDate:   ${day} 10:00:00 2026 +0900\n\n    message\n\n`;
     const commits = [
       move("rename", "a.ts", "impl.ts"),
       create("a.ts", "brandNew"),
       edit("z.ts", "two"),
     ];
-    const newestFirst = [...commits].reverse();
+    const newestFirst = [...commits].toReversed();
     const right = {
       "a.ts": "a.ts brandNew",
       "impl.ts": "impl.ts renamed",
       "z.ts": "z.ts two",
     };
-    const series = (order: string[], headers: string[]) =>
-      owned(order.map((commit, i) => `${headers[i]}${commit}\n`).join(""));
+
     // A rebase or a cherry-pick keeps the date a commit was written on, so dates can run either way.
     for (const days of [
       ["Sat Jan 3", "Fri Jan 2", "Thu Jan 1"],
@@ -223,13 +243,12 @@ describe("patchFileOwners", () => {
       ["Sat Jan 10", "Sat Jan 3", "Mon Jan 5"],
       ["relative", "2 days ago", "3 days ago"],
     ]) {
-      expect({ days, owned: series(newestFirst, days.map(log)) }).toEqual({
+      expect({ days, owned: series(newestFirst, days.map(datedLog)) }).toEqual({
         days,
         owned: right,
       });
     }
-    const dated = (day: string) =>
-      mail().replace("Subject:", `Date: ${day} 2026 10:00:00 +0900\nSubject:`);
+
     for (const days of [
       ["Thu, 1 Jan", "Fri, 2 Jan", "Sat, 3 Jan"],
       ["Sun, 4 Jan", "Sat, 3 Jan", "Fri, 2 Jan"],
@@ -242,20 +261,7 @@ describe("patchFileOwners", () => {
   });
 
   describe("versions that do not connect say nothing about the order", () => {
-    const at = (path: string, from: string, to: string, text: string) =>
-      edit(path, text).replace("1111111..2222222", `${from}..${to}`);
     const log = `commit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;
-    const movedAndEdited = (
-      verb: "rename" | "copy",
-      from: string,
-      to: string,
-      ids: string,
-      text: string
-    ) =>
-      `${move(verb, from, to).replace(
-        "100%",
-        "90%"
-      )}index ${ids} 100644\n--- a/${from}\n+++ b/${to}\n@@ -1 +1,2 @@\n same\n+${text}\n`;
 
     test("a new file under the name an edited one gave up", () => {
       const moved = movedAndEdited(

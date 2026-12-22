@@ -1,3 +1,4 @@
+import { hasValue } from "./project.ts";
 /**
  * The structural pieces of Plannotator's markdown block splitter that are
  * pure and runtime-agnostic: where a leading frontmatter block ends, which
@@ -51,7 +52,7 @@ export const splitFrontmatter = (
     endIndex + 4 + (rawAfterFrontmatter.length - afterFrontmatter.length);
   const consumedTotal = leadingChars + consumedInTrimmed;
   const contentStartLine =
-    (markdown.slice(0, consumedTotal).match(/\n/gu) || []).length + 1;
+    (markdown.slice(0, consumedTotal).match(/\n/gu) ?? []).length + 1;
 
   return { raw, content: afterFrontmatter, contentStartLine };
 };
@@ -106,7 +107,8 @@ export const VOID_HTML_TAGS: ReadonlySet<string> = new Set([
   "embed",
 ]);
 
-export const HTML_BLOCK_OPEN_RE = /^<\/?([a-zA-Z][a-zA-Z0-9]*)(?:\s|>|\/|$)/u;
+export const HTML_BLOCK_OPEN_RE =
+  /^<\/?(?<tag>[a-zA-Z][a-zA-Z0-9]*)(?:\s|>|\/|$)/u;
 
 // CommonMark bounds a link label to 999 characters. Reusing that bound here
 // also caps the worst-case backtracking cost of the bracket-matching groups
@@ -136,7 +138,8 @@ const MAX_TRACKED_DEFINITIONS = 20_000;
 // the end anchor tolerates a CRLF source (lines are split on `\n` only, so a
 // CRLF line keeps its trailing `\r`).
 const REFERENCE_DEFINITION_RE = new RegExp(
-  `^ {0,3}\\[([^\\]]{1,${MAX_REF_LABEL_CHARS}})\\]:[ \\t]*(?:<([^>]*)>|(\\S+))[ \\t]*(?:"[^"]*"|'[^']*'|\\([^)]*\\))?[ \\t]*\\r?$`
+  `^ {0,3}\\[([^\\]]{1,${MAX_REF_LABEL_CHARS}})\\]:[ \\t]*(?:<([^>]*)>|(\\S+))[ \\t]*(?:"[^"]*"|'[^']*'|\\([^)]*\\))?[ \\t]*\\r?$`,
+  "u"
 );
 
 // One left-to-right pass over a line. The first alternative matches a whole
@@ -148,7 +151,7 @@ const REFERENCE_DEFINITION_RE = new RegExp(
 // 4 second bracket, 5 label.
 const REFERENCE_LINK_RE = new RegExp(
   `(\`+)[^\\n]{0,${MAX_CODE_SPAN_CHARS}}?\\1|(!?)\\[([^\\]]{1,${MAX_REF_LABEL_CHARS}})\\](\\[([^\\]]{0,${MAX_REF_LABEL_CHARS}})\\])?`,
-  "g"
+  "gu"
 );
 
 // CommonMark label matching is case-insensitive and collapses internal runs of
@@ -203,30 +206,30 @@ const buildTagCloseIndex = (
   lines: string[],
   tagName: string
 ): TagCloseIndex => {
-  const openRe = new RegExp(`<${tagName}(?:\\s|>|/|$)`, "gi");
-  const closeRe = new RegExp(`</${tagName}\\s*>`, "gi");
+  const openRe = new RegExp(`<${tagName}(?:\\s|>|/|$)`, "giu");
+  const closeRe = new RegExp(`</${tagName}\\s*>`, "giu");
   const n = lines.length;
-  const augmented = new Array<number>(n + 1);
+  const augmented = Array.from({ length: n + 1 }, () => 0);
   augmented[0] = 0;
   let running = 0;
   for (let k = 0; k < n; k += 1) {
     const line = lines[k] ?? "";
-    running += (line.match(openRe) || []).length;
-    running -= (line.match(closeRe) || []).length;
+    running += (line.match(openRe) ?? []).length;
+    running -= (line.match(closeRe) ?? []).length;
     augmented[k + 1] = running;
   }
-  const nextAtOrBelow = new Array<number>(n + 1).fill(-1);
+  const nextAtOrBelow = Array.from({ length: n + 1 }, () => -1);
   const stack: number[] = [];
   for (let m = n; m >= 0; m -= 1) {
     const current = augmented[m] ?? 0;
     while (stack.length > 0) {
-      const top = stack[stack.length - 1];
+      const top = stack.at(-1);
       if (top === undefined || (augmented[top] ?? 0) <= current) {
         break;
       }
       stack.pop();
     }
-    nextAtOrBelow[m] = stack[stack.length - 1] ?? -1;
+    nextAtOrBelow[m] = stack.at(-1) ?? -1;
     stack.push(m);
   }
   return { augmented, nextAtOrBelow };
@@ -295,7 +298,7 @@ export const findHtmlBlockEnd = (
 };
 
 export const markProtectedLines = (lines: string[]): boolean[] => {
-  const isProtected = new Array<boolean>(lines.length).fill(false);
+  const isProtected = Array.from({ length: lines.length }, () => false);
   // 0 = not currently inside a fence
   let fenceLen = 0;
   const closeCache = new Map<string, TagCloseIndex>();
@@ -303,7 +306,7 @@ export const markProtectedLines = (lines: string[]): boolean[] => {
     const line = lines[i] ?? "";
     if (fenceLen > 0) {
       isProtected[i] = true;
-      if (new RegExp(`^\\s*\`{${fenceLen},}`).test(line)) {
+      if (new RegExp(`^\\s*\`{${fenceLen},}`, "u").test(line)) {
         fenceLen = 0;
       }
       continue;
@@ -332,11 +335,11 @@ export const markProtectedLines = (lines: string[]): boolean[] => {
  * it with `>`, any other tag to its balanced close (or only its own line when
  * it never closes). `closeCache` is per document (see `findHtmlBlockEnd`).
  */
-export function htmlBlockEndAt(
+export const htmlBlockEndAt = (
   lines: string[],
   i: number,
   closeCache: Map<string, TagCloseIndex>
-): number {
+): number => {
   const line = lines[i];
   if (line === undefined) {
     return -1;
@@ -344,7 +347,7 @@ export function htmlBlockEndAt(
   const trimmed = line.trim();
   const htmlTagMatch = HTML_BLOCK_OPEN_RE.exec(trimmed);
   if (
-    !htmlTagMatch?.[1] ||
+    !hasValue(htmlTagMatch?.[1]) ||
     !HTML_BLOCK_TAGS.has(htmlTagMatch[1].toLowerCase())
   ) {
     return -1;
@@ -367,10 +370,10 @@ export function htmlBlockEndAt(
       end += 1;
     }
   } else {
-    const openRe = new RegExp(`<${tagName}(?:\\s|>|/|$)`, "gi");
-    const closeRe = new RegExp(`</${tagName}\\s*>`, "gi");
+    const openRe = new RegExp(`<${tagName}(?:\\s|>|/|$)`, "giu");
+    const closeRe = new RegExp(`</${tagName}\\s*>`, "giu");
     const depth =
-      (line.match(openRe) || []).length - (line.match(closeRe) || []).length;
+      (line.match(openRe) ?? []).length - (line.match(closeRe) ?? []).length;
     // Scan ahead for the matching close tag via the shared, bounded/linear
     // helper. If none is ever found — a self-closing <video/>, or an unclosed
     // <picture>/<div> — do NOT swallow the rest of the document into this
@@ -381,7 +384,7 @@ export function htmlBlockEndAt(
     }
   }
   return end;
-}
+};
 
 /**
  * The index of the line that closes the backtick code fence opened at line
@@ -392,7 +395,7 @@ export function htmlBlockEndAt(
 export const codeFenceCloseIndex = (lines: string[], i: number): number => {
   const trimmed = (lines[i] ?? "").trim();
   const fenceLen = /^`+/u.exec(trimmed)?.[0].length ?? 3;
-  const closingFence = new RegExp(`^\\s*\`{${fenceLen},}`);
+  const closingFence = new RegExp(`^\\s*\`{${fenceLen},}`, "u");
   let j = i + 1;
   while (j < lines.length && !closingFence.test(lines[j] ?? "")) {
     j += 1;
@@ -451,7 +454,8 @@ export const scanDisplayMath = (
 };
 
 /** A directive container opener: `:::kind` alone on its line. */
-export const DIRECTIVE_OPEN_RE = /^:::\s*([a-zA-Z][a-zA-Z0-9-]*)\s*$/u;
+export const DIRECTIVE_OPEN_RE =
+  /^:::\s*(?<directive>[a-zA-Z][a-zA-Z0-9-]*)\s*$/u;
 
 /**
  * The index of the bare `:::` line that closes the directive opened at line
@@ -488,9 +492,9 @@ const resolveRefsInLine = (
       match,
       codeTicks,
       bang,
-      text,
-      secondBracket,
-      label,
+      text: string,
+      secondBracket: string | undefined,
+      label: string,
       offset: number,
       whole: string
     ) => {
@@ -522,7 +526,7 @@ const resolveRefsInLine = (
       const dest = defs.get(normalized);
       // An unknown reference stays literal, matching CommonMark and avoiding
       // false links for bracketed prose like `[TODO]` or array indices.
-      if (!dest) {
+      if (!hasValue(dest)) {
         return match;
       }
       usedLabels.add(normalized);
@@ -555,7 +559,10 @@ export const resolveReferenceLinks = (markdown: string): string => {
   // The normalized label a definition-shaped line defines, or null if the
   // line isn't a definition (or is a footnote definition, which is never
   // collected/blanked).
-  const defLabelByLine = new Array<string | null>(lines.length).fill(null);
+  const defLabelByLine = Array.from(
+    { length: lines.length },
+    (): string | null => null
+  );
   // A definition cannot interrupt a paragraph (CommonMark 4.7): a line matching
   // the definition shape is only a definition when it can start a block, i.e.
   // the previous line is the document start, blank, a protected code/HTML
@@ -564,7 +571,7 @@ export const resolveReferenceLinks = (markdown: string): string => {
   // `[word]: token` under a sentence would be silently deleted.
   let canStartDefinition = true;
   for (let i = 0; i < lines.length; i += 1) {
-    if (isProtected[i]) {
+    if (isProtected[i] === true) {
       canStartDefinition = true;
       continue;
     }
@@ -580,9 +587,9 @@ export const resolveReferenceLinks = (markdown: string): string => {
       // lookup; it stays block-starting like any other definition line.
       if (!rawLabel.startsWith("^") && defs.size < MAX_TRACKED_DEFINITIONS) {
         const label = normalizeRefLabel(rawLabel);
-        const dest = match[2] === undefined ? match[3] : match[2];
+        const dest = match[2] ?? match[3];
         // First definition wins, per CommonMark.
-        if (label && dest && !defs.has(label)) {
+        if (label && hasValue(dest) && !defs.has(label)) {
           defs.set(label, dest);
         }
         defLabelByLine[i] = label;
@@ -602,14 +609,14 @@ export const resolveReferenceLinks = (markdown: string): string => {
   // unresolved (never fed to resolveRefsInLine) so a definition's own
   // `[label]` can never be mistaken for a reference to itself.
   const resolved = lines.map((line, i) =>
-    isProtected[i] || defLabelByLine[i] !== null
+    isProtected[i] === true || defLabelByLine[i] !== null
       ? line
       : resolveRefsInLine(line, defs, usedLabels)
   );
   return resolved
     .map((line, i) => {
       const label = defLabelByLine[i];
-      if (!label || !usedLabels.has(label)) {
+      if (!hasValue(label) || !usedLabels.has(label)) {
         return line;
       }
       // Blank in place, preserving this line's own CRLF ending if it had one.

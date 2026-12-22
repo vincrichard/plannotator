@@ -296,6 +296,128 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * Read a message from the shell. The shell is the app itself, so this checks
  * the envelope and what the surface needs to draw, not every field.
  */
+const attachmentError = (value: Record<string, unknown>): string | null => {
+  if (
+    !isObject(value.attachment) ||
+    typeof value.attachment.kind !== "string"
+  ) {
+    return "attachment is missing.";
+  }
+  if (typeof value.text !== "string" || typeof value.version !== "string") {
+    return "text and version are strings.";
+  }
+  if (value.attachment.kind === "html" && typeof value.html !== "string") {
+    return "an HTML attachment carries html.";
+  }
+  if (!Array.isArray(value.annotations)) {
+    return "annotations is a list.";
+  }
+  return null;
+};
+const feedbackError = (value: Record<string, unknown>): string | null => {
+  if (typeof value.id !== "string" || typeof value.project_root !== "string") {
+    return "id and project_root are strings.";
+  }
+  if (
+    !Array.isArray(value.annotations) ||
+    !Array.isArray(value.attachments) ||
+    !Array.isArray(value.texts)
+  ) {
+    return "annotations, attachments and texts are lists.";
+  }
+  return null;
+};
+const actionError = (value: Record<string, unknown>): string | null => {
+  switch (value.type) {
+    case "set_wrap": {
+      if (typeof value.wrap !== "boolean") {
+        return "wrap is a boolean.";
+      }
+      break;
+    }
+    case "set_mode": {
+      if (value.mode !== "annotate" && value.mode !== "interact") {
+        return 'mode is "annotate" or "interact".';
+      }
+      break;
+    }
+    case "step_pin": {
+      if (value.direction !== "parent" && value.direction !== "child") {
+        return 'direction is "parent" or "child".';
+      }
+      break;
+    }
+    case "set_appearance": {
+      if (value.theme !== "light" && value.theme !== "dark") {
+        return 'theme is "light" or "dark".';
+      }
+      if (typeof value.text_scale !== "number" || !(value.text_scale > 0)) {
+        return "text_scale is a positive number.";
+      }
+      break;
+    }
+    case "commit_annotation": {
+      if (
+        !isObject(value.annotation) ||
+        typeof value.annotation.id !== "string" ||
+        !isObject(value.annotation.annotation)
+      ) {
+        return "annotation is the door's record.";
+      }
+      break;
+    }
+    case "remove_annotation": {
+      if (typeof value.id !== "string") {
+        return "id is a string.";
+      }
+      break;
+    }
+    default: {
+      break;
+    }
+  }
+  return null;
+};
+const shellMessageError = (value: Record<string, unknown>): string | null => {
+  switch (value.type) {
+    case "open_attachment": {
+      return attachmentError(value);
+    }
+    case "export_feedback": {
+      return feedbackError(value);
+    }
+    case "open_guide": {
+      if (typeof value.message_id !== "string" || !isObject(value.snapshot)) {
+        return "message_id and snapshot are required.";
+      }
+      break;
+    }
+    case "open_section": {
+      if (
+        value.section !== null &&
+        !(
+          typeof value.section === "number" &&
+          Number.isInteger(value.section) &&
+          value.section >= 0
+        )
+      ) {
+        return "section is an index or null.";
+      }
+      break;
+    }
+    default: {
+      return actionError(value);
+    }
+  }
+  return null;
+};
+const isShellMessage = (
+  value: Record<string, unknown>
+): value is Record<string, unknown> & SurfaceShellMessage =>
+  value.v === INBOX_SURFACE_BRIDGE_VERSION &&
+  typeof value.type === "string" &&
+  SHELL_TYPES.has(value.type) &&
+  shellMessageError(value) === null;
 export const readSurfaceShellMessage = (
   value: unknown
 ):
@@ -322,104 +444,16 @@ export const readSurfaceShellMessage = (
       message: `Unknown message type "${value.type}".`,
     };
   }
-  const bad = (what: string) => ({
-    ok: false as const,
-    code: "bad_message" as const,
-    message: `${value.type}: ${what}`,
-  });
-  switch (value.type) {
-    case "export_feedback": {
-      if (
-        typeof value.id !== "string" ||
-        typeof value.project_root !== "string"
-      ) {
-        return bad("id and project_root are strings.");
-      }
-      if (
-        !Array.isArray(value.annotations) ||
-        !Array.isArray(value.attachments) ||
-        !Array.isArray(value.texts)
-      ) {
-        return bad("annotations, attachments and texts are lists.");
-      }
-      break;
-    }
-    case "open_attachment": {
-      if (
-        !isObject(value.attachment) ||
-        typeof value.attachment.kind !== "string"
-      ) {
-        return bad("attachment is missing.");
-      }
-      if (typeof value.text !== "string" || typeof value.version !== "string") {
-        return bad("text and version are strings.");
-      }
-      if (value.attachment.kind === "html" && typeof value.html !== "string") {
-        return bad("an HTML attachment carries html.");
-      }
-      if (!Array.isArray(value.annotations)) {
-        return bad("annotations is a list.");
-      }
-      break;
-    }
-    case "open_guide": {
-      if (typeof value.message_id !== "string" || !isObject(value.snapshot)) {
-        return bad("message_id and snapshot are required.");
-      }
-      break;
-    }
-    case "open_section": {
-      if (
-        value.section !== null &&
-        !(Number.isInteger(value.section) && (value.section as number) >= 0)
-      ) {
-        return bad("section is an index or null.");
-      }
-      break;
-    }
-    case "set_wrap": {
-      if (typeof value.wrap !== "boolean") {
-        return bad("wrap is a boolean.");
-      }
-      break;
-    }
-    case "set_mode": {
-      if (value.mode !== "annotate" && value.mode !== "interact") {
-        return bad('mode is "annotate" or "interact".');
-      }
-      break;
-    }
-    case "step_pin": {
-      if (value.direction !== "parent" && value.direction !== "child") {
-        return bad('direction is "parent" or "child".');
-      }
-      break;
-    }
-    case "set_appearance": {
-      if (value.theme !== "light" && value.theme !== "dark") {
-        return bad('theme is "light" or "dark".');
-      }
-      if (typeof value.text_scale !== "number" || !(value.text_scale > 0)) {
-        return bad("text_scale is a positive number.");
-      }
-      break;
-    }
-    case "commit_annotation": {
-      if (
-        !isObject(value.annotation) ||
-        typeof value.annotation.id !== "string" ||
-        !isObject(value.annotation.annotation)
-      ) {
-        return bad("annotation is the door's record.");
-      }
-      break;
-    }
-    case "remove_annotation": {
-      if (typeof value.id !== "string") {
-        return bad("id is a string.");
-      }
-      break;
-    }
+  const reason = shellMessageError(value);
+  if (reason !== null) {
+    return {
+      ok: false,
+      code: "bad_message",
+      message: `${value.type}: ${reason}`,
+    };
   }
-  return { ok: true, message: value as unknown as SurfaceShellMessage };
+  if (isShellMessage(value)) {
+    return { ok: true, message: value };
+  }
+  return { ok: false, code: "bad_message", message: "Invalid shell message" };
 };

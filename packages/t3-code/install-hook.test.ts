@@ -10,14 +10,30 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   parseT3HookCommand,
   t3HookCommand,
 } from "@plannotator/shared/t3-hook-command";
+import * as z from "zod";
 
 import { configureT3Hook, hasPlanHookOverlap } from "./install-hook";
+import { required, hasValue } from "./required.ts";
+
+const settingsSchema = z.looseObject({
+  hooks: z.looseObject({
+    PreToolUse: z.array(
+      z.looseObject({ hooks: z.array(z.looseObject({ command: z.string() })) })
+    ),
+  }),
+});
+const readSettings = (file: string) =>
+  settingsSchema.parse(JSON.parse(readFileSync(file, "utf-8")));
+const commandAt = (file: string, index: number) =>
+  required(readSettings(file).hooks.PreToolUse[index]?.hooks[0]?.command);
+
+const { join, resolve } = nodePath;
 
 const roots: string[] = [];
 afterEach(() => {
@@ -63,7 +79,7 @@ test("install updates only the T3 hook, preserving shared settings and mixed Bas
   const before = JSON.stringify(original);
   writeFileSync(file, before, { mode: 0o640 });
   expect(configureT3Hook(file, executable, dataDir, true)).toBe(true);
-  const settings = JSON.parse(readFileSync(file, "utf-8"));
+  const settings = readSettings(file);
   expect(settings.permissions).toEqual(original.permissions);
   expect(settings.hooks.PermissionRequest).toEqual(
     original.hooks.PermissionRequest
@@ -73,13 +89,13 @@ test("install updates only the T3 hook, preserving shared settings and mixed Bas
     custom: true,
     hooks: [custom],
   });
-  const { command } = settings.hooks.PreToolUse[1].hooks[0];
+  const command = commandAt(file, 1);
   expect(parseT3HookCommand(command)).toEqual({ executable });
-  expect(statSync(file).mode & 0o777).toBe(0o640);
+  expect(statSync(file).mode % 0o1000).toBe(0o640);
   expect(readFileSync(`${file}.plannotator-t3.bak`, "utf-8")).toBe(before);
   expect(configureT3Hook(file, executable, dataDir, true)).toBe(false);
   expect(configureT3Hook(file, executable, dataDir, false)).toBe(true);
-  expect(JSON.parse(readFileSync(file, "utf-8")).hooks.PreToolUse).toEqual([
+  expect(readSettings(file).hooks.PreToolUse).toEqual([
     { matcher: "Bash", custom: true, hooks: [custom] },
   ]);
   expect(configureT3Hook(file, executable, dataDir, false)).toBe(false);
@@ -104,7 +120,7 @@ test("an optional T3 hook never creates a false plan-hook overlap, including com
   const { file, executable, dataDir } = fixture();
   configureT3Hook(file, executable, dataDir, true);
   expect(hasPlanHookOverlap(file)).toBe(false);
-  const settings = JSON.parse(readFileSync(file, "utf-8"));
+  const settings = readSettings(file);
   settings.hooks.PermissionRequest = [
     {
       matcher: "ExitPlanMode",
@@ -162,12 +178,12 @@ test("hook command quoting executes safely with spaces and apostrophes and pins 
   ).toEqual({ executable });
 });
 
-test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
+test.skipIf(!hasValue(process.env.T3_TEST_EXECUTABLE))(
   "the compiled installer helper registers an executable hook and removes only its registration",
   () => {
     const { file, executable, dataDir } = fixture();
     mkdirSync(join(executable, ".."), { recursive: true });
-    symlinkSync(resolve(process.env.T3_TEST_EXECUTABLE!), executable);
+    symlinkSync(resolve(required(process.env.T3_TEST_EXECUTABLE)), executable);
     const env = {
       HOME: join(file, ".."),
       PLANNOTATOR_DATA_DIR: dataDir,
@@ -186,8 +202,7 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
       { env, stdout: "pipe", stderr: "pipe" }
     );
     expect(installed.exitCode).toBe(0);
-    const { command } = JSON.parse(readFileSync(file, "utf-8")).hooks
-      .PreToolUse[0].hooks[0];
+    const command = commandAt(file, 0);
     const hook = (entrypoint: string) =>
       Bun.spawnSync(["/bin/sh", "-c", command], {
         env: { ...env, CLAUDE_CODE_ENTRYPOINT: entrypoint },

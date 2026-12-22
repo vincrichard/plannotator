@@ -11,7 +11,7 @@ export const normalizeBrowserPath = (path: string): string => {
 
 export const dirnameBrowserPath = (path: string): string => {
   const normalized = normalizeBrowserPath(path);
-  const driveRootMatch = /^([A-Za-z]:)\/[^/]+$/u.exec(normalized);
+  const driveRootMatch = /^(?<drive>[A-Za-z]:)\/[^/]+$/u.exec(normalized);
   if (driveRootMatch) {
     return `${driveRootMatch[1]}/`;
   }

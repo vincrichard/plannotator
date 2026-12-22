@@ -22,8 +22,14 @@ export const selectedDiffContext = (
     let old = hunk.oldStart;
     let next = hunk.newStart;
     for (const text of hunk.rows) {
-      const oldLine = text.startsWith("+") ? undefined : old++;
-      const newLine = text.startsWith("-") ? undefined : next++;
+      const oldLine = text.startsWith("+") ? undefined : old;
+      if (oldLine !== undefined) {
+        old += 1;
+      }
+      const newLine = text.startsWith("-") ? undefined : next;
+      if (newLine !== undefined) {
+        next += 1;
+      }
       const line = anchor.side === "old" ? oldLine : newLine;
       rows.push({
         text,
@@ -38,7 +44,7 @@ export const selectedDiffContext = (
     }
   }
   const included = new Set<number>();
-  rows.forEach((row, index) => {
+  for (const [index, row] of rows.entries()) {
     if (row.selected) {
       for (
         let i = Math.max(0, index - 3);
@@ -50,11 +56,11 @@ export const selectedDiffContext = (
         }
       }
     }
-  });
+  }
   if (!included.size) {
     return "";
   }
-  const indices = [...included].sort((a, b) => a - b);
+  const indices = [...included].toSorted((a, b) => a - b);
   const lines = indices.slice(0, 80).flatMap((index) => {
     const row = rows[index];
     return row ? [`${row.old ?? "-"} ${row.new ?? "-"} | ${row.text}`] : [];
@@ -106,9 +112,14 @@ export const patchAroundAnchor = (
   let center = 0;
   for (const hunk of parsePatchHunks(patch)) {
     let line = anchor.side === "old" ? hunk.oldStart : hunk.newStart;
-    const row = hunk.rows.findIndex(
-      (text) => text[0] !== offSide && line++ === anchor.lineStart
-    );
+    const row = hunk.rows.findIndex((text) => {
+      if (text.startsWith(offSide)) {
+        return false;
+      }
+      const current = line;
+      line += 1;
+      return current === anchor.lineStart;
+    });
     if (row !== -1) {
       center = hunk.header + 1 + row;
       break;

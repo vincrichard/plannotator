@@ -5,5 +5,5 @@
     "types": ["bun-types"]
   },
   "include": ["./*.ts"],
-  "exclude": ["./*.test.ts", "./dist"]
+  "exclude": ["./dist"]
 }

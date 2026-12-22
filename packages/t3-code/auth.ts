@@ -1,14 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
+import { randomBytes } from "node:crypto";
 
 import {
   Client,
@@ -23,72 +13,10 @@ import type {
   StoredOAuthTokens,
 } from "@modelcontextprotocol/client";
 
-interface Credentials {
-  endpoint: string;
-  epoch: string;
-  client?: StoredOAuthClientInformation;
-  tokens?: StoredOAuthTokens;
-}
+import type { Credentials, T3Credentials } from "./credentials";
+import { hasValue } from "./required.ts";
 
-export const connectionKey = (endpoint: URL, thread = ""): string =>
-  createHash("sha256").update(`${endpoint.href}\n${thread}`).digest("hex");
-
-export const privateWrite = (path: string, value: unknown): void => {
-  const temporary = `${path}.${randomBytes(8).toString("hex")}.tmp`;
-  writeFileSync(temporary, JSON.stringify(value), { mode: 0o600, flag: "wx" });
-  renameSync(temporary, path);
-  chmodSync(path, 0o600);
-};
-
-export class T3Credentials {
-  readonly directory: string;
-  readonly path: string;
-  constructor(
-    dataDir: string,
-    readonly endpoint: URL
-  ) {
-    this.directory = join(dataDir, "t3-code", connectionKey(endpoint));
-    mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    chmodSync(this.directory, 0o700);
-    this.path = join(this.directory, "oauth.json");
-  }
-
-  read(): Credentials | undefined {
-    if (!existsSync(this.path)) {
-      return undefined;
-    }
-    const value = JSON.parse(readFileSync(this.path, "utf-8")) as Credentials;
-    if (
-      value.endpoint !== this.endpoint.href ||
-      typeof value.epoch !== "string"
-    ) {
-      throw new Error("T3 credential scope does not match this endpoint.");
-    }
-    if (
-      value.tokens &&
-      (typeof value.tokens.access_token !== "string" ||
-        typeof value.tokens.token_type !== "string")
-    ) {
-      throw new Error("Invalid saved T3 credentials; run login again.");
-    }
-    return value;
-  }
-
-  token = (): string | undefined => this.read()?.tokens?.access_token;
-
-  save(value: Credentials): void {
-    privateWrite(this.path, value);
-  }
-
-  /** Delete the saved grant (`plannotator t3 logout`). True when there was one. */
-  forget(): boolean {
-    if (!existsSync(this.path)) {
-      return false;
-    }
-    rmSync(this.path, { force: true });
-    return true;
-  }
-}
+export { connectionKey, privateWrite, T3Credentials } from "./credentials";
 
 export class T3OAuthProvider implements OAuthClientProvider {
   private readonly credentials: Credentials;
@@ -96,11 +24,17 @@ export class T3OAuthProvider implements OAuthClientProvider {
   private discovery: OAuthDiscoveryState | undefined;
   readonly expectedState = randomBytes(32).toString("base64url");
 
+  private readonly authorize: (url: URL) => void | Promise<void>;
+  readonly redirectUrl: URL;
+  readonly store: T3Credentials;
   constructor(
-    readonly store: T3Credentials,
-    readonly redirectUrl: URL,
-    private readonly authorize: (url: URL) => void | Promise<void>
+    store: T3Credentials,
+    redirectUrl: URL,
+    authorize: (url: URL) => void | Promise<void>
   ) {
+    this.authorize = authorize;
+    this.redirectUrl = redirectUrl;
+    this.store = store;
     this.credentials = {
       endpoint: store.endpoint.href,
       epoch: randomBytes(16).toString("hex"),
@@ -175,17 +109,18 @@ export const loginT3 = async (
   authorize: (url: URL) => void | Promise<void>,
   timeoutMs = 300_000
 ): Promise<void> => {
-  let provider: T3OAuthProvider;
+  let provider: T3OAuthProvider | undefined;
   let transport: StreamableHTTPClientTransport;
   let used = false;
-  let resolveLogin: () => void;
-  let rejectLogin: (error: Error) => void;
-  const completed = new Promise<void>((resolve, reject) => {
-    resolveLogin = resolve;
-    rejectLogin = reject;
-  });
+  const {
+    promise: completed,
+    resolve: resolveLogin,
+    reject: rejectLogin,
+  }: PromiseWithResolvers<void> = Promise.withResolvers();
   // Attach a handler immediately: startup can fail before the callback is awaited.
-  void completed.catch(() => {});
+  void completed.catch(() => {
+    /* Login also awaits completed after a challenge. */
+  });
   const callback = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -245,12 +180,14 @@ export const loginT3 = async (
       }
       await completed;
     }
-    if (!store.token()) {
+    if (!hasValue(store.token())) {
       throw new Error("T3 did not return an OAuth grant.");
     }
   } finally {
     clearTimeout(timer);
-    callback.stop(false);
-    await client.close().catch(() => {});
+    void callback.stop(false);
+    await client.close().catch(() => {
+      /* Already closed. */
+    });
   }
 };

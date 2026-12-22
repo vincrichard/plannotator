@@ -107,13 +107,13 @@ describe("isPlausibleCodeFilePath", () => {
 
 describe("CODE_PATH_BARE_REGEX", () => {
   test("matches abbreviated paths", () => {
-    const re = new RegExp(CODE_PATH_BARE_REGEX.source, "g");
+    const re = new RegExp(CODE_PATH_BARE_REGEX.source, "gu");
     const m = "see editor/App.tsx for details".match(re);
     expect(m).toContain("editor/App.tsx");
   });
 
   test("matches Next.js dynamic-route paths", () => {
-    const re = new RegExp(CODE_PATH_BARE_REGEX.source, "g");
+    const re = new RegExp(CODE_PATH_BARE_REGEX.source, "gu");
     const m = "visit app/[slug]/page.tsx".match(re);
     expect(m).toContain("app/[slug]/page.tsx");
   });

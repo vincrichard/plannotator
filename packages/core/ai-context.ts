@@ -83,3 +83,15 @@ export type AIContext =
   | { mode: "plan-review"; plan: PlanContext; parent?: ParentSession }
   | { mode: "code-review"; review: CodeReviewContext; parent?: ParentSession }
   | { mode: "annotate"; annotate: AnnotateContext; parent?: ParentSession };
+
+/** Check a required value at the point where an invariant is relied upon. */
+export const required = <T>(value: T | null | undefined): T => {
+  if (value === undefined || value === null) {
+    throw new Error("Missing required value");
+  }
+  return value;
+};
+
+/** Preserve truthiness checks on optional fields, including empty strings and zero. */
+export const hasValue = <T>(value: T): value is NonNullable<T> =>
+  Boolean(value);

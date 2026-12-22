@@ -1,13 +1,12 @@
+import { describe, expect, test } from "bun:test";
+
+import { deflateSync, inflateSync } from "bun";
 /**
  * End-to-end encryption tests for the paste service.
  *
  * Tests the full pipeline: compress → encrypt → store → retrieve → decrypt → decompress
  * Run: bun test packages/shared/crypto.test.ts
  */
-
-import { describe, expect, test } from "bun:test";
-
-import { deflateSync, inflateSync } from "bun";
 
 import {
   encrypt,
@@ -17,6 +16,15 @@ import {
   encryptWithKey,
 } from "./crypto";
 import vectors from "./fixtures/inbox-relay-vectors.json";
+import { requireRecord, required } from "./project";
+
+const field = async (response: Response, key: string) => {
+  const value = requireRecord(await response.json())[key];
+  if (typeof value !== "string") {
+    throw new TypeError(`Expected ${key}`);
+  }
+  return value;
+};
 
 // Bun's test runner doesn't have CompressionStream (browser API).
 // Use Bun's native zlib for the same deflate-raw + base64url pipeline.
@@ -24,8 +32,8 @@ const compress = (data: unknown): string => {
   const json = JSON.stringify(data);
   const compressed = deflateSync(new TextEncoder().encode(json));
   let binary = "";
-  for (let i = 0; i < compressed.length; i += 1) {
-    binary += String.fromCharCode(compressed[i]);
+  for (const byte of compressed) {
+    binary += String.fromCodePoint(byte);
   }
   return btoa(binary)
     .replaceAll("+", "-")
@@ -36,7 +44,7 @@ const compress = (data: unknown): string => {
 const decompress = (b64: string): unknown => {
   const base64 = b64.replaceAll("-", "+").replaceAll("_", "/");
   const binary = atob(base64);
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const bytes = Uint8Array.from(binary, (c) => c.codePointAt(0) ?? 0);
   const decompressed = inflateSync(bytes);
   return JSON.parse(new TextDecoder().decode(decompressed));
 };
@@ -123,7 +131,7 @@ describe("encrypt / decrypt round-trip", () => {
 
 describe("full pipeline: compress → encrypt → decrypt → decompress", () => {
   test("round-trips a SharePayload", async () => {
-    const compressed = await compress(SAMPLE_PAYLOAD);
+    const compressed = compress(SAMPLE_PAYLOAD);
     const { ciphertext, key } = await encrypt(compressed);
 
     // Ciphertext should not contain the original plan text
@@ -141,7 +149,7 @@ describe("full pipeline: compress → encrypt → decrypt → decompress", () =>
 describe("live paste service E2E", () => {
   test("encrypt → POST → GET → decrypt → decompress", async () => {
     // 1. Compress
-    const compressed = await compress(SAMPLE_PAYLOAD);
+    const compressed = compress(SAMPLE_PAYLOAD);
 
     // 2. Encrypt
     const { ciphertext, key } = await encrypt(compressed);
@@ -153,7 +161,7 @@ describe("live paste service E2E", () => {
       body: JSON.stringify({ data: ciphertext }),
     });
     expect(postRes.status).toBe(201);
-    const { id } = (await postRes.json()) as { id: string };
+    const id = await field(postRes, "id");
     expect(id).toMatch(/^[A-Za-z0-9]{8}$/u);
 
     // 4. Retrieve
@@ -163,7 +171,7 @@ describe("live paste service E2E", () => {
     // Verify Cache-Control header
     expect(getRes.headers.get("cache-control")).toBe("private, no-store");
 
-    const { data: storedData } = (await getRes.json()) as { data: string };
+    const storedData = await field(getRes, "data");
 
     // 5. Verify server stores only ciphertext (not readable plan data)
     expect(storedData).toBe(ciphertext);
@@ -178,7 +186,7 @@ describe("live paste service E2E", () => {
   });
 
   test("GET without key returns opaque ciphertext", async () => {
-    const compressed = await compress({ p: "secret plan", a: [] });
+    const compressed = compress({ p: "secret plan", a: [] });
     const { ciphertext } = await encrypt(compressed);
 
     const postRes = await fetch(`${PASTE_API}/api/paste`, {
@@ -186,10 +194,10 @@ describe("live paste service E2E", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ data: ciphertext }),
     });
-    const { id } = (await postRes.json()) as { id: string };
+    const id = await field(postRes, "id");
 
     const getRes = await fetch(`${PASTE_API}/api/paste/${id}`);
-    const { data } = (await getRes.json()) as { data: string };
+    const data = await field(getRes, "data");
 
     // Data is opaque — cannot be decompressed without decryption
     expect(() => decompress(data)).toThrow();
@@ -246,21 +254,25 @@ describe("the Inbox relay's vectors", () => {
       false,
       ["encrypt"]
     );
-    for (const { plaintext, envelope } of vectors.envelopes) {
-      expect(await decryptWithKey(envelope, vectors.derived.key)).toBe(
-        plaintext
-      );
-      const bytes = Buffer.from(envelope, "base64url");
-      const iv = bytes.subarray(0, 12);
-      const sealed = new Uint8Array(
-        await crypto.subtle.encrypt(
-          { name: "AES-GCM", iv },
-          key,
-          new TextEncoder().encode(plaintext)
-        )
-      );
-      expect(Buffer.concat([iv, sealed]).toString("base64url")).toBe(envelope);
-    }
+    await Promise.all(
+      vectors.envelopes.map(async ({ plaintext, envelope }) => {
+        expect(await decryptWithKey(envelope, vectors.derived.key)).toBe(
+          plaintext
+        );
+        const bytes = Buffer.from(envelope, "base64url");
+        const iv = bytes.subarray(0, 12);
+        const sealed = new Uint8Array(
+          await crypto.subtle.encrypt(
+            { name: "AES-GCM", iv },
+            key,
+            new TextEncoder().encode(plaintext)
+          )
+        );
+        expect(Buffer.concat([iv, sealed]).toString("base64url")).toBe(
+          envelope
+        );
+      })
+    );
   });
 
   test("one vector is a push sealed with type push, as the Inbox sends it and the app opens it", async () => {
@@ -269,7 +281,9 @@ describe("the Inbox relay's vectors", () => {
     );
     expect(pushes).toHaveLength(1);
     expect(
-      JSON.parse(await decryptWithKey(pushes[0].envelope, vectors.derived.key))
+      JSON.parse(
+        await decryptWithKey(required(pushes[0]).envelope, vectors.derived.key)
+      )
     ).toMatchObject({
       v: 1,
       type: "push",
@@ -278,36 +292,60 @@ describe("the Inbox relay's vectors", () => {
   });
 
   test("each direction has its own key: a down envelope does not open as a command, nor a command as a down item", async () => {
-    for (const { plaintext, envelope } of vectors.up_envelopes) {
-      expect(await decryptWithKey(envelope, vectors.derived.up_key)).toBe(
-        plaintext
-      );
-    }
-    await expect(
-      decryptWithKey(vectors.envelopes[0].envelope, vectors.derived.up_key)
-    ).rejects.toThrow();
-    await expect(
-      decryptWithKey(vectors.up_envelopes[0].envelope, vectors.derived.key)
-    ).rejects.toThrow();
+    await Promise.all(
+      vectors.up_envelopes.map(async ({ plaintext, envelope }) => {
+        expect(await decryptWithKey(envelope, vectors.derived.up_key)).toBe(
+          plaintext
+        );
+      })
+    );
+    expect(
+      await rejection(
+        decryptWithKey(
+          required(vectors.envelopes[0]).envelope,
+          vectors.derived.up_key
+        )
+      )
+    ).toThrow();
+    expect(
+      await rejection(
+        decryptWithKey(
+          required(vectors.up_envelopes[0]).envelope,
+          vectors.derived.key
+        )
+      )
+    ).toThrow();
   });
 
   test("encryptWithKey makes a fresh IV each time, and a wrong key or a changed byte does not open", async () => {
-    const { plaintext } = vectors.envelopes[0];
+    const { plaintext } = required(vectors.envelopes[0]);
     const a = await encryptWithKey(plaintext, vectors.derived.key);
     const b = await encryptWithKey(plaintext, vectors.derived.key);
     expect(a).not.toBe(b);
     expect(await decryptWithKey(a, vectors.derived.key)).toBe(plaintext);
-    const other = (
-      await deriveRelayKeys(
-        vectors.pairing_secret,
-        "dev_00000000000000000000000001"
-      )
-    ).key;
-    await expect(decryptWithKey(a, other)).rejects.toThrow();
+    const response1 = await deriveRelayKeys(
+      vectors.pairing_secret,
+      "dev_00000000000000000000000001"
+    );
+    const other = response1.key;
+    expect(await rejection(decryptWithKey(a, other))).toThrow();
     const flipped = Buffer.from(a, "base64url");
-    flipped[20] ^= 1;
-    await expect(
-      decryptWithKey(flipped.toString("base64url"), vectors.derived.key)
-    ).rejects.toThrow();
+    const byte = required(flipped[20]);
+    flipped[20] = byte % 2 === 0 ? byte + 1 : byte - 1;
+    expect(
+      await rejection(
+        decryptWithKey(flipped.toString("base64url"), vectors.derived.key)
+      )
+    ).toThrow();
   });
 });
+const rejection = async (operation: Promise<unknown>): Promise<unknown> => {
+  try {
+    await operation;
+  } catch (error) {
+    return () => {
+      throw error;
+    };
+  }
+  throw new Error("Expected rejection");
+};

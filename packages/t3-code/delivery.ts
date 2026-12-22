@@ -1,28 +1,34 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import * as z from "zod";
 
 import { privateWrite } from "./auth";
 import type { T3Credentials } from "./auth";
+import { T3DeliveryRefused } from "./delivery-refused";
+import { hasValue } from "./required.ts";
 import type { T3Thread, T3SentMessage } from "./t3-client";
+import { sentMessage } from "./thread";
 
-interface Delivery {
-  thread: string;
-  requestId: string;
-  text: string;
-  epoch: string;
-  receipt?: T3SentMessage;
-}
-
-/** A delivery that retrying can never complete; it needs a person to look. */
-export class T3DeliveryRefused extends Error {}
+export { T3DeliveryRefused } from "./delivery-refused";
+const { join } = nodePath;
+const deliverySchema = z.object({
+  thread: z.string(),
+  requestId: z.string(),
+  text: z.string(),
+  epoch: z.string(),
+  receipt: sentMessage.optional(),
+});
+type Delivery = z.infer<typeof deliverySchema>;
 
 export class T3Delivery {
   readonly directory: string;
-  constructor(
-    readonly thread: T3Thread,
-    readonly credentials: T3Credentials
-  ) {
+  readonly credentials: T3Credentials;
+  readonly thread: T3Thread;
+  constructor(thread: T3Thread, credentials: T3Credentials) {
+    this.credentials = credentials;
+    this.thread = thread;
     this.directory = join(
       credentials.directory,
       "deliveries",
@@ -39,7 +45,7 @@ export class T3Delivery {
    */
   async send(text: string, requestId: string): Promise<T3SentMessage> {
     const epoch = this.credentials.read()?.epoch;
-    if (!epoch) {
+    if (!hasValue(epoch)) {
       throw new Error("Sign in to T3 before sending.");
     }
     const path = join(
@@ -47,7 +53,7 @@ export class T3Delivery {
       `${createHash("sha256").update(requestId).digest("hex")}.json`
     );
     const previous = existsSync(path)
-      ? (JSON.parse(readFileSync(path, "utf-8")) as Delivery)
+      ? deliverySchema.parse(JSON.parse(readFileSync(path, "utf-8")))
       : undefined;
     if (
       previous &&

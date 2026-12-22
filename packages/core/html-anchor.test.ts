@@ -22,6 +22,7 @@ import {
   projectHostThreads,
 } from "./html-anchor";
 import type { HostThread } from "./html-anchor";
+import { required } from "./project.ts";
 
 const bytes = (value: unknown) =>
   new TextEncoder().encode(JSON.stringify(value)).length;
@@ -67,11 +68,9 @@ describe("buildPersistedHtmlAnchor", () => {
         },
       ],
     });
-    expect(Object.keys(reordered.anchor.htmlAdditionalTargets![0])).toEqual([
-      "text",
-      "label",
-      "anchor",
-    ]);
+    expect(
+      Object.keys(required(required(reordered.anchor.htmlAdditionalTargets)[0]))
+    ).toEqual(["text", "label", "anchor"]);
   });
 
   test("rows without elementContext serialize byte-identically and pin wire fingerprint", () => {
@@ -336,9 +335,8 @@ describe("buildPersistedHtmlAnchor", () => {
     expect(bytes(result.anchor)).toBeLessThanOrEqual(
       DEFAULT_HTML_ANCHOR_MAX_BYTES
     );
-    const last = result.anchor.originalText.charCodeAt(
-      result.anchor.originalText.length - 1
-    );
+    const last =
+      result.anchor.originalText.at(-1)?.codePointAt(0) ?? Number.NaN;
     expect(last >= 0xd8_00 && last <= 0xdb_ff).toBe(false);
   });
 });
@@ -537,8 +535,11 @@ describe("projectHostThreads", () => {
       id: "ctx2",
       originalText: "Quoted 2",
       elementContext: { tag: "" },
-      htmlAdditionalTargets: [{ text: "Extra", context: null as any }],
+      htmlAdditionalTargets: [{ text: "Extra" }],
     };
+    Object.assign(required(threadWithGarbage.htmlAdditionalTargets?.[0]), {
+      context: null,
+    });
     const projectedGarbage = projectHostThreads([threadWithGarbage]);
     expect(projectedGarbage[0]?.elementContext).toBeUndefined();
     expect(
@@ -643,8 +644,8 @@ describe("parseHtmlElementContext", () => {
       text: huge,
       outline: huge,
       path: huge,
-      classes: Array(30).fill("c"),
-      attrs: Array(30).fill(["title", "t"]),
+      classes: Array.from({ length: 30 }, () => "c"),
+      attrs: Array.from({ length: 30 }, () => ["title", "t"]),
     });
     expect(oversized).toBeDefined();
     expect(bytes(oversized)).toBeLessThanOrEqual(MAX_ELEMENT_CONTEXT_BYTES);

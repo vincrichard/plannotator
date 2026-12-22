@@ -1,3 +1,4 @@
+import { hasValue } from "./project.ts";
 /**
  * Which forge a git remote lives on, and where bare `#123` / `@user`
  * references in a document should link to (#1596).
@@ -20,7 +21,7 @@ export type ForgePlatform = "github" | "gitlab";
 export const normalizeForgeHost = (
   host: string | null | undefined
 ): string | null => {
-  if (!host) {
+  if (!hasValue(host)) {
     return null;
   }
   let h = host.trim().toLowerCase().replace(/:\d+$/u, "");
@@ -61,8 +62,8 @@ export const classifyForgeHost = (host: string): ForgePlatform | null => {
 };
 
 export interface ForgeRefLinks {
-  issue(num: string | number): string;
-  user(handle: string): string;
+  issue: (num: string | number) => string;
+  user: (handle: string) => string;
 }
 
 /**
@@ -82,7 +83,7 @@ export const forgeRefLinks = (repo: {
   host?: string;
 }): ForgeRefLinks | null => {
   const path = repo.display;
-  if (!path || !path.includes("/")) {
+  if (!hasValue(path) || !path.includes("/")) {
     return null;
   }
   const host = normalizeForgeHost(repo.host) ?? "github.com";

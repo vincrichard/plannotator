@@ -24,7 +24,11 @@
  */
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
+
+import { rejection, required } from "../required.ts";
+
+const { resolve } = nodePath;
 
 interface FakeSpawn {
   hostname?: string;
@@ -38,7 +42,7 @@ let clientFactory: () => unknown = () => ({});
 let spawnGate: Promise<void> | null = null;
 let serverError: Error | null = null;
 
-mock.module("@opencode-ai/sdk", () => ({
+await mock.module("@opencode-ai/sdk", () => ({
   createOpencodeServer: async (opts: {
     hostname?: string;
     port?: number;
@@ -67,7 +71,7 @@ const { OpenCodeProvider } = await import("./opencode-sdk.ts");
 const makeProvider = (port?: number) =>
   new OpenCodeProvider({
     type: "opencode-sdk",
-    ...(port != null && { port }),
+    ...(port !== null && port !== undefined && { port }),
   });
 
 beforeEach(() => {
@@ -87,11 +91,11 @@ describe("OpenCodeProvider server lifecycle", () => {
     expect(spawned.length).toBe(1);
     // port 0 = OS-assigned free port. A fixed default here reintroduces the
     // shared-server pile-up.
-    expect(spawned[0].port).toBe(0);
+    expect(required(spawned[0]).port).toBe(0);
     expect(process.listeners("exit").length).toBe(listenersBefore + 1);
 
     provider.dispose();
-    expect(spawned[0].closed).toBe(true);
+    expect(required(spawned[0]).closed).toBe(true);
     expect(process.listeners("exit").length).toBe(listenersBefore);
   });
 
@@ -104,8 +108,8 @@ describe("OpenCodeProvider server lifecycle", () => {
 
     // Simulate the process exiting without a clean dispose (Ctrl-C routes
     // through process.exit, which runs "exit" listeners).
-    (added[0] as () => void)();
-    expect(spawned[0].closed).toBe(true);
+    required(added[0])(0);
+    expect(required(spawned[0]).closed).toBe(true);
 
     provider.dispose();
   });
@@ -113,7 +117,7 @@ describe("OpenCodeProvider server lifecycle", () => {
   test("honors an explicitly configured port verbatim", async () => {
     const provider = makeProvider(5555);
     await provider.ensureServer();
-    expect(spawned[0].port).toBe(5555);
+    expect(required(spawned[0]).port).toBe(5555);
     provider.dispose();
   });
 
@@ -129,7 +133,7 @@ describe("OpenCodeProvider server lifecycle", () => {
       return {};
     };
 
-    await expect(provider.ensureServer()).rejects.toThrow(
+    expect(await rejection(provider.ensureServer())).toThrow(
       "client construction failed"
     );
     // The first spawn must be closed and its exit handler removed — a
@@ -137,27 +141,26 @@ describe("OpenCodeProvider server lifecycle", () => {
     // forever, and a leaked server is the orphan class this fix exists
     // to kill.
     expect(spawned.length).toBe(1);
-    expect(spawned[0].closed).toBe(true);
+    expect(required(spawned[0]).closed).toBe(true);
     expect(process.listeners("exit").length).toBe(listenersBefore);
 
     // The retry starts clean: one fresh spawn, one handler.
     await provider.ensureServer();
     expect(spawned.length).toBe(2);
-    expect(spawned[1].closed).toBe(false);
+    expect(required(spawned[1]).closed).toBe(false);
     expect(process.listeners("exit").length).toBe(listenersBefore + 1);
 
     provider.dispose();
-    expect(spawned[1].closed).toBe(true);
+    expect(required(spawned[1]).closed).toBe(true);
     expect(process.listeners("exit").length).toBe(listenersBefore);
   });
 
   test("dispose during an in-flight spawn reaps instead of resurrecting", async () => {
     const provider = makeProvider();
     const listenersBefore = process.listeners("exit").length;
-    let openGate: () => void = () => {};
-    spawnGate = new Promise<void>((r) => {
-      openGate = r;
-    });
+    const { resolve: openGate, promise }: PromiseWithResolvers<void> =
+      Promise.withResolvers();
+    spawnGate = promise;
 
     const inFlight = provider.ensureServer();
     // Let doStart enter createOpencodeServer before disposing.
@@ -167,19 +170,19 @@ describe("OpenCodeProvider server lifecycle", () => {
     provider.dispose();
     openGate();
 
-    await expect(inFlight).rejects.toThrow("disposed during startup");
+    expect(await rejection(inFlight)).toThrow("disposed during startup");
     // The late-completing spawn must reap its own server and leave no
     // handler behind — a disposed provider must never hold a live child.
-    expect(spawned[0].closed).toBe(true);
+    expect(required(spawned[0]).closed).toBe(true);
     expect(process.listeners("exit").length).toBe(listenersBefore);
 
     // The provider is still usable afterwards: a fresh start respawns.
     spawnGate = null;
     await provider.ensureServer();
     expect(spawned.length).toBe(2);
-    expect(spawned[1].closed).toBe(false);
+    expect(required(spawned[1]).closed).toBe(false);
     provider.dispose();
-    expect(spawned[1].closed).toBe(true);
+    expect(required(spawned[1]).closed).toBe(true);
   });
 
   test("surfaces a friendly error when opencode is not on PATH (ENOENT)", async () => {
@@ -191,10 +194,15 @@ describe("OpenCodeProvider server lifecycle", () => {
     });
     serverError = enoent;
 
-    const failure = await provider.ensureServer().then(
-      () => null,
-      (error: unknown) => error as Error
-    );
+    let failure: Error | undefined;
+    try {
+      await provider.ensureServer();
+    } catch (error) {
+      if (!(error instanceof Error)) {
+        throw error;
+      }
+      failure = error;
+    }
     expect(failure?.message).toContain("not found on PATH");
     expect(failure?.cause).toBe(enoent);
 
@@ -205,11 +213,11 @@ describe("OpenCodeProvider server lifecycle", () => {
     serverError = null;
     await provider.ensureServer();
     expect(spawned.length).toBe(1);
-    expect(spawned[0].closed).toBe(false);
+    expect(required(spawned[0]).closed).toBe(false);
     expect(process.listeners("exit").length).toBe(listenersBefore + 1);
 
     provider.dispose();
-    expect(spawned[0].closed).toBe(true);
+    expect(required(spawned[0]).closed).toBe(true);
     expect(process.listeners("exit").length).toBe(listenersBefore);
   });
 
@@ -222,7 +230,9 @@ describe("OpenCodeProvider server lifecycle", () => {
     );
     serverError = exited;
 
-    await expect(provider.ensureServer()).rejects.toBe(exited);
+    expect(await provider.ensureServer().catch((error: unknown) => error)).toBe(
+      exited
+    );
   });
 });
 

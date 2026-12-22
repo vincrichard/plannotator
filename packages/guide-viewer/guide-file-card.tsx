@@ -1,3 +1,4 @@
+import { hasValue } from "@plannotator/core/project";
 import { limitDiscussionContext } from "@plannotator/core/review-discussion-context";
 import React, {
   useCallback,
@@ -52,16 +53,32 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
     active = true,
   } = useGuideHost();
   const shellRef = useRef<HTMLDivElement | null>(null);
-  const scrollPositionRef = useRef(0);
+  const scrollPosition = useMemo(() => {
+    let offset = 0;
+    return {
+      read: () => offset,
+      save: (value: number) => {
+        offset = value;
+      },
+    };
+  }, []);
   const [collapsed, setCollapsed] = useState(false);
   const [expandedContext, setExpandedContext] = useState(false);
   const [grownFile, setGrownFile] = useState<DiffFile | null>(null);
   const shownFile =
     expandedContext && fullFile ? fullFile : (grownFile ?? file);
   // A grown excerpt is built from the old patch; a refreshed diff starts from its own excerpt.
-  useEffect(() => {
+  const [previousPatch, setPreviousPatch] = useState({
+    excerpt: file.patch,
+    full: fullFile?.patch,
+  });
+  if (
+    previousPatch.excerpt !== file.patch ||
+    previousPatch.full !== fullFile?.patch
+  ) {
+    setPreviousPatch({ excerpt: file.patch, full: fullFile?.patch });
     setGrownFile(null);
-  }, [file.patch, fullFile?.patch]);
+  }
   const fileList = useMemo(() => [shownFile], [shownFile]);
   const { mounted, register, requestMount } = useGuideFileWindow(
     blockId ?? file.path,
@@ -71,11 +88,12 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
     () => estimateDiffHeight(shownFile.patch),
     [shownFile.patch]
   );
-  const target =
+  const findTarget = () =>
     revealTarget?.filePath === file.path &&
-    (!blockId || revealTarget.blockId === blockId)
+    (!hasValue(blockId) || revealTarget.blockId === blockId)
       ? revealTarget
       : null;
+  const target = findTarget();
   const [threadHeight, setThreadHeight] = useState(0);
   const renderedHeight = collapsed ? 49 : diffHeight + threadHeight;
 
@@ -85,7 +103,9 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
     const shell = shellRef.current;
     // Keep the placeholder at its last measured height when a distant block is evicted.
     if (!mounted || !shell) {
-      return;
+      return () => {
+        /* No observer was installed. */
+      };
     }
     const openThreads = () =>
       [...shell.querySelectorAll<HTMLElement>("[data-discussion-id]")].filter(
@@ -141,17 +161,21 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
     requestMount,
     target,
   });
-  targetNavRef.current = {
-    blockId,
-    filePath: file.path,
-    onActivate,
-    requestMount,
-    target,
-  };
+  React.useLayoutEffect(() => {
+    targetNavRef.current = {
+      blockId,
+      filePath: file.path,
+      onActivate,
+      requestMount,
+      target,
+    };
+  });
   const targetToken = target?.token;
   useEffect(() => {
     if (targetToken === undefined || !targetNavRef.current.target) {
-      return;
+      return () => {
+        /* No frame was requested. */
+      };
     }
     setCollapsed(false);
     targetNavRef.current.requestMount();
@@ -184,6 +208,90 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
     [register]
   );
 
+  const renderCaption = () => (
+    <>
+      {hasValue(blockId) && (
+        <div className="text-muted-foreground mb-1.5 flex flex-wrap items-center gap-2 px-1 text-[11px]">
+          <span>
+            {contextOnly === true ? "Unchanged context" : "Focused diff"}
+          </span>
+          {fullFile && fullFile.patch !== file.patch && (
+            <button
+              type="button"
+              className="hover:text-foreground underline underline-offset-2"
+              aria-expanded={expandedContext}
+              onClick={() => {
+                setExpandedContext((value) => !value);
+                setGrownFile(null);
+                scrollPosition.save(0);
+              }}
+            >
+              {expandedContext ? "Show focused block" : "Show full file diff"}
+            </button>
+          )}
+          {grownFile && !expandedContext && (
+            <button
+              type="button"
+              className="hover:text-foreground underline underline-offset-2"
+              onClick={() => {
+                setGrownFile(null);
+                scrollPosition.save(0);
+              }}
+            >
+              Show focused block
+            </button>
+          )}
+        </div>
+      )}
+      {hasValue(summary) && (
+        <div className="text-muted-foreground mb-1.5 min-w-0 px-1 text-xs leading-relaxed">
+          {renderExplanation?.(summary) ?? renderInlineMarkdown(summary)}
+        </div>
+      )}
+    </>
+  );
+  const renderDiff = () => (
+    <DiffRenderer
+      {...getDiffRendererProps({
+        file: shownFile,
+        focused,
+        ...(blockId === undefined ? {} : { blockId }),
+        ...(contextOnly === undefined ? {} : { contextOnly }),
+        guideContext: `${guideContext ?? ""}${hasValue(summary) ? `\nBlock: ${limitDiscussionContext(summary, 800)}` : ""}`,
+      })}
+      files={fileList}
+      {...(contextOnly === true ? { sourceSide: "new" as const } : {})}
+      {...(hasValue(blockId) &&
+      !(contextOnly === true) &&
+      shownFile.patch !== fullFile?.patch
+        ? {
+            contextExpansionAvailable: false,
+            ...(fullFile?.patch === undefined
+              ? {}
+              : { contextExpansionPatch: fullFile.patch }),
+            onExpandContext: (
+              expansion: Pick<DiffFile, "patch" | "additions" | "deletions">
+            ) => {
+              setGrownFile({ ...file, ...expansion });
+            },
+          }
+        : {})}
+      fileScrollTarget={target}
+      fileOrder="list"
+      mountCollapsed={collapsed}
+      initialScrollPosition={scrollPosition.read()}
+      onScrollPositionChange={(position) => {
+        scrollPosition.save(position);
+      }}
+      onFileCollapsedChange={(filePath, nextCollapsed) => {
+        if (filePath === file.path) {
+          setCollapsed(nextCollapsed);
+        }
+      }}
+      isActive={active && focused}
+      allowScrollChaining
+    />
+  );
   return (
     <div
       ref={attachShell}
@@ -199,42 +307,7 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
         onActivate(file.path, blockId);
       }}
     >
-      {blockId && (
-        <div className="text-muted-foreground mb-1.5 flex flex-wrap items-center gap-2 px-1 text-[11px]">
-          <span>{contextOnly ? "Unchanged context" : "Focused diff"}</span>
-          {fullFile && fullFile.patch !== file.patch && (
-            <button
-              type="button"
-              className="hover:text-foreground underline underline-offset-2"
-              aria-expanded={expandedContext}
-              onClick={() => {
-                setExpandedContext((value) => !value);
-                setGrownFile(null);
-                scrollPositionRef.current = 0;
-              }}
-            >
-              {expandedContext ? "Show focused block" : "Show full file diff"}
-            </button>
-          )}
-          {grownFile && !expandedContext && (
-            <button
-              type="button"
-              className="hover:text-foreground underline underline-offset-2"
-              onClick={() => {
-                setGrownFile(null);
-                scrollPositionRef.current = 0;
-              }}
-            >
-              Show focused block
-            </button>
-          )}
-        </div>
-      )}
-      {summary && (
-        <div className="text-muted-foreground mb-1.5 min-w-0 px-1 text-xs leading-relaxed">
-          {renderExplanation?.(summary) ?? renderInlineMarkdown(summary)}
-        </div>
-      )}
+      {renderCaption()}
 
       <div
         style={{ height: renderedHeight }}
@@ -242,47 +315,7 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
         data-guide-code-view-mounted={mounted ? "true" : "false"}
       >
         {mounted ? (
-          <DiffRenderer
-            {...getDiffRendererProps({
-              file: shownFile,
-              focused,
-              ...(blockId === undefined ? {} : { blockId }),
-              ...(contextOnly === undefined ? {} : { contextOnly }),
-              guideContext: `${guideContext ?? ""}${summary ? `\nBlock: ${limitDiscussionContext(summary, 800)}` : ""}`,
-            })}
-            files={fileList}
-            {...(contextOnly ? { sourceSide: "new" as const } : {})}
-            {...(blockId && !contextOnly && shownFile.patch !== fullFile?.patch
-              ? {
-                  contextExpansionAvailable: false,
-                  ...(fullFile?.patch === undefined
-                    ? {}
-                    : { contextExpansionPatch: fullFile.patch }),
-                  onExpandContext: (
-                    expansion: Pick<
-                      DiffFile,
-                      "patch" | "additions" | "deletions"
-                    >
-                  ) => {
-                    setGrownFile({ ...file, ...expansion });
-                  },
-                }
-              : {})}
-            fileScrollTarget={target}
-            fileOrder="list"
-            mountCollapsed={collapsed}
-            initialScrollPosition={scrollPositionRef.current}
-            onScrollPositionChange={(position) => {
-              scrollPositionRef.current = position;
-            }}
-            onFileCollapsedChange={(filePath, nextCollapsed) => {
-              if (filePath === file.path) {
-                setCollapsed(nextCollapsed);
-              }
-            }}
-            isActive={active && focused}
-            allowScrollChaining
-          />
+          renderDiff()
         ) : (
           <div className="flex h-full flex-col" aria-hidden="true">
             <div className="border-border/40 text-muted-foreground/70 flex h-[33px] flex-shrink-0 items-center border-b px-3 font-mono text-[11px]">

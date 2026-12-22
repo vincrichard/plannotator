@@ -1,3 +1,9 @@
+import { execFile } from "node:child_process";
+
+import type {
+  EffortLevel,
+  SettingSource,
+} from "@anthropic-ai/claude-agent-sdk";
 /**
  * Claude Agent SDK provider — the first concrete AIProvider implementation.
  *
@@ -10,13 +16,6 @@
  * Sessions are read-only by default (tools limited to Read, Glob, Grep)
  * to keep inline chat safe and cost-bounded.
  */
-
-import { execFile } from "node:child_process";
-
-import type {
-  EffortLevel,
-  SettingSource,
-} from "@anthropic-ai/claude-agent-sdk";
 import {
   CLAUDE_FALLBACK_MODELS,
   claudeCatalogFromSdk,
@@ -27,12 +26,24 @@ import type {
   ClaudeSdkModelInfo,
 } from "@plannotator/core/model-catalog";
 
-import { BaseSession } from "../base-session.ts";
+import { ProviderSession } from "../base-session.ts";
 import {
   buildSystemPrompt,
   buildForkPreamble,
   buildEffectivePrompt,
 } from "../context.ts";
+import { registerProviderFactory } from "../provider.ts";
+import {
+  fromCallback,
+  readString,
+  asRecord,
+  records,
+  requireRecord,
+  hasValue,
+} from "../types.ts";
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
 import type {
   AIProvider,
   AIProviderCapabilities,
@@ -41,10 +52,6 @@ import type {
   CreateSessionOptions,
   ClaudeAgentSDKConfig,
 } from "../types.ts";
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
 
 const PROVIDER_NAME = "claude-agent-sdk";
 
@@ -85,7 +92,7 @@ const MODEL_DISCOVERY_TIMEOUT_MS = 10_000;
 
 /** Env-var truthiness, matching Claude Code's own `1`/`true` convention. */
 const isTruthyEnv = (value: string | undefined): boolean => {
-  if (!value) {
+  if (!hasValue(value)) {
     return false;
   }
   const normalized = value.trim().toLowerCase();
@@ -133,26 +140,32 @@ export const resolveSDKModel = (
   }
 
   // Already a Bedrock/Vertex identifier — trust it as-is.
-  if (requestedModel && isCloudModelId(requestedModel)) {
+  if (hasValue(requestedModel) && isCloudModelId(requestedModel)) {
     return requestedModel;
   }
 
   // Map a bare family alias to the user's configured default ARN.
-  if (requestedModel) {
+  if (hasValue(requestedModel)) {
     const family = requestedModel.toLowerCase();
-    if (family.includes("opus") && env.ANTHROPIC_DEFAULT_OPUS_MODEL) {
+    if (family.includes("opus") && hasValue(env.ANTHROPIC_DEFAULT_OPUS_MODEL)) {
       return env.ANTHROPIC_DEFAULT_OPUS_MODEL;
     }
-    if (family.includes("sonnet") && env.ANTHROPIC_DEFAULT_SONNET_MODEL) {
+    if (
+      family.includes("sonnet") &&
+      hasValue(env.ANTHROPIC_DEFAULT_SONNET_MODEL)
+    ) {
       return env.ANTHROPIC_DEFAULT_SONNET_MODEL;
     }
-    if (family.includes("haiku") && env.ANTHROPIC_DEFAULT_HAIKU_MODEL) {
+    if (
+      family.includes("haiku") &&
+      hasValue(env.ANTHROPIC_DEFAULT_HAIKU_MODEL)
+    ) {
       return env.ANTHROPIC_DEFAULT_HAIKU_MODEL;
     }
   }
 
   // Fall back to the env default model, or let the SDK inherit from the env.
-  return env.ANTHROPIC_MODEL || undefined;
+  return (env.ANTHROPIC_MODEL ?? "") || undefined;
 };
 
 // ---------------------------------------------------------------------------
@@ -234,43 +247,51 @@ export class ClaudeAgentSDKProvider implements AIProvider {
   }
 
   async createSession(options: CreateSessionOptions): Promise<AISession> {
-    return new ClaudeAgentSDKSession({
-      ...this.baseConfig(options),
-      systemPrompt: buildSystemPrompt(options.context),
-      cwd: options.cwd ?? this.config.cwd ?? process.cwd(),
-      parentSessionId: null,
-      forkFromSession: null,
-    });
+    return await Promise.resolve(
+      createClaudeSession({
+        ...this.baseConfig(options),
+        systemPrompt: buildSystemPrompt(options.context),
+        cwd: options.cwd ?? this.config.cwd ?? process.cwd(),
+        parentSessionId: null,
+        forkFromSession: null,
+      })
+    );
   }
 
   async forkSession(options: CreateSessionOptions): Promise<AISession> {
     const { parent } = options.context;
     if (!parent) {
-      throw new Error(
-        "Cannot fork: no parent session provided in context. " +
-          "Use createSession() for standalone sessions."
+      return await Promise.reject(
+        new Error(
+          "Cannot fork: no parent session provided in context. " +
+            "Use createSession() for standalone sessions."
+        )
       );
     }
 
-    return new ClaudeAgentSDKSession({
-      ...this.baseConfig(options),
-      systemPrompt: null,
-      forkPreamble: buildForkPreamble(options.context),
-      cwd: parent.cwd,
-      parentSessionId: parent.sessionId,
-      forkFromSession: parent.sessionId,
-    });
+    return await Promise.resolve(
+      createClaudeSession({
+        ...this.baseConfig(options),
+        systemPrompt: null,
+        forkPreamble: buildForkPreamble(options.context),
+        cwd: parent.cwd,
+        parentSessionId: parent.sessionId,
+        forkFromSession: parent.sessionId,
+      })
+    );
   }
 
   async resumeSession(sessionId: string): Promise<AISession> {
-    return new ClaudeAgentSDKSession({
-      ...this.baseConfig(),
-      systemPrompt: null,
-      cwd: this.config.cwd ?? process.cwd(),
-      parentSessionId: null,
-      forkFromSession: null,
-      resumeSessionId: sessionId,
-    });
+    return await Promise.resolve(
+      createClaudeSession({
+        ...this.baseConfig(),
+        systemPrompt: null,
+        cwd: this.config.cwd ?? process.cwd(),
+        parentSessionId: null,
+        forkFromSession: null,
+        resumeSessionId: sessionId,
+      })
+    );
   }
 
   /**
@@ -284,33 +305,33 @@ export class ClaudeAgentSDKProvider implements AIProvider {
   async fetchModels(): Promise<void> {
     // `claude --version` runs alongside discovery (once, since a success is
     // kept for the process) and is kept even if discovery fails.
-    const versionProbe = this.toolVersion ? undefined : this.probeToolVersion();
+    const versionProbe = hasValue(this.toolVersion)
+      ? undefined
+      : this.probeToolVersion();
     try {
       await this.discoverModels();
     } finally {
       const version = await versionProbe;
-      if (version) {
+      if (hasValue(version)) {
         this.toolVersion = version;
       }
     }
   }
 
   /** The installed `claude`'s version; undefined without a path or on any failure. */
-  private probeToolVersion(): Promise<string | undefined> {
+  private async probeToolVersion(): Promise<string | undefined> {
     const path = this.config.claudeExecutablePath;
-    if (!path) {
-      return Promise.resolve(undefined);
+    if (!hasValue(path)) {
+      return undefined;
     }
-    return new Promise((resolve) => {
+    return await fromCallback((resolve) => {
       try {
         execFile(
           path,
           ["--version"],
           { timeout: MODEL_DISCOVERY_TIMEOUT_MS, windowsHide: true },
           (err, stdout) => {
-            resolve(
-              err ? undefined : cliVersionFrom(String(stdout), /claude code/iu)
-            );
+            resolve(err ? undefined : cliVersionFrom(stdout, /claude code/iu));
           }
         );
       } catch {
@@ -336,14 +357,14 @@ export class ClaudeAgentSDKProvider implements AIProvider {
           persistSession: false,
           settingSources: [],
           strictMcpConfig: true,
-          ...(this.config.claudeExecutablePath && {
+          ...(hasValue(this.config.claudeExecutablePath) && {
             pathToClaudeCodeExecutable: this.config.claudeExecutablePath,
           }),
         },
       });
       const infos = await Promise.race([
         q.supportedModels(),
-        new Promise<never>((_, reject) => {
+        fromCallback<never>((_, reject) => {
           timer = setTimeout(() => {
             reject(new Error("model discovery timed out"));
           }, MODEL_DISCOVERY_TIMEOUT_MS);
@@ -368,9 +389,7 @@ export class ClaudeAgentSDKProvider implements AIProvider {
     }
   }
 
-  dispose(): void {
-    // No persistent resources to clean up
-  }
+  dispose = noResources;
 
   private baseConfig(options?: CreateSessionOptions) {
     return {
@@ -400,17 +419,19 @@ type SDKQueryFn = typeof import("@anthropic-ai/claude-agent-sdk").query;
 
 let sdkQueryFn: SDKQueryFn | null = null;
 
-async function getSDKQuery() {
+const getSDKQuery = async () => {
   if (!sdkQueryFn) {
     const sdk = await import("@anthropic-ai/claude-agent-sdk");
     sdkQueryFn = sdk.query;
   }
   return sdkQueryFn;
-}
+};
 
-/** A streaming-input prompt that sends nothing and ends when aborted. */
-async function* idlePrompt(signal: AbortSignal): AsyncGenerator<never> {
-  await new Promise<void>((resolve) => {
+// Send no prompt and end when aborted.
+const idlePrompt = async function* idlePrompt(
+  signal: AbortSignal
+): AsyncGenerator<never> {
+  await fromCallback((resolve) => {
     if (signal.aborted) {
       resolve();
     } else {
@@ -423,7 +444,8 @@ async function* idlePrompt(signal: AbortSignal): AsyncGenerator<never> {
       );
     }
   });
-}
+  yield* [];
+};
 
 // ---------------------------------------------------------------------------
 // Session
@@ -446,191 +468,164 @@ interface SessionConfig {
   settingSources?: string[];
 }
 
-class ClaudeAgentSDKSession extends BaseSession {
-  private readonly config: SessionConfig;
-  /** Active Query object — needed to send control responses (permission decisions) */
-  private _activeQuery: {
-    streamInput: (iter: AsyncIterable<unknown>) => Promise<void>;
-  } | null = null;
-
-  constructor(config: SessionConfig) {
-    super({
-      parentSessionId: config.parentSessionId,
-      ...(config.resumeSessionId !== undefined && {
-        initialId: config.resumeSessionId,
-      }),
-    });
-    this.config = config;
-  }
-
-  async *query(prompt: string): AsyncIterable<AIMessage> {
-    const started = this.startQuery();
-    if (!started) {
-      yield BaseSession.BUSY_ERROR;
-      return;
+const createClaudeSession = (config: SessionConfig) => {
+  let activeQuery: ReturnType<SDKQueryFn> | null = null;
+  const applyPermissionMode = (
+    opts: ClaudeSDKQueryOptions
+  ): ClaudeSDKQueryOptions => {
+    if (config.permissionMode === "bypassPermissions") {
+      opts.permissionMode = "bypassPermissions";
+      opts.allowDangerouslySkipPermissions = true;
+    } else if (config.permissionMode === "plan") {
+      opts.permissionMode = "plan";
     }
-    const { gen } = started;
-
-    try {
-      const queryFn = await getSDKQuery();
-
-      const queryPrompt = buildEffectivePrompt(
-        prompt,
-        this.config.forkPreamble ?? null,
-        this._firstQuerySent
-      );
-      const options = this.buildQueryOptions();
-
-      const stream = queryFn({ prompt: queryPrompt, options }) as AsyncIterable<
-        Record<string, unknown>
-      > & { streamInput: (iter: AsyncIterable<unknown>) => Promise<void> };
-      this._activeQuery = stream;
-
-      this._firstQuerySent = true;
-
-      for await (const message of stream) {
-        const mapped = mapSDKMessage(message);
-
-        // Capture the real session ID from the init message
-        if (
-          !this._resolvedId &&
-          "session_id" in message &&
-          typeof message.session_id === "string" &&
-          message.session_id
-        ) {
-          this.resolveId(message.session_id);
-        }
-
-        for (const msg of mapped) {
-          yield msg;
-        }
-      }
-    } catch (error) {
-      yield {
-        type: "error",
-        error: error instanceof Error ? error.message : String(error),
-        code: "provider_error",
-      };
-    } finally {
-      this.endQuery(gen);
-      this._activeQuery = null;
-    }
-  }
-
-  abort(): void {
-    this._activeQuery = null;
-    super.abort();
-  }
-
-  respondToPermission(
-    requestId: string,
-    allow: boolean,
-    message?: string
-  ): void {
-    if (!this._activeQuery || !this._activeQuery.streamInput) {
-      return;
-    }
-
-    const response = allow
-      ? {
-          type: "control_response",
-          response: {
-            subtype: "success",
-            request_id: requestId,
-            response: { behavior: "allow" },
-          },
-        }
-      : {
-          type: "control_response",
-          response: {
-            subtype: "success",
-            request_id: requestId,
-            response: {
-              behavior: "deny",
-              message: message ?? "User denied this action",
-            },
-          },
-        };
-
-    this._activeQuery
-      .streamInput(
-        (async function* () {
-          yield response;
-        })()
-      )
-      .catch(() => {});
-  }
-
-  // -------------------------------------------------------------------------
-  // Internal
-  // -------------------------------------------------------------------------
-
-  private buildQueryOptions(): ClaudeSDKQueryOptions {
+    return opts;
+  };
+  const buildQueryOptions = (
+    session: ProviderSession,
+    controller: AbortController
+  ): ClaudeSDKQueryOptions => {
     // On Bedrock/Vertex, bare aliases (e.g. "claude-sonnet-4-6") are rejected
     // with a 400; resolveSDKModel() maps them to the configured ARN or returns
     // undefined so the SDK inherits the environment's default model.
-    const resolvedModel = resolveSDKModel(this.config.model);
-    const effort = parseEffortLevel(this.config.effort);
-    const settingSources = parseSettingSources(this.config.settingSources);
+    const resolvedModel = resolveSDKModel(config.model);
+    const effort = parseEffortLevel(config.effort);
+    const settingSources = parseSettingSources(config.settingSources);
     const opts: ClaudeSDKQueryOptions = {
       ...(resolvedModel !== undefined && { model: resolvedModel }),
       ...(effort && { effort }),
-      maxTurns: this.config.maxTurns,
-      allowedTools: this.config.allowedTools,
-      cwd: this.config.cwd,
-      abortController: this._currentAbort!,
+      maxTurns: config.maxTurns,
+      allowedTools: config.allowedTools,
+      cwd: config.cwd,
+      abortController: controller,
       includePartialMessages: true,
       persistSession: true,
-      ...(this.config.claudeExecutablePath && {
-        pathToClaudeCodeExecutable: this.config.claudeExecutablePath,
+      ...(hasValue(config.claudeExecutablePath) && {
+        pathToClaudeCodeExecutable: config.claudeExecutablePath,
       }),
       ...(settingSources && { settingSources }),
     };
 
-    if (this.config.maxBudgetUsd) {
-      opts.maxBudgetUsd = this.config.maxBudgetUsd;
+    if (hasValue(config.maxBudgetUsd)) {
+      opts.maxBudgetUsd = config.maxBudgetUsd;
     }
 
     // After the first query resolves a real session ID, all subsequent
     // queries must resume that session to continue the conversation.
-    if (this._resolvedId) {
-      opts.resume = this._resolvedId;
-      return this.applyPermissionMode(opts);
+    if (hasValue(session.resolvedId)) {
+      opts.resume = session.resolvedId;
+      return applyPermissionMode(opts);
     }
 
     // First query: use Claude Code's built-in prompt with our context appended
-    if (this.config.systemPrompt) {
+    if (hasValue(config.systemPrompt)) {
       opts.systemPrompt = {
         type: "preset",
         preset: "claude_code",
-        append: this.config.systemPrompt,
+        append: config.systemPrompt,
       };
     }
 
-    if (this.config.forkFromSession) {
-      opts.resume = this.config.forkFromSession;
+    if (hasValue(config.forkFromSession)) {
+      opts.resume = config.forkFromSession;
       opts.forkSession = true;
     }
 
-    if (this.config.resumeSessionId) {
-      opts.resume = this.config.resumeSessionId;
+    if (hasValue(config.resumeSessionId)) {
+      opts.resume = config.resumeSessionId;
     }
 
-    return this.applyPermissionMode(opts);
-  }
+    return applyPermissionMode(opts);
+  };
+  return new ProviderSession(
+    {
+      parentSessionId: config.parentSessionId,
+      ...(config.resumeSessionId !== undefined && {
+        initialId: config.resumeSessionId,
+      }),
+    },
+    {
+      async *query(session, prompt, controller) {
+        const queryFn = await getSDKQuery();
 
-  private applyPermissionMode(
-    opts: ClaudeSDKQueryOptions
-  ): ClaudeSDKQueryOptions {
-    if (this.config.permissionMode === "bypassPermissions") {
-      opts.permissionMode = "bypassPermissions";
-      opts.allowDangerouslySkipPermissions = true;
-    } else if (this.config.permissionMode === "plan") {
-      opts.permissionMode = "plan";
+        const queryPrompt = buildEffectivePrompt(
+          prompt,
+          config.forkPreamble ?? null,
+          session.hasSentPrompt
+        );
+        const options = buildQueryOptions(session, controller);
+        const stream = queryFn({ prompt: queryPrompt, options });
+        activeQuery = stream;
+        session.markSent();
+        for await (const raw of stream) {
+          const message = requireRecord(raw);
+          const mapped = mapSDKMessage(message);
+
+          // Capture the real session ID from the init message
+          if (
+            !hasValue(session.resolvedId) &&
+            "session_id" in message &&
+            typeof message.session_id === "string" &&
+            message.session_id
+          ) {
+            session.identify(message.session_id);
+          }
+
+          for (const msg of mapped) {
+            yield msg;
+          }
+        }
+      },
+      afterQuery() {
+        activeQuery = null;
+      },
+      abort() {
+        activeQuery = null;
+      },
+      respondToPermission(
+        requestId: string,
+        allow: boolean,
+        message?: string
+      ): void {
+        // The SDK also transports control replies on its input stream.
+        if (!canSendControl(activeQuery)) {
+          return;
+        }
+
+        const response = allow
+          ? {
+              type: "control_response",
+              response: {
+                subtype: "success",
+                request_id: requestId,
+                response: { behavior: "allow" },
+              },
+            }
+          : {
+              type: "control_response",
+              response: {
+                subtype: "success",
+                request_id: requestId,
+                response: {
+                  behavior: "deny",
+                  message: message ?? "User denied this action",
+                },
+              },
+            };
+
+        activeQuery
+          .streamInput(
+            (async function* permissionResponse() {
+              yield response;
+            })()
+          )
+          .catch(() => {
+            /* Query ended before the permission reply. */
+          });
+      },
     }
-    return opts;
-  }
-}
+  );
+};
 
 // ---------------------------------------------------------------------------
 // Message mapping
@@ -643,58 +638,115 @@ class ClaudeAgentSDKSession extends BaseSession {
  * in a single response. We emit each block as a separate AIMessage so no
  * content is dropped.
  */
-function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
-  const type = msg.type as string;
+const assistantMessages = (msg: Record<string, unknown>): AIMessage[] => {
+  const message = asRecord(msg.message);
+  if (!message) {
+    return [{ type: "unknown", raw: msg }];
+  }
+  const content = records(message.content);
+  if (!Array.isArray(message.content)) {
+    return [{ type: "unknown", raw: msg }];
+  }
+
+  const messages: AIMessage[] = [];
+  const textParts: string[] = [];
+
+  for (const block of content) {
+    if (block.type === "text" && typeof block.text === "string") {
+      textParts.push(block.text);
+    } else if (block.type === "tool_use") {
+      // Flush accumulated text before the tool_use block
+      if (textParts.length > 0) {
+        messages.push({ type: "text", text: textParts.join("") });
+        textParts.length = 0;
+      }
+      messages.push({
+        type: "tool_use",
+        toolName: readString(block.name) ?? "",
+        toolInput: asRecord(block.input) ?? {},
+        toolUseId: readString(block.id) ?? "",
+      });
+    }
+  }
+
+  // Flush any remaining text after the last block
+  if (textParts.length > 0) {
+    messages.push({ type: "text", text: textParts.join("") });
+  }
+
+  return messages.length > 0 ? messages : [{ type: "unknown", raw: msg }];
+};
+
+const canSendControl = (
+  query: unknown
+): query is {
+  streamInput: (
+    messages: AsyncIterable<{ type: string; response: object }>
+  ) => Promise<void>;
+} => typeof asRecord(query)?.streamInput === "function";
+const noResources = () => {
+  /* This SDK has no persistent resources to dispose. */
+};
+const controlRequest = (msg: Record<string, unknown>): AIMessage[] => {
+  const request = asRecord(msg.request);
+  if (request?.subtype === "can_use_tool") {
+    const title = typeof request.title === "string" ? request.title : undefined;
+    const displayName =
+      typeof request.display_name === "string"
+        ? request.display_name
+        : undefined;
+    const description =
+      typeof request.description === "string" ? request.description : undefined;
+    return [
+      {
+        type: "permission_request",
+        requestId: readString(msg.request_id) ?? "",
+        toolName: readString(request.tool_name) ?? "",
+        toolInput: asRecord(request.input) ?? {},
+        ...(title !== undefined && { title }),
+        ...(displayName !== undefined && { displayName }),
+        ...(description !== undefined && { description }),
+        toolUseId: readString(request.tool_use_id) ?? "",
+      },
+    ];
+  }
+  return [{ type: "unknown", raw: msg }];
+};
+const sdkResult = (msg: Record<string, unknown>): AIMessage[] => {
+  const sessionId = readString(msg.session_id) ?? "";
+  const subtype = readString(msg.subtype) ?? "";
+  const result = typeof msg.result === "string" ? msg.result : undefined;
+  const costUsd =
+    typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : undefined;
+  const turns = typeof msg.num_turns === "number" ? msg.num_turns : undefined;
+  return [
+    {
+      type: "result",
+      sessionId,
+      success: subtype === "success",
+      ...(result !== undefined && { result }),
+      ...(costUsd !== undefined && { costUsd }),
+      ...(turns !== undefined && { turns }),
+    },
+  ];
+};
+const mapSDKMessage = (msg: Record<string, unknown>): AIMessage[] => {
+  const type = readString(msg.type) ?? "";
 
   switch (type) {
     case "assistant": {
-      const message = msg.message as Record<string, unknown> | undefined;
-      if (!message) {
-        return [{ type: "unknown", raw: msg }];
-      }
-      const content = message.content as Record<string, unknown>[];
-      if (!content) {
-        return [{ type: "unknown", raw: msg }];
-      }
-
-      const messages: AIMessage[] = [];
-      const textParts: string[] = [];
-
-      for (const block of content) {
-        if (block.type === "text" && typeof block.text === "string") {
-          textParts.push(block.text);
-        } else if (block.type === "tool_use") {
-          // Flush accumulated text before the tool_use block
-          if (textParts.length > 0) {
-            messages.push({ type: "text", text: textParts.join("") });
-            textParts.length = 0;
-          }
-          messages.push({
-            type: "tool_use",
-            toolName: block.name as string,
-            toolInput: block.input as Record<string, unknown>,
-            toolUseId: block.id as string,
-          });
-        }
-      }
-
-      // Flush any remaining text after the last block
-      if (textParts.length > 0) {
-        messages.push({ type: "text", text: textParts.join("") });
-      }
-
-      return messages.length > 0 ? messages : [{ type: "unknown", raw: msg }];
+      return assistantMessages(msg);
     }
 
     case "stream_event": {
-      const event = msg.event as Record<string, unknown> | undefined;
+      const event = asRecord(msg.event);
       if (!event) {
         return [{ type: "unknown", raw: msg }];
       }
-      const eventType = event.type as string;
+      const eventType = readString(event.type) ?? "";
 
       if (eventType === "content_block_delta") {
-        const delta = event.delta as Record<string, unknown>;
+        const delta = asRecord(event.delta);
         if (delta?.type === "text_delta" && typeof delta.text === "string") {
           return [{ type: "text_delta", delta: delta.text }];
         }
@@ -704,7 +756,7 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
 
     case "user": {
       // SDK wraps tool results in SDKUserMessage (type: "user")
-      if (msg.tool_use_result != null) {
+      if (msg.tool_use_result !== null && msg.tool_use_result !== undefined) {
         return [
           {
             type: "tool_result",
@@ -719,67 +771,27 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
     }
 
     case "control_request": {
-      const request = msg.request as Record<string, unknown> | undefined;
-      if (request?.subtype === "can_use_tool") {
-        const title =
-          typeof request.title === "string" ? request.title : undefined;
-        const displayName =
-          typeof request.display_name === "string"
-            ? request.display_name
-            : undefined;
-        const description =
-          typeof request.description === "string"
-            ? request.description
-            : undefined;
-        return [
-          {
-            type: "permission_request",
-            requestId: msg.request_id as string,
-            toolName: request.tool_name as string,
-            toolInput: (request.input as Record<string, unknown>) ?? {},
-            ...(title !== undefined && { title }),
-            ...(displayName !== undefined && { displayName }),
-            ...(description !== undefined && { description }),
-            toolUseId: request.tool_use_id as string,
-          },
-        ];
-      }
-      return [{ type: "unknown", raw: msg }];
+      return controlRequest(msg);
     }
 
     case "result": {
-      const sessionId = (msg.session_id as string) ?? "";
-      const subtype = msg.subtype as string;
-      const result = typeof msg.result === "string" ? msg.result : undefined;
-      const costUsd =
-        typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : undefined;
-      const turns =
-        typeof msg.num_turns === "number" ? msg.num_turns : undefined;
-      return [
-        {
-          type: "result",
-          sessionId,
-          success: subtype === "success",
-          ...(result !== undefined && { result }),
-          ...(costUsd !== undefined && { costUsd }),
-          ...(turns !== undefined && { turns }),
-        },
-      ];
+      return sdkResult(msg);
     }
 
     default: {
       return [{ type: "unknown", raw: msg }];
     }
   }
-}
+};
 
 // ---------------------------------------------------------------------------
 // Factory registration
 // ---------------------------------------------------------------------------
 
-import { registerProviderFactory } from "../provider.ts";
-
 registerProviderFactory(
   PROVIDER_NAME,
-  async (config) => new ClaudeAgentSDKProvider(config as ClaudeAgentSDKConfig)
+  async (config) =>
+    await Promise.resolve(
+      new ClaudeAgentSDKProvider({ ...config, type: PROVIDER_NAME })
+    )
 );

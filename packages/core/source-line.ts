@@ -1,3 +1,16 @@
+/** FNV-1a uses UTF-16 units, including each half of a surrogate pair. */
+export const fnvHex = (text: string, seed: number, prime: number): string => {
+  const state = Uint32Array.of(seed);
+  for (let index = 0; index < text.length; index += 1) {
+    const unit = text.at(index);
+    if (unit === undefined) {
+      break;
+    }
+    Atomics.xor(state, 0, unit.codePointAt(0) ?? 0);
+    state[0] = Math.imul(Atomics.load(state, 0), prime);
+  }
+  return Atomics.load(state, 0).toString(16).padStart(8, "0");
+};
 /**
  * Quoting one line of source in a search result, and finding that line again
  * in a file. Both halves live here because they must agree: the server quotes,
@@ -16,18 +29,9 @@ export interface SourceLineQuote {
 const normalized = (line: string) => line.replace(/^\uFEFF/u, "").trimEnd();
 
 /** 64 bits of FNV-1a over UTF-16 units: tells lines apart, proves nothing. */
-const hashLine = (text: string): string => {
-  let a = 0x81_1c_9d_c5;
-  let b = 0x01_00_01_93;
-  for (let i = 0; i < text.length; i += 1) {
-    const unit = text.charCodeAt(i);
-    a = Math.imul(a ^ unit, 0x01_00_01_93);
-    b = Math.imul(b ^ unit, 0x85_eb_ca_6b);
-  }
-  return [a, b]
-    .map((half) => (half >>> 0).toString(16).padStart(8, "0"))
-    .join("");
-};
+const hashLine = (text: string): string =>
+  fnvHex(text, 0x81_1c_9d_c5, 0x01_00_01_93) +
+  fnvHex(text, 0x01_00_01_93, 0x85_eb_ca_6b);
 
 export const quoteSourceLine = (line: string): SourceLineQuote => {
   const text = normalized(line);
@@ -47,7 +51,7 @@ export const matchSourceLine = (
   line: string | null | undefined,
   quote: SourceLineQuote
 ): "line" | "prefix" | null => {
-  if (line == null) {
+  if (line === null || line === undefined) {
     return null;
   }
   const text = normalized(line);

@@ -1,3 +1,6 @@
+import type { OpencodeClient } from "@opencode-ai/sdk";
+
+import { ProviderSession } from "../base-session.ts";
 /**
  * OpenCode provider — bridges Plannotator's AI layer with OpenCode's agent server.
  *
@@ -9,11 +12,12 @@
  * eviction, so a shared long-lived server grows without bound. The user must
  * have the `opencode` CLI installed and authenticated.
  */
-
-import type { OpencodeClient } from "@opencode-ai/sdk";
-
-import { BaseSession } from "../base-session.ts";
 import { buildSystemPrompt } from "../context.ts";
+import { registerProviderFactory } from "../provider.ts";
+import { readString, asRecord, hasValue } from "../types.ts";
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
 import type {
   AIMessage,
   AIProvider,
@@ -22,10 +26,6 @@ import type {
   CreateSessionOptions,
   OpenCodeConfig,
 } from "../types.ts";
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
 
 const PROVIDER_NAME = "opencode-sdk";
 
@@ -38,9 +38,7 @@ type OpenCodeSDK = typeof import("@opencode-ai/sdk");
 let sdk: OpenCodeSDK | null = null;
 
 const getSDK = async () => {
-  if (!sdk) {
-    sdk = await import("@opencode-ai/sdk");
-  }
+  sdk ??= await import("@opencode-ai/sdk");
   return sdk;
 };
 
@@ -79,11 +77,13 @@ export class OpenCodeProvider implements AIProvider {
     if (this.client) {
       return;
     }
-    this.startPromise ??= this.doStart().catch((error) => {
+    this.startPromise ??= this.doStart();
+    try {
+      await this.startPromise;
+    } catch (error) {
       this.startPromise = null;
       throw error;
-    });
-    await this.startPromise;
+    }
   }
 
   private async doStart(): Promise<void> {
@@ -107,7 +107,7 @@ export class OpenCodeProvider implements AIProvider {
       // way). Match the code only: the SDK's other failures embed the
       // child's stderr in the message, which can say "not found" for
       // reasons that have nothing to do with the binary.
-      if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+      if (asRecord(error)?.code === "ENOENT") {
         throw new Error(
           "OpenCode CLI (`opencode`) was not found on PATH. Install it (https://opencode.ai) or choose a different AI provider.",
           { cause: error }
@@ -182,7 +182,7 @@ export class OpenCodeProvider implements AIProvider {
       throw new Error("OpenCode did not return session data.");
     }
 
-    const session = new OpenCodeSession({
+    const session = createOpenCodeSession({
       sessionId: sessionData.id,
       systemPrompt: buildSystemPrompt(options.context),
       client,
@@ -197,7 +197,7 @@ export class OpenCodeProvider implements AIProvider {
     const client = this.getClient();
 
     const parentId = options.context.parent?.sessionId;
-    if (!parentId) {
+    if (!hasValue(parentId)) {
       throw new Error("Fork requires a parent session ID.");
     }
 
@@ -209,7 +209,7 @@ export class OpenCodeProvider implements AIProvider {
       throw new Error("OpenCode did not return forked session data.");
     }
 
-    return new OpenCodeSession({
+    return createOpenCodeSession({
       sessionId: sessionData.id,
       systemPrompt: buildSystemPrompt(options.context),
       client,
@@ -225,7 +225,7 @@ export class OpenCodeProvider implements AIProvider {
     // Verify session exists
     await client.session.get({ path: { id: sessionId } });
 
-    return new OpenCodeSession({
+    return createOpenCodeSession({
       sessionId,
       systemPrompt: null,
       client,
@@ -262,7 +262,7 @@ export class OpenCodeProvider implements AIProvider {
       if (!data) {
         return;
       }
-      const connected = new Set(data.connected ?? []);
+      const connected = new Set(data.connected);
       const allProviders = data.all ?? [];
 
       const models: { id: string; label: string; default?: boolean }[] = [];
@@ -282,7 +282,7 @@ export class OpenCodeProvider implements AIProvider {
         }
       }
 
-      const firstModel = models[0];
+      const [firstModel] = models;
       if (firstModel) {
         // Mark first model as default
         firstModel.default = true;
@@ -307,135 +307,111 @@ interface SessionConfig {
   parentSessionId: string | null;
 }
 
-class OpenCodeSession extends BaseSession {
-  private readonly config: SessionConfig;
-
-  constructor(config: SessionConfig) {
-    super({
+const createOpenCodeSession = (config: SessionConfig) =>
+  new ProviderSession(
+    {
       parentSessionId: config.parentSessionId,
       initialId: config.sessionId,
-    });
-    this.config = config;
-    this._resolvedId = config.sessionId;
-  }
+      resolvedId: config.sessionId,
+    },
+    {
+      async *query(session, prompt) {
+        const modelParam = parseModel(config.model);
 
-  async *query(prompt: string): AsyncIterable<AIMessage> {
-    const started = this.startQuery();
-    if (!started) {
-      yield BaseSession.BUSY_ERROR;
-      return;
-    }
-    const { gen } = started;
+        // Subscribe to SSE events
+        const { stream } = await config.client.event.subscribe();
 
-    try {
-      // Build model param if specified
-      let modelParam: { providerID: string; modelID: string } | undefined;
-      if (this.config.model) {
-        const [providerID, ...rest] = this.config.model.split("/");
-        const modelID = rest.join("/");
-        if (providerID && modelID) {
-          modelParam = { providerID, modelID };
-        }
-      }
-
-      // Subscribe to SSE events
-      const { stream } = await this.config.client.event.subscribe();
-
-      try {
-        // Send prompt asynchronously
         try {
-          await this.config.client.session.promptAsync({
-            path: { id: this.config.sessionId },
-            body: {
-              ...(!this._firstQuerySent &&
-                this.config.systemPrompt && {
-                  system: this.config.systemPrompt,
-                }),
-              ...(modelParam && { model: modelParam }),
-              parts: [{ type: "text", text: prompt }],
-            },
-          });
-        } catch (error) {
-          yield {
-            type: "error",
-            error: `OpenCode rejected prompt: ${error instanceof Error ? error.message : String(error)}`,
-            code: "opencode_prompt_rejected",
-          };
-          return;
-        }
-        this._firstQuerySent = true;
-
-        // Drain SSE events filtered by session ID
-        for await (const event of stream) {
-          const eventType = event.type as string;
-          const props = event.properties as Record<string, unknown> | undefined;
-          if (!props) {
-            continue;
+          // Send prompt asynchronously
+          try {
+            await config.client.session.promptAsync({
+              path: { id: config.sessionId },
+              body: {
+                ...(!session.hasSentPrompt &&
+                  hasValue(config.systemPrompt) && {
+                    system: config.systemPrompt,
+                  }),
+                ...(modelParam && { model: modelParam }),
+                parts: [{ type: "text", text: prompt }],
+              },
+            });
+          } catch (error) {
+            yield {
+              type: "error",
+              error: `OpenCode rejected prompt: ${error instanceof Error ? error.message : String(error)}`,
+              code: "opencode_prompt_rejected",
+            };
+            return;
           }
+          session.markSent();
 
-          // Filter: only events for our session
-          const eventSessionId =
-            (props.sessionID as string) ??
-            ((props.info as Record<string, unknown>)?.sessionID as string) ??
-            ((props.part as Record<string, unknown>)?.sessionID as string);
-          if (eventSessionId && eventSessionId !== this.config.sessionId) {
-            continue;
-          }
+          // Drain SSE events filtered by session ID
+          for await (const event of stream) {
+            const eventType = event.type;
+            const props = asRecord(event.properties);
+            if (!props) {
+              continue;
+            }
 
-          const mapped = mapOpenCodeEvent(eventType, props, this.id);
-          for (const msg of mapped) {
-            yield msg;
+            // Filter: only events for our session
+            const eventSessionId =
+              readString(props.sessionID) ??
+              readString(asRecord(props.info)?.sessionID) ??
+              readString(asRecord(props.part)?.sessionID);
             if (
-              msg.type === "result" ||
-              (msg.type === "error" && isTerminalEvent(eventType))
+              hasValue(eventSessionId) &&
+              eventSessionId !== config.sessionId
             ) {
-              return;
+              continue;
+            }
+
+            const mapped = mapOpenCodeEvent(eventType, props, session.id);
+            for (const msg of mapped) {
+              yield msg;
+              if (
+                msg.type === "result" ||
+                (msg.type === "error" && isTerminalEvent(eventType))
+              ) {
+                return;
+              }
             }
           }
+        } finally {
+          void stream.return?.(undefined);
         }
-      } finally {
-        stream.return?.(undefined);
-      }
-    } catch (error) {
-      yield {
-        type: "error",
-        error: error instanceof Error ? error.message : String(error),
-        code: "provider_error",
-      };
-    } finally {
-      this.endQuery(gen);
+      },
+      abort() {
+        config.client.session
+          .abort({ path: { id: config.sessionId } })
+          .catch(() => {
+            /* Already closed. */
+          });
+      },
+
+      respondToPermission(
+        requestId: string,
+        allow: boolean,
+        _message?: string
+      ): void {
+        config.client
+          .postSessionIdPermissionsPermissionId({
+            path: { id: config.sessionId, permissionID: requestId },
+            body: { response: allow ? "once" : "reject" },
+          })
+          .catch(() => {
+            /* Already closed. */
+          });
+      },
     }
-  }
-
-  abort(): void {
-    this.config.client.session
-      .abort({ path: { id: this.config.sessionId } })
-      .catch(() => {});
-    super.abort();
-  }
-
-  respondToPermission(
-    requestId: string,
-    allow: boolean,
-    _message?: string
-  ): void {
-    this.config.client
-      .postSessionIdPermissionsPermissionId({
-        path: { id: this.config.sessionId, permissionID: requestId },
-        body: { response: allow ? "once" : "reject" },
-      })
-      .catch(() => {});
-  }
-}
+  );
 
 // ---------------------------------------------------------------------------
 // Event mapping
 // ---------------------------------------------------------------------------
 
 /** Returns true for events that should terminate the query when mapped to an error. */
-function isTerminalEvent(eventType: string): boolean {
-  return eventType === "session.error" || eventType === "session.status";
-}
+const isTerminalEvent = (eventType: string): boolean =>
+  eventType === "session.error" || eventType === "session.status";
 
 /**
  * Map an OpenCode SSE event to AIMessage[].
@@ -447,15 +423,15 @@ function isTerminalEvent(eventType: string): boolean {
  *   session.status        → result (when idle)
  *   message.updated       → error (when message has error)
  */
-export function mapOpenCodeEvent(
+export const mapOpenCodeEvent = (
   eventType: string,
   props: Record<string, unknown>,
   sessionId: string
-): AIMessage[] {
+): AIMessage[] => {
   switch (eventType) {
     case "message.part.delta": {
-      const field = props.field as string;
-      const delta = props.delta as string;
+      const field = readString(props.field) ?? "";
+      const delta = readString(props.delta) ?? "";
       if (field === "text" && delta) {
         return [{ type: "text_delta", delta }];
       }
@@ -463,87 +439,15 @@ export function mapOpenCodeEvent(
     }
 
     case "message.part.updated": {
-      const part = props.part as Record<string, unknown>;
-      if (!part) {
-        return [];
-      }
-
-      const partType = part.type as string;
-
-      if (partType === "tool") {
-        const state = part.state as Record<string, unknown>;
-        if (!state) {
-          return [];
-        }
-
-        const status = state.status as string;
-        const callID = (part.callID as string) ?? (part.id as string);
-        const toolName = part.tool as string;
-
-        switch (status) {
-          case "running": {
-            return [
-              {
-                type: "tool_use",
-                toolName: toolName ?? "unknown",
-                toolInput: (state.input as Record<string, unknown>) ?? {},
-                toolUseId: callID,
-              },
-            ];
-          }
-
-          case "completed": {
-            const output = (state.output as string) ?? "";
-            return [
-              {
-                type: "tool_result",
-                toolUseId: callID,
-                result: output,
-              },
-            ];
-          }
-
-          case "error": {
-            const error = (state.error as string) ?? "Tool execution failed";
-            return [
-              {
-                type: "tool_result",
-                toolUseId: callID,
-                result: `[Error] ${error}`,
-              },
-            ];
-          }
-
-          default: {
-            return [];
-          }
-        }
-      }
-
-      return [];
+      return mapPart(props);
     }
 
     case "permission.updated": {
-      const id = props.id as string;
-      const permType = props.type as string;
-      const title = props.title as string;
-      const callID = props.callID as string;
-      const metadata = (props.metadata as Record<string, unknown>) ?? {};
-
-      return [
-        {
-          type: "permission_request",
-          requestId: id,
-          toolName: permType ?? "unknown",
-          toolInput: metadata,
-          title: title ?? permType,
-          toolUseId: callID ?? id,
-        },
-      ];
+      return permissionUpdated(props);
     }
 
     case "session.status": {
-      const status = props.status as Record<string, unknown>;
+      const status = asRecord(props.status);
       if (status?.type === "idle") {
         return [
           {
@@ -557,10 +461,10 @@ export function mapOpenCodeEvent(
     }
 
     case "session.error": {
-      const error = props.error as Record<string, unknown>;
+      const error = asRecord(props.error);
       const message =
-        (error?.message as string) ??
-        (props.message as string) ??
+        readString(error?.message) ??
+        readString(props.message) ??
         "Session error";
       return [
         {
@@ -572,42 +476,129 @@ export function mapOpenCodeEvent(
     }
 
     case "message.updated": {
-      const info = props.info as Record<string, unknown>;
-      if (!info) {
-        return [];
-      }
-
-      const msgError = info.error as Record<string, unknown>;
-      if (msgError) {
-        const errorData = msgError.data as Record<string, unknown>;
-        const message =
-          (errorData?.message as string) ??
-          (msgError.name as string) ??
-          "Message error";
-        return [
-          {
-            type: "error",
-            error: message,
-            code: "opencode_message_error",
-          },
-        ];
-      }
-      return [];
+      return messageUpdated(props);
     }
 
     default: {
       return [];
     }
   }
-}
+};
+const permissionUpdated = (props: Record<string, unknown>): AIMessage[] => {
+  const id = readString(props.id) ?? "";
+  const permType = readString(props.type) ?? "unknown";
+  const title = readString(props.title);
+  const callID = readString(props.callID);
+  const metadata = asRecord(props.metadata) ?? {};
+
+  return [
+    {
+      type: "permission_request",
+      requestId: id,
+      toolName: permType,
+      toolInput: metadata,
+      title: title ?? permType,
+      toolUseId: callID ?? id,
+    },
+  ];
+};
+const parseModel = (model?: string) => {
+  const [providerID, ...rest] = (model ?? "").split("/");
+  const modelID = rest.join("/");
+  return hasValue(providerID) && modelID ? { providerID, modelID } : undefined;
+};
+const messageUpdated = (props: Record<string, unknown>): AIMessage[] => {
+  const info = asRecord(props.info);
+  if (!info) {
+    return [];
+  }
+
+  const msgError = asRecord(info.error);
+  if (msgError) {
+    const errorData = asRecord(msgError.data);
+    const message =
+      readString(errorData?.message) ??
+      readString(msgError.name) ??
+      "Message error";
+    return [
+      {
+        type: "error",
+        error: message,
+        code: "opencode_message_error",
+      },
+    ];
+  }
+  return [];
+};
+const mapPart = (props: Record<string, unknown>): AIMessage[] => {
+  const part = asRecord(props.part);
+  if (!part) {
+    return [];
+  }
+
+  const partType = readString(part.type) ?? "";
+
+  if (partType === "tool") {
+    const state = asRecord(part.state);
+    if (!state) {
+      return [];
+    }
+
+    const status = readString(state.status) ?? "";
+    const callID = readString(part.callID) ?? readString(part.id) ?? "";
+    const toolName = readString(part.tool);
+
+    switch (status) {
+      case "running": {
+        return [
+          {
+            type: "tool_use",
+            toolName: toolName ?? "unknown",
+            toolInput: asRecord(state.input) ?? {},
+            toolUseId: callID,
+          },
+        ];
+      }
+
+      case "completed": {
+        const output = readString(state.output) ?? "";
+        return [
+          {
+            type: "tool_result",
+            toolUseId: callID,
+            result: output,
+          },
+        ];
+      }
+
+      case "error": {
+        const error = readString(state.error) ?? "Tool execution failed";
+        return [
+          {
+            type: "tool_result",
+            toolUseId: callID,
+            result: `[Error] ${error}`,
+          },
+        ];
+      }
+
+      default: {
+        return [];
+      }
+    }
+  }
+
+  return [];
+};
 
 // ---------------------------------------------------------------------------
 // Factory registration
 // ---------------------------------------------------------------------------
 
-import { registerProviderFactory } from "../provider.ts";
-
 registerProviderFactory(
   PROVIDER_NAME,
-  async (config) => new OpenCodeProvider(config as OpenCodeConfig)
+  async (config) =>
+    await Promise.resolve(
+      new OpenCodeProvider({ ...config, type: PROVIDER_NAME })
+    )
 );

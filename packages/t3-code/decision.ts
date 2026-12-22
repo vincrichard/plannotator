@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   PLANNOTATOR_OUTCOME_REVIEW_POSTED,
@@ -7,6 +7,8 @@ import {
 } from "@plannotator/shared/plannotator-tool";
 import type { PlannotatorTarget } from "@plannotator/shared/plannotator-tool";
 import * as z from "zod";
+
+const { join } = nodePath;
 
 /** The CLI's host result record (apps/hook/server/host-result.ts), the fields T3 reads. */
 export const hostResultSchema = z.object({

@@ -1,3 +1,8 @@
+import {
+  CODEX_FALLBACK_MODELS,
+  cliVersionFrom,
+  effortList,
+} from "@plannotator/core/model-catalog";
 /**
  * Codex provider — `codex app-server` transport (registered as "codex-sdk").
  *
@@ -17,27 +22,27 @@
  *
  * The registry name stays "codex-sdk" (it is the persisted cookie providerId,
  * the key in agents.ts, and the UI reasoning-effort gate) — only the transport
- * changed. Implemented with node:child_process so a single file works under
+ * changed. Implemented with node:child_process so the same transport works under
  * both the Bun server and the Node (Pi) extension.
  *
  * Note: `codex app-server`'s `thread/start` has no `skipGitRepoCheck` param —
  * unlike `codex exec`, it does not gate on being inside a git repo, so the
  * #965 "Ask AI outside git repos" fix needs no special handling here.
  */
-
-import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
-
-import {
-  CODEX_FALLBACK_MODELS,
-  cliVersionFrom,
-  effortList,
-} from "@plannotator/core/model-catalog";
 import type { CatalogModel } from "@plannotator/core/model-catalog";
 
-import { BaseSession } from "../base-session.ts";
+import { messageQueue, ProviderSession } from "../base-session.ts";
 import { buildEffectivePrompt, buildSystemPrompt } from "../context.ts";
 import { registerProviderFactory } from "../provider.ts";
+import {
+  records,
+  attempts,
+  unsupportedSession,
+  readString,
+  asRecord,
+  readNumber,
+  hasValue,
+} from "../types.ts";
 import type {
   AIMessage,
   AIPermissionRequestMessage,
@@ -47,22 +52,16 @@ import type {
   CodexSDKConfig,
   CreateSessionOptions,
 } from "../types.ts";
-import { guardChildStreams, writeChildLine } from "./child-io.ts";
-import {
-  buildWindowsCommandScriptSpawnCommand,
-  killWindowsProcessTree,
-  resolveWindowsCommandShim,
-} from "./command-path.ts";
+import { CodexAppServerProcess } from "./child-io.ts";
+import type { RpcMessage } from "./child-io.ts";
+
+export { CodexAppServerProcess, classifyRpcMessage } from "./child-io.ts";
+export type { RpcMessage, RpcClassification } from "./child-io.ts";
 
 const PROVIDER_NAME = "codex-sdk";
-const CODEX_PROCESS_LABEL = "Codex app-server";
 const DEFAULT_MODEL = "gpt-5.6-sol";
-const CLIENT_NAME = "plannotator";
 /** Kill an idle app-server process after this long with no query. */
 const IDLE_TIMEOUT_MS = 10 * 60_000;
-/** Reject a JSON-RPC request that gets no response in this long (RPC acks are
- *  fast — turn output streams via notifications, not the turn/start response). */
-const RPC_TIMEOUT_MS = 30_000;
 /** Model discovery must not gate the AI panel: cap its handshake + model/list
  *  RPCs much shorter than RPC_TIMEOUT_MS so a codex that's installed but not
  *  logged in (or otherwise unresponsive) falls back to the static model list
@@ -79,25 +78,23 @@ const PERMISSIONS_APPROVAL_METHOD = "item/permissions/requestApproval";
 // Pure helpers (exported for testing)
 // ---------------------------------------------------------------------------
 
-export type RpcMessage = Record<string, unknown>;
-
 /** Map Codex `model/list` entries to the shared catalog shape. */
 export const codexCatalogFromModelList = (
   data: readonly RpcMessage[]
 ): CatalogModel[] =>
   data
-    .filter((m) => !m.hidden && typeof m.id === "string" && m.id)
+    .filter(
+      (m) => !hasValue(m.hidden) && typeof m.id === "string" && m.id.length > 0
+    )
     .map((m) => {
-      const efforts = (
-        (m.supportedReasoningEfforts as RpcMessage[] | undefined) ?? []
-      )
+      const efforts = (records(m.supportedReasoningEfforts) ?? [])
         .map((e) => e.reasoningEffort)
         .filter((e): e is string => typeof e === "string" && !!e);
       // Codex's own ModelPreset::supports_fast_mode: a `serviceTiers` entry whose
       // id is the fast tier's request value ("priority"; "fast" is its alias),
       // or the deprecated `additionalSpeedTiers` containing "fast".
       const serviceTiers = Array.isArray(m.serviceTiers)
-        ? (m.serviceTiers as RpcMessage[])
+        ? records(m.serviceTiers)
         : [];
       const speedTiers = Array.isArray(m.additionalSpeedTiers)
         ? m.additionalSpeedTiers
@@ -106,9 +103,9 @@ export const codexCatalogFromModelList = (
         serviceTiers.some((t) => t?.id === "priority" || t?.id === "fast") ||
         speedTiers.includes("fast");
       return {
-        id: m.id as string,
-        label: (m.displayName as string) || (m.id as string),
-        ...(m.isDefault ? { default: true } : {}),
+        id: readString(m.id) ?? "",
+        label: (readString(m.displayName) ?? "") || (readString(m.id) ?? ""),
+        ...(hasValue(m.isDefault) ? { default: true } : {}),
         ...(efforts.length ? { reasoningEfforts: effortList(efforts) } : {}),
         ...(typeof m.defaultReasoningEffort === "string" &&
         m.defaultReasoningEffort
@@ -118,48 +115,64 @@ export const codexCatalogFromModelList = (
       };
     });
 
-export type RpcClassification =
-  | { kind: "response"; id: string | number }
-  | { kind: "request"; id: string | number; method: string; params: RpcMessage }
-  | { kind: "notification"; method: string; params: RpcMessage }
-  | { kind: "unknown" };
-
-/**
- * Classify an incoming JSON-RPC message by SHAPE (not by a `type` field):
- *   - response:     has `id`, no `method`
- *   - server request: has both `id` and `method`
- *   - notification: has `method`, no `id`
- * Client-sent ids and server-sent ids live in separate id spaces, so a message
- * carrying `method` is NEVER treated as a response to one of our requests.
- */
-export const classifyRpcMessage = (msg: RpcMessage): RpcClassification => {
-  const hasId = msg.id !== undefined && msg.id !== null;
-  const hasMethod = typeof msg.method === "string";
-  if (hasId && !hasMethod) {
-    return { kind: "response", id: msg.id as string | number };
+const completedItem = (params: RpcMessage): AIMessage[] => {
+  const item = asRecord(params.item);
+  if (item?.type === "commandExecution") {
+    const output = readString(item.aggregatedOutput) ?? "";
+    const exitCode = readNumber(item.exitCode);
+    return [
+      {
+        type: "tool_result",
+        toolUseId: readString(item.id) ?? "",
+        result:
+          exitCode === null || exitCode === undefined
+            ? output
+            : `${output}\n[exit code: ${exitCode}]`,
+      },
+    ];
   }
-  if (hasId && hasMethod) {
-    return {
-      kind: "request",
-      id: msg.id as string | number,
-      method: msg.method as string,
-      params: (msg.params as RpcMessage) ?? {},
-    };
+  if (item?.type === "error") {
+    return [{ type: "error", error: readString(item.message) ?? "Error" }];
   }
-  if (hasMethod) {
-    return {
-      kind: "notification",
-      method: msg.method as string,
-      params: (msg.params as RpcMessage) ?? {},
-    };
-  }
-  return { kind: "unknown" };
+  // agentMessage / fileChange / reasoning: streamed via deltas or shown
+  // via approvals — nothing to emit on completion.
+  return [];
 };
 
 /**
  * Map a Codex app-server notification (`{ method, params }`) to AIMessages.
  * `sessionId` is the resolved thread id, injected into the terminal result.
  */
+const codexError = (params: RpcMessage): AIMessage[] => {
+  // Transient errors carry willRetry=true: Codex retries on its own and the
+  // turn keeps going, so don't surface them — that would flash a spurious
+  // failure right before the real answer arrives.
+  if (params.willRetry === true) {
+    return [];
+  }
+  // Codex's ErrorNotification nests the text under `error` (a TurnError with
+  // a `message`); fall back to a top-level message for forward-compat.
+  const errObj = asRecord(params.error);
+  return [
+    {
+      type: "error",
+      error:
+        readString(errObj?.message) ??
+        readString(params.message) ??
+        "Unknown error",
+      code: "codex_error",
+    },
+  ];
+};
+const IGNORED_EVENTS = new Set([
+  "thread/started",
+  "turn/started",
+  "turn/diff/updated",
+  "turn/plan/updated",
+  "item/reasoning/textDelta",
+  "item/reasoning/summaryTextDelta",
+  "thread/tokenUsage/updated",
+]);
 export const mapCodexAppServerEvent = (
   notification: { method: string; params?: RpcMessage },
   sessionId: string
@@ -167,21 +180,24 @@ export const mapCodexAppServerEvent = (
   const { method } = notification;
   const params = notification.params ?? {};
 
+  if (IGNORED_EVENTS.has(method)) {
+    return [];
+  }
   switch (method) {
     case "item/agentMessage/delta": {
-      const delta = params.delta as string | undefined;
-      return delta ? [{ type: "text_delta", delta }] : [];
+      const delta = readString(params.delta);
+      return hasValue(delta) ? [{ type: "text_delta", delta }] : [];
     }
 
     case "item/started": {
-      const item = params.item as RpcMessage | undefined;
+      const item = asRecord(params.item);
       if (item?.type === "commandExecution") {
         return [
           {
             type: "tool_use",
             toolName: "Bash",
             toolInput: { command: item.command ?? "" },
-            toolUseId: (item.id as string) ?? "",
+            toolUseId: readString(item.id) ?? "",
           },
         ];
       }
@@ -189,36 +205,18 @@ export const mapCodexAppServerEvent = (
     }
 
     case "item/completed": {
-      const item = params.item as RpcMessage | undefined;
-      if (item?.type === "commandExecution") {
-        const output = (item.aggregatedOutput as string) ?? "";
-        const exitCode = item.exitCode as number | undefined;
-        return [
-          {
-            type: "tool_result",
-            toolUseId: (item.id as string) ?? "",
-            result:
-              exitCode == null ? output : `${output}\n[exit code: ${exitCode}]`,
-          },
-        ];
-      }
-      if (item?.type === "error") {
-        return [{ type: "error", error: (item.message as string) ?? "Error" }];
-      }
-      // agentMessage / fileChange / reasoning: streamed via deltas or shown
-      // via approvals — nothing to emit on completion.
-      return [];
+      return completedItem(params);
     }
 
     case "turn/completed": {
-      const turn = params.turn as RpcMessage | undefined;
-      const status = turn?.status as string | undefined;
+      const turn = asRecord(params.turn);
+      const status = readString(turn?.status);
       if (status === "failed") {
-        const error = turn?.error as RpcMessage | undefined;
+        const error = asRecord(turn?.error);
         return [
           {
             type: "error",
-            error: (error?.message as string) ?? "Turn failed",
+            error: readString(error?.message) ?? "Turn failed",
             code: "turn_failed",
           },
         ];
@@ -227,23 +225,7 @@ export const mapCodexAppServerEvent = (
     }
 
     case "error": {
-      // Transient errors carry willRetry=true: Codex retries on its own and the
-      // turn keeps going, so don't surface them — that would flash a spurious
-      // failure right before the real answer arrives.
-      if (params.willRetry === true) {
-        return [];
-      }
-      // Codex's ErrorNotification nests the text under `error` (a TurnError with
-      // a `message`); fall back to a top-level message for forward-compat.
-      const errObj = params.error as { message?: string } | undefined;
-      return [
-        {
-          type: "error",
-          error:
-            errObj?.message ?? (params.message as string) ?? "Unknown error",
-          code: "codex_error",
-        },
-      ];
+      return codexError(params);
     }
 
     case "process_exited": {
@@ -257,15 +239,6 @@ export const mapCodexAppServerEvent = (
     }
 
     // Streaming-only / informational notifications we intentionally ignore.
-    case "thread/started":
-    case "turn/started":
-    case "turn/diff/updated":
-    case "turn/plan/updated":
-    case "item/reasoning/textDelta":
-    case "item/reasoning/summaryTextDelta":
-    case "thread/tokenUsage/updated": {
-      return [];
-    }
 
     default: {
       return [{ type: "unknown", raw: notification }];
@@ -283,8 +256,8 @@ export const mapApprovalRequest = (
   params: RpcMessage,
   requestId: string
 ): AIPermissionRequestMessage => {
-  const toolUseId = (params.itemId as string) ?? requestId;
-  const reason = params.reason as string | undefined;
+  const toolUseId = readString(params.itemId) ?? requestId;
+  const reason = readString(params.reason);
 
   if (method === CMD_APPROVAL_METHOD) {
     return {
@@ -293,9 +266,9 @@ export const mapApprovalRequest = (
       toolName: "Bash",
       toolInput: {
         command: params.command ?? "",
-        ...(params.cwd ? { cwd: params.cwd } : {}),
+        ...(hasValue(params.cwd) ? { cwd: params.cwd } : {}),
       },
-      ...(reason ? { description: reason } : {}),
+      ...(hasValue(reason) ? { description: reason } : {}),
       toolUseId,
     };
   }
@@ -317,352 +290,10 @@ export const mapApprovalRequest = (
     requestId,
     toolName: method,
     toolInput: params,
-    ...(reason ? { description: reason } : {}),
+    ...(hasValue(reason) ? { description: reason } : {}),
     toolUseId,
   };
 };
-
-// ---------------------------------------------------------------------------
-// JSON-RPC over stdio (bidirectional: responses, notifications, server requests)
-// ---------------------------------------------------------------------------
-
-type NotificationListener = (notification: {
-  method: string;
-  params: RpcMessage;
-}) => void;
-type RequestHandler = (
-  method: string,
-  id: string | number,
-  params: RpcMessage
-) => void;
-
-export class CodexAppServerProcess {
-  private proc: ChildProcess | null = null;
-  private readonly listeners: NotificationListener[] = [];
-  private readonly requestHandlers: RequestHandler[] = [];
-  private readonly pendingRequests = new Map<
-    string,
-    { resolve: (data: RpcMessage) => void; reject: (err: Error) => void }
-  >();
-  private nextId = 0;
-  private buffer = "";
-  // Streaming decoder: a multi-byte UTF-8 char can split across stdout chunks;
-  // decoding per-chunk with toString() would corrupt the boundary into U+FFFD.
-  private readonly decoder = new TextDecoder();
-  private _alive = false;
-  private startPromise: Promise<void> | null = null;
-  /** The initialize response's `userAgent` ("plannotator/<codex version> (…)"). */
-  userAgent: string | undefined;
-
-  /** Spawn + JSON-RPC initialize handshake, once. `initTimeoutMs` bounds the
-   *  initialize wait (model discovery passes a short value so it can't hang). */
-  start(
-    codexPath: string,
-    cwd: string,
-    initTimeoutMs?: number,
-    args: string[] = []
-  ): Promise<void> {
-    if (!this.startPromise) {
-      this.startPromise = this.doStart(
-        codexPath,
-        cwd,
-        initTimeoutMs,
-        args
-      ).catch((error) => {
-        this.startPromise = null;
-        throw error;
-      });
-    }
-    return this.startPromise;
-  }
-
-  private async doStart(
-    codexPath: string,
-    cwd: string,
-    initTimeoutMs?: number,
-    extraArgs: string[] = []
-  ): Promise<void> {
-    const commandPath = resolveWindowsCommandShim(codexPath);
-    const command = buildWindowsCommandScriptSpawnCommand(commandPath, [
-      "app-server",
-      ...extraArgs,
-    ]) ?? [commandPath, "app-server", ...extraArgs];
-
-    let proc: ChildProcess;
-    try {
-      const [file, ...args] = command;
-      // stderr is "ignore", not "pipe": we never read it, and an un-drained
-      // stderr pipe deadlocks the child once its buffer fills.
-      proc = spawn(file, args, { cwd, stdio: ["pipe", "pipe", "ignore"] });
-    } catch (error_) {
-      const error =
-        error_ instanceof Error ? error_ : new Error(String(error_));
-      this.handleProcessEnd(error);
-      throw error;
-    }
-
-    this.proc = proc;
-    // Cover every pipe BEFORE the spawn handshake: an `error` event on a child
-    // stream with no listener becomes an uncaughtException and kills the host
-    // process, not just this provider (#1378).
-    guardChildStreams(proc, CODEX_PROCESS_LABEL, (error) => {
-      this.failProcess(error);
-    });
-    proc.once("exit", () => {
-      this.handleProcessEnd(new Error("Codex app-server exited unexpectedly"));
-    });
-
-    await new Promise<void>((resolve, reject) => {
-      const cleanup = () => {
-        proc.off("spawn", onSpawn);
-        proc.off("error", onError);
-      };
-      const onSpawn = () => {
-        cleanup();
-        this._alive = true;
-        this.readStream();
-        resolve();
-      };
-      const onError = (err: Error) => {
-        cleanup();
-        this.handleProcessEnd(err);
-        reject(err);
-      };
-      proc.once("spawn", onSpawn);
-      proc.once("error", onError);
-    });
-
-    // JSON-RPC handshake: initialize (request) then initialized (notification).
-    // If initialize times out or rejects, the OS process is still alive but
-    // never usable. Kill it here so `_alive` flips back to false — otherwise
-    // ensureThread() sees a live process, skips re-spawn, and every subsequent
-    // query hangs on the uninitialized handshake until the idle timer fires.
-    try {
-      const init = await this.sendAndWait(
-        {
-          method: "initialize",
-          params: {
-            clientInfo: {
-              name: CLIENT_NAME,
-              title: "Plannotator",
-              version: "1.0.0",
-            },
-          },
-        },
-        initTimeoutMs
-      );
-      if (typeof init.userAgent === "string") {
-        this.userAgent = init.userAgent;
-      }
-    } catch (error) {
-      this.kill();
-      throw error;
-    }
-    this.send({ method: "initialized", params: {} });
-  }
-
-  /**
-   * A pipe to the child broke: resolve it as a provider failure and reap the
-   * child, leaving `alive` false so the next query re-spawns (#1378).
-   */
-  private failProcess(error: Error): void {
-    const { proc } = this;
-    this.startPromise = null;
-    this.handleProcessEnd(error);
-    if (proc) {
-      try {
-        if (!killWindowsProcessTree(proc.pid)) {
-          proc.kill();
-        }
-      } catch {
-        // Already gone.
-      }
-    }
-  }
-
-  private handleProcessEnd(error: Error): void {
-    if (!this.proc && this.pendingRequests.size === 0) {
-      return;
-    }
-    this._alive = false;
-    this.proc = null;
-    for (const [, pending] of this.pendingRequests) {
-      pending.reject(error);
-    }
-    this.pendingRequests.clear();
-    for (const listener of this.listeners) {
-      listener({
-        method: "process_exited",
-        params: { message: error.message },
-      });
-    }
-  }
-
-  private readStream(): void {
-    if (!this.proc?.stdout) {
-      return;
-    }
-    this.proc.stdout.on("data", (chunk: Buffer) => {
-      this.buffer += this.decoder.decode(chunk, { stream: true });
-      const lines = this.buffer.split("\n");
-      this.buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        const trimmed = line.replace(/\r$/u, "");
-        if (!trimmed) {
-          continue;
-        }
-        try {
-          this.routeMessage(JSON.parse(trimmed));
-        } catch {
-          // Ignore malformed lines.
-        }
-      }
-    });
-  }
-
-  private routeMessage(msg: RpcMessage): void {
-    const classified = classifyRpcMessage(msg);
-    switch (classified.kind) {
-      case "response": {
-        const pending = this.pendingRequests.get(String(classified.id));
-        if (!pending) {
-          return;
-        }
-        this.pendingRequests.delete(String(classified.id));
-        if (msg.error) {
-          const err = msg.error as RpcMessage;
-          pending.reject(new Error((err.message as string) ?? "RPC error"));
-        } else {
-          pending.resolve((msg.result as RpcMessage) ?? {});
-        }
-        return;
-      }
-      case "request": {
-        for (const handler of this.requestHandlers) {
-          handler(classified.method, classified.id, classified.params);
-        }
-        return;
-      }
-      case "notification": {
-        for (const listener of this.listeners) {
-          listener({ method: classified.method, params: classified.params });
-        }
-        return;
-      }
-      default: {
-        return;
-      }
-    }
-  }
-
-  /**
-   * Send a JSON-RPC message without waiting for a response.
-   *
-   * A closed or broken stdin is a provider failure, never a throw at the
-   * caller and never an unhandled stream error: both the synchronous throw
-   * and the asynchronous `error`/write-callback paths land in failProcess,
-   * which rejects anything in flight.
-   */
-  send(message: RpcMessage): void {
-    const error = writeChildLine(
-      this.proc,
-      `${JSON.stringify(message)}\n`,
-      CODEX_PROCESS_LABEL,
-      (err) => {
-        this.failProcess(err);
-      }
-    );
-    if (error) {
-      this.failProcess(error);
-    }
-  }
-
-  sendAndWait(
-    message: RpcMessage,
-    timeoutMs = RPC_TIMEOUT_MS
-  ): Promise<RpcMessage> {
-    const id = ++this.nextId;
-    const key = String(id);
-    return new Promise((resolve, reject) => {
-      // Guard against a process that's alive but unresponsive (e.g. stalled on
-      // auth, or a turn queued behind an interrupting turn) — without a timer
-      // the request would hang forever.
-      const timer = setTimeout(() => {
-        if (this.pendingRequests.delete(key)) {
-          reject(
-            new Error(
-              `Codex app-server did not respond to ${String(message.method)} in ${timeoutMs}ms`
-            )
-          );
-        }
-      }, timeoutMs);
-      (timer as { unref?: () => void }).unref?.();
-      this.pendingRequests.set(key, {
-        resolve: (data) => {
-          clearTimeout(timer);
-          resolve(data);
-        },
-        reject: (err) => {
-          clearTimeout(timer);
-          reject(err);
-        },
-      });
-      this.send({ ...message, id });
-    });
-  }
-
-  /** Answer an inbound server request with a JSON-RPC result. */
-  respond(id: string | number, result: RpcMessage): void {
-    this.send({ id, result });
-  }
-
-  /** Answer an inbound server request with a JSON-RPC error. */
-  respondError(id: string | number, message: string): void {
-    this.send({ id, error: { code: -32_601, message } });
-  }
-
-  onEvent(listener: NotificationListener): () => void {
-    this.listeners.push(listener);
-    return () => {
-      const idx = this.listeners.indexOf(listener);
-      if (idx !== -1) {
-        this.listeners.splice(idx, 1);
-      }
-    };
-  }
-
-  onRequest(handler: RequestHandler): () => void {
-    this.requestHandlers.push(handler);
-    return () => {
-      const idx = this.requestHandlers.indexOf(handler);
-      if (idx !== -1) {
-        this.requestHandlers.splice(idx, 1);
-      }
-    };
-  }
-
-  get alive(): boolean {
-    return this._alive;
-  }
-
-  kill(): void {
-    this._alive = false;
-    this.startPromise = null;
-    const { proc } = this;
-    this.proc = null;
-    if (proc) {
-      if (!killWindowsProcessTree(proc.pid)) {
-        proc.kill();
-      }
-    }
-    this.listeners.length = 0;
-    this.requestHandlers.length = 0;
-    for (const [, pending] of this.pendingRequests) {
-      pending.reject(new Error("Process killed"));
-    }
-    this.pendingRequests.clear();
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Provider
@@ -685,7 +316,7 @@ export class CodexAppServerProvider implements AIProvider {
   toolVersion: string | undefined;
 
   private readonly config: CodexSDKConfig;
-  private readonly sessions = new Set<CodexAppServerSession>();
+  private readonly sessions = new Set<ProviderSession>();
 
   constructor(config: CodexSDKConfig) {
     this.config = config;
@@ -717,17 +348,20 @@ export class CodexAppServerProvider implements AIProvider {
       // safety stop against a misbehaving cursor, not an expected limit.
       const data: RpcMessage[] = [];
       let cursor: string | undefined;
-      for (let page = 0; page < 50; page += 1) {
+      for await (const _page of attempts((index) => index < 50)) {
         const res = await proc.sendAndWait(
           {
             method: "model/list",
-            params: { includeHidden: false, ...(cursor ? { cursor } : {}) },
+            params: {
+              includeHidden: false,
+              ...(hasValue(cursor) ? { cursor } : {}),
+            },
           },
           MODEL_DISCOVERY_TIMEOUT_MS
         );
-        data.push(...((res.data as RpcMessage[] | undefined) ?? []));
-        cursor = (res.nextCursor as string | undefined) ?? undefined;
-        if (!cursor) {
+        data.push(...(records(res.data) ?? []));
+        cursor = readString(res.nextCursor) ?? undefined;
+        if (!hasValue(cursor)) {
           break;
         }
       }
@@ -738,7 +372,7 @@ export class CodexAppServerProvider implements AIProvider {
       this.models = models;
       this.modelsSource = "discovered";
     } finally {
-      if (version) {
+      if (hasValue(version)) {
         this.toolVersion = version;
       }
       proc.kill();
@@ -746,7 +380,7 @@ export class CodexAppServerProvider implements AIProvider {
   }
 
   async createSession(options: CreateSessionOptions): Promise<AISession> {
-    const session = new CodexAppServerSession({
+    const session = createCodexSession({
       systemPrompt: buildSystemPrompt(options.context),
       cwd: options.cwd ?? this.config.cwd ?? process.cwd(),
       parentSessionId: null,
@@ -755,21 +389,20 @@ export class CodexAppServerProvider implements AIProvider {
       ...(options.reasoningEffort !== undefined && {
         reasoningEffort: options.reasoningEffort,
       }),
-      onClosed: (s) => this.sessions.delete(s),
+      onClosed: (s) => {
+        this.sessions.delete(s);
+      },
     });
     this.sessions.add(session);
-    return session;
+    return await Promise.resolve(session);
   }
 
-  async forkSession(): Promise<never> {
-    throw new Error(
-      "Codex does not support session forking. " +
-        "The endpoint layer should fall back to createSession()."
-    );
-  }
+  forkSession = unsupportedSession(
+    "Codex does not support session forking. The endpoint layer should fall back to createSession()."
+  );
 
   async resumeSession(sessionId: string): Promise<AISession> {
-    const session = new CodexAppServerSession({
+    const session = createCodexSession({
       // resumed thread already carries its context
       systemPrompt: null,
       cwd: this.config.cwd ?? process.cwd(),
@@ -777,10 +410,12 @@ export class CodexAppServerProvider implements AIProvider {
       codexExecutablePath: this.config.codexExecutablePath ?? "codex",
       model: this.config.model ?? DEFAULT_MODEL,
       resumeThreadId: sessionId,
-      onClosed: (s) => this.sessions.delete(s),
+      onClosed: (s) => {
+        this.sessions.delete(s);
+      },
     });
     this.sessions.add(session);
-    return session;
+    return await Promise.resolve(session);
   }
 
   dispose(): void {
@@ -803,387 +438,324 @@ interface SessionConfig {
   model: string;
   reasoningEffort?: string;
   resumeThreadId?: string;
-  onClosed: (session: CodexAppServerSession) => void;
+  onClosed: (session: ProviderSession) => void;
 }
+const eventTurnId = (notif: {
+  method: string;
+  params: RpcMessage;
+}): string | undefined =>
+  notif.method === "turn/completed"
+    ? readString(asRecord(notif.params.turn)?.id)
+    : readString(notif.params.turnId);
 
-class CodexAppServerSession extends BaseSession {
-  private readonly config: SessionConfig;
-  private process: CodexAppServerProcess | null = null;
-  private threadStarted = false;
+const createCodexSession = (config: SessionConfig) => {
+  let transport: CodexAppServerProcess | null = null;
+  let threadStarted = false;
   /**
    * The thread id used on the wire for turn/start + turn/interrupt. Usually
    * equal to the client-facing `id`, but decoupled so a resume failure can
    * fall back to a fresh thread without breaking the client's session id.
    */
-  private liveThreadId: string | null = null;
-  private activeTurnId: string | null = null;
+  let liveThreadId: string | null = null;
+  let activeTurnId: string | null = null;
   /** A turn we aborted; its still-arriving events must be ignored (it may keep
    *  flushing output on the shared thread before Codex stops it). */
-  private abandonedTurnId: string | null = null;
+  let abandonedTurnId: string | null = null;
   /** requestId → inbound JSON-RPC request id awaiting a decision. */
-  private readonly pendingApprovals = new Map<string, string | number>();
-  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const pendingApprovals = new Map<string, string | number>();
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(config: SessionConfig) {
-    super({
-      parentSessionId: config.parentSessionId,
-      ...(config.resumeThreadId !== undefined && {
-        initialId: config.resumeThreadId,
-      }),
-    });
-    this.config = config;
-    if (config.resumeThreadId) {
-      this._resolvedId = config.resumeThreadId;
-    }
-  }
-
-  async *query(prompt: string): AsyncIterable<AIMessage> {
-    const started = this.startQuery();
-    if (!started) {
-      yield BaseSession.BUSY_ERROR;
-      return;
-    }
-    const { gen, signal } = started;
-    this.clearIdleTimer();
-
-    try {
-      yield* this.runTurn(prompt, gen, signal);
-    } catch (error) {
-      yield {
-        type: "error",
-        error: error instanceof Error ? error.message : String(error),
-        code: "provider_error",
-      };
-    } finally {
-      this.endQuery(gen);
-      this.scheduleIdleTimer();
-    }
-  }
-
-  private async *runTurn(
-    prompt: string,
-    gen: number,
-    signal: AbortSignal
-  ): AsyncIterable<AIMessage> {
-    await this.ensureThread();
-    // Stopped (or superseded by a newer query) during startup — bail before
-    // creating a turn so Codex doesn't run one in the background.
-    if (signal.aborted) {
+  const threadStartParams = (): RpcMessage => ({
+    method: "thread/start",
+    params: {
+      model: config.model,
+      cwd: config.cwd,
+      sandbox: "read-only",
+    },
+  });
+  const ensureThread = async (): Promise<void> => {
+    if (transport?.alive === true && threadStarted) {
       return;
     }
 
-    const proc = this.process;
-    if (!proc || !proc.alive) {
-      yield {
-        type: "error",
-        error:
-          "Codex app-server exited during startup. Check that Codex is installed and authenticated (`codex login`).",
-        code: "codex_startup_error",
-      };
+    if (!transport || !transport.alive) {
+      transport = new CodexAppServerProcess();
+      await transport.start(config.codexExecutablePath, config.cwd);
+      threadStarted = false;
+    }
+    if (threadStarted) {
       return;
     }
 
-    const effectivePrompt = buildEffectivePrompt(
-      prompt,
-      this.config.systemPrompt,
-      this._firstQuerySent
-    );
-
-    const queue: AIMessage[] = [];
-    let resolve: (() => void) | null = null;
-    let done = false;
-    const push = (msg: AIMessage) => {
-      queue.push(msg);
-      resolve?.();
-    };
-    const finish = () => {
-      done = true;
-      resolve?.();
-    };
-
-    // Generation guard: once a newer query starts (or this one is aborted and
-    // superseded), this turn's listeners must not push to its queue, end the
-    // wrong turn, or mutate shared session state.
-    const isCurrent = () => this._queryGen === gen;
-
-    // Set once turn/start returns. Events that carry a different turn id —
-    // e.g. a just-aborted turn still flushing output on the same thread — are
-    // then ignored, so an old turn can't pollute or end this one.
-    let myTurnId: string | null = null;
-    const eventTurnId = (notif: {
-      method: string;
-      params: RpcMessage;
-    }): string | undefined =>
-      notif.method === "turn/completed"
-        ? ((notif.params.turn as RpcMessage | undefined)?.id as
-            | string
-            | undefined)
-        : (notif.params.turnId as string | undefined);
-
-    const unsubEvents = proc.onEvent((notif) => {
-      if (!isCurrent()) {
-        return;
-      }
-      if (notif.method !== "process_exited") {
-        const evTurn = eventTurnId(notif);
-        // Reject an aborted turn's stragglers, or — once our turn id is known —
-        // any event from a different turn.
-        if (
-          evTurn &&
-          (evTurn === this.abandonedTurnId || (myTurnId && evTurn !== myTurnId))
-        ) {
-          return;
-        }
-      }
-      for (const msg of mapCodexAppServerEvent(notif, this.id)) {
-        push(msg);
-      }
-      if (
-        notif.method === "turn/completed" ||
-        notif.method === "process_exited"
-      ) {
-        finish();
-      }
-    });
-    const unsubRequests = proc.onRequest((method, id, params) => {
-      // Permission-profile escalation (network/fs). Ask AI runs read-only, so
-      // deny it by granting nothing — this is exactly Codex's own cancel
-      // response (empty profile + turn scope), which lets the turn continue
-      // sandboxed instead of failing with "Unsupported request". An interactive
-      // grant card is deferred (Phase 2). Answered regardless of generation.
-      if (method === PERMISSIONS_APPROVAL_METHOD) {
-        proc.respond(id, { permissions: {}, scope: "turn" });
-        return;
-      }
-      const isApproval =
-        method === CMD_APPROVAL_METHOD || method === FILE_APPROVAL_METHOD;
-      // Cancel approvals from a superseded generation or a different turn
-      // (e.g. a just-aborted turn) instead of surfacing them to this UI.
-      const evTurn = params.turnId as string | undefined;
-      const staleTurn =
-        isApproval &&
-        !!evTurn &&
-        (evTurn === this.abandonedTurnId ||
-          (!!myTurnId && evTurn !== myTurnId));
-      if (!isCurrent() || staleTurn) {
-        if (isApproval) {
-          proc.respond(id, { decision: "cancel" });
-        } else {
-          proc.respondError(id, `Unsupported request: ${method}`);
-        }
-        return;
-      }
-      if (isApproval) {
-        const requestId = String(id);
-        this.pendingApprovals.set(requestId, id);
-        push(mapApprovalRequest(method, params, requestId));
-      } else {
-        proc.respondError(id, `Unsupported request: ${method}`);
-      }
-    });
-
-    // End the drain loop promptly on abort instead of waiting for turn/completed
-    // (which may never arrive if startup was interrupted).
-    const onAbort = () => {
-      finish();
-    };
-    signal.addEventListener("abort", onAbort);
-
-    const cleanup = () => {
-      signal.removeEventListener("abort", onAbort);
-      unsubEvents();
-      unsubRequests();
-      // Only the current turn owns the shared session state; a superseded turn
-      // must not wipe the live turn's id or approvals.
-      if (isCurrent()) {
-        this.activeTurnId = null;
-        this.pendingApprovals.clear();
-      }
-    };
-
-    try {
-      const res = await proc.sendAndWait({
-        method: "turn/start",
-        params: {
-          threadId: this.liveThreadId ?? this.id,
-          input: [{ type: "text", text: effectivePrompt, text_elements: [] }],
-          ...(this.config.reasoningEffort && {
-            effort: this.config.reasoningEffort,
-          }),
-        },
-      });
-      myTurnId = ((res.turn as RpcMessage | undefined)?.id as string) ?? null;
-      this.activeTurnId = myTurnId;
-    } catch (error) {
-      cleanup();
-      yield {
-        type: "error",
-        error: `Codex rejected the turn: ${error instanceof Error ? error.message : String(error)}`,
-        code: "codex_turn_rejected",
-      };
-      return;
-    }
-    this._firstQuerySent = true;
-
-    // Aborted while turn/start was in flight — now that we know the turn id,
-    // interrupt it and stop, instead of streaming a turn the user cancelled.
-    if (signal.aborted) {
-      if (myTurnId) {
-        this.abandonedTurnId = myTurnId;
-      }
-      this.interruptActiveTurn();
-      cleanup();
-      return;
-    }
-
-    try {
-      while (!done || queue.length > 0) {
-        if (queue.length > 0) {
-          yield queue.shift()!;
-        } else {
-          await new Promise<void>((r) => {
-            resolve = r;
-          });
-          resolve = null;
-        }
-      }
-    } finally {
-      cleanup();
-    }
-  }
-
-  /** thread/start params — OMIT approvalPolicy so Codex resolves the user's +
-   *  enterprise-managed policy itself (the #971 fix); pin a read-only sandbox. */
-  private threadStartParams(): RpcMessage {
-    return {
-      method: "thread/start",
-      params: {
-        model: this.config.model,
-        cwd: this.config.cwd,
-        sandbox: "read-only",
-      },
-    };
-  }
-
-  /** Ensure a live process + an active thread (start fresh or resume). */
-  private async ensureThread(): Promise<void> {
-    if (this.process?.alive && this.threadStarted) {
-      return;
-    }
-
-    if (!this.process || !this.process.alive) {
-      this.process = new CodexAppServerProcess();
-      await this.process.start(
-        this.config.codexExecutablePath,
-        this.config.cwd
-      );
-      this.threadStarted = false;
-    }
-    if (this.threadStarted) {
-      return;
-    }
-
-    if (this._resolvedId) {
+    if (hasValue(session.resolvedId)) {
       // Resume an existing thread (explicit resume, or after an idle restart).
       try {
-        await this.process.sendAndWait({
+        await transport.sendAndWait({
           method: "thread/resume",
-          params: { threadId: this._resolvedId },
+          params: { threadId: session.resolvedId },
         });
-        this.liveThreadId = this._resolvedId;
+        liveThreadId = session.resolvedId;
       } catch {
         // The stored rollout is unavailable — start a fresh thread on the wire
         // but keep the client-facing session id stable (history is lost, but
         // the chat keeps working).
-        const res = await this.process.sendAndWait(this.threadStartParams());
-        this.liveThreadId =
-          ((res.thread as RpcMessage | undefined)?.id as string) ??
-          this._resolvedId;
+        const res = await transport.sendAndWait(threadStartParams());
+        liveThreadId =
+          readString(asRecord(res.thread)?.id) ?? session.resolvedId;
       }
     } else {
-      const res = await this.process.sendAndWait(this.threadStartParams());
-      const threadId = (res.thread as RpcMessage | undefined)?.id as
-        | string
-        | undefined;
-      if (threadId) {
-        this.resolveId(threadId);
-        this.liveThreadId = threadId;
+      const res = await transport.sendAndWait(threadStartParams());
+      const threadId = readString(asRecord(res.thread)?.id);
+      if (hasValue(threadId)) {
+        session.identify(threadId);
+        liveThreadId = threadId;
       }
     }
-    this.threadStarted = true;
-  }
-
-  respondToPermission(requestId: string, allow: boolean): void {
-    const id = this.pendingApprovals.get(requestId);
-    if (id === undefined || !this.process) {
-      return;
-    }
-    this.pendingApprovals.delete(requestId);
-    this.process.respond(id, { decision: allow ? "accept" : "decline" });
-  }
-
-  /** Tell Codex to interrupt the in-flight turn (no-op if none is running).
-   *  turn/interrupt is a JSON-RPC *request* (not a notification), so it must
-   *  carry an id — we fire it and don't await the ack. */
-  private interruptActiveTurn(): void {
-    const threadId = this.liveThreadId ?? this._resolvedId;
-    if (this.process && this.activeTurnId && threadId) {
-      this.process
+    threadStarted = true;
+  };
+  const interruptActiveTurn = (): void => {
+    const threadId = liveThreadId ?? session.resolvedId;
+    if (transport && hasValue(activeTurnId) && hasValue(threadId)) {
+      transport
         .sendAndWait({
           method: "turn/interrupt",
-          params: { threadId, turnId: this.activeTurnId },
+          params: { threadId, turnId: activeTurnId },
         })
-        .catch(() => {});
+        .catch(() => {
+          /* Already interrupted. */
+        });
     }
-  }
-
-  abort(): void {
-    // Tear down the turn cleanly: cancel outstanding approvals so Codex doesn't
-    // hang, interrupt the active turn, but keep the process alive (resumable).
-    if (this.process) {
-      for (const [, id] of this.pendingApprovals) {
-        this.process.respond(id, { decision: "cancel" });
-      }
-      this.pendingApprovals.clear();
-      // Remember the turn so any output it keeps flushing is ignored.
-      if (this.activeTurnId) {
-        this.abandonedTurnId = this.activeTurnId;
-      }
-      this.interruptActiveTurn();
+  };
+  const clearIdleTimer = () => {
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
     }
-    super.abort();
-  }
-
-  /** Kill the process and release the session (idle timeout, evict, dispose). */
-  dispose(): void {
-    this.clearIdleTimer();
-    this.process?.kill();
-    this.process = null;
-    this.threadStarted = false;
-    this.pendingApprovals.clear();
-    this.config.onClosed(this);
-  }
-
-  private clearIdleTimer(): void {
-    if (this.idleTimer) {
-      clearTimeout(this.idleTimer);
-      this.idleTimer = null;
-    }
-  }
-
-  private scheduleIdleTimer(): void {
-    this.clearIdleTimer();
-    this.idleTimer = setTimeout(() => {
-      // Kill the idle process but keep the session resumable: the next query
+  };
+  const scheduleIdleTimer = () => {
+    clearIdleTimer();
+    idleTimer = setTimeout(() => {
+      // Kill the idle transport but keep the session resumable: the next query
       // re-spawns and `thread/resume`s the persisted thread id.
-      this.process?.kill();
-      this.process = null;
-      this.threadStarted = false;
+      transport?.kill();
+      transport = null;
+      threadStarted = false;
     }, IDLE_TIMEOUT_MS);
     // Don't keep the event loop alive solely for the idle timer.
-    (this.idleTimer as { unref?: () => void })?.unref?.();
-  }
-}
+    idleTimer.unref?.();
+  };
+  const session = new ProviderSession(
+    {
+      parentSessionId: config.parentSessionId,
+      ...(config.resumeThreadId === undefined
+        ? {}
+        : {
+            initialId: config.resumeThreadId,
+            resolvedId: config.resumeThreadId,
+          }),
+    },
+    {
+      async *query(current, prompt, controller) {
+        const { signal } = controller;
+        const gen = current.generation;
+        clearIdleTimer();
+        await ensureThread();
+        // Stopped (or superseded by a newer query) during startup — bail before
+        // creating a turn so Codex doesn't run one in the background.
+        if (signal.aborted) {
+          return;
+        }
+
+        const proc = transport;
+        if (!proc || !proc.alive) {
+          yield {
+            type: "error",
+            error:
+              "Codex app-server exited during startup. Check that Codex is installed and authenticated (`codex login`).",
+            code: "codex_startup_error",
+          };
+          return;
+        }
+
+        const effectivePrompt = buildEffectivePrompt(
+          prompt,
+          config.systemPrompt,
+          session.hasSentPrompt
+        );
+
+        const { push, close: finish, drain } = messageQueue();
+        // Generation guard: once a newer query starts (or this one is aborted and
+        // superseded), this turn's listeners must not push to its queue, end the
+        // wrong turn, or mutate shared session state.
+        const isCurrent = () => session.generation === gen;
+
+        // Set once turn/start returns. Events that carry a different turn id —
+        // e.g. a just-aborted turn still flushing output on the same thread — are
+        // then ignored, so an old turn can't pollute or end this one.
+        let myTurnId: string | null = null;
+
+        const unsubEvents = proc.onEvent((notif) => {
+          if (!isCurrent()) {
+            return;
+          }
+          if (notif.method !== "process_exited") {
+            const evTurn = eventTurnId(notif);
+            // Reject an aborted turn's stragglers, or — once our turn id is known —
+            // any event from a different turn.
+            if (
+              hasValue(evTurn) &&
+              (evTurn === abandonedTurnId ||
+                (hasValue(myTurnId) && evTurn !== myTurnId))
+            ) {
+              return;
+            }
+          }
+          for (const msg of mapCodexAppServerEvent(notif, session.id)) {
+            push(msg);
+          }
+          if (
+            notif.method === "turn/completed" ||
+            notif.method === "process_exited"
+          ) {
+            finish();
+          }
+        });
+        const unsubRequests = proc.onRequest((method, id, params) => {
+          // Permission-profile escalation (network/fs). Ask AI runs read-only, so
+          // deny it by granting nothing — this is exactly Codex's own cancel
+          // response (empty profile + turn scope), which lets the turn continue
+          // sandboxed instead of failing with "Unsupported request". An interactive
+          // grant card is deferred (Phase 2). Answered regardless of generation.
+          if (method === PERMISSIONS_APPROVAL_METHOD) {
+            proc.respond(id, { permissions: {}, scope: "turn" });
+            return;
+          }
+          const isApproval =
+            method === CMD_APPROVAL_METHOD || method === FILE_APPROVAL_METHOD;
+          // Cancel approvals from a superseded generation or a different turn
+          // (e.g. a just-aborted turn) instead of surfacing them to this UI.
+          const evTurn = readString(params.turnId);
+          const staleTurn =
+            isApproval &&
+            hasValue(evTurn) &&
+            (evTurn === abandonedTurnId ||
+              (hasValue(myTurnId) && evTurn !== myTurnId));
+          if (!isCurrent() || staleTurn) {
+            if (isApproval) {
+              proc.respond(id, { decision: "cancel" });
+            } else {
+              proc.respondError(id, `Unsupported request: ${method}`);
+            }
+            return;
+          }
+          if (isApproval) {
+            const requestId = String(id);
+            pendingApprovals.set(requestId, id);
+            push(mapApprovalRequest(method, params, requestId));
+          } else {
+            proc.respondError(id, `Unsupported request: ${method}`);
+          }
+        });
+
+        // End the drain loop promptly on abort instead of waiting for turn/completed
+        // (which may never arrive if startup was interrupted).
+        const onAbort = () => {
+          finish();
+        };
+        signal.addEventListener("abort", onAbort);
+
+        const cleanup = () => {
+          signal.removeEventListener("abort", onAbort);
+          unsubEvents();
+          unsubRequests();
+          // Only the current turn owns the shared session state; a superseded turn
+          // must not wipe the live turn's id or approvals.
+          if (isCurrent()) {
+            activeTurnId = null;
+            pendingApprovals.clear();
+          }
+        };
+
+        try {
+          const res = await proc.sendAndWait({
+            method: "turn/start",
+            params: {
+              threadId: liveThreadId ?? session.id,
+              input: [
+                { type: "text", text: effectivePrompt, text_elements: [] },
+              ],
+              ...(hasValue(config.reasoningEffort) && {
+                effort: config.reasoningEffort,
+              }),
+            },
+          });
+          myTurnId = readString(asRecord(res.turn)?.id) ?? null;
+          activeTurnId = myTurnId;
+        } catch (error) {
+          cleanup();
+          yield {
+            type: "error",
+            error: `Codex rejected the turn: ${error instanceof Error ? error.message : String(error)}`,
+            code: "codex_turn_rejected",
+          };
+          return;
+        }
+        session.markSent();
+
+        // Aborted while turn/start was in flight — now that we know the turn id,
+        // interrupt it and stop, instead of streaming a turn the user cancelled.
+        if (signal.aborted) {
+          if (hasValue(myTurnId)) {
+            abandonedTurnId = myTurnId;
+          }
+          interruptActiveTurn();
+          cleanup();
+          return;
+        }
+
+        try {
+          yield* drain();
+        } finally {
+          cleanup();
+        }
+      },
+      afterQuery: scheduleIdleTimer,
+      respondToPermission(requestId: string, allow: boolean): void {
+        const id = pendingApprovals.get(requestId);
+        if (id === undefined || !transport) {
+          return;
+        }
+        pendingApprovals.delete(requestId);
+        transport.respond(id, { decision: allow ? "accept" : "decline" });
+      },
+      abort(): void {
+        // Tear down the turn cleanly: cancel outstanding approvals so Codex doesn't
+        // hang, interrupt the active turn, but keep the transport alive (resumable).
+        if (transport) {
+          for (const [, id] of pendingApprovals) {
+            transport.respond(id, { decision: "cancel" });
+          }
+          pendingApprovals.clear();
+          // Remember the turn so any output it keeps flushing is ignored.
+          if (hasValue(activeTurnId)) {
+            abandonedTurnId = activeTurnId;
+          }
+          interruptActiveTurn();
+        }
+      },
+      /** Kill the transport and release the session (idle timeout, evict, dispose). */
+      dispose(): void {
+        clearIdleTimer();
+        transport?.kill();
+        transport = null;
+        threadStarted = false;
+        pendingApprovals.clear();
+        config.onClosed(session);
+      },
+    }
+  );
+  return session;
+};
 
 // ---------------------------------------------------------------------------
 // Factory registration (same name as the old SDK provider)
@@ -1191,5 +763,8 @@ class CodexAppServerSession extends BaseSession {
 
 registerProviderFactory(
   PROVIDER_NAME,
-  async (config) => new CodexAppServerProvider(config as CodexSDKConfig)
+  async (config) =>
+    await Promise.resolve(
+      new CodexAppServerProvider({ ...config, type: PROVIDER_NAME })
+    )
 );

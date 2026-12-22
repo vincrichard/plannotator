@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { T3Credentials, T3OAuthProvider, loginT3 } from "./auth";
 import { T3Delivery } from "./delivery";
+import { rejection, requireRecord, required, hasValue } from "./required.ts";
 import { T3Client, T3Thread } from "./t3-client";
 import type { T3Rpc } from "./t3-client";
+
+const { join } = nodePath;
 
 const roots: string[] = [];
 afterEach(() => {
@@ -61,27 +64,33 @@ describe("T3 OAuth and durable sends", () => {
         }
         if (networkLost) {
           networkLost = false;
-          throw new Error("Lost response after T3 accepted the message");
+          return await Promise.reject(
+            new Error("Lost response after T3 accepted the message")
+          );
         }
         expect(args.mode).toBe("queue");
-        return receipts.get(key);
+        return await Promise.resolve(receipts.get(key));
       },
     };
     const thread = new T3Thread(rpc, "thread-a");
-    await expect(
-      new T3Delivery(thread, store).send("Human reply", "reply-1")
-    ).rejects.toThrow("Lost response");
+    expect(
+      await rejection(
+        new T3Delivery(thread, store).send("Human reply", "reply-1")
+      )
+    ).toThrow("Lost response");
     const receipt = await new T3Delivery(thread, store).send(
       "Human reply",
       "reply-1"
     );
     expect(receipt.messageId).toBe("message");
     expect(inserted).toBe(1);
-    expect(statSync(store.path).mode & 0o777).toBe(0o600);
-    expect(statSync(store.directory).mode & 0o777).toBe(0o700);
-    await expect(
-      new T3Delivery(thread, store).send("Changed reply", "reply-1")
-    ).rejects.toThrow("changed its scope or content");
+    expect(statSync(store.path).mode % 0o1000).toBe(0o600);
+    expect(statSync(store.directory).mode % 0o1000).toBe(0o700);
+    expect(
+      await rejection(
+        new T3Delivery(thread, store).send("Changed reply", "reply-1")
+      )
+    ).toThrow("changed its scope or content");
   });
   test("a new OAuth grant refuses to replay an uncertain old delivery", async () => {
     const store = credentials();
@@ -95,22 +104,26 @@ describe("T3 OAuth and durable sends", () => {
       {
         async call() {
           sends += 1;
-          throw new Error("Lost response");
+          return await Promise.reject(new Error("Lost response"));
         },
       },
       "thread-a"
     );
-    await expect(
-      new T3Delivery(thread, store).send("Decision", "decision-1")
-    ).rejects.toThrow();
+    expect(
+      await rejection(
+        new T3Delivery(thread, store).send("Decision", "decision-1")
+      )
+    ).toThrow();
     store.save({
       endpoint: store.endpoint.href,
       epoch: "new",
       tokens: { access_token: "new-test", token_type: "Bearer" },
     });
-    await expect(
-      new T3Delivery(thread, store).send("Decision", "decision-1")
-    ).rejects.toThrow("uncertain after T3 reauthorization");
+    expect(
+      await rejection(
+        new T3Delivery(thread, store).send("Decision", "decision-1")
+      )
+    ).toThrow("uncertain after T3 reauthorization");
     expect(sends).toBe(1);
   });
   test("after a new login a running worker's delivery object sends new decisions without a restart", async () => {
@@ -124,13 +137,13 @@ describe("T3 OAuth and durable sends", () => {
     const thread = new T3Thread(
       {
         async call(_name, args) {
-          return {
+          return await Promise.resolve({
             threadId: args.threadId,
             messageId: "m",
             runId: "r",
             status: "queued",
             delivery: "queued",
-          };
+          });
         },
       },
       "thread-a"
@@ -141,7 +154,8 @@ describe("T3 OAuth and durable sends", () => {
       epoch: "new",
       tokens: { access_token: "b", token_type: "Bearer" },
     });
-    expect((await delivery.send("Decision", "decision-2")).messageId).toBe("m");
+    const response1 = await delivery.send("Decision", "decision-2");
+    expect(response1.messageId).toBe("m");
   });
   test("the worker's MCP client reads the token per request and reopens a session the server dropped after a new login", async () => {
     let accepted = "token-a";
@@ -150,7 +164,7 @@ describe("T3 OAuth and durable sends", () => {
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      async fetch(request) {
+      async fetch(request): Promise<Response> {
         if (request.method !== "POST") {
           return new Response(null, {
             status: request.method === "DELETE" ? 200 : 405,
@@ -163,7 +177,7 @@ describe("T3 OAuth and durable sends", () => {
         if (token !== accepted) {
           return new Response("Unauthorized", { status: 401 });
         }
-        const rpc = (await request.json()) as { id?: number; method: string };
+        const rpc = requireRecord(await request.json());
         const session = request.headers.get("mcp-session-id");
         if (rpc.method === "initialize") {
           const id = crypto.randomUUID();
@@ -182,7 +196,7 @@ describe("T3 OAuth and durable sends", () => {
           );
         }
         // A session belongs to the grant that opened it.
-        if (!session || sessions.get(session) !== token) {
+        if (!hasValue(session) || sessions.get(session) !== token) {
           return new Response("Session not found", { status: 404 });
         }
         if (rpc.id === undefined) {
@@ -220,7 +234,7 @@ describe("T3 OAuth and durable sends", () => {
       expect(seen).toEqual(["token-a", "token-b"]);
       await client.close();
     } finally {
-      server.stop(true);
+      await server.stop(true);
     }
   });
   test("OAuth callback refuses a wrong state and finishes the PKCE exchange", async () => {
@@ -230,7 +244,7 @@ describe("T3 OAuth and durable sends", () => {
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      async fetch(request) {
+      async fetch(request): Promise<Response> {
         const origin = `http://127.0.0.1:${server.port}`;
         const url = new URL(request.url);
         if (url.pathname === "/.well-known/oauth-protected-resource/mcp") {
@@ -254,7 +268,7 @@ describe("T3 OAuth and durable sends", () => {
         if (url.pathname === "/register") {
           return Response.json(
             {
-              ...((await request.json()) as Record<string, unknown>),
+              ...requireRecord(await request.json()),
               client_id: "client-a",
             },
             { status: 201 }
@@ -265,7 +279,8 @@ describe("T3 OAuth and durable sends", () => {
           expect(form.get("grant_type")).toBe("authorization_code");
           expect(form.get("code_verifier")).toBeString();
           tokenExchanges += 1;
-          expect((await fetch(callbackUrl!)).status).toBe(403);
+          const response2 = await fetch(required(callbackUrl));
+          expect(response2.status).toBe(403);
           return Response.json({
             access_token: "test-access",
             token_type: "Bearer",
@@ -286,29 +301,30 @@ describe("T3 OAuth and durable sends", () => {
         store,
         async (authorization) => {
           const callback = new URL(
-            authorization.searchParams.get("redirect_uri")!
+            required(authorization.searchParams.get("redirect_uri"))
           );
           callback.searchParams.set("state", "wrong");
           callback.searchParams.set("code", "test-code");
-          expect((await fetch(callback)).status).toBe(403);
+          const response = await fetch(callback);
+          expect(response.status).toBe(403);
           expect(tokenExchanges).toBe(0);
           callback.searchParams.set(
             "state",
-            authorization.searchParams.get("state")!
+            required(authorization.searchParams.get("state"))
           );
           callbackUrl = callback;
           confirmation = fetch(callback);
         },
         10_000
       );
-      const response = await confirmation!;
+      const response = await required(confirmation);
       expect(response.status).toBe(200);
       expect(await response.text()).toContain("Plannotator connected to T3");
       expect(tokenExchanges).toBe(1);
       expect(store.token()).toBe("test-access");
-      expect(statSync(store.path).mode & 0o777).toBe(0o600);
+      expect(statSync(store.path).mode % 0o1000).toBe(0o600);
     } finally {
-      server.stop(true);
+      await server.stop(true);
     }
   });
 });

@@ -15,6 +15,12 @@ import {
   registerProviderFactory,
   createProvider,
 } from "./provider.ts";
+import { resolveSDKModel } from "./providers/claude-agent-sdk.ts";
+import {
+  classifyRpcMessage,
+  mapApprovalRequest,
+  mapCodexAppServerEvent,
+} from "./providers/codex-app-server.ts";
 import {
   buildWindowsCommandScriptSpawnCommand,
   killWindowsProcessTree,
@@ -22,7 +28,14 @@ import {
   resolveWindowsCommandShim,
   shouldSpawnViaShell,
 } from "./providers/command-path.ts";
+import { mapOpenCodeEvent } from "./providers/opencode-sdk.ts";
+// ---------------------------------------------------------------------------
+// Helpers — mock provider/session for testing
+// ---------------------------------------------------------------------------
+import { mapPiEvent } from "./providers/pi-sdk.ts";
+import { requireRecord, records, rejection, required } from "./required.ts";
 import { SessionManager } from "./session-manager.ts";
+import { inOrder } from "./types.ts";
 import type {
   AIProvider,
   AISession,
@@ -30,10 +43,6 @@ import type {
   AIContext,
   CreateSessionOptions,
 } from "./types.ts";
-
-// ---------------------------------------------------------------------------
-// Helpers — mock provider/session for testing
-// ---------------------------------------------------------------------------
 
 const mockSession = (
   id: string,
@@ -70,15 +79,21 @@ let sessionCounter = 0;
 const mockProvider = (name = "mock"): AIProvider => ({
   name,
   capabilities: { fork: true, resume: true, streaming: true, tools: false },
-  async createSession(opts) {
-    return mockSession(`session-${++sessionCounter}`, null);
+  async createSession() {
+    sessionCounter += 1;
+    return await Promise.resolve(
+      mockSession(`session-${sessionCounter}`, null)
+    );
   },
   async forkSession(opts) {
     const { parent } = opts.context;
-    return mockSession(`forked-${++sessionCounter}`, parent?.sessionId ?? null);
+    sessionCounter += 1;
+    return await Promise.resolve(
+      mockSession(`forked-${sessionCounter}`, parent?.sessionId ?? null)
+    );
   },
   async resumeSession(sessionId) {
-    return mockSession(sessionId, null);
+    return await Promise.resolve(mockSession(sessionId, null));
   },
   dispose() {},
 });
@@ -86,10 +101,8 @@ const mockProvider = (name = "mock"): AIProvider => ({
 describe("createBestEffortOnce", () => {
   test("coalesces concurrent calls and caches completion", async () => {
     let calls = 0;
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { resolve: release, promise: gate }: PromiseWithResolvers<void> =
+      Promise.withResolvers();
     const initialize = createBestEffortOnce(async () => {
       calls += 1;
       await gate;
@@ -108,13 +121,15 @@ describe("createBestEffortOnce", () => {
     let calls = 0;
     const failing = async () => {
       calls += 1;
-      throw new Error("discovery failed");
+      return await Promise.reject(new Error("discovery failed"));
     };
 
     // Within the cooldown a broken tool is not re-spawned on every call…
     const cooled = createBestEffortOnce(failing, 60_000);
-    await expect(cooled()).resolves.toBeUndefined();
-    await expect(cooled()).resolves.toBeUndefined();
+    const first: Promise<unknown> = cooled();
+    expect(await first).toBeUndefined();
+    const second: Promise<unknown> = cooled();
+    expect(await second).toBeUndefined();
     expect(calls).toBe(1);
 
     // …but a failure never pins the fallback for the life of the process.
@@ -256,8 +271,8 @@ describe("SessionManager", () => {
 
     expect(sm.size).toBe(2);
     const list = sm.list();
-    expect(list[0].session.id).toBe("s2");
-    expect(list[1].session.id).toBe("s1");
+    expect(required(list[0]).session.id).toBe("s2");
+    expect(required(list[1]).session.id).toBe("s1");
   });
 
   test("get returns entry by ID", () => {
@@ -270,14 +285,12 @@ describe("SessionManager", () => {
   test("touch updates lastActiveAt", async () => {
     const sm = new SessionManager();
     sm.track(mockSession("s1"), "plan-review");
-    const before = sm.get("s1")!.lastActiveAt;
+    const before = required(sm.get("s1")).lastActiveAt;
 
-    await new Promise((r) => {
-      setTimeout(r, 10);
-    });
+    await Bun.sleep(10);
     sm.touch("s1");
 
-    expect(sm.get("s1")!.lastActiveAt).toBeGreaterThan(before);
+    expect(required(sm.get("s1")).lastActiveAt).toBeGreaterThan(before);
   });
 
   test("remove removes entry", () => {
@@ -296,7 +309,10 @@ describe("SessionManager", () => {
 
     const forks = sm.forksOf("parent-123");
     expect(forks.length).toBe(2);
-    expect(forks.map((f) => f.session.id).sort()).toEqual(["fork1", "fork2"]);
+    expect(forks.map((f) => f.session.id).toSorted()).toEqual([
+      "fork1",
+      "fork2",
+    ]);
   });
 
   test("evicts oldest idle session when maxSessions reached", () => {
@@ -337,7 +353,7 @@ describe("SessionManager", () => {
     sm.track(session, "plan-review");
 
     expect(session.onIdResolved).toBeDefined();
-    session.onIdResolved!("temp-id", "real-id");
+    required(session.onIdResolved)("temp-id", "real-id");
 
     // Both IDs work
     expect(sm.get("real-id")).toBeDefined();
@@ -599,8 +615,9 @@ describe("ProviderRegistry", () => {
   });
 
   test("createProvider via factory (does not auto-register)", async () => {
-    registerProviderFactory("test-factory", async (config) =>
-      mockProvider(config.type)
+    registerProviderFactory(
+      "test-factory",
+      async (config) => await Promise.resolve(mockProvider(config.type))
     );
 
     const provider = await createProvider({ type: "test-factory" });
@@ -612,29 +629,28 @@ describe("ProviderRegistry", () => {
   });
 
   test("createProvider throws for unknown type", async () => {
-    await expect(createProvider({ type: "unknown-xyz" })).rejects.toThrow(
+    expect(await rejection(createProvider({ type: "unknown-xyz" }))).toThrow(
       "No AI provider factory"
     );
   });
 });
+const setup = () => {
+  const reg = new ProviderRegistry();
+  const sm = new SessionManager();
+  const endpoints = createAIEndpoints({ registry: reg, sessionManager: sm });
+  return { reg, sm, endpoints };
+};
 
 // ---------------------------------------------------------------------------
 // AI endpoints
 // ---------------------------------------------------------------------------
 
 describe("AI endpoints", () => {
-  const setup = () => {
-    const reg = new ProviderRegistry();
-    const sm = new SessionManager();
-    const endpoints = createAIEndpoints({ registry: reg, sessionManager: sm });
-    return { reg, sm, endpoints };
-  };
-
   test("canonical path list matches the runtime endpoint map", () => {
     const { endpoints } = setup();
 
-    expect([...AI_ENDPOINT_PATHS].sort()).toEqual(
-      Object.keys(endpoints).sort()
+    expect<string[]>([...AI_ENDPOINT_PATHS].toSorted()).toEqual(
+      Object.keys(endpoints).toSorted()
     );
   });
 
@@ -644,7 +660,7 @@ describe("AI endpoints", () => {
     const res = await endpoints["/api/ai/capabilities"](
       new Request("http://localhost/api/ai/capabilities")
     );
-    const data = await res.json();
+    const data = requireRecord(await res.json());
     expect(data.available).toBe(false);
     expect(data.defaultProvider).toBeNull();
   });
@@ -656,13 +672,15 @@ describe("AI endpoints", () => {
     const res = await endpoints["/api/ai/capabilities"](
       new Request("http://localhost/api/ai/capabilities")
     );
-    const data = await res.json();
+    const data = requireRecord(await res.json());
     expect(data.available).toBe(true);
     expect(data.defaultProvider).toBe("mock");
-    expect(data.providers.length).toBe(1);
-    expect(data.providers[0].id).toBe("mock");
-    expect(data.providers[0].name).toBe("mock");
-    expect(data.providers[0].capabilities.fork).toBe(true);
+    expect(records(data.providers).length).toBe(1);
+    expect(required(records(data.providers)[0]).id).toBe("mock");
+    expect(required(records(data.providers)[0]).name).toBe("mock");
+    expect(
+      requireRecord(required(records(data.providers)[0]).capabilities).fork
+    ).toBe(true);
   });
 
   test("capabilities does not activate providers", async () => {
@@ -673,7 +691,7 @@ describe("AI endpoints", () => {
     const endpoints = createAIEndpoints({
       registry: reg,
       sessionManager: sm,
-      beforeProviderSession: async () => {
+      beforeProviderSession: () => {
         activated = true;
       },
     });
@@ -698,7 +716,7 @@ describe("AI endpoints", () => {
     const endpoints = createAIEndpoints({
       registry: reg,
       sessionManager: sm,
-      beforeProviderSession: async (providerId) => {
+      beforeProviderSession: (providerId) => {
         activations.push(providerId);
         provider.models = [
           { id: "discovered-model", label: "Discovered", default: true },
@@ -709,11 +727,11 @@ describe("AI endpoints", () => {
     const res = await endpoints["/api/ai/capabilities"](
       new Request("http://localhost/api/ai/capabilities?activate=codex")
     );
-    const data = await res.json();
+    const data = requireRecord(await res.json());
 
     expect(res.status).toBe(200);
     expect(activations).toEqual(["codex"]);
-    expect(data.providers[0].models).toEqual([
+    expect(required(records(data.providers)[0]).models).toEqual([
       { id: "discovered-model", label: "Discovered", default: true },
     ]);
   });
@@ -726,7 +744,7 @@ describe("AI endpoints", () => {
     const endpoints = createAIEndpoints({
       registry: reg,
       sessionManager: sm,
-      beforeProviderSession: async () => {
+      beforeProviderSession: () => {
         activated = true;
       },
     });
@@ -742,14 +760,12 @@ describe("AI endpoints", () => {
   test("capabilities waits for pending provider discovery", async () => {
     const reg = new ProviderRegistry();
     const sm = new SessionManager();
-    const provider = mockProvider("pi-sdk") as AIProvider & {
-      models?: { id: string; label: string; default?: boolean }[];
-    };
+    const provider = { ...mockProvider("pi-sdk") };
     reg.register(provider);
     const endpoints = createAIEndpoints({
       registry: reg,
       sessionManager: sm,
-      beforeCapabilities: async () => {
+      beforeCapabilities: () => {
         provider.models = [
           { id: "pi/model", label: "Pi Model", default: true },
         ];
@@ -759,8 +775,8 @@ describe("AI endpoints", () => {
     const res = await endpoints["/api/ai/capabilities"](
       new Request("http://localhost/api/ai/capabilities")
     );
-    const data = await res.json();
-    expect(data.providers[0].models).toEqual([
+    const data = requireRecord(await res.json());
+    expect(required(records(data.providers)[0]).models).toEqual([
       { id: "pi/model", label: "Pi Model", default: true },
     ]);
   });
@@ -773,9 +789,9 @@ describe("AI endpoints", () => {
     const res = await endpoints["/api/ai/capabilities"](
       new Request("http://localhost/api/ai/capabilities")
     );
-    const data = await res.json();
-    expect(data.providers.length).toBe(2);
-    const ids = data.providers.map((p: { id: string }) => p.id);
+    const data = requireRecord(await res.json());
+    expect(records(data.providers).length).toBe(2);
+    const ids = records(data.providers).map((p) => p.id);
     expect(ids).toContain("claude-1");
     expect(ids).toContain("oc-1");
   });
@@ -787,7 +803,7 @@ describe("AI endpoints", () => {
     const res = await endpoints["/api/ai/capabilities"](
       new Request("http://localhost/api/ai/capabilities")
     );
-    const data = await res.json();
+    const data = requireRecord(await res.json());
     // Should return the instance ID "claude-fast", not the type name "claude-agent-sdk"
     expect(data.defaultProvider).toBe("claude-fast");
   });
@@ -806,7 +822,7 @@ describe("AI endpoints", () => {
         }),
       })
     );
-    const createData = (await createRes.json()) as { sessionId: string };
+    const createData = requireRecord(await createRes.json());
     expect(createData.sessionId).toBeDefined();
     expect(sm.size).toBe(1);
 
@@ -856,7 +872,10 @@ describe("AI endpoints", () => {
         ...mockProvider("codex-sdk"),
         async createSession() {
           events.push("create");
-          return mockSession(`session-${++sessionCounter}`, null);
+          sessionCounter += 1;
+          return await Promise.resolve(
+            mockSession(`session-${sessionCounter}`, null)
+          );
         },
       },
       "codex"
@@ -864,7 +883,7 @@ describe("AI endpoints", () => {
     const endpoints = createAIEndpoints({
       registry: reg,
       sessionManager: sm,
-      beforeProviderSession: async (providerId) => {
+      beforeProviderSession: (providerId) => {
         events.push(`activate:${providerId}`);
       },
     });
@@ -893,14 +912,17 @@ describe("AI endpoints", () => {
       models: [{ id: "static-model", label: "Static", default: true }],
       async createSession(options: CreateSessionOptions) {
         createdModel = options.model;
-        return mockSession(`session-${++sessionCounter}`, null);
+        sessionCounter += 1;
+        return await Promise.resolve(
+          mockSession(`session-${sessionCounter}`, null)
+        );
       },
     };
     reg.register(provider, "codex");
     const endpoints = createAIEndpoints({
       registry: reg,
       sessionManager: sm,
-      beforeProviderSession: async () => {
+      beforeProviderSession: () => {
         provider.models = [
           { id: "discovered-model", label: "Discovered", default: true },
         ];
@@ -932,17 +954,20 @@ describe("AI endpoints", () => {
       models: [{ id: "static-model", label: "Static", default: true }],
       async createSession(options: CreateSessionOptions) {
         createdModel = options.model;
-        return mockSession(`session-${++sessionCounter}`, null);
+        sessionCounter += 1;
+        return await Promise.resolve(
+          mockSession(`session-${sessionCounter}`, null)
+        );
       },
     };
     reg.register(provider, "codex");
     const endpoints = createAIEndpoints({
       registry: reg,
       sessionManager: sm,
-      beforeProviderSession: async () => {
+      beforeProviderSession: () => {
         provider.models = [
           { id: "discovered-default", label: "Default", default: true },
-          { id: "discovered-alt", label: "Alt" },
+          { id: "discovered-alt", label: "Alt", default: false },
         ];
       },
     });
@@ -972,14 +997,17 @@ describe("AI endpoints", () => {
       models: [{ id: "static-model", label: "Static", default: true }],
       async createSession(options: CreateSessionOptions) {
         createdModels.push(options.model);
-        return mockSession(`session-${++sessionCounter}`, null);
+        sessionCounter += 1;
+        return await Promise.resolve(
+          mockSession(`session-${sessionCounter}`, null)
+        );
       },
     };
     reg.register(provider, "codex");
     const endpoints = createAIEndpoints({
       registry: reg,
       sessionManager: sm,
-      beforeProviderSession: async () => {
+      beforeProviderSession: () => {
         provider.models = [
           { id: "discovered-model", label: "Discovered", default: true },
         ];
@@ -989,7 +1017,7 @@ describe("AI endpoints", () => {
     // Two sessions with the stale pre-discovery fallback id: the second one
     // runs after activation already happened, and must not pin the stale id
     // just because it no longer matches the pre-activation default.
-    for (let i = 0; i < 2; i += 1) {
+    for await (const _attempt of inOrder([1, 2])) {
       const res = await endpoints["/api/ai/session"](
         new Request("http://localhost/api/ai/session", {
           method: "POST",
@@ -1015,7 +1043,10 @@ describe("AI endpoints", () => {
       ...mockProvider("mock"),
       async createSession(options: CreateSessionOptions) {
         createdModel = options.model;
-        return mockSession(`session-${++sessionCounter}`, null);
+        sessionCounter += 1;
+        return await Promise.resolve(
+          mockSession(`session-${sessionCounter}`, null)
+        );
       },
     });
 
@@ -1053,18 +1084,21 @@ describe("AI endpoints", () => {
         ],
         async createSession(options: CreateSessionOptions) {
           efforts.push(options.reasoningEffort);
-          return mockSession(`session-${++sessionCounter}`, null);
+          sessionCounter += 1;
+          return await Promise.resolve(
+            mockSession(`session-${sessionCounter}`, null)
+          );
         },
       },
       "claude"
     );
     const endpoints = createAIEndpoints({ registry: reg, sessionManager: sm });
 
-    for (const [model, reasoningEffort] of [
+    for await (const [model, reasoningEffort] of inOrder([
       ["sonnet", "high"],
       ["sonnet", "ultra"],
       ["haiku", "high"],
-    ]) {
+    ])) {
       const res = await endpoints["/api/ai/session"](
         new Request("http://localhost/api/ai/session", {
           method: "POST",
@@ -1087,12 +1121,15 @@ describe("AI endpoints", () => {
 
   test("session creation clamps client-supplied cost controls", async () => {
     const { reg, endpoints } = setup();
-    let seenOptions: { maxTurns?: number; maxBudgetUsd?: number } | null = null;
+    const seenOptions: { maxTurns?: number; maxBudgetUsd?: number }[] = [];
     reg.register({
       ...mockProvider("mock"),
       async createSession(opts) {
-        seenOptions = opts;
-        return mockSession(`session-${++sessionCounter}`, null);
+        seenOptions.push(opts);
+        sessionCounter += 1;
+        return await Promise.resolve(
+          mockSession(`session-${sessionCounter}`, null)
+        );
       },
     });
 
@@ -1109,8 +1146,8 @@ describe("AI endpoints", () => {
     );
 
     expect(createRes.status).toBe(200);
-    expect(seenOptions?.maxTurns).toBe(99);
-    expect(seenOptions?.maxBudgetUsd).toBe(5);
+    expect(seenOptions.at(-1)?.maxTurns).toBe(99);
+    expect(seenOptions.at(-1)?.maxBudgetUsd).toBe(5);
   });
 
   test("session creation fails for unknown provider ID", async () => {
@@ -1128,7 +1165,7 @@ describe("AI endpoints", () => {
       })
     );
     expect(createRes.status).toBe(503);
-    const data = await createRes.json();
+    const data = requireRecord(await createRes.json());
     expect(data.error).toContain("nonexistent");
   });
 
@@ -1145,7 +1182,7 @@ describe("AI endpoints", () => {
         }),
       })
     );
-    const { sessionId } = (await createRes.json()) as { sessionId: string };
+    const { sessionId } = requireRecord(await createRes.json());
 
     const queryRes = await endpoints["/api/ai/query"](
       new Request("http://localhost/api/ai/query", {
@@ -1180,7 +1217,7 @@ describe("AI endpoints", () => {
         }),
       })
     );
-    const { sessionId } = (await createRes.json()) as { sessionId: string };
+    const { sessionId } = requireRecord(await createRes.json());
 
     // First query should set the label
     await endpoints["/api/ai/query"](
@@ -1194,6 +1231,9 @@ describe("AI endpoints", () => {
       })
     );
 
+    if (typeof sessionId !== "string") {
+      throw new TypeError("Expected a session id");
+    }
     const entry = sm.get(sessionId);
     expect(entry?.label).toBe("Why did we choose this approach?");
   });
@@ -1211,7 +1251,7 @@ describe("AI endpoints", () => {
         }),
       })
     );
-    const { sessionId } = (await createRes.json()) as { sessionId: string };
+    const { sessionId } = requireRecord(await createRes.json());
 
     const abortRes = await endpoints["/api/ai/abort"](
       new Request("http://localhost/api/ai/abort", {
@@ -1220,7 +1260,7 @@ describe("AI endpoints", () => {
         body: JSON.stringify({ sessionId }),
       })
     );
-    const abortData = (await abortRes.json()) as { ok: boolean };
+    const abortData = requireRecord(await abortRes.json());
     expect(abortData.ok).toBe(true);
   });
 
@@ -1250,7 +1290,7 @@ describe("AI endpoints", () => {
     const listRes = await endpoints["/api/ai/sessions"](
       new Request("http://localhost/api/ai/sessions")
     );
-    const sessions = (await listRes.json()) as { mode: string }[];
+    const sessions = records(await listRes.json());
     expect(sessions.length).toBe(2);
   });
 });
@@ -1258,8 +1298,6 @@ describe("AI endpoints", () => {
 // ---------------------------------------------------------------------------
 // Claude Agent SDK — Bedrock/Vertex model resolution
 // ---------------------------------------------------------------------------
-
-import { resolveSDKModel } from "./providers/claude-agent-sdk.ts";
 
 describe("resolveSDKModel", () => {
   const SONNET_ARN =
@@ -1360,12 +1398,6 @@ describe("resolveSDKModel", () => {
 // Codex app-server provider — JSON-RPC classification + event mapping
 // ---------------------------------------------------------------------------
 
-import {
-  classifyRpcMessage,
-  mapApprovalRequest,
-  mapCodexAppServerEvent,
-} from "./providers/codex-app-server.ts";
-
 describe("classifyRpcMessage", () => {
   test("a message with id + result is a response", () => {
     expect(classifyRpcMessage({ id: 7, result: { ok: true } })).toEqual({
@@ -1465,10 +1497,11 @@ describe("mapCodexAppServerEvent", () => {
       "thr-1"
     );
     expect(result.length).toBe(1);
-    expect(result[0].type).toBe("tool_result");
-    if (result[0].type === "tool_result") {
-      expect(result[0].result).toContain("file.txt");
-      expect(result[0].result).toContain("[exit code: 0]");
+    expect(required(result[0]).type).toBe("tool_result");
+    const first = required(result[0]);
+    if (first.type === "tool_result") {
+      expect(first.result).toContain("file.txt");
+      expect(first.result).toContain("[exit code: 0]");
     }
   });
 
@@ -1534,9 +1567,10 @@ describe("mapCodexAppServerEvent", () => {
       { method: "process_exited", params: {} },
       "thr-1"
     );
-    expect(result[0].type).toBe("error");
-    if (result[0].type === "error") {
-      expect(result[0].code).toBe("provider_error");
+    expect(required(result[0]).type).toBe("error");
+    const first = required(result[0]);
+    if (first.type === "error") {
+      expect(first.code).toBe("provider_error");
     }
   });
 
@@ -1555,7 +1589,7 @@ describe("mapCodexAppServerEvent", () => {
       "thr-1"
     );
     expect(result.length).toBe(1);
-    expect(result[0].type).toBe("unknown");
+    expect(required(result[0]).type).toBe("unknown");
   });
 });
 
@@ -1626,11 +1660,11 @@ describe("Multi-provider endpoints", () => {
     const res = await endpoints["/api/ai/capabilities"](
       new Request("http://localhost/api/ai/capabilities")
     );
-    const data = await res.json();
+    const data = requireRecord(await res.json());
 
     expect(data.available).toBe(true);
-    expect(data.providers.length).toBe(2);
-    const ids = data.providers.map((p: { id: string }) => p.id);
+    expect(records(data.providers).length).toBe(2);
+    const ids = records(data.providers).map((p) => p.id);
     expect(ids).toContain("claude");
     expect(ids).toContain("codex");
     // Default is first registered
@@ -1657,7 +1691,7 @@ describe("Multi-provider endpoints", () => {
       })
     );
     expect(res.status).toBe(200);
-    const data = (await res.json()) as { sessionId: string };
+    const data = requireRecord(await res.json());
     expect(data.sessionId).toBeDefined();
   });
 });
@@ -1696,8 +1730,6 @@ describe("buildEffectivePrompt", () => {
 // ---------------------------------------------------------------------------
 // mapPiEvent
 // ---------------------------------------------------------------------------
-
-import { mapPiEvent } from "./providers/pi-sdk.ts";
 
 describe("mapPiEvent", () => {
   const SESSION_ID = "pi-session-123";
@@ -1794,6 +1826,25 @@ describe("mapPiEvent", () => {
         type: "error",
         error: "OpenAI API error (429): quota exceeded",
         code: "pi_request_error",
+      },
+    ]);
+  });
+
+  test("Pi uses the error fallback when the tool produced no result", () => {
+    const result = mapPiEvent(
+      {
+        type: "tool_execution_end",
+        toolCallId: "tc_1",
+        isError: true,
+        result: null,
+      },
+      SESSION_ID
+    );
+    expect(result).toEqual([
+      {
+        type: "tool_result",
+        toolUseId: "tc_1",
+        result: "[Error] Tool execution failed",
       },
     ]);
   });
@@ -1943,8 +1994,6 @@ describe("mapPiEvent", () => {
 // OpenCode event mapping
 // ---------------------------------------------------------------------------
 
-import { mapOpenCodeEvent } from "./providers/opencode-sdk.ts";
-
 describe("mapOpenCodeEvent", () => {
   const SESSION_ID = "oc_session_1";
 
@@ -1973,6 +2022,22 @@ describe("mapOpenCodeEvent", () => {
       SESSION_ID
     );
     expect(result).toEqual([]);
+  });
+
+  test("OpenCode uses the part ID and an unknown name when a running tool omits both fields", () => {
+    const messages = mapOpenCodeEvent(
+      "message.part.updated",
+      { part: { id: "part_1", type: "tool", state: { status: "running" } } },
+      SESSION_ID
+    );
+    expect(messages).toEqual([
+      {
+        type: "tool_use",
+        toolName: "unknown",
+        toolInput: {},
+        toolUseId: "part_1",
+      },
+    ]);
   });
 
   test("message.part.updated with running tool maps to tool_use", () => {

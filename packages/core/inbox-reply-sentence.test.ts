@@ -8,24 +8,40 @@ import {
   INBOX_STILL_OPEN_LINE,
 } from "./inbox-questions";
 import type { InboxQuestionRecord } from "./inbox-types";
+import { required } from "./project.ts";
 import type { QuestionAnswer } from "./question-block";
 
-const question = (key: string, settled = false): InboxQuestionRecord =>
-  ({
-    key,
-    position: Number(key.slice(1)),
-    kind: "single",
-    prompt: `Question ${key}`,
-    parsed: {
-      line: 2,
-      suggested_text: null,
-      aliases: [null, null],
-      choices: [
-        { label: "Yes", recommended: false, settled },
-        { label: "No", recommended: false, settled: false },
-      ],
-    },
-  }) as unknown as InboxQuestionRecord;
+const question = (key: string, settled = false): InboxQuestionRecord => ({
+  id: key,
+  project_id: "p",
+  message_id: "m",
+  decision_on_answer: false,
+  stopped: null,
+  holds_up: [],
+  asked_by_agent_id: null,
+  answer: null,
+  revision: 0,
+  sent_revision: 0,
+  picked_by: null,
+  picked_at: null,
+  sent_reply_id: null,
+  decision_id: null,
+  key,
+  position: Number(key.slice(1)),
+  kind: "single",
+  prompt: `Question ${key}`,
+  parsed: {
+    context: null,
+    recommendation: null,
+    line: 2,
+    suggested_text: null,
+    aliases: [null, null],
+    choices: [
+      { label: "Yes", description: null, recommended: false, settled },
+      { label: "No", description: null, recommended: false, settled: false },
+    ],
+  },
+});
 
 const answer = (
   key: string,
@@ -46,11 +62,13 @@ const body = (questions: InboxQuestionRecord[], sent: QuestionAnswer[]) => {
     earlier: [],
     words: undefined,
   });
-  const first = text.split("\n")[0];
+  const [first] = text.split("\n");
   const sectionAnswered = Number(
-    /(\d+) of \d+ questions? answered/u.exec(text)?.[1]
+    /(?<answered>\d+) of \d+ questions? answered/u.exec(text)?.[1]
   );
-  const sentenceAnswered = Number(/^Answered (\d+)/u.exec(first)?.[1] ?? 0);
+  const sentenceAnswered = Number(
+    /^Answered (?<answered>\d+)/u.exec(first ?? "")?.[1] ?? 0
+  );
   return { first, sectionAnswered, sentenceAnswered };
 };
 
@@ -126,20 +144,20 @@ describe("the reply sentence", () => {
       const r = body(questions, sent);
       expect(r.sentenceAnswered).toBe(r.sectionAnswered);
       if (r.sectionAnswered === 0) {
-        expect(r.first.startsWith("Answered")).toBe(false);
+        expect(required(r.first).startsWith("Answered")).toBe(false);
       }
     });
   }
 });
+const open = (key: string): InboxQuestionRecord => ({
+  ...question(key),
+  answer: null,
+  revision: 0,
+  sent_revision: 0,
+  superseded_by: null,
+});
 
 describe("a reply that answers nothing (approval inbox-words-only-reply)", () => {
-  const open = (key: string): InboxQuestionRecord => ({
-    ...question(key),
-    answer: null,
-    revision: 0,
-    sent_revision: 0,
-    superseded_by: null,
-  });
   test("the words, then the still-open line; no first line, no answers section", () => {
     const text = composeInboxReplyBody({
       questions: [open("q0"), open("q1")],
@@ -150,13 +168,15 @@ describe("a reply that answers nothing (approval inbox-words-only-reply)", () =>
     expect(text).toBe(
       "Later.\n\nNo questions answered yet; all 2 are still open. Don't re-ask them; the person will answer in the Inbox."
     );
-    expect(INBOX_STILL_OPEN_LINE.test(text.split("\n\n")[1])).toBe(true);
+    expect(INBOX_STILL_OPEN_LINE.test(required(text.split("\n\n")[1]))).toBe(
+      true
+    );
   });
   test("a superseded question is not counted; with none left open there is no line", () => {
     const gone = {
       ...open("q1"),
       superseded_by: { message_id: "msg_x", key: null },
-    } as unknown as InboxQuestionRecord;
+    };
     expect(
       composeInboxReplyBody({
         questions: [open("q0"), gone],

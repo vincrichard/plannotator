@@ -1,3 +1,4 @@
+import { required } from "./project.ts";
 /** The hunks of one file's unified diff, as lines that can be quoted, searched or applied. Pure. */
 
 export interface PatchHunk {
@@ -21,9 +22,9 @@ export interface PatchHunk {
 
 /** Outside a hunk: the line a commit starts with in `git format-patch`, `git log -p` and `git log -p --oneline`. Ids may be cut to four digits. */
 export const COMMIT_HEADER =
-  /^(?:(From|commit) [0-9a-f]{4,64}\b|[0-9a-f]{4,64} \S)/mu;
+  /^(?:(?<marker>From|commit) [0-9a-f]{4,64}\b|[0-9a-f]{4,64} \S)/mu;
 /** Outside a hunk: the next commit, or a mail's signature. */
-const NEXT_COMMIT = new RegExp(`${COMMIT_HEADER.source}|^(?:From |-- $)`, "m");
+const NEXT_COMMIT = new RegExp(`${COMMIT_HEADER.source}|^(?:From |-- $)`, "mu");
 
 /**
  * Reads each hunk by the line counts in its header, and nothing once the next
@@ -34,11 +35,12 @@ export const parsePatchHunks = (filePatch: string): PatchHunk[] => {
   const hunks: PatchHunk[] = [];
   const lines = filePatch.split("\n");
   for (let i = 0; i < lines.length; i += 1) {
-    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(
-      lines[i]!
-    );
+    const header =
+      /^@@ -(?<oldStart>\d+)(?:,(?<oldCount>\d+))? \+(?<newStart>\d+)(?:,(?<newCount>\d+))? @@/u.exec(
+        required(lines[i])
+      );
     if (!header) {
-      if (NEXT_COMMIT.test(lines[i]!)) {
+      if (NEXT_COMMIT.test(required(lines[i]))) {
         break;
       }
       continue;
@@ -59,7 +61,7 @@ export const parsePatchHunks = (filePatch: string): PatchHunk[] => {
     const newCount = Number(header[4] ?? 1);
     let last = "";
     for (; i + 1 < lines.length; i += 1) {
-      const line = lines[i + 1]!;
+      const line = required(lines[i + 1]);
       if (line.startsWith("\\")) {
         if (last !== "+") {
           hunk.oldNoEol = true;
@@ -158,7 +160,7 @@ class ShownText {
   constructor(runs: LineRun[]) {
     const pieces: Piece[] = [];
     let end = 1;
-    for (const { start, lines } of [...runs].sort(
+    for (const { start, lines } of [...runs].toSorted(
       (a, b) => a.start - b.start
     )) {
       if (start > end) {
@@ -179,42 +181,47 @@ class ShownText {
   }
 
   /** Puts `lines` where `old` was, from the (0-based) line `from`; false when what is shown there is something else. */
-  replace(from: number, old: string[], lines: string[]): boolean {
+  replace(offset: number, old: string[], lines: string[]): boolean {
+    let from = offset;
     let b = 0;
-    for (; from > this.blocks[b]!.count; b += 1) {
-      from -= this.blocks[b]!.count;
+    for (; from > required(this.blocks[b]).count; b += 1) {
+      from -= required(this.blocks[b]).count;
     }
-    const block = this.blocks[b]!;
+    const block = required(this.blocks[b]);
     let i = 0;
-    for (; from > 0 && from >= block.pieces[i]!.count; i += 1) {
-      from -= block.pieces[i]!.count;
+    for (; from > 0 && from >= required(block.pieces[i]).count; i += 1) {
+      from -= required(block.pieces[i]).count;
     }
     if (from > 0) {
-      const piece = block.pieces[i]!;
+      const piece = required(block.pieces[i]);
       block.pieces.splice(
-        i++,
+        i,
         1,
         { ...piece, count: from },
         { ...piece, at: piece.at + from, count: piece.count - from }
       );
+      i += 1;
     }
 
-    for (let done = 0, next = b, first = i; done < old.length;) {
-      const { pieces } = this.blocks[next]!;
+    for (let done = 0, first = i, next = b; done < old.length;) {
+      const { pieces } = required(this.blocks[next]);
       let gone = first;
       for (; gone < pieces.length && done < old.length; gone += 1) {
-        const piece = pieces[gone]!;
+        const piece = required(pieces[gone]);
         const count = Math.min(piece.count, old.length - done);
         // A `git diff -w` context line may come from either version.
         for (let n = 0; piece.lines && n < count; n += 1) {
           if (
-            !isSameIgnoringSpace(piece.lines[piece.at + n]!, old[done + n]!)
+            !isSameIgnoringSpace(
+              required(piece.lines[piece.at + n]),
+              required(old[done + n])
+            )
           ) {
             return false;
           }
         }
         done += count;
-        this.blocks[next]!.count -= count;
+        required(this.blocks[next]).count -= count;
         if (count === piece.count) {
           continue;
         }
@@ -256,7 +263,7 @@ class ShownText {
             runs.push((open = { start, lines: [] }));
           }
           for (let n = 0; n < count; n += 1) {
-            open.lines.push(lines[at + n]!);
+            open.lines.push(required(lines[at + n]));
           }
         } else {
           open = undefined;
@@ -284,10 +291,11 @@ export const carryLines = (changes: PatchHunk[][]): LineRun[] => {
   let text: ShownText | undefined;
   for (const hunks of changes) {
     text ??= new ShownText(shown);
+    const current = text;
     if (
       areInOrder(hunks) &&
       hunks.every((hunk) =>
-        text!.replace(
+        current.replace(
           firstLine(hunk.newStart, hunk.new) - 1,
           hunk.old,
           hunk.new
@@ -305,7 +313,7 @@ export const carryLines = (changes: PatchHunk[][]): LineRun[] => {
 };
 
 /** Numbers that do not add up hide a change the patch does not show. */
-function areInOrder(hunks: PatchHunk[]): boolean {
+const areInOrder = (hunks: PatchHunk[]): boolean => {
   let end = 1;
   let shift = 0;
   return hunks.every((hunk) => {
@@ -318,7 +326,7 @@ function areInOrder(hunks: PatchHunk[]): boolean {
     end = from + hunk.old.length;
     return fits;
   });
-}
+};
 
 const isSameIgnoringSpace = (a: string, b: string) =>
   a === b || withoutSpace(a) === withoutSpace(b);
@@ -355,50 +363,60 @@ export const applyPatchHunks = (
     ) {
       return null;
     }
-    let at = start;
-    for (const row of hunk.rows) {
-      if (row.startsWith("+")) {
-        continue;
+    const matchesRows = () => {
+      let at = start;
+      for (const row of hunk.rows) {
+        if (row.startsWith("+")) {
+          continue;
+        }
+        const line = required(lines[at]);
+        at += 1;
+        const text = row.slice(1);
+        if (
+          line !== text &&
+          !(
+            ignoreContextSpace &&
+            row.startsWith(" ") &&
+            withoutSpace(line) === withoutSpace(text)
+          )
+        ) {
+          return null;
+        }
       }
-      const line = lines[at++]!;
-      const text = row.slice(1);
-      if (
-        line !== text &&
-        !(
-          ignoreContextSpace &&
-          row.startsWith(" ") &&
-          withoutSpace(line) === withoutSpace(text)
-        )
-      ) {
-        return null;
-      }
+      return true;
+    };
+    if (!matchesRows()) {
+      return null;
     }
     starts.push(start);
     end = start + hunk.old.length;
     shift += hunk.new.length - hunk.old.length;
   }
 
-  const result: string[] = [];
-  let at = 0;
-  for (const [i, hunk] of hunks.entries()) {
-    for (; at < starts[i]!; at += 1) {
-      result.push(lines[at]!);
+  const writeResult = () => {
+    const result: string[] = [];
+    let at = 0;
+    for (const [i, hunk] of hunks.entries()) {
+      for (; at < required(starts[i]); at += 1) {
+        result.push(required(lines[at]));
+      }
+      for (const line of hunk.new) {
+        result.push(line);
+      }
+      at += hunk.old.length;
     }
-    for (const line of hunk.new) {
-      result.push(line);
+    for (; at < lines.length; at += 1) {
+      result.push(required(lines[at]));
     }
-    at += hunk.old.length;
-  }
-  for (; at < lines.length; at += 1) {
-    result.push(lines[at]!);
-  }
-  const last = hunks.at(-1);
-  if (last?.newNoEol && !last.oldNoEol) {
-    result.pop();
-  } else if (last?.oldNoEol && !last.newNoEol) {
-    result.push("");
-  }
-  return result;
+    const last = hunks.at(-1);
+    if (last?.newNoEol === true && !last.oldNoEol) {
+      result.pop();
+    } else if (last?.oldNoEol === true && !last.newNoEol) {
+      result.push("");
+    }
+    return result;
+  };
+  return writeResult();
 };
 
 /**
@@ -421,11 +439,13 @@ export const isPatchResultIgnoringSpace = (
   const lines = after.split("\n");
   return hunks.every((hunk) => {
     let at = hunk.newStart - 1;
-    return hunk.rows.every(
-      (row) =>
-        row.startsWith("-") ||
-        lines[at++] === row.slice(1) ||
-        row.startsWith(" ")
-    );
+    return hunk.rows.every((row) => {
+      if (row.startsWith("-")) {
+        return true;
+      }
+      const line = lines[at];
+      at += 1;
+      return line === row.slice(1) || row.startsWith(" ");
+    });
   });
 };

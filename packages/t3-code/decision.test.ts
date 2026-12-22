@@ -7,12 +7,13 @@ import type { HostResultRecord } from "../../apps/hook/hooks/mod/delivery";
 import { t3Decision } from "./decision";
 import type { T3HostResult } from "./decision";
 
+type SharedResult = HostResultRecord & T3HostResult;
 const directory = "/data/t3-code/env/threads/thread/reviews/pn-abc123";
 const overflowPath = `${directory}/feedback.md`;
 const target = "/repo/notes.md";
 
 const both = (
-  record: T3HostResult,
+  record: SharedResult,
   kind: "annotate" | "review" | "last",
   options: { gate?: boolean } = {}
 ) => {
@@ -21,15 +22,15 @@ const both = (
     subject: "notes.md",
     sessionId: "pn-abc123",
     target,
-    gate: options.gate,
+    ...(options.gate === undefined ? {} : { gate: options.gate }),
     directory,
   });
-  const mod = deliveryFor(record as HostResultRecord, {
+  const mod = deliveryFor(record, {
     subject: "notes.md",
     sessionId: "pn-abc123",
     overflowPath,
     target,
-    deliverApproval: options.gate,
+    ...(options.gate === undefined ? {} : { deliverApproval: options.gate }),
   });
   return { t3, mod };
 };
@@ -37,7 +38,7 @@ const both = (
 describe("T3 decision messages match the Claude Code mod's", () => {
   const cases: [
     string,
-    T3HostResult,
+    SharedResult,
     "annotate" | "review" | "last",
     { gate?: boolean }?,
   ][] = [

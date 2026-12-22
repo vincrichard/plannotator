@@ -1,3 +1,6 @@
+import { writeFileSync } from "node:fs";
+
+import { fromCallback, hasValue } from "../types.ts";
 /**
  * Test-only child entry for pi-stdio-failure.test.ts (#1378).
  *
@@ -17,15 +20,12 @@
  * (file whose contents select the fake's behavior). Prints one JSON line of
  * results on stdout, then exits 0.
  */
-
-import { writeFileSync } from "node:fs";
-
 import type { AIMessage } from "../types.ts";
 import { PiProcessNode, PiSDKNodeProvider } from "./pi-sdk-node.ts";
 
 const fakePi = process.env.FAKE_PI;
 const modeFile = process.env.FAKE_PI_MODE_FILE;
-if (!fakePi || !modeFile) {
+if (!hasValue(fakePi) || !hasValue(modeFile)) {
   throw new Error("FAKE_PI and FAKE_PI_MODE_FILE are required");
 }
 
@@ -35,12 +35,12 @@ const setMode = (mode: string) => {
 };
 
 /** Resolve once the fake has announced itself on stdout. */
-const waitForEvent = (
+const waitForEvent = async (
   proc: PiProcessNode,
   type: string,
   timeoutMs = 10_000
-): Promise<void> =>
-  new Promise((resolve, reject) => {
+): Promise<void> => {
+  await fromCallback((resolve, reject) => {
     const timer = setTimeout(() => {
       off();
       reject(new Error(`timed out waiting for ${type}`));
@@ -53,6 +53,7 @@ const waitForEvent = (
       }
     });
   });
+};
 
 const collect = async (
   iter: AsyncIterable<AIMessage>,
@@ -147,7 +148,7 @@ const results: Record<string, unknown> = {};
   const failed = await collect(session.query("hello"));
   results.sessionFailedMessages = failed.map((m) => ({
     type: m.type,
-    code: (m as { code?: string }).code,
+    code: "code" in m ? m.code : undefined,
   }));
 
   setMode("echo");

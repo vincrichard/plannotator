@@ -45,13 +45,7 @@ export type AgentTerminalCapability =
       message?: string;
     };
 
-export type AnnotateAgentTerminalMode =
-  | "annotate"
-  | "annotate-last"
-  | "annotate-folder"
-  | "annotate-bundle"
-  | string
-  | undefined;
+export type AnnotateAgentTerminalMode = string | undefined;
 
 export const supportsAnnotateAgentTerminalMode = (
   mode: AnnotateAgentTerminalMode

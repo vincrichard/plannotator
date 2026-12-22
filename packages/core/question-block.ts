@@ -1,3 +1,12 @@
+import {
+  DIRECTIVE_OPEN_RE,
+  codeFenceCloseIndex,
+  directiveCloseIndex,
+  htmlBlockEndAt,
+  resolveReferenceLinks,
+  scanDisplayMath,
+  splitFrontmatter,
+} from "./markdown-structure";
 /**
  * `:::question` directive blocks: a question an agent embeds in a markdown
  * document, rendered by `@plannotator/ui` as answer controls in place.
@@ -71,17 +80,9 @@
  *   `Replaces:` line ("Replaces: q-learning with PPO") is ordinary prose. It
  *   does not change the question key.
  */
-
-import {
-  DIRECTIVE_OPEN_RE,
-  codeFenceCloseIndex,
-  directiveCloseIndex,
-  htmlBlockEndAt,
-  resolveReferenceLinks,
-  scanDisplayMath,
-  splitFrontmatter,
-} from "./markdown-structure";
 import type { TagCloseIndex } from "./markdown-structure";
+import { requireRecord, hasValue } from "./project.ts";
+import { fnvHex } from "./source-line";
 import { sliceText } from "./text-cut";
 
 export const QUESTION_DIRECTIVE_KINDS = [
@@ -95,7 +96,7 @@ export const isQuestionDirectiveKind = (
   kind: string | undefined | null
 ): kind is QuestionDirectiveKind =>
   typeof kind === "string" &&
-  (QUESTION_DIRECTIVE_KINDS as readonly string[]).includes(kind);
+  QUESTION_DIRECTIVE_KINDS.some((candidate) => candidate === kind);
 
 /** How a question is answered. */
 export type QuestionKind = "single" | "multi" | "text";
@@ -169,17 +170,18 @@ export const MAX_QUESTION_OTHER_CHARS = 2000;
 export const MAX_QUESTION_TEXT_CHARS = 4000;
 export const MAX_QUESTION_NOTE_CHARS = 2000;
 
-const CHOICE_RE = /^\s*(?:[-*+]|\d{1,3}[.)])\s+\[([ xX])\]\s+(.*)$/u;
-const PLAIN_BULLET_RE = /^\s*[-*+]\s+(.*)$/u;
+const CHOICE_RE =
+  /^\s*(?:[-*+]|\d{1,3}[.)])\s+\[(?<checked>[ xX])\]\s+(?<label>.*)$/u;
+const PLAIN_BULLET_RE = /^\s*[-*+]\s+(?<label>.*)$/u;
 const RECOMMENDED_RE =
-  /^\s*(?:[*_]{1,2})?(?:recommended|recommendation)(?:[*_]{1,2})?\s*:\s*(?:[*_]{1,2})?\s*(.*)$/iu;
-const ARROW_RE = /^\s*(?:➡️|➡|->|=>|→)\s*(.*)$/u;
+  /^\s*(?:[*_]{1,2})?(?:recommended|recommendation)(?:[*_]{1,2})?\s*:\s*(?:[*_]{1,2})?\s*(?<recommendation>.*)$/iu;
+const ARROW_RE = /^\s*(?:➡️|➡|->|=>|→)\s*(?<text>.*)$/u;
 const LABEL_DESC_SEP_RE = /\s+(?:—|–|-)\s+/u;
 // At the start of the line (no indentation), so an indented line under a
 // choice stays that choice's continuation.
-const DECISION_RE = /^decision\s*:\s*(.*?)\s*$/iu;
+const DECISION_RE = /^decision\s*:\s*(?<decision>.*?)\s*$/iu;
 const DECISION_FLAG_RE = /^when answered\.?$/iu;
-const DECISION_LINK_RE = /^\[([^\]]+)\]\((\S+)\)\.?$/u;
+const DECISION_LINK_RE = /^\[(?<text>[^\]]+)\]\((?<url>\S+)\)\.?$/u;
 // `Replaces: msg_…/q-…` anywhere in the block (leading whitespace aside):
 // read only when every token is an id (a message id, optionally with its
 // question key, or a bare key), so a prose line that happens to start with
@@ -188,7 +190,7 @@ const REPLACES_KEY = String.raw`q-[0-9a-f]{8}(?:-\d{1,3})?`;
 const REPLACES_TOKEN = String.raw`(?:msg_[0-9A-HJKMNP-TV-Z]{26}(?:/${REPLACES_KEY})?|${REPLACES_KEY})\.?`;
 const REPLACES_RE = new RegExp(
   String.raw`^\s*replaces\s*:\s*(${REPLACES_TOKEN}(?:[\s,;]+${REPLACES_TOKEN})*)[\s,;]*$`,
-  "i"
+  "iu"
 );
 // A line (leading whitespace aside) that opens a block of its own (list item, heading,
 // quote, fence, directive, table row, HTML, rule) ends a plain bullet instead
@@ -246,8 +248,8 @@ const indentWidth = (line: string): number => {
 /** The decision link a `Decision:` value names, or null when the value is not
  *  exactly one markdown link to an absolute http(s) URL. */
 const parseDecisionLink = (value: string): QuestionDecisionLink | null => {
-  const m = value.match(DECISION_LINK_RE);
-  if (!m?.[1] || !m[2]) {
+  const m = DECISION_LINK_RE.exec(value);
+  if (!hasValue(m?.[1]) || !hasValue(m[2])) {
     return null;
   }
   const statement = m[1].trim();
@@ -271,8 +273,8 @@ const splitLabel = (raw: string): { label: string; description?: string } => {
   if (idx === -1) {
     return { label: raw.trim() };
   }
-  const sep = raw.slice(idx).match(LABEL_DESC_SEP_RE)?.[0];
-  if (!sep) {
+  const sep = LABEL_DESC_SEP_RE.exec(raw.slice(idx))?.[0];
+  if (!hasValue(sep)) {
     return { label: raw.trim() };
   }
   const description = raw.slice(idx + sep.length).trim();
@@ -283,7 +285,7 @@ const splitLabel = (raw: string): { label: string; description?: string } => {
 };
 
 // `**` only: `__init__: …` names a Python method, not a bold lead.
-const BOLD_LEAD_RE = /^\*\*(.+?)\*\*(.*)$/su;
+const BOLD_LEAD_RE = /^\*\*(?<lead>.+?)\*\*(?<rest>.*)$/su;
 
 /** A choice written as a bold name and then prose (`**One per session:**
  *  "ramos · cloud-3", …`): the bold name is the label and the rest the
@@ -293,12 +295,12 @@ const BOLD_LEAD_RE = /^\*\*(.+?)\*\*(.*)$/su;
 const splitBoldLead = (
   raw: string
 ): { label: string; description: string } | null => {
-  const m = raw.trim().match(BOLD_LEAD_RE);
-  if (!m?.[1] || m[2] === undefined) {
+  const m = BOLD_LEAD_RE.exec(raw.trim());
+  if (!hasValue(m?.[1]) || m[2] === undefined) {
     return null;
   }
   const inner = m[1].trim();
-  const rest = m[2];
+  const rest = m.at(2) ?? "";
   if (
     !/[:.?!]$/u.test(inner) &&
     !/^\s*[:,;—–]/u.test(rest) &&
@@ -328,13 +330,11 @@ const capChoiceLabel = (split: {
     return split;
   }
   const head = label.slice(0, MAX_QUESTION_CHOICE_LABEL_CHARS);
-  const sentence = head.match(/^.+?[.!?]["'”’)\]]?(?=\s)/u);
+  const sentence = /^.+?[.!?]["'”’)\]]?(?=\s)/u.exec(head);
   const space = head.lastIndexOf(" ");
-  const at = sentence
-    ? sentence[0].length
-    : space > 0
-      ? space
-      : MAX_QUESTION_CHOICE_LABEL_CHARS;
+  const at =
+    sentence?.[0].length ??
+    (space > 0 ? space : MAX_QUESTION_CHOICE_LABEL_CHARS);
   const tail = label.slice(at).trim();
   const desc = [tail, description].filter(Boolean).join(" — ");
   return {
@@ -376,14 +376,14 @@ const plainBulletSplits = (
   for (let changed = true; changed;) {
     changed = false;
     const owners = new Map<string, number[]>();
-    pick.forEach((p, i) => {
+    for (const [i, p] of pick.entries()) {
       const choice = options[i]?.[p];
       if (!choice) {
-        return;
+        continue;
       }
       const key = normalizeQuestionText(choice.label);
       owners.set(key, [...(owners.get(key) ?? []), i]);
-    });
+    }
     for (const group of owners.values()) {
       if (group.length < 2) {
         continue;
@@ -426,14 +426,8 @@ export const normalizeQuestionText = (value: string): string =>
     .toLowerCase();
 
 /** FNV-1a 32-bit, as 8 hex chars. Deterministic and sync in every runtime. */
-const hash8 = (value: string): string => {
-  let h = 0x81_1c_9d_c5;
-  for (let i = 0; i < value.length; i += 1) {
-    h ^= value.charCodeAt(i);
-    h = Math.imul(h, 0x01_00_01_93);
-  }
-  return (h >>> 0).toString(16).padStart(8, "0");
-};
+const hash8 = (value: string): string =>
+  fnvHex(value, 0x81_1c_9d_c5, 0x01_00_01_93);
 
 /** `q-` + hash8(kind + "\n" + normalized prompt). Stable across plan versions
  *  while the prompt is unchanged and independent of block ids; a reworded
@@ -479,9 +473,9 @@ const matchRecommendation = (
   // reasons) name a choice by their lead.
   for (const lead of [
     splitBoldLead(text)?.label,
-    text.match(/^.+?[.!?](?=\s)/u)?.[0],
+    /^.+?[.!?](?=\s)/u.exec(text)?.[0],
   ]) {
-    const hit = lead ? match(lead) : -1;
+    const hit = hasValue(lead) ? match(lead) : -1;
     if (hit !== -1) {
       return [hit];
     }
@@ -493,10 +487,10 @@ const matchRecommendation = (
     if (!plainBullets) {
       return -1;
     }
-    const token = candidate
-      .replace(/^[*_]+/u, "")
-      .match(/^([A-Za-z]|\d{1,2})[.)]\s/u)?.[1];
-    if (!token) {
+    const token = /^(?<token>[A-Za-z]|\d{1,2})[.)]\s/u.exec(
+      candidate.replace(/^[*_]+/u, "")
+    )?.[1];
+    if (!hasValue(token)) {
       return -1;
     }
     const hits = choices.flatMap((c, i) => {
@@ -521,8 +515,8 @@ const matchRecommendation = (
         if (hit !== -1) {
           return hit;
         }
-        const head = match(splitLabel(p).label);
-        return head === -1 ? letteredHit(p) : head;
+        const labelHit = match(splitLabel(p).label);
+        return labelHit === -1 ? letteredHit(p) : labelHit;
       });
       if (hits.every((h) => h !== -1)) {
         return [...new Set(hits)];
@@ -538,9 +532,18 @@ const matchRecommendation = (
  * question (wrong kind, no prompt, oversized body): the renderer then shows
  * the ordinary directive callout. Never throws.
  */
+const decisionFields = (
+  link: QuestionDecisionLink | undefined,
+  flag: boolean
+) => {
+  if (link) {
+    return { decision: link };
+  }
+  return flag ? { decisionOnAnswer: true as const } : {};
+};
 export const parseQuestionBlock = (
   directiveKind: string | undefined,
-  body: string
+  body: unknown
 ): ParsedQuestion | null => {
   if (!isQuestionDirectiveKind(directiveKind)) {
     return null;
@@ -594,39 +597,21 @@ export const parseQuestionBlock = (
     contextLines.push(line);
   };
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (line === undefined) {
-      continue;
-    }
-    if (line.trim() === "") {
-      lastChoice = -1;
-      if (openBullet) {
-        openBullet.afterBlank = true;
-      }
-      recommendationOpen = false;
-      if (
-        contextLines.length > 0 &&
-        contextLines[contextLines.length - 1] !== ""
-      ) {
-        pushContext("");
-      }
-      continue;
-    }
+  const readChoice = (line: string): boolean => {
     const choice =
-      directiveKind === "question-text" ? null : line.match(CHOICE_RE);
+      directiveKind === "question-text" ? null : CHOICE_RE.exec(line);
     if (choice && choice[1] !== undefined && choice[2] !== undefined) {
       if (choices.length >= MAX_QUESTION_CHOICES) {
-        continue;
+        return true;
       }
       const raw = choice[2].trim();
       const { label, description } = splitLabel(raw);
       if (!label) {
-        continue;
+        return true;
       }
       choices.push({
         label,
-        ...(description ? { description } : {}),
+        ...(hasValue(description) ? { description } : {}),
         settled: choice[1].toLowerCase() === "x",
         recommended: false,
       });
@@ -634,10 +619,13 @@ export const parseQuestionBlock = (
       lastChoice = choices.length - 1;
       openBullet = null;
       recommendationOpen = false;
-      continue;
+      return true;
     }
+    return false;
+  };
+  const readDirective = (line: string): boolean => {
     const replacesLine = line.match(REPLACES_RE);
-    if (replacesLine?.[1]) {
+    if (hasValue(replacesLine?.[1])) {
       for (const raw of replacesLine[1].split(/[\s,;]+/u)) {
         const token = raw.replace(/\.$/u, "");
         if (token && !replaces.includes(token)) {
@@ -647,34 +635,32 @@ export const parseQuestionBlock = (
       lastChoice = -1;
       openBullet = null;
       recommendationOpen = false;
-      continue;
+      return true;
     }
-    const rec = line.match(RECOMMENDED_RE) ?? line.match(ARROW_RE);
+    const rec = RECOMMENDED_RE.exec(line) ?? ARROW_RE.exec(line);
     if (rec && rec[1] !== undefined) {
       const text = rec[1].replace(/[*_]{1,2}$/u, "").trim();
       if (text) {
-        recommendation = recommendationWrapped = text;
+        recommendation = text;
+        recommendationWrapped = text;
         recommendationWrapIndices = [];
       }
       recommendationOpen = !!text;
       lastChoice = -1;
       openBullet = null;
-      continue;
+      return true;
     }
-    if (!prompt) {
-      // A heading marker on the prompt line (`### Which…?`) is dropped.
-      prompt = line.trim().replace(/^#{1,6}\s+/u, "");
-      promptLine = i;
-      continue;
-    }
-    const decisionLine = line.match(DECISION_RE);
+    return false;
+  };
+  const readDecision = (line: string): boolean => {
+    const decisionLine = DECISION_RE.exec(line);
     if (decisionLine && decisionLine[1] !== undefined) {
       if (!decisionFlag && DECISION_FLAG_RE.test(decisionLine[1])) {
         decisionFlag = true;
         lastChoice = -1;
         openBullet = null;
         recommendationOpen = false;
-        continue;
+        return true;
       }
       const link = decision ? null : parseDecisionLink(decisionLine[1]);
       if (link) {
@@ -682,12 +668,15 @@ export const parseQuestionBlock = (
         lastChoice = -1;
         openBullet = null;
         recommendationOpen = false;
-        continue;
+        return true;
       }
     }
+    return false;
+  };
+  const readContinuation = (line: string): boolean => {
     if (recommendationOpen) {
       if (
-        recommendationWrapped &&
+        hasValue(recommendationWrapped) &&
         isRecommendationWrap(recommendationWrapped, line)
       ) {
         recommendationWrapped = `${recommendationWrapped} ${line
@@ -696,7 +685,7 @@ export const parseQuestionBlock = (
           .trim()}`;
         recommendationWrapIndices.push(contextLines.length);
         pushContext(line.trimEnd());
-        continue;
+        return true;
       }
       recommendationOpen = false;
     }
@@ -705,17 +694,18 @@ export const parseQuestionBlock = (
       const c = choices[lastChoice];
       if (c) {
         const extra = line.trim();
-        if (c.description) {
-          c.description = `${c.description} ${extra}`;
-        } else {
-          c.description = extra;
-        }
+        c.description = hasValue(c.description)
+          ? `${c.description} ${extra}`
+          : extra;
         raws[lastChoice] = `${raws[lastChoice] ?? ""} ${extra}`;
       }
-      continue;
+      return true;
     }
+    return false;
+  };
+  const readBullet = (line: string) => {
     lastChoice = -1;
-    const bullet = line.match(PLAIN_BULLET_RE);
+    const bullet = PLAIN_BULLET_RE.exec(line);
     if (openBullet && !bullet) {
       // Indentation is compared with the bullet's own content column, never
       // with zero: a question inside a list item has every body line indented.
@@ -731,11 +721,11 @@ export const parseQuestionBlock = (
         }
         openBullet.afterBlank = false;
         pushContext(line.trimEnd());
-        continue;
+        return;
       }
     }
     openBullet = null;
-    if (bullet?.[1]?.trim()) {
+    if (hasValue(bullet?.[1]?.trim())) {
       plainBullets.push({
         text: bullet[1].trim(),
         first: bullet[1].trim(),
@@ -749,6 +739,34 @@ export const parseQuestionBlock = (
       };
     }
     pushContext(line.trimEnd());
+  };
+  const readLine = (line: string, i: number) => {
+    if (line.trim() === "") {
+      lastChoice = -1;
+      if (openBullet) {
+        openBullet.afterBlank = true;
+      }
+      recommendationOpen = false;
+      if (contextLines.length > 0 && contextLines.at(-1) !== "") {
+        pushContext("");
+      }
+      return;
+    }
+    if (readChoice(line) || readDirective(line)) {
+      return;
+    }
+    if (!prompt) {
+      // A heading marker on the prompt line (`### Which…?`) is dropped.
+      prompt = line.trim().replace(/^#{1,6}\s+/u, "");
+      promptLine = i;
+      return;
+    }
+    if (!readDecision(line) && !readContinuation(line)) {
+      readBullet(line);
+    }
+  };
+  for (const [i, line] of lines.entries()) {
+    readLine(line, i);
   }
 
   if (!prompt) {
@@ -760,86 +778,92 @@ export const parseQuestionBlock = (
     choices.length === 0 &&
     directiveKind !== "question-text" &&
     plainBullets.length > 0;
-  if (choicesArePlainBullets) {
-    const bullets = plainBullets.slice(0, MAX_QUESTION_CHOICES);
-    const { splits, names } = plainBulletSplits(bullets);
-    bullets.forEach((bullet, i) => {
-      const split = splits[i];
-      if (!split?.label) {
-        return;
+  const finalizeChoices = () => {
+    if (choicesArePlainBullets) {
+      const bullets = plainBullets.slice(0, MAX_QUESTION_CHOICES);
+      const { splits, names } = plainBulletSplits(bullets);
+      for (const [i, bullet] of bullets.entries()) {
+        const split = splits[i];
+        if (!hasValue(split?.label)) {
+          continue;
+        }
+        const { label, description } = split;
+        const bulletNames = names[i] ?? [];
+        const aliases = [...new Set([bullet.text, ...bulletNames])].filter(
+          (name) =>
+            name.length > 0 &&
+            normalizeQuestionText(name) !== normalizeQuestionText(label)
+        );
+        choices.push({
+          label,
+          ...(hasValue(description) ? { description } : {}),
+          ...(aliases.length > 0 ? { aliases } : {}),
+          settled: false,
+          recommended: false,
+        });
+        raws.push(bullet.text);
+        choiceNames.push(bulletNames);
+        for (const index of bullet.contextIndices) {
+          dropContext.add(index);
+        }
       }
-      const { label, description } = split;
-      const bulletNames = names[i] ?? [];
-      const aliases = [...new Set([bullet.text, ...bulletNames])].filter(
-        (name) =>
-          name && normalizeQuestionText(name) !== normalizeQuestionText(label)
-      );
-      choices.push({
-        label,
-        ...(description ? { description } : {}),
-        ...(aliases.length > 0 ? { aliases } : {}),
-        settled: false,
-        recommended: false,
-      });
-      raws.push(bullet.text);
-      choiceNames.push(bulletNames);
-      for (const index of bullet.contextIndices) {
-        dropContext.add(index);
-      }
-    });
-  }
-  for (const index of recommendationWrapIndices) {
-    dropContext.add(index);
-  }
-  for (let i = contextLines.length - 1; i >= 0; i -= 1) {
-    if (dropContext.has(i)) {
-      contextLines.splice(i, 1);
     }
-  }
+    for (const index of recommendationWrapIndices) {
+      dropContext.add(index);
+    }
+    for (let i = contextLines.length - 1; i >= 0; i -= 1) {
+      if (dropContext.has(i)) {
+        contextLines.splice(i, 1);
+      }
+    }
+  };
+  finalizeChoices();
 
-  const kind: QuestionKind =
-    choices.length === 0 || directiveKind === "question-text"
-      ? "text"
-      : directiveKind === "question-multi"
-        ? "multi"
-        : "single";
+  let kind: QuestionKind =
+    directiveKind === "question-multi" ? "multi" : "single";
+  if (choices.length === 0 || directiveKind === "question-text") {
+    kind = "text";
+  }
 
   let suggestedText: string | undefined;
-  if (recommendation) {
-    const wrapped = recommendationWrapped ?? recommendation;
-    let hits: number[] = [];
-    if (kind !== "text") {
-      hits = matchRecommendation(
-        recommendation,
-        raws,
-        choices,
-        kind === "multi",
-        choiceNames,
-        choicesArePlainBullets
-      );
-      if (hits.length === 0 && wrapped !== recommendation) {
+  const applyRecommendation = () => {
+    if (hasValue(recommendation)) {
+      const wrapped = recommendationWrapped ?? recommendation;
+      let hits: number[] = [];
+      if (kind !== "text") {
         hits = matchRecommendation(
-          wrapped,
+          recommendation,
           raws,
           choices,
           kind === "multi",
           choiceNames,
           choicesArePlainBullets
         );
-      }
-    }
-    if (hits.length > 0) {
-      for (const hit of hits) {
-        const choice = choices[hit];
-        if (choice) {
-          choice.recommended = true;
+        if (hits.length === 0 && wrapped !== recommendation) {
+          hits = matchRecommendation(
+            wrapped,
+            raws,
+            choices,
+            kind === "multi",
+            choiceNames,
+            choicesArePlainBullets
+          );
         }
       }
-    } else {
-      suggestedText = wrapped;
+      if (hits.length > 0) {
+        for (const hit of hits) {
+          const choice = choices[hit];
+          if (choice) {
+            choice.recommended = true;
+          }
+        }
+      } else {
+        suggestedText = wrapped;
+      }
+      recommendation = wrapped;
     }
-    recommendation = wrapped;
-  }
+  };
+  applyRecommendation();
 
   // Context keeps each line's indentation (a nested list, a wrapped list item,
   // a code fence), less the indentation every line shares, so it renders as
@@ -861,14 +885,10 @@ export const parseQuestionBlock = (
     promptLine,
     context,
     choices: kind === "text" ? [] : choices,
-    ...(recommendation ? { recommendation } : {}),
-    ...(suggestedText ? { suggestedText } : {}),
+    ...(hasValue(recommendation) ? { recommendation } : {}),
+    ...(hasValue(suggestedText) ? { suggestedText } : {}),
     key: questionKey(kind, prompt),
-    ...(decision
-      ? { decision }
-      : decisionFlag
-        ? { decisionOnAnswer: true as const }
-        : {}),
+    ...decisionFields(decision, decisionFlag),
     ...(replaces.length > 0 ? { replaces } : {}),
   };
 };
@@ -998,11 +1018,9 @@ export const findQuestionBlocks = (
       i = codeFenceCloseIndex(lines, i);
       continue;
     }
-    const mathDelimiter = trimmed.startsWith("$$")
-      ? "$$"
-      : trimmed.startsWith("\\[")
-        ? "\\["
-        : null;
+    const mathDelimiter = (["$$", "\\["] as const).find((marker) =>
+      trimmed.startsWith(marker)
+    );
     const math = mathDelimiter
       ? scanDisplayMath(lines, i, mathDelimiter)
       : null;
@@ -1016,7 +1034,7 @@ export const findQuestionBlocks = (
       continue;
     }
     const directiveOpen = trimmed.match(DIRECTIVE_OPEN_RE);
-    if (directiveOpen?.[1]) {
+    if (hasValue(directiveOpen?.[1])) {
       const close = directiveCloseIndex(lines, i);
       const kind = directiveOpen[1].toLowerCase();
       if (isQuestionDirectiveKind(kind)) {
@@ -1091,11 +1109,51 @@ export const capQuestionPrompt = (prompt: string): string =>
  * for anything malformed. Every reader of `questionAnswer` goes through it,
  * so a row from an older or foreign writer can never throw in a renderer.
  */
-export const parseQuestionAnswer = (value: unknown): QuestionAnswer | null => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+const validOptionalFields = (v: Record<string, unknown>) => {
+  for (const field of ["other", "text", "note"] as const) {
+    if (v[field] !== undefined && typeof v[field] !== "string") {
+      return null;
+    }
+  }
+  if (v.skipped !== undefined && typeof v.skipped !== "boolean") {
     return null;
   }
-  const v = value as Record<string, unknown>;
+  if (v.by_reply !== undefined && typeof v.by_reply !== "boolean") {
+    return null;
+  }
+  if (
+    v.sourceLine !== undefined &&
+    !(
+      typeof v.sourceLine === "number" &&
+      Number.isInteger(v.sourceLine) &&
+      v.sourceLine > 0
+    )
+  ) {
+    return null;
+  }
+  return true;
+};
+const answerDetails = (v: Record<string, unknown>) => {
+  const other =
+    typeof v.other === "string" ? cap(v.other, MAX_QUESTION_OTHER_CHARS) : "";
+  const text =
+    typeof v.text === "string" ? cap(v.text, MAX_QUESTION_TEXT_CHARS) : "";
+  const note =
+    typeof v.note === "string" ? cap(v.note, MAX_QUESTION_NOTE_CHARS) : "";
+  return {
+    ...(other.trim() ? { other } : {}),
+    ...(text.trim() ? { text } : {}),
+    ...(note.trim() ? { note } : {}),
+    ...(v.skipped === true ? { skipped: true } : {}),
+    ...(v.skipped === true && v.by_reply === true ? { by_reply: true } : {}),
+    ...(typeof v.sourceLine === "number" ? { sourceLine: v.sourceLine } : {}),
+  } as const;
+};
+export const parseQuestionAnswer = (value: unknown): QuestionAnswer | null => {
+  if (!hasValue(value) || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const v = requireRecord(value);
   if (v.v !== 1) {
     return null;
   }
@@ -1114,21 +1172,7 @@ export const parseQuestionAnswer = (value: unknown): QuestionAnswer | null => {
   ) {
     return null;
   }
-  for (const field of ["other", "text", "note"] as const) {
-    if (v[field] !== undefined && typeof v[field] !== "string") {
-      return null;
-    }
-  }
-  if (v.skipped !== undefined && typeof v.skipped !== "boolean") {
-    return null;
-  }
-  if (v.by_reply !== undefined && typeof v.by_reply !== "boolean") {
-    return null;
-  }
-  if (
-    v.sourceLine !== undefined &&
-    !(Number.isInteger(v.sourceLine) && (v.sourceLine as number) > 0)
-  ) {
+  if (!validOptionalFields(v)) {
     return null;
   }
 
@@ -1139,26 +1183,17 @@ export const parseQuestionAnswer = (value: unknown): QuestionAnswer | null => {
         .filter(Boolean)
     ),
   ].slice(0, MAX_QUESTION_CHOICES);
-  const other =
-    typeof v.other === "string" ? cap(v.other, MAX_QUESTION_OTHER_CHARS) : "";
-  const text =
-    typeof v.text === "string" ? cap(v.text, MAX_QUESTION_TEXT_CHARS) : "";
-  const note =
-    typeof v.note === "string" ? cap(v.note, MAX_QUESTION_NOTE_CHARS) : "";
   return {
     v: 1,
     key: v.key,
     kind: v.kind,
     prompt: capQuestionPrompt(v.prompt),
     selected,
-    ...(other.trim() ? { other } : {}),
-    ...(text.trim() ? { text } : {}),
-    ...(note.trim() ? { note } : {}),
-    ...(v.skipped === true ? { skipped: true } : {}),
-    ...(v.skipped === true && v.by_reply === true ? { by_reply: true } : {}),
-    ...(typeof v.sourceLine === "number" ? { sourceLine: v.sourceLine } : {}),
+    ...answerDetails(v),
   };
 };
+const only = (hits: number[]): number =>
+  hits.length === 1 ? (hits[0] ?? -1) : -1;
 
 /**
  * The answer with each picked label read against the question's current
@@ -1170,7 +1205,7 @@ export const parseQuestionAnswer = (value: unknown): QuestionAnswer | null => {
  * when nothing maps.
  */
 export const canonicalQuestionAnswer = <A extends QuestionAnswer>(
-  question: Pick<ParsedQuestion, "choices">,
+  question: { choices: readonly Pick<QuestionChoice, "label" | "aliases">[] },
   answer: A
 ): A => {
   if (answer.selected.length === 0) {
@@ -1183,8 +1218,7 @@ export const canonicalQuestionAnswer = <A extends QuestionAnswer>(
   // The one choice a stored label names, or -1 when none or several do: an
   // ambiguous label (two bullets that shared a first line, or names that only
   // differ in case or emphasis) stays as stored rather than picking one.
-  const only = (hits: number[]): number =>
-    hits.length === 1 ? (hits[0] ?? -1) : -1;
+
   // Through 0.28.17 an answer's labels were cut at
   // MAX_QUESTION_CHOICE_LABEL_CHARS: a stored label that is exactly a long
   // label's first 200 characters names that choice. Exact only, never
@@ -1194,7 +1228,7 @@ export const canonicalQuestionAnswer = <A extends QuestionAnswer>(
     only(
       question.choices.flatMap((_, i) => (cutLabels[i] === stored ? [i] : []))
     );
-  const hasAliases = question.choices.some((c) => c.aliases?.length);
+  const hasAliases = question.choices.some((c) => (c.aliases?.length ?? 0) > 0);
   // Answers were capped on validation, so a long alias is matched cut too.
   const names = question.choices.map((c) =>
     (c.aliases ?? []).flatMap((alias) => {
@@ -1205,7 +1239,7 @@ export const canonicalQuestionAnswer = <A extends QuestionAnswer>(
   const exactHit = (stored: string): number =>
     only(
       question.choices.flatMap((_, i) =>
-        names[i]?.includes(stored) ? [i] : []
+        names[i]?.includes(stored) === true ? [i] : []
       )
     );
   const normalizedHit = (stored: string): number => {
@@ -1265,12 +1299,16 @@ export const questionChoicesNeedCanonicalLabels = (
 
 /** A choice was picked, "Other…" was filled, or free text was written. */
 export const isQuestionAnswered = (answer: QuestionAnswer): boolean =>
-  answer.selected.length > 0 || !!answer.other?.trim() || !!answer.text?.trim();
+  answer.selected.length > 0 ||
+  hasValue(answer.other?.trim()) ||
+  hasValue(answer.text?.trim());
 
 /** Nothing worth keeping: not answered, not skipped, no note. The host
  *  removes the answer's annotation when an edit makes it empty. */
 export const isQuestionAnswerEmpty = (answer: QuestionAnswer): boolean =>
-  !isQuestionAnswered(answer) && !answer.skipped && !answer.note?.trim();
+  !isQuestionAnswered(answer) &&
+  !(answer.skipped === true) &&
+  !hasValue(answer.note?.trim());
 
 /** How a question reads to the reviewer: `answered` (a pick, Other or free
  *  text), `skipped`, `settled` (the agent marked a choice `[x]` and the
@@ -1286,7 +1324,7 @@ export const questionStatus = (
   if (answer && isQuestionAnswered(answer)) {
     return "answered";
   }
-  if (answer?.skipped) {
+  if (answer?.skipped === true) {
     return "skipped";
   }
   if (question.choices.some((c) => c.settled)) {
@@ -1323,7 +1361,7 @@ export const recommendedQuestionAnswer = (
   if (labels.length > 0) {
     return { ...rest, selected: labels };
   }
-  if (!question.suggestedText) {
+  if (!hasValue(question.suggestedText)) {
     return null;
   }
   return question.kind === "text"
@@ -1339,13 +1377,13 @@ export const isRecommendedQuestionAnswer = (
 ): boolean => {
   if (answer.kind === "text") {
     return (
-      !!suggestedText &&
-      !!answer.text &&
+      hasValue(suggestedText) &&
+      hasValue(answer.text) &&
       answer.text.trim() === suggestedText.trim()
     );
   }
   if (recommendedLabels.length > 0) {
-    if (answer.other?.trim()) {
+    if (hasValue(answer.other?.trim())) {
       return false;
     }
     const want = new Set(recommendedLabels.map(normalizeQuestionText));
@@ -1353,7 +1391,7 @@ export const isRecommendedQuestionAnswer = (
     return want.size === got.size && [...want].every((l) => got.has(l));
   }
   return (
-    !!suggestedText &&
+    hasValue(suggestedText) &&
     answer.selected.length === 0 &&
     answer.other?.trim() === suggestedText.trim()
   );
@@ -1372,18 +1410,15 @@ export const formatQuestionAnswerText = (answer: QuestionAnswer): string => {
   if (answer.selected.length) {
     parts.push(answer.selected.map(oneLine).join("; "));
   }
-  if (answer.other?.trim()) {
+  if (hasValue(answer.other?.trim())) {
     parts.push(`Other: ${oneLine(answer.other)}`);
   }
-  if (answer.text?.trim()) {
+  if (hasValue(answer.text?.trim())) {
     parts.push(oneLine(answer.text));
   }
-  let out = parts.length
-    ? `Answer: ${parts.join("; ")}`
-    : answer.skipped
-      ? "Skipped"
-      : "";
-  if (answer.note?.trim()) {
+  const unanswered = answer.skipped === true ? "Skipped" : "";
+  let out = parts.length ? `Answer: ${parts.join("; ")}` : unanswered;
+  if (hasValue(answer.note?.trim())) {
     out = out
       ? `${out} — note: ${oneLine(answer.note)}`
       : `Note: ${oneLine(answer.note)}`;
@@ -1400,12 +1435,16 @@ export const formatQuestionAnswerLines = (
   answer: QuestionAnswer,
   opts: { recommended?: boolean; settledLabels?: readonly string[] } = {}
 ): string => {
-  const rec = opts.recommended ? " (your recommendation)" : "";
+  const rec = opts.recommended === true ? " (your recommendation)" : "";
   let out = "";
   // A settled question the reviewer only added a note to: the settled
   // choice stands as the answer, printed with the note.
   const settled = opts.settledLabels ?? [];
-  if (settled.length > 0 && !isQuestionAnswered(answer) && !answer.skipped) {
+  if (
+    settled.length > 0 &&
+    !isQuestionAnswered(answer) &&
+    !(answer.skipped === true)
+  ) {
     const labels = settled.map(oneLine);
     out +=
       labels.length > 1
@@ -1413,22 +1452,23 @@ export const formatQuestionAnswerLines = (
         : `Answer: ${labels[0]} (already settled in the document)\n`;
   }
   const picks = answer.selected.map(oneLine);
-  if (answer.other?.trim()) {
+  if (hasValue(answer.other?.trim())) {
     picks.push(`Other: ${oneLine(answer.other)}`);
   }
-  if (answer.text?.trim()) {
+  if (hasValue(answer.text?.trim())) {
     out += `Answer${rec}:\n> ${answer.text.trim().replaceAll(/\r?\n/gu, "\n> ")}\n`;
   } else if (picks.length > 1) {
     out += `Answer${rec}:\n${picks.map((p) => `- ${p}\n`).join("")}`;
   } else if (picks.length === 1) {
     out += `Answer: ${picks[0]}${rec}\n`;
-  } else if (answer.skipped) {
-    out += answer.by_reply
-      ? "Skipped (not answered in this reply)\n"
-      : "Skipped\n";
+  } else if (answer.skipped === true) {
+    out +=
+      answer.by_reply === true
+        ? "Skipped (not answered in this reply)\n"
+        : "Skipped\n";
   }
   const note = answer.note?.trim();
-  if (note) {
+  if (hasValue(note)) {
     // A multi-line note keeps its line breaks, as a blockquote like free
     // text; a one-line note stays on the `Note:` line.
     out += /\r?\n/u.test(note)
@@ -1467,7 +1507,7 @@ export const questionExportItems = (
     recommendedLabels: question.choices
       .filter((c) => c.recommended)
       .map((c) => c.label),
-    ...(question.suggestedText
+    ...(hasValue(question.suggestedText)
       ? { suggestedText: question.suggestedText }
       : {}),
     settled: question.choices.some((c) => c.settled),
@@ -1507,9 +1547,7 @@ export const formatQuestionAnswersSection = (
     .filter((a) => !isQuestionAnswerEmpty(a))
     .map((a) => {
       const choices = choicesByKey.get(a.key);
-      return choices
-        ? canonicalQuestionAnswer({ choices: choices as QuestionChoice[] }, a)
-        : a;
+      return choices ? canonicalQuestionAnswer({ choices }, a) : a;
     });
   if (reported.length === 0) {
     return "";
@@ -1528,31 +1566,35 @@ export const formatQuestionAnswersSection = (
   // A settled question with only a note (no pick, Other or skip) counts as
   // answered: the settled choice stands.
   const settledStands = (q: QuestionExportItem, a: QuestionAnswer): boolean =>
-    q.settled && !isQuestionAnswered(a) && !a.skipped;
-  const answered = open.filter((q) => {
-    const a = byKey.get(q.key);
-    return a ? isQuestionAnswered(a) || settledStands(q, a) : false;
-  }).length;
+    q.settled && !isQuestionAnswered(a) && !(a.skipped === true);
+  const summary = () => {
+    const answered = open.filter((q) => {
+      const a = byKey.get(q.key);
+      return a ? isQuestionAnswered(a) || settledStands(q, a) : false;
+    }).length;
 
-  let out = `${h} ${QUESTION_ANSWERS_HEADING}\n\n`;
-  out += `${answered} of ${open.length} question${open.length === 1 ? "" : "s"} answered.`;
-  if (settledUntouched > 0) {
-    out += ` ${settledUntouched} already settled in the document ${settledUntouched === 1 ? "was" : "were"} left as is.`;
-  }
-  // The Inbox's Send skips what it left unanswered: say how the agent should read those skips.
-  const byReply = open.filter((q) => {
-    const a = byKey.get(q.key);
-    return (
-      a !== undefined &&
-      a.skipped === true &&
-      a.by_reply === true &&
-      !isQuestionAnswered(a)
-    );
-  }).length;
-  if (byReply > 0) {
-    out += ` ${byReply} ${byReply === 1 ? "was" : "were"} not answered in this reply; treat ${byReply === 1 ? "it" : "them"} as skipped, and ask again if you still need ${byReply === 1 ? "it" : "them"}.`;
-  }
-  out += "\n\n";
+    let out = `${h} ${QUESTION_ANSWERS_HEADING}\n\n`;
+    out += `${answered} of ${open.length} question${open.length === 1 ? "" : "s"} answered.`;
+    if (settledUntouched > 0) {
+      out += ` ${settledUntouched} already settled in the document ${settledUntouched === 1 ? "was" : "were"} left as is.`;
+    }
+    // The Inbox's Send skips what it left unanswered: say how the agent should read those skips.
+    const byReply = open.filter((q) => {
+      const a = byKey.get(q.key);
+      return (
+        a !== undefined &&
+        a.skipped === true &&
+        a.by_reply === true &&
+        !isQuestionAnswered(a)
+      );
+    }).length;
+    if (byReply > 0) {
+      out += ` ${byReply} ${byReply === 1 ? "was" : "were"} not answered in this reply; treat ${byReply === 1 ? "it" : "them"} as skipped, and ask again if you still need ${byReply === 1 ? "it" : "them"}.`;
+    }
+    out += "\n\n";
+    return out;
+  };
+  let out = summary();
 
   const unanswered: QuestionExportItem[] = [];
   const matched = new Set<string>();
@@ -1563,7 +1605,7 @@ export const formatQuestionAnswersSection = (
       continue;
     }
     matched.add(q.key);
-    const where = q.line ? ` (line ${q.line})` : "";
+    const where = hasValue(q.line) ? ` (line ${q.line})` : "";
     out += `${sub} Q${q.number}. ${oneLine(q.prompt)}${where}\n`;
     out += formatQuestionAnswerLines(a, {
       recommended:
@@ -1584,7 +1626,7 @@ export const formatQuestionAnswersSection = (
   if (unanswered.length > 0) {
     out += `${sub} Unanswered\n`;
     for (const q of unanswered) {
-      out += `- Q${q.number}. ${oneLine(q.prompt)}${q.line ? ` (line ${q.line})` : ""}\n`;
+      out += `- Q${q.number}. ${oneLine(q.prompt)}${hasValue(q.line) ? ` (line ${q.line})` : ""}\n`;
     }
     out += "\n";
   }

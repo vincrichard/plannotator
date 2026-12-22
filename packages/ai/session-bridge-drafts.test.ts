@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { createAIEndpoints } from "./endpoints.ts";
 import { ProviderRegistry } from "./provider.ts";
+import { required, requireRecord } from "./required.ts";
 import { runPullSessionBridgeClient } from "./session-bridge-pull-client.ts";
 import { createPullSessionBridge } from "./session-bridge-pull.ts";
 import {
@@ -55,7 +56,8 @@ afterEach(() => {
   }
 });
 
-const setup = (modes = { turn: true, transient: false }) => {
+const defaultModes = { turn: true, transient: false };
+const setup = (modes = defaultModes) => {
   const asks: { req: SessionBridgeAskRequest; sink: SessionBridgeSink }[] = [];
   const bridge: SessionBridge = {
     host: "claude-code",
@@ -81,17 +83,21 @@ const setup = (modes = { turn: true, transient: false }) => {
     new SessionBridgeProvider(pull.bridge, { pollIntervalMs: 5 }),
     SESSION_BRIDGE_PROVIDER_NAME
   );
-  const endpoints = createAIEndpoints({
-    registry,
-    sessionManager: new SessionManager(),
-    authorizeSessionBridgeRequest: (req) => req.headers.get("host") === HOST,
-    pullBridge: pull,
-  }) as Record<string, (req: Request) => Promise<Response>>;
-  const call = (path: string, init: RequestInit = {}) =>
-    endpoints[path](
+  const endpoints: Record<string, (req: Request) => Promise<Response>> =
+    createAIEndpoints({
+      registry,
+      sessionManager: new SessionManager(),
+      authorizeSessionBridgeRequest: (req) => req.headers.get("host") === HOST,
+      pullBridge: pull,
+    });
+  const call = async (path: string, init: RequestInit = {}) =>
+    await required(endpoints[path])(
       new Request(`http://${HOST}${path}`, {
         ...init,
-        headers: { host: HOST, ...(init.headers as Record<string, string>) },
+        headers: {
+          host: HOST,
+          ...Object.fromEntries(new Headers(init.headers)),
+        },
       })
     );
   const controller = new AbortController();
@@ -104,16 +110,15 @@ const setup = (modes = { turn: true, transient: false }) => {
     statusIntervalMs: 10,
     deltaFlushMs: 5,
     maxFailures: 2,
-    fetch: (async (url: string | URL | Request, init?: RequestInit) =>
-      await call(new URL(String(url)).pathname, init ?? {})) as typeof fetch,
+    fetch: async (url, init) => await call(new URL(url).pathname, init),
   });
   cleanups.push(() => {
     controller.abort();
     pull.dispose();
   });
 
-  const post = (path: string, body: unknown) =>
-    call(path, {
+  const post = async (path: string, body: unknown) =>
+    await call(path, {
       method: "POST",
       body: JSON.stringify(body),
       headers: { "Content-Type": "application/json" },
@@ -130,7 +135,7 @@ const setup = (modes = { turn: true, transient: false }) => {
     // drain the SSE answer
     await res.text();
     expect(asks.length).toBe(before + 1);
-    return asks[before].req.text;
+    return required(asks[before]).req.text;
   };
 
   const createSession = async (): Promise<string> => {
@@ -139,7 +144,11 @@ const setup = (modes = { turn: true, transient: false }) => {
       providerId: SESSION_BRIDGE_PROVIDER_NAME,
     });
     expect(res.status).toBe(200);
-    return ((await res.json()) as { sessionId: string }).sessionId;
+    const { sessionId } = requireRecord(await res.json());
+    if (typeof sessionId !== "string") {
+      throw new TypeError("Missing session ID");
+    }
+    return sessionId;
   };
 
   return { ask, createSession };
@@ -225,7 +234,7 @@ describe("Ask this session: draft annotations (#1748)", () => {
     });
     // Only the frame's own end marker is left.
     expect(
-      variant.match(/\[\s*end\s+of\s+(the\s+)?draft\s+annotation/giu)
+      variant.match(/\[\s*end\s+of\s+(?<article>the\s+)?draft\s+annotation/giu)
     ).toHaveLength(1);
     expect(variant.endsWith(`${SESSION_ASK_DRAFTS_END}\n\nq`)).toBe(true);
   });

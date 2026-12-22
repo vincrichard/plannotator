@@ -8,15 +8,19 @@ import {
   openSync,
   closeSync,
 } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import nodePath from "node:path";
 
 import * as z from "zod";
 
 import { connectionKey, privateWrite, T3Credentials } from "./auth";
 import { T3Delivery } from "./delivery";
+import { required, hasValue, attempts, isRecord } from "./required.ts";
 import { T3Reviews } from "./reviews";
 import { T3SessionBridge } from "./session-bridge";
 import { T3Client, T3Thread, pause } from "./t3-client";
+import { validateThreadId } from "./thread";
+
+const { isAbsolute, join } = nodePath;
 
 export interface AdapterOptions {
   endpoint: URL;
@@ -28,6 +32,7 @@ export interface ToolAnswer {
   text: string;
   isError: boolean;
 }
+const answerSchema = z.object({ text: z.string(), isError: z.boolean() });
 const registrySchema = z.object({
   endpoint: z.string(),
   thread: z.string(),
@@ -80,7 +85,7 @@ const readRegistry = (
   }
 };
 
-const request = async (
+const daemonRequest = async (
   registry: Registry,
   path: string,
   body?: unknown
@@ -105,7 +110,10 @@ const healthy = async (registry: Registry | undefined): Promise<boolean> => {
     return false;
   }
   try {
-    const result = (await request(registry, "/health")) as Registry;
+    const result = await daemonRequest(registry, "/health");
+    if (!isRecord(result)) {
+      return false;
+    }
     return (
       result.pid === registry.pid &&
       result.endpoint === registry.endpoint &&
@@ -118,7 +126,7 @@ const healthy = async (registry: Registry | undefined): Promise<boolean> => {
 
 /** The worker was not listening (it exited between the health check and the request): nothing reached it. */
 const notListening = (error: unknown): boolean => {
-  const code = (error as { code?: string } | null)?.code;
+  const code = isRecord(error) ? error.code : undefined;
   return (
     code === "ConnectionRefused" ||
     code === "ECONNREFUSED" ||
@@ -131,30 +139,26 @@ export const callDaemon = async (
   thread: string,
   input: unknown
 ): Promise<ToolAnswer> => {
-  new T3Thread({ call: async () => {} }, thread);
+  validateThreadId(thread);
   try {
-    return (await request(
-      await ensureDaemon(options, thread),
-      "/review",
-      input
-    )) as ToolAnswer;
+    return answerSchema.parse(
+      await daemonRequest(await ensureDaemon(options, thread), "/review", input)
+    );
   } catch (error) {
     // An idle worker exits on its own; one that did so a moment ago is started again.
     if (!notListening(error)) {
       throw error;
     }
-    return (await request(
-      await ensureDaemon(options, thread),
-      "/review",
-      input
-    )) as ToolAnswer;
+    return answerSchema.parse(
+      await daemonRequest(await ensureDaemon(options, thread), "/review", input)
+    );
   }
 };
 
-async function ensureDaemon(
+const ensureDaemon = async (
   options: AdapterOptions,
   thread: string
-): Promise<Registry> {
+): Promise<Registry> => {
   const directory = daemonDirectory(options, thread);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   let registry = readRegistry(options, thread);
@@ -162,7 +166,9 @@ async function ensureDaemon(
     const lock = join(directory, "starting");
     const deadline = Date.now() + 35_000;
     let ownsLock = false;
-    while (!ownsLock && Date.now() < deadline) {
+    for await (const _attempt of attempts(
+      () => !ownsLock && Date.now() < deadline
+    )) {
       try {
         mkdirSync(lock, { mode: 0o700 });
         privateWrite(join(lock, "owner.json"), {
@@ -172,9 +178,9 @@ async function ensureDaemon(
         ownsLock = true;
       } catch {
         try {
-          const owner = JSON.parse(
-            readFileSync(join(lock, "owner.json"), "utf-8")
-          ) as { pid: number; at: number };
+          const owner = z
+            .object({ pid: z.number() })
+            .parse(JSON.parse(readFileSync(join(lock, "owner.json"), "utf-8")));
           if (!alive(owner.pid)) {
             rmSync(lock, { recursive: true });
             continue;
@@ -196,7 +202,7 @@ async function ensureDaemon(
           const log = openSync(join(directory, "daemon.log"), "a", 0o600);
           try {
             const [executable, ...prefix] = options.workerCommand;
-            if (!executable) {
+            if (!hasValue(executable)) {
               throw new Error("Missing T3 companion worker command.");
             }
             const cliOverride =
@@ -223,7 +229,9 @@ async function ensureDaemon(
               failure = error;
             });
             child.unref();
-            while (Date.now() < deadline) {
+            for await (const _attempt of attempts(
+              () => Date.now() < deadline
+            )) {
               if (failure || child.exitCode !== null) {
                 throw (
                   failure ??
@@ -252,8 +260,8 @@ async function ensureDaemon(
       );
     }
   }
-  return registry!;
-}
+  return required(registry);
+};
 
 /**
  * How long a worker with no open review and no pending delivery stays before
@@ -277,8 +285,8 @@ export const daemonStatus = async (
     return { running: false };
   }
   try {
-    return await request(
-      registry!,
+    return await daemonRequest(
+      required(registry),
       stop ? "/stop" : "/health",
       stop ? {} : undefined
     );
@@ -316,7 +324,7 @@ export const serveDaemon = async (
   let cleanup: (() => void) | undefined;
   try {
     const credentials = new T3Credentials(options.dataDir, options.endpoint);
-    if (!credentials.token()) {
+    if (!hasValue(credentials.token())) {
       throw new Error(
         "Run plannotator t3 login before opening a connected review."
       );
@@ -467,7 +475,7 @@ export const serveDaemon = async (
       clearInterval(timer);
       reviews.dispose();
       bridge.dispose();
-      server.stop(true);
+      void server.stop(true);
       void client.close();
       rmSync(join(directory, "daemon.json"), { force: true });
       rmSync(lock, { recursive: true, force: true });
@@ -482,7 +490,7 @@ export const serveDaemon = async (
     });
     reviews.start();
     console.error(`Plannotator connected to T3 thread ${threadId}.`);
-    await new Promise<void>(() => {});
+    await Promise.withResolvers<never>().promise;
   } catch (error) {
     cleanup?.();
     rmSync(lock, { recursive: true, force: true });

@@ -1,39 +1,15 @@
-/**
- * Pi SDK provider — Node.js variant.
- *
- * Identical to pi-sdk.ts except PiProcess uses child_process.spawn()
- * instead of Bun.spawn(). Everything else (PiSDKProvider, PiSDKSession,
- * mapPiEvent) is re-exported from the Bun version unchanged.
- *
- * Used by the Pi extension which runs under jiti (Node.js).
- */
-
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 
-import {
-  piCatalogFromRpc,
-  piThinkingLevelsSupported,
-} from "@plannotator/core/model-catalog";
-import type { CatalogModel, PiRpcModel } from "@plannotator/core/model-catalog";
-
-import { BaseSession } from "../base-session.ts";
-import { buildEffectivePrompt, buildSystemPrompt } from "../context.ts";
 import { registerProviderFactory } from "../provider.ts";
-import type {
-  AIMessage,
-  AIProvider,
-  AIProviderCapabilities,
-  CreateSessionOptions,
-  PiSDKConfig,
-} from "../types.ts";
+import { fromCallback, readString, asRecord, requireRecord } from "../types.ts";
 import { guardChildStreams, writeChildLine } from "./child-io.ts";
 import {
   buildWindowsCommandScriptSpawnCommand,
   killWindowsProcessTree,
   resolveWindowsCommandShim,
 } from "./command-path.ts";
-import { createPiVersionProbe } from "./pi-version.ts";
+import { createPiProvider } from "./pi-version.ts";
 
 // Re-export mapPiEvent from shared (runtime-agnostic)
 export { mapPiEvent } from "./pi-events.ts";
@@ -89,14 +65,12 @@ export class PiProcessNode {
     // Cover every pipe BEFORE the spawn handshake: an `error` event on a
     // child stream with no listener becomes an uncaughtException and kills
     // the host agent process, not just this provider (#1378).
-    guardChildStreams(proc, PI_PROCESS_LABEL, (error) => {
-      this.failProcess(error);
-    });
+    guardChildStreams(proc, PI_PROCESS_LABEL, this.failProcess.bind(this));
     proc.once("exit", () => {
       this.handleProcessEnd(new Error("Pi process exited unexpectedly"));
     });
 
-    await new Promise<void>((resolve, reject) => {
+    await fromCallback((resolve, reject) => {
       const cleanup = () => {
         proc.off("spawn", onSpawn);
         proc.off("error", onError);
@@ -170,8 +144,7 @@ export class PiProcessNode {
           continue;
         }
         try {
-          const parsed = JSON.parse(trimmed);
-          this.routeMessage(parsed);
+          this.routeMessage(requireRecord(JSON.parse(trimmed)));
         } catch {
           // Ignore malformed lines
         }
@@ -185,9 +158,9 @@ export class PiProcessNode {
       if (pending) {
         this.pendingRequests.delete(msg.id);
         if (msg.success === false) {
-          pending.reject(new Error((msg.error as string) ?? "RPC error"));
+          pending.reject(new Error(readString(msg.error) ?? "RPC error"));
         } else {
-          pending.resolve((msg.data as Record<string, unknown>) ?? {});
+          pending.resolve(asRecord(msg.data) ?? {});
         }
         return;
       }
@@ -212,20 +185,19 @@ export class PiProcessNode {
       this.proc,
       `${JSON.stringify(command)}\n`,
       PI_PROCESS_LABEL,
-      (err) => {
-        this.failProcess(err);
-      }
+      this.failProcess.bind(this)
     );
     if (error) {
       this.failProcess(error);
     }
   }
 
-  sendAndWait(
+  async sendAndWait(
     command: Record<string, unknown>
   ): Promise<Record<string, unknown>> {
-    const id = `req_${++this.nextId}`;
-    return new Promise((resolve, reject) => {
+    this.nextId += 1;
+    const id = `req_${this.nextId}`;
+    return await fromCallback((resolve, reject) => {
       this.pendingRequests.set(id, { resolve, reject });
       this.send({ ...command, id });
     });
@@ -249,10 +221,8 @@ export class PiProcessNode {
     this._alive = false;
     const { proc } = this;
     this.proc = null;
-    if (proc) {
-      if (!killWindowsProcessTree(proc.pid)) {
-        proc.kill();
-      }
+    if (proc && !killWindowsProcessTree(proc.pid)) {
+      proc.kill();
     }
     this.listeners.length = 0;
     for (const [, pending] of this.pendingRequests) {
@@ -261,305 +231,11 @@ export class PiProcessNode {
     this.pendingRequests.clear();
   }
 }
-
-// ---------------------------------------------------------------------------
-// Provider (identical to pi-sdk.ts, using PiProcessNode)
-// ---------------------------------------------------------------------------
-
-export class PiSDKNodeProvider implements AIProvider {
-  readonly name = PROVIDER_NAME;
-  readonly capabilities: AIProviderCapabilities = {
-    fork: false,
-    resume: false,
-    streaming: true,
-    tools: true,
-  };
-  models?: CatalogModel[];
-
-  private readonly config: PiSDKConfig;
-  private readonly sessions = new Map<string, PiSDKNodeSession>();
-  private readonly versionProbe = createPiVersionProbe(
-    () => this.config.piExecutablePath ?? "pi"
-  );
-
-  /** The installed pi's version, once `pi --version` has answered. */
-  get toolVersion(): string | undefined {
-    return this.versionProbe.version;
-  }
-
-  constructor(config: PiSDKConfig) {
-    this.config = config;
-  }
-
-  async createSession(
-    options: CreateSessionOptions
-  ): Promise<PiSDKNodeSession> {
-    const model = options.model ?? this.config.model;
-    const session = new PiSDKNodeSession({
-      systemPrompt: buildSystemPrompt(options.context),
-      cwd: options.cwd ?? this.config.cwd ?? process.cwd(),
-      parentSessionId: null,
-      piExecutablePath: this.config.piExecutablePath ?? "pi",
-      ...(model !== undefined && { model }),
-      ...(options.reasoningEffort !== undefined && {
-        reasoningEffort: options.reasoningEffort,
-      }),
-      thinkingLevelsSupported: async () =>
-        piThinkingLevelsSupported(await this.versionProbe.ensure()),
-    });
-    this.sessions.set(session.id, session);
-    return session;
-  }
-
-  async forkSession(): Promise<never> {
-    throw new Error(
-      "Pi does not support session forking. " +
-        "The endpoint layer should fall back to createSession()."
-    );
-  }
-
-  async resumeSession(): Promise<never> {
-    throw new Error("Pi does not support session resuming.");
-  }
-
-  dispose(): void {
-    for (const session of this.sessions.values()) {
-      session.killProcess();
-    }
-    this.sessions.clear();
-  }
-
-  async fetchModels(): Promise<void> {
-    const piPath = this.config.piExecutablePath ?? "pi";
-    // `pi --version` runs alongside discovery; it decides whether thinking
-    // levels are offered (see piThinkingLevelsSupported).
-    const versionProbe = this.versionProbe.ensure();
-    let proc: PiProcessNode | undefined;
-    try {
-      proc = new PiProcessNode();
-      await proc.spawn(piPath, this.config.cwd ?? process.cwd());
-      const data = await Promise.race([
-        proc.sendAndWait({ type: "get_available_models" }),
-        new Promise<never>((_, reject) => {
-          setTimeout(() => {
-            reject(new Error("Timeout"));
-          }, 10_000);
-        }),
-      ]);
-      const rawModels = (data as { models?: PiRpcModel[] }).models;
-      if (Array.isArray(rawModels) && rawModels.length > 0) {
-        // Levels are offered only once the version says pi takes them
-        // session-scoped; the probe ran alongside get_available_models.
-        const models = piCatalogFromRpc(rawModels, await versionProbe);
-        if (models.length > 0) {
-          this.models = models;
-        }
-      }
-    } catch {
-      // Pi not configured or no models available
-    } finally {
-      proc?.kill();
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Session (identical to pi-sdk.ts, using PiProcessNode)
-// ---------------------------------------------------------------------------
-
-interface SessionConfig {
-  systemPrompt: string;
-  cwd: string;
-  parentSessionId: string | null;
-  piExecutablePath: string;
-  model?: string;
-  /**
-   * A thinking level the selected model lists (`piSupportedThinkingLevels`).
-   * Unset means Auto: nothing is sent and pi keeps the user's default.
-   */
-  reasoningEffort?: string;
-  /** Whether the installed pi takes `set_thinking_level` session-scoped. */
-  thinkingLevelsSupported: () => Promise<boolean>;
-}
-
-class PiSDKNodeSession extends BaseSession {
-  private readonly config: SessionConfig;
-  private process: PiProcessNode | null = null;
-
-  constructor(config: SessionConfig) {
-    super({ parentSessionId: config.parentSessionId });
-    this.config = config;
-  }
-
-  async *query(prompt: string): AsyncIterable<AIMessage> {
-    const { mapPiEvent } = await import("./pi-events.ts");
-
-    const started = this.startQuery();
-    if (!started) {
-      yield BaseSession.BUSY_ERROR;
-      return;
-    }
-    const { gen } = started;
-
-    try {
-      if (!this.process || !this.process.alive) {
-        // The version check runs alongside the spawn, and only when a
-        // level was picked.
-        const levelAllowed = this.config.reasoningEffort
-          ? this.config.thinkingLevelsSupported().catch(() => false)
-          : Promise.resolve(false);
-        this.process = new PiProcessNode();
-        await this.process.spawn(this.config.piExecutablePath, this.config.cwd);
-
-        // Set model if specified (format: "provider/modelId").
-        // Note: before pi 0.84.3 RPC `set_model` also rewrote the user's
-        // global default model (the same bug as `set_thinking_level`,
-        // below). It is left as is here: picking a model is the
-        // provider's core job, and that gate is a separate decision.
-        if (this.config.model) {
-          const [provider, ...rest] = this.config.model.split("/");
-          const modelId = rest.join("/");
-          if (provider && modelId) {
-            try {
-              await this.process.sendAndWait({
-                type: "set_model",
-                provider,
-                modelId,
-              });
-            } catch {
-              /* Continue with Pi's default model */
-            }
-          }
-        }
-
-        // Set the thinking level after the model: the levels a model
-        // accepts depend on which model is selected. Only on a pi that
-        // keeps it session-scoped (>= 0.84.3): older pi wrote it to the
-        // user's global settings, so there the level is not offered
-        // and, should one arrive anyway, not sent.
-        if (this.config.reasoningEffort && (await levelAllowed)) {
-          try {
-            await this.process.sendAndWait({
-              type: "set_thinking_level",
-              level: this.config.reasoningEffort,
-            });
-          } catch {
-            // Continue with Pi's own default thinking level
-          }
-        }
-
-        try {
-          const state = await this.process.sendAndWait({ type: "get_state" });
-          if (typeof state.sessionId === "string") {
-            this.resolveId(state.sessionId);
-          }
-        } catch {
-          /* Continue with placeholder ID */
-        }
-
-        if (!this.process.alive) {
-          yield {
-            type: "error",
-            error:
-              "Pi process exited during startup. Check that Pi is configured correctly (API keys, models).",
-            code: "pi_startup_error",
-          };
-          return;
-        }
-      }
-
-      const effectivePrompt = buildEffectivePrompt(
-        prompt,
-        this.config.systemPrompt,
-        this._firstQuerySent
-      );
-
-      const queue: AIMessage[] = [];
-      let resolve: (() => void) | null = null;
-      let done = false;
-
-      const push = (msg: AIMessage) => {
-        queue.push(msg);
-        resolve?.();
-      };
-      const finish = () => {
-        done = true;
-        resolve?.();
-      };
-
-      const unsubscribe = this.process.onEvent((event) => {
-        const mapped = mapPiEvent(event, this.id);
-        for (const msg of mapped) {
-          push(msg);
-          if (
-            msg.type === "result" ||
-            (msg.type === "error" &&
-              (event.type === "agent_end" || event.type === "process_exited"))
-          ) {
-            finish();
-          }
-        }
-      });
-
-      try {
-        await this.process.sendAndWait({
-          type: "prompt",
-          message: effectivePrompt,
-        });
-      } catch (error) {
-        unsubscribe();
-        yield {
-          type: "error",
-          error: `Pi rejected prompt: ${error instanceof Error ? error.message : String(error)}`,
-          code: "pi_prompt_rejected",
-        };
-        return;
-      }
-      this._firstQuerySent = true;
-
-      try {
-        while (!done || queue.length > 0) {
-          if (queue.length > 0) {
-            yield queue.shift()!;
-          } else {
-            await new Promise<void>((r) => {
-              resolve = r;
-            });
-            resolve = null;
-          }
-        }
-      } finally {
-        unsubscribe();
-      }
-    } catch (error) {
-      yield {
-        type: "error",
-        error: error instanceof Error ? error.message : String(error),
-        code: "provider_error",
-      };
-    } finally {
-      this.endQuery(gen);
-    }
-  }
-
-  abort(): void {
-    if (this.process?.alive) {
-      this.process.send({ type: "abort" });
-    }
-    super.abort();
-  }
-
-  killProcess(): void {
-    this.process?.kill();
-    this.process = null;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Factory registration
-// ---------------------------------------------------------------------------
-
+const NodeProvider = createPiProvider(PiProcessNode);
+export type PiSDKNodeProvider = InstanceType<typeof NodeProvider>;
+export { NodeProvider as PiSDKNodeProvider };
 registerProviderFactory(
   PROVIDER_NAME,
-  async (config) => new PiSDKNodeProvider(config as PiSDKConfig)
+  async (config) =>
+    await Promise.resolve(new NodeProvider({ ...config, type: PROVIDER_NAME }))
 );

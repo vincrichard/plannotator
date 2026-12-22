@@ -1,3 +1,4 @@
+/// <reference lib="es2023.array" />
 /**
  * Project Utility — Pure Functions
  *
@@ -45,7 +46,7 @@ export const extractRepoName = (gitRootPath: string): string | null => {
   // remove trailing slashes
   const trimmed = gitRootPath.trim().replace(/\/+$/u, "");
   const parts = trimmed.split("/");
-  const name = parts[parts.length - 1] ?? "";
+  const name = parts.at(-1) ?? "";
 
   return sanitizeTag(name);
 };
@@ -64,7 +65,7 @@ export const extractDirName = (path: string): string | null => {
   }
 
   const parts = trimmed.split("/");
-  const name = parts[parts.length - 1] ?? "";
+  const name = parts.at(-1) ?? "";
 
   // Skip generic names
   const skipNames = new Set(["home", "users", "user", "root", "tmp", "var"]);
@@ -84,4 +85,26 @@ export const hostnameOrFallback = (url: string): string => {
   } catch {
     return url;
   }
+};
+
+/** Check a required value at the point where an invariant is relied upon. */
+export const required = <T>(value: T | null | undefined): T => {
+  if (value === undefined || value === null) {
+    throw new Error("Missing required value");
+  }
+  return value;
+};
+
+/** Preserve truthiness checks on optional fields, including empty strings and zero. */
+export const hasValue = <T>(value: T): value is NonNullable<T> =>
+  Boolean(value);
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+export const requireRecord = (value: unknown): Record<string, unknown> => {
+  if (!isRecord(value)) {
+    throw new TypeError("Expected an object");
+  }
+  return value;
 };

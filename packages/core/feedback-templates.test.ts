@@ -8,6 +8,12 @@ import {
   wrapFeedbackForClipboard,
 } from "./feedback-templates";
 
+const normalize = (s: string) =>
+  s.replaceAll(
+    /ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/gu,
+    "TOOL"
+  );
+
 describe("feedback-templates", () => {
   /**
    * The whole point of this module: all three integrations (hook, opencode, pi)
@@ -15,12 +21,6 @@ describe("feedback-templates", () => {
    * the templates have diverged — which is what we're trying to prevent.
    */
   test("plan deny is identical across integrations (modulo tool name)", () => {
-    const normalize = (s: string) =>
-      s.replaceAll(
-        /ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/gu,
-        "TOOL"
-      );
-
     const feedback = "## 1. Remove auth section\n> Not needed anymore.";
     const hook = normalize(planDenyFeedback(feedback, "ExitPlanMode"));
     const opencode = normalize(planDenyFeedback(feedback, "submit_plan"));

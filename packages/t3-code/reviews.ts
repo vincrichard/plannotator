@@ -11,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { runPullSessionBridgeClient } from "@plannotator/ai/session-bridge-pull-client";
 import {
@@ -33,14 +33,18 @@ import type {
   PlannotatorSessionSummary,
   PlannotatorCloseOutcome,
 } from "@plannotator/shared/plannotator-tool";
+import * as z from "zod";
 
 import { privateWrite } from "./auth";
 import { hostResultSchema, t3Decision } from "./decision";
 import type { T3Delivery } from "./delivery";
 import { T3DeliveryRefused } from "./delivery";
+import { required, hasValue, inOrder, attempts, isRecord } from "./required";
 import type { T3SessionBridge } from "./session-bridge";
 import { T3_TERMINAL, pause } from "./t3-client";
 import type { T3ThreadRead } from "./t3-client";
+
+const { join } = nodePath;
 
 /**
  * The assistant message `last` opens: the newest one from a run that has
@@ -56,20 +60,18 @@ export const lastFinishedAssistantMessage = (
       .filter((run) => !T3_TERMINAL.has(run.status))
       .map((run) => run.runId)
   );
-  if (snapshot.thread.activeRunId) {
+  if (hasValue(snapshot.thread.activeRunId)) {
     unfinished.add(snapshot.thread.activeRunId);
   }
-  return snapshot.items
-    .filter(
-      (item) =>
-        item.type === "assistant_message" &&
-        item.sourceThreadId === threadId &&
-        item.visibility !== "inherited" &&
-        item.visibility !== "synthetic" &&
-        item.text &&
-        !(item.runId && unfinished.has(item.runId))
-    )
-    .at(-1);
+  return snapshot.items.findLast(
+    (item) =>
+      item.type === "assistant_message" &&
+      item.sourceThreadId === threadId &&
+      item.visibility !== "inherited" &&
+      item.visibility !== "synthetic" &&
+      hasValue(item.text) &&
+      !(hasValue(item.runId) && unfinished.has(item.runId))
+  );
 };
 
 /** A launch with no ready line this long after it was made is abandoned (the opening window is 30 s). */
@@ -84,30 +86,36 @@ const processAlive = (pid: number): boolean => {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as { code?: string }).code === "EPERM";
+    return isRecord(error) && error.code === "EPERM";
   }
 };
 
-interface Review {
-  id: string;
-  kind: "annotate" | "review" | "last";
-  subject: string;
-  /** A gated annotate session: its bare approval is sent, since Claude was told to wait for it. */
-  gate?: boolean;
-  target?: string | string[];
-  createdAt: number;
-  token: string;
-  /** When it was delivered or failed for good. */
-  settledAt?: number;
-  pid?: number;
-  port?: number;
-  url?: string;
-  delivered?: boolean;
-  failure?: string;
-  retryAt?: number;
-  retryCount?: number;
-  deliveryError?: string;
-}
+const targetSchema = z.union([z.string(), z.array(z.string())]);
+const reviewSchema = z.looseObject({
+  id: z.string(),
+  kind: z.enum(["annotate", "review", "last"]),
+  subject: z.string(),
+  gate: z.boolean().optional(),
+  target: targetSchema.optional(),
+  createdAt: z.number(),
+  token: z.string(),
+  settledAt: z.number().optional(),
+  pid: z.number().optional(),
+  port: z.number().optional(),
+  url: z.string().optional(),
+  delivered: z.boolean().optional(),
+  failure: z.string().optional(),
+  retryAt: z.number().optional(),
+  retryCount: z.number().optional(),
+  deliveryError: z.string().optional(),
+});
+type Review = z.infer<typeof reviewSchema>;
+const readySchema = z.object({
+  port: z.number().int().min(1).max(65_535),
+  isRemote: z.literal(false),
+  url: z.string().optional(),
+  target: targetSchema.optional(),
+});
 
 export class T3Reviews {
   private readonly reviews = new Map<string, Review>();
@@ -116,15 +124,29 @@ export class T3Reviews {
   private opening = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
 
+  private readonly notify: (message: string) => void = console.error;
+  private readonly delivery: T3Delivery;
+  private readonly bridge: T3SessionBridge;
+  private readonly dataDir: string;
+  private readonly cwd: string;
+  private readonly command: readonly string[];
+  readonly directory: string;
   constructor(
-    readonly directory: string,
-    private readonly command: readonly string[],
-    private readonly cwd: string,
-    private readonly dataDir: string,
-    private readonly bridge: T3SessionBridge,
-    private readonly delivery: T3Delivery,
-    private readonly notify: (message: string) => void = console.error
+    directory: string,
+    command: readonly string[],
+    cwd: string,
+    dataDir: string,
+    bridge: T3SessionBridge,
+    delivery: T3Delivery,
+    notify: (message: string) => void = console.error
   ) {
+    this.notify = notify;
+    this.delivery = delivery;
+    this.bridge = bridge;
+    this.dataDir = dataDir;
+    this.cwd = cwd;
+    this.command = command;
+    this.directory = directory;
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.prune();
     for (const id of readdirSync(directory)) {
@@ -132,10 +154,14 @@ export class T3Reviews {
         continue;
       }
       try {
-        const review = JSON.parse(
-          readFileSync(join(directory, id, "launch.json"), "utf-8")
-        ) as Review;
-        if (review.id === id && !review.delivered && !review.failure) {
+        const review = reviewSchema.parse(
+          JSON.parse(readFileSync(join(directory, id, "launch.json"), "utf-8"))
+        );
+        if (
+          review.id === id &&
+          !(review.delivered === true) &&
+          !hasValue(review.failure)
+        ) {
           this.reviews.set(id, review);
         }
       } catch {
@@ -158,14 +184,21 @@ export class T3Reviews {
       const folder = join(this.directory, id);
       try {
         const path = join(folder, "launch.json");
-        const review = JSON.parse(readFileSync(path, "utf-8")) as Review;
-        if (review.id !== id || !(review.delivered || review.failure)) {
+        const review = reviewSchema.parse(
+          JSON.parse(readFileSync(path, "utf-8"))
+        );
+        if (
+          review.id !== id ||
+          !(review.delivered === true || hasValue(review.failure))
+        ) {
           continue;
         }
         const settledAt = review.settledAt ?? statSync(path).mtimeMs;
         if (
           now - settledAt >
-          (review.delivered ? T3_REVIEW_KEEP_MS : T3_FAILED_REVIEW_KEEP_MS)
+          (review.delivered === true
+            ? T3_REVIEW_KEEP_MS
+            : T3_FAILED_REVIEW_KEEP_MS)
         ) {
           rmSync(folder, { recursive: true, force: true });
         } else if (review.token) {
@@ -179,9 +212,9 @@ export class T3Reviews {
 
   start(): void {
     this.timer = setInterval(() => {
-      void this.tick();
+      this.tick();
     }, 1000);
-    void this.tick();
+    this.tick();
   }
 
   private path(review: Review, file: string): string {
@@ -192,7 +225,7 @@ export class T3Reviews {
   }
 
   private ready(review: Review): void {
-    if (review.port) {
+    if (hasValue(review.port)) {
       return;
     }
     const path = this.path(review, "ready.jsonl");
@@ -201,21 +234,7 @@ export class T3Reviews {
     }
     for (const line of readFileSync(path, "utf-8").trim().split("\n")) {
       try {
-        const value = JSON.parse(line) as {
-          port?: number;
-          isRemote?: boolean;
-          url?: string;
-          target?: string | string[];
-        };
-        if (
-          !Number.isInteger(value.port) ||
-          !value.port ||
-          value.port < 1 ||
-          value.port > 65_535 ||
-          value.isRemote !== false
-        ) {
-          continue;
-        }
+        const value = readySchema.parse(JSON.parse(line));
         review.port = value.port;
         if (value.url === undefined) {
           delete review.url;
@@ -240,26 +259,55 @@ export class T3Reviews {
     }
   }
 
-  private attach(review: Review): void {
-    if (!review.port || this.bridges.has(review.id)) {
+  private async attach(review: Review): Promise<void> {
+    if (!hasValue(review.port) || this.bridges.has(review.id)) {
       return;
     }
     const abort = new AbortController();
     this.bridges.set(review.id, abort);
-    void runPullSessionBridgeClient({
-      baseUrl: `http://127.0.0.1:${review.port}`,
-      token: review.token,
-      bridge: this.bridge,
-      signal: abort.signal,
-      log: this.notify,
-    }).catch((error: unknown) => {
+    try {
+      await runPullSessionBridgeClient({
+        baseUrl: `http://127.0.0.1:${review.port}`,
+        token: review.token,
+        bridge: this.bridge,
+        signal: abort.signal,
+        log: this.notify,
+      });
+    } catch (error) {
       this.notify(String(error));
-    });
+    }
   }
 
-  private async tick(): Promise<void> {
+  private async deliver(review: Review, resultPath: string): Promise<void> {
+    try {
+      await this.settle(review, resultPath);
+    } catch (error) {
+      if (error instanceof T3DeliveryRefused) {
+        // Retrying can never send it; keep the record and say why.
+        review.deliveryError = error.message;
+        this.finish(review, { failure: error.message });
+        this.notify(
+          `T3 delivery refused for ${review.id}: ${error.message} The decision stays in ${resultPath}.`
+        );
+        return;
+      }
+      review.deliveryError = String(error);
+      review.retryCount = (review.retryCount ?? 0) + 1;
+      review.retryAt =
+        Date.now() +
+        Math.min(60_000, 1000 * 2 ** Math.min(review.retryCount, 6));
+      this.save(review);
+      this.notify(`T3 delivery pending for ${review.id}: ${String(error)}`);
+    } finally {
+      this.sending.delete(review.id);
+    }
+  }
+  get pendingCount() {
+    return this.reviews.size;
+  }
+  tick(): void {
     for (const review of this.reviews.values()) {
-      if (review.delivered || review.failure) {
+      if (review.delivered === true || hasValue(review.failure)) {
         continue;
       }
       try {
@@ -272,32 +320,11 @@ export class T3Reviews {
             (review.retryAt ?? 0) <= Date.now()
           ) {
             this.sending.add(review.id);
-            void this.settle(review, resultPath)
-              .catch((error: unknown) => {
-                if (error instanceof T3DeliveryRefused) {
-                  // Retrying can never send it; keep the record and say why.
-                  review.deliveryError = error.message;
-                  this.finish(review, { failure: error.message });
-                  this.notify(
-                    `T3 delivery refused for ${review.id}: ${error.message} The decision stays in ${resultPath}.`
-                  );
-                  return;
-                }
-                review.deliveryError = String(error);
-                review.retryCount = (review.retryCount ?? 0) + 1;
-                review.retryAt =
-                  Date.now() +
-                  Math.min(60_000, 1000 * 2 ** Math.min(review.retryCount, 6));
-                this.save(review);
-                this.notify(
-                  `T3 delivery pending for ${review.id}: ${String(error)}`
-                );
-              })
-              .finally(() => this.sending.delete(review.id));
+            void this.deliver(review, resultPath);
           }
         } else if (
           !this.openingIds.has(review.id) &&
-          this.abandoned(review) &&
+          T3Reviews.abandoned(review) &&
           !existsSync(resultPath)
         ) {
           // Nothing will ever arrive: the review server stopped without a
@@ -305,7 +332,7 @@ export class T3Reviews {
           // (a worker killed while opening it). The worker stops waiting, so
           // it can go idle, and no later worker inherits the record.
           this.bridges.get(review.id)?.abort();
-          const failure = review.port
+          const failure = hasValue(review.port)
             ? "The review server stopped without a decision; its draft is kept."
             : "The review never finished opening.";
           this.finish(review, { failure });
@@ -313,7 +340,7 @@ export class T3Reviews {
             `T3 review ${review.id}: ${failure} See ${this.path(review, "cli.log")}`
           );
         } else {
-          this.attach(review);
+          void this.attach(review);
         }
       } catch (error) {
         this.notify(`T3 review ${review.id}: ${String(error)}`);
@@ -364,13 +391,13 @@ export class T3Reviews {
   }
 
   /** A launch nobody will ever finish: its server is gone, or it never came up. */
-  private abandoned(review: Review): boolean {
-    if (review.port) {
-      return !!review.pid && !processAlive(review.pid);
+  private static abandoned(review: Review): boolean {
+    if (hasValue(review.port)) {
+      return hasValue(review.pid) && !processAlive(review.pid);
     }
     // No ready line yet: give it the opening window (30 s) and some slack.
     return (
-      !review.pid ||
+      !hasValue(review.pid) ||
       !processAlive(review.pid) ||
       Date.now() - review.createdAt > T3_OPEN_ABANDONED_MS
     );
@@ -386,11 +413,9 @@ export class T3Reviews {
       return await this.list();
     }
     if (input.action === "close") {
-      return await this.close(input.session!);
+      return await this.close(required(input.session));
     }
-    return await this.open(
-      input as PlannotatorToolInput & { action: Review["kind"] }
-    );
+    return await this.open({ ...input, action: input.action });
   }
 
   private async open(
@@ -450,7 +475,7 @@ export class T3Reviews {
     this.openingIds.add(id);
     try {
       const [executable, ...prefix] = this.command;
-      if (!executable) {
+      if (!hasValue(executable)) {
         throw new Error("Missing Plannotator command.");
       }
       const child = spawn(executable, [...prefix, ...args], {
@@ -487,7 +512,9 @@ export class T3Reviews {
       this.save(review);
       this.reviews.set(id, review);
       const deadline = Date.now() + 30_000;
-      while (!review.port && Date.now() < deadline) {
+      for await (const _attempt of attempts(
+        () => !hasValue(review.port) && Date.now() < deadline
+      )) {
         this.ready(review);
         if (failure || exited) {
           throw (
@@ -497,17 +524,17 @@ export class T3Reviews {
             )
           );
         }
-        if (!review.port) {
+        if (!hasValue(review.port)) {
           await pause(100);
         }
       }
-      if (!review.port) {
+      if (!hasValue(review.port)) {
         child.kill();
         throw new Error(
           `Plannotator did not open within 30 seconds. See ${this.path(review, "cli.log")}`
         );
       }
-      this.attach(review);
+      void this.attach(review);
       return plannotatorToolOpenedText(
         review.subject,
         review.url,
@@ -524,12 +551,12 @@ export class T3Reviews {
     }
   }
 
-  private async control(
+  private static async control(
     review: Review,
     path: string,
     method = "GET"
   ): Promise<HostHttpAnswer> {
-    if (!review.port) {
+    if (!hasValue(review.port)) {
       throw new Error("The review is still starting.");
     }
     const response = await fetch(`http://127.0.0.1:${review.port}${path}`, {
@@ -545,8 +572,11 @@ export class T3Reviews {
       [...this.reviews.values()].map(
         async (review): Promise<PlannotatorSessionSummary> => {
           const status = readHostStatusAnswer(
-            await this.control(review, "/api/host/status").catch(() => null)
+            await T3Reviews.control(review, "/api/host/status").catch(
+              () => null
+            )
           );
+          const activeState = hasValue(review.port) ? "open" : "starting";
           return {
             id: review.id,
             kind: review.kind,
@@ -555,16 +585,14 @@ export class T3Reviews {
             ageMs: Date.now() - review.createdAt,
             state: existsSync(this.path(review, "result.json"))
               ? "decided"
-              : review.port
-                ? "open"
-                : "starting",
+              : activeState,
             unsent: status?.unsent ?? null,
           };
         }
       )
     );
     const errors = [...this.reviews.values()]
-      .filter((review) => review.deliveryError)
+      .filter((review) => hasValue(review.deliveryError))
       .map(
         (review) => `Delivery pending for ${review.id}: ${review.deliveryError}`
       );
@@ -580,10 +608,10 @@ export class T3Reviews {
       return plannotatorUnknownSessionText(id);
     }
     const outcomes: PlannotatorCloseOutcome[] = [];
-    for (const review of reviews) {
+    for await (const review of inOrder(reviews)) {
       try {
         const result = classifyHostCloseAnswer(
-          await this.control(review, "/api/host/close", "POST")
+          await T3Reviews.control(review, "/api/host/close", "POST")
         );
         if (result.kind === "closed") {
           outcomes.push({

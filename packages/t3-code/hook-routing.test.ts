@@ -7,12 +7,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { T3Credentials } from "./auth";
 import { prepareT3Hook, runT3Hook } from "./hook";
 import { claudeToolItemId, findHookThread } from "./hook-routing";
+import { rejection, inOrder } from "./required";
 import type { T3Rpc } from "./t3-client";
+
+const { join } = nodePath;
 
 const tool = "toolu_CurrentCall";
 const sdk = { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" };
@@ -26,27 +29,33 @@ const scripted = (
 ): T3Rpc => ({
   async call(name, args) {
     if (name === "t3_project_list") {
-      return args.cursor === undefined
-        ? {
-            projects: [{ id: "other-project", workspaceRoot: "/same-folder" }],
-            nextCursor: 1,
-          }
-        : {
-            projects: [{ id: "project", workspaceRoot: "/same-folder" }],
-            nextCursor: null,
-          };
+      return await Promise.resolve(
+        args.cursor === undefined
+          ? {
+              projects: [
+                { id: "other-project", workspaceRoot: "/same-folder" },
+              ],
+              nextCursor: 1,
+            }
+          : {
+              projects: [{ id: "project", workspaceRoot: "/same-folder" }],
+              nextCursor: null,
+            }
+      );
     }
     if (name === "t3_thread_list") {
       if (args.projectId === "other-project") {
-        return { threads: [], nextCursor: null };
+        return await Promise.resolve({ threads: [], nextCursor: null });
       }
-      return args.cursor === undefined
-        ? { threads: [{ threadId: "thread-a" }], nextCursor: 1 }
-        : { threads: [{ threadId: "thread-b" }], nextCursor: null };
+      return await Promise.resolve(
+        args.cursor === undefined
+          ? { threads: [{ threadId: "thread-a" }], nextCursor: 1 }
+          : { threads: [{ threadId: "thread-b" }], nextCursor: null }
+      );
     }
     const thread = String(args.threadId);
     const owner = owners[thread];
-    return {
+    return await Promise.resolve({
       thread: {
         threadId: thread,
         projectId: "project",
@@ -63,7 +72,7 @@ const scripted = (
             },
           ]
         : [],
-    };
+    });
   },
 });
 
@@ -75,20 +84,22 @@ describe("T3 routing from Claude's actual tool-call identity", () => {
     });
   });
   test("does not bind inherited calls, another source, or settled historical calls", async () => {
-    for (const owner of [
+    for await (const owner of inOrder([
       { visibility: "inherited" },
       { source: "another-thread" },
       { status: "completed" },
-    ]) {
+    ])) {
       expect(
         await findHookThread(scripted({ "thread-a": owner }), tool)
       ).toBeUndefined();
     }
   });
   test("refuses ambiguous owners", async () => {
-    await expect(
-      findHookThread(scripted({ "thread-a": {}, "thread-b": {} }), tool)
-    ).rejects.toThrow("More than one");
+    expect(
+      await rejection(
+        findHookThread(scripted({ "thread-a": {}, "thread-b": {} }), tool)
+      )
+    ).toThrow("More than one");
   });
   test("preserves ordinary commands without a configured connection or for scripted gates", async () => {
     const event = {
@@ -129,7 +140,7 @@ describe("T3 routing from Claude's actual tool-call identity", () => {
       )
     ).toEqual({});
   });
-  test("Bedrock and Vertex tool-call ids are routed like first-party ones", async () => {
+  test("Bedrock and Vertex tool-call ids are routed like first-party ones", () => {
     for (const id of ["toolu_bdrk_01AbC-dEf_9", "toolu_vrtx_01XyZ"]) {
       expect(claudeToolItemId(id)).toBe(
         `turn-item:provider:claudeAgent:native-item:${id}`
@@ -150,7 +161,7 @@ describe("T3 routing from Claude's actual tool-call identity", () => {
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      fetch: () => new Promise<Response>(() => {}),
+      fetch: async () => await Promise.withResolvers<Response>().promise,
     });
     const root = mkdtempSync(join(tmpdir(), "plannotator-t3-hang-"));
     try {
@@ -169,12 +180,12 @@ describe("T3 routing from Claude's actual tool-call identity", () => {
         tool_input: { command: "plannotator review" },
       };
       const started = Date.now();
-      await expect(
-        prepareT3Hook(event, ["plannotator"], root, sdk, 300)
-      ).rejects.toThrow("timed out");
+      expect(
+        await rejection(prepareT3Hook(event, ["plannotator"], root, sdk, 300))
+      ).toThrow("timed out");
       expect(Date.now() - started).toBeLessThan(2000);
     } finally {
-      server.stop(true);
+      await server.stop(true);
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -193,16 +204,20 @@ describe("T3 routing from Claude's actual tool-call identity", () => {
           input: { action: "not-an-action" },
         })
       );
-      await expect(
-        runT3Hook(["open", path, "--data-dir", root], ["plannotator"])
-      ).rejects.toThrow();
+      expect(
+        await rejection(
+          runT3Hook(["open", path, "--data-dir", root], ["plannotator"])
+        )
+      ).toThrow();
       expect(existsSync(path)).toBe(false);
       // A path outside the launch folder is refused and never removed.
       const outside = join(root, "00000000-0000-4000-8000-000000000001.json");
       writeFileSync(outside, "{}");
-      await expect(
-        runT3Hook(["open", outside, "--data-dir", root], ["plannotator"])
-      ).rejects.toThrow("Invalid T3 hook launch path");
+      expect(
+        await rejection(
+          runT3Hook(["open", outside, "--data-dir", root], ["plannotator"])
+        )
+      ).toThrow("Invalid T3 hook launch path");
       expect(existsSync(outside)).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -236,7 +251,12 @@ describe("T3 routing from Claude's actual tool-call identity", () => {
         cwd: root,
         tool_input: { command: "plannotator review" },
       };
-      for (const entrypoint of ["cli", "claude-desktop", "", undefined]) {
+      for await (const entrypoint of inOrder([
+        "cli",
+        "claude-desktop",
+        "",
+        undefined,
+      ])) {
         expect(
           await prepareT3Hook(event, ["plannotator"], root, {
             CLAUDE_CODE_ENTRYPOINT: entrypoint,
@@ -244,12 +264,12 @@ describe("T3 routing from Claude's actual tool-call identity", () => {
         ).toEqual({});
       }
       expect(requests).toBe(0);
-      await expect(
-        prepareT3Hook(event, ["plannotator"], root, sdk)
-      ).rejects.toThrow();
+      expect(
+        await rejection(prepareT3Hook(event, ["plannotator"], root, sdk))
+      ).toThrow();
       expect(requests).toBeGreaterThan(0);
     } finally {
-      server.stop(true);
+      await server.stop(true);
       rmSync(root, { recursive: true, force: true });
     }
   });

@@ -1,3 +1,4 @@
+import { hasValue } from "./project.ts";
 /**
  * Raw-HTML annotation anchors: the pure, host-facing helpers a consumer of
  * `@plannotator/ui`'s HtmlViewer needs on either side of its own storage.
@@ -165,7 +166,7 @@ export const truncateSurrogateSafe = (text: string, max: number): string => {
     return text;
   }
   let cut = max;
-  const last = text.charCodeAt(cut - 1);
+  const last = text[cut - 1]?.codePointAt(0) ?? Number.NaN;
   if (last >= 0xd8_00 && last <= 0xdb_ff) {
     cut -= 1;
   }
@@ -228,7 +229,7 @@ const collapseContextScalar = (
     return undefined;
   }
   const collapsed = value
-    .replaceAll(/[\u0000-\u001F\u007F]+/gu, " ")
+    .replaceAll(/[^ -~\u0080-\u{10FFFF}]+/gu, " ")
     .replaceAll(/\s+/gu, " ")
     .trim();
   if (!collapsed) {
@@ -247,7 +248,7 @@ const collapseContextOutline = (value: unknown): string | undefined => {
     return undefined;
   }
   const lines = value
-    .replaceAll(/[\u0000-\u0009\u000B-\u001F\u007F]+/gu, " ")
+    .replaceAll(/(?:(?!\n)[^ -~\u0080-\u{10FFFF}])+/gu, " ")
     .replaceAll(/`{3,}/gu, "'''")
     .split("\n")
     .map((line) => {
@@ -296,48 +297,10 @@ export const ELEMENT_CONTEXT_SHED_ORDER: readonly (keyof HtmlElementContext)[] =
  * If the serialized context exceeds MAX_ELEMENT_CONTEXT_BYTES, expendable
  * fields are shed in order until it fits.
  */
-export const parseHtmlElementContext = (
-  value: unknown
-): HtmlElementContext | undefined => {
-  if (!isRecord(value)) {
-    return undefined;
-  }
-  const tag = collapseContextScalar(value.tag, MAX_CONTEXT_TAG_LENGTH);
-  if (!tag) {
-    return undefined;
-  }
-  const context: HtmlElementContext = { tag: tag.toLowerCase() };
-  const id = collapseContextScalar(value.id, MAX_CONTEXT_ID_LENGTH);
-  if (id) {
-    context.id = id;
-  }
-  if (Array.isArray(value.classes)) {
-    const classes: string[] = [];
-    for (const entry of value.classes) {
-      if (classes.length >= MAX_CONTEXT_CLASSES) {
-        break;
-      }
-      const cls = collapseContextScalar(entry, MAX_CONTEXT_CLASS_LENGTH);
-      if (cls) {
-        classes.push(cls);
-      }
-    }
-    if (classes.length) {
-      context.classes = classes;
-    }
-  }
-  const path = collapseContextScalar(value.path, MAX_CONTEXT_PATH_LENGTH);
-  if (path) {
-    context.path = path;
-  }
-  const role = collapseContextScalar(value.role, MAX_CONTEXT_ROLE_LENGTH);
-  if (role) {
-    context.role = role;
-  }
-  const name = collapseContextScalar(value.name, MAX_CONTEXT_NAME_LENGTH);
-  if (name) {
-    context.name = name;
-  }
+const readAttributes = (
+  value: Record<string, unknown>,
+  context: HtmlElementContext
+) => {
   if (Array.isArray(value.attrs)) {
     const attrs: [string, string][] = [];
     for (const entry of value.attrs) {
@@ -351,7 +314,10 @@ export const parseHtmlElementContext = (
         entry[0],
         MAX_CONTEXT_ATTR_NAME_LENGTH
       );
-      if (!attrName || !CONTEXT_ATTR_ALLOWLIST.has(attrName.toLowerCase())) {
+      if (
+        !hasValue(attrName) ||
+        !CONTEXT_ATTR_ALLOWLIST.has(attrName.toLowerCase())
+      ) {
         continue;
       }
       if (typeof entry[1] !== "string") {
@@ -366,21 +332,11 @@ export const parseHtmlElementContext = (
       context.attrs = attrs;
     }
   }
-  const text = collapseContextScalar(value.text, MAX_CONTEXT_TEXT_LENGTH);
-  if (text) {
-    context.text = text;
-  }
-  const outline = collapseContextOutline(value.outline);
-  if (outline) {
-    context.outline = outline;
-  }
-  if (
-    typeof value.children === "number" &&
-    Number.isFinite(value.children) &&
-    value.children >= 0
-  ) {
-    context.children = Math.min(100_000, Math.floor(value.children));
-  }
+};
+const readRect = (
+  value: Record<string, unknown>,
+  context: HtmlElementContext
+) => {
   if (isRecord(value.rect)) {
     const { rect } = value;
     const readRectNum = (key: string): number | null => {
@@ -406,43 +362,115 @@ export const parseHtmlElementContext = (
       context.rect = { x, y, w, h, vw, vh };
     }
   }
+};
+const readLandmark = (
+  value: Record<string, unknown>,
+  context: HtmlElementContext
+) => {
   const landmark = collapseContextScalar(
     value.landmark,
     MAX_CONTEXT_LANDMARK_LENGTH
   );
-  if (landmark) {
+  if (hasValue(landmark)) {
     context.landmark = landmark;
   }
   const heading = collapseContextScalar(
     value.heading,
     MAX_CONTEXT_HEADING_LENGTH
   );
-  if (heading) {
+  if (hasValue(heading)) {
     context.heading = heading;
   }
   const component = collapseContextScalar(
     value.component,
     MAX_CONTEXT_COMPONENT_LENGTH
   );
-  if (component) {
+  if (hasValue(component)) {
     context.component = component;
   }
   const sourceName = collapseContextScalar(
     value.sourceName,
     MAX_CONTEXT_SOURCE_NAME_LENGTH
   );
-  if (sourceName) {
+  if (hasValue(sourceName)) {
     context.sourceName = sourceName;
   }
+};
+const readClasses = (
+  value: Record<string, unknown>,
+  context: HtmlElementContext
+) => {
+  if (Array.isArray(value.classes)) {
+    const classes: string[] = [];
+    for (const entry of value.classes) {
+      if (classes.length >= MAX_CONTEXT_CLASSES) {
+        break;
+      }
+      const cls = collapseContextScalar(entry, MAX_CONTEXT_CLASS_LENGTH);
+      if (hasValue(cls)) {
+        classes.push(cls);
+      }
+    }
+    if (classes.length) {
+      context.classes = classes;
+    }
+  }
+};
+export const parseHtmlElementContext = (
+  value: unknown
+): HtmlElementContext | undefined => {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const tag = collapseContextScalar(value.tag, MAX_CONTEXT_TAG_LENGTH);
+  if (!hasValue(tag)) {
+    return undefined;
+  }
+  const context: HtmlElementContext = { tag: tag.toLowerCase() };
+  const id = collapseContextScalar(value.id, MAX_CONTEXT_ID_LENGTH);
+  if (hasValue(id)) {
+    context.id = id;
+  }
+  readClasses(value, context);
+  const path = collapseContextScalar(value.path, MAX_CONTEXT_PATH_LENGTH);
+  if (hasValue(path)) {
+    context.path = path;
+  }
+  const role = collapseContextScalar(value.role, MAX_CONTEXT_ROLE_LENGTH);
+  if (hasValue(role)) {
+    context.role = role;
+  }
+  const name = collapseContextScalar(value.name, MAX_CONTEXT_NAME_LENGTH);
+  if (hasValue(name)) {
+    context.name = name;
+  }
+  readAttributes(value, context);
+  const text = collapseContextScalar(value.text, MAX_CONTEXT_TEXT_LENGTH);
+  if (hasValue(text)) {
+    context.text = text;
+  }
+  const outline = collapseContextOutline(value.outline);
+  if (hasValue(outline)) {
+    context.outline = outline;
+  }
+  if (
+    typeof value.children === "number" &&
+    Number.isFinite(value.children) &&
+    value.children >= 0
+  ) {
+    context.children = Math.min(100_000, Math.floor(value.children));
+  }
+  readRect(value, context);
+  readLandmark(value, context);
   if (isRecord(value.page)) {
     const url = collapseContextScalar(value.page.url, MAX_PAGE_URL_LENGTH);
-    if (url) {
+    if (hasValue(url)) {
       context.page = { url };
       const title = collapseContextScalar(
         value.page.title,
         MAX_CONTEXT_PAGE_TITLE_LENGTH
       );
-      if (title) {
+      if (hasValue(title)) {
         context.page.title = title;
       }
     }
@@ -452,7 +480,7 @@ export const parseHtmlElementContext = (
     if (contextBytes(context) <= MAX_ELEMENT_CONTEXT_BYTES) {
       break;
     }
-    delete context[field];
+    Reflect.deleteProperty(context, field);
   }
   return contextBytes(context) <= MAX_ELEMENT_CONTEXT_BYTES
     ? context
@@ -690,7 +718,7 @@ export interface HostThread {
   /** Agent-facing element context for the primary target. */
   elementContext?: HtmlElementContext | null;
   /** Thread state. Absent means the host has no state concept: the row is open. */
-  state?: "open" | "resolved" | string;
+  state?: string;
   /** Optional presentational fields carried verbatim onto the projection. */
   text?: string;
   author?: string;
@@ -775,12 +803,12 @@ export const projectHostThreads = (
   const out: ProjectedHostAnnotation[] = [];
   const documentLevel = options.documentLevel ?? "global";
   const maxTargets = options.maxTargets ?? MAX_HTML_ADDITIONAL_TARGETS;
+  const includeThread = (thread: HostThread) =>
+    options.openOnly !== true ||
+    thread.state === undefined ||
+    thread.state === "open";
   for (const thread of threads) {
-    if (
-      options.openOnly &&
-      thread.state !== undefined &&
-      thread.state !== "open"
-    ) {
+    if (!includeThread(thread)) {
       continue;
     }
     const htmlAnchor = parseHtmlElementAnchor(thread.htmlAnchor);

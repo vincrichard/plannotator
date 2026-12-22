@@ -1,3 +1,4 @@
+import { hasValue } from "./project.ts";
 /**
  * Shared feedback templates for all agent integrations.
  *
@@ -19,15 +20,15 @@ export interface PlanDenyFeedbackOptions {
 
 export interface AnnotateFileFeedbackOptions {
   filePath: string;
-  fileHeader?: "File" | "Folder" | string;
+  fileHeader?: string;
 }
 
 export const planDenyFeedback = (
   feedback: string,
-  toolName: string = "ExitPlanMode",
+  toolName = "ExitPlanMode",
   options?: PlanDenyFeedbackOptions
 ): string => {
-  const planFileRule = options?.planFilePath
+  const planFileRule = hasValue(options?.planFilePath)
     ? `- Your plan is saved at: ${options.planFilePath}\n  You can edit this file to make targeted changes, then pass its path to ${toolName}.\n`
     : "";
 
@@ -55,9 +56,9 @@ export const applyFeedbackTemplate = (
   template: string,
   vars: Record<string, string | undefined>
 ): string =>
-  template.replaceAll(/\{\{(\w+)\}\}/gu, (match, key) => {
+  template.replaceAll(/\{\{(?<key>\w+)\}\}/gu, (match, key: string) => {
     const val = vars[key];
-    return val === undefined ? match : val;
+    return val ?? match;
   });
 
 /**
@@ -96,7 +97,7 @@ export const wrapFeedbackForClipboard = (
   context: ClipboardFeedbackContext
 ): string => {
   if (context.mode === "annotate-file") {
-    if (context.template) {
+    if (hasValue(context.template)) {
       return applyFeedbackTemplate(context.template, {
         feedback,
         filePath: context.filePath,
@@ -111,7 +112,7 @@ export const wrapFeedbackForClipboard = (
     });
   }
   if (context.mode === "annotate-message") {
-    if (context.template) {
+    if (hasValue(context.template)) {
       return applyFeedbackTemplate(context.template, { feedback });
     }
     return annotateMessageFeedback(feedback);

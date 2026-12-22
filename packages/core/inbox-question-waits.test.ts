@@ -12,6 +12,7 @@ import {
   isNegativeWaitValue,
   parseInboxQuestionBlocks,
 } from "./inbox-questions";
+import { required } from "./project.ts";
 
 const block = (lines: string[]): string =>
   [
@@ -28,7 +29,7 @@ const block = (lines: string[]): string =>
 const only = (lines: string[]) => {
   const parsed = parseInboxQuestionBlocks(block(lines));
   expect(parsed).toHaveLength(1);
-  return parsed[0];
+  return required(parsed[0]);
 };
 
 const NEGATIVES = [

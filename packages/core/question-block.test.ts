@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { required } from "./project.ts";
 import {
   buildQuestionAnswerAnnotation,
   capQuestionPrompt,
@@ -30,7 +31,7 @@ Recommended: Local only, purged after 30 days`;
 
 describe("parseQuestionBlock", () => {
   test("parses the spaced (GitHub-friendly) form", () => {
-    const q = parseQuestionBlock("question", SPEC_BODY)!;
+    const q = required(parseQuestionBlock("question", SPEC_BODY));
     expect(q.kind).toBe("single");
     expect(q.prompt).toBe("Where should losing conflict versions be kept?");
     expect(q.promptLine).toBe(0);
@@ -42,7 +43,7 @@ describe("parseQuestionBlock", () => {
       "Server-side per user",
       "Nowhere",
     ]);
-    expect(q.choices[1].description).toBe(
+    expect(required(q.choices[1]).description).toBe(
       "survives reinstall, needs a retention policy"
     );
     expect(q.choices.map((c) => c.recommended)).toEqual([true, false, false]);
@@ -50,29 +51,35 @@ describe("parseQuestionBlock", () => {
   });
 
   test("parses the tight form, arrow aliases and a recommendation carrying a reason", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Should sync run in the background?
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Should sync run in the background?
 iOS background execution is unreliable.
 - [ ] Yes, best-effort via BGAppRefreshTask
 - [ ] No — foreground only, sync on app-open
 ➡️ No — foreground only, sync on app-open`
-    )!;
+      )
+    );
     expect(q.context).toBe("iOS background execution is unreliable.");
-    expect(q.choices[1].recommended).toBe(true);
+    expect(required(q.choices[1]).recommended).toBe(true);
 
-    const reason = parseQuestionBlock(
-      "question",
-      `Pick one\n- [ ] Alpha\n- [ ] Beta\n**Recommended:** beta — it is cheaper`
-    )!;
+    const reason = required(
+      parseQuestionBlock(
+        "question",
+        `Pick one\n- [ ] Alpha\n- [ ] Beta\n**Recommended:** beta — it is cheaper`
+      )
+    );
     expect(reason.choices.map((c) => c.recommended)).toEqual([false, true]);
   });
 
   test("[x] means settled, not recommended", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Transport?\n- [x] REST\n- [ ] WebSocket\nRecommended: WebSocket`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Transport?\n- [x] REST\n- [ ] WebSocket\nRecommended: WebSocket`
+      )
+    );
     expect(q.choices.map((c) => [c.settled, c.recommended])).toEqual([
       [true, false],
       [false, true],
@@ -80,57 +87,70 @@ iOS background execution is unreliable.
   });
 
   test("multi questions resolve a list of recommended labels", () => {
-    const q = parseQuestionBlock(
-      "question-multi",
-      `Which indicators ship?\n\n- [ ] Status dot\n- [ ] Offline banner\n- [ ] Toasts\n\nRecommended: Status dot and Offline banner`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question-multi",
+        `Which indicators ship?\n\n- [ ] Status dot\n- [ ] Offline banner\n- [ ] Toasts\n\nRecommended: Status dot and Offline banner`
+      )
+    );
     expect(q.kind).toBe("multi");
     expect(q.choices.map((c) => c.recommended)).toEqual([true, true, false]);
   });
 
   test("a recommendation that names no choice becomes a suggested answer", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Pick\n- [ ] A\n- [ ] B\nRecommended: something else entirely`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n- [ ] A\n- [ ] B\nRecommended: something else entirely`
+      )
+    );
     expect(q.choices.every((c) => !c.recommended)).toBe(true);
     expect(q.suggestedText).toBe("something else entirely");
   });
 
   test("free text: question-text, or any kind with no choices", () => {
-    const text = parseQuestionBlock(
-      "question-text",
-      `Describe the manual test.\n\nRecommended: Two phones, one offline.`
-    )!;
+    const text = required(
+      parseQuestionBlock(
+        "question-text",
+        `Describe the manual test.\n\nRecommended: Two phones, one offline.`
+      )
+    );
     expect(text.kind).toBe("text");
     expect(text.choices).toEqual([]);
     expect(text.suggestedText).toBe("Two phones, one offline.");
 
-    const noChoices = parseQuestionBlock("question", `What is the budget?`)!;
+    const noChoices = required(
+      parseQuestionBlock("question", `What is the budget?`)
+    );
     expect(noChoices.kind).toBe("text");
   });
 
   test("tolerates numbered markers, plain bullets, indented continuations and a heading prompt", () => {
-    const numbered = parseQuestionBlock(
-      "question",
-      `Pick\n1. [ ] One\n2) [ ] Two`
-    )!;
+    const numbered = required(
+      parseQuestionBlock("question", `Pick\n1. [ ] One\n2) [ ] Two`)
+    );
     expect(numbered.choices.map((c) => c.label)).toEqual(["One", "Two"]);
 
-    const bullets = parseQuestionBlock(
-      "question",
-      `### Pick a colour\n\n- Red\n- Blue — calmer\n\nRecommended: Blue`
-    )!;
+    const bullets = required(
+      parseQuestionBlock(
+        "question",
+        `### Pick a colour\n\n- Red\n- Blue — calmer\n\nRecommended: Blue`
+      )
+    );
     expect(bullets.prompt).toBe("Pick a colour");
     expect(bullets.choices.map((c) => c.label)).toEqual(["Red", "Blue"]);
-    expect(bullets.choices[1].recommended).toBe(true);
+    expect(required(bullets.choices[1]).recommended).toBe(true);
     expect(bullets.context).toBe("");
 
-    const cont = parseQuestionBlock(
-      "question",
-      `Pick\n- [ ] One — first line\n  continues here\n- [ ] Two`
-    )!;
-    expect(cont.choices[0].description).toBe("first line continues here");
+    const cont = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n- [ ] One — first line\n  continues here\n- [ ] Two`
+      )
+    );
+    expect(required(cont.choices[0]).description).toBe(
+      "first line continues here"
+    );
   });
 
   test("malformed blocks return null instead of throwing", () => {
@@ -145,9 +165,7 @@ iOS background execution is unreliable.
     expect(
       parseQuestionBlock("question", `Q?\n${"x".repeat(25_000)}`)
     ).toBeNull();
-    expect(
-      parseQuestionBlock("question", undefined as unknown as string)
-    ).toBeNull();
+    expect(parseQuestionBlock("question", undefined)).toBeNull();
   });
 });
 
@@ -173,16 +191,16 @@ person.`;
 
 describe("plain-bullet choices keep their wrapped lines", () => {
   test("indented continuation lines belong to their bullet, not the context", () => {
-    const q = parseQuestionBlock("question", WRAPPED_PLAIN_BULLETS)!;
+    const q = required(parseQuestionBlock("question", WRAPPED_PLAIN_BULLETS));
     expect(q.kind).toBe("single");
     expect(q.choices.map((c) => c.label)).toEqual([
       "One per session",
       "One per person",
     ]);
-    expect(q.choices[0].description).toBe(
+    expect(required(q.choices[0]).description).toBe(
       `"ramos · cloud-3", "ramos · cloud-4". Each agent shows as its own machine in the Machines tab and beside its comments and pushes ("ramos, cloud-3"). Revoking one stops only that agent. A busy week can list dozens of them (ended ones sort to the bottom).`
     );
-    expect(q.choices[1].description).toBe(
+    expect(required(q.choices[1]).description).toBe(
       `"ramos · cloud", shared by all your cloud agents. A short Machines tab; revoking it stops all of them at once.`
     );
     expect(q.context).toBe(
@@ -191,31 +209,37 @@ describe("plain-bullet choices keep their wrapped lines", () => {
   });
 
   test("a wrapped recommendation line stays the recommendation and matches a choice by its bold label", () => {
-    const q = parseQuestionBlock("question", WRAPPED_PLAIN_BULLETS)!;
+    const q = required(parseQuestionBlock("question", WRAPPED_PLAIN_BULLETS));
     expect(q.recommendation).toBe(
       "one per session. Answer: per session / per person."
     );
     expect(q.context).not.toContain("person.");
     expect(q.choices.map((c) => c.recommended)).toEqual([true, false]);
     expect(q.suggestedText).toBeUndefined();
-    const named = parseQuestionBlock(
-      "question",
-      `Pick\n\n- **Alpha:** first\n  wrapped\n- **Beta:** second\n\nRecommended: Beta — it is cheaper`
-    )!;
+    const named = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- **Alpha:** first\n  wrapped\n- **Beta:** second\n\nRecommended: Beta — it is cheaper`
+      )
+    );
     expect(named.choices.map((c) => c.recommended)).toEqual([false, true]);
     // A recommendation naming no choice is still a suggested answer, in full.
-    const free = parseQuestionBlock(
-      "question",
-      `Pick\n\n- Alpha\n- Beta\n\nRecommended: neither of these. Build a third\nthing instead.`
-    )!;
+    const free = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- Alpha\n- Beta\n\nRecommended: neither of these. Build a third\nthing instead.`
+      )
+    );
     expect(free.suggestedText).toBe(
       "neither of these. Build a third thing instead."
     );
     // The whole joined bullet text matches too (raws keep the continuation).
-    const whole = parseQuestionBlock(
-      "question",
-      `Pick\n\n- Alpha first\n  wrapped\n- Beta\n\nRecommended: Alpha first wrapped`
-    )!;
+    const whole = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- Alpha first\n  wrapped\n- Beta\n\nRecommended: Alpha first wrapped`
+      )
+    );
     expect(whole.choices.map((c) => [c.label, c.recommended])).toEqual([
       ["Alpha first wrapped", true],
       ["Beta", false],
@@ -232,16 +256,18 @@ describe("plain-bullet choices keep their wrapped lines", () => {
         startLine: 1,
       },
     ]);
-    const rec = recommendedQuestionAnswer(index[0])!;
+    const rec = required(recommendedQuestionAnswer(required(index[0])));
     expect(rec.selected).toEqual(["One per session"]);
     expect(formatQuestionAnswerText(rec)).toBe("Answer: One per session");
   });
 
   test("lazy (unindented) lines continue a bullet, as in CommonMark; a new block ends it", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Pick\n\n- Alpha runs\non two lines\n- Beta\n# not part of Beta\n\nAfter.`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- Alpha runs\non two lines\n- Beta\n# not part of Beta\n\nAfter.`
+      )
+    );
     expect(q.choices.map((c) => c.label)).toEqual([
       "Alpha runs on two lines",
       "Beta",
@@ -250,10 +276,12 @@ describe("plain-bullet choices keep their wrapped lines", () => {
   });
 
   test("an indented paragraph after a blank line continues the bullet; an unindented one does not", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Pick\n\n- **Alpha:** first paragraph.\n\n  Second paragraph of Alpha.\n- **Beta:** only one.\n\nClosing prose.`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- **Alpha:** first paragraph.\n\n  Second paragraph of Alpha.\n- **Beta:** only one.\n\nClosing prose.`
+      )
+    );
     expect(q.choices.map((c) => [c.label, c.description])).toEqual([
       ["Alpha", "first paragraph. Second paragraph of Alpha."],
       ["Beta", "only one."],
@@ -262,10 +290,12 @@ describe("plain-bullet choices keep their wrapped lines", () => {
   });
 
   test("a bold name runs into the label only when punctuation sets it off", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Pick\n\n- **Fast** mode with cache\n- **Slow** (no cache)\n- **a. It stops.** It waits.`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- **Fast** mode with cache\n- **Slow** (no cache)\n- **a. It stops.** It waits.`
+      )
+    );
     expect(q.choices.map((c) => [c.label, c.description])).toEqual([
       ["**Fast** mode with cache", undefined],
       ["**Slow** (no cache)", undefined],
@@ -276,32 +306,42 @@ describe("plain-bullet choices keep their wrapped lines", () => {
   test("an over-long label is cut at a sentence so it can still be picked, never dropped", () => {
     const sentence = "This first sentence names the option plainly.";
     const long = `${sentence} ${"More words follow here without any break at all ".repeat(6).trim()}`;
-    const q = parseQuestionBlock("question", `Pick\n\n- ${long}\n- Short`)!;
-    expect(q.choices[0].label).toBe(sentence);
-    expect(`${q.choices[0].label} ${q.choices[0].description}`).toBe(long);
+    const q = required(
+      parseQuestionBlock("question", `Pick\n\n- ${long}\n- Short`)
+    );
+    expect(required(q.choices[0]).label).toBe(sentence);
+    expect(
+      `${required(q.choices[0]).label} ${required(q.choices[0]).description}`
+    ).toBe(long);
   });
 
   test("bullets that are not choices stay in the context, wrapped lines included", () => {
-    const text = parseQuestionBlock(
-      "question-text",
-      `Describe it\n\n- one\n  wrapped\n- two\n\nEnd.`
-    )!;
+    const text = required(
+      parseQuestionBlock(
+        "question-text",
+        `Describe it\n\n- one\n  wrapped\n- two\n\nEnd.`
+      )
+    );
     expect(text.kind).toBe("text");
     expect(text.context).toBe("- one\n  wrapped\n- two\n\nEnd.");
 
-    const withTasks = parseQuestionBlock(
-      "question",
-      `Pick\n\nFacts:\n\n- a fact\n  that wraps\n\n- [ ] Yes\n- [ ] No`
-    )!;
+    const withTasks = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\nFacts:\n\n- a fact\n  that wraps\n\n- [ ] Yes\n- [ ] No`
+      )
+    );
     expect(withTasks.choices.map((c) => c.label)).toEqual(["Yes", "No"]);
     expect(withTasks.context).toBe("Facts:\n\n- a fact\n  that wraps");
   });
 
   test("the context keeps its markdown: table rows, code indentation, nested lists (shared indent removed)", () => {
-    const q = parseQuestionBlock(
-      "question-text",
-      `  Set the numbers.\n\n  | Limit | Proposed |\n  | --- | --- |\n  | Agents | 3 |\n\n  \`\`\`ts\n  if (x) {\n    y();\n  }\n  \`\`\`\n\n  - outer\n    - inner`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question-text",
+        `  Set the numbers.\n\n  | Limit | Proposed |\n  | --- | --- |\n  | Agents | 3 |\n\n  \`\`\`ts\n  if (x) {\n    y();\n  }\n  \`\`\`\n\n  - outer\n    - inner`
+      )
+    );
     expect(q.context).toBe(
       "| Limit | Proposed |\n| --- | --- |\n| Agents | 3 |\n\n```ts\nif (x) {\n  y();\n}\n```\n\n- outer\n  - inner"
     );
@@ -322,7 +362,7 @@ describe("plain-bullet choices keep their wrapped lines", () => {
       "Recommended: Local only.\nbecause it is cheap",
       "➡️ Local only\nWe accept the loss elsewhere.",
     ]) {
-      const q = parseQuestionBlock("question", body(rec))!;
+      const q = required(parseQuestionBlock("question", body(rec)));
       expect(q.choices.map((c) => c.recommended)).toEqual([true, false, false]);
       expect(q.suggestedText).toBeUndefined();
       expect(q.recommendation).toMatch(/^Local only\.?$/u);
@@ -337,14 +377,16 @@ describe("plain-bullet choices keep their wrapped lines", () => {
           startLine: 1,
         },
       ]);
-      expect(recommendedQuestionAnswer(indexed)!.selected).toEqual([
-        "Local only",
-      ]);
+      expect(
+        required(recommendedQuestionAnswer(required(indexed))).selected
+      ).toEqual(["Local only"]);
     }
-    const multi = parseQuestionBlock(
-      "question-multi",
-      body("Recommended: Local only and Nowhere\nBoth are cheap.")
-    )!;
+    const multi = required(
+      parseQuestionBlock(
+        "question-multi",
+        body("Recommended: Local only and Nowhere\nBoth are cheap.")
+      )
+    );
     expect(multi.choices.map((c) => c.recommended)).toEqual([
       true,
       false,
@@ -352,28 +394,34 @@ describe("plain-bullet choices keep their wrapped lines", () => {
     ]);
     expect(multi.context).toBe("Some context.\n\nBoth are cheap.");
 
-    const text = parseQuestionBlock(
-      "question-text",
-      "Describe the test.\n\nRecommended: Two phones, one offline.\nThe second phone rejoins later."
-    )!;
+    const text = required(
+      parseQuestionBlock(
+        "question-text",
+        "Describe the test.\n\nRecommended: Two phones, one offline.\nThe second phone rejoins later."
+      )
+    );
     expect(text.suggestedText).toBe("Two phones, one offline.");
     expect(text.context).toBe("The second phone rejoins later.");
   });
 
   test("only a genuine wrap (no sentence end, lower-case next line) continues the recommendation", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Pick\n\n- [ ] Local only\n- [ ] Remote\n\nRecommended: Local only — because it\nneeds no server.`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- [ ] Local only\n- [ ] Remote\n\nRecommended: Local only — because it\nneeds no server.`
+      )
+    );
     expect(q.choices.map((c) => c.recommended)).toEqual([true, false]);
     expect(q.recommendation).toBe("Local only — because it needs no server.");
     expect(q.context).toBe("");
     // A first line naming no choice falls back to the wrapped text, which
     // is then the suggested answer in full.
-    const free = parseQuestionBlock(
-      "question-text",
-      `Describe it\n\nRecommended: two phones, one of them\noffline for a minute`
-    )!;
+    const free = required(
+      parseQuestionBlock(
+        "question-text",
+        `Describe it\n\nRecommended: two phones, one of them\noffline for a minute`
+      )
+    );
     expect(free.suggestedText).toBe(
       "two phones, one of them offline for a minute"
     );
@@ -383,10 +431,12 @@ describe("plain-bullet choices keep their wrapped lines", () => {
     const shared = "This option shares its first sentence.";
     const long = (tail: string) =>
       `${shared} ${"more words ".repeat(20).trim()} ${tail}`;
-    const q = parseQuestionBlock(
-      "question",
-      `Pick\n\n- [ ] ${long("alpha")}\n- [ ] ${long("beta")}\n\nRecommended: ${long("alpha")}`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- [ ] ${long("alpha")}\n- [ ] ${long("beta")}\n\nRecommended: ${long("alpha")}`
+      )
+    );
     expect(q.choices.map((c) => c.label)).toEqual([
       long("alpha"),
       long("beta"),
@@ -398,10 +448,12 @@ describe("plain-bullet choices keep their wrapped lines", () => {
     const shared = "This option shares its first sentence.";
     const long = (tail: string) =>
       `${shared} ${"more words ".repeat(20).trim()} ${tail}`;
-    const cut = parseQuestionBlock(
-      "question",
-      `Pick\n\n- ${long("alpha")}\n- ${long("beta")}\n- Short\n\nRecommended: ${long("beta")}`
-    )!;
+    const cut = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- ${long("alpha")}\n- ${long("beta")}\n- Short\n\nRecommended: ${long("beta")}`
+      )
+    );
     expect(cut.choices.map((c) => c.label)).toEqual([
       long("alpha"),
       long("beta"),
@@ -409,10 +461,12 @@ describe("plain-bullet choices keep their wrapped lines", () => {
     ]);
     expect(cut.choices.map((c) => c.recommended)).toEqual([false, true, false]);
 
-    const bold = parseQuestionBlock(
-      "question",
-      `Pick\n\n- **Option:** keep it local\n- **Option:** move it to the server\n- **Other:** nothing`
-    )!;
+    const bold = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- **Option:** keep it local\n- **Option:** move it to the server\n- **Other:** nothing`
+      )
+    );
     expect(bold.choices.map((c) => c.label)).toEqual([
       "**Option:** keep it local",
       "**Option:** move it to the server",
@@ -420,21 +474,25 @@ describe("plain-bullet choices keep their wrapped lines", () => {
     ]);
 
     // A recommendation may name a cut label's full (uncut) form.
-    const one = parseQuestionBlock(
-      "question",
-      `Pick\n\n- ${long("alpha")}\n- Short\n\nRecommended: ${long("alpha")}`
-    )!;
-    expect(one.choices[0].label).toBe(shared);
-    expect(one.choices[0].recommended).toBe(true);
+    const one = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- ${long("alpha")}\n- Short\n\nRecommended: ${long("alpha")}`
+      )
+    );
+    expect(required(one.choices[0]).label).toBe(shared);
+    expect(required(one.choices[0]).recommended).toBe(true);
   });
 
   // Re-review of #1699: main matched a recommendation against a plain
   // bullet's first line, so it must still match once wrapped lines join it.
   test("a recommendation naming a wrapped bullet by its first line still marks it", () => {
-    const indented = parseQuestionBlock(
-      "question",
-      `Pick\n\n- Option A\n  more about A\n- Option B\n\nRecommended: Option A`
-    )!;
+    const indented = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- Option A\n  more about A\n- Option B\n\nRecommended: Option A`
+      )
+    );
     expect(indented.choices.map((c) => c.label)).toEqual([
       "Option A more about A",
       "Option B",
@@ -442,10 +500,12 @@ describe("plain-bullet choices keep their wrapped lines", () => {
     expect(indented.choices.map((c) => c.recommended)).toEqual([true, false]);
     expect(indented.suggestedText).toBeUndefined();
 
-    const lazy = parseQuestionBlock(
-      "question",
-      `Pick\n\n- Option A — cheap\n- Option B — slow\nBoth are reversible.\n\nRecommended: Option B`
-    )!;
+    const lazy = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- Option A — cheap\n- Option B — slow\nBoth are reversible.\n\nRecommended: Option B`
+      )
+    );
     expect(lazy.choices.map((c) => c.description)).toEqual([
       "cheap",
       "slow Both are reversible.",
@@ -455,20 +515,24 @@ describe("plain-bullet choices keep their wrapped lines", () => {
   });
 
   test("a recommendation replaced by a later one gives its wrapped lines back to the context", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Pick\n\n- [ ] Local\n- [ ] Remote\n\nRecommended: Local, since it\nneeds no server\n\nRecommended: Remote`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- [ ] Local\n- [ ] Remote\n\nRecommended: Local, since it\nneeds no server\n\nRecommended: Remote`
+      )
+    );
     expect(q.recommendation).toBe("Remote");
     expect(q.choices.map((c) => c.recommended)).toEqual([false, true]);
     expect(q.context).toBe("needs no server");
   });
 
   test("only ** marks a bold name: __init__: stays one label", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Which method?\n\n- __init__: constructor\n- __call__: invoke`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Which method?\n\n- __init__: constructor\n- __call__: invoke`
+      )
+    );
     expect(q.choices.map((c) => c.label)).toEqual([
       "__init__: constructor",
       "__call__: invoke",
@@ -489,33 +553,60 @@ describe("plain-bullet choices keep their wrapped lines", () => {
       "  Recommended: Alpha — it is",
       "  ## Heading after",
     ].join("\n");
-    const q = parseQuestionBlock("question", body)!;
+    const q = required(parseQuestionBlock("question", body));
     expect(q.choices.map((c) => c.label)).toEqual(["Alpha", "Beta"]);
-    expect(q.choices[0].recommended).toBe(true);
+    expect(required(q.choices[0]).recommended).toBe(true);
     expect(q.context).toBe(
       "> a quote after Alpha\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n## Heading after"
     );
   });
 
   test("shared indentation is removed in columns, tabs included", () => {
-    const q = parseQuestionBlock(
-      "question-text",
-      "\tAsk\n\n\tFirst line.\n\t    indented code-ish line"
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question-text",
+        "\tAsk\n\n\tFirst line.\n\t    indented code-ish line"
+      )
+    );
     expect(q.context).toBe("First line.\n    indented code-ish line");
   });
 
   test("task-list choices are unchanged: bold names and lazy lines are not reinterpreted", () => {
-    const q = parseQuestionBlock(
-      "question",
-      `Pick\n- [ ] **Local** — cheap\n  still cheap\n- [ ] **Remote:** costly\nTrailing prose`
-    )!;
+    const q = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n- [ ] **Local** — cheap\n  still cheap\n- [ ] **Remote:** costly\nTrailing prose`
+      )
+    );
     expect(q.choices.map((c) => [c.label, c.description])).toEqual([
       ["**Local**", "cheap still cheap"],
       ["**Remote:** costly", undefined],
     ]);
     expect(q.context).toBe("Trailing prose");
   });
+});
+const tasks = (rec: string, kind = "question-multi") =>
+  required(
+    parseQuestionBlock(
+      kind,
+      `Pick\n\n- [ ] a. Local\n- [ ] b. Server\n- [ ] c. Nowhere\n\nRecommended: ${rec}`
+    )
+  );
+
+const plainMatch = (rec: string, kind = "question-multi") =>
+  required(
+    parseQuestionBlock(
+      kind,
+      `Pick\n\n- a. Local, kept on the device\n- b. Server, kept per user\n- c. Nowhere at all\n\nRecommended: ${rec}`
+    )
+  ).choices.map((c) => c.recommended);
+
+const storedAnswer = (label: string): QuestionAnswer => ({
+  v: 1,
+  key: "q-00000001",
+  kind: "single",
+  prompt: "Pick",
+  selected: [label],
 });
 
 // 0.28.2 pre-tag smoke: 0.28.1 read a wrapped plain bullet's first line as
@@ -533,7 +624,7 @@ describe("answers saved under an older label", () => {
       startLine: 1,
     },
   ]);
-  const q = index[0].question;
+  const q = required(index[0]).question;
   const saved: QuestionAnswer = {
     v: 1,
     key: q.key,
@@ -547,7 +638,9 @@ describe("answers saved under an older label", () => {
       "One per session",
     ]);
     // The key is the prompt's, unchanged.
-    expect(index[0].question.key).toBe(questionKey("single", q.prompt));
+    expect(required(index[0]).question.key).toBe(
+      questionKey("single", q.prompt)
+    );
     // A current label, or one naming no choice, is left alone.
     const current = { ...saved, selected: ["One per person"] };
     expect(canonicalQuestionAnswer(q, current)).toBe(current);
@@ -567,30 +660,28 @@ describe("answers saved under an older label", () => {
   // #1702 review: a stored label more than one choice could claim stays as
   // stored, never quietly becomes the first of them.
   test("an ambiguous stored label stays as stored; an exact match beats a normalized one", () => {
-    const sharedFirstLine = parseQuestionBlock(
-      "question",
-      `Pick\n\n- Keep the cache\n  for reads\n- Keep the cache\n  for writes`
-    )!;
+    const sharedFirstLine = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- Keep the cache\n  for reads\n- Keep the cache\n  for writes`
+      )
+    );
     expect(sharedFirstLine.choices.map((c) => c.label)).toEqual([
       "Keep the cache for reads",
       "Keep the cache for writes",
     ]);
-    const stored = (label: string): QuestionAnswer => ({
-      v: 1,
-      key: "q-00000001",
-      kind: "single",
-      prompt: "Pick",
-      selected: [label],
-    });
+
     expect(
-      canonicalQuestionAnswer(sharedFirstLine, stored("Keep the cache"))
+      canonicalQuestionAnswer(sharedFirstLine, storedAnswer("Keep the cache"))
         .selected
     ).toEqual(["Keep the cache"]);
 
-    const lookalikes = parseQuestionBlock(
-      "question",
-      `Pick\n\n- **Alpha:** more\n- alpha\n  for reads\n- Alpha — x`
-    )!;
+    const lookalikes = required(
+      parseQuestionBlock(
+        "question",
+        `Pick\n\n- **Alpha:** more\n- alpha\n  for reads\n- Alpha — x`
+      )
+    );
     expect(lookalikes.choices.map((c) => c.label)).toEqual([
       "**Alpha:** more",
       "alpha for reads",
@@ -598,33 +689,26 @@ describe("answers saved under an older label", () => {
     ]);
     // "alpha" is exactly the second bullet's first line, its 0.28.1 label.
     expect(
-      canonicalQuestionAnswer(lookalikes, stored("alpha")).selected
+      canonicalQuestionAnswer(lookalikes, storedAnswer("alpha")).selected
     ).toEqual(["alpha for reads"]);
     // "ALPHA" matches several choices only after normalization: ambiguous.
     expect(
-      canonicalQuestionAnswer(lookalikes, stored("ALPHA")).selected
+      canonicalQuestionAnswer(lookalikes, storedAnswer("ALPHA")).selected
     ).toEqual(["ALPHA"]);
     // A current label is never remapped.
     expect(
-      canonicalQuestionAnswer(lookalikes, stored("Alpha")).selected
+      canonicalQuestionAnswer(lookalikes, storedAnswer("Alpha")).selected
     ).toEqual(["Alpha"]);
   });
 
   test("the lettered rule: plain bullets only, case-sensitive, per part on a multi question", () => {
-    const plain = (rec: string, kind = "question-multi") =>
-      parseQuestionBlock(
-        kind,
-        `Pick\n\n- a. Local, kept on the device\n- b. Server, kept per user\n- c. Nowhere at all\n\nRecommended: ${rec}`
-      )!.choices.map((c) => c.recommended);
-    expect(plain("a. Local, b. Server")).toEqual([true, true, false]);
-    expect(plain("a. Local and b. Server")).toEqual([true, true, false]);
-    expect(plain("a. Local; c. Nowhere")).toEqual([true, false, true]);
-    expect(plain("b. Default off; launch can allow it", "question")).toEqual([
-      false,
-      true,
-      false,
-    ]);
-    expect(plain("A. Smith's proposal is better", "question")).toEqual([
+    expect(plainMatch("a. Local, b. Server")).toEqual([true, true, false]);
+    expect(plainMatch("a. Local and b. Server")).toEqual([true, true, false]);
+    expect(plainMatch("a. Local; c. Nowhere")).toEqual([true, false, true]);
+    expect(
+      plainMatch("b. Default off; launch can allow it", "question")
+    ).toEqual([false, true, false]);
+    expect(plainMatch("A. Smith's proposal is better", "question")).toEqual([
       false,
       false,
       false,
@@ -632,11 +716,7 @@ describe("answers saved under an older label", () => {
 
     // Task lists match exactly as on main (0.28.1): the letter alone names
     // nothing, and a multi list is split as before.
-    const tasks = (rec: string, kind = "question-multi") =>
-      parseQuestionBlock(
-        kind,
-        `Pick\n\n- [ ] a. Local\n- [ ] b. Server\n- [ ] c. Nowhere\n\nRecommended: ${rec}`
-      )!;
+
     expect(
       tasks("a. Local, b. Server").choices.map((c) => c.recommended)
     ).toEqual([true, true, false]);
@@ -656,16 +736,20 @@ describe("answers saved under an older label", () => {
   });
 
   test("a recommendation naming a lettered option matches the option with that letter", () => {
-    const lettered = parseQuestionBlock(
-      "question",
-      `Merge?\n\n- **a. It stops at "ready".** It waits.\n- **b. "May merge when green", a checkbox.** Off by default.\n\n**Recommendation:** b. Default off; the launcher can allow it.`
-    )!;
+    const lettered = required(
+      parseQuestionBlock(
+        "question",
+        `Merge?\n\n- **a. It stops at "ready".** It waits.\n- **b. "May merge when green", a checkbox.** Off by default.\n\n**Recommendation:** b. Default off; the launcher can allow it.`
+      )
+    );
     expect(lettered.choices.map((c) => c.recommended)).toEqual([false, true]);
     // Two labels sharing the letter: no guess.
-    const twice = parseQuestionBlock(
-      "question",
-      `Merge?\n\n- a. One\n- a) Two\n\nRecommended: a. whichever`
-    )!;
+    const twice = required(
+      parseQuestionBlock(
+        "question",
+        `Merge?\n\n- a. One\n- a) Two\n\nRecommended: a. whichever`
+      )
+    );
     expect(twice.choices.every((c) => !c.recommended)).toBe(true);
   });
 });
@@ -718,7 +802,9 @@ describe("question identity", () => {
       ["block-1", 1, 5],
       ["block-4", 2, 15],
     ]);
-    expect(index[1].question.key).toBe(`${index[0].question.key}-2`);
+    expect(required(index[1]).question.key).toBe(
+      `${required(index[0]).question.key}-2`
+    );
   });
 });
 
@@ -759,15 +845,17 @@ describe("parseQuestionAnswer", () => {
   });
 
   test("truncates to the caps", () => {
-    const parsed = parseQuestionAnswer(
-      answer({
-        prompt: "p".repeat(900),
-        text: "t".repeat(9000),
-        selected: Array.from({ length: 30 }, (_, i) => `c${i}`),
-      })
-    )!;
+    const parsed = required(
+      parseQuestionAnswer(
+        answer({
+          prompt: "p".repeat(900),
+          text: "t".repeat(9000),
+          selected: Array.from({ length: 30 }, (_, i) => `c${i}`),
+        })
+      )
+    );
     expect(parsed.prompt.length).toBe(400);
-    expect(parsed.text!.length).toBe(4000);
+    expect(required(parsed.text).length).toBe(4000);
     expect(parsed.selected.length).toBe(20);
   });
 
@@ -776,7 +864,9 @@ describe("parseQuestionAnswer", () => {
     const prompt = `${"p".repeat(399)}😀 and more`;
     const capped = capQuestionPrompt(prompt);
     expect(capped).toBe("p".repeat(399));
-    expect(parseQuestionAnswer(answer({ prompt }))!.prompt).toBe(capped);
+    expect(required(parseQuestionAnswer(answer({ prompt }))).prompt).toBe(
+      capped
+    );
     expect(capped.length).toBeLessThanOrEqual(MAX_QUESTION_PROMPT_CHARS);
     // A prompt that fits is kept whole.
     expect(capQuestionPrompt("Ship it? 😀")).toBe("Ship it? 😀");
@@ -784,7 +874,7 @@ describe("parseQuestionAnswer", () => {
 });
 
 describe("answer helpers", () => {
-  const indexed = indexQuestionBlocks([
+  const [indexed] = indexQuestionBlocks([
     {
       id: "block-1",
       type: "directive",
@@ -792,18 +882,20 @@ describe("answer helpers", () => {
       content: "Which?\n- [ ] A\n- [ ] B\n- [ ] C\nRecommended: A, C",
       startLine: 2,
     },
-  ])[0];
+  ]);
 
   test("recommendedQuestionAnswer fills the recommended choices and clears a skip", () => {
-    const rec = recommendedQuestionAnswer(
-      indexed,
-      answer({
-        key: indexed.question.key,
-        kind: "multi",
-        skipped: true,
-        note: "keep",
-      })
-    )!;
+    const rec = required(
+      recommendedQuestionAnswer(
+        required(indexed),
+        answer({
+          key: required(indexed).question.key,
+          kind: "multi",
+          skipped: true,
+          note: "keep",
+        })
+      )
+    );
     expect(rec.selected).toEqual(["A", "C"]);
     expect(rec.skipped).toBeUndefined();
     expect(rec.note).toBe("keep");
@@ -874,7 +966,7 @@ describe("formatQuestionAnswersSection", () => {
   ];
   const index = indexQuestionBlocks(blocks);
   const items = questionExportItems(index);
-  const key = (n: number) => index[n - 1].question.key;
+  const key = (n: number) => required(index[n - 1]).question.key;
 
   test("reports answers in document order with notes, lists, quotes and the open questions", () => {
     const out = formatQuestionAnswersSection(items, [
@@ -1011,11 +1103,12 @@ Answer:
     );
   });
 });
+const parseStatusQuestion = (body: string) =>
+  required(parseQuestionBlock("question", body));
 
 describe("questionStatus", () => {
-  const parsed = (body: string) => parseQuestionBlock("question", body)!;
-  const settledQ = parsed("Transport?\n- [x] REST\n- [ ] WS");
-  const openQ = parsed("Transport?\n- [ ] REST\n- [ ] WS");
+  const settledQ = parseStatusQuestion("Transport?\n- [x] REST\n- [ ] WS");
+  const openQ = parseStatusQuestion("Transport?\n- [ ] REST\n- [ ] WS");
   const base = (over: Partial<QuestionAnswer>): QuestionAnswer => ({
     v: 1,
     key: settledQ.key,
@@ -1050,28 +1143,29 @@ describe("Replaces: lines (the Plannotator Inbox)", () => {
       `Replaces: ${OLD}\nRetry a 409?\n\n- [ ] Yes\n- [ ] No`,
       `Retry a 409?\n\nreplaces:  ${OLD}\n\n- [ ] Yes\n- [ ] No`,
     ]) {
-      const parsed = parseQuestionBlock("question", body)!;
+      const parsed = required(parseQuestionBlock("question", body));
       expect(parsed.prompt).toBe("Retry a 409?");
       expect(parsed.context).toBe("");
       expect(parsed.replaces).toEqual([OLD]);
-      expect(parsed.key).toBe(plain!.key);
+      expect(parsed.key).toBe(required(plain).key);
     }
   });
 
   test("take several ids, and a value that is not an id stays prose", () => {
-    const parsed = parseQuestionBlock(
-      "question-text",
-      `Why?\nReplaces: ${OLD}, msg_01M4H6G73M9H3Z32T859E72DPZ; q-12345678`
-    )!;
+    const parsed = required(
+      parseQuestionBlock(
+        "question-text",
+        `Why?\nReplaces: ${OLD}, msg_01M4H6G73M9H3Z32T859E72DPZ; q-12345678`
+      )
+    );
     expect(parsed.replaces).toEqual([
       OLD,
       "msg_01M4H6G73M9H3Z32T859E72DPZ",
       "q-12345678",
     ]);
-    const prose = parseQuestionBlock(
-      "question-text",
-      "Why?\nReplaces: the legacy cache"
-    )!;
+    const prose = required(
+      parseQuestionBlock("question-text", "Why?\nReplaces: the legacy cache")
+    );
     expect(prose.replaces).toBeUndefined();
     expect(prose.context).toBe("Replaces: the legacy cache");
   });
@@ -1082,17 +1176,19 @@ describe("Replaces: lines (the Plannotator Inbox)", () => {
       "Replaces: msg_ queue drain approach",
       `Replaces: ${OLD} and the other one`,
     ]) {
-      const parsed = parseQuestionBlock("question-text", `Why?\n${line}`)!;
+      const parsed = required(
+        parseQuestionBlock("question-text", `Why?\n${line}`)
+      );
       expect(parsed.replaces).toBeUndefined();
       expect(parsed.context).toBe(line);
     }
-    const prompt = parseQuestionBlock(
-      "question-text",
-      "Replaces: q-learning with PPO\nWhy?"
-    )!;
+    const prompt = required(
+      parseQuestionBlock("question-text", "Replaces: q-learning with PPO\nWhy?")
+    );
     expect(prompt.prompt).toBe("Replaces: q-learning with PPO");
     expect(
-      parseQuestionBlock("question-text", `Why?\nReplaces: ${OLD}.`)!.replaces
+      required(parseQuestionBlock("question-text", `Why?\nReplaces: ${OLD}.`))
+        .replaces
     ).toEqual([OLD]);
   });
 });
@@ -1110,27 +1206,28 @@ const LONG_EM = `${LONG_SPIKE} — keeps it reversible`;
 // The short-lead form (` - ` right after the lead) splits as always.
 const SHORT_LEAD =
   "Spike first - find out what the sign-in grants (a Claude subscription paying for turns the platform runs?) and whether Anthropic allows it for a third-party product; the placeholder stays off the product until both answers are in";
+const block = (choice: string) =>
+  `Which way?\n\n- [ ] ${choice}\n- [ ] Ship it now`;
 
 describe("long task-list choices (picked as written)", () => {
-  const block = (choice: string) =>
-    `Which way?\n\n- [ ] ${choice}\n- [ ] Ship it now`;
-
   for (const [name, choice] of [
     ["no separator", LONG_SPIKE],
     ["a ' - ' separator", LONG_DASH],
     ["a ' — ' separator", LONG_EM],
   ] as const) {
     test(`${name}: the label round-trips through parseQuestionAnswer whole`, () => {
-      const q = parseQuestionBlock("question", block(choice))!;
-      const { label } = q.choices[0];
+      const q = required(parseQuestionBlock("question", block(choice)));
+      const { label } = required(q.choices[0]);
       expect(label.length).toBeGreaterThan(200);
-      const saved = parseQuestionAnswer({
-        v: 1,
-        key: q.key,
-        kind: q.kind,
-        prompt: q.prompt,
-        selected: [label],
-      })!;
+      const saved = required(
+        parseQuestionAnswer({
+          v: 1,
+          key: q.key,
+          kind: q.kind,
+          prompt: q.prompt,
+          selected: [label],
+        })
+      );
       expect(saved.selected).toEqual([label]);
       expect(questionStatus(q, saved)).toBe("answered");
       const index = indexQuestionBlocks([
@@ -1151,19 +1248,19 @@ describe("long task-list choices (picked as written)", () => {
 
   test("the separators keep their label/description split", () => {
     for (const choice of [LONG_DASH, LONG_EM]) {
-      const q = parseQuestionBlock("question", block(choice))!;
+      const q = required(parseQuestionBlock("question", block(choice)));
       expect(q.choices[0]).toMatchObject({
         label: LONG_SPIKE,
         description: "keeps it reversible",
       });
     }
-    const short = parseQuestionBlock("question", block(SHORT_LEAD))!;
-    expect(short.choices[0].label).toBe("Spike first");
-    expect(short.choices[0].description).toStartWith("find out what");
+    const short = required(parseQuestionBlock("question", block(SHORT_LEAD)));
+    expect(required(short.choices[0]).label).toBe("Spike first");
+    expect(required(short.choices[0]).description).toStartWith("find out what");
   });
 
   test("an answer an older build cut at 200 characters maps back to the one choice it names", () => {
-    const q = parseQuestionBlock("question", block(LONG_SPIKE))!;
+    const q = required(parseQuestionBlock("question", block(LONG_SPIKE)));
     const cut = LONG_SPIKE.slice(0, 200);
     const stored: QuestionAnswer = {
       v: 1,
@@ -1174,10 +1271,12 @@ describe("long task-list choices (picked as written)", () => {
     };
     expect(canonicalQuestionAnswer(q, stored).selected).toEqual([LONG_SPIKE]);
     // Two choices sharing their first 200 characters: ambiguous, left as stored.
-    const twin = parseQuestionBlock(
-      "question",
-      `Which way?\n\n- [ ] ${LONG_SPIKE}\n- [ ] ${LONG_SPIKE.slice(0, 200)} but later`
-    )!;
+    const twin = required(
+      parseQuestionBlock(
+        "question",
+        `Which way?\n\n- [ ] ${LONG_SPIKE}\n- [ ] ${LONG_SPIKE.slice(0, 200)} but later`
+      )
+    );
     expect(canonicalQuestionAnswer(twin, stored).selected).toEqual([cut]);
   });
 
@@ -1191,7 +1290,7 @@ describe("long task-list choices (picked as written)", () => {
         startLine: 1,
       },
     ]);
-    const q = index[0].question;
+    const q = required(index[0]).question;
     const cut: QuestionAnswer = {
       v: 1,
       key: q.key,
@@ -1204,7 +1303,7 @@ describe("long task-list choices (picked as written)", () => {
   });
 
   test("a long label adds no looser matching: only its exact 200-character cut maps", () => {
-    const q = parseQuestionBlock("question", block(LONG_SPIKE))!;
+    const q = required(parseQuestionBlock("question", block(LONG_SPIKE)));
     expect(q.choices.some((c) => c.aliases)).toBe(false);
     const stored = (label: string): QuestionAnswer => ({
       v: 1,
@@ -1221,9 +1320,9 @@ describe("long task-list choices (picked as written)", () => {
   });
 
   test("selected stays bounded: a label longer than any block body is cut", () => {
-    const parsed = parseQuestionAnswer(
-      answer({ selected: ["x".repeat(30_000)] })
-    )!;
-    expect(parsed.selected[0].length).toBe(20_000);
+    const parsed = required(
+      parseQuestionAnswer(answer({ selected: ["x".repeat(30_000)] }))
+    );
+    expect(required(parsed.selected[0]).length).toBe(20_000);
   });
 });

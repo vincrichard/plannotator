@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import { parseT3Args } from "./cli";
 
-const scope = ["--url", "http://127.0.0.1:3773/mcp", "--thread", "thread-a"];
+const scope = [
+  "--url",
+  "http://127.0.0.1:3773/mcp",
+  "--thread",
+  "thread-a",
+] as const;
 describe("T3 CLI scope and review arguments", () => {
   test("keeps bundle targets with spaces intact and forwards review options", () => {
     expect(

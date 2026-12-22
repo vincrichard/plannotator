@@ -25,7 +25,7 @@ for (const side of ["old", "new"] as const) {
 }
 
 test("a late selection in a 900-line addition stays small and includes the selected line", () => {
-  const patch = `@@ -0,0 +1,900 @@\n${Array.from(
+  const largePatch = `@@ -0,0 +1,900 @@\n${Array.from(
     { length: 900 },
     (_, i) => `+line ${i + 1}`
   ).join("\n")}`;
@@ -35,11 +35,11 @@ test("a late selection in a 900-line addition stays small and includes the selec
     lineStart: 800,
     lineEnd: 800,
   };
-  const result = selectedDiffContext(patch, anchor);
+  const result = selectedDiffContext(largePatch, anchor);
   expect(result).toContain("- 800 | +line 800");
   expect(result).not.toContain("+line 1\n");
   expect(result.length).toBeLessThan(300);
-  const broad = selectedDiffContext(patch, {
+  const broad = selectedDiffContext(largePatch, {
     ...anchor,
     lineStart: 1,
     lineEnd: 900,

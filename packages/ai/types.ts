@@ -1,3 +1,5 @@
+/// <reference lib="es2023.array" />
+/// <reference lib="es2024.promise" />
 /**
  * Core types for the Plannotator AI provider layer.
  *
@@ -10,16 +12,11 @@
 // Context — what the AI session knows about
 // ---------------------------------------------------------------------------
 
-import type {
-  AIContext,
-  AIContextMode,
-  PlanContext,
-  CodeReviewContext,
-  AnnotateContext,
-  ParentSession,
-} from "@plannotator/core/ai-context";
+import { hasValue } from "@plannotator/core/ai-context";
+import type { AIContext } from "@plannotator/core/ai-context";
 import type { CatalogModel } from "@plannotator/core/model-catalog";
 
+export { hasValue, required } from "@plannotator/core/ai-context";
 export type {
   AIContext,
   AIContextMode,
@@ -27,8 +24,8 @@ export type {
   CodeReviewContext,
   AnnotateContext,
   ParentSession,
-  CatalogModel,
-};
+} from "@plannotator/core/ai-context";
+export type { CatalogModel } from "@plannotator/core/model-catalog";
 
 // ---------------------------------------------------------------------------
 // Messages — what streams back from the AI
@@ -151,13 +148,13 @@ export interface AISession {
    * Send a prompt and stream back messages.
    * The returned async iterable yields messages as they arrive.
    */
-  query(prompt: string, options?: AIQueryOptions): AsyncIterable<AIMessage>;
+  query: (prompt: string, options?: AIQueryOptions) => AsyncIterable<AIMessage>;
 
   /**
    * Abort the current in-flight query.
    * Safe to call if no query is running (no-op).
    */
-  abort(): void;
+  abort: () => void;
 
   /** Whether a query is currently in progress. */
   readonly isActive: boolean;
@@ -166,18 +163,18 @@ export interface AISession {
    * Respond to a permission request from the provider.
    * Called when the user approves or denies a tool use in the UI.
    */
-  respondToPermission?(
+  respondToPermission?: (
     requestId: string,
     allow: boolean,
     message?: string
-  ): void;
+  ) => void;
 
   /**
    * Release any long-lived resources held by this session (e.g. a spawned
    * subprocess). Called by the SessionManager when a session is evicted or
    * removed. Optional — providers without persistent resources omit it.
    */
-  dispose?(): void;
+  dispose?: () => void;
 
   /**
    * Callback invoked when the real session ID is resolved from the provider.
@@ -284,7 +281,7 @@ export interface AIProvider {
    * Create a fresh session (no parent history).
    * Context is injected via the system prompt.
    */
-  createSession(options: CreateSessionOptions): Promise<AISession>;
+  createSession: (options: CreateSessionOptions) => Promise<AISession>;
 
   /**
    * Fork from a parent agent session.
@@ -299,7 +296,7 @@ export interface AIProvider {
    * layer checks `capabilities.fork` before calling this, so it should
    * only be reached by providers that genuinely support history inheritance.
    */
-  forkSession(options: CreateSessionOptions): Promise<AISession>;
+  forkSession: (options: CreateSessionOptions) => Promise<AISession>;
 
   /**
    * Resume a previously created Plannotator AI session by its ID.
@@ -307,13 +304,13 @@ export interface AIProvider {
    *
    * If the provider doesn't support resuming, this should throw.
    */
-  resumeSession(sessionId: string): Promise<AISession>;
+  resumeSession: (sessionId: string) => Promise<AISession>;
 
   /**
    * Clean up any resources held by the provider.
    * Called when the server shuts down.
    */
-  dispose(): void;
+  dispose: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -390,4 +387,150 @@ export interface OpenCodeConfig extends AIProviderConfig {
   hostname?: string;
   /** Port for the spawned OpenCode server. Default: 0 (OS-assigned free port). */
   port?: number;
+}
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+export const requireRecord = (value: unknown): Record<string, unknown> => {
+  if (!isRecord(value)) {
+    throw new TypeError("Expected an object");
+  }
+  return value;
+};
+export const asRecord = (value: unknown) =>
+  isRecord(value) ? value : undefined;
+export const records = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter(isRecord) : [];
+export const readString = (value: unknown) =>
+  typeof value === "string" ? value : undefined;
+export const readNumber = (value: unknown) =>
+  typeof value === "number" ? value : undefined;
+
+export const unsupportedSession =
+  (reason: string) => async (): Promise<never> =>
+    await Promise.reject(new Error(reason));
+export const attempts = async function* attempts(
+  shouldContinue: (index: number) => boolean
+) {
+  for (let index = 0; shouldContinue(index); index += 1) {
+    yield index;
+  }
+};
+export const inOrder = async function* inOrder<T>(items: Iterable<T>) {
+  yield* items;
+};
+export const fromCallback = async <T = void>(
+  register: (
+    resolve: (value: T) => void,
+    reject: (error: unknown) => void
+  ) => void
+): Promise<T> => {
+  const { promise, resolve, reject } = Promise.withResolvers<T>();
+  try {
+    register(resolve, reject);
+  } catch (error) {
+    reject(error);
+  }
+  return await promise;
+};
+/**
+ * Shared session base class — extracts the common lifecycle, abort, and
+ * ID-resolution logic that every AIProvider session needs.
+ *
+ * Concrete providers extend this and implement query().
+ */
+export abstract class BaseSession implements AISession {
+  readonly parentSessionId: string | null;
+  onIdResolved?: (oldId: string, newId: string) => void;
+
+  protected _placeholderId: string;
+  protected _resolvedId: string | null = null;
+  protected _isActive = false;
+  protected _currentAbort: AbortController | null = null;
+  protected _queryGen = 0;
+  protected _firstQuerySent = false;
+
+  constructor(opts: { parentSessionId: string | null; initialId?: string }) {
+    this.parentSessionId = opts.parentSessionId;
+    this._placeholderId = opts.initialId ?? crypto.randomUUID();
+  }
+
+  get id(): string {
+    return this._resolvedId ?? this._placeholderId;
+  }
+
+  get isActive(): boolean {
+    return this._isActive;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Query lifecycle helpers — call from concrete query() implementations
+  // ---------------------------------------------------------------------------
+
+  /** Error message returned when a query is already active. */
+  static readonly BUSY_ERROR: AIMessage = {
+    type: "error",
+    error:
+      "A query is already in progress. Abort the current query before sending a new one.",
+    code: "session_busy",
+  };
+
+  /**
+   * Call at the start of query(). Returns the generation number and abort
+   * signal, or null if the session is busy.
+   */
+  protected startQuery(): { gen: number; signal: AbortSignal } | null {
+    if (this._isActive) {
+      return null;
+    }
+
+    this._queryGen += 1;
+    const gen = this._queryGen;
+    this._isActive = true;
+    this._currentAbort = new AbortController();
+    return { gen, signal: this._currentAbort.signal };
+  }
+
+  /**
+   * Call in the finally block of query(). Only clears state if the
+   * generation matches (prevents a stale finally from clobbering a newer query).
+   */
+  protected endQuery(gen: number): void {
+    if (this._queryGen === gen) {
+      this._isActive = false;
+      this._currentAbort = null;
+    }
+  }
+
+  /**
+   * Call when the provider resolves the real session ID from the backend.
+   * Fires the onIdResolved callback so the SessionManager can remap its key.
+   */
+  protected resolveId(newId: string): void {
+    if (hasValue(this._resolvedId)) {
+      return;
+      // Already resolved
+    }
+    const oldId = this._placeholderId;
+    this._resolvedId = newId;
+    this.onIdResolved?.(oldId, newId);
+  }
+
+  /**
+   * Abort the current in-flight query. Subclasses should call super.abort()
+   * after any provider-specific cleanup.
+   */
+  abort(): void {
+    if (this._currentAbort) {
+      this._currentAbort.abort();
+      this._isActive = false;
+      this._currentAbort = null;
+    }
+  }
+
+  abstract query(
+    prompt: string,
+    options?: AIQueryOptions
+  ): AsyncIterable<AIMessage>;
 }

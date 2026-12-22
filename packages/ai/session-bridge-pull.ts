@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+
 /**
  * "Ask this session" over HTTP: the pull bridge.
  *
@@ -48,7 +50,6 @@
  * Runtime-agnostic (vendored to Pi): web `Request`/`Response` only, no
  * parameter properties, so it loads under Node's strip-only TypeScript.
  */
-
 import type {
   SessionBridge,
   SessionBridgeAskMode,
@@ -57,6 +58,7 @@ import type {
   SessionBridgeSink,
   SessionBridgeStatus,
 } from "./session-bridge.ts";
+import { fromCallback, hasValue } from "./types.ts";
 
 export const SESSION_BRIDGE_POLL_PATH = "/api/ai/bridge/poll";
 export const SESSION_BRIDGE_EVENT_PATH = "/api/ai/bridge/event";
@@ -124,56 +126,51 @@ export interface PullSessionBridgeOptions extends PullSessionBridgeConfig {
 export interface PullSessionBridge {
   readonly bridge: SessionBridge;
   /** Handle a request to one of the two bridge paths. `null` for any other path. */
-  handle(req: Request): Promise<Response> | null;
+  handle: (req: Request) => Promise<Response> | null;
   /** Server shutdown: answer open polls with `closing`, fail anything still waiting. */
-  dispose(): void;
+  dispose: () => void;
 }
 
-const STATUSES: ReadonlySet<string> = new Set([
+const STATUSES: readonly SessionBridgeStatus[] = [
   "ready",
   "busy",
   "blocked",
   "gone",
-]);
-const ERROR_CODES: ReadonlySet<string> = new Set([
+];
+const ERROR_CODES: readonly SessionBridgeErrorCode[] = [
   "busy",
   "blocked",
   "gone",
   "aborted",
   "failed",
   "taken_over",
-]);
-const BRIDGE_HOSTS: ReadonlySet<string> = new Set([
+];
+const BRIDGE_HOSTS: readonly SessionBridgeHost[] = [
   "pi",
   "opencode",
   "claude-code",
   "t3",
-]);
+];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
+  hasValue(value) && typeof value === "object" && !Array.isArray(value);
 
 /** A poll answer: always advertises the protocol features this server knows. */
 const pollReply = (body: Record<string, unknown>): Response =>
   json({ ...body, features: SESSION_BRIDGE_POLL_FEATURES });
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
+const json = (body: unknown, status = 200): Response =>
+  Response.json(body, {
     status,
     headers: { "content-type": "application/json" },
   });
-}
 
 /** Constant-time string comparison (both sides are short ASCII tokens). */
 const tokensEqual = (a: string, b: string): boolean => {
   if (a.length !== b.length) {
     return false;
   }
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
+  return timingSafeEqual(Buffer.from(a, "utf16le"), Buffer.from(b, "utf16le"));
 };
 
 /** Parse `turn,transient` style mode lists. Unknown entries are ignored; empty means turn only. */
@@ -183,12 +180,14 @@ export const parseSessionBridgeModes = (
   turn: boolean;
   transient: boolean;
 } => {
-  const parts = (value ?? "")
-    .split(",")
-    .map((part) => part.trim().toLowerCase())
-    .filter(Boolean);
-  const turn = parts.includes("turn");
-  const transient = parts.includes("transient");
+  const parts = new Set(
+    (value ?? "")
+      .split(",")
+      .map((part) => part.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const turn = parts.has("turn");
+  const transient = parts.has("transient");
   if (!turn && !transient) {
     return { turn: true, transient: false };
   }
@@ -204,18 +203,20 @@ export const takePullSessionBridgeConfig = (
   env: Record<string, string | undefined>
 ): PullSessionBridgeConfig | undefined => {
   const token = env[SESSION_BRIDGE_TOKEN_ENV]?.trim();
-  const host = env[SESSION_BRIDGE_HOST_ENV]?.trim();
+  const host = BRIDGE_HOSTS.find(
+    (candidate) => candidate === env[SESSION_BRIDGE_HOST_ENV]?.trim()
+  );
   const modes = env[SESSION_BRIDGE_MODES_ENV];
-  delete env[SESSION_BRIDGE_TOKEN_ENV];
-  delete env[SESSION_BRIDGE_HOST_ENV];
-  delete env[SESSION_BRIDGE_MODES_ENV];
+  Reflect.deleteProperty(env, SESSION_BRIDGE_TOKEN_ENV);
+  Reflect.deleteProperty(env, SESSION_BRIDGE_HOST_ENV);
+  Reflect.deleteProperty(env, SESSION_BRIDGE_MODES_ENV);
   // 32+ characters: a host-generated random secret, never a guessable word.
-  if (!token || token.length < 32 || !host || !BRIDGE_HOSTS.has(host)) {
+  if (!hasValue(token) || token.length < 32 || !host) {
     return undefined;
   }
   return {
     token,
-    host: host as SessionBridgeHost,
+    host,
     modes: parseSessionBridgeModes(modes),
   };
 };
@@ -247,6 +248,13 @@ interface OpenPoll {
   resolve: (response: Response) => void;
   timer: ReturnType<typeof setTimeout>;
 }
+const readJson = async (req: Request): Promise<unknown> => {
+  const text = await req.text();
+  if (text.length > MAX_EVENT_BODY_BYTES) {
+    throw new Error("Request body too large.");
+  }
+  return text ? JSON.parse(text) : {};
+};
 
 export const createPullSessionBridge = (
   options: PullSessionBridgeOptions
@@ -328,7 +336,7 @@ export const createPullSessionBridge = (
         failForGone();
       }
     }, 1000);
-    (livenessTimer as { unref?: () => void }).unref?.();
+    livenessTimer.unref?.();
   };
 
   /** Commands due for (re)sending right now. Marks them sent. */
@@ -436,23 +444,23 @@ export const createPullSessionBridge = (
           ask.cancelTimer = setTimeout(() => {
             finishActive(ask);
           }, cancelGraceMs);
-          (ask.cancelTimer as { unref?: () => void }).unref?.();
+          ask.cancelTimer.unref?.();
           flush();
         },
         { once: true }
       );
       flush();
     },
-    interrupt() {
+    async interrupt() {
       if (disposed || isGone()) {
-        return Promise.reject(new Error("The session is no longer available."));
+        await Promise.reject(new Error("The session is no longer available."));
+        return;
       }
       if (pendingInterrupt) {
-        return Promise.reject(
-          new Error("An interrupt is already in progress.")
-        );
+        await Promise.reject(new Error("An interrupt is already in progress."));
+        return;
       }
-      return new Promise<void>((resolve, reject) => {
+      await fromCallback((resolve, reject) => {
         interruptSeq += 1;
         const interrupt: PendingInterrupt = {
           interruptId: `interrupt-${interruptSeq}`,
@@ -469,7 +477,7 @@ export const createPullSessionBridge = (
             );
           }, interruptTimeoutMs),
         };
-        (interrupt.timer as { unref?: () => void }).unref?.();
+        interrupt.timer.unref?.();
         pendingInterrupt = interrupt;
         ensureLivenessTimer();
         flush();
@@ -486,7 +494,7 @@ export const createPullSessionBridge = (
   };
 
   const authorize = (req: Request): Response | null => {
-    if (req.headers.get("origin")) {
+    if (hasValue(req.headers.get("origin"))) {
       return json(
         {
           error: "Browser requests are not accepted here.",
@@ -496,8 +504,8 @@ export const createPullSessionBridge = (
       );
     }
     const header = req.headers.get("authorization") ?? "";
-    const match = /^Bearer\s+(\S+)$/iu.exec(header.trim());
-    if (!match?.[1] || !tokensEqual(match[1], options.token)) {
+    const match = /^Bearer\s+(?<token>\S+)$/iu.exec(header.trim());
+    if (!hasValue(match?.[1]) || !tokensEqual(match[1], options.token)) {
       return json(
         {
           error: "Missing or wrong session bridge token.",
@@ -509,22 +517,15 @@ export const createPullSessionBridge = (
     return null;
   };
 
-  const readJson = async (req: Request): Promise<unknown> => {
-    const text = await req.text();
-    if (text.length > MAX_EVENT_BODY_BYTES) {
-      throw new Error("Request body too large.");
-    }
-    return text ? JSON.parse(text) : {};
-  };
-
   const noteContact = () => {
     connected = true;
     lastSeen = now();
   };
 
   const applyStatus = (value: unknown) => {
-    if (typeof value === "string" && STATUSES.has(value)) {
-      hostStatus = value as SessionBridgeStatus;
+    const nextStatus = STATUSES.find((candidate) => candidate === value);
+    if (nextStatus) {
+      hostStatus = nextStatus;
     }
   };
 
@@ -578,7 +579,7 @@ export const createPullSessionBridge = (
       return pollReply({ commands });
     }
 
-    return await new Promise<Response>((resolve) => {
+    return await fromCallback<Response>((resolve) => {
       const poll: OpenPoll = {
         resolve,
         timer: setTimeout(() => {
@@ -609,42 +610,30 @@ export const createPullSessionBridge = (
   };
 
   /** Apply one host event. Returns false when it names a question that is not running. */
-  const applyEvent = (event: unknown): boolean => {
-    if (!isRecord(event) || typeof event.type !== "string") {
+  const acceptInterrupt = (event: Record<string, unknown>) => {
+    const interrupt = pendingInterrupt;
+    if (!interrupt || event.interruptId !== interrupt.interruptId) {
       return true;
     }
-    if (event.type === "status") {
-      applyStatus(event.status);
-      if (hostStatus === "gone") {
-        failForGone();
-      }
-      return true;
+    pendingInterrupt = null;
+    clearTimeout(interrupt.timer);
+    if (event.ok === true) {
+      interrupt.resolve();
+    } else {
+      interrupt.reject(
+        new Error(
+          typeof event.message === "string" && event.message
+            ? event.message
+            : "The session could not be interrupted."
+        )
+      );
     }
-    if (event.type === "interrupted") {
-      const interrupt = pendingInterrupt;
-      if (!interrupt || event.interruptId !== interrupt.interruptId) {
-        return true;
-      }
-      pendingInterrupt = null;
-      clearTimeout(interrupt.timer);
-      if (event.ok === true) {
-        interrupt.resolve();
-      } else {
-        interrupt.reject(
-          new Error(
-            typeof event.message === "string" && event.message
-              ? event.message
-              : "The session could not be interrupted."
-          )
-        );
-      }
-      return true;
-    }
-    const askId = typeof event.askId === "string" ? event.askId : "";
-    const ask = active;
-    if (!ask || ask.askId !== askId) {
-      return false;
-    }
+    return true;
+  };
+  const acceptAnswer = (
+    event: Record<string, unknown>,
+    ask: ActiveAsk
+  ): boolean => {
     ask.acked = true;
     switch (event.type) {
       case "started": {
@@ -674,9 +663,7 @@ export const createPullSessionBridge = (
       case "error": {
         finishActive(ask);
         const code =
-          typeof event.code === "string" && ERROR_CODES.has(event.code)
-            ? (event.code as SessionBridgeErrorCode)
-            : "failed";
+          ERROR_CODES.find((candidate) => candidate === event.code) ?? "failed";
         const message =
           typeof event.message === "string" && event.message
             ? event.message
@@ -688,6 +675,28 @@ export const createPullSessionBridge = (
         return true;
       }
     }
+  };
+
+  const applyEvent = (event: unknown): boolean => {
+    if (!isRecord(event) || typeof event.type !== "string") {
+      return true;
+    }
+    if (event.type === "status") {
+      applyStatus(event.status);
+      if (hostStatus === "gone") {
+        failForGone();
+      }
+      return true;
+    }
+    if (event.type === "interrupted") {
+      return acceptInterrupt(event);
+    }
+    const askId = typeof event.askId === "string" ? event.askId : "";
+    const ask = active;
+    if (!ask || ask.askId !== askId) {
+      return false;
+    }
+    return acceptAnswer(event, ask);
   };
 
   const handleEvent = async (req: Request): Promise<Response> => {
@@ -715,7 +724,7 @@ export const createPullSessionBridge = (
 
   return {
     bridge,
-    handle(req) {
+    handle(req): Promise<Response> | null {
       const path = new URL(req.url).pathname;
       if (
         path !== SESSION_BRIDGE_POLL_PATH &&

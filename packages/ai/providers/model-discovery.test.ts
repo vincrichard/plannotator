@@ -7,16 +7,21 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { CLAUDE_FALLBACK_MODELS } from "@plannotator/core/model-catalog";
 
 import { createDeferredModelDiscovery } from "../endpoints.ts";
+import { rejection, required } from "../required.ts";
+import { inOrder } from "../types.ts";
 import { ClaudeAgentSDKProvider } from "./claude-agent-sdk.ts";
 import {
   CodexAppServerProvider,
   codexCatalogFromModelList,
 } from "./codex-app-server.ts";
+
+const { join, resolve } = nodePath;
+const tier = (id: string) => ({ id, name: id, description: "" });
 
 describe("codexCatalogFromModelList", () => {
   // Shape of codex-cli 0.154 `model/list` entries (trimmed to the read fields).
@@ -58,7 +63,7 @@ describe("codexCatalogFromModelList", () => {
       defaultReasoningEffort: "medium",
       fastMode: true,
     });
-    expect(catalog[0].reasoningEfforts?.map((e) => e.id)).toEqual([
+    expect(required(catalog[0]).reasoningEfforts?.map((e) => e.id)).toEqual([
       "low",
       "medium",
       "high",
@@ -66,14 +71,14 @@ describe("codexCatalogFromModelList", () => {
       "max",
       "ultra",
     ]);
-    expect(catalog[1].default).toBeUndefined();
-    expect(catalog[1].fastMode).toBeUndefined();
+    expect(required(catalog[1]).default).toBeUndefined();
+    expect(required(catalog[1]).fastMode).toBeUndefined();
   });
 
   test("fast mode is also read from serviceTiers (the replacement for additionalSpeedTiers)", () => {
     // Codex's ModelPreset::supports_fast_mode: a service tier whose id is the
     // fast tier's request value ("priority") or its "fast" alias.
-    const tier = (id: string) => ({ id, name: id, description: "" });
+
     const catalog = codexCatalogFromModelList([
       { id: "a", serviceTiers: [tier("priority")] },
       { id: "b", serviceTiers: [tier("fast")] },
@@ -86,22 +91,22 @@ describe("codexCatalogFromModelList", () => {
     ]);
   });
 });
+const fakeCli = (name: string, body: string) => {
+  const dir = mkdtempSync(join(tmpdir(), "plannotator-fake-cli-"));
+  const path = join(dir, name);
+  writeFileSync(path, body);
+  chmodSync(path, 0o755);
+  return {
+    path,
+    cleanup: () => {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+};
 
 describe("tool version capture during discovery", () => {
   // Fake CLIs: each reports a version but cannot list models, so the version
   // must survive a failed discovery (it is what explains a fallback list).
-  const fakeCli = (name: string, body: string) => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-fake-cli-"));
-    const path = join(dir, name);
-    writeFileSync(path, body);
-    chmodSync(path, 0o755);
-    return {
-      path,
-      cleanup: () => {
-        rmSync(dir, { recursive: true, force: true });
-      },
-    };
-  };
 
   test.skipIf(process.platform === "win32")(
     "claude: `--version` is read even when discovery fails",
@@ -116,7 +121,7 @@ describe("tool version capture during discovery", () => {
           claudeExecutablePath: cli.path,
         });
         expect(provider.toolVersion).toBeUndefined();
-        await expect(provider.fetchModels()).rejects.toThrow();
+        expect(await rejection(provider.fetchModels())).toThrow();
         expect(provider.modelsSource).toBe("fallback");
         expect(provider.toolVersion).toBe("2.1.999");
       } finally {
@@ -153,7 +158,7 @@ process.stdin.on("data", (d) => {
           type: "codex-sdk",
           codexExecutablePath: cli.path,
         });
-        await expect(provider.fetchModels()).rejects.toThrow();
+        expect(await rejection(provider.fetchModels())).toThrow();
         expect(provider.modelsSource).toBe("fallback");
         expect(provider.toolVersion).toBe("0.150.0");
       } finally {
@@ -193,9 +198,7 @@ process.stdin.on("data", (d) => {
           codexExecutablePath: cli.path,
         });
         const discovery = provider.fetchModels();
-        await new Promise((r) => {
-          setTimeout(r, 350);
-        });
+        await Bun.sleep(350);
         expect(provider.modelsSource).toBe("fallback");
         expect(provider.toolVersion).toBeUndefined();
         await discovery;
@@ -222,7 +225,7 @@ describe("Claude model discovery", () => {
     });
     // Rejecting (rather than swallowing) is what lets the runtime's
     // once-wrapper retry discovery later instead of pinning the fallback.
-    await expect(provider.fetchModels()).rejects.toThrow();
+    expect(await rejection(provider.fetchModels())).toThrow();
     expect(provider.models).toBe(CLAUDE_FALLBACK_MODELS);
   }, 15_000);
 
@@ -251,34 +254,25 @@ describe("Claude model discovery", () => {
     });
   }
 });
+const settledWithin = async (p: Promise<void>, ms = 50) =>
+  await Promise.race([p.then(() => true), Bun.sleep(ms).then(() => false)]);
+
+const hanging = () => {
+  let calls = 0;
+  const { resolve: finish, promise: done }: PromiseWithResolvers<void> =
+    Promise.withResolvers();
+  const provider = {
+    models: CLAUDE_FALLBACK_MODELS,
+    modelsSource: "fallback" as const,
+    fetchModels: async () => {
+      calls += 1;
+      await done;
+    },
+  };
+  return { provider, finish, calls: () => calls };
+};
 
 describe("createDeferredModelDiscovery", () => {
-  const hanging = () => {
-    let calls = 0;
-    let finish!: () => void;
-    const done = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    const provider = {
-      models: CLAUDE_FALLBACK_MODELS,
-      modelsSource: "fallback" as const,
-      fetchModels: () => {
-        calls += 1;
-        return done;
-      },
-    };
-    return { provider, finish, calls: () => calls };
-  };
-  const settledWithin = async (p: Promise<void>, ms = 50) =>
-    await Promise.race([
-      p.then(() => true),
-      new Promise<boolean>((r) => {
-        setTimeout(() => {
-          r(false);
-        }, ms);
-      }),
-    ]);
-
   test("a non-blocking provider's session starts without waiting, while discovery runs in the background", async () => {
     const d = createDeferredModelDiscovery();
     const claude = hanging();
@@ -301,7 +295,7 @@ describe("createDeferredModelDiscovery", () => {
     const d = createDeferredModelDiscovery();
     const claude = hanging();
     d.defer("claude-agent-sdk", claude.provider, { blockSession: false });
-    for (const pick of ["opus", "sonnet", "", undefined]) {
+    for await (const pick of inOrder(["opus", "sonnet", "", undefined])) {
       expect(
         await settledWithin(
           d.beforeProviderSession("claude-agent-sdk", "session", pick)

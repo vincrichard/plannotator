@@ -10,6 +10,7 @@ import {
 } from "./guide-format";
 import { FIXTURE_V1_FOCUSED } from "./guide-format-fixtures";
 import { validateGuideOutput, GUIDE_SCHEMA_JSON } from "./guide-prompt";
+import { required } from "./project.ts";
 
 const guide = (...refs: GuideDiffRef[]): CodeGuideOutput => ({
   focused: true,
@@ -44,8 +45,8 @@ describe("focused guide coverage", () => {
     );
     expect(full.complete).toBe(false);
     expect(full.coveredLines).toBe(900);
-    expect(full.issues[0].code).toBe("oversized");
-    expect(full.issues[0].message).toContain("250");
+    expect(required(full.issues[0]).code).toBe("oversized");
+    expect(required(full.issues[0]).message).toContain("250");
     const blocks = [1, 251, 501, 751].map((start) => ({
       id: `part-${start}`,
       file: "new.ts",
@@ -59,11 +60,12 @@ describe("focused guide coverage", () => {
         side: "new",
         start: 751,
         end: 900,
-        message: expect.stringContaining("751-900"),
+        message: required(missing.issues[0]).message,
       },
     ]);
+    expect(missing.issues[0]?.message).toContain("751-900");
     const complete = analyzeGuideCoverage(
-      guide(...blocks, { ...blocks[0], id: "repeated" }),
+      guide(...blocks, { ...required(blocks[0]), id: "repeated" }),
       files
     );
     expect(complete).toEqual({
@@ -122,7 +124,7 @@ describe("focused guide coverage", () => {
       start: 1,
       end: 251,
     });
-    expect(report.issues[0].message).toContain("250");
+    expect(required(report.issues[0]).message).toContain("250");
   });
 
   test("metadata-only and binary files require an explicit block", () => {
@@ -152,10 +154,13 @@ describe("focused patch slicing", () => {
       `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,4 +1,4 @@\n-old\n+new\n\n keep\n last\n-- \n2.56.0\n\nFrom ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n@@ -5 +5 @@\n-wrong\n+unrelated\n`
     );
     const block = (start: number, end: number) =>
-      resolveGuideBlock({ file: "a.ts", newRange: { start, end } }, [file]);
-    expect(block(3, 4)).toMatchObject({
-      file: { patch: expect.stringContaining("@@ -3,2 +3,2 @@\n keep\n last") },
-    });
+      resolveGuideBlock({ file: "a.ts", newRange: { start, end } }, [
+        required(file),
+      ]);
+    expect(block(3, 4)).toHaveProperty(
+      "file.patch",
+      expect.stringContaining("@@ -3,2 +3,2 @@\n keep\n last")
+    );
     expect(block(5, 5)).toHaveProperty("error");
   });
 
@@ -276,19 +281,27 @@ describe("focused input and portable format", () => {
       throw new Error(parsed.error);
     }
     expect(parsed.guide.focused).toBe(true);
-    expect(parsed.guide.sections[0].diffs).toHaveLength(3);
-    expect(parsed.guide.sections[0].diffs[2].source).toBeUndefined();
+    expect(required(parsed.guide.sections[0]).diffs).toHaveLength(3);
+    expect(
+      required(required(parsed.guide.sections[0]).diffs[2]).source
+    ).toBeUndefined();
     expect(parsed.guide.unplacedFiles).toBeUndefined();
-    input.sections[0].diffs[0].newRange!.start = 0;
+    required(required(required(input.sections[0]).diffs[0]).newRange).start = 0;
     expect(validateGuideOutput(input, ["run.ts"])).toHaveProperty("error");
   });
 
   test("schema requires focused blocks with stable IDs and forbids generator source text", () => {
-    const schema = JSON.parse(GUIDE_SCHEMA_JSON);
-    expect(schema.required).toContain("focused");
-    const block = schema.properties.sections.items.properties.diffs.items;
-    expect(block.required).toContain("id");
-    expect(block.properties.source).toBeUndefined();
+    const schema: unknown = JSON.parse(GUIDE_SCHEMA_JSON);
+    expect(schema).toHaveProperty(
+      "required",
+      expect.arrayContaining(["focused"])
+    );
+    const path = "properties.sections.items.properties.diffs.items";
+    expect(schema).toHaveProperty(
+      `${path}.required`,
+      expect.arrayContaining(["id"])
+    );
+    expect(schema).not.toHaveProperty(`${path}.properties.source`);
   });
 
   test("portable snapshots retain focused mode, coordinates and captured context", () => {
@@ -306,14 +319,14 @@ describe("focused input and portable format", () => {
       throw new Error(parsed.error.message);
     }
     expect(parsed.value.guide.focused).toBe(true);
-    expect(parsed.value.guide.sections[0].diffs).toEqual(
-      FIXTURE_V1_FOCUSED.guide.sections[0].diffs
+    expect(required(parsed.value.guide.sections[0]).diffs).toEqual(
+      required(FIXTURE_V1_FOCUSED.guide.sections[0]).diffs
     );
     const bad = structuredClone(snapshot);
-    bad.guide.sections[0].diffs[0].file = "../outside.ts";
+    required(required(bad.guide.sections[0]).diffs[0]).file = "../outside.ts";
     expect(parseGuideSnapshot(bad).ok).toBe(false);
-    bad.guide.sections[0].diffs[0].file = "src/caller.ts";
-    bad.guide.sections[0].diffs.pop();
+    required(required(bad.guide.sections[0]).diffs[0]).file = "src/caller.ts";
+    required(bad.guide.sections[0]).diffs.pop();
     const incomplete = parseGuideSnapshot(bad);
     expect(incomplete.ok).toBe(false);
     if (!incomplete.ok) {

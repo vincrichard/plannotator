@@ -1,3 +1,8 @@
+import type {
+  InboxAnnotationRecord,
+  InboxAttachment,
+} from "./inbox-attachments";
+import { requireRecord, hasValue } from "./project.ts";
 /**
  * Plannotator Inbox: the browser-safe record and wire shapes.
  *
@@ -13,11 +18,6 @@
  *
  * Browser-safe and dependency-free apart from core's own question model.
  */
-
-import type {
-  InboxAnnotationRecord,
-  InboxAttachment,
-} from "./inbox-attachments";
 import type { QuestionAnswer, QuestionKind } from "./question-block";
 
 // The attachment shapes and file rules (step 2) live in their own module and
@@ -77,7 +77,7 @@ export const isInboxId = (
 /** The longest `thread` name send_message takes, in characters. */
 export const INBOX_THREAD_NAME_MAX = 120;
 
-const THREAD_NAME_CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/u;
+const THREAD_NAME_CONTROL = /[\p{Cc}\u2028\u2029]/u;
 /**
  * Bidi controls (LRE..RLO, LRI..PDI, LRM, RLM, ALM) reorder the text around
  * them, so a name holding one can draw as another name in the list.
@@ -98,7 +98,10 @@ export const checkInboxThreadName = (
     return { ok: false, message: "must be a string." };
   }
   const name = value.trim();
-  const { length } = [...name];
+  let length = 0;
+  for (const _character of name) {
+    length += 1;
+  }
   if (length === 0 || inboxThreadNameKey(name) === "") {
     return { ok: false, message: "must not be empty." };
   }
@@ -131,15 +134,14 @@ export const checkInboxThreadName = (
  * "ss"). "Auth refactor" and "auth  Refactor" are one thread. The stored
  * name keeps the first sender's spelling.
  */
-export function inboxThreadNameKey(name: string): string {
-  return name
+export const inboxThreadNameKey = (name: string): string =>
+  name
     .normalize("NFKC")
     .replaceAll(THREAD_NAME_INVISIBLE, "")
     .replaceAll(/\s+/gu, " ")
     .trim()
     .toUpperCase()
     .toLowerCase();
-}
 
 // ─────────────────────────────── Records ───────────────────────────────
 
@@ -211,10 +213,10 @@ export const inboxAgentName = (
   if (!author || author.kind !== "agent") {
     return "An agent";
   }
-  if (author.name) {
+  if (hasValue(author.name)) {
     return author.name;
   }
-  if (author.host) {
+  if (hasValue(author.host)) {
     return INBOX_HOST_NAMES[author.host] ?? author.host;
   }
   return "An agent";
@@ -855,10 +857,10 @@ export interface InboxUpdate {
 }
 
 export const isInboxHealth = (value: unknown): value is InboxHealth => {
-  if (!value || typeof value !== "object") {
+  if (!hasValue(value) || typeof value !== "object") {
     return false;
   }
-  const v = value as Record<string, unknown>;
+  const v = requireRecord(value);
   return (
     v.ok === true &&
     v.app === INBOX_APP_ID &&
@@ -946,7 +948,7 @@ export const inboxAgentList = (ids: readonly InboxAgentId[]): string => {
   if (names.length <= 1) {
     return names.join("");
   }
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 };
 
 /** What one `plannotator inbox` run did to the agents on this computer. */

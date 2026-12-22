@@ -1,3 +1,5 @@
+import { hasValue } from "./project.ts";
+
 export interface DiffPathPair {
   oldPath?: string;
   newPath?: string;
@@ -65,13 +67,13 @@ export const unquoteGitPath = (value: string): string => {
         oct += ch;
         j += 1;
       }
-      pendingBytes.push(Number.parseInt(oct, 8) & 0xff);
+      pendingBytes.push(Number.parseInt(oct, 8) % 256);
       i = j - 1;
     } else if (next !== undefined && next in C_ESCAPES) {
       const escaped = C_ESCAPES[next];
       if (escaped !== undefined) {
         flush();
-        out += String.fromCharCode(escaped);
+        out += String.fromCodePoint(escaped);
         i += 1;
       }
     } else if (
@@ -84,7 +86,7 @@ export const unquoteGitPath = (value: string): string => {
       // through here, so this must decode or the path keeps a literal
       // backslash and file access breaks.
       flush();
-      out += String.fromCharCode(
+      out += String.fromCodePoint(
         Number.parseInt(inner.slice(i + 2, i + 6), 16)
       );
       i += 5;
@@ -174,13 +176,15 @@ export const parseDiffGitHeader = (header: string): DiffPathPair => {
       const oldPath = parsePatchPathToken(first.token, "a");
       const newPath = parsePatchPathToken(second.token, "b");
       return {
-        ...(oldPath && oldPath !== "/dev/null" ? { oldPath } : {}),
-        ...(newPath && newPath !== "/dev/null" ? { newPath } : {}),
+        ...(hasValue(oldPath) && oldPath !== "/dev/null" ? { oldPath } : {}),
+        ...(hasValue(newPath) && newPath !== "/dev/null" ? { newPath } : {}),
       };
     }
   }
 
-  const match = /^diff --git a\/(.+) b\/(.+)$/u.exec(header);
+  const match = /^diff --git a\/(?<oldPath>.+) b\/(?<newPath>.+)$/u.exec(
+    header
+  );
   if (!match) {
     return {};
   }
@@ -224,12 +228,12 @@ export const parseDiffFilePathLines = (lines: string[]): DiffPathPair => {
     }
     if (line.startsWith("--- ")) {
       const parsed = parsePatchPathToken(line.slice(4), "a");
-      if (parsed && parsed !== "/dev/null") {
+      if (hasValue(parsed) && parsed !== "/dev/null") {
         oldPath = parsed;
       }
     } else if (line.startsWith("+++ ")) {
       const parsed = parsePatchPathToken(line.slice(4), "b");
-      if (parsed && parsed !== "/dev/null") {
+      if (hasValue(parsed) && parsed !== "/dev/null") {
         newPath = parsed;
       }
     }
@@ -328,7 +332,7 @@ export const MAX_REVIEW_IMAGE_PREVIEW_PIXELS = 50_000_000;
 
 /** Whether a path names a previewable image by its extension (case-insensitive). */
 export const isReviewImagePath = (path: string | undefined | null): boolean => {
-  if (!path) {
+  if (!hasValue(path)) {
     return false;
   }
   const name = path.slice(path.lastIndexOf("/") + 1);

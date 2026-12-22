@@ -5,6 +5,7 @@ import type {
   SessionBridgeStatus,
 } from "@plannotator/ai/session-bridge";
 
+import { attempts } from "./required";
 import { T3_TERMINAL, pause } from "./t3-client";
 import type { T3Thread, T3ThreadRead } from "./t3-client";
 
@@ -16,7 +17,7 @@ const snapshotStatus = (snapshot: T3ThreadRead): SessionBridgeStatus => {
     return "blocked";
   }
   if (
-    snapshot.thread.activeRunId ||
+    (snapshot.thread.activeRunId ?? "") ||
     (!T3_TERMINAL.has(snapshot.thread.status) &&
       snapshot.thread.status !== "idle")
   ) {
@@ -34,11 +35,14 @@ export class T3SessionBridge implements SessionBridge {
   private active: AbortController | undefined;
   private generation = 0;
 
-  constructor(
-    readonly thread: T3Thread,
-    private readonly pollMs = 1000,
-    private readonly deadlineMs = 30 * 60_000
-  ) {}
+  readonly thread: T3Thread;
+  private readonly pollMs: number;
+  private readonly deadlineMs: number;
+  constructor(thread: T3Thread, pollMs = 1000, deadlineMs = 30 * 60_000) {
+    this.pollMs = pollMs;
+    this.deadlineMs = deadlineMs;
+    this.thread = thread;
+  }
 
   status(): SessionBridgeStatus {
     return this.active ? "busy" : this.currentStatus;
@@ -69,7 +73,8 @@ export class T3SessionBridge implements SessionBridge {
     }
     const controller = new AbortController();
     this.active = controller;
-    const generation = ++this.generation;
+    this.generation += 1;
+    const { generation } = this;
     const abort = () => {
       controller.abort();
     };
@@ -77,24 +82,26 @@ export class T3SessionBridge implements SessionBridge {
     if (signal.aborted) {
       abort();
     }
-    void this.answer(request, sink, controller.signal)
-      .catch((error: unknown) => {
+    const run = async () => {
+      try {
+        await this.answer(request, sink, controller.signal);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
         sink.error(
           controller.signal.aborted ? "aborted" : "failed",
           controller.signal.aborted
             ? "Stopped listening. The submitted question can continue in T3."
-            : error instanceof Error
-              ? error.message
-              : String(error)
+            : reason
         );
-      })
-      .finally(() => {
+      } finally {
         signal.removeEventListener("abort", abort);
         if (generation === this.generation) {
           this.active = undefined;
         }
         void this.refresh();
-      });
+      }
+    };
+    void run();
   }
 
   private async answer(
@@ -104,10 +111,12 @@ export class T3SessionBridge implements SessionBridge {
   ): Promise<void> {
     signal.throwIfAborted();
     const before = await this.thread.read({ limit: 1 }, signal);
-    const status = snapshotStatus(before);
-    if (status !== "ready") {
+    const availability = snapshotStatus(before);
+    if (availability !== "ready") {
       sink.error(
-        status === "gone" ? "gone" : status === "blocked" ? "blocked" : "busy"
+        availability === "gone" || availability === "blocked"
+          ? availability
+          : "busy"
       );
       return;
     }
@@ -120,7 +129,7 @@ export class T3SessionBridge implements SessionBridge {
       signal
     );
     const deadline = Date.now() + this.deadlineMs;
-    while (Date.now() < deadline) {
+    for await (const _attempt of attempts(() => Date.now() < deadline)) {
       signal.throwIfAborted();
       const snapshot = await this.thread.itemsAfter(position, signal);
       const local = snapshot.items.filter(
@@ -185,13 +194,12 @@ export class T3SessionBridge implements SessionBridge {
             "T3 completed the run without its correlated question."
           );
         }
-        const answer = (
-          await Promise.all(
-            answerItems.map((item) => this.thread.fullText(item, signal))
+        const response1 = await Promise.all(
+          answerItems.map(
+            async (item) => await this.thread.fullText(item, signal)
           )
-        )
-          .filter(Boolean)
-          .join("\n\n");
+        );
+        const answer = response1.filter(Boolean).join("\n\n");
         if (!answer) {
           throw new Error(
             "T3 completed the question without an assistant answer."

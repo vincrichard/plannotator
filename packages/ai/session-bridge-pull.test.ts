@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { createAIEndpoints } from "./endpoints.ts";
 import { ProviderRegistry } from "./provider.ts";
+import { required, requireRecord } from "./required.ts";
 import {
   runPullSessionBridgeClient,
   takenOverFallback,
@@ -27,6 +28,7 @@ import type {
   SessionBridgeStatus,
 } from "./session-bridge.ts";
 import { SessionManager } from "./session-manager.ts";
+import { attempts } from "./types.ts";
 import type { AIContext, AIMessage } from "./types.ts";
 
 const TOKEN = "t".repeat(43);
@@ -43,9 +45,10 @@ interface HostAsk {
 }
 
 /** The host side: an in-process bridge the test drives by hand. */
+const defaultModes = { turn: true, transient: false };
 const fakeHost = (
   initial: SessionBridgeStatus = "ready",
-  modes = { turn: true, transient: false }
+  modes = defaultModes
 ) => {
   let status = initial;
   const asks: HostAsk[] = [];
@@ -79,13 +82,11 @@ const waitFor = async (
   timeoutMs = 3000
 ): Promise<void> => {
   const start = Date.now();
-  while (!predicate()) {
+  for await (const _attempt of attempts(() => !predicate())) {
     if (Date.now() - start > timeoutMs) {
       throw new Error("timed out waiting");
     }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 5);
-    });
+    await Bun.sleep(5);
   }
 };
 
@@ -129,46 +130,41 @@ const setup = (
     pollIntervalMs: 5,
   });
   registry.register(provider, SESSION_BRIDGE_PROVIDER_NAME);
-  const endpoints = createAIEndpoints({
-    registry,
-    sessionManager: new SessionManager(),
-    authorizeSessionBridgeRequest: (req) => req.headers.get("host") === HOST,
-    pullBridge: pull,
-  });
-  const call = (
+  const endpoints: Record<string, (req: Request) => Promise<Response>> =
+    createAIEndpoints({
+      registry,
+      sessionManager: new SessionManager(),
+      authorizeSessionBridgeRequest: (req) => req.headers.get("host") === HOST,
+      pullBridge: pull,
+    });
+  const call = async (
     path: string,
     init: RequestInit = {},
     headers: Record<string, string> = {}
   ) =>
-    (endpoints as Record<string, (req: Request) => Promise<Response>>)[path](
+    await required(endpoints[path])(
       new Request(`http://${HOST}${path}`, {
         ...init,
         headers: {
           host: HOST,
-          ...(init.headers as Record<string, string>),
+          ...Object.fromEntries(new Headers(init.headers)),
           ...headers,
         },
       })
     );
-  const fetchShim = (async (
-    url: string | URL | Request,
-    init?: RequestInit
-  ) => {
-    const path = new URL(String(url)).pathname;
-    const res = await call(path, init ?? {});
-    if (!wire.olderServer || path !== SESSION_BRIDGE_POLL_PATH) {
+  const fetchShim = async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    const res = await call(path, init);
+    if (!(wire.olderServer === true) || path !== SESSION_BRIDGE_POLL_PATH) {
       return res;
     }
     // A server from before the `features` advert.
-    const { features: _features, ...rest } = (await res.json()) as Record<
-      string,
-      unknown
-    >;
+    const { features: _features, ...rest } = requireRecord(await res.json());
     return Response.json(rest, { status: res.status });
-  }) as typeof fetch;
+  };
   const controller = new AbortController();
-  const startHost = (overrides: { token?: string } = {}) =>
-    runPullSessionBridgeClient({
+  const startHost = async (overrides: { token?: string } = {}) => {
+    await runPullSessionBridgeClient({
       baseUrl: `http://${HOST}`,
       token: overrides.token ?? TOKEN,
       bridge: host.bridge,
@@ -179,6 +175,7 @@ const setup = (
       maxFailures: 2,
       fetch: fetchShim,
     });
+  };
   cleanups.push(() => {
     controller.abort();
     pull.dispose();
@@ -200,14 +197,8 @@ describe("pull session bridge", () => {
     // What regresses: the capability leaking onto other hosts' adverts (absent = interruptible).
     const ordinary = setup();
     void ordinary.startHost();
-    await waitFor(
-      () =>
-        ordinary.pull.bridge.status() === "ready" &&
-        !!ordinary.provider.sessionBridge
-    );
-    await new Promise((resolve) => {
-      setTimeout(resolve, 30);
-    });
+    await waitFor(() => ordinary.pull.bridge.status() === "ready");
+    await Bun.sleep(30);
     expect(ordinary.provider.sessionBridge).toEqual({
       host: "opencode",
       status: "ready",
@@ -235,20 +226,20 @@ describe("pull session bridge", () => {
     const run = collect(session.query("Why this change?"));
 
     await waitFor(() => host.asks.length === 1);
-    const ask = host.asks[0];
-    expect(ask.req.mode).toBe("turn");
-    expect(ask.req.text.startsWith(SESSION_ASK_HEADER)).toBe(true);
-    expect(ask.req.text).toContain("Why this change?");
+    const [ask] = host.asks;
+    expect(required(ask).req.mode).toBe("turn");
+    expect(required(ask).req.text.startsWith(SESSION_ASK_HEADER)).toBe(true);
+    expect(required(ask).req.text).toContain("Why this change?");
 
-    ask.sink.delta("Because ");
-    ask.sink.tool?.("read");
-    ask.sink.delta("of #12.");
-    ask.sink.done("Because of #12.");
+    required(ask).sink.delta("Because ");
+    required(ask).sink.tool?.("read");
+    required(ask).sink.delta("of #12.");
+    required(ask).sink.done("Because of #12.");
     await run.done;
 
     const text = run.messages
       .filter((m) => m.type === "text_delta")
-      .map((m) => (m as { delta: string }).delta)
+      .map((m) => m.delta)
       .join("");
     expect(text).toBe("Because of #12.");
     expect(
@@ -269,12 +260,12 @@ describe("pull session bridge", () => {
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("Why this change?"));
     await waitFor(() => host.asks.length === 1);
-    host.asks[0].sink.delta("Because ");
-    host.asks[0].sink.error("taken_over", "the person typed");
+    required(host.asks[0]).sink.delta("Because ");
+    required(host.asks[0]).sink.error("taken_over", "the person typed");
     await run.done;
     const text = run.messages
       .filter((m) => m.type === "text_delta")
-      .map((m) => (m as { delta: string }).delta)
+      .map((m) => m.delta)
       .join("");
     expect(text).toBe("Because ");
     expect(run.messages.at(-1)).toEqual({
@@ -294,13 +285,13 @@ describe("pull session bridge", () => {
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("Why this change?"));
     await waitFor(() => host.asks.length === 1);
-    host.asks[0].sink.delta("Because ");
-    host.asks[0].sink.error("taken_over", "NOTE");
+    required(host.asks[0]).sink.delta("Because ");
+    required(host.asks[0]).sink.error("taken_over", "NOTE");
     await run.done;
     const fallback = takenOverFallback("Because ", "NOTE");
     const text = run.messages
       .filter((m) => m.type === "text_delta")
-      .map((m) => (m as { delta: string }).delta)
+      .map((m) => m.delta)
       .join("");
     expect(text).toBe(fallback.answer);
     expect(run.messages.at(-1)).toMatchObject({
@@ -314,13 +305,11 @@ describe("pull session bridge", () => {
     const { provider, host, startHost } = setup();
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("early"));
-    await new Promise((resolve) => {
-      setTimeout(resolve, 30);
-    });
+    await Bun.sleep(30);
     expect(host.asks.length).toBe(0);
     void startHost();
     await waitFor(() => host.asks.length === 1);
-    host.asks[0].sink.done("ok");
+    required(host.asks[0]).sink.done("ok");
     await run.done;
     expect(run.messages.at(-1)).toMatchObject({ type: "result", result: "ok" });
   });
@@ -334,22 +323,19 @@ describe("pull session bridge", () => {
 
     const refused = collect(session.query("q"));
     await refused.done;
-    expect(refused.messages).toEqual([
-      expect.objectContaining({
-        type: "error",
-        code: SESSION_BRIDGE_ERROR.agentBusy,
-      }),
-    ]);
+    expect(refused.messages).toHaveLength(1);
+    expect(refused.messages[0]).toMatchObject({
+      type: "error",
+      code: SESSION_BRIDGE_ERROR.agentBusy,
+    });
 
     const waiting = collect(session.query("q", { busyPolicy: "wait" }));
     await waitFor(() => waiting.messages.some((m) => m.type === "status"));
-    await new Promise((resolve) => {
-      setTimeout(resolve, 30);
-    });
+    await Bun.sleep(30);
     expect(host.asks.length).toBe(0);
     host.setStatus("ready");
     await waitFor(() => host.asks.length === 1);
-    host.asks[0].sink.done("answered");
+    required(host.asks[0]).sink.done("answered");
     await waiting.done;
     expect(waiting.messages.map((m) => m.type)).toEqual([
       "status",
@@ -367,7 +353,7 @@ describe("pull session bridge", () => {
     const run = collect(session.query("now", { busyPolicy: "interrupt" }));
     await waitFor(() => host.asks.length === 1);
     expect(host.interrupts).toBe(1);
-    host.asks[0].sink.done("done");
+    required(host.asks[0]).sink.done("done");
     await run.done;
     expect(run.messages[0]).toEqual({ type: "status", status: "interrupting" });
     expect(run.messages.at(-1)).toMatchObject({
@@ -382,14 +368,12 @@ describe("pull session bridge", () => {
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("long one"));
     await waitFor(() => host.asks.length === 1);
-    host.asks[0].sink.delta("partial");
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    required(host.asks[0]).sink.delta("partial");
+    await Bun.sleep(20);
 
     session.abort();
     await run.done;
-    await waitFor(() => host.asks[0].signal.aborted);
+    await waitFor(() => required(host.asks[0]).signal.aborted);
 
     // Still running on the host: a second question is refused until it ends.
     const second = await provider.createSession({ context: CONTEXT });
@@ -400,13 +384,11 @@ describe("pull session bridge", () => {
       code: SESSION_BRIDGE_ERROR.agentBusy,
     });
 
-    host.asks[0].sink.error("aborted");
-    await new Promise((resolve) => {
-      setTimeout(resolve, 30);
-    });
+    required(host.asks[0]).sink.error("aborted");
+    await Bun.sleep(30);
     const third = collect(second.query("next"));
     await waitFor(() => host.asks.length === 2);
-    host.asks[1].sink.done("ok");
+    required(host.asks[1]).sink.done("ok");
     await third.done;
     expect(third.messages.at(-1)).toMatchObject({
       type: "result",
@@ -419,15 +401,11 @@ describe("pull session bridge", () => {
     const { provider, host, startHost } = setup();
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("never"));
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    await Bun.sleep(20);
     session.abort();
     await run.done;
     void startHost();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 150);
-    });
+    await Bun.sleep(150);
     expect(host.asks.length).toBe(0);
   });
 
@@ -451,9 +429,7 @@ describe("pull session bridge", () => {
   test("a host that never connects is gone after the connect timeout", async () => {
     const { pull } = setup({ connectTimeoutMs: 50 });
     expect(pull.bridge.status()).toBe("ready");
-    await new Promise((resolve) => {
-      setTimeout(resolve, 80);
-    });
+    await Bun.sleep(80);
     expect(pull.bridge.status()).toBe("gone");
   });
 
@@ -466,9 +442,11 @@ describe("pull session bridge", () => {
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("what is step 2?"));
     await waitFor(() => host.asks.length === 1);
-    expect(host.asks[0].req.mode).toBe("transient");
-    expect(host.asks[0].req.text).toContain(SESSION_ASK_TRANSIENT_NOTE);
-    host.asks[0].sink.done("Step 2 migrates the table.");
+    expect(required(host.asks[0]).req.mode).toBe("transient");
+    expect(required(host.asks[0]).req.text).toContain(
+      SESSION_ASK_TRANSIENT_NOTE
+    );
+    required(host.asks[0]).sink.done("Step 2 migrates the table.");
     await run.done;
     expect(run.messages.at(-1)).toMatchObject({
       type: "result",
@@ -480,33 +458,26 @@ describe("pull session bridge", () => {
     const { call } = setup();
     const poll = { method: "POST", body: JSON.stringify({ waitMs: 0 }) };
     const auth = { authorization: `Bearer ${TOKEN}` };
-    expect((await call(SESSION_BRIDGE_POLL_PATH, poll, auth)).status).toBe(200);
-    expect(
-      (
-        await call(SESSION_BRIDGE_POLL_PATH, poll, {
-          authorization: `Bearer ${"x".repeat(43)}`,
-        })
-      ).status
-    ).toBe(401);
-    expect((await call(SESSION_BRIDGE_POLL_PATH, poll)).status).toBe(401);
-    expect(
-      (
-        await call(
-          SESSION_BRIDGE_EVENT_PATH,
-          { method: "POST", body: "{}" },
-          { ...auth, origin: "http://localhost:4321" }
-        )
-      ).status
-    ).toBe(403);
+    const response1 = await call(SESSION_BRIDGE_POLL_PATH, poll, auth);
+    expect(response1.status).toBe(200);
+    const response2 = await call(SESSION_BRIDGE_POLL_PATH, poll, {
+      authorization: `Bearer ${"x".repeat(43)}`,
+    });
+    expect(response2.status).toBe(401);
+    const response3 = await call(SESSION_BRIDGE_POLL_PATH, poll);
+    expect(response3.status).toBe(401);
+    const response4 = await call(
+      SESSION_BRIDGE_EVENT_PATH,
+      { method: "POST", body: "{}" },
+      { ...auth, origin: "http://localhost:4321" }
+    );
+    expect(response4.status).toBe(403);
     // DNS rebinding: right token, wrong Host.
-    expect(
-      (
-        await call(SESSION_BRIDGE_POLL_PATH, poll, {
-          ...auth,
-          host: "evil.example:4321",
-        })
-      ).status
-    ).toBe(403);
+    const response5 = await call(SESSION_BRIDGE_POLL_PATH, poll, {
+      ...auth,
+      host: "evil.example:4321",
+    });
+    expect(response5.status).toBe(403);
 
     const bare = createAIEndpoints({
       registry: new ProviderRegistry(),
@@ -531,24 +502,24 @@ describe("pull session bridge", () => {
       { method: "POST", body: JSON.stringify({ waitMs: 5000 }) },
       auth
     );
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
+    await Bun.sleep(10);
     const second = call(
       SESSION_BRIDGE_POLL_PATH,
       { method: "POST", body: JSON.stringify({ waitMs: 5000 }) },
       auth
     );
-    expect(await (await first).json()).toEqual({
+    const firstReply = await first;
+    const payload6: unknown = await firstReply.json();
+    expect(payload6).toEqual({
       commands: [],
       superseded: true,
       features: ["taken_over"],
     });
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
+    await Bun.sleep(10);
     pull.dispose();
-    expect(await (await second).json()).toEqual({
+    const secondReply = await second;
+    const payload7: unknown = await secondReply.json();
+    expect(payload7).toEqual({
       commands: [],
       closing: true,
       features: ["taken_over"],
@@ -560,14 +531,10 @@ describe("pull session bridge", () => {
     const { provider, host, startHost, pull } = setup();
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("pending"));
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    await Bun.sleep(20);
     provider.detach();
     void startHost();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 150);
-    });
+    await Bun.sleep(150);
     expect(host.asks.length).toBe(0);
     session.abort();
     await run.done;

@@ -54,9 +54,7 @@ describe("the wire codec", () => {
       label: "Approve?",
       sourceLine: [4, 4],
     });
-    expect(parseDiagramAnchor(JSON.parse(JSON.stringify(value)))).toEqual(
-      value
-    );
+    expect(parseDiagramAnchor(structuredClone(value))).toEqual(value);
     const edgeValue = buildDiagramAnchorValue({ ...edge, label: "" }, null);
     expect(edgeValue).toEqual({
       v: 1,
@@ -367,9 +365,7 @@ describe("the sequence family and the whole-diagram kind (additive within v: 1)"
     expect(whole.label).toBe("sequenceDiagram");
     expect(diagramSourceLine(source, whole)).toEqual([1, 10]);
     const value = buildDiagramAnchorValue(whole, [12, 21]);
-    expect(parseDiagramAnchor(JSON.parse(JSON.stringify(value)))).toEqual(
-      value
-    );
+    expect(parseDiagramAnchor(structuredClone(value))).toEqual(value);
     expect(diagramAnchorLocationLine(value)).toBe(
       "Diagram (sequence), lines 12–21"
     );

@@ -1,3 +1,4 @@
+import { describe, expect, test } from "bun:test";
 /**
  * A broken pipe to a nested RPC agent is a PROVIDER failure, never a host
  * crash (#1378).
@@ -22,15 +23,16 @@
  *    the write callback / 'error' event. Which one a real pipe produces is a
  *    platform and timing race.
  */
-
-import { describe, expect, test } from "bun:test";
-import type { ChildProcess } from "node:child_process";
-import { EventEmitter } from "node:events";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+import { PassThrough } from "node:stream";
 
+import { required } from "../required.ts";
+import { records, requireRecord } from "../types.ts";
 import { guardChildStreams, writeChildLine } from "./child-io.ts";
+
+const { join } = nodePath;
 
 // ---------------------------------------------------------------------------
 // End to end, in a real node process
@@ -139,7 +141,7 @@ describeE2E("Pi provider stdio failure (real node child)", () => {
         );
       }
       const entry = join(dir, "child.mjs");
-      writeFileSync(entry, await build.outputs[0].text());
+      writeFileSync(entry, await required(build.outputs[0]).text());
 
       const child = Bun.spawn(["node", entry], {
         cwd: dir,
@@ -157,7 +159,9 @@ describeE2E("Pi provider stdio failure (real node child)", () => {
       // terminated this process before it could print anything.
       expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
 
-      const results = JSON.parse(stdout.trim().split("\n").pop()!);
+      const results = requireRecord(
+        JSON.parse(required(stdout.trim().split("\n").pop()))
+      );
 
       // The in-flight request rejects, with a message that names the pipe.
       expect(results.brokenRejected).toBe(true);
@@ -176,9 +180,7 @@ describeE2E("Pi provider stdio failure (real node child)", () => {
       // End to end: the query surfaces an error message rather than hanging
       // or crashing, and the next query on the same session completes.
       expect(
-        results.sessionFailedMessages.some(
-          (m: { type: string }) => m.type === "error"
-        )
+        records(results.sessionFailedMessages).some((m) => m.type === "error")
       ).toBe(true);
       expect(results.sessionRecoveredTypes).toContain("result");
     } finally {
@@ -195,48 +197,47 @@ type WriteCb = (err?: Error | null) => void;
 
 /** Minimal stand-in for a child's stdin with a scriptable failure mode. */
 const fakeStdin = (mode: "sync-throw" | "async-error" | "ok") => {
-  const stream = new EventEmitter() as EventEmitter & {
-    destroyed: boolean;
-    writableEnded: boolean;
-    write: (chunk: string, cb?: WriteCb) => boolean;
-    written: string[];
-  };
-  stream.destroyed = false;
-  stream.writableEnded = false;
-  stream.written = [];
-  stream.write = (chunk: string, cb?: WriteCb) => {
-    if (mode === "sync-throw") {
-      const err = new Error("write EPIPE") as Error & { code: string };
-      err.code = "EPIPE";
-      throw err;
-    }
-    if (mode === "async-error") {
-      queueMicrotask(() => cb?.(new Error("write EPIPE")));
-      return false;
-    }
-    stream.written.push(chunk);
-    return true;
+  const written: string[] = [];
+  const stream = {
+    destroyed: false,
+    writableEnded: false,
+    written,
+    write: (chunk: string, onWrite?: WriteCb) => {
+      if (mode === "sync-throw") {
+        const err = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+        throw err;
+      }
+      if (mode === "async-error") {
+        queueMicrotask(() => onWrite?.(new Error("write EPIPE")));
+        return false;
+      }
+      written.push(chunk);
+      return true;
+    },
   };
   return stream;
 };
 
-const asProc = (stdin: unknown): ChildProcess =>
-  ({ stdin }) as unknown as ChildProcess;
+const asProc = (stdin: ReturnType<typeof fakeStdin> | undefined) => ({ stdin });
 
 describe("writeChildLine", () => {
   test("reports a synchronous EPIPE as a returned error, never a throw", () => {
     const failures: Error[] = [];
-    let returned: Error | null = null;
+    const returned: (Error | null)[] = [];
     expect(() => {
-      returned = writeChildLine(
-        asProc(fakeStdin("sync-throw")),
-        "x\n",
-        "Pi process",
-        (e) => failures.push(e)
+      returned.push(
+        writeChildLine(
+          asProc(fakeStdin("sync-throw")),
+          "x\n",
+          "Pi process",
+          (e) => {
+            failures.push(e);
+          }
+        )
       );
     }).not.toThrow();
-    expect(returned!.message).toContain("EPIPE");
-    expect(returned!.message).toContain("Pi process");
+    expect(required(returned[0]).message).toContain("EPIPE");
+    expect(required(returned[0]).message).toContain("Pi process");
     // The sync path reports through the return value only, so a caller that
     // handles it cannot also be double-failed by the async channel.
     expect(failures).toHaveLength(0);
@@ -248,20 +249,22 @@ describe("writeChildLine", () => {
       asProc(fakeStdin("async-error")),
       "x\n",
       "Pi process",
-      (e) => failures.push(e)
+      (e) => {
+        failures.push(e);
+      }
     );
     // The write was accepted, so nothing is known yet at call time.
     expect(returned).toBeNull();
-    await new Promise((r) => {
-      setTimeout(r, 5);
-    });
+    await Bun.sleep(5);
     expect(failures).toHaveLength(1);
-    expect(failures[0].message).toContain("EPIPE");
+    expect(required(failures[0]).message).toContain("EPIPE");
   });
 
   test("treats an absent, destroyed, or ended stdin as a failure rather than a silent no-op", () => {
     const label = "Pi process";
-    const cb = () => {};
+    const cb = () => {
+      throw new Error(`${label} closed input must fail synchronously`);
+    };
     expect(writeChildLine(null, "x\n", label, cb)?.message).toContain(
       "stdin is closed"
     );
@@ -293,25 +296,25 @@ describe("writeChildLine", () => {
 
 describe("guardChildStreams", () => {
   test("routes an error event from the child or any pipe to the failure handler", () => {
-    const proc = new EventEmitter() as EventEmitter & Record<string, unknown>;
-    proc.stdin = new EventEmitter();
-    proc.stdout = new EventEmitter();
-    // stdio: "ignore" leaves this null
-    proc.stderr = null;
+    const proc = Object.assign(new PassThrough(), {
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: null,
+    });
 
     const failures: string[] = [];
-    guardChildStreams(proc as unknown as ChildProcess, "Pi process", (e) =>
-      failures.push(e.message)
-    );
+    guardChildStreams(proc, "Pi process", (e) => {
+      failures.push(e.message);
+    });
 
     // Without these listeners each of these emits would be an
     // uncaughtException that takes the host agent down.
     expect(() => proc.emit("error", new Error("spawn ENOENT"))).not.toThrow();
     expect(() =>
-      (proc.stdin as EventEmitter).emit("error", new Error("write EPIPE"))
+      proc.stdin.emit("error", new Error("write EPIPE"))
     ).not.toThrow();
     expect(() =>
-      (proc.stdout as EventEmitter).emit("error", new Error("read ECONNRESET"))
+      proc.stdout.emit("error", new Error("read ECONNRESET"))
     ).not.toThrow();
 
     expect(failures).toHaveLength(3);

@@ -1,3 +1,8 @@
+import {
+  diagramRenderKindForPath,
+  isAnnotatableDocPath,
+  isDotenvFileName,
+} from "./annotatable";
 /**
  * Plannotator Inbox attachments: the browser-safe shapes and the file rules
  * that need no filesystem.
@@ -29,14 +34,9 @@
  * agent's edit and re-anchors by its text, the #1710 lesson) or the sent
  * blob's sha256.
  */
-
-import {
-  diagramRenderKindForPath,
-  isAnnotatableDocPath,
-  isDotenvFileName,
-} from "./annotatable";
 import { CODE_FILE_REGEX } from "./code-file";
 import { ulid } from "./inbox-types";
+import { hasValue } from "./project.ts";
 
 /**
  * How the window draws a file: Plannotator's viewer for its type. `code` (a
@@ -72,10 +72,10 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 /** A kind as a reader should treat it: a value it does not know is `file` (a download). */
+const isKnownKind = (kind: string): kind is InboxAttachmentKind =>
+  KNOWN_KINDS.has(kind);
 export const readInboxAttachmentKind = (kind: unknown): InboxAttachmentKind =>
-  typeof kind === "string" && KNOWN_KINDS.has(kind)
-    ? (kind as InboxAttachmentKind)
-    : "file";
+  typeof kind === "string" && isKnownKind(kind) ? kind : "file";
 
 /** Kinds whose bytes are text, read through the `view` route. */
 export const isInboxTextKind = (kind: unknown): boolean => {
@@ -208,7 +208,7 @@ export const isInboxAnnotationVersion = (
 
 const baseName = (path: string): string => {
   const parts = path.split(/[\\/]/u);
-  return parts[parts.length - 1] ?? path;
+  return parts.at(-1) ?? path;
 };
 
 /** A source file or script by its name: the code-file set annotate links to (`CODE_FILE_REGEX`). */
@@ -285,11 +285,11 @@ const MEDIA_LABELS: Record<string, string> = {
 
 /** The kind as a tile names it: "Markdown", "HTML", "PNG image", "PDF", "ZIP file". An unknown kind reads as a file. */
 export const inboxAttachmentKindLabel = (
-  kind: InboxAttachmentKind | string,
+  kind: string,
   name: string,
   mediaType?: string
 ): string => {
-  const ext = /\.([A-Za-z0-9]+)$/u.exec(name)?.[1];
+  const ext = /\.(?<extension>[A-Za-z0-9]+)$/u.exec(name)?.[1];
   switch (readInboxAttachmentKind(kind)) {
     case "markdown": {
       return "Markdown";
@@ -304,21 +304,27 @@ export const inboxAttachmentKindLabel = (
       return "Graphviz";
     }
     case "text": {
-      return ext && ext.toLowerCase() !== "txt" ? ext.toUpperCase() : "Text";
+      return hasValue(ext) && ext.toLowerCase() !== "txt"
+        ? ext.toUpperCase()
+        : "Text";
     }
     case "code": {
-      return ext ? `Code (.${ext.toLowerCase()})` : `Code (${name})`;
+      return hasValue(ext) ? `Code (.${ext.toLowerCase()})` : `Code (${name})`;
     }
     case "image": {
       const label =
-        (mediaType && MEDIA_LABELS[mediaType]) ?? ext?.toUpperCase();
-      return label ? `${label} image` : "Image";
+        (hasValue(mediaType) ? MEDIA_LABELS[mediaType] : mediaType) ??
+        ext?.toUpperCase();
+      return hasValue(label) ? `${label} image` : "Image";
     }
     case "pdf": {
       return "PDF";
     }
+    case "file": {
+      return hasValue(ext) ? `${ext.toUpperCase()} file` : "File";
+    }
     default: {
-      return ext ? `${ext.toUpperCase()} file` : "File";
+      return "File";
     }
   }
 };

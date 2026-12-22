@@ -142,7 +142,7 @@ export class SessionManager {
    * List all tracked sessions, newest first.
    */
   list(): SessionEntry[] {
-    return [...this.sessions.values()].sort(
+    return [...this.sessions.values()].toSorted(
       (a, b) => b.lastActiveAt - a.lastActiveAt
     );
   }

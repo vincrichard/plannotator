@@ -1,3 +1,5 @@
+import { requireRecord, hasValue } from "./project.ts";
+
 export type GoalSetupStage = "interview" | "facts";
 
 export type GoalSetupAnswerMode =
@@ -91,10 +93,10 @@ export interface GoalSetupFactsResult {
 export type GoalSetupResult = GoalSetupInterviewResult | GoalSetupFactsResult;
 
 const asRecord = (value: unknown, context: string): Record<string, unknown> => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+  if (!hasValue(value) || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${context} must be an object`);
   }
-  return value as Record<string, unknown>;
+  return requireRecord(value);
 };
 
 const asString = (value: unknown, fallback = ""): string =>
@@ -156,8 +158,8 @@ const normalizeQuestion = (
     : undefined;
 
   const recommendedOptionIds = Array.isArray(item.recommendedOptionIds)
-    ? (item.recommendedOptionIds as unknown[]).filter(
-        (id): id is string => typeof id === "string"
+    ? item.recommendedOptionIds.filter(
+        (id: unknown): id is string => typeof id === "string"
       )
     : undefined;
 
@@ -296,7 +298,7 @@ export const createInterviewResult = (
 export const filterReviewableFacts = (
   bundle: GoalSetupFactsBundle
 ): GoalSetupFact[] => {
-  if (bundle.showAccepted) {
+  if (bundle.showAccepted === true) {
     return bundle.facts;
   }
   return bundle.facts.filter((fact) => !fact.accepted);
@@ -349,7 +351,7 @@ export const createFactsResult = (
   };
 };
 
-export function factsResultToMarkdown(facts: GoalSetupFactResult[]): string {
+export const factsResultToMarkdown = (facts: GoalSetupFactResult[]): string => {
   const accepted = facts.filter((fact) => fact.accepted && !fact.removed);
   if (accepted.length === 0) {
     return "# Facts\n\nNo accepted facts.";
@@ -360,4 +362,4 @@ export function factsResultToMarkdown(facts: GoalSetupFactResult[]): string {
     lines.push(`- ${fact.text}`);
   }
   return lines.join("\n");
-}
+};

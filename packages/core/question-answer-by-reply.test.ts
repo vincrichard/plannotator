@@ -12,6 +12,7 @@ import {
   inboxSkipAnswer,
   parseInboxQuestionBlocks,
 } from "./inbox-questions";
+import { required } from "./project.ts";
 import {
   capQuestionPrompt,
   formatQuestionAnswersSection,
@@ -20,7 +21,7 @@ import {
 import type { QuestionExportItem } from "./question-block";
 
 const BASE = {
-  v: 1,
+  v: 1 as const,
   key: "q-0123abcd",
   kind: "single",
   prompt: "Cards or a table?",
@@ -47,22 +48,23 @@ test("the Inbox takes a long prompt cut whole, and the plain 400-unit cut an old
   );
   const answer = (cut: string) => ({
     v: 1,
-    key: record.key,
+    key: required(record).key,
     kind: "single",
     prompt: cut,
     selected: ["Yes"],
   });
   expect(
-    checkInboxAnswer(record, answer(capQuestionPrompt(prompt)), "q").ok
+    checkInboxAnswer(required(record), answer(capQuestionPrompt(prompt)), "q")
+      .ok
   ).toBe(true);
-  expect(checkInboxAnswer(record, answer(prompt.slice(0, 400)), "q").ok).toBe(
-    true
-  );
-  expect(checkInboxAnswer(record, answer("another question"), "q").ok).toBe(
-    false
-  );
+  expect(
+    checkInboxAnswer(required(record), answer(prompt.slice(0, 400)), "q").ok
+  ).toBe(true);
+  expect(
+    checkInboxAnswer(required(record), answer("another question"), "q").ok
+  ).toBe(false);
   // A skip the Inbox writes keeps the whole-character cut.
-  expect(inboxSkipAnswer(record, { byReply: true }).prompt).toBe(
+  expect(inboxSkipAnswer(required(record), { byReply: true }).prompt).toBe(
     "p".repeat(399)
   );
 });
@@ -93,7 +95,7 @@ test("the answers section names a reply's skips apart from a Skip the reviewer p
       kind: "single",
       skipped: true,
     },
-  ] as never);
+  ]);
   expect(section).toContain(
     "0 of 2 questions answered. 1 was not answered in this reply; treat it as skipped, and ask again if you still need it."
   );
